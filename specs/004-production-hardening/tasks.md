@@ -1,0 +1,102 @@
+---
+
+description: "Task list for 004-production-hardening"
+---
+
+# Tasks: Production hardening
+
+**Input**: `specs/004-production-hardening/`.
+
+**Tests**: MANDATORY (Principle III). Scenarios are written first, seen to fail, and committed green.
+
+## Commits (Principle VIII)
+
+- One task = one commit (code + tests + `[X]`).
+- typecheck, lint and test (coverage ≥ 80%) pass at every commit.
+- Subject: `<type>(<feature>): <TaskID> <summary>`. Body: `Spec: specs/004-production-hardening/tasks.md#<TaskID>`.
+- `docs/openapi.yaml` changes ride with the task that mounts the route (the contract test requires
+  mounted == documented).
+
+---
+
+## Phase 1: Repository hygiene
+
+- [ ] T001 [P] [US5] Add `.gitattributes` (`* text=auto eol=lf`, with binary patterns for `*.png`, `*.zip`, `*.db`).
+  CORS (`src/shared/http/cors.ts`):
+  - allow `Authorization`, `Content-Type`, `Idempotency-Key` and `X-Request-Id`, plus `X-Mock-User` only when
+    `CorsOptions.allowTestHeader`;
+  - expose `Location`, `Retry-After`, `X-Request-Id` and the `RateLimit-*` headers;
+  - wire `allowTestHeader` from `testIdentity` in `src/app.ts`.
+
+  Scenarios in `src/shared/http/__tests__/cors-and-security.api.feature`: US6 scenarios 1–3, plus "Text files are
+  checked out with LF" (reads `.gitattributes`). (FR-010 part, FR-011)
+
+## Phase 2: Configuration (US1)
+
+- [ ] T002 [US1] `src/shared/runtime/env-file.ts` (`loadEnvFile(path, target)`). In `src/server.ts`, call it before
+  `loadEnv()` with `ENV_FILE ?? '.env'`. Service scenarios in
+  `src/shared/runtime/__tests__/env-file.service.feature` + `.steps.ts`: US1 scenarios 1–3, plus "Lines that do not
+  parse are ignored". (FR-001)
+
+## Phase 3: Observability (US2)
+
+- [ ] T003 [US2] Add `src/shared/http/logging.ts` (`createLogger`, `redact`, `requestLogger`) and the `LOG_LEVEL` env
+  var. `createApp` takes a `logger` dep (tests pass a capturing one). The error handler logs through `req.log`. Route
+  `server.ts` and the `app.ts` `console.*` calls through the logger, and give the content-items service a `logger`
+  dep. Scenarios:
+  - `src/shared/http/__tests__/logging.api.feature`: US2 scenarios 1–5, plus "No raw token appears in any captured
+    log line" (it creates a token, uses it as a bearer and loads a preview, then scans every line);
+  - service: `logging.service.feature` covering `redact` and the level filter.
+
+  (FR-005, FR-006)
+
+## Phase 4: Health (US3)
+
+- [ ] T004 [US3] `src/features/health/health.{service,routes}.ts`: `/`, `/live` and `/ready` with checks and draining.
+  `createApp` deps take `readiness: { isDraining }` and wire the database and object-store checks. Add `/health/live`
+  and `/health/ready` to `docs/openapi.yaml`. Scenarios in `src/features/health/__tests__/health.feature`: US3
+  scenarios 1–4. (FR-007)
+
+## Phase 5: Rate limiting (US4)
+
+- [ ] T005 [US4] Add `src/shared/http/rate-limit.ts` and a `TooManyRequestsError` (429). Add the env vars
+  `RATE_LIMIT_ENABLED`, `RATE_LIMIT_MAX` and `RATE_LIMIT_AUTH_MAX`. Mount the general limiter on `/api` (previews
+  exempt) and the auth limiter on `POST /api/session` and `POST /api/mcp-tokens`, in `src/app.ts`. Add the 429
+  response to `docs/openapi.yaml` (a component, referenced in the info text). Scenarios in
+  `src/shared/http/__tests__/rate-limit.api.feature`, using an injected clock and low limits through `createApp`
+  deps: US4 scenarios 1–5. (FR-008)
+
+## Phase 6: Shutdown and container (US5)
+
+- [ ] T006 [US5] Add `src/shared/runtime/shutdown.ts` (`createShutdown`) and the `SHUTDOWN_TIMEOUT_MS` env var. In
+  `server.ts`, wire signals and the draining flag shared with readiness, and set `Connection: close` while draining.
+  Service scenarios in `src/shared/runtime/__tests__/shutdown.service.feature`: US5 scenarios 1–3 (fake server, timers
+  and exit). (FR-009)
+- [ ] T007 [US5] Add `Dockerfile` and `.dockerignore`. Static scenario in
+  `src/shared/runtime/__tests__/container.service.feature`: "The image builds in one stage and runs slim as a non-root
+  user" (US5-4). (FR-010)
+
+## Phase 7: Environment documentation (US1)
+
+- [ ] T008 [US1] Fully annotate `.env.example`: every read variable with purpose, required, default, example and
+  secret; the planned variables (POC names) commented out. Write `env.README.md` (local defaults; real backends:
+  Postgres/Cloud SQL, Google OAuth, GCS, R2, Cloudflare, Secret Manager; planned-but-not-read table). Export
+  `ENV_KEYS` from `src/config/env.ts`. Scenario in `src/config/__tests__/env-docs.feature` + `.steps.ts`: "Every
+  variable the server reads is documented" (US1-4). (FR-002, FR-003, FR-004)
+
+## Phase 8: Polish
+
+- [ ] T009 Run the quickstart against `npm run build && npm start` (with a `.env`), and update `README.md` (env,
+  logs, health, rate limits, container) and `CLAUDE.md` commands if needed. (SC-001–SC-005)
+
+## Dependencies
+
+- T001, T002 and T003 are independent.
+- T004 needs T003 (it logs check failures).
+- T005 needs T003.
+- T006 needs T004 (draining).
+- T007 needs T004 (the healthcheck path).
+- T008 needs T002–T006 (all env vars exist).
+- T009 needs all.
+
+Serial order: T001–T009.
