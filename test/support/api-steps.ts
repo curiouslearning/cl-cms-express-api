@@ -286,7 +286,8 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
   });
 
   when('I GET the preview entry with a percent-encoded token without credentials', async () => {
-    const encoded = [...(previewToken ?? '')].map((c) => `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`).join('');
+    // Tokens are base64url (ASCII), so encoding each byte is exact.
+    const encoded = Array.from(Buffer.from(previewToken ?? '', 'ascii'), (byte) => `%${byte.toString(16).toUpperCase().padStart(2, '0')}`).join('');
     await anonymousGet(`/api/previews/${encoded}/`);
   });
 

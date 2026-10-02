@@ -121,3 +121,6 @@ Serial order: T001–T009.
   the raw path). Scenarios: a redaction outline (upper case, encoded token, encoded `%2F` separators, malformed
   escape), and "Preview tokens never reach the logs, whatever the request looks like" (upper-case path,
   percent-encoded token).
+- [X] T011 Fix the lint error that T010 (`6d6e0d2`) was committed with: a string spread in a test step
+  (`@typescript-eslint/no-misused-spread`). T010's commit is therefore not lint-green. History is not rewritten
+  (D5); this commit restores the gate.
