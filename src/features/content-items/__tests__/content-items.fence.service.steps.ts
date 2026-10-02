@@ -57,6 +57,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
 
   given('an upload service with a claims store that can be taken over', () => {
     holdsAllowed = Number.POSITIVE_INFINITY;
+    failWrites = false;
     holdsCalls = 0;
     written = [];
     repository = createMockContentItemsRepository();
@@ -73,6 +74,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     objects = {
       ...store,
       putFile: async (key, file, type) => {
+        if (failWrites) throw new Error('disk full');
         written.push(key);
         return store.putFile(key, file, type);
       },
@@ -151,6 +153,24 @@ const steps: StepDefinitions = ({ given, when, then }) => {
 
   then(/^"(.*)" should still hold "(.*)"$/, async (owner: string, key: string) => {
     expect(await store.holds(key, owner)).toBe(true);
+  });
+
+  let failWrites = false;
+
+  given('the object store fails to write', () => {
+    failWrites = true;
+  });
+
+  when(/^the first engine upload for "(.*)" runs$/, async (engine: string) => {
+    await run({ kind: 'engine', engineSlug: engine, versionNotes: '', title: 'New Engine', urlTemplate: 'https://x.org/?l={lang}' });
+  });
+
+  then('the upload should have failed', () => {
+    expect(refused).toBeInstanceOf(Error);
+  });
+
+  then(/^the engine "(.*)" should still be uninitialized$/, async (engine: string) => {
+    expect(await engines.findBySlug(engine)).toBeUndefined();
   });
 
   then('the upload should be refused because its claim was taken over', () => {

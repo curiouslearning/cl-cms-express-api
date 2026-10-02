@@ -293,3 +293,11 @@ preview, and the seed walk-through. One agent works in this tree.
   - The contract role check now reports operations whose guard cannot be derived, instead of skipping them.
   - Fixed the wrong cross-reference in this file (parallel uploads are 003 T019, not T020), and added 003 T016 part
     1 to the "Red not observed" list in `specs/002-cms-api-contract/review-notes.md`.
+
+## Final QA fixes (round 3)
+
+- [X] T025 (QA D1, major) A taken-over upload still changed settings: `apply()` (engine/book settings) ran right
+  after fence 1, before the blob writes and fences 2 and 3. `apply()` now runs after the last fence and after
+  every blob write, just before `repository.insert`. The settings outline gains fence-2 and fence-3 rows for engine
+  and core, and new scenarios check that a failed blob write changes no settings and that a first engine upload
+  whose blob write fails creates no engine (red first: 7 rows failed on the old order).

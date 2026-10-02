@@ -266,10 +266,8 @@ export function createUploadService({
           : { tile: await checkLang(fields), apply: noSideEffects };
 
     const id = generateId();
-    // First fence: before any side effect (engine/book settings) and before allocating a version, so a
-    // taken-over upload changes nothing and leaves no gap in the version numbers.
+    // First fence: before allocating a version, so a taken-over upload leaves no gap in the version numbers.
     await fence();
-    await apply();
     const version = await repository.nextVersion({ kind, ...tile });
     const name = `${tile.engineSlug}-${kind === 'lang' && tile.bookSlug ? `${tile.bookSlug}-` : ''}${token(kind, tile.bookSlug, tile.langCode)}`;
     const storageKey = `zips/${name}-v${String(version)}-${id.slice(-8)}.zip`;
@@ -289,6 +287,9 @@ export function createUploadService({
         stored.push(iconStorageKey);
       }
       await fence();
+      // Engine/book settings are applied only after the last fence and after every blob write, so a
+      // taken-over or failed upload changes no settings. (Atomic with the insert only once B-LATER-1 lands.)
+      await apply();
       row = await repository.insert({
         id,
         kind,
