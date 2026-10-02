@@ -366,3 +366,6 @@ Checkpoints are agent self-checks, not review stops. Stop only on a real spec ga
 - [X] T021 (QA coverage) A tampered, unknown or malformed (bad percent-encoding) session cookie reads as anonymous:
   `/api/me` reports `authenticated: false`, and protected routes answer 401. Coverage-only: the behaviour was already
   correct, so the outline passed on the first run.
+- [X] T022 (QA D5, docs) Add `review-notes.md` for the PR reviewer. It explains that `main` (`168ad31`, `332e9a8`)
+  and the commits up to 002 T004 do not build from a clean checkout without `repositories.ts` from T018 (`419a28c`),
+  that T004 is split across `6368b7b` and `419a28c`, and the other known history notes. No history is rewritten.
