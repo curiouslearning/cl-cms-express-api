@@ -100,3 +100,34 @@ Feature: Publishing API
     Given I am signed in as an editor
     When I GET "/api/publishing/changes"
     Then the response list "changes.manifests" should have no "langCode" equal to ""
+
+  Scenario Outline: Editorial changes schedule a rebuild and leave changes unpublished
+    Given I am signed in as an editor
+    When I send <method> "<path>" with the body <body>
+    Then the response status should be <status>
+    When I GET "/api/publishing"
+    Then the response field "rebuild.requestId" should equal 4
+    And the response field "rebuild.mode" should equal "targeted"
+    And the response field "publish.state" should equal "pending"
+
+    Examples:
+      | method | path                                                               | body                                                   | status |
+      | PATCH  | /api/engines/ftm                                                   | {"orientation": "landscape"}                           | 200    |
+      | POST   | /api/languages                                                     | {"code": "yo", "displayName": "Yoruba"}                | 201    |
+      | PATCH  | /api/languages/fr                                                  | {"description": "Pilot"}                               | 200    |
+      | DELETE | /api/languages/haitian-creole                                      | none                                                   | 204    |
+      | POST   | /api/manifests                                                     | {"type": "other", "name": "Classroom trial"}           | 201    |
+      | PATCH  | /api/manifests/a0000000-0000-4000-8000-000000000002                | {"description": "Main English set"}                    | 200    |
+      | DELETE | /api/manifests/a0000000-0000-4000-8000-000000000004                | none                                                   | 204    |
+      | PATCH  | /api/content-items/c0000000-0000-4000-8000-000000000005            | {"versionNotes": "Checked"}                            | 200    |
+      | POST   | /api/content-items/c0000000-0000-4000-8000-000000000005/promotion  | none                                                   | 200    |
+      | POST   | /api/content-items/c0000000-0000-4000-8000-000000000003/demotion   | none                                                   | 200    |
+      | DELETE | /api/content-items/superseded                                      | none                                                   | 204    |
+
+  Scenario: Reading data does not schedule a rebuild
+    Given I am signed in as an editor
+    When I GET "/api/content-items"
+    And I POST "/api/content-items/c0000000-0000-4000-8000-000000000003/demotion?dryRun=true"
+    And I GET "/api/publishing"
+    Then the response field "rebuild.requestId" should equal 3
+    And the response field "publish.state" should equal "succeeded"

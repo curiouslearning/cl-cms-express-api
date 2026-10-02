@@ -29,6 +29,8 @@ export interface EnginesService {
 
 export interface EnginesServiceDeps {
   repository: EnginesRepository;
+  /** Called after a successful editorial change, e.g. to schedule a rebuild. */
+  onChange?: (reason: string) => Promise<void>;
   now?: () => Date;
 }
 
@@ -58,6 +60,7 @@ const toCoreSlug = (row: CoreSlugReservationRecord): CoreSlugReservation => ({
 
 export function createEnginesService({
   repository,
+  onChange = () => Promise.resolve(),
   now = () => new Date(),
 }: EnginesServiceDeps): EnginesService {
   const requireEngine = async (slug: string): Promise<EngineRecord> => {
@@ -75,6 +78,7 @@ export function createEnginesService({
       await requireEngine(slug);
       const updated = await repository.updateOrientation(slug, input.orientation);
       if (!updated) throw new NotFoundError(`Engine "${slug}" not found`);
+      await onChange('engine orientation changed');
       return toEngine(updated);
     },
 

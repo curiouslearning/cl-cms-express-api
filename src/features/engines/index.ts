@@ -1,7 +1,6 @@
 import type { Router } from 'express';
-import type { EnginesRepository } from './engines.repository';
 import { createEngineSlugsRouter, createEnginesRouter } from './engines.routes';
-import { createEnginesService } from './engines.service';
+import { createEnginesService, type EnginesServiceDeps } from './engines.service';
 
 export type { CoreRecord, EngineRecord, EnginesRepository } from './engines.repository';
 export { createMockEnginesRepository } from './engines.repository.mock';
@@ -13,7 +12,7 @@ export interface EnginesModule {
 }
 
 /** Composition root for the engines feature (engines, cores and slug reservations). */
-export function enginesModule(repository: EnginesRepository): EnginesModule {
-  const service = createEnginesService({ repository });
+export function enginesModule(deps: EnginesServiceDeps): EnginesModule {
+  const service = createEnginesService(deps);
   return { engines: createEnginesRouter(service), engineSlugs: createEngineSlugsRouter(service) };
 }

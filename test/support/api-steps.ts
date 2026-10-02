@@ -169,6 +169,10 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     await send(method, url, body);
   });
 
+  when(/^I send (GET|POST|PATCH|DELETE) "([^"]*)" with the body (.+)$/, async (method: string, url: string, body: string) => {
+    await send(method, url, body === 'none' ? undefined : body);
+  });
+
   when('I sign in with:', async (body: string) => {
     await send('POST', '/api/session', body);
   });

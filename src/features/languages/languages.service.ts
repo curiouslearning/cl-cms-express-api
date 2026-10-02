@@ -15,6 +15,8 @@ export interface LanguagesServiceDeps {
   repository: LanguagesRepository;
   /** Every lang-tier content item; supplied by the content-items feature. */
   listLangContent: () => Promise<LangContentRef[]>;
+  /** Called after a successful editorial change, e.g. to schedule a rebuild. */
+  onChange?: (reason: string) => Promise<void>;
   now?: () => Date;
 }
 
@@ -54,6 +56,7 @@ const toLanguage = (row: LanguageRecord, counts: GameCounts): Language => ({
 export function createLanguagesService({
   repository,
   listLangContent,
+  onChange = () => Promise.resolve(),
   now = () => new Date(),
 }: LanguagesServiceDeps): LanguagesService {
   const counts = async (): Promise<GameCounts> => countGames(await listLangContent());
@@ -84,6 +87,7 @@ export function createLanguagesService({
         createdAt: now(),
       });
       if (!row) throw new ConflictError(`Language code "${input.code}" already exists`);
+      await onChange('language created');
       return toLanguage(row, new Map());
     },
 
@@ -95,6 +99,7 @@ export function createLanguagesService({
       if (input.description !== undefined) patch.description = input.description;
       const row = await repository.update(code, patch);
       if (!row) throw new NotFoundError(`Language "${code}" not found`);
+      await onChange('language updated');
       return get(code);
     },
 
@@ -108,6 +113,7 @@ export function createLanguagesService({
         );
       }
       if (!(await repository.deleteByCode(code))) throw new NotFoundError(`Language "${code}" not found`);
+      await onChange('language deleted');
     },
   };
 }

@@ -1,19 +1,12 @@
 import type { Router } from 'express';
-import type { LanguagesRepository } from './languages.repository';
 import { createLanguagesRouter } from './languages.routes';
-import { createLanguagesService } from './languages.service';
-import type { LangContentRef } from './languages.types';
+import { createLanguagesService, type LanguagesServiceDeps } from './languages.service';
 
 export type { LanguageRecord, LanguagesRepository } from './languages.repository';
 export { createMockLanguagesRepository } from './languages.repository.mock';
 export type { LangContentRef, Language } from './languages.types';
 
-export interface LanguagesModuleDeps {
-  repository: LanguagesRepository;
-  listLangContent: () => Promise<LangContentRef[]>;
-}
-
 /** Composition root for the languages feature. */
-export function languagesModule(deps: LanguagesModuleDeps): Router {
+export function languagesModule(deps: LanguagesServiceDeps): Router {
   return createLanguagesRouter(createLanguagesService(deps));
 }

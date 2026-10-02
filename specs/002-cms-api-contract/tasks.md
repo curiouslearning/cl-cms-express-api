@@ -183,7 +183,7 @@ because `docs/openapi.yaml` already describes the end state.
     to report before the first publish".
 
   (FR-018, FR-019, FR-021; R6)
-- [ ] T010 [US4] Add an optional `onChange(reason)` dependency (default no-op) to the engines, languages, manifests
+- [X] T010 [US4] Add an optional `onChange(reason)` dependency (default no-op) to the engines, languages, manifests
   and content-items services (`src/features/{engines,languages,manifests,content-items}/*.service.ts` + their
   `index.ts`). Call it after each successful mutation, with the reason strings from research R7. Wire every one to
   `publishing.scheduleRebuild` in `src/app.ts`. Scenarios: one api-level Scenario Outline in

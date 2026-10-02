@@ -84,8 +84,10 @@ export function buildCms({ db, repositories: repos, authProvider, testIdentity, 
     languages: repos.languages,
     contentItems: repos.contentItems,
     onDeleted: (deletedId, fallbackId) => repos.users.reassignAutoAddManifest(deletedId, fallbackId),
+    onChange: (reason) => publishing.scheduleRebuild(reason),
   });
-  const engines = enginesModule(repos.engines);
+  const onChange = publishing.scheduleRebuild;
+  const engines = enginesModule({ repository: repos.engines, onChange });
   const users = usersModule({
     repository: repos.users,
     manifestExists: manifests.exists,
@@ -109,6 +111,7 @@ export function buildCms({ db, repositories: repos, authProvider, testIdentity, 
       router: languagesModule({
         repository: repos.languages,
         listLangContent: () => repos.contentItems.findAll({ kind: 'lang' }),
+        onChange,
       }),
     },
     {
@@ -119,6 +122,7 @@ export function buildCms({ db, repositories: repos, authProvider, testIdentity, 
         engines: repos.engines,
         languages: repos.languages,
         listPinnedVersions: manifests.pinnedVersions,
+        onChange,
       }),
     },
     { path: '/api/manifests', access: 'signed-in', router: manifests.router },

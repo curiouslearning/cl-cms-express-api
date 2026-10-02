@@ -37,6 +37,8 @@ export interface ManifestsServiceDeps {
   contentItems: Pick<ContentItemsRepository, 'findAll'>;
   /** Called after a manifest is deleted, e.g. to repoint users' auto-add target. */
   onDeleted?: (deletedId: string, fallbackId: string | null) => Promise<void>;
+  /** Called after a successful editorial change, e.g. to schedule a rebuild. */
+  onChange?: (reason: string) => Promise<void>;
   now?: () => Date;
   generateId?: () => string;
 }
@@ -62,6 +64,7 @@ export function createManifestsService({
   languages,
   contentItems,
   onDeleted = () => Promise.resolve(),
+  onChange = () => Promise.resolve(),
   now = () => new Date(),
   generateId = randomUUID,
 }: ManifestsServiceDeps): ManifestsService {
@@ -134,6 +137,7 @@ export function createManifestsService({
       await assertUnique({ type: input.type, name: input.name, langCode });
       const at = now();
       const row = await repository.insert({ ...input, id: generateId(), langCode, updatedBy: by, createdAt: at, updatedAt: at });
+      await onChange('manifest created');
       return detail(row);
     },
 
@@ -157,6 +161,7 @@ export function createManifestsService({
       if (input.enabled !== undefined) patch.enabled = input.enabled;
       const row = await repository.update(id, patch);
       if (!row) throw new NotFoundError(`Manifest ${id} not found`);
+      await onChange('manifest updated');
       return detail(row);
     },
 
@@ -168,6 +173,7 @@ export function createManifestsService({
       await repository.deleteById(id);
       const fallback = (await repository.findAll()).find(isProtectedManifest);
       await onDeleted(id, fallback?.id ?? null);
+      await onChange('manifest deleted');
     },
 
     validate: async (entries) => {
