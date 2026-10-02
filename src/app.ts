@@ -2,7 +2,7 @@ import { sql } from 'drizzle-orm';
 import express, { type Express, type RequestHandler, type Router } from 'express';
 import { contentItemsModule, type UploadLimits } from '@/features/content-items';
 import { enginesModule } from '@/features/engines';
-import { createHealthRouter } from '@/features/health/health.routes';
+import { healthModule } from '@/features/health';
 import { languagesModule } from '@/features/languages';
 import { learnersModule } from '@/features/learners';
 import { manifestsModule } from '@/features/manifests';
@@ -162,7 +162,7 @@ export function buildCms({
     {
       path: '/health',
       access: 'public',
-      router: createHealthRouter({
+      router: healthModule({
         checks: {
           database: () => Promise.resolve(db.run(sql`select 1`)),
           objectStore: () => repos.objects.exists('health/probe'),

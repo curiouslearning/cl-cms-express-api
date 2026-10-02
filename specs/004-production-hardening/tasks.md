@@ -124,3 +124,7 @@ Serial order: T001–T009.
 - [X] T011 Fix the lint error that T010 (`6d6e0d2`) was committed with: a string spread in a test step
   (`@typescript-eslint/no-misused-spread`). T010's commit is therefore not lint-green. History is not rewritten
   (D5); this commit restores the gate.
+- [X] T012 (QA D8) Health had no `index.ts` composition root, and `src/app.ts` imported
+  `@/features/health/health.routes` (Principle I). Added `healthModule` and switched app.ts to it. New architecture
+  scenarios (`src/features/__tests__/architecture.feature`): every feature folder has an `index.ts`, and nothing
+  outside a feature imports its internals. Both failed first on exactly this defect.
