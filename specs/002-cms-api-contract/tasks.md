@@ -114,7 +114,7 @@ because `docs/openapi.yaml` already describes the end state.
   "Both an email and a role is a validation error" and "Signing out without a session still answers 204". Update the
   users scenario outline "The current user sees their own permissions" into the session feature.
   (FR-001, FR-002, FR-003, FR-004, FR-005)
-- [ ] T006 [US1] Make the test header test-only. `createApp` deps take `testIdentityHeader: boolean`, and
+- [X] T006 [US1] Make the test header test-only. `createApp` deps take `testIdentityHeader: boolean`, and
   `src/server.ts` passes `env.NODE_ENV === 'test'`. Remove `MOCK_AUTH_DEFAULT_USER` from `src/config/env.ts`,
   `src/server.ts`, `.env.example` and `README.md`; the README's auth section now points at
   `POST /api/session` and `docs/openapi.yaml`. Scenarios:

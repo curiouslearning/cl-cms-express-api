@@ -31,3 +31,8 @@ Feature: Environment configuration
     Given the environment variables "NODE_ENV=production" and "ALLOW_MOCK_AUTH=true"
     When the configuration is loaded
     Then the environment should be "production"
+
+  Scenario: There is no default mock user
+    Given the environment variable "MOCK_AUTH_DEFAULT_USER" is set to "admin@curiouslearning.org"
+    When the configuration is loaded
+    Then the configuration should not include "MOCK_AUTH_DEFAULT_USER"

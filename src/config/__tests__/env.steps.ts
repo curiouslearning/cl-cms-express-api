@@ -88,4 +88,15 @@ defineFeature(feature, (test) => {
       expect(env?.NODE_ENV).toBe(nodeEnv);
     });
   });
+
+  test('There is no default mock user', ({ given, when, then }) => {
+    given(/^the environment variable "(.*)" is set to "(.*)"$/, (key: string, value: string) => {
+      source = { [key]: value };
+    });
+    when('the configuration is loaded', whenLoaded);
+    then(/^the configuration should not include "(.*)"$/, (key: string) => {
+      expect(failure).toBeUndefined();
+      expect(Object.keys(env ?? {})).not.toContain(key);
+    });
+  });
 });

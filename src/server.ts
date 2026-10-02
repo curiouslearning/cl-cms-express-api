@@ -12,7 +12,8 @@ const app = createApp({
   db,
   repositories,
   authProvider: env.AUTH_PROVIDER,
-  testIdentity: { defaultEmail: env.MOCK_AUTH_DEFAULT_USER || null },
+  // X-Mock-User is a test-only identity; everyone else signs in through POST /api/session.
+  testIdentity: env.NODE_ENV === 'test' ? { defaultEmail: null } : undefined,
   secureCookies: isProduction,
   cors: { allowedOrigins: env.CORS_ORIGINS, allowLocalhost: !isProduction },
   trustProxy: env.TRUST_PROXY,

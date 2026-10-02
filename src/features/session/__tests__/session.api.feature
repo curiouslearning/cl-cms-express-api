@@ -126,3 +126,11 @@ Feature: Session API
     Then the response status should be 404
     When I GET "/api/me"
     Then the response field "provider" should equal "google"
+
+  Scenario: Outside the test environment the X-Mock-User header is ignored
+    Given the server does not honour the test identity header
+    And I am signed in as an admin
+    When I GET "/api/engines"
+    Then the response status should be 401
+    When I GET "/api/me"
+    Then the response field "authenticated" should equal false

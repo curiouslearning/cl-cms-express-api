@@ -66,8 +66,10 @@ Creates return `201` with a `Location` header, deletes return `204`. Errors use
 All CMS data currently comes from in-memory mocks seeded per feature
 (`src/features/<feature>/<feature>.fixtures.ts`); state resets on restart. Mock users:
 `admin@curiouslearning.org`, `editor@curiouslearning.org` (role `user`),
-`contributor@curiouslearning.org`. Send `X-Mock-User: <email>` to act as one; otherwise
-`MOCK_AUTH_DEFAULT_USER` is used.
+`contributor@curiouslearning.org`. Sign in as one with `POST /api/session`
+(`{"email": "..."}` or `{"role": "admin" | "user" | "contributor"}`), which sets an httpOnly session
+cookie, and sign out with `DELETE /api/session`. The `X-Mock-User` header only works in tests.
+The full contract is `docs/openapi.yaml`.
 
 Each feature defines a repository interface (`<feature>.repository.ts`) with a mock
 implementation (`<feature>.repository.mock.ts`). To use real API calls or a database:
@@ -75,8 +77,8 @@ implementation (`<feature>.repository.mock.ts`). To use real API calls or a data
 1. Implement the interface (e.g. `<feature>.repository.api.ts`).
 2. Register it in `src/shared/data/repositories.ts`: add a data source to `DATA_SOURCES` and a
    factory, or pass per-feature `overrides` to `createRepositories` to swap one feature at a time.
-3. Select it with `DATA_SOURCE`. Real auth plugs in the same way: implement `AuthProvider`
-   (`src/shared/auth/auth.ts`) and pass it to `createApp({ auth })`.
+3. Select it with `DATA_SOURCE`. Real auth plugs in the same way: add an `AuthStrategy`
+   (`src/shared/auth/auth.ts`) and compose it in `buildCms` (`src/app.ts`).
 
 ## Structure
 

@@ -29,8 +29,6 @@ const envSchema = z
     /** Express `trust proxy` hop count (1 behind a single load balancer such as Cloud Run). */
     TRUST_PROXY: z.coerce.number().int().min(0).default(0),
     AUTH_PROVIDER: z.enum(['mock']).default('mock'),
-    /** Mock auth identity when no X-Mock-User header is sent; empty = anonymous. */
-    MOCK_AUTH_DEFAULT_USER: z.string().trim().default('admin@curiouslearning.org'),
     /** Mock auth trusts a request header, so production must opt in explicitly. */
     ALLOW_MOCK_AUTH: booleanFlag,
   })
