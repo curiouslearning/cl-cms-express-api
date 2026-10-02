@@ -12,6 +12,23 @@ npm run dev
 ```
 
 The server listens on `PORT` (default 3000). Migrations in `drizzle/` run automatically at startup.
+Configuration: `.env` (or `ENV_FILE`) is read at start-up, and real environment variables win over it. Every variable
+is annotated in `.env.example`; where to get each value (local and production) is in [`env.README.md`](env.README.md).
+
+### Operations
+
+- **Logs**: one JSON object per line on stdout (`LOG_LEVEL`). Every response carries `X-Request-Id` (a valid
+  incoming one is reused), and request lines include it. Tokens, preview URLs, query strings and headers are never
+  logged.
+- **Health**: `GET /health/live` (and `/health`) is liveness. `GET /health/ready` checks the database and object
+  store, and answers 503 while draining.
+- **Rate limits** (per IP per minute, per instance): 300 for `/api/*` (previews exempt); 10 for sign-in plus token
+  creation. Responses carry `RateLimit-*` headers; over the limit the answer is 429 with `Retry-After`.
+- **Shutdown**: SIGTERM/SIGINT drains (readiness 503, `Connection: close`), lets in-flight requests finish within
+  `SHUTDOWN_TIMEOUT_MS`, then closes the database. A second signal exits at once.
+- **Container**: `docker build -t cl-cms-api .` then `docker run -p 3000:3000 -e ALLOW_MOCK_AUTH=true cl-cms-api`.
+  The image is multi-stage on `node:22-bookworm-slim` and runs as `node`, with a `HEALTHCHECK` on `/health/live`.
+  Mock auth must be allowed explicitly because the image runs with `NODE_ENV=production`.
 
 | Script                 | Purpose                                         |
 | ---------------------- | ----------------------------------------------- |

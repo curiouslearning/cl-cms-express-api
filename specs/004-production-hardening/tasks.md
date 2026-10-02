@@ -86,8 +86,18 @@ description: "Task list for 004-production-hardening"
 
 ## Phase 8: Polish
 
-- [ ] T009 Run the quickstart against `npm run build && npm start` (with a `.env`), and update `README.md` (env,
+- [X] T009 Run the quickstart against `npm run build && npm start` (with a `.env`), and update `README.md` (env,
   logs, health, rate limits, container) and `CLAUDE.md` commands if needed. (SC-001–SC-005)
+  *Done:* checked against `npm run build` + `node dist/server.js` with `ENV_FILE` pointing at a scratch file.
+  - The file's `PORT=3458` was honoured.
+  - `/health/live` returned 200, and `/health/ready` returned 200 with database + objectStore `ok`.
+  - `X-Request-Id: demo-1` was echoed and logged, and the `RateLimit-*` headers were present.
+  - The 11th sign-in was a 429.
+  - Log lines were JSON.
+  - SIGTERM could not be exercised: on Windows `process.kill` terminates the process outright (exit 1, no
+    handler), so graceful shutdown is covered by its scenarios only. A Linux/container run is listed for the second
+    pass.
+  - `CLAUDE.md` was left unchanged: agent instructions are the human's to edit. Its command list is still accurate.
 
 ## Dependencies
 
