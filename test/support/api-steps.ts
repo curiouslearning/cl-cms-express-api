@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { strToU8, zipSync } from 'fflate';
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
 import request, { type Response, type Test } from 'supertest';
@@ -429,6 +431,11 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
   then('the response body should not contain the session id', () => {
     expect(cookie).not.toBeNull();
     expect(last().text).not.toContain(cookie ?? '');
+  });
+
+  then(/^the repository file "(.*)" should contain the line "(.*)"$/, (file: string, line: string) => {
+    const text = readFileSync(path.resolve(__dirname, '../..', file), 'utf8');
+    expect(text.split('\n').map((l) => l.trimEnd())).toContain(line);
   });
 
   then('the response body should be empty', () => {

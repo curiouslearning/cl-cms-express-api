@@ -21,7 +21,7 @@ description: "Task list for 004-production-hardening"
 
 ## Phase 1: Repository hygiene
 
-- [ ] T001 [P] [US5] Add `.gitattributes` (`* text=auto eol=lf`, with binary patterns for `*.png`, `*.zip`, `*.db`).
+- [X] T001 [P] [US5] Add `.gitattributes` (`* text=auto eol=lf`, with binary patterns for `*.png`, `*.zip`, `*.db`).
   CORS (`src/shared/http/cors.ts`):
   - allow `Authorization`, `Content-Type`, `Idempotency-Key` and `X-Request-Id`, plus `X-Mock-User` only when
     `CorsOptions.allowTestHeader`;

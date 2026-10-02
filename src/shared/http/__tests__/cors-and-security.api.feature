@@ -22,7 +22,7 @@ Feature: CORS and security headers
     When I send a preflight request for PATCH "/api/languages/en" from origin "https://cms.example.org"
     Then the response status should be 204
     And the response header "Access-Control-Allow-Methods" should be "GET, POST, PUT, PATCH, DELETE, OPTIONS"
-    And the response header "Access-Control-Allow-Headers" should be "Authorization, Content-Type, X-Mock-User"
+    And the response header "Access-Control-Allow-Headers" should be "Authorization, Content-Type, Idempotency-Key, X-Request-Id, X-Mock-User"
 
   Scenario: Preflight from another origin
     When I send a preflight request for DELETE "/api/languages/en" from origin "https://evil.example.com"
@@ -34,3 +34,18 @@ Feature: CORS and security headers
     Then the response header "X-Content-Type-Options" should be "nosniff"
     And the response header "X-Frame-Options" should be "DENY"
     And the response header "X-Powered-By" should be absent
+
+  Scenario: Responses expose the headers the contract defines
+    Given I am signed in as an editor
+    When I GET "/api/engines" from origin "https://cms.example.org"
+    Then the response header "Access-Control-Expose-Headers" should be "Location, Retry-After, X-Request-Id, RateLimit-Limit, RateLimit-Remaining, RateLimit-Reset"
+
+  Scenario: Outside tests the test identity header is not allowed
+    Given the server does not honour the test identity header
+    When I send a preflight request for PATCH "/api/languages/en" from origin "https://cms.example.org"
+    Then the response header "Access-Control-Allow-Headers" should be "Authorization, Content-Type, Idempotency-Key, X-Request-Id"
+
+  Scenario: Text files are checked out with LF
+    Then the repository file ".gitattributes" should contain the line "* text=auto eol=lf"
+    And the repository file ".gitattributes" should contain the line "*.png binary"
+    And the repository file ".gitattributes" should contain the line "*.zip binary"

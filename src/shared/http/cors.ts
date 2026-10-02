@@ -7,11 +7,22 @@ export interface CorsOptions {
   allowLocalhost: boolean;
   /** Seconds a browser may cache a preflight result. */
   maxAgeSeconds?: number;
+  /** Also allow the test-only `X-Mock-User` header (only when the test identity is enabled). */
+  allowTestHeader?: boolean;
 }
 
 const ALLOWED_METHODS = 'GET, POST, PUT, PATCH, DELETE, OPTIONS';
-const ALLOWED_HEADERS = 'Authorization, Content-Type, X-Mock-User';
-const EXPOSED_HEADERS = 'Location';
+const ALLOWED_HEADERS = ['Authorization', 'Content-Type', 'Idempotency-Key', 'X-Request-Id'];
+const TEST_HEADER = 'X-Mock-User';
+/** Response headers the contract defines that browser code may read. */
+const EXPOSED_HEADERS = [
+  'Location',
+  'Retry-After',
+  'X-Request-Id',
+  'RateLimit-Limit',
+  'RateLimit-Remaining',
+  'RateLimit-Reset',
+].join(', ');
 
 const normalizeOrigin = (origin: string): string | undefined => {
   try {
@@ -39,6 +50,7 @@ export function isOriginAllowed(origin: string | undefined, options: CorsOptions
  */
 export function createCors(options: CorsOptions): RequestHandler {
   const maxAge = String(options.maxAgeSeconds ?? 600);
+  const allowedHeaders = [...ALLOWED_HEADERS, ...(options.allowTestHeader ? [TEST_HEADER] : [])].join(', ');
 
   return (req, res, next) => {
     const origin = req.header('origin');
@@ -50,7 +62,7 @@ export function createCors(options: CorsOptions): RequestHandler {
       res.setHeader('Access-Control-Expose-Headers', EXPOSED_HEADERS);
       if (req.method === 'OPTIONS') {
         res.setHeader('Access-Control-Allow-Methods', ALLOWED_METHODS);
-        res.setHeader('Access-Control-Allow-Headers', ALLOWED_HEADERS);
+        res.setHeader('Access-Control-Allow-Headers', allowedHeaders);
         res.setHeader('Access-Control-Max-Age', maxAge);
       }
     }

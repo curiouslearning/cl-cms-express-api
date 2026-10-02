@@ -201,7 +201,7 @@ export function createApp(deps: AppDeps): Express {
   app.disable('x-powered-by');
   app.set('trust proxy', trustProxy);
   app.use(securityHeaders({ hsts }));
-  app.use(createCors(cors));
+  app.use(createCors({ ...cors, allowTestHeader: deps.testIdentity !== undefined }));
   app.use(express.json({ limit: '100kb' }));
 
   for (const { path, access, router } of mounts) {

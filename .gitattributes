@@ -1,0 +1,12 @@
+# Text files are stored and checked out with LF on every OS (Windows contributors included).
+* text=auto eol=lf
+
+# Binary content: never normalise.
+*.png binary
+*.jpg binary
+*.gif binary
+*.ico binary
+*.zip binary
+*.db binary
+*.woff binary
+*.woff2 binary
