@@ -481,7 +481,9 @@ Feature: Content uploads API
     Given uploads stream to a scratch temporary directory
     And I am signed in as a contributor
     When I start an upload with the idempotency key "abort-1" and disconnect midway
-    Then the scratch temporary directory should become empty
+    Then a temporary upload file should have existed before the disconnect
+    And the scratch temporary directory should become empty
+    And no file should have been stored
     When I upload to "/api/content-items" with the idempotency key "abort-1":
       | field      | value |
       | kind       | lang  |
@@ -542,7 +544,7 @@ Feature: Content uploads API
     And the response field "item.version" should equal 3
 
   Scenario: An upload over the limit stores nothing
-    Given uploads are limited to 64 bytes
+    Given uploads are limited to 64 bytes and stream to a scratch temporary directory
     And I am signed in as an editor
     When I upload to "/api/content-items" with:
       | field      | value |
@@ -551,6 +553,8 @@ Feature: Content uploads API
       | langCode   | fr    |
       | file       | @zip  |
     Then the response status should be 413
+    And no file should have been stored
+    And the scratch temporary directory should become empty
     When I GET "/api/content-items"
     Then the response should be a list of 13 items
     When I GET "/api/content-items?engineSlug=ftm&langCode=fr"

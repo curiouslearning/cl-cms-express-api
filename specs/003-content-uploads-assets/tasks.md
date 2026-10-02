@@ -194,7 +194,7 @@ Serial order: T001, T002, T003, T004, T005, T006, T007, T008, T009, T010, T011, 
 - ~~Two edge cases have no dedicated scenario, and the risk is accepted.~~ *Corrected after QA (2026-10-02):* the
   claim that `multipart.ts` cleanup ran on `close`/`error` was false. On a client disconnect the parser waited
   forever for its writes, leaking the temporary file and the Idempotency-Key claim. Fixed and covered by T014.
-  Parallel uploads to one tile are covered by T020.
+  Parallel uploads to one tile are covered by T019.
 
 ## Implementation Strategy
 
@@ -279,3 +279,17 @@ preview, and the seed walk-through. One agent works in this tree.
   - `void abandon()` → 1 fails.
 
   The race scenario passed 5 runs in a row.
+- [X] T024 (re-QA test hygiene; covers 002/003 test files)
+  - The abort scenario now removes its `cl-abort-*` folder after each scenario (72 leftovers in `os.tmpdir()` were
+    deleted once), and asserts that a temporary upload file existed before the disconnect and that nothing was
+    stored.
+  - "An upload over the limit stores nothing" also asserts that no object-store write happened (a recording
+    wrapper) and that the temporary folder is empty.
+  - The tampered-cookie coverage gains a real session id with one character changed.
+  - The architecture check is now a tested function (`crossFeatureImports`). It catches relative cross-feature
+    imports, double quotes and dynamic `import()`. The only allow-listed file is `src/shared/db/schema.ts`, the
+    Drizzle aggregator the constitution sanctions. Its outline over synthetic sources would fail against the old
+    single-quote, alias-only regex.
+  - The contract role check now reports operations whose guard cannot be derived, instead of skipping them.
+  - Fixed the wrong cross-reference in this file (parallel uploads are 003 T019, not T020), and added 003 T016 part
+    1 to the "Red not observed" list in `specs/002-cms-api-contract/review-notes.md`.

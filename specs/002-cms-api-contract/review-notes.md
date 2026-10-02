@@ -34,8 +34,10 @@ Consequences for reviewers:
 - **004 T010** (`6d6e0d2`) was committed with a lint error in a test step, so that commit is not lint-green.
   **004 T011** (`0a658db`) restores the gate.
 - Some tasks did not observe the failing ("Red") run before the code existed. Their tasks.md entries and the
-  orchestrator report say which: 002 T004, 003 T002 and T005 (the module was written first), and the
-  verification/coverage tasks whose behaviour already existed (002 T012, T021; 003 T011, T018, T019).
+  orchestrator report say which: 002 T004, 003 T002 and T005 (the module was written first), 003 T016 part 1 (the
+  awaited release; with the synchronous mock the scenario passed either way, and T023 later proved it with a
+  delayed release), and the verification/coverage tasks whose behaviour already existed (002 T012, T021; 003 T011,
+  T018, T019).
 
 ## Remaining idempotency gap: needs a transaction in B-LATER-1
 

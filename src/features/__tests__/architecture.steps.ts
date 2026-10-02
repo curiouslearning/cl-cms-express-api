@@ -12,6 +12,36 @@ const sourceFiles = (dir: string): string[] =>
     return full.endsWith('.ts') ? [full] : [];
   });
 
+/** Static `from '…'`, side-effect `import '…'` and dynamic `import('…')`, with either quote style. */
+const SPECIFIERS = /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)(['"])([^'"]+)\1/g;
+
+/** `src/features/<name>/<rest>` → [name, rest]; anything else → undefined. */
+const featureParts = (repoPath: string): [string, string] | undefined => {
+  const match = /^src\/features\/([^/]+)(?:\/(.*))?$/.exec(repoPath);
+  return match?.[1] ? [match[1], match[2] ?? ''] : undefined;
+};
+
+/**
+ * Imports in `source` (a file at `file`, repo-relative) that reach into another feature's internals. Another
+ * feature's public `index.ts` (`@/features/x`, `../x`, `../x/index`) is fine; anything deeper is a violation.
+ */
+export function crossFeatureImports(file: string, source: string): string[] {
+  const own = featureParts(file)?.[0];
+  const offenders: string[] = [];
+  for (const match of source.matchAll(SPECIFIERS)) {
+    const specifier = match[2] ?? '';
+    let target: string | undefined;
+    if (specifier.startsWith('@/')) target = `src/${specifier.slice(2)}`;
+    else if (specifier.startsWith('.')) target = path.posix.normalize(path.posix.join(path.posix.dirname(file), specifier));
+    if (!target) continue;
+    const parts = featureParts(target);
+    if (!parts || parts[0] === own) continue;
+    const rest = parts[1].replace(/\.ts$/, '');
+    if (rest !== '' && rest !== 'index') offenders.push(`${file} imports ${specifier}`);
+  }
+  return offenders;
+}
+
 const steps: StepDefinitions = ({ then }) => {
   then(/^every folder under "(.*)" should have an "(.*)"$/, (dir: string, file: string) => {
     const base = path.join(root, dir);
@@ -21,16 +51,23 @@ const steps: StepDefinitions = ({ then }) => {
     expect(missing).toEqual([]);
   });
 
-  then('no file outside a feature should import "@/features/<feature>/<file>"', () => {
-    const offenders: string[] = [];
-    for (const file of [...sourceFiles(path.join(root, 'src')), ...sourceFiles(path.join(root, 'test'))]) {
+  then("no file in the repository should import another feature's internals", () => {
+    const files = [...sourceFiles(path.join(root, 'src')), ...sourceFiles(path.join(root, 'test'))];
+    expect(files.length).toBeGreaterThan(50);
+    const offenders = files.flatMap((file) => {
       const rel = path.relative(root, file).split(path.sep).join('/');
-      const own = /^src\/features\/([^/]+)\//.exec(rel)?.[1];
-      for (const match of readFileSync(file, 'utf8').matchAll(/from '@\/features\/([^/']+)\/([^']+)'/g)) {
-        if (match[1] !== own) offenders.push(`${rel} imports @/features/${String(match[1])}/${String(match[2])}`);
-      }
-    }
+      // A feature's own tests may use its internals.
+      if (/^src\/features\/[^/]+\/__tests__\//.test(rel)) return [];
+      // The constitution's one sanctioned exception: the Drizzle schema aggregator re-exports every feature's
+      // `*.schema.ts`, with relative paths because drizzle-kit loads it without the path aliases (Principle V).
+      if (rel === 'src/shared/db/schema.ts') return [];
+      return crossFeatureImports(rel, readFileSync(file, 'utf8'));
+    });
     expect(offenders).toEqual([]);
+  });
+
+  then(/^the source "(.*)" in "(.*)" should be reported as (a violation|fine)$/, (source: string, file: string, verdict: string) => {
+    expect(crossFeatureImports(file, source)).toHaveLength(verdict === 'a violation' ? 1 : 0);
   });
 };
 

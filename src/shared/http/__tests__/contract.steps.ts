@@ -166,7 +166,15 @@ const steps: StepDefinitions = ({ given, then }) => {
     const mismatches: string[] = [];
     for (const [key, operation] of documented()) {
       const allowed = guarded.get(key);
-      if (!allowed || !Array.isArray(operation['x-roles'])) continue;
+      // Never skip silently: an operation whose guard could not be derived (or without x-roles) is a mismatch.
+      if (!allowed) {
+        mismatches.push(`${key}: no mounted route found to derive its role guard from`);
+        continue;
+      }
+      if (!Array.isArray(operation['x-roles'])) {
+        mismatches.push(`${key}: no x-roles`);
+        continue;
+      }
       const declared = (operation['x-roles'] as unknown[]).map(String).sort();
       if (declared.join(',') !== allowed.join(',')) {
         mismatches.push(`${key}: contract x-roles [${declared.join(', ')}], server allows [${allowed.join(', ')}]`);

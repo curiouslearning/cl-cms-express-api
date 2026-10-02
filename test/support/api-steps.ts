@@ -1,4 +1,4 @@
-import { mkdtempSync, readdirSync, readFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -124,6 +124,15 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     identity = null;
     await send('POST', '/api/session', JSON.stringify({ email: MOCK_USERS[roleFromPhrase(phrase)] }));
     expect(last().status).toBe(201);
+  });
+
+  given('I sign in with a session as an editor and one character of the cookie is changed', async () => {
+    identity = null;
+    await send('POST', '/api/session', JSON.stringify({ email: MOCK_USERS.editor }));
+    expect(last().status).toBe(201);
+    const real = cookie ?? '';
+    const last1 = real.slice(-1);
+    cookie = real.slice(0, -1) + (last1 === 'A' ? 'B' : 'A');
   });
 
   given(/^I send the session cookie "(.*)"$/, (value: string) => {
@@ -675,12 +684,55 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
 
   // Interrupted uploads: a real socket that disconnects mid-body.
   let scratchTemp: string | undefined;
+  let sawTempFile = false;
+  let storedKeys: string[] = [];
 
-  given('uploads stream to a scratch temporary directory', async () => {
+  afterEach(() => {
+    if (scratchTemp) rmSync(scratchTemp, { recursive: true, force: true });
+    scratchTemp = undefined;
+    sawTempFile = false;
+    storedKeys = [];
+  });
+
+  /** Every file under `dir`, recursively (the parser streams into a per-request sub-folder). */
+  const filesUnder = (dir: string): string[] =>
+    readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
+      entry.isDirectory() ? filesUnder(path.join(dir, entry.name)) : [path.join(dir, entry.name)],
+    );
+
+  const useScratchUploads = async (limits: { file?: number; icon?: number }): Promise<void> => {
     scratchTemp = mkdtempSync(path.join(tmpdir(), 'cl-abort-'));
     ctx.handle.close();
-    ctx = createTestContext({ uploadLimits: { tempRoot: scratchTemp } });
+    ctx = createTestContext({ uploadLimits: { ...limits, tempRoot: scratchTemp } });
     await ctx.ready;
+    // Record every write to the object store, so "stores nothing" can be asserted.
+    const objects = ctx.repositories.objects;
+    const putFile = objects.putFile.bind(objects);
+    const putBytes = objects.putBytes.bind(objects);
+    objects.putFile = (key, file, type) => {
+      storedKeys.push(key);
+      return putFile(key, file, type);
+    };
+    objects.putBytes = (key, bytes, type) => {
+      storedKeys.push(key);
+      return putBytes(key, bytes, type);
+    };
+  };
+
+  given('uploads stream to a scratch temporary directory', async () => {
+    await useScratchUploads({});
+  });
+
+  given(/^uploads are limited to (\d+) bytes and stream to a scratch temporary directory$/, async (limit: string) => {
+    await useScratchUploads({ file: Number(limit), icon: Number(limit) });
+  });
+
+  then('no file should have been stored', () => {
+    expect(storedKeys).toEqual([]);
+  });
+
+  then('a temporary upload file should have existed before the disconnect', () => {
+    expect(sawTempFile).toBe(true);
   });
 
   when(/^I start an upload with the idempotency key "(.*)" and disconnect midway$/, async (key: string) => {
@@ -710,8 +762,12 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     await new Promise<void>((done) => socket.once('connect', done));
     socket.write(head + body);
     socket.write(Buffer.alloc(4096, 1));
-    // Give the server time to start streaming the file to disk, then drop the connection.
-    await new Promise((done) => setTimeout(done, 150));
+    // Wait until the server is streaming the file to disk (proves there was something to clean up), then drop.
+    const dir = scratchTemp;
+    if (!dir) throw new Error('No scratch directory');
+    const deadline = Date.now() + 2000;
+    while (filesUnder(dir).length === 0 && Date.now() < deadline) await new Promise((done) => setTimeout(done, 10));
+    sawTempFile = filesUnder(dir).length > 0;
     socket.destroy();
     await new Promise((done) => setTimeout(done, 50));
     await new Promise<void>((done) => server.close(() => {
