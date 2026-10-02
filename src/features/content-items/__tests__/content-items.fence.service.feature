@@ -16,3 +16,26 @@ Feature: Upload fencing
       | kind   | engine | book    | title            |
       | engine | ftm    |         | Feed The Monster |
       | core   | crwp   | the-cat | The Cat          |
+
+  Scenario: A takeover before the first blob write stores no file
+    Given "editor@curiouslearning.org" has begun an upload with the key "slow-2"
+    And the claim will be taken over at fence check 2
+    When the language pack upload for "ftm" "fr" runs
+    Then the upload should be refused because its claim was taken over
+    And no file should have been written
+    And there should still be 2 "ftm" "fr" language packs
+
+  Scenario: A takeover before the insert stores no item and removes its files
+    Given "editor@curiouslearning.org" has begun an upload with the key "slow-3"
+    And the claim will be taken over at fence check 3
+    When the language pack upload for "ftm" "fr" runs
+    Then the upload should be refused because its claim was taken over
+    And the files it wrote should have been removed
+    And there should still be 2 "ftm" "fr" language packs
+
+  Scenario: A completion by a former owner is ignored
+    Given a claims store where "first" claimed "K" at "2026-10-02T08:00:00.000Z"
+    And "second" took "K" over at "2026-10-02T08:16:00.000Z"
+    When "first" completes "K"
+    Then the completion should be refused
+    And "second" should still hold "K"

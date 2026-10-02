@@ -111,6 +111,48 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     );
   });
 
+  when(/^the language pack upload for "(.*)" "(.*)" runs$/, async (engine: string, lang: string) => {
+    await run({ kind: 'lang', engineSlug: engine, langCode: lang, versionNotes: '' });
+  });
+
+  then('no file should have been written', () => {
+    expect(written).toEqual([]);
+  });
+
+  then('the files it wrote should have been removed', async () => {
+    expect(written.length).toBeGreaterThan(0);
+    for (const key of written) expect(await objects.exists(key)).toBe(false);
+  });
+
+  then(/^there should still be (\d+) "(.*)" "(.*)" language packs$/, async (count: string, engine: string, lang: string) => {
+    expect(await repository.findAll({ kind: 'lang', engineSlug: engine, langCode: lang })).toHaveLength(Number(count));
+  });
+
+  // The claims mock on its own: a former owner's completion must not mark the key done.
+  let store: UploadClaimsRepository;
+  let completed: boolean | undefined;
+
+  given(/^a claims store where "(.*)" claimed "(.*)" at "(.*)"$/, async (owner: string, key: string, iso: string) => {
+    store = createMockUploadClaimsRepository();
+    expect((await store.claim(key, owner, new Date(iso))).status).toBe('claimed');
+  });
+
+  given(/^"(.*)" took "(.*)" over at "(.*)"$/, async (owner: string, key: string, iso: string) => {
+    expect((await store.claim(key, owner, new Date(iso))).status).toBe('claimed');
+  });
+
+  when(/^"(.*)" completes "(.*)"$/, async (owner: string, key: string) => {
+    completed = await store.complete(key, owner, 'c0000000-0000-4000-8000-0000000000aa', 'lang|ftm||fr');
+  });
+
+  then('the completion should be refused', () => {
+    expect(completed).toBe(false);
+  });
+
+  then(/^"(.*)" should still hold "(.*)"$/, async (owner: string, key: string) => {
+    expect(await store.holds(key, owner)).toBe(true);
+  });
+
   then('the upload should be refused because its claim was taken over', () => {
     expect((refused as Error | undefined)?.name).toBe('ConflictError');
     expect((refused as Error).message).toContain('taken over');

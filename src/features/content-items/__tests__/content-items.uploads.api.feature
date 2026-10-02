@@ -555,3 +555,29 @@ Feature: Content uploads API
     Then the response should be a list of 13 items
     When I GET "/api/content-items?engineSlug=ftm&langCode=fr"
     Then the response should be a list of 2 items
+
+  Scenario: A slow claim release is still awaited before the error response
+    Given releasing an idempotency claim takes 100 ms
+    And I am signed in as a contributor
+    When I upload to "/api/content-items" with the idempotency key "slow-release-1":
+      | field      | value |
+      | engineSlug | ftm   |
+      | file       | @zip  |
+    Then the response status should be 400
+    When I upload to "/api/content-items" with the idempotency key "slow-release-1":
+      | field      | value |
+      | kind       | lang  |
+      | engineSlug | ftm   |
+      | langCode   | fr    |
+      | file       | @zip  |
+    Then the response status should be 201
+
+  Scenario: Two requests racing on one key: the second waits its turn, then replays the first
+    Given I am signed in as a contributor
+    When a first upload with the idempotency key "race-1" is still storing its file
+    And a second identical upload with the key "race-1" arrives
+    Then the second upload should be refused with 409 and a Retry-After header
+    When the first upload finishes
+    Then the first upload should have answered 201
+    When a third identical upload with the key "race-1" arrives
+    Then it should replay the first upload with 200

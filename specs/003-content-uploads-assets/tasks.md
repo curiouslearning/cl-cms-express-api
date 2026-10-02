@@ -263,3 +263,19 @@ preview, and the seed walk-through. One agent works in this tree.
   check-then-act window is documented in `specs/002-cms-api-contract/review-notes.md` as a B-LATER-1 transaction
   requirement. New `content-items.fence.service.feature` (a claims double that can be taken over at a chosen fence
   check): "A taken-over upload changes no engine or book settings" (red first).
+- [X] T023 (re-QA, from T016) Fence tests that kill the mutations QA found surviving:
+  - "A takeover before the first blob write stores no file" (a recording object store);
+  - "A takeover before the insert stores no item and removes its files";
+  - "A completion by a former owner is ignored" (the claims mock alone);
+  - "A slow claim release is still awaited before the error response" (release delayed 100 ms);
+  - a deterministic race between two real requests. The first upload is held inside its file write until the
+    scenario releases it, so the second request reliably gets 409 with `Retry-After: 5`, the first answers 201, and
+    a third gets a 200 replay of the same item.
+
+  Mutation runs on 2026-10-02, each failing at least one scenario:
+  - fence before the first blob write removed → 2 fail;
+  - fence before the insert removed → 1 fails;
+  - mock `complete()` ignoring the owner → 1 fails;
+  - `void abandon()` → 1 fails.
+
+  The race scenario passed 5 runs in a row.

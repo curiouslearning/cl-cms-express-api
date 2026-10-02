@@ -355,6 +355,71 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     expect(versions.join(', ')).toBe(list);
   });
 
+  given(/^releasing an idempotency claim takes (\d+) ms$/, (ms: string) => {
+    const claims = ctx.repositories.uploadClaims;
+    const release = claims.release.bind(claims);
+    claims.release = async (key, owner) => {
+      await new Promise((done) => setTimeout(done, Number(ms)));
+      await release(key, owner);
+    };
+  });
+
+  // A deterministic race: the first upload is held inside its file write until the scenario lets it go.
+  let firstUpload: Promise<Response> | undefined;
+  let letFirstFinish: (() => void) | undefined;
+  let firstResponse: Response | undefined;
+
+  const raceUpload = (key: string): Test => {
+    let req = request(ctx.app).post('/api/content-items').set('Idempotency-Key', key);
+    if (identity) req = req.set(MOCK_USER_HEADER, identity);
+    const zip = attachments['@zip'];
+    if (!zip) throw new Error('No @zip fixture');
+    return req.field('kind', 'lang').field('engineSlug', 'ftm').field('langCode', 'fr').attach('file', zip.bytes, zip.filename);
+  };
+
+  when(/^a first upload with the idempotency key "(.*)" is still storing its file$/, async (key: string) => {
+    const objects = ctx.repositories.objects;
+    const putFile = objects.putFile.bind(objects);
+    let entered: () => void = () => undefined;
+    const reachedWrite = new Promise<void>((done) => {
+      entered = done;
+    });
+    const gate = new Promise<void>((done) => {
+      letFirstFinish = done;
+    });
+    objects.putFile = async (k, file, type) => {
+      entered();
+      await gate;
+      return putFile(k, file, type);
+    };
+    firstUpload = raceUpload(key).then((r) => r);
+    await reachedWrite;
+  });
+
+  when(/^a (?:second|third) identical upload with the key "(.*)" arrives$/, async (key: string) => {
+    response = await raceUpload(key);
+  });
+
+  then('the second upload should be refused with 409 and a Retry-After header', () => {
+    expect(last().status).toBe(409);
+    expect(last().headers['retry-after']).toBe('5');
+  });
+
+  when('the first upload finishes', async () => {
+    letFirstFinish?.();
+    firstResponse = await firstUpload;
+  });
+
+  then(/^the first upload should have answered (\d+)$/, (status: string) => {
+    expect(firstResponse?.status).toBe(Number(status));
+  });
+
+  then(/^it should replay the first upload with (\d+)$/, (status: string) => {
+    expect(last().status).toBe(Number(status));
+    expect((last().body as { deduped: boolean }).deduped).toBe(true);
+    expect((last().body as { item: { id: string } }).item.id).toBe((firstResponse?.body as { item: { id: string } }).item.id);
+  });
+
   when('I GET the icon of the uploaded item', async () => {
     if (!uploadedId) throw new Error('Nothing was uploaded');
     await send('GET', `/api/content-items/${uploadedId}/icon`);
