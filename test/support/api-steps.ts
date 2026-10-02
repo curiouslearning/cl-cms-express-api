@@ -281,6 +281,15 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     await anonymousGet(`${previewBase()}/`);
   });
 
+  when('I GET the preview entry with an upper-case path without credentials', async () => {
+    await anonymousGet(`${previewBase().toUpperCase().replace(previewToken?.toUpperCase() ?? '', previewToken ?? '')}/`);
+  });
+
+  when('I GET the preview entry with a percent-encoded token without credentials', async () => {
+    const encoded = [...(previewToken ?? '')].map((c) => `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`).join('');
+    await anonymousGet(`/api/previews/${encoded}/`);
+  });
+
   when('I GET the preview without its trailing slash', async () => {
     await anonymousGet(previewBase());
   });

@@ -1,6 +1,6 @@
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
 import { featurePath } from '@test/support/test-app';
-import { createLogger, LOG_LEVELS, redact, type Logger, type LogLevel } from '../logging';
+import { createLogger, LOG_LEVELS, redact, redactPath, type Logger, type LogLevel } from '../logging';
 
 const asLevel = (value: string): LogLevel => {
   const level = LOG_LEVELS.find((l) => l === value);
@@ -22,6 +22,10 @@ const steps: StepDefinitions = ({ given, when, then }) => {
 
   then(/^redacting a record with the nested value "(.*)" should hide it$/, (secret: string) => {
     expect(JSON.stringify(redact({ outer: { list: [secret] } }))).not.toContain(secret);
+  });
+
+  then(/^redacting the request path "(.*)" should give "(.*)"$/, (raw: string, output: string) => {
+    expect(redactPath(raw)).toBe(output);
   });
 
   given(/^a logger at level "(.*)"$/, (level: string) => {

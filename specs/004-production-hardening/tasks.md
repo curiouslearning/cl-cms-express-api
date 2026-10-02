@@ -110,3 +110,14 @@ description: "Task list for 004-production-hardening"
 - T009 needs all.
 
 Serial order: T001–T009.
+
+---
+
+## Fixes from the QA pass (2026-10-02; D5: each fix is a new task with its own commit)
+
+- [X] T010 (QA D2) Preview-token redaction could be bypassed: the pattern was case-sensitive (Express routing is
+  not), and it only matched raw token characters. Tokens are now matched case-insensitively up to the next
+  separator, and request paths are percent-decoded before redaction (`redactPath`; malformed escapes fall back to
+  the raw path). Scenarios: a redaction outline (upper case, encoded token, encoded `%2F` separators, malformed
+  escape), and "Preview tokens never reach the logs, whatever the request looks like" (upper-case path,
+  percent-encoded token).

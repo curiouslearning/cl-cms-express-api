@@ -16,3 +16,13 @@ Feature: Log redaction and levels
     Given a logger at level "warn"
     When it logs "a" at "info", "b" at "warn" and "c" at "error"
     Then it should have written "b, c"
+
+  Scenario Outline: Preview tokens are redacted whatever the case or encoding of the path
+    Then redacting the request path "<path>" should give "<output>"
+
+    Examples:
+      | path                                                                   | output                               |
+      | /API/PREVIEWS/AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde/             | /api/previews/[redacted]/            |
+      | /api/previews/%41bCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde/game.js    | /api/previews/[redacted]/game.js     |
+      | /api%2Fpreviews%2FAbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde%2Fgame.js | /api/previews/[redacted]/game.js    |
+      | /api/previews/%E0%A4%A/broken                                          | /api/previews/[redacted]/broken      |

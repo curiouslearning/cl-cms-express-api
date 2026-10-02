@@ -52,3 +52,15 @@ Feature: Structured request logging
     Given the engines store fails with "boom"
     When I GET "/api/engines"
     Then exactly one request log line should be captured for "GET /api/engines" with status 500
+
+  Scenario Outline: Preview tokens never reach the logs, whatever the request looks like
+    Given I am signed in as an editor
+    And I created a preview of content item "c0000000-0000-4000-8000-000000000003"
+    And I remember the response field "token" as a secret
+    When I GET the preview entry <variant> without credentials
+    Then no captured log line should contain a remembered secret
+
+    Examples:
+      | variant                      |
+      | with an upper-case path      |
+      | with a percent-encoded token |

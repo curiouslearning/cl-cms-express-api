@@ -21,10 +21,25 @@ export interface Logger {
 
 const SECRETS: [RegExp, string][] = [
   // Personal access tokens: never log any part of them (the POC logged a prefix).
-  [/crmcp_[0-9a-zA-Z]+/g, 'crmcp_[redacted]'],
-  // Preview capability tokens in URLs.
-  [/\/api\/previews\/[A-Za-z0-9_-]+/g, '/api/previews/[redacted]'],
+  [/crmcp_[0-9a-z]+/gi, 'crmcp_[redacted]'],
+  // Preview capability tokens in URLs: any case (Express routing is case-insensitive) and any characters up to
+  // the next separator, so encoded or malformed tokens are hidden too.
+  [/\/api\/previews\/[^/\s"'?#]*/gi, '/api/previews/[redacted]'],
 ];
+
+/**
+ * Redacts a request path: percent-decoded first (so `%2F` separators and encoded tokens are seen), falling back
+ * to the raw path when it does not decode.
+ */
+export function redactPath(raw: string): string {
+  let decoded = raw;
+  try {
+    decoded = decodeURIComponent(raw);
+  } catch {
+    // Malformed escapes: redact the raw form.
+  }
+  return String(redact(decoded));
+}
 
 /** Hides secrets in every string of a value, recursively. */
 export function redact(value: unknown): unknown {
@@ -98,7 +113,7 @@ export function requestLogger(logger: Logger, now: () => number = () => performa
       const user = findCurrentUser(req);
       const fields = {
         method: req.method,
-        path: req.originalUrl.split('?')[0] ?? '',
+        path: redactPath(req.originalUrl.split('?')[0] ?? ''),
         status: res.statusCode,
         ms: Math.round((now() - started) * 10) / 10,
         user: user?.email ?? null,
