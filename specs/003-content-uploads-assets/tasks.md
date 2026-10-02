@@ -253,3 +253,7 @@ preview, and the seed walk-through. One agent works in this tree.
   `<html…>`, else after a leading doctype, else first. Tags inside HTML comments are ignored. Scenarios: doctype +
   no head, doctype only, `<head>` inside a comment (red first), and the bridge script run in a `node:vm` sandbox
   with a fake window and console, checking the posted message shape.
+- [X] T021 (re-QA, existing behaviour) A malformed escape in a preview URL (`/api/previews/%E0%A4%A/`,
+  `/api/previews/<token>/%E0%A4%A`) gave a 500 and an error-level log with a `URIError`, which anonymous callers
+  could trigger at will. The error handler now maps `URIError` to 400 `BAD_REQUEST` in the envelope and logs it at
+  `warn`. Outline "A malformed escape in the URL is a client error, not a server error" (red first).

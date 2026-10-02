@@ -45,6 +45,12 @@ const translate = (err: unknown, log: Logger): Translated => {
   if (err instanceof AppError) return envelope(err.status, err.code, err.message);
   const parserError = bodyParserError(err);
   if (parserError) return parserError;
+  // Express decodes route params; a malformed escape (e.g. "%E0%A4%A") is the client's mistake, and anonymous
+  // callers must not be able to fill the error log with it.
+  if (err instanceof URIError) {
+    log.warn('malformed URL encoding', { err: err.message });
+    return envelope(400, 'BAD_REQUEST', 'Malformed percent-encoding in the URL');
+  }
   log.error('unexpected error', errorFields(err, false));
   return envelope(500, 'INTERNAL_ERROR', 'Internal server error');
 };

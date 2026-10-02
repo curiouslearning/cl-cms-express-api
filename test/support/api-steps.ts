@@ -540,6 +540,10 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     expect(ctx.logs.filter((line) => line.includes(text))).toEqual([]);
   });
 
+  then('no error-level log line should be captured', () => {
+    expect(logLines().filter((line) => line.level === 'error')).toEqual([]);
+  });
+
   then('no request log line should be captured', () => {
     expect(requestLines()).toEqual([]);
   });

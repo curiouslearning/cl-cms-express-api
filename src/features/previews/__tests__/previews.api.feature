@@ -128,3 +128,15 @@ Feature: Preview serving
     When I GET the preview file "game.js" without credentials
     Then the response status should be 409
     And the error code should be "CONFLICT"
+
+  Scenario Outline: A malformed escape in the URL is a client error, not a server error
+    Given I am not signed in
+    When I GET "<url>" without credentials
+    Then the response status should be 400
+    And the error code should be "BAD_REQUEST"
+    And no error-level log line should be captured
+
+    Examples:
+      | url                                                        |
+      | /api/previews/%E0%A4%A/                                    |
+      | /api/previews/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/%E0%A4%A |
