@@ -1,0 +1,197 @@
+---
+
+description: "Task list for 003-content-uploads-assets"
+---
+
+# Tasks: Content uploads and assets
+
+**Input**: `specs/003-content-uploads-assets/` (spec, plan, research, data-model, quickstart, contracts) and
+`docs/openapi.yaml` (`x-planned-paths`).
+
+**Tests**: MANDATORY (Principle III). Every task carries its Gherkin scenarios. They are seen to fail inside the task
+and committed green.
+
+## Commits (Principle VIII)
+
+- One task = exactly one commit (code + tests + `[X]`).
+- typecheck, lint and test (coverage ≥ 80%) pass at every commit.
+- Subject: `<type>(<feature>): <TaskID> <summary>`. Body: `Spec: specs/003-content-uploads-assets/tasks.md#<TaskID>`.
+- A task that mounts a route moves that operation from `x-planned-paths` into `paths` in `docs/openapi.yaml`, so the
+  contract test stays green.
+
+---
+
+## Phase 1: Foundational
+
+- [ ] T001 [P] Add `src/shared/storage/object-store.ts`: the `ObjectStore` port, `createMemoryObjectStore(seed)` and
+  `createLocalObjectStore(dir, seed)` (content type in a sidecar, seed written once when missing, key validation).
+  Service scenarios in `src/shared/storage/__tests__/object-store.service.feature` + `.steps.ts` (both
+  implementations, the local one in a scratch dir under `os.tmpdir()`):
+  - "Stored bytes come back with their content type"
+  - "A temporary file is moved into the store"
+  - "Deleting is idempotent"
+  - "Keys that could escape the store are refused"
+  - "Seed objects are written once"
+
+  (FR-010; R3)
+- [ ] T002 [P] Add the `busboy` + `fflate` dependencies and `@types/busboy`. Add `src/shared/http/multipart.ts`
+  (`parseMultipart(req, limits)` → `{ fields, files }`, streaming files to temp files; 413/415/400 mapping;
+  `cleanup()`). Service scenarios in `src/shared/http/__tests__/multipart.service.feature` + `.steps.ts` against a tiny
+  Express app:
+  - "Fields and files are parsed and files land on disk"
+  - "A file over its limit is refused with 413 and leaves no temporary file"
+  - "A non-multipart body is refused with 415"
+  - "Temporary files are removed after the handler"
+
+  (FR-002; R1)
+- [ ] T003 Content items gain `storageKey`/`iconStorageKey` (with `hasIcon` derived) in
+  `content-items.repository.ts`, the mock, the fixtures and the service. Add `content-items.blobs.ts`: deterministic
+  ZIPs for every seeded item and a PNG icon for every lang item (R9). Register `objects` in
+  `src/shared/data/repositories.ts`, seeded with the blobs. Add `OBJECT_STORE_DIR` to `src/config/env.ts` (default
+  `data/objects`) and wire `createLocalObjectStore` in `src/server.ts`. Superseded clean-up deletes the removed
+  versions' objects (via an `objects` dep). Scenarios:
+  - `content-items.service.feature`: "Every seeded item has a ZIP and every seeded language pack an icon";
+  - `content-items.api.feature`: "Removing superseded versions also removes their stored files".
+
+  (FR-011, FR-017)
+
+---
+
+## Phase 2: User Story 4 (part) - icons (P2, needed by the inventory)
+
+- [ ] T004 [US4] `GET /api/content-items/:id/icon` in `content-items.routes.ts` (signed in; `image/png`;
+  `Cache-Control: private, max-age=300`; 404 without an icon). Move the operation into `paths`. Scenarios in
+  `content-items.api.feature`:
+  - "A language pack's icon is served as PNG"
+  - "Items without an icon answer 404"
+  - "Icons need a signed-in caller"
+
+  (FR-012)
+
+---
+
+## Phase 3: User Story 1 - language pack uploads (P1) 🎯 MVP
+
+- [ ] T005 [US1] Add the upload service `content-items.uploads.ts` and `POST /api/content-items` (multipart, every
+  signed-in role) for `kind=lang`:
+  - known language, initialized engine, and the book rule;
+  - ZIP and PNG magic-byte checks, and the icon limit of 2 MB;
+  - the version is the next version; the item is `development`;
+  - `uploadedBy`;
+  - blobs go through `ObjectStore.putFile`;
+  - `onContentChange('language pack uploaded')`.
+
+  Repository: `insert` and `nextVersion`. Ports from engines and languages are wired in `src/app.ts`. Move the
+  operation into `paths` (documenting only `kind=lang` behaviour until T006/T007). API scenarios in
+  `src/features/content-items/__tests__/content-items.uploads.api.feature` + `.steps.ts`, through a new shared step
+  in `test/support/api-steps.ts` (`I upload to "…" with:` + a field/value table, where `@name` attaches a named
+  fixture blob): US1 scenarios 1, 2, 5, 6, 7, plus:
+  - "Not a ZIP is refused"
+  - "An icon that is not a PNG is refused"
+  - "A non-multipart upload is refused with 415"
+  - "An upload over 200 MB is refused with 413" (with the limit injected low, e.g. 1 kB, through the module deps)
+  - "A rejected upload stores nothing"
+
+  (FR-001–FR-003, FR-004, FR-006, FR-008)
+- [ ] T006 [US1] Add auto-add to the uploader's manifest. Add `addDevelopmentEntry(manifestId, tile)` to manifests
+  (no `onChange`; it skips duplicates and language manifests of another language), and a users port for the uploader's
+  `autoAddManifest`. The protected target relies on reconciliation. `autoAddedTo` goes in the response. Scenarios in
+  `content-items.uploads.api.feature`:
+  - "The tile is added to the uploader's auto-add manifest" (contributor → the pilot manifest), US1-3
+  - "An uploader auto-adding to all-development sees the tile there", US1-4
+  - "A language manifest of another language is left alone"
+  - "An uploader without an auto-add manifest gets none"
+  - "Uploading twice does not add the tile twice"
+
+  (FR-007; R6)
+
+---
+
+## Phase 4: User Story 2 - engine and book uploads (P1)
+
+- [ ] T007 [US2] Add `kind=engine` and `kind=core` to the upload service. Add `upsertEngine`, `upsertCore` and
+  `findCore` to the engines repository and mock (`src/features/engines/engines.repository*.ts`). Settings parsing:
+  `hasCoreLevel` `'true'`/`'false'`, orientation, `userType`; default values on creation. Contributor 403 rules.
+  Scenarios in `content-items.uploads.api.feature`: US2 scenarios 1–7, plus "A reserved slug becomes initialized after
+  its first engine upload" (via `GET /api/engine-slugs/{slug}`). (FR-004, FR-005; R5)
+
+---
+
+## Phase 5: User Story 3 - retries and limits (P1)
+
+- [ ] T008 [US3] Add idempotency. Add `content-items.claims.repository.ts` + `.mock.ts` (stale takeover after 15 min,
+  with an injected clock). The route claims `Idempotency-Key` before parsing, then completes or releases it. Failures
+  delete the blobs stored by that attempt. Header validation. Scenarios in `content-items.uploads.api.feature`: US3
+  scenarios 1–4, plus "A malformed Idempotency-Key is a validation error". Service scenario in
+  `content-items.service.feature`: "An abandoned claim can be taken over after 15 minutes". (FR-009; R4)
+
+---
+
+## Phase 6: User Story 4 - preview (P2)
+
+- [ ] T009 [US4] Add the `src/features/previews/` feature:
+  - repository + mock (tokens, TTL 30 min, injected clock and token generator);
+  - `previews.service.ts` (`create(itemId, channel)`, which resolves the ZIP set from content-items, engines and
+    languages through ports, the entry query from the URL template, the title and the orientation);
+  - `POST /api/content-items/:id/previews`, mounted in the content-items router through a previews port.
+
+  Move the operation into `paths`. Scenarios:
+  - API, `content-items.api.feature`: US4 scenarios 2 and 5, plus "Production previews use production tiers";
+  - service, `src/features/previews/__tests__/previews.service.feature`: "Tokens expire after 30 minutes", "The
+    entry query comes from the engine's URL template".
+
+  (FR-013)
+- [ ] T010 [US4] Add preview serving: `src/features/previews/previews.extract.ts` (fflate with limits, last ZIP wins,
+  traversal guard, shallowest `index.html`, LRU cache), `previews.html.ts` (`rewriteHtmlRootPaths` and the webpack
+  `publicPath` patch, ported), the MIME table, and `previews.routes.ts`. That router uses `Router({ strict: true })`
+  and serves:
+  - `GET /api/previews/:token` → 302;
+  - `GET /:token/` → entry;
+  - `GET /:token/*path` → asset.
+
+  Responses get the sandbox CSP/headers from R7 (overriding the global CSP). The router is mounted `public`. Move the
+  three operations into `paths`. Teach the contract test `*path` ↔ `{path}`. Scenarios in
+  `src/features/previews/__tests__/previews.api.feature` + `.steps.ts`:
+  - US4 scenarios 3, 4, 6
+  - "Preview pages run in a sandbox without the session"
+  - "Book and language files override the engine's"
+  - "A package without index.html cannot be previewed"
+  - "An oversized package is refused"
+
+  (FR-014, FR-015, FR-016)
+
+---
+
+## Phase 7: User Story 5 + polish
+
+- [ ] T011 [US5] Add the seed walk-through scenarios in `src/features/previews/__tests__/previews.api.feature`: "Every
+  seeded language pack can be previewed on its channel" (US5-2), and "Each test account signs in with its role"
+  (US5-3, in `session.api.feature`). Fix any fixture gaps they reveal. Document the test accounts and
+  `OBJECT_STORE_DIR` in `README.md`. (FR-017, SC-004)
+- [ ] T012 Remove the now-empty `x-planned-paths` from `docs/openapi.yaml`, run the 003 `quickstart.md` against
+  `npm run build && npm start` (`NODE_ENV=development`, a scratch `OBJECT_STORE_DIR`), and fix doc drift in
+  `quickstart.md` and the mapping table. (SC-001, SC-006)
+
+---
+
+## Dependencies & Execution Order
+
+- T001 and T002 are independent. T003 depends on T001.
+- T004 depends on T003. T005 depends on T001, T002 and T003. T006 depends on T005. T007 depends on T005. T008 depends
+  on T005.
+- T009 depends on T003. T010 depends on T009.
+- T011 depends on T010 and T007. T012 depends on all.
+
+Serial order: T001, T002, T003, T004, T005, T006, T007, T008, T009, T010, T011, T012.
+
+## Analysis notes (speckit-analyze, 2026-10-02)
+
+- Every FR-001–FR-017 and SC-001–SC-006 maps to at least one task.
+- Two edge cases have no dedicated scenario, and the risk is accepted. Client disconnect mid-upload: `multipart.ts`
+  cleanup runs on `close`/`error` and is unit-scenario'd for errors only. Parallel uploads to one tile: the mock
+  allocates versions synchronously, and B-LATER-1 needs a unique constraint plus retry.
+
+## Implementation Strategy
+
+Storage first (T001–T003), then language uploads as the MVP (T005–T006), then engine/book uploads, idempotency,
+preview, and the seed walk-through. One agent works in this tree.

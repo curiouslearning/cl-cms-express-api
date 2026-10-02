@@ -34,15 +34,15 @@
 | `content.promote(id)` | `POST /api/content-items/{id}/promotion` | 200 `{ item, replaced }` (ignore the body) |
 | `content.previewDemote(id)` | `POST /api/content-items/{id}/demotion?dryRun=true` | `cascaded.map(toContentRef)` |
 | `content.demote(id)` | `POST /api/content-items/{id}/demotion` | `cascaded.map(toContentRef)`; 409 when not in production |
-| `content.iconUrl(id)` | **spec 003** | icon serving is not in this contract version |
-| `content.previewInfo(id)` | **spec 003** | preview is not in this contract version |
+| `content.iconUrl(id)` | `GET /api/content-items/{id}/icon` | synchronous: `baseUrl + '/api/content-items/' + id + '/icon'`; `<img>` sends the session cookie on the same origin (spec 003) |
+| `content.previewInfo(id)` | `POST /api/content-items/{id}/previews` `{ channel? }` | `PreviewInfo = { title, channel, orientation, entryUrl: baseUrl + r.entryUrl }`. Pre-flight `GET entryUrl` as before; a non-2xx is an `ApiError` (spec 003) |
 | `slugs.engines()` | `GET /api/engine-slugs` | `{ slug, initialized, engine }` as they are (`engine` is `Engine \| null`) |
 | `slugs.cores()` | `GET /api/core-slugs` | `{ engineSlug, slug }` from each item |
 | `slugs.reserveEngine(slug)` | `POST /api/engine-slugs` `{ slug, confirmed: true }` | 201; 409 when already reserved |
 | `slugs.reserveCore(engineSlug, slug)` | `POST /api/core-slugs` `{ engineSlug, slug, confirmed: true }` | 201; 400 when the engine is not initialized or not core-level; 409 when taken |
-| `uploads.uploadEngine(u)` | **spec 003** | multipart uploads |
-| `uploads.uploadCore(u)` | **spec 003** | |
-| `uploads.uploadLanguagePack(u)` | **spec 003** | |
+| `uploads.uploadEngine(u)` | `POST /api/content-items` multipart: `kind=engine`, `file`, `engineSlug`, `versionNotes`, and when `u.meta` is set `title`, `urlTemplate`, `hasCoreLevel` (`'true'`/`'false'`), `orientation` | return `r.item` (an `InventoryItem`). Optional `Idempotency-Key` header (spec 003) |
+| `uploads.uploadCore(u)` | `POST /api/content-items` multipart: `kind=core`, `file`, `engineSlug`, `bookSlug`, `bookTitle`, `versionNotes` | return `r.item` (spec 003) |
+| `uploads.uploadLanguagePack(u)` | `POST /api/content-items` multipart: `kind=lang`, `file`, `icon?`, `engineSlug`, `langCode`, `bookSlug` (omit when `null`), `versionNotes` | return `r.item`; `r.autoAddedTo` names the manifest the tile joined (spec 003) |
 | `manifests.list()` | `GET /api/manifests` | `ManifestSummary` fields as they are (`langCode` is already `null` for `other`) |
 | `manifests.get(id)` | `GET /api/manifests/{id}` | `ManifestDetail = { manifest: <response without resolved>, resolved: response.resolved }`; 404 when missing |
 | `manifests.create(d)` | `POST /api/manifests` | body = `ManifestDraft`; response includes `resolved`, so no extra `validate` call is needed |
@@ -64,9 +64,8 @@
 | `users.update(email, patch)` | `PATCH /api/users/{email}` `{ role?, autoAddManifest? }` | send `autoAddManifest: null` to clear it |
 | `users.remove(email)` | `DELETE /api/users/{email}` | 204; the user's tokens are removed too |
 
-**Coverage**: 44 `CmsApi` members.
-- **39 map to this contract.**
-- **5 are deferred to spec 003**: `content.iconUrl`, `content.previewInfo` and the 3 uploads.
+**Coverage**: 44 `CmsApi` members, **all 44 mapped** (39 in spec 002, plus the 5 that spec 003 added: `content.iconUrl`,
+`content.previewInfo` and the 3 uploads).
 
 `manifests.publicUrl` is synchronous on the SPA side and reads the `publicUrl` field.
 

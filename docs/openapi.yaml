@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Curious Learning CMS API
-  version: 0.2.0
+  version: 0.3.0
   summary: REST contract shared by cl-express-api and cl-cms-app (decision D1).
   description: |
     Normative contract for the CMS backend. Spec: `specs/002-cms-api-contract/`.
@@ -19,8 +19,8 @@ info:
     bodies accept `""` or `null` for them. Creates answer 201 with `Location`, deletes 204 with no body, and
     background work 202. Every error uses the `Error` envelope. JSON bodies are limited to 100 kB.
 
-    **Not in this version.** Uploads, icons and preview (spec 003); `/health/live` and `/health/ready` (spec 004);
-    device-facing routes (open question M4); the MCP server (M5).
+    **Not in this version.** `/health/live` and `/health/ready` (spec 004); device-facing routes (open question M4);
+    the MCP server (M5). Uploads, icons and preview (spec 003) are listed under `x-planned-paths` until mounted.
 servers:
   - url: /
     description: Same origin (the dev proxy forwards `/api` and `/health`; decision D4)
@@ -36,6 +36,8 @@ tags:
   - name: content
   - name: manifests
   - name: publishing
+  - name: preview
+    description: Sandboxed game previews; capability URLs, no session.
   - name: tokens
   - name: users
   - name: learners
@@ -960,6 +962,153 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+# Operations planned by spec 003 (uploads, icons, preview). Each moves into `paths` in the task that mounts it, so
+# the contract test (mounted == documented) stays green at every commit. Empty once 003 is complete.
+x-planned-paths:
+  /api/content-items:
+    post:
+      tags: [content]
+      operationId: uploadContentItem
+      summary: Upload an engine, core (book) or language-pack ZIP
+      description: |
+        Streams `file` (≤ 200 MB) to temporary storage and stores it as the next `development` version. Reservation
+        rules: the engine slug is reserved; `core`/`lang` need an initialized engine; core-level engines need a
+        reserved `bookSlug`. The first `engine` upload creates the engine (needs `title` + `urlTemplate`).
+        Contributors cannot send engine settings for an initialized engine or change an existing book's title (403).
+        After a `lang` upload the tile is added to the uploader's auto-add manifest (`autoAddedTo`).
+      x-roles: [admin, user, contributor]
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: false
+          description: Claimed before the body is read. Replays answer 200 with `deduped:true`; in progress → 409 + `Retry-After`; reused for another upload → 409.
+          schema: { type: string, minLength: 1, maxLength: 200, pattern: '^[\x21-\x7E]+$' }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { $ref: '#/components/schemas/UploadRequest' }
+            encoding:
+              file: { contentType: 'application/zip, application/octet-stream' }
+              icon: { contentType: image/png }
+      responses:
+        '201':
+          description: Uploaded.
+          headers:
+            Location: { $ref: '#/components/headers/Location' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UploadResult' }
+        '200':
+          description: Idempotent replay of an earlier upload with the same key.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UploadResult' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+  /api/content-items/{id}/icon:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [content]
+      operationId: getContentItemIcon
+      summary: The language pack's icon
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: PNG icon.
+          content:
+            image/png:
+              schema: { type: string, format: binary }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/content-items/{id}/previews:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [content]
+      operationId: createPreview
+      summary: Create a 30-minute preview of a language pack
+      description: |
+        Resolves the ZIP set (engine and book from the channel's active versions, language = this item) and returns
+        a capability URL. Load `entryUrl` in a sandboxed iframe; it needs no session.
+      x-roles: [admin, user, contributor]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                channel: { allOf: [{ $ref: '#/components/schemas/Channel' }], default: development }
+      responses:
+        '201':
+          description: Preview ready.
+          headers:
+            Location: { $ref: '#/components/headers/Location' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Preview' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/previews/{token}:
+    parameters:
+      - $ref: '#/components/parameters/PreviewToken'
+    get:
+      tags: [preview]
+      operationId: redirectPreview
+      summary: Redirects to the trailing-slash entry so relative assets resolve
+      security: []
+      x-roles: []
+      responses:
+        '302': { description: 'Redirect to `/api/previews/{token}/`.' }
+  /api/previews/{token}/:
+    parameters:
+      - $ref: '#/components/parameters/PreviewToken'
+    get:
+      tags: [preview]
+      operationId: getPreviewEntry
+      summary: The game's index.html (sandboxed; the token is the capability)
+      security: []
+      x-roles: []
+      responses:
+        '200':
+          description: Entry HTML with root-relative paths rewritten. Served with a `sandbox allow-scripts` CSP.
+          content:
+            text/html:
+              schema: { type: string }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/previews/{token}/{path}:
+    parameters:
+      - $ref: '#/components/parameters/PreviewToken'
+      - name: path
+        in: path
+        required: true
+        description: Asset path inside the package; may contain `/` (Express 5 named wildcard `*path`).
+        schema: { type: string }
+    get:
+      tags: [preview]
+      operationId: getPreviewAsset
+      summary: A file from the extracted package (last ZIP wins)
+      security: []
+      x-roles: []
+      responses:
+        '200':
+          description: The file, with its MIME type.
+          content:
+            '*/*':
+              schema: { type: string, format: binary }
+        '404': { $ref: '#/components/responses/NotFound' }
+
 components:
   securitySchemes:
     cookieAuth:
@@ -983,6 +1132,12 @@ components:
       in: path
       required: true
       schema: { $ref: '#/components/schemas/ContentSlug' }
+    PreviewToken:
+      name: token
+      in: path
+      required: true
+      description: Unguessable preview capability (base64url, 43 characters), valid 30 minutes.
+      schema: { type: string, pattern: '^[A-Za-z0-9_-]{43}$' }
 
   headers:
     Location:
@@ -1016,7 +1171,12 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
     PayloadTooLarge:
-      description: '`PAYLOAD_TOO_LARGE`: JSON body over 100 kB. Applies to every operation with a body.'
+      description: '`PAYLOAD_TOO_LARGE`: JSON body over 100 kB, or an upload over its limit (file 200 MB, icon 2 MB).'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    UnsupportedMediaType:
+      description: '`UNSUPPORTED_MEDIA_TYPE`: wrong body type (e.g. not `multipart/form-data` for uploads) or charset.'
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
@@ -1464,6 +1624,54 @@ components:
                       code: { type: string }
                       displayName: { type: string }
                       createdAt: { $ref: '#/components/schemas/DateTime' }
+
+    UploadRequest:
+      type: object
+      required: [kind, engineSlug, file]
+      properties:
+        kind: { $ref: '#/components/schemas/ContentKind' }
+        engineSlug: { $ref: '#/components/schemas/ContentSlug' }
+        bookSlug: { $ref: '#/components/schemas/ContentSlug' }
+        langCode: { $ref: '#/components/schemas/LanguageCode' }
+        versionNotes: { type: string, maxLength: 2000 }
+        file: { type: string, format: binary, description: 'ZIP, ≤ 200 MB.' }
+        icon: { type: string, format: binary, description: '`lang` only: PNG, ≤ 2 MB.' }
+        title: { type: string, description: '`engine` only. Required on the first upload.' }
+        urlTemplate: { type: string, description: '`engine` only. Required on the first upload; uses `{lang}` and optional `{book}`.' }
+        userType: { $ref: '#/components/schemas/UserType' }
+        hasCoreLevel: { type: string, enum: ['true', 'false'], description: '`engine` only.' }
+        orientation: { $ref: '#/components/schemas/Orientation' }
+        bookTitle: { type: string, description: '`core` only. Defaults to the book slug.' }
+    UploadResult:
+      type: object
+      required: [item, autoAddedTo, deduped]
+      properties:
+        item: { $ref: '#/components/schemas/ContentItem' }
+        autoAddedTo: { type: [string, 'null'], description: Manifest the tile was added to (lang uploads), or null. }
+        deduped: { type: boolean, description: True when an earlier upload with the same Idempotency-Key was replayed. }
+    Preview:
+      type: object
+      required: [token, title, engineTitle, bookSlug, langCode, channel, orientation, entryQuery, entryUrl, expiresAt, zips]
+      properties:
+        token: { type: string }
+        title: { type: string }
+        engineTitle: { type: string }
+        bookSlug: { type: [string, 'null'] }
+        langCode: { type: string }
+        channel: { $ref: '#/components/schemas/Channel' }
+        orientation: { $ref: '#/components/schemas/Orientation' }
+        entryQuery: { type: string, description: 'Query string from the engine''s urlTemplate, e.g. `?cr_lang=en`.' }
+        entryUrl: { type: string, description: '`/api/previews/{token}/` + `entryQuery`; load it in an iframe.' }
+        expiresAt: { $ref: '#/components/schemas/DateTime' }
+        zips:
+          type: array
+          description: Ordered ZIP set (engine, optional book, language).
+          items:
+            type: object
+            required: [name, size]
+            properties:
+              name: { type: string }
+              size: { type: integer }
 
     McpToken:
       type: object
