@@ -309,3 +309,12 @@ preview, and the seed walk-through. One agent works in this tree.
   in a script with and without a real head, `<style>`, `<title>`, `<header>`, a BOM with no doctype / a doctype / an
   html tag, a public doctype with a quoted `>` alone and before an attribute head, plus unclosed comments and
   scripts, `1 < 2` text, `<?xml ?>` and a late doctype (red first: 10 rows failed on the regex version).
+- [X] T027 (QA D6, minor, from T024) The architecture check exempted `src/shared/db/schema.ts` entirely and
+  skipped every `__tests__` file, so the aggregator could import any internals and a test could reach into another
+  feature. Both exceptions now live in `crossFeatureImports`: the aggregator may only re-export a feature's
+  top-level `<x>.schema(.ts)`, and a `__tests__` file is treated as part of its own feature, free to use that
+  feature's internals but not another's. The repo walk no longer skips anything. Mutation rows cover `*.schema`
+  versus repository/service/nested/alias imports from the aggregator, the same specifier from another shared file,
+  and own-feature versus cross-feature imports from a test (red first: the `*.schema` rows failed without the
+  narrowed exception). Putting back either broad exemption fails rows (mutations killed: whole-file exemption, an
+  un-narrowed aggregator exemption, and a `__tests__` exemption).

@@ -21,9 +21,12 @@ const featureParts = (repoPath: string): [string, string] | undefined => {
   return match?.[1] ? [match[1], match[2] ?? ''] : undefined;
 };
 
+const SCHEMA_AGGREGATOR = 'src/shared/db/schema.ts';
+
 /**
  * Imports in `source` (a file at `file`, repo-relative) that reach into another feature's internals. Another
  * feature's public `index.ts` (`@/features/x`, `../x`, `../x/index`) is fine; anything deeper is a violation.
+ * A feature's files, its `__tests__` included, may use that feature's own internals, never another's.
  */
 export function crossFeatureImports(file: string, source: string): string[] {
   const own = featureParts(file)?.[0];
@@ -37,7 +40,12 @@ export function crossFeatureImports(file: string, source: string): string[] {
     const parts = featureParts(target);
     if (!parts || parts[0] === own) continue;
     const rest = parts[1].replace(/\.ts$/, '');
-    if (rest !== '' && rest !== 'index') offenders.push(`${file} imports ${specifier}`);
+    if (rest === '' || rest === 'index') continue;
+    // The constitution's one sanctioned exception: the Drizzle schema aggregator re-exports each feature's
+    // top-level `<x>.schema.ts`, with relative paths because drizzle-kit loads it without the path aliases
+    // (Principle V). Only `*.schema` specifiers are allowed there; anything else it imports is still a violation.
+    if (file === SCHEMA_AGGREGATOR && /^[^/]+\.schema$/.test(rest)) continue;
+    offenders.push(`${file} imports ${specifier}`);
   }
   return offenders;
 }
@@ -56,11 +64,6 @@ const steps: StepDefinitions = ({ then }) => {
     expect(files.length).toBeGreaterThan(50);
     const offenders = files.flatMap((file) => {
       const rel = path.relative(root, file).split(path.sep).join('/');
-      // A feature's own tests may use its internals.
-      if (/^src\/features\/[^/]+\/__tests__\//.test(rel)) return [];
-      // The constitution's one sanctioned exception: the Drizzle schema aggregator re-exports every feature's
-      // `*.schema.ts`, with relative paths because drizzle-kit loads it without the path aliases (Principle V).
-      if (rel === 'src/shared/db/schema.ts') return [];
       return crossFeatureImports(rel, readFileSync(file, 'utf8'));
     });
     expect(offenders).toEqual([]);
