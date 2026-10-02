@@ -222,6 +222,23 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '409': { $ref: '#/components/responses/Conflict' }
+  /api/engine-slugs/{slug}:
+    parameters:
+      - $ref: '#/components/parameters/EngineSlug'
+    get:
+      tags: [slugs]
+      operationId: getEngineSlug
+      summary: One reserved engine slug (the `Location` of a reservation)
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: The reservation, with the engine once initialized.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReservedEngine' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /api/core-slugs:
     get:
       tags: [slugs]
@@ -267,6 +284,31 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/core-slugs/{engineSlug}/{slug}:
+    parameters:
+      - name: engineSlug
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/ContentSlug' }
+      - name: slug
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/ContentSlug' }
+    get:
+      tags: [slugs]
+      operationId: getCoreSlug
+      summary: One reserved core slug (the `Location` of a reservation)
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: The reservation.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CoreSlugReservation' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
 
   # ── Languages ──────────────────────────────────────────────────────────────
   /api/languages:

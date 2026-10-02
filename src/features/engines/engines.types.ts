@@ -28,6 +28,8 @@ export interface EngineSlugReservation {
   createdAt: string;
   /** True once an engine ZIP has been uploaded under this slug. */
   initialized: boolean;
+  /** The engine once initialized; null before its first upload. */
+  engine: Engine | null;
 }
 
 export interface CoreSlugReservation {

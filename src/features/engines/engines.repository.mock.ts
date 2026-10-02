@@ -35,7 +35,9 @@ export function createMockEnginesRepository(seed: EnginesSeed = enginesFixtures(
 
     findCoreSlugReservations: (engineSlug) =>
       Promise.resolve(
-        structuredClone(data.coreSlugs.filter((r) => r.engineSlug === engineSlug)).sort(bySlug),
+        structuredClone(data.coreSlugs.filter((r) => engineSlug === undefined || r.engineSlug === engineSlug)).sort(
+          (a, b) => a.engineSlug.localeCompare(b.engineSlug) || bySlug(a, b),
+        ),
       ),
 
     reserveCoreSlug: (row) => {

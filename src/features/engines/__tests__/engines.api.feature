@@ -121,24 +121,85 @@ Feature: Engines API
     And the error code should be "VALIDATION_ERROR"
 
   Scenario: Reserving a core slug under a three-tier engine
-    Given I am signed in as an editor
-    When I POST "/api/engine-slugs/crwp/core-slugs" with:
+    Given I am signed in as a contributor
+    When I POST "/api/core-slugs" with:
       """
-      { "slug": "the-dog", "confirmed": true }
+      { "engineSlug": "crwp", "slug": "the-dog", "confirmed": true }
       """
     Then the response status should be 201
-    And the response header "Location" should be "/api/engine-slugs/crwp/core-slugs/the-dog"
-    When I GET "/api/engine-slugs/crwp/core-slugs"
+    And the response header "Location" should be "/api/core-slugs/crwp/the-dog"
+    And the response should match:
+      """
+      { "engineSlug": "crwp", "slug": "the-dog", "createdBy": "contributor@curiouslearning.org" }
+      """
+    When I GET the returned location
+    Then the response status should be 200
+    When I GET "/api/core-slugs?engineSlug=crwp"
     Then the response should be a list of 3 items
 
   Scenario: Two-tier engines have no core slugs
     Given I am signed in as an editor
-    When I POST "/api/engine-slugs/ftm/core-slugs" with:
+    When I POST "/api/core-slugs" with:
       """
-      { "slug": "a-book", "confirmed": true }
+      { "engineSlug": "ftm", "slug": "a-book", "confirmed": true }
       """
     Then the response status should be 400
     And the error code should be "BAD_REQUEST"
+
+  Scenario: Core slugs need an initialized engine
+    Given I am signed in as an editor
+    When I POST "/api/core-slugs" with:
+      """
+      { "engineSlug": "letter-trace", "slug": "a-book", "confirmed": true }
+      """
+    Then the response status should be 400
+    And the error message should mention "not initialized"
+
+  Scenario: Core slugs can never be reused
+    Given I am signed in as an editor
+    When I POST "/api/core-slugs" with:
+      """
+      { "engineSlug": "crwp", "slug": "the-cat", "confirmed": true }
+      """
+    Then the response status should be 409
+
+  Scenario: Core slugs can be listed across engines
+    Given I am signed in as a contributor
+    When I GET "/api/core-slugs"
+    Then the response status should be 200
+    And the response should be a list of 2 items
+    And every item in the response list should have "engineSlug" equal to "crwp"
+
+  Scenario: Core slugs can be filtered by engine
+    Given I am signed in as a contributor
+    When I GET "/api/core-slugs?engineSlug=ftm"
+    Then the response should be a list of 0 items
+
+  Scenario: Reserved engines include the engine once initialized
+    Given I am signed in as a contributor
+    When I GET "/api/engine-slugs"
+    Then the response list should contain an item matching:
+      """
+      { "slug": "letter-trace", "initialized": false, "engine": null }
+      """
+    When I GET "/api/engine-slugs/ftm"
+    Then the response should match:
+      """
+      { "slug": "ftm", "initialized": true, "engine": { "slug": "ftm", "title": "Feed The Monster", "hasCoreLevel": false } }
+      """
+
+  Scenario: A reserved engine slug can be fetched
+    Given I am signed in as a contributor
+    When I GET "/api/engine-slugs/letter-trace"
+    Then the response status should be 200
+    And the response field "initialized" should equal false
+    When I GET "/api/engine-slugs/not-reserved"
+    Then the response status should be 404
+
+  Scenario: The nested core-slug paths are gone
+    Given I am signed in as an editor
+    When I GET "/api/engine-slugs/crwp/core-slugs"
+    Then the response status should be 404
 
   Scenario Outline: Every documented orientation is accepted and kept
     Given I am signed in as an editor

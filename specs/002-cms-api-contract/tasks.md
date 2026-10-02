@@ -258,7 +258,7 @@ returns.
 **Independent Test**: list reserved engines with `engine` details; list and reserve core slugs on the flat
 collection.
 
-- [ ] T015 [US7] Changes to engines and slugs:
+- [X] T015 [US7] Changes to engines and slugs:
   - `src/features/engines/engines.types.ts`/`engines.service.ts`: `ReservedEngine.engine: Engine | null`;
   - `engines.repository*.ts`: `findCoreSlugReservations(engineSlug?)`;
   - `engines.routes.ts`: a new `createCoreSlugsRouter` with `GET /api/core-slugs?engineSlug=` and
@@ -272,6 +272,8 @@ collection.
   - "Core slugs can be filtered by engine"
 
   (FR-016, FR-027; US7-5, US7-6; R1)
+  *Done, plus:* the reservation `Location` headers pointed at URLs nothing served, so this task also adds
+  `GET /api/engine-slugs/{slug}` and `GET /api/core-slugs/{engineSlug}/{slug}` (documented in `docs/openapi.yaml`).
 
 ---
 

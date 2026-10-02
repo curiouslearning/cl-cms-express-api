@@ -41,7 +41,8 @@ export interface EnginesRepository {
   findEngineSlugReservations: () => Promise<SlugReservationRecord[]>;
   /** Returns undefined when the slug is already reserved. */
   reserveEngineSlug: (row: SlugReservationRecord) => Promise<SlugReservationRecord | undefined>;
-  findCoreSlugReservations: (engineSlug: string) => Promise<CoreSlugReservationRecord[]>;
+  /** Every engine's reservations, or one engine's. */
+  findCoreSlugReservations: (engineSlug?: string) => Promise<CoreSlugReservationRecord[]>;
   /** Returns undefined when the (engine, slug) pair is already reserved. */
   reserveCoreSlug: (row: CoreSlugReservationRecord) => Promise<CoreSlugReservationRecord | undefined>;
 }

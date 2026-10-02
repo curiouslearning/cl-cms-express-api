@@ -2,9 +2,10 @@ import { Router } from 'express';
 import { currentUser, EDITOR_ROLES, requireRole } from '@/shared/auth/auth';
 import type { EnginesService } from './engines.service';
 import {
+  coreSlugParamsSchema,
+  coreSlugQuerySchema,
   engineSlugParamsSchema,
-  engineSlugRefParamsSchema,
-  reserveCoreSlugSchema,
+  reserveCoreSlugRequestSchema,
   reserveEngineSlugSchema,
   updateEngineSchema,
 } from './engines.validation';
@@ -53,16 +54,32 @@ export function createEngineSlugsRouter(service: EnginesService): Router {
     res.status(201).location(`${req.baseUrl}/${created.slug}`).json(created);
   });
 
-  router.get('/:engineSlug/core-slugs', async (req, res) => {
-    const { engineSlug } = engineSlugRefParamsSchema.parse(req.params);
+  router.get('/:slug', async (req, res) => {
+    const { slug } = engineSlugParamsSchema.parse(req.params);
+    res.json(await service.getEngineSlug(slug));
+  });
+
+  return router;
+}
+
+/** Mounted at /api/core-slugs: permanent core (book) slugs of initialized, core-level engines. */
+export function createCoreSlugsRouter(service: EnginesService): Router {
+  const router = Router();
+
+  router.get('/', async (req, res) => {
+    const { engineSlug } = coreSlugQuerySchema.parse(req.query);
     res.json(await service.listCoreSlugs(engineSlug));
   });
 
-  router.post('/:engineSlug/core-slugs', async (req, res) => {
-    const { engineSlug } = engineSlugRefParamsSchema.parse(req.params);
-    const input = reserveCoreSlugSchema.parse(req.body);
+  router.post('/', async (req, res) => {
+    const { engineSlug, ...input } = reserveCoreSlugRequestSchema.parse(req.body);
     const created = await service.reserveCoreSlug(engineSlug, input, currentUser(req).email);
-    res.status(201).location(`${req.baseUrl}/${engineSlug}/core-slugs/${created.slug}`).json(created);
+    res.status(201).location(`${req.baseUrl}/${engineSlug}/${created.slug}`).json(created);
+  });
+
+  router.get('/:engineSlug/:slug', async (req, res) => {
+    const { engineSlug, slug } = coreSlugParamsSchema.parse(req.params);
+    res.json(await service.getCoreSlug(engineSlug, slug));
   });
 
   return router;

@@ -9,7 +9,6 @@ export const contentSlugSchema = z
   .max(64);
 
 export const engineSlugParamsSchema = z.object({ slug: contentSlugSchema });
-export const engineSlugRefParamsSchema = z.object({ engineSlug: contentSlugSchema });
 
 export const updateEngineSchema = z.object({ orientation: z.enum(ORIENTATIONS) });
 
@@ -26,6 +25,13 @@ export const reserveCoreSlugSchema = z.object({
   slug: contentSlugSchema,
   confirmed: permanentConfirmation,
 });
+
+/** Body of POST /api/core-slugs. */
+export const reserveCoreSlugRequestSchema = reserveCoreSlugSchema.extend({ engineSlug: contentSlugSchema });
+
+export const coreSlugParamsSchema = z.object({ engineSlug: contentSlugSchema, slug: contentSlugSchema });
+
+export const coreSlugQuerySchema = z.object({ engineSlug: contentSlugSchema.optional() });
 
 export type UpdateEngineInput = z.infer<typeof updateEngineSchema>;
 export type ReserveEngineSlugInput = z.infer<typeof reserveEngineSlugSchema>;

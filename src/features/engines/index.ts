@@ -1,5 +1,5 @@
 import type { Router } from 'express';
-import { createEngineSlugsRouter, createEnginesRouter } from './engines.routes';
+import { createCoreSlugsRouter, createEngineSlugsRouter, createEnginesRouter } from './engines.routes';
 import { createEnginesService, type EnginesServiceDeps } from './engines.service';
 
 export type { CoreRecord, EngineRecord, EnginesRepository } from './engines.repository';
@@ -9,10 +9,15 @@ export type { Core, Engine, Orientation } from './engines.types';
 export interface EnginesModule {
   engines: Router;
   engineSlugs: Router;
+  coreSlugs: Router;
 }
 
 /** Composition root for the engines feature (engines, cores and slug reservations). */
 export function enginesModule(deps: EnginesServiceDeps): EnginesModule {
   const service = createEnginesService(deps);
-  return { engines: createEnginesRouter(service), engineSlugs: createEngineSlugsRouter(service) };
+  return {
+    engines: createEnginesRouter(service),
+    engineSlugs: createEngineSlugsRouter(service),
+    coreSlugs: createCoreSlugsRouter(service),
+  };
 }

@@ -4,6 +4,7 @@ import type {
   CoreSlugReservationRecord,
   EngineRecord,
   EnginesRepository,
+  SlugReservationRecord,
 } from './engines.repository';
 import type { Core, CoreSlugReservation, Engine, EngineSlugReservation } from './engines.types';
 import type {
@@ -18,8 +19,10 @@ export interface EnginesService {
   update: (slug: string, input: UpdateEngineInput) => Promise<Engine>;
   listCores: (engineSlug: string) => Promise<Core[]>;
   listEngineSlugs: () => Promise<EngineSlugReservation[]>;
+  getEngineSlug: (slug: string) => Promise<EngineSlugReservation>;
   reserveEngineSlug: (input: ReserveEngineSlugInput, by: string) => Promise<EngineSlugReservation>;
-  listCoreSlugs: (engineSlug: string) => Promise<CoreSlugReservation[]>;
+  listCoreSlugs: (engineSlug?: string) => Promise<CoreSlugReservation[]>;
+  getCoreSlug: (engineSlug: string, slug: string) => Promise<CoreSlugReservation>;
   reserveCoreSlug: (
     engineSlug: string,
     input: ReserveCoreSlugInput,
@@ -69,6 +72,20 @@ export function createEnginesService({
     return engine;
   };
 
+  const toReservation = (row: SlugReservationRecord, engine: EngineRecord | undefined): EngineSlugReservation => ({
+    slug: row.slug,
+    createdBy: row.createdBy,
+    createdAt: row.createdAt.toISOString(),
+    initialized: engine !== undefined,
+    engine: engine ? toEngine(engine) : null,
+  });
+
+  const listEngineSlugs = async (): Promise<EngineSlugReservation[]> => {
+    const [reserved, engines] = await Promise.all([repository.findEngineSlugReservations(), repository.findAll()]);
+    const bySlug = new Map(engines.map((e) => [e.slug, e]));
+    return reserved.map((r) => toReservation(r, bySlug.get(r.slug)));
+  };
+
   return {
     list: async () => (await repository.findAll()).map(toEngine),
 
@@ -87,18 +104,12 @@ export function createEnginesService({
       return (await repository.findCores(engineSlug)).map(toCore);
     },
 
-    listEngineSlugs: async () => {
-      const [reserved, engines] = await Promise.all([
-        repository.findEngineSlugReservations(),
-        repository.findAll(),
-      ]);
-      const initialized = new Set(engines.map((e) => e.slug));
-      return reserved.map((r) => ({
-        slug: r.slug,
-        createdBy: r.createdBy,
-        createdAt: r.createdAt.toISOString(),
-        initialized: initialized.has(r.slug),
-      }));
+    listEngineSlugs,
+
+    getEngineSlug: async (slug) => {
+      const found = (await listEngineSlugs()).find((r) => r.slug === slug);
+      if (!found) throw new NotFoundError(`Engine slug "${slug}" is not reserved`);
+      return found;
     },
 
     reserveEngineSlug: async (input, by) => {
@@ -106,12 +117,17 @@ export function createEnginesService({
       if (!row) {
         throw new ConflictError(`Engine slug "${input.slug}" is already reserved and cannot be reused`);
       }
-      const initialized = (await repository.findBySlug(row.slug)) !== undefined;
-      return { slug: row.slug, createdBy: row.createdBy, createdAt: row.createdAt.toISOString(), initialized };
+      return toReservation(row, await repository.findBySlug(row.slug));
     },
 
     listCoreSlugs: async (engineSlug) =>
       (await repository.findCoreSlugReservations(engineSlug)).map(toCoreSlug),
+
+    getCoreSlug: async (engineSlug, slug) => {
+      const found = (await repository.findCoreSlugReservations(engineSlug)).find((r) => r.slug === slug);
+      if (!found) throw new NotFoundError(`Core slug "${slug}" is not reserved for engine "${engineSlug}"`);
+      return toCoreSlug(found);
+    },
 
     reserveCoreSlug: async (engineSlug, input, by) => {
       const engine = await repository.findBySlug(engineSlug);

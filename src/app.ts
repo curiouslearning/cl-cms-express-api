@@ -106,6 +106,7 @@ export function buildCms({ db, repositories: repos, authProvider, testIdentity, 
     { path: '/api/users', access: 'session', router: users },
     { path: '/api/engines', access: 'signed-in', router: engines.engines },
     { path: '/api/engine-slugs', access: 'signed-in', router: engines.engineSlugs },
+    { path: '/api/core-slugs', access: 'signed-in', router: engines.coreSlugs },
     {
       path: '/api/languages',
       access: 'signed-in',
