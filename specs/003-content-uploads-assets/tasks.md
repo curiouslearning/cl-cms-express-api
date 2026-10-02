@@ -301,3 +301,11 @@ preview, and the seed walk-through. One agent works in this tree.
   every blob write, just before `repository.insert`. The settings outline gains fence-2 and fence-3 rows for engine
   and core, and new scenarios check that a failed blob write changes no settings and that a first engine upload
   whose blob write fails creates no engine (red first: 7 rows failed on the old order).
+- [X] T026 (QA D5, minor) `injectConsoleBridge` used regexes, so `<head data-x="a>b">` put the bridge inside the
+  attribute, a `"<head>"` string in an inline script was taken for the head, and a page starting with a byte order
+  mark lost it from the first position. A small tag scanner now finds the placement: it skips comments, reads
+  quoted attribute values (in tags and doctypes), skips the contents of raw-text elements (`script`, `style`,
+  `title`, `textarea` and similar) and keeps a leading BOM first. A new outline covers the quoted `>`, `"<head>"`
+  in a script with and without a real head, `<style>`, `<title>`, `<header>`, a BOM with no doctype / a doctype / an
+  html tag, a public doctype with a quoted `>` alone and before an attribute head, plus unclosed comments and
+  scripts, `1 < 2` text, `<?xml ?>` and a late doctype (red first: 10 rows failed on the regex version).

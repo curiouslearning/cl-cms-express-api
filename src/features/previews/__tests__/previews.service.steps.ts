@@ -77,7 +77,23 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     extracted = extractPackage([zip]);
   });
 
-  then(/^injecting the console bridge into "(.*)" should put it (.*)$/, (html: string, where: string) => {
+  const BOM = String.fromCharCode(0xfeff);
+  const expand = (text: string): string => text.replaceAll('{BOM}', BOM).replaceAll('{start}', '');
+
+  then(/^injecting the console bridge into "(.*)" should put it right after "(.*)"$/, (rawHtml: string, rawAnchor: string) => {
+    const html = expand(rawHtml);
+    const anchor = expand(rawAnchor);
+    const out = injectConsoleBridge(html);
+    const B = PREVIEW_CONSOLE_BRIDGE;
+    if (anchor === '') expect(out.startsWith(B)).toBe(true);
+    else expect(out).toContain(anchor + B);
+    expect(out.split(B)).toHaveLength(2);
+    // Nothing else changes, apart from a new <head></head> around the bridge when the page had none.
+    const without = out.replace(B, '');
+    expect(without === html || without.replace('<head></head>', '') === html).toBe(true);
+  });
+
+  then(/^injecting the console bridge into "(.*)" should put it (?!right after ")(.*)$/, (html: string, where: string) => {
     const out = injectConsoleBridge(html);
     const B = PREVIEW_CONSOLE_BRIDGE;
     const expectations: Record<string, () => void> = {

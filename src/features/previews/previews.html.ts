@@ -41,16 +41,88 @@ export const PREVIEW_CONSOLE_BRIDGE = [
  * would make browsers ignore 'unsafe-inline' and break inline game code.
  */
 export function injectConsoleBridge(html: string): string {
-  // Same length as `html`, with comment contents blanked, so indexes found here are valid in `html`.
-  const visible = html.replace(/<!--[\s\S]*?-->/g, (comment) => ' '.repeat(comment.length));
   const insertAt = (at: number, text: string): string => html.slice(0, at) + text + html.slice(at);
-  const head = /<head\b[^>]*>/i.exec(visible);
-  if (head) return insertAt(head.index + head[0].length, PREVIEW_CONSOLE_BRIDGE);
-  const root = /<html\b[^>]*>/i.exec(visible);
-  if (root) return insertAt(root.index + root[0].length, `<head>${PREVIEW_CONSOLE_BRIDGE}</head>`);
-  const doctype = /^\s*<!doctype\b[^>]*>/i.exec(visible);
-  if (doctype) return insertAt(doctype[0].length, PREVIEW_CONSOLE_BRIDGE);
-  return PREVIEW_CONSOLE_BRIDGE + html;
+  const { head, root, doctype, start } = scanPageStart(html);
+  if (head !== undefined) return insertAt(head, PREVIEW_CONSOLE_BRIDGE);
+  if (root !== undefined) return insertAt(root, `<head>${PREVIEW_CONSOLE_BRIDGE}</head>`);
+  if (doctype !== undefined) return insertAt(doctype, PREVIEW_CONSOLE_BRIDGE);
+  return insertAt(start, PREVIEW_CONSOLE_BRIDGE);
+}
+
+/** Elements whose contents are text, not markup: a `<head>` inside them is not a tag. */
+const RAW_TEXT = new Set(['script', 'style', 'title', 'textarea', 'xmp', 'noscript', 'iframe', 'noembed', 'noframes']);
+
+interface PageStart {
+  /** Just after the first real `<head …>` tag. */
+  head?: number;
+  /** Just after the first real `<html …>` tag. */
+  root?: number;
+  /** Just after a doctype that opens the page. */
+  doctype?: number;
+  /** After a leading byte order mark, which must stay first. */
+  start: number;
+}
+
+/** The index just after the `>` that closes the tag or declaration starting at `from`, honouring quoted values. */
+const endOfTag = (html: string, from: number, quotesAnywhere: boolean): number => {
+  let afterEquals = false;
+  for (let i = from; i < html.length; i += 1) {
+    const ch = html.charAt(i);
+    if (ch === '>') return i + 1;
+    if ((ch === '"' || ch === "'") && (quotesAnywhere || afterEquals)) {
+      const close = html.indexOf(ch, i + 1);
+      if (close === -1) return html.length;
+      i = close;
+      afterEquals = false;
+    } else if (ch === '=') afterEquals = true;
+    else if (!/\s/.test(ch)) afterEquals = false;
+  }
+  return html.length;
+};
+
+/**
+ * A small HTML tag scanner: it skips comments, reads tags with quoted attribute values (so `data-x="a>b"` does
+ * not end a tag), and skips the contents of raw-text elements such as `<script>` and `<style>`.
+ */
+function scanPageStart(html: string): PageStart {
+  const start = html.startsWith('﻿') ? 1 : 0;
+  const result: PageStart = { start };
+  let i = start;
+  while (i < html.length) {
+    const open = html.indexOf('<', i);
+    if (open === -1) break;
+    if (html.startsWith('<!--', open)) {
+      const close = html.indexOf('-->', open + 4);
+      i = close === -1 ? html.length : close + 3;
+      continue;
+    }
+    const next = html.charAt(open + 1);
+    if (next === '!' || next === '?') {
+      i = endOfTag(html, open + 2, true);
+      const opensPage = html.slice(start, open).trim() === '';
+      if (opensPage && /^<!doctype\b/i.test(html.slice(open, open + 10))) result.doctype ??= i;
+      continue;
+    }
+    if (next === '/') {
+      i = endOfTag(html, open + 2, false);
+      continue;
+    }
+    const name = /^[A-Za-z][A-Za-z0-9-]*/.exec(html.slice(open + 1, open + 64))?.[0].toLowerCase();
+    if (!name) {
+      i = open + 1;
+      continue;
+    }
+    i = endOfTag(html, open + 1 + name.length, false);
+    if (name === 'head') return { ...result, head: i };
+    if (name === 'html') result.root ??= i;
+    if (RAW_TEXT.has(name)) {
+      // Case-insensitive search from `i` (lower-casing the page could shift indexes for some characters).
+      const closing = new RegExp(`</${name}`, 'gi');
+      closing.lastIndex = i;
+      i = closing.exec(html)?.index ?? html.length;
+    }
+  }
+  return result;
 }
 
 /** Ported from POC `previewStore.ts`: webpack's runtime publicPath "/" becomes "./" so chunks load relatively. */
