@@ -169,6 +169,12 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     for (const key of notedObjects) expect(await ctx.repositories.objects.exists(key)).toBe(true);
   });
 
+  given(/^the stored files of content item "(.*)" are deleted$/, async (id: string) => {
+    const row = await ctx.repositories.contentItems.findById(id);
+    if (!row) throw new Error(`No content item ${id}`);
+    await ctx.repositories.objects.delete(row.storageKey);
+  });
+
   then('the noted stored files should be gone', async () => {
     expect(notedObjects.length).toBeGreaterThan(0);
     for (const key of notedObjects) expect(await ctx.repositories.objects.exists(key)).toBe(false);

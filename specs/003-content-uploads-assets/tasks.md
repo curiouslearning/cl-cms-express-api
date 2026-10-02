@@ -238,3 +238,7 @@ preview, and the seed walk-through. One agent works in this tree.
     need them, and adding a nonce or hash would make browsers ignore `'unsafe-inline'` and break inline game code.
   - Documented on `getPreviewEntry` in `docs/openapi.yaml`.
   - Scenarios: "The entry page forwards the game's console to the CMS", plus an injection-position outline.
+- [X] T018 (QA D6) Document the 409 that `GET /api/previews/{token}/{path}` returns when the package can no longer
+  be assembled (a missing stored ZIP, too large, or no index.html). Scenario "An asset of a preview whose stored ZIP
+  is gone answers 409" pins the behaviour. It passed on the first run because the code was already right and only
+  the contract lacked the response.

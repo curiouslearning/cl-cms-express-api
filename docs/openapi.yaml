@@ -917,6 +917,11 @@ paths:
             '*/*':
               schema: { type: string, format: binary }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: 'CONFLICT: the package can no longer be assembled (a stored ZIP of the preview is missing, it is too large, or it has no index.html).'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
 
   # ── Personal access tokens (session only) ──────────────────────────────────
   /api/mcp-tokens:

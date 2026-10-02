@@ -121,3 +121,10 @@ Feature: Preview serving
     And the response body should contain "unhandledrejection"
     And the console bridge should come before the game's own scripts
     And the response header "Content-Security-Policy" should not contain "allow-same-origin"
+
+  Scenario: An asset of a preview whose stored ZIP is gone answers 409
+    Given I created a preview of content item "c0000000-0000-4000-8000-000000000004"
+    And the stored files of content item "c0000000-0000-4000-8000-000000000004" are deleted
+    When I GET the preview file "game.js" without credentials
+    Then the response status should be 409
+    And the error code should be "CONFLICT"
