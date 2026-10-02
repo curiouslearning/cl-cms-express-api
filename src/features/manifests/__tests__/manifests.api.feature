@@ -14,7 +14,7 @@ Feature: Manifests API
       """
     And the response list should contain an item matching:
       """
-      { "name": "all-development", "type": "other", "devOnly": true, "protected": true, "devEntryCount": 3 }
+      { "name": "all-development", "type": "other", "devOnly": true, "protected": true, "devEntryCount": 4 }
       """
 
   Scenario: Fetching a manifest resolves its entries against the inventory
@@ -189,3 +189,19 @@ Feature: Manifests API
       """
     Then the response status should be 200
     And the response field "resolved.0.entry.userType" should equal "teacher"
+
+  Scenario: Demoting a tile's pack adds the tile to all-development
+    Given I am signed in as an editor
+    When I GET "/api/manifests/a0000000-0000-4000-8000-000000000001"
+    Then the response field "entries" should not contain a tile "crwp" "the-cat" "en"
+    When I POST "/api/content-items/c0000000-0000-4000-8000-000000000009/demotion"
+    And I GET "/api/manifests/a0000000-0000-4000-8000-000000000001"
+    Then the response field "entries" should contain a tile "crwp" "the-cat" "en"
+
+  Scenario: Promoting the last development pack of a tile removes it from all-development
+    Given I am signed in as an editor
+    When I POST "/api/content-items/c0000000-0000-4000-8000-000000000009/demotion"
+    And I POST "/api/content-items/c0000000-0000-4000-8000-000000000009/promotion"
+    And I GET "/api/manifests/a0000000-0000-4000-8000-000000000001"
+    Then the response field "entries" should not contain a tile "crwp" "the-cat" "en"
+    And the response field "updatedBy" should equal "system"

@@ -123,7 +123,11 @@ export function buildCms({ db, repositories: repos, authProvider, testIdentity, 
         engines: repos.engines,
         languages: repos.languages,
         listPinnedVersions: manifests.pinnedVersions,
-        onChange,
+        // Content moving between channels changes what the all-development manifest lists.
+        onChange: async (reason) => {
+          await manifests.reconcileAllDevelopment();
+          await publishing.scheduleRebuild(reason);
+        },
       }),
     },
     { path: '/api/manifests', access: 'signed-in', router: manifests.router },
@@ -138,6 +142,19 @@ const guardsFor = (access: Access, auth: AuthProvider): RequestHandler[] => {
   const signedIn = requireAuth(auth);
   return access === 'session' ? [signedIn, requireSession()] : [signedIn];
 };
+
+/**
+ * Start-up work that must finish before serving: the protected all-development manifest exists
+ * and lists exactly the tiles with something in development (FR-025).
+ */
+export async function startCms({ repositories: repos }: Pick<AppDeps, 'repositories'>): Promise<void> {
+  await manifestsModule({
+    repository: repos.manifests,
+    engines: repos.engines,
+    languages: repos.languages,
+    contentItems: repos.contentItems,
+  }).reconcileAllDevelopment();
+}
 
 export function createApp(deps: AppDeps): Express {
   const { cors, trustProxy = 0, hsts = false } = deps;

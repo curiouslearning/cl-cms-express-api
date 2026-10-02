@@ -1,7 +1,7 @@
 import path from 'node:path';
 import type { Express } from 'express';
 import request from 'supertest';
-import { createApp } from '@/app';
+import { createApp, startCms } from '@/app';
 import type { AuthProviderName } from '@/features/session';
 import { MOCK_USER_HEADER, MOCK_USERS } from '@/features/users';
 import { createMockRepositories, type Repositories } from '@/shared/data/repositories';
@@ -15,6 +15,8 @@ export interface TestContext {
   app: Express;
   handle: DbHandle;
   repositories: Repositories;
+  /** Start-up reconciliation; await it before the first request. */
+  ready: Promise<void>;
 }
 
 export interface TestContextOptions {
@@ -38,7 +40,7 @@ export function createTestContext({ authProvider = 'mock', testIdentityHeader = 
     secureCookies: false,
     cors: { allowedOrigins: [TEST_ALLOWED_ORIGIN], allowLocalhost: false },
   });
-  return { app, handle, repositories };
+  return { app, handle, repositories, ready: startCms({ repositories }) };
 }
 
 export type TestRole = keyof typeof MOCK_USERS;

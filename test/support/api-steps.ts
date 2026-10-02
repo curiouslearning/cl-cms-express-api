@@ -22,8 +22,9 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
   let previousCookie: string | null;
   let tokenSequence = 0;
 
-  beforeEach(() => {
+  beforeEach(async () => {
     ctx = createTestContext();
+    await ctx.ready;
     identity = null;
     bearer = null;
     response = undefined;
@@ -149,14 +150,16 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     bearer = raw;
   });
 
-  given('the server does not use mock authentication', () => {
+  given('the server does not use mock authentication', async () => {
     ctx.handle.close();
     ctx = createTestContext({ authProvider: 'google' });
+    await ctx.ready;
   });
 
-  given('the server does not honour the test identity header', () => {
+  given('the server does not honour the test identity header', async () => {
     ctx.handle.close();
     ctx = createTestContext({ testIdentityHeader: false });
+    await ctx.ready;
   });
 
   // Requests ------------------------------------------------------------------
@@ -243,6 +246,24 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     const unexpected: unknown = JSON.parse(json);
     for (const item of items) expect((item as Record<string, unknown>)[key]).not.toEqual(unexpected);
   });
+
+  const tiles = (path: string): string[] => {
+    const entries = field(path);
+    if (!Array.isArray(entries)) throw new Error(`Expected a list at ${path}`);
+    return entries.map((entry) => {
+      const { engineSlug, bookSlug, langCode } = entry as Record<string, unknown>;
+      return [engineSlug, bookSlug ?? '', langCode].map(String).join('/');
+    });
+  };
+
+  then(
+    /^the response field "(.*)" should (not )?contain a tile "(.*)" "(.*)" "(.*)"$/,
+    (path: string, not: string | undefined, engine: string, book: string, lang: string) => {
+      const tile = `${engine}/${book}/${lang}`;
+      if (not) expect(tiles(path)).not.toContain(tile);
+      else expect(tiles(path)).toContain(tile);
+    },
+  );
 
   then(/^the response field "(.*)" should be a list of (\d+) items?$/, (path: string, count: string) => {
     expect(field(path)).toHaveLength(Number(count));

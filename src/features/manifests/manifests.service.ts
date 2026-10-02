@@ -5,6 +5,7 @@ import type { EnginesRepository } from '@/features/engines';
 import type { LanguagesRepository } from '@/features/languages';
 import { BadRequestError, ConflictError, NotFoundError } from '@/shared/http/errors';
 import type { ManifestPatch, ManifestRecord, ManifestsRepository } from './manifests.repository';
+import { allDevelopmentEntries, sameEntries } from './manifests.reconcile';
 import { buildResolveContext, resolveEntry, type ResolveContext } from './manifests.resolve';
 import {
   ALL_DEVELOPMENT_MANIFEST_NAME,
@@ -29,6 +30,11 @@ export interface ManifestsService {
   exists: (id: string) => Promise<boolean>;
   /** Id of the protected all-development manifest, or null when it does not exist. */
   allDevelopmentId: () => Promise<string | null>;
+  /**
+   * Creates the protected all-development manifest if missing and makes it list exactly the
+   * tiles with something in development. Never calls `onChange`, so it cannot loop.
+   */
+  reconcileAllDevelopment: () => Promise<{ changed: boolean; entryCount: number }>;
   /** `engine|book|lang|version` keys of every pinned entry, which cleanup must keep. */
   pinnedVersions: () => Promise<Set<string>>;
 }
@@ -60,6 +66,9 @@ interface Presentation {
   ctx: ResolveContext;
   publicBase: string;
 }
+
+/** Author recorded for writes the CMS makes on its own (reconciliation). */
+const SYSTEM = 'system';
 
 export const isProtectedManifest = (m: Pick<ManifestRecord, 'type' | 'name'>): boolean =>
   m.type === 'other' && m.name === ALL_DEVELOPMENT_MANIFEST_NAME;
@@ -214,6 +223,35 @@ export function createManifestsService({
     exists: async (id) => (await repository.findById(id)) !== undefined,
 
     allDevelopmentId: async () => (await repository.findAll()).find(isProtectedManifest)?.id ?? null,
+
+    reconcileAllDevelopment: async () => {
+      const [rows, ctx] = await Promise.all([repository.findAll(), context()]);
+      const desired = allDevelopmentEntries(ctx);
+      const existing = rows.find(isProtectedManifest);
+      const at = now();
+      if (!existing) {
+        await repository.insert({
+          id: generateId(),
+          type: 'other',
+          name: ALL_DEVELOPMENT_MANIFEST_NAME,
+          langCode: '',
+          displayName: '',
+          displayNameNative: '',
+          description: 'Every development upload, added automatically',
+          enabled: true,
+          entries: desired,
+          updatedBy: SYSTEM,
+          createdAt: at,
+          updatedAt: at,
+        });
+        return { changed: true, entryCount: desired.length };
+      }
+      if (existing.enabled && sameEntries(existing.entries, desired)) {
+        return { changed: false, entryCount: desired.length };
+      }
+      await repository.update(existing.id, { enabled: true, entries: desired, updatedBy: SYSTEM, updatedAt: at });
+      return { changed: true, entryCount: desired.length };
+    },
 
     pinnedVersions: async () => {
       const keys = new Set<string>();

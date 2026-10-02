@@ -19,3 +19,20 @@ Feature: Manifests service
   Scenario: The all-development manifest can be looked up
     When I look up the all-development manifest
     Then its id should be "a0000000-0000-4000-8000-000000000001"
+
+  Scenario: Reconciliation lists exactly the tiles with something in development
+    Given the all-development manifest lists only "ftm//en"
+    When the all-development manifest is reconciled
+    Then the reconciliation should report a change
+    And the all-development manifest should list "crwp/my-family/sw, ftm//en, ftm//es, ftm//fr"
+    And it should have been updated by "system"
+
+  Scenario: Reconciliation creates the protected manifest when it is missing
+    Given there is no all-development manifest
+    When the all-development manifest is reconciled
+    Then the all-development manifest should list "crwp/my-family/sw, ftm//en, ftm//es, ftm//fr"
+    And it should be protected and enabled
+
+  Scenario: Reconciliation does not write when nothing changed
+    When the all-development manifest is reconciled
+    Then the reconciliation should report no change

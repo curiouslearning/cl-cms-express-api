@@ -50,10 +50,12 @@ export const manifestsFixtures = (): ManifestRecord[] => [
     description: 'Every development upload, added automatically',
     updatedBy: null,
     at: '2026-03-01T08:00:00.000Z',
+    // Already reconciled: every tile with something in development, sorted by tile.
     entries: [
-      entry('ftm', 'en', { channel: 'development' }),
-      entry('ftm', 'fr', { channel: 'development' }),
       entry('crwp', 'sw', { bookSlug: 'my-family', channel: 'development' }),
+      entry('ftm', 'en', { channel: 'development' }),
+      entry('ftm', 'es', { channel: 'development' }),
+      entry('ftm', 'fr', { channel: 'development' }),
     ],
   }),
   manifest({

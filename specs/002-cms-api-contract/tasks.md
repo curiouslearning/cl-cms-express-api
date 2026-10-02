@@ -236,7 +236,7 @@ returns.
   Scenarios in `src/features/manifests/__tests__/manifests.api.feature`: "Summaries include the public URL",
   "Absent values are null", "Any non-empty user type text is accepted". Update existing expectations that used
   `""`. (FR-015, FR-024; R13)
-- [ ] T014 [US6] Add `src/features/manifests/manifests.reconcile.ts` and `manifestsService.reconcileAllDevelopment()`
+- [X] T014 [US6] Add `src/features/manifests/manifests.reconcile.ts` and `manifestsService.reconcileAllDevelopment()`
   (research R8). Reconciliation writes through the repository and never calls `onChange`, so it cannot loop. In
   `src/app.ts`, the content-items `onChange` is wired to reconcile, then `scheduleRebuild`. Add an
   exported `startCms(deps)` that reconciles once; `src/server.ts` awaits it before `listen`, and

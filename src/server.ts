@@ -1,4 +1,4 @@
-import { createApp } from '@/app';
+import { createApp, startCms } from '@/app';
 import { loadEnv } from '@/config/env';
 import { createRepositories } from '@/shared/data/repositories';
 import { createDb } from '@/shared/db/client';
@@ -19,6 +19,8 @@ const app = createApp({
   trustProxy: env.TRUST_PROXY,
   hsts: isProduction,
 });
+
+await startCms({ repositories });
 
 const server = app.listen(env.PORT, () => {
   console.log(
