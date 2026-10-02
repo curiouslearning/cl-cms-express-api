@@ -289,11 +289,14 @@ collection.
 
   Fix any divergence in the same task, in the docs or the code, whichever is wrong against the spec.
   (FR-012, FR-013, SC-001, SC-002; R11, R12)
-- [ ] T017 Run the `quickstart.md` walkthrough against `npm run build && npm start` (with
+- [X] T017 Run the `quickstart.md` walkthrough against `npm run build && npm start` (with
   `NODE_ENV=development`), and fix any doc drift in `specs/002-cms-api-contract/quickstart.md`,
   `contracts/spa-cmsapi-mapping.md` and `README.md` (a pointer to `docs/openapi.yaml`). Add scenario
   "The built server reports who is signed in" if a gap is found, in
   `src/features/session/__tests__/session.api.feature`. (SC-005)
+  *Done:* every quickstart step behaved as documented against `npm run build` + `node dist/server.js`
+  (`NODE_ENV=development`), and `X-Mock-User` was ignored there. No scenario gap was found. The README's stale
+  endpoint table (it still listed `/api/publishing/jobs`) was replaced with a summary pointing at the contract.
 
 ---
 

@@ -27,39 +27,34 @@ The server listens on `PORT` (default 3000). Migrations in `drizzle/` run automa
 
 ## API
 
-The CMS backend extracted from `Curious-Learning-Deploy/server`. Every `/api/*` route except
-`/api/learners` requires an allowlisted user. Roles: `admin` (everything), `user` = editor
-(everything except user management), `contributor` (read + reserve slugs + own tokens).
+The CMS backend extracted from `Curious-Learning-Deploy/server`. **The contract is
+[`docs/openapi.yaml`](docs/openapi.yaml)** (OpenAPI 3.1, decision D1). Both this API and `cl-cms-app` follow it, and
+a test fails when the mounted routes and the document diverge. The SPA's `CmsApi` → endpoint mapping is in
+`specs/002-cms-api-contract/contracts/spa-cmsapi-mapping.md`.
 
-| Method | Path | Who | Description |
-| ------ | ---- | --- | ----------- |
-| GET | `/health` | anyone | Liveness check |
-| GET | `/api/me` | signed in | Current user and permissions |
-| GET, POST | `/api/users` | admin | Allowlist; POST `{email, role?, note?, autoAddManifest?}` |
-| GET, PATCH, DELETE | `/api/users/:email` | admin | One user |
-| GET | `/api/engines`, `/api/engines/:slug`, `/api/engines/:slug/cores` | signed in | Engines and their cores |
-| PATCH | `/api/engines/:slug` | editor | `{orientation}` |
-| GET, POST | `/api/engine-slugs` | signed in | Reserve permanent engine slugs `{slug, confirmed: true}` |
-| GET, POST | `/api/engine-slugs/:engineSlug/core-slugs` | signed in | Reserve core slugs |
-| GET, POST | `/api/languages` | read: all, write: editor | Languages with game counts |
-| GET, PATCH, DELETE | `/api/languages/:code` | read: all, write: editor | Delete only without content |
-| GET | `/api/content-items?kind&status&engineSlug&langCode` | signed in | Inventory, newest first |
-| GET, PATCH | `/api/content-items/:id` | read: all, write: editor | PATCH `{versionNotes}` |
-| POST | `/api/content-items/:id/promotion` | editor | Promote to production |
-| POST | `/api/content-items/:id/demotion?dryRun=true` | editor | Demote (engine/core cascade) |
-| GET, DELETE | `/api/content-items/superseded` | read: all, delete: editor | Preview / remove old dev versions |
-| GET, POST | `/api/manifests` | read: all, write: editor | Curated manifests |
-| GET, PATCH, DELETE | `/api/manifests/:id` | read: all, write: editor | Entries resolved against the inventory |
-| POST | `/api/manifests/validation` | signed in | Dry-run resolve `{entries}` |
-| GET, POST | `/api/mcp-tokens` (`?scope=all` for admins) | signed in | Personal MCP tokens; raw token shown once |
-| DELETE | `/api/mcp-tokens/:id` | owner or admin | Revoke |
-| GET | `/api/publishing`, `/api/publishing/changes` | signed in | Status; changes since last publish |
-| POST | `/api/publishing/jobs` | editor | `{kind: "rebuild" | "publish"}` → 202 + `Location` |
-| GET | `/api/publishing/jobs/:id` | signed in | Job state |
+**Credentials.** Routes are *public*, *signed in* (a session cookie, or a personal access token sent as
+`Authorization: Bearer crmcp_…`), or *session only* (token and user management refuse bearer tokens). An `edit`
+token acts as role `user`, an `upload` token as `contributor`, never above the owner's current role. The allowlist
+is re-checked on every request.
 
-Creates return `201` with a `Location` header, deletes return `204`. Errors use
-`{ "error": { "code", "message", "details?" } }` with codes `VALIDATION_ERROR`, `BAD_REQUEST`,
-`UNAUTHENTICATED`, `FORBIDDEN`, `NOT_FOUND`, `CONFLICT`.
+**Roles.** `admin` (everything), `user` = editor (everything except user and token administration),
+`contributor` (read, reserve slugs, own tokens).
+
+| Area | Paths | Notes |
+| ---- | ----- | ----- |
+| Health | `GET /health` | public |
+| Session | `GET /api/me`, `POST`/`DELETE /api/session` | public; POST (mock sign-in) only with `AUTH_PROVIDER=mock` |
+| Users | `/api/users[/{email}]` | admin, session only |
+| Engines | `/api/engines[/{slug}[/cores]]` | PATCH orientation: editor |
+| Slugs | `/api/engine-slugs[/{slug}]`, `/api/core-slugs[/{engineSlug}/{slug}]` | permanent reservations, any role |
+| Languages | `/api/languages[/{code}]` | writes: editor; counts of games per channel |
+| Content | `/api/content-items[/{id}[/promotion|/demotion]]`, `/api/content-items/superseded` | lifecycle: editor |
+| Manifests | `/api/manifests[/{id}]`, `POST /api/manifests/validation` | writes: editor; all-development is protected |
+| Publishing | `GET /api/publishing[/changes]`, `POST /api/publishing/{rebuild,publish}-requests` | requests: editor, 202 |
+| Tokens | `/api/mcp-tokens[/{id}]` | session only; `?scope=all` for admins |
+
+Collections are JSON arrays, and absent values are `null`. Creates return `201` with `Location`, deletes `204`,
+and background work `202`. Errors use `{ "error": { "code", "message", "details?" } }`.
 
 ### Mock data and swapping in real data
 
