@@ -52,7 +52,7 @@ description: "Task list for 004-production-hardening"
 
 ## Phase 4: Health (US3)
 
-- [ ] T004 [US3] `src/features/health/health.{service,routes}.ts`: `/`, `/live` and `/ready` with checks and draining.
+- [X] T004 [US3] `src/features/health/health.{service,routes}.ts`: `/`, `/live` and `/ready` with checks and draining.
   `createApp` deps take `readiness: { isDraining }` and wire the database and object-store checks. Add `/health/live`
   and `/health/ready` to `docs/openapi.yaml`. Scenarios in `src/features/health/__tests__/health.feature`: US3
   scenarios 1–4. (FR-007)

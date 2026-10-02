@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm';
 import express, { type Express, type RequestHandler, type Router } from 'express';
 import { contentItemsModule, type UploadLimits } from '@/features/content-items';
 import { enginesModule } from '@/features/engines';
@@ -31,6 +32,8 @@ export interface AppDeps {
   uploadLimits?: UploadLimits | undefined;
   /** Structured JSON logger (default: info level to stdout). */
   logger?: Logger;
+  /** Readiness turns 503 while draining (set by the shutdown controller). */
+  readiness?: { isDraining: () => boolean };
   cors: CorsOptions;
   /** Express `trust proxy` hop count. */
   trustProxy?: number;
@@ -53,7 +56,7 @@ export interface Mount {
 
 export type CmsDeps = Pick<
   AppDeps,
-  'db' | 'repositories' | 'authProvider' | 'testIdentity' | 'secureCookies' | 'uploadLimits' | 'logger'
+  'db' | 'repositories' | 'authProvider' | 'testIdentity' | 'secureCookies' | 'uploadLimits' | 'logger' | 'readiness'
 >;
 
 export interface Cms {
@@ -71,6 +74,7 @@ export function buildCms({
   secureCookies = false,
   uploadLimits,
   logger = createLogger(),
+  readiness = { isDraining: () => false },
 }: CmsDeps): Cms {
   const findAllowlisted = (email: string) => repos.users.findByEmail(email);
   const session = sessionModule({
@@ -123,7 +127,18 @@ export function buildCms({
   });
 
   const mounts: Mount[] = [
-    { path: '/health', access: 'public', router: createHealthRouter() },
+    {
+      path: '/health',
+      access: 'public',
+      router: createHealthRouter({
+        checks: {
+          database: () => Promise.resolve(db.run(sql`select 1`)),
+          objectStore: () => repos.objects.exists('health/probe'),
+        },
+        isDraining: readiness.isDraining,
+        logger,
+      }),
+    },
     { path: '/api/learners', access: 'public', router: learnersModule(db) },
     { path: '/api/me', access: 'public', router: sessionRouters.me },
     { path: '/api/session', access: 'public', router: sessionRouters.session },

@@ -66,6 +66,43 @@ paths:
                   status: { type: string, const: ok }
                   uptime: { type: number, description: Seconds since start }
 
+  /health/live:
+    get:
+      tags: [health]
+      operationId: getLiveness
+      summary: Liveness (same as `/health`)
+      security: []
+      x-roles: []
+      responses:
+        '200':
+          description: The process is up (also while draining).
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, uptime]
+                properties:
+                  status: { type: string, const: ok }
+                  uptime: { type: number, description: Seconds since start }
+  /health/ready:
+    get:
+      tags: [health]
+      operationId: getReadiness
+      summary: Readiness (database + object store; 503 while draining)
+      security: []
+      x-roles: []
+      responses:
+        '200':
+          description: Every check answered.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Readiness' }
+        '503':
+          description: A check failed (`not-ready`, without details) or the instance is shutting down (`draining`).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Readiness' }
+
   # ── Session ────────────────────────────────────────────────────────────────
   /api/me:
     get:
@@ -1217,6 +1254,16 @@ components:
     LanguageCode: { type: string, pattern: '^[a-z0-9][a-z0-9-]*$', maxLength: 64 }
     DateTime: { type: string, format: date-time }
     NullableDateTime: { type: [string, 'null'], format: date-time }
+
+    Readiness:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, enum: [ready, not-ready, draining] }
+        checks:
+          type: object
+          description: Present unless draining.
+          additionalProperties: { type: string, enum: [ok, failed] }
 
     Session:
       type: object

@@ -20,6 +20,8 @@ export interface TestContext {
   ready: Promise<void>;
   /** Every JSON log line the app wrote (nothing reaches stdout in tests). */
   logs: string[];
+  /** Puts the app into the draining state (readiness → 503), as a shutdown would. */
+  drain: () => void;
 }
 
 export interface TestContextOptions {
@@ -42,6 +44,7 @@ export function createTestContext({
   logLevel = 'info',
 }: TestContextOptions = {}): TestContext {
   const logs: string[] = [];
+  let draining = false;
   const handle = createDb(':memory:', MIGRATIONS_DIR);
   const repositories = createMockRepositories();
   const app = createApp({
@@ -52,9 +55,19 @@ export function createTestContext({
     secureCookies: false,
     uploadLimits,
     logger: createLogger({ level: logLevel, write: (line) => logs.push(line) }),
+    readiness: { isDraining: () => draining },
     cors: { allowedOrigins: [TEST_ALLOWED_ORIGIN], allowLocalhost: false },
   });
-  return { app, handle, repositories, ready: startCms({ repositories }), logs };
+  return {
+    app,
+    handle,
+    repositories,
+    ready: startCms({ repositories }),
+    logs,
+    drain: () => {
+      draining = true;
+    },
+  };
 }
 
 export type TestRole = keyof typeof MOCK_USERS;

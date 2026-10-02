@@ -515,6 +515,14 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     ctx.repositories.engines.findAll = () => Promise.reject(new Error(message));
   });
 
+  given(/^the object store fails with "(.*)"$/, (message: string) => {
+    ctx.repositories.objects.exists = () => Promise.reject(new Error(message));
+  });
+
+  given('the server is draining', () => {
+    ctx.drain();
+  });
+
   given(/^the log level is "(.*)"$/, async (level: string) => {
     const known = LOG_LEVELS.find((l) => l === level);
     if (!known) throw new Error(`Unknown log level ${level}`);

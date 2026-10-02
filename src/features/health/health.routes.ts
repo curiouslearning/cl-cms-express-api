@@ -1,16 +1,22 @@
-import { Router } from 'express';
+import { Router, type RequestHandler } from 'express';
+import { createHealthService, type HealthServiceDeps } from './health.service';
 
-export interface HealthResponse {
-  status: 'ok';
-  uptime: number;
-}
+export type { HealthResponse } from './health.service';
 
-export function createHealthRouter(): Router {
+/** Mounted at /health (public): `/` and `/live` = liveness, `/ready` = readiness. */
+export function createHealthRouter(deps: HealthServiceDeps): Router {
+  const service = createHealthService(deps);
   const router = Router();
 
-  router.get('/', (_req, res) => {
-    const body: HealthResponse = { status: 'ok', uptime: process.uptime() };
-    res.json(body);
+  const live: RequestHandler = (_req, res) => {
+    res.json(service.live());
+  };
+  router.get('/', live);
+  router.get('/live', live);
+
+  router.get('/ready', async (_req, res) => {
+    const readiness = await service.ready();
+    res.status(readiness.status === 'ready' ? 200 : 503).json(readiness);
   });
 
   return router;
