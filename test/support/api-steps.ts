@@ -547,6 +547,10 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     for (let i = 0; i < Number(times); i += 1) await anonymousGet(`${previewBase()}/`);
   });
 
+  when(/^I GET "([^"]*)" with the header "(.*)" set to "(.*)"$/, async (url: string, name: string, value: string) => {
+    await send('GET', url, undefined, undefined, cookie, { [name]: value });
+  });
+
   given('the server is draining', () => {
     ctx.drain();
   });

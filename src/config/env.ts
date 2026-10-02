@@ -47,6 +47,8 @@ const envSchema = z
     RATE_LIMIT_MAX: z.coerce.number().int().positive().default(300),
     /** Sign-in and token-creation requests per IP per minute. */
     RATE_LIMIT_AUTH_MAX: z.coerce.number().int().positive().default(10),
+    /** How long in-flight requests may take to finish after SIGTERM before the process exits 1. */
+    SHUTDOWN_TIMEOUT_MS: z.coerce.number().int().positive().default(10_000),
   })
   // Mock is the only provider today; once a real one exists, apply this only when AUTH_PROVIDER is mock.
   .refine((env) => env.NODE_ENV !== 'production' || env.ALLOW_MOCK_AUTH, {

@@ -4,6 +4,7 @@ import { contentItemBlobs } from '@/features/content-items';
 import { createRepositories } from '@/shared/data/repositories';
 import { createLogger } from '@/shared/http/logging';
 import { loadEnvFile } from '@/shared/runtime/env-file';
+import { createShutdown } from '@/shared/runtime/shutdown';
 import { createLocalObjectStore } from '@/shared/storage/object-store';
 import { createDb } from '@/shared/db/client';
 
@@ -17,6 +18,8 @@ const repositories = createRepositories(env.DATA_SOURCE, {
   objects: createLocalObjectStore(env.OBJECT_STORE_DIR, contentItemBlobs()),
 });
 const isProduction = env.NODE_ENV === 'production';
+// Set by the shutdown controller; readiness answers 503 from then on.
+let draining = false;
 
 const app = createApp({
   db,
@@ -29,6 +32,7 @@ const app = createApp({
   trustProxy: env.TRUST_PROXY,
   hsts: isProduction,
   logger,
+  readiness: { isDraining: () => draining },
   rateLimits: { enabled: env.RATE_LIMIT_ENABLED, max: env.RATE_LIMIT_MAX, authMax: env.RATE_LIMIT_AUTH_MAX },
 });
 
@@ -43,15 +47,16 @@ const server = app.listen(env.PORT, () => {
   });
 });
 
-const shutdown = (signal: NodeJS.Signals): void => {
-  logger.info('shutting down', { signal });
-  server.close(() => {
-    close();
-    process.exit(0);
-  });
-  // Don't hang forever on keep-alive connections.
-  setTimeout(() => process.exit(1), 10_000).unref();
-};
+const onSignal = createShutdown({
+  server,
+  drain: () => {
+    draining = true;
+  },
+  close,
+  timeoutMs: env.SHUTDOWN_TIMEOUT_MS,
+  exit: (code) => process.exit(code),
+  logger,
+});
 
-process.on('SIGINT', shutdown);
-process.on('SIGTERM', shutdown);
+process.on('SIGINT', onSignal);
+process.on('SIGTERM', onSignal);

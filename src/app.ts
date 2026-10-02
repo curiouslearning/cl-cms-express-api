@@ -256,6 +256,12 @@ export function createApp(deps: AppDeps): Express {
 
   app.disable('x-powered-by');
   app.use(requestLogger(logger));
+  // While draining, finish this response and let the client reconnect elsewhere.
+  const isDraining = deps.readiness?.isDraining ?? (() => false);
+  app.use((_req, res, next) => {
+    if (isDraining()) res.setHeader('Connection', 'close');
+    next();
+  });
   app.set('trust proxy', trustProxy);
   app.use(securityHeaders({ hsts }));
   app.use(createCors({ ...cors, allowTestHeader: deps.testIdentity !== undefined }));

@@ -68,7 +68,7 @@ description: "Task list for 004-production-hardening"
 
 ## Phase 6: Shutdown and container (US5)
 
-- [ ] T006 [US5] Add `src/shared/runtime/shutdown.ts` (`createShutdown`) and the `SHUTDOWN_TIMEOUT_MS` env var. In
+- [X] T006 [US5] Add `src/shared/runtime/shutdown.ts` (`createShutdown`) and the `SHUTDOWN_TIMEOUT_MS` env var. In
   `server.ts`, wire signals and the draining flag shared with readiness, and set `Connection: close` while draining.
   Service scenarios in `src/shared/runtime/__tests__/shutdown.service.feature`: US5 scenarios 1–3 (fake server, timers
   and exit). (FR-009)

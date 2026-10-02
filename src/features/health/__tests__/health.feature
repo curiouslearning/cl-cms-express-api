@@ -40,3 +40,12 @@ Feature: Health checks
     And the response field "status" should equal "draining"
     When I GET "/health/live"
     Then the response status should be 200
+
+  Scenario: While draining, responses ask clients to close the connection
+    Given the server is draining
+    When I GET "/health/live" with the header "Connection" set to "keep-alive"
+    Then the response header "Connection" should be "close"
+
+  Scenario: Outside draining, keep-alive connections stay open
+    When I GET "/health/live" with the header "Connection" set to "keep-alive"
+    Then the response header "Connection" should be "keep-alive"
