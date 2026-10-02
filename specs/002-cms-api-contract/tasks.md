@@ -144,7 +144,7 @@ because `docs/openapi.yaml` already describes the end state.
   shared step "I use a bearer token with permission … owned by …". Scenarios in
   `src/features/mcp-tokens/__tests__/mcp-tokens.api.feature`: US2 scenarios 1–5, plus "A bearer token takes precedence
   over a session cookie". (FR-008–FR-010)
-- [ ] T008 [US2] Wire the users service in `src/features/users/users.service.ts`:
+- [X] T008 [US2] Wire the users service in `src/features/users/users.service.ts`:
   - `onRemoved(email)` → `mcpTokens.deleteByOwner`, called before the user row is deleted (in `src/app.ts`);
   - `defaultAutoAddManifest()` → the all-development manifest id (`manifests.allDevelopmentId`, added here with a
     service scenario in `src/features/manifests/__tests__/manifests.service.feature`);

@@ -25,7 +25,7 @@ Feature: Users API
     And the response header "Location" should be "/api/users/new.person%40example.org"
     And the response should match:
       """
-      { "email": "new.person@example.org", "role": "contributor", "addedBy": "admin@curiouslearning.org", "autoAddManifest": null }
+      { "email": "new.person@example.org", "role": "contributor", "addedBy": "admin@curiouslearning.org", "autoAddManifest": "a0000000-0000-4000-8000-000000000001" }
       """
     When I GET the returned location
     Then the response status should be 200
@@ -114,3 +114,51 @@ Feature: Users API
     Given I am signed in as an admin
     When I DELETE "/api/users/ghost@example.org"
     Then the response status should be 404
+
+  Scenario: Removing a user removes their tokens
+    Given I am signed in as an admin
+    When I GET "/api/mcp-tokens?scope=all"
+    Then the response list should contain an item matching:
+      """
+      { "ownerEmail": "editor@curiouslearning.org" }
+      """
+    When I DELETE "/api/users/editor@curiouslearning.org"
+    Then the response status should be 204
+    When I GET "/api/mcp-tokens?scope=all"
+    Then the response list should not contain an item matching:
+      """
+      { "ownerEmail": "editor@curiouslearning.org" }
+      """
+
+  Scenario: New users auto-add to the all-development manifest by default
+    Given I am signed in as an admin
+    When I POST "/api/users" with:
+      """
+      { "email": "translator@example.org", "role": "contributor" }
+      """
+    Then the response status should be 201
+    And the response field "autoAddManifest" should equal "a0000000-0000-4000-8000-000000000001"
+
+  Scenario: An explicit null means no auto-add manifest
+    Given I am signed in as an admin
+    When I POST "/api/users" with:
+      """
+      { "email": "translator@example.org", "autoAddManifest": null }
+      """
+    Then the response status should be 201
+    And the response field "autoAddManifest" should equal null
+
+  Scenario: Empty strings are stored as null
+    Given I am signed in as an admin
+    When I POST "/api/users" with:
+      """
+      { "email": "translator@example.org", "note": "", "autoAddManifest": "" }
+      """
+    Then the response status should be 201
+    And the response field "note" should equal null
+    And the response field "autoAddManifest" should equal null
+    When I PATCH "/api/users/contributor@curiouslearning.org" with:
+      """
+      { "autoAddManifest": "" }
+      """
+    Then the response field "autoAddManifest" should equal null

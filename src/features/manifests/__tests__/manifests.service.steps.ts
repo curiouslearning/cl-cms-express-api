@@ -75,4 +75,14 @@ defineFeature(feature, (test) => {
       expect([...pinned]).toEqual([key]);
     });
   });
+
+  test('The all-development manifest can be looked up', ({ when, then }) => {
+    let found: string | null = null;
+    when('I look up the all-development manifest', async () => {
+      found = await service().allDevelopmentId();
+    });
+    then(/^its id should be "(.*)"$/, (id: string) => {
+      expect(found).toBe(id);
+    });
+  });
 });

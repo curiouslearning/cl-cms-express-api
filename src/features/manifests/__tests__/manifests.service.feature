@@ -15,3 +15,7 @@ Feature: Manifests service
   Scenario: Pinned versions are reported for cleanup
     When I list pinned versions
     Then the pinned versions should be "ftm||fr|1"
+
+  Scenario: The all-development manifest can be looked up
+    When I look up the all-development manifest
+    Then its id should be "a0000000-0000-4000-8000-000000000001"

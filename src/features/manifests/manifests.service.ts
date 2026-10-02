@@ -24,6 +24,8 @@ export interface ManifestsService {
   remove: (id: string) => Promise<void>;
   validate: (entries: ManifestEntry[]) => Promise<ManifestValidation>;
   exists: (id: string) => Promise<boolean>;
+  /** Id of the protected all-development manifest, or null when it does not exist. */
+  allDevelopmentId: () => Promise<string | null>;
   /** `engine|book|lang|version` keys of every pinned entry, which cleanup must keep. */
   pinnedVersions: () => Promise<Set<string>>;
 }
@@ -179,6 +181,8 @@ export function createManifestsService({
     },
 
     exists: async (id) => (await repository.findById(id)) !== undefined,
+
+    allDevelopmentId: async () => (await repository.findAll()).find(isProtectedManifest)?.id ?? null,
 
     pinnedVersions: async () => {
       const keys = new Set<string>();

@@ -15,6 +15,10 @@ export interface UsersServiceDeps {
   repository: UsersRepository;
   /** Supplied by the manifests feature. */
   manifestExists: (id: string) => Promise<boolean>;
+  /** Auto-add target for new users who do not name one (the all-development manifest). */
+  defaultAutoAddManifest?: () => Promise<string | null>;
+  /** Runs before a user is removed, e.g. to remove their tokens. */
+  onRemoved?: (email: string) => Promise<void>;
   now?: () => Date;
 }
 
@@ -30,6 +34,8 @@ const toUser = (row: UserRecord): User => ({
 export function createUsersService({
   repository,
   manifestExists,
+  defaultAutoAddManifest = () => Promise.resolve(null),
+  onRemoved = () => Promise.resolve(),
   now = () => new Date(),
 }: UsersServiceDeps): UsersService {
   const assertManifest = async (id: string | null | undefined): Promise<void> => {
@@ -48,8 +54,10 @@ export function createUsersService({
     get: async (email) => toUser(await requireUser(email)),
 
     create: async (input, by) => {
-      await assertManifest(input.autoAddManifest);
-      const row = await repository.insert({ ...input, addedBy: by, createdAt: now() });
+      const autoAddManifest =
+        input.autoAddManifest === undefined ? await defaultAutoAddManifest() : input.autoAddManifest;
+      await assertManifest(autoAddManifest);
+      const row = await repository.insert({ ...input, autoAddManifest, addedBy: by, createdAt: now() });
       if (!row) throw new ConflictError(`${input.email} is already allowlisted`);
       return toUser(row);
     },
@@ -72,6 +80,9 @@ export function createUsersService({
 
     remove: async (email, by) => {
       if (email === by) throw new BadRequestError('You cannot remove yourself from the allowlist');
+      await requireUser(email);
+      // Tokens go first: a failure in between leaves fewer tokens, never live tokens of a removed user.
+      await onRemoved(email);
       if (!(await repository.deleteByEmail(email))) throw new NotFoundError(`User ${email} not found`);
     },
   };

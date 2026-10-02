@@ -80,7 +80,14 @@ export function buildCms({ db, repositories: repos, authProvider, testIdentity, 
     onDeleted: (deletedId, fallbackId) => repos.users.reassignAutoAddManifest(deletedId, fallbackId),
   });
   const engines = enginesModule(repos.engines);
-  const users = usersModule({ repository: repos.users, manifestExists: manifests.exists });
+  const users = usersModule({
+    repository: repos.users,
+    manifestExists: manifests.exists,
+    defaultAutoAddManifest: manifests.allDevelopmentId,
+    onRemoved: async (email) => {
+      await repos.mcpTokens.deleteByOwner(email);
+    },
+  });
 
   const mounts: Mount[] = [
     { path: '/health', access: 'public', router: createHealthRouter() },

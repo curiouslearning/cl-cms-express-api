@@ -10,6 +10,8 @@ export interface ManifestsModule {
   router: Router;
   /** Used by users to validate auto-add targets. */
   exists: (id: string) => Promise<boolean>;
+  /** Used by users as the default auto-add target. */
+  allDevelopmentId: () => Promise<string | null>;
   /** Used by content-items so cleanup never deletes a pinned version. */
   pinnedVersions: () => Promise<Set<string>>;
 }
@@ -17,5 +19,5 @@ export interface ManifestsModule {
 /** Composition root for the manifests feature. */
 export function manifestsModule(deps: ManifestsServiceDeps): ManifestsModule {
   const service = createManifestsService(deps);
-  return { router: createManifestsRouter(service), exists: service.exists, pinnedVersions: service.pinnedVersions };
+  return { router: createManifestsRouter(service), exists: service.exists, allDevelopmentId: service.allDevelopmentId, pinnedVersions: service.pinnedVersions };
 }
