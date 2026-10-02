@@ -336,6 +336,25 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     expect(String(last().headers[name.toLowerCase()])).not.toContain(text);
   });
 
+  let parallelResults: Response[] = [];
+
+  when(/^I upload a language pack for "(.*)" "(.*)" (\d+) times at the same time$/, async (engine: string, lang: string, times: string) => {
+    const one = () => {
+      let req = request(ctx.app).post('/api/content-items');
+      if (identity) req = req.set(MOCK_USER_HEADER, identity);
+      const zip = attachments['@zip'];
+      if (!zip) throw new Error('No @zip fixture');
+      return req.field('kind', 'lang').field('engineSlug', engine).field('langCode', lang).attach('file', zip.bytes, zip.filename);
+    };
+    parallelResults = await Promise.all(Array.from({ length: Number(times) }, one));
+  });
+
+  then(/^the parallel uploads should all succeed with versions "(.*)"$/, (list: string) => {
+    expect(parallelResults.map((r) => r.status)).toEqual(parallelResults.map(() => 201));
+    const versions = parallelResults.map((r) => (r.body as { item: { version: number } }).item.version).sort((a, b) => a - b);
+    expect(versions.join(', ')).toBe(list);
+  });
+
   when('I GET the icon of the uploaded item', async () => {
     if (!uploadedId) throw new Error('Nothing was uploaded');
     await send('GET', `/api/content-items/${uploadedId}/icon`);

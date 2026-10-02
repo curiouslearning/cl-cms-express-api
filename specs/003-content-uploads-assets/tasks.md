@@ -242,3 +242,9 @@ preview, and the seed walk-through. One agent works in this tree.
   be assembled (a missing stored ZIP, too large, or no index.html). Scenario "An asset of a preview whose stored ZIP
   is gone answers 409" pins the behaviour. It passed on the first run because the code was already right and only
   the contract lacked the response.
+- [X] T019 (QA coverage) Scenarios for:
+  - parallel uploads of one tile get consecutive versions (3 and 4);
+  - fields may arrive after the file in the multipart body;
+  - an upload over the limit stores nothing (inventory unchanged).
+
+  Coverage-only: the behaviour was already correct, so these passed on the first run.

@@ -524,3 +524,34 @@ Feature: Content uploads API
       | langCode   | fr    |
       | file       | @zip  |
     Then the response status should be 201
+
+  Scenario: Parallel uploads of one tile get consecutive versions
+    Given I am signed in as an editor
+    When I upload a language pack for "ftm" "fr" 2 times at the same time
+    Then the parallel uploads should all succeed with versions "3, 4"
+
+  Scenario: Fields may arrive after the file
+    Given I am signed in as an editor
+    When I upload to "/api/content-items" with:
+      | field      | value |
+      | file       | @zip  |
+      | kind       | lang  |
+      | engineSlug | ftm   |
+      | langCode   | fr    |
+    Then the response status should be 201
+    And the response field "item.version" should equal 3
+
+  Scenario: An upload over the limit stores nothing
+    Given uploads are limited to 64 bytes
+    And I am signed in as an editor
+    When I upload to "/api/content-items" with:
+      | field      | value |
+      | kind       | lang  |
+      | engineSlug | ftm   |
+      | langCode   | fr    |
+      | file       | @zip  |
+    Then the response status should be 413
+    When I GET "/api/content-items"
+    Then the response should be a list of 13 items
+    When I GET "/api/content-items?engineSlug=ftm&langCode=fr"
+    Then the response should be a list of 2 items
