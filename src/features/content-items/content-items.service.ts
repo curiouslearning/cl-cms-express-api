@@ -1,6 +1,6 @@
 import type { EnginesRepository } from '@/features/engines';
 import type { LanguagesRepository } from '@/features/languages';
-import { BadRequestError, NotFoundError } from '@/shared/http/errors';
+import { ConflictError, NotFoundError } from '@/shared/http/errors';
 import {
   logicalKey,
   type ContentItemFilter,
@@ -163,7 +163,7 @@ export function createContentItemsService({
 
     demote: async (id, { dryRun, by }) => {
       const item = await requireItem(id);
-      if (item.status !== 'production') throw new BadRequestError('Content item is not in production');
+      if (item.status !== 'production') throw new ConflictError('Content item is not in production');
       const dependents = await productionDependents(item);
       const present = await presenter();
       if (dryRun) return { dryRun, item: present(item), cascaded: dependents.map(present) };

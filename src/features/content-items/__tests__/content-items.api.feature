@@ -111,8 +111,8 @@ Feature: Content items API
   Scenario: Only production items can be demoted
     Given I am signed in as an editor
     When I POST "/api/content-items/c0000000-0000-4000-8000-000000000002/demotion"
-    Then the response status should be 400
-    And the error code should be "BAD_REQUEST"
+    Then the response status should be 409
+    And the error code should be "CONFLICT"
 
   Scenario: Previewing superseded development versions
     Given I am signed in as a contributor
@@ -131,3 +131,35 @@ Feature: Content items API
     Then the response status should be 404
     When I GET "/api/content-items/c0000000-0000-4000-8000-000000000005"
     Then the response status should be 200
+
+  Scenario: Version notes are trimmed when saved
+    Given I am signed in as an editor
+    When I PATCH "/api/content-items/c0000000-0000-4000-8000-000000000002" with:
+      """
+      { "versionNotes": "   New level map   " }
+      """
+    Then the response status should be 200
+    And the response field "versionNotes" should equal "New level map"
+
+  Scenario Outline: Promoting or demoting an unknown item answers 404
+    Given I am signed in as an editor
+    When I POST "/api/content-items/c0000000-0000-4000-8000-0000000000ff/<action>"
+    Then the response status should be 404
+    And the error code should be "NOT_FOUND"
+
+    Examples:
+      | action    |
+      | promotion |
+      | demotion  |
+
+  Scenario: A malformed item id is a validation error, not a server error
+    Given I am signed in as an editor
+    When I POST "/api/content-items/not-an-id/promotion"
+    Then the response status should be 400
+    And the error code should be "VALIDATION_ERROR"
+
+  Scenario: A language pack can be promoted while its book is still in development
+    Given I am signed in as an editor
+    When I POST "/api/content-items/c0000000-0000-4000-8000-000000000011/promotion"
+    Then the response status should be 200
+    And the response field "item.status" should equal "production"

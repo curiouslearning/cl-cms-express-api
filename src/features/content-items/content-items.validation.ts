@@ -17,7 +17,7 @@ export const contentItemFilterSchema = z
   })
   .partial();
 
-export const updateContentItemSchema = z.object({ versionNotes: z.string().max(2000) }).strict();
+export const updateContentItemSchema = z.object({ versionNotes: z.string().trim().max(2000) }).strict();
 
 export const demotionQuerySchema = z.object({ dryRun: queryBoolean });
 

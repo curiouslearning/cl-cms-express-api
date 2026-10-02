@@ -200,7 +200,7 @@ because `docs/openapi.yaml` already describes the end state.
 
 **Independent Test**: promote, preview and real demote, a demote conflict, an unknown id.
 
-- [ ] T011 [P] [US5] In `src/features/content-items/content-items.service.ts`, demoting a non-production item throws
+- [X] T011 [P] [US5] In `src/features/content-items/content-items.service.ts`, demoting a non-production item throws
   `ConflictError` (409). In `content-items.validation.ts`, `versionNotes` is trimmed (≤ 2000 after trimming). Update
   these scenarios in `src/features/content-items/__tests__/content-items.api.feature`:
   - "Only production items can be demoted" now expects 409;
