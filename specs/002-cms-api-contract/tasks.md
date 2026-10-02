@@ -82,7 +82,7 @@ because `docs/openapi.yaml` already describes the end state.
 
 **Independent Test**: anonymous `GET /api/me` → sign in → cookie-only protected call → sign out → 401.
 
-- [ ] T004 [US1] Create the feature `src/features/session/`:
+- [X] T004 [US1] Create the feature `src/features/session/`:
   - `session.types.ts` (`Session`, `SessionUser`);
   - `session.validation.ts` (`signInSchema`: exactly one of `email` | `role`);
   - `session.repository.ts` (the `SessionsRepository` port) and `session.repository.mock.ts` (in-memory);

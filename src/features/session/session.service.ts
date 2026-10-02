@@ -1,0 +1,91 @@
+import { randomBytes } from 'node:crypto';
+import { ADMIN_ROLES, EDITOR_ROLES, hasRole, type CurrentUser, type Role } from '@/shared/auth/auth';
+import { ForbiddenError } from '@/shared/http/errors';
+import type { SessionsRepository } from './session.repository';
+import type { AuthProviderName, Session } from './session.types';
+import type { SignInInput } from './session.validation';
+
+export interface AllowlistedUser {
+  email: string;
+  role: Role;
+}
+
+export interface SessionService {
+  whoAmI: (user: CurrentUser | null) => Session;
+  /** Signs in and invalidates `previousId` (the cookie the client already had), if any. */
+  signIn: (input: SignInInput, previousId?: string) => Promise<{ sessionId: string; session: Session }>;
+  signOut: (sessionId: string | undefined) => Promise<void>;
+  /** The caller behind a session id, re-checked against the allowlist; null when unknown or removed. */
+  resolve: (sessionId: string) => Promise<CurrentUser | null>;
+}
+
+export interface SessionServiceDeps {
+  repository: SessionsRepository;
+  provider: AuthProviderName;
+  /** Supplied by the users feature. */
+  findAllowlisted: (email: string) => Promise<AllowlistedUser | undefined>;
+  listAllowlisted: () => Promise<AllowlistedUser[]>;
+  now?: () => Date;
+  /** At least 128 bits of randomness (FR-007). */
+  generateId?: () => string;
+}
+
+export function createSessionService({
+  repository,
+  provider,
+  findAllowlisted,
+  listAllowlisted,
+  now = () => new Date(),
+  generateId = () => randomBytes(32).toString('base64url'),
+}: SessionServiceDeps): SessionService {
+  const whoAmI = (user: CurrentUser | null): Session => ({
+    authenticated: user !== null,
+    provider,
+    user: user && {
+      email: user.email,
+      name: null,
+      picture: null,
+      role: user.role,
+      permissions: {
+        canUpload: true,
+        canEdit: hasRole(user, EDITOR_ROLES),
+        canManageUsers: hasRole(user, ADMIN_ROLES),
+      },
+    },
+  });
+
+  const pickUser = async (input: SignInInput): Promise<AllowlistedUser> => {
+    if ('email' in input) {
+      const user = await findAllowlisted(input.email.trim().toLowerCase());
+      if (!user) throw new ForbiddenError(`${input.email} is not on the allowlist`);
+      return user;
+    }
+    const user = (await listAllowlisted())
+      .filter((candidate) => candidate.role === input.role)
+      .sort((a, b) => a.email.localeCompare(b.email))[0];
+    if (!user) throw new ForbiddenError(`No allowlisted user has the role "${input.role}"`);
+    return user;
+  };
+
+  return {
+    whoAmI,
+
+    signIn: async (input, previousId) => {
+      const user = await pickUser(input);
+      if (previousId) await repository.deleteById(previousId);
+      const row = await repository.insert({ id: generateId(), email: user.email, createdAt: now() });
+      return { sessionId: row.id, session: whoAmI({ email: user.email, role: user.role, credential: 'session' }) };
+    },
+
+    signOut: async (sessionId) => {
+      if (sessionId) await repository.deleteById(sessionId);
+    },
+
+    resolve: async (sessionId) => {
+      const row = await repository.findById(sessionId);
+      if (!row) return null;
+      const user = await findAllowlisted(row.email);
+      return user ? { email: user.email, role: user.role, credential: 'session' } : null;
+    },
+  };
+}
