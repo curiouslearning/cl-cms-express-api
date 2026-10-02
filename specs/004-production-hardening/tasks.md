@@ -78,7 +78,7 @@ description: "Task list for 004-production-hardening"
 
 ## Phase 7: Environment documentation (US1)
 
-- [ ] T008 [US1] Fully annotate `.env.example`: every read variable with purpose, required, default, example and
+- [X] T008 [US1] Fully annotate `.env.example`: every read variable with purpose, required, default, example and
   secret; the planned variables (POC names) commented out. Write `env.README.md` (local defaults; real backends:
   Postgres/Cloud SQL, Google OAuth, GCS, R2, Cloudflare, Secret Manager; planned-but-not-read table). Export
   `ENV_KEYS` from `src/config/env.ts`. Scenario in `src/config/__tests__/env-docs.feature` + `.steps.ts`: "Every
