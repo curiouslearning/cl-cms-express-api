@@ -12,6 +12,7 @@ import { createMockLanguagesRepository, type LanguagesRepository } from '@/featu
 import { createMockManifestsRepository, type ManifestsRepository } from '@/features/manifests';
 import { createMockMcpTokensRepository, type McpTokensRepository } from '@/features/mcp-tokens';
 import { createMockPublishingRepository, type PublishingRepository } from '@/features/publishing';
+import { createMockPreviewsRepository, type PreviewsRepository } from '@/features/previews';
 import { createMockSessionsRepository, type SessionsRepository } from '@/features/session';
 import { createMockUsersRepository, type UsersRepository } from '@/features/users';
 import { createMemoryObjectStore, type ObjectStore } from '@/shared/storage/object-store';
@@ -26,6 +27,7 @@ export interface Repositories {
   mcpTokens: McpTokensRepository;
   publishing: PublishingRepository;
   sessions: SessionsRepository;
+  previews: PreviewsRepository;
   /** Blob storage (ZIPs, icons). Not a repository, but swapped the same way. */
   objects: ObjectStore;
 }
@@ -48,6 +50,7 @@ export const createMockRepositories = (): Repositories => ({
   mcpTokens: createMockMcpTokensRepository(),
   publishing: createMockPublishingRepository(),
   sessions: createMockSessionsRepository(),
+  previews: createMockPreviewsRepository(),
   objects: createMemoryObjectStore(contentItemBlobs()),
 });
 

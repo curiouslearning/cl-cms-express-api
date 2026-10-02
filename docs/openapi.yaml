@@ -556,6 +556,38 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /api/content-items/{id}/previews:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [content]
+      operationId: createPreview
+      summary: Create a 30-minute preview of a language pack
+      description: |
+        Resolves the ZIP set (engine and book from the channel's active versions, language = this item) and returns
+        a capability URL. Load `entryUrl` in a sandboxed iframe; it needs no session.
+      x-roles: [admin, user, contributor]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                channel: { allOf: [{ $ref: '#/components/schemas/Channel' }], default: development }
+      responses:
+        '201':
+          description: Preview ready.
+          headers:
+            Location: { $ref: '#/components/headers/Location' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Preview' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
   /api/content-items/{id}/promotion:
     parameters:
       - $ref: '#/components/parameters/Id'
@@ -1026,38 +1058,6 @@ paths:
 # Operations planned by spec 003 (uploads, icons, preview). Each moves into `paths` in the task that mounts it, so
 # the contract test (mounted == documented) stays green at every commit. Empty once 003 is complete.
 x-planned-paths:
-  /api/content-items/{id}/previews:
-    parameters:
-      - $ref: '#/components/parameters/Id'
-    post:
-      tags: [content]
-      operationId: createPreview
-      summary: Create a 30-minute preview of a language pack
-      description: |
-        Resolves the ZIP set (engine and book from the channel's active versions, language = this item) and returns
-        a capability URL. Load `entryUrl` in a sandboxed iframe; it needs no session.
-      x-roles: [admin, user, contributor]
-      requestBody:
-        required: false
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              properties:
-                channel: { allOf: [{ $ref: '#/components/schemas/Channel' }], default: development }
-      responses:
-        '201':
-          description: Preview ready.
-          headers:
-            Location: { $ref: '#/components/headers/Location' }
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Preview' }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/Conflict' }
   /api/previews/{token}:
     parameters:
       - $ref: '#/components/parameters/PreviewToken'

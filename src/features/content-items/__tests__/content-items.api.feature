@@ -188,3 +188,56 @@ Feature: Content items API
     Given I am not signed in
     When I GET "/api/content-items/c0000000-0000-4000-8000-000000000003/icon"
     Then the response status should be 401
+
+  Scenario: Creating a preview of a language pack
+    Given I am signed in as an editor
+    When I POST "/api/content-items/c0000000-0000-4000-8000-000000000003/previews"
+    Then the response status should be 201
+    And the response header "Location" should match "^/api/previews/[A-Za-z0-9_-]{43}/$"
+    And the response should match:
+      """
+      { "title": "Feed The Monster — English", "engineTitle": "Feed The Monster", "bookSlug": null, "langCode": "en",
+        "channel": "development", "orientation": "landscape", "entryQuery": "?cr_lang=en",
+        "zips": [{ "name": "core", "size": 18950000 }, { "name": "lang-en", "size": 42000000 }] }
+      """
+    And the response field "entryUrl" should match "^/api/previews/[A-Za-z0-9_-]{43}/\?cr_lang=en$"
+
+  Scenario: Production previews use production tiers
+    Given I am signed in as an editor
+    When I POST "/api/content-items/c0000000-0000-4000-8000-000000000003/previews" with:
+      """
+      { "channel": "production" }
+      """
+    Then the response status should be 201
+    And the response field "channel" should equal "production"
+    And the response field "zips.0.size" should equal 18400000
+
+  Scenario: A three-tier preview includes its book
+    Given I am signed in as a contributor
+    When I POST "/api/content-items/c0000000-0000-4000-8000-000000000009/previews"
+    Then the response status should be 201
+    And the response should match:
+      """
+      { "title": "Curious Reader — The Cat — English", "bookSlug": "the-cat", "entryQuery": "?book=the-cat&lang=en",
+        "zips": [{ "name": "core" }, { "name": "book-the-cat" }, { "name": "lang-en" }] }
+      """
+
+  Scenario: Only language packs can be previewed
+    Given I am signed in as an editor
+    When I POST "/api/content-items/c0000000-0000-4000-8000-000000000001/previews"
+    Then the response status should be 400
+    And the error message should mention "language packs"
+
+  Scenario: A missing tier is reported
+    Given I am signed in as an editor
+    When I POST "/api/content-items/c0000000-0000-4000-8000-000000000011/previews" with:
+      """
+      { "channel": "production" }
+      """
+    Then the response status should be 409
+    And the error message should mention "No core pack"
+
+  Scenario: Previewing an unknown item answers 404
+    Given I am signed in as an editor
+    When I POST "/api/content-items/c0000000-0000-4000-8000-0000000000ff/previews"
+    Then the response status should be 404

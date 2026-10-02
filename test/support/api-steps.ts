@@ -298,6 +298,10 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     for (const item of list()) expect((item as Record<string, unknown>)[key]).toEqual(expected);
   });
 
+  then(/^the response field "(.*)" should match "(.*)"$/, (path: string, pattern: string) => {
+    expect(String(field(path))).toMatch(new RegExp(pattern));
+  });
+
   then(/^the response field "(.*)" should equal (.+)$/, (path: string, json: string) => {
     expect(field(path)).toEqual(JSON.parse(json));
   });

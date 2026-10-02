@@ -129,7 +129,7 @@ and committed green.
 
 ## Phase 6: User Story 4 - preview (P2)
 
-- [ ] T009 [US4] Add the `src/features/previews/` feature:
+- [X] T009 [US4] Add the `src/features/previews/` feature:
   - repository + mock (tokens, TTL 30 min, injected clock and token generator);
   - `previews.service.ts` (`create(itemId, channel)`, which resolves the ZIP set from content-items, engines and
     languages through ports, the entry query from the URL template, the title and the orientation);

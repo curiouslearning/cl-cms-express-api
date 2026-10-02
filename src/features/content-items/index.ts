@@ -1,7 +1,7 @@
 import type { Router } from 'express';
 import type { EnginesRepository } from '@/features/engines';
 import type { ObjectStore } from '@/shared/storage/object-store';
-import { createContentItemsRouter, type UploadLimits } from './content-items.routes';
+import { createContentItemsRouter, type CreatePreview, type UploadLimits } from './content-items.routes';
 import { createContentItemsService, type ContentItemsServiceDeps } from './content-items.service';
 import { createUploadService, type UploadServiceDeps } from './content-items.uploads';
 
@@ -36,10 +36,19 @@ export interface ContentItemsModuleDeps extends Omit<ContentItemsServiceDeps, 'e
   languageExists: UploadServiceDeps['languageExists'];
   autoAdd?: UploadServiceDeps['autoAdd'];
   uploadLimits?: UploadLimits | undefined;
+  /** Supplied by the previews feature. */
+  createPreview?: CreatePreview;
 }
 
 /** Composition root for the content-items feature (inventory, lifecycle, uploads, icons). */
-export function contentItemsModule({ languageExists, autoAdd, uploadLimits, claims, ...deps }: ContentItemsModuleDeps): Router {
+export function contentItemsModule({
+  languageExists,
+  autoAdd,
+  uploadLimits,
+  claims,
+  createPreview,
+  ...deps
+}: ContentItemsModuleDeps): Router {
   const service = createContentItemsService(deps);
   const uploads = createUploadService({
     repository: deps.repository,
@@ -52,5 +61,5 @@ export function contentItemsModule({ languageExists, autoAdd, uploadLimits, clai
     present: service.present,
     ...(deps.now ? { now: deps.now } : {}),
   });
-  return createContentItemsRouter(service, uploads, uploadLimits);
+  return createContentItemsRouter(service, uploads, uploadLimits, createPreview);
 }

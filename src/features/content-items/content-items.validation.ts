@@ -21,6 +21,9 @@ export const updateContentItemSchema = z.object({ versionNotes: z.string().trim(
 
 export const demotionQuerySchema = z.object({ dryRun: queryBoolean });
 
+/** Body of POST /api/content-items/:id/previews; absent = development. */
+export const createPreviewSchema = z.object({ channel: z.enum(CHANNELS).default('development') }).strict();
+
 export type ContentItemFilterInput = z.infer<typeof contentItemFilterSchema>;
 export type UpdateContentItemInput = z.infer<typeof updateContentItemSchema>;
 

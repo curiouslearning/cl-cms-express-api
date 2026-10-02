@@ -3,12 +3,14 @@ import { currentUser, EDITOR_ROLES, requireRole } from '@/shared/auth/auth';
 import { ConflictError } from '@/shared/http/errors';
 import { parseMultipart } from '@/shared/http/multipart';
 import type { ContentItemsService } from './content-items.service';
+import type { Channel } from './content-items.types';
 import type { UploadService } from './content-items.uploads';
 import {
   contentItemFilterSchema,
   contentItemIdParamsSchema,
   demotionQuerySchema,
   updateContentItemSchema,
+  createPreviewSchema,
   idempotencyKeySchema,
   uploadFieldsSchema,
 } from './content-items.validation';
@@ -23,10 +25,14 @@ export interface UploadLimits {
 export const DEFAULT_UPLOAD_LIMITS: UploadLimits = { file: 200 * 1024 * 1024, icon: 2 * 1024 * 1024 };
 
 /** Mounted at /api/content-items. */
+/** Supplied by the previews feature: resolves the ZIP set and returns a capability URL. */
+export type CreatePreview = (itemId: string, channel: Channel) => Promise<{ token: string }>;
+
 export function createContentItemsRouter(
   service: ContentItemsService,
   uploads: UploadService,
   limits: UploadLimits = DEFAULT_UPLOAD_LIMITS,
+  createPreview?: CreatePreview,
 ): Router {
   const router = Router();
   const editorOnly = requireRole(EDITOR_ROLES);
@@ -87,6 +93,15 @@ export function createContentItemsRouter(
     res.setHeader('Cache-Control', 'private, max-age=300');
     res.type(icon.contentType).send(Buffer.from(icon.bytes));
   });
+
+  if (createPreview) {
+    router.post('/:id/previews', async (req, res) => {
+      const { id } = contentItemIdParamsSchema.parse(req.params);
+      const { channel } = createPreviewSchema.parse(req.body ?? {});
+      const preview = await createPreview(id, channel);
+      res.status(201).location(`/api/previews/${preview.token}/`).json(preview);
+    });
+  }
 
   router.patch('/:id', editorOnly, async (req, res) => {
     const { id } = contentItemIdParamsSchema.parse(req.params);

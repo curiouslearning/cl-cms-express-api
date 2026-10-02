@@ -6,6 +6,7 @@ import { languagesModule } from '@/features/languages';
 import { learnersModule } from '@/features/learners';
 import { manifestsModule } from '@/features/manifests';
 import { createBearerStrategy, mcpTokensModule } from '@/features/mcp-tokens';
+import { previewsModule } from '@/features/previews';
 import { publishingModule } from '@/features/publishing';
 import { sessionModule, type AuthProviderName } from '@/features/session';
 import { createTestHeaderStrategy, usersModule } from '@/features/users';
@@ -97,6 +98,12 @@ export function buildCms({
     publicBaseUrl: publishing.publicBaseUrl,
   });
   const onChange = publishing.scheduleRebuild;
+  const previews = previewsModule({
+    repository: repos.previews,
+    contentItems: repos.contentItems,
+    engines: repos.engines,
+    languages: repos.languages,
+  });
   const engines = enginesModule({ repository: repos.engines, onChange });
   const users = usersModule({
     repository: repos.users,
@@ -135,6 +142,7 @@ export function buildCms({
         listPinnedVersions: manifests.pinnedVersions,
         objects: repos.objects,
         claims: repos.uploadClaims,
+        createPreview: previews.create,
         languageExists: async (code) => (await repos.languages.findByCode(code)) !== undefined,
         // POC autoAddUploadedLanguagePack: an allowlisted uploader uses their own target (possibly none).
         autoAdd: async (email, tile) => {
