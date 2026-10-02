@@ -2,6 +2,7 @@ import { createApp, startCms } from '@/app';
 import { loadEnv } from '@/config/env';
 import { contentItemBlobs } from '@/features/content-items';
 import { createRepositories } from '@/shared/data/repositories';
+import { createLogger } from '@/shared/http/logging';
 import { loadEnvFile } from '@/shared/runtime/env-file';
 import { createLocalObjectStore } from '@/shared/storage/object-store';
 import { createDb } from '@/shared/db/client';
@@ -9,6 +10,7 @@ import { createDb } from '@/shared/db/client';
 // Before validation: `.env` (or ENV_FILE) fills in what the real environment does not set.
 loadEnvFile(process.env['ENV_FILE'] ?? '.env');
 const env = loadEnv();
+const logger = createLogger({ level: env.LOG_LEVEL });
 const { db, close } = createDb(env.DATABASE_URL, env.MIGRATIONS_DIR);
 const repositories = createRepositories(env.DATA_SOURCE, {
   // Mock blobs live on disk in development so uploads survive restarts; seeds are written once.
@@ -26,18 +28,22 @@ const app = createApp({
   cors: { allowedOrigins: env.CORS_ORIGINS, allowLocalhost: !isProduction },
   trustProxy: env.TRUST_PROXY,
   hsts: isProduction,
+  logger,
 });
 
 await startCms({ repositories });
 
 const server = app.listen(env.PORT, () => {
-  console.log(
-    `Server listening on http://localhost:${String(env.PORT)} (${env.NODE_ENV}, data: ${env.DATA_SOURCE}, auth: ${env.AUTH_PROVIDER})`,
-  );
+  logger.info('server listening', {
+    port: env.PORT,
+    nodeEnv: env.NODE_ENV,
+    dataSource: env.DATA_SOURCE,
+    authProvider: env.AUTH_PROVIDER,
+  });
 });
 
 const shutdown = (signal: NodeJS.Signals): void => {
-  console.log(`${signal} received, shutting down`);
+  logger.info('shutting down', { signal });
   server.close(() => {
     close();
     process.exit(0);

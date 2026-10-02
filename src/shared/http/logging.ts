@@ -1,0 +1,112 @@
+import { randomUUID } from 'node:crypto';
+import type { Request, RequestHandler } from 'express';
+import { findCurrentUser } from '@/shared/auth/auth';
+
+export const LOG_LEVELS = ['debug', 'info', 'warn', 'error', 'silent'] as const;
+export type LogLevel = (typeof LOG_LEVELS)[number];
+type WritableLevel = Exclude<LogLevel, 'silent'>;
+
+const RANK: Record<LogLevel, number> = { debug: 10, info: 20, warn: 30, error: 40, silent: 100 };
+
+export type LogFields = Record<string, unknown>;
+
+export interface Logger {
+  debug: (msg: string, fields?: LogFields) => void;
+  info: (msg: string, fields?: LogFields) => void;
+  warn: (msg: string, fields?: LogFields) => void;
+  error: (msg: string, fields?: LogFields) => void;
+  /** A logger that adds `fields` to every line (e.g. the request id). */
+  child: (fields: LogFields) => Logger;
+}
+
+const SECRETS: [RegExp, string][] = [
+  // Personal access tokens: never log any part of them (the POC logged a prefix).
+  [/crmcp_[0-9a-zA-Z]+/g, 'crmcp_[redacted]'],
+  // Preview capability tokens in URLs.
+  [/\/api\/previews\/[A-Za-z0-9_-]+/g, '/api/previews/[redacted]'],
+];
+
+/** Hides secrets in every string of a value, recursively. */
+export function redact(value: unknown): unknown {
+  if (typeof value === 'string') return SECRETS.reduce((text, [pattern, replacement]) => text.replace(pattern, replacement), value);
+  if (Array.isArray(value)) return value.map(redact);
+  if (value instanceof Error) return redact({ name: value.name, message: value.message });
+  if (typeof value === 'object' && value !== null) {
+    return Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, redact(inner)]));
+  }
+  return value;
+}
+
+/** Errors become `{ name, message }`; the stack only at debug level. */
+export const errorFields = (error: unknown, withStack: boolean): LogFields => {
+  if (!(error instanceof Error)) return { err: { message: String(error) } };
+  return { err: { name: error.name, message: error.message, ...(withStack && error.stack ? { stack: error.stack } : {}) } };
+};
+
+export interface LoggerOptions {
+  level?: LogLevel;
+  /** Where a finished JSON line goes (default: stdout). */
+  write?: (line: string) => void;
+  now?: () => Date;
+}
+
+/** JSON lines, one per call: `{ time, level, msg, ...fields }`, redacted. */
+export function createLogger({
+  level = 'info',
+  write = (line) => process.stdout.write(`${line}\n`),
+  now = () => new Date(),
+}: LoggerOptions = {}): Logger {
+  const build = (base: LogFields): Logger => {
+    const at =
+      (lineLevel: WritableLevel) =>
+      (msg: string, fields: LogFields = {}): void => {
+        if (RANK[lineLevel] < RANK[level]) return;
+        write(JSON.stringify(redact({ time: now().toISOString(), level: lineLevel, msg, ...base, ...fields })));
+      };
+    return {
+      debug: at('debug'),
+      info: at('info'),
+      warn: at('warn'),
+      error: at('error'),
+      child: (fields) => build({ ...base, ...fields }),
+    };
+  };
+  return build({});
+}
+
+const REQUEST_ID = /^[A-Za-z0-9._-]{1,64}$/;
+const LOGGER_KEY = Symbol('logger');
+type RequestWithLogger = Request & { [LOGGER_KEY]?: Logger };
+
+/** The request's child logger (with its request id), or `fallback` outside a logged request. */
+export const loggerOf = (req: Request, fallback: Logger): Logger => (req as RequestWithLogger)[LOGGER_KEY] ?? fallback;
+
+/**
+ * Assigns a request id (a valid incoming `X-Request-Id`, else a UUID), echoes it, and logs one line
+ * when the response finishes: method, path without query string, status, duration, user, credential.
+ * Headers and query strings are never logged.
+ */
+export function requestLogger(logger: Logger, now: () => number = () => performance.now()): RequestHandler {
+  return (req, res, next) => {
+    const incoming = req.header('x-request-id');
+    const reqId = incoming && REQUEST_ID.test(incoming) ? incoming : randomUUID();
+    res.setHeader('X-Request-Id', reqId);
+    const log = logger.child({ reqId });
+    (req as RequestWithLogger)[LOGGER_KEY] = log;
+    const started = now();
+    res.on('finish', () => {
+      const user = findCurrentUser(req);
+      const fields = {
+        method: req.method,
+        path: req.originalUrl.split('?')[0] ?? '',
+        status: res.statusCode,
+        ms: Math.round((now() - started) * 10) / 10,
+        user: user?.email ?? null,
+        credential: user?.credential ?? null,
+      };
+      if (res.statusCode >= 500) log.error('request completed', fields);
+      else log.info('request completed', fields);
+    });
+    next();
+  };
+}

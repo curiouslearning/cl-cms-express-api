@@ -1,6 +1,7 @@
 import type { ErrorRequestHandler, RequestHandler } from 'express';
 import { ZodError } from 'zod';
 import { AppError, NotFoundError } from './errors';
+import { createLogger, errorFields, loggerOf, type Logger } from './logging';
 
 export interface ErrorBody {
   error: { code: string; message: string; details?: unknown };
@@ -34,18 +35,21 @@ export const notFoundHandler: RequestHandler = (req, _res, next) => {
   next(new NotFoundError(`Route ${req.method} ${req.path} not found`));
 };
 
-const translate = (err: unknown): Translated => {
+/** Used when no request logger is attached (e.g. a bare router in a unit scenario). */
+const fallbackLogger = createLogger({ level: 'error' });
+
+const translate = (err: unknown, log: Logger): Translated => {
   if (err instanceof ZodError) {
     return envelope(400, 'VALIDATION_ERROR', 'Request validation failed', err.issues);
   }
   if (err instanceof AppError) return envelope(err.status, err.code, err.message);
   const parserError = bodyParserError(err);
   if (parserError) return parserError;
-  console.error(err);
+  log.error('unexpected error', errorFields(err, false));
   return envelope(500, 'INTERNAL_ERROR', 'Internal server error');
 };
 
-export const errorHandler: ErrorRequestHandler = (err: unknown, _req, res, _next) => {
-  const { status, body } = translate(err);
+export const errorHandler: ErrorRequestHandler = (err: unknown, req, res, _next) => {
+  const { status, body } = translate(err, loggerOf(req, fallbackLogger));
   res.status(status).json(body);
 };

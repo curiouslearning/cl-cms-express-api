@@ -40,7 +40,7 @@ description: "Task list for 004-production-hardening"
 
 ## Phase 3: Observability (US2)
 
-- [ ] T003 [US2] Add `src/shared/http/logging.ts` (`createLogger`, `redact`, `requestLogger`) and the `LOG_LEVEL` env
+- [X] T003 [US2] Add `src/shared/http/logging.ts` (`createLogger`, `redact`, `requestLogger`) and the `LOG_LEVEL` env
   var. `createApp` takes a `logger` dep (tests pass a capturing one). The error handler logs through `req.log`. Route
   `server.ts` and the `app.ts` `console.*` calls through the logger, and give the content-items service a `logger`
   dep. Scenarios:

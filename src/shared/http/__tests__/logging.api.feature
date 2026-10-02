@@ -1,0 +1,54 @@
+Feature: Structured request logging
+  Every request is one JSON log line with a request id; secrets never reach the logs.
+
+  Scenario: Each request is logged once as JSON, without its query string
+    Given I am signed in as an editor
+    When I GET "/api/engines?secret=hunter2"
+    Then exactly one request log line should be captured for "GET /api/engines" with status 200
+    And that log line should have the user "editor@curiouslearning.org" over a "session"
+    And that log line should have a numeric duration and a request id
+    And no captured log line should contain "hunter2"
+
+  Scenario: A valid incoming request id is reused and echoed
+    Given I am signed in as an editor
+    When I GET "/api/engines" with the request id "abc-123"
+    Then the response header "X-Request-Id" should be "abc-123"
+    And the request log line should have the request id "abc-123"
+
+  Scenario: An invalid request id is replaced
+    Given I am signed in as an editor
+    When I GET "/api/engines" with the request id "not valid!"
+    Then the response header "X-Request-Id" should match "^[0-9a-f-]{36}$"
+
+  Scenario: No raw token appears in any log line
+    Given I am signed in as an editor
+    When I POST "/api/mcp-tokens" with:
+      """
+      { "name": "Logged", "permission": "upload" }
+      """
+    And I remember the response field "token" as a secret
+    And I created a preview of content item "c0000000-0000-4000-8000-000000000003"
+    And I remember the response field "token" as a secret
+    And I GET the preview entry without credentials
+    And I use the remembered secret 1 as a bearer token
+    And I GET "/api/content-items"
+    Then the response status should be 200
+    And no captured log line should contain a remembered secret
+
+  Scenario: Unexpected errors are logged with the request id, and the client sees only the envelope
+    Given I am signed in as an editor
+    And the engines store fails with "database exploded"
+    When I GET "/api/engines" with the request id "err-1"
+    Then the response status should be 500
+    And the error code should be "INTERNAL_ERROR"
+    And the response body should not contain "database exploded"
+    And an "error" log line should be captured with the request id "err-1" and the error "database exploded"
+
+  Scenario: A warn log level hides successful requests but keeps server errors
+    Given the log level is "warn"
+    And I am signed in as an editor
+    When I GET "/api/engines"
+    Then no request log line should be captured
+    Given the engines store fails with "boom"
+    When I GET "/api/engines"
+    Then exactly one request log line should be captured for "GET /api/engines" with status 500

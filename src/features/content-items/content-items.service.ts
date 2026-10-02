@@ -1,5 +1,6 @@
 import type { EnginesRepository } from '@/features/engines';
 import type { LanguagesRepository } from '@/features/languages';
+import type { Logger } from '@/shared/http/logging';
 import type { ObjectStore, StoredObject } from '@/shared/storage/object-store';
 import { ConflictError, NotFoundError } from '@/shared/http/errors';
 import {
@@ -33,6 +34,7 @@ export interface ContentItemsServiceDeps {
   listPinnedVersions: () => Promise<Set<string>>;
   /** Blob storage; superseded clean-up deletes the removed versions' files. */
   objects?: Pick<ObjectStore, 'delete' | 'get'>;
+  logger?: Pick<Logger, 'warn'>;
   /** Called after a successful editorial change, e.g. to schedule a rebuild. */
   onChange?: (reason: string) => Promise<void>;
   now?: () => Date;
@@ -47,6 +49,7 @@ export function createContentItemsService({
   languages,
   listPinnedVersions,
   objects,
+  logger,
   onChange = () => Promise.resolve(),
   now = () => new Date(),
 }: ContentItemsServiceDeps): ContentItemsService {
@@ -126,7 +129,7 @@ export function createContentItemsService({
       try {
         await objects?.delete(key);
       } catch (error: unknown) {
-        console.error(`Could not delete stored object ${key}`, error);
+        logger?.warn('could not delete a stored object', { key, err: error instanceof Error ? error.message : String(error) });
       }
     }
   };

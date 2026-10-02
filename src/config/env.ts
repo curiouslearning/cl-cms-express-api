@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { DATA_SOURCES } from '@/shared/data/repositories';
+import { LOG_LEVELS } from '@/shared/http/logging';
 
 const csv = z
   .string()
@@ -33,6 +34,8 @@ const envSchema = z
     AUTH_PROVIDER: z.enum(['mock']).default('mock'),
     /** Mock auth trusts a request header, so production must opt in explicitly. */
     ALLOW_MOCK_AUTH: booleanFlag,
+    /** debug | info | warn | error | silent. */
+    LOG_LEVEL: z.enum(LOG_LEVELS).default('info'),
   })
   // Mock is the only provider today; once a real one exists, apply this only when AUTH_PROVIDER is mock.
   .refine((env) => env.NODE_ENV !== 'production' || env.ALLOW_MOCK_AUTH, {

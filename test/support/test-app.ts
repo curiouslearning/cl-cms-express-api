@@ -6,6 +6,7 @@ import type { AuthProviderName } from '@/features/session';
 import { MOCK_USER_HEADER, MOCK_USERS } from '@/features/users';
 import { createMockRepositories, type Repositories } from '@/shared/data/repositories';
 import { createDb, type DbHandle } from '@/shared/db/client';
+import { createLogger, type LogLevel } from '@/shared/http/logging';
 
 export const MIGRATIONS_DIR = path.resolve(__dirname, '../../drizzle');
 
@@ -17,6 +18,8 @@ export interface TestContext {
   repositories: Repositories;
   /** Start-up reconciliation; await it before the first request. */
   ready: Promise<void>;
+  /** Every JSON log line the app wrote (nothing reaches stdout in tests). */
+  logs: string[];
 }
 
 export interface TestContextOptions {
@@ -25,6 +28,7 @@ export interface TestContextOptions {
   testIdentityHeader?: boolean;
   /** Upload size limits in bytes (defaults: 200 MB file, 2 MB icon). */
   uploadLimits?: { file: number; icon: number };
+  logLevel?: LogLevel;
 }
 
 /**
@@ -35,7 +39,9 @@ export function createTestContext({
   authProvider = 'mock',
   testIdentityHeader = true,
   uploadLimits,
+  logLevel = 'info',
 }: TestContextOptions = {}): TestContext {
+  const logs: string[] = [];
   const handle = createDb(':memory:', MIGRATIONS_DIR);
   const repositories = createMockRepositories();
   const app = createApp({
@@ -45,9 +51,10 @@ export function createTestContext({
     testIdentity: testIdentityHeader ? { defaultEmail: null } : undefined,
     secureCookies: false,
     uploadLimits,
+    logger: createLogger({ level: logLevel, write: (line) => logs.push(line) }),
     cors: { allowedOrigins: [TEST_ALLOWED_ORIGIN], allowLocalhost: false },
   });
-  return { app, handle, repositories, ready: startCms({ repositories }) };
+  return { app, handle, repositories, ready: startCms({ repositories }), logs };
 }
 
 export type TestRole = keyof typeof MOCK_USERS;

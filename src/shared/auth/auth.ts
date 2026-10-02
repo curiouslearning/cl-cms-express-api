@@ -89,6 +89,9 @@ export function requireRole(allowed: readonly Role[]): RequestHandler {
   };
 }
 
+/** The resolved caller, or undefined before (or without) `requireAuth`. */
+export const findCurrentUser = (req: Request): CurrentUser | undefined => (req as RequestWithUser)[USER_KEY];
+
 export function currentUser(req: Request): CurrentUser {
   const user = (req as RequestWithUser)[USER_KEY];
   if (!user) throw new UnauthorizedError();

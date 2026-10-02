@@ -9,6 +9,7 @@ import { SESSION_COOKIE } from '@/features/session';
 import { MOCK_USER_HEADER, MOCK_USERS } from '@/features/users';
 import { ROLES } from '@/shared/auth/auth';
 import type { ErrorBody } from '@/shared/http/error-handler';
+import { LOG_LEVELS } from '@/shared/http/logging';
 import { createTestContext, featurePath, roleFromPhrase, type TestContext } from './test-app';
 
 /**
@@ -67,6 +68,7 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     body?: string,
     origin?: string,
     withCookie: string | null = cookie,
+    headers: Record<string, string> = {},
   ): Promise<void> => {
     const agent = request(ctx.app);
     const methods: Record<string, (path: string) => Test> = {
@@ -82,6 +84,7 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     if (bearer) req = req.set('Authorization', `Bearer ${bearer}`);
     if (origin) req = req.set('Origin', origin);
     if (withCookie) req = req.set('Cookie', `${SESSION_COOKIE}=${withCookie}`);
+    for (const [name, value] of Object.entries(headers)) req = req.set(name, value);
     response = await (body === undefined ? req : req.set('Content-Type', 'application/json').send(body));
     rememberCookie();
   };
@@ -436,6 +439,88 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
   then(/^the repository file "(.*)" should contain the line "(.*)"$/, (file: string, line: string) => {
     const text = readFileSync(path.resolve(__dirname, '../..', file), 'utf8');
     expect(text.split('\n').map((l) => l.trimEnd())).toContain(line);
+  });
+
+  // Logs ----------------------------------------------------------------------
+
+  interface LogLine {
+    level: string;
+    msg: string;
+    reqId?: string;
+    method?: string;
+    path?: string;
+    status?: number;
+    ms?: unknown;
+    user?: string | null;
+    credential?: string | null;
+    err?: { message?: string };
+  }
+  const logLines = (): LogLine[] => ctx.logs.map((line) => JSON.parse(line) as LogLine);
+  const requestLines = (): LogLine[] => logLines().filter((line) => line.msg === 'request completed');
+  let lastLog: LogLine | undefined;
+  const secrets: string[] = [];
+
+  when(/^I GET "([^"]*)" with the request id "(.*)"$/, async (url: string, id: string) => {
+    await send('GET', url, undefined, undefined, cookie, { 'X-Request-Id': id });
+  });
+
+  then(/^exactly one request log line should be captured for "(\w+) (.*)" with status (\d+)$/, (method: string, url: string, status: string) => {
+    const matches = requestLines().filter((line) => line.method === method && line.path === url && line.status === Number(status));
+    expect(matches).toHaveLength(1);
+    lastLog = matches[0];
+  });
+
+  then(/^that log line should have the user "(.*)" over a "(.*)"$/, (user: string, credential: string) => {
+    expect(lastLog).toMatchObject({ user, credential });
+  });
+
+  then('that log line should have a numeric duration and a request id', () => {
+    expect(typeof lastLog?.ms).toBe('number');
+    expect(lastLog?.reqId).toMatch(/^[0-9a-f-]{36}$/);
+  });
+
+  then(/^the request log line should have the request id "(.*)"$/, (id: string) => {
+    expect(requestLines().map((line) => line.reqId)).toContain(id);
+  });
+
+  then(/^no captured log line should contain "(.*)"$/, (text: string) => {
+    expect(ctx.logs.filter((line) => line.includes(text))).toEqual([]);
+  });
+
+  then('no request log line should be captured', () => {
+    expect(requestLines()).toEqual([]);
+  });
+
+  then(/^an "(.*)" log line should be captured with the request id "(.*)" and the error "(.*)"$/, (level: string, id: string, message: string) => {
+    expect(logLines()).toContainEqual(expect.objectContaining({ level, reqId: id, err: expect.objectContaining({ message }) as unknown }));
+  });
+
+  given(/^I remember the response field "(.*)" as a secret$/, (name: string) => {
+    const value: unknown = (last().body as Record<string, unknown>)[name];
+    if (typeof value !== 'string' || value.length < 20) throw new Error(`No secret in field ${name}`);
+    secrets.push(value);
+  });
+
+  given(/^I use the remembered secret (\d+) as a bearer token$/, (index: string) => {
+    identity = null;
+    bearer = secrets[Number(index) - 1] ?? null;
+  });
+
+  then('no captured log line should contain a remembered secret', () => {
+    expect(secrets.length).toBeGreaterThan(0);
+    for (const secret of secrets) expect(ctx.logs.filter((line) => line.includes(secret))).toEqual([]);
+  });
+
+  given(/^the engines store fails with "(.*)"$/, (message: string) => {
+    ctx.repositories.engines.findAll = () => Promise.reject(new Error(message));
+  });
+
+  given(/^the log level is "(.*)"$/, async (level: string) => {
+    const known = LOG_LEVELS.find((l) => l === level);
+    if (!known) throw new Error(`Unknown log level ${level}`);
+    ctx.handle.close();
+    ctx = createTestContext({ logLevel: known });
+    await ctx.ready;
   });
 
   then('the response body should be empty', () => {

@@ -15,6 +15,7 @@ import type { Repositories } from '@/shared/data/repositories';
 import type { Db } from '@/shared/db/client';
 import { createCors, type CorsOptions } from '@/shared/http/cors';
 import { errorHandler, notFoundHandler } from '@/shared/http/error-handler';
+import { createLogger, errorFields, requestLogger, type Logger } from '@/shared/http/logging';
 import { securityHeaders } from '@/shared/http/security-headers';
 
 export interface AppDeps {
@@ -28,6 +29,8 @@ export interface AppDeps {
   secureCookies?: boolean;
   /** Upload size limits in bytes (default 200 MB ZIP, 2 MB icon). */
   uploadLimits?: UploadLimits | undefined;
+  /** Structured JSON logger (default: info level to stdout). */
+  logger?: Logger;
   cors: CorsOptions;
   /** Express `trust proxy` hop count. */
   trustProxy?: number;
@@ -48,7 +51,10 @@ export interface Mount {
   router: Router;
 }
 
-export type CmsDeps = Pick<AppDeps, 'db' | 'repositories' | 'authProvider' | 'testIdentity' | 'secureCookies' | 'uploadLimits'>;
+export type CmsDeps = Pick<
+  AppDeps,
+  'db' | 'repositories' | 'authProvider' | 'testIdentity' | 'secureCookies' | 'uploadLimits' | 'logger'
+>;
 
 export interface Cms {
   mounts: Mount[];
@@ -64,6 +70,7 @@ export function buildCms({
   testIdentity,
   secureCookies = false,
   uploadLimits,
+  logger = createLogger(),
 }: CmsDeps): Cms {
   const findAllowlisted = (email: string) => repos.users.findByEmail(email);
   const session = sessionModule({
@@ -142,6 +149,7 @@ export function buildCms({
         languages: repos.languages,
         listPinnedVersions: manifests.pinnedVersions,
         objects: repos.objects,
+        logger,
         claims: repos.uploadClaims,
         createPreview: previews.create,
         languageExists: async (code) => (await repos.languages.findByCode(code)) !== undefined,
@@ -153,7 +161,7 @@ export function buildCms({
             if (!target) return null;
             return (await manifests.addDevelopmentEntry(target, tile, email)) ? target : null;
           } catch (error: unknown) {
-            console.error('Auto-add after upload failed', error);
+            logger.warn('auto-add after upload failed', errorFields(error, false));
             return null;
           }
         },
@@ -195,10 +203,12 @@ export async function startCms({ repositories: repos }: Pick<AppDeps, 'repositor
 
 export function createApp(deps: AppDeps): Express {
   const { cors, trustProxy = 0, hsts = false } = deps;
-  const { mounts, auth } = buildCms(deps);
+  const logger = deps.logger ?? createLogger();
+  const { mounts, auth } = buildCms({ ...deps, logger });
   const app = express();
 
   app.disable('x-powered-by');
+  app.use(requestLogger(logger));
   app.set('trust proxy', trustProxy);
   app.use(securityHeaders({ hsts }));
   app.use(createCors({ ...cors, allowTestHeader: deps.testIdentity !== undefined }));
