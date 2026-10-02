@@ -1,0 +1,168 @@
+import { createWriteStream, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import busboy from 'busboy';
+import type { Request } from 'express';
+import { BadRequestError, PayloadTooLargeError, UnsupportedMediaTypeError } from './errors';
+
+export interface MultipartLimits {
+  /** Accepted file fields and the byte limit of each; any other file field is refused. */
+  files: Record<string, number>;
+  /** Maximum number of non-file fields (default 30). */
+  maxFields?: number;
+  /** Maximum bytes per non-file field (default 64 kB). */
+  maxFieldSize?: number;
+  /** Where temporary directories are created (default: the OS temp directory). */
+  tempRoot?: string;
+}
+
+export interface UploadedFile {
+  field: string;
+  /** Temporary file; removed by `cleanup()`. */
+  path: string;
+  size: number;
+  originalName: string;
+  mimeType: string;
+  /** The first bytes, for magic-number checks without reopening the file. */
+  head: Uint8Array;
+}
+
+export interface ParsedMultipart {
+  fields: Record<string, string>;
+  files: Record<string, UploadedFile>;
+  /** Deletes every temporary file. Always call it, on success and on failure. */
+  cleanup: () => Promise<void>;
+}
+
+const HEAD_BYTES = 8;
+
+/**
+ * Parses `multipart/form-data`, streaming each file to a temporary file so an upload is never held in
+ * memory whole. Limits map to 413; a non-multipart body to 415; unexpected or malformed parts to 400.
+ */
+export function parseMultipart(req: Request, limits: MultipartLimits): Promise<ParsedMultipart> {
+  const contentType = req.header('content-type') ?? '';
+  if (!/^multipart\/form-data\b/i.test(contentType)) {
+    return Promise.reject(new UnsupportedMediaTypeError('Uploads must be sent as multipart/form-data'));
+  }
+
+  const dir = mkdtempSync(path.join(limits.tempRoot ?? tmpdir(), 'cl-upload-'));
+  const cleanup = (): Promise<void> => {
+    rmSync(dir, { recursive: true, force: true });
+    return Promise.resolve();
+  };
+  const largest = Math.max(...Object.values(limits.files));
+
+  return new Promise<ParsedMultipart>((resolve, reject) => {
+    const fields: Record<string, string> = {};
+    const files: Record<string, UploadedFile> = {};
+    const writes: Promise<void>[] = [];
+    let failure: Error | undefined;
+    let settled = false;
+
+    const fail = (error: Error): void => {
+      failure ??= error;
+    };
+
+    const finish = (): void => {
+      if (settled) return;
+      settled = true;
+      void Promise.allSettled(writes).then(() => {
+        const error = failure;
+        if (error) {
+          void cleanup().then(() => {
+            reject(error);
+          });
+        } else {
+          resolve({ fields, files, cleanup });
+        }
+      });
+    };
+
+    let parser: busboy.Busboy;
+    try {
+      parser = busboy({
+        headers: req.headers,
+        limits: {
+          fileSize: largest + 1,
+          files: Object.keys(limits.files).length,
+          fields: limits.maxFields ?? 30,
+          fieldSize: limits.maxFieldSize ?? 64 * 1024,
+        },
+      });
+    } catch {
+      void cleanup().then(() => {
+        reject(new UnsupportedMediaTypeError('Malformed multipart/form-data request'));
+      });
+      return;
+    }
+
+    parser.on('field', (name, value, info) => {
+      if (info.valueTruncated) fail(new PayloadTooLargeError(`Field "${name}" is too long`));
+      fields[name] = value;
+    });
+
+    parser.on('file', (field, stream, info) => {
+      const limit = limits.files[field];
+      if (limit === undefined || field in files) {
+        fail(new BadRequestError(limit === undefined ? `Unexpected file field "${field}"` : `Duplicate file field "${field}"`));
+        stream.resume();
+        return;
+      }
+      const target = path.join(dir, `${String(Object.keys(files).length)}-${field}`);
+      const out = createWriteStream(target);
+      const file: UploadedFile = {
+        field,
+        path: target,
+        size: 0,
+        originalName: info.filename,
+        mimeType: info.mimeType,
+        head: new Uint8Array(0),
+      };
+      files[field] = file;
+
+      stream.on('data', (chunk: Buffer) => {
+        if (file.head.byteLength < HEAD_BYTES) {
+          file.head = new Uint8Array(Buffer.concat([file.head, chunk.subarray(0, HEAD_BYTES - file.head.byteLength)]));
+        }
+        file.size += chunk.byteLength;
+        if (file.size > limit) {
+          fail(new PayloadTooLargeError(`"${field}" is larger than ${String(limit)} bytes`));
+          stream.unpipe(out);
+          stream.resume();
+          out.end();
+        }
+      });
+      writes.push(
+        new Promise<void>((done) => {
+          out.on('close', () => {
+            done();
+          });
+          out.on('error', (error) => {
+            fail(error);
+            done();
+          });
+        }),
+      );
+      stream.pipe(out);
+    });
+
+    parser.on('filesLimit', () => {
+      fail(new BadRequestError('Too many files in the upload'));
+    });
+    parser.on('fieldsLimit', () => {
+      fail(new BadRequestError('Too many fields in the upload'));
+    });
+    parser.on('error', (error: Error) => {
+      fail(new BadRequestError(`Malformed upload: ${error.message}`));
+      finish();
+    });
+    parser.on('close', finish);
+    req.on('aborted', () => {
+      fail(new BadRequestError('The upload was interrupted'));
+      finish();
+    });
+
+    req.pipe(parser);
+  });
+}

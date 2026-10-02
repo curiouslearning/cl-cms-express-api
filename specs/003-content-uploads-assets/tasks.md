@@ -34,7 +34,7 @@ and committed green.
   - "Seed objects are written once"
 
   (FR-010; R3)
-- [ ] T002 [P] Add the `busboy` + `fflate` dependencies and `@types/busboy`. Add `src/shared/http/multipart.ts`
+- [X] T002 [P] Add the `busboy` + `fflate` dependencies and `@types/busboy`. Add `src/shared/http/multipart.ts`
   (`parseMultipart(req, limits)` → `{ fields, files }`, streaming files to temp files; 413/415/400 mapping;
   `cleanup()`). Service scenarios in `src/shared/http/__tests__/multipart.service.feature` + `.steps.ts` against a tiny
   Express app:
