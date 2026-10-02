@@ -218,3 +218,6 @@ preview, and the seed walk-through. One agent works in this tree.
   destroyed, so the writes settle, the temporary files are deleted and the route releases the claim. Scenario
   "An interrupted upload leaves no temporary file and releases its key" (a raw socket that disconnects mid-body,
   followed by a successful retry with the same key). Upload limits gain an optional `tempRoot`.
+- [X] T015 (QA D3) Idempotency claims were global, so one user's key could replay another user's item. Claims are
+  now scoped per uploader (`email` + NUL + key; NUL cannot appear in either). Scenario "An idempotency key belongs
+  to its uploader". The in-progress step seeds the scoped claim.

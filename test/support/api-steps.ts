@@ -244,8 +244,10 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     await upload(url, rows, { 'Idempotency-Key': key });
   });
 
-  given(/^an upload with the idempotency key "(.*)" is in progress$/, async (key: string) => {
-    expect((await ctx.repositories.uploadClaims.claim(key, 'another-request', new Date())).status).toBe('claimed');
+  given(/^the contributor has an upload with the idempotency key "(.*)" in progress$/, async (key: string) => {
+    // Claims are scoped per uploader (email + NUL + key), as UploadService.begin does.
+    const scoped = `${MOCK_USERS.contributor}\u0000${key}`;
+    expect((await ctx.repositories.uploadClaims.claim(scoped, 'another-request', new Date())).status).toBe('claimed');
   });
 
   // Previews are capability URLs: these steps deliberately send no credentials.

@@ -421,7 +421,7 @@ Feature: Content uploads API
     Then the response should be a list of 3 items
 
   Scenario: A key that is still being processed answers 409 with Retry-After
-    Given an upload with the idempotency key "busy-1" is in progress
+    Given the contributor has an upload with the idempotency key "busy-1" in progress
     And I am signed in as a contributor
     When I upload to "/api/content-items" with the idempotency key "busy-1":
       | field      | value |
@@ -489,3 +489,23 @@ Feature: Content uploads API
       | langCode   | fr    |
       | file       | @zip  |
     Then the response status should be 201
+
+  Scenario: An idempotency key belongs to its uploader
+    Given I am signed in as a contributor
+    When I upload to "/api/content-items" with the idempotency key "shared-1":
+      | field      | value |
+      | kind       | lang  |
+      | engineSlug | ftm   |
+      | langCode   | fr    |
+      | file       | @zip  |
+    Then the response status should be 201
+    Given I am signed in as an editor
+    When I upload to "/api/content-items" with the idempotency key "shared-1":
+      | field      | value |
+      | kind       | lang  |
+      | engineSlug | ftm   |
+      | langCode   | fr    |
+      | file       | @zip  |
+    Then the response status should be 201
+    And the response field "deduped" should equal false
+    And the response field "item.uploadedBy" should equal "editor@curiouslearning.org"

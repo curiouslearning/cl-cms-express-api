@@ -44,7 +44,7 @@ export function createContentItemsRouter(
   router.post('/', async (req, res) => {
     // Claim the Idempotency-Key before reading the body, so a racing retry never stores a second file.
     const header = req.header('idempotency-key');
-    const claim = header === undefined ? undefined : await uploads.begin(idempotencyKeySchema.parse(header));
+    const claim = header === undefined ? undefined : await uploads.begin(idempotencyKeySchema.parse(header), currentUser(req).email);
     if (claim?.result.status === 'pending') {
       res.setHeader('Retry-After', '5');
       throw new ConflictError('An upload with this Idempotency-Key is still being processed. Retry shortly');

@@ -58,8 +58,11 @@ export interface UploadClaim {
 }
 
 export interface UploadService {
-  /** Claims an Idempotency-Key before the body is read. A `pending` result means another request holds it. */
-  begin: (key: string) => Promise<UploadClaim>;
+  /**
+   * Claims an Idempotency-Key for one uploader before the body is read. Keys are scoped per uploader, so one
+   * user's key can never replay another user's item. A `pending` result means another request holds it.
+   */
+  begin: (key: string, uploaderEmail: string) => Promise<UploadClaim>;
   /** Frees a claim when the request fails before `upload` runs (e.g. a malformed body). */
   abandon: (claim: UploadClaim) => Promise<void>;
   /**
@@ -276,9 +279,11 @@ export function createUploadService({
   };
 
   return {
-    begin: async (key) => {
+    begin: async (key, uploaderEmail) => {
       const owner = generateId();
-      return { key, owner, result: await claims.claim(key, owner, now()) };
+      // NUL cannot appear in an email or a key (visible ASCII), so the scope cannot be forged.
+      const scoped = `${uploaderEmail}\u0000${key}`;
+      return { key: scoped, owner, result: await claims.claim(scoped, owner, now()) };
     },
 
     abandon: async (claim) => {
