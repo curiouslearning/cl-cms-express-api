@@ -369,3 +369,10 @@ Checkpoints are agent self-checks, not review stops. Stop only on a real spec ga
 - [X] T022 (QA D5, docs) Add `review-notes.md` for the PR reviewer. It explains that `main` (`168ad31`, `332e9a8`)
   and the commits up to 002 T004 do not build from a clean checkout without `repositories.ts` from T018 (`419a28c`),
   that T004 is split across `6368b7b` and `419a28c`, and the other known history notes. No history is rewritten.
+- [X] T023 (QA D3 and branch layout, docs) Correct the idempotency-gap section of `review-notes.md`: settings are
+  now applied only after the last fence (003 T025), the fence-1 → fence-3 window includes real asynchronous blob
+  I/O, and fence 3 → claim completion is still check-then-act. State the B-LATER-1 requirement: the settings
+  upserts, the insert and the claim completion in one transaction that verifies claim ownership. Add a "How to
+  review and merge" section: 002 T019–T023 and 003 T014–T028 exist only on `004-production-hardening`, so the stack
+  merges as that branch, not as 002 or 003 alone; task IDs repeat across specs (use the `Spec:` trailer); and the
+  revert couplings (002 T022 → T023 on `review-notes.md`, 003 T022 → T023 → T025, 004 T010 → T011).
