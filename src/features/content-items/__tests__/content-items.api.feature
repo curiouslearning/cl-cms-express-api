@@ -170,3 +170,21 @@ Feature: Content items API
     When I DELETE "/api/content-items/superseded"
     Then the response status should be 204
     And the noted stored files should be gone
+
+  Scenario: A language pack's icon is served as PNG
+    Given I am signed in as a contributor
+    When I GET "/api/content-items/c0000000-0000-4000-8000-000000000003/icon"
+    Then the response status should be 200
+    And the response header "Content-Type" should be "image/png"
+    And the response header "Cache-Control" should be "private, max-age=300"
+
+  Scenario: Items without an icon answer 404
+    Given I am signed in as a contributor
+    When I GET "/api/content-items/c0000000-0000-4000-8000-000000000001/icon"
+    Then the response status should be 404
+    And the error code should be "NOT_FOUND"
+
+  Scenario: Icons need a signed-in caller
+    Given I am not signed in
+    When I GET "/api/content-items/c0000000-0000-4000-8000-000000000003/icon"
+    Then the response status should be 401

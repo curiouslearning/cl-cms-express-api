@@ -495,6 +495,23 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /api/content-items/{id}/icon:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [content]
+      operationId: getContentItemIcon
+      summary: The language pack's icon
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: PNG icon.
+          content:
+            image/png:
+              schema: { type: string, format: binary }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /api/content-items/{id}/promotion:
     parameters:
       - $ref: '#/components/parameters/Id'
@@ -1010,23 +1027,6 @@ x-planned-paths:
         '409': { $ref: '#/components/responses/Conflict' }
         '413': { $ref: '#/components/responses/PayloadTooLarge' }
         '415': { $ref: '#/components/responses/UnsupportedMediaType' }
-  /api/content-items/{id}/icon:
-    parameters:
-      - $ref: '#/components/parameters/Id'
-    get:
-      tags: [content]
-      operationId: getContentItemIcon
-      summary: The language pack's icon
-      x-roles: [admin, user, contributor]
-      responses:
-        '200':
-          description: PNG icon.
-          content:
-            image/png:
-              schema: { type: string, format: binary }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '404': { $ref: '#/components/responses/NotFound' }
   /api/content-items/{id}/previews:
     parameters:
       - $ref: '#/components/parameters/Id'

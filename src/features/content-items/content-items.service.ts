@@ -1,6 +1,6 @@
 import type { EnginesRepository } from '@/features/engines';
 import type { LanguagesRepository } from '@/features/languages';
-import type { ObjectStore } from '@/shared/storage/object-store';
+import type { ObjectStore, StoredObject } from '@/shared/storage/object-store';
 import { ConflictError, NotFoundError } from '@/shared/http/errors';
 import {
   logicalKey,
@@ -19,6 +19,8 @@ export interface ContentItemsService {
   demote: (id: string, options: { dryRun: boolean; by: string }) => Promise<DemotionResult>;
   findSuperseded: () => Promise<SupersededReport>;
   removeSuperseded: () => Promise<SupersededReport>;
+  /** The language pack's PNG icon. */
+  icon: (id: string) => Promise<StoredObject>;
 }
 
 export interface ContentItemsServiceDeps {
@@ -28,7 +30,7 @@ export interface ContentItemsServiceDeps {
   /** `engine|book|lang|version` keys pinned by manifest entries; supplied by the manifests feature. */
   listPinnedVersions: () => Promise<Set<string>>;
   /** Blob storage; superseded clean-up deletes the removed versions' files. */
-  objects?: Pick<ObjectStore, 'delete'>;
+  objects?: Pick<ObjectStore, 'delete' | 'get'>;
   /** Called after a successful editorial change, e.g. to schedule a rebuild. */
   onChange?: (reason: string) => Promise<void>;
   now?: () => Date;
@@ -194,6 +196,13 @@ export function createContentItemsService({
     findSuperseded: async () => {
       const { scanned, rows } = await superseded();
       return report(scanned, rows);
+    },
+
+    icon: async (id) => {
+      const row = await requireItem(id);
+      const icon = row.iconStorageKey ? await objects?.get(row.iconStorageKey) : undefined;
+      if (!icon) throw new NotFoundError(`Content item ${id} has no icon`);
+      return icon;
     },
 
     removeSuperseded: async () => {

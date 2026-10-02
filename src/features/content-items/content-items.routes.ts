@@ -32,6 +32,13 @@ export function createContentItemsRouter(service: ContentItemsService): Router {
     res.json(await service.get(id));
   });
 
+  router.get('/:id/icon', async (req, res) => {
+    const { id } = contentItemIdParamsSchema.parse(req.params);
+    const icon = await service.icon(id);
+    res.setHeader('Cache-Control', 'private, max-age=300');
+    res.type(icon.contentType).send(Buffer.from(icon.bytes));
+  });
+
   router.patch('/:id', editorOnly, async (req, res) => {
     const { id } = contentItemIdParamsSchema.parse(req.params);
     res.json(await service.update(id, updateContentItemSchema.parse(req.body)));

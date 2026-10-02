@@ -59,7 +59,7 @@ and committed green.
 
 ## Phase 2: User Story 4 (part) - icons (P2, needed by the inventory)
 
-- [ ] T004 [US4] `GET /api/content-items/:id/icon` in `content-items.routes.ts` (signed in; `image/png`;
+- [X] T004 [US4] `GET /api/content-items/:id/icon` in `content-items.routes.ts` (signed in; `image/png`;
   `Cache-Control: private, max-age=300`; 404 without an icon). Move the operation into `paths`. Scenarios in
   `content-items.api.feature`:
   - "A language pack's icon is served as PNG"
