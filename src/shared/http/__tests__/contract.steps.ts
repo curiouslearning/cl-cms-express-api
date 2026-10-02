@@ -43,6 +43,47 @@ const routesOf = (router: Router): { path: string; methods: string[] }[] => {
   });
 };
 
+const ALL_ROLES = ['admin', 'contributor', 'user'];
+
+/** Roles a guard handler allows, as tagged by `requireRole`; undefined for any other handler. */
+const guardRoles = (handle: unknown): string[] | undefined => {
+  if (typeof handle !== 'function') return undefined;
+  const roles: unknown = (handle as { allowedRoles?: unknown }).allowedRoles;
+  return Array.isArray(roles) ? roles.filter((r): r is string => typeof r === 'string') : undefined;
+};
+
+const intersect = (a: string[] | undefined, b: string[] | undefined): string[] | undefined =>
+  a === undefined ? b : b === undefined ? a : a.filter((role) => b.includes(role));
+
+/**
+ * The roles each route lets through: router-level guards (`router.use(requireRole(...))`) that precede the route,
+ * intersected with the guards in the route's own handler stack. Undefined = no role guard.
+ */
+const routeRolesOf = (router: Router): Map<string, string[] | undefined> => {
+  const result = new Map<string, string[] | undefined>();
+  const stack: unknown = (router as unknown as { stack?: unknown }).stack;
+  if (!Array.isArray(stack)) return result;
+  let routerLevel: string[] | undefined;
+  for (const layer of stack as unknown[]) {
+    if (!isRecord(layer)) continue;
+    const route = layer['route'];
+    if (!isRecord(route)) {
+      routerLevel = intersect(routerLevel, guardRoles(layer['handle']));
+      continue;
+    }
+    const { path: routePath, methods, stack: routeStack } = route;
+    if (typeof routePath !== 'string' || !isRecord(methods) || !Array.isArray(routeStack)) continue;
+    let roles = routerLevel;
+    for (const inner of routeStack as unknown[]) {
+      if (isRecord(inner)) roles = intersect(roles, guardRoles(inner['handle']));
+    }
+    for (const method of Object.keys(methods).filter((m) => m !== '_all')) {
+      result.set(`${method.toUpperCase()} ${routePath}`, roles);
+    }
+  }
+  return result;
+};
+
 /** How the contract classifies an operation's security, to compare with a mount's access level. */
 const accessOf = (security: SecurityRequirement[]): Access | 'unknown' => {
   const schemes = security.map((requirement) => Object.keys(requirement).sort().join('+')).sort();
@@ -56,6 +97,8 @@ const steps: StepDefinitions = ({ given, then }) => {
   let contract: Contract;
   /** `METHOD path` → access level of the mount that serves it. */
   let mounted: Map<string, Access>;
+  /** `METHOD path` → roles its guards allow (all roles for signed-in mounts without a guard, none for public). */
+  let guarded: Map<string, string[]>;
 
   const documented = (): Map<string, Operation> => {
     const operations = new Map<string, Operation>();
@@ -79,7 +122,13 @@ const steps: StepDefinitions = ({ given, then }) => {
     try {
       const { mounts } = buildCms({ db: handle.db, repositories: createMockRepositories(), authProvider: 'mock' });
       mounted = new Map();
+      guarded = new Map();
       for (const mount of mounts) {
+        for (const [key, roles] of routeRolesOf(mount.router)) {
+          const [method = '', routePath = ''] = key.split(' ');
+          const allowed = mount.access === 'public' ? [] : (roles ?? ALL_ROLES);
+          guarded.set(`${method} ${toContractPath(mount.path, routePath)}`, [...allowed].sort());
+        }
         for (const route of routesOf(mount.router)) {
           for (const method of route.methods) {
             mounted.set(`${method.toUpperCase()} ${toContractPath(mount.path, route.path)}`, mount.access);
@@ -109,6 +158,19 @@ const steps: StepDefinitions = ({ given, then }) => {
       if (!expected) continue;
       const actual = accessOf(operation.security ?? contract.security ?? []);
       if (actual !== expected) mismatches.push(`${key}: contract says ${actual}, server mounts it as ${expected}`);
+    }
+    expect(mismatches).toEqual([]);
+  });
+
+  then("each operation's x-roles should equal the roles its mounted guards allow", () => {
+    const mismatches: string[] = [];
+    for (const [key, operation] of documented()) {
+      const allowed = guarded.get(key);
+      if (!allowed || !Array.isArray(operation['x-roles'])) continue;
+      const declared = (operation['x-roles'] as unknown[]).map(String).sort();
+      if (declared.join(',') !== allowed.join(',')) {
+        mismatches.push(`${key}: contract x-roles [${declared.join(', ')}], server allows [${allowed.join(', ')}]`);
+      }
     }
     expect(mismatches).toEqual([]);
   });

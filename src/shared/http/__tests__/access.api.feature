@@ -27,3 +27,19 @@ Feature: Access levels of mounted resources
     Given I am not signed in
     When I GET "/health"
     Then the response status should be 200
+
+  Scenario Outline: Contributors are refused on editor-only operations
+    Given I am signed in as a contributor
+    When I send <method> "<path>" with the body <body>
+    Then the response status should be 403
+    And the error code should be "FORBIDDEN"
+
+    Examples:
+      | method | path                                                             | body                         |
+      | DELETE | /api/content-items/superseded                                    | none                         |
+      | PATCH  | /api/content-items/c0000000-0000-4000-8000-000000000005          | {"versionNotes": "x"}        |
+      | POST   | /api/content-items/c0000000-0000-4000-8000-000000000003/demotion | none                         |
+      | PATCH  | /api/languages/fr                                                | {"description": "x"}         |
+      | DELETE | /api/languages/haitian-creole                                    | none                         |
+      | PATCH  | /api/manifests/a0000000-0000-4000-8000-000000000002              | {"description": "x"}         |
+      | DELETE | /api/manifests/a0000000-0000-4000-8000-000000000004              | none                         |

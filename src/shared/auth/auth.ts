@@ -81,12 +81,16 @@ export function requireSession(): RequestHandler {
   };
 }
 
+/** A role guard, tagged with the roles it lets through so the contract test can compare them with `x-roles`. */
+export type RoleGuard = RequestHandler & { readonly allowedRoles: readonly Role[] };
+
 /** Must run after `requireAuth`. */
-export function requireRole(allowed: readonly Role[]): RequestHandler {
-  return (req, _res, next) => {
+export function requireRole(allowed: readonly Role[]): RoleGuard {
+  const guard: RequestHandler = (req, _res, next) => {
     if (!allowed.includes(currentUser(req).role)) throw new ForbiddenError();
     next();
   };
+  return Object.assign(guard, { allowedRoles: allowed });
 }
 
 /** The resolved caller, or undefined before (or without) `requireAuth`. */

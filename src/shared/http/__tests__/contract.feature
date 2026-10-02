@@ -17,3 +17,6 @@ Feature: The published contract matches the server
 
   Scenario: Every operation says which roles may call it
     Then every operation should declare its roles
+
+  Scenario: Each operation's roles match the role guard the server mounts
+    Then each operation's x-roles should equal the roles its mounted guards allow

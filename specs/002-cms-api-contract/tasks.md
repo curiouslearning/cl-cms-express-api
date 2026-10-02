@@ -351,3 +351,13 @@ Checkpoints are agent self-checks, not review stops. Stop only on a real spec ga
   ignored, and track `src/shared/data/repositories.ts`. That file was never committed, so a clean checkout of
   `168ad31` through T004 does not compile. It is committed here with its current content, including the `sessions`
   registration that belonged to T004. Found while staging T004.
+
+## Fixes from the QA pass (2026-10-02)
+
+- [X] T019 (QA) Missing role-guard tests: mutation testing removed the editor guard from 7 operations without any
+  test failing. `requireRole` now tags its handler with `allowedRoles`. The contract test derives each route's
+  effective roles (router-level plus route-level guards, intersected; all roles for signed-in mounts without a
+  guard; none for public mounts) and requires them to equal the operation's `x-roles`. A contributor-403 outline
+  covers `DELETE /api/content-items/superseded`, `PATCH /api/content-items/{id}`,
+  `POST /api/content-items/{id}/demotion`, `PATCH`/`DELETE /api/languages/{code}` and `PATCH`/`DELETE
+  /api/manifests/{id}`. Mutation check: dropping the guard from `PATCH /api/languages/{code}` now fails 2 scenarios.
