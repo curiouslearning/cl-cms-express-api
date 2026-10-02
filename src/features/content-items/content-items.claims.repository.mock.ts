@@ -24,10 +24,16 @@ export function createMockUploadClaimsRepository(): UploadClaimsRepository {
       return Promise.resolve({ status: 'claimed' });
     },
 
+    holds: (key, owner) => {
+      const existing = claims.get(key);
+      return Promise.resolve(existing?.owner === owner && existing.done === null);
+    },
+
     complete: (key, owner, itemId, fingerprint) => {
       const existing = claims.get(key);
-      if (existing?.owner === owner) existing.done = { itemId, fingerprint };
-      return Promise.resolve();
+      if (existing?.owner !== owner || existing.done) return Promise.resolve(false);
+      existing.done = { itemId, fingerprint };
+      return Promise.resolve(true);
     },
 
     release: (key, owner) => {

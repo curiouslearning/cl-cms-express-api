@@ -1,15 +1,20 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { unzipSync } from 'fflate';
 import { defineFeature, loadFeature } from 'jest-cucumber';
-import type { ObjectSeed } from '@/shared/storage/object-store';
+import { createMemoryObjectStore, type ObjectSeed } from '@/shared/storage/object-store';
 import { featurePath } from '@test/support/test-app';
 import { createMockEnginesRepository } from '@/features/engines';
 import { createMockLanguagesRepository } from '@/features/languages';
 import type { ContentItemsRepository } from '../content-items.repository';
-import { contentItemBlobs } from '../content-items.blobs';
+import { contentItemBlobs, fixtureZip } from '../content-items.blobs';
 import { createMockUploadClaimsRepository } from '../content-items.claims.repository.mock';
 import { contentItemsFixtures } from '../content-items.fixtures';
 import { createMockContentItemsRepository } from '../content-items.repository.mock';
 import { createContentItemsService } from '../content-items.service';
+import { createUploadService, type UploadClaim, type UploadService } from '../content-items.uploads';
+import type { ContentItemRecord } from '../content-items.repository';
 import type { DemotionResult, PromotionResult, SupersededReport } from '../content-items.types';
 
 const feature = loadFeature(featurePath(__dirname, 'content-items.service.feature'));
@@ -121,6 +126,86 @@ defineFeature(feature, (test) => {
     });
     then(/^the claim should be "claimed"$/, () => {
       expect(status).toBe('claimed');
+    });
+  });
+
+  test('An upload whose claim was taken over is fenced off', ({ given, when, then, and }) => {
+    let uploadClock = new Date();
+    let uploads: UploadService;
+    let uploadRepository: ContentItemsRepository;
+    let first: UploadClaim;
+    let second: UploadClaim;
+    let refused: unknown;
+    let storedVersion: number | undefined;
+    const scratch = mkdtempSync(path.join(tmpdir(), 'cl-fence-'));
+    const zip = fixtureZip({ kind: 'lang', engineSlug: 'ftm', bookSlug: '', langCode: 'fr', version: 9 } as ContentItemRecord);
+
+    const storeWith = async (claim: UploadClaim) => {
+      const file = path.join(scratch, `${claim.owner}.zip`);
+      writeFileSync(file, zip);
+      return uploads.upload(
+        { kind: 'lang', engineSlug: 'ftm', langCode: 'fr', versionNotes: '' },
+        { file: { field: 'file', path: file, size: zip.byteLength, originalName: 'fr.zip', mimeType: 'application/zip', head: zip.slice(0, 8) } },
+        { email: 'contributor@curiouslearning.org', role: 'contributor', credential: 'session' },
+        claim,
+      );
+    };
+
+    afterAll(() => {
+      rmSync(scratch, { recursive: true, force: true });
+    });
+
+    given(/^an upload service whose clock reads "(.*)"$/, (iso: string) => {
+      uploadClock = new Date(iso);
+      uploadRepository = createMockContentItemsRepository();
+      const engines = createMockEnginesRepository();
+      const items = createContentItemsService({
+        repository: uploadRepository,
+        engines,
+        languages: createMockLanguagesRepository(),
+        listPinnedVersions: () => Promise.resolve(new Set()),
+      });
+      uploads = createUploadService({
+        repository: uploadRepository,
+        objects: createMemoryObjectStore(),
+        claims: createMockUploadClaimsRepository(),
+        engines,
+        languageExists: () => Promise.resolve(true),
+        onContentChange: () => Promise.resolve(),
+        present: items.present,
+        now: () => uploadClock,
+      });
+    });
+    and(/^"(.*)" begins an upload with the key "(.*)"$/, async (email: string, key: string) => {
+      first = await uploads.begin(key, email);
+      expect(first.result.status).toBe('claimed');
+    });
+    and(/^the clock moves to "(.*)"$/, (iso: string) => {
+      uploadClock = new Date(iso);
+    });
+    and(/^"(.*)" begins another upload with the key "(.*)"$/, async (email: string, key: string) => {
+      second = await uploads.begin(key, email);
+      expect(second.result.status).toBe('claimed');
+    });
+    when('the first upload finishes storing a language pack', async () => {
+      try {
+        await storeWith(first);
+      } catch (error: unknown) {
+        refused = error;
+      }
+    });
+    then('it should be refused because the claim was taken over', () => {
+      expect((refused as Error | undefined)?.name).toBe('ConflictError');
+      expect((refused as Error).message).toContain('taken over');
+    });
+    and('no new language pack version should exist', async () => {
+      expect(await uploadRepository.findAll({ engineSlug: 'ftm', langCode: 'fr' })).toHaveLength(2);
+    });
+    when('the second upload finishes storing a language pack', async () => {
+      storedVersion = (await storeWith(second)).item.version;
+    });
+    then(/^it should be stored as version (\d+)$/, (version: string) => {
+      expect(storedVersion).toBe(Number(version));
     });
   });
 });

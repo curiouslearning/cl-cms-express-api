@@ -221,3 +221,12 @@ preview, and the seed walk-through. One agent works in this tree.
 - [X] T015 (QA D3) Idempotency claims were global, so one user's key could replay another user's item. Claims are
   now scoped per uploader (`email` + NUL + key; NUL cannot appear in either). Scenario "An idempotency key belongs
   to its uploader". The in-progress step seeds the scoped claim.
+- [X] T016 (QA D4) Two idempotency races.
+  1. The route released a claim with `void abandon()` after a malformed body, so an immediate retry could still see
+     "in progress". It now awaits the release before answering. Scenario "A malformed upload body releases its key
+     before the response"; with the synchronous mock this passes either way, so the fix is structural.
+  2. A stale-claim takeover (after 15 minutes) let the original request still insert, creating a duplicate version.
+     A fence (`claims.holds`) now runs before the version is allocated, before the first blob write and before the
+     insert, and `complete` resolves false unless the owner still holds the claim. Service scenario "An upload whose
+     claim was taken over is fenced off": it was seen failing first, and the second upload gets version 3 with no
+     gap.

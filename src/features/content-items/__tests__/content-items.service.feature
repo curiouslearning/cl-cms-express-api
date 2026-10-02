@@ -27,3 +27,14 @@ Feature: Content items service
     Then the claim should be "pending"
     When "third" claims "K" at "2026-10-02T08:16:00.000Z"
     Then the claim should be "claimed"
+
+  Scenario: An upload whose claim was taken over is fenced off
+    Given an upload service whose clock reads "2026-10-02T08:00:00.000Z"
+    And "contributor@curiouslearning.org" begins an upload with the key "slow-1"
+    And the clock moves to "2026-10-02T08:16:00.000Z"
+    And "contributor@curiouslearning.org" begins another upload with the key "slow-1"
+    When the first upload finishes storing a language pack
+    Then it should be refused because the claim was taken over
+    And no new language pack version should exist
+    When the second upload finishes storing a language pack
+    Then it should be stored as version 3

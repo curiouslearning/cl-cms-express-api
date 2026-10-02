@@ -212,7 +212,22 @@ export function createUploadService({
     lang: 'language pack uploaded',
   };
 
-  const store = async (fields: UploadFields, files: UploadFiles, uploader: CurrentUser): Promise<UploadResult> => {
+  /**
+   * Write-boundary fence: a stale-claim takeover (after 15 minutes) hands the key to a retry. The original
+   * request must then store nothing, or the tile would get a duplicate version.
+   */
+  const fenceFor = (claim: UploadClaim | undefined) => async (): Promise<void> => {
+    if (claim && !(await claims.holds(claim.key, claim.owner))) {
+      throw new ConflictError('This upload took too long and its Idempotency-Key was taken over by a retry');
+    }
+  };
+
+  const store = async (
+    fields: UploadFields,
+    files: UploadFiles,
+    uploader: CurrentUser,
+    fence: () => Promise<void>,
+  ): Promise<UploadResult> => {
     const file = checkFiles(fields, files);
     const kind = fields.kind;
     const tile =
@@ -223,6 +238,8 @@ export function createUploadService({
           : await checkLang(fields);
 
     const id = generateId();
+    // Fence before allocating, so a taken-over upload leaves no gap in the version numbers.
+    await fence();
     const version = await repository.nextVersion({ kind, ...tile });
     const name = `${tile.engineSlug}-${kind === 'lang' && tile.bookSlug ? `${tile.bookSlug}-` : ''}${token(kind, tile.bookSlug, tile.langCode)}`;
     const storageKey = `zips/${name}-v${String(version)}-${id.slice(-8)}.zip`;
@@ -234,12 +251,14 @@ export function createUploadService({
     const stored: string[] = [];
     let row: ContentItemRecord;
     try {
+      await fence();
       await objects.putFile(storageKey, file.path, 'application/zip');
       stored.push(storageKey);
       if (files.icon && iconStorageKey) {
         await objects.putFile(iconStorageKey, files.icon.path, 'image/png');
         stored.push(iconStorageKey);
       }
+      await fence();
       row = await repository.insert({
         id,
         kind,
@@ -294,8 +313,11 @@ export function createUploadService({
       if (claim?.result.status === 'done') return replay(claim.result, fields);
       if (claim?.result.status === 'pending') throw new ConflictError('An upload with this Idempotency-Key is in progress');
       try {
-        const result = await store(fields, files, uploader);
-        if (claim) await claims.complete(claim.key, claim.owner, result.item.id, fingerprintOf(fields));
+        const result = await store(fields, files, uploader, fenceFor(claim));
+        if (claim && !(await claims.complete(claim.key, claim.owner, result.item.id, fingerprintOf(fields)))) {
+          // Only possible if a takeover slipped in after the fenced insert; the item stays but is never replayed.
+          throw new ConflictError('This upload finished after its Idempotency-Key was taken over by a retry');
+        }
         return result;
       } catch (error: unknown) {
         if (claim) await claims.release(claim.key, claim.owner);

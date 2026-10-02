@@ -59,14 +59,13 @@ export function createContentItemsRouter(
       },
     );
     try {
-      const fields = (() => {
-        try {
-          return uploadFieldsSchema.parse(parsed.fields);
-        } catch (error: unknown) {
-          if (claim) void uploads.abandon(claim);
-          throw error;
-        }
-      })();
+      const checked = uploadFieldsSchema.safeParse(parsed.fields);
+      if (!checked.success) {
+        // Release the key before answering, so an immediate retry is not refused as "in progress".
+        if (claim) await uploads.abandon(claim);
+        throw checked.error;
+      }
+      const fields = checked.data;
       const result = await uploads.upload(fields, parsed.files, currentUser(req), claim);
       res.status(result.deduped ? 200 : 201).location(`${req.baseUrl}/${result.item.id}`).json(result);
     } finally {

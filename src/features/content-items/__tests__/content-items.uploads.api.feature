@@ -509,3 +509,18 @@ Feature: Content uploads API
     Then the response status should be 201
     And the response field "deduped" should equal false
     And the response field "item.uploadedBy" should equal "editor@curiouslearning.org"
+
+  Scenario: A malformed upload body releases its key before the response
+    Given I am signed in as a contributor
+    When I upload to "/api/content-items" with the idempotency key "malformed-1":
+      | field      | value |
+      | engineSlug | ftm   |
+      | file       | @zip  |
+    Then the response status should be 400
+    When I upload to "/api/content-items" with the idempotency key "malformed-1":
+      | field      | value |
+      | kind       | lang  |
+      | engineSlug | ftm   |
+      | langCode   | fr    |
+      | file       | @zip  |
+    Then the response status should be 201
