@@ -3,21 +3,6 @@ Feature: Users API
   I want to manage who may sign in and with which role
   So that only trusted people can change content
 
-  Scenario Outline: The current user sees their own permissions
-    Given I am signed in as <who>
-    When I GET "/api/me"
-    Then the response status should be 200
-    And the response should match:
-      """
-      { "email": "<email>", "role": "<role>", "permissions": { "canUpload": true, "canEdit": <canEdit>, "canManageUsers": <canManageUsers> } }
-      """
-
-    Examples:
-      | who           | email                           | role        | canEdit | canManageUsers |
-      | an admin      | admin@curiouslearning.org       | admin       | true    | true           |
-      | an editor     | editor@curiouslearning.org      | user        | true    | false          |
-      | a contributor | contributor@curiouslearning.org | contributor | false   | false          |
-
   Scenario: Listing the allowlist
     Given I am signed in as an admin
     When I GET "/api/users"
@@ -54,7 +39,7 @@ Feature: Users API
     And I am signed in as the unlisted user "fresh@example.org"
     And I GET "/api/me"
     Then the response status should be 200
-    And the response field "role" should equal "user"
+    And the response field "user.role" should equal "user"
 
   Scenario: Adding a user twice
     Given I am signed in as an admin
@@ -115,8 +100,10 @@ Feature: Users API
     When I DELETE "/api/users/editor@curiouslearning.org"
     Then the response status should be 204
     When I am signed in as an editor
-    And I GET "/api/me"
+    And I GET "/api/engines"
     Then the response status should be 401
+    When I GET "/api/me"
+    Then the response field "authenticated" should equal false
 
   Scenario: Admins cannot remove themselves
     Given I am signed in as an admin

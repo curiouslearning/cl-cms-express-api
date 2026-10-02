@@ -7,8 +7,9 @@ import { learnersModule } from '@/features/learners';
 import { manifestsModule } from '@/features/manifests';
 import { mcpTokensModule } from '@/features/mcp-tokens';
 import { publishingModule } from '@/features/publishing';
-import { usersModule } from '@/features/users';
-import { requireAuth, requireSession, type AuthProvider } from '@/shared/auth/auth';
+import { sessionModule, type AuthProviderName } from '@/features/session';
+import { createTestHeaderStrategy, usersModule } from '@/features/users';
+import { createAuthProvider, requireAuth, requireSession, type AuthProvider, type AuthStrategy } from '@/shared/auth/auth';
 import type { Repositories } from '@/shared/data/repositories';
 import type { Db } from '@/shared/db/client';
 import { createCors, type CorsOptions } from '@/shared/http/cors';
@@ -18,7 +19,12 @@ import { securityHeaders } from '@/shared/http/security-headers';
 export interface AppDeps {
   db: Db;
   repositories: Repositories;
-  auth: AuthProvider;
+  /** Which sign-in the server offers; `mock` mounts the dev-only POST /api/session. */
+  authProvider: AuthProviderName;
+  /** Honour the `X-Mock-User` test header (tests only). */
+  testIdentity?: { defaultEmail: string | null } | undefined;
+  /** Mark the session cookie `Secure` (production behind HTTPS). */
+  secureCookies?: boolean;
   cors: CorsOptions;
   /** Express `trust proxy` hop count. */
   trustProxy?: number;
@@ -39,8 +45,30 @@ export interface Mount {
   router: Router;
 }
 
-/** Composition root: builds every feature and wires cross-feature ports. */
-export function buildMounts({ db, repositories: repos }: Pick<AppDeps, 'db' | 'repositories'>): Mount[] {
+export type CmsDeps = Pick<AppDeps, 'db' | 'repositories' | 'authProvider' | 'testIdentity' | 'secureCookies'>;
+
+export interface Cms {
+  mounts: Mount[];
+  /** Resolves callers from their credentials, in strategy order. */
+  auth: AuthProvider;
+}
+
+/** Composition root: builds every feature, the auth provider, and wires cross-feature ports. */
+export function buildCms({ db, repositories: repos, authProvider, testIdentity, secureCookies = false }: CmsDeps): Cms {
+  const session = sessionModule({
+    repository: repos.sessions,
+    provider: authProvider,
+    findAllowlisted: (email) => repos.users.findByEmail(email),
+    listAllowlisted: () => repos.users.findAll(),
+    secureCookies,
+  });
+  const strategies: AuthStrategy[] = [
+    ...(testIdentity ? [createTestHeaderStrategy({ users: repos.users, defaultEmail: testIdentity.defaultEmail })] : []),
+    session.strategy,
+  ];
+  const auth = createAuthProvider(strategies);
+  const sessionRouters = session.routers(auth);
+
   const manifests = manifestsModule({
     repository: repos.manifests,
     engines: repos.engines,
@@ -51,11 +79,12 @@ export function buildMounts({ db, repositories: repos }: Pick<AppDeps, 'db' | 'r
   const engines = enginesModule(repos.engines);
   const users = usersModule({ repository: repos.users, manifestExists: manifests.exists });
 
-  return [
+  const mounts: Mount[] = [
     { path: '/health', access: 'public', router: createHealthRouter() },
     { path: '/api/learners', access: 'public', router: learnersModule(db) },
-    { path: '/api/me', access: 'signed-in', router: users.me },
-    { path: '/api/users', access: 'session', router: users.users },
+    { path: '/api/me', access: 'public', router: sessionRouters.me },
+    { path: '/api/session', access: 'public', router: sessionRouters.session },
+    { path: '/api/users', access: 'session', router: users },
     { path: '/api/engines', access: 'signed-in', router: engines.engines },
     { path: '/api/engine-slugs', access: 'signed-in', router: engines.engineSlugs },
     {
@@ -89,6 +118,7 @@ export function buildMounts({ db, repositories: repos }: Pick<AppDeps, 'db' | 'r
       }),
     },
   ];
+  return { mounts, auth };
 }
 
 const guardsFor = (access: Access, auth: AuthProvider): RequestHandler[] => {
@@ -98,7 +128,8 @@ const guardsFor = (access: Access, auth: AuthProvider): RequestHandler[] => {
 };
 
 export function createApp(deps: AppDeps): Express {
-  const { auth, cors, trustProxy = 0, hsts = false } = deps;
+  const { cors, trustProxy = 0, hsts = false } = deps;
+  const { mounts, auth } = buildCms(deps);
   const app = express();
 
   app.disable('x-powered-by');
@@ -107,7 +138,7 @@ export function createApp(deps: AppDeps): Express {
   app.use(createCors(cors));
   app.use(express.json({ limit: '100kb' }));
 
-  for (const { path, access, router } of buildMounts(deps)) {
+  for (const { path, access, router } of mounts) {
     app.use(path, ...guardsFor(access, auth), router);
   }
 

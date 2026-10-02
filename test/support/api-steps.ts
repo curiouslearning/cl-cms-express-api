@@ -1,22 +1,32 @@
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
 import request, { type Response, type Test } from 'supertest';
+import { SESSION_COOKIE } from '@/features/session';
 import { MOCK_USER_HEADER, MOCK_USERS } from '@/features/users';
+import { ROLES } from '@/shared/auth/auth';
 import type { ErrorBody } from '@/shared/http/error-handler';
 import { createTestContext, featurePath, roleFromPhrase, type TestContext } from './test-app';
 
 /**
- * Generic HTTP steps shared by every `*.api.feature`: sign in as a mock role, send requests
- * (JSON bodies as doc strings) and assert on status, errors, bodies and headers.
+ * Generic HTTP steps shared by every `*.api.feature`: sign in as a mock role (test header or a
+ * real session cookie), send requests (JSON bodies as doc strings) and assert on status, errors,
+ * bodies and headers.
  */
 export const apiSteps: StepDefinitions = ({ given, when, then }) => {
   let ctx: TestContext;
   let identity: string | null;
+  let bearer: string | null;
   let response: Response | undefined;
+  /** Browser-like jar for the session cookie. */
+  let cookie: string | null;
+  let previousCookie: string | null;
 
   beforeEach(() => {
     ctx = createTestContext();
     identity = null;
+    bearer = null;
     response = undefined;
+    cookie = null;
+    previousCookie = null;
   });
 
   afterEach(() => {
@@ -28,7 +38,29 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     return response;
   };
 
-  const send = async (method: string, url: string, body?: string, origin?: string): Promise<void> => {
+  const setCookies = (): string[] => {
+    const header: unknown = last().headers['set-cookie'];
+    return Array.isArray(header) ? header.filter((c): c is string => typeof c === 'string') : [];
+  };
+
+  const sessionSetCookie = (): string | undefined => setCookies().find((c) => c.startsWith(`${SESSION_COOKIE}=`));
+
+  /** Keeps the session cookie the way a browser would. */
+  const rememberCookie = (): void => {
+    const set = sessionSetCookie();
+    if (set === undefined) return;
+    const value = set.slice(SESSION_COOKIE.length + 1).split(';')[0] ?? '';
+    previousCookie = cookie;
+    cookie = value === '' ? null : value;
+  };
+
+  const send = async (
+    method: string,
+    url: string,
+    body?: string,
+    origin?: string,
+    withCookie: string | null = cookie,
+  ): Promise<void> => {
     const agent = request(ctx.app);
     const methods: Record<string, (path: string) => Test> = {
       GET: (path) => agent.get(path),
@@ -40,8 +72,11 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     if (!build) throw new Error(`Unsupported method ${method}`);
     let req = build(url);
     if (identity) req = req.set(MOCK_USER_HEADER, identity);
+    if (bearer) req = req.set('Authorization', `Bearer ${bearer}`);
     if (origin) req = req.set('Origin', origin);
+    if (withCookie) req = req.set('Cookie', `${SESSION_COOKIE}=${withCookie}`);
     response = await (body === undefined ? req : req.set('Content-Type', 'application/json').send(body));
+    rememberCookie();
   };
 
   const field = (path: string): unknown =>
@@ -68,6 +103,34 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
 
   given('I am not signed in', () => {
     identity = null;
+    bearer = null;
+    cookie = null;
+  });
+
+  given(/^I sign in with a session as (an? \w+)$/, async (phrase: string) => {
+    identity = null;
+    await send('POST', '/api/session', JSON.stringify({ email: MOCK_USERS[roleFromPhrase(phrase)] }));
+    expect(last().status).toBe(201);
+  });
+
+  given(/^"(.*)" is removed from the allowlist$/, async (email: string) => {
+    await ctx.repositories.users.deleteByEmail(email);
+  });
+
+  given(/^"(.*)" now has the role "(.*)"$/, async (email: string, role: string) => {
+    const known = ROLES.find((r) => r === role);
+    if (!known) throw new Error(`Unknown role ${role}`);
+    await ctx.repositories.users.update(email, { role: known });
+  });
+
+  given('the server does not use mock authentication', () => {
+    ctx.handle.close();
+    ctx = createTestContext({ authProvider: 'google' });
+  });
+
+  given('the server does not honour the test identity header', () => {
+    ctx.handle.close();
+    ctx = createTestContext({ testIdentityHeader: false });
   });
 
   // Requests ------------------------------------------------------------------
@@ -78,6 +141,14 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
 
   when(/^I (POST|PATCH) "([^"]*)" with:$/, async (method: string, url: string, body: string) => {
     await send(method, url, body);
+  });
+
+  when('I sign in with:', async (body: string) => {
+    await send('POST', '/api/session', body);
+  });
+
+  when(/^I (GET|DELETE|POST|PATCH) "([^"]*)" with the previous session cookie$/, async (method: string, url: string) => {
+    await send(method, url, undefined, undefined, previousCookie);
   });
 
   when(/^I GET "([^"]*)" from origin "([^"]*)"$/, async (url: string, origin: string) => {
@@ -146,6 +217,28 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
 
   then(/^the response header "(.*)" should be absent$/, (name: string) => {
     expect(last().headers[name.toLowerCase()]).toBeUndefined();
+  });
+
+  then('the session cookie should be set as httpOnly, SameSite=Lax and path-wide', () => {
+    const set = sessionSetCookie() ?? '';
+    expect(set).toMatch(/; HttpOnly/i);
+    expect(set).toMatch(/; SameSite=Lax/i);
+    expect(set).toMatch(/; Path=\/(;|$)/i);
+    expect(cookie).not.toBeNull();
+  });
+
+  then('the session cookie should be cleared', () => {
+    expect(sessionSetCookie()).toMatch(new RegExp(`^${SESSION_COOKIE}=;`));
+    expect(cookie).toBeNull();
+  });
+
+  then('no session cookie should be set', () => {
+    expect(sessionSetCookie()).toBeUndefined();
+  });
+
+  then('the response body should not contain the session id', () => {
+    expect(cookie).not.toBeNull();
+    expect(last().text).not.toContain(cookie ?? '');
   });
 
   then('the response body should be empty', () => {

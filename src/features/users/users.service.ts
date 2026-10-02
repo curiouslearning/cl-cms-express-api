@@ -1,11 +1,9 @@
-import { ADMIN_ROLES, EDITOR_ROLES, hasRole, type CurrentUser } from '@/shared/auth/auth';
 import { BadRequestError, ConflictError, NotFoundError } from '@/shared/http/errors';
 import type { UserPatch, UserRecord, UsersRepository } from './users.repository';
-import type { Me, User } from './users.types';
+import type { User } from './users.types';
 import type { CreateUserInput, UpdateUserInput } from './users.validation';
 
 export interface UsersService {
-  me: (user: CurrentUser) => Me;
   list: () => Promise<User[]>;
   get: (email: string) => Promise<User>;
   create: (input: CreateUserInput, by: string) => Promise<User>;
@@ -45,16 +43,6 @@ export function createUsersService({
   };
 
   return {
-    me: (user) => ({
-      email: user.email,
-      role: user.role,
-      permissions: {
-        canUpload: true,
-        canEdit: hasRole(user, EDITOR_ROLES),
-        canManageUsers: hasRole(user, ADMIN_ROLES),
-      },
-    }),
-
     list: async () => (await repository.findAll()).map(toUser),
 
     get: async (email) => toUser(await requireUser(email)),

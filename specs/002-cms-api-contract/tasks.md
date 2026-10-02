@@ -98,7 +98,7 @@ because `docs/openapi.yaml` already describes the end state.
   - "Emails that are not allowlisted cannot sign in"
 
   (FR-002, FR-003, FR-007; data-model §1)
-- [ ] T005 [US1] Add `src/features/session/session.routes.ts`:
+- [X] T005 [US1] Add `src/features/session/session.routes.ts`:
   - `GET /api/me`, public, never 401;
   - `POST /api/session`, mounted only when `AUTH_PROVIDER=mock`; 201, with the `cl_cms_session` cookie set through
     `res.cookie` (`httpOnly`, `sameSite: 'lax'`, `path: '/'`, `secure` when `NODE_ENV=production`);

@@ -10,9 +10,3 @@ export interface User {
   autoAddManifest: string | null;
   createdAt: string;
 }
-
-export interface Me {
-  email: string;
-  role: Role;
-  permissions: { canUpload: boolean; canEdit: boolean; canManageUsers: boolean };
-}

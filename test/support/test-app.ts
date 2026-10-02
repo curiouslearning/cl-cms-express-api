@@ -2,8 +2,8 @@ import path from 'node:path';
 import type { Express } from 'express';
 import request from 'supertest';
 import { createApp } from '@/app';
-import { createTestHeaderStrategy, MOCK_USER_HEADER, MOCK_USERS } from '@/features/users';
-import { createAuthProvider } from '@/shared/auth/auth';
+import type { AuthProviderName } from '@/features/session';
+import { MOCK_USER_HEADER, MOCK_USERS } from '@/features/users';
 import { createMockRepositories, type Repositories } from '@/shared/data/repositories';
 import { createDb, type DbHandle } from '@/shared/db/client';
 
@@ -17,17 +17,25 @@ export interface TestContext {
   repositories: Repositories;
 }
 
+export interface TestContextOptions {
+  authProvider?: AuthProviderName;
+  /** Honour `X-Mock-User` (default true; production-like apps turn it off). */
+  testIdentityHeader?: boolean;
+}
+
 /**
  * Builds a fully wired app backed by a fresh, migrated in-memory database and fresh mock
- * repositories. Requests are anonymous unless they send `X-Mock-User` (see `as`).
+ * repositories. Requests are anonymous unless they send `X-Mock-User` (see `as`) or a session cookie.
  */
-export function createTestContext(): TestContext {
+export function createTestContext({ authProvider = 'mock', testIdentityHeader = true }: TestContextOptions = {}): TestContext {
   const handle = createDb(':memory:', MIGRATIONS_DIR);
   const repositories = createMockRepositories();
   const app = createApp({
     db: handle.db,
     repositories,
-    auth: createAuthProvider([createTestHeaderStrategy({ users: repositories.users, defaultEmail: null })]),
+    authProvider,
+    testIdentity: testIdentityHeader ? { defaultEmail: null } : undefined,
+    secureCookies: false,
     cors: { allowedOrigins: [TEST_ALLOWED_ORIGIN], allowLocalhost: false },
   });
   return { app, handle, repositories };

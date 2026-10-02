@@ -35,12 +35,3 @@ export function createUsersRouter(service: UsersService): Router {
 
   return router;
 }
-
-/** Mounted at /api/me. */
-export function createMeRouter(service: UsersService): Router {
-  const router = Router();
-  router.get('/', (req, res) => {
-    res.json(service.me(currentUser(req)));
-  });
-  return router;
-}
