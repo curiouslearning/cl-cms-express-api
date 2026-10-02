@@ -42,6 +42,14 @@ export interface DemotionResult {
   cascaded: ContentItem[];
 }
 
+/** Answer to an upload. `deduped` = an earlier upload with the same Idempotency-Key was replayed. */
+export interface UploadResult {
+  item: ContentItem;
+  /** Manifest the language tile was added to, or null. */
+  autoAddedTo: string | null;
+  deduped: boolean;
+}
+
 export interface SupersededReport {
   scanned: number;
   freedBytes: number;

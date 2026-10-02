@@ -21,6 +21,8 @@ export interface ContentItemsService {
   removeSuperseded: () => Promise<SupersededReport>;
   /** The language pack's PNG icon. */
   icon: (id: string) => Promise<StoredObject>;
+  /** Adds display titles to a record (used by uploads). */
+  present: (row: ContentItemRecord) => Promise<ContentItem>;
 }
 
 export interface ContentItemsServiceDeps {
@@ -197,6 +199,8 @@ export function createContentItemsService({
       const { scanned, rows } = await superseded();
       return report(scanned, rows);
     },
+
+    present: async (row) => (await presenter())(row),
 
     icon: async (id) => {
       const row = await requireItem(id);

@@ -56,6 +56,9 @@ export interface ContentItemsRepository {
   findById: (id: string) => Promise<ContentItemRecord | undefined>;
   update: (id: string, patch: ContentItemPatch) => Promise<ContentItemRecord | undefined>;
   deleteByIds: (ids: string[]) => Promise<number>;
+  insert: (row: ContentItemRecord) => Promise<ContentItemRecord>;
+  /** The next version of a logical item (highest existing + 1, or 1); allocated atomically. */
+  nextVersion: (key: Pick<ContentItemRecord, 'kind' | 'engineSlug' | 'bookSlug' | 'langCode'>) => Promise<number>;
 }
 
 /** Identity used for versioning and promotion: one production row per logical item. */

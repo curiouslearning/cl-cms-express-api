@@ -1,5 +1,6 @@
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
 import request, { type Response, type Test } from 'supertest';
+import { fixtureZip, solidPng, type ContentItemRecord } from '@/features/content-items';
 import { hashToken, MCP_TOKEN_PREFIX, TOKEN_PERMISSIONS } from '@/features/mcp-tokens';
 import { SESSION_COOKIE } from '@/features/session';
 import { MOCK_USER_HEADER, MOCK_USERS } from '@/features/users';
@@ -198,6 +199,49 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     await send(method, url, undefined, undefined, previousCookie);
   });
 
+  // Multipart uploads: `@zip`, `@png` and `@text` attach fixture bytes; anything else is a text field.
+  const sampleZip = fixtureZip({ kind: 'lang', engineSlug: 'sample', bookSlug: '', langCode: 'xx', version: 1 } as ContentItemRecord);
+  const attachments: Record<string, { bytes: Buffer; filename: string }> = {
+    '@zip': { bytes: Buffer.from(sampleZip), filename: 'pack.zip' },
+    '@png': { bytes: Buffer.from(solidPng('test')), filename: 'icon.png' },
+    '@text': { bytes: Buffer.from('this is not binary'), filename: 'notes.txt' },
+  };
+  let uploadedId: string | undefined;
+
+  const upload = async (url: string, rows: { field: string; value: string }[], headers: Record<string, string> = {}): Promise<void> => {
+    let req = request(ctx.app).post(url);
+    if (identity) req = req.set(MOCK_USER_HEADER, identity);
+    if (bearer) req = req.set('Authorization', `Bearer ${bearer}`);
+    if (cookie) req = req.set('Cookie', `${SESSION_COOKIE}=${cookie}`);
+    for (const [name, value] of Object.entries(headers)) req = req.set(name, value);
+    for (const { field: name, value } of rows) {
+      const attachment = attachments[value];
+      req = attachment ? req.attach(name, attachment.bytes, attachment.filename) : req.field(name, value);
+    }
+    response = await req;
+    const item: unknown = (response.body as { item?: { id?: unknown } }).item?.id;
+    if (typeof item === 'string') uploadedId = item;
+  };
+
+  when(/^I upload to "([^"]*)" with:$/, async (url: string, rows: { field: string; value: string }[]) => {
+    await upload(url, rows);
+  });
+
+  when(/^I upload to "([^"]*)" with the idempotency key "([^"]*)":$/, async (url: string, key: string, rows: { field: string; value: string }[]) => {
+    await upload(url, rows, { 'Idempotency-Key': key });
+  });
+
+  when('I GET the icon of the uploaded item', async () => {
+    if (!uploadedId) throw new Error('Nothing was uploaded');
+    await send('GET', `/api/content-items/${uploadedId}/icon`);
+  });
+
+  given(/^uploads are limited to (\d+) bytes$/, async (limit: string) => {
+    ctx.handle.close();
+    ctx = createTestContext({ uploadLimits: { file: Number(limit), icon: Number(limit) } });
+    await ctx.ready;
+  });
+
   when(/^I GET "([^"]*)" from origin "([^"]*)"$/, async (url: string, origin: string) => {
     await send('GET', url, undefined, origin);
   });
@@ -281,6 +325,10 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
 
   then(/^the response field "(.*)" should be a list of (\d+) items?$/, (path: string, count: string) => {
     expect(field(path)).toHaveLength(Number(count));
+  });
+
+  then(/^the response header "(.*)" should match "(.*)"$/, (name: string, pattern: string) => {
+    expect(String(last().headers[name.toLowerCase()])).toMatch(new RegExp(pattern));
   });
 
   then(/^the response header "(.*)" should be "(.*)"$/, (name: string, value: string) => {

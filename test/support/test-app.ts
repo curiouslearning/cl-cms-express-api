@@ -23,13 +23,19 @@ export interface TestContextOptions {
   authProvider?: AuthProviderName;
   /** Honour `X-Mock-User` (default true; production-like apps turn it off). */
   testIdentityHeader?: boolean;
+  /** Upload size limits in bytes (defaults: 200 MB file, 2 MB icon). */
+  uploadLimits?: { file: number; icon: number };
 }
 
 /**
  * Builds a fully wired app backed by a fresh, migrated in-memory database and fresh mock
  * repositories. Requests are anonymous unless they send `X-Mock-User` (see `as`) or a session cookie.
  */
-export function createTestContext({ authProvider = 'mock', testIdentityHeader = true }: TestContextOptions = {}): TestContext {
+export function createTestContext({
+  authProvider = 'mock',
+  testIdentityHeader = true,
+  uploadLimits,
+}: TestContextOptions = {}): TestContext {
   const handle = createDb(':memory:', MIGRATIONS_DIR);
   const repositories = createMockRepositories();
   const app = createApp({
@@ -38,6 +44,7 @@ export function createTestContext({ authProvider = 'mock', testIdentityHeader = 
     authProvider,
     testIdentity: testIdentityHeader ? { defaultEmail: null } : undefined,
     secureCookies: false,
+    uploadLimits,
     cors: { allowedOrigins: [TEST_ALLOWED_ORIGIN], allowLocalhost: false },
   });
   return { app, handle, repositories, ready: startCms({ repositories }) };

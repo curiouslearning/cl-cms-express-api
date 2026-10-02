@@ -1,17 +1,45 @@
 import { Router } from 'express';
 import { currentUser, EDITOR_ROLES, requireRole } from '@/shared/auth/auth';
+import { parseMultipart } from '@/shared/http/multipart';
 import type { ContentItemsService } from './content-items.service';
+import type { UploadService } from './content-items.uploads';
 import {
   contentItemFilterSchema,
   contentItemIdParamsSchema,
   demotionQuerySchema,
   updateContentItemSchema,
+  uploadFieldsSchema,
 } from './content-items.validation';
 
+export interface UploadLimits {
+  /** Bytes; the ZIP. */
+  file: number;
+  /** Bytes; the optional PNG icon. */
+  icon: number;
+}
+
+export const DEFAULT_UPLOAD_LIMITS: UploadLimits = { file: 200 * 1024 * 1024, icon: 2 * 1024 * 1024 };
+
 /** Mounted at /api/content-items. */
-export function createContentItemsRouter(service: ContentItemsService): Router {
+export function createContentItemsRouter(
+  service: ContentItemsService,
+  uploads: UploadService,
+  limits: UploadLimits = DEFAULT_UPLOAD_LIMITS,
+): Router {
   const router = Router();
   const editorOnly = requireRole(EDITOR_ROLES);
+
+  // Every signed-in role (session or bearer token) may upload; the file streams to a temp file.
+  router.post('/', async (req, res) => {
+    const parsed = await parseMultipart(req, { files: { file: limits.file, icon: limits.icon } });
+    try {
+      const fields = uploadFieldsSchema.parse(parsed.fields);
+      const result = await uploads.upload(fields, parsed.files, currentUser(req));
+      res.status(result.deduped ? 200 : 201).location(`${req.baseUrl}/${result.item.id}`).json(result);
+    } finally {
+      await parsed.cleanup();
+    }
+  });
 
   router.get('/', async (req, res) => {
     res.json(await service.list(contentItemFilterSchema.parse(req.query)));

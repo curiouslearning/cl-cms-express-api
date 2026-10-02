@@ -1,6 +1,9 @@
 import type { Router } from 'express';
-import { createContentItemsRouter } from './content-items.routes';
+import type { EnginesRepository } from '@/features/engines';
+import type { ObjectStore } from '@/shared/storage/object-store';
+import { createContentItemsRouter, type UploadLimits } from './content-items.routes';
 import { createContentItemsService, type ContentItemsServiceDeps } from './content-items.service';
+import { createUploadService, type UploadServiceDeps } from './content-items.uploads';
 
 export { activeItems } from './content-items.active';
 export { contentItemBlobs, fixtureZip, solidPng } from './content-items.blobs';
@@ -11,7 +14,33 @@ export { pinKey } from './content-items.service';
 export { CHANNELS } from './content-items.types';
 export type { Channel, ContentItem, ContentKind, ContentStatus } from './content-items.types';
 
-/** Composition root for the content-items feature. */
-export function contentItemsModule(deps: ContentItemsServiceDeps): Router {
-  return createContentItemsRouter(createContentItemsService(deps));
+export type { Tile } from './content-items.uploads';
+export type { UploadLimits } from './content-items.routes';
+export type { UploadResult } from './content-items.types';
+
+export interface ContentItemsModuleDeps extends Omit<ContentItemsServiceDeps, 'engines' | 'objects'> {
+  engines: Pick<
+    EnginesRepository,
+    'findAll' | 'findCores' | 'findBySlug' | 'findEngineSlugReservations' | 'findCoreSlugReservations'
+  >;
+  objects: ObjectStore;
+  languageExists: UploadServiceDeps['languageExists'];
+  autoAdd?: UploadServiceDeps['autoAdd'];
+  uploadLimits?: UploadLimits | undefined;
+}
+
+/** Composition root for the content-items feature (inventory, lifecycle, uploads, icons). */
+export function contentItemsModule({ languageExists, autoAdd, uploadLimits, ...deps }: ContentItemsModuleDeps): Router {
+  const service = createContentItemsService(deps);
+  const uploads = createUploadService({
+    repository: deps.repository,
+    objects: deps.objects,
+    engines: deps.engines,
+    languageExists,
+    ...(autoAdd ? { autoAdd } : {}),
+    onContentChange: deps.onChange ?? (() => Promise.resolve()),
+    present: service.present,
+    ...(deps.now ? { now: deps.now } : {}),
+  });
+  return createContentItemsRouter(service, uploads, uploadLimits);
 }

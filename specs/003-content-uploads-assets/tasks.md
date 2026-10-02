@@ -72,7 +72,7 @@ and committed green.
 
 ## Phase 3: User Story 1 - language pack uploads (P1) 🎯 MVP
 
-- [ ] T005 [US1] Add the upload service `content-items.uploads.ts` and `POST /api/content-items` (multipart, every
+- [X] T005 [US1] Add the upload service `content-items.uploads.ts` and `POST /api/content-items` (multipart, every
   signed-in role) for `kind=lang`:
   - known language, initialized engine, and the book rule;
   - ZIP and PNG magic-byte checks, and the icon limit of 2 MB;

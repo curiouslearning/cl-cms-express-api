@@ -1,5 +1,5 @@
 import express, { type Express, type RequestHandler, type Router } from 'express';
-import { contentItemsModule } from '@/features/content-items';
+import { contentItemsModule, type UploadLimits } from '@/features/content-items';
 import { enginesModule } from '@/features/engines';
 import { createHealthRouter } from '@/features/health/health.routes';
 import { languagesModule } from '@/features/languages';
@@ -25,6 +25,8 @@ export interface AppDeps {
   testIdentity?: { defaultEmail: string | null } | undefined;
   /** Mark the session cookie `Secure` (production behind HTTPS). */
   secureCookies?: boolean;
+  /** Upload size limits in bytes (default 200 MB ZIP, 2 MB icon). */
+  uploadLimits?: UploadLimits | undefined;
   cors: CorsOptions;
   /** Express `trust proxy` hop count. */
   trustProxy?: number;
@@ -45,7 +47,7 @@ export interface Mount {
   router: Router;
 }
 
-export type CmsDeps = Pick<AppDeps, 'db' | 'repositories' | 'authProvider' | 'testIdentity' | 'secureCookies'>;
+export type CmsDeps = Pick<AppDeps, 'db' | 'repositories' | 'authProvider' | 'testIdentity' | 'secureCookies' | 'uploadLimits'>;
 
 export interface Cms {
   mounts: Mount[];
@@ -54,7 +56,14 @@ export interface Cms {
 }
 
 /** Composition root: builds every feature, the auth provider, and wires cross-feature ports. */
-export function buildCms({ db, repositories: repos, authProvider, testIdentity, secureCookies = false }: CmsDeps): Cms {
+export function buildCms({
+  db,
+  repositories: repos,
+  authProvider,
+  testIdentity,
+  secureCookies = false,
+  uploadLimits,
+}: CmsDeps): Cms {
   const findAllowlisted = (email: string) => repos.users.findByEmail(email);
   const session = sessionModule({
     repository: repos.sessions,
@@ -125,6 +134,8 @@ export function buildCms({ db, repositories: repos, authProvider, testIdentity, 
         languages: repos.languages,
         listPinnedVersions: manifests.pinnedVersions,
         objects: repos.objects,
+        languageExists: async (code) => (await repos.languages.findByCode(code)) !== undefined,
+        uploadLimits,
         // Content moving between channels changes what the all-development manifest lists.
         onChange: async (reason) => {
           await manifests.reconcileAllDevelopment();
