@@ -23,7 +23,7 @@ and committed green.
 
 ## Phase 1: Foundational
 
-- [ ] T001 [P] Add `src/shared/storage/object-store.ts`: the `ObjectStore` port, `createMemoryObjectStore(seed)` and
+- [X] T001 [P] Add `src/shared/storage/object-store.ts`: the `ObjectStore` port, `createMemoryObjectStore(seed)` and
   `createLocalObjectStore(dir, seed)` (content type in a sidecar, seed written once when missing, key validation).
   Service scenarios in `src/shared/storage/__tests__/object-store.service.feature` + `.steps.ts` (both
   implementations, the local one in a scratch dir under `os.tmpdir()`):
