@@ -40,7 +40,7 @@ because `docs/openapi.yaml` already describes the end state.
 
 **Purpose**: the error coverage and credential plumbing that every story builds on.
 
-- [ ] T001 [P] Map body-parser errors in `src/shared/http/error-handler.ts`:
+- [X] T001 [P] Map body-parser errors in `src/shared/http/error-handler.ts`:
   - `entity.too.large` → 413 `PAYLOAD_TOO_LARGE`;
   - `entity.parse.failed` → 400 `MALFORMED_JSON` (replacing the `SyntaxError` check);
   - `charset.unsupported` / `encoding.unsupported` → 415 `UNSUPPORTED_MEDIA_TYPE`.
