@@ -136,7 +136,7 @@ because `docs/openapi.yaml` already describes the end state.
 **Independent Test**: an `edit` token reads inventory and promotes, and gets 403 on `/api/mcp-tokens` and
 `/api/users`.
 
-- [ ] T007 [US2] Add `findByHash(tokenHash)` and `deleteByOwner(email)` to `McpTokensRepository` and its mock
+- [X] T007 [US2] Add `findByHash(tokenHash)` and `deleteByOwner(email)` to `McpTokensRepository` and its mock
   (`src/features/mcp-tokens/mcp-tokens.repository*.ts`). Add `src/features/mcp-tokens/mcp-tokens.strategy.ts`:
   `createBearerStrategy`, which parses `Authorization: Bearer`, hashes and looks up the token, re-checks the owner on
   the allowlist, and caps the role (`edit` → `user`, `upload` → `contributor`, never above the owner). Wire it first

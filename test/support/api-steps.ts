@@ -1,5 +1,6 @@
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
 import request, { type Response, type Test } from 'supertest';
+import { hashToken, MCP_TOKEN_PREFIX, TOKEN_PERMISSIONS } from '@/features/mcp-tokens';
 import { SESSION_COOKIE } from '@/features/session';
 import { MOCK_USER_HEADER, MOCK_USERS } from '@/features/users';
 import { ROLES } from '@/shared/auth/auth';
@@ -19,6 +20,7 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
   /** Browser-like jar for the session cookie. */
   let cookie: string | null;
   let previousCookie: string | null;
+  let tokenSequence = 0;
 
   beforeEach(() => {
     ctx = createTestContext();
@@ -121,6 +123,30 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     const known = ROLES.find((r) => r === role);
     if (!known) throw new Error(`Unknown role ${role}`);
     await ctx.repositories.users.update(email, { role: known });
+  });
+
+  given(/^I use a bearer "(.*)" token owned by "(.*)"$/, async (permission: string, owner: string) => {
+    const known = TOKEN_PERMISSIONS.find((p) => p === permission);
+    if (!known) throw new Error(`Unknown token permission ${permission}`);
+    tokenSequence += 1;
+    const serial = String(tokenSequence).padStart(12, '0');
+    const raw = `${MCP_TOKEN_PREFIX}${serial.padStart(48, 'a')}`;
+    await ctx.repositories.mcpTokens.insert({
+      id: `e0000000-0000-4000-8000-${serial}`,
+      ownerEmail: owner,
+      name: `test token ${serial}`,
+      permission: known,
+      tokenHash: hashToken(raw),
+      last4: raw.slice(-4),
+      createdAt: new Date('2026-10-01T00:00:00.000Z'),
+    });
+    identity = null;
+    bearer = raw;
+  });
+
+  given(/^I use the bearer credential "(.*)"$/, (raw: string) => {
+    identity = null;
+    bearer = raw;
   });
 
   given('the server does not use mock authentication', () => {

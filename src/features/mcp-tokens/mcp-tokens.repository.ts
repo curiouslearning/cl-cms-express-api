@@ -18,4 +18,7 @@ export interface McpTokensRepository {
   findById: (id: string) => Promise<McpTokenRecord | undefined>;
   insert: (row: McpTokenRecord) => Promise<McpTokenRecord>;
   deleteById: (id: string) => Promise<boolean>;
+  findByHash: (tokenHash: string) => Promise<McpTokenRecord | undefined>;
+  /** Removes every token of a user; returns how many were removed. */
+  deleteByOwner: (ownerEmail: string) => Promise<number>;
 }

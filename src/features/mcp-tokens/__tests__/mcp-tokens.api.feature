@@ -76,3 +76,59 @@ Feature: MCP tokens API
     Given I am signed in as an admin
     When I DELETE "/api/mcp-tokens/b0000000-0000-4000-8000-000000000002"
     Then the response status should be 204
+
+  Scenario: An edit token acts as a user on content routes
+    Given I use a bearer "edit" token owned by "admin@curiouslearning.org"
+    When I GET "/api/me"
+    Then the response field "user.role" should equal "user"
+    When I POST "/api/content-items/c0000000-0000-4000-8000-000000000005/promotion"
+    Then the response status should be 200
+
+  Scenario: An upload token acts as a contributor whatever its owner's role
+    Given I use a bearer "upload" token owned by "admin@curiouslearning.org"
+    When I GET "/api/content-items"
+    Then the response status should be 200
+    When I POST "/api/content-items/c0000000-0000-4000-8000-000000000005/promotion"
+    Then the response status should be 403
+
+  Scenario: A token never exceeds its owner's current role
+    Given I use a bearer "edit" token owned by "editor@curiouslearning.org"
+    And "editor@curiouslearning.org" now has the role "contributor"
+    When I GET "/api/me"
+    Then the response field "user.role" should equal "contributor"
+
+  Scenario Outline: Tokens cannot manage tokens or users
+    Given I use a bearer "edit" token owned by "admin@curiouslearning.org"
+    When I <method> "<path>"
+    Then the response status should be 403
+    And the error message should mention "requires a signed-in session"
+
+    Examples:
+      | method | path                                                       |
+      | GET    | /api/mcp-tokens                                            |
+      | POST   | /api/mcp-tokens                                            |
+      | DELETE | /api/mcp-tokens/b0000000-0000-4000-8000-000000000001       |
+      | GET    | /api/users                                                 |
+
+  Scenario Outline: Invalid tokens answer 401
+    Given I use the bearer credential "<token>"
+    When I GET "/api/content-items"
+    Then the response status should be 401
+    And the error code should be "UNAUTHENTICATED"
+
+    Examples:
+      | token                                                    |
+      | crmcp_000000000000000000000000000000000000000000000000   |
+      | not-a-token                                              |
+
+  Scenario: A token whose owner left the allowlist answers 401
+    Given I use a bearer "edit" token owned by "editor@curiouslearning.org"
+    And "editor@curiouslearning.org" is removed from the allowlist
+    When I GET "/api/content-items"
+    Then the response status should be 401
+
+  Scenario: A bearer token takes precedence over a session cookie
+    Given I sign in with a session as an admin
+    And I use a bearer "upload" token owned by "admin@curiouslearning.org"
+    When I GET "/api/users"
+    Then the response status should be 403

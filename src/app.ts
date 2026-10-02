@@ -5,7 +5,7 @@ import { createHealthRouter } from '@/features/health/health.routes';
 import { languagesModule } from '@/features/languages';
 import { learnersModule } from '@/features/learners';
 import { manifestsModule } from '@/features/manifests';
-import { mcpTokensModule } from '@/features/mcp-tokens';
+import { createBearerStrategy, mcpTokensModule } from '@/features/mcp-tokens';
 import { publishingModule } from '@/features/publishing';
 import { sessionModule, type AuthProviderName } from '@/features/session';
 import { createTestHeaderStrategy, usersModule } from '@/features/users';
@@ -55,14 +55,17 @@ export interface Cms {
 
 /** Composition root: builds every feature, the auth provider, and wires cross-feature ports. */
 export function buildCms({ db, repositories: repos, authProvider, testIdentity, secureCookies = false }: CmsDeps): Cms {
+  const findAllowlisted = (email: string) => repos.users.findByEmail(email);
   const session = sessionModule({
     repository: repos.sessions,
     provider: authProvider,
-    findAllowlisted: (email) => repos.users.findByEmail(email),
+    findAllowlisted,
     listAllowlisted: () => repos.users.findAll(),
     secureCookies,
   });
+  // Order matters: a bearer header decides on its own, so session-only routes can refuse it.
   const strategies: AuthStrategy[] = [
+    createBearerStrategy({ repository: repos.mcpTokens, findAllowlisted }),
     ...(testIdentity ? [createTestHeaderStrategy({ users: repos.users, defaultEmail: testIdentity.defaultEmail })] : []),
     session.strategy,
   ];

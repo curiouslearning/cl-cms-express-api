@@ -23,5 +23,16 @@ export function createMockMcpTokensRepository(
     },
 
     deleteById: (id) => Promise.resolve(rows.delete(id)),
+
+    findByHash: (tokenHash) =>
+      Promise.resolve(structuredClone([...rows.values()].find((row) => row.tokenHash === tokenHash))),
+
+    deleteByOwner: (ownerEmail) => {
+      let removed = 0;
+      for (const [id, row] of rows) {
+        if (row.ownerEmail === ownerEmail && rows.delete(id)) removed += 1;
+      }
+      return Promise.resolve(removed);
+    },
   };
 }
