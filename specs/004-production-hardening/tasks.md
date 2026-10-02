@@ -33,7 +33,7 @@ description: "Task list for 004-production-hardening"
 
 ## Phase 2: Configuration (US1)
 
-- [ ] T002 [US1] `src/shared/runtime/env-file.ts` (`loadEnvFile(path, target)`). In `src/server.ts`, call it before
+- [X] T002 [US1] `src/shared/runtime/env-file.ts` (`loadEnvFile(path, target)`). In `src/server.ts`, call it before
   `loadEnv()` with `ENV_FILE ?? '.env'`. Service scenarios in
   `src/shared/runtime/__tests__/env-file.service.feature` + `.steps.ts`: US1 scenarios 1–3, plus "Lines that do not
   parse are ignored". (FR-001)

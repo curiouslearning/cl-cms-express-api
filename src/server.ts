@@ -2,9 +2,12 @@ import { createApp, startCms } from '@/app';
 import { loadEnv } from '@/config/env';
 import { contentItemBlobs } from '@/features/content-items';
 import { createRepositories } from '@/shared/data/repositories';
+import { loadEnvFile } from '@/shared/runtime/env-file';
 import { createLocalObjectStore } from '@/shared/storage/object-store';
 import { createDb } from '@/shared/db/client';
 
+// Before validation: `.env` (or ENV_FILE) fills in what the real environment does not set.
+loadEnvFile(process.env['ENV_FILE'] ?? '.env');
 const env = loadEnv();
 const { db, close } = createDb(env.DATABASE_URL, env.MIGRATIONS_DIR);
 const repositories = createRepositories(env.DATA_SOURCE, {
