@@ -139,3 +139,11 @@ Serial order: T001–T009.
   which never enables the test identity. Only the Jest harness (`test/support/test-app.ts`) turns it on. Scenarios
   in `src/config/__tests__/app-options.feature`: the header is off for development, test and production, and the
   production flags are checked (seen failing first: the module did not exist).
+- [X] T015 (re-QA, from T010) Three request shapes still leaked a preview token on 404s:
+  - `/api%2Fpreviews%2F<token>/%ZZ` (one malformed escape stopped all decoding);
+  - double-encoded `/api%252Fpreviews%252F<token>`;
+  - `/api//previews/<token>/`.
+
+  `redactPath` now decodes segment by segment (a malformed segment stays raw), repeats until stable (at most 4
+  passes) and collapses repeated slashes before matching. Covered by service rows and an API outline over the three
+  shapes (red first).

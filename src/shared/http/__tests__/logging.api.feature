@@ -64,3 +64,14 @@ Feature: Structured request logging
       | variant                      |
       | with an upper-case path      |
       | with a percent-encoded token |
+
+  Scenario Outline: Odd-looking preview URLs never put their token in the logs
+    Given I am not signed in
+    When I GET "<url>" without credentials
+    Then no captured log line should contain "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde"
+
+    Examples:
+      | url                                                                  |
+      | /api%2Fpreviews%2FAbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde/%ZZ     |
+      | /api%252Fpreviews%252FAbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde     |
+      | /api//previews/AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde/           |

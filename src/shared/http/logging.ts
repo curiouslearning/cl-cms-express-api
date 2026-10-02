@@ -27,18 +27,30 @@ const SECRETS: [RegExp, string][] = [
   [/\/api\/previews\/[^/\s"'?#]*/gi, '/api/previews/[redacted]'],
 ];
 
+/** Decoding passes before giving up on a path that keeps changing (double, triple … encoding). */
+const MAX_DECODE_PASSES = 4;
+
+const decodeSegment = (segment: string): string => {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment; // A segment with a malformed escape stays raw; the others still decode.
+  }
+};
+
 /**
- * Redacts a request path: percent-decoded first (so `%2F` separators and encoded tokens are seen), falling back
- * to the raw path when it does not decode.
+ * Redacts a request path. It is decoded segment by segment (a malformed escape only keeps its own segment raw),
+ * repeatedly until stable so double-encoded `%252F` separators are seen, and repeated slashes are collapsed,
+ * before the secret patterns run.
  */
 export function redactPath(raw: string): string {
-  let decoded = raw;
-  try {
-    decoded = decodeURIComponent(raw);
-  } catch {
-    // Malformed escapes: redact the raw form.
+  let current = raw;
+  for (let pass = 0; pass < MAX_DECODE_PASSES; pass += 1) {
+    const next = current.split('/').map(decodeSegment).join('/');
+    if (next === current) break;
+    current = next;
   }
-  return String(redact(decoded));
+  return String(redact(current.replace(/\/{2,}/g, '/')));
 }
 
 /** Hides secrets in every string of a value, recursively. */

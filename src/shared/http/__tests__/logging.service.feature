@@ -26,3 +26,12 @@ Feature: Log redaction and levels
       | /api/previews/%41bCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde/game.js    | /api/previews/[redacted]/game.js     |
       | /api%2Fpreviews%2FAbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde%2Fgame.js | /api/previews/[redacted]/game.js    |
       | /api/previews/%E0%A4%A/broken                                          | /api/previews/[redacted]/broken      |
+
+  Scenario Outline: Preview tokens stay hidden in partly malformed, double-encoded or doubled-slash paths
+    Then redacting the request path "<path>" should give "<output>"
+
+    Examples:
+      | path                                                                    | output                         |
+      | /api%2Fpreviews%2FAbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde/%ZZ        | /api/previews/[redacted]/%ZZ   |
+      | /api%252Fpreviews%252FAbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde        | /api/previews/[redacted]       |
+      | /api//previews/AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde/              | /api/previews/[redacted]/      |
