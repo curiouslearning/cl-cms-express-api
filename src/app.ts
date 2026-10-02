@@ -103,6 +103,7 @@ export function buildCms({
     contentItems: repos.contentItems,
     engines: repos.engines,
     languages: repos.languages,
+    objects: repos.objects,
   });
   const engines = enginesModule({ repository: repos.engines, onChange });
   const users = usersModule({
@@ -167,6 +168,8 @@ export function buildCms({
     { path: '/api/manifests', access: 'signed-in', router: manifests.router },
     { path: '/api/mcp-tokens', access: 'session', router: mcpTokensModule({ repository: repos.mcpTokens }) },
     { path: '/api/publishing', access: 'signed-in', router: publishing.router },
+    // Public: the unguessable token is the capability, and sandboxed previews cannot send the session.
+    { path: '/api/previews', access: 'public', router: previews.router },
   ];
   return { mounts, auth };
 }

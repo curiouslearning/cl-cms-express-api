@@ -1,3 +1,4 @@
+import { strToU8, zipSync } from 'fflate';
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
 import request, { type Response, type Test } from 'supertest';
 import { fixtureZip, solidPng, type ContentItemRecord } from '@/features/content-items';
@@ -205,6 +206,10 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     '@zip': { bytes: Buffer.from(sampleZip), filename: 'pack.zip' },
     '@png': { bytes: Buffer.from(solidPng('test')), filename: 'icon.png' },
     '@text': { bytes: Buffer.from('this is not binary'), filename: 'notes.txt' },
+    '@override': {
+      bytes: Buffer.from(zipSync({ 'index.html': strToU8('<html><body>Overridden by the language pack</body></html>') })),
+      filename: 'override.zip',
+    },
   };
   let uploadedId: string | undefined;
 
@@ -233,6 +238,63 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
 
   given(/^an upload with the idempotency key "(.*)" is in progress$/, async (key: string) => {
     expect((await ctx.repositories.uploadClaims.claim(key, 'another-request', new Date())).status).toBe('claimed');
+  });
+
+  // Previews are capability URLs: these steps deliberately send no credentials.
+  let previewToken: string | undefined;
+
+  const createPreview = async (id: string): Promise<void> => {
+    await send('POST', `/api/content-items/${id}/previews`);
+    expect(last().status).toBe(201);
+    previewToken = (last().body as { token: string }).token;
+  };
+
+  const anonymousGet = async (url: string): Promise<void> => {
+    response = await request(ctx.app).get(url);
+  };
+
+  const previewBase = (): string => {
+    if (!previewToken) throw new Error('No preview was created');
+    return `/api/previews/${previewToken}`;
+  };
+
+  given(/^I created a preview of content item "(.*)"$/, async (id: string) => {
+    await createPreview(id);
+  });
+
+  given('I created a preview of the uploaded item', async () => {
+    if (!uploadedId) throw new Error('Nothing was uploaded');
+    await createPreview(uploadedId);
+  });
+
+  when('I GET the preview entry without credentials', async () => {
+    await anonymousGet(`${previewBase()}/`);
+  });
+
+  when('I GET the preview without its trailing slash', async () => {
+    await anonymousGet(previewBase());
+  });
+
+  when(/^I GET the preview file "(.*)" without credentials$/, async (file: string) => {
+    await anonymousGet(`${previewBase()}/${file}`);
+  });
+
+  when(/^I GET "(.*)" of the preview without credentials$/, async (file: string) => {
+    await anonymousGet(`${previewBase()}/${file}`);
+  });
+
+  when(/^I GET "(.*)" without credentials$/, async (url: string) => {
+    await anonymousGet(url);
+  });
+
+  then(/^the response body should (not )?contain "(.*)"$/, (not: string | undefined, text: string) => {
+    const expected = text.replace(/\\"/g, '"');
+    if (not) expect(last().text).not.toContain(expected);
+    else expect(last().text).toContain(expected);
+  });
+
+  then(/^the response header "(.*)" should not contain "(.*)"$/, (name: string, text: string) => {
+    expect(String(last().headers[name.toLowerCase()])).not.toContain(text);
   });
 
   when('I GET the icon of the uploaded item', async () => {

@@ -27,7 +27,8 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 /** `/api/x/:id` → `/api/x/{id}` and drops a trailing slash. */
 const toContractPath = (mountPath: string, routePath: string): string => {
   const joined = routePath === '/' ? mountPath : `${mountPath}${routePath}`;
-  return joined.replace(/:(\w+)/g, '{$1}');
+  // `:id` params and Express 5 named wildcards (`*path`) both become OpenAPI `{name}` params.
+  return joined.replace(/[:*](\w+)/g, '{$1}');
 };
 
 /** Reads `stack[].route` from an Express 5 router: `route.path` and `route.methods` are public. */

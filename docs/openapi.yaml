@@ -812,6 +812,56 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
 
+  /api/previews/{token}:
+    parameters:
+      - $ref: '#/components/parameters/PreviewToken'
+    get:
+      tags: [preview]
+      operationId: redirectPreview
+      summary: Redirects to the trailing-slash entry so relative assets resolve
+      security: []
+      x-roles: []
+      responses:
+        '302': { description: 'Redirect to `/api/previews/{token}/`.' }
+  /api/previews/{token}/:
+    parameters:
+      - $ref: '#/components/parameters/PreviewToken'
+    get:
+      tags: [preview]
+      operationId: getPreviewEntry
+      summary: The game's index.html (sandboxed; the token is the capability)
+      security: []
+      x-roles: []
+      responses:
+        '200':
+          description: Entry HTML with root-relative paths rewritten. Served with a `sandbox allow-scripts` CSP.
+          content:
+            text/html:
+              schema: { type: string }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/previews/{token}/{path}:
+    parameters:
+      - $ref: '#/components/parameters/PreviewToken'
+      - name: path
+        in: path
+        required: true
+        description: Asset path inside the package; may contain `/` (Express 5 named wildcard `*path`).
+        schema: { type: string }
+    get:
+      tags: [preview]
+      operationId: getPreviewAsset
+      summary: A file from the extracted package (last ZIP wins)
+      security: []
+      x-roles: []
+      responses:
+        '200':
+          description: The file, with its MIME type.
+          content:
+            '*/*':
+              schema: { type: string, format: binary }
+        '404': { $ref: '#/components/responses/NotFound' }
+
   # ── Personal access tokens (session only) ──────────────────────────────────
   /api/mcp-tokens:
     get:
@@ -1058,56 +1108,6 @@ paths:
 # Operations planned by spec 003 (uploads, icons, preview). Each moves into `paths` in the task that mounts it, so
 # the contract test (mounted == documented) stays green at every commit. Empty once 003 is complete.
 x-planned-paths:
-  /api/previews/{token}:
-    parameters:
-      - $ref: '#/components/parameters/PreviewToken'
-    get:
-      tags: [preview]
-      operationId: redirectPreview
-      summary: Redirects to the trailing-slash entry so relative assets resolve
-      security: []
-      x-roles: []
-      responses:
-        '302': { description: 'Redirect to `/api/previews/{token}/`.' }
-  /api/previews/{token}/:
-    parameters:
-      - $ref: '#/components/parameters/PreviewToken'
-    get:
-      tags: [preview]
-      operationId: getPreviewEntry
-      summary: The game's index.html (sandboxed; the token is the capability)
-      security: []
-      x-roles: []
-      responses:
-        '200':
-          description: Entry HTML with root-relative paths rewritten. Served with a `sandbox allow-scripts` CSP.
-          content:
-            text/html:
-              schema: { type: string }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/Conflict' }
-  /api/previews/{token}/{path}:
-    parameters:
-      - $ref: '#/components/parameters/PreviewToken'
-      - name: path
-        in: path
-        required: true
-        description: Asset path inside the package; may contain `/` (Express 5 named wildcard `*path`).
-        schema: { type: string }
-    get:
-      tags: [preview]
-      operationId: getPreviewAsset
-      summary: A file from the extracted package (last ZIP wins)
-      security: []
-      x-roles: []
-      responses:
-        '200':
-          description: The file, with its MIME type.
-          content:
-            '*/*':
-              schema: { type: string, format: binary }
-        '404': { $ref: '#/components/responses/NotFound' }
-
 components:
   securitySchemes:
     cookieAuth:

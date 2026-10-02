@@ -3,6 +3,8 @@ import { activeItems, logicalKey, type Channel, type ContentItemsRepository } fr
 import type { EnginesRepository, Orientation } from '@/features/engines';
 import type { LanguagesRepository } from '@/features/languages';
 import { BadRequestError, ConflictError, NotFoundError } from '@/shared/http/errors';
+import type { ObjectStore } from '@/shared/storage/object-store';
+import { createPackageCache, extractPackage, type ExtractedPackage, type ExtractLimits } from './previews.extract';
 import type { PreviewRecord, PreviewsRepository, PreviewZip } from './previews.repository';
 import type { Preview } from './previews.types';
 
@@ -29,6 +31,8 @@ export interface PreviewsService {
   create: (itemId: string, channel: Channel) => Promise<Preview>;
   /** The live preview behind a token, or undefined when unknown or expired. */
   find: (token: string) => Promise<PreviewRecord | undefined>;
+  /** The extracted package of a live preview (404 when unknown or expired, 409 when it cannot be previewed). */
+  open: (token: string) => Promise<ExtractedPackage>;
 }
 
 export interface PreviewsServiceDeps {
@@ -36,6 +40,8 @@ export interface PreviewsServiceDeps {
   contentItems: Pick<ContentItemsRepository, 'findById' | 'findAll'>;
   engines: Pick<EnginesRepository, 'findBySlug' | 'findCores'>;
   languages: Pick<LanguagesRepository, 'findByCode'>;
+  objects: Pick<ObjectStore, 'get'>;
+  extractLimits?: ExtractLimits;
   now?: () => Date;
   /** At least 128 bits of randomness; base64url. */
   generateToken?: () => string;
@@ -46,10 +52,32 @@ export function createPreviewsService({
   contentItems,
   engines,
   languages,
+  objects,
+  extractLimits,
   now = () => new Date(),
   generateToken = () => randomBytes(32).toString('base64url'),
 }: PreviewsServiceDeps): PreviewsService {
+  const cache = createPackageCache();
+
   return {
+    open: async (token) => {
+      const preview = await repository.findByToken(token, now());
+      if (!preview) throw new NotFoundError('This preview does not exist or has expired');
+      const cached = cache.get(preview.cacheKey);
+      if (cached) return cached;
+      const zips = await Promise.all(
+        preview.zips.map(async (zip) => {
+          const object = await objects.get(zip.storageKey);
+          if (!object) throw new ConflictError(`The ${zip.name} ZIP of this preview is missing from storage`);
+          return object.bytes;
+        }),
+      );
+      const extracted = extractPackage(zips, extractLimits);
+      if (extracted.indexPath === null) throw new ConflictError('This package has no index.html, so it cannot be previewed');
+      cache.set(preview.cacheKey, extracted);
+      return extracted;
+    },
+
     create: async (itemId, channel) => {
       const item = await contentItems.findById(itemId);
       if (!item) throw new NotFoundError(`Content item ${itemId} not found`);

@@ -1,23 +1,32 @@
+import { strToU8, zipSync, type Zippable } from 'fflate';
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
 import { featurePath } from '@test/support/test-app';
 import { createMockContentItemsRepository } from '@/features/content-items';
 import { createMockEnginesRepository } from '@/features/engines';
 import { createMockLanguagesRepository } from '@/features/languages';
+import { createMemoryObjectStore } from '@/shared/storage/object-store';
+import { extractPackage, type ExtractedPackage } from '../previews.extract';
 import { createMockPreviewsRepository } from '../previews.repository.mock';
 import { createPreviewsService, entryQueryFor, type PreviewsService } from '../previews.service';
 
-const steps: StepDefinitions = ({ given, then }) => {
+const steps: StepDefinitions = ({ given, when, then }) => {
   let clock: Date;
   let service: PreviewsService;
   let token: string;
+  let zip: Uint8Array;
+  let extracted: ExtractedPackage | undefined;
+  let refused: unknown;
 
   beforeEach(() => {
     clock = new Date();
+    extracted = undefined;
+    refused = undefined;
     service = createPreviewsService({
       repository: createMockPreviewsRepository(),
       contentItems: createMockContentItemsRepository(),
       engines: createMockEnginesRepository(),
       languages: createMockLanguagesRepository(),
+      objects: createMemoryObjectStore(),
       now: () => clock,
     });
   });
@@ -43,6 +52,38 @@ const steps: StepDefinitions = ({ given, then }) => {
       expect(entryQueryFor(template, lang, book)).toBe(query);
     },
   );
+
+  given(/^a package whose files inflate to (\d+) bytes$/, (size: string) => {
+    zip = zipSync({ 'index.html': new Uint8Array(Number(size)) });
+  });
+
+  given(/^a package with the files "(.*)", "(.*)" and "(.*)"$/, (...names: string[]) => {
+    const files: Zippable = {};
+    for (const name of names) files[name] = strToU8(name);
+    zip = zipSync(files);
+  });
+
+  when(/^it is extracted with a limit of (\d+) bytes$/, (limit: string) => {
+    try {
+      extracted = extractPackage([zip], { maxBytes: Number(limit), maxFiles: 100 });
+    } catch (error: unknown) {
+      refused = error;
+    }
+  });
+
+  when('it is extracted', () => {
+    extracted = extractPackage([zip]);
+  });
+
+  then('the extraction should be refused as too large', () => {
+    expect(extracted).toBeUndefined();
+    expect(refused).toBeInstanceOf(Error);
+    expect((refused as Error).message).toContain('too large');
+  });
+
+  then(/^the extracted files should be "(.*)"$/, (list: string) => {
+    expect([...(extracted?.files.keys() ?? [])].sort().join(', ')).toBe(list);
+  });
 };
 
 autoBindSteps([loadFeature(featurePath(__dirname, 'previews.service.feature'))], [steps]);

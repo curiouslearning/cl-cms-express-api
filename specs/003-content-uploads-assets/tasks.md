@@ -141,7 +141,7 @@ and committed green.
     entry query comes from the engine's URL template".
 
   (FR-013)
-- [ ] T010 [US4] Add preview serving: `src/features/previews/previews.extract.ts` (fflate with limits, last ZIP wins,
+- [X] T010 [US4] Add preview serving: `src/features/previews/previews.extract.ts` (fflate with limits, last ZIP wins,
   traversal guard, shallowest `index.html`, LRU cache), `previews.html.ts` (`rewriteHtmlRootPaths` and the webpack
   `publicPath` patch, ported), the MIME table, and `previews.routes.ts`. That router uses `Router({ strict: true })`
   and serves:

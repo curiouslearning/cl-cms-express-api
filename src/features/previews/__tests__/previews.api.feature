@@ -1,0 +1,94 @@
+Feature: Preview serving
+  As an editor
+  I want to play a language pack in the browser before promoting it
+  Without the game's own code ever acting with my session
+
+  Background:
+    Given I am signed in as an editor
+
+  Scenario: The entry page is served with its root-relative paths rewritten
+    Given I created a preview of content item "c0000000-0000-4000-8000-000000000003"
+    When I GET the preview entry without credentials
+    Then the response status should be 200
+    And the response header "Content-Type" should be "text/html; charset=utf-8"
+    And the response body should contain "src=\"./game.js\""
+    And the response body should contain "href=\"./style.css\""
+    And the response body should not contain "src=\"/game.js\""
+
+  Scenario: Preview pages run in a sandbox without the session
+    Given I created a preview of content item "c0000000-0000-4000-8000-000000000003"
+    When I GET the preview entry without credentials
+    Then the response header "Content-Security-Policy" should match "^sandbox allow-scripts[^;]*;"
+    And the response header "Content-Security-Policy" should not contain "allow-same-origin"
+    And the response header "X-Frame-Options" should be "SAMEORIGIN"
+    And the response header "Cache-Control" should be "no-store"
+    And the response header "Set-Cookie" should be absent
+
+  Scenario: Assets come from the package with their MIME type
+    Given I created a preview of content item "c0000000-0000-4000-8000-000000000003"
+    When I GET the preview file "game.js" without credentials
+    Then the response status should be 200
+    And the response header "Content-Type" should be "application/javascript; charset=utf-8"
+    And the response header "Access-Control-Allow-Origin" should be "*"
+    When I GET the preview file "content/_/en/strings.json" without credentials
+    Then the response status should be 200
+    And the response body should contain "Hello from en v1"
+
+  Scenario: A three-tier preview serves the book and the language files
+    Given I created a preview of content item "c0000000-0000-4000-8000-000000000009"
+    When I GET the preview file "content/the-cat/book.json" without credentials
+    Then the response status should be 200
+    When I GET the preview file "content/the-cat/en/strings.json" without credentials
+    Then the response status should be 200
+
+  Scenario: Language files override the engine's
+    When I upload to "/api/content-items" with:
+      | field      | value     |
+      | kind       | lang      |
+      | engineSlug | ftm       |
+      | langCode   | en        |
+      | file       | @override |
+    And I created a preview of the uploaded item
+    And I GET the preview entry without credentials
+    Then the response status should be 200
+    And the response body should contain "Overridden by the language pack"
+
+  Scenario: A package without index.html cannot be previewed
+    When I upload to "/api/content-items" with:
+      | field       | value                                       |
+      | kind        | engine                                      |
+      | engineSlug  | letter-trace                                |
+      | title       | Letter Trace                                |
+      | urlTemplate | https://apps.example.org/lt/?cr_lang={lang} |
+      | file        | @zip                                        |
+    And I upload to "/api/content-items" with:
+      | field      | value        |
+      | kind       | lang         |
+      | engineSlug | letter-trace |
+      | langCode   | en           |
+      | file       | @zip         |
+    And I created a preview of the uploaded item
+    And I GET the preview entry without credentials
+    Then the response status should be 409
+    And the error message should mention "index.html"
+
+  Scenario: The entry without its trailing slash redirects
+    Given I created a preview of content item "c0000000-0000-4000-8000-000000000003"
+    When I GET the preview without its trailing slash
+    Then the response status should be 302
+    And the response header "Location" should match "^/api/previews/[A-Za-z0-9_-]{43}/$"
+
+  Scenario Outline: Unknown tokens and files outside the package answer 404
+    Given I created a preview of content item "c0000000-0000-4000-8000-000000000003"
+    When I GET "<path>" of the preview without credentials
+    Then the response status should be 404
+
+    Examples:
+      | path                      |
+      | missing.js                |
+      | %2e%2e/%2e%2e/package.json |
+      | ../../../package.json     |
+
+  Scenario: An unknown preview token answers 404
+    When I GET "/api/previews/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/" without credentials
+    Then the response status should be 404

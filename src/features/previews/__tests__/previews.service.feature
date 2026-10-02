@@ -15,3 +15,13 @@ Feature: Previews service
       | https://apps.curiouslearning.org/crwp/?book={book}&lang={lang} | sw   | my-book | ?book=my-book&lang=sw |
       | https://apps.example.org/plain/                           | en   |         |                          |
       | relative/path?l={lang}                                    | fr   |         | ?l=fr                    |
+
+  Scenario: An oversized package is refused
+    Given a package whose files inflate to 2048 bytes
+    When it is extracted with a limit of 1024 bytes
+    Then the extraction should be refused as too large
+
+  Scenario: Entries escaping the package are ignored
+    Given a package with the files "index.html", "../evil.js" and "/abs.js"
+    When it is extracted
+    Then the extracted files should be "index.html"
