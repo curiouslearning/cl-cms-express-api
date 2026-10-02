@@ -1,4 +1,5 @@
 import { createApp, startCms } from '@/app';
+import { appOptionsFromEnv } from '@/config/app-options';
 import { loadEnv } from '@/config/env';
 import { contentItemBlobs } from '@/features/content-items';
 import { createRepositories } from '@/shared/data/repositories';
@@ -17,23 +18,16 @@ const repositories = createRepositories(env.DATA_SOURCE, {
   // Mock blobs live on disk in development so uploads survive restarts; seeds are written once.
   objects: createLocalObjectStore(env.OBJECT_STORE_DIR, contentItemBlobs()),
 });
-const isProduction = env.NODE_ENV === 'production';
 // Set by the shutdown controller; readiness answers 503 from then on.
 let draining = false;
 
+// X-Mock-User is never honoured by the server entry (only the Jest harness enables it): see appOptionsFromEnv.
 const app = createApp({
   db,
   repositories,
-  authProvider: env.AUTH_PROVIDER,
-  // X-Mock-User is a test-only identity; everyone else signs in through POST /api/session.
-  testIdentity: env.NODE_ENV === 'test' ? { defaultEmail: null } : undefined,
-  secureCookies: isProduction,
-  cors: { allowedOrigins: env.CORS_ORIGINS, allowLocalhost: !isProduction },
-  trustProxy: env.TRUST_PROXY,
-  hsts: isProduction,
+  ...appOptionsFromEnv(env),
   logger,
   readiness: { isDraining: () => draining },
-  rateLimits: { enabled: env.RATE_LIMIT_ENABLED, max: env.RATE_LIMIT_MAX, authMax: env.RATE_LIMIT_AUTH_MAX },
 });
 
 await startCms({ repositories });

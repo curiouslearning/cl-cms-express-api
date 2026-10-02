@@ -133,3 +133,9 @@ Serial order: T001–T009.
   client behind Cloud Run shares one rate-limit bucket. `.env.example` and `env.README.md` say so. Checks: the env
   docs scenario "Variables read before the schema are documented but commented out", and the container scenario
   "the runtime stage should set TRUST_PROXY=1" (both seen failing first).
+- [X] T014 (QA) `NODE_ENV=test` risk: the server entry enabled `X-Mock-User` whenever `NODE_ENV=test`, so a
+  mis-set deployment could be impersonated through a header (and the production `ALLOW_MOCK_AUTH` guard does not
+  apply in test mode). The server now derives its options through `appOptionsFromEnv` (`src/config/app-options.ts`),
+  which never enables the test identity. Only the Jest harness (`test/support/test-app.ts`) turns it on. Scenarios
+  in `src/config/__tests__/app-options.feature`: the header is off for development, test and production, and the
+  production flags are checked (seen failing first: the module did not exist).

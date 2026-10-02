@@ -1,0 +1,26 @@
+import type { AppDeps } from '@/app';
+import type { Env } from './env';
+
+/** The createApp options the server entry derives from the environment (everything except wiring). */
+export type ServerAppOptions = Pick<
+  AppDeps,
+  'authProvider' | 'testIdentity' | 'secureCookies' | 'cors' | 'trustProxy' | 'hsts' | 'rateLimits'
+>;
+
+/**
+ * Pure mapping from the validated environment to app options. The `X-Mock-User` test identity is never enabled
+ * here, whatever NODE_ENV says: only the Jest test harness (`test/support/test-app.ts`) turns it on, so a server
+ * started with NODE_ENV=test cannot be impersonated through a header.
+ */
+export function appOptionsFromEnv(env: Env): ServerAppOptions {
+  const isProduction = env.NODE_ENV === 'production';
+  return {
+    authProvider: env.AUTH_PROVIDER,
+    testIdentity: undefined,
+    secureCookies: isProduction,
+    cors: { allowedOrigins: env.CORS_ORIGINS, allowLocalhost: !isProduction },
+    trustProxy: env.TRUST_PROXY,
+    hsts: isProduction,
+    rateLimits: { enabled: env.RATE_LIMIT_ENABLED, max: env.RATE_LIMIT_MAX, authMax: env.RATE_LIMIT_AUTH_MAX },
+  };
+}
