@@ -313,6 +313,14 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     else expect(last().text).toContain(expected);
   });
 
+  then("the console bridge should come before the game's own scripts", () => {
+    const html = last().text;
+    const bridge = html.indexOf('cr-preview-log');
+    const game = html.indexOf('src="./game.js"');
+    expect(bridge).toBeGreaterThan(-1);
+    expect(game).toBeGreaterThan(bridge);
+  });
+
   then(/^the response header "(.*)" should not contain "(.*)"$/, (name: string, text: string) => {
     expect(String(last().headers[name.toLowerCase()])).not.toContain(text);
   });

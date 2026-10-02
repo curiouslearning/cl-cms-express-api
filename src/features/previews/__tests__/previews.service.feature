@@ -25,3 +25,12 @@ Feature: Previews service
     Given a package with the files "index.html", "../evil.js" and "/abs.js"
     When it is extracted
     Then the extracted files should be "index.html"
+
+  Scenario Outline: The console bridge is injected first, whatever the page looks like
+    Then injecting the console bridge into "<html>" should put it <where>
+
+    Examples:
+      | html                                                         | where                        |
+      | <html><head><title>x</title></head><body></body></html>      | right after the head tag     |
+      | <HTML><HEAD lang="en"><script src="a.js"></script></HEAD></HTML> | right after the head tag |
+      | <script src="game.js"></script><p>no head</p>                | at the very start            |

@@ -6,6 +6,7 @@ import { createMockEnginesRepository } from '@/features/engines';
 import { createMockLanguagesRepository } from '@/features/languages';
 import { createMemoryObjectStore } from '@/shared/storage/object-store';
 import { extractPackage, type ExtractedPackage } from '../previews.extract';
+import { injectConsoleBridge, PREVIEW_CONSOLE_BRIDGE } from '../previews.html';
 import { createMockPreviewsRepository } from '../previews.repository.mock';
 import { createPreviewsService, entryQueryFor, type PreviewsService } from '../previews.service';
 
@@ -73,6 +74,17 @@ const steps: StepDefinitions = ({ given, when, then }) => {
 
   when('it is extracted', () => {
     extracted = extractPackage([zip]);
+  });
+
+  then(/^injecting the console bridge into "(.*)" should put it (right after the head tag|at the very start)$/, (html: string, where: string) => {
+    const out = injectConsoleBridge(html);
+    if (where === 'at the very start') {
+      expect(out.startsWith(PREVIEW_CONSOLE_BRIDGE)).toBe(true);
+    } else {
+      const head = /<head\b[^>]*>/i.exec(html)?.[0] ?? '';
+      expect(out).toContain(head + PREVIEW_CONSOLE_BRIDGE);
+    }
+    expect(out.split(PREVIEW_CONSOLE_BRIDGE)).toHaveLength(2);
   });
 
   then('the extraction should be refused as too large', () => {

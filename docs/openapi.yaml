@@ -876,6 +876,16 @@ paths:
       tags: [preview]
       operationId: getPreviewEntry
       summary: The game's index.html (sandboxed; the token is the capability)
+      description: |
+        The entry page gets an inline console bridge (POC parity) before any game script. It posts to the parent
+        window, with target origin `'*'` because the sandboxed document has an opaque origin, so the CMS must check
+        `event.source`:
+
+        `{ type: 'cr-preview-log', level: 'log' | 'info' | 'warn' | 'error', msg: string }` (`msg` ≤ 500 characters)
+
+        It sends one message per `console.*` call, per `error` event (`[window.error] …`) and per
+        `unhandledrejection` (`[unhandledrejection] …`), plus boot milestones `[CR-load] script running…`,
+        `[CR-load] DOMContentLoaded` and `[CR-load] window.load`.
       security: []
       x-roles: []
       responses:

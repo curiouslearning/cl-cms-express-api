@@ -1,6 +1,6 @@
 import { strFromU8, strToU8, unzipSync } from 'fflate';
 import { ConflictError } from '@/shared/http/errors';
-import { isPatchableBundle, patchWebpackPublicPath, rewriteHtmlRootPaths } from './previews.html';
+import { injectConsoleBridge, isPatchableBundle, patchWebpackPublicPath, rewriteHtmlRootPaths } from './previews.html';
 
 export interface ExtractLimits {
   /** Total inflated bytes across the ZIP set (zip-bomb guard). */
@@ -59,7 +59,7 @@ export function extractPackage(zips: Uint8Array[], limits: ExtractLimits = DEFAU
   const indexPath = shallowestIndex([...files.keys()]);
   if (indexPath !== null) {
     const html = files.get(indexPath);
-    if (html) files.set(indexPath, strToU8(rewriteHtmlRootPaths(strFromU8(html))));
+    if (html) files.set(indexPath, strToU8(injectConsoleBridge(rewriteHtmlRootPaths(strFromU8(html)))));
   }
   for (const [file, data] of files) {
     if (!isPatchableBundle(file)) continue;

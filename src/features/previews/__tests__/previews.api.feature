@@ -112,3 +112,12 @@ Feature: Preview serving
       | c0000000-0000-4000-8000-000000000009 | crwp   | content/the-cat/en/strings.json  | en   | 1       |
       | c0000000-0000-4000-8000-000000000011 | crwp   | content/my-family/sw/strings.json | sw  | 1       |
       | c0000000-0000-4000-8000-000000000013 | crwp   | content/my-family/sw/strings.json | sw  | 2       |
+
+  Scenario: The entry page forwards the game's console to the CMS
+    Given I created a preview of content item "c0000000-0000-4000-8000-000000000003"
+    When I GET the preview entry without credentials
+    Then the response body should contain "type:'cr-preview-log'"
+    And the response body should contain "parent.postMessage("
+    And the response body should contain "unhandledrejection"
+    And the console bridge should come before the game's own scripts
+    And the response header "Content-Security-Policy" should not contain "allow-same-origin"

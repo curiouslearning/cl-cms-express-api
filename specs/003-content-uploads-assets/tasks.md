@@ -230,3 +230,11 @@ preview, and the seed walk-through. One agent works in this tree.
      insert, and `complete` resolves false unless the owner still holds the claim. Service scenario "An upload whose
      claim was taken over is fenced off": it was seen failing first, and the second upload gets version 3 with no
      gap.
+- [X] T017 (QA, POC parity) Add the preview console bridge. The entry HTML gets an inline script, injected right
+  after `<head>` (or first when there is no head), that forwards `console.*`, `error` and `unhandledrejection`, plus
+  the `[CR-load]` boot milestones, to `parent.postMessage({ type: 'cr-preview-log', level, msg }, '*')`, the shape
+  of POC `lib/htmlPatch.ts`.
+  - The CSP is unchanged and still has no `allow-same-origin`. Inline scripts were already allowed because games
+    need them, and adding a nonce or hash would make browsers ignore `'unsafe-inline'` and break inline game code.
+  - Documented on `getPreviewEntry` in `docs/openapi.yaml`.
+  - Scenarios: "The entry page forwards the game's console to the CMS", plus an injection-position outline.
