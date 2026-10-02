@@ -1,0 +1,17 @@
+Feature: Container image
+  The Dockerfile is checked statically (no Docker daemon is available in the build environment).
+
+  Scenario: The image builds in one stage and runs slim as a non-root user
+    Given the repository's Dockerfile
+    Then it should have a build stage and a runtime stage based on "node:22-bookworm-slim"
+    And the runtime stage should install production dependencies only
+    And the runtime stage should copy "dist" and "drizzle"
+    And the runtime stage should run as the user "node"
+    And it should expose port 3000
+    And it should check health at "/health/live"
+    And it should start with "node dist/server.js"
+
+  Scenario: Secrets and local data never enter the build context
+    Given the repository's .dockerignore
+    Then it should exclude ".env", "data", "node_modules", "dist", "coverage" and ".git"
+    And it should keep ".env.example"

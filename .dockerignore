@@ -1,0 +1,15 @@
+# Keep secrets, local data and build output out of the build context.
+.env
+.env.*
+!.env.example
+data
+node_modules
+dist
+coverage
+.git
+.claude
+.specify
+specs
+**/__tests__
+test
+*.log

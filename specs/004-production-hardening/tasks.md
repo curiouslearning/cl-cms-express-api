@@ -72,7 +72,7 @@ description: "Task list for 004-production-hardening"
   `server.ts`, wire signals and the draining flag shared with readiness, and set `Connection: close` while draining.
   Service scenarios in `src/shared/runtime/__tests__/shutdown.service.feature`: US5 scenarios 1–3 (fake server, timers
   and exit). (FR-009)
-- [ ] T007 [US5] Add `Dockerfile` and `.dockerignore`. Static scenario in
+- [X] T007 [US5] Add `Dockerfile` and `.dockerignore`. Static scenario in
   `src/shared/runtime/__tests__/container.service.feature`: "The image builds in one stage and runs slim as a non-root
   user" (US5-4). (FR-010)
 
