@@ -134,3 +134,17 @@ Feature: Session API
     Then the response status should be 401
     When I GET "/api/me"
     Then the response field "authenticated" should equal false
+
+  Scenario Outline: A tampered, unknown or malformed session cookie reads as anonymous
+    Given I send the session cookie "<cookie>"
+    When I GET "/api/me"
+    Then the response status should be 200
+    And the response field "authenticated" should equal false
+    When I GET "/api/engines"
+    Then the response status should be 401
+
+    Examples:
+      | cookie                                         |
+      | forged-session-id                              |
+      | theAvJBP_IbupR7eX_gBkYJ_aopCOFqjLt18T_rPRq4    |
+      | %E0%A4%A                                       |

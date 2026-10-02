@@ -126,6 +126,11 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     expect(last().status).toBe(201);
   });
 
+  given(/^I send the session cookie "(.*)"$/, (value: string) => {
+    identity = null;
+    cookie = value;
+  });
+
   given(/^"(.*)" is removed from the allowlist$/, async (email: string) => {
     await ctx.repositories.users.deleteByEmail(email);
   });

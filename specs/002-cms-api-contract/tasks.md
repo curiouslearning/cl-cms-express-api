@@ -363,3 +363,6 @@ Checkpoints are agent self-checks, not review stops. Stop only on a real spec ga
   /api/manifests/{id}`. Mutation check: dropping the guard from `PATCH /api/languages/{code}` now fails 2 scenarios.
 - [X] T020 (QA D7) The inventory's `langCode` filter was case-sensitive although codes are stored lower-case. It is
   now lower-cased. Scenario "The language filter ignores case" (seen failing first).
+- [X] T021 (QA coverage) A tampered, unknown or malformed (bad percent-encoding) session cookie reads as anonymous:
+  `/api/me` reports `authenticated: false`, and protected routes answer 401. Coverage-only: the behaviour was already
+  correct, so the outline passed on the first run.
