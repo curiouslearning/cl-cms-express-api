@@ -172,7 +172,7 @@ and committed green.
   first run, so there were no fixture gaps. US5-3 is already covered by the session outline "The signed-in user sees
   their own permissions" (one row per role), so no duplicate was added. The README documents the test accounts and
   `OBJECT_STORE_DIR`.
-- [ ] T012 Remove the now-empty `x-planned-paths` from `docs/openapi.yaml`, run the 003 `quickstart.md` against
+- [X] T012 Remove the now-empty `x-planned-paths` from `docs/openapi.yaml`, run the 003 `quickstart.md` against
   `npm run build && npm start` (`NODE_ENV=development`, a scratch `OBJECT_STORE_DIR`), and fix doc drift in
   `quickstart.md` and the mapping table. (SC-001, SC-006)
 
@@ -199,3 +199,12 @@ Serial order: T001, T002, T003, T004, T005, T006, T007, T008, T009, T010, T011, 
 
 Storage first (T001–T003), then language uploads as the MVP (T005–T006), then engine/book uploads, idempotency,
 preview, and the seed walk-through. One agent works in this tree.
+
+---
+
+## Fixes found during implementation (D5: each fix is a new task with its own commit)
+
+- [X] T013 Complete T012. Its commit (`0431a4a`) holds only the `docs/openapi.yaml` change: the edit script for
+  `quickstart.md` failed on a mismatched anchor before writing, so the quickstart still used `zip` and `/tmp`, and
+  T012 was not marked `[X]`. This commit applies the quickstart fix (it uses the seeded ZIPs and icons), records
+  the built-server check, and marks T012.
