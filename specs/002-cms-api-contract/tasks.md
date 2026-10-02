@@ -63,7 +63,7 @@ because `docs/openapi.yaml` already describes the end state.
   - "A bearer credential is refused on a session-only route"
 
   (FR-008, FR-009 plumbing; R3)
-- [ ] T003 Rebuild `src/app.ts` around a mount table `{ path, access: 'public' | 'signed-in' | 'session', router }[]`.
+- [X] T003 Rebuild `src/app.ts` around a mount table `{ path, access: 'public' | 'signed-in' | 'session', router }[]`.
   `access` selects the guards. Mark `/health`, `/api/learners` as `public`; `/api/users` and `/api/mcp-tokens` as
   `session`; the rest as `signed-in`. Export the table builder for tests. New scenarios in
   `src/shared/http/__tests__/access.api.feature` + `.steps.ts`:
