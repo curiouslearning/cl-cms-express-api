@@ -34,23 +34,35 @@ export const PREVIEW_CONSOLE_BRIDGE = [
 ].join('');
 
 /**
- * Puts the bridge before any game script, following the POC fallback (`lib/htmlPatch.ts`): right after
- * `<head …>`; else in a new `<head>` right after `<html …>`; else right after a leading doctype (never before it,
- * which would switch the page to quirks mode); else at the very start. Tags inside HTML comments are ignored.
- * The preview CSP already allows inline scripts (games need them), so no nonce or hash is required; adding one
- * would make browsers ignore 'unsafe-inline' and break inline game code.
+ * Puts the bridge before every `<script>` element of the page, following the POC fallback (`lib/htmlPatch.ts`):
+ * right after `<head …>`; else in a new `<head>` right after `<html …>`; else right after a leading doctype (never
+ * before it, which would switch the page to quirks mode); else at the very start (after a byte order mark). If a
+ * `<script>` comes before that point, the bridge goes right before that first script instead. Tags inside comments
+ * and inside `<template>` or raw-text elements are ignored, and nothing is inserted there. Code that runs without a
+ * `<script>` element (for example an inline `on…` attribute on an element before the first script) may still run
+ * before the bridge. The preview CSP already allows inline scripts (games need them), so no nonce or hash is
+ * required; adding one would make browsers ignore 'unsafe-inline' and break inline game code.
  */
 export function injectConsoleBridge(html: string): string {
   const insertAt = (at: number, text: string): string => html.slice(0, at) + text + html.slice(at);
-  const { head, root, doctype, start } = scanPageStart(html);
-  if (head !== undefined) return insertAt(head, PREVIEW_CONSOLE_BRIDGE);
-  if (root !== undefined) return insertAt(root, `<head>${PREVIEW_CONSOLE_BRIDGE}</head>`);
-  if (doctype !== undefined) return insertAt(doctype, PREVIEW_CONSOLE_BRIDGE);
-  return insertAt(start, PREVIEW_CONSOLE_BRIDGE);
+  const { head, root, doctype, start, firstScript } = scanPageStart(html);
+  const [at, text] =
+    head !== undefined
+      ? [head, PREVIEW_CONSOLE_BRIDGE]
+      : root !== undefined
+        ? [root, `<head>${PREVIEW_CONSOLE_BRIDGE}</head>`]
+        : [doctype ?? start, PREVIEW_CONSOLE_BRIDGE];
+  if (firstScript !== undefined && firstScript < at) return insertAt(firstScript, PREVIEW_CONSOLE_BRIDGE);
+  return insertAt(at, text);
 }
 
-/** Elements whose contents are text, not markup: a `<head>` inside them is not a tag. */
-const RAW_TEXT = new Set(['script', 'style', 'title', 'textarea', 'xmp', 'noscript', 'iframe', 'noembed', 'noframes']);
+const BYTE_ORDER_MARK = String.fromCharCode(0xfeff);
+
+/**
+ * Elements whose contents are not part of the page: raw text (a `<head>` inside them is not a tag), and `<template>`,
+ * whose markup is inert, so nothing is found or inserted inside it.
+ */
+const RAW_TEXT = new Set(['script', 'style', 'title', 'textarea', 'xmp', 'noscript', 'iframe', 'noembed', 'noframes', 'template']);
 
 interface PageStart {
   /** Just after the first real `<head …>` tag. */
@@ -61,15 +73,17 @@ interface PageStart {
   doctype?: number;
   /** After a leading byte order mark, which must stay first. */
   start: number;
+  /** Where the first real `<script>` tag starts, if it comes before `<head>`. */
+  firstScript?: number;
 }
 
-/** The index just after the `>` that closes the tag or declaration starting at `from`, honouring quoted values. */
-const endOfTag = (html: string, from: number, quotesAnywhere: boolean): number => {
+/** The index just after the `>` that closes the tag starting at `from`, honouring quoted attribute values. */
+const endOfTag = (html: string, from: number): number => {
   let afterEquals = false;
   for (let i = from; i < html.length; i += 1) {
     const ch = html.charAt(i);
     if (ch === '>') return i + 1;
-    if ((ch === '"' || ch === "'") && (quotesAnywhere || afterEquals)) {
+    if ((ch === '"' || ch === "'") && afterEquals) {
       const close = html.indexOf(ch, i + 1);
       if (close === -1) return html.length;
       i = close;
@@ -82,10 +96,10 @@ const endOfTag = (html: string, from: number, quotesAnywhere: boolean): number =
 
 /**
  * A small HTML tag scanner: it skips comments, reads tags with quoted attribute values (so `data-x="a>b"` does
- * not end a tag), and skips the contents of raw-text elements such as `<script>` and `<style>`.
+ * not end a tag), and skips the contents of raw-text elements such as `<script>` and `<style>` and of `<template>`.
  */
 function scanPageStart(html: string): PageStart {
-  const start = html.startsWith('﻿') ? 1 : 0;
+  const start = html.startsWith(BYTE_ORDER_MARK) ? 1 : 0;
   const result: PageStart = { start };
   let i = start;
   while (i < html.length) {
@@ -98,13 +112,15 @@ function scanPageStart(html: string): PageStart {
     }
     const next = html.charAt(open + 1);
     if (next === '!' || next === '?') {
-      i = endOfTag(html, open + 2, true);
+      // Like browsers, a doctype, `<!…>` or `<?…>` ends at the first `>`, even inside quotes.
+      const close = html.indexOf('>', open + 2);
+      i = close === -1 ? html.length : close + 1;
       const opensPage = html.slice(start, open).trim() === '';
       if (opensPage && /^<!doctype\b/i.test(html.slice(open, open + 10))) result.doctype ??= i;
       continue;
     }
     if (next === '/') {
-      i = endOfTag(html, open + 2, false);
+      i = endOfTag(html, open + 2);
       continue;
     }
     const name = /^[A-Za-z][A-Za-z0-9-]*/.exec(html.slice(open + 1, open + 64))?.[0].toLowerCase();
@@ -112,7 +128,8 @@ function scanPageStart(html: string): PageStart {
       i = open + 1;
       continue;
     }
-    i = endOfTag(html, open + 1 + name.length, false);
+    if (name === 'script') result.firstScript ??= open;
+    i = endOfTag(html, open + 1 + name.length);
     if (name === 'head') return { ...result, head: i };
     if (name === 'html') result.root ??= i;
     if (RAW_TEXT.has(name)) {

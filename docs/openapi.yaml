@@ -878,8 +878,8 @@ paths:
       operationId: getPreviewEntry
       summary: The game's index.html (sandboxed; the token is the capability)
       description: |
-        The entry page gets an inline console bridge (POC parity) before any game script. It posts to the parent
-        window, with target origin `'*'` because the sandboxed document has an opaque origin, so the CMS must check
+        The entry page gets an inline console bridge (POC parity) before its first `<script>` element (outside
+        comments and `<template>`). It posts to the parent window, with target origin `'*'` because the sandboxed document has an opaque origin, so the CMS must check
         `event.source`:
 
         `{ type: 'cr-preview-log', level: 'log' | 'info' | 'warn' | 'error', msg: string }` (`msg` ≤ 500 characters)

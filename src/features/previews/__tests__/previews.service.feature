@@ -52,14 +52,14 @@ Feature: Previews service
       | <html><head data-x="a>b"><title>x</title></head></html>                                 | <head data-x="a>b">                                            |
       | <html><head data-x='a>b' lang=en><title>x</title></head></html>                         | <head data-x='a>b' lang=en>                                    |
       | <script>var s = "<head>";</script><p>no real head</p>                                   | {start}                                                        |
-      | <html><script>var s = "<head>";</script><head></head></html>                           | <html><script>var s = "<head>";</script><head>                 |
+      | <html><script>var s = "<head>";</script><head></head></html>                           | <html>                                                         |
       | <style>/* <head> */</style><html lang="en"><body></body></html>                         | <html lang="en"><head>                                         |
       | <title><head></title><p>x</p>                                                           | {start}                                                        |
       | <header>top</header><p>x</p>                                                            | {start}                                                        |
       | {BOM}<p>no doctype</p>                                                                  | {BOM}                                                          |
       | {BOM}<!doctype html><p>x</p>                                                            | {BOM}<!doctype html>                                           |
       | {BOM}<html><head></head></html>                                                         | {BOM}<html><head>                                              |
-      | <!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "x>y.dtd"><p>x</p>             | <!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "x>y.dtd"> |
+      | <!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "x>y.dtd"><p>x</p>             | <!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "x>   |
       | <!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0//EN" "x>y.dtd"><html><head data-x="a>b"></head></html> | <head data-x="a>b">                  |
       | <!-- <head data-x="a>b"> --><html><HEAD class="a>b"></HEAD></html>                     | <HEAD class="a>b">                                             |
       | <p>1 < 2</p><html><head></head></html>                                                  | <html><head>                                                   |
@@ -67,7 +67,16 @@ Feature: Previews service
       | <p>x</p><!doctype html><p>y</p>                                                         | {start}                                                        |
       | <!-- never closed <head>                                                                | {start}                                                        |
       | <SCRIPT>never closed <head>                                                             | {start}                                                        |
-      | <script>a</SCRIPT><head></head>                                                         | <script>a</SCRIPT><head>                                       |
+      | <script>a</SCRIPT><head></head>                                                         | {start}                                                        |
+      | <!doctype html><script src="early.js"></script><html><head></head></html>               | <!doctype html>                                                |
+      | <html><SCRIPT src="a.js"></SCRIPT><head><script src="b.js"></script></head></html>     | <html>                                                         |
+      | <!doctype html><html lang="en"><script>early()</script><body></body></html>             | <html lang="en"><head>                                         |
+      | <template><head></head><script>x</script></template><html><head></head></html>          | <template><head></head><script>x</script></template><html><head> |
+      | <template><script>x</script></template><p>x</p>                                         | {start}                                                        |
+      | <html><template><script>t</script></template><script>real()</script><head></head></html> | <html><template><script>t</script></template>                |
+      | <TEMPLATE><html><head></head></html></TEMPLATE><p>x</p>                                 | {start}                                                        |
+      | <!DOCTYPE html PUBLIC "x>y"><p>z</p>                                                    | <!DOCTYPE html PUBLIC "x>                                      |
+      | <?xml a="b>c"?><html><head></head></html>                                               | <html><head>                                                   |
 
   Scenario: The bridge script really posts the CMS message shape
     When the console bridge runs in a page that logs "hello" and warns about an object

@@ -326,3 +326,16 @@ preview, and the seed walk-through. One agent works in this tree.
   `getPreviewAsset`) now document the 400 for a malformed percent-escape (new `MalformedEscape` response), and a
   contract rule requires a documented 400 on every operation whose path has a parameter (red first: it listed the
   three preview operations). The log outline gains the redirect route (`/api/previews/<token>%E0`).
+- [X] T029 (QA minor 2, from T026) Bridge placement:
+  - **Script before head.** When a `<script>` comes before the placement point (`<head>`, the new head after
+    `<html>`, or the doctype), the bridge now goes right before that first script, so it runs first.
+  - **Template.** `<template>` contents are skipped like raw text, so nothing inside a template is found or
+    inserted there.
+  - **Declarations.** `<!…>` and `<?…>` (doctype included) end at the first `>`, as browsers do, not at a
+    quote-delimited one.
+  - **Rows.** New rows cover an early script after the doctype, scripts before head with and without a real head,
+    a template holding a head, a script and a whole page, a template before a real script, and quoted `>` in
+    doctypes and `<?xml ?>`. Two T026 rows changed expectation for the new rules.
+  - **Docs.** The doc comment and `docs/openapi.yaml` now say "before the first `<script>` element", and name the
+    remaining exception: inline `on…` handlers on elements before the first script.
+  - Red first: 10 rows failed.
