@@ -92,3 +92,23 @@ Feature: Preview serving
   Scenario: An unknown preview token answers 404
     When I GET "/api/previews/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/" without credentials
     Then the response status should be 404
+
+  Scenario Outline: Every seeded language pack can be previewed
+    Given I created a preview of content item "<item>"
+    When I GET the preview entry without credentials
+    Then the response status should be 200
+    And the response body should contain "<engine> engine v"
+    When I GET the preview file "<strings>" without credentials
+    Then the response status should be 200
+    And the response body should contain "Hello from <lang> v<version>"
+
+    Examples:
+      | item                                 | engine | strings                          | lang | version |
+      | c0000000-0000-4000-8000-000000000003 | ftm    | content/_/en/strings.json        | en   | 1       |
+      | c0000000-0000-4000-8000-000000000004 | ftm    | content/_/es/strings.json        | es   | 1       |
+      | c0000000-0000-4000-8000-000000000005 | ftm    | content/_/fr/strings.json        | fr   | 1       |
+      | c0000000-0000-4000-8000-000000000006 | ftm    | content/_/fr/strings.json        | fr   | 2       |
+      | c0000000-0000-4000-8000-000000000012 | ftm    | content/_/en/strings.json        | en   | 2       |
+      | c0000000-0000-4000-8000-000000000009 | crwp   | content/the-cat/en/strings.json  | en   | 1       |
+      | c0000000-0000-4000-8000-000000000011 | crwp   | content/my-family/sw/strings.json | sw  | 1       |
+      | c0000000-0000-4000-8000-000000000013 | crwp   | content/my-family/sw/strings.json | sw  | 2       |

@@ -66,6 +66,21 @@ All CMS data currently comes from in-memory mocks seeded per feature
 cookie, and sign out with `DELETE /api/session`. The `X-Mock-User` header only works in tests.
 The full contract is `docs/openapi.yaml`.
 
+| Test account | Role |
+| ------------ | ---- |
+| `admin@curiouslearning.org` | admin |
+| `editor@curiouslearning.org` | user (editor) |
+| `contributor@curiouslearning.org` | contributor |
+
+**Files (ZIPs, icons)** go through the `ObjectStore` port (`src/shared/storage/object-store.ts`). In development they
+live under `OBJECT_STORE_DIR` (default `data/objects`, git-ignored). The seeded packages are written there once:
+tiny but real HTML5 packages that preview and show which engine, book and language they were built from, plus a
+PNG icon per language pack. Tests use the in-memory store.
+
+**Uploads** go to `POST /api/content-items` (multipart, `kind=engine|core|lang`, optional `Idempotency-Key`
+header). **Previews** come from `POST /api/content-items/{id}/previews`, whose `entryUrl` is a 30-minute
+capability URL served in a CSP sandbox. See `specs/003-content-uploads-assets/quickstart.md`.
+
 Each feature defines a repository interface (`<feature>.repository.ts`) with a mock
 implementation (`<feature>.repository.mock.ts`). To use real API calls or a database:
 

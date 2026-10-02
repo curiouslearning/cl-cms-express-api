@@ -164,10 +164,14 @@ and committed green.
 
 ## Phase 7: User Story 5 + polish
 
-- [ ] T011 [US5] Add the seed walk-through scenarios in `src/features/previews/__tests__/previews.api.feature`: "Every
+- [X] T011 [US5] Add the seed walk-through scenarios in `src/features/previews/__tests__/previews.api.feature`: "Every
   seeded language pack can be previewed on its channel" (US5-2), and "Each test account signs in with its role"
   (US5-3, in `session.api.feature`). Fix any fixture gaps they reveal. Document the test accounts and
   `OBJECT_STORE_DIR` in `README.md`. (FR-017, SC-004)
+  *Done:* this was a verification task. "Every seeded language pack can be previewed" (8 examples) passed on the
+  first run, so there were no fixture gaps. US5-3 is already covered by the session outline "The signed-in user sees
+  their own permissions" (one row per role), so no duplicate was added. The README documents the test accounts and
+  `OBJECT_STORE_DIR`.
 - [ ] T012 Remove the now-empty `x-planned-paths` from `docs/openapi.yaml`, run the 003 `quickstart.md` against
   `npm run build && npm start` (`NODE_ENV=development`, a scratch `OBJECT_STORE_DIR`), and fix doc drift in
   `quickstart.md` and the mapping table. (SC-001, SC-006)
