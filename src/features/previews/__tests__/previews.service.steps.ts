@@ -1,3 +1,4 @@
+import { runInNewContext } from 'node:vm';
 import { strToU8, zipSync, type Zippable } from 'fflate';
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
 import { featurePath } from '@test/support/test-app';
@@ -76,15 +77,64 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     extracted = extractPackage([zip]);
   });
 
-  then(/^injecting the console bridge into "(.*)" should put it (right after the head tag|at the very start)$/, (html: string, where: string) => {
+  then(/^injecting the console bridge into "(.*)" should put it (.*)$/, (html: string, where: string) => {
     const out = injectConsoleBridge(html);
-    if (where === 'at the very start') {
-      expect(out.startsWith(PREVIEW_CONSOLE_BRIDGE)).toBe(true);
-    } else {
-      const head = /<head\b[^>]*>/i.exec(html)?.[0] ?? '';
-      expect(out).toContain(head + PREVIEW_CONSOLE_BRIDGE);
+    const B = PREVIEW_CONSOLE_BRIDGE;
+    const expectations: Record<string, () => void> = {
+      'at the very start': () => {
+        expect(out.startsWith(B)).toBe(true);
+      },
+      'right after the head tag': () => {
+        expect(out).toContain((/<head\b[^>]*>/i.exec(html)?.[0] ?? '') + B);
+      },
+      'inside a new head after the html tag': () => {
+        expect(out).toContain(`${/<html\b[^>]*>/i.exec(html)?.[0] ?? ''}<head>${B}</head>`);
+        expect(out.startsWith('<!DOCTYPE html>')).toBe(true);
+      },
+      'right after the doctype': () => {
+        expect(out.startsWith(`<!doctype html>${B}`)).toBe(true);
+      },
+      'after the real head tag': () => {
+        expect(out).toContain(`<html><head>${B}</head>`);
+        expect(out).toContain('<!-- <head> is mentioned here -->');
+      },
+    };
+    const check = expectations[where];
+    if (!check) throw new Error(`Unknown placement "${where}"`);
+    check();
+    expect(out.split(B)).toHaveLength(2);
+  });
+
+  let posted: { type?: unknown; level?: unknown; msg?: unknown }[] = [];
+
+  when(/^the console bridge runs in a page that logs "(.*)" and warns about an object$/, (text: string) => {
+    posted = [];
+    const noop = (..._args: unknown[]): undefined => undefined;
+    const fakeConsole = { log: noop, info: noop, warn: noop, error: noop };
+    const sandbox = {
+      window: {
+        parent: { postMessage: (message: { type?: unknown; level?: unknown; msg?: unknown }) => posted.push(message) },
+        addEventListener: () => undefined,
+      },
+      document: { readyState: 'loading', addEventListener: () => undefined },
+      console: fakeConsole,
+    };
+    const script = PREVIEW_CONSOLE_BRIDGE.replace(/^<script>/, '').replace(/<\/script>$/, '');
+    runInNewContext(script, sandbox);
+    sandbox.console.log(text);
+    sandbox.console.warn({ big: 'x'.repeat(2000) });
+  });
+
+  then(/^the parent should receive "(.*)" messages with levels "(.*)"$/, (type: string, levels: string) => {
+    expect(posted.map((m) => m.type)).toEqual(posted.map(() => type));
+    expect(posted.map((m) => m.level).join(', ')).toBe(levels);
+  });
+
+  then(/^every message should have a string msg of at most (\d+) characters$/, (max: string) => {
+    for (const message of posted) {
+      expect(typeof message.msg).toBe('string');
+      expect(String(message.msg).length).toBeLessThanOrEqual(Number(max));
     }
-    expect(out.split(PREVIEW_CONSOLE_BRIDGE)).toHaveLength(2);
   });
 
   then('the extraction should be refused as too large', () => {

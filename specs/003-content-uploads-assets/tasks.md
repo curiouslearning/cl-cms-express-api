@@ -248,3 +248,8 @@ preview, and the seed walk-through. One agent works in this tree.
   - an upload over the limit stores nothing (inventory unchanged).
 
   Coverage-only: the behaviour was already correct, so these passed on the first run.
+- [X] T020 (re-QA) Console bridge placement. With no `<head>`, the bridge was put before `<!DOCTYPE html>`, which
+  switches the page to quirks mode. It now follows the POC fallback: after `<head…>`, else in a new `<head>` after
+  `<html…>`, else after a leading doctype, else first. Tags inside HTML comments are ignored. Scenarios: doctype +
+  no head, doctype only, `<head>` inside a comment (red first), and the bridge script run in a `node:vm` sandbox
+  with a fake window and console, checking the posted message shape.

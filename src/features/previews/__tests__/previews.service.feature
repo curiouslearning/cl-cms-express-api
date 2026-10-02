@@ -34,3 +34,17 @@ Feature: Previews service
       | <html><head><title>x</title></head><body></body></html>      | right after the head tag     |
       | <HTML><HEAD lang="en"><script src="a.js"></script></HEAD></HTML> | right after the head tag |
       | <script src="game.js"></script><p>no head</p>                | at the very start            |
+
+  Scenario Outline: Pages without a head keep their doctype first
+    Then injecting the console bridge into "<html>" should put it <where>
+
+    Examples:
+      | html                                                          | where                          |
+      | <!DOCTYPE html><html lang="en"><body><script src="g.js"></script></body></html> | inside a new head after the html tag |
+      | <!doctype html><p>no html or head</p>                         | right after the doctype        |
+      | <!-- <head> is mentioned here --><html><head></head></html>   | after the real head tag        |
+
+  Scenario: The bridge script really posts the CMS message shape
+    When the console bridge runs in a page that logs "hello" and warns about an object
+    Then the parent should receive "cr-preview-log" messages with levels "info, log, warn"
+    And every message should have a string msg of at most 500 characters

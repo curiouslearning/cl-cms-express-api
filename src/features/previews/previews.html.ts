@@ -34,15 +34,23 @@ export const PREVIEW_CONSOLE_BRIDGE = [
 ].join('');
 
 /**
- * Puts the bridge before any game script: right after `<head …>`, or at the very start when there is no head.
+ * Puts the bridge before any game script, following the POC fallback (`lib/htmlPatch.ts`): right after
+ * `<head …>`; else in a new `<head>` right after `<html …>`; else right after a leading doctype (never before it,
+ * which would switch the page to quirks mode); else at the very start. Tags inside HTML comments are ignored.
  * The preview CSP already allows inline scripts (games need them), so no nonce or hash is required; adding one
  * would make browsers ignore 'unsafe-inline' and break inline game code.
  */
 export function injectConsoleBridge(html: string): string {
-  const head = /<head\b[^>]*>/i.exec(html);
-  if (!head) return PREVIEW_CONSOLE_BRIDGE + html;
-  const at = head.index + head[0].length;
-  return html.slice(0, at) + PREVIEW_CONSOLE_BRIDGE + html.slice(at);
+  // Same length as `html`, with comment contents blanked, so indexes found here are valid in `html`.
+  const visible = html.replace(/<!--[\s\S]*?-->/g, (comment) => ' '.repeat(comment.length));
+  const insertAt = (at: number, text: string): string => html.slice(0, at) + text + html.slice(at);
+  const head = /<head\b[^>]*>/i.exec(visible);
+  if (head) return insertAt(head.index + head[0].length, PREVIEW_CONSOLE_BRIDGE);
+  const root = /<html\b[^>]*>/i.exec(visible);
+  if (root) return insertAt(root.index + root[0].length, `<head>${PREVIEW_CONSOLE_BRIDGE}</head>`);
+  const doctype = /^\s*<!doctype\b[^>]*>/i.exec(visible);
+  if (doctype) return insertAt(doctype[0].length, PREVIEW_CONSOLE_BRIDGE);
+  return PREVIEW_CONSOLE_BRIDGE + html;
 }
 
 /** Ported from POC `previewStore.ts`: webpack's runtime publicPath "/" becomes "./" so chunks load relatively. */
