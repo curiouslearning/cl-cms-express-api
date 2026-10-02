@@ -118,3 +118,26 @@ Feature: Structured request logging
       | /{x}                     | api/previews/AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde | 7      |
       | /api/previews/{x}%ZZ     | AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde              | 6      |
       | /api/previews/{x}        | AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde              | 40     |
+
+  Scenario Outline: A valid long request id is logged as sent
+    Given I am signed in as an editor
+    When I GET "/api/engines" with the request id "<id>"
+    Then the response header "X-Request-Id" should be "<id>"
+    And the request log line should have the request id "<id>"
+
+    Examples:
+      | id                                                |
+      | 4bf92f3577b34da6a3ce929d0e0e4736                  |
+      | 0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331 |
+      | AbCdEfGhIjKlMnOpQrStUvWxYz0123456789              |
+
+  Scenario Outline: Long valid slugs and language codes stay readable in logged paths
+    Given I am signed in as an editor
+    When I GET "<path>"
+    Then exactly one request log line should be captured for "GET <path>" with status <status>
+
+    Examples:
+      | path                                                              | status |
+      | /api/engines/feed-the-monster-extended-edition-for-classroom-26   | 404    |
+      | /api/languages/haitian-creole-with-a-very-long-regional-variant   | 404    |
+      | /api/engines/feedthemonsterextendededitionforclassroom2026        | 404    |

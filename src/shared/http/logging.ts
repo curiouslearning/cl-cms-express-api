@@ -32,11 +32,28 @@ const TOKEN_SHAPED = /[A-Za-z0-9_-]{32,}/g;
 /** Ids are UUIDs, which are 36 base64url characters; they are not secrets and must stay readable. */
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const redactText = (text: string): string =>
-  SECRETS.reduce((current, [pattern, replacement]) => current.replace(pattern, replacement), text).replace(
-    TOKEN_SHAPED,
-    (run) => (UUID.test(run) ? run : '[redacted]'),
-  );
+/**
+ * The shape `contentSlugSchema` and `languageCodeSchema` accept. Paths may carry long slugs; a random 43-character
+ * base64url token has this shape with probability about (37/64)^43, roughly 6e-11.
+ */
+const SLUG = /^[a-z0-9][a-z0-9-]*$/;
+
+const redactSecrets = (text: string): string =>
+  SECRETS.reduce((current, [pattern, replacement]) => current.replace(pattern, replacement), text);
+
+/** The explicit secrets, then every token-shaped run except UUIDs (and, in paths, content slugs). */
+const redactText = (text: string, inPath = false): string =>
+  redactSecrets(text).replace(TOKEN_SHAPED, (run) => (UUID.test(run) || (inPath && SLUG.test(run)) ? run : '[redacted]'));
+
+/**
+ * Fields with a known shape. `reqId` is validated by `requestLogger` (an incoming id must match `REQUEST_ID`, else
+ * a UUID is used), so only the explicit secret patterns apply: W3C trace ids and similar must stay readable.
+ * `path` is a request path from `redactPath`, where long slugs stay readable.
+ */
+const FIELD_RULES: Record<string, (text: string) => string> = {
+  reqId: redactSecrets,
+  path: (text) => redactText(text, true),
+};
 
 /** Decoding passes before giving up on a path that keeps changing (double, triple … encoding). */
 const MAX_DECODE_PASSES = 64;
@@ -70,7 +87,7 @@ export function redactPath(raw: string): string {
     if (pass + 1 >= MAX_DECODE_PASSES) return UNDECODABLE_PATH;
     current = next;
   }
-  return String(redact(current.replace(/\/{2,}/g, '/')));
+  return redactText(current.replace(/\/{2,}/g, '/'), true);
 }
 
 /** Hides secrets in every string of a value, recursively. */
@@ -79,7 +96,12 @@ export function redact(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(redact);
   if (value instanceof Error) return redact({ name: value.name, message: value.message });
   if (typeof value === 'object' && value !== null) {
-    return Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, redact(inner)]));
+    return Object.fromEntries(
+      Object.entries(value).map(([key, inner]) => {
+        const rule = FIELD_RULES[key];
+        return [key, rule && typeof inner === 'string' ? rule(inner) : redact(inner)];
+      }),
+    );
   }
   return value;
 }

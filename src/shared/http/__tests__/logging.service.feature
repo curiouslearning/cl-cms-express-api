@@ -71,3 +71,17 @@ Feature: Log redaction and levels
 
   Scenario: A path still changing after the last decoding pass is replaced whole
     Then redacting the request path "/api/previews/{x}" with "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde" encoded 70 levels deep should be replaced whole
+
+  Scenario Outline: Logged paths keep long slugs but still hide token-shaped segments
+    Then redacting the request path "<path>" should give "<output>"
+
+    Examples:
+      | path                                                                     | output                                                          |
+      | /api/engines/feed-the-monster-extended-edition-for-classroom-26          | /api/engines/feed-the-monster-extended-edition-for-classroom-26 |
+      | /api/engines/feedthemonsterextendededitionforclassroom2026               | /api/engines/feedthemonsterextendededitionforclassroom2026      |
+      | /api/content-items/c0000000-0000-4000-8000-000000000003                  | /api/content-items/c0000000-0000-4000-8000-000000000003         |
+      | /api/engines/AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde                 | /api/engines/[redacted]                                         |
+      | /api/engines/abcdefghijklmnopqrstuvwxyz0123456789_abcde                  | /api/engines/[redacted]                                         |
+
+  Scenario: A logged request id is kept as sent, while other fields still hide token shapes
+    Then a logger writing the request id "0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331" and the note "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789" should keep the id and hide the note

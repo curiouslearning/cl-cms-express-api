@@ -164,3 +164,13 @@ Serial order: T001–T009.
   keeps its whole segment raw), repeats until stable for up to 64 passes, and fails closed: a path still changing
   after that is logged as a fixed placeholder. Service and API outlines (red first: the deep-encoding rows failed
   with the 4-pass, per-segment decoder).
+- [X] T018 (QA M1, major, from T016) The 32+ token-shape rule blanked valid client request ids (W3C trace ids such
+  as `4bf92f3577b34da6a3ce929d0e0e4736`), breaking acceptance scenario 2, and long valid slugs in logged paths.
+  The logger now applies field rules: `reqId` (already validated by `requestLogger`) gets only the explicit secret
+  patterns (`crmcp_`, preview URLs); `path` and `redactPath` keep a 32+ run when it is a UUID or has the content-slug
+  shape `^[a-z0-9][a-z0-9-]*$` (a random 43-character base64url token has that shape with probability about 6e-11),
+  and still redact anything else token-shaped. Every other field keeps the full rule. API rows: a 32-character and
+  a 49-character trace id plus a mixed-case id echoed and logged as sent, and 50-character engine and language slugs
+  logged readable; service rows for slug, no-dash slug, UUID, mixed-case and underscore runs in paths, and a logger
+  record that keeps the id while hiding a token-shaped note. All D2/D4 leak scenarios still pass (red first: 9 rows
+  failed).

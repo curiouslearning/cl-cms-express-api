@@ -48,6 +48,16 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     expect(redactPath(encodedPath(template, inner, Number(levels)))).toBe(UNDECODABLE_PATH);
   });
 
+  then(/^a logger writing the request id "(.*)" and the note "(.*)" should keep the id and hide the note$/, (id: string, note: string) => {
+    const written: string[] = [];
+    createLogger({ write: (line) => written.push(line) })
+      .child({ reqId: id })
+      .info('x', { note });
+    const line = JSON.parse(written[0] ?? '{}') as { reqId?: string; note?: string };
+    expect(line.reqId).toBe(id);
+    expect(line.note).toBe('[redacted]');
+  });
+
   given(/^a logger at level "(.*)"$/, (level: string) => {
     logger = createLogger({ level: asLevel(level), write: (line) => lines.push(line) });
   });
