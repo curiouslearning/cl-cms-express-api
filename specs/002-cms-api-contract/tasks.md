@@ -334,3 +334,12 @@ Checkpoints are agent self-checks, not review stops. Stop only on a real spec ga
   state; tasks change code toward them, and T016 enforces them.
 - Out of scope (do not start): uploads, icons, preview (spec 003); env files, logging, rate limiting, health
   live/ready, CORS lists (spec 004).
+
+---
+
+## Fixes found during implementation (D5: each fix is a new task with its own commit)
+
+- [X] T018 Anchor `data/` to the repository root in `.gitignore` (`/data/`) so `src/shared/data/` is no longer
+  ignored, and track `src/shared/data/repositories.ts`. That file was never committed, so a clean checkout of
+  `168ad31` through T004 does not compile. It is committed here with its current content, including the `sessions`
+  registration that belonged to T004. Found while staging T004.
