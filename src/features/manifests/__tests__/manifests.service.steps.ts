@@ -51,7 +51,7 @@ defineFeature(feature, (test) => {
     });
     then(/^the manifest should have id "(.*)"$/, (id: string) => {
       expect(created.id).toBe(id);
-      expect(created.langCode).toBe('');
+      expect(created.langCode).toBeNull();
     });
     and(/^the manifest should have been created and updated at "(.*)" by "(.*)"$/, (iso: string, by: string) => {
       expect(created).toMatchObject({ createdAt: iso, updatedAt: iso, updatedBy: by });

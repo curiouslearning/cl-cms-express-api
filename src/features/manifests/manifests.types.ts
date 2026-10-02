@@ -21,6 +21,9 @@ export interface ManifestEntry {
   cacheable: boolean;
 }
 
+/** An entry as the API returns it: `bookSlug` is null rather than "" for two-tier engines. */
+export type ManifestEntryView = Omit<ManifestEntry, 'bookSlug'> & { bookSlug: string | null };
+
 export interface ResolvedPack {
   /** Physical ZIP token: "core", "book-<slug>" or "lang-<code>". */
   name: string;
@@ -40,11 +43,15 @@ export interface ResolvedEntry {
   title: string;
 }
 
+/** A resolution as the API returns it. */
+export type ResolvedEntryView = Omit<ResolvedEntry, 'entry'> & { entry: ManifestEntryView };
+
 export interface ManifestSummary {
   id: string;
   type: ManifestType;
   name: string;
-  langCode: string;
+  /** Null for `other` manifests. */
+  langCode: string | null;
   displayName: string;
   displayNameNative: string;
   description: string;
@@ -54,18 +61,20 @@ export interface ManifestSummary {
   entryCount: number;
   devEntryCount: number;
   brokenEntryCount: number;
+  /** Where devices fetch the published document: `<publicBaseUrl>/static/manifests/<id>.json`. */
+  publicUrl: string;
   updatedBy: string | null;
   updatedAt: string;
   createdAt: string;
 }
 
 export interface Manifest extends ManifestSummary {
-  entries: ManifestEntry[];
-  resolved: ResolvedEntry[];
+  entries: ManifestEntryView[];
+  resolved: ResolvedEntryView[];
 }
 
 export interface ManifestValidation {
-  resolved: ResolvedEntry[];
+  resolved: ResolvedEntryView[];
   brokenCount: number;
   devCount: number;
 }

@@ -225,7 +225,7 @@ because `docs/openapi.yaml` already describes the end state.
 **Independent Test**: promote the last development pack of a tile and it leaves all-development; demote it and it
 returns.
 
-- [ ] T013 [US6] Changes to manifests:
+- [X] T013 [US6] Changes to manifests:
   - `src/features/manifests/manifests.service.ts`: summaries and details output `langCode: null` for `other`, entry
     `bookSlug: null` for two-tier engines, and `publicUrl` from a `publicBaseUrl()` dependency (wired to the publisher
     in `src/app.ts`);

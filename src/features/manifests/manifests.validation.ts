@@ -4,20 +4,30 @@ import { MANIFEST_TYPES } from './manifests.types';
 
 export const manifestIdParamsSchema = z.object({ id: z.uuid() });
 
+/** Null and "" both mean "absent"; records store "" (the baseline convention). */
+const absentAsEmpty = z
+  .union([z.string().trim(), z.null()])
+  .transform((value) => value ?? '');
+
+const absentAsNull = z
+  .union([z.string().trim(), z.null()])
+  .transform((value) => (value === '' ? null : value));
+
 export const manifestEntrySchema = z.object({
   engineSlug: z.string().trim().min(1),
-  bookSlug: z.string().trim().default(''),
+  bookSlug: absentAsEmpty.default(''),
   langCode: z.string().trim().min(1),
   channel: z.enum(CHANNELS).default('production'),
   pinnedVersion: z.number().int().positive().nullable().default(null),
   title: z.string().trim().min(1).nullable().default(null),
-  userType: z.string().trim().min(1).nullable().default(null),
+  /** Free text (known values: child, parent, both); not an enum so legacy data stays valid. */
+  userType: absentAsNull.default(null),
   cacheable: z.boolean().default(true),
 });
 
 const manifestFields = {
   name: z.string().trim().min(1, 'Missing name').max(200),
-  langCode: z.string().trim().max(64),
+  langCode: absentAsEmpty.pipe(z.string().max(64)),
   displayName: z.string().trim().max(200),
   displayNameNative: z.string().trim().max(200),
   description: z.string().trim().max(2000),

@@ -85,6 +85,7 @@ export function buildCms({ db, repositories: repos, authProvider, testIdentity, 
     contentItems: repos.contentItems,
     onDeleted: (deletedId, fallbackId) => repos.users.reassignAutoAddManifest(deletedId, fallbackId),
     onChange: (reason) => publishing.scheduleRebuild(reason),
+    publicBaseUrl: publishing.publicBaseUrl,
   });
   const onChange = publishing.scheduleRebuild;
   const engines = enginesModule({ repository: repos.engines, onChange });

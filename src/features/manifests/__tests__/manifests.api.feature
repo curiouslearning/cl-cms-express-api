@@ -146,3 +146,46 @@ Feature: Manifests API
     And the response field "resolved.1.problems" should equal ["Unknown language \"de\"", "No language pack on the production channel"]
     And the response field "resolved.2.problems" should equal ["Pinned language pack v2 is development, not eligible for the production channel"]
     And the response field "resolved.3.problems" should equal ["Engine has a core level but the entry has no bookSlug", "No language pack on the production channel"]
+
+  Scenario: Summaries include the public URL of the published manifest
+    Given I am signed in as a contributor
+    When I GET "/api/manifests"
+    Then the response list should contain an item matching:
+      """
+      { "name": "English", "publicUrl": "https://public-bucket.mock.invalid/static/manifests/a0000000-0000-4000-8000-000000000002.json" }
+      """
+    When I GET "/api/manifests/a0000000-0000-4000-8000-000000000003"
+    Then the response field "publicUrl" should equal "https://public-bucket.mock.invalid/static/manifests/a0000000-0000-4000-8000-000000000003.json"
+
+  Scenario: Absent values are null
+    Given I am signed in as a contributor
+    When I GET "/api/manifests/a0000000-0000-4000-8000-000000000001"
+    Then the response field "langCode" should equal null
+    When I GET "/api/manifests/a0000000-0000-4000-8000-000000000002"
+    Then the response field "entries.0.bookSlug" should equal null
+    And the response field "resolved.0.entry.bookSlug" should equal null
+    And the response field "entries.1.bookSlug" should equal "the-cat"
+
+  Scenario: Requests may use null or an empty string for absent values
+    Given I am signed in as an editor
+    When I POST "/api/manifests" with:
+      """
+      { "type": "other", "name": "Classroom trial", "langCode": null,
+        "entries": [{ "engineSlug": "ftm", "bookSlug": null, "langCode": "en", "userType": "" },
+                    { "engineSlug": "ftm", "bookSlug": "", "langCode": "es" }] }
+      """
+    Then the response status should be 201
+    And the response field "langCode" should equal null
+    And the response field "entries.0.bookSlug" should equal null
+    And the response field "entries.0.userType" should equal null
+    And the response field "entries.1.bookSlug" should equal null
+    And the response field "resolved.0.valid" should equal true
+
+  Scenario: Any non-empty user type text is accepted
+    Given I am signed in as an editor
+    When I POST "/api/manifests/validation" with:
+      """
+      { "entries": [{ "engineSlug": "ftm", "langCode": "en", "userType": "teacher" }] }
+      """
+    Then the response status should be 200
+    And the response field "resolved.0.entry.userType" should equal "teacher"

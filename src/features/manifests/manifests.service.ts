@@ -10,6 +10,9 @@ import {
   ALL_DEVELOPMENT_MANIFEST_NAME,
   type Manifest,
   type ManifestEntry,
+  type ManifestEntryView,
+  type ResolvedEntry,
+  type ResolvedEntryView,
   type ManifestSummary,
   type ManifestType,
   type ManifestValidation,
@@ -39,8 +42,23 @@ export interface ManifestsServiceDeps {
   onDeleted?: (deletedId: string, fallbackId: string | null) => Promise<void>;
   /** Called after a successful editorial change, e.g. to schedule a rebuild. */
   onChange?: (reason: string) => Promise<void>;
+  /** Base URL of the PUBLIC bucket, for each manifest's `publicUrl`; supplied by publishing. */
+  publicBaseUrl?: () => Promise<string>;
   now?: () => Date;
   generateId?: () => string;
+}
+
+const toEntryView = (entry: ManifestEntry): ManifestEntryView => ({ ...entry, bookSlug: entry.bookSlug || null });
+
+const toResolvedView = (resolved: ResolvedEntry): ResolvedEntryView => ({
+  ...resolved,
+  entry: toEntryView(resolved.entry),
+});
+
+/** Inputs needed to present manifests: live inventory plus the public bucket's base URL. */
+interface Presentation {
+  ctx: ResolveContext;
+  publicBase: string;
 }
 
 export const isProtectedManifest = (m: Pick<ManifestRecord, 'type' | 'name'>): boolean =>
@@ -65,6 +83,7 @@ export function createManifestsService({
   contentItems,
   onDeleted = () => Promise.resolve(),
   onChange = () => Promise.resolve(),
+  publicBaseUrl = () => Promise.resolve(''),
   now = () => new Date(),
   generateId = randomUUID,
 }: ManifestsServiceDeps): ManifestsService {
@@ -78,13 +97,18 @@ export function createManifestsService({
     return buildResolveContext({ engines: engineRows, cores, languages: languageRows, items });
   };
 
-  const summarize = (m: ManifestRecord, ctx: ResolveContext): Manifest => {
+  const presentation = async (): Promise<Presentation> => {
+    const [ctx, publicBase] = await Promise.all([context(), publicBaseUrl()]);
+    return { ctx, publicBase };
+  };
+
+  const summarize = (m: ManifestRecord, { ctx, publicBase }: Presentation): Manifest => {
     const resolved = m.entries.map((e) => resolveEntry(ctx, e));
     return {
       id: m.id,
       type: m.type,
       name: m.name,
-      langCode: m.langCode,
+      langCode: m.langCode || null,
       displayName: m.displayName,
       displayNameNative: m.displayNameNative,
       description: m.description,
@@ -94,11 +118,12 @@ export function createManifestsService({
       entryCount: resolved.length,
       devEntryCount: resolved.filter((r) => r.development).length,
       brokenEntryCount: resolved.filter((r) => !r.valid).length,
+      publicUrl: `${publicBase}/static/manifests/${m.id}.json`,
       updatedBy: m.updatedBy,
       updatedAt: m.updatedAt.toISOString(),
       createdAt: m.createdAt.toISOString(),
-      entries: m.entries,
-      resolved,
+      entries: m.entries.map(toEntryView),
+      resolved: resolved.map(toResolvedView),
     };
   };
 
@@ -118,13 +143,13 @@ export function createManifestsService({
     }
   };
 
-  const detail = async (row: ManifestRecord): Promise<Manifest> => summarize(row, await context());
+  const detail = async (row: ManifestRecord): Promise<Manifest> => summarize(row, await presentation());
 
   return {
     list: async () => {
-      const [rows, ctx] = await Promise.all([repository.findAll(), context()]);
+      const [rows, shown] = await Promise.all([repository.findAll(), presentation()]);
       return rows.map((row) => {
-        const { entries: _entries, resolved: _resolved, ...summary } = summarize(row, ctx);
+        const { entries: _entries, resolved: _resolved, ...summary } = summarize(row, shown);
         return summary;
       });
     },
@@ -180,7 +205,7 @@ export function createManifestsService({
       const ctx = await context();
       const resolved = entries.map((e) => resolveEntry(ctx, e));
       return {
-        resolved,
+        resolved: resolved.map(toResolvedView),
         brokenCount: resolved.filter((r) => !r.valid).length,
         devCount: resolved.filter((r) => r.development).length,
       };
