@@ -1,6 +1,7 @@
 import { createApp } from '@/app';
 import { loadEnv } from '@/config/env';
-import { createMockAuthProvider } from '@/features/users';
+import { createTestHeaderStrategy } from '@/features/users';
+import { createAuthProvider } from '@/shared/auth/auth';
 import { createRepositories } from '@/shared/data/repositories';
 import { createDb } from '@/shared/db/client';
 
@@ -12,10 +13,9 @@ const isProduction = env.NODE_ENV === 'production';
 const app = createApp({
   db,
   repositories,
-  auth: createMockAuthProvider({
-    users: repositories.users,
-    defaultEmail: env.MOCK_AUTH_DEFAULT_USER || null,
-  }),
+  auth: createAuthProvider([
+    createTestHeaderStrategy({ users: repositories.users, defaultEmail: env.MOCK_AUTH_DEFAULT_USER || null }),
+  ]),
   cors: { allowedOrigins: env.CORS_ORIGINS, allowLocalhost: !isProduction },
   trustProxy: env.TRUST_PROXY,
   hsts: isProduction,

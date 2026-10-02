@@ -41,7 +41,7 @@ defineFeature(feature, (test) => {
   });
 
   test('Only admins may manage users', ({ then, and }) => {
-    const permissions = (role: string) => service().me({ email: 'someone@example.org', role: asRole(role) }).permissions;
+    const permissions = (role: string) => service().me({ email: 'someone@example.org', role: asRole(role), credential: 'session' }).permissions;
     then(/^an "(.*)" should be allowed to manage users$/, (role: string) => {
       expect(permissions(role).canManageUsers).toBe(true);
     });

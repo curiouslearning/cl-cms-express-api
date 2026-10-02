@@ -48,7 +48,7 @@ because `docs/openapi.yaml` already describes the end state.
   Add the codes to `src/shared/http/errors.ts` if needed. Scenarios in
   `src/shared/http/__tests__/error-handling.feature`: "A body over 100 kB is rejected with 413 in the error envelope"
   and "An unsupported charset is rejected with 415". (FR-014, SC-003, research R10)
-- [ ] T002 Generalise auth in `src/shared/auth/auth.ts`:
+- [X] T002 Generalise auth in `src/shared/auth/auth.ts`:
   - `CurrentUser.credential: 'session' | 'bearer'`;
   - an `AuthStrategy` returning `skip` | `deny` | user;
   - `createAuthProvider(strategies)` (first non-skip wins, `deny` → 401);

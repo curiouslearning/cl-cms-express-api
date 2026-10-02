@@ -9,22 +9,54 @@ import { ForbiddenError, UnauthorizedError } from '@/shared/http/errors';
 export const ROLES = ['admin', 'user', 'contributor'] as const;
 export type Role = (typeof ROLES)[number];
 
+/** How the caller proved who they are. Session-only routes refuse `bearer`. */
+export type Credential = 'session' | 'bearer';
+
 export interface CurrentUser {
   email: string;
   role: Role;
+  credential: Credential;
 }
 
 /** Roles allowed to change CMS content (everything except uploads is editor-only). */
 export const EDITOR_ROLES: readonly Role[] = ['admin', 'user'];
 export const ADMIN_ROLES: readonly Role[] = ['admin'];
 
-/**
- * Resolves the caller of a request. Swappable: the mock provider trusts a header,
- * a real provider will validate a session or bearer token.
- */
-export interface AuthProvider {
-  authenticate: (headers: { get: (name: string) => string | undefined }) => Promise<CurrentUser | null>;
+/** Rank used when a credential must not exceed another role (e.g. a token capped by its owner). */
+const ROLE_RANK: Record<Role, number> = { contributor: 0, user: 1, admin: 2 };
+export const lowerRole = (a: Role, b: Role): Role => (ROLE_RANK[a] <= ROLE_RANK[b] ? a : b);
+
+export interface RequestHeaders {
+  get: (name: string) => string | undefined;
 }
+
+/**
+ * One way of recognising a caller. `skip` = this credential type is not present;
+ * `deny` = it is present but invalid (the request is anonymous, never retried elsewhere).
+ */
+export type AuthOutcome = { kind: 'skip' } | { kind: 'deny' } | { kind: 'user'; user: CurrentUser };
+export type AuthStrategy = (headers: RequestHeaders) => Promise<AuthOutcome>;
+
+/** Resolves the caller of a request; null means anonymous. */
+export interface AuthProvider {
+  authenticate: (headers: RequestHeaders) => Promise<CurrentUser | null>;
+}
+
+/** Tries strategies in order; the first that does not skip decides. */
+export function createAuthProvider(strategies: readonly AuthStrategy[]): AuthProvider {
+  return {
+    authenticate: async (headers) => {
+      for (const strategy of strategies) {
+        const outcome = await strategy(headers);
+        if (outcome.kind === 'deny') return null;
+        if (outcome.kind === 'user') return outcome.user;
+      }
+      return null;
+    },
+  };
+}
+
+export const headersOf = (req: Request): RequestHeaders => ({ get: (name) => req.header(name) });
 
 const USER_KEY = Symbol('currentUser');
 type RequestWithUser = Request & { [USER_KEY]?: CurrentUser };
@@ -32,9 +64,19 @@ type RequestWithUser = Request & { [USER_KEY]?: CurrentUser };
 /** Resolves the caller and rejects anonymous requests with 401. */
 export function requireAuth(provider: AuthProvider): RequestHandler {
   return async (req, _res, next) => {
-    const user = await provider.authenticate({ get: (name) => req.header(name) });
+    const user = await provider.authenticate(headersOf(req));
     if (!user) throw new UnauthorizedError();
     (req as RequestWithUser)[USER_KEY] = user;
+    next();
+  };
+}
+
+/** Must run after `requireAuth`. Refuses bearer credentials (token and user management). */
+export function requireSession(): RequestHandler {
+  return (req, _res, next) => {
+    if (currentUser(req).credential !== 'session') {
+      throw new ForbiddenError('This action requires a signed-in session');
+    }
     next();
   };
 }
@@ -53,5 +95,5 @@ export function currentUser(req: Request): CurrentUser {
   return user;
 }
 
-export const hasRole = (user: CurrentUser, allowed: readonly Role[]): boolean =>
+export const hasRole = (user: Pick<CurrentUser, 'role'>, allowed: readonly Role[]): boolean =>
   allowed.includes(user.role);

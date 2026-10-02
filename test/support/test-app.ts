@@ -2,7 +2,8 @@ import path from 'node:path';
 import type { Express } from 'express';
 import request from 'supertest';
 import { createApp } from '@/app';
-import { createMockAuthProvider, MOCK_USER_HEADER, MOCK_USERS } from '@/features/users';
+import { createTestHeaderStrategy, MOCK_USER_HEADER, MOCK_USERS } from '@/features/users';
+import { createAuthProvider } from '@/shared/auth/auth';
 import { createMockRepositories, type Repositories } from '@/shared/data/repositories';
 import { createDb, type DbHandle } from '@/shared/db/client';
 
@@ -26,7 +27,7 @@ export function createTestContext(): TestContext {
   const app = createApp({
     db: handle.db,
     repositories,
-    auth: createMockAuthProvider({ users: repositories.users, defaultEmail: null }),
+    auth: createAuthProvider([createTestHeaderStrategy({ users: repositories.users, defaultEmail: null })]),
     cors: { allowedOrigins: [TEST_ALLOWED_ORIGIN], allowLocalhost: false },
   });
   return { app, handle, repositories };

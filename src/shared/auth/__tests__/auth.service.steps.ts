@@ -1,0 +1,88 @@
+import express from 'express';
+import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
+import request, { type Response } from 'supertest';
+import { featurePath } from '@test/support/test-app';
+import { errorHandler, type ErrorBody } from '@/shared/http/error-handler';
+import {
+  createAuthProvider,
+  requireAuth,
+  requireSession,
+  type AuthStrategy,
+  type Credential,
+  type CurrentUser,
+  type Role,
+} from '../auth';
+
+const ROLE_WORDS: Record<string, Role> = { 'a user': 'user', 'an admin': 'admin', 'a contributor': 'contributor' };
+const CREDENTIAL_WORDS: Record<string, Credential> = { 'a session': 'session', 'a bearer token': 'bearer' };
+
+const steps: StepDefinitions = ({ given, when, then }) => {
+  let strategies: AuthStrategy[];
+  let resolved: CurrentUser | null;
+  let response: Response | undefined;
+
+  beforeEach(() => {
+    strategies = [];
+    resolved = null;
+    response = undefined;
+  });
+
+  const last = (): Response => {
+    if (!response) throw new Error('No request has been sent yet');
+    return response;
+  };
+
+  const call = async (sessionOnly: boolean): Promise<void> => {
+    const app = express();
+    const guards = [requireAuth(createAuthProvider(strategies)), ...(sessionOnly ? [requireSession()] : [])];
+    app.get('/protected', ...guards, (_req, res) => {
+      res.json({ ok: true });
+    });
+    app.use(errorHandler);
+    response = await request(app).get('/protected');
+  };
+
+  given('a strategy that does not recognise the request', () => {
+    strategies.push(() => Promise.resolve({ kind: 'skip' }));
+  });
+
+  given('a strategy that rejects the credential', () => {
+    strategies.push(() => Promise.resolve({ kind: 'deny' }));
+  });
+
+  given(
+    /^a strategy that recognises "(.*)" as (a user|an admin|a contributor) over (a session|a bearer token)$/,
+    (email: string, roleWord: string, credentialWord: string) => {
+      const role = ROLE_WORDS[roleWord];
+      const credential = CREDENTIAL_WORDS[credentialWord];
+      if (!role || !credential) throw new Error(`Unknown phrase ${roleWord} / ${credentialWord}`);
+      strategies.push(() => Promise.resolve({ kind: 'user', user: { email, role, credential } }));
+    },
+  );
+
+  when('the caller is resolved', async () => {
+    resolved = await createAuthProvider(strategies).authenticate({ get: () => undefined });
+  });
+
+  when('a protected route is called', async () => {
+    await call(false);
+  });
+
+  when('a session-only route is called', async () => {
+    await call(true);
+  });
+
+  then(/^the caller should be "(.*)" with role "(.*)" over a "(.*)"$/, (email: string, role: string, credential: string) => {
+    expect(resolved).toEqual({ email, role, credential });
+  });
+
+  then(/^the response status should be (\d+)$/, (status: string) => {
+    expect(last().status).toBe(Number(status));
+  });
+
+  then(/^the error message should mention "(.*)"$/, (text: string) => {
+    expect((last().body as ErrorBody).error.message).toContain(text);
+  });
+};
+
+autoBindSteps([loadFeature(featurePath(__dirname, 'auth.service.feature'))], [steps]);

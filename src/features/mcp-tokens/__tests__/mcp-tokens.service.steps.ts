@@ -22,7 +22,7 @@ defineFeature(feature, (test) => {
     });
     when(/^"(.*)" creates an "(upload|edit)" token named "(.*)"$/, async (email: string, permission: 'upload' | 'edit', name: string) => {
       const service = createMcpTokensService({ repository, generateSecret: () => secret });
-      created = await service.create({ email, role: 'user' }, { name, permission });
+      created = await service.create({ email, role: 'user', credential: 'session' }, { name, permission });
     });
     then(/^the returned token should be "(.*)"$/, (token: string) => {
       expect(created.token).toBe(token);
