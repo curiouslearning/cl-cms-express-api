@@ -231,6 +231,10 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     await upload(url, rows, { 'Idempotency-Key': key });
   });
 
+  given(/^an upload with the idempotency key "(.*)" is in progress$/, async (key: string) => {
+    expect((await ctx.repositories.uploadClaims.claim(key, 'another-request', new Date())).status).toBe('claimed');
+  });
+
   when('I GET the icon of the uploaded item', async () => {
     if (!uploadedId) throw new Error('Nothing was uploaded');
     await send('GET', `/api/content-items/${uploadedId}/icon`);

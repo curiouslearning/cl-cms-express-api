@@ -6,6 +6,7 @@ import { createMockEnginesRepository } from '@/features/engines';
 import { createMockLanguagesRepository } from '@/features/languages';
 import type { ContentItemsRepository } from '../content-items.repository';
 import { contentItemBlobs } from '../content-items.blobs';
+import { createMockUploadClaimsRepository } from '../content-items.claims.repository.mock';
 import { contentItemsFixtures } from '../content-items.fixtures';
 import { createMockContentItemsRepository } from '../content-items.repository.mock';
 import { createContentItemsService } from '../content-items.service';
@@ -100,6 +101,26 @@ defineFeature(feature, (test) => {
         expect(icon?.contentType).toBe('image/png');
         expect([...(icon?.bytes.slice(0, 4) ?? [])]).toEqual([0x89, 0x50, 0x4e, 0x47]);
       }
+    });
+  });
+
+  test('An abandoned claim can be taken over after 15 minutes', ({ given, when, then }) => {
+    const claims = createMockUploadClaimsRepository();
+    let status = '';
+    given(/^"(.*)" claimed the idempotency key "(.*)" at "(.*)"$/, async (owner: string, key: string, iso: string) => {
+      expect((await claims.claim(key, owner, new Date(iso))).status).toBe('claimed');
+    });
+    when(/^"second" claims "(.*)" at "(.*)"$/, async (key: string, iso: string) => {
+      status = (await claims.claim(key, 'second', new Date(iso))).status;
+    });
+    then(/^the claim should be "pending"$/, () => {
+      expect(status).toBe('pending');
+    });
+    when(/^"third" claims "(.*)" at "(.*)"$/, async (key: string, iso: string) => {
+      status = (await claims.claim(key, 'third', new Date(iso))).status;
+    });
+    then(/^the claim should be "claimed"$/, () => {
+      expect(status).toBe('claimed');
     });
   });
 });

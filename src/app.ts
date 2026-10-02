@@ -134,6 +134,7 @@ export function buildCms({
         languages: repos.languages,
         listPinnedVersions: manifests.pinnedVersions,
         objects: repos.objects,
+        claims: repos.uploadClaims,
         languageExists: async (code) => (await repos.languages.findByCode(code)) !== undefined,
         // POC autoAddUploadedLanguagePack: an allowlisted uploader uses their own target (possibly none).
         autoAdd: async (email, tile) => {

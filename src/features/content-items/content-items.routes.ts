@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { currentUser, EDITOR_ROLES, requireRole } from '@/shared/auth/auth';
+import { ConflictError } from '@/shared/http/errors';
 import { parseMultipart } from '@/shared/http/multipart';
 import type { ContentItemsService } from './content-items.service';
 import type { UploadService } from './content-items.uploads';
@@ -8,6 +9,7 @@ import {
   contentItemIdParamsSchema,
   demotionQuerySchema,
   updateContentItemSchema,
+  idempotencyKeySchema,
   uploadFieldsSchema,
 } from './content-items.validation';
 
@@ -31,10 +33,29 @@ export function createContentItemsRouter(
 
   // Every signed-in role (session or bearer token) may upload; the file streams to a temp file.
   router.post('/', async (req, res) => {
-    const parsed = await parseMultipart(req, { files: { file: limits.file, icon: limits.icon } });
+    // Claim the Idempotency-Key before reading the body, so a racing retry never stores a second file.
+    const header = req.header('idempotency-key');
+    const claim = header === undefined ? undefined : await uploads.begin(idempotencyKeySchema.parse(header));
+    if (claim?.result.status === 'pending') {
+      res.setHeader('Retry-After', '5');
+      throw new ConflictError('An upload with this Idempotency-Key is still being processed. Retry shortly');
+    }
+    const parsed = await parseMultipart(req, { files: { file: limits.file, icon: limits.icon } }).catch(
+      async (error: unknown) => {
+        if (claim) await uploads.abandon(claim);
+        throw error;
+      },
+    );
     try {
-      const fields = uploadFieldsSchema.parse(parsed.fields);
-      const result = await uploads.upload(fields, parsed.files, currentUser(req));
+      const fields = (() => {
+        try {
+          return uploadFieldsSchema.parse(parsed.fields);
+        } catch (error: unknown) {
+          if (claim) void uploads.abandon(claim);
+          throw error;
+        }
+      })();
+      const result = await uploads.upload(fields, parsed.files, currentUser(req), claim);
       res.status(result.deduped ? 200 : 201).location(`${req.baseUrl}/${result.item.id}`).json(result);
     } finally {
       await parsed.cleanup();

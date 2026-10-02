@@ -119,7 +119,7 @@ and committed green.
 
 ## Phase 5: User Story 3 - retries and limits (P1)
 
-- [ ] T008 [US3] Add idempotency. Add `content-items.claims.repository.ts` + `.mock.ts` (stale takeover after 15 min,
+- [X] T008 [US3] Add idempotency. Add `content-items.claims.repository.ts` + `.mock.ts` (stale takeover after 15 min,
   with an injected clock). The route claims `Idempotency-Key` before parsing, then completes or releases it. Failures
   delete the blobs stored by that attempt. Header validation. Scenarios in `content-items.uploads.api.feature`: US3
   scenarios 1–4, plus "A malformed Idempotency-Key is a validation error". Service scenario in

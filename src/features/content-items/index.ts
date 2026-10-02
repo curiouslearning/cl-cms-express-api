@@ -10,6 +10,8 @@ export { contentItemBlobs, fixtureZip, solidPng } from './content-items.blobs';
 export { logicalKey } from './content-items.repository';
 export type { ContentItemRecord, ContentItemsRepository } from './content-items.repository';
 export { createMockContentItemsRepository } from './content-items.repository.mock';
+export type { UploadClaimsRepository } from './content-items.claims.repository';
+export { createMockUploadClaimsRepository } from './content-items.claims.repository.mock';
 export { pinKey } from './content-items.service';
 export { CHANNELS } from './content-items.types';
 export type { Channel, ContentItem, ContentKind, ContentStatus } from './content-items.types';
@@ -30,17 +32,19 @@ export interface ContentItemsModuleDeps extends Omit<ContentItemsServiceDeps, 'e
     | 'upsertCore'
   >;
   objects: ObjectStore;
+  claims: UploadServiceDeps['claims'];
   languageExists: UploadServiceDeps['languageExists'];
   autoAdd?: UploadServiceDeps['autoAdd'];
   uploadLimits?: UploadLimits | undefined;
 }
 
 /** Composition root for the content-items feature (inventory, lifecycle, uploads, icons). */
-export function contentItemsModule({ languageExists, autoAdd, uploadLimits, ...deps }: ContentItemsModuleDeps): Router {
+export function contentItemsModule({ languageExists, autoAdd, uploadLimits, claims, ...deps }: ContentItemsModuleDeps): Router {
   const service = createContentItemsService(deps);
   const uploads = createUploadService({
     repository: deps.repository,
     objects: deps.objects,
+    claims,
     engines: deps.engines,
     languageExists,
     ...(autoAdd ? { autoAdd } : {}),

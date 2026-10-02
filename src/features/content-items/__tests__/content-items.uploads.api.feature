@@ -398,3 +398,81 @@ Feature: Content uploads API
       | engine | book     | message                     |
       | crwp   | the-fish | Unknown core slug           |
       | ftm    | a-book   | does not use a core content |
+
+  Scenario: Retrying with the same key replays the first upload
+    Given I am signed in as a contributor
+    When I upload to "/api/content-items" with the idempotency key "retry-1":
+      | field      | value |
+      | kind       | lang  |
+      | engineSlug | ftm   |
+      | langCode   | fr    |
+      | file       | @zip  |
+    Then the response status should be 201
+    When I upload to "/api/content-items" with the idempotency key "retry-1":
+      | field      | value |
+      | kind       | lang  |
+      | engineSlug | ftm   |
+      | langCode   | fr    |
+      | file       | @zip  |
+    Then the response status should be 200
+    And the response field "deduped" should equal true
+    And the response field "item.version" should equal 3
+    When I GET "/api/content-items?engineSlug=ftm&langCode=fr"
+    Then the response should be a list of 3 items
+
+  Scenario: A key that is still being processed answers 409 with Retry-After
+    Given an upload with the idempotency key "busy-1" is in progress
+    And I am signed in as a contributor
+    When I upload to "/api/content-items" with the idempotency key "busy-1":
+      | field      | value |
+      | kind       | lang  |
+      | engineSlug | ftm   |
+      | langCode   | fr    |
+      | file       | @zip  |
+    Then the response status should be 409
+    And the response header "Retry-After" should be "5"
+
+  Scenario: A key reused for a different upload answers 409
+    Given I am signed in as a contributor
+    When I upload to "/api/content-items" with the idempotency key "reuse-1":
+      | field      | value |
+      | kind       | lang  |
+      | engineSlug | ftm   |
+      | langCode   | fr    |
+      | file       | @zip  |
+    And I upload to "/api/content-items" with the idempotency key "reuse-1":
+      | field      | value |
+      | kind       | lang  |
+      | engineSlug | ftm   |
+      | langCode   | en    |
+      | file       | @zip  |
+    Then the response status should be 409
+    And the error message should mention "different upload"
+
+  Scenario: A failed attempt releases its key
+    Given I am signed in as a contributor
+    When I upload to "/api/content-items" with the idempotency key "fail-1":
+      | field      | value |
+      | kind       | lang  |
+      | engineSlug | ftm   |
+      | langCode   | xx    |
+      | file       | @zip  |
+    Then the response status should be 400
+    When I upload to "/api/content-items" with the idempotency key "fail-1":
+      | field      | value |
+      | kind       | lang  |
+      | engineSlug | ftm   |
+      | langCode   | fr    |
+      | file       | @zip  |
+    Then the response status should be 201
+
+  Scenario: A malformed Idempotency-Key is a validation error
+    Given I am signed in as a contributor
+    When I upload to "/api/content-items" with the idempotency key "has space":
+      | field      | value |
+      | kind       | lang  |
+      | engineSlug | ftm   |
+      | langCode   | fr    |
+      | file       | @zip  |
+    Then the response status should be 400
+    And the error code should be "VALIDATION_ERROR"

@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import type { EnginesRepository } from '@/features/engines';
 import type { CurrentUser } from '@/shared/auth/auth';
-import { BadRequestError, ForbiddenError } from '@/shared/http/errors';
+import { BadRequestError, ConflictError, ForbiddenError } from '@/shared/http/errors';
 import type { UploadedFile } from '@/shared/http/multipart';
 import type { ObjectStore } from '@/shared/storage/object-store';
+import type { ClaimResult, UploadClaimsRepository } from './content-items.claims.repository';
 import type { ContentItemRecord, ContentItemsRepository } from './content-items.repository';
 import type { ContentItem, UploadResult } from './content-items.types';
 import type { UploadFields } from './content-items.validation';
@@ -31,7 +32,8 @@ export interface Tile {
 }
 
 export interface UploadServiceDeps {
-  repository: Pick<ContentItemsRepository, 'insert' | 'nextVersion'>;
+  repository: Pick<ContentItemsRepository, 'insert' | 'nextVersion' | 'findById'>;
+  claims: UploadClaimsRepository;
   objects: Pick<ObjectStore, 'putFile' | 'delete'>;
   engines: Pick<
     EnginesRepository,
@@ -48,10 +50,33 @@ export interface UploadServiceDeps {
   generateId?: () => string;
 }
 
-export interface UploadService {
-  /** Validates, stores and records an upload. Deletes anything it stored when it fails. */
-  upload: (fields: UploadFields, files: UploadFiles, uploader: CurrentUser) => Promise<UploadResult>;
+/** An Idempotency-Key claimed for one request. */
+export interface UploadClaim {
+  key: string;
+  owner: string;
+  result: ClaimResult;
 }
+
+export interface UploadService {
+  /** Claims an Idempotency-Key before the body is read. A `pending` result means another request holds it. */
+  begin: (key: string) => Promise<UploadClaim>;
+  /** Frees a claim when the request fails before `upload` runs (e.g. a malformed body). */
+  abandon: (claim: UploadClaim) => Promise<void>;
+  /**
+   * Validates, stores and records an upload, or replays the one recorded for `claim`. Deletes anything
+   * it stored and releases the claim when it fails.
+   */
+  upload: (fields: UploadFields, files: UploadFiles, uploader: CurrentUser, claim?: UploadClaim) => Promise<UploadResult>;
+}
+
+/** What an Idempotency-Key is bound to: the kind and target of the upload. */
+const fingerprintOf = (fields: UploadFields): string =>
+  [
+    fields.kind,
+    fields.engineSlug,
+    fields.kind === 'engine' ? '' : (fields.bookSlug ?? ''),
+    fields.kind === 'lang' ? fields.langCode : '',
+  ].join('|');
 
 /** Physical ZIP token used in file names and storage keys (POC naming). */
 const token = (kind: ContentItemRecord['kind'], bookSlug: string, langCode: string): string =>
@@ -60,6 +85,7 @@ const token = (kind: ContentItemRecord['kind'], bookSlug: string, langCode: stri
 export function createUploadService({
   repository,
   objects,
+  claims,
   engines,
   languageExists,
   onContentChange,
@@ -183,62 +209,93 @@ export function createUploadService({
     lang: 'language pack uploaded',
   };
 
+  const store = async (fields: UploadFields, files: UploadFiles, uploader: CurrentUser): Promise<UploadResult> => {
+    const file = checkFiles(fields, files);
+    const kind = fields.kind;
+    const tile =
+      fields.kind === 'engine'
+        ? await prepareEngine(fields, uploader)
+        : fields.kind === 'core'
+          ? await prepareCore(fields, uploader)
+          : await checkLang(fields);
+
+    const id = generateId();
+    const version = await repository.nextVersion({ kind, ...tile });
+    const name = `${tile.engineSlug}-${kind === 'lang' && tile.bookSlug ? `${tile.bookSlug}-` : ''}${token(kind, tile.bookSlug, tile.langCode)}`;
+    const storageKey = `zips/${name}-v${String(version)}-${id.slice(-8)}.zip`;
+    const iconStorageKey = files.icon
+      ? `icons/${tile.engineSlug}__${tile.bookSlug || '_'}__${tile.langCode}-v${String(version)}-${id.slice(-8)}.png`
+      : null;
+
+    // Only the writes are undone on failure: once the row exists, its files must stay.
+    const stored: string[] = [];
+    let row: ContentItemRecord;
+    try {
+      await objects.putFile(storageKey, file.path, 'application/zip');
+      stored.push(storageKey);
+      if (files.icon && iconStorageKey) {
+        await objects.putFile(iconStorageKey, files.icon.path, 'image/png');
+        stored.push(iconStorageKey);
+      }
+      row = await repository.insert({
+        id,
+        kind,
+        ...tile,
+        version,
+        status: 'development',
+        filename: file.originalName || `${name}.zip`,
+        size: file.size,
+        storageKey,
+        iconStorageKey,
+        versionNotes: fields.versionNotes,
+        uploadedBy: uploader.email,
+        promotedBy: null,
+        promotedAt: null,
+        demotedBy: null,
+        demotedAt: null,
+        lastPromotedBy: null,
+        lastPromotedAt: null,
+        createdAt: now(),
+      });
+    } catch (error: unknown) {
+      await Promise.all(stored.map((key) => objects.delete(key).catch(() => undefined)));
+      throw error;
+    }
+    await onContentChange(REASONS[kind]);
+    const autoAddedTo = kind === 'lang' ? await autoAdd(uploader.email, tile) : null;
+    return { item: await present(row), autoAddedTo, deduped: false };
+  };
+
+  const replay = async (done: Extract<ClaimResult, { status: 'done' }>, fields: UploadFields): Promise<UploadResult> => {
+    if (done.fingerprint !== fingerprintOf(fields)) {
+      throw new ConflictError('This Idempotency-Key was already used for a different upload');
+    }
+    const row = await repository.findById(done.itemId);
+    if (!row) throw new ConflictError('The upload recorded for this Idempotency-Key no longer exists');
+    return { item: await present(row), autoAddedTo: null, deduped: true };
+  };
+
   return {
-    upload: async (fields, files, uploader) => {
-      const file = checkFiles(fields, files);
-      const kind = fields.kind;
-      const tile =
-        fields.kind === 'engine'
-          ? await prepareEngine(fields, uploader)
-          : fields.kind === 'core'
-            ? await prepareCore(fields, uploader)
-            : await checkLang(fields);
+    begin: async (key) => {
+      const owner = generateId();
+      return { key, owner, result: await claims.claim(key, owner, now()) };
+    },
 
-      const id = generateId();
-      const version = await repository.nextVersion({ kind, ...tile });
-      const name = `${tile.engineSlug}-${kind === 'lang' && tile.bookSlug ? `${tile.bookSlug}-` : ''}${token(kind, tile.bookSlug, tile.langCode)}`;
-      const storageKey = `zips/${name}-v${String(version)}-${id.slice(-8)}.zip`;
-      const iconStorageKey = files.icon
-        ? `icons/${tile.engineSlug}__${tile.bookSlug || '_'}__${tile.langCode}-v${String(version)}-${id.slice(-8)}.png`
-        : null;
+    abandon: async (claim) => {
+      if (claim.result.status === 'claimed') await claims.release(claim.key, claim.owner);
+    },
 
-      // Only the writes are undone on failure: once the row exists, its files must stay.
-      const stored: string[] = [];
-      let row: ContentItemRecord;
+    upload: async (fields, files, uploader, claim) => {
+      if (claim?.result.status === 'done') return replay(claim.result, fields);
+      if (claim?.result.status === 'pending') throw new ConflictError('An upload with this Idempotency-Key is in progress');
       try {
-        await objects.putFile(storageKey, file.path, 'application/zip');
-        stored.push(storageKey);
-        if (files.icon && iconStorageKey) {
-          await objects.putFile(iconStorageKey, files.icon.path, 'image/png');
-          stored.push(iconStorageKey);
-        }
-        row = await repository.insert({
-          id,
-          kind,
-          ...tile,
-          version,
-          status: 'development',
-          filename: file.originalName || `${name}.zip`,
-          size: file.size,
-          storageKey,
-          iconStorageKey,
-          versionNotes: fields.versionNotes,
-          uploadedBy: uploader.email,
-          promotedBy: null,
-          promotedAt: null,
-          demotedBy: null,
-          demotedAt: null,
-          lastPromotedBy: null,
-          lastPromotedAt: null,
-          createdAt: now(),
-        });
+        const result = await store(fields, files, uploader);
+        if (claim) await claims.complete(claim.key, claim.owner, result.item.id, fingerprintOf(fields));
+        return result;
       } catch (error: unknown) {
-        await Promise.all(stored.map((key) => objects.delete(key).catch(() => undefined)));
+        if (claim) await claims.release(claim.key, claim.owner);
         throw error;
       }
-      await onContentChange(REASONS[kind]);
-      const autoAddedTo = kind === 'lang' ? await autoAdd(uploader.email, tile) : null;
-      return { item: await present(row), autoAddedTo, deduped: false };
     },
   };
 }

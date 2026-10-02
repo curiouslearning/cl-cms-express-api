@@ -1,6 +1,12 @@
 // The single swap point between mock data and real data access. Aggregates feature ports the
 // way src/shared/db/schema.ts aggregates tables; contains no business logic.
-import { contentItemBlobs, createMockContentItemsRepository, type ContentItemsRepository } from '@/features/content-items';
+import {
+  contentItemBlobs,
+  createMockContentItemsRepository,
+  createMockUploadClaimsRepository,
+  type ContentItemsRepository,
+  type UploadClaimsRepository,
+} from '@/features/content-items';
 import { createMockEnginesRepository, type EnginesRepository } from '@/features/engines';
 import { createMockLanguagesRepository, type LanguagesRepository } from '@/features/languages';
 import { createMockManifestsRepository, type ManifestsRepository } from '@/features/manifests';
@@ -14,6 +20,7 @@ export interface Repositories {
   engines: EnginesRepository;
   languages: LanguagesRepository;
   contentItems: ContentItemsRepository;
+  uploadClaims: UploadClaimsRepository;
   manifests: ManifestsRepository;
   users: UsersRepository;
   mcpTokens: McpTokensRepository;
@@ -35,6 +42,7 @@ export const createMockRepositories = (): Repositories => ({
   engines: createMockEnginesRepository(),
   languages: createMockLanguagesRepository(),
   contentItems: createMockContentItemsRepository(),
+  uploadClaims: createMockUploadClaimsRepository(),
   manifests: createMockManifestsRepository(),
   users: createMockUsersRepository(),
   mcpTokens: createMockMcpTokensRepository(),

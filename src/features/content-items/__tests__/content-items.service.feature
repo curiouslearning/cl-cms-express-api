@@ -20,3 +20,10 @@ Feature: Content items service
     When I build the seed blobs
     Then every seeded content item should have a readable ZIP
     And every seeded language pack should have a PNG icon
+
+  Scenario: An abandoned claim can be taken over after 15 minutes
+    Given "first" claimed the idempotency key "K" at "2026-10-02T08:00:00.000Z"
+    When "second" claims "K" at "2026-10-02T08:10:00.000Z"
+    Then the claim should be "pending"
+    When "third" claims "K" at "2026-10-02T08:16:00.000Z"
+    Then the claim should be "claimed"
