@@ -19,8 +19,11 @@ info:
     bodies accept `""` or `null` for them. Creates answer 201 with `Location`, deletes 204 with no body, and
     background work 202. Every error uses the `Error` envelope. JSON bodies are limited to 100 kB.
 
+    **Uploads and previews.** `POST /api/content-items` takes multipart uploads (optional `Idempotency-Key` header).
+    Previews are 30-minute capability URLs under `/api/previews/{token}/`, served in a CSP sandbox without the session.
+
     **Not in this version.** `/health/live` and `/health/ready` (spec 004); device-facing routes (open question M4);
-    the MCP server (M5). Uploads, icons and preview (spec 003) are listed under `x-planned-paths` until mounted.
+    the MCP server (M5).
 servers:
   - url: /
     description: Same origin (the dev proxy forwards `/api` and `/health`; decision D4)
@@ -1105,9 +1108,6 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '404': { $ref: '#/components/responses/NotFound' }
 
-# Operations planned by spec 003 (uploads, icons, preview). Each moves into `paths` in the task that mounts it, so
-# the contract test (mounted == documented) stays green at every commit. Empty once 003 is complete.
-x-planned-paths:
 components:
   securitySchemes:
     cookieAuth:
