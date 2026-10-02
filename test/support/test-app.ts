@@ -29,7 +29,7 @@ export interface TestContextOptions {
   /** Honour `X-Mock-User` (default true; production-like apps turn it off). */
   testIdentityHeader?: boolean;
   /** Upload size limits in bytes (defaults: 200 MB file, 2 MB icon). */
-  uploadLimits?: { file: number; icon: number };
+  uploadLimits?: { file?: number; icon?: number; tempRoot?: string };
   logLevel?: LogLevel;
   /** Defaults to off in tests, so scenarios are not throttled by accident. */
   rateLimits?: RateLimits;

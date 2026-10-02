@@ -191,9 +191,10 @@ Serial order: T001, T002, T003, T004, T005, T006, T007, T008, T009, T010, T011, 
 ## Analysis notes (speckit-analyze, 2026-10-02)
 
 - Every FR-001–FR-017 and SC-001–SC-006 maps to at least one task.
-- Two edge cases have no dedicated scenario, and the risk is accepted. Client disconnect mid-upload: `multipart.ts`
-  cleanup runs on `close`/`error` and is unit-scenario'd for errors only. Parallel uploads to one tile: the mock
-  allocates versions synchronously, and B-LATER-1 needs a unique constraint plus retry.
+- ~~Two edge cases have no dedicated scenario, and the risk is accepted.~~ *Corrected after QA (2026-10-02):* the
+  claim that `multipart.ts` cleanup ran on `close`/`error` was false. On a client disconnect the parser waited
+  forever for its writes, leaking the temporary file and the Idempotency-Key claim. Fixed and covered by T014.
+  Parallel uploads to one tile are covered by T020.
 
 ## Implementation Strategy
 
@@ -208,3 +209,12 @@ preview, and the seed walk-through. One agent works in this tree.
   `quickstart.md` failed on a mismatched anchor before writing, so the quickstart still used `zip` and `/tmp`, and
   T012 was not marked `[X]`. This commit applies the quickstart fix (it uses the seeded ZIPs and icons), records
   the built-server check, and marks T012.
+
+## Fixes from the QA pass (2026-10-02)
+
+- [X] T014 (QA D1, major) An interrupted upload leaked its temporary file, its file handle and its Idempotency-Key
+  claim. `parseMultipart` waited on `Promise.allSettled(writes)`, which never settled once the client disconnected.
+  On `req` aborted/close before completion, the busboy file streams, the write streams and the parser are now
+  destroyed, so the writes settle, the temporary files are deleted and the route releases the claim. Scenario
+  "An interrupted upload leaves no temporary file and releases its key" (a raw socket that disconnects mid-body,
+  followed by a successful retry with the same key). Upload limits gain an optional `tempRoot`.

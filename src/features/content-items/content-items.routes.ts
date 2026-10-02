@@ -20,6 +20,8 @@ export interface UploadLimits {
   file: number;
   /** Bytes; the optional PNG icon. */
   icon: number;
+  /** Where uploads stream to before they are stored (default: the OS temp directory). */
+  tempRoot?: string;
 }
 
 export const DEFAULT_UPLOAD_LIMITS: UploadLimits = { file: 200 * 1024 * 1024, icon: 2 * 1024 * 1024 };
@@ -31,9 +33,10 @@ export type CreatePreview = (itemId: string, channel: Channel) => Promise<{ toke
 export function createContentItemsRouter(
   service: ContentItemsService,
   uploads: UploadService,
-  limits: UploadLimits = DEFAULT_UPLOAD_LIMITS,
+  overrides: Partial<UploadLimits> = {},
   createPreview?: CreatePreview,
 ): Router {
+  const limits: UploadLimits = { ...DEFAULT_UPLOAD_LIMITS, ...overrides };
   const router = Router();
   const editorOnly = requireRole(EDITOR_ROLES);
 
@@ -46,7 +49,10 @@ export function createContentItemsRouter(
       res.setHeader('Retry-After', '5');
       throw new ConflictError('An upload with this Idempotency-Key is still being processed. Retry shortly');
     }
-    const parsed = await parseMultipart(req, { files: { file: limits.file, icon: limits.icon } }).catch(
+    const parsed = await parseMultipart(req, {
+      files: { file: limits.file, icon: limits.icon },
+      ...(limits.tempRoot ? { tempRoot: limits.tempRoot } : {}),
+    }).catch(
       async (error: unknown) => {
         if (claim) await uploads.abandon(claim);
         throw error;

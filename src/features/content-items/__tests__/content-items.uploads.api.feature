@@ -476,3 +476,16 @@ Feature: Content uploads API
       | file       | @zip  |
     Then the response status should be 400
     And the error code should be "VALIDATION_ERROR"
+
+  Scenario: An interrupted upload leaves no temporary file and releases its key
+    Given uploads stream to a scratch temporary directory
+    And I am signed in as a contributor
+    When I start an upload with the idempotency key "abort-1" and disconnect midway
+    Then the scratch temporary directory should become empty
+    When I upload to "/api/content-items" with the idempotency key "abort-1":
+      | field      | value |
+      | kind       | lang  |
+      | engineSlug | ftm   |
+      | langCode   | fr    |
+      | file       | @zip  |
+    Then the response status should be 201

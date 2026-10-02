@@ -35,7 +35,7 @@ export interface ContentItemsModuleDeps extends Omit<ContentItemsServiceDeps, 'e
   claims: UploadServiceDeps['claims'];
   languageExists: UploadServiceDeps['languageExists'];
   autoAdd?: UploadServiceDeps['autoAdd'];
-  uploadLimits?: UploadLimits | undefined;
+  uploadLimits?: Partial<UploadLimits> | undefined;
   /** Supplied by the previews feature. */
   createPreview?: CreatePreview;
 }

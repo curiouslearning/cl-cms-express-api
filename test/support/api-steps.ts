@@ -1,4 +1,7 @@
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { connect } from 'node:net';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { strToU8, zipSync } from 'fflate';
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
@@ -549,6 +552,62 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
 
   when(/^I GET "([^"]*)" with the header "(.*)" set to "(.*)"$/, async (url: string, name: string, value: string) => {
     await send('GET', url, undefined, undefined, cookie, { [name]: value });
+  });
+
+  // Interrupted uploads: a real socket that disconnects mid-body.
+  let scratchTemp: string | undefined;
+
+  given('uploads stream to a scratch temporary directory', async () => {
+    scratchTemp = mkdtempSync(path.join(tmpdir(), 'cl-abort-'));
+    ctx.handle.close();
+    ctx = createTestContext({ uploadLimits: { tempRoot: scratchTemp } });
+    await ctx.ready;
+  });
+
+  when(/^I start an upload with the idempotency key "(.*)" and disconnect midway$/, async (key: string) => {
+    const server = createServer(ctx.app);
+    await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+    const address = server.address();
+    if (address === null || typeof address === 'string') throw new Error('No port');
+    const boundary = 'xxBOUNDARYxx';
+    const part = (name: string, value: string): string =>
+      `--${boundary}\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`;
+    const head = [
+      'POST /api/content-items HTTP/1.1',
+      `Host: 127.0.0.1:${String(address.port)}`,
+      `Content-Type: multipart/form-data; boundary=${boundary}`,
+      'Content-Length: 1000000',
+      `Idempotency-Key: ${key}`,
+      ...(identity ? [`${MOCK_USER_HEADER}: ${identity}`] : []),
+      '',
+      '',
+    ].join('\r\n');
+    const body =
+      part('kind', 'lang') +
+      part('engineSlug', 'ftm') +
+      part('langCode', 'fr') +
+      `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="pack.zip"\r\nContent-Type: application/zip\r\n\r\n`;
+    const socket = connect(address.port, '127.0.0.1');
+    await new Promise<void>((done) => socket.once('connect', done));
+    socket.write(head + body);
+    socket.write(Buffer.alloc(4096, 1));
+    // Give the server time to start streaming the file to disk, then drop the connection.
+    await new Promise((done) => setTimeout(done, 150));
+    socket.destroy();
+    await new Promise((done) => setTimeout(done, 50));
+    await new Promise<void>((done) => server.close(() => {
+      done();
+    }));
+  });
+
+  then('the scratch temporary directory should become empty', async () => {
+    if (!scratchTemp) throw new Error('No scratch directory');
+    const dir = scratchTemp;
+    const deadline = Date.now() + 2000;
+    while (readdirSync(dir).length > 0 && Date.now() < deadline) await new Promise((done) => setTimeout(done, 25));
+    expect(readdirSync(dir)).toEqual([]);
+    // Let the route's catch block release the Idempotency-Key claim.
+    await new Promise((done) => setTimeout(done, 50));
   });
 
   given('the server is draining', () => {

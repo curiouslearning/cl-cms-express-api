@@ -57,6 +57,8 @@ export function parseMultipart(req: Request, limits: MultipartLimits): Promise<P
     const fields: Record<string, string> = {};
     const files: Record<string, UploadedFile> = {};
     const writes: Promise<void>[] = [];
+    /** Open streams, destroyed when the client goes away so every write settles. */
+    const open: { stream: NodeJS.ReadableStream & { destroy: (error?: Error) => void }; out: { destroy: () => void } }[] = [];
     let failure: Error | undefined;
     let settled = false;
 
@@ -120,6 +122,7 @@ export function parseMultipart(req: Request, limits: MultipartLimits): Promise<P
         head: new Uint8Array(0),
       };
       files[field] = file;
+      open.push({ stream, out });
 
       stream.on('data', (chunk: Buffer) => {
         if (file.head.byteLength < HEAD_BYTES) {
@@ -158,10 +161,22 @@ export function parseMultipart(req: Request, limits: MultipartLimits): Promise<P
       finish();
     });
     parser.on('close', finish);
-    req.on('aborted', () => {
+    // A client that disconnects mid-body: busboy never closes, so tear the streams down ourselves.
+    // Destroying the write streams settles `writes`, and `finish` then deletes the temporary files.
+    const interrupted = (): void => {
+      if (settled || req.complete) return;
       fail(new BadRequestError('The upload was interrupted'));
+      for (const { stream, out } of open) {
+        stream.unpipe();
+        stream.destroy();
+        out.destroy();
+      }
+      req.unpipe(parser);
+      parser.destroy();
       finish();
-    });
+    };
+    req.on('aborted', interrupted);
+    req.on('close', interrupted);
 
     req.pipe(parser);
   });

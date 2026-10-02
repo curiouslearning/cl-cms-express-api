@@ -30,7 +30,7 @@ export interface AppDeps {
   /** Mark the session cookie `Secure` (production behind HTTPS). */
   secureCookies?: boolean;
   /** Upload size limits in bytes (default 200 MB ZIP, 2 MB icon). */
-  uploadLimits?: UploadLimits | undefined;
+  uploadLimits?: Partial<UploadLimits> | undefined;
   /** Structured JSON logger (default: info level to stdout). */
   logger?: Logger;
   /** Readiness turns 503 while draining (set by the shutdown controller). */
