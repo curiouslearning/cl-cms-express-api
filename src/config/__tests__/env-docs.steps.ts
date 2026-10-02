@@ -22,8 +22,16 @@ const steps: StepDefinitions = ({ given, then }) => {
       return match?.[1] ? [{ key: match[1], value: (match[2] ?? '').trim() }] : [];
     });
 
+  // Read before the schema (in server.ts): an active line in .env would be meaningless, so they stay commented.
+  const BOOTSTRAP_KEYS = ['ENV_FILE'];
+
   given('the variables the server reads', () => {
-    readKeys = [...ENV_KEYS];
+    readKeys = ENV_KEYS.filter((key) => !BOOTSTRAP_KEYS.includes(key));
+  });
+
+  then(/^"(.*)" should be a commented-out line in "(.*)"$/, (key: string) => {
+    expect(planned().map((p) => p.key)).toContain(key);
+    expect(active()).not.toContain(key);
   });
 
   given(/^the documented variables in "(.*)" and "(.*)"$/, (example: string, doc: string) => {

@@ -7,6 +7,7 @@ Feature: Container image
     And the runtime stage should install production dependencies only
     And the runtime stage should copy "dist" and "drizzle"
     And the runtime stage should run as the user "node"
+    And the runtime stage should set "TRUST_PROXY=1"
     And it should expose port 3000
     And it should check health at "/health/live"
     And it should start with "node dist/server.js"

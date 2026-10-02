@@ -18,8 +18,8 @@ A test (`src/config/__tests__/env-docs.feature`) fails if this file, `.env.examp
 |---|---|---|---|---|---|
 | `NODE_ENV` | no | `development` | no | leave `development` | `production` (set in the Docker image) |
 | `PORT` | no | `3000` | no | `3000` (the SPA's Vite proxy points here, D4) | Cloud Run injects it; don't set it by hand |
-| `ENV_FILE` | no | `.env` | no | leave unset | unset; Cloud Run passes real env vars |
-| `TRUST_PROXY` | no | `0` | no | `0` | `1` behind Cloud Run's front end, so client IPs (rate limits, logs) are right |
+| `ENV_FILE` | no | `.env` | no | leave unset (commented out in `.env.example`: it is read before the file) | unset; Cloud Run passes real env vars |
+| `TRUST_PROXY` | yes behind a proxy | `0` | no | `0` | **`1` behind Cloud Run** (the Docker image sets it). Otherwise every client shares one rate-limit bucket and logs show the proxy's IP |
 | `SHUTDOWN_TIMEOUT_MS` | no | `10000` | no | default | keep below Cloud Run's termination grace (10 s by default; up to 25 000 if raised) |
 | `DATA_SOURCE` | no | `mock` | no | `mock` | `mock` until B-LATER-1 adds `postgres` |
 | `DATABASE_URL` | no | `data/app.db` | no (yes once Postgres) | default SQLite file (only the `learners` template uses it) | with B-LATER-1, the Postgres URL from Secret Manager `cms-database-url` |

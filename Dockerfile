@@ -11,8 +11,10 @@ COPY src ./src
 RUN npm run build
 
 FROM node:22-bookworm-slim AS runtime
+# TRUST_PROXY=1: Cloud Run's front end is one proxy hop; without it every client shares one rate-limit bucket.
 ENV NODE_ENV=production \
-    PORT=3000
+    PORT=3000 \
+    TRUST_PROXY=1
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force

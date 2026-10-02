@@ -37,6 +37,10 @@ const steps: StepDefinitions = ({ given, then }) => {
     expect(runtime()).toMatch(new RegExp(`^USER ${user}$`, 'm'));
   });
 
+  then(/^the runtime stage should set "(.*)"$/, (assignment: string) => {
+    expect(runtime()).toContain(assignment);
+  });
+
   then(/^it should expose port (\d+)$/, (port: string) => {
     expect(text).toMatch(new RegExp(`^EXPOSE ${port}$`, 'm'));
   });

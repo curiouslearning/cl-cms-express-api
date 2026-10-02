@@ -9,6 +9,9 @@ Feature: Environment documentation stays in step with the code
     Then every variable the server reads should be an active line in ".env.example"
     And every variable the server reads should be described in "env.README.md"
 
+  Scenario: Variables read before the schema are documented but commented out
+    Then "ENV_FILE" should be a commented-out line in ".env.example"
+
   Scenario: Nothing active in .env.example is unread
     Then every active line in ".env.example" should be a variable the server reads
 

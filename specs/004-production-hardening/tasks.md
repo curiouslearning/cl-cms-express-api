@@ -128,3 +128,8 @@ Serial order: T001–T009.
   `@/features/health/health.routes` (Principle I). Added `healthModule` and switched app.ts to it. New architecture
   scenarios (`src/features/__tests__/architecture.feature`): every feature folder has an `index.ts`, and nothing
   outside a feature imports its internals. Both failed first on exactly this defect.
+- [X] T013 (QA D9 + TRUST_PROXY) `.env.example` no longer has an active `ENV_FILE=.env` line (it is read before the
+  file, so it is now commented out and documented as such). The Docker image sets `TRUST_PROXY=1`; without it every
+  client behind Cloud Run shares one rate-limit bucket. `.env.example` and `env.README.md` say so. Checks: the env
+  docs scenario "Variables read before the schema are documented but commented out", and the container scenario
+  "the runtime stage should set TRUST_PROXY=1" (both seen failing first).
