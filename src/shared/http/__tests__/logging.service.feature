@@ -35,3 +35,13 @@ Feature: Log redaction and levels
       | /api%2Fpreviews%2FAbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde/%ZZ        | /api/previews/[redacted]/%ZZ   |
       | /api%252Fpreviews%252FAbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde        | /api/previews/[redacted]       |
       | /api//previews/AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde/              | /api/previews/[redacted]/      |
+
+  Scenario Outline: Anything shaped like a token is redacted from every logged string
+    Then redacting "<input>" should give "<output>"
+
+    Examples:
+      | input                                                            | output                                    |
+      | Failed to decode param 'AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde%E0' | Failed to decode param '[redacted]%E0' |
+      | key=AbCdEfGhIjKlMnOpQrStUvWxYz012345                             | key=[redacted]                            |
+      | key=AbCdEfGhIjKlMnOpQrStUvWxYz01234                              | key=AbCdEfGhIjKlMnOpQrStUvWxYz01234       |
+      | /api/content-items/c0000000-0000-4000-8000-000000000003          | /api/content-items/c0000000-0000-4000-8000-000000000003 |

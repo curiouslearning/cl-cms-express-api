@@ -147,3 +147,12 @@ Serial order: T001–T009.
   `redactPath` now decodes segment by segment (a malformed segment stays raw), repeats until stable (at most 4
   passes) and collapses repeated slashes before matching. Covered by service rows and an API outline over the three
   shapes (red first).
+
+## Final QA fixes (round 3)
+
+- [X] T016 (QA D2, major) The `URIError` warn logged `err.message`, which quotes the undecodable parameter, so a
+  preview token reached the logs (`/api/previews/<token>%E0/`). The warn now logs a fixed `{ reason: 'URIError' }`.
+  As defense in depth the logger redacts every run of 32+ base64url characters in every logged string, keeping
+  UUIDs readable (ids and request ids are not secrets); the `crmcp_` rule stays. An API outline over `%E0`, `%ZZ`
+  and a malformed asset path checks the exact warn fields and that no 8-character piece of the token is in any log
+  line; service rows cover the token shape, the 31-character boundary and a UUID (red first: 5 rows failed).

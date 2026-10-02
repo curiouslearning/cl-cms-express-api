@@ -323,6 +323,11 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     await anonymousGet(`${previewBase()}/${file}`);
   });
 
+  when(/^I GET the preview path "(.*)" without credentials$/, async (template: string) => {
+    if (!previewToken) throw new Error('No preview was created');
+    await anonymousGet(template.replace('{token}', previewToken));
+  });
+
   when(/^I GET "(.*)" without credentials$/, async (url: string) => {
     await anonymousGet(url);
   });
@@ -635,6 +640,35 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
   given(/^I use the remembered secret (\d+) as a bearer token$/, (index: string) => {
     identity = null;
     bearer = secrets[Number(index) - 1] ?? null;
+  });
+
+  const piecesOf = (secret: string, size: number): string[] =>
+    Array.from({ length: Math.max(0, secret.length - size + 1) }, (_, start) => secret.slice(start, start + size));
+
+  const expectNoPiece = (secret: string, size: number): void => {
+    expect(secret.length).toBeGreaterThanOrEqual(size);
+    expect(ctx.logs.length).toBeGreaterThan(0);
+    const leaks = piecesOf(secret, size).filter((piece) => ctx.logs.some((line) => line.includes(piece)));
+    expect(leaks).toEqual([]);
+  };
+
+  then(/^no captured log line should contain any (\d+)-character piece of a remembered secret$/, (size: string) => {
+    expect(secrets.length).toBeGreaterThan(0);
+    for (const secret of secrets) expectNoPiece(secret, Number(size));
+  });
+
+  then(/^no captured log line should contain any (\d+)-character piece of "(.*)"$/, (size: string, secret: string) => {
+    expectNoPiece(secret, Number(size));
+  });
+
+  then(/^a "(.*)" log line "(.*)" should have exactly the fields (.*)$/, (level: string, msg: string, fields: string) => {
+    const lines = logLines().filter((line) => line.level === level && line.msg === msg);
+    expect(lines.length).toBeGreaterThan(0);
+    const expected = JSON.parse(fields) as Record<string, unknown>;
+    for (const line of lines) {
+      const { time: _time, level: _level, msg: _msg, reqId: _reqId, ...rest } = line as LogLine & { time?: unknown };
+      expect(rest).toEqual(expected);
+    }
   });
 
   then('no captured log line should contain a remembered secret', () => {

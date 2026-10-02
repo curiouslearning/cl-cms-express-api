@@ -75,3 +75,18 @@ Feature: Structured request logging
       | /api%2Fpreviews%2FAbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde/%ZZ     |
       | /api%252Fpreviews%252FAbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde     |
       | /api//previews/AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde/           |
+
+  Scenario Outline: A preview URL with a malformed escape logs no piece of its token
+    Given I am signed in as an editor
+    And I created a preview of content item "c0000000-0000-4000-8000-000000000003"
+    And I remember the response field "token" as a secret
+    When I GET the preview path "<path>" without credentials
+    Then the response status should be 400
+    And a "warn" log line "malformed URL encoding" should have exactly the fields {"reason":"URIError"}
+    And no captured log line should contain any 8-character piece of a remembered secret
+
+    Examples:
+      | path                          |
+      | /api/previews/{token}%E0/     |
+      | /api/previews/{token}%ZZ/     |
+      | /api/previews/x/{token}%ZZ    |

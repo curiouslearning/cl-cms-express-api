@@ -27,6 +27,17 @@ const SECRETS: [RegExp, string][] = [
   [/\/api\/previews\/[^/\s"'?#]*/gi, '/api/previews/[redacted]'],
 ];
 
+/** Defense in depth: any run of 32+ base64url characters looks like a token (previews use 43). */
+const TOKEN_SHAPED = /[A-Za-z0-9_-]{32,}/g;
+/** Ids are UUIDs, which are 36 base64url characters; they are not secrets and must stay readable. */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const redactText = (text: string): string =>
+  SECRETS.reduce((current, [pattern, replacement]) => current.replace(pattern, replacement), text).replace(
+    TOKEN_SHAPED,
+    (run) => (UUID.test(run) ? run : '[redacted]'),
+  );
+
 /** Decoding passes before giving up on a path that keeps changing (double, triple … encoding). */
 const MAX_DECODE_PASSES = 4;
 
@@ -55,7 +66,7 @@ export function redactPath(raw: string): string {
 
 /** Hides secrets in every string of a value, recursively. */
 export function redact(value: unknown): unknown {
-  if (typeof value === 'string') return SECRETS.reduce((text, [pattern, replacement]) => text.replace(pattern, replacement), value);
+  if (typeof value === 'string') return redactText(value);
   if (Array.isArray(value)) return value.map(redact);
   if (value instanceof Error) return redact({ name: value.name, message: value.message });
   if (typeof value === 'object' && value !== null) {

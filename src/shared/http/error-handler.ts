@@ -48,7 +48,8 @@ const translate = (err: unknown, log: Logger): Translated => {
   // Express decodes route params; a malformed escape (e.g. "%E0%A4%A") is the client's mistake, and anonymous
   // callers must not be able to fill the error log with it.
   if (err instanceof URIError) {
-    log.warn('malformed URL encoding', { err: err.message });
+    // The message quotes the undecodable parameter (it can be a preview token), so it is never logged.
+    log.warn('malformed URL encoding', { reason: 'URIError' });
     return envelope(400, 'BAD_REQUEST', 'Malformed percent-encoding in the URL');
   }
   log.error('unexpected error', errorFields(err, false));
