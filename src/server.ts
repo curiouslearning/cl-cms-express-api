@@ -1,11 +1,16 @@
 import { createApp, startCms } from '@/app';
 import { loadEnv } from '@/config/env';
+import { contentItemBlobs } from '@/features/content-items';
 import { createRepositories } from '@/shared/data/repositories';
+import { createLocalObjectStore } from '@/shared/storage/object-store';
 import { createDb } from '@/shared/db/client';
 
 const env = loadEnv();
 const { db, close } = createDb(env.DATABASE_URL, env.MIGRATIONS_DIR);
-const repositories = createRepositories(env.DATA_SOURCE);
+const repositories = createRepositories(env.DATA_SOURCE, {
+  // Mock blobs live on disk in development so uploads survive restarts; seeds are written once.
+  objects: createLocalObjectStore(env.OBJECT_STORE_DIR, contentItemBlobs()),
+});
 const isProduction = env.NODE_ENV === 'production';
 
 const app = createApp({

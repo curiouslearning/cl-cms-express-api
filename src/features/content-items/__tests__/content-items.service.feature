@@ -15,3 +15,8 @@ Feature: Content items service
   Scenario: Demoting a language pack cascades to nothing
     When "editor@example.org" demotes the item "c0000000-0000-4000-8000-000000000004"
     Then no dependent items should have been demoted
+
+  Scenario: Every seeded item has a ZIP and every seeded language pack an icon
+    When I build the seed blobs
+    Then every seeded content item should have a readable ZIP
+    And every seeded language pack should have a PNG icon

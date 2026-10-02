@@ -12,7 +12,10 @@ export interface ContentItemRecord {
   status: ContentStatus;
   filename: string;
   size: number;
-  hasIcon: boolean;
+  /** Object-store key of the uploaded ZIP. */
+  storageKey: string;
+  /** Object-store key of the PNG icon (language packs only). */
+  iconStorageKey: string | null;
   versionNotes: string;
   uploadedBy: string | null;
   promotedBy: string | null;

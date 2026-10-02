@@ -1,8 +1,12 @@
+import { unzipSync } from 'fflate';
 import { defineFeature, loadFeature } from 'jest-cucumber';
+import type { ObjectSeed } from '@/shared/storage/object-store';
 import { featurePath } from '@test/support/test-app';
 import { createMockEnginesRepository } from '@/features/engines';
 import { createMockLanguagesRepository } from '@/features/languages';
 import type { ContentItemsRepository } from '../content-items.repository';
+import { contentItemBlobs } from '../content-items.blobs';
+import { contentItemsFixtures } from '../content-items.fixtures';
 import { createMockContentItemsRepository } from '../content-items.repository.mock';
 import { createContentItemsService } from '../content-items.service';
 import type { DemotionResult, PromotionResult, SupersededReport } from '../content-items.types';
@@ -73,6 +77,29 @@ defineFeature(feature, (test) => {
     then('no dependent items should have been demoted', () => {
       expect(demotion.item.status).toBe('development');
       expect(demotion.cascaded).toEqual([]);
+    });
+  });
+
+  test('Every seeded item has a ZIP and every seeded language pack an icon', ({ when, then, and }) => {
+    let blobs: ObjectSeed = {};
+    when('I build the seed blobs', () => {
+      blobs = contentItemBlobs();
+    });
+    then('every seeded content item should have a readable ZIP', () => {
+      for (const row of contentItemsFixtures()) {
+        const zip = blobs[row.storageKey];
+        expect(zip?.contentType).toBe('application/zip');
+        expect(Object.keys(unzipSync(zip?.bytes ?? new Uint8Array())).length).toBeGreaterThan(0);
+      }
+    });
+    and('every seeded language pack should have a PNG icon', () => {
+      const langs = contentItemsFixtures().filter((row) => row.kind === 'lang');
+      expect(langs.length).toBeGreaterThan(0);
+      for (const row of langs) {
+        const icon = row.iconStorageKey ? blobs[row.iconStorageKey] : undefined;
+        expect(icon?.contentType).toBe('image/png');
+        expect([...(icon?.bytes.slice(0, 4) ?? [])]).toEqual([0x89, 0x50, 0x4e, 0x47]);
+      }
     });
   });
 });

@@ -150,6 +150,20 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     bearer = raw;
   });
 
+  let notedObjects: string[] = [];
+
+  given(/^I note the stored files of content item "(.*)"$/, async (id: string) => {
+    const row = await ctx.repositories.contentItems.findById(id);
+    if (!row) throw new Error(`No content item ${id}`);
+    notedObjects = [row.storageKey, ...(row.iconStorageKey ? [row.iconStorageKey] : [])];
+    for (const key of notedObjects) expect(await ctx.repositories.objects.exists(key)).toBe(true);
+  });
+
+  then('the noted stored files should be gone', async () => {
+    expect(notedObjects.length).toBeGreaterThan(0);
+    for (const key of notedObjects) expect(await ctx.repositories.objects.exists(key)).toBe(false);
+  });
+
   given('the server does not use mock authentication', async () => {
     ctx.handle.close();
     ctx = createTestContext({ authProvider: 'google' });

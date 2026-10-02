@@ -124,6 +124,7 @@ export function buildCms({ db, repositories: repos, authProvider, testIdentity, 
         engines: repos.engines,
         languages: repos.languages,
         listPinnedVersions: manifests.pinnedVersions,
+        objects: repos.objects,
         // Content moving between channels changes what the all-development manifest lists.
         onChange: async (reason) => {
           await manifests.reconcileAllDevelopment();

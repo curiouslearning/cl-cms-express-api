@@ -44,7 +44,7 @@ and committed green.
   - "Temporary files are removed after the handler"
 
   (FR-002; R1)
-- [ ] T003 Content items gain `storageKey`/`iconStorageKey` (with `hasIcon` derived) in
+- [X] T003 Content items gain `storageKey`/`iconStorageKey` (with `hasIcon` derived) in
   `content-items.repository.ts`, the mock, the fixtures and the service. Add `content-items.blobs.ts`: deterministic
   ZIPs for every seeded item and a PNG icon for every lang item (R9). Register `objects` in
   `src/shared/data/repositories.ts`, seeded with the blobs. Add `OBJECT_STORE_DIR` to `src/config/env.ts` (default

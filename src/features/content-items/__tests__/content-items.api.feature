@@ -163,3 +163,10 @@ Feature: Content items API
     When I POST "/api/content-items/c0000000-0000-4000-8000-000000000011/promotion"
     Then the response status should be 200
     And the response field "item.status" should equal "production"
+
+  Scenario: Removing superseded versions also removes their stored files
+    Given I note the stored files of content item "c0000000-0000-4000-8000-000000000011"
+    And I am signed in as an editor
+    When I DELETE "/api/content-items/superseded"
+    Then the response status should be 204
+    And the noted stored files should be gone

@@ -37,7 +37,11 @@ const item = (seed: Seed): ContentItemRecord => {
     status: seed.status,
     filename: `${seed.engineSlug}-${token}-v${String(seed.version)}.zip`,
     size: seed.size,
-    hasIcon: seed.kind === 'lang',
+    storageKey: `zips/${seed.engineSlug}-${token}-v${String(seed.version)}-${seed.id.slice(-8)}.zip`,
+    iconStorageKey:
+      seed.kind === 'lang'
+        ? `icons/${seed.engineSlug}__${bookSlug || '_'}__${langCode}-v${String(seed.version)}-${seed.id.slice(-8)}.png`
+        : null,
     versionNotes: seed.versionNotes ?? '',
     uploadedBy: seed.uploadedBy ?? 'editor@curiouslearning.org',
     promotedBy,

@@ -1,5 +1,6 @@
 import type { EnginesRepository } from '@/features/engines';
 import type { LanguagesRepository } from '@/features/languages';
+import type { ObjectStore } from '@/shared/storage/object-store';
 import { ConflictError, NotFoundError } from '@/shared/http/errors';
 import {
   logicalKey,
@@ -26,6 +27,8 @@ export interface ContentItemsServiceDeps {
   languages: Pick<LanguagesRepository, 'findAll'>;
   /** `engine|book|lang|version` keys pinned by manifest entries; supplied by the manifests feature. */
   listPinnedVersions: () => Promise<Set<string>>;
+  /** Blob storage; superseded clean-up deletes the removed versions' files. */
+  objects?: Pick<ObjectStore, 'delete'>;
   /** Called after a successful editorial change, e.g. to schedule a rebuild. */
   onChange?: (reason: string) => Promise<void>;
   now?: () => Date;
@@ -39,6 +42,7 @@ export function createContentItemsService({
   engines,
   languages,
   listPinnedVersions,
+  objects,
   onChange = () => Promise.resolve(),
   now = () => new Date(),
 }: ContentItemsServiceDeps): ContentItemsService {
@@ -68,7 +72,7 @@ export function createContentItemsService({
       status: row.status,
       size: row.size,
       filename: row.filename,
-      hasIcon: row.hasIcon,
+      hasIcon: row.iconStorageKey !== null,
       uploadedBy: row.uploadedBy,
       promotedBy: row.promotedBy,
       promotedAt: row.promotedAt?.toISOString() ?? null,
@@ -109,6 +113,18 @@ export function createContentItemsService({
         !pinned.has(pinKey(row.engineSlug, row.bookSlug, row.langCode, row.version)),
     );
     return { scanned: all.length, rows };
+  };
+
+  /** Best effort: a file that cannot be deleted is logged, never surfaced to the caller (FR-011). */
+  const deleteObjects = async (rows: ContentItemRecord[]): Promise<void> => {
+    const keys = rows.flatMap((row) => [row.storageKey, ...(row.iconStorageKey ? [row.iconStorageKey] : [])]);
+    for (const key of keys) {
+      try {
+        await objects?.delete(key);
+      } catch (error: unknown) {
+        console.error(`Could not delete stored object ${key}`, error);
+      }
+    }
   };
 
   const report = async (scanned: number, rows: ContentItemRecord[]): Promise<SupersededReport> => {
@@ -184,6 +200,7 @@ export function createContentItemsService({
       const { scanned, rows } = await superseded();
       const result = await report(scanned, rows);
       await repository.deleteByIds(rows.map((row) => row.id));
+      await deleteObjects(rows);
       if (rows.length > 0) await onChange('superseded versions removed');
       return result;
     },

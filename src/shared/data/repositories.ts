@@ -1,6 +1,6 @@
 // The single swap point between mock data and real data access. Aggregates feature ports the
 // way src/shared/db/schema.ts aggregates tables; contains no business logic.
-import { createMockContentItemsRepository, type ContentItemsRepository } from '@/features/content-items';
+import { contentItemBlobs, createMockContentItemsRepository, type ContentItemsRepository } from '@/features/content-items';
 import { createMockEnginesRepository, type EnginesRepository } from '@/features/engines';
 import { createMockLanguagesRepository, type LanguagesRepository } from '@/features/languages';
 import { createMockManifestsRepository, type ManifestsRepository } from '@/features/manifests';
@@ -8,6 +8,7 @@ import { createMockMcpTokensRepository, type McpTokensRepository } from '@/featu
 import { createMockPublishingRepository, type PublishingRepository } from '@/features/publishing';
 import { createMockSessionsRepository, type SessionsRepository } from '@/features/session';
 import { createMockUsersRepository, type UsersRepository } from '@/features/users';
+import { createMemoryObjectStore, type ObjectStore } from '@/shared/storage/object-store';
 
 export interface Repositories {
   engines: EnginesRepository;
@@ -18,6 +19,8 @@ export interface Repositories {
   mcpTokens: McpTokensRepository;
   publishing: PublishingRepository;
   sessions: SessionsRepository;
+  /** Blob storage (ZIPs, icons). Not a repository, but swapped the same way. */
+  objects: ObjectStore;
 }
 
 /**
@@ -37,6 +40,7 @@ export const createMockRepositories = (): Repositories => ({
   mcpTokens: createMockMcpTokensRepository(),
   publishing: createMockPublishingRepository(),
   sessions: createMockSessionsRepository(),
+  objects: createMemoryObjectStore(contentItemBlobs()),
 });
 
 const factories: Record<DataSource, () => Repositories> = {

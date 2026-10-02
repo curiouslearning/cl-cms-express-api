@@ -22,6 +22,8 @@ const envSchema = z
     PORT: z.coerce.number().int().positive().default(3000),
     DATABASE_URL: z.string().min(1).default('data/app.db'),
     MIGRATIONS_DIR: z.string().min(1).default('drizzle'),
+    /** Directory of the local mock object store (ZIPs, icons). */
+    OBJECT_STORE_DIR: z.string().min(1).default('data/objects'),
     /** Where CMS data comes from; see src/shared/data/repositories.ts. */
     DATA_SOURCE: z.enum(DATA_SOURCES).default('mock'),
     /** Comma-separated browser origins allowed to call the API with credentials. */
