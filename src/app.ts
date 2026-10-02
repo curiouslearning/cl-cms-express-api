@@ -135,6 +135,18 @@ export function buildCms({
         listPinnedVersions: manifests.pinnedVersions,
         objects: repos.objects,
         languageExists: async (code) => (await repos.languages.findByCode(code)) !== undefined,
+        // POC autoAddUploadedLanguagePack: an allowlisted uploader uses their own target (possibly none).
+        autoAdd: async (email, tile) => {
+          try {
+            const user = await repos.users.findByEmail(email);
+            const target = user ? user.autoAddManifest : await manifests.allDevelopmentId();
+            if (!target) return null;
+            return (await manifests.addDevelopmentEntry(target, tile, email)) ? target : null;
+          } catch (error: unknown) {
+            console.error('Auto-add after upload failed', error);
+            return null;
+          }
+        },
         uploadLimits,
         // Content moving between channels changes what the all-development manifest lists.
         onChange: async (reason) => {

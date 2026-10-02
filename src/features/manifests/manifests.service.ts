@@ -35,6 +35,17 @@ export interface ManifestsService {
    * tiles with something in development. Never calls `onChange`, so it cannot loop.
    */
   reconcileAllDevelopment: () => Promise<{ changed: boolean; entryCount: number }>;
+  /**
+   * Adds a development entry for a tile unless it is already listed (POC auto-add). Never calls
+   * `onChange`: the upload that triggers it already scheduled a rebuild. The protected manifest is
+   * owned by reconciliation, and language manifests of another language are left alone.
+   * Resolves to whether the tile is now listed.
+   */
+  addDevelopmentEntry: (
+    id: string,
+    tile: Pick<ManifestEntry, 'engineSlug' | 'bookSlug' | 'langCode'>,
+    by: string,
+  ) => Promise<boolean>;
   /** `engine|book|lang|version` keys of every pinned entry, which cleanup must keep. */
   pinnedVersions: () => Promise<Set<string>>;
 }
@@ -223,6 +234,26 @@ export function createManifestsService({
     exists: async (id) => (await repository.findById(id)) !== undefined,
 
     allDevelopmentId: async () => (await repository.findAll()).find(isProtectedManifest)?.id ?? null,
+
+    addDevelopmentEntry: async (id, tile, by) => {
+      const manifest = await repository.findById(id);
+      if (!manifest) return false;
+      const listed = manifest.entries.some(
+        (e) => e.engineSlug === tile.engineSlug && e.bookSlug === tile.bookSlug && e.langCode === tile.langCode,
+      );
+      if (listed || isProtectedManifest(manifest)) return listed;
+      if (manifest.type === 'language' && manifest.langCode !== tile.langCode) return false;
+      const entry: ManifestEntry = {
+        ...tile,
+        channel: 'development',
+        pinnedVersion: null,
+        title: null,
+        userType: null,
+        cacheable: true,
+      };
+      await repository.update(id, { entries: [...manifest.entries, entry], updatedBy: by, updatedAt: now() });
+      return true;
+    },
 
     reconcileAllDevelopment: async () => {
       const [rows, ctx] = await Promise.all([repository.findAll(), context()]);

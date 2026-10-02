@@ -93,7 +93,7 @@ and committed green.
   - "A rejected upload stores nothing"
 
   (FR-001–FR-003, FR-004, FR-006, FR-008)
-- [ ] T006 [US1] Add auto-add to the uploader's manifest. Add `addDevelopmentEntry(manifestId, tile)` to manifests
+- [X] T006 [US1] Add auto-add to the uploader's manifest. Add `addDevelopmentEntry(manifestId, tile)` to manifests
   (no `onChange`; it skips duplicates and language manifests of another language), and a users port for the uploader's
   `autoAddManifest`. The protected target relies on reconciliation. `autoAddedTo` goes in the response. Scenarios in
   `content-items.uploads.api.feature`:
