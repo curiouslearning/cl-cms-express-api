@@ -13,6 +13,7 @@ import { MOCK_USER_HEADER, MOCK_USERS } from '@/features/users';
 import { ROLES } from '@/shared/auth/auth';
 import type { ErrorBody } from '@/shared/http/error-handler';
 import { LOG_LEVELS } from '@/shared/http/logging';
+import { decodeEverything, encodedPath } from './encoding';
 import { createTestContext, featurePath, roleFromPhrase, type TestContext } from './test-app';
 
 /**
@@ -321,6 +322,10 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
 
   when(/^I GET "(.*)" of the preview without credentials$/, async (file: string) => {
     await anonymousGet(`${previewBase()}/${file}`);
+  });
+
+  when(/^I GET "(.*)" with "(.*)" encoded (\d+) levels? deep without credentials$/, async (template: string, inner: string, levels: string) => {
+    await anonymousGet(encodedPath(template, inner, Number(levels)));
   });
 
   when(/^I GET the preview path "(.*)" without credentials$/, async (template: string) => {
@@ -648,7 +653,9 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
   const expectNoPiece = (secret: string, size: number): void => {
     expect(secret.length).toBeGreaterThanOrEqual(size);
     expect(ctx.logs.length).toBeGreaterThan(0);
-    const leaks = piecesOf(secret, size).filter((piece) => ctx.logs.some((line) => line.includes(piece)));
+    // A token that is only percent-encoded in a log line still leaks, so lines are fully decoded first.
+    const readable = ctx.logs.flatMap((line) => [line, decodeEverything(line)]);
+    const leaks = piecesOf(secret, size).filter((piece) => readable.some((line) => line.includes(piece)));
     expect(leaks).toEqual([]);
   };
 

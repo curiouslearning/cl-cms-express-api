@@ -90,3 +90,30 @@ Feature: Structured request logging
       | /api/previews/{token}%E0/     |
       | /api/previews/{token}%ZZ/     |
       | /api/previews/x/{token}%ZZ    |
+
+  Scenario Outline: Odd path shapes never put a piece of a preview token in the logs
+    Given I am not signed in
+    When I GET "<url>" without credentials
+    Then no captured log line should contain any 8-character piece of "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde"
+
+    Examples:
+      | url                                                                 |
+      | /api%2Fpreviews%2FAbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde%ZZ    |
+      | /api%5Cpreviews%5CAbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde       |
+      | /api/./previews/AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde         |
+      | /api/x/../previews/AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde      |
+      | /api/previews/%20AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde        |
+      | /api/previews/"AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde          |
+
+  Scenario Outline: A preview token encoded many levels deep never reaches the logs
+    Given I am not signed in
+    When I GET "<template>" with "<inner>" encoded <levels> levels deep without credentials
+    Then no captured log line should contain any 8-character piece of "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde"
+
+    Examples:
+      | template                 | inner                                                    | levels |
+      | /api%2Fpreviews%2F{x}%ZZ | AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde              | 1      |
+      | /api/previews/{x}/       | AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde              | 6      |
+      | /{x}                     | api/previews/AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde | 7      |
+      | /api/previews/{x}%ZZ     | AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde              | 6      |
+      | /api/previews/{x}        | AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde              | 40     |

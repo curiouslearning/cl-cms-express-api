@@ -1,6 +1,7 @@
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
+import { decodeEverything, encodedPath } from '@test/support/encoding';
 import { featurePath } from '@test/support/test-app';
-import { createLogger, LOG_LEVELS, redact, redactPath, type Logger, type LogLevel } from '../logging';
+import { createLogger, LOG_LEVELS, redact, redactPath, UNDECODABLE_PATH, type Logger, type LogLevel } from '../logging';
 
 const asLevel = (value: string): LogLevel => {
   const level = LOG_LEVELS.find((l) => l === value);
@@ -26,6 +27,25 @@ const steps: StepDefinitions = ({ given, when, then }) => {
 
   then(/^redacting the request path "(.*)" should give "(.*)"$/, (raw: string, output: string) => {
     expect(redactPath(raw)).toBe(output);
+  });
+
+  const expectHidden = (logged: string, secret: string): void => {
+    const readable = [logged, decodeEverything(logged)];
+    const pieces = Array.from({ length: secret.length - 7 }, (_, start) => secret.slice(start, start + 8));
+    expect(pieces.filter((piece) => readable.some((text) => text.includes(piece)))).toEqual([]);
+  };
+
+  then(/^redacting the request path "(.*)" should hide "(.*)"$/, (raw: string, secret: string) => {
+    expectHidden(redactPath(raw), secret);
+  });
+
+  then(/^redacting the request path "(.*)" with "(.*)" encoded (\d+) levels? deep should hide it$/, (template: string, inner: string, levels: string) => {
+    const secret = inner.split('/').pop() ?? inner;
+    expectHidden(redactPath(encodedPath(template, inner, Number(levels))), secret);
+  });
+
+  then(/^redacting the request path "(.*)" with "(.*)" encoded (\d+) levels? deep should be replaced whole$/, (template: string, inner: string, levels: string) => {
+    expect(redactPath(encodedPath(template, inner, Number(levels)))).toBe(UNDECODABLE_PATH);
   });
 
   given(/^a logger at level "(.*)"$/, (level: string) => {

@@ -156,3 +156,11 @@ Serial order: T001–T009.
   UUIDs readable (ids and request ids are not secrets); the `crmcp_` rule stays. An API outline over `%E0`, `%ZZ`
   and a malformed asset path checks the exact warn fields and that no 8-character piece of the token is in any log
   line; service rows cover the token shape, the 31-character boundary and a UUID (red first: 5 rows failed).
+- [X] T017 (QA D4, minor) More path shapes for preview-token redaction: `/api%2Fpreviews%2F<T>%ZZ`,
+  `/api%5Cpreviews%5C<T>`, `/api/./previews/<T>`, `/api/x/../previews/<T>`, `/api/previews/%20<T>`,
+  `/api/previews/"<T>`, and tokens or whole paths encoded 6, 7 and 40 levels deep (with and without a malformed
+  escape). The log checks now also fully decode each line, so a token that is only percent-encoded counts as a
+  leak. `redactPath` now decodes every valid escape run wherever it is (a malformed `%ZZ` or lone `%E0` no longer
+  keeps its whole segment raw), repeats until stable for up to 64 passes, and fails closed: a path still changing
+  after that is logged as a fixed placeholder. Service and API outlines (red first: the deep-encoding rows failed
+  with the 4-pass, per-segment decoder).

@@ -39,26 +39,35 @@ const redactText = (text: string): string =>
   );
 
 /** Decoding passes before giving up on a path that keeps changing (double, triple … encoding). */
-const MAX_DECODE_PASSES = 4;
+const MAX_DECODE_PASSES = 64;
 
-const decodeSegment = (segment: string): string => {
+const ESCAPE_RUN = /(?:%[0-9A-Fa-f]{2})+/g;
+const ASCII_ESCAPE = /%([0-7][0-9A-Fa-f])/g;
+
+/** Decodes one run of escapes; an invalid UTF-8 run still decodes its ASCII escapes. */
+const decodeRun = (run: string): string => {
   try {
-    return decodeURIComponent(segment);
+    return decodeURIComponent(run);
   } catch {
-    return segment; // A segment with a malformed escape stays raw; the others still decode.
+    return run.replace(ASCII_ESCAPE, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)));
   }
 };
 
+/** Shown instead of a path that is still changing after `MAX_DECODE_PASSES`: fail closed. */
+export const UNDECODABLE_PATH = '[redacted: path encoded too deeply]';
+
 /**
- * Redacts a request path. It is decoded segment by segment (a malformed escape only keeps its own segment raw),
- * repeatedly until stable so double-encoded `%252F` separators are seen, and repeated slashes are collapsed,
- * before the secret patterns run.
+ * Redacts a request path. Every valid escape is decoded, wherever it is (a malformed escape such as `%ZZ` or a
+ * lone `%E0` stays raw without stopping its neighbours from decoding), repeatedly until the path is stable, so
+ * `%252F` separators and tokens encoded many levels deep are seen. Repeated slashes are collapsed before the
+ * secret patterns run. A path still changing after the last pass is replaced whole.
  */
 export function redactPath(raw: string): string {
   let current = raw;
-  for (let pass = 0; pass < MAX_DECODE_PASSES; pass += 1) {
-    const next = current.split('/').map(decodeSegment).join('/');
+  for (let pass = 0; ; pass += 1) {
+    const next = current.replace(ESCAPE_RUN, decodeRun);
     if (next === current) break;
+    if (pass + 1 >= MAX_DECODE_PASSES) return UNDECODABLE_PATH;
     current = next;
   }
   return String(redact(current.replace(/\/{2,}/g, '/')));

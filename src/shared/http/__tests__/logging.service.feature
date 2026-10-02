@@ -45,3 +45,29 @@ Feature: Log redaction and levels
       | key=AbCdEfGhIjKlMnOpQrStUvWxYz012345                             | key=[redacted]                            |
       | key=AbCdEfGhIjKlMnOpQrStUvWxYz01234                              | key=AbCdEfGhIjKlMnOpQrStUvWxYz01234       |
       | /api/content-items/c0000000-0000-4000-8000-000000000003          | /api/content-items/c0000000-0000-4000-8000-000000000003 |
+
+  Scenario Outline: Odd path shapes never let a preview token through
+    Then redacting the request path "<path>" should hide "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde"
+
+    Examples:
+      | path                                                                  |
+      | /api%2Fpreviews%2FAbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde%ZZ      |
+      | /api%5Cpreviews%5CAbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde         |
+      | /api/./previews/AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde           |
+      | /api/x/../previews/AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde        |
+      | /api/previews/%20AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde          |
+      | /api/previews/"AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde            |
+
+  Scenario Outline: A preview token encoded many levels deep is still hidden
+    Then redacting the request path "<template>" with "<inner>" encoded <levels> levels deep should hide it
+
+    Examples:
+      | template               | inner                                                     | levels |
+      | /api%2Fpreviews%2F{x}%ZZ | AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde             | 1      |
+      | /api/previews/{x}/     | AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde               | 6      |
+      | /{x}                   | api/previews/AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde  | 7      |
+      | /api/previews/{x}%ZZ   | AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde               | 6      |
+      | /api/previews/{x}      | AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde               | 40     |
+
+  Scenario: A path still changing after the last decoding pass is replaced whole
+    Then redacting the request path "/api/previews/{x}" with "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde" encoded 70 levels deep should be replaced whole
