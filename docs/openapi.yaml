@@ -1,0 +1,1459 @@
+openapi: 3.1.0
+info:
+  title: Curious Learning CMS API
+  version: 0.2.0
+  summary: REST contract shared by cl-express-api and cl-cms-app (decision D1).
+  description: |
+    Normative contract for the CMS backend. Spec: `specs/002-cms-api-contract/`.
+
+    **Credentials.** A request is *signed in* with either a session cookie (`cl_cms_session`, from
+    `POST /api/session` while mock auth is on) or a personal access token sent as `Authorization: Bearer crmcp_…`.
+    A bearer `edit` token acts as role `user` and an `upload` token as `contributor`, never above the owner's current
+    role. Operations whose `security` lists only `cookieAuth` are **session only**: a bearer credential gets 403.
+    The allowlist and role are re-checked on every request.
+
+    **Roles** (`x-roles` on each operation): `admin` = everything; `user` = everything except user and token
+    administration; `contributor` = uploads and slug reservation, read-only elsewhere. "editor" = admin or user.
+
+    **Conventions.** Collections are bare JSON arrays. Fields that do not apply are `null` (never `""`); request
+    bodies accept `""` or `null` for them. Creates answer 201 with `Location`, deletes 204 with no body, and
+    background work 202. Every error uses the `Error` envelope. JSON bodies are limited to 100 kB.
+
+    **Not in this version.** Uploads, icons and preview (spec 003); `/health/live` and `/health/ready` (spec 004);
+    device-facing routes (open question M4); the MCP server (M5).
+servers:
+  - url: /
+    description: Same origin (the dev proxy forwards `/api` and `/health`; decision D4)
+security:
+  - cookieAuth: []
+  - bearerAuth: []
+tags:
+  - name: health
+  - name: session
+  - name: engines
+  - name: slugs
+  - name: languages
+  - name: content
+  - name: manifests
+  - name: publishing
+  - name: tokens
+  - name: users
+  - name: learners
+    description: Template feature kept until open question M6 is decided. Not used by the CMS.
+
+paths:
+  /health:
+    get:
+      tags: [health]
+      operationId: getHealth
+      summary: Liveness
+      security: []
+      x-roles: []
+      responses:
+        '200':
+          description: The process is up.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, uptime]
+                properties:
+                  status: { type: string, const: ok }
+                  uptime: { type: number, description: Seconds since start }
+
+  # ── Session ────────────────────────────────────────────────────────────────
+  /api/me:
+    get:
+      tags: [session]
+      operationId: getMe
+      summary: Who is signed in
+      description: Never 401. Invalid or missing credentials report `authenticated:false`.
+      security: []
+      x-roles: []
+      responses:
+        '200':
+          description: Current session state.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Session' }
+  /api/session:
+    post:
+      tags: [session]
+      operationId: signIn
+      summary: Mock sign-in (only mounted when AUTH_PROVIDER=mock)
+      description: |
+        Signs in as an allowlisted email, or as the first allowlisted user (ordered by email) holding a role.
+        Any previous session sent in the cookie is invalidated. 404 when the server is not using mock auth.
+      security: []
+      x-roles: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SignInRequest' }
+      responses:
+        '201':
+          description: Signed in.
+          headers:
+            Set-Cookie:
+              description: '`cl_cms_session=<id>; Path=/; HttpOnly; SameSite=Lax` (plus `Secure` in production).'
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Session' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [session]
+      operationId: signOut
+      summary: Sign out (idempotent)
+      security: []
+      x-roles: []
+      responses:
+        '204':
+          description: Session invalidated (if any) and cookie cleared.
+
+  # ── Engines and slugs ──────────────────────────────────────────────────────
+  /api/engines:
+    get:
+      tags: [engines]
+      operationId: listEngines
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: Engines that have been uploaded at least once.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Engine' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/engines/{slug}:
+    parameters:
+      - $ref: '#/components/parameters/EngineSlug'
+    get:
+      tags: [engines]
+      operationId: getEngine
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: The engine.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Engine' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [engines]
+      operationId: updateEngine
+      summary: Set orientation (schedules a rebuild)
+      x-roles: [admin, user]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [orientation]
+              properties:
+                orientation: { $ref: '#/components/schemas/Orientation' }
+      responses:
+        '200':
+          description: The updated engine.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Engine' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/engines/{slug}/cores:
+    parameters:
+      - $ref: '#/components/parameters/EngineSlug'
+    get:
+      tags: [engines]
+      operationId: listEngineCores
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: Cores (books) of the engine.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Core' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/engine-slugs:
+    get:
+      tags: [slugs]
+      operationId: listEngineSlugs
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: Every reserved engine slug, with the engine once it is initialized.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/ReservedEngine' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [slugs]
+      operationId: reserveEngineSlug
+      summary: Reserve a permanent engine slug
+      x-roles: [admin, user, contributor]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [slug, confirmed]
+              properties:
+                slug: { $ref: '#/components/schemas/ContentSlug' }
+                confirmed: { type: boolean, const: true }
+      responses:
+        '201':
+          description: Reserved.
+          headers:
+            Location: { $ref: '#/components/headers/Location' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReservedEngine' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/core-slugs:
+    get:
+      tags: [slugs]
+      operationId: listCoreSlugs
+      x-roles: [admin, user, contributor]
+      parameters:
+        - name: engineSlug
+          in: query
+          required: false
+          schema: { $ref: '#/components/schemas/ContentSlug' }
+      responses:
+        '200':
+          description: Reserved core slugs across engines (optionally one engine).
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/CoreSlugReservation' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [slugs]
+      operationId: reserveCoreSlug
+      summary: Reserve a permanent core slug under an initialized, core-level engine
+      x-roles: [admin, user, contributor]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [engineSlug, slug, confirmed]
+              properties:
+                engineSlug: { $ref: '#/components/schemas/ContentSlug' }
+                slug: { $ref: '#/components/schemas/ContentSlug' }
+                confirmed: { type: boolean, const: true }
+      responses:
+        '201':
+          description: Reserved.
+          headers:
+            Location: { $ref: '#/components/headers/Location' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CoreSlugReservation' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  # ── Languages ──────────────────────────────────────────────────────────────
+  /api/languages:
+    get:
+      tags: [languages]
+      operationId: listLanguages
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: Languages with game counts.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Language' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [languages]
+      operationId: createLanguage
+      summary: Create a language (schedules a rebuild)
+      x-roles: [admin, user]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code, displayName]
+              properties:
+                code: { $ref: '#/components/schemas/LanguageCode' }
+                displayName: { type: string, minLength: 1, maxLength: 100 }
+                displayNameNative: { type: string, maxLength: 100, default: '' }
+                description: { type: string, maxLength: 1000, default: '' }
+      responses:
+        '201':
+          description: Created.
+          headers:
+            Location: { $ref: '#/components/headers/Location' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Language' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/languages/{code}:
+    parameters:
+      - name: code
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/LanguageCode' }
+    get:
+      tags: [languages]
+      operationId: getLanguage
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: The language.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Language' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [languages]
+      operationId: updateLanguage
+      summary: Update display fields (the code is immutable; schedules a rebuild)
+      x-roles: [admin, user]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                displayName: { type: string, maxLength: 100, description: Empty is ignored. }
+                displayNameNative: { type: string, maxLength: 100 }
+                description: { type: string, maxLength: 1000 }
+      responses:
+        '200':
+          description: The updated language.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Language' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [languages]
+      operationId: deleteLanguage
+      summary: Delete a language with no language packs (schedules a rebuild)
+      x-roles: [admin, user]
+      responses:
+        '204': { description: Deleted. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  # ── Content items (inventory and lifecycle) ────────────────────────────────
+  /api/content-items:
+    get:
+      tags: [content]
+      operationId: listContentItems
+      summary: Inventory, newest first
+      x-roles: [admin, user, contributor]
+      parameters:
+        - { name: kind, in: query, schema: { $ref: '#/components/schemas/ContentKind' } }
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/Channel' } }
+        - { name: engineSlug, in: query, schema: { type: string, minLength: 1 } }
+        - { name: langCode, in: query, schema: { type: string, minLength: 1 } }
+      responses:
+        '200':
+          description: Content items with display titles and icon flags.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/ContentItem' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/content-items/superseded:
+    get:
+      tags: [content]
+      operationId: previewSupersededContent
+      summary: Older development versions that clean-up would remove (never production or pinned)
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: Clean-up preview.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SupersededReport' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    delete:
+      tags: [content]
+      operationId: removeSupersededContent
+      summary: Remove superseded development versions (reconciles all-development; schedules a rebuild)
+      x-roles: [admin, user]
+      responses:
+        '204': { description: Removed. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/content-items/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [content]
+      operationId: getContentItem
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: The content item.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ContentItem' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [content]
+      operationId: updateContentItem
+      summary: Edit version notes (trimmed; schedules a rebuild)
+      x-roles: [admin, user]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [versionNotes]
+              properties:
+                versionNotes: { type: string, maxLength: 2000 }
+      responses:
+        '200':
+          description: The updated item.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ContentItem' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/content-items/{id}/promotion:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [content]
+      operationId: promoteContentItem
+      summary: Promote to production (the previous production version returns to development)
+      description: Promoting an item already in production changes nothing and answers 200 with `replaced:null`.
+      x-roles: [admin, user]
+      responses:
+        '200':
+          description: Promoted.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PromotionResult' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/content-items/{id}/demotion:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [content]
+      operationId: demoteContentItem
+      summary: Demote to development, cascading engine → core/lang and core → lang
+      x-roles: [admin, user]
+      parameters:
+        - name: dryRun
+          in: query
+          description: '`true`/`1` previews the cascade without changing anything.'
+          schema: { type: string, enum: ['true', 'false', '1', '0'] }
+      responses:
+        '200':
+          description: Demoted (or the preview).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DemotionResult' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  # ── Manifests ──────────────────────────────────────────────────────────────
+  /api/manifests:
+    get:
+      tags: [manifests]
+      operationId: listManifests
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: Manifest summaries with live counts.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/ManifestSummary' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [manifests]
+      operationId: createManifest
+      summary: Create a manifest (schedules a rebuild)
+      x-roles: [admin, user]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ManifestCreate' }
+      responses:
+        '201':
+          description: Created, with resolutions.
+          headers:
+            Location: { $ref: '#/components/headers/Location' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Manifest' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/manifests/validation:
+    post:
+      tags: [manifests]
+      operationId: validateManifestEntries
+      summary: Resolve unsaved entries (dry run; stores nothing)
+      x-roles: [admin, user, contributor]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [entries]
+              properties:
+                entries:
+                  type: array
+                  maxItems: 500
+                  items: { $ref: '#/components/schemas/ManifestEntryInput' }
+      responses:
+        '200':
+          description: Resolutions, index-aligned with `entries`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ManifestValidation' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/manifests/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [manifests]
+      operationId: getManifest
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: The manifest with entries and resolutions.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Manifest' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [manifests]
+      operationId: updateManifest
+      summary: Update a manifest (409 for the protected all-development manifest; schedules a rebuild)
+      x-roles: [admin, user]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ManifestUpdate' }
+      responses:
+        '200':
+          description: The updated manifest.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Manifest' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    delete:
+      tags: [manifests]
+      operationId: deleteManifest
+      summary: Delete (409 if protected; users auto-adding to it move to all-development; schedules a rebuild)
+      x-roles: [admin, user]
+      responses:
+        '204': { description: Deleted. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  # ── Publishing ─────────────────────────────────────────────────────────────
+  /api/publishing:
+    get:
+      tags: [publishing]
+      operationId: getDeliveryStatus
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: CMS bucket rebuild state and public bucket publish state.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DeliveryStatus' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/publishing/changes:
+    get:
+      tags: [publishing]
+      operationId: getPublishingChanges
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: What changed since the last publish.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ChangeReport' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/publishing/rebuild-requests:
+    post:
+      tags: [publishing]
+      operationId: requestRebuild
+      summary: Rebuild the CMS bucket (queued and coalesced, never refused while running)
+      x-roles: [admin, user]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                mode: { type: string, enum: [full, targeted], default: full }
+                fresh: { type: boolean, default: true }
+      responses:
+        '202':
+          description: Accepted. Poll `GET /api/publishing`.
+          headers:
+            Location: { $ref: '#/components/headers/Location' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RebuildState' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/publishing/publish-requests:
+    post:
+      tags: [publishing]
+      operationId: requestPublish
+      summary: Publish the CMS bucket to the PUBLIC bucket (queued and coalesced)
+      x-roles: [admin, user]
+      responses:
+        '202':
+          description: Accepted. Poll `GET /api/publishing`.
+          headers:
+            Location: { $ref: '#/components/headers/Location' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PublishState' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  # ── Personal access tokens (session only) ──────────────────────────────────
+  /api/mcp-tokens:
+    get:
+      tags: [tokens]
+      operationId: listMcpTokens
+      summary: Own tokens, or every token (`scope=all`, admin only)
+      security:
+        - cookieAuth: []
+      x-roles: [admin, user, contributor]
+      parameters:
+        - name: scope
+          in: query
+          schema: { type: string, enum: [mine, all], default: mine }
+      responses:
+        '200':
+          description: Tokens (never the raw value or hash).
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/McpToken' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [tokens]
+      operationId: createMcpToken
+      summary: Create a token (contributors may only create `upload` tokens)
+      security:
+        - cookieAuth: []
+      x-roles: [admin, user, contributor]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, permission]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 100 }
+                permission: { $ref: '#/components/schemas/TokenPermission' }
+      responses:
+        '201':
+          description: 'Created. The raw `token` is returned only here (`Cache-Control: no-store`).'
+          headers:
+            Location: { $ref: '#/components/headers/Location' }
+            Cache-Control:
+              schema: { type: string, const: no-store }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CreatedMcpToken' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/mcp-tokens/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    delete:
+      tags: [tokens]
+      operationId: deleteMcpToken
+      summary: Revoke own token (admins may revoke any; others' tokens look missing)
+      security:
+        - cookieAuth: []
+      x-roles: [admin, user, contributor]
+      responses:
+        '204': { description: Revoked. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  # ── Users (allowlist; admin, session only) ─────────────────────────────────
+  /api/users:
+    get:
+      tags: [users]
+      operationId: listUsers
+      security:
+        - cookieAuth: []
+      x-roles: [admin]
+      responses:
+        '200':
+          description: Allowlisted users.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/User' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [users]
+      operationId: createUser
+      security:
+        - cookieAuth: []
+      x-roles: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email: { type: string, format: email }
+                role: { $ref: '#/components/schemas/Role' }
+                note: { type: [string, 'null'], maxLength: 500, description: '`""` is stored as null.' }
+                autoAddManifest:
+                  type: [string, 'null']
+                  description: Manifest id. Omitted means the all-development manifest; `null` or `""` means none.
+      responses:
+        '201':
+          description: Added.
+          headers:
+            Location: { $ref: '#/components/headers/Location' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/users/{email}:
+    parameters:
+      - name: email
+        in: path
+        required: true
+        schema: { type: string, format: email }
+    get:
+      tags: [users]
+      operationId: getUser
+      security:
+        - cookieAuth: []
+      x-roles: [admin]
+      responses:
+        '200':
+          description: The user.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [users]
+      operationId: updateUser
+      summary: Change role, note or auto-add manifest (admins cannot demote themselves)
+      security:
+        - cookieAuth: []
+      x-roles: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                role: { $ref: '#/components/schemas/Role' }
+                note: { type: [string, 'null'], maxLength: 500 }
+                autoAddManifest: { type: [string, 'null'], description: '`null` or `""` clears it.' }
+      responses:
+        '200':
+          description: The updated user.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [users]
+      operationId: deleteUser
+      summary: Remove a user and all of their tokens (admins cannot remove themselves)
+      security:
+        - cookieAuth: []
+      x-roles: [admin]
+      responses:
+        '204': { description: Removed. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  # ── Learners (template feature, M6) ────────────────────────────────────────
+  /api/learners:
+    get:
+      tags: [learners]
+      operationId: listLearners
+      security: []
+      x-roles: []
+      responses:
+        '200':
+          description: Learners.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Learner' } }
+    post:
+      tags: [learners]
+      operationId: createLearner
+      security: []
+      x-roles: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 100 }
+                email: { type: string, format: email }
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Learner' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/learners/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [learners]
+      operationId: getLearner
+      security: []
+      x-roles: []
+      responses:
+        '200':
+          description: The learner.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Learner' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [learners]
+      operationId: deleteLearner
+      security: []
+      x-roles: []
+      responses:
+        '204': { description: Deleted. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+components:
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: cl_cms_session
+      description: Session cookie (httpOnly, SameSite=Lax). Issued by `POST /api/session` in mock mode.
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: Personal access token `crmcp_` + 48 hex. Never accepted on session-only operations.
+
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    EngineSlug:
+      name: slug
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/ContentSlug' }
+
+  headers:
+    Location:
+      description: URL of the created resource (or of the status to poll, for 202).
+      schema: { type: string }
+
+  responses:
+    BadRequest:
+      description: '`VALIDATION_ERROR` (with `details`), `MALFORMED_JSON` or `BAD_REQUEST`.'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Unauthorized:
+      description: '`UNAUTHENTICATED`: no credential, or an invalid credential.'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Forbidden:
+      description: '`FORBIDDEN`: role too low, or a bearer credential on a session-only operation.'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NotFound:
+      description: '`NOT_FOUND`.'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Conflict:
+      description: '`CONFLICT`: already exists, protected, wrong state or still in use.'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    PayloadTooLarge:
+      description: '`PAYLOAD_TOO_LARGE`: JSON body over 100 kB. Applies to every operation with a body.'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              enum: [VALIDATION_ERROR, MALFORMED_JSON, BAD_REQUEST, UNAUTHENTICATED, FORBIDDEN, NOT_FOUND, CONFLICT,
+                     PAYLOAD_TOO_LARGE, UNSUPPORTED_MEDIA_TYPE, INTERNAL_ERROR]
+            message: { type: string }
+            details: { description: Validation issues (VALIDATION_ERROR only). }
+
+    Role: { type: string, enum: [admin, user, contributor] }
+    Channel: { type: string, enum: [development, production] }
+    ContentKind: { type: string, enum: [engine, core, lang] }
+    Orientation: { type: string, enum: [portrait, landscape, auto] }
+    ManifestType: { type: string, enum: [language, other] }
+    TokenPermission: { type: string, enum: [upload, edit] }
+    UserType: { type: string, enum: [child, parent, both] }
+    ContentSlug: { type: string, pattern: '^[a-z0-9][a-z0-9-]*$', maxLength: 64 }
+    LanguageCode: { type: string, pattern: '^[a-z0-9][a-z0-9-]*$', maxLength: 64 }
+    DateTime: { type: string, format: date-time }
+    NullableDateTime: { type: [string, 'null'], format: date-time }
+
+    Session:
+      type: object
+      required: [authenticated, provider, user]
+      properties:
+        authenticated: { type: boolean }
+        provider: { type: string, enum: [mock, google] }
+        user:
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/SessionUser'
+    SessionUser:
+      type: object
+      required: [email, name, picture, role, permissions]
+      properties:
+        email: { type: string, format: email }
+        name: { type: [string, 'null'] }
+        picture: { type: [string, 'null'] }
+        role: { $ref: '#/components/schemas/Role' }
+        permissions:
+          type: object
+          required: [canUpload, canEdit, canManageUsers]
+          properties:
+            canUpload: { type: boolean }
+            canEdit: { type: boolean }
+            canManageUsers: { type: boolean }
+    SignInRequest:
+      description: Exactly one of `email` or `role`.
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [email]
+          properties:
+            email: { type: string, format: email }
+        - type: object
+          additionalProperties: false
+          required: [role]
+          properties:
+            role: { $ref: '#/components/schemas/Role' }
+
+    Engine:
+      type: object
+      required: [slug, title, urlTemplate, userType, hasCoreLevel, orientation, createdAt]
+      properties:
+        slug: { $ref: '#/components/schemas/ContentSlug' }
+        title: { type: string }
+        urlTemplate: { type: string, description: 'Contains `{lang}` and optionally `{book}`.' }
+        userType: { type: string }
+        hasCoreLevel: { type: boolean }
+        orientation: { $ref: '#/components/schemas/Orientation' }
+        createdAt: { $ref: '#/components/schemas/DateTime' }
+    Core:
+      type: object
+      required: [engineSlug, slug, title, createdAt]
+      properties:
+        engineSlug: { type: string }
+        slug: { type: string }
+        title: { type: string }
+        createdAt: { $ref: '#/components/schemas/DateTime' }
+    ReservedEngine:
+      type: object
+      required: [slug, initialized, createdBy, createdAt, engine]
+      properties:
+        slug: { type: string }
+        initialized: { type: boolean, description: True after the engine's first upload. }
+        createdBy: { type: [string, 'null'] }
+        createdAt: { $ref: '#/components/schemas/DateTime' }
+        engine:
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/Engine'
+    CoreSlugReservation:
+      type: object
+      required: [engineSlug, slug, createdBy, createdAt]
+      properties:
+        engineSlug: { type: string }
+        slug: { type: string }
+        createdBy: { type: [string, 'null'] }
+        createdAt: { $ref: '#/components/schemas/DateTime' }
+
+    Language:
+      type: object
+      required: [code, tagId, displayName, displayNameNative, languageInEnglishName, description, createdAt,
+                 gamesInProduction, gamesInDevelopment]
+      properties:
+        code: { $ref: '#/components/schemas/LanguageCode' }
+        tagId: { type: string, description: Value devices see as the manifest `language` field. }
+        displayName: { type: string }
+        displayNameNative: { type: string }
+        languageInEnglishName: { type: string }
+        description: { type: string }
+        createdAt: { $ref: '#/components/schemas/DateTime' }
+        gamesInProduction: { type: integer, minimum: 0, description: Tiles with at least one production lang pack. }
+        gamesInDevelopment: { type: integer, minimum: 0, description: Tiles whose lang packs are all in development. }
+
+    ContentItem:
+      type: object
+      required: [id, kind, engineSlug, engineTitle, engineHasCoreLevel, bookSlug, bookTitle, langCode,
+                 languageDisplayName, version, versionNotes, status, size, filename, hasIcon, uploadedBy, promotedBy,
+                 promotedAt, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        kind: { $ref: '#/components/schemas/ContentKind' }
+        engineSlug: { type: string }
+        engineTitle: { type: string }
+        engineHasCoreLevel: { type: boolean }
+        bookSlug: { type: [string, 'null'] }
+        bookTitle: { type: [string, 'null'] }
+        langCode: { type: [string, 'null'] }
+        languageDisplayName: { type: [string, 'null'] }
+        version: { type: integer, minimum: 1 }
+        versionNotes: { type: string }
+        status: { $ref: '#/components/schemas/Channel' }
+        size: { type: integer, minimum: 0, description: Bytes }
+        filename: { type: string }
+        hasIcon: { type: boolean }
+        uploadedBy: { type: [string, 'null'] }
+        promotedBy: { type: [string, 'null'] }
+        promotedAt: { $ref: '#/components/schemas/NullableDateTime' }
+        createdAt: { $ref: '#/components/schemas/DateTime' }
+    PromotionResult:
+      type: object
+      required: [item, replaced]
+      properties:
+        item: { $ref: '#/components/schemas/ContentItem' }
+        replaced:
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/ContentItem'
+    DemotionResult:
+      type: object
+      required: [dryRun, item, cascaded]
+      properties:
+        dryRun: { type: boolean }
+        item: { $ref: '#/components/schemas/ContentItem' }
+        cascaded: { type: array, items: { $ref: '#/components/schemas/ContentItem' } }
+    SupersededReport:
+      type: object
+      required: [scanned, freedBytes, items]
+      properties:
+        scanned: { type: integer }
+        freedBytes: { type: integer }
+        items: { type: array, items: { $ref: '#/components/schemas/ContentItem' } }
+
+    ManifestEntryInput:
+      type: object
+      required: [engineSlug, langCode]
+      properties:
+        engineSlug: { type: string, minLength: 1 }
+        bookSlug: { type: [string, 'null'], default: null, description: '`""` or null for two-tier engines.' }
+        langCode: { type: string, minLength: 1 }
+        channel: { allOf: [{ $ref: '#/components/schemas/Channel' }], default: production }
+        pinnedVersion: { type: [integer, 'null'], minimum: 1, default: null }
+        title: { type: [string, 'null'], default: null }
+        userType:
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/UserType'
+          default: null
+        cacheable: { type: boolean, default: true }
+    ManifestEntry:
+      type: object
+      required: [engineSlug, bookSlug, langCode, channel, pinnedVersion, title, userType, cacheable]
+      properties:
+        engineSlug: { type: string }
+        bookSlug: { type: [string, 'null'] }
+        langCode: { type: string }
+        channel: { $ref: '#/components/schemas/Channel' }
+        pinnedVersion: { type: [integer, 'null'] }
+        title: { type: [string, 'null'] }
+        userType:
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/UserType'
+        cacheable: { type: boolean }
+    ResolvedPack:
+      type: object
+      required: [name, itemId, version, size, status]
+      properties:
+        name: { type: string, description: '"core", "book-<slug>" or "lang-<code>"' }
+        itemId: { type: string }
+        version: { type: integer }
+        size: { type: integer }
+        status: { $ref: '#/components/schemas/Channel' }
+    ResolvedEntry:
+      type: object
+      required: [entry, valid, development, problems, title, packs]
+      properties:
+        entry: { $ref: '#/components/schemas/ManifestEntry' }
+        valid: { type: boolean }
+        development: { type: boolean, description: Targets development or any resolved pack is in development. }
+        problems: { type: array, items: { type: string } }
+        title: { type: string }
+        packs: { type: array, items: { $ref: '#/components/schemas/ResolvedPack' } }
+    ManifestSummary:
+      type: object
+      required: [id, type, name, langCode, displayName, displayNameNative, description, enabled, devOnly, protected,
+                 entryCount, devEntryCount, brokenEntryCount, publicUrl, updatedBy, updatedAt, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        type: { $ref: '#/components/schemas/ManifestType' }
+        name: { type: string }
+        langCode: { type: [string, 'null'], description: null for `other` manifests. }
+        displayName: { type: string }
+        displayNameNative: { type: string }
+        description: { type: string }
+        enabled: { type: boolean }
+        devOnly: { type: boolean }
+        protected: { type: boolean, description: True only for the all-development manifest. }
+        entryCount: { type: integer }
+        devEntryCount: { type: integer }
+        brokenEntryCount: { type: integer }
+        publicUrl: { type: string, description: '`<publicBaseUrl>/static/manifests/<id>.json`' }
+        updatedBy: { type: [string, 'null'] }
+        updatedAt: { $ref: '#/components/schemas/DateTime' }
+        createdAt: { $ref: '#/components/schemas/DateTime' }
+    Manifest:
+      allOf:
+        - $ref: '#/components/schemas/ManifestSummary'
+        - type: object
+          required: [entries, resolved]
+          properties:
+            entries: { type: array, items: { $ref: '#/components/schemas/ManifestEntry' } }
+            resolved:
+              type: array
+              description: Index-aligned with `entries`.
+              items: { $ref: '#/components/schemas/ResolvedEntry' }
+    ManifestCreate:
+      type: object
+      required: [name]
+      description: '`type: language` requires a `langCode`, and its entries must all be in that language.'
+      properties:
+        type: { allOf: [{ $ref: '#/components/schemas/ManifestType' }], default: language }
+        name: { type: string, minLength: 1, maxLength: 200 }
+        langCode: { type: [string, 'null'], maxLength: 64 }
+        displayName: { type: string, maxLength: 200, default: '' }
+        displayNameNative: { type: string, maxLength: 200, default: '' }
+        description: { type: string, maxLength: 2000, default: '' }
+        enabled: { type: boolean, default: true }
+        entries:
+          type: array
+          maxItems: 500
+          default: []
+          items: { $ref: '#/components/schemas/ManifestEntryInput' }
+    ManifestUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        type: { $ref: '#/components/schemas/ManifestType' }
+        name: { type: string, minLength: 1, maxLength: 200 }
+        langCode: { type: [string, 'null'], maxLength: 64 }
+        displayName: { type: string, maxLength: 200 }
+        displayNameNative: { type: string, maxLength: 200 }
+        description: { type: string, maxLength: 2000 }
+        enabled: { type: boolean }
+        entries:
+          type: array
+          maxItems: 500
+          items: { $ref: '#/components/schemas/ManifestEntryInput' }
+    ManifestValidation:
+      type: object
+      required: [resolved, brokenCount, devCount]
+      properties:
+        resolved: { type: array, items: { $ref: '#/components/schemas/ResolvedEntry' } }
+        brokenCount: { type: integer }
+        devCount: { type: integer }
+
+    BucketInfo:
+      type: object
+      required: [backend, artifacts]
+      properties:
+        backend: { type: string, description: '"mock" until real buckets exist.' }
+        artifacts: { type: integer }
+    RebuildSummary:
+      type: object
+      required: [ok, written, skipped, deleted, total, ms, errors]
+      properties:
+        ok: { type: boolean }
+        written: { type: integer }
+        skipped: { type: integer }
+        deleted: { type: integer }
+        total: { type: integer }
+        ms: { type: integer }
+        errors: { type: array, items: { type: string } }
+    PublishSummary:
+      type: object
+      required: [ok, copied, upToDate, deleted, total, ms, error, cdnInvalidated, cdnError]
+      properties:
+        ok: { type: boolean }
+        copied: { type: integer }
+        upToDate: { type: integer }
+        deleted: { type: integer }
+        total: { type: integer }
+        ms: { type: integer }
+        error: { type: [string, 'null'] }
+        cdnInvalidated: { type: [integer, 'null'] }
+        cdnError: { type: [string, 'null'] }
+    RebuildState:
+      type: object
+      required: [state, running, scheduled, mode, phase, currentItem, pendingReasons, requestId, completionId,
+                 startedAt, finishedAt, error, lastResult]
+      properties:
+        state: { type: string, enum: [idle, current, queued, running, failed] }
+        running: { type: boolean }
+        scheduled: { type: boolean, description: Another rebuild is queued behind the running one. }
+        mode: { type: [string, 'null'], enum: [full, targeted, null] }
+        phase: { type: [string, 'null'] }
+        currentItem: { type: [string, 'null'] }
+        pendingReasons: { type: array, items: { type: string } }
+        requestId: { type: integer, description: Latest requested revision. }
+        completionId: { type: integer, description: Revision the CMS bucket represents. }
+        startedAt: { $ref: '#/components/schemas/NullableDateTime' }
+        finishedAt: { $ref: '#/components/schemas/NullableDateTime' }
+        error: { type: [string, 'null'] }
+        lastResult:
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/RebuildSummary'
+    PublishState:
+      type: object
+      required: [state, running, intendedRevision, representedRevision, runningRevision, startedAt, finishedAt,
+                 failedAt, error, lastResult]
+      properties:
+        state:
+          type: string
+          enum: [idle, pending, running, succeeded, failed]
+          description: '`pending` = the CMS revision is ahead of the published one (unpublished changes).'
+        running: { type: boolean }
+        intendedRevision: { type: integer }
+        representedRevision: { type: integer, description: Revision the PUBLIC bucket represents. }
+        runningRevision: { type: [integer, 'null'] }
+        startedAt: { $ref: '#/components/schemas/NullableDateTime' }
+        finishedAt: { $ref: '#/components/schemas/NullableDateTime' }
+        failedAt: { $ref: '#/components/schemas/NullableDateTime' }
+        error: { type: [string, 'null'] }
+        lastResult:
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/PublishSummary'
+    DeliveryStatus:
+      type: object
+      required: [cms, public, baseUrl, publicBaseUrl, cdnEnabled, lastPublishAt, daysSincePublish, rebuild, publish]
+      properties:
+        cms: { $ref: '#/components/schemas/BucketInfo' }
+        public: { $ref: '#/components/schemas/BucketInfo' }
+        baseUrl: { type: string, description: Base URL of the CMS bucket. }
+        publicBaseUrl: { type: string, description: Base URL of the PUBLIC bucket. }
+        cdnEnabled: { type: boolean }
+        lastPublishAt: { $ref: '#/components/schemas/NullableDateTime' }
+        daysSincePublish: { type: [integer, 'null'], minimum: 0 }
+        rebuild: { $ref: '#/components/schemas/RebuildState' }
+        publish: { $ref: '#/components/schemas/PublishState' }
+    ChangeReport:
+      type: object
+      required: [since, changes]
+      properties:
+        since: { $ref: '#/components/schemas/NullableDateTime' }
+        changes:
+          oneOf:
+            - type: 'null'
+            - type: object
+              required: [uploaded, promoted, demoted, manifests, languages]
+              properties:
+                uploaded:
+                  type: array
+                  items:
+                    type: object
+                    required: [label, by, at, status]
+                    properties:
+                      label: { type: string }
+                      by: { type: [string, 'null'] }
+                      at: { $ref: '#/components/schemas/DateTime' }
+                      status: { $ref: '#/components/schemas/Channel' }
+                promoted:
+                  type: array
+                  items:
+                    type: object
+                    required: [label, by, at, currentStatus]
+                    properties:
+                      label: { type: string }
+                      by: { type: [string, 'null'] }
+                      at: { $ref: '#/components/schemas/DateTime' }
+                      currentStatus: { $ref: '#/components/schemas/Channel' }
+                demoted:
+                  type: array
+                  items:
+                    type: object
+                    required: [label, by, at]
+                    properties:
+                      label: { type: string }
+                      by: { type: [string, 'null'] }
+                      at: { $ref: '#/components/schemas/DateTime' }
+                manifests:
+                  type: array
+                  items:
+                    type: object
+                    required: [id, name, type, langCode, updatedAt, updatedBy]
+                    properties:
+                      id: { type: string }
+                      name: { type: string }
+                      type: { $ref: '#/components/schemas/ManifestType' }
+                      langCode: { type: [string, 'null'] }
+                      updatedAt: { $ref: '#/components/schemas/DateTime' }
+                      updatedBy: { type: [string, 'null'] }
+                languages:
+                  type: array
+                  items:
+                    type: object
+                    required: [code, displayName, createdAt]
+                    properties:
+                      code: { type: string }
+                      displayName: { type: string }
+                      createdAt: { $ref: '#/components/schemas/DateTime' }
+
+    McpToken:
+      type: object
+      required: [id, ownerEmail, name, permission, last4, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        ownerEmail: { type: string }
+        name: { type: string }
+        permission: { $ref: '#/components/schemas/TokenPermission' }
+        last4: { type: string, minLength: 4, maxLength: 4 }
+        createdAt: { $ref: '#/components/schemas/DateTime' }
+    CreatedMcpToken:
+      allOf:
+        - $ref: '#/components/schemas/McpToken'
+        - type: object
+          required: [token]
+          properties:
+            token: { type: string, pattern: '^crmcp_[0-9a-f]{48}$', description: Shown once; store it now. }
+
+    User:
+      type: object
+      required: [email, role, note, addedBy, autoAddManifest, createdAt]
+      properties:
+        email: { type: string, format: email }
+        role: { $ref: '#/components/schemas/Role' }
+        note: { type: [string, 'null'] }
+        addedBy: { type: [string, 'null'] }
+        autoAddManifest: { type: [string, 'null'], description: Manifest that receives this user's language uploads. }
+        createdAt: { $ref: '#/components/schemas/DateTime' }
+
+    Learner:
+      type: object
+      required: [id, name, email, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        email: { type: string, format: email }
+        createdAt: { $ref: '#/components/schemas/DateTime' }
