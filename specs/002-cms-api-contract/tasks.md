@@ -169,7 +169,7 @@ because `docs/openapi.yaml` already describes the end state.
 
 **Independent Test**: status → editorial change → publish pending → publish → succeeded.
 
-- [ ] T009 [US4] Replace the job port in `src/features/publishing/publishing.repository.ts` with the publisher port
+- [X] T009 [US4] Replace the job port in `src/features/publishing/publishing.repository.ts` with the publisher port
   (data-model §8). Add `publishing.fixtures.ts` and rewrite `publishing.repository.mock.ts` as the deterministic
   state machine. Update `publishing.types.ts`, `publishing.validation.ts` (`rebuildRequestSchema`) and
   `publishing.service.ts` (`status` with `daysSincePublish`, `requestRebuild`, `requestPublish`,

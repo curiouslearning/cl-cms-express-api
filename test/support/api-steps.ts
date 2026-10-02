@@ -233,6 +233,13 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     expect(field(path)).toEqual(JSON.parse(json));
   });
 
+  then(/^the response list "(.*)" should have no "(.*)" equal to (.+)$/, (path: string, key: string, json: string) => {
+    const items = field(path);
+    if (!Array.isArray(items) || items.length === 0) throw new Error(`Expected a non-empty list at ${path}`);
+    const unexpected: unknown = JSON.parse(json);
+    for (const item of items) expect((item as Record<string, unknown>)[key]).not.toEqual(unexpected);
+  });
+
   then(/^the response field "(.*)" should be a list of (\d+) items?$/, (path: string, count: string) => {
     expect(field(path)).toHaveLength(Number(count));
   });

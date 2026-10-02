@@ -72,6 +72,12 @@ export function buildCms({ db, repositories: repos, authProvider, testIdentity, 
   const auth = createAuthProvider(strategies);
   const sessionRouters = session.routers(auth);
 
+  const publishing = publishingModule({
+    repository: repos.publishing,
+    contentItems: repos.contentItems,
+    manifests: repos.manifests,
+    languages: repos.languages,
+  });
   const manifests = manifestsModule({
     repository: repos.manifests,
     engines: repos.engines,
@@ -117,16 +123,7 @@ export function buildCms({ db, repositories: repos, authProvider, testIdentity, 
     },
     { path: '/api/manifests', access: 'signed-in', router: manifests.router },
     { path: '/api/mcp-tokens', access: 'session', router: mcpTokensModule({ repository: repos.mcpTokens }) },
-    {
-      path: '/api/publishing',
-      access: 'signed-in',
-      router: publishingModule({
-        repository: repos.publishing,
-        contentItems: repos.contentItems,
-        manifests: repos.manifests,
-        languages: repos.languages,
-      }),
-    },
+    { path: '/api/publishing', access: 'signed-in', router: publishing.router },
   ];
   return { mounts, auth };
 }

@@ -1,11 +1,12 @@
 import { Router } from 'express';
 import { currentUser, EDITOR_ROLES, requireRole } from '@/shared/auth/auth';
 import type { PublishingService } from './publishing.service';
-import { jobIdParamsSchema, startJobSchema } from './publishing.validation';
+import { rebuildRequestSchema } from './publishing.validation';
 
 /** Mounted at /api/publishing. */
 export function createPublishingRouter(service: PublishingService): Router {
   const router = Router();
+  const editorOnly = requireRole(EDITOR_ROLES);
 
   router.get('/', async (_req, res) => {
     res.json(await service.status());
@@ -15,15 +16,16 @@ export function createPublishingRouter(service: PublishingService): Router {
     res.json(await service.changes());
   });
 
-  // Jobs can outlive any HTTP timeout: answer 202 and let clients poll the job.
-  router.post('/jobs', requireRole(EDITOR_ROLES), async (req, res) => {
-    const job = await service.startJob(startJobSchema.parse(req.body), currentUser(req).email);
-    res.status(202).location(`${req.baseUrl}/jobs/${job.id}`).json(job);
+  // Work can outlive any HTTP timeout: answer 202 and let clients poll the delivery status.
+  router.post('/rebuild-requests', editorOnly, async (req, res) => {
+    const input = rebuildRequestSchema.parse(req.body ?? {});
+    const state = await service.requestRebuild(input, currentUser(req).email);
+    res.status(202).location(req.baseUrl).json(state);
   });
 
-  router.get('/jobs/:id', async (req, res) => {
-    const { id } = jobIdParamsSchema.parse(req.params);
-    res.json(await service.getJob(id));
+  router.post('/publish-requests', editorOnly, async (req, res) => {
+    const state = await service.requestPublish(currentUser(req).email);
+    res.status(202).location(req.baseUrl).json(state);
   });
 
   return router;

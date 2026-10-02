@@ -1,8 +1,12 @@
 import { z } from 'zod';
-import { JOB_KINDS } from './publishing.types';
+import { REBUILD_MODES } from './publishing.types';
 
-export const jobIdParamsSchema = z.object({ id: z.uuid() });
+/** Body of POST /api/publishing/rebuild-requests; an absent body means a fresh full rebuild. */
+export const rebuildRequestSchema = z
+  .object({
+    mode: z.enum(REBUILD_MODES).default('full'),
+    fresh: z.boolean().default(true),
+  })
+  .strict();
 
-export const startJobSchema = z.object({ kind: z.enum(JOB_KINDS) });
-
-export type StartJobInput = z.infer<typeof startJobSchema>;
+export type RebuildRequestInput = z.infer<typeof rebuildRequestSchema>;

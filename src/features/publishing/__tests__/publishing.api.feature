@@ -1,15 +1,21 @@
 Feature: Publishing API
   As a CMS editor
-  I want to see what changed since the last publish and trigger rebuilds and publishes
+  I want to see the delivery state, what changed since the last publish, and to rebuild and publish
   So that devices get vetted content on purpose
 
-  Scenario: Publishing status
+  Scenario: Delivery status has every field the delivery banner needs
     Given I am signed in as a contributor
     When I GET "/api/publishing"
     Then the response status should be 200
     And the response should match:
       """
-      { "lastPublishAt": "2026-09-20T17:00:00.000Z", "rebuild": null, "publish": { "kind": "publish", "state": "succeeded" } }
+      { "cms": { "backend": "mock", "artifacts": 42 }, "public": { "backend": "mock", "artifacts": 42 },
+        "baseUrl": "https://cms-bucket.mock.invalid", "publicBaseUrl": "https://public-bucket.mock.invalid",
+        "cdnEnabled": false, "lastPublishAt": "2026-09-20T17:00:00.000Z",
+        "rebuild": { "state": "current", "running": false, "scheduled": false, "pendingReasons": [],
+                     "requestId": 3, "completionId": 3, "error": null },
+        "publish": { "state": "succeeded", "running": false, "intendedRevision": 3, "representedRevision": 3,
+                     "runningRevision": null, "failedAt": null, "error": null } }
       """
 
   Scenario: What changed since the last publish
@@ -28,42 +34,69 @@ Feature: Publishing API
     Then the response field "changes.promoted.0.label" should equal "engine ftm v2"
     And the response field "changes.demoted.0.label" should equal "engine ftm v1"
 
-  Scenario: Starting a publish job
+  Scenario: Requesting a rebuild of the CMS bucket
     Given I am signed in as an editor
-    When I POST "/api/publishing/jobs" with:
+    When I POST "/api/publishing/rebuild-requests" with:
       """
-      { "kind": "publish" }
+      { "mode": "full", "fresh": true }
       """
     Then the response status should be 202
+    And the response header "Location" should be "/api/publishing"
     And the response should match:
       """
-      { "kind": "publish", "requestedBy": "editor@curiouslearning.org" }
+      { "state": "current", "mode": "full", "requestId": 4, "completionId": 4 }
       """
-    When I GET the returned location
-    Then the response status should be 200
-    And the response field "state" should equal "succeeded"
+    When I GET "/api/publishing"
+    Then the response field "publish.state" should equal "pending"
+
+  Scenario: A rebuild request needs no body
+    Given I am signed in as an admin
+    When I POST "/api/publishing/rebuild-requests"
+    Then the response status should be 202
+    And the response field "mode" should equal "full"
+
+  Scenario: Publishing is separate from rebuilding
+    Given I am signed in as an editor
+    When I POST "/api/publishing/rebuild-requests"
+    And I POST "/api/publishing/publish-requests"
+    Then the response status should be 202
+    And the response header "Location" should be "/api/publishing"
+    And the response should match:
+      """
+      { "state": "succeeded", "intendedRevision": 4, "representedRevision": 4 }
+      """
+    When I GET "/api/publishing"
+    Then the response field "publish.state" should equal "succeeded"
+    And the response field "daysSincePublish" should equal 0
     When I GET "/api/publishing/changes"
     Then the response field "changes.uploaded" should be a list of 0 items
 
-  Scenario: Starting a rebuild job
-    Given I am signed in as an admin
-    When I POST "/api/publishing/jobs" with:
-      """
-      { "kind": "rebuild" }
-      """
+  Scenario: A publish request with nothing new is still accepted
+    Given I am signed in as an editor
+    When I POST "/api/publishing/publish-requests"
+    And I POST "/api/publishing/publish-requests"
     Then the response status should be 202
-    When I GET "/api/publishing"
-    Then the response field "rebuild.kind" should equal "rebuild"
 
-  Scenario: Contributors cannot publish
+  Scenario Outline: Contributors cannot rebuild or publish
     Given I am signed in as a contributor
-    When I POST "/api/publishing/jobs" with:
-      """
-      { "kind": "publish" }
-      """
+    When I POST "<path>"
     Then the response status should be 403
 
-  Scenario: Fetching a job that does not exist
-    Given I am signed in as a contributor
-    When I GET "/api/publishing/jobs/d0000000-0000-4000-8000-00000000ffff"
-    Then the response status should be 404
+    Examples:
+      | path                              |
+      | /api/publishing/rebuild-requests  |
+      | /api/publishing/publish-requests  |
+
+  Scenario: An unknown rebuild mode is a validation error
+    Given I am signed in as an editor
+    When I POST "/api/publishing/rebuild-requests" with:
+      """
+      { "mode": "everything" }
+      """
+    Then the response status should be 400
+    And the error code should be "VALIDATION_ERROR"
+
+  Scenario: Manifests in the change report use null for "no language"
+    Given I am signed in as an editor
+    When I GET "/api/publishing/changes"
+    Then the response list "changes.manifests" should have no "langCode" equal to ""

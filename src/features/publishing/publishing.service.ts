@@ -1,17 +1,19 @@
-import { randomUUID } from 'node:crypto';
 import type { ContentItemRecord, ContentItemsRepository } from '@/features/content-items';
 import type { LanguagesRepository } from '@/features/languages';
 import type { ManifestsRepository } from '@/features/manifests';
-import { ConflictError, NotFoundError } from '@/shared/http/errors';
-import type { PublishingJobRecord, PublishingRepository } from './publishing.repository';
-import type { ChangeReport, PublishingJob, PublishingStatus } from './publishing.types';
-import type { StartJobInput } from './publishing.validation';
+import type { PublishingRepository, PublishStateRecord, RebuildStateRecord } from './publishing.repository';
+import type { ChangeReport, DeliveryStatus, PublishState, RebuildState } from './publishing.types';
+import type { RebuildRequestInput } from './publishing.validation';
 
 export interface PublishingService {
-  status: () => Promise<PublishingStatus>;
+  status: () => Promise<DeliveryStatus>;
   changes: () => Promise<ChangeReport>;
-  startJob: (input: StartJobInput, by: string) => Promise<PublishingJob>;
-  getJob: (id: string) => Promise<PublishingJob>;
+  requestRebuild: (input: RebuildRequestInput, by: string) => Promise<RebuildState>;
+  requestPublish: (by: string) => Promise<PublishState>;
+  /** Used by other features after an editorial change: a targeted, non-fresh rebuild. */
+  scheduleRebuild: (reason: string) => Promise<void>;
+  /** Base URL of the PUBLIC bucket (for manifest public URLs). */
+  publicBaseUrl: () => Promise<string>;
 }
 
 export interface PublishingServiceDeps {
@@ -20,19 +22,27 @@ export interface PublishingServiceDeps {
   manifests: Pick<ManifestsRepository, 'findAll'>;
   languages: Pick<LanguagesRepository, 'findAll'>;
   now?: () => Date;
-  generateId?: () => string;
 }
 
 const DAY_MS = 86_400_000;
+/** Who requests the rebuilds that editorial changes schedule. */
+const SYSTEM = 'system';
 
-const toJob = (row: PublishingJobRecord): PublishingJob => ({
-  id: row.id,
-  kind: row.kind,
-  state: row.state,
-  requestedBy: row.requestedBy,
-  requestedAt: row.requestedAt.toISOString(),
-  finishedAt: row.finishedAt?.toISOString() ?? null,
-  error: row.error,
+const iso = (date: Date | null): string | null => date?.toISOString() ?? null;
+
+const toRebuild = (row: RebuildStateRecord): RebuildState => ({
+  ...row,
+  startedAt: iso(row.startedAt),
+  finishedAt: iso(row.finishedAt),
+});
+
+/** `pending` = the CMS bucket is ahead of what the PUBLIC bucket represents. */
+const toPublish = (row: PublishStateRecord, cmsRevision: number): PublishState => ({
+  ...row,
+  state: !row.running && row.state !== 'failed' && cmsRevision > row.representedRevision ? 'pending' : row.state,
+  startedAt: iso(row.startedAt),
+  finishedAt: iso(row.finishedAt),
+  failedAt: iso(row.failedAt),
 });
 
 const label = (i: ContentItemRecord): string =>
@@ -46,25 +56,30 @@ export function createPublishingService({
   manifests,
   languages,
   now = () => new Date(),
-  generateId = randomUUID,
 }: PublishingServiceDeps): PublishingService {
+  const requestRebuild = async ({ mode, fresh }: RebuildRequestInput, by: string, reason: string) =>
+    toRebuild(await repository.requestRebuild({ mode, fresh, reason, requestedBy: by, at: now() }));
+
   return {
     status: async () => {
-      const [lastPublishAt, rebuild, publish] = await Promise.all([
-        repository.lastPublishAt(),
-        repository.latestJob('rebuild'),
-        repository.latestJob('publish'),
-      ]);
+      const d = await repository.delivery();
       return {
-        lastPublishAt: lastPublishAt?.toISOString() ?? null,
-        daysSincePublish: lastPublishAt ? Math.floor((now().getTime() - lastPublishAt.getTime()) / DAY_MS) : null,
-        rebuild: rebuild ? toJob(rebuild) : null,
-        publish: publish ? toJob(publish) : null,
+        cms: d.cms,
+        public: d.public,
+        baseUrl: d.baseUrl,
+        publicBaseUrl: d.publicBaseUrl,
+        cdnEnabled: d.cdnEnabled,
+        lastPublishAt: iso(d.lastPublishAt),
+        daysSincePublish: d.lastPublishAt
+          ? Math.max(0, Math.floor((now().getTime() - d.lastPublishAt.getTime()) / DAY_MS))
+          : null,
+        rebuild: toRebuild(d.rebuild),
+        publish: toPublish(d.publish, d.rebuild.completionId),
       };
     },
 
     changes: async () => {
-      const since = await repository.lastPublishAt();
+      const since = (await repository.delivery()).lastPublishAt;
       if (!since) return { since: null, changes: null };
       const [items, manifestRows, languageRows] = await Promise.all([
         contentItems.findAll(),
@@ -94,7 +109,7 @@ export function createPublishingService({
               id: m.id,
               name: m.name,
               type: m.type,
-              langCode: m.langCode,
+              langCode: m.langCode || null,
               updatedAt: m.updatedAt.toISOString(),
               updatedBy: m.updatedBy,
             })),
@@ -105,18 +120,18 @@ export function createPublishingService({
       };
     },
 
-    startJob: async ({ kind }, by) => {
-      const latest = await repository.latestJob(kind);
-      if (latest && (latest.state === 'queued' || latest.state === 'running')) {
-        throw new ConflictError(`A ${kind} job is already ${latest.state}`);
-      }
-      return toJob(await repository.startJob({ id: generateId(), kind, requestedBy: by, requestedAt: now() }));
+    requestRebuild: (input, by) => requestRebuild(input, by, 'manual rebuild'),
+
+    requestPublish: async (by) => {
+      const row = await repository.requestPublish({ requestedBy: by, at: now() });
+      const { rebuild } = await repository.delivery();
+      return toPublish(row, rebuild.completionId);
     },
 
-    getJob: async (id) => {
-      const row = await repository.findJob(id);
-      if (!row) throw new NotFoundError(`Publishing job ${id} not found`);
-      return toJob(row);
+    scheduleRebuild: async (reason) => {
+      await requestRebuild({ mode: 'targeted', fresh: false }, SYSTEM, reason);
     },
+
+    publicBaseUrl: async () => (await repository.delivery()).publicBaseUrl,
   };
 }
