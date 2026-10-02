@@ -209,9 +209,12 @@ because `docs/openapi.yaml` already describes the end state.
   - add "A language pack can be promoted while its engine is still in development" (spec edge case; POC behaviour).
 
   (FR-022, FR-023, SC-003)
-- [ ] T012 [P] [US5] Verify the engine orientation contract in `src/features/engines/__tests__/engines.api.feature`:
+- [X] T012 [P] [US5] Verify the engine orientation contract in `src/features/engines/__tests__/engines.api.feature`:
   add "Contributors cannot change orientation" and "An unknown orientation is a validation error" if they are
   missing, and change any code they reveal in `engines.routes.ts`/`engines.service.ts`. (US5-6)
+  *Done:* both scenarios were already in the baseline ("Contributors cannot change engines", "Rejecting an unknown
+  orientation"). Added "Every documented orientation is accepted and kept" and "Changing orientation of an unknown
+  engine answers 404"; no code change was needed.
 
 ---
 

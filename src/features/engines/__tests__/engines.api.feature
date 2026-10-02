@@ -139,3 +139,21 @@ Feature: Engines API
       """
     Then the response status should be 400
     And the error code should be "BAD_REQUEST"
+
+  Scenario Outline: Every documented orientation is accepted and kept
+    Given I am signed in as an editor
+    When I send PATCH "/api/engines/crwp" with the body {"orientation": "<orientation>"}
+    Then the response status should be 200
+    When I GET "/api/engines/crwp"
+    Then the response field "orientation" should equal "<orientation>"
+
+    Examples:
+      | orientation |
+      | portrait    |
+      | landscape   |
+      | auto        |
+
+  Scenario: Changing orientation of an unknown engine answers 404
+    Given I am signed in as an editor
+    When I send PATCH "/api/engines/nope" with the body {"orientation": "auto"}
+    Then the response status should be 404
