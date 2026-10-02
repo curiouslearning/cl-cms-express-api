@@ -1,0 +1,25 @@
+Feature: Languages service
+  Game counting and language lifecycle rules, independent of HTTP
+
+  Scenario: A game counts as production when any of its language packs is in production
+    Given these language packs exist:
+      | engineSlug | bookSlug | langCode | status      |
+      | ftm        |          | en       | production  |
+      | ftm        |          | en       | development |
+      | crwp       | the-cat  | en       | development |
+      | ftm        |          | fr       | development |
+    When I count games per language
+    Then "en" should have 1 production and 1 development game
+    And "fr" should have 0 production and 1 development game
+
+  Scenario: The native name defaults to the display name
+    Given the clock reads "2026-10-01T09:00:00.000Z"
+    When I create the language "de" named "German"
+    Then the created language should have native name "German" and be created at "2026-10-01T09:00:00.000Z"
+
+  Scenario: A language with any content cannot be deleted
+    Given these language packs exist:
+      | engineSlug | bookSlug | langCode | status      |
+      | ftm        |          | sw       | development |
+    When I try to delete the language "sw"
+    Then a "ConflictError" should be raised

@@ -1,0 +1,183 @@
+import type { EnginesRepository } from '@/features/engines';
+import type { LanguagesRepository } from '@/features/languages';
+import { BadRequestError, NotFoundError } from '@/shared/http/errors';
+import {
+  logicalKey,
+  type ContentItemFilter,
+  type ContentItemRecord,
+  type ContentItemsRepository,
+} from './content-items.repository';
+import type { ContentItem, DemotionResult, PromotionResult, SupersededReport } from './content-items.types';
+import type { UpdateContentItemInput } from './content-items.validation';
+
+export interface ContentItemsService {
+  list: (filter?: ContentItemFilter) => Promise<ContentItem[]>;
+  get: (id: string) => Promise<ContentItem>;
+  update: (id: string, input: UpdateContentItemInput) => Promise<ContentItem>;
+  promote: (id: string, by: string) => Promise<PromotionResult>;
+  demote: (id: string, options: { dryRun: boolean; by: string }) => Promise<DemotionResult>;
+  findSuperseded: () => Promise<SupersededReport>;
+  removeSuperseded: () => Promise<SupersededReport>;
+}
+
+export interface ContentItemsServiceDeps {
+  repository: ContentItemsRepository;
+  engines: Pick<EnginesRepository, 'findAll' | 'findCores'>;
+  languages: Pick<LanguagesRepository, 'findAll'>;
+  /** `engine|book|lang|version` keys pinned by manifest entries; supplied by the manifests feature. */
+  listPinnedVersions: () => Promise<Set<string>>;
+  now?: () => Date;
+}
+
+export const pinKey = (engineSlug: string, bookSlug: string, langCode: string, version: number): string =>
+  `${engineSlug}|${bookSlug}|${langCode}|${String(version)}`;
+
+export function createContentItemsService({
+  repository,
+  engines,
+  languages,
+  listPinnedVersions,
+  now = () => new Date(),
+}: ContentItemsServiceDeps): ContentItemsService {
+  /** Builds a mapper that adds engine, core and language display titles. */
+  const presenter = async (): Promise<(row: ContentItemRecord) => ContentItem> => {
+    const [engineRows, coreRows, languageRows] = await Promise.all([
+      engines.findAll(),
+      engines.findCores(),
+      languages.findAll(),
+    ]);
+    const engineBySlug = new Map(engineRows.map((e) => [e.slug, e]));
+    const coreTitle = new Map(coreRows.map((c) => [`${c.engineSlug}|${c.slug}`, c.title]));
+    const languageName = new Map(languageRows.map((l) => [l.code, l.displayName]));
+
+    return (row) => ({
+      id: row.id,
+      kind: row.kind,
+      engineSlug: row.engineSlug,
+      engineTitle: engineBySlug.get(row.engineSlug)?.title ?? row.engineSlug,
+      engineHasCoreLevel: engineBySlug.get(row.engineSlug)?.hasCoreLevel ?? false,
+      bookSlug: row.bookSlug || null,
+      bookTitle: row.bookSlug ? (coreTitle.get(`${row.engineSlug}|${row.bookSlug}`) ?? row.bookSlug) : null,
+      langCode: row.langCode || null,
+      languageDisplayName: row.langCode ? (languageName.get(row.langCode) ?? row.langCode) : null,
+      version: row.version,
+      versionNotes: row.versionNotes,
+      status: row.status,
+      size: row.size,
+      filename: row.filename,
+      hasIcon: row.hasIcon,
+      uploadedBy: row.uploadedBy,
+      promotedBy: row.promotedBy,
+      promotedAt: row.promotedAt?.toISOString() ?? null,
+      createdAt: row.createdAt.toISOString(),
+    });
+  };
+
+  const requireItem = async (id: string): Promise<ContentItemRecord> => {
+    const row = await repository.findById(id);
+    if (!row) throw new NotFoundError(`Content item ${id} not found`);
+    return row;
+  };
+
+  const updated = async (id: string, patch: Parameters<ContentItemsRepository['update']>[1]) => {
+    const row = await repository.update(id, patch);
+    if (!row) throw new NotFoundError(`Content item ${id} not found`);
+    return row;
+  };
+
+  /** Production items that depend on `item`: engine → its core + lang items, core → its lang items. */
+  const productionDependents = async (item: ContentItemRecord): Promise<ContentItemRecord[]> => {
+    if (item.kind === 'lang') return [];
+    const rows = await repository.findAll({ engineSlug: item.engineSlug, status: 'production' });
+    return item.kind === 'engine'
+      ? rows.filter((row) => row.kind !== 'engine')
+      : rows.filter((row) => row.kind === 'lang' && row.bookSlug === item.bookSlug);
+  };
+
+  const superseded = async (): Promise<{ scanned: number; rows: ContentItemRecord[] }> => {
+    const [all, pinned] = await Promise.all([repository.findAll(), listPinnedVersions()]);
+    const latest = new Map<string, number>();
+    for (const row of all) latest.set(logicalKey(row), Math.max(latest.get(logicalKey(row)) ?? 0, row.version));
+    // Only older development versions go; production rows and manifest-pinned versions always stay.
+    const rows = all.filter(
+      (row) =>
+        row.status === 'development' &&
+        row.version < (latest.get(logicalKey(row)) ?? 0) &&
+        !pinned.has(pinKey(row.engineSlug, row.bookSlug, row.langCode, row.version)),
+    );
+    return { scanned: all.length, rows };
+  };
+
+  const report = async (scanned: number, rows: ContentItemRecord[]): Promise<SupersededReport> => {
+    const present = await presenter();
+    return { scanned, freedBytes: rows.reduce((sum, row) => sum + row.size, 0), items: rows.map(present) };
+  };
+
+  return {
+    list: async (filter) => {
+      const [rows, present] = await Promise.all([repository.findAll(filter), presenter()]);
+      return rows.map(present);
+    },
+
+    get: async (id) => (await presenter())(await requireItem(id)),
+
+    update: async (id, input) => {
+      await requireItem(id);
+      return (await presenter())(await updated(id, { versionNotes: input.versionNotes }));
+    },
+
+    promote: async (id, by) => {
+      const item = await requireItem(id);
+      const present = await presenter();
+      if (item.status === 'production') return { item: present(item), replaced: null };
+
+      const at = now();
+      const current = (await repository.findAll({ kind: item.kind, engineSlug: item.engineSlug, status: 'production' }))
+        .find((row) => logicalKey(row) === logicalKey(item));
+      const replaced = current
+        ? await updated(current.id, {
+            status: 'development',
+            promotedBy: null,
+            promotedAt: null,
+            demotedBy: by,
+            demotedAt: at,
+          })
+        : null;
+      const promoted = await updated(id, {
+        status: 'production',
+        promotedBy: by,
+        promotedAt: at,
+        lastPromotedBy: by,
+        lastPromotedAt: at,
+        demotedBy: null,
+        demotedAt: null,
+      });
+      return { item: present(promoted), replaced: replaced ? present(replaced) : null };
+    },
+
+    demote: async (id, { dryRun, by }) => {
+      const item = await requireItem(id);
+      if (item.status !== 'production') throw new BadRequestError('Content item is not in production');
+      const dependents = await productionDependents(item);
+      const present = await presenter();
+      if (dryRun) return { dryRun, item: present(item), cascaded: dependents.map(present) };
+
+      const patch = { status: 'development' as const, promotedBy: null, promotedAt: null, demotedBy: by, demotedAt: now() };
+      const demoted = await updated(item.id, patch);
+      const cascaded = await Promise.all(dependents.map((row) => updated(row.id, patch)));
+      return { dryRun, item: present(demoted), cascaded: cascaded.map(present) };
+    },
+
+    findSuperseded: async () => {
+      const { scanned, rows } = await superseded();
+      return report(scanned, rows);
+    },
+
+    removeSuperseded: async () => {
+      const { scanned, rows } = await superseded();
+      const result = await report(scanned, rows);
+      await repository.deleteByIds(rows.map((row) => row.id));
+      return result;
+    },
+  };
+}

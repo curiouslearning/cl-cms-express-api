@@ -1,0 +1,113 @@
+import { ConflictError, NotFoundError } from '@/shared/http/errors';
+import type { LanguagePatch, LanguageRecord, LanguagesRepository } from './languages.repository';
+import type { LangContentRef, Language } from './languages.types';
+import type { CreateLanguageInput, UpdateLanguageInput } from './languages.validation';
+
+export interface LanguagesService {
+  list: () => Promise<Language[]>;
+  get: (code: string) => Promise<Language>;
+  create: (input: CreateLanguageInput) => Promise<Language>;
+  update: (code: string, input: UpdateLanguageInput) => Promise<Language>;
+  remove: (code: string) => Promise<void>;
+}
+
+export interface LanguagesServiceDeps {
+  repository: LanguagesRepository;
+  /** Every lang-tier content item; supplied by the content-items feature. */
+  listLangContent: () => Promise<LangContentRef[]>;
+  now?: () => Date;
+}
+
+type GameCounts = Map<string, { production: number; development: number }>;
+
+/** A "game" is a distinct (engine, core, lang) tile; it counts as production if any of its lang packs is. */
+export function countGames(items: LangContentRef[]): GameCounts {
+  const tiles = new Map<string, { langCode: string; production: boolean }>();
+  for (const item of items) {
+    const key = `${item.engineSlug}|${item.bookSlug}|${item.langCode}`;
+    const tile = tiles.get(key) ?? { langCode: item.langCode, production: false };
+    if (item.status === 'production') tile.production = true;
+    tiles.set(key, tile);
+  }
+  const counts: GameCounts = new Map();
+  for (const tile of tiles.values()) {
+    const count = counts.get(tile.langCode) ?? { production: 0, development: 0 };
+    if (tile.production) count.production += 1;
+    else count.development += 1;
+    counts.set(tile.langCode, count);
+  }
+  return counts;
+}
+
+const toLanguage = (row: LanguageRecord, counts: GameCounts): Language => ({
+  code: row.code,
+  tagId: row.tagId,
+  displayName: row.displayName,
+  displayNameNative: row.displayNameNative,
+  languageInEnglishName: row.languageInEnglishName,
+  description: row.description,
+  createdAt: row.createdAt.toISOString(),
+  gamesInProduction: counts.get(row.code)?.production ?? 0,
+  gamesInDevelopment: counts.get(row.code)?.development ?? 0,
+});
+
+export function createLanguagesService({
+  repository,
+  listLangContent,
+  now = () => new Date(),
+}: LanguagesServiceDeps): LanguagesService {
+  const counts = async (): Promise<GameCounts> => countGames(await listLangContent());
+
+  const get = async (code: string): Promise<Language> => {
+    const row = await repository.findByCode(code);
+    if (!row) throw new NotFoundError(`Language "${code}" not found`);
+    return toLanguage(row, await counts());
+  };
+
+  return {
+    list: async () => {
+      const [rows, gameCounts] = await Promise.all([repository.findAll(), counts()]);
+      return rows.map((row) => toLanguage(row, gameCounts));
+    },
+
+    get,
+
+    create: async (input) => {
+      const row = await repository.insert({
+        code: input.code,
+        // Legacy manifest-facing fields default to the display name, matching existing rows.
+        tagId: input.displayName,
+        displayName: input.displayName,
+        displayNameNative: input.displayNameNative || input.displayName,
+        languageInEnglishName: input.displayName,
+        description: input.description,
+        createdAt: now(),
+      });
+      if (!row) throw new ConflictError(`Language code "${input.code}" already exists`);
+      return toLanguage(row, new Map());
+    },
+
+    update: async (code, input) => {
+      // Only user-editable fields change; tagId/languageInEnglishName stay as devices know them.
+      const patch: LanguagePatch = {};
+      if (input.displayName) patch.displayName = input.displayName;
+      if (input.displayNameNative) patch.displayNameNative = input.displayNameNative;
+      if (input.description !== undefined) patch.description = input.description;
+      const row = await repository.update(code, patch);
+      if (!row) throw new NotFoundError(`Language "${code}" not found`);
+      return get(code);
+    },
+
+    remove: async (code) => {
+      const items = (await listLangContent()).filter((item) => item.langCode === code);
+      if (items.length > 0) {
+        const production = items.filter((item) => item.status === 'production').length;
+        const development = items.length - production;
+        throw new ConflictError(
+          `Language "${code}" has content (${String(production)} production, ${String(development)} development) and cannot be deleted`,
+        );
+      }
+      if (!(await repository.deleteByCode(code))) throw new NotFoundError(`Language "${code}" not found`);
+    },
+  };
+}

@@ -1,0 +1,21 @@
+import type { Router } from 'express';
+import { createManifestsRouter } from './manifests.routes';
+import { createManifestsService, type ManifestsServiceDeps } from './manifests.service';
+
+export type { ManifestRecord, ManifestsRepository } from './manifests.repository';
+export { createMockManifestsRepository } from './manifests.repository.mock';
+export type { Manifest, ManifestEntry, ManifestSummary } from './manifests.types';
+
+export interface ManifestsModule {
+  router: Router;
+  /** Used by users to validate auto-add targets. */
+  exists: (id: string) => Promise<boolean>;
+  /** Used by content-items so cleanup never deletes a pinned version. */
+  pinnedVersions: () => Promise<Set<string>>;
+}
+
+/** Composition root for the manifests feature. */
+export function manifestsModule(deps: ManifestsServiceDeps): ManifestsModule {
+  const service = createManifestsService(deps);
+  return { router: createManifestsRouter(service), exists: service.exists, pinnedVersions: service.pinnedVersions };
+}

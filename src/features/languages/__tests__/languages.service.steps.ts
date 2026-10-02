@@ -1,0 +1,72 @@
+import { defineFeature, loadFeature } from 'jest-cucumber';
+import { captureError, expectErrorNamed } from '@test/support/service-steps';
+import { featurePath } from '@test/support/test-app';
+import { createMockLanguagesRepository } from '../languages.repository.mock';
+import { countGames, createLanguagesService } from '../languages.service';
+import type { LangContentRef, Language } from '../languages.types';
+
+const feature = loadFeature(featurePath(__dirname, 'languages.service.feature'));
+
+defineFeature(feature, (test) => {
+  let packs: LangContentRef[];
+  let clock: Date;
+  let counts: ReturnType<typeof countGames>;
+  let created: Language;
+  let thrown: unknown;
+
+  const service = () =>
+    createLanguagesService({
+      repository: createMockLanguagesRepository(),
+      listLangContent: () => Promise.resolve(packs),
+      now: () => clock,
+    });
+
+  const givenPacks = (given: (text: string, fn: (table: LangContentRef[]) => void) => void): void => {
+    given('these language packs exist:', (table: LangContentRef[]) => {
+      packs = table;
+    });
+  };
+
+  beforeEach(() => {
+    packs = [];
+    clock = new Date();
+    thrown = undefined;
+  });
+
+  test('A game counts as production when any of its language packs is in production', ({ given, when, then, and }) => {
+    givenPacks(given);
+    when('I count games per language', () => {
+      counts = countGames(packs);
+    });
+    const expectCounts = (code: string, production: string, development: string): void => {
+      expect(counts.get(code)).toEqual({ production: Number(production), development: Number(development) });
+    };
+    then(/^"(.*)" should have (\d+) production and (\d+) development game$/, expectCounts);
+    and(/^"(.*)" should have (\d+) production and (\d+) development game$/, expectCounts);
+  });
+
+  test('The native name defaults to the display name', ({ given, when, then }) => {
+    given(/^the clock reads "(.*)"$/, (iso: string) => {
+      clock = new Date(iso);
+    });
+    when(/^I create the language "(.*)" named "(.*)"$/, async (code: string, displayName: string) => {
+      created = await service().create({ code, displayName, displayNameNative: '', description: '' });
+    });
+    then(
+      /^the created language should have native name "(.*)" and be created at "(.*)"$/,
+      (name: string, iso: string) => {
+        expect(created).toMatchObject({ displayNameNative: name, createdAt: iso });
+      },
+    );
+  });
+
+  test('A language with any content cannot be deleted', ({ given, when, then }) => {
+    givenPacks(given);
+    when(/^I try to delete the language "(.*)"$/, async (code: string) => {
+      thrown = await captureError(() => service().remove(code));
+    });
+    then(/^a "(.*)" should be raised$/, (name: string) => {
+      expectErrorNamed(thrown, name);
+    });
+  });
+});

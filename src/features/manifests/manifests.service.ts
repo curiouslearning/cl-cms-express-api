@@ -1,0 +1,193 @@
+import { randomUUID } from 'node:crypto';
+import type { ContentItemsRepository } from '@/features/content-items';
+import { pinKey } from '@/features/content-items';
+import type { EnginesRepository } from '@/features/engines';
+import type { LanguagesRepository } from '@/features/languages';
+import { BadRequestError, ConflictError, NotFoundError } from '@/shared/http/errors';
+import type { ManifestPatch, ManifestRecord, ManifestsRepository } from './manifests.repository';
+import { buildResolveContext, resolveEntry, type ResolveContext } from './manifests.resolve';
+import {
+  ALL_DEVELOPMENT_MANIFEST_NAME,
+  type Manifest,
+  type ManifestEntry,
+  type ManifestSummary,
+  type ManifestType,
+  type ManifestValidation,
+} from './manifests.types';
+import type { CreateManifestInput, UpdateManifestInput } from './manifests.validation';
+
+export interface ManifestsService {
+  list: () => Promise<ManifestSummary[]>;
+  get: (id: string) => Promise<Manifest>;
+  create: (input: CreateManifestInput, by: string) => Promise<Manifest>;
+  update: (id: string, input: UpdateManifestInput, by: string) => Promise<Manifest>;
+  remove: (id: string) => Promise<void>;
+  validate: (entries: ManifestEntry[]) => Promise<ManifestValidation>;
+  exists: (id: string) => Promise<boolean>;
+  /** `engine|book|lang|version` keys of every pinned entry, which cleanup must keep. */
+  pinnedVersions: () => Promise<Set<string>>;
+}
+
+export interface ManifestsServiceDeps {
+  repository: ManifestsRepository;
+  engines: Pick<EnginesRepository, 'findAll' | 'findCores'>;
+  languages: Pick<LanguagesRepository, 'findAll'>;
+  contentItems: Pick<ContentItemsRepository, 'findAll'>;
+  /** Called after a manifest is deleted, e.g. to repoint users' auto-add target. */
+  onDeleted?: (deletedId: string, fallbackId: string | null) => Promise<void>;
+  now?: () => Date;
+  generateId?: () => string;
+}
+
+export const isProtectedManifest = (m: Pick<ManifestRecord, 'type' | 'name'>): boolean =>
+  m.type === 'other' && m.name === ALL_DEVELOPMENT_MANIFEST_NAME;
+
+/** A language manifest may only list entries of its own language. */
+function assertEntriesMatchLanguage(type: ManifestType, langCode: string, entries: ManifestEntry[]): void {
+  if (type !== 'language') return;
+  const bad = entries.find((e) => e.langCode !== langCode);
+  if (bad) {
+    const ref = bad.bookSlug ? `${bad.engineSlug}/${bad.bookSlug}` : bad.engineSlug;
+    throw new BadRequestError(
+      `Entry ${ref} has language "${bad.langCode}" but this manifest is for "${langCode}"`,
+    );
+  }
+}
+
+export function createManifestsService({
+  repository,
+  engines,
+  languages,
+  contentItems,
+  onDeleted = () => Promise.resolve(),
+  now = () => new Date(),
+  generateId = randomUUID,
+}: ManifestsServiceDeps): ManifestsService {
+  const context = async (): Promise<ResolveContext> => {
+    const [engineRows, cores, languageRows, items] = await Promise.all([
+      engines.findAll(),
+      engines.findCores(),
+      languages.findAll(),
+      contentItems.findAll(),
+    ]);
+    return buildResolveContext({ engines: engineRows, cores, languages: languageRows, items });
+  };
+
+  const summarize = (m: ManifestRecord, ctx: ResolveContext): Manifest => {
+    const resolved = m.entries.map((e) => resolveEntry(ctx, e));
+    return {
+      id: m.id,
+      type: m.type,
+      name: m.name,
+      langCode: m.langCode,
+      displayName: m.displayName,
+      displayNameNative: m.displayNameNative,
+      description: m.description,
+      enabled: m.enabled,
+      devOnly: m.type === 'other',
+      protected: isProtectedManifest(m),
+      entryCount: resolved.length,
+      devEntryCount: resolved.filter((r) => r.development).length,
+      brokenEntryCount: resolved.filter((r) => !r.valid).length,
+      updatedBy: m.updatedBy,
+      updatedAt: m.updatedAt.toISOString(),
+      createdAt: m.createdAt.toISOString(),
+      entries: m.entries,
+      resolved,
+    };
+  };
+
+  const requireManifest = async (id: string): Promise<ManifestRecord> => {
+    const row = await repository.findById(id);
+    if (!row) throw new NotFoundError(`Manifest ${id} not found`);
+    return row;
+  };
+
+  const assertUnique = async (candidate: Pick<ManifestRecord, 'type' | 'name' | 'langCode'>, selfId?: string) => {
+    const others = (await repository.findAll()).filter((m) => m.id !== selfId);
+    if (candidate.type === 'language' && others.some((m) => m.type === 'language' && m.langCode === candidate.langCode)) {
+      throw new ConflictError(`A language manifest for "${candidate.langCode}" already exists`);
+    }
+    if (isProtectedManifest(candidate) && others.some(isProtectedManifest)) {
+      throw new ConflictError(`The "${ALL_DEVELOPMENT_MANIFEST_NAME}" manifest already exists`);
+    }
+  };
+
+  const detail = async (row: ManifestRecord): Promise<Manifest> => summarize(row, await context());
+
+  return {
+    list: async () => {
+      const [rows, ctx] = await Promise.all([repository.findAll(), context()]);
+      return rows.map((row) => {
+        const { entries: _entries, resolved: _resolved, ...summary } = summarize(row, ctx);
+        return summary;
+      });
+    },
+
+    get: async (id) => detail(await requireManifest(id)),
+
+    create: async (input, by) => {
+      const langCode = input.type === 'language' ? input.langCode : '';
+      assertEntriesMatchLanguage(input.type, langCode, input.entries);
+      await assertUnique({ type: input.type, name: input.name, langCode });
+      const at = now();
+      const row = await repository.insert({ ...input, id: generateId(), langCode, updatedBy: by, createdAt: at, updatedAt: at });
+      return detail(row);
+    },
+
+    update: async (id, input, by) => {
+      const existing = await requireManifest(id);
+      if (isProtectedManifest(existing)) {
+        throw new ConflictError(`The "${ALL_DEVELOPMENT_MANIFEST_NAME}" manifest is protected and cannot be edited`);
+      }
+      const type = input.type ?? existing.type;
+      const langCode = type === 'language' ? (input.langCode ?? existing.langCode) : '';
+      if (type === 'language' && !langCode) throw new BadRequestError('Language manifests need a langCode');
+      const entries = input.entries ?? existing.entries;
+      assertEntriesMatchLanguage(type, langCode, entries);
+      await assertUnique({ type, name: input.name ?? existing.name, langCode }, id);
+
+      const patch: ManifestPatch = { type, langCode, entries, updatedBy: by, updatedAt: now() };
+      if (input.name !== undefined) patch.name = input.name;
+      if (input.displayName !== undefined) patch.displayName = input.displayName;
+      if (input.displayNameNative !== undefined) patch.displayNameNative = input.displayNameNative;
+      if (input.description !== undefined) patch.description = input.description;
+      if (input.enabled !== undefined) patch.enabled = input.enabled;
+      const row = await repository.update(id, patch);
+      if (!row) throw new NotFoundError(`Manifest ${id} not found`);
+      return detail(row);
+    },
+
+    remove: async (id) => {
+      const existing = await requireManifest(id);
+      if (isProtectedManifest(existing)) {
+        throw new ConflictError(`The "${ALL_DEVELOPMENT_MANIFEST_NAME}" manifest is protected and cannot be deleted`);
+      }
+      await repository.deleteById(id);
+      const fallback = (await repository.findAll()).find(isProtectedManifest);
+      await onDeleted(id, fallback?.id ?? null);
+    },
+
+    validate: async (entries) => {
+      const ctx = await context();
+      const resolved = entries.map((e) => resolveEntry(ctx, e));
+      return {
+        resolved,
+        brokenCount: resolved.filter((r) => !r.valid).length,
+        devCount: resolved.filter((r) => r.development).length,
+      };
+    },
+
+    exists: async (id) => (await repository.findById(id)) !== undefined,
+
+    pinnedVersions: async () => {
+      const keys = new Set<string>();
+      for (const m of await repository.findAll()) {
+        for (const e of m.entries) {
+          if (e.pinnedVersion !== null) keys.add(pinKey(e.engineSlug, e.bookSlug, e.langCode, e.pinnedVersion));
+        }
+      }
+      return keys;
+    },
+  };
+}

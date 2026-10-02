@@ -1,0 +1,16 @@
+Feature: Engines service
+  Rules for immutable engine and core slugs, independent of HTTP
+
+  Scenario: A reservation records who reserved the slug and when
+    Given the clock reads "2026-10-01T09:00:00.000Z"
+    When "editor@example.org" reserves the engine slug "word-builder"
+    Then the reservation should be created by "editor@example.org" at "2026-10-01T09:00:00.000Z"
+    And the reservation should not be initialized
+
+  Scenario: Core slugs need an uploaded engine
+    When "editor@example.org" tries to reserve the core slug "a-book" under "letter-trace"
+    Then a "BadRequestError" should be raised
+
+  Scenario: Core slugs are unique per engine
+    When "editor@example.org" tries to reserve the core slug "the-cat" under "crwp"
+    Then a "ConflictError" should be raised

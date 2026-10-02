@@ -1,0 +1,32 @@
+import { z } from 'zod';
+import { ORIENTATIONS } from './engines.types';
+
+/** Content slugs flow into ZIP names, storage keys and on-device paths, so they are strict. */
+export const contentSlugSchema = z
+  .string()
+  .trim()
+  .regex(/^[a-z0-9][a-z0-9-]*$/, 'Must use lowercase letters, digits and hyphens')
+  .max(64);
+
+export const engineSlugParamsSchema = z.object({ slug: contentSlugSchema });
+export const engineSlugRefParamsSchema = z.object({ engineSlug: contentSlugSchema });
+
+export const updateEngineSchema = z.object({ orientation: z.enum(ORIENTATIONS) });
+
+const permanentConfirmation = z.literal(true, {
+  error: 'Confirm that this permanent slug cannot be renamed, deleted, or reused',
+});
+
+export const reserveEngineSlugSchema = z.object({
+  slug: contentSlugSchema,
+  confirmed: permanentConfirmation,
+});
+
+export const reserveCoreSlugSchema = z.object({
+  slug: contentSlugSchema,
+  confirmed: permanentConfirmation,
+});
+
+export type UpdateEngineInput = z.infer<typeof updateEngineSchema>;
+export type ReserveEngineSlugInput = z.infer<typeof reserveEngineSlugSchema>;
+export type ReserveCoreSlugInput = z.infer<typeof reserveCoreSlugSchema>;
