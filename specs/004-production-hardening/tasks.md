@@ -59,7 +59,7 @@ description: "Task list for 004-production-hardening"
 
 ## Phase 5: Rate limiting (US4)
 
-- [ ] T005 [US4] Add `src/shared/http/rate-limit.ts` and a `TooManyRequestsError` (429). Add the env vars
+- [X] T005 [US4] Add `src/shared/http/rate-limit.ts` and a `TooManyRequestsError` (429). Add the env vars
   `RATE_LIMIT_ENABLED`, `RATE_LIMIT_MAX` and `RATE_LIMIT_AUTH_MAX`. Mount the general limiter on `/api` (previews
   exempt) and the auth limiter on `POST /api/session` and `POST /api/mcp-tokens`, in `src/app.ts`. Add the 429
   response to `docs/openapi.yaml` (a component, referenced in the info text). Scenarios in

@@ -17,6 +17,7 @@ import type { Db } from '@/shared/db/client';
 import { createCors, type CorsOptions } from '@/shared/http/cors';
 import { errorHandler, notFoundHandler } from '@/shared/http/error-handler';
 import { createLogger, errorFields, requestLogger, type Logger } from '@/shared/http/logging';
+import { createRateLimiter } from '@/shared/http/rate-limit';
 import { securityHeaders } from '@/shared/http/security-headers';
 
 export interface AppDeps {
@@ -34,11 +35,42 @@ export interface AppDeps {
   logger?: Logger;
   /** Readiness turns 503 while draining (set by the shutdown controller). */
   readiness?: { isDraining: () => boolean };
+  /** Per-IP limits per minute (default: enabled, 300 general, 10 for sign-in and token creation). */
+  rateLimits?: RateLimits;
   cors: CorsOptions;
   /** Express `trust proxy` hop count. */
   trustProxy?: number;
   /** Send Strict-Transport-Security (production behind HTTPS). */
   hsts?: boolean;
+}
+
+export interface RateLimits {
+  enabled: boolean;
+  /** General limit for /api (previews exempt). */
+  max: number;
+  /** Strict limit for POST /api/session and POST /api/mcp-tokens (shared bucket). */
+  authMax: number;
+  windowMs?: number;
+  now?: () => number;
+}
+
+const DEFAULT_RATE_LIMITS: RateLimits = { enabled: true, max: 300, authMax: 10 };
+
+/** Mounts the limiters before the resources. Previews are exempt: a game loads many assets through its capability URL. */
+function mountRateLimits(app: Express, { enabled, max, authMax, windowMs = 60_000, now }: RateLimits): void {
+  if (!enabled) return;
+  const clock = now ? { now } : {};
+  const general = createRateLimiter({ max, windowMs, ...clock });
+  const auth = createRateLimiter({ max: authMax, windowMs, ...clock });
+  app.use('/api', (req, res, next) => {
+    if (req.path === '/previews' || req.path.startsWith('/previews/')) {
+      next();
+      return;
+    }
+    general(req, res, next);
+  });
+  app.post('/api/session', auth);
+  app.post('/api/mcp-tokens', auth);
 }
 
 /**
@@ -228,6 +260,7 @@ export function createApp(deps: AppDeps): Express {
   app.use(securityHeaders({ hsts }));
   app.use(createCors({ ...cors, allowTestHeader: deps.testIdentity !== undefined }));
   app.use(express.json({ limit: '100kb' }));
+  mountRateLimits(app, deps.rateLimits ?? DEFAULT_RATE_LIMITS);
 
   for (const { path, access, router } of mounts) {
     app.use(path, ...guardsFor(access, auth), router);

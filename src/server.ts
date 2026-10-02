@@ -29,6 +29,7 @@ const app = createApp({
   trustProxy: env.TRUST_PROXY,
   hsts: isProduction,
   logger,
+  rateLimits: { enabled: env.RATE_LIMIT_ENABLED, max: env.RATE_LIMIT_MAX, authMax: env.RATE_LIMIT_AUTH_MAX },
 });
 
 await startCms({ repositories });

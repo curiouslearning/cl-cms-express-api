@@ -17,6 +17,11 @@ const booleanFlag = z
   .default('false')
   .transform((value) => value === 'true' || value === '1');
 
+const enabledFlag = z
+  .enum(['true', 'false', '1', '0'])
+  .default('true')
+  .transform((value) => value === 'true' || value === '1');
+
 const envSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -36,6 +41,12 @@ const envSchema = z
     ALLOW_MOCK_AUTH: booleanFlag,
     /** debug | info | warn | error | silent. */
     LOG_LEVEL: z.enum(LOG_LEVELS).default('info'),
+    /** Per-IP rate limiting (fixed one-minute windows). */
+    RATE_LIMIT_ENABLED: enabledFlag,
+    /** General /api requests per IP per minute (previews exempt). */
+    RATE_LIMIT_MAX: z.coerce.number().int().positive().default(300),
+    /** Sign-in and token-creation requests per IP per minute. */
+    RATE_LIMIT_AUTH_MAX: z.coerce.number().int().positive().default(10),
   })
   // Mock is the only provider today; once a real one exists, apply this only when AUTH_PROVIDER is mock.
   .refine((env) => env.NODE_ENV !== 'production' || env.ALLOW_MOCK_AUTH, {

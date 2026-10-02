@@ -22,6 +22,12 @@ info:
     **Uploads and previews.** `POST /api/content-items` takes multipart uploads (optional `Idempotency-Key` header).
     Previews are 30-minute capability URLs under `/api/previews/{token}/`, served in a CSP sandbox without the session.
 
+    **Rate limits** (per client IP, fixed one-minute windows): every `/api/*` call except previews is limited to 300
+    (`RATE_LIMIT_MAX`). `POST /api/session` and `POST /api/mcp-tokens` share a strict limit of 10
+    (`RATE_LIMIT_AUTH_MAX`). Responses carry `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset`. Over
+    the limit the answer is 429 (`TooManyRequests`). Every response carries `X-Request-Id`, and a valid incoming one
+    is reused.
+
     **Not in this version.** `/health/live` and `/health/ready` (spec 004); device-facing routes (open question M4);
     the MCP server (M5).
 servers:
@@ -1211,6 +1217,15 @@ components:
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
+    TooManyRequests:
+      description: '`TOO_MANY_REQUESTS`: over the per-IP limit (see the info text). Carries `Retry-After`.'
+      headers:
+        Retry-After:
+          description: Seconds until the window resets.
+          schema: { type: integer }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
     UnsupportedMediaType:
       description: '`UNSUPPORTED_MEDIA_TYPE`: wrong body type (e.g. not `multipart/form-data` for uploads) or charset.'
       content:
@@ -1229,7 +1244,7 @@ components:
             code:
               type: string
               enum: [VALIDATION_ERROR, MALFORMED_JSON, BAD_REQUEST, UNAUTHENTICATED, FORBIDDEN, NOT_FOUND, CONFLICT,
-                     PAYLOAD_TOO_LARGE, UNSUPPORTED_MEDIA_TYPE, INTERNAL_ERROR]
+                     PAYLOAD_TOO_LARGE, UNSUPPORTED_MEDIA_TYPE, TOO_MANY_REQUESTS, INTERNAL_ERROR]
             message: { type: string }
             details: { description: Validation issues (VALIDATION_ERROR only). }
 

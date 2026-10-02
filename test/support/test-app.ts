@@ -1,7 +1,7 @@
 import path from 'node:path';
 import type { Express } from 'express';
 import request from 'supertest';
-import { createApp, startCms } from '@/app';
+import { createApp, startCms, type RateLimits } from '@/app';
 import type { AuthProviderName } from '@/features/session';
 import { MOCK_USER_HEADER, MOCK_USERS } from '@/features/users';
 import { createMockRepositories, type Repositories } from '@/shared/data/repositories';
@@ -31,6 +31,8 @@ export interface TestContextOptions {
   /** Upload size limits in bytes (defaults: 200 MB file, 2 MB icon). */
   uploadLimits?: { file: number; icon: number };
   logLevel?: LogLevel;
+  /** Defaults to off in tests, so scenarios are not throttled by accident. */
+  rateLimits?: RateLimits;
 }
 
 /**
@@ -42,6 +44,7 @@ export function createTestContext({
   testIdentityHeader = true,
   uploadLimits,
   logLevel = 'info',
+  rateLimits = { enabled: false, max: 0, authMax: 0 },
 }: TestContextOptions = {}): TestContext {
   const logs: string[] = [];
   let draining = false;
@@ -56,6 +59,7 @@ export function createTestContext({
     uploadLimits,
     logger: createLogger({ level: logLevel, write: (line) => logs.push(line) }),
     readiness: { isDraining: () => draining },
+    rateLimits,
     cors: { allowedOrigins: [TEST_ALLOWED_ORIGIN], allowLocalhost: false },
   });
   return {

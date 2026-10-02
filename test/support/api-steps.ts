@@ -519,6 +519,34 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     ctx.repositories.objects.exists = () => Promise.reject(new Error(message));
   });
 
+  // Rate limits: low limits and a controllable clock.
+  let clockMs = 0;
+
+  given(/^the rate limits are (\d+) requests and (\d+) sign-ins per minute$/, async (max: string, authMax: string) => {
+    ctx.handle.close();
+    clockMs = 0;
+    ctx = createTestContext({ rateLimits: { enabled: true, max: Number(max), authMax: Number(authMax), now: () => clockMs } });
+    await ctx.ready;
+  });
+
+  given('rate limiting is disabled', async () => {
+    ctx.handle.close();
+    ctx = createTestContext({ rateLimits: { enabled: false, max: 1, authMax: 1 } });
+    await ctx.ready;
+  });
+
+  when('a minute passes', () => {
+    clockMs += 60_000;
+  });
+
+  when(/^I GET "([^"]*)" (\d+) times$/, async (url: string, times: string) => {
+    for (let i = 0; i < Number(times); i += 1) await send('GET', url);
+  });
+
+  when(/^I GET the preview entry without credentials (\d+) times$/, async (times: string) => {
+    for (let i = 0; i < Number(times); i += 1) await anonymousGet(`${previewBase()}/`);
+  });
+
   given('the server is draining', () => {
     ctx.drain();
   });
