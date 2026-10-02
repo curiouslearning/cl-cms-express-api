@@ -376,3 +376,10 @@ Checkpoints are agent self-checks, not review stops. Stop only on a real spec ga
   review and merge" section: 002 T019–T023 and 003 T014–T028 exist only on `004-production-hardening`, so the stack
   merges as that branch, not as 002 or 003 alone; task IDs repeat across specs (use the `Spec:` trailer); and the
   revert couplings (002 T022 → T023 on `review-notes.md`, 003 T022 → T023 → T025, 004 T010 → T011).
+- [X] T024 (QA M2, docs, from T023) The specific revert orders in `review-notes.md` were wrong: QA's scratch
+  revert, repeated in a scratch clone of `337286a`, shows that only strict newest-first reverts cleanly across the
+  interleaved stack. Isolated reverts of `95c1965`, `ed92393`, `410d0b5` and `2741dec` conflict. The "Revert
+  coupling" list is replaced by that rule, with the two reasons (`tasks.md` appends, files shared across specs) and
+  the main couplings across specs. The notes now state that Principle VIII's "revertable without conflicts" holds
+  only in history order, as input for the constitution decision M9. The branch table now includes the newest tasks,
+  and QA's accepted minor 3 (part of a token on an unresolved 404 path) is noted as a known issue.

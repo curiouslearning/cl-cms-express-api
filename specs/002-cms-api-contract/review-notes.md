@@ -75,9 +75,9 @@ belong to:
 
 | Branch | Contains | Only on `004-production-hardening` |
 |---|---|---|
-| `002-cms-api-contract` | 002 T001–T018 | 002 T019–T023 |
-| `003-content-uploads-assets` | 002 T001–T018, 003 T001–T013 | 003 T014–T028 |
-| `004-production-hardening` | everything above, plus 004 T001–T017 | — |
+| `002-cms-api-contract` | 002 T001–T018 | 002 T019–T024 |
+| `003-content-uploads-assets` | 002 T001–T018, 003 T001–T013 | 003 T014–T029 |
+| `004-production-hardening` | everything above, plus 004 T001–T018 | — |
 
 So **merge the stack as `004-production-hardening`**. Merging `002-cms-api-contract` or
 `003-content-uploads-assets` alone ships those features without their QA fixes (for example the upload fence and
@@ -88,11 +88,33 @@ Review each spec's commits by the task ID in the subject together with the `Spec
 Task IDs repeat across specs (002, 003 and 004 each have a T014–T017), and commits of different specs interleave on
 `004-production-hardening`.
 
-**Revert coupling.** Each task is one commit, but some later tasks build on earlier ones, so revert them newest
-first:
-- **002 T022 → T023:** `review-notes.md` was created by 002 T022 (`ed92393`), extended by 003 T022 (`95c1965`) and
-  corrected by 002 T023, which rewrites the section that 003 T022 added. Reverting 002 T022 or 003 T022 alone
-  conflicts on this file: revert 002 T023 first.
-- **003 T022 → T023 → T025:** T023 adds scenarios to the fence test harness that T022 extended, and asserts T022's
-  behaviour. T025 moves the `apply()` call that T022 introduced. Revert T025, then T023, then T022.
-- **004 T010 → T011:** T011 fixes T010's lint error. Revert them together.
+**Reverting: only strict newest-first is clean.** Each task is one commit, but in this interleaved stack a task
+commit reverts without conflicts only if every commit after it has been reverted first, in history order
+(newest first). Reverting an older task on its own conflicts, whichever spec it belongs to. This was checked in a
+scratch clone of `337286a`: the last ten commits revert cleanly newest-first. Reverted alone, `95c1965` (003 T022),
+`ed92393` (002 T022), `410d0b5` (004 T016) and even `2741dec` (003 T028) each conflict. Two reasons:
+- **`tasks.md` appends.** Every task appends its entry to the end of its spec's `tasks.md`, so the next task of the
+  same spec edits the same lines. Reverting an earlier entry conflicts with every later entry.
+- **Shared composition files.** Tasks of different specs change the same files. The main couplings across specs:
+  - `src/shared/http/logging.ts`: 004 T003, T010, T015, T016, T017, T018.
+  - `src/shared/http/error-handler.ts`: 004 T003, 003 T021, 004 T016.
+  - `src/features/previews/previews.html.ts`: 003 T017, T020, T026, T029.
+  - `src/features/content-items/content-items.uploads.ts` and its fence tests: 003 T015, T016, T022, T025.
+  - The architecture check (`src/features/__tests__/architecture.*`): 004 T012, 003 T024, T027.
+  - `docs/openapi.yaml`: tasks of all three specs.
+  - `test/support/api-steps.ts`: tasks of all three specs.
+  - `src/app.ts` and `src/shared/data/repositories.ts`: features of all three specs.
+  - This file: 002 T022, 003 T022, 002 T023 and T024.
+
+So the constitution's "every task can be undone with `git revert <sha>` without conflicts" (Principle VIII) holds
+here **only in history order**. Undoing one older task means reverting everything after it, or a manual revert
+that resolves the `tasks.md` and shared-file conflicts. This is input for the constitution decision (M9):
+- keep the rule as "revertable newest-first";
+- or make `tasks.md` updates and shared composition-file edits separate commits;
+- or accept manual conflict resolution for out-of-order reverts.
+
+## Accepted known issue
+
+- **Partial token on an unresolved 404 path.** On a path that does not resolve to a preview route (a 404), part of
+  a token (under the 32-character token-shape threshold, for example about half a token) can appear in the logged
+  path. A fragment that short is not a working capability. QA accepted it as-is (minor 3).
