@@ -13,7 +13,8 @@ export const contentItemFilterSchema = z
     kind: z.enum(CONTENT_KINDS),
     status: z.enum(CHANNELS),
     engineSlug: z.string().trim().min(1),
-    langCode: z.string().trim().min(1),
+    // Language codes are stored lower-case, so the filter is case-insensitive.
+    langCode: z.string().trim().toLowerCase().min(1),
   })
   .partial();
 

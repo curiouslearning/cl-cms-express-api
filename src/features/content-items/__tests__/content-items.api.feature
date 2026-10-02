@@ -241,3 +241,13 @@ Feature: Content items API
     Given I am signed in as an editor
     When I POST "/api/content-items/c0000000-0000-4000-8000-0000000000ff/previews"
     Then the response status should be 404
+
+  Scenario: The language filter ignores case
+    Given I am signed in as a contributor
+    When I GET "/api/content-items?langCode=EN"
+    Then the response status should be 200
+    And the response list should contain an item matching:
+      """
+      { "langCode": "en" }
+      """
+    And every item in the response list should have "langCode" equal to "en"

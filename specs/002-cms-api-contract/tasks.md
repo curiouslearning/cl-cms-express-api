@@ -361,3 +361,5 @@ Checkpoints are agent self-checks, not review stops. Stop only on a real spec ga
   covers `DELETE /api/content-items/superseded`, `PATCH /api/content-items/{id}`,
   `POST /api/content-items/{id}/demotion`, `PATCH`/`DELETE /api/languages/{code}` and `PATCH`/`DELETE
   /api/manifests/{id}`. Mutation check: dropping the guard from `PATCH /api/languages/{code}` now fails 2 scenarios.
+- [X] T020 (QA D7) The inventory's `langCode` filter was case-sensitive although codes are stored lower-case. It is
+  now lower-cased. Scenario "The language filter ignores case" (seen failing first).
