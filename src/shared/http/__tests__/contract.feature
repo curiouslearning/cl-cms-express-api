@@ -1,0 +1,19 @@
+Feature: The published contract matches the server
+  docs/openapi.yaml is the contract both cl-express-api and cl-cms-app follow (decision D1).
+  It must list exactly the routes the server mounts, with the credential each one requires.
+
+  Background:
+    Given the contract in "docs/openapi.yaml"
+    And the routes the server mounts
+
+  Scenario: Every mounted route is documented
+    Then every mounted route should be in the contract
+
+  Scenario: Every documented route is mounted
+    Then every route in the contract should be mounted
+
+  Scenario: Each operation's security matches its mount's access level
+    Then each operation's security should match the access level of its mount
+
+  Scenario: Every operation says which roles may call it
+    Then every operation should declare its roles

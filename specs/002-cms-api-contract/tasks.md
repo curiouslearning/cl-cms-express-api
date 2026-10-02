@@ -279,7 +279,7 @@ collection.
 
 ## Phase 8: Polish and the contract check
 
-- [ ] T016 Add the `yaml` devDependency (`package.json`, `package-lock.json`). Add
+- [X] T016 Add the `yaml` devDependency (`package.json`, `package-lock.json`). Add
   `src/shared/http/__tests__/contract.feature` + `.steps.ts`, which loads `docs/openapi.yaml`, walks the mount table
   from T003 (`router.stack[].route.path` / `.methods`, `:param` ↔ `{param}`), and asserts:
   - "Every mounted route is documented"
