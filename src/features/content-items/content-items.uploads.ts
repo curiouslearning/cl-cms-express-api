@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { EnginesRepository } from '@/features/engines';
 import type { CurrentUser } from '@/shared/auth/auth';
-import { BadRequestError } from '@/shared/http/errors';
+import { BadRequestError, ForbiddenError } from '@/shared/http/errors';
 import type { UploadedFile } from '@/shared/http/multipart';
 import type { ObjectStore } from '@/shared/storage/object-store';
 import type { ContentItemRecord, ContentItemsRepository } from './content-items.repository';
@@ -33,7 +33,10 @@ export interface Tile {
 export interface UploadServiceDeps {
   repository: Pick<ContentItemsRepository, 'insert' | 'nextVersion'>;
   objects: Pick<ObjectStore, 'putFile' | 'delete'>;
-  engines: Pick<EnginesRepository, 'findBySlug' | 'findEngineSlugReservations' | 'findCoreSlugReservations'>;
+  engines: Pick<
+    EnginesRepository,
+    'findBySlug' | 'findEngineSlugReservations' | 'findCoreSlugReservations' | 'findCores' | 'upsertEngine' | 'upsertCore'
+  >;
   /** Supplied by the languages feature. */
   languageExists: (code: string) => Promise<boolean>;
   /** Reconciles all-development and schedules a rebuild (wired in app.ts). */
@@ -113,17 +116,87 @@ export function createUploadService({
     return file;
   };
 
+  /** Engine upload: the first one creates the engine; later ones may reconfigure it (editors only). */
+  const prepareEngine = async (fields: Extract<UploadFields, { kind: 'engine' }>, uploader: CurrentUser): Promise<Tile> => {
+    const existing = await requireReservedEngine(fields.engineSlug);
+    const settings = {
+      title: fields.title,
+      urlTemplate: fields.urlTemplate,
+      userType: fields.userType,
+      hasCoreLevel: fields.hasCoreLevel === undefined ? undefined : fields.hasCoreLevel === 'true',
+      orientation: fields.orientation,
+    };
+    const sentSettings = Object.values(settings).some((value) => value !== undefined);
+    if (existing && sentSettings && uploader.role === 'contributor') {
+      throw new ForbiddenError('Contributors cannot modify engine configuration');
+    }
+    if (!existing) {
+      if (!settings.title || !settings.urlTemplate) {
+        throw new BadRequestError('A new engine requires title and urlTemplate (use {lang} and optional {book})');
+      }
+      await engines.upsertEngine({
+        slug: fields.engineSlug,
+        title: settings.title,
+        urlTemplate: settings.urlTemplate,
+        userType: settings.userType ?? 'child',
+        hasCoreLevel: settings.hasCoreLevel ?? false,
+        orientation: settings.orientation ?? 'portrait',
+        createdAt: now(),
+      });
+    } else if (sentSettings) {
+      await engines.upsertEngine({
+        ...existing,
+        title: settings.title ?? existing.title,
+        urlTemplate: settings.urlTemplate ?? existing.urlTemplate,
+        userType: settings.userType ?? existing.userType,
+        hasCoreLevel: settings.hasCoreLevel ?? existing.hasCoreLevel,
+        orientation: settings.orientation ?? existing.orientation,
+      });
+    }
+    return { engineSlug: fields.engineSlug, bookSlug: '', langCode: '' };
+  };
+
+  /** Book (core) upload: needs an initialized core-level engine and a reserved core slug. */
+  const prepareCore = async (fields: Extract<UploadFields, { kind: 'core' }>, uploader: CurrentUser): Promise<Tile> => {
+    const engine = await requireInitializedEngine(fields.engineSlug);
+    if (!engine.hasCoreLevel) throw new BadRequestError(`Engine "${fields.engineSlug}" does not use a core content level`);
+    await requireReservedCore(fields.engineSlug, fields.bookSlug);
+    const existing = (await engines.findCores(fields.engineSlug)).find((c) => c.slug === fields.bookSlug);
+    if (existing && uploader.role === 'contributor') {
+      if (fields.bookTitle && fields.bookTitle !== existing.title) {
+        throw new ForbiddenError("Contributors cannot change an existing book's title");
+      }
+    } else if (!existing || fields.bookTitle) {
+      await engines.upsertCore({
+        engineSlug: fields.engineSlug,
+        slug: fields.bookSlug,
+        title: fields.bookTitle ?? existing?.title ?? fields.bookSlug,
+        createdAt: existing?.createdAt ?? now(),
+      });
+    }
+    return { engineSlug: fields.engineSlug, bookSlug: fields.bookSlug, langCode: '' };
+  };
+
+  const REASONS: Record<ContentItemRecord['kind'], string> = {
+    engine: 'engine uploaded',
+    core: 'core uploaded',
+    lang: 'language pack uploaded',
+  };
+
   return {
     upload: async (fields, files, uploader) => {
       const file = checkFiles(fields, files);
-      if (fields.kind !== 'lang') {
-        throw new BadRequestError(`Uploading "${fields.kind}" ZIPs is not available yet`);
-      }
-      const tile = await checkLang(fields);
+      const kind = fields.kind;
+      const tile =
+        fields.kind === 'engine'
+          ? await prepareEngine(fields, uploader)
+          : fields.kind === 'core'
+            ? await prepareCore(fields, uploader)
+            : await checkLang(fields);
 
       const id = generateId();
-      const version = await repository.nextVersion({ kind: 'lang', ...tile });
-      const name = `${tile.engineSlug}-${tile.bookSlug ? `${tile.bookSlug}-` : ''}${token('lang', tile.bookSlug, tile.langCode)}`;
+      const version = await repository.nextVersion({ kind, ...tile });
+      const name = `${tile.engineSlug}-${kind === 'lang' && tile.bookSlug ? `${tile.bookSlug}-` : ''}${token(kind, tile.bookSlug, tile.langCode)}`;
       const storageKey = `zips/${name}-v${String(version)}-${id.slice(-8)}.zip`;
       const iconStorageKey = files.icon
         ? `icons/${tile.engineSlug}__${tile.bookSlug || '_'}__${tile.langCode}-v${String(version)}-${id.slice(-8)}.png`
@@ -141,7 +214,7 @@ export function createUploadService({
         }
         row = await repository.insert({
           id,
-          kind: 'lang',
+          kind,
           ...tile,
           version,
           status: 'development',
@@ -163,8 +236,8 @@ export function createUploadService({
         await Promise.all(stored.map((key) => objects.delete(key).catch(() => undefined)));
         throw error;
       }
-      await onContentChange('language pack uploaded');
-      const autoAddedTo = await autoAdd(uploader.email, tile);
+      await onContentChange(REASONS[kind]);
+      const autoAddedTo = kind === 'lang' ? await autoAdd(uploader.email, tile) : null;
       return { item: await present(row), autoAddedTo, deduped: false };
     },
   };

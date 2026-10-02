@@ -109,7 +109,7 @@ and committed green.
 
 ## Phase 4: User Story 2 - engine and book uploads (P1)
 
-- [ ] T007 [US2] Add `kind=engine` and `kind=core` to the upload service. Add `upsertEngine`, `upsertCore` and
+- [X] T007 [US2] Add `kind=engine` and `kind=core` to the upload service. Add `upsertEngine`, `upsertCore` and
   `findCore` to the engines repository and mock (`src/features/engines/engines.repository*.ts`). Settings parsing:
   `hasCoreLevel` `'true'`/`'false'`, orientation, `userType`; default values on creation. Contributor 403 rules.
   Scenarios in `content-items.uploads.api.feature`: US2 scenarios 1–7, plus "A reserved slug becomes initialized after

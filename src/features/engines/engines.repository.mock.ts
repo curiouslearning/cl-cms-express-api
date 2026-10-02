@@ -12,6 +12,16 @@ export function createMockEnginesRepository(seed: EnginesSeed = enginesFixtures(
 
     findBySlug: (slug) => Promise.resolve(structuredClone(data.engines.find((e) => e.slug === slug))),
 
+    upsertEngine: (row) => {
+      data.engines = [...data.engines.filter((e) => e.slug !== row.slug), structuredClone(row)];
+      return Promise.resolve(structuredClone(row));
+    },
+
+    upsertCore: (row) => {
+      data.cores = [...data.cores.filter((c) => !(c.engineSlug === row.engineSlug && c.slug === row.slug)), structuredClone(row)];
+      return Promise.resolve(structuredClone(row));
+    },
+
     updateOrientation: (slug, orientation) => {
       const engine = data.engines.find((e) => e.slug === slug);
       if (engine) engine.orientation = orientation;

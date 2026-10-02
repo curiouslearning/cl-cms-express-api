@@ -37,6 +37,10 @@ export interface EnginesRepository {
   findBySlug: (slug: string) => Promise<EngineRecord | undefined>;
   updateOrientation: (slug: string, orientation: Orientation) => Promise<EngineRecord | undefined>;
   findCores: (engineSlug?: string) => Promise<CoreRecord[]>;
+  /** Creates or replaces an engine (an upload initializes or reconfigures it). */
+  upsertEngine: (row: EngineRecord) => Promise<EngineRecord>;
+  /** Creates or replaces a core (book) of an engine. */
+  upsertCore: (row: CoreRecord) => Promise<CoreRecord>;
 
   findEngineSlugReservations: () => Promise<SlugReservationRecord[]>;
   /** Returns undefined when the slug is already reserved. */

@@ -235,3 +235,166 @@ Feature: Content uploads API
       | file       | @zip  |
     Then the response status should be 201
     And the response field "autoAddedTo" should equal null
+
+  Scenario: The first engine upload initializes a reserved slug
+    Given I am signed in as an editor
+    When I upload to "/api/content-items" with:
+      | field       | value                                        |
+      | kind        | engine                                       |
+      | engineSlug  | letter-trace                                 |
+      | title       | Letter Trace                                 |
+      | urlTemplate | https://apps.example.org/lt/?cr_lang={lang}  |
+      | file        | @zip                                         |
+    Then the response status should be 201
+    And the response should match:
+      """
+      { "item": { "kind": "engine", "engineSlug": "letter-trace", "version": 1, "status": "development",
+                  "engineTitle": "Letter Trace" } }
+      """
+    When I GET "/api/engine-slugs/letter-trace"
+    Then the response should match:
+      """
+      { "initialized": true, "engine": { "title": "Letter Trace", "userType": "child", "hasCoreLevel": false,
+        "orientation": "portrait", "urlTemplate": "https://apps.example.org/lt/?cr_lang={lang}" } }
+      """
+
+  Scenario: A new engine needs a title and a URL template
+    Given I am signed in as an editor
+    When I upload to "/api/content-items" with:
+      | field      | value        |
+      | kind       | engine       |
+      | engineSlug | letter-trace |
+      | file       | @zip         |
+    Then the response status should be 400
+    And the error message should mention "title and urlTemplate"
+
+  Scenario: Engine uploads need a reserved slug
+    Given I am signed in as an editor
+    When I upload to "/api/content-items" with:
+      | field       | value                  |
+      | kind        | engine                 |
+      | engineSlug  | unreserved             |
+      | title       | Nope                   |
+      | urlTemplate | https://x.org/?l={lang} |
+      | file        | @zip                   |
+    Then the response status should be 400
+    And the error message should mention "Reserve it before uploading"
+
+  Scenario: Contributors cannot change an initialized engine's settings
+    Given I am signed in as a contributor
+    When I upload to "/api/content-items" with:
+      | field       | value     |
+      | kind        | engine    |
+      | engineSlug  | ftm       |
+      | orientation | portrait  |
+      | file        | @zip      |
+    Then the response status should be 403
+    When I upload to "/api/content-items" with:
+      | field      | value  |
+      | kind       | engine |
+      | engineSlug | ftm    |
+      | file       | @zip   |
+    Then the response status should be 201
+    And the response field "item.version" should equal 3
+
+  Scenario: Editors update only the settings they send
+    Given I am signed in as an editor
+    When I upload to "/api/content-items" with:
+      | field      | value                 |
+      | kind       | engine                |
+      | engineSlug | ftm                   |
+      | title      | Feed The Monster 2    |
+      | file       | @zip                  |
+    Then the response status should be 201
+    When I GET "/api/engines/ftm"
+    Then the response should match:
+      """
+      { "title": "Feed The Monster 2", "orientation": "landscape", "hasCoreLevel": false }
+      """
+
+  Scenario: A book upload creates the book under its reserved slug
+    Given I am signed in as an editor
+    When I POST "/api/core-slugs" with:
+      """
+      { "engineSlug": "crwp", "slug": "the-dog", "confirmed": true }
+      """
+    And I upload to "/api/content-items" with:
+      | field      | value   |
+      | kind       | core    |
+      | engineSlug | crwp    |
+      | bookSlug   | the-dog |
+      | bookTitle  | The Dog |
+      | file       | @zip    |
+    Then the response status should be 201
+    And the response should match:
+      """
+      { "item": { "kind": "core", "bookSlug": "the-dog", "bookTitle": "The Dog", "version": 1, "status": "development" } }
+      """
+    When I GET "/api/engines/crwp/cores"
+    Then the response list should contain an item matching:
+      """
+      { "slug": "the-dog", "title": "The Dog" }
+      """
+
+  Scenario: A book without a title is named after its slug
+    Given I am signed in as a contributor
+    When I POST "/api/core-slugs" with:
+      """
+      { "engineSlug": "crwp", "slug": "the-bird", "confirmed": true }
+      """
+    And I upload to "/api/content-items" with:
+      | field      | value    |
+      | kind       | core     |
+      | engineSlug | crwp     |
+      | bookSlug   | the-bird |
+      | file       | @zip     |
+    Then the response status should be 201
+    And the response field "item.bookTitle" should equal "the-bird"
+
+  Scenario: Contributors cannot rename an existing book
+    Given I am signed in as a contributor
+    When I upload to "/api/content-items" with:
+      | field      | value        |
+      | kind       | core         |
+      | engineSlug | crwp         |
+      | bookSlug   | the-cat      |
+      | bookTitle  | Another Name |
+      | file       | @zip         |
+    Then the response status should be 403
+    When I upload to "/api/content-items" with:
+      | field      | value   |
+      | kind       | core    |
+      | engineSlug | crwp    |
+      | bookSlug   | the-cat |
+      | bookTitle  | The Cat |
+      | file       | @zip    |
+    Then the response status should be 201
+    And the response field "item.version" should equal 2
+
+  Scenario: Editors may rename a book with a new version
+    Given I am signed in as an editor
+    When I upload to "/api/content-items" with:
+      | field      | value           |
+      | kind       | core            |
+      | engineSlug | crwp            |
+      | bookSlug   | the-cat         |
+      | bookTitle  | The Clever Cat  |
+      | file       | @zip            |
+    Then the response status should be 201
+    And the response field "item.bookTitle" should equal "The Clever Cat"
+
+  Scenario Outline: Book uploads follow the reservation rules
+    Given I am signed in as an editor
+    When I upload to "/api/content-items" with:
+      | field      | value    |
+      | kind       | core     |
+      | engineSlug | <engine> |
+      | bookSlug   | <book>   |
+      | file       | @zip     |
+    Then the response status should be 400
+    And the error message should mention "<message>"
+
+    Examples:
+      | engine | book     | message                     |
+      | crwp   | the-fish | Unknown core slug           |
+      | ftm    | a-book   | does not use a core content |

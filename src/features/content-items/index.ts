@@ -21,7 +21,13 @@ export type { UploadResult } from './content-items.types';
 export interface ContentItemsModuleDeps extends Omit<ContentItemsServiceDeps, 'engines' | 'objects'> {
   engines: Pick<
     EnginesRepository,
-    'findAll' | 'findCores' | 'findBySlug' | 'findEngineSlugReservations' | 'findCoreSlugReservations'
+    | 'findAll'
+    | 'findCores'
+    | 'findBySlug'
+    | 'findEngineSlugReservations'
+    | 'findCoreSlugReservations'
+    | 'upsertEngine'
+    | 'upsertCore'
   >;
   objects: ObjectStore;
   languageExists: UploadServiceDeps['languageExists'];
