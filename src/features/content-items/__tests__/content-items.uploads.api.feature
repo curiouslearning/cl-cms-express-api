@@ -576,6 +576,24 @@ Feature: Content uploads API
       | file       | @zip  |
     Then the response status should be 201
 
+  Scenario: A slow claim release after a failure inside the upload service is still awaited
+    Given releasing an idempotency claim takes 100 ms
+    And I am signed in as a contributor
+    When I upload to "/api/content-items" with the idempotency key "slow-release-2":
+      | field      | value   |
+      | kind       | lang    |
+      | engineSlug | no-such |
+      | langCode   | fr      |
+      | file       | @zip    |
+    Then the response status should be 400
+    When I upload to "/api/content-items" with the idempotency key "slow-release-2":
+      | field      | value |
+      | kind       | lang  |
+      | engineSlug | ftm   |
+      | langCode   | fr    |
+      | file       | @zip  |
+    Then the response status should be 201
+
   Scenario: Two requests racing on one key: the second waits its turn, then replays the first
     Given I am signed in as a contributor
     When a first upload with the idempotency key "race-1" is still storing its file

@@ -90,6 +90,7 @@ Feature: Structured request logging
       | /api/previews/{token}%E0/     |
       | /api/previews/{token}%ZZ/     |
       | /api/previews/x/{token}%ZZ    |
+      | /api/previews/{token}%E0      |
 
   Scenario Outline: Odd path shapes never put a piece of a preview token in the logs
     Given I am not signed in

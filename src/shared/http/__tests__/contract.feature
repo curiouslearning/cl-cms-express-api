@@ -20,3 +20,6 @@ Feature: The published contract matches the server
 
   Scenario: Each operation's roles match the role guard the server mounts
     Then each operation's x-roles should equal the roles its mounted guards allow
+
+  Scenario: Every operation with a path parameter documents the 400 for a malformed escape
+    Then every operation whose path has a parameter should document a 400 response

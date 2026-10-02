@@ -15,6 +15,7 @@ type SecurityRequirement = Record<string, unknown>;
 interface Operation {
   security?: SecurityRequirement[];
   'x-roles'?: unknown;
+  responses?: unknown;
 }
 
 interface Contract {
@@ -181,6 +182,14 @@ const steps: StepDefinitions = ({ given, then }) => {
       }
     }
     expect(mismatches).toEqual([]);
+  });
+
+  then('every operation whose path has a parameter should document a 400 response', () => {
+    // Express decodes path parameters, so a malformed escape (`%E0`, `%ZZ`) is a 400 on every such route.
+    const withParams = [...documented()].filter(([key]) => key.includes('{'));
+    expect(withParams.length).toBeGreaterThan(0);
+    const missing = withParams.filter(([, operation]) => !isRecord(operation.responses) || !('400' in operation.responses)).map(([key]) => key);
+    expect(missing).toEqual([]);
   });
 
   then('every operation should declare its roles', () => {

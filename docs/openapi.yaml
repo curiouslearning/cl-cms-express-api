@@ -869,6 +869,7 @@ paths:
       x-roles: []
       responses:
         '302': { description: 'Redirect to `/api/previews/{token}/`.' }
+        '400': { $ref: '#/components/responses/MalformedEscape' }
   /api/previews/{token}/:
     parameters:
       - $ref: '#/components/parameters/PreviewToken'
@@ -894,6 +895,7 @@ paths:
           content:
             text/html:
               schema: { type: string }
+        '400': { $ref: '#/components/responses/MalformedEscape' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
   /api/previews/{token}/{path}:
@@ -916,6 +918,7 @@ paths:
           content:
             '*/*':
               schema: { type: string, format: binary }
+        '400': { $ref: '#/components/responses/MalformedEscape' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
           description: 'CONFLICT: the package can no longer be assembled (a stored ZIP of the preview is missing, it is too large, or it has no index.html).'
@@ -1204,6 +1207,13 @@ components:
   responses:
     BadRequest:
       description: '`VALIDATION_ERROR` (with `details`), `MALFORMED_JSON` or `BAD_REQUEST`.'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    MalformedEscape:
+      description: >-
+        `BAD_REQUEST`: the URL has a malformed percent-escape (such as `%E0` or `%ZZ`), so a path parameter cannot
+        be decoded. The message is fixed and never echoes the URL.
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }

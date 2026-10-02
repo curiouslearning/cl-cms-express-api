@@ -318,3 +318,11 @@ preview, and the seed walk-through. One agent works in this tree.
   and own-feature versus cross-feature imports from a test (red first: the `*.schema` rows failed without the
   narrowed exception). Putting back either broad exemption fails rows (mutations killed: whole-file exemption, an
   un-narrowed aggregator exemption, and a `__tests__` exemption).
+- [X] T028 (QA coverage) The service-level release on failure (`content-items.uploads.ts`, the `catch` in
+  `upload`) could become `void claims.release(…)` without any test failing: the existing slow-release scenario fails
+  validation in the route and so only exercises `abandon`. A new API scenario fails inside the service (unknown
+  engine slug, 400) with a 100 ms release, then retries the same key at once and expects 201; the `void` mutant now
+  fails it (checked by hand, source restored). The three preview operations (`redirectPreview`, `getPreviewEntry`,
+  `getPreviewAsset`) now document the 400 for a malformed percent-escape (new `MalformedEscape` response), and a
+  contract rule requires a documented 400 on every operation whose path has a parameter (red first: it listed the
+  three preview operations). The log outline gains the redirect route (`/api/previews/<token>%E0`).
