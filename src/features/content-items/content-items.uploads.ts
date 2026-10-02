@@ -81,6 +81,14 @@ const fingerprintOf = (fields: UploadFields): string =>
     fields.kind === 'lang' ? fields.langCode : '',
   ].join('|');
 
+/** A validated upload: its tile, and the settings change to apply once the first fence has passed. */
+interface Prepared {
+  tile: Tile;
+  apply: () => Promise<void>;
+}
+
+const noSideEffects = (): Promise<void> => Promise.resolve();
+
 /** Physical ZIP token used in file names and storage keys (POC naming). */
 const token = (kind: ContentItemRecord['kind'], bookSlug: string, langCode: string): string =>
   kind === 'engine' ? 'core' : kind === 'core' ? `book-${bookSlug}` : `lang-${langCode}`;
@@ -145,8 +153,11 @@ export function createUploadService({
     return file;
   };
 
-  /** Engine upload: the first one creates the engine; later ones may reconfigure it (editors only). */
-  const prepareEngine = async (fields: Extract<UploadFields, { kind: 'engine' }>, uploader: CurrentUser): Promise<Tile> => {
+  /**
+   * Engine upload: the first one creates the engine; later ones may reconfigure it (editors only). Validation
+   * happens now; the settings change is returned as `apply` and runs only after the first fence.
+   */
+  const prepareEngine = async (fields: Extract<UploadFields, { kind: 'engine' }>, uploader: CurrentUser): Promise<Prepared> => {
     const existing = await requireReservedEngine(fields.engineSlug);
     const settings = {
       title: fields.title,
@@ -159,51 +170,68 @@ export function createUploadService({
     if (existing && sentSettings && uploader.role === 'contributor') {
       throw new ForbiddenError('Contributors cannot modify engine configuration');
     }
+    const tile = { engineSlug: fields.engineSlug, bookSlug: '', langCode: '' };
     if (!existing) {
-      if (!settings.title || !settings.urlTemplate) {
+      const { title, urlTemplate } = settings;
+      if (!title || !urlTemplate) {
         throw new BadRequestError('A new engine requires title and urlTemplate (use {lang} and optional {book})');
       }
-      await engines.upsertEngine({
-        slug: fields.engineSlug,
-        title: settings.title,
-        urlTemplate: settings.urlTemplate,
-        userType: settings.userType ?? 'child',
-        hasCoreLevel: settings.hasCoreLevel ?? false,
-        orientation: settings.orientation ?? 'portrait',
-        createdAt: now(),
-      });
-    } else if (sentSettings) {
-      await engines.upsertEngine({
-        ...existing,
-        title: settings.title ?? existing.title,
-        urlTemplate: settings.urlTemplate ?? existing.urlTemplate,
-        userType: settings.userType ?? existing.userType,
-        hasCoreLevel: settings.hasCoreLevel ?? existing.hasCoreLevel,
-        orientation: settings.orientation ?? existing.orientation,
-      });
+      return {
+        tile,
+        apply: async () => {
+          await engines.upsertEngine({
+            slug: fields.engineSlug,
+            title,
+            urlTemplate,
+            userType: settings.userType ?? 'child',
+            hasCoreLevel: settings.hasCoreLevel ?? false,
+            orientation: settings.orientation ?? 'portrait',
+            createdAt: now(),
+          });
+        },
+      };
     }
-    return { engineSlug: fields.engineSlug, bookSlug: '', langCode: '' };
+    if (!sentSettings) return { tile, apply: noSideEffects };
+    return {
+      tile,
+      apply: async () => {
+        await engines.upsertEngine({
+          ...existing,
+          title: settings.title ?? existing.title,
+          urlTemplate: settings.urlTemplate ?? existing.urlTemplate,
+          userType: settings.userType ?? existing.userType,
+          hasCoreLevel: settings.hasCoreLevel ?? existing.hasCoreLevel,
+          orientation: settings.orientation ?? existing.orientation,
+        });
+      },
+    };
   };
 
-  /** Book (core) upload: needs an initialized core-level engine and a reserved core slug. */
-  const prepareCore = async (fields: Extract<UploadFields, { kind: 'core' }>, uploader: CurrentUser): Promise<Tile> => {
+  /** Book (core) upload: needs an initialized core-level engine and a reserved core slug. Side effect deferred. */
+  const prepareCore = async (fields: Extract<UploadFields, { kind: 'core' }>, uploader: CurrentUser): Promise<Prepared> => {
     const engine = await requireInitializedEngine(fields.engineSlug);
     if (!engine.hasCoreLevel) throw new BadRequestError(`Engine "${fields.engineSlug}" does not use a core content level`);
     await requireReservedCore(fields.engineSlug, fields.bookSlug);
     const existing = (await engines.findCores(fields.engineSlug)).find((c) => c.slug === fields.bookSlug);
+    const tile = { engineSlug: fields.engineSlug, bookSlug: fields.bookSlug, langCode: '' };
     if (existing && uploader.role === 'contributor') {
       if (fields.bookTitle && fields.bookTitle !== existing.title) {
         throw new ForbiddenError("Contributors cannot change an existing book's title");
       }
-    } else if (!existing || fields.bookTitle) {
-      await engines.upsertCore({
-        engineSlug: fields.engineSlug,
-        slug: fields.bookSlug,
-        title: fields.bookTitle ?? existing?.title ?? fields.bookSlug,
-        createdAt: existing?.createdAt ?? now(),
-      });
+      return { tile, apply: noSideEffects };
     }
-    return { engineSlug: fields.engineSlug, bookSlug: fields.bookSlug, langCode: '' };
+    if (existing && !fields.bookTitle) return { tile, apply: noSideEffects };
+    return {
+      tile,
+      apply: async () => {
+        await engines.upsertCore({
+          engineSlug: fields.engineSlug,
+          slug: fields.bookSlug,
+          title: fields.bookTitle ?? existing?.title ?? fields.bookSlug,
+          createdAt: existing?.createdAt ?? now(),
+        });
+      },
+    };
   };
 
   const REASONS: Record<ContentItemRecord['kind'], string> = {
@@ -230,16 +258,18 @@ export function createUploadService({
   ): Promise<UploadResult> => {
     const file = checkFiles(fields, files);
     const kind = fields.kind;
-    const tile =
+    const { tile, apply } =
       fields.kind === 'engine'
         ? await prepareEngine(fields, uploader)
         : fields.kind === 'core'
           ? await prepareCore(fields, uploader)
-          : await checkLang(fields);
+          : { tile: await checkLang(fields), apply: noSideEffects };
 
     const id = generateId();
-    // Fence before allocating, so a taken-over upload leaves no gap in the version numbers.
+    // First fence: before any side effect (engine/book settings) and before allocating a version, so a
+    // taken-over upload changes nothing and leaves no gap in the version numbers.
     await fence();
+    await apply();
     const version = await repository.nextVersion({ kind, ...tile });
     const name = `${tile.engineSlug}-${kind === 'lang' && tile.bookSlug ? `${tile.bookSlug}-` : ''}${token(kind, tile.bookSlug, tile.langCode)}`;
     const storageKey = `zips/${name}-v${String(version)}-${id.slice(-8)}.zip`;

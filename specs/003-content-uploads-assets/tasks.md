@@ -257,3 +257,9 @@ preview, and the seed walk-through. One agent works in this tree.
   `/api/previews/<token>/%E0%A4%A`) gave a 500 and an error-level log with a `URIError`, which anonymous callers
   could trigger at will. The error handler now maps `URIError` to 400 `BAD_REQUEST` in the envelope and logs it at
   `warn`. Outline "A malformed escape in the URL is a client error, not a server error" (red first).
+- [X] T022 (re-QA, from T016) Side effects before the fence: `prepareEngine`/`prepareCore` upserted engine settings
+  and book titles before the first fence, so a taken-over upload could still change them. Validation still runs
+  first, but the upsert is now returned as a deferred `apply` that runs only after the first fence. The remaining
+  check-then-act window is documented in `specs/002-cms-api-contract/review-notes.md` as a B-LATER-1 transaction
+  requirement. New `content-items.fence.service.feature` (a claims double that can be taken over at a chosen fence
+  check): "A taken-over upload changes no engine or book settings" (red first).

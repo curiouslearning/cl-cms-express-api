@@ -36,3 +36,20 @@ Consequences for reviewers:
 - Some tasks did not observe the failing ("Red") run before the code existed. Their tasks.md entries and the
   orchestrator report say which: 002 T004, 003 T002 and T005 (the module was written first), and the
   verification/coverage tasks whose behaviour already existed (002 T012, T021; 003 T011, T018, T019).
+
+## Remaining idempotency gap: needs a transaction in B-LATER-1
+
+The upload fence (003 T016, T022) checks that a request still owns its Idempotency-Key claim at three points:
+1. before any side effect (engine or book settings) and before allocating a version;
+2. before the first blob write;
+3. before the insert.
+
+Each check is a separate read, so a stale-claim takeover can still land between a check and the write that follows
+it (check-then-act). With the in-memory mocks this window is effectively zero, because every step is synchronous
+inside one tick.
+
+**Requirement for the real repositories (B-LATER-1):** run claim verification, settings upserts, version allocation,
+insert and claim completion in **one database transaction**, with the claim row locked
+(`SELECT … FOR UPDATE` or an owner-token conditional `UPDATE … WHERE owner = $1`). Write blobs under the item id
+before the transaction, and delete them if it rolls back. Add a unique constraint on
+`(kind, engine_slug, book_slug, lang_code, version)`.
