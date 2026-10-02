@@ -1,6 +1,6 @@
 # Implementation Plan: CMS API contract
 
-**Branch**: `main` (spec folder `specs/002-cms-api-contract`) | **Date**: 2026-10-02 | **Spec**: [spec.md](./spec.md)
+**Branch**: `002-cms-api-contract` | **Date**: 2026-10-02 | **Spec**: [spec.md](./spec.md)
 
 **Input**: Feature specification from `specs/002-cms-api-contract/spec.md`
 

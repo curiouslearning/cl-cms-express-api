@@ -1001,7 +1001,17 @@ components:
     Orientation: { type: string, enum: [portrait, landscape, auto] }
     ManifestType: { type: string, enum: [language, other] }
     TokenPermission: { type: string, enum: [upload, edit] }
-    UserType: { type: string, enum: [child, parent, both] }
+    UserType:
+      type: string
+      minLength: 1
+      description: >-
+        Free text (the POC stores it unconstrained; default `child`). Known values: `child`, `parent`, `both`.
+        Clients should treat any other value as unknown, not as an error.
+    NullableUserType:
+      type: [string, 'null']
+      minLength: 1
+      default: null
+      description: '`UserType` or null. Known values: `child`, `parent`, `both`.'
     ContentSlug: { type: string, pattern: '^[a-z0-9][a-z0-9-]*$', maxLength: 64 }
     LanguageCode: { type: string, pattern: '^[a-z0-9][a-z0-9-]*$', maxLength: 64 }
     DateTime: { type: string, format: date-time }
@@ -1053,7 +1063,7 @@ components:
         slug: { $ref: '#/components/schemas/ContentSlug' }
         title: { type: string }
         urlTemplate: { type: string, description: 'Contains `{lang}` and optionally `{book}`.' }
-        userType: { type: string }
+        userType: { $ref: '#/components/schemas/UserType' }
         hasCoreLevel: { type: boolean }
         orientation: { $ref: '#/components/schemas/Orientation' }
         createdAt: { $ref: '#/components/schemas/DateTime' }
@@ -1160,11 +1170,7 @@ components:
         channel: { allOf: [{ $ref: '#/components/schemas/Channel' }], default: production }
         pinnedVersion: { type: [integer, 'null'], minimum: 1, default: null }
         title: { type: [string, 'null'], default: null }
-        userType:
-          oneOf:
-            - type: 'null'
-            - $ref: '#/components/schemas/UserType'
-          default: null
+        userType: { $ref: '#/components/schemas/NullableUserType' }
         cacheable: { type: boolean, default: true }
     ManifestEntry:
       type: object
@@ -1176,10 +1182,7 @@ components:
         channel: { $ref: '#/components/schemas/Channel' }
         pinnedVersion: { type: [integer, 'null'] }
         title: { type: [string, 'null'] }
-        userType:
-          oneOf:
-            - type: 'null'
-            - $ref: '#/components/schemas/UserType'
+        userType: { $ref: '#/components/schemas/NullableUserType' }
         cacheable: { type: boolean }
     ResolvedPack:
       type: object

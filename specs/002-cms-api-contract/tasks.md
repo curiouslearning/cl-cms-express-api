@@ -226,12 +226,12 @@ returns.
   - `src/features/manifests/manifests.service.ts`: summaries and details output `langCode: null` for `other`, entry
     `bookSlug: null` for two-tier engines, and `publicUrl` from a `publicBaseUrl()` dependency (wired to the publisher
     in `src/app.ts`);
-  - `manifests.validation.ts`: accept `null` or `""` for `langCode`/`bookSlug`, and `userType` becomes the enum
-    `child` | `parent` | `both` | `null`;
+  - `manifests.validation.ts`: accept `null` or `""` for `langCode`/`bookSlug`; `userType` stays free text
+    (`""` → `null`), with no enum;
   - `manifests.types.ts`: updated to match.
 
   Scenarios in `src/features/manifests/__tests__/manifests.api.feature`: "Summaries include the public URL",
-  "Absent values are null", "An unknown user type is a validation error". Update existing expectations that used
+  "Absent values are null", "Any non-empty user type text is accepted". Update existing expectations that used
   `""`. (FR-015, FR-024; R13)
 - [ ] T014 [US6] Add `src/features/manifests/manifests.reconcile.ts` and `manifestsService.reconcileAllDevelopment()`
   (research R8). Reconciliation writes through the repository and never calls `onChange`, so it cannot loop. In

@@ -1,6 +1,6 @@
 # Feature Specification: CMS API contract
 
-**Feature Branch**: `main` (spec folder `specs/002-cms-api-contract`)
+**Feature Branch**: `002-cms-api-contract`
 
 **Created**: 2026-10-02
 
@@ -390,6 +390,9 @@ needs.
   and fixed base URLs. Real buckets, CDN and a durable queue are B-LATER-3/4.
 - The manifest public URL is `<public base URL>/static/manifests/<id>.json`, the POC's published layout; it does not
   depend on M4 (device routes on the API).
+- An engine's or manifest entry's `userType` is free text, like the POC's column. `child`, `parent` and `both` are
+  the known values but are not enforced, so legacy data stays valid when the real database is wired up
+  (orchestrator decision, 2026-10-02).
 - `/api/learners` stays as the template feature and is documented as such until M6 is decided.
 - Out of scope: uploads, icons, preview, upload auto-add (spec 003); env files, request logging, rate limiting,
   `/health/live` + `/health/ready`, CORS method/header lists, Dockerfile (spec 004); device-facing routes (M4); MCP

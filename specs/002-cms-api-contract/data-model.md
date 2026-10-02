@@ -100,8 +100,9 @@ promotedBy|null, promotedAt|null, createdAt }`.
 ## 7. Manifests (shape changed)
 
 - `ManifestEntry`: `bookSlug` becomes `string | null` in responses. Inputs accept `""` or `null`, and records keep
-  `""`. Input `userType` is restricted to `child` | `parent` | `both` | `null` (the SPA's `USER_TYPES`; the
-  baseline accepted any string).
+  `""`. `userType` stays free text (`string | null`, non-empty when set), matching the POC's unconstrained
+  column so that legacy data still validates. The known values `child` | `parent` | `both` are documented, not
+  enforced (orchestrator decision 2026-10-02).
 - `ManifestSummary` adds `publicUrl: string` (`<publicBaseUrl>/static/manifests/<id>.json`), and `langCode` becomes
   `string | null` (`null` for `other`). It is otherwise unchanged: `{ id, type, name, langCode, displayName,
   displayNameNative, description, enabled, devOnly, protected, entryCount, devEntryCount, brokenEntryCount,
