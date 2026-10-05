@@ -15,8 +15,11 @@ export const REVIEWED_INSTALL_SCRIPTS: Record<string, string> = {
   esbuild: 'postinstall only selects and verifies the prebuilt @esbuild/<platform> binary; no compiler',
   'unrs-resolver': 'postinstall only selects the prebuilt @unrs/resolver-binding-<platform> binary; no compiler',
   fsevents:
-    'macOS only (os: darwin) and an optional dependency of jest-haste-map: never installed on Windows or Linux, and on macOS a failed node-gyp build of an optional dependency does not fail npm ci',
+    'macOS only (os: darwin) and an optional dependency of tsx and vite: never installed on Windows or Linux, and on macOS a failed node-gyp build of an optional dependency does not fail npm ci',
 };
+// Limitation: entries match by package name only, at any install path and any version. A different version (or a
+// second copy nested under another package) with a new native build would pass unreviewed. Re-review an entry
+// when its package is upgraded.
 
 export interface LockedPackage {
   hasInstallScript?: boolean;

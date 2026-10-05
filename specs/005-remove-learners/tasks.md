@@ -106,3 +106,10 @@ One commit per task (constitution VIII). typecheck, lint and test:coverage pass 
 - [X] T010 (orchestrator decision, docs) The "learners" search may match regression-guard tests. Decision: keep
   `src/shared/runtime/__tests__/no-database.service.feature` as it is, because a guard has to name what it guards
   against. spec.md US3.4 and SC-004 now exclude that file. `CLAUDE.md` is still pending T004.
+- [X] T011 (QA nits)
+  - **`fsevents` reason.** The allow-list now names its real parents: the lockfile lists it as an optional
+    dependency of `tsx` and `vite`, not jest-haste-map.
+  - **Allow-list limitation.** Entries match by package name only, at any path and version. This is recorded as a
+    comment next to the allow-list and in research.md R3.
+  - **Constitution report.** The 1.2.0 entry of the Sync Impact Report is restored exactly as written at 1.2.0
+    (`ef4c5e1`). Its corrections live only in the 1.2.1 entry.

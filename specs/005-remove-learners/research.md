@@ -31,7 +31,10 @@
   Windows. It was not the only one with a node-gyp path. Two others remain, and the T007 allow-list records both:
   - `@parcel/watcher` (from jest) has a conditional fallback. Its install script calls `node-gyp rebuild` when
     `npm_config_build_from_source=true`.
-  - `fsevents` (macOS only, optional) installs with `node-gyp rebuild`.
+  - `fsevents` (macOS only, an optional dependency of `tsx` and `vite`) installs with `node-gyp rebuild`.
+- **Allow-list limitation (T011)**: the install check (`install.service.steps.ts`) matches allow-list entries by
+  package name only, at any install path and any version. A later version, or a second nested copy, that adds a
+  native build would pass unreviewed. Re-review an entry whenever its package is upgraded.
 - After the removal, `npm ci --foreground-scripts` shows no `node-gyp` line on Windows. `npm ls node-gyp` may still
   list it as a tool bundled with npm itself, which is not run. The first draft of this note said better-sqlite3 was
   the only package with a node-gyp fallback; that was wrong.

@@ -1,21 +1,29 @@
 <!--
 Sync Impact Report
 ==================
-Version change: 1.2.0 → 1.2.1 (PATCH, spec 005 T006): Principle II now says where record types really live
-  (`<feature>.repository.ts`); Principle V no longer cites the removed `db:generate` script; this report's
-  README status and bump rationale corrected. The 1.2.0 entry below is kept.
+Version change: 1.2.0 → 1.2.1 (PATCH, spec 005 T006; this entry also lists the T011 corrections of the 1.2.0
+  record below, which is kept exactly as written at 1.2.0)
+Changes in 1.2.1:
+  - II. Strict Type Safety: mock-backed features declare their `<X>Record` types once, next to the repository
+    interface in `<feature>.repository.ts`; public API types stay in `<feature>.types.ts`. (1.2.0 said
+    `<feature>.types.ts` for both, which did not match the code.)
+  - V. Typed Persistence via ORM: no longer cites `npm run db:generate`, removed in spec 005; the script returns
+    with B-LATER-1.
+Corrections to the 1.2.0 entry below:
+  - Its bump rationale should also have named the new rule in Principle V: no dependency may need a native
+    (C++) build at install time, so `npm ci` works without build tools. Still MINOR.
+  - "README.md ✅ updated by spec 005 T003" was premature: at 1.2.0 (T002) README was pending; T003 updated it.
+
 Previous change: 1.1.0 → 1.2.0
 Bump rationale: MINOR. Guidance is materially changed for the persistence layer (spec 005 removed the
   scaffold sample feature, SQLite and Drizzle). No principle is removed; Principle V keeps its rules (Drizzle,
   committed migrations, repository-only access, parameterised SQL) and now states that they apply once a
-  feature has real tables. It also gains one rule: no dependency may need a native (C++) build at install
-  time, so `npm ci` works without build tools. Not MAJOR: nothing existing code relied on is redefined,
-  because no feature has tables and no remaining dependency needs a native build.
+  feature has real tables. Not MAJOR: nothing existing code relied on is redefined, because no feature has tables.
 Modified principles:
   - I. Feature-Driven Architecture: example composition function is now `enginesModule(...)`; the ORM schema is
     owned "once the feature has tables"; shared infrastructure lists the data-source registry.
   - II. Strict Type Safety: ORM-inferred row types apply to features with tables; mock-backed features declare
-    their `<X>Record` types once, in `<feature>.repository.ts` (public API types stay in `<feature>.types.ts`).
+    their record types once, in `<feature>.types.ts`.
   - III. Behaviour-Driven, Test-First Development: API scenarios run against fresh mock repositories (a fresh,
     migrated test database once a feature has tables).
   - V. Typed Persistence via ORM: applies once a feature has tables; Drizzle (Postgres via the pure-JavaScript
@@ -31,8 +39,7 @@ Templates requiring updates:
   - .specify/templates/spec-template.md ✅ no change needed
   - .specify/templates/tasks-template.md ✅ no change needed (no sample-feature, SQLite or Drizzle references)
   - .specify/templates/checklist-template.md ✅ no change needed
-  - README.md ⚠ pending at this amendment; updated by the next task (spec 005 T003: "Adding a feature" uses a
-    fictional `widgets` example)
+  - README.md ✅ updated by spec 005 T003 ("Adding a feature" uses a fictional `widgets` example)
   - CLAUDE.md ⚠ pending: its "Adding a feature" section still describes the removed sample feature; the agent may
     change CLAUDE.md only on the user's own instruction (spec 005 T004)
 Follow-up TODOs:
