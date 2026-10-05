@@ -34,6 +34,10 @@ const steps: StepDefinitions = ({ given, then }) => {
     expect(active()).not.toContain(key);
   });
 
+  then(/^"(.*)" should not be a variable the server reads$/, (key: string) => {
+    expect(readKeys).not.toContain(key);
+  });
+
   given(/^the documented variables in "(.*)" and "(.*)"$/, (example: string, doc: string) => {
     exampleLines = read(example).split('\n');
     readme = read(doc);

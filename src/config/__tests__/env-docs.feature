@@ -12,6 +12,10 @@ Feature: Environment documentation stays in step with the code
   Scenario: Variables read before the schema are documented but commented out
     Then "ENV_FILE" should be a commented-out line in ".env.example"
 
+  Scenario: DATABASE_URL is documented as planned for Postgres, not read today
+    Then "DATABASE_URL" should be a commented-out line in ".env.example"
+    And "DATABASE_URL" should not be a variable the server reads
+
   Scenario: Nothing active in .env.example is unread
     Then every active line in ".env.example" should be a variable the server reads
 

@@ -82,6 +82,19 @@ One commit per task (constitution VIII). typecheck, lint and test:coverage pass 
   - **Mutation rows** cover implicit gyp, `prebuild-install || node-gyp rebuild`, a postinstall gyp, an opaque
     preinstall, a locked entry missing from disk, and allow-listed or pure packages.
   - **Red first:** with the T001 rule, 4 of the rows fail.
-- [ ] T008 (QA D5) Cover what T001 removed: packages, paths, openapi, a 404 route, a boot with leftover env vars,
-  and `DATABASE_URL` documented as planned.
+- [X] T008 (QA D5) Cover what T001 removed (new `no-database.service.feature`, plus a row in `env-docs.feature`).
+  - **Removed things stay removed.** `package.json` has none of the four packages and no `db:*` script. The removed
+    paths do not exist. The contract has no `/api/learners` path, `learners` tag or `Learner` schema.
+  - **Live app, built like the server entry** (`loadEnv` + `appOptionsFromEnv`). `/api/learners` answers 404. With
+    leftover `DATABASE_URL`/`MIGRATIONS_DIR` the config drops them and `/health/ready` returns exactly
+    `{"status":"ready","checks":{"objectStore":"ok"}}`.
+  - **Planned env var.** `DATABASE_URL` is a commented-out planned line and is not read.
+  - **Red.** The behaviour already existed (T001), so red came from mutations, all caught:
+    - `better-sqlite3` back in `package.json`;
+    - a `db:generate` script;
+    - `src/shared/db/` recreated;
+    - the `learners` tag;
+    - a learners path;
+    - `DATABASE_URL` read by the env schema;
+    - an active `DATABASE_URL` line.
 - [ ] T009 (QA D3/D4, docs) Correct research.md R3 and plan.md Complexity Tracking row 1.
