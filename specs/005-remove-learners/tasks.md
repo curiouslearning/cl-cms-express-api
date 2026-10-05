@@ -34,12 +34,17 @@ One commit per task (constitution VIII). typecheck, lint and test:coverage pass 
       `node-gyp rebuild` for such a package even when it declares `"gypfile": false`, which a real
       `npm ci --foreground-scripts` showed for `better-sqlite3@13`. It flagged exactly `node_modules/better-sqlite3`.
     - After the removal, `rm -rf node_modules && npm ci --foreground-scripts` exits 0 with no `node-gyp` output.
-- [ ] T002 [US4] Amend the constitution to v1.2.0 (MINOR):
+- [X] T002 [US4] Amend the constitution to v1.2.0 (MINOR):
   - Principle I and VII examples without learners;
   - Principle III API scenarios against fresh mock repositories;
   - Principle V applies once a feature has real tables;
   - the technology table says Drizzle + Postgres (`pg`) arrive with B-LATER-1;
   - Sync Impact Report.
+  - **Done.**
+    - Why MINOR: Principle V keeps all its rules and is now scoped to "once a feature has tables". It also gains a
+      new rule: no dependency may need a native build at install time (enforced by the T001 install check).
+    - No template needed changes.
+    - `CLAUDE.md` is listed as pending (T004).
 - [ ] T003 [US4] Docs:
   - README "Adding a feature" around a fictional `widgets` feature;
   - README getting started, operations, scripts and structure without SQLite or Drizzle;

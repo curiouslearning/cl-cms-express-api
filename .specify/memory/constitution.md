@@ -1,34 +1,40 @@
 <!--
 Sync Impact Report
 ==================
-Version change: 1.0.0 → 1.1.0
-Bump rationale: MINOR. A new principle (VIII) is added and the Development Workflow section is
-  materially expanded (autonomous specify → implement flow, QA verification pass, commit rules).
-  No principle is removed or redefined; III and VI are clarified to stay consistent with VIII.
+Version change: 1.1.0 → 1.2.0
+Bump rationale: MINOR. Guidance is materially changed for the persistence layer (spec 005 removed the
+  scaffold sample feature, SQLite and Drizzle). No principle is removed; Principle V keeps its rules (Drizzle,
+  committed migrations, repository-only access, parameterised SQL) and now states that they apply once a
+  feature has real tables. Not MAJOR: nothing existing code relied on is redefined, because no feature has tables.
 Modified principles:
-  - III. Behaviour-Driven, Test-First Development: clarified that Red is observed inside a task
-    before its commit; a failing scenario is never committed (consistency with VIII).
-  - VI. Green Build Gate: gate now also applies to every task commit (cross-reference to VIII).
-Added principles:
-  - VIII. Atomic, Revertable Task Commits
-Added sections: none (Development Workflow & Quality Gates rewritten and expanded)
+  - I. Feature-Driven Architecture: example composition function is now `enginesModule(...)`; the ORM schema is
+    owned "once the feature has tables"; shared infrastructure lists the data-source registry.
+  - II. Strict Type Safety: ORM-inferred row types apply to features with tables; mock-backed features declare
+    their record types once, in `<feature>.types.ts`.
+  - III. Behaviour-Driven, Test-First Development: API scenarios run against fresh mock repositories (a fresh,
+    migrated test database once a feature has tables).
+  - V. Typed Persistence via ORM: applies once a feature has tables; Drizzle (Postgres via the pure-JavaScript
+    `pg` driver) and drizzle-kit are added with the first one (B-LATER-1); until then features use repository
+    interfaces backed by mocks, selected by `DATA_SOURCE`. No native-build dependency.
+  - VII. Simplicity & Explicit Dependencies: examples use `createApp({ repositories, ... })` and
+    `createEnginesService({ repository, onChange })`.
+Added sections: none
 Removed sections: none
-Workflow changes:
-  - Agents run specify → clarify → plan → tasks → analyze → implement without a human review stop.
-  - Agents still stop and ask on a real spec gap, contradiction or unsettled product decision.
-  - Reviewability: per-task commits, independent QA verification pass, human review of the
-    branch/PR before merge.
+Other changes: Technology Stack table, ORM row (Drizzle + Postgres arrive with B-LATER-1; no SQLite).
 Templates requiring updates:
-  - .specify/templates/tasks-template.md ✅ updated (one commit per task, tests bundled with the
-    code they cover, checkpoints are agent self-checks, tests mandatory per Principle III)
   - .specify/templates/plan-template.md ✅ no change needed (reads gates from this file at runtime)
   - .specify/templates/spec-template.md ✅ no change needed
+  - .specify/templates/tasks-template.md ✅ no change needed (no sample-feature, SQLite or Drizzle references)
   - .specify/templates/checklist-template.md ✅ no change needed
-  - CLAUDE.md ✅ updated (Workflow note)
+  - README.md ✅ updated by spec 005 T003 ("Adding a feature" uses a fictional `widgets` example)
+  - CLAUDE.md ⚠ pending: its "Adding a feature" section still describes the removed sample feature; the agent may
+    change CLAUDE.md only on the user's own instruction (spec 005 T004)
 Follow-up TODOs:
   - .claude/skills/speckit-implement/SKILL.md step 2 still asks the user before implementing when
     checklists have unchecked items, and does not describe per-task commits. Skills are not
     synced by /speckit-constitution; this constitution prevails where they conflict.
+  - Principle VIII "revertable" holds only newest-first on interleaved stacks (decision M9, see
+    specs/002-cms-api-contract/review-notes.md); not amended here.
 -->
 
 # cl-cms-api Constitution
@@ -40,12 +46,15 @@ Follow-up TODOs:
 Code is organised by business capability, not by technical layer.
 
 - Every capability lives in `src/features/<feature>/` and owns its routes, validation,
-  service (business rules), repository (data access), ORM schema, types and tests.
+  service (business rules), repository (data access), types and tests, plus its ORM schema once
+  it has database tables.
 - Each feature exposes a single composition function from its `index.ts`
-  (e.g. `learnersModule(db)`); `src/app.ts` only mounts feature routers and shared middleware.
+  (e.g. `enginesModule({ repository, onChange })`); `src/app.ts` only mounts feature routers and shared
+  middleware, and wires cross-feature needs as ports.
 - Features MUST NOT import another feature's internals. Cross-feature use goes through the
   other feature's public `index.ts` export.
-- Cross-cutting infrastructure (DB client, HTTP errors, config) lives in `src/shared/` or
+- Cross-cutting infrastructure (data-source registry, HTTP errors, auth, storage, config; later the DB
+  client) lives in `src/shared/` or
   `src/config/` and MUST NOT contain feature-specific business logic.
 - Layering inside a feature is one-directional: routes → service → repository → schema.
   Routes never touch the database; services never touch `req`/`res`.
@@ -61,7 +70,8 @@ spec-kit specs map one-to-one onto feature folders.
 - `any` is forbidden (`@typescript-eslint/no-explicit-any: error`). Use `unknown` and narrow.
 - `@ts-ignore` / `@ts-expect-error` / non-null assertions require an inline justification
   comment and reviewer approval.
-- Types for persisted data MUST be inferred from the ORM schema (`$inferSelect`/`$inferInsert`);
+- Types for persisted data MUST be inferred from the ORM schema (`$inferSelect`/`$inferInsert`) once a
+  feature has tables; until then a feature declares its record types once, in `<feature>.types.ts`;
   types for request input MUST be inferred from the validation schema (`z.infer`).
   Hand-duplicated shapes of the same data are not allowed.
 - `npm run typecheck` and `npm run lint` (typescript-eslint `strictTypeChecked`) MUST pass.
@@ -80,7 +90,8 @@ between the database, the API contract and the code.
   pass, never on their own in a failing state (Principle VIII).
 - Each feature MUST have:
   - API-level scenarios (`<feature>.api.feature`) exercising the real Express app through
-    `supertest` against a fresh, migrated in-memory database;
+    `supertest` against fresh mock repositories (and, once a feature has tables, a fresh, migrated
+    test database);
   - service-level scenarios (`<feature>.service.feature`) for business rules, using
     injected fakes for repositories, clocks and ID generators.
 - Tests MUST be deterministic and isolated: no shared state between scenarios, no network,
@@ -107,8 +118,16 @@ keeps security-sensitive details server-side.
 
 ### V. Typed Persistence via ORM
 
-- Persistence uses **Drizzle ORM**. Each feature declares its tables in `<feature>.schema.ts`;
-  `src/shared/db/schema.ts` re-exports them for the client and `drizzle-kit`.
+- Until a feature has real tables, its repository is an async interface backed by
+  `<feature>.repository.mock.ts` + `<feature>.fixtures.ts`, registered in
+  `src/shared/data/repositories.ts` and selected by `DATA_SOURCE`. No database is required to run
+  or test the API.
+- Real persistence uses **Drizzle ORM** on Postgres through the pure-JavaScript `pg` driver. The ORM
+  packages, `drizzle.config.ts` and the schema aggregator are added with the first real table
+  (B-LATER-1), not before (Principle VII). Each feature then declares its tables in
+  `<feature>.schema.ts`, re-exported by one shared schema module for the client and `drizzle-kit`.
+- Dependencies that need a native (C++) build at install time are not allowed: `npm ci` must
+  succeed without build tools (enforced by `src/shared/runtime/__tests__/install.service.feature`).
 - Schema changes MUST ship as generated, committed migrations (`npm run db:generate`);
   editing an applied migration is forbidden.
 - Database access happens only in repositories, which return ORM-inferred row types; services
@@ -132,8 +151,8 @@ reviewable migrations make database change auditable.
 
 ### VII. Simplicity & Explicit Dependencies
 
-- Dependencies are passed explicitly via factory functions (`createApp({ db })`,
-  `createLearnersService({ repository, now, generateId })`); no global singletons or
+- Dependencies are passed explicitly via factory functions (`createApp({ repositories, ... })`,
+  `createEnginesService({ repository, onChange })`); no global singletons or
   service locators, no module-level mutable state.
 - Prefer the platform and existing dependencies; each new runtime dependency needs a stated
   reason in the plan's Complexity Tracking.
@@ -171,7 +190,7 @@ reviewer check work task by task, and lets any single task be rolled back withou
 | Language       | TypeScript (strict, see Principle II)                          |
 | HTTP framework | Express 5 (native async error propagation)                     |
 | Validation     | Zod 4                                                          |
-| ORM            | Drizzle ORM + drizzle-kit; SQLite (`better-sqlite3`) by default |
+| Data           | Mock repositories (`DATA_SOURCE=mock`); Drizzle ORM + drizzle-kit on Postgres (`pg`) arrive with B-LATER-1 |
 | Build          | Vite (SSR build, dependencies externalised) → `dist/server.js` |
 | Tests          | Jest + ts-jest + jest-cucumber (Gherkin) + supertest           |
 | Lint           | ESLint + typescript-eslint `strictTypeChecked`                 |
@@ -228,4 +247,4 @@ Before merge, all of the following MUST succeed locally and in CI:
   violations block merge.
 - Runtime development guidance for agents lives in `CLAUDE.md`.
 
-**Version**: 1.1.0 | **Ratified**: 2026-09-30 | **Last Amended**: 2026-10-02
+**Version**: 1.2.0 | **Ratified**: 2026-09-30 | **Last Amended**: 2026-10-05
