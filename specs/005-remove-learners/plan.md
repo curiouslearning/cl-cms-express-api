@@ -28,9 +28,12 @@ Node ≥ 22, TypeScript strict, Express 5, Zod 4, Jest + jest-cucumber. Removed:
 
 ## Task sizing note (Principle VIII)
 
-Removing learners and removing SQLite are one task (T001). They cannot be green apart on a machine without C++ build
-tools: any commit that still lists `better-sqlite3` cannot be installed, so its gates cannot run, and learners cannot
-leave while `src/shared/db` still aggregates its schema. The spec-artifacts commit is docs-only on top of `a2eeb21`.
+Removing learners and removing SQLite were done as one task (T001). **Correction (T009):** they *could* have been split.
+`npm ci --ignore-scripts` installs a working tree with `better-sqlite3` (its bundled `prebuilds/` binary loads), so a
+commit that still lists it can be gated. The real coupling is narrower: `learners` ↔ `src/shared/db`. The schema
+aggregator re-exports `learners.schema.ts`, and the migration creates its table. So the feature cannot leave without
+the aggregator and migration changing in the same commit. Removing the SQLite client, the packages and the
+Dockerfile lines could have been a second task. The commits stay as they are (no history rewrite). The spec-artifacts commit is docs-only on top of `a2eeb21`.
 Its gates ran green here after `npm ci --ignore-scripts`: `better-sqlite3@13` ships a `prebuilds/` binary that
 loads when the build step is skipped (corrected by T005; the first draft said they could not run).
 
@@ -60,5 +63,5 @@ README.md, env.README.md, .env.example, .specify/memory/constitution.md
 
 | Deviation | Why | Simpler alternative rejected |
 |---|---|---|
-| T001 spans feature + infrastructure removal | see the sizing note | splitting leaves an uninstallable, ungateable commit |
+| T001 spans feature + infrastructure removal | done together for a single clean-install check (see the sizing note) | a split was possible (learners + aggregator/migration, then client + packages + Dockerfile); not done, and history is not rewritten (corrected by T009) |
 | `CLAUDE.md` not edited by the agent (T004) | the agent's rules accept a `CLAUDE.md` change only on the user's own instruction, not relayed by another agent | editing anyway would break that rule; the full proposed text is in the report |

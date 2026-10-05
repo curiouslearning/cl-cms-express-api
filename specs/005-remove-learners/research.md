@@ -26,9 +26,15 @@
 
 ## R3. Install without native builds
 
-- **Finding**: `better-sqlite3` is the only dependency with an `install` script that falls back to `node-gyp`. After
-  removal, `npm ci --foreground-scripts` must show no `node-gyp` line; `npm ls node-gyp` may still list it as an
-  optional transitive tool of npm itself, which is not run.
+- **Finding (corrected by T009)**: `better-sqlite3@13` has no install script but ships a `binding.gyp`, so npm runs
+  `node-gyp rebuild` for it (even with `"gypfile": false`). It was the only package that **always** builds on
+  Windows. It was not the only one with a node-gyp path. Two others remain, and the T007 allow-list records both:
+  - `@parcel/watcher` (from jest) has a conditional fallback. Its install script calls `node-gyp rebuild` when
+    `npm_config_build_from_source=true`.
+  - `fsevents` (macOS only, optional) installs with `node-gyp rebuild`.
+- After the removal, `npm ci --foreground-scripts` shows no `node-gyp` line on Windows. `npm ls node-gyp` may still
+  list it as a tool bundled with npm itself, which is not run. The first draft of this note said better-sqlite3 was
+  the only package with a node-gyp fallback; that was wrong.
 - **Future driver**: `pg` is pure JavaScript (`pg-native` is optional and not needed), so Postgres needs no C++ tools.
 
 ## R4. Local Postgres options (for B-LATER-1)

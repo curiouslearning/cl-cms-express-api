@@ -97,4 +97,9 @@ One commit per task (constitution VIII). typecheck, lint and test:coverage pass 
     - a learners path;
     - `DATABASE_URL` read by the env schema;
     - an active `DATABASE_URL` line.
-- [ ] T009 (QA D3/D4, docs) Correct research.md R3 and plan.md Complexity Tracking row 1.
+- [X] T009 (QA D3/D4, docs) Correct research.md R3 and plan.md Complexity Tracking row 1.
+  - **R3.** Better-sqlite3 was the only package that *always* builds. `@parcel/watcher` has a conditional node-gyp
+    fallback, and `fsevents` builds on macOS.
+  - **Sizing note and row 1.** T001 *could* have been split; the real coupling is learners ↔
+    `src/shared/db` and the migration.
+  - No commit is rewritten.
