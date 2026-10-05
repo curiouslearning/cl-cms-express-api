@@ -49,9 +49,9 @@ One commit per task (constitution VIII). typecheck, lint and test:coverage pass 
   - README "Adding a feature" around a fictional `widgets` feature;
   - README getting started, operations, scripts and structure without SQLite or Drizzle;
   - `env.README.md` local Postgres options (Laragon, Docker `postgres:16`, portable ZIP; `pg` needs no C++ tools).
-- [ ] T004 [US4] `CLAUDE.md`: rewrite "Adding a feature" around the `widgets` example and bring commands,
-  `test:coverage` and the workflow up to date. **Blocked for the agent**: needs the user's own go-ahead (plan,
-  Complexity Tracking). The proposed text is in the report.
+- [X] T004 [US4] `CLAUDE.md`: rewrite "Adding a feature" around the `widgets` example and bring commands,
+  `test:coverage` and the workflow up to date. Applied 2026-10-06 by the orchestrator on the user's direct
+  instruction ("apply the CLAUDE.md text"), using the developer's proposed text unchanged.
 - [X] T005 [US1, US2, US3] Verify from a clean state and record the results in `quickstart.md`:
   - `rm -rf node_modules && npm ci` with no `node-gyp`;
   - all gates;
