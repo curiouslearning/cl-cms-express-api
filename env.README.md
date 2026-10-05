@@ -41,7 +41,7 @@ never written anywhere in this repository.
 
 | Variable | Backend | Secret | Where to get it |
 |---|---|---|---|
-| `DATABASE_URL` | Postgres / Cloud SQL (B-LATER-1, decision M2) | yes | Secret Manager `cms-database-url`; locally a Postgres 16 URL such as `postgres://cms:cms@localhost:5432/cms` |
+| `DATABASE_URL` | Postgres / Cloud SQL (B-LATER-1, decision M2) | yes | Secret Manager `cms-database-url`; locally a Postgres 16 URL (see "Local Postgres" below) |
 | `PG_POOL_MAX` | Postgres pool | no | tuning; POC default pool size |
 | `PG_POOL_IDLE_MS` | Postgres pool | no | tuning |
 | `PG_POOL_CONNECT_TIMEOUT_MS` | Postgres pool | no | tuning |
@@ -64,6 +64,15 @@ never written anywhere in this repository.
 | `CMS_DEPLOYMENT` | deployment name in logs and status | no | e.g. `staging`, `production` |
 | `GCP_PROJECT_ID` | GCP project | no | `crparent-cms` (POC) |
 | `GCP_REGION` | Cloud Run / Cloud SQL region | no | the region of the service |
+
+**Local Postgres, for later (B-LATER-1).** Nothing needs a database today. When the Postgres work starts, any of
+these gives a local Postgres 16 on `localhost:5432`:
+- **Laragon**: Menu → Tools → Quick add → PostgreSQL.
+- **Docker**: `docker run --name cms-pg -e POSTGRES_USER=cms -e POSTGRES_PASSWORD=<pick a local one> -e POSTGRES_DB=cms -p 5432:5432 -d postgres:16`.
+- **Portable ZIP**: the EDB Windows binaries ZIP; run `initdb`, then `pg_ctl start`. No installer needed.
+
+The driver will be the pure-JavaScript `pg`, so no C++ build tools are needed. `DATABASE_URL` then takes the form
+`postgres://cms:<password>@localhost:5432/cms`.
 
 **Not this service's variables:**
 - `EXPO_PUBLIC_PUBLIC_BUCKET_BASE_URL` belongs to the POC's Expo app (devices), not the API.

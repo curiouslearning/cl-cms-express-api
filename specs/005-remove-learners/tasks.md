@@ -45,7 +45,7 @@ One commit per task (constitution VIII). typecheck, lint and test:coverage pass 
       new rule: no dependency may need a native build at install time (enforced by the T001 install check).
     - No template needed changes.
     - `CLAUDE.md` is listed as pending (T004).
-- [ ] T003 [US4] Docs:
+- [X] T003 [US4] Docs:
   - README "Adding a feature" around a fictional `widgets` feature;
   - README getting started, operations, scripts and structure without SQLite or Drizzle;
   - `env.README.md` local Postgres options (Laragon, Docker `postgres:16`, portable ZIP; `pg` needs no C++ tools).
