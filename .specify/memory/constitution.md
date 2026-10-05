@@ -1,16 +1,21 @@
 <!--
 Sync Impact Report
 ==================
-Version change: 1.1.0 → 1.2.0
+Version change: 1.2.0 → 1.2.1 (PATCH, spec 005 T006): Principle II now says where record types really live
+  (`<feature>.repository.ts`); Principle V no longer cites the removed `db:generate` script; this report's
+  README status and bump rationale corrected. The 1.2.0 entry below is kept.
+Previous change: 1.1.0 → 1.2.0
 Bump rationale: MINOR. Guidance is materially changed for the persistence layer (spec 005 removed the
   scaffold sample feature, SQLite and Drizzle). No principle is removed; Principle V keeps its rules (Drizzle,
   committed migrations, repository-only access, parameterised SQL) and now states that they apply once a
-  feature has real tables. Not MAJOR: nothing existing code relied on is redefined, because no feature has tables.
+  feature has real tables. It also gains one rule: no dependency may need a native (C++) build at install
+  time, so `npm ci` works without build tools. Not MAJOR: nothing existing code relied on is redefined,
+  because no feature has tables and no remaining dependency needs a native build.
 Modified principles:
   - I. Feature-Driven Architecture: example composition function is now `enginesModule(...)`; the ORM schema is
     owned "once the feature has tables"; shared infrastructure lists the data-source registry.
   - II. Strict Type Safety: ORM-inferred row types apply to features with tables; mock-backed features declare
-    their record types once, in `<feature>.types.ts`.
+    their `<X>Record` types once, in `<feature>.repository.ts` (public API types stay in `<feature>.types.ts`).
   - III. Behaviour-Driven, Test-First Development: API scenarios run against fresh mock repositories (a fresh,
     migrated test database once a feature has tables).
   - V. Typed Persistence via ORM: applies once a feature has tables; Drizzle (Postgres via the pure-JavaScript
@@ -26,7 +31,8 @@ Templates requiring updates:
   - .specify/templates/spec-template.md ✅ no change needed
   - .specify/templates/tasks-template.md ✅ no change needed (no sample-feature, SQLite or Drizzle references)
   - .specify/templates/checklist-template.md ✅ no change needed
-  - README.md ✅ updated by spec 005 T003 ("Adding a feature" uses a fictional `widgets` example)
+  - README.md ⚠ pending at this amendment; updated by the next task (spec 005 T003: "Adding a feature" uses a
+    fictional `widgets` example)
   - CLAUDE.md ⚠ pending: its "Adding a feature" section still describes the removed sample feature; the agent may
     change CLAUDE.md only on the user's own instruction (spec 005 T004)
 Follow-up TODOs:
@@ -71,7 +77,8 @@ spec-kit specs map one-to-one onto feature folders.
 - `@ts-ignore` / `@ts-expect-error` / non-null assertions require an inline justification
   comment and reviewer approval.
 - Types for persisted data MUST be inferred from the ORM schema (`$inferSelect`/`$inferInsert`) once a
-  feature has tables; until then a feature declares its record types once, in `<feature>.types.ts`;
+  feature has tables; until then a feature declares its stored record types (`<X>Record`) once, next to
+  its repository interface in `<feature>.repository.ts`, and its public API types in `<feature>.types.ts`;
   types for request input MUST be inferred from the validation schema (`z.infer`).
   Hand-duplicated shapes of the same data are not allowed.
 - `npm run typecheck` and `npm run lint` (typescript-eslint `strictTypeChecked`) MUST pass.
@@ -128,7 +135,8 @@ keeps security-sensitive details server-side.
   `<feature>.schema.ts`, re-exported by one shared schema module for the client and `drizzle-kit`.
 - Dependencies that need a native (C++) build at install time are not allowed: `npm ci` must
   succeed without build tools (enforced by `src/shared/runtime/__tests__/install.service.feature`).
-- Schema changes MUST ship as generated, committed migrations (`npm run db:generate`);
+- Schema changes MUST ship as generated, committed migrations (a `db:generate` script running
+  `drizzle-kit generate`, added with B-LATER-1);
   editing an applied migration is forbidden.
 - Database access happens only in repositories, which return ORM-inferred row types; services
   map rows to public API types.
@@ -247,4 +255,4 @@ Before merge, all of the following MUST succeed locally and in CI:
   violations block merge.
 - Runtime development guidance for agents lives in `CLAUDE.md`.
 
-**Version**: 1.2.0 | **Ratified**: 2026-09-30 | **Last Amended**: 2026-10-05
+**Version**: 1.2.1 | **Ratified**: 2026-09-30 | **Last Amended**: 2026-10-05

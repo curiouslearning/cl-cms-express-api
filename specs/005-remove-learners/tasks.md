@@ -58,3 +58,18 @@ One commit per task (constitution VIII). typecheck, lint and test:coverage pass 
   - built and dev server on a spare port, `/health/ready`;
   - the "learners" search.
   - **Done.** Results are in `quickstart.md`. `plan.md`'s sizing note is corrected: the docs commit's gates did run.
+
+## QA fixes (round 1)
+
+- [X] T006 (QA D1 major, D6) Constitution 1.2.0 → 1.2.1 (PATCH).
+  - **Principle II.** Now matches the code: all 9 features with stored data declare their `<X>Record` types next
+    to the repository interface in `<feature>.repository.ts`, and public API types in `<feature>.types.ts`. The
+    README `widgets` example and the proposed `CLAUDE.md` text already say this.
+  - **Principle V.** No longer cites the removed `npm run db:generate`; the script comes back with B-LATER-1.
+  - **Sync Impact Report.** README is marked pending at T002, updated by T003; the 1.2.0 bump rationale now names
+    the native-build ban.
+- [ ] T007 (QA D2) Widen the install guard: lockfile-based inventory, node-gyp in install scripts, allow-list with
+  reasons, mutation rows.
+- [ ] T008 (QA D5) Cover what T001 removed: packages, paths, openapi, a 404 route, a boot with leftover env vars,
+  and `DATABASE_URL` documented as planned.
+- [ ] T009 (QA D3/D4, docs) Correct research.md R3 and plan.md Complexity Tracking row 1.
