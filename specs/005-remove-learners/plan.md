@@ -30,9 +30,9 @@ Node ≥ 22, TypeScript strict, Express 5, Zod 4, Jest + jest-cucumber. Removed:
 
 Removing learners and removing SQLite are one task (T001). They cannot be green apart on a machine without C++ build
 tools: any commit that still lists `better-sqlite3` cannot be installed, so its gates cannot run, and learners cannot
-leave while `src/shared/db` still aggregates its schema. The spec-artifacts commit is docs-only on top of `a2eeb21`
-(whose gates QA ran green); on this machine its test suite cannot run for the same reason, which is recorded in the
-report.
+leave while `src/shared/db` still aggregates its schema. The spec-artifacts commit is docs-only on top of `a2eeb21`.
+Its gates ran green here after `npm ci --ignore-scripts`: `better-sqlite3@13` ships a `prebuilds/` binary that
+loads when the build step is skipped (corrected by T005; the first draft said they could not run).
 
 ## Project Structure (changes)
 

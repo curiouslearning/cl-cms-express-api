@@ -52,8 +52,9 @@ One commit per task (constitution VIII). typecheck, lint and test:coverage pass 
 - [ ] T004 [US4] `CLAUDE.md`: rewrite "Adding a feature" around the `widgets` example and bring commands,
   `test:coverage` and the workflow up to date. **Blocked for the agent**: needs the user's own go-ahead (plan,
   Complexity Tracking). The proposed text is in the report.
-- [ ] T005 [US1, US2, US3] Verify from a clean state and record the results in `quickstart.md`:
+- [X] T005 [US1, US2, US3] Verify from a clean state and record the results in `quickstart.md`:
   - `rm -rf node_modules && npm ci` with no `node-gyp`;
   - all gates;
   - built and dev server on a spare port, `/health/ready`;
   - the "learners" search.
+  - **Done.** Results are in `quickstart.md`. `plan.md`'s sizing note is corrected: the docs commit's gates did run.
