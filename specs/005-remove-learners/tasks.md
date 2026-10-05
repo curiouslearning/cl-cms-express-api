@@ -68,8 +68,20 @@ One commit per task (constitution VIII). typecheck, lint and test:coverage pass 
   - **Principle V.** No longer cites the removed `npm run db:generate`; the script comes back with B-LATER-1.
   - **Sync Impact Report.** README is marked pending at T002, updated by T003; the 1.2.0 bump rationale now names
     the native-build ban.
-- [ ] T007 (QA D2) Widen the install guard: lockfile-based inventory, node-gyp in install scripts, allow-list with
-  reasons, mutation rows.
+- [X] T007 (QA D2) Widen the install guard (`install.service.feature`).
+  - **Inventory.** Every lockfile entry, not just what is on disk.
+  - **What runs code at install time.** A package does if the lockfile says `hasInstallScript`, or if on disk it
+    has an `install`/`preinstall`/`postinstall` script or a `binding.gyp`. Such a package must be on a reviewed
+    allow-list with a reason, or it is reported. A flagged entry that is not on disk is reported as uninspectable.
+    Stale allow-list entries fail too.
+  - **Allow-list.**
+    - `@parcel/watcher`: builds only with `npm_config_build_from_source=true`.
+    - `esbuild`, `unrs-resolver`: their postinstall selects a prebuilt binary.
+    - `fsevents`: macOS only and optional. Its install **is** `node-gyp rebuild`, but it is never installed on
+      Windows or Linux, and a failed optional build does not fail `npm ci`. The old on-disk check never saw it.
+  - **Mutation rows** cover implicit gyp, `prebuild-install || node-gyp rebuild`, a postinstall gyp, an opaque
+    preinstall, a locked entry missing from disk, and allow-listed or pure packages.
+  - **Red first:** with the T001 rule, 4 of the rows fail.
 - [ ] T008 (QA D5) Cover what T001 removed: packages, paths, openapi, a 404 route, a boot with leftover env vars,
   and `DATABASE_URL` documented as planned.
 - [ ] T009 (QA D3/D4, docs) Correct research.md R3 and plan.md Complexity Tracking row 1.
