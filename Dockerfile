@@ -1,6 +1,5 @@
 # syntax=docker/dockerfile:1
 # cl-cms-api: production image (Cloud Run / any container runtime).
-# glibc-based slim image so better-sqlite3 uses its prebuilt binary.
 
 FROM node:22-bookworm-slim AS build
 WORKDIR /app
@@ -19,8 +18,7 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 COPY --from=build /app/dist ./dist
-COPY drizzle ./drizzle
-# Writable locations for the SQLite file and the local mock object store.
+# Writable location for the local mock object store.
 RUN mkdir -p data/objects && chown -R node:node data
 USER node
 EXPOSE 3000

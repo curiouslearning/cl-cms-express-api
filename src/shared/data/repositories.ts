@@ -1,5 +1,5 @@
-// The single swap point between mock data and real data access. Aggregates feature ports the
-// way src/shared/db/schema.ts aggregates tables; contains no business logic.
+// The single swap point between mock data and real data access. Aggregates every feature's repository
+// port; contains no business logic.
 import {
   contentItemBlobs,
   createMockContentItemsRepository,

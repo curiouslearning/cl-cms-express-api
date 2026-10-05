@@ -21,9 +21,7 @@ A test (`src/config/__tests__/env-docs.feature`) fails if this file, `.env.examp
 | `ENV_FILE` | no | `.env` | no | leave unset (commented out in `.env.example`: it is read before the file) | unset; Cloud Run passes real env vars |
 | `TRUST_PROXY` | yes behind a proxy | `0` | no | `0` | **`1` behind Cloud Run** (the Docker image sets it). Otherwise every client shares one rate-limit bucket and logs show the proxy's IP |
 | `SHUTDOWN_TIMEOUT_MS` | no | `10000` | no | default | keep below Cloud Run's termination grace (10 s by default; up to 25 000 if raised) |
-| `DATA_SOURCE` | no | `mock` | no | `mock` | `mock` until B-LATER-1 adds `postgres` |
-| `DATABASE_URL` | no | `data/app.db` | no (yes once Postgres) | default SQLite file (only the `learners` template uses it) | with B-LATER-1, the Postgres URL from Secret Manager `cms-database-url` |
-| `MIGRATIONS_DIR` | no | `drizzle` | no | default | default (the image copies `drizzle/`) |
+| `DATA_SOURCE` | no | `mock` | no | `mock` (no database needed) | `mock` until B-LATER-1 adds `postgres` |
 | `OBJECT_STORE_DIR` | no | `data/objects` | no | default; delete the folder to reseed | a writable path (the image creates `data/objects`); replaced by GCS/R2 with B-LATER-3 |
 | `CORS_ORIGINS` | only for a cross-origin SPA | (empty) | no | empty (same origin via the dev proxy, D4) | depends on M1: empty for same-origin hosting, else the SPA origin(s), comma-separated |
 | `RATE_LIMIT_ENABLED` | no | `true` | no | `true` (`false` only for load tests) | `true` |
@@ -43,7 +41,7 @@ never written anywhere in this repository.
 
 | Variable | Backend | Secret | Where to get it |
 |---|---|---|---|
-| `DATABASE_URL` (Postgres form) | Postgres / Cloud SQL (B-LATER-1, decision M2) | yes | Secret Manager `cms-database-url`; locally a Postgres 16 URL such as `postgres://cms:cms@localhost:5432/cms` |
+| `DATABASE_URL` | Postgres / Cloud SQL (B-LATER-1, decision M2) | yes | Secret Manager `cms-database-url`; locally a Postgres 16 URL such as `postgres://cms:cms@localhost:5432/cms` |
 | `PG_POOL_MAX` | Postgres pool | no | tuning; POC default pool size |
 | `PG_POOL_IDLE_MS` | Postgres pool | no | tuning |
 | `PG_POOL_CONNECT_TIMEOUT_MS` | Postgres pool | no | tuning |

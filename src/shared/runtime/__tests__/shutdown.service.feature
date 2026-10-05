@@ -1,17 +1,16 @@
 Feature: Graceful shutdown
-  A signal drains the instance, lets in-flight requests finish, closes the database and exits.
+  A signal drains the instance, lets in-flight requests finish and exits.
 
   Background:
     Given a running server with requests in flight and a shutdown timeout of 10000 ms
 
-  Scenario: A clean shutdown drains, waits, closes and exits 0
+  Scenario: A clean shutdown drains, waits and exits 0
     When "SIGTERM" is received
     Then the instance should be draining
     And the server should stop accepting connections
-    And the database should still be open
+    And the process should not have exited yet
     When the in-flight requests finish
-    Then the database should be closed
-    And the process should exit with 0
+    Then the process should exit with 0
     And the shutdown timer should be cleared
 
   Scenario: Requests that never finish hit the timeout

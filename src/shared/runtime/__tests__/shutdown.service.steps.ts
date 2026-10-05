@@ -5,7 +5,6 @@ import { createShutdown } from '../shutdown';
 const steps: StepDefinitions = ({ given, when, then }) => {
   let draining: boolean;
   let closedServer: boolean;
-  let dbClosed: boolean;
   let exitCodes: number[];
   let finishInFlight: (() => void) | undefined;
   let timer: { fn: () => void; ms: number; cleared: boolean } | undefined;
@@ -14,7 +13,6 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   given(/^a running server with requests in flight and a shutdown timeout of (\d+) ms$/, (ms: string) => {
     draining = false;
     closedServer = false;
-    dbClosed = false;
     exitCodes = [];
     finishInFlight = undefined;
     timer = undefined;
@@ -30,9 +28,6 @@ const steps: StepDefinitions = ({ given, when, then }) => {
       },
       drain: () => {
         draining = true;
-      },
-      close: () => {
-        dbClosed = true;
       },
       timeoutMs: Number(ms),
       exit: (code) => {
@@ -70,13 +65,8 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     expect(closedServer).toBe(true);
   });
 
-  then('the database should still be open', () => {
-    expect(dbClosed).toBe(false);
+  then('the process should not have exited yet', () => {
     expect(exitCodes).toEqual([]);
-  });
-
-  then('the database should be closed', () => {
-    expect(dbClosed).toBe(true);
   });
 
   then(/^the process should exit with (\d+)$/, (code: string) => {

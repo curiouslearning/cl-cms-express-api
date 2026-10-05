@@ -25,8 +25,6 @@ const enabledFlag = z
 const envShape = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().positive().default(3000),
-  DATABASE_URL: z.string().min(1).default('data/app.db'),
-  MIGRATIONS_DIR: z.string().min(1).default('drizzle'),
   /** Directory of the local mock object store (ZIPs, icons). */
   OBJECT_STORE_DIR: z.string().min(1).default('data/objects'),
   /** Where CMS data comes from; see src/shared/data/repositories.ts. */

@@ -13,10 +13,6 @@ defineFeature(feature, (test) => {
     ctx = createTestContext();
   });
 
-  afterEach(() => {
-    ctx.handle.close();
-  });
-
   const expectStatusAndCode = (then: DefineStepFunction, and: DefineStepFunction): void => {
     then(/^the response status should be (\d+)$/, (status: string) => {
       expect(response.status).toBe(Number(status));

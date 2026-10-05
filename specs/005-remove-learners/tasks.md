@@ -4,15 +4,14 @@
 
 One commit per task (constitution VIII). typecheck, lint and test:coverage pass before each commit.
 
-- [ ] T001 [US1, US2, US3] Remove the `learners` feature and SQLite together (plan: task sizing note).
+- [X] T001 [US1, US2, US3] Remove the `learners` feature and SQLite together (plan: task sizing note).
   - **Red first**: scenarios that fail on the old code:
     - readiness lists only `objectStore`;
     - a clean shutdown exits 0 without a close hook;
     - the Dockerfile copies no `drizzle`;
     - the architecture check reports `src/shared/db/schema.ts` re-exporting a feature schema;
-    - `package.json` has no SQLite or Drizzle package and there is no `drizzle.config.ts`, `drizzle/` or
-      `src/shared/db/`;
-    - `/api/learners` answers 404.
+    - no locked package relies on npm's implicit `node-gyp` build (new `install.service.feature`).
+    - The removed routes are covered by the existing contract test: mounted routes must equal documented ones.
   - **Removals**:
     - `src/features/learners/`, `src/shared/db/`, `drizzle/`, `drizzle.config.ts`;
     - the four packages (`npm uninstall`) and the `db:*` scripts;
@@ -29,6 +28,12 @@ One commit per task (constitution VIII). typecheck, lint and test:coverage pass 
     - `env.README.md` tables updated;
     - `.gitignore` loses `*.db`.
   - **Verification**: a clean `npm ci` with no `node-gyp`, then all gates.
+  - **Done.**
+    - Red: 6 scenarios failed on the old code (readiness x2, shutdown, container, architecture, install).
+    - The install check scans every locked package for a `binding.gyp` without an install script. npm runs
+      `node-gyp rebuild` for such a package even when it declares `"gypfile": false`, which a real
+      `npm ci --foreground-scripts` showed for `better-sqlite3@13`. It flagged exactly `node_modules/better-sqlite3`.
+    - After the removal, `rm -rf node_modules && npm ci --foreground-scripts` exits 0 with no `node-gyp` output.
 - [ ] T002 [US4] Amend the constitution to v1.2.0 (MINOR):
   - Principle I and VII examples without learners;
   - Principle III API scenarios against fresh mock repositories;

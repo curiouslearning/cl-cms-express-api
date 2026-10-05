@@ -41,10 +41,6 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     previousCookie = null;
   });
 
-  afterEach(() => {
-    ctx.handle.close();
-  });
-
   const last = (): Response => {
     if (!response) throw new Error('No request has been sent yet');
     return response;
@@ -196,13 +192,11 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
   });
 
   given('the server does not use mock authentication', async () => {
-    ctx.handle.close();
     ctx = createTestContext({ authProvider: 'google' });
     await ctx.ready;
   });
 
   given('the server does not honour the test identity header', async () => {
-    ctx.handle.close();
     ctx = createTestContext({ testIdentityHeader: false });
     await ctx.ready;
   });
@@ -445,7 +439,6 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
   });
 
   given(/^uploads are limited to (\d+) bytes$/, async (limit: string) => {
-    ctx.handle.close();
     ctx = createTestContext({ uploadLimits: { file: Number(limit), icon: Number(limit) } });
     await ctx.ready;
   });
@@ -479,6 +472,10 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
 
   then(/^the error message should mention "(.*)"$/, (text: string) => {
     expect((last().body as ErrorBody).error.message).toContain(text);
+  });
+
+  then('the response should be exactly:', (json: string) => {
+    expect(last().body).toEqual(JSON.parse(json) as unknown);
   });
 
   then('the response should match:', (json: string) => {
@@ -695,14 +692,12 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
   let clockMs = 0;
 
   given(/^the rate limits are (\d+) requests and (\d+) sign-ins per minute$/, async (max: string, authMax: string) => {
-    ctx.handle.close();
     clockMs = 0;
     ctx = createTestContext({ rateLimits: { enabled: true, max: Number(max), authMax: Number(authMax), now: () => clockMs } });
     await ctx.ready;
   });
 
   given('rate limiting is disabled', async () => {
-    ctx.handle.close();
     ctx = createTestContext({ rateLimits: { enabled: false, max: 1, authMax: 1 } });
     await ctx.ready;
   });
@@ -743,7 +738,6 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
 
   const useScratchUploads = async (limits: { file?: number; icon?: number }): Promise<void> => {
     scratchTemp = mkdtempSync(path.join(tmpdir(), 'cl-abort-'));
-    ctx.handle.close();
     ctx = createTestContext({ uploadLimits: { ...limits, tempRoot: scratchTemp } });
     await ctx.ready;
     // Record every write to the object store, so "stores nothing" can be asserted.
@@ -833,7 +827,6 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
   given(/^the log level is "(.*)"$/, async (level: string) => {
     const known = LOG_LEVELS.find((l) => l === level);
     if (!known) throw new Error(`Unknown log level ${level}`);
-    ctx.handle.close();
     ctx = createTestContext({ logLevel: known });
     await ctx.ready;
   });

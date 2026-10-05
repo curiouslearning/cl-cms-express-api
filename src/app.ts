@@ -1,10 +1,8 @@
-import { sql } from 'drizzle-orm';
 import express, { type Express, type RequestHandler, type Router } from 'express';
 import { contentItemsModule, type UploadLimits } from '@/features/content-items';
 import { enginesModule } from '@/features/engines';
 import { healthModule } from '@/features/health';
 import { languagesModule } from '@/features/languages';
-import { learnersModule } from '@/features/learners';
 import { manifestsModule } from '@/features/manifests';
 import { createBearerStrategy, mcpTokensModule } from '@/features/mcp-tokens';
 import { previewsModule } from '@/features/previews';
@@ -13,7 +11,6 @@ import { sessionModule, type AuthProviderName } from '@/features/session';
 import { createTestHeaderStrategy, usersModule } from '@/features/users';
 import { createAuthProvider, requireAuth, requireSession, type AuthProvider, type AuthStrategy } from '@/shared/auth/auth';
 import type { Repositories } from '@/shared/data/repositories';
-import type { Db } from '@/shared/db/client';
 import { createCors, type CorsOptions } from '@/shared/http/cors';
 import { errorHandler, notFoundHandler } from '@/shared/http/error-handler';
 import { createLogger, errorFields, requestLogger, type Logger } from '@/shared/http/logging';
@@ -21,7 +18,6 @@ import { createRateLimiter } from '@/shared/http/rate-limit';
 import { securityHeaders } from '@/shared/http/security-headers';
 
 export interface AppDeps {
-  db: Db;
   repositories: Repositories;
   /** Which sign-in the server offers; `mock` mounts the dev-only POST /api/session. */
   authProvider: AuthProviderName;
@@ -88,7 +84,7 @@ export interface Mount {
 
 export type CmsDeps = Pick<
   AppDeps,
-  'db' | 'repositories' | 'authProvider' | 'testIdentity' | 'secureCookies' | 'uploadLimits' | 'logger' | 'readiness'
+  'repositories' | 'authProvider' | 'testIdentity' | 'secureCookies' | 'uploadLimits' | 'logger' | 'readiness'
 >;
 
 export interface Cms {
@@ -99,7 +95,6 @@ export interface Cms {
 
 /** Composition root: builds every feature, the auth provider, and wires cross-feature ports. */
 export function buildCms({
-  db,
   repositories: repos,
   authProvider,
   testIdentity,
@@ -163,15 +158,12 @@ export function buildCms({
       path: '/health',
       access: 'public',
       router: healthModule({
-        checks: {
-          database: () => Promise.resolve(db.run(sql`select 1`)),
-          objectStore: () => repos.objects.exists('health/probe'),
-        },
+        // No database yet (DATA_SOURCE=mock); B-LATER-1 adds a `database` check with the Postgres pool.
+        checks: { objectStore: () => repos.objects.exists('health/probe') },
         isDraining: readiness.isDraining,
         logger,
       }),
     },
-    { path: '/api/learners', access: 'public', router: learnersModule(db) },
     { path: '/api/me', access: 'public', router: sessionRouters.me },
     { path: '/api/session', access: 'public', router: sessionRouters.session },
     { path: '/api/users', access: 'session', router: users },

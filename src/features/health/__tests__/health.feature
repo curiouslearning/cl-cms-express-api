@@ -14,22 +14,22 @@ Feature: Health checks
       | /health      |
       | /health/live |
 
-  Scenario: Readiness checks the database and the object store
+  Scenario: Readiness checks the object store (there is no database)
     Given I am not signed in
     When I GET "/health/ready"
     Then the response status should be 200
-    And the response should match:
+    And the response should be exactly:
       """
-      { "status": "ready", "checks": { "database": "ok", "objectStore": "ok" } }
+      { "status": "ready", "checks": { "objectStore": "ok" } }
       """
 
   Scenario: A failing check makes the instance not ready, without details
     Given the object store fails with "bucket unreachable"
     When I GET "/health/ready"
     Then the response status should be 503
-    And the response should match:
+    And the response should be exactly:
       """
-      { "status": "not-ready", "checks": { "database": "ok", "objectStore": "failed" } }
+      { "status": "not-ready", "checks": { "objectStore": "failed" } }
       """
     And the response body should not contain "bucket unreachable"
 

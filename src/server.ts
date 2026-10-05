@@ -7,13 +7,11 @@ import { createLogger } from '@/shared/http/logging';
 import { loadEnvFile } from '@/shared/runtime/env-file';
 import { createShutdown } from '@/shared/runtime/shutdown';
 import { createLocalObjectStore } from '@/shared/storage/object-store';
-import { createDb } from '@/shared/db/client';
 
 // Before validation: `.env` (or ENV_FILE) fills in what the real environment does not set.
 loadEnvFile(process.env['ENV_FILE'] ?? '.env');
 const env = loadEnv();
 const logger = createLogger({ level: env.LOG_LEVEL });
-const { db, close } = createDb(env.DATABASE_URL, env.MIGRATIONS_DIR);
 const repositories = createRepositories(env.DATA_SOURCE, {
   // Mock blobs live on disk in development so uploads survive restarts; seeds are written once.
   objects: createLocalObjectStore(env.OBJECT_STORE_DIR, contentItemBlobs()),
@@ -23,7 +21,6 @@ let draining = false;
 
 // X-Mock-User is never honoured by the server entry (only the Jest harness enables it): see appOptionsFromEnv.
 const app = createApp({
-  db,
   repositories,
   ...appOptionsFromEnv(env),
   logger,
@@ -46,7 +43,6 @@ const onSignal = createShutdown({
   drain: () => {
     draining = true;
   },
-  close,
   timeoutMs: env.SHUTDOWN_TIMEOUT_MS,
   exit: (code) => process.exit(code),
   logger,

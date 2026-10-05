@@ -3,10 +3,9 @@ import path from 'node:path';
 import type { Router } from 'express';
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
 import { parse } from 'yaml';
-import { featurePath, MIGRATIONS_DIR } from '@test/support/test-app';
+import { featurePath } from '@test/support/test-app';
 import { buildCms, type Access } from '@/app';
 import { createMockRepositories } from '@/shared/data/repositories';
-import { createDb } from '@/shared/db/client';
 
 const HTTP_METHODS = ['get', 'post', 'put', 'patch', 'delete'] as const;
 
@@ -119,9 +118,8 @@ const steps: StepDefinitions = ({ given, then }) => {
   });
 
   given('the routes the server mounts', () => {
-    const handle = createDb(':memory:', MIGRATIONS_DIR);
-    try {
-      const { mounts } = buildCms({ db: handle.db, repositories: createMockRepositories(), authProvider: 'mock' });
+    {
+      const { mounts } = buildCms({ repositories: createMockRepositories(), authProvider: 'mock' });
       mounted = new Map();
       guarded = new Map();
       for (const mount of mounts) {
@@ -136,8 +134,6 @@ const steps: StepDefinitions = ({ given, then }) => {
           }
         }
       }
-    } finally {
-      handle.close();
     }
     // Guard against a vacuous pass if route discovery ever stops working.
     expect(mounted.size).toBeGreaterThan(40);

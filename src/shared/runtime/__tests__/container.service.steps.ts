@@ -28,9 +28,14 @@ const steps: StepDefinitions = ({ given, then }) => {
     expect(runtime()).toMatch(/npm ci --omit=dev/);
   });
 
-  then(/^the runtime stage should copy "(.*)" and "(.*)"$/, (first: string, second: string) => {
-    expect(runtime()).toMatch(new RegExp(`COPY --from=build /app/${first} `));
-    expect(runtime()).toMatch(new RegExp(`COPY (--from=build )?(/app/)?${second} `));
+  then(/^the runtime stage should copy "(.*)" from the build stage and nothing else from the repository$/, (dir: string) => {
+    expect(runtime()).toMatch(new RegExp(`COPY --from=build /app/${dir} `));
+    const fromRepository = runtime()
+      .split('\n')
+      .filter((line) => line.startsWith('COPY ') && !line.startsWith('COPY --from=build '))
+      .map((line) => line.trim());
+    // Only the manifests needed for `npm ci --omit=dev`; no migrations or other source folders.
+    expect(fromRepository).toEqual(['COPY package.json package-lock.json ./']);
   });
 
   then(/^the runtime stage should run as the user "(.*)"$/, (user: string) => {

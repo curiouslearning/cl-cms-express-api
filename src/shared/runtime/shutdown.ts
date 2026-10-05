@@ -10,8 +10,6 @@ export interface ShutdownDeps {
   server: ClosableServer;
   /** Marks the instance as draining (readiness → 503, responses close their connection). */
   drain: () => void;
-  /** Releases resources (the database) after the server has closed. */
-  close: () => void;
   timeoutMs: number;
   exit: (code: number) => void;
   setTimer?: (fn: () => void, ms: number) => { clear: () => void };
@@ -30,10 +28,10 @@ const realTimer = (fn: () => void, ms: number): { clear: () => void } => {
 
 /**
  * Returns the signal handler. First signal: drain, stop accepting, let in-flight requests finish (closing
- * idle keep-alive sockets), close the database, exit 0, or exit 1 after `timeoutMs`. A second signal exits
+ * idle keep-alive sockets), then exit 0, or exit 1 after `timeoutMs`. A second signal exits
  * 1 at once.
  */
-export function createShutdown({ server, drain, close, timeoutMs, exit, setTimer = realTimer, logger }: ShutdownDeps) {
+export function createShutdown({ server, drain, timeoutMs, exit, setTimer = realTimer, logger }: ShutdownDeps) {
   let stopping = false;
   return (signal: string): void => {
     if (stopping) {
@@ -50,7 +48,6 @@ export function createShutdown({ server, drain, close, timeoutMs, exit, setTimer
     }, timeoutMs);
     server.close((error) => {
       timer.clear();
-      close();
       if (error) logger?.error('server closed with an error', { err: error.message });
       exit(error ? 1 : 0);
     });

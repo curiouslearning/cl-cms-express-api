@@ -5,7 +5,7 @@ Feature: Container image
     Given the repository's Dockerfile
     Then it should have a build stage and a runtime stage based on "node:22-bookworm-slim"
     And the runtime stage should install production dependencies only
-    And the runtime stage should copy "dist" and "drizzle"
+    And the runtime stage should copy "dist" from the build stage and nothing else from the repository
     And the runtime stage should run as the user "node"
     And the runtime stage should set "TRUST_PROXY=1"
     And it should expose port 3000

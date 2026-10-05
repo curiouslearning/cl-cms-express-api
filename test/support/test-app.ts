@@ -5,16 +5,12 @@ import { createApp, startCms, type RateLimits } from '@/app';
 import type { AuthProviderName } from '@/features/session';
 import { MOCK_USER_HEADER, MOCK_USERS } from '@/features/users';
 import { createMockRepositories, type Repositories } from '@/shared/data/repositories';
-import { createDb, type DbHandle } from '@/shared/db/client';
 import { createLogger, type LogLevel } from '@/shared/http/logging';
-
-export const MIGRATIONS_DIR = path.resolve(__dirname, '../../drizzle');
 
 export const TEST_ALLOWED_ORIGIN = 'https://cms.example.org';
 
 export interface TestContext {
   app: Express;
-  handle: DbHandle;
   repositories: Repositories;
   /** Start-up reconciliation; await it before the first request. */
   ready: Promise<void>;
@@ -36,8 +32,7 @@ export interface TestContextOptions {
 }
 
 /**
- * Builds a fully wired app backed by a fresh, migrated in-memory database and fresh mock
- * repositories. Requests are anonymous unless they send `X-Mock-User` (see `as`) or a session cookie.
+ * Builds a fully wired app backed by fresh mock repositories (there is no database). Requests are anonymous unless they send `X-Mock-User` (see `as`) or a session cookie.
  */
 export function createTestContext({
   authProvider = 'mock',
@@ -48,10 +43,8 @@ export function createTestContext({
 }: TestContextOptions = {}): TestContext {
   const logs: string[] = [];
   let draining = false;
-  const handle = createDb(':memory:', MIGRATIONS_DIR);
   const repositories = createMockRepositories();
   const app = createApp({
-    db: handle.db,
     repositories,
     authProvider,
     testIdentity: testIdentityHeader ? { defaultEmail: null } : undefined,
@@ -64,7 +57,6 @@ export function createTestContext({
   });
   return {
     app,
-    handle,
     repositories,
     ready: startCms({ repositories }),
     logs,

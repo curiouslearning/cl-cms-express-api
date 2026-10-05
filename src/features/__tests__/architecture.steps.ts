@@ -21,8 +21,6 @@ const featureParts = (repoPath: string): [string, string] | undefined => {
   return match?.[1] ? [match[1], match[2] ?? ''] : undefined;
 };
 
-const SCHEMA_AGGREGATOR = 'src/shared/db/schema.ts';
-
 /**
  * Imports in `source` (a file at `file`, repo-relative) that reach into another feature's internals. Another
  * feature's public `index.ts` (`@/features/x`, `../x`, `../x/index`) is fine; anything deeper is a violation.
@@ -40,12 +38,7 @@ export function crossFeatureImports(file: string, source: string): string[] {
     const parts = featureParts(target);
     if (!parts || parts[0] === own) continue;
     const rest = parts[1].replace(/\.ts$/, '');
-    if (rest === '' || rest === 'index') continue;
-    // The constitution's one sanctioned exception: the Drizzle schema aggregator re-exports each feature's
-    // top-level `<x>.schema.ts`, with relative paths because drizzle-kit loads it without the path aliases
-    // (Principle V). Only `*.schema` specifiers are allowed there; anything else it imports is still a violation.
-    if (file === SCHEMA_AGGREGATOR && /^[^/]+\.schema$/.test(rest)) continue;
-    offenders.push(`${file} imports ${specifier}`);
+    if (rest !== '' && rest !== 'index') offenders.push(`${file} imports ${specifier}`);
   }
   return offenders;
 }
