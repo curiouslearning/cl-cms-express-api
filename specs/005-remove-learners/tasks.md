@@ -103,3 +103,6 @@ One commit per task (constitution VIII). typecheck, lint and test:coverage pass 
   - **Sizing note and row 1.** T001 *could* have been split; the real coupling is learners ↔
     `src/shared/db` and the migration.
   - No commit is rewritten.
+- [X] T010 (orchestrator decision, docs) The "learners" search may match regression-guard tests. Decision: keep
+  `src/shared/runtime/__tests__/no-database.service.feature` as it is, because a guard has to name what it guards
+  against. spec.md US3.4 and SC-004 now exclude that file. `CLAUDE.md` is still pending T004.

@@ -88,7 +88,8 @@ An operator starts the API with `DATA_SOURCE=mock` and nothing else; it serves t
 3. **Given** `.env.example` and `env.README.md`, **Then** `MIGRATIONS_DIR` is gone, `DATABASE_URL` is only a
    commented-out planned variable with no value, and the env-docs test passes.
 4. **Given** the repository outside `specs/` history, git internals and generated or git-ignored output, **When**
-   searching case-insensitively for "learners", **Then** nothing is found.
+   searching case-insensitively for "learners", **Then** nothing is found except the regression-guard test
+   `src/shared/runtime/__tests__/no-database.service.feature`, which must name what it guards against (T010).
 
 ### User Story 4 - The structure is explained with a made-up example (Priority: P2)
 
@@ -121,4 +122,5 @@ An operator starts the API with `DATA_SOURCE=mock` and nothing else; it serves t
 - **SC-001**: `npm ci` from an empty `node_modules` succeeds with no `node-gyp` invocation.
 - **SC-002**: typecheck, lint, test:coverage (≥ 80%) and build pass.
 - **SC-003**: the built and the dev server start on a spare port and `/health/ready` answers 200.
-- **SC-004**: the "learners" search of User Story 3.4 finds nothing.
+- **SC-004**: the "learners" search of User Story 3.4 finds nothing outside the regression-guard test
+  `src/shared/runtime/__tests__/no-database.service.feature` (and `CLAUDE.md` until T004 lands).
