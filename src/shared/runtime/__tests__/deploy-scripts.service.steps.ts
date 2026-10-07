@@ -195,7 +195,13 @@ const steps: StepDefinitions = ({ given, and, when, then }) => {
     writeFileSync(path.join(workspace(), 'image-ref'), `${image}\n`);
   });
 
+  /** What a deploy job hands on: the service URL and the revision it deployed. */
   and('the workspace holds the service URL', () => {
+    writeFileSync(path.join(workspace(), 'service-url'), `${SERVICE_URL}\n`);
+    writeFileSync(path.join(workspace(), 'revision'), `${REVISION}\n`);
+  });
+
+  and('the workspace holds the service URL but no revision', () => {
     writeFileSync(path.join(workspace(), 'service-url'), `${SERVICE_URL}\n`);
   });
 

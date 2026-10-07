@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Calls /health/ready on the service URL in <workspace-dir>/service-url until it answers 200 (cold starts are
 # retried). For a private service the call carries a Google identity token for the deployer, and an unauthenticated
-# call must be refused. When <workspace-dir>/revision exists, the revision serving all traffic must be that one,
+# call must be refused. The revision serving all traffic must be the one in <workspace-dir>/revision (required),
 # before and after the check, so a later pipeline's deploy is never tested in this one's name. Run gcp-auth.sh first.
 #
 #   smoke-test.sh <private|public> <workspace-dir>
@@ -22,16 +22,14 @@ delay=${SMOKE_DELAY_SECONDS:-5}
 url=$(<"$workspace/service-url")
 [[ $url == https://* ]] || die "not a service URL: $url"
 
-revision=''
-if [[ -f $workspace/revision ]]; then
-  revision=$(<"$workspace/revision")
-  require_env CLOUD_RUN_SERVICE GOOGLE_COMPUTE_REGION
-fi
+[[ -f $workspace/revision ]] || die "$workspace/revision not found: the deploy job must hand on the revision it deployed"
+revision=$(<"$workspace/revision")
+[[ -n $revision ]] || die "$workspace/revision is empty: the deploy job must hand on the revision it deployed"
+require_env CLOUD_RUN_SERVICE GOOGLE_COMPUTE_REGION
 [[ $access == private ]] && require_env OIDC_SERVICE_ACCOUNT_EMAIL
 
 # Fails unless the deployed revision still serves all traffic.
 check_revision() {
-  [[ -n $revision ]] || return 0
   local serving
   serving=$(gcloud run services describe "$CLOUD_RUN_SERVICE" --region="$GOOGLE_COMPUTE_REGION" \
     --flatten='status.traffic[]' --filter='status.traffic.percent=100' --format='value(status.traffic.revisionName)')
@@ -89,4 +87,4 @@ if [[ $access == private ]]; then
 fi
 
 check_revision
-echo "Checked revision ${revision:-(not recorded)} at $url"
+echo "Checked revision $revision at $url"

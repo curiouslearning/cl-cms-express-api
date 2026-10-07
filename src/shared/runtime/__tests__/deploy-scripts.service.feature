@@ -235,6 +235,13 @@ Feature: CI scripts that talk to GCP
     Then it should fail saying "serves cl-cms-api-00043-new, not cl-cms-api-00042-abc"
     And curl should not have been called with "/health/ready"
 
+  Scenario: The smoke test refuses to run without the deployed revision
+    Given the test context variables
+    And the workspace holds the service URL but no revision
+    When "smoke-test.sh" runs with "private" access
+    Then it should fail saying "revision not found"
+    And curl should not have been called
+
   Scenario: The smoke test explains a missing access token
     Given the test context variables
     And the workspace holds the service URL
