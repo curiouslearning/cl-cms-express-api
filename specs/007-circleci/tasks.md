@@ -132,3 +132,16 @@ Record (R3): the deploy job's `persist_to_workspace` of `revision`, needed by T0
   state that the `tested-` tag guards against accidents, not against a member who can run jobs with the test
   context, and that the real prod gate is the restricted context plus the approver.
   - **Done.** Docs and comments only: `docs/deploy.md` (order across pipelines, `mark-tested` row, the `tested-` tag sentence), the config comment, and the workspace hand-off in `contracts/pipeline.md`.
+
+## Final QA follow-up (2026-10-07; TL decisions included)
+
+Record: T015's docs were split across `74a81d3` (T015) and `2aa77f9` (its "not yet proven" item for the revision
+label). History is not rewritten.
+
+- [ ] T018 [US3] Prod always deploys an approved tag (the rollback path). The superseded-skip applies to `test` only.
+  In `prod`, when the serving commit is a later one, the deploy goes ahead and logs
+  "rolling back from <serving> to <sha>"; if the commit cannot be compared (fetch or git error), it logs that and
+  deploys. Scenarios: prod deploying an older commit, prod re-running the same commit. `docs/deploy.md` states the
+  behaviour next to the rollback procedure (in this commit).
+- [ ] T019 [US2] Missing scenarios: a serving revision without a `commit-sha` label deploys; a `git merge-base` error
+  other than exit 1 fails the test deploy; an unknown `deploy-status` fails `smoke-test.sh` and `mark-tested.sh`.
