@@ -17,7 +17,7 @@ written first and seen to fail (Red) inside each task.
   - **Add**: `deploy/test.env.yaml`, `deploy/prod.env.yaml`, `scripts/ci/lib.sh`, `scripts/ci/check-deploy-env.sh`.
   - **Done.** Red: all 18 scenarios failed (no env files, no script). Green: 18/18. Shared helper
     `test/support/bash.ts` runs a script under `bash` with only the environment a scenario gives it.
-- [ ] T002 [US2, US3] GCP scripts: `gcp-auth.sh`, `publish-image.sh`, `deploy-cloud-run.sh`, `smoke-test.sh`,
+- [X] T002 [US2, US3] GCP scripts: `gcp-auth.sh`, `publish-image.sh`, `deploy-cloud-run.sh`, `smoke-test.sh`,
   `promote-image.sh`.
   - **Red first**: `src/shared/runtime/__tests__/deploy-scripts.service.feature`, running the scripts under `bash`
     with a stub `gcloud`/`curl` on `PATH`:
@@ -32,6 +32,9 @@ written first and seen to fail (Red) inside each task.
     - `gcp-auth.sh` without `CIRCLE_OIDC_TOKEN` says the job needs a context;
     - `smoke-test.sh private` passes on 200 + unauthenticated 403, fails when the unauthenticated call gets 200, and
       fails after retries on 503.
+  - **Done.** Red: 15 of 16 scenarios failed (the static one passed on the T001 scripts). Green: 16/16. shellcheck
+    v0.11.0 (`-x`) reports nothing on `scripts/ci/*.sh`. Stub `gcloud`, `docker` and `curl` live in a temporary `bin/`
+    put first on `PATH`; no network is used.
 - [ ] T003 [US1, US2, US3] `.circleci/config.yml` and CI test results.
   - **Red first**: `src/shared/runtime/__tests__/pipeline.service.feature`:
     - `version: 2.1`, no orbs, images and remote Docker pinned to exact versions;
