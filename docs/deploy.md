@@ -1,0 +1,206 @@
+# Deploying cl-cms-api (CircleCI → Google Cloud Run)
+
+The pipeline is `.circleci/config.yml`. Its shell lives in `scripts/ci/`, and the runtime settings of each environment
+in `deploy/<env>.env.yaml`. Design notes: `specs/007-circleci/` (spec, research, contract). The GCP and CircleCI setup
+steps for the user are in the workspace plan `cms.md`, section 7. This page is the reference for what the pipeline
+expects from that setup.
+
+## At a glance
+
+| When | Workflow | Jobs | Context |
+|---|---|---|---|
+| Every branch and pull request | `api` | `gates` | none |
+| Push to `main` | `api` | `gates` → `publish-image` → `deploy-test` → `smoke-test-test` | `cl-cms-test` |
+| Tag `vX.Y.Z` (e.g. `v1.4.0`) | `release-prod` | `hold-prod` (approval) → `promote-image` → `deploy-prod` → `smoke-test-prod` | `cl-cms-prod` |
+
+- Test images are built once, on `main`. Prod never rebuilds: it copies the image that test ran, by digest.
+- Login to GCP is keyless. CircleCI's OIDC token is exchanged through Workload Identity Federation for the deployer
+  account. There are no keys or secrets in CircleCI or in this repository.
+- **Mock phase (now):** the API only has mock data and mock sign-in, so test is deployed **private**
+  (`--no-allow-unauthenticated`). Every prod deploy is refused until Google sign-in lands (see "Safety rules").
+
+## Jobs
+
+| Job | Image | What it does |
+|---|---|---|
+| `gates` | `cimg/node:22.23.3` | `npm ci` (npm cache keyed on `package-lock.json`), lint, typecheck, `test:coverage` (JUnit results in CircleCI's Tests tab, coverage report as an artifact), build, then `docker build` of the Dockerfile on remote Docker `docker29`. Nothing is pushed. |
+| `publish-image` | `cimg/gcp:2026.10.1` | Logs in, builds the image for `linux/amd64`, pushes `$AR_REPO/api:<commit sha>`, reads the pushed digest from Artifact Registry and passes `$AR_REPO/api@sha256:…` on through the workspace (`image-ref`). |
+| *(P3)* `migrate-test` | | Placeholder only, marked in the config: a Cloud Run Job that runs database migrations with the new image before `deploy-test`. Arrives with the database. |
+| `deploy-test` | `cimg/gcp:2026.10.1` | Checks `deploy/test.env.yaml` (safety rules) before logging in, then `gcloud run deploy $CLOUD_RUN_SERVICE` **by digest**, verifies the service's IAM policy matches `private`, verifies the service runs that digest, and passes the `run.app` URL on (`service-url`). |
+| `smoke-test-test` | `cimg/gcp:2026.10.1` | Calls `/health/ready` with a Google identity token (up to 12 tries, 5 s apart, for a cold start); fails on anything but 200. Also fails if an unauthenticated call is **not** refused (401/403). |
+| `hold-prod` | | Approval. Only members of the `cl-cms-prod` security group can approve into the prod jobs. |
+| `promote-image` | `cimg/gcp:2026.10.1` | Checks `deploy/prod.env.yaml` first. Then copies `$SOURCE_AR_REPO/api:<commit sha>` to `$AR_REPO/api:<commit sha>` with `crane` by digest, tags it with the release tag, and checks the digest is unchanged. |
+| `deploy-prod` | `cimg/gcp:2026.10.1` | As `deploy-test`, with `deploy/prod.env.yaml`, `public` access and up to 3 instances. |
+| `smoke-test-prod` | `cimg/gcp:2026.10.1` | `/health/ready` without a token (the service is public). |
+
+Cloud Run options (both environments): port 3000, 1 CPU, 1 GiB, request timeout 300 s, min 0 instances, max 2 (test)
+or 3 (prod), runtime account `$RUNTIME_SERVICE_ACCOUNT`. Probes: startup on `/health/ready` (every 5 s, 3 s timeout, up
+to 24 failures = 2 minutes), liveness on `/health/live` (every 30 s, 3 s timeout, 3 failures). Labels
+`managed-by=circleci` and `commit-sha=<sha>` show what is running.
+
+## Runtime settings: `deploy/<env>.env.yaml`
+
+- Passed whole to `gcloud run deploy --env-vars-file`: **every variable not in the file is removed from the service**,
+  so the file is the service's complete configuration. Changes are reviewed in pull requests like code.
+- Format: `KEY: "value"` lines (values quoted), comments and blank lines. Only variables the API reads
+  (`src/config/env.ts`); `PORT` is never set (Cloud Run sets it from `--port`). A test enforces all of this, and
+  `test.env.yaml` must load through the API's own `loadEnv`.
+- Non-secret values only. Secrets will come from Secret Manager (`--set-secrets`) once the API reads any.
+- New settings (database, buckets, Google sign-in, `CMS_DEPLOYMENT`, …) are added by the task that makes the API read
+  them. The target values are in cms.md §7.13.
+
+### Safety rules (`scripts/ci/check-deploy-env.sh`)
+
+Run before every deploy and before a prod promotion, before any GCP login. Mock sign-in is **on** when
+`AUTH_PROVIDER` is `mock` or missing (the API's default), or `ALLOW_MOCK_AUTH` is `true`/`1`.
+
+1. Mock sign-in on → the service must be deployed `private`. Anything else fails.
+2. Mock sign-in on → any `prod` deploy fails. Today `deploy/prod.env.yaml` has `AUTH_PROVIDER: "mock"`, so
+   `promote-image` fails at its first step. **This is intended**: prod stays inert until Google sign-in (B-LATER-2).
+3. `NODE_ENV` must be `production` (in development mode the API allows mock sign-in without `ALLOW_MOCK_AUTH`).
+
+After the deploy, the job also reads the service's IAM policy. A `private` service whose `roles/run.invoker` includes
+`allUsers` or `allAuthenticatedUsers` fails the job, and so does a `public` service without `allUsers`. gcloud only
+*warns* when it cannot change the policy (the deployer has `roles/run.developer`, which cannot), so this check is what
+guarantees the result.
+
+Developers who want the private test API: `gcloud run services proxy cl-cms-api --region=us-central1 --port=3000`
+(needs `roles/run.invoker`), then run the web app locally against `localhost:3000`.
+
+## CircleCI contexts
+
+All values are non-secret. Names follow cms.md §7.8.4; prod adds `SOURCE_AR_REPO`.
+
+| Variable | Example (test) | Used by |
+|---|---|---|
+| `GOOGLE_PROJECT_ID` | `cl-cms-test` | login (gcloud project) |
+| `GOOGLE_PROJECT_NUMBER` | `123456789012` | login (Workload Identity provider path) |
+| `GOOGLE_COMPUTE_REGION` | `us-central1` | deploy, smoke test |
+| `OIDC_WIP_ID` | `circleci` | login |
+| `OIDC_WIP_PROVIDER_ID` | `circleci` | login |
+| `OIDC_SERVICE_ACCOUNT_EMAIL` | `cl-cms-deployer@cl-cms-test.iam.gserviceaccount.com` | login (impersonated); smoke test (identity token) |
+| `AR_REPO` | `us-central1-docker.pkg.dev/cl-cms-test/cl-cms` | publish (push target); deploy (the image must be `$AR_REPO/api@sha256:…`); promote (destination) |
+| `CLOUD_RUN_SERVICE` | `cl-cms-api` | deploy, smoke test |
+| `RUNTIME_SERVICE_ACCOUNT` | `cl-cms-api-runtime@cl-cms-test.iam.gserviceaccount.com` | deploy |
+| `SOURCE_AR_REPO` (**prod only**) | `us-central1-docker.pkg.dev/cl-cms-test/cl-cms` | promote (source: the test registry) |
+| `FIREBASE_SITE`, `APP_URL`, `API_URL` | | not read by this pipeline (the web app's). The API's allowed origin is `CORS_ORIGINS` in the committed env file |
+
+CircleCI's built-in `CIRCLE_OIDC_TOKEN` (audience = the CircleCI organization ID), `CIRCLE_SHA1` and `CIRCLE_TAG` are
+also used. CircleCI only issues `CIRCLE_OIDC_TOKEN` to jobs that use a context, and the GCP provider only accepts
+tokens carrying the environment's context ID (cms.md §7.7), which is why every GCP job uses a context.
+
+## GCP identities and the roles they need
+
+`$P` is the project, `$DEPLOYER` and `$RUNTIME` the two service accounts (cms.md §7.6).
+
+### Deployer in test (`cl-cms-deployer@cl-cms-test`)
+
+| Role | Granted on | Why |
+|---|---|---|
+| `roles/iam.workloadIdentityUser` | the deployer account, to `principalSet://…/workloadIdentityPools/circleci/attribute.project_id/<CircleCI project id>` | CircleCI may impersonate it (cms.md §7.7) |
+| `roles/run.developer` | project | deploy the service, read it and its IAM policy |
+| `roles/run.invoker` | project (or just the service) | smoke test calls the private service |
+| `roles/iam.serviceAccountUser` | the runtime account only | deploy a service that runs as `$RUNTIME` |
+| `roles/artifactregistry.writer` | repository `cl-cms` | push images, read their digests |
+| **`roles/iam.serviceAccountOpenIdTokenCreator`** | **the deployer account itself** | smoke test mints its identity token. **Not in cms.md §7.6 yet**; see below |
+
+```bash
+use_env test
+gcloud iam service-accounts add-iam-policy-binding $DEPLOYER \
+  --member=serviceAccount:$DEPLOYER --role=roles/iam.serviceAccountOpenIdTokenCreator
+```
+
+(`roles/firebasehosting.admin` and `roles/serviceusage.serviceUsageConsumer` in cms.md §7.6 are for the web app's
+pipeline. The API pipeline does not need them.)
+
+### Deployer in prod (`cl-cms-deployer@crparent-cms`, phase C)
+
+The same rows as test, in `crparent-cms` (with the WIF provider's condition naming the **prod** context), except:
+
+- `roles/iam.serviceAccountOpenIdTokenCreator` is not needed while prod is public (its smoke test sends no token).
+- **Plus** `roles/artifactregistry.reader` on the **test** project's `cl-cms` repository, so `promote-image` can read
+  the tested image (cms.md §7.12 step 3).
+- **Making the service public:** `roles/run.developer` cannot set IAM policies, so `deploy-prod`'s `--allow-unauthenticated`
+  only warns and the IAM check then fails the first deploy (the service is created, but private). A project owner
+  then runs once, and re-runs `deploy-prod`:
+
+  ```bash
+  use_env prod
+  gcloud run services add-iam-policy-binding cl-cms-api --region=$REGION --member=allUsers --role=roles/run.invoker
+  ```
+
+  The alternative is granting the deployer `roles/run.admin`, which also lets it change IAM on every Cloud Run
+  service in the project. The one-time binding is the smaller grant. The same applies to test when it goes public in
+  phase B. If an organization policy restricts `allUsers` bindings (domain-restricted sharing), the binding fails and
+  the policy needs an exception for this service.
+
+### Runtime account (`cl-cms-api-runtime`)
+
+Nothing during the mock phase: the API calls no Google API. Cloud Run sends its stdout to Cloud Logging without a
+role. Phase B adds `roles/cloudsql.client`, `roles/cloudsql.instanceUser`, `roles/storage.objectAdmin` on the editable
+bucket and `roles/secretmanager.secretAccessor` on each secret (cms.md §7.6, §7.8.1, §7.10).
+
+### Cloud Run service agent (`service-<project number>@serverless-robot-prod.iam.gserviceaccount.com`)
+
+Nothing to do. Google creates it with `roles/run.serviceAgent` when the Cloud Run API is enabled, and it can pull
+from Artifact Registry in its own project. Each environment only runs images from its own registry (prod copies the
+image first), so no cross-project pull permission is needed.
+
+## Releasing to prod (phase C)
+
+Prerequisites: cms.md §7.12 is done (prod project setup, `cl-cms-prod` context with the variables above plus
+`SOURCE_AR_REPO`, WIF for the prod context, prod deployer may read the test registry), and `deploy/prod.env.yaml` no
+longer turns mock sign-in on (Google sign-in has landed). Until then the release stops at `promote-image`, by design.
+
+1. Pick a commit on `main` whose `deploy-test` and `smoke-test-test` passed (only those have an image in the test
+   registry).
+2. Tag it and push the tag:
+   ```bash
+   git tag -a v1.0.0 <commit sha> -m "Release v1.0.0"
+   git push origin v1.0.0
+   ```
+   Tags must match `vX.Y.Z` exactly; any other tag starts nothing.
+3. In CircleCI, open the `release-prod` workflow for the tag and approve `hold-prod`. You must be in the `cl-cms-prod`
+   security group.
+4. `promote-image` copies the image by digest, `deploy-prod` deploys it, and `smoke-test-prod` checks `/health/ready`.
+
+**Rolling back:** re-run the `release-prod` workflow of the previous tag (same image digest), or move traffic in Cloud
+Run: `gcloud run services update-traffic cl-cms-api --region=$REGION --to-revisions=<previous revision>=100`.
+
+## Pinned tools
+
+| Tool | Version | Where | To update |
+|---|---|---|---|
+| Node image | `cimg/node:22.23.3` | `gates` | Docker Hub `cimg/node` tags |
+| GCP image | `cimg/gcp:2026.10.1` (fixes the `gcloud` version) | GCP jobs | Docker Hub `cimg/gcp` tags; `gcp-auth.sh` prints the gcloud version |
+| Remote Docker | `docker29` | `gates`, `publish-image` | CircleCI "Building Docker images" docs |
+| crane | `v0.22.1`, SHA-256 `0ab7a1d6…4cda0` | `promote-image.sh` | go-containerregistry release `checksums.txt`, `Linux_x86_64` line |
+| jest-junit | `^17.0.0` (dev dependency) | `gates` | npm |
+
+No orb is used. Login is plain `gcloud` (`scripts/ci/gcp-auth.sh`), so every step shows in the job log.
+
+## Checking changes locally
+
+```bash
+npm run test:coverage          # includes the pipeline, env-file and script scenarios
+for f in scripts/ci/*.sh; do bash -n "$f"; done
+bash scripts/ci/check-deploy-env.sh deploy/test.env.yaml test private
+circleci config validate .circleci/config.yml   # CircleCI CLI
+```
+
+The scenarios run the scripts with stub `gcloud`, `docker` and `curl` commands, so they need no network or GCP.
+
+## Not yet proven against real GCP
+
+These parts are written from the documentation and tested with stubs only. Check them on the first live runs:
+
+1. **Identity token for the smoke test.** The script calls the IAM Credentials `generateIdToken` API with the
+   deployer's own access token, which needs the self-binding above. If it fails with 403, that binding is missing.
+2. **Digest lookup.** `gcloud artifacts docker images describe … --format='value(image_summary.digest)'`. If the field
+   name differs in the pinned gcloud, `publish-image` fails with "could not read the digest".
+3. **IAM warning behaviour.** The deploy expects gcloud to warn, not fail, when `roles/run.developer` cannot change the
+   invoker binding of an existing service. If gcloud fails instead, `deploy-test` fails on its second run. The fix is
+   to remove the `--no-allow-unauthenticated`/`--allow-unauthenticated` flag from `scripts/ci/deploy-cloud-run.sh`:
+   the IAM check after the deploy still enforces the access, and a new Cloud Run service is private by default.
+4. **`crane auth login --password-stdin`** and the copy between two projects' registries (prod only, phase C).
+5. **First `main` build.** It creates the `cl-cms-api` service. The domain mapping (cms.md §7.8.3) comes after it.

@@ -49,8 +49,11 @@ written first and seen to fail (Red) inside each task.
     ".circleci/config.yml" is valid."; `circleci config process` shows the tag filters on all four prod jobs and the
     `main` filter on the three test deploy jobs. `jest-junit` 17 adds no `npm audit` finding (25 before and after,
     all pre-existing in the jest-cucumber tree) and writes `reports/junit/junit.xml` (558 test cases).
-- [ ] T004 [US4] Docs: `docs/deploy.md` (pipeline, jobs, context variables, IAM roles per identity, pins, promotion,
+- [X] T004 [US4] Docs: `docs/deploy.md` (pipeline, jobs, context variables, IAM roles per identity, pins, promotion,
   troubleshooting, what is unverified); README pointer; `env.README.md` production column points to
   `deploy/*.env.yaml`. `CLAUDE.md` is not changed by the agent (proposed text goes to the report).
+  - **Done.** `docs/deploy.md` also lists the one role cms.md §7.6 lacks
+    (`roles/iam.serviceAccountOpenIdTokenCreator` for the test deployer on itself) and the one-time `allUsers`
+    binding a public service needs, because `roles/run.developer` cannot set IAM policies.
 - [ ] T005 [US1–US4] Verify from a clean state and record the results in `quickstart.md`: all gates, `bash -n`,
   `circleci config validate`, YAML parse, and a local `docker build` if Docker is available.

@@ -30,6 +30,9 @@ is annotated in `.env.example`; where to get each value (local and production) i
 - **Container**: `docker build -t cl-cms-api .` then `docker run -p 3000:3000 -e ALLOW_MOCK_AUTH=true cl-cms-api`.
   The image is multi-stage on `node:22-bookworm-slim` and runs as `node`, with a `HEALTHCHECK` on `/health/live`.
   Mock auth must be allowed explicitly because the image runs with `NODE_ENV=production`.
+- **CI/CD**: CircleCI (`.circleci/config.yml`) runs the gates on every branch, deploys `main` to the test Cloud Run
+  service, and releases `vX.Y.Z` tags to prod after an approval. Jobs, CircleCI contexts, GCP roles and the release
+  steps: [`docs/deploy.md`](docs/deploy.md). Runtime settings per environment are in `deploy/<env>.env.yaml`.
 
 | Script                 | Purpose                                         |
 | ---------------------- | ----------------------------------------------- |
@@ -119,6 +122,9 @@ src/
   features/<feature>/      # routes, service, repository (+ .mock), fixtures, validation, __tests__/
 test/support/              # test app factory, shared Gherkin API steps
 docs/openapi.yaml          # the API contract (checked by a test)
+docs/deploy.md             # CI/CD and Cloud Run: jobs, contexts, IAM, releases
+.circleci/, scripts/ci/    # CircleCI pipeline and its scripts
+deploy/                    # Cloud Run runtime settings per environment
 .specify/                  # Spec Kit (constitution, templates, scripts)
 ```
 

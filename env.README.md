@@ -6,7 +6,8 @@ by `ENV_FILE`). Real environment variables always win over the file. Every value
 
 - **Local development**: `cp .env.example .env`. The defaults run the whole CMS on mock data with mock sign-in. You
   normally change nothing.
-- **Production** (Cloud Run, later): non-secret values are set as Cloud Run environment variables. Secrets are mounted
+- **Production** (Cloud Run): non-secret values are set as Cloud Run environment variables, from the committed
+  `deploy/<env>.env.yaml` files (see [`docs/deploy.md`](docs/deploy.md)). Secrets are mounted
   from **Google Secret Manager** (POC project `crparent-cms`; the POC maps them in
   `Curious-Learning-Deploy/scripts/secrets.manifest`). Never put a real secret in `.env`, `.env.example` or the image.
 
