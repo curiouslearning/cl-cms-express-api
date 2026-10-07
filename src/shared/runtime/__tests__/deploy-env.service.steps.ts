@@ -4,6 +4,7 @@ import path from 'node:path';
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
 import { parse } from 'yaml';
 import { ENV_KEYS, loadEnv } from '@/config/env';
+import { AUTH_PROVIDERS } from '@/features/session';
 import { bashPath, repoRoot, runBash, type BashResult } from '@test/support/bash';
 import { featurePath } from '@test/support/test-app';
 
@@ -74,6 +75,28 @@ const steps: StepDefinitions = ({ given, and, when, then }) => {
 
   and(/^it should set "(.*)" to "(.*)"$/, (key: string, value: string) => {
     expect(variables()[key]).toBe(value);
+  });
+
+  /** A bash array assignment in the safety check, e.g. `allowed_keys=(A B C)`. */
+  const scriptList = (name: string): string[] => {
+    const script = readFileSync(path.join(repoRoot, 'scripts/ci/check-deploy-env.sh'), 'utf8');
+    const match = new RegExp(`^${name}=\\(([^)]*)\\)$`, 'm').exec(script);
+    expect(match).not.toBeNull();
+    return (match?.[1] ?? '').split(/\s+/).filter((item) => item.length > 0);
+  };
+
+  then(
+    /^the safety check should allow exactly the variables the API reads, except "(.*)" and "(.*)"$/,
+    (a: string, b: string) => {
+      const expected = ENV_KEYS.filter((key) => key !== a && key !== b);
+      expect([...scriptList('allowed_keys')].sort()).toEqual([...expected].sort());
+    },
+  );
+
+  and('the safety check should know exactly the sign-in providers the API defines', () => {
+    const known = [...scriptList('mock_providers'), ...scriptList('real_providers')];
+    expect(known.sort()).toEqual([...AUTH_PROVIDERS].sort());
+    expect(scriptList('mock_providers')).toEqual(['mock']);
   });
 
   when(/^the safety check runs for "(.*)" with "(.*)" access$/, (env: string, access: string) => {

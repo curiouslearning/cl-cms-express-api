@@ -84,6 +84,54 @@ Feature: Deploy env files and the mock sign-in safety check
       | RATE_LIMIT_MAX: 300        | expected KEY: "value"    |
       | export RATE_LIMIT_MAX=300  | expected KEY: "value"    |
       | PORT: "8080"               | PORT is set by Cloud Run |
+      | K_SERVICE: "cl-cms-api"    | K_SERVICE is set by Cloud Run |
+      | K_ANYTHING: "x"            | K_ANYTHING is set by Cloud Run |
+      | RATE_LIMIT_WINDOW: "60"    | RATE_LIMIT_WINDOW is not a variable the API reads |
+      | ENV_FILE: ".env.prod"      | ENV_FILE is not a variable the API reads |
+
+  Scenario: The safety check's lists stay in step with the API
+    Then the safety check should allow exactly the variables the API reads, except "PORT" and "ENV_FILE"
+    And the safety check should know exactly the sign-in providers the API defines
+
+  Scenario Outline: An unrecognised AUTH_PROVIDER is refused, never read as "off"
+    Given the deploy env file "deploy/prod.env.yaml"
+    And its "AUTH_PROVIDER" line replaced by '<line>'
+    When the safety check runs for "prod" with "public" access
+    Then it should fail saying "AUTH_PROVIDER must be one of"
+
+    Examples:
+      | line                   |
+      | AUTH_PROVIDER: "Mock"  |
+      | AUTH_PROVIDER: "MOCK"  |
+      | AUTH_PROVIDER: " mock" |
+      | AUTH_PROVIDER: ""      |
+      | AUTH_PROVIDER: "saml"  |
+
+  Scenario Outline: An unrecognised ALLOW_MOCK_AUTH is refused, never read as "off"
+    Given the deploy env file "deploy/prod.env.yaml"
+    And its "AUTH_PROVIDER" line replaced by 'AUTH_PROVIDER: "google"'
+    And its "ALLOW_MOCK_AUTH" line replaced by '<line>'
+    When the safety check runs for "prod" with "public" access
+    Then it should fail saying "ALLOW_MOCK_AUTH must be one of"
+
+    Examples:
+      | line                     |
+      | ALLOW_MOCK_AUTH: "TRUE"  |
+      | ALLOW_MOCK_AUTH: "yes"   |
+      | ALLOW_MOCK_AUTH: ""      |
+      | ALLOW_MOCK_AUTH: " true" |
+
+  Scenario Outline: ALLOW_MOCK_AUTH off values with a real provider allow a public prod deploy
+    Given the deploy env file "deploy/prod.env.yaml"
+    And its "AUTH_PROVIDER" line replaced by 'AUTH_PROVIDER: "google"'
+    And its "ALLOW_MOCK_AUTH" line replaced by '<line>'
+    When the safety check runs for "prod" with "public" access
+    Then it should pass
+
+    Examples:
+      | line                     |
+      | ALLOW_MOCK_AUTH: "false" |
+      | ALLOW_MOCK_AUTH: "0"     |
 
   Scenario: NODE_ENV other than production is refused
     Given the deploy env file "deploy/test.env.yaml"

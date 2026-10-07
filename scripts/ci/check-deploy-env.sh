@@ -5,13 +5,21 @@
 #   check-deploy-env.sh <env-file> <test|prod> <private|public>
 #
 # Format: blank lines, comments, or KEY: "value" (gcloud's --env-vars-file needs string values). No duplicate keys,
-# no keys Cloud Run sets itself (PORT, K_*), NODE_ENV must be "production".
-# Safety rules (spec 007, FR-007). Mock sign-in is ON when AUTH_PROVIDER is "mock" or missing (the API's default),
-# or ALLOW_MOCK_AUTH is "true"/"1". Then:
-#   - the service must be deployed private (mock sign-in trusts a request header);
-#   - a prod deploy is never allowed.
+# only variables the API reads (allowed_keys), nothing Cloud Run sets itself (PORT, K_*), NODE_ENV "production".
+#
+# Safety rules (spec 007, FR-007). The check fails closed: a sign-in setting it does not recognise is refused.
+#   AUTH_PROVIDER    missing or "mock" -> mock sign-in ON; a real provider ("google") -> off; anything else refused.
+#   ALLOW_MOCK_AUTH  missing, "false" or "0" -> off; "true" or "1" -> ON; anything else refused.
+# Mock sign-in is ON if either says so. Then the service must be deployed private, and a prod deploy is never allowed.
 set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+
+# Variables the API reads (src/config/env.ts ENV_KEYS) minus PORT (Cloud Run sets it) and ENV_FILE (no file in the
+# image). Kept in step with the code by src/shared/runtime/__tests__/deploy-env.service.feature.
+allowed_keys=(NODE_ENV OBJECT_STORE_DIR DATA_SOURCE CORS_ORIGINS TRUST_PROXY AUTH_PROVIDER ALLOW_MOCK_AUTH LOG_LEVEL RATE_LIMIT_ENABLED RATE_LIMIT_MAX RATE_LIMIT_AUTH_MAX SHUTDOWN_TIMEOUT_MS)
+# Sign-in providers the API defines (src/features/session AUTH_PROVIDERS), split by whether they are mock sign-in.
+mock_providers=(mock)
+real_providers=(google)
 
 usage='usage: check-deploy-env.sh <env-file> <test|prod> <private|public>'
 [[ $# -eq 3 ]] || die "$usage"
@@ -22,8 +30,17 @@ case $env in test | prod) ;; *) die "$usage" ;; esac
 case $access in private | public) ;; *) die "$usage" ;; esac
 [[ -f $file ]] || die "$file: no such file"
 
+# True if $1 is exactly one of the remaining arguments.
+one_of() {
+  local item
+  for item in "${@:2}"; do
+    [[ $1 == "$item" ]] && return 0
+  done
+  return 1
+}
+
 declare -A values=()
-line_re='^([A-Z][A-Z0-9_]*): "([^"\]*)"[[:space:]]*$'
+line_re='^([A-Z][A-Z0-9_]*): "([^"\\]*)"[[:space:]]*$'
 ignored_re='^[[:space:]]*(#.*)?$'
 line_no=0
 while IFS= read -r line || [[ -n $line ]]; do
@@ -34,21 +51,34 @@ while IFS= read -r line || [[ -n $line ]]; do
   key=${BASH_REMATCH[1]}
   value=${BASH_REMATCH[2]}
   [[ -z ${values[$key]+set} ]] || die "$file:$line_no: duplicate key $key"
-  case $key in
-    PORT | K_SERVICE | K_REVISION | K_CONFIGURATION) die "$file:$line_no: $key is set by Cloud Run; remove it" ;;
-  esac
+  [[ $key == PORT || $key == K_* ]] && die "$file:$line_no: $key is set by Cloud Run; remove it"
+  one_of "$key" "${allowed_keys[@]}" ||
+    die "$file:$line_no: $key is not a variable the API reads in Cloud Run (allowed: ${allowed_keys[*]})"
   values[$key]=$value
 done <"$file"
 
 [[ ${values[NODE_ENV]-} == production ]] ||
   die "$file: NODE_ENV must be \"production\" (development mode allows mock sign-in without ALLOW_MOCK_AUTH)"
 
-auth_provider=${values[AUTH_PROVIDER]-mock}
-allow_mock=${values[ALLOW_MOCK_AUTH]-false}
 mock_auth=off
-if [[ $auth_provider == mock || $allow_mock == true || $allow_mock == 1 ]]; then
+if [[ -z ${values[AUTH_PROVIDER]+set} ]]; then
+  auth_provider='(missing: the API defaults to mock)'
   mock_auth=on
+else
+  auth_provider=${values[AUTH_PROVIDER]}
+  if one_of "$auth_provider" "${mock_providers[@]}"; then
+    mock_auth=on
+  elif ! one_of "$auth_provider" "${real_providers[@]}"; then
+    die "$file: AUTH_PROVIDER must be one of: ${mock_providers[*]} ${real_providers[*]} (got \"$auth_provider\")"
+  fi
 fi
+
+allow_mock=${values[ALLOW_MOCK_AUTH]-false}
+case ${values[ALLOW_MOCK_AUTH]-false} in
+  false | 0) ;;
+  true | 1) mock_auth=on ;;
+  *) die "$file: ALLOW_MOCK_AUTH must be one of: true 1 false 0 (got \"$allow_mock\")" ;;
+esac
 setting="AUTH_PROVIDER=$auth_provider, ALLOW_MOCK_AUTH=$allow_mock"
 
 if [[ $mock_auth == on && $env == prod ]]; then

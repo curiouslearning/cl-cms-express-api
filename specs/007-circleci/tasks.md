@@ -61,13 +61,14 @@ written first and seen to fail (Red) inside each task.
 
 ## QA follow-up (2026-10-07, QA result "PASS WITH ISSUES"; TL decisions included)
 
-- [ ] T006 [US2, US3] `check-deploy-env.sh` fails closed (QA 2, 3).
+- [X] T006 [US2, US3] `check-deploy-env.sh` fails closed (QA 2, 3).
   - `AUTH_PROVIDER`: missing or exactly `mock` means mock sign-in on; exactly `google` (planned, B-LATER-2) means off;
     any other value (`Mock`, ` mock`, `""`, ...) is refused as invalid. `ALLOW_MOCK_AUTH`: missing, `false` or `0` means
     off; `true` or `1` means on; anything else is refused.
   - Keys: only an allowlist of variables the API reads (`ENV_KEYS` minus `PORT` and `ENV_FILE`); `PORT` and any
     `K_*` refused. A scenario keeps the script's allowlist equal to `src/config/env.ts`, and its provider list
     covering every provider the API accepts.
+  - **Done.** Red: 13 of 34 scenarios failed (fail-open values, unknown keys, `K_*`, missing lists). Green: 34/34.
 - [ ] T007 [US2] Scenarios: `gcp-auth.sh` names each missing context variable before calling gcloud (QA 9).
 - [ ] T008 [US2] `publish-image.sh`: remove its temporary Docker config on exit; scenarios for missing context
   variables and an empty digest (QA 4, 9).
