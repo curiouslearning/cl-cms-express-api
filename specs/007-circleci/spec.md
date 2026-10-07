@@ -111,8 +111,9 @@ with `deploy/prod.env.yaml` refuses to deploy.
 1. **Given** a push to any branch, including `main`, **Then** no prod job runs.
 2. **Given** a tag `v1.2.3`, **When** CircleCI runs, **Then** `hold-prod` waits for approval; after approval
    `promote-image` copies `$SOURCE_AR_REPO/api:<commit>` by digest to `$AR_REPO/api:<commit>` (and tags it with the
-   version), verifies the digest is unchanged, then `deploy-prod` deploys that digest with `deploy/prod.env.yaml`
-   and a smoke test checks it.
+   version) after verifying the digest is unchanged, then `deploy-prod` deploys that digest with
+   `deploy/prod.env.yaml` and a smoke test checks it. Only a commit whose image passed `smoke-test-test` (tag
+   `tested-<commit sha>`) can be promoted.
 3. **Given** `deploy/prod.env.yaml` with mock sign-in on (today), **When** `promote-image` or `deploy-prod` runs,
    **Then** it fails before copying or deploying anything.
 4. **Given** a tag such as `v1.2` or `release-1`, **Then** no prod job runs.
@@ -164,16 +165,24 @@ variable, the exact IAM roles of each identity, and how to promote to prod.
   `ALLOW_MOCK_AUTH=true`, and point to cms.md §7.13 for later settings. Env files MUST only set variables the API
   reads, never `PORT`, and every value MUST be a quoted string.
 - **FR-007**: Before any deploy (and before `promote-image`), a safety check MUST fail when mock sign-in is on and
-  access is not private, and MUST fail for any prod deploy with mock sign-in on.
-- **FR-008**: After a private deploy the job MUST fail if the service's IAM policy lets `allUsers` or
-  `allAuthenticatedUsers` invoke it; after a public deploy it MUST fail if `allUsers` cannot.
+  access is not private, and MUST fail for any prod deploy with mock sign-in on. It MUST fail closed: `AUTH_PROVIDER`
+  other than missing, `mock` or `google`, and `ALLOW_MOCK_AUTH` other than missing, `true`, `1`, `false` or `0`, are
+  refused (QA follow-up T006).
+- **FR-008**: The deploy MUST fail if a private service's IAM policy lets `allUsers` or `allAuthenticatedUsers`
+  invoke it, or a public service's policy does not let `allUsers` invoke it. For an existing service this is checked
+  before deploying; the new revision is deployed without traffic, must be the latest ready revision running exactly
+  the image digest, and only then receives traffic; the policy is checked again before and after the traffic move
+  (QA follow-up T009).
 - **FR-009**: `smoke-test-test` MUST call `/health/ready` on the service URL with a Google identity token, retry for
   a cold start, and fail on anything but 200; for a private service an unauthenticated call MUST be refused.
 - **FR-010**: The config MUST carry a clearly marked placeholder for P3's `migrate-test` (Cloud Run Job, before
   `deploy-test`). No migration job is added.
 - **FR-011**: Prod jobs MUST run only for tags matching `/^v\d+\.\d+\.\d+$/` (no branch), start with `hold-prod`
   (`type: approval`), and use context `cl-cms-prod`: `promote-image` → `deploy-prod` → `smoke-test-prod`.
-  `promote-image` copies by digest from `$SOURCE_AR_REPO` to `$AR_REPO` and verifies the digest.
+  `promote-image` copies by digest from `$SOURCE_AR_REPO` to `$AR_REPO` only an image tagged `tested-<commit sha>`
+  (set by `mark-tested` after `smoke-test-test` on `main`), and verifies the digest before adding the release tag.
+  Anyone with write access can approve `hold-prod`; the restricted context makes the prod jobs fail for approvers
+  outside its security group (QA follow-up T011, T012).
 - **FR-012**: GCP login MUST be keyless (CircleCI OIDC → Workload Identity Federation → impersonate
   `$OIDC_SERVICE_ACCOUNT_EMAIL`), with token and credential files in a private temporary directory, never echoed
   and never under `set -x`. Every job that logs in to GCP MUST use a context.

@@ -102,5 +102,6 @@ written first and seen to fail (Red) inside each task.
   `mark-tested` job after `smoke-test-test`; crane install step in `promote-image`; approval comment says anyone can
   approve but the restricted-context jobs fail for non-members.
   - **Done.** Red: the serial-group scenario failed. Green: 6/6 pipeline scenarios; `circleci config validate` passes. `circleci config process` shows each job takes the group lock separately, so two pipelines can still alternate between jobs. The smoke test's revision check (T010) catches that: a superseded smoke test fails, and `mark-tested` then does not run for it. (`mark-tested` and the crane step were wired in T011.)
-- [ ] T013 [US4] Docs and spec text: `docs/deploy.md` (pre-deploy check, no-traffic rollout, tested tag, approval
+- [X] T013 [US4] Docs and spec text: `docs/deploy.md` (pre-deploy check, no-traffic rollout, tested tag, approval
   wording, roles), spec FR-007/FR-008/FR-011 and `contracts/pipeline.md` brought in line.
+  - **Done.** Docs-only. `docs/deploy.md` also gains two items under "Not yet proven": the no-traffic rollout fields and `docker tags add`.

@@ -10,10 +10,11 @@ expects from that setup.
 | When | Workflow | Jobs | Context |
 |---|---|---|---|
 | Every branch and pull request | `api` | `gates` | none |
-| Push to `main` | `api` | `gates` → `publish-image` → `deploy-test` → `smoke-test-test` | `cl-cms-test` |
+| Push to `main` | `api` | `gates` → `publish-image` → `deploy-test` → `smoke-test-test` → `mark-tested` | `cl-cms-test` |
 | Tag `vX.Y.Z` (e.g. `v1.4.0`) | `release-prod` | `hold-prod` (approval) → `promote-image` → `deploy-prod` → `smoke-test-prod` | `cl-cms-prod` |
 
-- Test images are built once, on `main`. Prod never rebuilds: it copies the image that test ran, by digest.
+- Test images are built once, on `main`. Prod never rebuilds: it copies, by digest, only an image that test ran and
+  smoke-tested (tagged `tested-<commit sha>` by `mark-tested`).
 - Login to GCP is keyless. CircleCI's OIDC token is exchanged through Workload Identity Federation for the deployer
   account. There are no keys or secrets in CircleCI or in this repository.
 - **Mock phase (now):** the API only has mock data and mock sign-in, so test is deployed **private**
@@ -26,12 +27,19 @@ expects from that setup.
 | `gates` | `cimg/node:22.23.3` | `npm ci` (npm cache keyed on `package-lock.json`), lint, typecheck, `test:coverage` (JUnit results in CircleCI's Tests tab, coverage report as an artifact), build, then `docker build` of the Dockerfile on remote Docker `docker29`. Nothing is pushed. |
 | `publish-image` | `cimg/gcp:2026.10.1` | Logs in, builds the image for `linux/amd64`, pushes `$AR_REPO/api:<commit sha>`, reads the pushed digest from Artifact Registry and passes `$AR_REPO/api@sha256:…` on through the workspace (`image-ref`). |
 | *(P3)* `migrate-test` | | Placeholder only, marked in the config: a Cloud Run Job that runs database migrations with the new image before `deploy-test`. Arrives with the database. |
-| `deploy-test` | `cimg/gcp:2026.10.1` | Checks `deploy/test.env.yaml` (safety rules) before logging in, then `gcloud run deploy $CLOUD_RUN_SERVICE` **by digest**, verifies the service's IAM policy matches `private`, verifies the service runs that digest, and passes the `run.app` URL on (`service-url`). |
-| `smoke-test-test` | `cimg/gcp:2026.10.1` | Calls `/health/ready` with a Google identity token (up to 12 tries, 5 s apart, for a cold start); fails on anything but 200. Also fails if an unauthenticated call is **not** refused (401/403). |
-| `hold-prod` | | Approval. Only members of the `cl-cms-prod` security group can approve into the prod jobs. |
-| `promote-image` | `cimg/gcp:2026.10.1` | Checks `deploy/prod.env.yaml` first. Then copies `$SOURCE_AR_REPO/api:<commit sha>` to `$AR_REPO/api:<commit sha>` with `crane` by digest, tags it with the release tag, and checks the digest is unchanged. |
+| `deploy-test` | `cimg/gcp:2026.10.1` | Checks `deploy/test.env.yaml` (safety rules) before logging in. If the service exists, its IAM policy must already match `private`, or nothing is deployed. Then `gcloud run deploy $CLOUD_RUN_SERVICE` **by digest** with `--no-traffic`; the new revision must be the latest ready one and run exactly that digest; the IAM policy is checked again; traffic moves to that revision (`update-traffic --to-revisions=<revision>=100`); the policy is checked once more. The first deploy (no service yet) creates the service private and serves it directly. Passes the `run.app` URL (`service-url`) and the revision name (`revision`) on. |
+| `smoke-test-test` | `cimg/gcp:2026.10.1` | Checks that the revision serving all traffic is the one this pipeline deployed (before and after), then calls `/health/ready` with a Google identity token (up to 12 tries, 5 s apart, for a cold start); fails on anything but 200. Also fails if an unauthenticated call is **not** refused (401/403). |
+| `mark-tested` | `cimg/gcp:2026.10.1` | Tags the image `$AR_REPO/api:tested-<commit sha>` (`gcloud artifacts docker tags add`). Only images with this tag can be released. |
+| `hold-prod` | | Approval. Anyone with write access can click approve, but the jobs after it use the restricted `cl-cms-prod` context, so they fail unless the approver is in its security group. |
+| `promote-image` | `cimg/gcp:2026.10.1` | Checks `deploy/prod.env.yaml` first. Installs `crane` (`install-crane.sh`, pinned and checksum-verified). Reads the digest of `$SOURCE_AR_REPO/api:tested-<commit sha>` (missing tag → refused), copies that digest to `$AR_REPO/api:<commit sha>`, checks the copy has the same digest, and only then adds the release tag. |
 | `deploy-prod` | `cimg/gcp:2026.10.1` | As `deploy-test`, with `deploy/prod.env.yaml`, `public` access and up to 3 instances. |
-| `smoke-test-prod` | `cimg/gcp:2026.10.1` | `/health/ready` without a token (the service is public). |
+| `smoke-test-prod` | `cimg/gcp:2026.10.1` | Same revision check, then `/health/ready` without a token (the service is public). |
+
+**Order across pipelines.** `deploy-test`, `smoke-test-test` and `mark-tested` share the serial group
+`<< pipeline.project.slug >>/deploy-test` (prod: `deploy-prod` and `smoke-test-prod` in `…/deploy-prod`), so one of
+them runs at a time and `main` deploys in pipeline order. CircleCI takes the group lock per job, so two pipelines can
+still alternate between jobs; the smoke test's revision check catches that (the older pipeline's smoke test fails
+and its image is not marked tested).
 
 Cloud Run options (both environments): port 3000, 1 CPU, 1 GiB, request timeout 300 s, min 0 instances, max 2 (test)
 or 3 (prod), runtime account `$RUNTIME_SERVICE_ACCOUNT`. Probes: startup on `/health/ready` (every 5 s, 3 s timeout, up
@@ -51,18 +59,27 @@ to 24 failures = 2 minutes), liveness on `/health/live` (every 30 s, 3 s timeout
 
 ### Safety rules (`scripts/ci/check-deploy-env.sh`)
 
-Run before every deploy and before a prod promotion, before any GCP login. Mock sign-in is **on** when
-`AUTH_PROVIDER` is `mock` or missing (the API's default), or `ALLOW_MOCK_AUTH` is `true`/`1`.
+Run before every deploy and before a prod promotion, before any GCP login. It fails closed: a value it does not
+recognise is refused, never read as "off".
+
+- `AUTH_PROVIDER`: missing or exactly `mock` → mock sign-in **on**; exactly `google` → off; anything else (`Mock`,
+  ` mock`, `""`, …) → refused.
+- `ALLOW_MOCK_AUTH`: missing, `false` or `0` → off; `true` or `1` → **on**; anything else (`TRUE`, `yes`, …) → refused.
+- Keys: only the variables the API reads (an allowlist in the script, kept equal to `src/config/env.ts` by a test);
+  `PORT` and any `K_*` are refused.
 
 1. Mock sign-in on → the service must be deployed `private`. Anything else fails.
 2. Mock sign-in on → any `prod` deploy fails. Today `deploy/prod.env.yaml` has `AUTH_PROVIDER: "mock"`, so
    `promote-image` fails at its first step. **This is intended**: prod stays inert until Google sign-in (B-LATER-2).
 3. `NODE_ENV` must be `production` (in development mode the API allows mock sign-in without `ALLOW_MOCK_AUTH`).
 
-After the deploy, the job also reads the service's IAM policy. A `private` service whose `roles/run.invoker` includes
-`allUsers` or `allAuthenticatedUsers` fails the job, and so does a `public` service without `allUsers`. gcloud only
-*warns* when it cannot change the policy (the deployer has `roles/run.developer`, which cannot), so this check is what
-guarantees the result.
+The deploy also reads the service's IAM policy: before deploying (existing service), before moving traffic and after.
+A `private` service whose `roles/run.invoker` includes `allUsers` or `allAuthenticatedUsers` fails the job, and so does
+a `public` service without `allUsers`. gcloud only *warns* when it cannot change the policy (the deployer has
+`roles/run.developer`, which cannot), so these checks are what guarantee the result. Because the first one runs before
+anything is deployed, and the new revision gets no traffic until the later ones pass, a revision never serves with
+the wrong access. When the policy is wrong, a project owner fixes the binding (the error prints the command) and
+re-runs the job.
 
 Developers who want the private test API: `gcloud run services proxy cl-cms-api --region=us-central1 --port=3000`
 (needs `roles/run.invoker`), then run the web app locally against `localhost:3000`.
@@ -98,10 +115,10 @@ tokens carrying the environment's context ID (cms.md §7.7), which is why every 
 | Role | Granted on | Why |
 |---|---|---|
 | `roles/iam.workloadIdentityUser` | the deployer account, to `principalSet://…/workloadIdentityPools/circleci/attribute.project_id/<CircleCI project id>` | CircleCI may impersonate it (cms.md §7.7) |
-| `roles/run.developer` | project | deploy the service, read it and its IAM policy |
+| `roles/run.developer` | project | deploy the service, list and read services and revisions, read the IAM policy, move traffic |
 | `roles/run.invoker` | project (or just the service) | smoke test calls the private service |
 | `roles/iam.serviceAccountUser` | the runtime account only | deploy a service that runs as `$RUNTIME` |
-| `roles/artifactregistry.writer` | repository `cl-cms` | push images, read their digests |
+| `roles/artifactregistry.writer` | repository `cl-cms` | push images, read their digests, add the `tested-` tag |
 | **`roles/iam.serviceAccountOpenIdTokenCreator`** | **the deployer account itself** | smoke test mints its identity token. **Not in cms.md §7.6 yet**; see below |
 
 ```bash
@@ -152,17 +169,18 @@ Prerequisites: cms.md §7.12 is done (prod project setup, `cl-cms-prod` context 
 `SOURCE_AR_REPO`, WIF for the prod context, prod deployer may read the test registry), and `deploy/prod.env.yaml` no
 longer turns mock sign-in on (Google sign-in has landed). Until then the release stops at `promote-image`, by design.
 
-1. Pick a commit on `main` whose `deploy-test` and `smoke-test-test` passed (only those have an image in the test
-   registry).
+1. Pick a commit on `main` whose `mark-tested` job passed. Only those images carry `tested-<commit sha>`, and
+   `promote-image` refuses any other commit.
 2. Tag it and push the tag:
    ```bash
    git tag -a v1.0.0 <commit sha> -m "Release v1.0.0"
    git push origin v1.0.0
    ```
    Tags must match `vX.Y.Z` exactly; any other tag starts nothing.
-3. In CircleCI, open the `release-prod` workflow for the tag and approve `hold-prod`. You must be in the `cl-cms-prod`
-   security group.
-4. `promote-image` copies the image by digest, `deploy-prod` deploys it, and `smoke-test-prod` checks `/health/ready`.
+3. In CircleCI, open the `release-prod` workflow for the tag and approve `hold-prod`. Anyone with write access can
+   click approve, but if you are not in the `cl-cms-prod` security group the prod jobs fail as unauthorized.
+4. `promote-image` copies the tested image by digest, `deploy-prod` deploys it without traffic, checks it and moves
+   traffic, and `smoke-test-prod` checks `/health/ready`.
 
 **Rolling back:** re-run the `release-prod` workflow of the previous tag (same image digest), or move traffic in Cloud
 Run: `gcloud run services update-traffic cl-cms-api --region=$REGION --to-revisions=<previous revision>=100`.
@@ -174,7 +192,7 @@ Run: `gcloud run services update-traffic cl-cms-api --region=$REGION --to-revisi
 | Node image | `cimg/node:22.23.3` | `gates` | Docker Hub `cimg/node` tags |
 | GCP image | `cimg/gcp:2026.10.1` (fixes the `gcloud` version) | GCP jobs | Docker Hub `cimg/gcp` tags; `gcp-auth.sh` prints the gcloud version |
 | Remote Docker | `docker29` | `gates`, `publish-image` | CircleCI "Building Docker images" docs |
-| crane | `v0.22.1`, SHA-256 `0ab7a1d6…4cda0` | `promote-image.sh` | go-containerregistry release `checksums.txt`, `Linux_x86_64` line |
+| crane | `v0.22.1`, SHA-256 `0ab7a1d6…4cda0` | `install-crane.sh` (used by `promote-image`) | go-containerregistry release `checksums.txt`, `Linux_x86_64` line |
 | jest-junit | `^17.0.0` (dev dependency) | `gates` | npm |
 
 No orb is used. Login is plain `gcloud` (`scripts/ci/gcp-auth.sh`), so every step shows in the job log.
@@ -204,3 +222,9 @@ These parts are written from the documentation and tested with stubs only. Check
    the IAM check after the deploy still enforces the access, and a new Cloud Run service is private by default.
 4. **`crane auth login --password-stdin`** and the copy between two projects' registries (prod only, phase C).
 5. **First `main` build.** It creates the `cl-cms-api` service. The domain mapping (cms.md §7.8.3) comes after it.
+6. **The no-traffic rollout.** `gcloud run services list --filter=metadata.name=…` to detect an existing service,
+   `status.latestCreatedRevisionName`/`latestReadyRevisionName`, `gcloud run revisions describe … spec.containers[0].image`,
+   and the traffic filter `--flatten='status.traffic[]' --filter='status.traffic.percent=100'` in the smoke test. If a
+   field name differs in the pinned gcloud, the job stops before moving traffic (or the smoke test fails), showing
+   the value it read.
+7. **`gcloud artifacts docker tags add`** for the `tested-` tag (needs `roles/artifactregistry.writer`, already granted).

@@ -64,6 +64,9 @@
   $AR_REPO/api:$CIRCLE_SHA1`, `crane tag … $CIRCLE_TAG`, then `crane digest` of the destination must equal the
   source. Registry login with `crane auth login <host> -u oauth2accesstoken --password-stdin` into a temporary
   `DOCKER_CONFIG`.
+- **Changed by QA follow-up T011**: the source is `$SOURCE_AR_REPO/api:tested-$CIRCLE_SHA1` (set by `mark-tested.sh` after
+  `smoke-test-test`), the destination digest is verified before the release tag is added, and crane is installed by
+  `install-crane.sh` so the promotion can be tested with a stub.
 - **Alternatives**: `gcloud artifacts docker tags add` (same repository only); `docker pull/tag/push` (needs remote
   Docker and may re-encode the manifest).
 
