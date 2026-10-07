@@ -241,3 +241,8 @@ These parts are written from the documentation and tested with stubs only. Check
    field name differs in the pinned gcloud, the job stops before moving traffic (or the smoke test fails), showing
    the value it read.
 7. **`gcloud artifacts docker tags add`** for the `tested-` tag (needs `roles/artifactregistry.writer`, already granted).
+8. **The `commit-sha` label on revisions.** The no-rollback check assumes `gcloud run deploy --labels` also labels the
+   revision, readable as `metadata.labels.commit-sha` from `gcloud run revisions describe`. If only the service gets
+   the label, the check finds none, logs "has no commit-sha label … deploying" and deploys anyway: only the rollback
+   guard is lost. Check it with `gcloud run revisions describe <revision> --region=$REGION
+   --format='value(metadata.labels.commit-sha)'` after the first deploys.
