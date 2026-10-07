@@ -105,3 +105,26 @@ written first and seen to fail (Red) inside each task.
 - [X] T013 [US4] Docs and spec text: `docs/deploy.md` (pre-deploy check, no-traffic rollout, tested tag, approval
   wording, roles), spec FR-007/FR-008/FR-011 and `contracts/pipeline.md` brought in line.
   - **Done.** Docs-only. `docs/deploy.md` also gains two items under "Not yet proven": the no-traffic rollout fields and `docker tags add`.
+
+## QA re-verification follow-up (2026-10-07, "PASS WITH ISSUES"; TL decisions included)
+
+Record (R3): the deploy job's `persist_to_workspace` of `revision`, needed by T010's smoke check, landed in T011
+(`965f63f`), not T010. History is not rewritten; T011's note says so.
+
+- [ ] T014 [US2, US3] `smoke-test.sh` requires `<workspace>/revision` (non-empty) instead of skipping the revision
+  check when it is missing (R2). Both deploy jobs write it, so no flag is needed. Scenario: missing revision fails.
+- [ ] T015 [US2, US3] Never roll back to an older commit (R1).
+  - `deploy-cloud-run.sh`: for an existing service, read the `commit-sha` label of the revision serving 100% of
+    traffic. If that commit is a strict descendant of `$CIRCLE_SHA1` (`git merge-base --is-ancestor`, fetching the
+    commit when the checkout lacks it), skip the deploy: exit 0 and write `deploy-status` = `superseded`. Otherwise
+    deploy and write `deploy-status` = `deployed`. An unreadable label deploys as before; a commit that cannot be
+    fetched fails the job (safer than a possible rollback).
+  - `smoke-test.sh` and `mark-tested.sh` read `deploy-status`: `superseded` → exit 0 without calling the service or
+    tagging; missing or unknown → fail.
+  - The deploy job persists `deploy-status` as well.
+- [ ] T016 [US3] Provider sync test (R4): `src/config/env.ts` exports the `AUTH_PROVIDER` values it accepts; the
+  scenario checks that every one of them is known to the safety check, and that the safety check only lists
+  providers the session feature defines.
+- [ ] T017 [US4] Docs (R1, R5): replace "in pipeline order" with what is guaranteed (no rollback to an older commit);
+  state that the `tested-` tag guards against accidents, not against a member who can run jobs with the test
+  context, and that the real prod gate is the restricted context plus the approver.
