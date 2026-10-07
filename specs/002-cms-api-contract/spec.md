@@ -6,7 +6,7 @@
 
 **Status**: Draft
 
-**Input**: User description: "Publish the REST contract both cl-express-api and cl-cms-app follow (decision D1) as
+**Input**: User description: "Publish the REST contract both cl-cms-express-api and cl-cms-app follow (decision D1) as
 `docs/openapi.yaml`, and close the admin gaps against the POC and the SPA's `CmsApi`: inventory view, language counts,
 engine orientation, manifest resolution and counts plus the protected all-development manifest, user auto-add manifest
 and token clean-up on user removal, publishing status/changes/rebuild/publish matching the SPA's `DeliveryStatus`

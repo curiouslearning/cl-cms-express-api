@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: Curious Learning CMS API
   version: 0.4.0
-  summary: REST contract shared by cl-express-api and cl-cms-app (decision D1).
+  summary: REST contract shared by cl-cms-express-api and cl-cms-app (decision D1).
   description: |
     Normative contract for the CMS backend. Spec: `specs/002-cms-api-contract/`.
 

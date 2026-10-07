@@ -1,7 +1,7 @@
 # Quickstart: uploads, icons and preview (003)
 
 ```sh
-cd cl-express-api
+cd cl-cms-express-api
 npm run dev            # mock data; blobs under data/objects (OBJECT_STORE_DIR)
 ```
 

@@ -1,7 +1,7 @@
 # Quickstart: production hardening (004)
 
 ```sh
-cd cl-express-api
+cd cl-cms-express-api
 cp .env.example .env          # every variable is explained there and in env.README.md
 npm run build && npm start    # reads .env; JSON logs on stdout
 

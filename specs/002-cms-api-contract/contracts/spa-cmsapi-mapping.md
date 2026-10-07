@@ -1,6 +1,6 @@
-# SPA `CmsApi` → cl-express-api endpoint mapping
+# SPA `CmsApi` → cl-cms-express-api endpoint mapping
 
-**Normative contract**: `cl-express-api/docs/openapi.yaml` (D1). It wins if this table disagrees with it.
+**Normative contract**: `cl-cms-express-api/docs/openapi.yaml` (D1). It wins if this table disagrees with it.
 **SPA side**: `cl-cms-app/src/shared/api/CmsApi.ts` + `types.ts`. **Implemented by**: cl-cms-app spec
 `003-http-client` (`createHttpApi`).
 
