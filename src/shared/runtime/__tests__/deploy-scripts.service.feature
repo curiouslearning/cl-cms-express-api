@@ -25,6 +25,21 @@ Feature: CI scripts that talk to GCP
     Then it should fail saying "the job must use a CircleCI context"
     And gcloud should not have been called
 
+  Scenario Outline: Login names a missing context variable before calling gcloud
+    Given the test context variables
+    And no "<variable>"
+    When "gcp-auth.sh" runs
+    Then it should fail saying "missing environment variable(s): <variable>"
+    And gcloud should not have been called
+
+    Examples:
+      | variable                   |
+      | GOOGLE_PROJECT_ID          |
+      | GOOGLE_PROJECT_NUMBER      |
+      | OIDC_WIP_ID                |
+      | OIDC_WIP_PROVIDER_ID       |
+      | OIDC_SERVICE_ACCOUNT_EMAIL |
+
   Scenario: Publishing pushes the commit's image and hands its digest on
     Given the test context variables
     When "publish-image.sh" runs with the workspace

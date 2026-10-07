@@ -69,7 +69,8 @@ written first and seen to fail (Red) inside each task.
     `K_*` refused. A scenario keeps the script's allowlist equal to `src/config/env.ts`, and its provider list
     covering every provider the API accepts.
   - **Done.** Red: 13 of 34 scenarios failed (fail-open values, unknown keys, `K_*`, missing lists). Green: 34/34.
-- [ ] T007 [US2] Scenarios: `gcp-auth.sh` names each missing context variable before calling gcloud (QA 9).
+- [X] T007 [US2] Scenarios: `gcp-auth.sh` names each missing context variable before calling gcloud (QA 9).
+  - **Done.** Test-only task: `gcp-auth.sh` already behaved this way, so the 5 new scenarios passed at once (no Red to observe). Mutation check: deleting the `require_env` line made all 5 fail.
 - [ ] T008 [US2] `publish-image.sh`: remove its temporary Docker config on exit; scenarios for missing context
   variables and an empty digest (QA 4, 9).
 - [ ] T009 [US2, US3] `deploy-cloud-run.sh`: access is checked before the new revision serves (QA 1, 7, 9).
