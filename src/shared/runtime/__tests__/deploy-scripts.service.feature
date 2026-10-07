@@ -47,6 +47,26 @@ Feature: CI scripts that talk to GCP
     And docker should have been called with "build --platform linux/amd64 --provenance=false"
     And docker should have been called with "push us-central1-docker.pkg.dev/cl-cms-test/cl-cms/api:0123456789abcdef0123456789abcdef01234567"
     And the workspace "image-ref" should be the image by digest
+    And no temporary files should remain
+
+  Scenario: Publishing fails when the registry reports no digest
+    Given the test context variables
+    And the registry reports the digest ""
+    When "publish-image.sh" runs with the workspace
+    Then it should fail saying "could not read the digest"
+    And no temporary files should remain
+
+  Scenario Outline: Publishing names a missing context variable before building
+    Given the test context variables
+    And no "<variable>"
+    When "publish-image.sh" runs with the workspace
+    Then it should fail saying "missing environment variable(s): <variable>"
+    And docker should not have been called
+
+    Examples:
+      | variable    |
+      | AR_REPO     |
+      | CIRCLE_SHA1 |
 
   Scenario: The test deploy runs the image by digest, privately, with the committed settings
     Given the test context variables

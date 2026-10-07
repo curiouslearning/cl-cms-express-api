@@ -71,8 +71,9 @@ written first and seen to fail (Red) inside each task.
   - **Done.** Red: 13 of 34 scenarios failed (fail-open values, unknown keys, `K_*`, missing lists). Green: 34/34.
 - [X] T007 [US2] Scenarios: `gcp-auth.sh` names each missing context variable before calling gcloud (QA 9).
   - **Done.** Test-only task: `gcp-auth.sh` already behaved this way, so the 5 new scenarios passed at once (no Red to observe). Mutation check: deleting the `require_env` line made all 5 fail.
-- [ ] T008 [US2] `publish-image.sh`: remove its temporary Docker config on exit; scenarios for missing context
+- [X] T008 [US2] `publish-image.sh`: remove its temporary Docker config on exit; scenarios for missing context
   variables and an empty digest (QA 4, 9).
+  - **Done.** Red: the two publish scenarios that check for leftover temporary files failed. Green: 24/24 in the script feature.
 - [ ] T009 [US2, US3] `deploy-cloud-run.sh`: access is checked before the new revision serves (QA 1, 7, 9).
   - An existing service whose IAM policy does not match the requested access is refused before deploying.
   - An existing service is deployed with `--no-traffic`; the new revision must be the latest ready one and run

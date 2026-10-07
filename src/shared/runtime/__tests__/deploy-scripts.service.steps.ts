@@ -44,7 +44,7 @@ case "$*" in
   *create-cred-config*)
     for a in "$@"; do case $a in --output-file=*) printf '{}' >"\${a#--output-file=}" ;; esac; done ;;
   "auth print-access-token"*) echo fake-access-token ;;
-  *"artifacts docker images describe"*) echo "${DIGEST}" ;;
+  *"artifacts docker images describe"*) echo "\${STUB_DIGEST-${DIGEST}}" ;;
   *get-iam-policy*) printf '%s\\n' "\${STUB_INVOKERS:-}" ;;
   *"services describe"*status.url*) echo "${SERVICE_URL}" ;;
   *"services describe"*containers*) cat "$STUB_WORKSPACE/image-ref" ;;
@@ -91,11 +91,13 @@ const steps: StepDefinitions = ({ given, and, when, then }) => {
     const bin = path.join(dir, 'bin');
     mkdirSync(bin);
     mkdirSync(workspace());
+    mkdirSync(path.join(dir, 'tmp'));
     for (const [name, body] of Object.entries(STUBS)) writeFileSync(path.join(bin, name), body, { mode: 0o755 });
     env = {
       PATH: `${bin}${path.delimiter}${process.env['PATH'] ?? ''}`,
       STUB_LOG: bashPath(path.join(dir, 'calls.log')),
       STUB_WORKSPACE: bashPath(workspace()),
+      TMPDIR: bashPath(path.join(dir, 'tmp')),
       SMOKE_ATTEMPTS: '3',
       SMOKE_DELAY_SECONDS: '0',
       CIRCLE_SHA1: SHA,
@@ -167,6 +169,14 @@ const steps: StepDefinitions = ({ given, and, when, then }) => {
 
   and(/^anonymous calls get (\d+)$/, (status: string) => {
     env['STUB_ANONYMOUS_STATUS'] = status;
+  });
+
+  and(/^the registry reports the digest "(.*)"$/, (digest: string) => {
+    env['STUB_DIGEST'] = digest;
+  });
+
+  and('no temporary files should remain', () => {
+    expect(readdirSync(path.join(dir, 'tmp'))).toEqual([]);
   });
 
   and(/^signed-in calls get (\d+)$/, (status: string) => {

@@ -13,10 +13,14 @@ require_env AR_REPO CIRCLE_SHA1
 registry=${AR_REPO%%/*}
 image="$AR_REPO/api:$CIRCLE_SHA1"
 
-# Registry login with a short-lived access token, kept in a private Docker config for this script only.
+# Registry login with a short-lived access token, kept in a private Docker config for this script only and removed
+# when it exits.
 umask 077
-DOCKER_CONFIG=$(mktemp -d)
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+DOCKER_CONFIG="$tmp/docker"
 export DOCKER_CONFIG
+mkdir -p "$DOCKER_CONFIG"
 gcloud auth print-access-token | docker login --username oauth2accesstoken --password-stdin "https://$registry"
 
 # linux/amd64 is what Cloud Run runs. Without provenance attestations the push is a single image manifest, so the
