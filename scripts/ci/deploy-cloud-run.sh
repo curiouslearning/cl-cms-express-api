@@ -12,7 +12,13 @@
 #      exactly the image digest; the IAM policy is checked again; then traffic moves to that revision;
 #   4. after the move the IAM policy is checked once more.
 # A first deploy (no service yet) creates the service private (--no-allow-unauthenticated is the safe default).
-# Writes the service URL and the revision name to <workspace-dir>/service-url and <workspace-dir>/revision.
+#
+# Never a rollback: when the revision serving an existing service was deployed from a later commit (its commit-sha
+# label is a descendant of $CIRCLE_SHA1), this pipeline is superseded. The deploy is skipped and the job succeeds.
+#
+# Writes <workspace-dir>/deploy-status ("deployed" or "superseded"), and on a deploy the service URL and the revision
+# name to <workspace-dir>/service-url and <workspace-dir>/revision (empty files when superseded, so the job can
+# always persist them). smoke-test.sh and mark-tested.sh do nothing for a superseded deploy.
 set -euo pipefail
 script_dir=$(dirname "${BASH_SOURCE[0]}")
 . "$script_dir/lib.sh"
@@ -66,10 +72,45 @@ check_access() {
   fi
 }
 
-# 2. An existing service must already have the right access before anything new is deployed.
+# Exits 0 (skipping the deploy) when the serving revision comes from a later commit than this pipeline's.
+skip_if_superseded() {
+  local serving serving_sha status
+  serving=$(gcloud run services describe "$service" --region="$region" \
+    --flatten='status.traffic[]' --filter='status.traffic.percent=100' --format='value(status.traffic.revisionName)')
+  [[ -n $serving ]] || return 0
+  serving_sha=$(gcloud run revisions describe "$serving" --region="$region" --format='value(metadata.labels.commit-sha)')
+  if [[ ! $serving_sha =~ ^[0-9a-f]{40}$ ]]; then
+    echo "Note: $serving has no commit-sha label, so its commit cannot be compared; deploying."
+    return 0
+  fi
+  [[ $serving_sha != "$CIRCLE_SHA1" ]] || return 0
+  if ! git cat-file -e "$serving_sha^{commit}" 2>/dev/null; then
+    git fetch --quiet origin "$serving_sha" ||
+      die "cannot fetch commit $serving_sha (served by $serving) to compare it with $CIRCLE_SHA1;" \
+        "refusing to deploy what may be an older commit"
+  fi
+  status=0
+  git merge-base --is-ancestor "$CIRCLE_SHA1" "$serving_sha" || status=$?
+  case $status in
+    0)
+      echo "Superseded: $service already serves $serving ($serving_sha), a later commit than $CIRCLE_SHA1." \
+        "Skipping the deploy; the smoke test and mark-tested skip too."
+      printf 'superseded\n' >"$workspace/deploy-status"
+      : >"$workspace/service-url"
+      : >"$workspace/revision"
+      exit 0
+      ;;
+    1) ;;
+    *) die "git merge-base failed ($status) comparing $CIRCLE_SHA1 with $serving_sha" ;;
+  esac
+}
+
+# 2. An existing service: skip when a later commit already serves it, and require the right access before anything
+#    new is deployed.
 existing=$(gcloud run services list --region="$region" --filter="metadata.name=$service" --format='value(metadata.name)')
 traffic_args=()
 if [[ -n $existing ]]; then
+  skip_if_superseded
   check_access 'before deploying'
   traffic_args=(--no-traffic)
 fi
@@ -120,4 +161,5 @@ url=$(gcloud run services describe "$service" --region="$region" --format='value
 [[ $url == https://* ]] || die "could not read the service URL (got '$url')"
 printf '%s\n' "$url" >"$workspace/service-url"
 printf '%s\n' "$revision" >"$workspace/revision"
+printf 'deployed\n' >"$workspace/deploy-status"
 echo "Deployed $image_ref as $revision to $url ($access)"

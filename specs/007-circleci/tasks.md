@@ -114,7 +114,7 @@ Record (R3): the deploy job's `persist_to_workspace` of `revision`, needed by T0
 - [X] T014 [US2, US3] `smoke-test.sh` requires `<workspace>/revision` (non-empty) instead of skipping the revision
   check when it is missing (R2). Both deploy jobs write it, so no flag is needed. Scenario: missing revision fails.
   - **Done.** Red: the new scenario failed (the check was skipped and the health call ran). Green: 50/50 script scenarios. The workspace step used by the other smoke scenarios now writes the revision too, as a deploy job does.
-- [ ] T015 [US2, US3] Never roll back to an older commit (R1).
+- [X] T015 [US2, US3] Never roll back to an older commit (R1).
   - `deploy-cloud-run.sh`: for an existing service, read the `commit-sha` label of the revision serving 100% of
     traffic. If that commit is a strict descendant of `$CIRCLE_SHA1` (`git merge-base --is-ancestor`, fetching the
     commit when the checkout lacks it), skip the deploy: exit 0 and write `deploy-status` = `superseded`. Otherwise
@@ -123,6 +123,7 @@ Record (R3): the deploy job's `persist_to_workspace` of `revision`, needed by T0
   - `smoke-test.sh` and `mark-tested.sh` read `deploy-status`: `superseded` → exit 0 without calling the service or
     tagging; missing or unknown → fail.
   - The deploy job persists `deploy-status` as well.
+  - **Done.** Red: 9 script scenarios failed (no supersede check, no `deploy-status`). Green: 59/59 script and 6/6 pipeline scenarios. Skipped smoke tests and `mark-tested` exit 0 without calling the service or tagging, so a superseded pipeline is green but its image never becomes releasable. A git error other than "not an ancestor" fails the job.
 - [ ] T016 [US3] Provider sync test (R4): `src/config/env.ts` exports the `AUTH_PROVIDER` values it accepts; the
   scenario checks that every one of them is known to the safety check, and that the safety check only lists
   providers the session feature defines.

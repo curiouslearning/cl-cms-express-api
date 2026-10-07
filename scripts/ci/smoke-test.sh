@@ -15,6 +15,18 @@ usage='usage: smoke-test.sh <private|public> <workspace-dir>'
 access=$1
 workspace=$2
 case $access in private | public) ;; *) die "$usage" ;; esac
+
+# A deploy job that was superseded by a later commit deployed nothing: there is nothing of this pipeline to test.
+[[ -f $workspace/deploy-status ]] || die "$workspace/deploy-status not found: the deploy job must run first"
+deploy_status=$(<"$workspace/deploy-status")
+case $deploy_status in
+  superseded)
+    echo "The deploy was superseded by a later commit; nothing to smoke-test."
+    exit 0
+    ;;
+  deployed) ;;
+  *) die "unknown deploy status in $workspace/deploy-status: $deploy_status" ;;
+esac
 attempts=${SMOKE_ATTEMPTS:-12}
 delay=${SMOKE_DELAY_SECONDS:-5}
 

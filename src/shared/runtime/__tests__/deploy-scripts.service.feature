@@ -95,6 +95,57 @@ Feature: CI scripts that talk to GCP
     And gcloud should have been called with "run services update-traffic cl-cms-api --region=us-central1 --to-revisions=cl-cms-api-00042-abc=100"
     And the workspace "service-url" should be "https://cl-cms-api-abc123-uc.a.run.app"
     And the workspace "revision" should be "cl-cms-api-00042-abc"
+    And the workspace "deploy-status" should be "deployed"
+
+  Scenario: A deploy older than the serving commit is skipped, not rolled back
+    Given the test context variables
+    And the workspace holds the image by digest
+    And the serving revision was deployed from commit "fedcba9876543210fedcba9876543210fedcba98"
+    And that commit is a descendant of this pipeline's commit
+    When "deploy-cloud-run.sh" runs for "test" with "private" access and 2 instances
+    Then it should succeed
+    And git should have been called with "merge-base --is-ancestor 0123456789abcdef0123456789abcdef01234567 fedcba9876543210fedcba9876543210fedcba98"
+    And gcloud should not have been called with "run deploy"
+    And the workspace "deploy-status" should be "superseded"
+
+  Scenario: A serving commit the checkout lacks is fetched before deciding
+    Given the test context variables
+    And the workspace holds the image by digest
+    And the serving revision was deployed from commit "fedcba9876543210fedcba9876543210fedcba98"
+    And the checkout does not have that commit
+    And that commit is a descendant of this pipeline's commit
+    When "deploy-cloud-run.sh" runs for "test" with "private" access and 2 instances
+    Then it should succeed
+    And git should have been called with "fetch --quiet origin fedcba9876543210fedcba9876543210fedcba98"
+    And the workspace "deploy-status" should be "superseded"
+
+  Scenario: A serving commit that cannot be fetched stops the deploy
+    Given the test context variables
+    And the workspace holds the image by digest
+    And the serving revision was deployed from commit "fedcba9876543210fedcba9876543210fedcba98"
+    And the checkout does not have that commit
+    And it cannot be fetched
+    When "deploy-cloud-run.sh" runs for "test" with "private" access and 2 instances
+    Then it should fail saying "cannot fetch commit fedcba9876543210fedcba9876543210fedcba98"
+    And gcloud should not have been called with "run deploy"
+
+  Scenario: A deploy newer than the serving commit goes ahead
+    Given the test context variables
+    And the workspace holds the image by digest
+    And the serving revision was deployed from commit "fedcba9876543210fedcba9876543210fedcba98"
+    When "deploy-cloud-run.sh" runs for "test" with "private" access and 2 instances
+    Then it should succeed
+    And gcloud should have been called with "run deploy cl-cms-api"
+    And the workspace "deploy-status" should be "deployed"
+
+  Scenario: Re-running the deploy of the serving commit goes ahead without asking git
+    Given the test context variables
+    And the workspace holds the image by digest
+    And the serving revision was deployed from commit "0123456789abcdef0123456789abcdef01234567"
+    When "deploy-cloud-run.sh" runs for "test" with "private" access and 2 instances
+    Then it should succeed
+    And git should not have been called with "merge-base"
+    And gcloud should have been called with "run deploy cl-cms-api"
 
   Scenario: The first deploy creates the service private and sends it traffic directly
     Given the test context variables
@@ -242,6 +293,21 @@ Feature: CI scripts that talk to GCP
     Then it should fail saying "revision not found"
     And curl should not have been called
 
+  Scenario: The smoke test skips a superseded deploy without calling the service
+    Given the test context variables
+    And the deploy was superseded
+    When "smoke-test.sh" runs with "private" access
+    Then it should succeed
+    And curl should not have been called
+    And gcloud should not have been called
+
+  Scenario: The smoke test refuses to run without the deploy status
+    Given the test context variables
+    And the workspace holds the service URL but no deploy status
+    When "smoke-test.sh" runs with "private" access
+    Then it should fail saying "deploy-status not found"
+    And curl should not have been called
+
   Scenario: The smoke test explains a missing access token
     Given the test context variables
     And the workspace holds the service URL
@@ -343,12 +409,29 @@ Feature: CI scripts that talk to GCP
   Scenario: A smoke-tested image is marked tested in the test registry
     Given the test context variables
     And the workspace holds the image by digest
+    And the test deploy went ahead
     When "mark-tested.sh" runs with the workspace
     Then it should succeed
     And gcloud should have been called with "artifacts docker tags add us-central1-docker.pkg.dev/cl-cms-test/cl-cms/api@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa us-central1-docker.pkg.dev/cl-cms-test/cl-cms/api:tested-0123456789abcdef0123456789abcdef01234567"
 
+  Scenario: A superseded deploy's image is not marked tested
+    Given the test context variables
+    And the workspace holds the image by digest
+    And the deploy was superseded
+    When "mark-tested.sh" runs with the workspace
+    Then it should succeed
+    And gcloud should not have been called
+
+  Scenario: Marking refuses to run without the deploy status
+    Given the test context variables
+    And the workspace holds the image by digest
+    When "mark-tested.sh" runs with the workspace
+    Then it should fail saying "deploy-status not found"
+    And gcloud should not have been called
+
   Scenario: Only an image pinned by digest is marked tested
     Given the test context variables
+    And the test deploy went ahead
     And the workspace holds the image "us-central1-docker.pkg.dev/cl-cms-test/cl-cms/api:0123456789abcdef0123456789abcdef01234567"
     When "mark-tested.sh" runs with the workspace
     Then it should fail saying "must be pinned by digest"

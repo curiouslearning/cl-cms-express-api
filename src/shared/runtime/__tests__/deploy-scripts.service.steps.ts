@@ -52,6 +52,7 @@ case "$*" in
   *"services describe"*latestCreatedRevisionName*) echo "\${STUB_CREATED_REVISION:-${REVISION}}" ;;
   *"services describe"*latestReadyRevisionName*) echo "\${STUB_READY_REVISION:-${REVISION}}" ;;
   *"services describe"*status.traffic*) echo "\${STUB_SERVING_REVISION:-${REVISION}}" ;;
+  *"revisions describe"*labels*) echo "\${STUB_SERVING_SHA:-}" ;;
   *"revisions describe"*) if [[ -n \${STUB_REVISION_IMAGE:-} ]]; then echo "$STUB_REVISION_IMAGE"; else cat "$STUB_WORKSPACE/image-ref"; fi ;;
   *version*) echo "Google Cloud SDK 0.0.0-stub" ;;
 esac
@@ -61,6 +62,15 @@ exit 0
 printf 'docker %s\\n' "$*" >>"$STUB_LOG"
 [[ $1 == login ]] && cat >/dev/null
 exit 0
+`,
+  git: `#!/usr/bin/env bash
+printf 'git %s\\n' "$*" >>"$STUB_LOG"
+case "$1" in
+  cat-file) [[ \${STUB_GIT_HAS_COMMIT:-yes} == yes ]] ;;
+  fetch) exit "\${STUB_GIT_FETCH_STATUS:-0}" ;;
+  merge-base) [[ \${STUB_DESCENDANT:-no} == yes ]] ;;
+  *) exit 0 ;;
+esac
 `,
   crane: `#!/usr/bin/env bash
 printf 'crane %s\\n' "$*" >>"$STUB_LOG"
@@ -195,19 +205,48 @@ const steps: StepDefinitions = ({ given, and, when, then }) => {
     writeFileSync(path.join(workspace(), 'image-ref'), `${image}\n`);
   });
 
-  /** What a deploy job hands on: the service URL and the revision it deployed. */
-  and('the workspace holds the service URL', () => {
-    writeFileSync(path.join(workspace(), 'service-url'), `${SERVICE_URL}\n`);
-    writeFileSync(path.join(workspace(), 'revision'), `${REVISION}\n`);
+  const handOn = (files: Record<string, string>): void => {
+    for (const [file, value] of Object.entries(files)) writeFileSync(path.join(workspace(), file), `${value}\n`);
+  };
+
+  /** What a deploy job that went ahead hands on: its status, the service URL and the revision it deployed. */
+  const deployed = (): void => {
+    handOn({ 'deploy-status': 'deployed', 'service-url': SERVICE_URL, revision: REVISION });
+  };
+
+  and('the workspace holds the service URL', deployed);
+  and('the workspace holds the service URL and the deployed revision', deployed);
+  and('the test deploy went ahead', () => {
+    handOn({ 'deploy-status': 'deployed' });
   });
 
   and('the workspace holds the service URL but no revision', () => {
-    writeFileSync(path.join(workspace(), 'service-url'), `${SERVICE_URL}\n`);
+    handOn({ 'deploy-status': 'deployed', 'service-url': SERVICE_URL });
   });
 
-  and('the workspace holds the service URL and the deployed revision', () => {
-    writeFileSync(path.join(workspace(), 'service-url'), `${SERVICE_URL}\n`);
-    writeFileSync(path.join(workspace(), 'revision'), `${REVISION}\n`);
+  and('the workspace holds the service URL but no deploy status', () => {
+    handOn({ 'service-url': SERVICE_URL, revision: REVISION });
+  });
+
+  /** What a skipped deploy job hands on (empty files keep persist_to_workspace happy). */
+  and('the deploy was superseded', () => {
+    handOn({ 'deploy-status': 'superseded', 'service-url': '', revision: '' });
+  });
+
+  and(/^the serving revision was deployed from commit "(.*)"$/, (sha: string) => {
+    env['STUB_SERVING_SHA'] = sha;
+  });
+
+  and("that commit is a descendant of this pipeline's commit", () => {
+    env['STUB_DESCENDANT'] = 'yes';
+  });
+
+  and('the checkout does not have that commit', () => {
+    env['STUB_GIT_HAS_COMMIT'] = 'no';
+  });
+
+  and('it cannot be fetched', () => {
+    env['STUB_GIT_FETCH_STATUS'] = '128';
   });
 
   and(/^signed-in calls get (.*) in turn$/, (statuses: string) => {
@@ -276,7 +315,7 @@ const steps: StepDefinitions = ({ given, and, when, then }) => {
     env['STUB_SERVING_REVISION'] = revision;
   });
 
-  and(/^(gcloud|curl|crane) should not have been called with "([^"]*)"$/, (tool: string, text: string) => {
+  and(/^(gcloud|curl|crane|git) should not have been called with "([^"]*)"$/, (tool: string, text: string) => {
     expect(calls(tool).filter((line) => line.includes(text))).toEqual([]);
   });
 
@@ -340,7 +379,7 @@ const steps: StepDefinitions = ({ given, and, when, then }) => {
     expect(result?.stderr).toContain(message);
   });
 
-  and(/^(gcloud|docker|curl|crane) should have been called with "([^"]*)"$/, (tool: string, text: string) => {
+  and(/^(gcloud|docker|curl|crane|git) should have been called with "([^"]*)"$/, (tool: string, text: string) => {
     expect(calls(tool).some((line) => line.includes(text))).toBe(true);
   });
 

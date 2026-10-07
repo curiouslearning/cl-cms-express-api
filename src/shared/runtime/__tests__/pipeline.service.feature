@@ -33,7 +33,7 @@ Feature: CircleCI pipeline
       | mark-tested     | smoke-test-test |
     And in the workflow "api", "publish-image", "deploy-test" and "smoke-test-test" should run only on "main" with the context "cl-cms-test"
     And in the workflow "api", "mark-tested" should run only on "main" with the context "cl-cms-test"
-    And the job "deploy" should hand on "service-url" and "revision" through the workspace
+    And the job "deploy" should hand on "service-url", "revision" and "deploy-status" through the workspace
     And the job "mark-tested" should run "bash scripts/ci/mark-tested.sh workspace" after logging in to GCP
     And the job "promote-image" should run "bash scripts/ci/install-crane.sh" before "bash scripts/ci/promote-image.sh workspace"
     And in the workflow "api", "deploy-test" should deploy "test" with "private" access and at most 2 instances

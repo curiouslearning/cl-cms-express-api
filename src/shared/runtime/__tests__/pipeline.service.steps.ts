@@ -167,12 +167,15 @@ const steps: StepDefinitions = ({ given, then, and }) => {
     },
   );
 
-  and(/^the job "(.*)" should hand on "(.*)" and "(.*)" through the workspace$/, (job: string, a: string, b: string) => {
+  and(
+    /^the job "([^"]*)" should hand on "([^"]*)", "([^"]*)" and "([^"]*)" through the workspace$/,
+    (job: string, a: string, b: string, c: string) => {
     const persist = (config.jobs[job]?.steps ?? []).find(
       (step) => typeof step !== 'string' && 'persist_to_workspace' in step,
     ) as { persist_to_workspace: { root: string; paths: string[] } } | undefined;
-    expect(persist?.persist_to_workspace).toEqual({ root: 'workspace', paths: [a, b] });
-  });
+      expect(persist?.persist_to_workspace).toEqual({ root: 'workspace', paths: [a, b, c] });
+    },
+  );
 
   and(/^the job "([^"]*)" should run "([^"]*)" after logging in to GCP$/, (job: string, command: string) => {
     const texts = expandedSteps(job);

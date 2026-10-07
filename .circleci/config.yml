@@ -141,6 +141,7 @@ jobs:
           paths:
             - service-url
             - revision
+            - deploy-status
 
   mark-tested:
     executor: gcp
