@@ -1,0 +1,102 @@
+Feature: Deploy env files and the mock sign-in safety check
+  Cloud Run gets its whole runtime configuration from `deploy/<env>.env.yaml` (`--env-vars-file`). Before every
+  deploy, `scripts/ci/check-deploy-env.sh` checks the file: mock sign-in only on a private service, never in prod.
+
+  Scenario Outline: An env file only sets variables the API reads, as quoted strings
+    Given the deploy env file "<file>"
+    Then every line should be blank, a comment or KEY: "value"
+    And every key should be a variable the API reads
+    And it should not set "PORT"
+
+    Examples:
+      | file                 |
+      | deploy/test.env.yaml |
+      | deploy/prod.env.yaml |
+
+  Scenario: The test settings start the API in the mock phase
+    Given the deploy env file "deploy/test.env.yaml"
+    Then the API should start with it and read
+      | variable            | value                                |
+      | NODE_ENV            | production                           |
+      | TRUST_PROXY         | 1                                    |
+      | SHUTDOWN_TIMEOUT_MS | 8000                                 |
+      | LOG_LEVEL           | info                                 |
+      | CORS_ORIGINS        | https://cms-test.curiouslearning.net |
+      | DATA_SOURCE         | mock                                 |
+      | AUTH_PROVIDER       | mock                                 |
+      | ALLOW_MOCK_AUTH     | true                                 |
+
+  Scenario: The prod settings never start the API with mock sign-in
+    Given the deploy env file "deploy/prod.env.yaml"
+    Then the API should refuse to start with it
+    And it should set "CORS_ORIGINS" to "https://cms-next.curiouslearning.net"
+    And it should set "ALLOW_MOCK_AUTH" to "false"
+
+  Scenario: The committed test file passes for a private test deploy
+    Given the deploy env file "deploy/test.env.yaml"
+    When the safety check runs for "test" with "private" access
+    Then it should pass
+
+  Scenario: Mock sign-in on a public service is refused
+    Given the deploy env file "deploy/test.env.yaml"
+    When the safety check runs for "test" with "public" access
+    Then it should fail saying "must be deployed private"
+
+  Scenario Outline: A prod deploy with mock sign-in is refused whatever the access
+    Given the deploy env file "deploy/prod.env.yaml"
+    When the safety check runs for "prod" with "<access>" access
+    Then it should fail saying "never allowed in prod"
+
+    Examples:
+      | access  |
+      | public  |
+      | private |
+
+  Scenario: A missing AUTH_PROVIDER means mock sign-in, the API's default
+    Given the deploy env file "deploy/test.env.yaml"
+    And its "AUTH_PROVIDER" line removed
+    And its "ALLOW_MOCK_AUTH" line removed
+    When the safety check runs for "test" with "public" access
+    Then it should fail saying "must be deployed private"
+
+  Scenario: ALLOW_MOCK_AUTH "1" counts as mock sign-in even with another provider
+    Given the deploy env file "deploy/prod.env.yaml"
+    And its "AUTH_PROVIDER" line replaced by 'AUTH_PROVIDER: "google"'
+    And its "ALLOW_MOCK_AUTH" line replaced by 'ALLOW_MOCK_AUTH: "1"'
+    When the safety check runs for "prod" with "public" access
+    Then it should fail saying "never allowed in prod"
+
+  Scenario: Without mock sign-in a prod deploy may be public
+    Given the deploy env file "deploy/prod.env.yaml"
+    And its "AUTH_PROVIDER" line replaced by 'AUTH_PROVIDER: "google"'
+    When the safety check runs for "prod" with "public" access
+    Then it should pass
+
+  Scenario Outline: A malformed or unsafe file is refused
+    Given the deploy env file "deploy/test.env.yaml"
+    And the line '<line>' added
+    When the safety check runs for "test" with "private" access
+    Then it should fail saying "<message>"
+
+    Examples:
+      | line                       | message                  |
+      | LOG_LEVEL: "debug"         | duplicate key LOG_LEVEL  |
+      | RATE_LIMIT_MAX: 300        | expected KEY: "value"    |
+      | export RATE_LIMIT_MAX=300  | expected KEY: "value"    |
+      | PORT: "8080"               | PORT is set by Cloud Run |
+
+  Scenario: NODE_ENV other than production is refused
+    Given the deploy env file "deploy/test.env.yaml"
+    And its "NODE_ENV" line replaced by 'NODE_ENV: "development"'
+    When the safety check runs for "test" with "private" access
+    Then it should fail saying "NODE_ENV must be"
+
+  Scenario Outline: Wrong arguments are refused
+    Given the deploy env file "deploy/test.env.yaml"
+    When the safety check runs for "<env>" with "<access>" access
+    Then it should fail saying "usage"
+
+    Examples:
+      | env     | access   |
+      | staging | private  |
+      | test    | internal |

@@ -6,7 +6,7 @@
 One commit per task (constitution VIII). typecheck, lint and test:coverage pass before each commit. Scenarios are
 written first and seen to fail (Red) inside each task.
 
-- [ ] T001 [US2, US3] Deploy env files and the safety check.
+- [X] T001 [US2, US3] Deploy env files and the safety check.
   - **Red first**: `src/shared/runtime/__tests__/deploy-env.service.feature`:
     - each env file only sets variables the API reads, never `PORT`, every value quoted;
     - the test file loads through `loadEnv`, with the cms.md §7.13 values (FR-006);
@@ -15,6 +15,8 @@ written first and seen to fail (Red) inside each task.
       accesses), refuses `NODE_ENV` ≠ `production`, an unquoted value, a duplicate key, `PORT`, a malformed line,
       a missing `AUTH_PROVIDER` treated as mock, and `ALLOW_MOCK_AUTH: "1"` treated as mock.
   - **Add**: `deploy/test.env.yaml`, `deploy/prod.env.yaml`, `scripts/ci/lib.sh`, `scripts/ci/check-deploy-env.sh`.
+  - **Done.** Red: all 18 scenarios failed (no env files, no script). Green: 18/18. Shared helper
+    `test/support/bash.ts` runs a script under `bash` with only the environment a scenario gives it.
 - [ ] T002 [US2, US3] GCP scripts: `gcp-auth.sh`, `publish-image.sh`, `deploy-cloud-run.sh`, `smoke-test.sh`,
   `promote-image.sh`.
   - **Red first**: `src/shared/runtime/__tests__/deploy-scripts.service.feature`, running the scripts under `bash`
