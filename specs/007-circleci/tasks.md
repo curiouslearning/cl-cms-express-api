@@ -98,8 +98,9 @@ written first and seen to fail (Red) inside each task.
     context variables, crane checksum mismatch, `mark-tested.sh` happy path. Promotion is run from a fixture
     directory whose `deploy/prod.env.yaml` has mock sign-in off.
   - **Done.** Red: 6 script scenarios (promotion happy path, missing tested tag, digest mismatch, `mark-tested.sh` x2, crane checksum) and the pipeline chain scenario failed. Green: 49/49 script scenarios, 5/5 pipeline scenarios; `circleci config validate` passes. Included here so the commit works on its own: the `mark-tested` job after `smoke-test-test`, the crane install step in `promote-image`, and the deploy job now persists `revision` (the T009 smoke check reads it; T009 forgot to hand it on).
-- [ ] T012 [US1, US2, US3] Config (QA 7, 8): `serial-group` for the test deploy jobs and the prod deploy jobs;
+- [X] T012 [US1, US2, US3] Config (QA 7, 8): `serial-group` for the test deploy jobs and the prod deploy jobs;
   `mark-tested` job after `smoke-test-test`; crane install step in `promote-image`; approval comment says anyone can
   approve but the restricted-context jobs fail for non-members.
+  - **Done.** Red: the serial-group scenario failed. Green: 6/6 pipeline scenarios; `circleci config validate` passes. `circleci config process` shows each job takes the group lock separately, so two pipelines can still alternate between jobs. The smoke test's revision check (T010) catches that: a superseded smoke test fails, and `mark-tested` then does not run for it. (`mark-tested` and the crane step were wired in T011.)
 - [ ] T013 [US4] Docs and spec text: `docs/deploy.md` (pre-deploy check, no-traffic rollout, tested tag, approval
   wording, roles), spec FR-007/FR-008/FR-011 and `contracts/pipeline.md` brought in line.

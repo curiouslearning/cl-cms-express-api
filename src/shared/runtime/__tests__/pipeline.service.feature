@@ -54,3 +54,7 @@ Feature: CircleCI pipeline
   Scenario: Every job that talks to GCP uses a context and checks its settings first
     Then every workflow job that logs in to GCP should use a context
     And the jobs "deploy" and "promote-image" should check the deploy settings before logging in to GCP
+
+  Scenario: Deploys of one environment run one at a time, in pipeline order
+    Then in the workflow "api", "deploy-test", "smoke-test-test" and "mark-tested" should share the serial group "<< pipeline.project.slug >>/deploy-test"
+    And in the workflow "release-prod", "deploy-prod" and "smoke-test-prod" should share the serial group "<< pipeline.project.slug >>/deploy-prod"

@@ -172,6 +172,8 @@ workflows:
   api:
     jobs:
       - gates
+      # deploy-test, smoke-test-test and mark-tested share a serial group: one runs at a time across pipelines, so
+      # main deploys in order. smoke-test.sh also checks that the revision it tests is the one this pipeline deployed.
       - publish-image:
           requires: [gates]
           context: cl-cms-test
@@ -180,6 +182,7 @@ workflows:
       # published (requires publish-image); deploy-test then requires migrate-test instead of publish-image.
       - deploy:
           name: deploy-test
+          serial-group: << pipeline.project.slug >>/deploy-test
           env: test
           # Mock phase: deploy/test.env.yaml turns mock sign-in on, so the service must be private (the deploy check
           # enforces it). Switch to public when Google sign-in (B-LATER-2) replaces mock sign-in.
@@ -190,17 +193,20 @@ workflows:
           filters: *main-only
       - smoke-test:
           name: smoke-test-test
+          serial-group: << pipeline.project.slug >>/deploy-test
           access: private
           requires: [deploy-test]
           context: cl-cms-test
           filters: *main-only
       - mark-tested:
+          serial-group: << pipeline.project.slug >>/deploy-test
           requires: [smoke-test-test]
           context: cl-cms-test
           filters: *main-only
 
   # Inert until phase C: nobody pushes vX.Y.Z tags before then, and deploy/prod.env.yaml (mock sign-in) is refused.
-  # cl-cms-prod is restricted to a security group, so only its members can approve hold-prod into the prod jobs.
+  # Anyone with write access can approve hold-prod, but the jobs after it use the restricted cl-cms-prod context, so
+  # they fail unless the approver is in that context's security group.
   release-prod:
     jobs:
       - hold-prod:
@@ -213,6 +219,7 @@ workflows:
       # P3 placeholder: migrate-prod (Cloud Run Job) goes here, between promote-image and deploy-prod.
       - deploy:
           name: deploy-prod
+          serial-group: << pipeline.project.slug >>/deploy-prod
           env: prod
           access: public
           max-instances: 3
@@ -221,6 +228,7 @@ workflows:
           filters: *release-tags
       - smoke-test:
           name: smoke-test-prod
+          serial-group: << pipeline.project.slug >>/deploy-prod
           access: public
           requires: [deploy-prod]
           context: cl-cms-prod

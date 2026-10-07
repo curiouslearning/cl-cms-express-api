@@ -237,6 +237,26 @@ const steps: StepDefinitions = ({ given, then, and }) => {
     },
   );
 
+  const sharesGroup = (workflow: string, names: string[], group: string): void => {
+    for (const name of names) {
+      expect({ name, group: instance(workflow, name).params['serial-group'] }).toEqual({ name, group });
+    }
+  };
+
+  then(
+    /^in the workflow "([^"]*)", "([^"]*)", "([^"]*)" and "([^"]*)" should share the serial group "([^"]*)"$/,
+    (workflow: string, a: string, b: string, c: string, group: string) => {
+      sharesGroup(workflow, [a, b, c], group);
+    },
+  );
+
+  and(
+    /^in the workflow "([^"]*)", "([^"]*)" and "([^"]*)" should share the serial group "([^"]*)"$/,
+    (workflow: string, a: string, b: string, group: string) => {
+      sharesGroup(workflow, [a, b], group);
+    },
+  );
+
   then('every workflow job that logs in to GCP should use a context', () => {
     const all = Object.keys(config.workflows).flatMap(workflowJobs);
     const gcp = all.filter(({ job }) => logsIn(job));
