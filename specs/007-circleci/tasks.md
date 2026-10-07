@@ -84,10 +84,11 @@ written first and seen to fail (Red) inside each task.
   - Scenarios: pre-deploy refusal (private/public mismatch), `allAuthenticatedUsers` on a private service, a public
     deploy without `allUsers`, first deploy without `--no-traffic`, a revision running another image.
   - **Done.** Red: 7 deploy scenarios failed on the old script (no pre-deploy check, no `--no-traffic`, no revision checks, no traffic move). Green: 31/31 in the script feature. `--to-revisions=<revision>=100` is used instead of `--to-latest`, so traffic goes to the revision that was checked even if another deploy created a newer one.
-- [ ] T010 [US2] `smoke-test.sh` (QA 4, 5, 7, 9): the access token is read into a variable first; token files are
+- [X] T010 [US2] `smoke-test.sh` (QA 4, 5, 7, 9): the access token is read into a variable first; token files are
   removed on exit; when the workspace has `revision`, the revision serving 100% must be it (a later pipeline may have
   deployed since). Scenarios: retry then success, 401 accepted, public path without a token, `generateIdToken`
   failure, missing context variables, superseded revision.
+  - **Done.** Red: 6 smoke scenarios failed (no revision check, no access-token message, token files left behind, missing-variable checks). Green: 40/40 in the script feature.
 - [ ] T011 [US3] Enforce "tested in test" and harden promotion (QA 4, 6, 8, 9).
   - `mark-tested.sh` tags the image `tested-<commit sha>` in the test registry after `smoke-test-test` passes.
   - `promote-image.sh` copies only the image tagged `tested-<commit sha>`, verifies the destination digest before

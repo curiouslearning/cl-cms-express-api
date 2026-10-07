@@ -44,7 +44,7 @@ printf 'gcloud %s\\n' "$*" >>"$STUB_LOG"
 case "$*" in
   *create-cred-config*)
     for a in "$@"; do case $a in --output-file=*) printf '{}' >"\${a#--output-file=}" ;; esac; done ;;
-  "auth print-access-token"*) echo fake-access-token ;;
+  "auth print-access-token"*) [[ \${STUB_ACCESS_TOKEN_FAILS:-no} == yes ]] && exit 1; echo fake-access-token ;;
   *"artifacts docker images describe"*) echo "\${STUB_DIGEST-${DIGEST}}" ;;
   *get-iam-policy*) printf '%s\\n' "\${STUB_INVOKERS:-}" ;;
   *"services list"*) [[ \${STUB_SERVICE_EXISTS:-yes} == yes ]] && echo cl-cms-api ;;
@@ -70,7 +70,17 @@ for a in "$@"; do
   prev=$a
 done
 printf 'curl %s%s\\n' "$headers" "$*" >>"$STUB_LOG"
-case "$*" in *iamcredentials*) printf '{\\n  "token": "fake-id-token"\\n}\\n'; exit 0 ;; esac
+case "$*" in
+  *iamcredentials*)
+    [[ \${STUB_ID_TOKEN_FAILS:-no} == yes ]] && exit 22
+    printf '{\\n  "token": "fake-id-token"\\n}\\n'; exit 0 ;;
+esac
+if [[ $signed == yes && -n \${STUB_SIGNED_SEQUENCE:-} ]]; then
+  n=$(cat "$STUB_LOG.signed" 2>/dev/null || echo 0)
+  read -ra sequence <<<"$STUB_SIGNED_SEQUENCE"
+  echo $((n + 1)) >"$STUB_LOG.signed"
+  STUB_SIGNED_STATUS=\${sequence[n]:-\${sequence[-1]}}
+fi
 [[ -n $out && $out != /dev/null ]] && printf '{"status":"ready"}' >"$out"
 if [[ $signed == yes ]]; then printf '%s' "\${STUB_SIGNED_STATUS:-200}"; else printf '%s' "\${STUB_ANONYMOUS_STATUS:-403}"; fi
 `,
@@ -176,6 +186,23 @@ const steps: StepDefinitions = ({ given, and, when, then }) => {
     writeFileSync(path.join(workspace(), 'service-url'), `${SERVICE_URL}\n`);
   });
 
+  and('the workspace holds the service URL and the deployed revision', () => {
+    writeFileSync(path.join(workspace(), 'service-url'), `${SERVICE_URL}\n`);
+    writeFileSync(path.join(workspace(), 'revision'), `${REVISION}\n`);
+  });
+
+  and(/^signed-in calls get (.*) in turn$/, (statuses: string) => {
+    env['STUB_SIGNED_SEQUENCE'] = statuses.split(', ').join(' ');
+  });
+
+  and('gcloud cannot print an access token', () => {
+    env['STUB_ACCESS_TOKEN_FAILS'] = 'yes';
+  });
+
+  and('the IAM Credentials API refuses to mint an identity token', () => {
+    env['STUB_ID_TOKEN_FAILS'] = 'yes';
+  });
+
   and(/^the service's invokers are "(.*)"$/, (members: string) => {
     env['STUB_INVOKERS'] = members;
   });
@@ -214,8 +241,8 @@ const steps: StepDefinitions = ({ given, and, when, then }) => {
     env['STUB_SERVING_REVISION'] = revision;
   });
 
-  and(/^gcloud should not have been called with "([^"]*)"$/, (text: string) => {
-    expect(calls('gcloud').filter((line) => line.includes(text))).toEqual([]);
+  and(/^(gcloud|curl) should not have been called with "([^"]*)"$/, (tool: string, text: string) => {
+    expect(calls(tool).filter((line) => line.includes(text))).toEqual([]);
   });
 
   and(/^gcloud should have been called with "([^"]*)" before "([^"]*)"$/, (first: string, second: string) => {

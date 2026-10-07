@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Calls /health/ready on the service URL in <workspace-dir>/service-url until it answers 200 (cold starts are
 # retried). For a private service the call carries a Google identity token for the deployer, and an unauthenticated
-# call must be refused. Run gcp-auth.sh first.
+# call must be refused. When <workspace-dir>/revision exists, the revision serving all traffic must be that one,
+# before and after the check, so a later pipeline's deploy is never tested in this one's name. Run gcp-auth.sh first.
 #
 #   smoke-test.sh <private|public> <workspace-dir>
 #
@@ -21,26 +22,51 @@ delay=${SMOKE_DELAY_SECONDS:-5}
 url=$(<"$workspace/service-url")
 [[ $url == https://* ]] || die "not a service URL: $url"
 
+revision=''
+if [[ -f $workspace/revision ]]; then
+  revision=$(<"$workspace/revision")
+  require_env CLOUD_RUN_SERVICE GOOGLE_COMPUTE_REGION
+fi
+[[ $access == private ]] && require_env OIDC_SERVICE_ACCOUNT_EMAIL
+
+# Fails unless the deployed revision still serves all traffic.
+check_revision() {
+  [[ -n $revision ]] || return 0
+  local serving
+  serving=$(gcloud run services describe "$CLOUD_RUN_SERVICE" --region="$GOOGLE_COMPUTE_REGION" \
+    --flatten='status.traffic[]' --filter='status.traffic.percent=100' --format='value(status.traffic.revisionName)')
+  [[ $serving == "$revision" ]] ||
+    die "$CLOUD_RUN_SERVICE serves ${serving:-no single revision}, not $revision: another deploy has replaced it"
+}
+
+# Token files live in a private directory removed when the script exits.
 umask 077
 tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
 body="$tmp/body"
 auth=()
 if [[ $access == private ]]; then
-  require_env OIDC_SERVICE_ACCOUNT_EMAIL
   # An identity token for the deployer with the service URL as audience, from the IAM Credentials API. The deployer
   # needs iam.serviceAccounts.getOpenIdToken on itself (roles/iam.serviceAccountOpenIdTokenCreator; docs/deploy.md).
   # Tokens reach curl through header files, never on a command line.
-  printf 'Authorization: Bearer %s\n' "$(gcloud auth print-access-token)" >"$tmp/access-header"
+  access_token=$(gcloud auth print-access-token) ||
+    die "could not get an access token for $OIDC_SERVICE_ACCOUNT_EMAIL (did gcp-auth.sh run in this job?)"
+  printf 'Authorization: Bearer %s\n' "$access_token" >"$tmp/access-header"
+  unset access_token
   token_api="https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/${OIDC_SERVICE_ACCOUNT_EMAIL}:generateIdToken"
   response=$(curl -fsS -X POST -H "@$tmp/access-header" -H 'Content-Type: application/json' \
     --data "{\"audience\":\"$url\",\"includeEmail\":true}" "$token_api") ||
     die "could not get an identity token for $OIDC_SERVICE_ACCOUNT_EMAIL" \
       "(it needs roles/iam.serviceAccountOpenIdTokenCreator on itself; see docs/deploy.md)"
   id_token=$(sed -n 's/.*"token"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' <<<"$response")
+  unset response
   [[ -n $id_token ]] || die "the generateIdToken response has no token"
   printf 'Authorization: Bearer %s\n' "$id_token" >"$tmp/id-header"
+  unset id_token
   auth=(-H "@$tmp/id-header")
 fi
+
+check_revision
 
 status=000
 for ((attempt = 1; attempt <= attempts; attempt++)); do
@@ -61,3 +87,6 @@ if [[ $access == private ]]; then
     *) die "$url answered $anonymous to an unauthenticated call; a private service must refuse it (401/403)" ;;
   esac
 fi
+
+check_revision
+echo "Checked revision ${revision:-(not recorded)} at $url"

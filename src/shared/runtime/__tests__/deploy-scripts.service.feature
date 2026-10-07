@@ -197,11 +197,74 @@ Feature: CI scripts that talk to GCP
 
   Scenario: The private smoke test uses an identity token and checks that anonymous calls are refused
     Given the test context variables
-    And the workspace holds the service URL
+    And the workspace holds the service URL and the deployed revision
     When "smoke-test.sh" runs with "private" access
     Then it should succeed
     And curl should have been called with "https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/cl-cms-deployer@cl-cms-test.iam.gserviceaccount.com:generateIdToken"
     And curl should have sent "Authorization: Bearer fake-id-token" to "https://cl-cms-api-abc123-uc.a.run.app/health/ready"
+    And no temporary files should remain
+
+  Scenario: The smoke test accepts 401 as a refused anonymous call
+    Given the test context variables
+    And the workspace holds the service URL
+    And anonymous calls get 401
+    When "smoke-test.sh" runs with "private" access
+    Then it should succeed
+
+  Scenario: The smoke test retries a cold start until it answers 200
+    Given the test context variables
+    And the workspace holds the service URL
+    And signed-in calls get 503, 503, 200 in turn
+    When "smoke-test.sh" runs with "private" access
+    Then it should succeed
+
+  Scenario: The public smoke test sends no token
+    Given the prod context variables
+    And the workspace holds the service URL and the deployed revision
+    And anonymous calls get 200
+    When "smoke-test.sh" runs with "public" access
+    Then it should succeed
+    And curl should not have been called with "iamcredentials"
+    And gcloud should not have been called with "print-access-token"
+
+  Scenario: The smoke test fails when another deploy has replaced the revision
+    Given the test context variables
+    And the workspace holds the service URL and the deployed revision
+    And the revision serving traffic is "cl-cms-api-00043-new"
+    When "smoke-test.sh" runs with "private" access
+    Then it should fail saying "serves cl-cms-api-00043-new, not cl-cms-api-00042-abc"
+    And curl should not have been called with "/health/ready"
+
+  Scenario: The smoke test explains a missing access token
+    Given the test context variables
+    And the workspace holds the service URL
+    And gcloud cannot print an access token
+    When "smoke-test.sh" runs with "private" access
+    Then it should fail saying "could not get an access token"
+    And curl should not have been called
+    And no temporary files should remain
+
+  Scenario: The smoke test explains a refused identity token
+    Given the test context variables
+    And the workspace holds the service URL
+    And the IAM Credentials API refuses to mint an identity token
+    When "smoke-test.sh" runs with "private" access
+    Then it should fail saying "roles/iam.serviceAccountOpenIdTokenCreator"
+    And no temporary files should remain
+
+  Scenario Outline: The smoke test names a missing context variable
+    Given the test context variables
+    And the workspace holds the service URL and the deployed revision
+    And no "<variable>"
+    When "smoke-test.sh" runs with "private" access
+    Then it should fail saying "missing environment variable(s): <variable>"
+    And curl should not have been called
+
+    Examples:
+      | variable                   |
+      | OIDC_SERVICE_ACCOUNT_EMAIL |
+      | CLOUD_RUN_SERVICE          |
+      | GOOGLE_COMPUTE_REGION      |
 
   Scenario: The smoke test fails when a private service answers anonymous calls
     Given the test context variables
