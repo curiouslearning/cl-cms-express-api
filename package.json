@@ -27,6 +27,7 @@
     "eslint": "^10.11.0",
     "jest": "^30.5.2",
     "jest-cucumber": "^4.5.0",
+    "jest-junit": "^17.0.0",
     "supertest": "^7.3.0",
     "ts-jest": "^29.4.14",
     "ts-node": "^10.9.2",

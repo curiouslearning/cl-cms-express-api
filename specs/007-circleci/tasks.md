@@ -35,7 +35,7 @@ written first and seen to fail (Red) inside each task.
   - **Done.** Red: 15 of 16 scenarios failed (the static one passed on the T001 scripts). Green: 16/16. shellcheck
     v0.11.0 (`-x`) reports nothing on `scripts/ci/*.sh`. Stub `gcloud`, `docker` and `curl` live in a temporary `bin/`
     put first on `PATH`; no network is used.
-- [ ] T003 [US1, US2, US3] `.circleci/config.yml` and CI test results.
+- [X] T003 [US1, US2, US3] `.circleci/config.yml` and CI test results.
   - **Red first**: `src/shared/runtime/__tests__/pipeline.service.feature`:
     - `version: 2.1`, no orbs, images and remote Docker pinned to exact versions;
     - `gates` steps in order, npm cache on `package-lock.json`, JUnit results stored, no context, no filter;
@@ -45,6 +45,10 @@ written first and seen to fail (Red) inside each task.
     - every job that runs a GCP script uses a context and logs in first.
   - **Add**: `.circleci/config.yml`; `jest-junit` dev dependency; `reports/` in `.gitignore`.
   - **Verify**: `circleci config validate` (CLI v1.2.0, checksum-verified, outside the repo).
+  - **Done.** Red: 5/5 scenarios failed (no config). Green: 5/5. `circleci config validate`: "Config file at
+    ".circleci/config.yml" is valid."; `circleci config process` shows the tag filters on all four prod jobs and the
+    `main` filter on the three test deploy jobs. `jest-junit` 17 adds no `npm audit` finding (25 before and after,
+    all pre-existing in the jest-cucumber tree) and writes `reports/junit/junit.xml` (558 test cases).
 - [ ] T004 [US4] Docs: `docs/deploy.md` (pipeline, jobs, context variables, IAM roles per identity, pins, promotion,
   troubleshooting, what is unverified); README pointer; `env.README.md` production column points to
   `deploy/*.env.yaml`. `CLAUDE.md` is not changed by the agent (proposed text goes to the report).
