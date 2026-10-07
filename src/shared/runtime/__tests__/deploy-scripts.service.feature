@@ -186,6 +186,25 @@ Feature: CI scripts that talk to GCP
     And gcloud should have been called with "run deploy cl-cms-api"
     And the workspace "deploy-status" should be "deployed"
 
+  Scenario: A serving revision without a commit-sha label does not block the deploy
+    Given the test context variables
+    And the workspace holds the image by digest
+    And the serving revision has no commit-sha label
+    When "deploy-cloud-run.sh" runs for "test" with "private" access and 2 instances
+    Then it should succeed
+    And the output should say "has no commit-sha label"
+    And git should not have been called with "merge-base"
+    And gcloud should have been called with "run deploy cl-cms-api"
+
+  Scenario: A git error while comparing commits stops the test deploy
+    Given the test context variables
+    And the workspace holds the image by digest
+    And the serving revision was deployed from commit "fedcba9876543210fedcba9876543210fedcba98"
+    And git cannot compare the commits
+    When "deploy-cloud-run.sh" runs for "test" with "private" access and 2 instances
+    Then it should fail saying "git merge-base failed (128)"
+    And gcloud should not have been called with "run deploy"
+
   Scenario: The first deploy creates the service private and sends it traffic directly
     Given the test context variables
     And the workspace holds the image by digest
@@ -347,6 +366,13 @@ Feature: CI scripts that talk to GCP
     Then it should fail saying "deploy-status not found"
     And curl should not have been called
 
+  Scenario: The smoke test refuses an unknown deploy status
+    Given the test context variables
+    And the deploy status is "skipped"
+    When "smoke-test.sh" runs with "private" access
+    Then it should fail saying "unknown deploy status"
+    And curl should not have been called
+
   Scenario: The smoke test explains a missing access token
     Given the test context variables
     And the workspace holds the service URL
@@ -466,6 +492,14 @@ Feature: CI scripts that talk to GCP
     And the workspace holds the image by digest
     When "mark-tested.sh" runs with the workspace
     Then it should fail saying "deploy-status not found"
+    And gcloud should not have been called
+
+  Scenario: Marking refuses an unknown deploy status
+    Given the test context variables
+    And the workspace holds the image by digest
+    And the deploy status is "skipped"
+    When "mark-tested.sh" runs with the workspace
+    Then it should fail saying "unknown deploy status"
     And gcloud should not have been called
 
   Scenario: Only an image pinned by digest is marked tested

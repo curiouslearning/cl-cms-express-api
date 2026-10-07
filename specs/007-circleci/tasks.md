@@ -144,5 +144,6 @@ label). History is not rewritten.
   deploys. Scenarios: prod deploying an older commit, prod re-running the same commit. `docs/deploy.md` states the
   behaviour next to the rollback procedure (in this commit).
   - **Done.** Red: the two prod scenarios with a later serving commit failed (prod skipped, or failed on the fetch). Green: 62/62 script scenarios; the prod re-run scenario passed before and after. `docs/deploy.md` (ordering guarantees and the rollback procedure) is in this commit.
-- [ ] T019 [US2] Missing scenarios: a serving revision without a `commit-sha` label deploys; a `git merge-base` error
+- [X] T019 [US2] Missing scenarios: a serving revision without a `commit-sha` label deploys; a `git merge-base` error
   other than exit 1 fails the test deploy; an unknown `deploy-status` fails `smoke-test.sh` and `mark-tested.sh`.
+  - **Done.** Test-only: the behaviour already existed, so the 4 new scenarios passed at once. To check they can fail, I temporarily broke the four code paths (no-label branch, git error branch, unknown status in both scripts); all 4 failed, and the scripts were restored unchanged.

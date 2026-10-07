@@ -241,6 +241,14 @@ const steps: StepDefinitions = ({ given, and, when, then }) => {
     env['STUB_DESCENDANT'] = 'yes';
   });
 
+  and('the serving revision has no commit-sha label', () => {
+    env['STUB_SERVING_SHA'] = '';
+  });
+
+  and(/^the deploy status is "(.*)"$/, (status: string) => {
+    handOn({ 'deploy-status': status, 'service-url': SERVICE_URL, revision: REVISION });
+  });
+
   and('git cannot compare the commits', () => {
     env['STUB_DESCENDANT'] = 'error';
   });
