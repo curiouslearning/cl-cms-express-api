@@ -58,3 +58,42 @@ written first and seen to fail (Red) inside each task.
 - [X] T005 [US1–US4] Verify from a clean state and record the results in `quickstart.md`: all gates, `bash -n`,
   `circleci config validate`, YAML parse, and a local `docker build` if Docker is available.
   - **Done.** Results are in `quickstart.md`. Docker is not installed here, so the image build is left to `gates`.
+
+## QA follow-up (2026-10-07, QA result "PASS WITH ISSUES"; TL decisions included)
+
+- [ ] T006 [US2, US3] `check-deploy-env.sh` fails closed (QA 2, 3).
+  - `AUTH_PROVIDER`: missing or exactly `mock` means mock sign-in on; exactly `google` (planned, B-LATER-2) means off;
+    any other value (`Mock`, ` mock`, `""`, ...) is refused as invalid. `ALLOW_MOCK_AUTH`: missing, `false` or `0` means
+    off; `true` or `1` means on; anything else is refused.
+  - Keys: only an allowlist of variables the API reads (`ENV_KEYS` minus `PORT` and `ENV_FILE`); `PORT` and any
+    `K_*` refused. A scenario keeps the script's allowlist equal to `src/config/env.ts`, and its provider list
+    covering every provider the API accepts.
+- [ ] T007 [US2] Scenarios: `gcp-auth.sh` names each missing context variable before calling gcloud (QA 9).
+- [ ] T008 [US2] `publish-image.sh`: remove its temporary Docker config on exit; scenarios for missing context
+  variables and an empty digest (QA 4, 9).
+- [ ] T009 [US2, US3] `deploy-cloud-run.sh`: access is checked before the new revision serves (QA 1, 7, 9).
+  - An existing service whose IAM policy does not match the requested access is refused before deploying.
+  - An existing service is deployed with `--no-traffic`; the new revision must be the latest ready one and run
+    exactly the image digest; the IAM policy is checked again; then traffic moves to that revision
+    (`update-traffic --to-revisions=<revision>=100`), and the IAM policy is checked once more.
+  - A first deploy (no service yet) is created private by `--no-allow-unauthenticated`.
+  - The revision name goes to the workspace (`revision`) for the smoke test.
+  - Scenarios: pre-deploy refusal (private/public mismatch), `allAuthenticatedUsers` on a private service, a public
+    deploy without `allUsers`, first deploy without `--no-traffic`, a revision running another image.
+- [ ] T010 [US2] `smoke-test.sh` (QA 4, 5, 7, 9): the access token is read into a variable first; token files are
+  removed on exit; when the workspace has `revision`, the revision serving 100% must be it (a later pipeline may have
+  deployed since). Scenarios: retry then success, 401 accepted, public path without a token, `generateIdToken`
+  failure, missing context variables, superseded revision.
+- [ ] T011 [US3] Enforce "tested in test" and harden promotion (QA 4, 6, 8, 9).
+  - `mark-tested.sh` tags the image `tested-<commit sha>` in the test registry after `smoke-test-test` passes.
+  - `promote-image.sh` copies only the image tagged `tested-<commit sha>`, verifies the destination digest before
+    adding the release tag, and cleans its temporary files on exit. crane moves to `install-crane.sh` (pinned,
+    checksum-verified), so the promotion can be tested with a stub `crane`.
+  - Scenarios: happy path (copy, verify, then tag), digest mismatch (no release tag), missing tested tag, missing
+    context variables, crane checksum mismatch, `mark-tested.sh` happy path. Promotion is run from a fixture
+    directory whose `deploy/prod.env.yaml` has mock sign-in off.
+- [ ] T012 [US1, US2, US3] Config (QA 7, 8): `serial-group` for the test deploy jobs and the prod deploy jobs;
+  `mark-tested` job after `smoke-test-test`; crane install step in `promote-image`; approval comment says anyone can
+  approve but the restricted-context jobs fail for non-members.
+- [ ] T013 [US4] Docs and spec text: `docs/deploy.md` (pre-deploy check, no-traffic rollout, tested tag, approval
+  wording, roles), spec FR-007/FR-008/FR-011 and `contracts/pipeline.md` brought in line.
