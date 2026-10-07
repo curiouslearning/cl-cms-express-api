@@ -89,7 +89,22 @@ Feature: CI scripts that talk to GCP
       | --startup-probe=httpGet.path=/health/ready,httpGet.port=3000,periodSeconds=5,timeoutSeconds=3,failureThreshold=24         |
       | --liveness-probe=httpGet.path=/health/live,httpGet.port=3000,periodSeconds=30,timeoutSeconds=3,failureThreshold=3         |
       | --no-allow-unauthenticated                                                                                                |
+      | --no-traffic                                                                                                              |
+    And gcloud should have been called with "run services get-iam-policy cl-cms-api" before "run deploy cl-cms-api"
+    And gcloud should have been called with "run revisions describe cl-cms-api-00042-abc" before "run services update-traffic"
+    And gcloud should have been called with "run services update-traffic cl-cms-api --region=us-central1 --to-revisions=cl-cms-api-00042-abc=100"
     And the workspace "service-url" should be "https://cl-cms-api-abc123-uc.a.run.app"
+    And the workspace "revision" should be "cl-cms-api-00042-abc"
+
+  Scenario: The first deploy creates the service private and sends it traffic directly
+    Given the test context variables
+    And the workspace holds the image by digest
+    And the service does not exist yet
+    When "deploy-cloud-run.sh" runs for "test" with "private" access and 2 instances
+    Then it should succeed
+    And the deploy should not use "--no-traffic"
+    And gcloud should not have been called with "update-traffic"
+    And the IAM policy should only be read after the deploy
 
   Scenario Outline: A deploy that breaks a safety rule never reaches Cloud Run
     Given the test context variables
@@ -116,12 +131,61 @@ Feature: CI scripts that talk to GCP
       | us-central1-docker.pkg.dev/cl-cms-test/cl-cms/api:0123456789abcdef0123456789abcdef01234567                            | must be pinned by digest |
       | us-central1-docker.pkg.dev/other/repo/api@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa     | is not in               |
 
-  Scenario: A private service that anyone can call fails the deploy
+  Scenario Outline: An existing service that anyone can call is refused before the new revision is deployed
     Given the test context variables
     And the workspace holds the image by digest
-    And the service's invokers are "allUsers"
+    And the service's invokers are "<member>"
     When "deploy-cloud-run.sh" runs for "test" with "private" access and 2 instances
-    Then it should fail saying "can be called without signing in"
+    Then it should fail saying "before deploying: cl-cms-api can be called without signing in"
+    And gcloud should not have been called with "run deploy"
+
+    Examples:
+      | member                |
+      | allUsers              |
+      | allAuthenticatedUsers |
+
+  Scenario: An existing service that is not public is refused before a public deploy
+    Given the prod context variables
+    And a project whose "prod" env file has mock sign-in off
+    And the workspace holds the image by digest
+    When "deploy-cloud-run.sh" runs for "prod" with "public" access and 3 instances
+    Then it should fail saying "before deploying: cl-cms-api is not public"
+    And gcloud should not have been called with "run deploy"
+
+  Scenario: A first public deploy that comes up private fails after the deploy
+    Given the prod context variables
+    And a project whose "prod" env file has mock sign-in off
+    And the workspace holds the image by digest
+    And the service does not exist yet
+    When "deploy-cloud-run.sh" runs for "prod" with "public" access and 3 instances
+    Then it should fail saying "cl-cms-api is not public"
+    And gcloud should have been called with "--allow-unauthenticated"
+
+  Scenario: A public deploy with mock sign-in off moves traffic once anyone can call it
+    Given the prod context variables
+    And a project whose "prod" env file has mock sign-in off
+    And the workspace holds the image by digest
+    And the service's invokers are "allUsers"
+    When "deploy-cloud-run.sh" runs for "prod" with "public" access and 3 instances
+    Then it should succeed
+    And gcloud should have been called with "--allow-unauthenticated"
+    And gcloud should have been called with "run services update-traffic"
+
+  Scenario: A new revision that runs another image never gets traffic
+    Given the test context variables
+    And the workspace holds the image by digest
+    And the new revision runs "us-central1-docker.pkg.dev/cl-cms-test/cl-cms/api@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    When "deploy-cloud-run.sh" runs for "test" with "private" access and 2 instances
+    Then it should fail saying "expected us-central1-docker.pkg.dev/cl-cms-test/cl-cms/api@sha256:aaaa"
+    And gcloud should not have been called with "update-traffic"
+
+  Scenario: A new revision that is not the latest ready one never gets traffic
+    Given the test context variables
+    And the workspace holds the image by digest
+    And the latest ready revision is "cl-cms-api-00041-xyz"
+    When "deploy-cloud-run.sh" runs for "test" with "private" access and 2 instances
+    Then it should fail saying "is not ready"
+    And gcloud should not have been called with "update-traffic"
 
   Scenario: A missing context variable is named before anything runs
     Given the test context variables

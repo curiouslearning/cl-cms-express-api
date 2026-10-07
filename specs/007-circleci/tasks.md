@@ -74,7 +74,7 @@ written first and seen to fail (Red) inside each task.
 - [X] T008 [US2] `publish-image.sh`: remove its temporary Docker config on exit; scenarios for missing context
   variables and an empty digest (QA 4, 9).
   - **Done.** Red: the two publish scenarios that check for leftover temporary files failed. Green: 24/24 in the script feature.
-- [ ] T009 [US2, US3] `deploy-cloud-run.sh`: access is checked before the new revision serves (QA 1, 7, 9).
+- [X] T009 [US2, US3] `deploy-cloud-run.sh`: access is checked before the new revision serves (QA 1, 7, 9).
   - An existing service whose IAM policy does not match the requested access is refused before deploying.
   - An existing service is deployed with `--no-traffic`; the new revision must be the latest ready one and run
     exactly the image digest; the IAM policy is checked again; then traffic moves to that revision
@@ -83,6 +83,7 @@ written first and seen to fail (Red) inside each task.
   - The revision name goes to the workspace (`revision`) for the smoke test.
   - Scenarios: pre-deploy refusal (private/public mismatch), `allAuthenticatedUsers` on a private service, a public
     deploy without `allUsers`, first deploy without `--no-traffic`, a revision running another image.
+  - **Done.** Red: 7 deploy scenarios failed on the old script (no pre-deploy check, no `--no-traffic`, no revision checks, no traffic move). Green: 31/31 in the script feature. `--to-revisions=<revision>=100` is used instead of `--to-latest`, so traffic goes to the revision that was checked even if another deploy created a newer one.
 - [ ] T010 [US2] `smoke-test.sh` (QA 4, 5, 7, 9): the access token is read into a variable first; token files are
   removed on exit; when the workspace has `revision`, the revision serving 100% must be it (a later pipeline may have
   deployed since). Scenarios: retry then success, 401 accepted, public path without a token, `generateIdToken`

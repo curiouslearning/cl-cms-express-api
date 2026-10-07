@@ -8,6 +8,7 @@ import { featurePath } from '@test/support/test-app';
 const SHA = '0123456789abcdef0123456789abcdef01234567';
 const DIGEST = `sha256:${'a'.repeat(64)}`;
 const SERVICE_URL = 'https://cl-cms-api-abc123-uc.a.run.app';
+const REVISION = 'cl-cms-api-00042-abc';
 const OIDC_TOKEN = 'oidc-token-that-must-never-be-printed';
 
 const contexts: Record<string, Record<string, string>> = {
@@ -46,8 +47,12 @@ case "$*" in
   "auth print-access-token"*) echo fake-access-token ;;
   *"artifacts docker images describe"*) echo "\${STUB_DIGEST-${DIGEST}}" ;;
   *get-iam-policy*) printf '%s\\n' "\${STUB_INVOKERS:-}" ;;
+  *"services list"*) [[ \${STUB_SERVICE_EXISTS:-yes} == yes ]] && echo cl-cms-api ;;
   *"services describe"*status.url*) echo "${SERVICE_URL}" ;;
-  *"services describe"*containers*) cat "$STUB_WORKSPACE/image-ref" ;;
+  *"services describe"*latestCreatedRevisionName*) echo "\${STUB_CREATED_REVISION:-${REVISION}}" ;;
+  *"services describe"*latestReadyRevisionName*) echo "\${STUB_READY_REVISION:-${REVISION}}" ;;
+  *"services describe"*status.traffic*) echo "\${STUB_SERVING_REVISION:-${REVISION}}" ;;
+  *"revisions describe"*) if [[ -n \${STUB_REVISION_IMAGE:-} ]]; then echo "$STUB_REVISION_IMAGE"; else cat "$STUB_WORKSPACE/image-ref"; fi ;;
   *version*) echo "Google Cloud SDK 0.0.0-stub" ;;
 esac
 exit 0
@@ -76,6 +81,13 @@ const steps: StepDefinitions = ({ given, and, when, then }) => {
   let env: Record<string, string> = {};
   let result: BashResult | undefined;
   let scripts: string[] = [];
+  /** A fixture project to run from (its own `deploy/`), or undefined for the repository itself. */
+  let project: string | undefined;
+
+  const run = (script: string, args: string[]): BashResult =>
+    project === undefined
+      ? runBash(`scripts/ci/${script}`, args, env)
+      : runBash(bashPath(path.join(repoRoot, 'scripts/ci', script)), args, env, project);
 
   const workspace = (): string => path.join(dir, 'workspace');
   const calls = (tool: string): string[] => {
@@ -104,6 +116,7 @@ const steps: StepDefinitions = ({ given, and, when, then }) => {
       CIRCLE_OIDC_TOKEN: OIDC_TOKEN,
     };
     result = undefined;
+    project = undefined;
   });
 
   afterEach(() => {
@@ -171,6 +184,60 @@ const steps: StepDefinitions = ({ given, and, when, then }) => {
     env['STUB_ANONYMOUS_STATUS'] = status;
   });
 
+  and(/^a project whose "(.*)" env file has mock sign-in off$/, (target: string) => {
+    project = path.join(dir, 'project');
+    mkdirSync(path.join(project, 'deploy'), { recursive: true });
+    for (const name of ['test', 'prod']) {
+      let text = readFileSync(path.join(repoRoot, `deploy/${name}.env.yaml`), 'utf8');
+      if (name === target) {
+        text = text
+          .replace(/^AUTH_PROVIDER: .*$/m, 'AUTH_PROVIDER: "google"')
+          .replace(/^ALLOW_MOCK_AUTH: .*$/m, 'ALLOW_MOCK_AUTH: "false"');
+      }
+      writeFileSync(path.join(project, 'deploy', `${name}.env.yaml`), text);
+    }
+  });
+
+  and(/^the service does not exist yet$/, () => {
+    env['STUB_SERVICE_EXISTS'] = 'no';
+  });
+
+  and(/^the new revision runs "(.*)"$/, (image: string) => {
+    env['STUB_REVISION_IMAGE'] = image;
+  });
+
+  and(/^the latest ready revision is "(.*)"$/, (revision: string) => {
+    env['STUB_READY_REVISION'] = revision;
+  });
+
+  and(/^the revision serving traffic is "(.*)"$/, (revision: string) => {
+    env['STUB_SERVING_REVISION'] = revision;
+  });
+
+  and(/^gcloud should not have been called with "([^"]*)"$/, (text: string) => {
+    expect(calls('gcloud').filter((line) => line.includes(text))).toEqual([]);
+  });
+
+  and(/^gcloud should have been called with "([^"]*)" before "([^"]*)"$/, (first: string, second: string) => {
+    const log = calls('gcloud');
+    const a = log.findIndex((line) => line.includes(first));
+    const b = log.findIndex((line) => line.includes(second));
+    expect({ first: a >= 0, second: b >= 0, ordered: a < b }).toEqual({ first: true, second: true, ordered: true });
+  });
+
+  and('the IAM policy should only be read after the deploy', () => {
+    const log = calls('gcloud');
+    const deploy = log.findIndex((line) => line.startsWith('gcloud run deploy '));
+    const firstRead = log.findIndex((line) => line.includes('get-iam-policy'));
+    expect({ deployed: deploy >= 0, readAfter: firstRead > deploy }).toEqual({ deployed: true, readAfter: true });
+  });
+
+  and(/^the deploy should not use "(.*)"$/, (argument: string) => {
+    const deploy = calls('gcloud').find((line) => line.startsWith('gcloud run deploy '));
+    expect(deploy).toBeDefined();
+    expect((deploy ?? '').split(' ')).not.toContain(argument);
+  });
+
   and(/^the registry reports the digest "(.*)"$/, (digest: string) => {
     env['STUB_DIGEST'] = digest;
   });
@@ -184,22 +251,22 @@ const steps: StepDefinitions = ({ given, and, when, then }) => {
   });
 
   when(/^"(.*)" runs$/, (script: string) => {
-    result = runBash(`scripts/ci/${script}`, [], env);
+    result = run(script, []);
   });
 
   when(/^"(.*)" runs with the workspace$/, (script: string) => {
-    result = runBash(`scripts/ci/${script}`, [bashPath(workspace())], env);
+    result = run(script, [bashPath(workspace())]);
   });
 
   when(
     /^"(.*)" runs for "(.*)" with "(.*)" access and (\d+) instances$/,
     (script: string, target: string, access: string, instances: string) => {
-      result = runBash(`scripts/ci/${script}`, [target, access, instances, bashPath(workspace())], env);
+      result = run(script, [target, access, instances, bashPath(workspace())]);
     },
   );
 
   when(/^"(.*)" runs with "(.*)" access$/, (script: string, access: string) => {
-    result = runBash(`scripts/ci/${script}`, [access, bashPath(workspace())], env);
+    result = run(script, [access, bashPath(workspace())]);
   });
 
   then('it should succeed', () => {
@@ -211,7 +278,7 @@ const steps: StepDefinitions = ({ given, and, when, then }) => {
     expect(result?.stderr).toContain(message);
   });
 
-  and(/^(gcloud|docker|curl) should have been called with "(.*)"$/, (tool: string, text: string) => {
+  and(/^(gcloud|docker|curl) should have been called with "([^"]*)"$/, (tool: string, text: string) => {
     expect(calls(tool).some((line) => line.includes(text))).toBe(true);
   });
 

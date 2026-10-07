@@ -16,17 +16,22 @@ export function bashPath(file: string): string {
 }
 
 /**
- * Runs a repository script under `bash` from the repository root. `env` is the whole environment (nothing is
- * inherited except `PATH`, `SYSTEMROOT` and `TEMP`/`TMP`), so a missing context variable is really missing.
+ * Runs a script under `bash`, from the repository root unless `cwd` says otherwise. `env` is the whole environment
+ * (nothing is inherited except `PATH`, `SYSTEMROOT` and `TEMP`/`TMP`), so a missing context variable is really missing.
  */
-export function runBash(script: string, args: readonly string[], env: Record<string, string> = {}): BashResult {
+export function runBash(
+  script: string,
+  args: readonly string[],
+  env: Record<string, string> = {},
+  cwd: string = repoRoot,
+): BashResult {
   const inherited: Record<string, string> = {};
   for (const name of ['PATH', 'SYSTEMROOT', 'TEMP', 'TMP', 'TMPDIR', 'HOME']) {
     const value = process.env[name];
     if (value !== undefined) inherited[name] = value;
   }
   const result = spawnSync('bash', [script, ...args], {
-    cwd: repoRoot,
+    cwd,
     env: { ...inherited, ...env },
     encoding: 'utf8',
     timeout: 60_000,
