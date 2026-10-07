@@ -13,8 +13,10 @@
 #   4. after the move the IAM policy is checked once more.
 # A first deploy (no service yet) creates the service private (--no-allow-unauthenticated is the safe default).
 #
-# Never a rollback: when the revision serving an existing service was deployed from a later commit (its commit-sha
-# label is a descendant of $CIRCLE_SHA1), this pipeline is superseded. The deploy is skipped and the job succeeds.
+# Later commits win in test: when the revision serving an existing test service was deployed from a later commit
+# (its commit-sha label is a descendant of $CIRCLE_SHA1), this pipeline is superseded. The deploy is skipped and the
+# job succeeds. Prod is different: an approved release tag always deploys, even an older commit, because that is how
+# prod is rolled back. The job then logs "Rolling back from <serving revision> (<sha>) to <sha>".
 #
 # Writes <workspace-dir>/deploy-status ("deployed" or "superseded"), and on a deploy the service URL and the revision
 # name to <workspace-dir>/service-url and <workspace-dir>/revision (empty files when superseded, so the job can
@@ -73,6 +75,8 @@ check_access() {
 }
 
 # Exits 0 (skipping the deploy) when the serving revision comes from a later commit than this pipeline's.
+# In test, exits 0 (skipping the deploy) when the serving revision comes from a later commit. In prod, only logs a
+# rollback to an older commit, and never stops the deploy.
 skip_if_superseded() {
   local serving serving_sha status
   serving=$(gcloud run services describe "$service" --region="$region" \
@@ -84,13 +88,24 @@ skip_if_superseded() {
     return 0
   fi
   [[ $serving_sha != "$CIRCLE_SHA1" ]] || return 0
-  if ! git cat-file -e "$serving_sha^{commit}" 2>/dev/null; then
-    git fetch --quiet origin "$serving_sha" ||
-      die "cannot fetch commit $serving_sha (served by $serving) to compare it with $CIRCLE_SHA1;" \
-        "refusing to deploy what may be an older commit"
+  if ! git cat-file -e "$serving_sha^{commit}" 2>/dev/null && ! git fetch --quiet origin "$serving_sha"; then
+    if [[ $env == prod ]]; then
+      echo "Note: cannot fetch commit $serving_sha (served by $serving) to compare it; deploying the approved release."
+      return 0
+    fi
+    die "cannot fetch commit $serving_sha (served by $serving) to compare it with $CIRCLE_SHA1;" \
+      "refusing to deploy what may be an older commit"
   fi
   status=0
   git merge-base --is-ancestor "$CIRCLE_SHA1" "$serving_sha" || status=$?
+  if [[ $env == prod ]]; then
+    case $status in
+      0) echo "Rolling back from $serving ($serving_sha) to $CIRCLE_SHA1: the approved release is an older commit." ;;
+      1) ;;
+      *) echo "Note: git merge-base failed ($status) comparing $CIRCLE_SHA1 with $serving_sha; deploying the approved release." ;;
+    esac
+    return 0
+  fi
   case $status in
     0)
       echo "Superseded: $service already serves $serving ($serving_sha), a later commit than $CIRCLE_SHA1." \
@@ -105,8 +120,8 @@ skip_if_superseded() {
   esac
 }
 
-# 2. An existing service: skip when a later commit already serves it, and require the right access before anything
-#    new is deployed.
+# 2. An existing service: in test, skip when a later commit already serves it (in prod, log a rollback); then require
+#    the right access before anything new is deployed.
 existing=$(gcloud run services list --region="$region" --filter="metadata.name=$service" --format='value(metadata.name)')
 traffic_args=()
 if [[ -n $existing ]]; then

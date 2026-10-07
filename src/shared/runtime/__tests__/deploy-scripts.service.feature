@@ -147,6 +147,45 @@ Feature: CI scripts that talk to GCP
     And git should not have been called with "merge-base"
     And gcloud should have been called with "run deploy cl-cms-api"
 
+  Scenario: Prod deploys an approved older commit as a rollback, and says so
+    Given the prod context variables
+    And a project whose "prod" env file has mock sign-in off
+    And the workspace holds the image by digest
+    And the service's invokers are "allUsers"
+    And the serving revision was deployed from commit "fedcba9876543210fedcba9876543210fedcba98"
+    And that commit is a descendant of this pipeline's commit
+    When "deploy-cloud-run.sh" runs for "prod" with "public" access and 3 instances
+    Then it should succeed
+    And the output should say "Rolling back from cl-cms-api-00042-abc (fedcba9876543210fedcba9876543210fedcba98) to 0123456789abcdef0123456789abcdef01234567"
+    And gcloud should have been called with "run deploy cl-cms-api"
+    And gcloud should have been called with "run services update-traffic"
+    And the workspace "deploy-status" should be "deployed"
+
+  Scenario: Prod deploys even when the serving commit cannot be compared
+    Given the prod context variables
+    And a project whose "prod" env file has mock sign-in off
+    And the workspace holds the image by digest
+    And the service's invokers are "allUsers"
+    And the serving revision was deployed from commit "fedcba9876543210fedcba9876543210fedcba98"
+    And the checkout does not have that commit
+    And it cannot be fetched
+    When "deploy-cloud-run.sh" runs for "prod" with "public" access and 3 instances
+    Then it should succeed
+    And gcloud should have been called with "run deploy cl-cms-api"
+    And the workspace "deploy-status" should be "deployed"
+
+  Scenario: Prod re-runs the serving commit's release
+    Given the prod context variables
+    And a project whose "prod" env file has mock sign-in off
+    And the workspace holds the image by digest
+    And the service's invokers are "allUsers"
+    And the serving revision was deployed from commit "0123456789abcdef0123456789abcdef01234567"
+    When "deploy-cloud-run.sh" runs for "prod" with "public" access and 3 instances
+    Then it should succeed
+    And git should not have been called with "merge-base"
+    And gcloud should have been called with "run deploy cl-cms-api"
+    And the workspace "deploy-status" should be "deployed"
+
   Scenario: The first deploy creates the service private and sends it traffic directly
     Given the test context variables
     And the workspace holds the image by digest

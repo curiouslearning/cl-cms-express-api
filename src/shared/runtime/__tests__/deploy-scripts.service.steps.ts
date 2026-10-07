@@ -68,7 +68,7 @@ printf 'git %s\\n' "$*" >>"$STUB_LOG"
 case "$1" in
   cat-file) [[ \${STUB_GIT_HAS_COMMIT:-yes} == yes ]] ;;
   fetch) exit "\${STUB_GIT_FETCH_STATUS:-0}" ;;
-  merge-base) [[ \${STUB_DESCENDANT:-no} == yes ]] ;;
+  merge-base) case \${STUB_DESCENDANT:-no} in yes) exit 0 ;; error) exit 128 ;; *) exit 1 ;; esac ;;
   *) exit 0 ;;
 esac
 `,
@@ -239,6 +239,14 @@ const steps: StepDefinitions = ({ given, and, when, then }) => {
 
   and("that commit is a descendant of this pipeline's commit", () => {
     env['STUB_DESCENDANT'] = 'yes';
+  });
+
+  and('git cannot compare the commits', () => {
+    env['STUB_DESCENDANT'] = 'error';
+  });
+
+  and(/^the output should say "(.*)"$/, (text: string) => {
+    expect(result?.stdout).toContain(text);
   });
 
   and('the checkout does not have that commit', () => {

@@ -40,12 +40,16 @@ expects from that setup.
 of them runs at a time. That does **not** make deploys run in commit order: CircleCI takes the group lock per job, and
 whichever pipeline reaches its deploy first goes first. What is guaranteed instead:
 
-- **No rollback.** Before deploying to an existing service, the deploy reads the `commit-sha` label of the revision
-  serving all traffic. If that commit is a later one (a descendant of this pipeline's commit, checked with
-  `git merge-base --is-ancestor`, fetching the commit if needed), the deploy is skipped and the job succeeds with
-  `deploy-status` = `superseded`. The smoke test and `mark-tested` then skip too, so the skipped commit's image is
-  never marked tested. If the serving commit cannot be fetched, the job fails rather than risk a rollback; a revision
-  without the label (deployed before this check existed) does not block the deploy.
+- **No accidental rollback in test.** Before deploying to the existing test service, the deploy reads the
+  `commit-sha` label of the revision serving all traffic. If that commit is a later one (a descendant of this
+  pipeline's commit, checked with `git merge-base --is-ancestor`, fetching the commit if needed), the deploy is skipped
+  and the job succeeds with `deploy-status` = `superseded`. The smoke test and `mark-tested` then skip too, so the
+  skipped commit's image is never marked tested. If the serving commit cannot be fetched or compared, the job fails
+  rather than risk a rollback; a revision without the label (deployed before this check existed) does not block the
+  deploy.
+- **Prod always deploys an approved tag**, even an older commit than the one serving: that is the rollback path (see
+  "Releasing to prod"). The job logs `Rolling back from <serving revision> (<sha>) to <sha>` when it goes to an older
+  commit, and never skips.
 - **No wrong attribution.** The smoke test checks that the revision serving all traffic is the one its own pipeline
   deployed, before and after the health call. If a later pipeline replaced it in between, the older pipeline's smoke
   test fails and its image is not marked tested.
@@ -195,8 +199,8 @@ member who can run jobs with the test context and could add the tag themselves. 
 4. `promote-image` copies the tested image by digest, `deploy-prod` deploys it without traffic, checks it and moves
    traffic, and `smoke-test-prod` checks `/health/ready`.
 
-**Rolling back:** re-run the `release-prod` workflow of the previous tag (same image digest), or move traffic in Cloud
-Run: `gcloud run services update-traffic cl-cms-api --region=$REGION --to-revisions=<previous revision>=100`.
+**Rolling back:** re-run the `release-prod` workflow of the previous tag (same image digest). `deploy-prod` deploys it
+even though a later commit is serving, and its log says `Rolling back from … to …`. Or move traffic in Cloud Run: `gcloud run services update-traffic cl-cms-api --region=$REGION --to-revisions=<previous revision>=100`.
 
 ## Pinned tools
 
