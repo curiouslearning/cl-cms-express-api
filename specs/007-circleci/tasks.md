@@ -55,5 +55,6 @@ written first and seen to fail (Red) inside each task.
   - **Done.** `docs/deploy.md` also lists the one role cms.md §7.6 lacks
     (`roles/iam.serviceAccountOpenIdTokenCreator` for the test deployer on itself) and the one-time `allUsers`
     binding a public service needs, because `roles/run.developer` cannot set IAM policies.
-- [ ] T005 [US1–US4] Verify from a clean state and record the results in `quickstart.md`: all gates, `bash -n`,
+- [X] T005 [US1–US4] Verify from a clean state and record the results in `quickstart.md`: all gates, `bash -n`,
   `circleci config validate`, YAML parse, and a local `docker build` if Docker is available.
+  - **Done.** Results are in `quickstart.md`. Docker is not installed here, so the image build is left to `gates`.
