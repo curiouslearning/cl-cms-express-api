@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Prod release: copies the image that main published to the test registry for this commit
-# ($SOURCE_AR_REPO/api:$CIRCLE_SHA1) into the prod registry, by digest, without rebuilding. Tags it with the commit
-# and the release tag, checks the digest did not change, and writes $AR_REPO/api@<digest> to
-# <workspace-dir>/image-ref. Run gcp-auth.sh first (prod context; the prod deployer may read the test registry).
+# Prod release: copies the image that main published AND smoke-tested in test for this commit
+# ($SOURCE_AR_REPO/api:tested-$CIRCLE_SHA1, set by mark-tested.sh) into the prod registry, by digest, without
+# rebuilding. Checks the copied digest, then adds the release tag, and writes $AR_REPO/api@<digest> to
+# <workspace-dir>/image-ref. Run gcp-auth.sh and install-crane.sh first (prod context; the prod deployer may read
+# the test registry).
 #
 #   promote-image.sh <workspace-dir>
 set -euo pipefail
@@ -16,38 +17,36 @@ workspace=$1
 bash "$script_dir/check-deploy-env.sh" deploy/prod.env.yaml prod public
 
 require_env SOURCE_AR_REPO AR_REPO CIRCLE_SHA1
+[[ $CIRCLE_SHA1 =~ ^[0-9a-f]{40}$ ]] || die "CIRCLE_SHA1 is not a commit hash: $CIRCLE_SHA1"
+command -v crane >/dev/null || die "crane is not on PATH: run scripts/ci/install-crane.sh first"
 
-# crane (go-containerregistry), pinned and checksum-verified.
-crane_version=v0.22.1
-crane_sha256=0ab7a1d6932a213aed964ce97666c3077fe691c8606413674a8b3e0b9ec4cda0
+# Registry logins with a short-lived access token, in a private Docker config removed when the script exits.
 umask 077
 tmp=$(mktemp -d)
-curl -fsSL -o "$tmp/crane.tar.gz" \
-  "https://github.com/google/go-containerregistry/releases/download/$crane_version/go-containerregistry_Linux_x86_64.tar.gz"
-echo "$crane_sha256  $tmp/crane.tar.gz" | sha256sum --check --strict -
-tar -xzf "$tmp/crane.tar.gz" -C "$tmp" crane
-crane="$tmp/crane"
-
-# Registry logins with a short-lived access token, in a private Docker config for this script only.
+trap 'rm -rf "$tmp"' EXIT
 DOCKER_CONFIG="$tmp/docker"
 export DOCKER_CONFIG
 mkdir -p "$DOCKER_CONFIG"
 for host in $(printf '%s\n' "${SOURCE_AR_REPO%%/*}" "${AR_REPO%%/*}" | sort -u); do
-  gcloud auth print-access-token | "$crane" auth login "$host" --username oauth2accesstoken --password-stdin
+  access_token=$(gcloud auth print-access-token) || die "could not get an access token (did gcp-auth.sh run?)"
+  printf '%s' "$access_token" | crane auth login "$host" --username oauth2accesstoken --password-stdin
+  unset access_token
 done
 
-source_image="$SOURCE_AR_REPO/api:$CIRCLE_SHA1"
-digest=$("$crane" digest "$source_image") ||
-  die "$source_image not found: only commits that main published to test can be released"
-[[ $digest =~ ^sha256:[0-9a-f]{64}$ ]] || die "unexpected digest for $source_image: $digest"
+tested="$SOURCE_AR_REPO/api:tested-$CIRCLE_SHA1"
+digest=$(crane digest "$tested") ||
+  die "$tested not found: only commits whose image passed smoke-test-test on main can be released"
+[[ $digest =~ ^sha256:[0-9a-f]{64}$ ]] || die "unexpected digest for $tested: $digest"
 
-"$crane" copy "$SOURCE_AR_REPO/api@$digest" "$AR_REPO/api:$CIRCLE_SHA1"
+destination="$AR_REPO/api:$CIRCLE_SHA1"
+crane copy "$SOURCE_AR_REPO/api@$digest" "$destination"
+copied=$(crane digest "$destination")
+[[ $copied == "$digest" ]] || die "the digest changed during the copy ($digest became $copied); no release tag added"
+
 if [[ -n ${CIRCLE_TAG:-} ]]; then
-  "$crane" tag "$AR_REPO/api:$CIRCLE_SHA1" "$CIRCLE_TAG"
+  crane tag "$AR_REPO/api@$digest" "$CIRCLE_TAG"
 fi
-copied=$("$crane" digest "$AR_REPO/api:$CIRCLE_SHA1")
-[[ $copied == "$digest" ]] || die "the digest changed during the copy ($digest became $copied)"
 
 mkdir -p "$workspace"
 printf '%s\n' "$AR_REPO/api@$digest" >"$workspace/image-ref"
-echo "Promoted $source_image to $AR_REPO/api@$digest"
+echo "Promoted $tested to $AR_REPO/api@$digest"

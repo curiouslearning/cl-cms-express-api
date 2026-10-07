@@ -62,6 +62,19 @@ printf 'docker %s\\n' "$*" >>"$STUB_LOG"
 [[ $1 == login ]] && cat >/dev/null
 exit 0
 `,
+  crane: `#!/usr/bin/env bash
+printf 'crane %s\\n' "$*" >>"$STUB_LOG"
+case "$1" in
+  auth) cat >/dev/null ;;
+  digest)
+    case "$2" in
+      *:tested-*) [[ \${STUB_TESTED_MISSING:-no} == yes ]] && { echo "MANIFEST_UNKNOWN" >&2; exit 1; }; echo "${DIGEST}" ;;
+      *crparent-cms*) echo "\${STUB_COPIED_DIGEST:-${DIGEST}}" ;;
+      *) echo "${DIGEST}" ;;
+    esac ;;
+esac
+exit 0
+`,
   curl: `#!/usr/bin/env bash
 headers='' out='' prev='' signed=no
 for a in "$@"; do
@@ -195,6 +208,22 @@ const steps: StepDefinitions = ({ given, and, when, then }) => {
     env['STUB_SIGNED_SEQUENCE'] = statuses.split(', ').join(' ');
   });
 
+  and('the image has no tested tag', () => {
+    env['STUB_TESTED_MISSING'] = 'yes';
+  });
+
+  and(/^the copied image has the digest "(.*)"$/, (digest: string) => {
+    env['STUB_COPIED_DIGEST'] = digest;
+  });
+
+  and(/^the release tag is "(.*)"$/, (tag: string) => {
+    env['CIRCLE_TAG'] = tag;
+  });
+
+  and(/^the workspace should not contain "(.*)"$/, (file: string) => {
+    expect(existsSync(path.join(workspace(), file))).toBe(false);
+  });
+
   and('gcloud cannot print an access token', () => {
     env['STUB_ACCESS_TOKEN_FAILS'] = 'yes';
   });
@@ -241,12 +270,12 @@ const steps: StepDefinitions = ({ given, and, when, then }) => {
     env['STUB_SERVING_REVISION'] = revision;
   });
 
-  and(/^(gcloud|curl) should not have been called with "([^"]*)"$/, (tool: string, text: string) => {
+  and(/^(gcloud|curl|crane) should not have been called with "([^"]*)"$/, (tool: string, text: string) => {
     expect(calls(tool).filter((line) => line.includes(text))).toEqual([]);
   });
 
-  and(/^gcloud should have been called with "([^"]*)" before "([^"]*)"$/, (first: string, second: string) => {
-    const log = calls('gcloud');
+  and(/^(gcloud|crane) should have been called with "([^"]*)" before "([^"]*)"$/, (tool: string, first: string, second: string) => {
+    const log = calls(tool);
     const a = log.findIndex((line) => line.includes(first));
     const b = log.findIndex((line) => line.includes(second));
     expect({ first: a >= 0, second: b >= 0, ordered: a < b }).toEqual({ first: true, second: true, ordered: true });
@@ -305,11 +334,11 @@ const steps: StepDefinitions = ({ given, and, when, then }) => {
     expect(result?.stderr).toContain(message);
   });
 
-  and(/^(gcloud|docker|curl) should have been called with "([^"]*)"$/, (tool: string, text: string) => {
+  and(/^(gcloud|docker|curl|crane) should have been called with "([^"]*)"$/, (tool: string, text: string) => {
     expect(calls(tool).some((line) => line.includes(text))).toBe(true);
   });
 
-  and(/^(gcloud|docker|curl) should not have been called$/, (tool: string) => {
+  and(/^(gcloud|docker|curl|crane) should not have been called$/, (tool: string) => {
     expect(calls(tool)).toEqual([]);
   });
 

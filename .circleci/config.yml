@@ -2,7 +2,7 @@ version: 2.1
 
 # CI/CD for cl-cms-express-api. How it works, the context variables and the GCP roles: docs/deploy.md.
 # - Every branch and PR: gates.
-# - main: gates -> publish-image -> deploy-test -> smoke-test-test (context cl-cms-test).
+# - main: gates -> publish-image -> deploy-test -> smoke-test-test -> mark-tested (context cl-cms-test).
 # - Tags vX.Y.Z only: hold-prod (approval) -> promote-image -> deploy-prod -> smoke-test-prod (context cl-cms-prod).
 # Non-trivial shell lives in scripts/ci/; its behaviour is tested in src/shared/runtime/__tests__/.
 # GCP login is keyless (CircleCI OIDC -> Workload Identity Federation), so every job that logs in uses a context.
@@ -100,9 +100,14 @@ jobs:
       - run:
           name: Check the prod runtime settings (refused while mock sign-in is on)
           command: bash scripts/ci/check-deploy-env.sh deploy/prod.env.yaml prod public
+      - run:
+          name: Install crane (pinned, checksum-verified)
+          command: |
+            bash scripts/ci/install-crane.sh "$HOME/.local/crane"
+            echo 'export PATH="$HOME/.local/crane:$PATH"' >> "$BASH_ENV"
       - gcp-login
       - run:
-          name: Copy the tested image from the test registry, by digest
+          name: Copy the smoke-tested image from the test registry, by digest
           command: bash scripts/ci/promote-image.sh workspace
       - persist_to_workspace:
           root: workspace
@@ -135,6 +140,18 @@ jobs:
           root: workspace
           paths:
             - service-url
+            - revision
+
+  mark-tested:
+    executor: gcp
+    steps:
+      - checkout
+      - attach_workspace:
+          at: workspace
+      - gcp-login
+      - run:
+          name: Tag the smoke-tested image tested-<commit> (only those can be released)
+          command: bash scripts/ci/mark-tested.sh workspace
 
   smoke-test:
     parameters:
@@ -175,6 +192,10 @@ workflows:
           name: smoke-test-test
           access: private
           requires: [deploy-test]
+          context: cl-cms-test
+          filters: *main-only
+      - mark-tested:
+          requires: [smoke-test-test]
           context: cl-cms-test
           filters: *main-only
 

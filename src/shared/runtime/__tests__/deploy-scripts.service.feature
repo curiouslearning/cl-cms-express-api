@@ -284,5 +284,72 @@ Feature: CI scripts that talk to GCP
     Given the prod context variables
     When "promote-image.sh" runs with the workspace
     Then it should fail saying "never allowed in prod"
-    And curl should not have been called
+    And crane should not have been called
     And gcloud should not have been called
+
+  Scenario: Promotion copies the tested image by digest, verifies it, then adds the release tag
+    Given the prod context variables
+    And a project whose "prod" env file has mock sign-in off
+    And the release tag is "v1.2.3"
+    When "promote-image.sh" runs with the workspace
+    Then it should succeed
+    And crane should have been called with "digest us-central1-docker.pkg.dev/cl-cms-test/cl-cms/api:tested-0123456789abcdef0123456789abcdef01234567"
+    And crane should have been called with "copy us-central1-docker.pkg.dev/cl-cms-test/cl-cms/api@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa us-central1-docker.pkg.dev/crparent-cms/cl-cms/api:0123456789abcdef0123456789abcdef01234567"
+    And crane should have been called with "digest us-central1-docker.pkg.dev/crparent-cms/cl-cms/api:0123456789abcdef0123456789abcdef01234567" before "tag us-central1-docker.pkg.dev/crparent-cms/cl-cms/api@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa v1.2.3"
+    And the workspace "image-ref" should be the image by digest
+    And no temporary files should remain
+
+  Scenario: Promotion refuses a commit whose image did not pass the test smoke test
+    Given the prod context variables
+    And a project whose "prod" env file has mock sign-in off
+    And the image has no tested tag
+    When "promote-image.sh" runs with the workspace
+    Then it should fail saying "passed smoke-test-test"
+    And crane should not have been called with "copy"
+    And the workspace should not contain "image-ref"
+
+  Scenario: Promotion stops without a release tag when the copied digest differs
+    Given the prod context variables
+    And a project whose "prod" env file has mock sign-in off
+    And the release tag is "v1.2.3"
+    And the copied image has the digest "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    When "promote-image.sh" runs with the workspace
+    Then it should fail saying "the digest changed during the copy"
+    And crane should not have been called with "tag "
+    And the workspace should not contain "image-ref"
+    And no temporary files should remain
+
+  Scenario Outline: Promotion names a missing context variable before copying
+    Given the prod context variables
+    And a project whose "prod" env file has mock sign-in off
+    And no "<variable>"
+    When "promote-image.sh" runs with the workspace
+    Then it should fail saying "missing environment variable(s): <variable>"
+    And crane should not have been called
+
+    Examples:
+      | variable       |
+      | SOURCE_AR_REPO |
+      | AR_REPO        |
+      | CIRCLE_SHA1    |
+
+  Scenario: A smoke-tested image is marked tested in the test registry
+    Given the test context variables
+    And the workspace holds the image by digest
+    When "mark-tested.sh" runs with the workspace
+    Then it should succeed
+    And gcloud should have been called with "artifacts docker tags add us-central1-docker.pkg.dev/cl-cms-test/cl-cms/api@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa us-central1-docker.pkg.dev/cl-cms-test/cl-cms/api:tested-0123456789abcdef0123456789abcdef01234567"
+
+  Scenario: Only an image pinned by digest is marked tested
+    Given the test context variables
+    And the workspace holds the image "us-central1-docker.pkg.dev/cl-cms-test/cl-cms/api:0123456789abcdef0123456789abcdef01234567"
+    When "mark-tested.sh" runs with the workspace
+    Then it should fail saying "must be pinned by digest"
+    And gcloud should not have been called
+
+  Scenario: crane is only installed when its checksum matches
+    Given the prod context variables
+    When "install-crane.sh" runs with the workspace
+    Then it should fail saying "checksum"
+    And the workspace should not contain "crane"
+    And no temporary files should remain

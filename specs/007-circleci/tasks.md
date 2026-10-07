@@ -89,7 +89,7 @@ written first and seen to fail (Red) inside each task.
   deployed since). Scenarios: retry then success, 401 accepted, public path without a token, `generateIdToken`
   failure, missing context variables, superseded revision.
   - **Done.** Red: 6 smoke scenarios failed (no revision check, no access-token message, token files left behind, missing-variable checks). Green: 40/40 in the script feature.
-- [ ] T011 [US3] Enforce "tested in test" and harden promotion (QA 4, 6, 8, 9).
+- [X] T011 [US3] Enforce "tested in test" and harden promotion (QA 4, 6, 8, 9).
   - `mark-tested.sh` tags the image `tested-<commit sha>` in the test registry after `smoke-test-test` passes.
   - `promote-image.sh` copies only the image tagged `tested-<commit sha>`, verifies the destination digest before
     adding the release tag, and cleans its temporary files on exit. crane moves to `install-crane.sh` (pinned,
@@ -97,6 +97,7 @@ written first and seen to fail (Red) inside each task.
   - Scenarios: happy path (copy, verify, then tag), digest mismatch (no release tag), missing tested tag, missing
     context variables, crane checksum mismatch, `mark-tested.sh` happy path. Promotion is run from a fixture
     directory whose `deploy/prod.env.yaml` has mock sign-in off.
+  - **Done.** Red: 6 script scenarios (promotion happy path, missing tested tag, digest mismatch, `mark-tested.sh` x2, crane checksum) and the pipeline chain scenario failed. Green: 49/49 script scenarios, 5/5 pipeline scenarios; `circleci config validate` passes. Included here so the commit works on its own: the `mark-tested` job after `smoke-test-test`, the crane install step in `promote-image`, and the deploy job now persists `revision` (the T009 smoke check reads it; T009 forgot to hand it on).
 - [ ] T012 [US1, US2, US3] Config (QA 7, 8): `serial-group` for the test deploy jobs and the prod deploy jobs;
   `mark-tested` job after `smoke-test-test`; crane install step in `promote-image`; approval comment says anyone can
   approve but the restricted-context jobs fail for non-members.

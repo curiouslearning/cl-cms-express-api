@@ -157,6 +157,38 @@ const steps: StepDefinitions = ({ given, then, and }) => {
   );
 
   and(
+    /^in the workflow "([^"]*)", "([^"]*)" should run only on "([^"]*)" with the context "([^"]*)"$/,
+    (workflow: string, name: string, branch: string, context: string) => {
+      const { params } = instance(workflow, name);
+      expect({ context: params['context'], filters: params['filters'] }).toEqual({
+        context,
+        filters: { branches: { only: branch } },
+      });
+    },
+  );
+
+  and(/^the job "(.*)" should hand on "(.*)" and "(.*)" through the workspace$/, (job: string, a: string, b: string) => {
+    const persist = (config.jobs[job]?.steps ?? []).find(
+      (step) => typeof step !== 'string' && 'persist_to_workspace' in step,
+    ) as { persist_to_workspace: { root: string; paths: string[] } } | undefined;
+    expect(persist?.persist_to_workspace).toEqual({ root: 'workspace', paths: [a, b] });
+  });
+
+  and(/^the job "([^"]*)" should run "([^"]*)" after logging in to GCP$/, (job: string, command: string) => {
+    const texts = expandedSteps(job);
+    const login = texts.findIndex((text) => text.includes('scripts/ci/gcp-auth.sh'));
+    const run = texts.findIndex((text) => text.includes(command));
+    expect({ login: login >= 0, after: run > login }).toEqual({ login: true, after: true });
+  });
+
+  and(/^the job "([^"]*)" should run "([^"]*)" before "([^"]*)"$/, (job: string, first: string, second: string) => {
+    const texts = expandedSteps(job);
+    const a = texts.findIndex((text) => text.includes(first));
+    const b = texts.findIndex((text) => text.includes(second));
+    expect({ first: a >= 0, ordered: a < b }).toEqual({ first: true, ordered: true });
+  });
+
+  and(
     /^in the workflow "(.*)", "(.*)" should deploy "(.*)" with "(.*)" access and at most (\d+) instances$/,
     (workflow: string, name: string, env: string, access: string, instances: string) => {
       const { job, params } = instance(workflow, name);
