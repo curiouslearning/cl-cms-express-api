@@ -173,8 +173,9 @@ workflows:
   api:
     jobs:
       - gates
-      # deploy-test, smoke-test-test and mark-tested share a serial group: one runs at a time across pipelines, so
-      # main deploys in order. smoke-test.sh also checks that the revision it tests is the one this pipeline deployed.
+      # deploy-test, smoke-test-test and mark-tested share a serial group: one of them runs at a time across
+      # pipelines. That is not commit order; deploy-cloud-run.sh skips a deploy that a later commit already superseded
+      # (no rollback), and smoke-test.sh checks that the revision it tests is the one this pipeline deployed.
       - publish-image:
           requires: [gates]
           context: cl-cms-test

@@ -29,17 +29,26 @@ expects from that setup.
 | *(P3)* `migrate-test` | | Placeholder only, marked in the config: a Cloud Run Job that runs database migrations with the new image before `deploy-test`. Arrives with the database. |
 | `deploy-test` | `cimg/gcp:2026.10.1` | Checks `deploy/test.env.yaml` (safety rules) before logging in. If the service exists, its IAM policy must already match `private`, or nothing is deployed. Then `gcloud run deploy $CLOUD_RUN_SERVICE` **by digest** with `--no-traffic`; the new revision must be the latest ready one and run exactly that digest; the IAM policy is checked again; traffic moves to that revision (`update-traffic --to-revisions=<revision>=100`); the policy is checked once more. The first deploy (no service yet) creates the service private and serves it directly. Passes the `run.app` URL (`service-url`) and the revision name (`revision`) on. |
 | `smoke-test-test` | `cimg/gcp:2026.10.1` | Checks that the revision serving all traffic is the one this pipeline deployed (before and after), then calls `/health/ready` with a Google identity token (up to 12 tries, 5 s apart, for a cold start); fails on anything but 200. Also fails if an unauthenticated call is **not** refused (401/403). |
-| `mark-tested` | `cimg/gcp:2026.10.1` | Tags the image `$AR_REPO/api:tested-<commit sha>` (`gcloud artifacts docker tags add`). Only images with this tag can be released. |
+| `mark-tested` | `cimg/gcp:2026.10.1` | Tags the image `$AR_REPO/api:tested-<commit sha>` (`gcloud artifacts docker tags add`). Only images with this tag can be released. Does nothing when the deploy was superseded. |
 | `hold-prod` | | Approval. Anyone with write access can click approve, but the jobs after it use the restricted `cl-cms-prod` context, so they fail unless the approver is in its security group. |
 | `promote-image` | `cimg/gcp:2026.10.1` | Checks `deploy/prod.env.yaml` first. Installs `crane` (`install-crane.sh`, pinned and checksum-verified). Reads the digest of `$SOURCE_AR_REPO/api:tested-<commit sha>` (missing tag → refused), copies that digest to `$AR_REPO/api:<commit sha>`, checks the copy has the same digest, and only then adds the release tag. |
 | `deploy-prod` | `cimg/gcp:2026.10.1` | As `deploy-test`, with `deploy/prod.env.yaml`, `public` access and up to 3 instances. |
 | `smoke-test-prod` | `cimg/gcp:2026.10.1` | Same revision check, then `/health/ready` without a token (the service is public). |
 
 **Order across pipelines.** `deploy-test`, `smoke-test-test` and `mark-tested` share the serial group
-`<< pipeline.project.slug >>/deploy-test` (prod: `deploy-prod` and `smoke-test-prod` in `…/deploy-prod`), so one of
-them runs at a time and `main` deploys in pipeline order. CircleCI takes the group lock per job, so two pipelines can
-still alternate between jobs; the smoke test's revision check catches that (the older pipeline's smoke test fails
-and its image is not marked tested).
+`<< pipeline.project.slug >>/deploy-test` (prod: `deploy-prod` and `smoke-test-prod` in `…/deploy-prod`), so only one
+of them runs at a time. That does **not** make deploys run in commit order: CircleCI takes the group lock per job, and
+whichever pipeline reaches its deploy first goes first. What is guaranteed instead:
+
+- **No rollback.** Before deploying to an existing service, the deploy reads the `commit-sha` label of the revision
+  serving all traffic. If that commit is a later one (a descendant of this pipeline's commit, checked with
+  `git merge-base --is-ancestor`, fetching the commit if needed), the deploy is skipped and the job succeeds with
+  `deploy-status` = `superseded`. The smoke test and `mark-tested` then skip too, so the skipped commit's image is
+  never marked tested. If the serving commit cannot be fetched, the job fails rather than risk a rollback; a revision
+  without the label (deployed before this check existed) does not block the deploy.
+- **No wrong attribution.** The smoke test checks that the revision serving all traffic is the one its own pipeline
+  deployed, before and after the health call. If a later pipeline replaced it in between, the older pipeline's smoke
+  test fails and its image is not marked tested.
 
 Cloud Run options (both environments): port 3000, 1 CPU, 1 GiB, request timeout 300 s, min 0 instances, max 2 (test)
 or 3 (prod), runtime account `$RUNTIME_SERVICE_ACCOUNT`. Probes: startup on `/health/ready` (every 5 s, 3 s timeout, up
@@ -168,6 +177,10 @@ image first), so no cross-project pull permission is needed.
 Prerequisites: cms.md §7.12 is done (prod project setup, `cl-cms-prod` context with the variables above plus
 `SOURCE_AR_REPO`, WIF for the prod context, prod deployer may read the test registry), and `deploy/prod.env.yaml` no
 longer turns mock sign-in on (Google sign-in has landed). Until then the release stops at `promote-image`, by design.
+
+The `tested-` tag guards against accidents (releasing a commit that never ran in test), not against a malicious
+member who can run jobs with the test context and could add the tag themselves. The real prod gate is the restricted
+`cl-cms-prod` context together with the person who approves `hold-prod`.
 
 1. Pick a commit on `main` whose `mark-tested` job passed. Only those images carry `tested-<commit sha>`, and
    `promote-image` refuses any other commit.

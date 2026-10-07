@@ -20,7 +20,9 @@ shared contract: none in names or triggers. Login uses explicit `gcloud` instead
 | `release-prod` | `smoke-test-prod` | same tags | `cl-cms-prod` | `deploy-prod` | `cimg/gcp:2026.10.1` |
 
 Workspace hand-off: `publish-image` and `promote-image` write `image-ref` (`<registry>/api@sha256:<64 hex>`);
-`deploy-*` read it and write `service-url` and `revision`; `smoke-test-*` read both; `mark-tested` reads `image-ref`.
+`deploy-*` read it and write `deploy-status` (`deployed` or `superseded`), `service-url` and `revision` (empty when
+superseded); `smoke-test-*` read all three and skip when superseded; `mark-tested` reads `deploy-status` (skips when
+superseded) and `image-ref`.
 
 Serial groups: `deploy-test`, `smoke-test-test`, `mark-tested` share `<< pipeline.project.slug >>/deploy-test`;
 `deploy-prod`, `smoke-test-prod` share `<< pipeline.project.slug >>/deploy-prod`.

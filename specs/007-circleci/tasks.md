@@ -128,6 +128,7 @@ Record (R3): the deploy job's `persist_to_workspace` of `revision`, needed by T0
   scenario checks that every one of them is known to the safety check, and that the safety check only lists
   providers the session feature defines.
   - **Done.** Red: the renamed scenario failed (`CONFIG_AUTH_PROVIDERS` did not exist). Green: 34/34. `src/config/env.ts` now exports `CONFIG_AUTH_PROVIDERS` and uses it in its schema; behaviour is unchanged (still only `mock`). The script may also list `google` because the session feature defines it (planned, B-LATER-2).
-- [ ] T017 [US4] Docs (R1, R5): replace "in pipeline order" with what is guaranteed (no rollback to an older commit);
+- [X] T017 [US4] Docs (R1, R5): replace "in pipeline order" with what is guaranteed (no rollback to an older commit);
   state that the `tested-` tag guards against accidents, not against a member who can run jobs with the test
   context, and that the real prod gate is the restricted context plus the approver.
+  - **Done.** Docs and comments only: `docs/deploy.md` (order across pipelines, `mark-tested` row, the `tested-` tag sentence), the config comment, and the workspace hand-off in `contracts/pipeline.md`.
