@@ -22,6 +22,9 @@ const enabledFlag = z
   .default('true')
   .transform((value) => value === 'true' || value === '1');
 
+/** The AUTH_PROVIDER values the configuration accepts (scripts/ci/check-deploy-env.sh must know each one). */
+export const CONFIG_AUTH_PROVIDERS = ['mock'] as const;
+
 const envShape = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().positive().default(3000),
@@ -33,7 +36,7 @@ const envShape = z.object({
   CORS_ORIGINS: csv,
   /** Express `trust proxy` hop count (1 behind a single load balancer such as Cloud Run). */
   TRUST_PROXY: z.coerce.number().int().min(0).default(0),
-  AUTH_PROVIDER: z.enum(['mock']).default('mock'),
+  AUTH_PROVIDER: z.enum(CONFIG_AUTH_PROVIDERS).default('mock'),
   /** Mock auth trusts a request header, so production must opt in explicitly. */
   ALLOW_MOCK_AUTH: booleanFlag,
   /** debug | info | warn | error | silent. */

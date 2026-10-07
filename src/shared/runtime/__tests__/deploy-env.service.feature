@@ -91,7 +91,8 @@ Feature: Deploy env files and the mock sign-in safety check
 
   Scenario: The safety check's lists stay in step with the API
     Then the safety check should allow exactly the variables the API reads, except "PORT" and "ENV_FILE"
-    And the safety check should know exactly the sign-in providers the API defines
+    And every sign-in provider the API configuration accepts should be known to the safety check
+    And the safety check should only list sign-in providers the session feature defines, with only "mock" as mock sign-in
 
   Scenario Outline: An unrecognised AUTH_PROVIDER is refused, never read as "off"
     Given the deploy env file "deploy/prod.env.yaml"

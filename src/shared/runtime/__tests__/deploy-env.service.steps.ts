@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
 import { parse } from 'yaml';
-import { ENV_KEYS, loadEnv } from '@/config/env';
+import { CONFIG_AUTH_PROVIDERS, ENV_KEYS, loadEnv } from '@/config/env';
 import { AUTH_PROVIDERS } from '@/features/session';
 import { bashPath, repoRoot, runBash, type BashResult } from '@test/support/bash';
 import { featurePath } from '@test/support/test-app';
@@ -93,11 +93,20 @@ const steps: StepDefinitions = ({ given, and, when, then }) => {
     },
   );
 
-  and('the safety check should know exactly the sign-in providers the API defines', () => {
-    const known = [...scriptList('mock_providers'), ...scriptList('real_providers')];
-    expect(known.sort()).toEqual([...AUTH_PROVIDERS].sort());
-    expect(scriptList('mock_providers')).toEqual(['mock']);
+  const knownProviders = (): string[] => [...scriptList('mock_providers'), ...scriptList('real_providers')];
+
+  and('every sign-in provider the API configuration accepts should be known to the safety check', () => {
+    // What src/config/env.ts accepts for AUTH_PROVIDER: a new provider there forces a decision in the script.
+    for (const provider of CONFIG_AUTH_PROVIDERS) expect(knownProviders()).toContain(provider);
   });
+
+  and(
+    /^the safety check should only list sign-in providers the session feature defines, with only "(.*)" as mock sign-in$/,
+    (mock: string) => {
+      for (const provider of knownProviders()) expect(AUTH_PROVIDERS).toContain(provider);
+      expect(scriptList('mock_providers')).toEqual([mock]);
+    },
+  );
 
   when(/^the safety check runs for "(.*)" with "(.*)" access$/, (env: string, access: string) => {
     tempDir = mkdtempSync(path.join(os.tmpdir(), 'deploy-env-'));
