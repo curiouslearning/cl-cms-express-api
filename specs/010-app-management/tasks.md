@@ -28,7 +28,7 @@ language guard.
 
 ## Phase 2: Validation
 
-- [ ] T002 [US1, US2, US4] Ajv schema checks, validator cache and issue mapping.
+- [X] T002 [US1, US2, US4] Ajv schema checks, validator cache and issue mapping.
   - **Red first**: `apps.json-schema.service.feature`: the seeded FTM schema compiles and reports version 1.0.0; the
     seeded content validates against the seeded schema; a schema without `x-schema-version`, with a non-string or
     empty one, with an unknown keyword, with an unresolvable `$ref`, or that is not valid JSON Schema is refused with

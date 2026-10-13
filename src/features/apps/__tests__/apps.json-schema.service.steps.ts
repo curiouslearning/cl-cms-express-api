@@ -1,0 +1,134 @@
+import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
+import { featurePath } from '@test/support/test-app';
+import { ftmEnglishStarterFixture, ftmSchemaFixture } from '../apps.fixtures';
+import {
+  checkSchema,
+  compileSchema,
+  createValidatorCache,
+  MAX_CONTENT_ISSUES,
+  validateWith,
+  type ContentCheck,
+  type SchemaCheck,
+  type ValidatorCache,
+} from '../apps.json-schema';
+
+const parse = (json: string): unknown => JSON.parse(json);
+const asSchema = (json: string): Record<string, unknown> => parse(json) as Record<string, unknown>;
+
+/** Validates once, without a cache. */
+const validateOnce = (schema: unknown, data: unknown): ContentCheck => {
+  const checked = checkSchema(schema);
+  if (!checked.ok) throw new Error(`Schema refused: ${checked.message}`);
+  return validateWith(checked.validate, data);
+};
+
+const steps: StepDefinitions = ({ given, when, then }) => {
+  let checked: SchemaCheck | undefined;
+  let result: ContentCheck | undefined;
+  let cache: ValidatorCache;
+  let compiles = 0;
+  let failure: unknown;
+
+  const counting = (schema: Record<string, unknown>) => {
+    compiles += 1;
+    return compileSchema(schema);
+  };
+
+  const invalid = (): Extract<ContentCheck, { valid: false }> => {
+    if (!result || result.valid) throw new Error(`Expected an invalid document, got ${JSON.stringify(result)}`);
+    return result;
+  };
+
+  when('I check the FTM schema fixture', () => {
+    checked = checkSchema(ftmSchemaFixture());
+  });
+
+  when(/^I check the schema (.+)$/, (json: string) => {
+    checked = checkSchema(parse(json));
+  });
+
+  then(/^the schema should be accepted with the version "(.*)"$/, (version: string) => {
+    expect(checked).toMatchObject({ ok: true, version });
+  });
+
+  then(/^the schema should be refused with a message mentioning "(.*)"$/, (text: string) => {
+    if (!checked || checked.ok) throw new Error('Expected the schema to be refused');
+    expect(checked.message).toContain(text);
+  });
+
+  when('I validate the English starter fixture against the FTM schema fixture', () => {
+    result = validateOnce(ftmSchemaFixture(), ftmEnglishStarterFixture());
+  });
+
+  when(/^I validate the English starter fixture with "(.*)" removed against the FTM schema fixture$/, (path: string) => {
+    const document = ftmEnglishStarterFixture();
+    const keys = path.split('/');
+    const last = keys.pop() ?? '';
+    const parent = keys.reduce<unknown>((value, key) => (value as Record<string, unknown>)[key], document);
+    Reflect.deleteProperty(parent as object, last);
+    result = validateOnce(ftmSchemaFixture(), document);
+  });
+
+  when(/^I validate the document (.+) against the schema (.+)$/, (data: string, schema: string) => {
+    result = validateOnce(parse(schema), parse(data));
+  });
+
+  when(/^I validate a document with (\d+) wrong items against the schema (.+)$/, (count: string, schema: string) => {
+    result = validateOnce(parse(schema), Array.from({ length: Number(count) }, (_, i) => i));
+  });
+
+  then('the document should be valid', () => {
+    expect(result).toEqual({ valid: true });
+  });
+
+  then(/^the document should be invalid with (\d+) problems?$/, (total: string) => {
+    expect(invalid().total).toBe(Number(total));
+  });
+
+  then('the problems should be:', (table: { path: string; message: string }[]) => {
+    expect(invalid().issues).toEqual(table);
+  });
+
+  then(/^(\d+) problems should be listed, the first at "(.*)" and the last at "(.*)"$/, (count: string, first: string, last: string) => {
+    const { issues } = invalid();
+    expect(issues).toHaveLength(Number(count));
+    expect(Number(count)).toBe(MAX_CONTENT_ISSUES);
+    expect(issues[0]?.path).toBe(first);
+    expect(issues.at(-1)?.path).toBe(last);
+  });
+
+  given('a validator cache', () => {
+    compiles = 0;
+    cache = createValidatorCache({ compile: counting });
+  });
+
+  given(/^a validator cache of at most (\d+) validators$/, (max: string) => {
+    compiles = 0;
+    cache = createValidatorCache({ max: Number(max), compile: counting });
+  });
+
+  when(/^I validate (.+) for app "(.*)" with the (?:stored )?schema (.+)$/, (data: string, id: string, schema: string) => {
+    failure = undefined;
+    const parsed = asSchema(schema);
+    try {
+      result = cache.validate({ id, schemaVersion: String(parsed['x-schema-version']), schema: parsed }, parse(data));
+    } catch (error: unknown) {
+      failure = error;
+    }
+  });
+
+  then(/^the cache should have compiled (\d+) schemas?$/, (count: string) => {
+    expect(compiles).toBe(Number(count));
+  });
+
+  then('the last document should be invalid', () => {
+    expect(invalid().total).toBeGreaterThan(0);
+  });
+
+  then(/^validating should fail with "(.*)"$/, (text: string) => {
+    expect(failure).toBeInstanceOf(Error);
+    expect((failure as Error).message).toContain(text);
+  });
+};
+
+autoBindSteps([loadFeature(featurePath(__dirname, 'apps.json-schema.service.feature'))], [steps]);
