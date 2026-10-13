@@ -37,6 +37,9 @@ export function mediaType(kind: MediaKind, declared: string): MediaType | undefi
   return extension === undefined ? undefined : { contentType, extension };
 }
 
+/** Top-level key prefixes of every phonics file (db:reset clears them from a local store). */
+export const PHONICS_OBJECT_PREFIXES = ['graphemes', 'words'] as const;
+
 export const graphemeImageKey = (graphemeId: string, extension: string): string => `graphemes/${graphemeId}/image.${extension}`;
 export const soundAudioKey = (graphemeId: string, soundId: string, extension: string): string =>
   `graphemes/${graphemeId}/sounds/${soundId}/audio.${extension}`;

@@ -1,4 +1,5 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { sql } from 'drizzle-orm';
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
@@ -18,8 +19,11 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   let report: string | undefined;
   let failure: string | undefined;
   let remembered = '';
+  let objectsDir: string | undefined;
 
   afterEach(async () => {
+    if (objectsDir) rmSync(objectsDir, { recursive: true, force: true });
+    objectsDir = undefined;
     await inspect?.close();
     await scratch?.drop();
     inspect = undefined;
@@ -163,6 +167,33 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
 
   and(/^the message should not contain "(.*)"$/, (text: string) => {
     expect(failure).not.toContain(text);
+  });
+
+  and(/^a local object store directory holding (.*)$/, (list: string) => {
+    objectsDir = mkdtempSync(path.join(tmpdir(), 'cl-reset-'));
+    for (const [, key = ''] of list.matchAll(/"([^"]+)"/g)) {
+      const file = path.join(objectsDir, key);
+      mkdirSync(path.dirname(file), { recursive: true });
+      writeFileSync(file, 'x');
+    }
+  });
+
+  when(/^I run "(.*)" with that object store directory$/, async (command: string) => {
+    await run(command, { DATABASE_URL: scratch?.url, OBJECT_STORE_DIR: objectsDir });
+    expect(failure).toBeUndefined();
+  });
+
+  when(/^I run "(.*)" with the GCS driver and the bucket "(.*)"$/, async (command: string, bucket: string) => {
+    await run(command, { DATABASE_URL: scratch?.url, OBJECT_STORE_DRIVER: 'gcs', GCS_CMS_BUCKET: bucket });
+    expect(failure).toBeUndefined();
+  });
+
+  then(/^the object store directory should (not )?hold "(.*)"$/, (not: string | undefined, key: string) => {
+    expect(existsSync(path.join(objectsDir ?? '', key))).toBe(!not);
+  });
+
+  then(/^the report should mention "(.*)"$/, (text: string) => {
+    expect(report).toContain(text);
   });
 };
 

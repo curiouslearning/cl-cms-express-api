@@ -1,6 +1,9 @@
+import { rmSync } from 'node:fs';
+import path from 'node:path';
 import { loadDatabaseConfig, loadObjectStoreConfig } from '@/config/env';
+import { PHONICS_OBJECT_PREFIXES } from '@/features/phonics';
 import type { ObjectStore } from '@/shared/storage/object-store';
-import { createConfiguredObjectStore } from '@/shared/storage/object-store-config';
+import { createConfiguredObjectStore, type ObjectStoreConfig } from '@/shared/storage/object-store-config';
 import { createDatabase, type Database } from './client';
 import { assertLocalDatabaseUrl, describeDatabaseUrl } from './local';
 import { runMigrations } from './migrate';
@@ -29,14 +32,33 @@ const done = async (work: Promise<void>): Promise<undefined> => {
   return undefined;
 };
 
+/**
+ * After a reset no row points to a phonics file, so the local store's phonics folders are removed too (other files,
+ * such as content-item seed blobs, stay). A bucket is never touched: reset is for local databases.
+ */
+export function clearLocalPhonicsFiles(config: ObjectStoreConfig): string {
+  if (config.driver === 'gcs') return `object store: the GCS bucket ${config.bucket} left as it is (db:reset never touches a bucket)`;
+  for (const prefix of PHONICS_OBJECT_PREFIXES) rmSync(path.resolve(config.dir, prefix), { recursive: true, force: true });
+  return `object store: removed the phonics files (${PHONICS_OBJECT_PREFIXES.map((p) => `${p}/`).join(', ')}) under ${config.dir}`;
+}
+
 /** The named commands of `npm run db:<command>`. */
 export const DB_COMMANDS: Record<string, DbCommand> = {
   /** Applies pending migrations. Not destructive, so not limited to local databases. */
   migrate: { local: false, objects: false, run: ({ db }) => done(runMigrations(db)) },
   /** Loads the fixtures (mock data); a second run changes nothing. */
   seed: { local: true, objects: false, run: ({ db }) => done(seedDatabase(db)) },
-  /** Drops and recreates the schema, then migrates and seeds. */
-  reset: { local: true, objects: false, run: ({ db }) => done(resetDatabase(db)) },
+  /** Drops and recreates the schema, then migrates and seeds; clears the local phonics files. */
+  reset: {
+    local: true,
+    objects: false,
+    run: async ({ db, env }) => {
+      // Read first: an invalid object store setting stops the reset before anything is dropped.
+      const config = loadObjectStoreConfig(env);
+      await resetDatabase(db);
+      return clearLocalPhonicsFiles(config);
+    },
+  },
 };
 
 /** Stands in for the object store of a command that did not ask for one. */

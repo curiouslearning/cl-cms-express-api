@@ -103,12 +103,13 @@ Order: schema/repository, then service + routes per resource, then media, infras
   - **Add**: `COMMANDS` entries become `{ local, run(ctx) }` with `ctx = { db, objects, env }`; `objects` from
     `createConfiguredObjectStore(loadObjectStoreConfig(env))` (no seed blobs), opened only for commands that need it.
   - **Done.** Red: 3 of 4 context scenarios failed against the old command map. Green: 4/4 (in both suites); `scripts.db` unchanged and green. Entries are `{ local, objects, run(ctx) }`; `objects` is opened from `loadObjectStoreConfig` only for entries that declare it (no seed blobs), a returned string is appended to the report, and `runDbCommand` takes an optional command map for tests.
-- [ ] T010 [US5] `db:reset` clears the local phonics files.
+- [X] T010 [US5] `db:reset` clears the local phonics files.
   - **Red first**: `scripts.db.feature`: after reset, files under `graphemes/` and `words/` in the local object store
     directory are gone and other files (content-item blobs) are kept; with `OBJECT_STORE_DRIVER=gcs` reset touches
     no object store and says so.
   - **Add**: reset removes the `graphemes/` and `words/` prefixes of the local store directory (local driver only;
     never GCS: reset is local-only).
+  - **Done.** Red: both new scenarios failed (files kept, no report line). Green: `scripts.db` 10/10. Reset reads the object store settings before dropping anything, removes `graphemes/` and `words/` under `OBJECT_STORE_DIR` (content files stay), and with `OBJECT_STORE_DRIVER=gcs` touches no bucket and says so. The prefixes are the phonics feature's `PHONICS_OBJECT_PREFIXES`.
 - [ ] T011 [US5] FTM seeder `npm run db:seed:ftm`.
   - **Red first**: `phonics.seed-ftm.feature` against the mock repository, an in-memory store and a small fixture
     copy (`__tests__/fixtures/ftm/`): tiles (targets + foils, a–z reused), audio attached when present, missing audio

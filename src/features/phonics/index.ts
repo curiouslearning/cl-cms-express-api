@@ -14,6 +14,7 @@ export type {
   WordRecord,
   WordSegmentRecord,
 } from './phonics.repository';
+export { PHONICS_OBJECT_PREFIXES } from './phonics.media';
 export { createMockPhonicsRepository } from './phonics.repository.mock';
 export { createPostgresPhonicsRepository, seedPhonics } from './phonics.repository.postgres';
 export { graphemeSoundsTable, graphemesTable, phonemesTable, wordSegmentsTable, wordsTable } from './phonics.schema';
