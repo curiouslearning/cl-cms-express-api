@@ -155,6 +155,14 @@ Order: schema/repository, then service + routes per resource, then media, infras
     shared keyed lock (`src/shared/data/keyed-lock.ts`). The services keep their early checks and map the new
     outcomes (400 `VALIDATION_ERROR` on `languageCode`; 409). Green: 4/4 on the mocks and on Postgres.
 
+- [X] T016 [US4] The local object store removes the folders a delete leaves empty (QA finding: deleting phonics
+  files left `graphemes/<id>/sounds/<sid>/` and `words/<id>/` behind). Shared store code (spec 003/008).
+  - **Red first**: `src/shared/storage/__tests__/object-store.service.feature`: after deleting a sound's and a word's
+    audio, `graphemes/g1/sounds` and `words` are gone while `graphemes/g1` (still holding an image) and the store root
+    remain. It failed before the change.
+  - **Done.** `createLocalObjectStore().delete` prunes empty parent folders up to (not including) the store root.
+    Green: object store 13/13.
+
 ## Dependencies
 
 T001 → … → T012 in order (T006 needs only T003; T008 needs nothing from phonics; T009 needs T008's configured

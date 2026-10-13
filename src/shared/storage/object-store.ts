@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 export interface StoredObject {
@@ -68,6 +68,21 @@ export function createLocalObjectStore(dir: string, seed: ObjectSeed = {}): Obje
     if (!file.startsWith(root + path.sep)) throw new Error(`Invalid object key "${key}"`);
     return file;
   };
+  /**
+   * Removes `folder` and its parents while they are empty, never the store root itself. The store's methods are
+   * synchronous, so in one process no write can land between the check and the removal.
+   */
+  const pruneEmptyFolders = (folder: string): void => {
+    for (let current = folder; current.startsWith(root + path.sep); current = path.dirname(current)) {
+      try {
+        if (readdirSync(current).length > 0) return;
+        rmdirSync(current);
+      } catch {
+        // Gone already, or a file arrived meanwhile: either way there is nothing (more) to prune.
+        return;
+      }
+    }
+  };
   const writeType = (file: string, contentType: string): void => {
     writeFileSync(`${file}.type`, contentType, 'utf8');
   };
@@ -111,6 +126,7 @@ export function createLocalObjectStore(dir: string, seed: ObjectSeed = {}): Obje
       const file = fileFor(key);
       rmSync(file, { force: true });
       rmSync(`${file}.type`, { force: true });
+      pruneEmptyFolders(path.dirname(file));
       return Promise.resolve();
     },
     exists: (key) => Promise.resolve(existsSync(fileFor(key))),

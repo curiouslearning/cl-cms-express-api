@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
@@ -87,6 +87,18 @@ const steps: StepDefinitions = ({ given, when, then }) => {
 
   then('the store should refuse the key', () => {
     expect(refused).toBeInstanceOf(Error);
+  });
+
+  then(/^the store folder "(.*)" should be gone$/, (folder: string) => {
+    expect(existsSync(path.join(scratch, 'objects', folder))).toBe(false);
+  });
+
+  then(/^the store folder "(.*)" should remain$/, (folder: string) => {
+    expect(existsSync(path.join(scratch, 'objects', folder))).toBe(true);
+  });
+
+  then('the store root should remain', () => {
+    expect(existsSync(path.join(scratch, 'objects'))).toBe(true);
   });
 };
 
