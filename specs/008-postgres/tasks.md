@@ -142,6 +142,6 @@ Every repository task (T002–T011) delivers, for its feature:
   - **Done.** README (getting started on Postgres, scripts table, health, data sources, schema changes, layout),
     CLAUDE.md (commands, data, the Postgres files of a feature), constitution 1.2.1 → 1.3.0 (I, II, III, V, stack row).
     env.README was updated in T012. Also replaces a NUL byte that T015 wrote into this file by mistake with the
-    text ` `. Gates: default 742/742, `test:db` 422/422.
+    text `\u0000`. Gates: default 742/742, `test:db` 422/422.
 - [X] T017 [US1–US4] Acceptance run: AC1–AC6 from a clean `cms` database, recorded in `quickstart.md`.
   - **Done.** AC1–AC6 all PASS; results in `quickstart.md`.
