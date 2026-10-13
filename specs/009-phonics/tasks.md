@@ -1,0 +1,105 @@
+# Tasks: Phonics (graphemes, phonemes, sounds, words) with media
+
+**Input**: [spec.md](spec.md), [plan.md](plan.md), [research.md](research.md), [data-model.md](data-model.md),
+[contracts/graphemes-words-contract.md](contracts/graphemes-words-contract.md), [quickstart.md](quickstart.md)
+
+One commit per task (constitution VIII). `npm run typecheck`, `npm run lint`, `npm run test:coverage` (≥ 80 %) and
+`npm run test:db` pass before each commit. Scenarios are written first and seen to fail (Red) inside each task.
+Order: schema/repository, then service + routes per resource, then media, infrastructure (GCS), seeder, docs.
+
+## Phase 1: Persistence
+
+- [ ] T001 [US1, US2, US5] Phonics schema, migration, repository for graphemes, phonemes and sounds, base seed.
+  - **Red first**: `src/features/phonics/__tests__/phonics.repository.feature` + `phonics.repository.contract.ts`,
+    bound to the mock (`phonics.repository.steps.ts`) and Postgres (`phonics.repository.db.steps.ts`): base seed
+    (26 graphemes a–z sorted, each with one sound of its letter's phoneme); case-sensitive uniqueness (insert
+    refused as taken, "A" next to "a" allowed); update (patch, empty patch, rename to a taken text → `'taken'`,
+    unknown → `'not-found'`); phonemes likewise; sounds: insert (taken pair, missing grapheme or phoneme), ordering
+    by sortOrder then creation then id, update (taken, missing phoneme), delete; phoneme delete refused while a sound
+    uses it; grapheme delete removes its sounds and returns them; `countByLanguage`. `scripts.db.feature` table
+    counts include the new tables.
+  - **Add**: `phonics.schema.ts` (all 5 tables, data-model.md), `npm run db:generate -- --name phonics`,
+    `phonics.repository.ts`, `.mock.ts`, `.postgres.ts` (`seedPhonics`), `phonics.fixtures.ts`, `index.ts`
+    (exports only; no router yet), registration in `repositories.ts`, `schema.ts`, `seed.ts`.
+- [ ] T002 [US3] Words repository: words and segments.
+  - **Red first**: contract scenarios: insert with segments (order kept, repeats allowed, empty allowed), taken
+    text, missing sound → `'missing'`; list sorted by text; update text and/or replace segments; delete removes
+    segments; sound and grapheme deletes refused (`'in-use'`) while a segment uses the sound; `countByLanguage`
+    counts words.
+  - **Add**: word methods in the port, mock and Postgres (transactions, `FOR SHARE` / `FOR UPDATE` locks per
+    research R3).
+
+## Phase 2: Service and routes
+
+- [ ] T003 [US1] Phonemes API, `ValidationError`, the "language exists" port.
+  - **Red first**: `phonics.api.feature` phoneme scenarios: list (language required → 400; sorted; unknown language
+    → []), create (201 + Location, trimming, empty ipa → null, duplicate 409, case-sensitive, unknown language 400
+    `VALIDATION_ERROR` with details, strict body 400), patch (label, ipa null, taken 409, unknown 404, returns
+    `Phoneme`), delete (204, used by a sound 409, unknown 404), 401 anonymous, 403 contributor on writes, malformed
+    id 400. `phonics.service.feature`: create uses the clock and id generator. `error-handling.feature`: an
+    `AppError` with details carries them.
+  - **Add**: `ValidationError` + handler, `phonics.validation.ts`, `phonics.types.ts`, `phonics.service.ts`,
+    `phonics.routes.ts`, `phonicsModule`, mount `/api/phonemes` in `app.ts` with `languageExists`, openapi.yaml
+    (`/api/phonemes`, `/api/phonemes/{id}`, schemas `Phoneme`).
+- [ ] T004 [US2] Graphemes and sounds API.
+  - **Red first**: api scenarios: list (26 a–z with sounds), get (404, malformed 400), create (201 + Location, notes
+    default, duplicate 409, unknown language 400), patch (text, notes, taken 409), delete (204, sounds gone);
+    sounds: add (201, sortOrder last, same phoneme 409, other-language phoneme 400, unknown phoneme 400), patch
+    (phonemeId, sortOrder, reorder visible in the grapheme), delete (204), sound of another grapheme 404; roles
+    (401/403).
+  - **Add**: grapheme and sound service + routes, mount `/api/graphemes`, openapi.yaml (`Grapheme`, `Sound`,
+    `PhonemeRef` schemas and 4 paths).
+- [ ] T005 [US3] Words API.
+  - **Red first**: api scenarios: create "cat" with c·a·t sounds (segments with `graphemeText` and phoneme), empty
+    segments, repeated sound, sound of another language 400, unknown sound 400, duplicate 409, unknown language 400;
+    list sorted; get 404; patch text, replace segments, taken 409; delete 204; deleting a used sound or its grapheme
+    → 409; roles.
+  - **Add**: word service + routes, mount `/api/words`, openapi.yaml (`Word`, `WordSegment`).
+- [ ] T006 [US2] Language delete guard.
+  - **Red first**: `languages.api.feature`: a language with only phonics content → 409 "has graphemes, phonemes or
+    words"; after deleting them → 204. `languages.service.feature`: the port is consulted.
+  - **Add**: `countPhonics` port in `languagesModule`, wired to `phonics.countForLanguage` in `app.ts`.
+
+## Phase 3: Media
+
+- [ ] T007 [US4] Grapheme image, sound audio and word audio: upload, serve, delete, cleanup.
+  - **Red first**: api scenarios for the three file routes: `PUT` PNG/JPEG/WEBP and MP3/WAV/OGG/WEBM (200, response
+    shapes `Grapheme`/`Sound`/`Word`, `hasImage`/`hasAudio`), `GET` bytes + content type + `Cache-Control: private,
+    no-cache` with `?v=` ignored, replace png→jpg deletes the old object, WAV aliases → `audio/wav`, `video/webm` →
+    `audio/webm` for audio only, 415 wrong type, 415 JSON body, 413 over the limit, 400 missing `file`, 404 unknown
+    entity, `GET` without file 404, `DELETE` 204 twice, contributor 403; deleting a grapheme, sound or word deletes
+    its objects. Service scenarios for media normalisation and keys.
+  - **Add**: `phonics.media.ts`, service + routes, `uploadLimits.media` in `AppDeps`, api-steps support for `PUT`
+    multipart with a given part type and size, remembered response fields in URLs, binary body checks; openapi.yaml
+    (6 file paths: binary GET, multipart PUT, DELETE).
+
+## Phase 4: Infrastructure and seeding
+
+- [ ] T008 [US6] GCS object store driver and `OBJECT_STORE_DRIVER`.
+  - **Red first**: `src/shared/storage/__tests__/gcs-object-store.service.feature` against a fake bucket (put file,
+    put bytes, get with content type, missing → undefined, exists, idempotent delete, invalid key refused, other
+    errors propagate); `object-store-config` scenarios (local default, gcs needs a bucket); `env.feature`
+    (`OBJECT_STORE_DRIVER=gcs` without `GCS_CMS_BUCKET` refused); `env-docs.feature` (`GCS_CMS_BUCKET` read, no longer
+    planned); `deploy-env.service.feature` (the two variables pass the deploy check); install guard green with the
+    new packages.
+  - **Add**: `@google-cloud/storage` 8.2.0, `gcs-object-store.ts`, `object-store-config.ts`, env schema +
+    `loadObjectStoreConfig`, `server.ts` uses it, `.env.example`, `env.README.md`, `check-deploy-env.sh`.
+- [ ] T009 [US5] FTM seeder `npm run db:seed:ftm`.
+  - **Red first**: `phonics.seed-ftm.feature` against the mock repository, an in-memory store and a small fixture
+    copy (`__tests__/fixtures/ftm/`): tiles (targets + foils, a–z reused), audio attached when present, missing audio
+    reported, words with segments and audio, whitespace in audio paths trimmed, second run changes nothing (rows and
+    objects), existing audio and words kept, missing folder/JSON and missing English refused. `scripts.db.feature`:
+    `seed:ftm` on a scratch database with the fixture folder seeds and is idempotent; refuses a non-local URL; usage
+    lists the command.
+  - **Add**: `phonics.seed-ftm.ts`, command map context `{ db, objects, env }`, `seed:ftm` entry, `db:seed:ftm`
+    script, `FTM_SOURCE_DIR` docs (env.README.md, commented line in `.env.example`, env-docs scenario).
+
+## Phase 5: Documentation
+
+- [ ] T010 [US1–US6] README: the phonics API, files, `db:seed:ftm`, GCS driver; run the local acceptance
+  (`db:migrate`, `db:seed`, `db:seed:ftm` twice, smoke test) and record the results here.
+
+## Dependencies
+
+T001 → T002 → T003 → T004 → T005 → T006 → T007 → T008 → T009 → T010 (T006 needs only T003; T008 needs nothing from
+phonics but T009 needs T008's configured object store).
