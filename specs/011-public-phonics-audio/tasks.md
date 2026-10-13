@@ -77,7 +77,7 @@ inside each task. No schema or migration changes.
     of `publicAudioUrl` (and of a content's `publicUrl`), and without trust they are ignored. Test support: a
     `trustProxy` option in `createTestContext`.
 
-- [ ] T007 [US1] Serve public audio without copying the stored bytes.
+- [X] T007 [US1] Serve public audio without copying the stored bytes.
   - **Add**: `Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)` in `phonics.routes.ts` (public and
     signed-in file responses); the existing byte-equality scenarios cover it. The hash is still computed per request
     (storing it at upload time is deferred).

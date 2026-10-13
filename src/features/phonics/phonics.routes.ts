@@ -45,10 +45,13 @@ async function withFile<T>(req: Request, limits: MediaLimits, use: (file: Upload
   }
 }
 
+/** A Buffer view of the stored bytes (no copy). */
+const asBuffer = (bytes: Uint8Array): Buffer => Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+
 /** Files are only for signed-in users and change in place, so browsers revalidate every time. */
 function sendFile(res: Response, file: StoredObject): void {
   res.setHeader('Cache-Control', 'private, no-cache');
-  res.type(file.contentType).send(Buffer.from(file.bytes));
+  res.type(file.contentType).send(asBuffer(file.bytes));
 }
 
 /** Mounted at /api/phonemes. */
@@ -220,7 +223,7 @@ export function createWordsRouter(
  */
 function sendPublicFile(res: Response, file: StoredObject): void {
   res.setHeader('ETag', `"${createHash('sha256').update(file.bytes).digest('base64url')}"`);
-  res.type(file.contentType).send(Buffer.from(file.bytes));
+  res.type(file.contentType).send(asBuffer(file.bytes));
 }
 
 /**
