@@ -1,0 +1,90 @@
+# Tasks: App management
+
+**Input**: [spec.md](spec.md), [plan.md](plan.md), [research.md](research.md), [data-model.md](data-model.md),
+[contracts/app-management-contract.md](contracts/app-management-contract.md), [contracts/apps-api.md](contracts/apps-api.md),
+[quickstart.md](quickstart.md)
+
+One commit per task (constitution VIII). `npm run typecheck`, `npm run lint`, `npm run test:coverage` (≥ 80 %) and
+`npm run test:db` pass before each commit. Scenarios are written first and seen to fail (Red) inside each task.
+Order: schema/repository, validator, service + routes per resource, public endpoint, language guard.
+
+## Phase 1: Persistence
+
+- [ ] T001 [US2, US4] Apps schema, migration, repository (mock + Postgres), seed.
+  - **Red first**: `src/features/apps/__tests__/apps.repository.feature` + `apps.repository.contract.ts`, bound to
+    the mock (`apps.repository.steps.ts`) and Postgres (`apps.repository.db.steps.ts`): the seed (FTM app, its
+    schema byte-equal to the fixture file, one English starter content with 3 levels and the leading space kept in
+    `FeedbackAudios[1]`); apps sorted by name; insert (taken name); update (patch, empty patch, rename to taken →
+    `'taken'`, unknown → `'not-found'`); delete (`'in-use'` while it has contents, then deleted); content counts;
+    contents: insert (unknown app → `'no-app'`, unknown language → `'no-language'`, same name+lang → `'taken'`,
+    same name in another language allowed), list sorted and filtered by language without `data`, update (rename to
+    taken, language change to an unknown language), delete; `countByLanguage`; a racing content insert and app
+    delete never leave a content without its app. `scripts.db.feature` table counts include the new tables.
+  - **Add**: `apps.schema.ts`, `npm run db:generate -- --name apps`, `apps.repository.ts`, `.mock.ts`,
+    `.postgres.ts` (`countAppContentRows`, `seedApps`), `apps.fixtures.ts`, `fixtures/*.json`, `index.ts` (exports
+    only), registration in `repositories.ts` (mock: `languageExists` + shared `lockLanguage`; Postgres:
+    `lockLanguageForShare`), `schema.ts`, `seed.ts`.
+
+## Phase 2: Validation
+
+- [ ] T002 [US1, US2, US4] Ajv schema checks, validator cache and issue mapping.
+  - **Red first**: `apps.json-schema.service.feature`: the seeded FTM schema compiles and reports version 1.0.0; the
+    seeded content validates against the seeded schema; a schema without `x-schema-version`, with a non-string or
+    empty one, with an unknown keyword, with an unresolvable `$ref`, or that is not valid JSON Schema is refused with
+    a message naming the problem; issues map to `{ path, message }` with `/` for the root and the extra property
+    named; more than 50 issues are cut to 50 with the total kept; the cache compiles once per (app, version, schema
+    text) and recompiles when the schema text changes under the same version.
+  - **Add**: `ajv` dependency, `apps.json-schema.ts`.
+
+## Phase 3: Service and routes
+
+- [ ] T003 [US1] Apps API (`/api/apps`, `/api/apps/{id}`) and the per-mount JSON body limit.
+  - **Red first**: `apps.api.feature` app scenarios: list (seed, sorted, `contentCount`), get (404, malformed 400,
+    full app with `schema`), create (201 + Location, trimming, `schemaVersion` from the schema, `contentCount` 0,
+    `createdBy`; duplicate 409; bad URL, empty name, missing/invalid/non-compiling schema, unknown field → 400),
+    patch (name, url, schema → new `schemaVersion`; taken name 409; unknown 404; empty body 200), delete (409 with
+    contents, 204 without, 404), roles (401 anonymous, 403 for user and contributor on writes), a schema body over
+    100 kB is accepted. `apps.service.feature`: create uses the clock and id generator. `access.api.feature`
+    (or the CORS/limits feature): other routes keep the 100 kB limit.
+  - **Add**: `apps.validation.ts`, `apps.types.ts`, `apps.service.ts`, `apps.routes.ts`, `appsModule`,
+    `Mount.jsonLimit` in `app.ts`, mount `/api/apps` (signed-in, 5 MB), openapi.yaml (`/api/apps`,
+    `/api/apps/{id}`, schemas `AppSummary`, `App`).
+
+- [ ] T004 [US2] Contents API (`/api/apps/{id}/contents…`).
+  - **Red first**: api scenarios: list (seed summary without `data`, `?lang=en`, `?lang=fr` → [], unknown app 404),
+    get (full with `data`; content of another app 404; unknown 404), create (201 + Location, `schemaVersion` stamped,
+    `createdBy`/`updatedBy`; unknown language 400 with `details.0.path` `["langCode"]`; invalid data 422
+    `CONTENT_INVALID` with JSON Pointer paths incl. `/`; same name+lang 409, other language fine; unknown app 404;
+    a ~1.5 MB document accepted; over 5 MB 413), patch (rename; re-stamps `schemaVersion` after the app schema
+    changed; an app schema update leaves existing contents with their old version; invalid data 422; taken 409;
+    unknown language 400), delete (204, then 404), roles (401, 403 contributor on writes, reads allowed).
+  - **Add**: `UnprocessableContentError` (422) in `src/shared/http/errors.ts`, content service methods and routes,
+    openapi.yaml (`/api/apps/{id}/contents`, `/api/apps/{id}/contents/{contentId}`, `AppContentSummary`,
+    `AppContent`, the 422 response).
+
+## Phase 4: Public content and launch URL
+
+- [ ] T005 [US3] Public content endpoint, any-origin CORS, `PUBLIC_API_BASE` and `publicUrl`.
+  - **Red first**: api scenarios: anonymous GET returns exactly the stored document with `Access-Control-Allow-Origin: *`,
+    no credentials header and `Cache-Control: no-store`, from an allowed origin, a foreign origin and no origin;
+    preflight from a foreign origin → 204 with `*`; a session cookie is not needed and not used; unknown id 404 with
+    `*`; malformed id 400; a foreign origin still gets no CORS headers on `/api/apps`; contents carry `publicUrl`
+    (request origin; `PUBLIC_API_BASE` when set). `env.feature` / `env-docs.feature` / `app-options.feature` /
+    `deploy-env` scenarios for `PUBLIC_API_BASE` (optional, absolute http(s), trailing slash removed).
+  - **Add**: `Mount.anyOrigin` + `createCors({ anyOriginPaths })`, public router, `publicApiBase` in `AppDeps` and
+    `appOptionsFromEnv`, `PUBLIC_API_BASE` in `env.ts`, `.env.example`, `env.README.md`,
+    `scripts/ci/check-deploy-env.sh`, openapi.yaml (`/api/public/contents/{contentId}`, `publicUrl`).
+
+## Phase 5: Language guard
+
+- [ ] T006 [US2] Deleting a language that app contents use is refused.
+  - **Red first**: `languages.api.feature`: a language with only app contents → 409 mentioning "app contents"; after
+    deleting them → 204. `languages.service.feature`: the port is consulted. `language-references.feature` (mock and
+    Postgres): a content create for a deleted language reports `'no-language'`; deleting a language an app content
+    uses reports `'in-use'`; racing deletes and content creates never leave a content without its language.
+  - **Add**: `countAppContents` port in the languages service (message), reference count in `repositories.ts`
+    (mock and Postgres) includes app contents, wiring in `app.ts`.
+
+## Dependencies
+
+T001 → T002 → T003 → T004 → T005; T006 needs T001 and T004 (contents via the API). Sequential (one shared app wiring).
