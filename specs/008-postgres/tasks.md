@@ -81,7 +81,9 @@ Every repository task (T002–T011) delivers, for its feature:
   - **Done.** Red: Postgres binding failed to load (no repository). Green: 9/9 on both; every publishing scenario
     still passes after the rules moved to `publishing.transitions.ts`. Migration `drizzle/0007_publishing.sql`
     (single row, `check (id = 1)`).
-- [ ] T010 [US1] session: `sessions`. Contract: insert, find, delete, unknown id.
+- [X] T010 [US1] session: `sessions`. Contract: insert, find, delete, unknown id.
+  - **Done.** Red: Postgres binding failed to load (no repository). Green: 2/2 on both (plus replace on insert).
+    Migration `drizzle/0008_sessions.sql`. Sessions start empty; nothing is seeded.
 - [ ] T011 [US1] previews: `previews`. Contract: insert, find before expiry, expired token not found and removed,
   zips round-trip.
 
