@@ -1,5 +1,5 @@
 import { languagesFixtures } from './languages.fixtures';
-import type { LanguageRecord, LanguagesRepository } from './languages.repository';
+import { byCode, type LanguageRecord, type LanguagesRepository } from './languages.repository';
 
 /** In-memory languages repository over a private copy of the seed. */
 export function createMockLanguagesRepository(
@@ -9,7 +9,7 @@ export function createMockLanguagesRepository(
 
   return {
     findAll: () =>
-      Promise.resolve(structuredClone([...rows.values()]).sort((a, b) => a.code.localeCompare(b.code))),
+      Promise.resolve(structuredClone([...rows.values()]).sort(byCode)),
 
     findByCode: (code) => Promise.resolve(structuredClone(rows.get(code))),
 

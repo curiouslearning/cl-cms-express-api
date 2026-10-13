@@ -1,4 +1,5 @@
 import { seedEngines } from '@/features/engines';
+import { seedLanguages } from '@/features/languages';
 import type { Database } from './client';
 
 /**
@@ -7,4 +8,5 @@ import type { Database } from './client';
  */
 export async function seedDatabase(db: Database): Promise<void> {
   await seedEngines(db);
+  await seedLanguages(db);
 }

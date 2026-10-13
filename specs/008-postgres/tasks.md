@@ -47,8 +47,10 @@ Every repository task (T002–T011) delivers, for its feature:
     `structuredClone` builds Dates in another realm under Jest); the Postgres binding failed to load (no
     repository). Green: 9/9 on both. Shared helpers `src/shared/db/columns.ts` (`instant`) and `rows.ts`
     (`single`, `insertMissing`). Migration `drizzle/0000_engines.sql`.
-- [ ] T003 [US1] languages: `languages`. Contract: sorted by code, insert refuses a taken code (also concurrently),
+- [X] T003 [US1] languages: `languages`. Contract: sorted by code, insert refuses a taken code (also concurrently),
   update (patch and empty patch), unknown code, delete.
+  - **Done.** Red: Postgres binding failed to load (no repository). Green: 6/6 on both. Migration
+    `drizzle/0001_languages.sql`.
 - [ ] T004 [US1] users: `users`. Contract: sorted by email (locale-aware), lookups are case-insensitive, insert
   refuses a taken email, update, delete, reassign auto-add targets.
 - [ ] T005 [US1] mcp-tokens: `mcp_tokens`. Contract: ordered by owner then creation (ties: insertion order), owner
