@@ -1,3 +1,4 @@
+import { createServer, connect, type AddressInfo, type Server, type Socket } from 'node:net';
 import { sql } from 'drizzle-orm';
 import type { Express } from 'express';
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
@@ -127,6 +128,83 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     (database: string, objectStore: string) => {
       expect(readiness?.status).toBe(503);
       expect(readiness?.body).toEqual({ status: 'not-ready', checks: { objectStore, database } });
+    },
+  );
+
+  // A TCP proxy in front of the test database: "the database goes away and comes back" without stopping the shared
+  // local Postgres. While down it resets every open and new connection.
+  let proxy: Server | undefined;
+  let forwarding = true;
+  const sockets = new Set<Socket>();
+
+  afterEach(async () => {
+    for (const socket of sockets) socket.destroy();
+    sockets.clear();
+    const server = proxy;
+    proxy = undefined;
+    if (server) {
+      await new Promise<void>((resolve) => {
+        server.close(() => {
+          resolve();
+        });
+      });
+    }
+    forwarding = true;
+  });
+
+  const track = (socket: Socket): void => {
+    sockets.add(socket);
+    socket.on('close', () => sockets.delete(socket));
+    socket.on('error', () => socket.destroy());
+  };
+
+  const startProxy = async (target: URL): Promise<number> => {
+    const server = createServer((incoming) => {
+      track(incoming);
+      if (!forwarding) {
+        incoming.destroy();
+        return;
+      }
+      const outgoing = connect(Number(target.port || 5432), target.hostname);
+      track(outgoing);
+      incoming.pipe(outgoing).pipe(incoming);
+      incoming.on('close', () => outgoing.destroy());
+      outgoing.on('close', () => incoming.destroy());
+    });
+    proxy = server;
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    return (server.address() as AddressInfo).port;
+  };
+
+  given('an app whose readiness pings the test database through a proxy', async () => {
+    const url = new URL(testDatabaseUrl());
+    const port = await startProxy(url);
+    const viaProxy = new URL(url);
+    viaProxy.hostname = '127.0.0.1';
+    viaProxy.port = String(port);
+    open(viaProxy.toString());
+    const database = client;
+    if (!database) throw new Error('No client');
+    const ctx = createTestContext({ readinessChecks: { database: database.ping } });
+    await ctx.ready;
+    app = ctx.app;
+    expect((await request(app).get('/health/ready')).status).toBe(200);
+  });
+
+  when('the proxy drops every connection and refuses new ones', () => {
+    forwarding = false;
+    for (const socket of sockets) socket.destroy();
+  });
+
+  when('the proxy forwards again', () => {
+    forwarding = true;
+  });
+
+  then(
+    /^readiness should answer 200 with the database "(.*)" and the object store "(.*)"$/,
+    (database: string, objectStore: string) => {
+      expect(readiness?.status).toBe(200);
+      expect(readiness?.body).toEqual({ status: 'ready', checks: { objectStore, database } });
     },
   );
 

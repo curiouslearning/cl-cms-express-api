@@ -30,3 +30,12 @@ Feature: Database client
     When I check readiness
     Then readiness should answer 503 with the database "failed" and the object store "ok"
     And liveness should still answer 200
+
+  Scenario: Readiness recovers by itself when the database comes back
+    Given an app whose readiness pings the test database through a proxy
+    When the proxy drops every connection and refuses new ones
+    And I check readiness
+    Then readiness should answer 503 with the database "failed" and the object store "ok"
+    When the proxy forwards again
+    And I check readiness
+    Then readiness should answer 200 with the database "ok" and the object store "ok"

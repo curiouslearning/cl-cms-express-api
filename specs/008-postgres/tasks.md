@@ -167,3 +167,10 @@ Every repository task (T002–T011) delivers, for its feature:
     record (same sort keys) and expect the order unchanged and the record replaced. Content items already had this
     ("also when one is replaced"). Test-only; both implementations already pass (mock in the default suite,
     Postgres in `test:db`).
+- [X] T021 [US2] Readiness recovers by itself when the database comes back (FR-010), automated.
+  - **Red first**: `client.db.feature`: an app whose readiness pings the test database through a local TCP proxy is
+    ready; the proxy drops every connection and refuses new ones → 503 with `database: failed`, `objectStore: ok`;
+    the proxy forwards again → 200, both `ok`, with no restart. The proxy stands in for a stopped server, so the
+    shared local Postgres keeps running.
+  - **Done.** Red: the suite failed to load (no step definitions). Green: `client.db` 6/6 (three runs), `test:db`
+    423/423, default 748/748. Test-only; no product code changed.
