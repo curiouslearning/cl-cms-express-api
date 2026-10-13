@@ -1,6 +1,6 @@
 Feature: Apps API (spec 010)
   Signed-in users read apps; admins register, change and delete them. The seed holds "Feed The Monster"
-  (40000000-0000-4000-8000-000000000001, http://localhost:8080/, schema 1.0.0) with one English content.
+  (40000000-0000-4000-8000-000000000001, http://localhost:8080/, schema 2.0.0) with one English content.
 
   # ── Apps: reading ─────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -9,7 +9,7 @@ Feature: Apps API (spec 010)
     When I GET "/api/apps"
     Then the response status should be 200
     And the response should be a list of 1 item
-    And the response field "0" should equal { "id": "40000000-0000-4000-8000-000000000001", "name": "Feed The Monster", "url": "http://localhost:8080/", "schemaVersion": "1.0.0", "contentCount": 1, "createdAt": "2026-10-13T00:00:00.000Z", "updatedAt": "2026-10-13T00:00:00.000Z" }
+    And the response field "0" should equal { "id": "40000000-0000-4000-8000-000000000001", "name": "Feed The Monster", "url": "http://localhost:8080/", "schemaVersion": "2.0.0", "contentCount": 1, "createdAt": "2026-10-13T00:00:00.000Z", "updatedAt": "2026-10-13T00:00:00.000Z" }
 
   Scenario: Apps are listed by name
     Given I am signed in as an admin
@@ -36,7 +36,7 @@ Feature: Apps API (spec 010)
       """
       {
         "id": "40000000-0000-4000-8000-000000000001", "name": "Feed The Monster", "url": "http://localhost:8080/",
-        "schemaVersion": "1.0.0", "contentCount": 1, "createdBy": "admin@curiouslearning.org",
+        "schemaVersion": "2.0.0", "contentCount": 1, "createdBy": "admin@curiouslearning.org",
         "schemaUrl": "http://localhost:8080/content-schema.json", "schemaFetchedAt": null,
         "createdAt": "2026-10-13T00:00:00.000Z", "updatedAt": "2026-10-13T00:00:00.000Z"
       }
@@ -178,7 +178,7 @@ Feature: Apps API (spec 010)
     Then the response status should be 200
     And the response should match:
       """
-      { "name": "FTM", "url": "https://ftm.example.org/game/", "schemaUrl": "https://ftm.example.org/game/content-schema.json", "schemaVersion": "1.0.0", "schemaFetchedAt": null }
+      { "name": "FTM", "url": "https://ftm.example.org/game/", "schemaUrl": "https://ftm.example.org/game/content-schema.json", "schemaVersion": "2.0.0", "schemaFetchedAt": null }
       """
     And the response field "updatedAt" should match "^(?!2026-10-13T00:00:00.000Z)"
 

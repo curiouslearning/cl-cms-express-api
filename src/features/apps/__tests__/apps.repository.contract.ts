@@ -151,6 +151,10 @@ export const appsRepositoryContract =
       },
     );
 
+    then(/^the content "([^"]*)" should be stamped "([^"]*)"$/, async (name: string, version: string) => {
+      expect((await contentNamed(name)).schemaVersion).toBe(version);
+    });
+
     then(/^"([^"]*)" should count (\d+) contents?$/, async (name: string, n: string) => {
       const counts = await repo.contentCounts();
       expect(counts.get((await appNamed(name)).id) ?? 0).toBe(Number(n));

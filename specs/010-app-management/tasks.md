@@ -99,7 +99,7 @@ language guard.
     (`/api/apps/{id}/contents`, `/api/apps/{id}/contents/{contentId}`, `AppContentSummary`, `AppContent`, the 422
     response).
 
-- [ ] T010 [US4] Re-sync the seed to the FTM content schema 2.0.0 (ftm-cms 6e50ea5d). Done after T005, before T006
+- [X] T010 [US4] Re-sync the seed to the FTM content schema 2.0.0 (ftm-cms 6e50ea5d). Done after T005, before T006
   (added on the orchestrator's request when the schema landed; the number follows the existing IDs).
   - **Red first**: `apps.repository.feature`: the seeded app and content are at `2.0.0` and the schema equals the fixture
     file; `apps.json-schema.service.feature`: the seeded schema compiles at `2.0.0`, has no `$id`, the fixture file's

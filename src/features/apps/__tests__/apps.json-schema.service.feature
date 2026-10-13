@@ -3,9 +3,11 @@ Feature: App schemas and content validation
   strict, all errors). Content documents are validated against them; problems are listed as JSON Pointer paths and
   messages, at most 50. Compiled validators are cached per app, schema version and schema text.
 
-  Scenario: The seeded FTM schema compiles and the seeded content matches it
+  Scenario: The seeded FTM schema is ftm-cms 6e50ea5d (2.0.0, no $id), compiles, and the seeded content matches it
+    Then the FTM schema fixture file should have the sha256 "e9f0650675c64cfafea8a50d3d705cf8ee11519574cb6ef1272b6ccec9691dc0"
+    And the FTM schema fixture should have no "$id"
     When I check the FTM schema fixture
-    Then the schema should be accepted with the version "1.0.0"
+    Then the schema should be accepted with the version "2.0.0"
     When I validate the English starter fixture against the FTM schema fixture
     Then the document should be valid
 

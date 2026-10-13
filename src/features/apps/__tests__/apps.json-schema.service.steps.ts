@@ -1,3 +1,6 @@
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
 import { featurePath } from '@test/support/test-app';
 import { ftmEnglishStarterFixture, ftmSchemaFixture } from '../apps.fixtures';
@@ -38,6 +41,15 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     if (!result || result.valid) throw new Error(`Expected an invalid document, got ${JSON.stringify(result)}`);
     return result;
   };
+
+  then(/^the FTM schema fixture file should have the sha256 "(.*)"$/, (sha: string) => {
+    const bytes = readFileSync(path.join(__dirname, '..', 'fixtures', 'ftm-content-schema.json'));
+    expect(createHash('sha256').update(bytes).digest('hex')).toBe(sha);
+  });
+
+  then(/^the FTM schema fixture should have no "(.*)"$/, (key: string) => {
+    expect(Object.keys(ftmSchemaFixture())).not.toContain(key);
+  });
 
   when('I check the FTM schema fixture', () => {
     checked = checkSchema(ftmSchemaFixture());
