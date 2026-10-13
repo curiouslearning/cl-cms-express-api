@@ -160,7 +160,7 @@ language guard.
     `apps.api.feature`: an app at `.../index.html` shows that `schemaUrl` and is fetched there.
   - **Add**: `schemaUrlOf`; openapi `schemaUrl` description.
 
-- [ ] T015 [US1, US2] An app schema changed without a new `x-schema-version` applies to the next content write.
+- [X] T015 [US1, US2] An app schema changed without a new `x-schema-version` applies to the next content write.
   - **Red first**: `apps.api.feature`: PATCH the FTM schema keeping 2.0.0 but requiring a new property, then a content
     PATCH is 422 naming it, and a valid one is 200.
   - **Add**: nothing expected (the validator cache keys on the schema text, R2); test only.

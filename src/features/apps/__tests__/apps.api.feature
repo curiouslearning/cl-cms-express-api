@@ -647,6 +647,28 @@ Feature: Apps API (spec 010)
     Then the response status should be 422
     And the error details should contain the path "/" with a message mentioning "title"
 
+  Scenario: A schema changed without a new version applies to the next content write
+    Given I am signed in as an admin
+    When I PATCH "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001" with:
+      """
+      {}
+      """
+    Then the response status should be 200
+    When I PATCH "/api/apps/40000000-0000-4000-8000-000000000001" with the FTM schema still at version "2.0.0" but also requiring the string "studio"
+    Then the response status should be 200
+    And the response field "schemaVersion" should equal "2.0.0"
+    When I PATCH "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001" with:
+      """
+      {}
+      """
+    Then the response status should be 422
+    And the error code should be "CONTENT_INVALID"
+    And the error details should contain the path "/" with a message mentioning "studio"
+    When I PATCH "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001" with the English starter fixture plus "studio" set to "Curious Learning"
+    Then the response status should be 200
+    And the response field "data.studio" should equal "Curious Learning"
+    And the response field "schemaVersion" should equal "2.0.0"
+
   Scenario: Patching with an invalid document, a taken name or an unknown language fails
     Given I am signed in as an editor
     When I POST the English starter fixture as "Second" in "en" to "/api/apps/40000000-0000-4000-8000-000000000001/contents"

@@ -1032,6 +1032,26 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     },
   );
 
+  when(
+    /^I PATCH "([^"]*)" with the FTM schema still at version "([^"]*)" but also requiring the string "([^"]*)"$/,
+    async (url: string, version: string, property: string) => {
+      const schema = ftmSchemaFixture();
+      const properties = schema['properties'];
+      const required = schema['required'];
+      if (typeof properties !== 'object' || properties === null || !Array.isArray(required)) {
+        throw new Error('The FTM schema fixture has no top-level properties or required list');
+      }
+      schema['x-schema-version'] = version;
+      schema['properties'] = { ...properties, [property]: { type: 'string' } };
+      schema['required'] = [...(required as unknown[]), property];
+      await send('PATCH', url, JSON.stringify({ schema }));
+    },
+  );
+
+  when(/^I PATCH "([^"]*)" with the English starter fixture plus "([^"]*)" set to "([^"]*)"$/, async (url: string, key: string, value: string) => {
+    await send('PATCH', url, JSON.stringify({ data: { ...starterDocument(), [key]: value } }));
+  });
+
   then(/^the response field "(.*)" should be exactly the FTM schema fixture$/, (path: string) => {
     // Same keys in the same order: the stored schema comes back as it was sent.
     expect(JSON.stringify(field(path))).toBe(JSON.stringify(ftmSchemaFixture()));
