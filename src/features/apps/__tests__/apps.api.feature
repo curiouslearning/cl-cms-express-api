@@ -334,6 +334,20 @@ Feature: Apps API (spec 010)
     And the response field "schemaFetchedAt" should match "^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$"
     And the response field "schemaFetchedAt" should be the same as the response field "createdAt"
 
+  Scenario: An app URL that names a file is fetched next to that file
+    Given I am signed in as an admin
+    And "http://games.test/play/content-schema.json" serves the schema:
+      """
+      { "x-schema-version": "1.0.0", "type": "object" }
+      """
+    When I POST "/api/apps" with:
+      """
+      { "name": "Indexed Game", "url": "http://games.test/play/index.html?lang=en#start" }
+      """
+    Then the response status should be 201
+    And the schema should have been fetched from "http://games.test/play/content-schema.json"
+    And the response field "schemaUrl" should equal "http://games.test/play/content-schema.json"
+
   Scenario: A schema that cannot be fetched is 422 and creates nothing
     Given I am signed in as an admin
     And fetching "http://games.test/content-schema.json" fails with "HTTP 500"

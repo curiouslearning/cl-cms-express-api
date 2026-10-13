@@ -14,6 +14,10 @@ Feature: Fetching an app's schema from the app
       | https://x.org/ftm?x=1         | https://x.org/ftm/content-schema.json              |
       | https://x.org/ftm/#levels     | https://x.org/ftm/content-schema.json              |
       | https://x.org/games/ftm/?a=b#c | https://x.org/games/ftm/content-schema.json       |
+      | http://localhost:8080/index.html?x=1#y | http://localhost:8080/content-schema.json  |
+      | https://x.org/a/b.html        | https://x.org/a/content-schema.json                |
+      | https://x.org/v1.2/           | https://x.org/v1.2/content-schema.json             |
+      | https://x.org/ftm.v2          | https://x.org/content-schema.json                  |
 
   Scenario: A JSON object is returned, fetched with a credential-free GET
     Given "https://games.test/content-schema.json" answers 200 with the body {"x-schema-version":"1.0.0","type":"object"}

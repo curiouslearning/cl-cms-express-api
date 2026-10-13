@@ -35,14 +35,20 @@ const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 const isHttp = (url: URL): boolean => url.protocol === 'http:' || url.protocol === 'https:';
 
 /**
- * `<app url>/content-schema.json`: the app URL without query and hash, its path ending with `/`
- * (`https://x.org/ftm?x=1` → `https://x.org/ftm/content-schema.json`).
+ * `content-schema.json` next to the app (contract §4): the app URL without query, hash and userinfo; a last path
+ * segment that names a file (contains a `.`) is dropped, otherwise the path gets a trailing `/`.
+ * `https://x.org/ftm?x=1` → `https://x.org/ftm/content-schema.json`; `https://x.org/a/b.html` →
+ * `https://x.org/a/content-schema.json`.
  */
 export function schemaUrlOf(appUrl: string): string {
   const base = new URL(appUrl);
   base.search = '';
   base.hash = '';
-  if (!base.pathname.endsWith('/')) base.pathname = `${base.pathname}/`;
+  base.username = '';
+  base.password = '';
+  const lastSegment = base.pathname.slice(base.pathname.lastIndexOf('/') + 1);
+  if (lastSegment.includes('.')) base.pathname = base.pathname.slice(0, base.pathname.length - lastSegment.length);
+  else if (!base.pathname.endsWith('/')) base.pathname = `${base.pathname}/`;
   return new URL(SCHEMA_FILE, base).href;
 }
 

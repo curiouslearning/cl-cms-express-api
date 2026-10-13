@@ -154,7 +154,7 @@ language guard.
     `VALIDATION_ERROR` on `url`; nothing echoes the credentials.
   - **Add**: the check in `apps.validation.ts`; openapi `url` description.
 
-- [ ] T014 [US5] `schemaUrl` drops a last path segment that names a file (contract §4 amendment).
+- [X] T014 [US5] `schemaUrl` drops a last path segment that names a file (contract §4 amendment).
   - **Red first**: `apps.schema-fetcher.service.feature` outline: `http://localhost:8080/index.html?x=1#y` →
     `http://localhost:8080/content-schema.json`, `https://x.org/a/b.html` → `https://x.org/a/content-schema.json`;
     `apps.api.feature`: an app at `.../index.html` shows that `schemaUrl` and is fetched there.

@@ -2119,8 +2119,9 @@ components:
             schemaUrl:
               type: string
               description: >-
-                Where the app serves its schema: `url` without query and hash, `/` appended to its path, then
-                `content-schema.json` (contract v2 §4).
+                Where the app serves its schema (contract §4): `url` without query, hash and userinfo; a last path
+                segment containing a `.` (e.g. `index.html`) is dropped, otherwise `/` is appended; then
+                `content-schema.json`. `https://x.org/a/b.html` → `https://x.org/a/content-schema.json`.
             schemaFetchedAt:
               type: [string, 'null']
               format: date-time
