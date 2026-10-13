@@ -58,12 +58,13 @@ Order: schema/repository, then service + routes per resource, then media, infras
   - **Add**: grapheme and sound service + routes, mount `/api/graphemes`, openapi.yaml (`Grapheme`, `Sound`,
     `PhonemeRef` schemas and 4 paths).
   - **Done.** Red: 31 of the new grapheme and sound scenarios failed (no route). Green: 54 API scenarios on mocks and Postgres; contract test covers the four new paths.
-- [ ] T005 [US3] Words API.
+- [X] T005 [US3] Words API.
   - **Red first**: api scenarios: create "cat" with c·a·t sounds (segments with `graphemeText` and phoneme), empty
     segments, repeated sound, sound of another language 400, unknown sound 400, duplicate 409, unknown language 400;
     list sorted; get 404; patch text, replace segments, taken 409; delete 204; deleting a used sound or its grapheme
     → 409; roles.
   - **Add**: word service + routes, mount `/api/words`, openapi.yaml (`Word`, `WordSegment`).
+  - **Done.** Red: 18 new word scenarios failed (no route). Green: 72 API scenarios on mocks and Postgres; contract test covers the two new paths.
 - [ ] T006 [US2] Language delete guard.
   - **Red first**: `languages.api.feature`: a language with only phonics content → 409 "has graphemes, phonemes or
     words"; after deleting them → 204. `languages.service.feature`: the port is consulted.

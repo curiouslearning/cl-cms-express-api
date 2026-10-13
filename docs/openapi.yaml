@@ -1368,6 +1368,113 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
 
+  /api/words:
+    get:
+      tags: [phonics]
+      operationId: listWords
+      summary: A language's words with their segments, sorted by text (an unknown language has none)
+      x-roles: [admin, user, contributor]
+      parameters:
+        - $ref: '#/components/parameters/LanguageQuery'
+      responses:
+        '200':
+          description: Words.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Word' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [phonics]
+      operationId: createWord
+      summary: Create a word from sounds (text unique in the language, case-sensitive)
+      x-roles: [admin, user]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [languageCode, text, segments]
+              properties:
+                languageCode: { type: string, minLength: 1, maxLength: 64, description: An existing language (400 otherwise). }
+                text: { type: string, minLength: 1, maxLength: 100, description: Trimmed. }
+                segments:
+                  type: array
+                  maxItems: 100
+                  description: Sound ids in order; each a sound of a grapheme of the language (400 otherwise). May repeat; may be empty.
+                  items: { type: string, format: uuid }
+      responses:
+        '201':
+          description: Created.
+          headers:
+            Location: { $ref: '#/components/headers/Location' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Word' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/words/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [phonics]
+      operationId: getWord
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: The word.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Word' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [phonics]
+      operationId: updateWord
+      summary: Change the text and/or replace every segment (the language is immutable)
+      x-roles: [admin, user]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                text: { type: string, minLength: 1, maxLength: 100 }
+                segments:
+                  type: array
+                  maxItems: 100
+                  description: Replaces the whole list.
+                  items: { type: string, format: uuid }
+      responses:
+        '200':
+          description: The updated word.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Word' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    delete:
+      tags: [phonics]
+      operationId: deleteWord
+      summary: Delete a word, its segments and its audio
+      x-roles: [admin, user]
+      responses:
+        '204': { description: Deleted. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
 components:
   securitySchemes:
     cookieAuth:
@@ -1471,6 +1578,33 @@ components:
           schema: { $ref: '#/components/schemas/Error' }
 
   schemas:
+    SegmentSound:
+      allOf:
+        - $ref: '#/components/schemas/Sound'
+        - type: object
+          required: [graphemeText]
+          properties:
+            graphemeText: { type: string }
+    WordSegment:
+      type: object
+      required: [position, sound]
+      properties:
+        position: { type: integer, minimum: 0 }
+        sound: { $ref: '#/components/schemas/SegmentSound' }
+    Word:
+      type: object
+      required: [id, languageCode, text, hasAudio, segments, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        languageCode: { type: string }
+        text: { type: string }
+        hasAudio: { type: boolean }
+        segments:
+          type: array
+          description: By position (0…n-1).
+          items: { $ref: '#/components/schemas/WordSegment' }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time, description: Changes with the text, segments or audio. }
     Sound:
       type: object
       description: One grapheme making one phoneme (a grapheme–phoneme correspondence); holds the audio.

@@ -222,6 +222,7 @@ export function buildCms({
     { path: '/api/manifests', access: 'signed-in', router: manifests.router },
     { path: '/api/graphemes', access: 'signed-in', router: phonics.graphemes },
     { path: '/api/phonemes', access: 'signed-in', router: phonics.phonemes },
+    { path: '/api/words', access: 'signed-in', router: phonics.words },
     { path: '/api/mcp-tokens', access: 'session', router: mcpTokensModule({ repository: repos.mcpTokens }) },
     { path: '/api/publishing', access: 'signed-in', router: publishing.router },
     // Public: the unguessable token is the capability, and sandboxed previews cannot send the session.

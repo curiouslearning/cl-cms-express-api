@@ -34,3 +34,25 @@ export interface Grapheme {
   createdAt: string;
   updatedAt: string;
 }
+
+/** A sound as a word segment carries it, with its grapheme's text. */
+export interface SegmentSound extends Sound {
+  graphemeText: string;
+}
+
+export interface WordSegment {
+  position: number;
+  sound: SegmentSound;
+}
+
+export interface Word {
+  id: string;
+  languageCode: string;
+  text: string;
+  hasAudio: boolean;
+  /** By position (0…n-1). */
+  segments: WordSegment[];
+  createdAt: string;
+  /** Changes with the text, segments or audio. */
+  updatedAt: string;
+}

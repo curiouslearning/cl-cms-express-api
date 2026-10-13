@@ -465,3 +465,219 @@ Feature: Phonics API (contract v1: graphemes, phonemes, sounds and words)
     Given I am not signed in
     When I GET "/api/graphemes?language=en"
     Then the response status should be 401
+
+  # ── Words ──────────────────────────────────────────────────────────────────────────────────────────────────────
+  # Sounds: a = 30000000-0000-4000-8000-000000000001, c = …03, d = …04, p = …16, t = …20.
+
+  Scenario: Creating a word from sounds
+    Given I am signed in as an editor
+    When I POST "/api/words" with:
+      """
+      { "languageCode": "en", "text": " cat ", "segments": ["30000000-0000-4000-8000-000000000003", "30000000-0000-4000-8000-000000000001", "30000000-0000-4000-8000-000000000020"] }
+      """
+    Then the response status should be 201
+    And the response header "Location" should match "^/api/words/[0-9a-f-]{36}$"
+    And the response should match:
+      """
+      { "languageCode": "en", "text": "cat", "hasAudio": false }
+      """
+    And the response field "segments" should be a list of 3 items
+    And the response field "segments.0" should equal { "position": 0, "sound": { "id": "30000000-0000-4000-8000-000000000003", "graphemeId": "10000000-0000-4000-8000-000000000003", "phoneme": { "id": "20000000-0000-4000-8000-000000000003", "label": "c", "ipa": null }, "hasAudio": false, "sortOrder": 0, "graphemeText": "c" } }
+    And the response field "segments.2.sound.graphemeText" should equal "t"
+    When I GET the returned location
+    Then the response status should be 200
+    And the response field "segments.1.sound.graphemeText" should equal "a"
+
+  Scenario: A word may repeat a sound or have no segments
+    Given I am signed in as an editor
+    When I POST "/api/words" with:
+      """
+      { "languageCode": "en", "text": "dad", "segments": ["30000000-0000-4000-8000-000000000004", "30000000-0000-4000-8000-000000000001", "30000000-0000-4000-8000-000000000004"] }
+      """
+    Then the response status should be 201
+    And the response field "segments.2.position" should equal 2
+    And the response field "segments.2.sound.graphemeText" should equal "d"
+    When I POST "/api/words" with:
+      """
+      { "languageCode": "en", "text": "hmm", "segments": [] }
+      """
+    Then the response status should be 201
+    And the response field "segments" should be a list of 0 items
+
+  Scenario: Words are listed by text
+    Given I am signed in as an editor
+    When I POST "/api/words" with:
+      """
+      { "languageCode": "en", "text": "tap", "segments": [] }
+      """
+    And I POST "/api/words" with:
+      """
+      { "languageCode": "en", "text": "cat", "segments": [] }
+      """
+    And I GET "/api/words?language=en"
+    Then the response status should be 200
+    And the response should be a list of 2 items
+    And the response field "0.text" should equal "cat"
+    And the response field "1.text" should equal "tap"
+    When I GET "/api/words?language=fr"
+    Then the response should be a list of 0 items
+    When I GET "/api/words"
+    Then the response status should be 400
+
+  Scenario: Word texts are unique per language; the language must exist
+    Given I am signed in as an editor
+    When I POST "/api/words" with:
+      """
+      { "languageCode": "en", "text": "cat", "segments": [] }
+      """
+    And I POST "/api/words" with:
+      """
+      { "languageCode": "en", "text": "cat", "segments": [] }
+      """
+    Then the response status should be 409
+    When I POST "/api/words" with:
+      """
+      { "languageCode": "xx", "text": "cat", "segments": [] }
+      """
+    Then the response status should be 400
+    And the error code should be "VALIDATION_ERROR"
+    And the response field "error.details.0.path" should equal ["languageCode"]
+
+  Scenario: Every segment must be a sound of the word's language
+    Given I am signed in as an editor
+    When I POST "/api/graphemes" with:
+      """
+      { "languageCode": "fr", "text": "ou" }
+      """
+    And I remember the response field "id" as "ou"
+    And I POST "/api/phonemes" with:
+      """
+      { "languageCode": "fr", "label": "u" }
+      """
+    And I remember the response field "id" as "u"
+    And I POST "/api/graphemes/{{ou}}/sounds" with:
+      """
+      { "phonemeId": "{{u}}" }
+      """
+    And I remember the response field "id" as "frenchSound"
+    And I POST "/api/words" with:
+      """
+      { "languageCode": "en", "text": "you", "segments": ["30000000-0000-4000-8000-000000000025", "{{frenchSound}}"] }
+      """
+    Then the response status should be 400
+    And the error code should be "VALIDATION_ERROR"
+    And the response field "error.details.0.path" should equal ["segments", 1]
+    When I POST "/api/words" with:
+      """
+      { "languageCode": "en", "text": "you", "segments": ["99999999-0000-4000-8000-000000000001"] }
+      """
+    Then the response status should be 400
+    And the error code should be "VALIDATION_ERROR"
+
+  Scenario Outline: Rejecting invalid word details
+    Given I am signed in as an editor
+    When I <method> "<url>" with:
+      """
+      <body>
+      """
+    Then the response status should be 400
+    And the error code should be "VALIDATION_ERROR"
+
+    Examples:
+      | method | url                                              | body                                                           |
+      | POST   | /api/words                                       | { "languageCode": "en", "text": "x" }                          |
+      | POST   | /api/words                                       | { "languageCode": "en", "text": " ", "segments": [] }          |
+      | POST   | /api/words                                       | { "languageCode": "en", "text": "x", "segments": ["nope"] }    |
+      | POST   | /api/words                                       | { "languageCode": "en", "text": "x", "segments": [], "y": 1 }  |
+      | PATCH  | /api/words/99999999-0000-4000-8000-000000000001  | { "languageCode": "fr" }                                       |
+      | PATCH  | /api/words/99999999-0000-4000-8000-000000000001  | { "segments": "x" }                                            |
+
+  Scenario: Updating a word's text and replacing its segments
+    Given I am signed in as an editor
+    When I POST "/api/words" with:
+      """
+      { "languageCode": "en", "text": "cat", "segments": ["30000000-0000-4000-8000-000000000003", "30000000-0000-4000-8000-000000000001", "30000000-0000-4000-8000-000000000020"] }
+      """
+    And I remember the response field "id" as "word"
+    And I PATCH "/api/words/{{word}}" with:
+      """
+      { "text": "tap", "segments": ["30000000-0000-4000-8000-000000000020", "30000000-0000-4000-8000-000000000001", "30000000-0000-4000-8000-000000000016"] }
+      """
+    Then the response status should be 200
+    And the response field "text" should equal "tap"
+    And the response field "segments.2.sound.graphemeText" should equal "p"
+    When I PATCH "/api/words/{{word}}" with:
+      """
+      { "segments": [] }
+      """
+    Then the response field "segments" should be a list of 0 items
+    And the response field "text" should equal "tap"
+    When I PATCH "/api/words/{{word}}" with:
+      """
+      { "segments": ["99999999-0000-4000-8000-000000000001"] }
+      """
+    Then the response status should be 400
+
+  Scenario: Renaming a word to a taken text is a conflict; unknown words are not found
+    Given I am signed in as an editor
+    When I POST "/api/words" with:
+      """
+      { "languageCode": "en", "text": "cat", "segments": [] }
+      """
+    And I POST "/api/words" with:
+      """
+      { "languageCode": "en", "text": "tap", "segments": [] }
+      """
+    And I remember the response field "id" as "tap"
+    And I PATCH "/api/words/{{tap}}" with:
+      """
+      { "text": "cat" }
+      """
+    Then the response status should be 409
+    When I GET "/api/words/99999999-0000-4000-8000-000000000001"
+    Then the response status should be 404
+    When I PATCH "/api/words/99999999-0000-4000-8000-000000000001" with:
+      """
+      { "text": "x" }
+      """
+    Then the response status should be 404
+    When I DELETE "/api/words/99999999-0000-4000-8000-000000000001"
+    Then the response status should be 404
+    When I GET "/api/words/not-a-uuid"
+    Then the response status should be 400
+
+  Scenario: Sounds and graphemes used by a word cannot be deleted until the word is
+    Given I am signed in as an editor
+    When I POST "/api/words" with:
+      """
+      { "languageCode": "en", "text": "cat", "segments": ["30000000-0000-4000-8000-000000000003", "30000000-0000-4000-8000-000000000001", "30000000-0000-4000-8000-000000000020"] }
+      """
+    And I remember the response field "id" as "word"
+    And I DELETE "/api/graphemes/10000000-0000-4000-8000-000000000020/sounds/30000000-0000-4000-8000-000000000020"
+    Then the response status should be 409
+    And the error message should mention "word"
+    When I DELETE "/api/graphemes/10000000-0000-4000-8000-000000000003"
+    Then the response status should be 409
+    When I DELETE "/api/words/{{word}}"
+    Then the response status should be 204
+    And the response body should be empty
+    When I GET "/api/words/{{word}}"
+    Then the response status should be 404
+    When I DELETE "/api/graphemes/10000000-0000-4000-8000-000000000020/sounds/30000000-0000-4000-8000-000000000020"
+    Then the response status should be 204
+
+  Scenario Outline: Contributors read words but cannot change them
+    Given I am signed in as a contributor
+    When I send <method> "<url>" with the body <body>
+    Then the response status should be 403
+
+    Examples:
+      | method | url                                              | body                                                    |
+      | POST   | /api/words                                       | { "languageCode": "en", "text": "x", "segments": [] }   |
+      | PATCH  | /api/words/99999999-0000-4000-8000-000000000001  | { "text": "x" }                                         |
+      | DELETE | /api/words/99999999-0000-4000-8000-000000000001  | none                                                    |
+
+  Scenario: Anonymous callers cannot read words
+    Given I am not signed in
+    When I GET "/api/words?language=en"
+    Then the response status should be 401

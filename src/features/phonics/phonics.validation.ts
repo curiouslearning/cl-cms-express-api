@@ -43,3 +43,13 @@ export type CreateGraphemeInput = z.infer<typeof createGraphemeSchema>;
 export type UpdateGraphemeInput = z.infer<typeof updateGraphemeSchema>;
 export type CreateSoundInput = z.infer<typeof createSoundSchema>;
 export type UpdateSoundInput = z.infer<typeof updateSoundSchema>;
+
+/** Sound ids, in order; a sound may repeat. */
+const segments = z.array(z.uuid()).max(100);
+
+export const createWordSchema = z.object({ languageCode, text, segments }).strict();
+/** `segments` replaces the whole list; the language is immutable. */
+export const updateWordSchema = z.object({ text, segments }).partial().strict();
+
+export type CreateWordInput = z.infer<typeof createWordSchema>;
+export type UpdateWordInput = z.infer<typeof updateWordSchema>;
