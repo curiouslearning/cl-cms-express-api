@@ -14,6 +14,9 @@ seed and, since v2, section 4 "Schema discovery"; copied to `contracts/app-manag
 for behaviour; this project's conventions (route prefix, error envelope, ids, roles, repositories, migrations, feature
 boundaries) are authoritative for form.
 
+**Amended 2026-10-13 for the FTM schema 2.0.0** (ftm-cms 6e50ea5d, contract §2 "Reference schema"): the seed's
+schema is that file (no `$id`) and the seeded app and content are at `2.0.0` (task T010).
+
 **Amended 2026-10-13 for contract v2**: `schema` is optional on create (the API fetches it from the app), a new
 `POST /api/apps/{id}/schema/reload`, full apps carry `schemaUrl` and `schemaFetchedAt`, and fetch problems answer 422
 `SCHEMA_FETCH_FAILED` (User Story 5, FR-017 to FR-023).
@@ -126,7 +129,7 @@ deletes an app that has no contents.
 **Acceptance Scenarios**:
 
 1. **Given** the seed, **When** any signed-in user lists apps, **Then** `[{ id, name: "Feed The Monster",
-   url: "http://localhost:8080/", schemaVersion: "1.0.0", contentCount: 1, createdAt, updatedAt }]`, sorted by name.
+   url: "http://localhost:8080/", schemaVersion: "2.0.0", contentCount: 1, createdAt, updatedAt }]`, sorted by name.
 2. **Given** an admin, **When** they create `{ name, url, schema }` with a schema that compiles and has
    `"x-schema-version": "2.0.0"`, **Then** 201 with `Location` and the full app (`schema` as sent,
    `schemaVersion: "2.0.0"`, `contentCount: 0`, `createdBy` = the admin).
@@ -152,7 +155,7 @@ opens it, edits it, and deletes it. Documents must match the app's schema.
 **Acceptance Scenarios**:
 
 1. **Given** the seed, **When** listing the FTM app's contents, **Then** one summary (no `data`): name
-   `English – starter levels`, `langCode: "en"`, `schemaVersion: "1.0.0"`, `publicUrl`; `?lang=en` keeps it,
+   `English – starter levels`, `langCode: "en"`, `schemaVersion: "2.0.0"`, `publicUrl`; `?lang=en` keeps it,
    `?lang=fr` returns `[]`.
 2. **Given** an editor, **When** they create a content whose `data` matches the schema, **Then** 201 with `Location`
    and the full content (`data`, `schemaVersion` = the app's, `createdBy`/`updatedBy` = the editor).
@@ -200,10 +203,12 @@ A developer's mock data and local database start with the Feed The Monster app a
 **Acceptance Scenarios**:
 
 1. **Given** the seed, **Then** app `Feed The Monster`, url `http://localhost:8080/`, schema = an exact copy of
-   `ftm-cms/content-schema.json` (commit de2234a1, `x-schema-version` 1.0.0), and content `English – starter levels`
+   `ftm-cms/content-schema.json` (commit 6e50ea5d, `x-schema-version` 2.0.0, no `$id`; sha256 of the LF bytes
+   `e9f0650675c64cfafea8a50d3d705cf8ee11519574cb6ef1272b6ccec9691dc0`), and content `English – starter levels`
    for `en` whose data is `FeedTheMonsterJS/lang/english/ftm_english.json` with every top-level field and only
    `Levels[0..2]`, strings byte-for-byte (including the leading spaces of some `FeedbackAudios` URLs).
-2. **Given** the seeded schema, **Then** the seeded content validates against it.
+2. **Given** the seeded schema, **Then** the seeded content validates against it and is stamped with its version
+   (`2.0.0`).
 3. **Given** `db:seed` run twice, **Then** nothing changes.
 
 ---

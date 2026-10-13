@@ -33,7 +33,7 @@ from the URL passed in the `content` query parameter.
 
 Validation: Ajv 8 `Ajv2020` (draft 2020-12) in strict mode, with `ajv.addKeyword({ keyword: 'x-schema-version', schemaType: 'string' })`
 registered, or the FTM schema won't compile. Compile and cache per (appId, schemaVersion).
-Reference schema: `ftm-cms/content-schema.json` (commit de2234a1, x-schema-version 1.0.0).
+Reference schema: `ftm-cms/content-schema.json` (commit 6e50ea5d, x-schema-version 2.0.0, no `$id`; sha256 of the LF bytes e9f06506…691dc0). Copy it with `git -C ftm-cms show 6e50ea5d:content-schema.json` (the working copy may have CRLF).
 
 ### Endpoints
 | Method | Path | Auth | Notes |

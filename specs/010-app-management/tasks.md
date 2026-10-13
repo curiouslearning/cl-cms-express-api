@@ -99,6 +99,16 @@ language guard.
     (`/api/apps/{id}/contents`, `/api/apps/{id}/contents/{contentId}`, `AppContentSummary`, `AppContent`, the 422
     response).
 
+- [ ] T010 [US4] Re-sync the seed to the FTM content schema 2.0.0 (ftm-cms 6e50ea5d). Done after T005, before T006
+  (added on the orchestrator's request when the schema landed; the number follows the existing IDs).
+  - **Red first**: `apps.repository.feature`: the seeded app and content are at `2.0.0` and the schema equals the fixture
+    file; `apps.json-schema.service.feature`: the seeded schema compiles at `2.0.0`, has no `$id`, the fixture file's
+    sha256 is `e9f0650675c64cfafea8a50d3d705cf8ee11519574cb6ef1272b6ccec9691dc0`, and the English starter still validates;
+    `apps.api.feature`: the seed is listed and read at `2.0.0`.
+  - **Add**: `fixtures/ftm-content-schema.json` = `git -C ftm-cms show 6e50ea5d:content-schema.json` (LF bytes),
+    `FTM_SCHEMA_VERSION = '2.0.0'` in `apps.fixtures.ts`. `db:seed` leaves an existing local FTM row as it is
+    (idempotent); `db:reset` picks up the new seed.
+
 ## Phase 5: Public content and launch URL
 
 - [ ] T008 [US3] Public content endpoint, any-origin CORS, `PUBLIC_API_BASE` and `publicUrl`.
@@ -124,6 +134,6 @@ language guard.
 
 ## Dependencies
 
-T001 → T002 → T003 → T004 → T005 → T006 → T007 → T008; T009 needs T001 and T007 (contents via the API). Sequential
+T001 → T002 → T003 → T004 → T005 → T010 → T006 → T007 → T008; T009 needs T001 and T007 (contents via the API). Sequential
 (one shared app wiring). Renumbered on 2026-10-13 for contract v2: T003, T004 and T006 are new; the former T003–T006
 are now T005, T007, T008 and T009.

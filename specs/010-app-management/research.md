@@ -7,7 +7,7 @@
 - **Why**: Ajv registers a compiled schema under its `$id`; two apps (or two versions of one app) sharing an `$id`
   would collide in one instance ("schema with key or id already exists"). Compiles are rare (cached, R2), so a fresh
   instance costs nothing that matters. `allErrors` gives editors every problem at once; the list is bounded (R3).
-- **Checked**: the FTM schema (de2234a1) compiles in strict mode; the full `ftm_english.json` (150 levels) and the
+- **Checked**: the FTM schema (de2234a1, 1.0.0, and 6e50ea5d, 2.0.0) compiles in strict mode; the full `ftm_english.json` (150 levels) and the
   3-level starter validate; `$ref` to an unknown URL, unknown keywords and `format` (no format plugin) fail to
   compile, which the API reports as 400.
 - **Alternatives**: `ajv-formats` (rejected for now, YAGNI: the FTM schema uses no `format`; open question for the
@@ -86,10 +86,12 @@
 
 ## R8 — Seed files
 
-- **Decision**: `src/features/apps/fixtures/ftm-content-schema.json` = `git show de2234a1:content-schema.json` of
-  `ftm-cms` (byte-identical file); `src/features/apps/fixtures/ftm-english-starter.json` = the source
+- **Decision**: `src/features/apps/fixtures/ftm-content-schema.json` = `git show 6e50ea5d:content-schema.json` of
+  `ftm-cms` (byte-identical LF file, sha256 `e9f0650675c64cfafea8a50d3d705cf8ee11519574cb6ef1272b6ccec9691dc0`,
+  `x-schema-version` 2.0.0, no `$id`; it replaced the 1.0.0 copy from de2234a1 in T010; the working copy is not used
+  because it may have CRLF line endings); `src/features/apps/fixtures/ftm-english-starter.json` = the source
   `ftm_english.json` parsed, `Levels` cut to the first three, re-serialised with two-space indentation (every string
-  unchanged, including leading spaces). Both are imported as JSON modules (`resolveJsonModule`), so they ship inside
+  unchanged, including leading spaces); it validates against 2.0.0 unchanged (so does the full 150-level file). Both are imported as JSON modules (`resolveJsonModule`), so they ship inside
   the build; nothing reads another repository at run time.
 - Fixed, readable UUIDs (phonics uses the `10…`–`30…` prefixes): app `40000000-0000-4000-8000-000000000001`,
   content `50000000-0000-4000-8000-000000000001`. Created by
