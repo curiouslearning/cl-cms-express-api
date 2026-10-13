@@ -91,22 +91,33 @@ Order: schema/repository, then service + routes per resource, then media, infras
     new packages.
   - **Add**: `@google-cloud/storage` 8.2.0, `gcs-object-store.ts`, `object-store-config.ts`, env schema +
     `loadObjectStoreConfig`, `server.ts` uses it, `.env.example`, `env.README.md`, `check-deploy-env.sh`.
-- [ ] T009 [US5] FTM seeder `npm run db:seed:ftm`.
+- [ ] T009 [US5] Db command context `{ db, objects, env }`.
+  - **Red first**: `scripts.db.feature`: every command still reports and refuses as before; a command entry receives
+    the object store built from `OBJECT_STORE_DRIVER` / `OBJECT_STORE_DIR` / `GCS_CMS_BUCKET` and the environment.
+  - **Add**: `COMMANDS` entries become `{ local, run(ctx) }` with `ctx = { db, objects, env }`; `objects` from
+    `createConfiguredObjectStore(loadObjectStoreConfig(env))` (no seed blobs), opened only for commands that need it.
+- [ ] T010 [US5] `db:reset` clears the local phonics files.
+  - **Red first**: `scripts.db.feature`: after reset, files under `graphemes/` and `words/` in the local object store
+    directory are gone and other files (content-item blobs) are kept; with `OBJECT_STORE_DRIVER=gcs` reset touches
+    no object store and says so.
+  - **Add**: reset removes the `graphemes/` and `words/` prefixes of the local store directory (local driver only;
+    never GCS: reset is local-only).
+- [ ] T011 [US5] FTM seeder `npm run db:seed:ftm`.
   - **Red first**: `phonics.seed-ftm.feature` against the mock repository, an in-memory store and a small fixture
     copy (`__tests__/fixtures/ftm/`): tiles (targets + foils, a–z reused), audio attached when present, missing audio
     reported, words with segments and audio, whitespace in audio paths trimmed, second run changes nothing (rows and
     objects), existing audio and words kept, missing folder/JSON and missing English refused. `scripts.db.feature`:
     `seed:ftm` on a scratch database with the fixture folder seeds and is idempotent; refuses a non-local URL; usage
     lists the command.
-  - **Add**: `phonics.seed-ftm.ts`, command map context `{ db, objects, env }`, `seed:ftm` entry, `db:seed:ftm`
-    script, `FTM_SOURCE_DIR` docs (env.README.md, commented line in `.env.example`, env-docs scenario).
+  - **Add**: `phonics.seed-ftm.ts`, `seed:ftm` entry in the command map, `db:seed:ftm` script, `FTM_SOURCE_DIR` docs
+    (env.README.md, commented line in `.env.example`, env-docs scenario).
 
 ## Phase 5: Documentation
 
-- [ ] T010 [US1–US6] README: the phonics API, files, `db:seed:ftm`, GCS driver; run the local acceptance
+- [ ] T012 [US1–US6] README: the phonics API, files, `db:seed:ftm`, GCS driver; run the local acceptance
   (`db:migrate`, `db:seed`, `db:seed:ftm` twice, smoke test) and record the results here.
 
 ## Dependencies
 
-T001 → T002 → T003 → T004 → T005 → T006 → T007 → T008 → T009 → T010 (T006 needs only T003; T008 needs nothing from
-phonics but T009 needs T008's configured object store).
+T001 → … → T012 in order (T006 needs only T003; T008 needs nothing from phonics; T009 needs T008's configured
+object store; T010 and T011 need T009).

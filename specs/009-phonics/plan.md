@@ -47,7 +47,7 @@ English a–z; `npm run db:seed:ftm` loads the FTM English tiles, words and audi
 | V. Typed persistence | Drizzle schema + generated migration `0010_phonics`; access only in the repository; raw SQL none | PASS |
 | VI. Green build | Every task commit passes typecheck, lint, test:coverage ≥ 80 % and test:db | PASS |
 | VII. Simplicity | One port for one feature; GCS dependency justified below; lazy import keeps it off the mock path | PASS (see Complexity Tracking) |
-| VIII. Atomic commits | 10 tasks, one commit each | PASS |
+| VIII. Atomic commits | 12 tasks, one commit each | PASS |
 
 Post-design re-check: PASS.
 
@@ -104,8 +104,9 @@ docs/openapi.yaml                  # every phonics operation
 - **Upload limits**: `AppDeps.uploadLimits.media` (default 5 MB) so scenarios can test 413 with small files.
 - **Object cleanup**: entity deletes remove rows first, then their objects with `Promise.allSettled` (orphans are
   harmless and never served).
-- **CLI**: `COMMANDS` entries become `{ local, objects, run(ctx) }`; only `seed:ftm` opens an object store. Usage
-  text lists `migrate|seed|reset|seed:ftm`.
+- **CLI**: `COMMANDS` entries become `{ local, run(ctx) }` with `ctx = { db, objects, env }`. Usage text lists
+  `migrate|seed|reset|seed:ftm`. `db:reset` also removes the local store's `graphemes/` and `words/` files (never
+  GCS), so seeded FTM files are not orphaned.
 
 ## Complexity Tracking
 
