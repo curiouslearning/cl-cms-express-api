@@ -149,7 +149,7 @@ language guard.
     admin's 300 kB schema to `/API/Apps` is 201.
   - **Add**: lower-cased comparison in `src/app.ts`.
 
-- [ ] T013 [US1, US5] Refuse app URLs with a username or password.
+- [X] T013 [US1, US5] Refuse app URLs with a username or password.
   - **Red first**: `apps.api.feature`: create and PATCH with `http://user:pw@host/` or `https://user@host/` → 400
     `VALIDATION_ERROR` on `url`; nothing echoes the credentials.
   - **Add**: the check in `apps.validation.ts`; openapi `url` description.

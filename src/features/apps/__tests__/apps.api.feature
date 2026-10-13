@@ -181,6 +181,32 @@ Feature: Apps API (spec 010)
       """
     Then the response status should be 201
 
+  Scenario Outline: An app URL with a username or password is refused, and its credentials are never echoed
+    Given I am signed in as an admin
+    When I POST "/api/apps" with:
+      """
+      { "name": "Secret Game", "url": "<url>" }
+      """
+    Then the response status should be 400
+    And the error code should be "VALIDATION_ERROR"
+    And the response field "error.details.0.path.0" should equal "url"
+    And the response body should not contain "pw"
+    And no schema should have been fetched
+    When I PATCH "/api/apps/40000000-0000-4000-8000-000000000001" with:
+      """
+      { "url": "<url>" }
+      """
+    Then the response status should be 400
+    And the response field "error.details.0.path.0" should equal "url"
+    When I GET "/api/apps/40000000-0000-4000-8000-000000000001"
+    Then the response field "url" should equal "http://localhost:8080/"
+
+    Examples:
+      | url                              |
+      | http://user:pw@games.test/       |
+      | https://pw@games.test/ftm/       |
+      | http://:pw@games.test/           |
+
   # ── Apps: changing and deleting ───────────────────────────────────────────────────────────────────────────────
 
   Scenario: Renaming an app and changing its URL changes its schema URL, not its schema

@@ -13,7 +13,22 @@ const isHttpUrl = (value: string): boolean => {
 };
 
 const name = z.string().trim().min(1, 'Name is required').max(100);
-const url = z.string().trim().max(2048).refine(isHttpUrl, 'URL must be an absolute http or https URL');
+const hasNoCredentials = (value: string): boolean => {
+  try {
+    const parsed = new URL(value);
+    return parsed.username === '' && parsed.password === '';
+  } catch {
+    return true;
+  }
+};
+
+/** Credentials in an app URL would leak into `schemaUrl`, schema fetches and error messages (contract §4). */
+const url = z
+  .string()
+  .trim()
+  .max(2048)
+  .refine(isHttpUrl, 'URL must be an absolute http or https URL')
+  .refine(hasNoCredentials, 'URL must not contain a username or password');
 
 /** A JSON object (not an array, not null); its content is checked by the service. */
 export const jsonObject = (what: string) =>
