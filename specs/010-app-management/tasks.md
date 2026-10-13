@@ -165,8 +165,18 @@ language guard.
     PATCH is 422 naming it, and a valid one is 200.
   - **Add**: nothing expected (the validator cache keys on the schema text, R2); test only.
 
+## Phase 9: QA round 2 (2026-10-13)
+
+- [ ] T016 [US5] Never follow a redirect to a URL with credentials, and never echo userinfo in a fetch failure.
+  - Found by QA: `302 Location: http://u:secret@127.0.0.1/` was followed; Node's fetch then threw "Request cannot be
+    constructed from a URL that includes credentials: http://u:secret@…", which reached the 422 message.
+  - **Red first**: `apps.schema-fetcher.service.feature`: such a redirect fails with "redirected to a URL with
+    credentials" and nothing is requested from it; a network error whose message quotes a URL with userinfo is
+    reported without the userinfo.
+  - **Add**: the redirect check and a userinfo scrub of wrapped error reasons in `apps.schema-fetcher.ts`.
+
 ## Dependencies
 
-T001 → T002 → T003 → T004 → T005 → T010 → T006 → T007 → T008; T009 needs T001 and T007 (contents via the API); T011 needs T004; T012–T015 follow T011. Sequential
+T001 → T002 → T003 → T004 → T005 → T010 → T006 → T007 → T008; T009 needs T001 and T007 (contents via the API); T011 needs T004; T012–T015 follow T011; T016 follows T015. Sequential
 (one shared app wiring). Renumbered on 2026-10-13 for contract v2: T003, T004 and T006 are new; the former T003–T006
 are now T005, T007, T008 and T009.
