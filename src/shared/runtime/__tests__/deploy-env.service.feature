@@ -102,6 +102,17 @@ Feature: Deploy env files and the mock sign-in safety check
       | PG_POOL_IDLE_MS: "10000"             |
       | PG_POOL_CONNECT_TIMEOUT_MS: "5000"   |
 
+  Scenario Outline: The object store driver and its bucket may be set in a deploy env file (spec 009)
+    Given the deploy env file "deploy/test.env.yaml"
+    And the line '<line>' added
+    When the safety check runs for "test" with "private" access
+    Then it should pass
+
+    Examples:
+      | line                                 |
+      | OBJECT_STORE_DRIVER: "gcs"           |
+      | GCS_CMS_BUCKET: "cl-cms-files-test"  |
+
   Scenario: The safety check's lists stay in step with the API
     Then the safety check should allow exactly the variables the API reads, except "PORT", "ENV_FILE" and "DATABASE_URL"
     And every sign-in provider the API configuration accepts should be known to the safety check

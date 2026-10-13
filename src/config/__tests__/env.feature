@@ -117,3 +117,13 @@ Feature: Environment configuration
     Given an empty environment
     When the server loads its configuration
     Then nothing should be logged and the server should not exit
+
+  Scenario: The GCS object store driver needs its bucket (spec 009)
+    Given the environment variable "OBJECT_STORE_DRIVER" is set to "gcs"
+    When the configuration is loaded
+    Then loading should fail with a message mentioning "GCS_CMS_BUCKET"
+
+  Scenario: An unknown object store driver is refused (spec 009)
+    Given the environment variable "OBJECT_STORE_DRIVER" is set to "s3"
+    When the configuration is loaded
+    Then loading should fail with a message mentioning "OBJECT_STORE_DRIVER"

@@ -35,7 +35,6 @@ Feature: Environment documentation stays in step with the code
       | GOOGLE_CLIENT_ID                      |
       | GOOGLE_CLIENT_SECRET                  |
       | SESSION_SECRET                        |
-      | GCS_CMS_BUCKET                        |
       | CLOUDFLARE_ACCOUNT_ID                 |
       | CLOUDFLARE_R2_ACCESS_KEY_ID           |
       | CLOUDFLARE_R2_SECRET_ACCESS_KEY       |
@@ -46,6 +45,11 @@ Feature: Environment documentation stays in step with the code
       | CMS_BUCKET_BASE_URL                   |
       | GCP_PROJECT_ID                        |
       | CLOUD_SQL_CONNECTION_NAME             |
+
+  Scenario: The object store driver and the GCS bucket are read and documented (spec 009)
+    Then "OBJECT_STORE_DRIVER" should be a variable the server reads
+    And "GCS_CMS_BUCKET" should be a variable the server reads
+    And ".env.example" should set "OBJECT_STORE_DRIVER" to "local"
 
   Scenario: Every active variable is fully annotated
     Then every active line in ".env.example" should be preceded by its purpose, required, default, example and secret notes

@@ -87,15 +87,16 @@ Order: schema/repository, then service + routes per resource, then media, infras
   - **Done.** Red: 36 of the new file scenarios failed (no routes). Green: 109 API scenarios on mocks and Postgres (every type, alias, 413 at a 100-byte limit and at the 5 MB default, 415 for wrong and non-multipart bodies, 400 for missing/other/empty parts, 404s, roles, cleanup on deletes); 9+4+1 service scenarios for type normalisation and keys; contract test covers the three file paths. `phonics.media.ts` owns uploads, downloads and the deletes that remove files; `AppDeps.uploadLimits.media` sets the limit (default 5 MB).
 ## Phase 4: Infrastructure and seeding
 
-- [ ] T008 [US6] GCS object store driver and `OBJECT_STORE_DRIVER`.
+- [X] T008 [US6] GCS object store driver and `OBJECT_STORE_DRIVER`.
   - **Red first**: `src/shared/storage/__tests__/gcs-object-store.service.feature` against a fake bucket (put file,
     put bytes, get with content type, missing → undefined, exists, idempotent delete, invalid key refused, other
     errors propagate); `object-store-config` scenarios (local default, gcs needs a bucket); `env.feature`
     (`OBJECT_STORE_DRIVER=gcs` without `GCS_CMS_BUCKET` refused); `env-docs.feature` (`GCS_CMS_BUCKET` read, no longer
     planned); `deploy-env.service.feature` (the two variables pass the deploy check); install guard green with the
     new packages.
-  - **Add**: `@google-cloud/storage` 8.2.0, `gcs-object-store.ts`, `object-store-config.ts`, env schema +
+  - **Add**: `@google-cloud/storage` 8.3.0, `gcs-object-store.ts`, `object-store-config.ts`, env schema +
     `loadObjectStoreConfig`, `server.ts` uses it, `.env.example`, `env.README.md`, `check-deploy-env.sh`.
+  - **Done.** Red: env-docs failed (OBJECT_STORE_DRIVER/GCS_CMS_BUCKET undocumented) and the configuration scenario failed (Zod took over a shared refine-parameters object) until fixed. Green: 10 driver/configuration scenarios against a fake bucket (no real GCS), 2 env scenarios, env-docs, deploy-env (2 new lines pass), install guard with the new packages. Pinned 8.3.0, not 8.2.0: 8.2.0 pulls gaxios 6 with a moderate `uuid` advisory; with 8.3.0 `npm audit --omit=dev` reports 0. The library is imported lazily, only for `OBJECT_STORE_DRIVER=gcs`.
 - [ ] T009 [US5] Db command context `{ db, objects, env }`.
   - **Red first**: `scripts.db.feature`: every command still reports and refuses as before; a command entry receives
     the object store built from `OBJECT_STORE_DRIVER` / `OBJECT_STORE_DIR` / `GCS_CMS_BUCKET` and the environment.

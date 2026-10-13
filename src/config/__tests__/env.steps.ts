@@ -222,4 +222,16 @@ defineFeature(feature, (test) => {
       });
     });
   });
+  for (const title of [
+    'The GCS object store driver needs its bucket (spec 009)',
+    'An unknown object store driver is refused (spec 009)',
+  ]) {
+    test(title, ({ given, when, then }) => {
+      givenVariable(given);
+      when('the configuration is loaded', whenLoaded);
+      then(/^loading should fail with a message mentioning "(.*)"$/, (text: string) => {
+        expect(failure?.message).toContain(text);
+      });
+    });
+  }
 });

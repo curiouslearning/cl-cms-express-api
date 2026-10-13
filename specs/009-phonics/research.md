@@ -62,7 +62,8 @@ and `ObjectStore.get` returns bytes (no streaming API exists in the port).
 
 ## R7. GCS driver
 
-**Decision**: `@google-cloud/storage` 8.2.0 (pinned; ≥ 2 weeks old; pure JavaScript, no install scripts; checked by
+**Decision**: `@google-cloud/storage` 8.3.0 (pinned; 8.2.0 pulls gaxios 6 with a moderate `uuid` advisory, 8.3.0 moves to gaxios 7 and
+`npm audit --omit=dev` reports 0; pure JavaScript, no install scripts; checked by
 the install guard). `createGcsObjectStore(bucket)` takes a narrow `GcsBucket` port (`file(name)` with `save`,
 `download`, `getMetadata`, `exists`, `delete`) so scenarios use an in-memory fake; `openGcsBucket(name)` imports the
 library lazily (`await import(...)`) and returns `new Storage().bucket(name)` with Application Default Credentials.

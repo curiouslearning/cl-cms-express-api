@@ -20,7 +20,7 @@ English a–z; `npm run db:seed:ftm` loads the FTM English tiles, words and audi
 **Language/Version**: TypeScript 6 on Node.js ≥ 22 (ES modules)
 
 **Primary Dependencies**: Express 5, Zod 4, drizzle-orm 0.45.3 / pg 8.23.0, busboy; new: `@google-cloud/storage`
-8.2.0 (research R7)
+8.3.0 (research R7)
 
 **Storage**: PostgreSQL 16 (local) or in-memory mocks; files in the object store (local disk or GCS)
 

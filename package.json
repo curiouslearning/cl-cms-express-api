@@ -17,6 +17,7 @@
     "db:reset": "tsx --tsconfig tsconfig.json scripts/db.ts reset"
   },
   "dependencies": {
+    "@google-cloud/storage": "8.3.0",
     "busboy": "^1.6.0",
     "drizzle-orm": "0.45.3",
     "express": "^5.2.1",

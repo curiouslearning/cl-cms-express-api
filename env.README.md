@@ -27,7 +27,9 @@ A test (`src/config/__tests__/env-docs.feature`) fails if this file, `.env.examp
 | `PG_POOL_MAX` | no | `8` | no | default | per instance; small Cloud SQL tiers allow only a few dozen connections in total |
 | `PG_POOL_IDLE_MS` | no | `30000` | no | default | default |
 | `PG_POOL_CONNECT_TIMEOUT_MS` | no | `10000` | no | default | default |
-| `OBJECT_STORE_DIR` | no | `data/objects` | no | default; delete the folder to reseed | a writable path (the image creates `data/objects`); replaced by GCS/R2 with B-LATER-3 |
+| `OBJECT_STORE_DIR` | no | `data/objects` | no | default; delete the folder to reseed (`db:reset` also clears its phonics files) | a writable path (the image creates `data/objects`) while `OBJECT_STORE_DRIVER=local` |
+| `OBJECT_STORE_DRIVER` | no | `local` | no | `local` (files under `OBJECT_STORE_DIR`) | `gcs` once the environment has its bucket (spec 009): files in `GCS_CMS_BUCKET` |
+| `GCS_CMS_BUCKET` | when `OBJECT_STORE_DRIVER=gcs` | (none) | no | leave empty | the CMS bucket name; the Cloud Run service account needs `roles/storage.objectAdmin` on it. Credentials are Application Default Credentials (the service account); never a key file |
 | `CORS_ORIGINS` | only for a cross-origin SPA | (empty) | no | empty (same origin via the dev proxy, D4) | depends on M1: empty for same-origin hosting, else the SPA origin(s), comma-separated |
 | `RATE_LIMIT_ENABLED` | no | `true` | no | `true` (`false` only for load tests) | `true` |
 | `RATE_LIMIT_MAX` | no | `300` | no | default | tune from traffic; counters are per instance |
@@ -70,7 +72,6 @@ never written anywhere in this repository.
 | `GOOGLE_CLIENT_ID` | Google OAuth sign-in (B-LATER-2, M3) | no | GCP console → APIs & Services → Credentials → OAuth 2.0 Client (web). Redirect URI = `<API origin>/api/session/google/callback` (final path set by B-LATER-2) |
 | `GOOGLE_CLIENT_SECRET` | Google OAuth | yes | same OAuth client; Secret Manager `cms-google-client-secret` |
 | `SESSION_SECRET` | signed/stored sessions | yes | 32+ random bytes (`openssl rand -base64 48`); Secret Manager `cms-session-secret` |
-| `GCS_CMS_BUCKET` | CMS (editable) bucket on GCS (B-LATER-3) | no | GCS bucket name; the Cloud Run service account needs `roles/storage.objectAdmin` on it |
 | `PUBLIC_OBJECT_STORE_DIR` | local stand-in for the PUBLIC bucket | no | a local directory; POC dev-only |
 | `CLOUDFLARE_ACCOUNT_ID` | Cloudflare R2 PUBLIC bucket | yes (POC treats it as secret) | Cloudflare dashboard → R2 → Account ID; Secret Manager `cms-cloudflare-account-id` |
 | `CLOUDFLARE_R2_ACCESS_KEY_ID` | R2 (publish writer) | yes | R2 → Manage API tokens (object read & write on the PUBLIC bucket); Secret Manager `cms-r2-access-key-id` |

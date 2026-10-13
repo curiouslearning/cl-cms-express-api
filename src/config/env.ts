@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { DATA_SOURCES } from '@/shared/data/repositories';
 import type { DatabaseConfig } from '@/shared/db/client';
 import { LOG_LEVELS, type Logger } from '@/shared/http/logging';
+import { OBJECT_STORE_DRIVERS, type ObjectStoreConfig } from '@/shared/storage/object-store-config';
 
 const csv = z
   .string()
@@ -29,8 +30,16 @@ export const CONFIG_AUTH_PROVIDERS = ['mock'] as const;
 const envShape = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().positive().default(3000),
-  /** Directory of the local mock object store (ZIPs, icons). */
+  /** Directory of the local object store (ZIPs, icons, phonics files); used when OBJECT_STORE_DRIVER=local. */
   OBJECT_STORE_DIR: z.string().min(1).default('data/objects'),
+  /** Where files live: `local` (OBJECT_STORE_DIR) or `gcs` (the GCS_CMS_BUCKET bucket, Application Default Credentials). */
+  OBJECT_STORE_DRIVER: z.enum(OBJECT_STORE_DRIVERS).default('local'),
+  /** The CMS bucket; required when OBJECT_STORE_DRIVER=gcs. Empty means unset. */
+  GCS_CMS_BUCKET: z
+    .string()
+    .trim()
+    .optional()
+    .transform((value) => (value === '' ? undefined : value)),
   /** Where CMS data comes from; see src/shared/data/repositories.ts. */
   DATA_SOURCE: z.enum(DATA_SOURCES).default('mock'),
   /** Comma-separated browser origins allowed to call the API with credentials. */
@@ -84,7 +93,14 @@ export const ENV_KEYS: readonly string[] = [
   'ENV_FILE',
 ];
 
+const GCS_BUCKET_REQUIRED = 'GCS_CMS_BUCKET is required when OBJECT_STORE_DRIVER=gcs';
+/** A fresh object per use: Zod takes ownership of refine parameters. */
+const gcsNeedsBucket = () => ({ path: ['GCS_CMS_BUCKET'], message: GCS_BUCKET_REQUIRED });
+const needsBucket = (env: { OBJECT_STORE_DRIVER: string; GCS_CMS_BUCKET?: string | undefined }): boolean =>
+  env.OBJECT_STORE_DRIVER !== 'gcs' || env.GCS_CMS_BUCKET !== undefined;
+
 const envSchema = envShape
+  .refine(needsBucket, gcsNeedsBucket())
   // Mock is the only provider today; once a real one exists, apply this only when AUTH_PROVIDER is mock.
   .refine((env) => env.NODE_ENV !== 'production' || env.ALLOW_MOCK_AUTH, {
     path: ['AUTH_PROVIDER'],
@@ -134,4 +150,27 @@ export function loadDatabaseConfig(source: NodeJS.ProcessEnv = process.env): Dat
   const database = databaseShape.safeParse(source);
   if (!database.success) throw invalid([database.error]);
   return toDatabaseConfig(database.data);
+}
+
+const objectStoreShape = envShape.pick({ OBJECT_STORE_DIR: true, OBJECT_STORE_DRIVER: true, GCS_CMS_BUCKET: true }).refine(
+  needsBucket,
+  gcsNeedsBucket(),
+);
+
+/** The object store settings of a loaded configuration. */
+export function objectStoreConfigOf(
+  env: Pick<z.infer<typeof objectStoreShape>, 'OBJECT_STORE_DIR' | 'OBJECT_STORE_DRIVER' | 'GCS_CMS_BUCKET'>,
+): ObjectStoreConfig {
+  if (env.OBJECT_STORE_DRIVER === 'gcs') {
+    if (env.GCS_CMS_BUCKET === undefined) throw new Error(GCS_BUCKET_REQUIRED);
+    return { driver: 'gcs', bucket: env.GCS_CMS_BUCKET };
+  }
+  return { driver: 'local', dir: env.OBJECT_STORE_DIR };
+}
+
+/** The object store settings alone, for the db scripts (seed:ftm writes files where the server reads them). */
+export function loadObjectStoreConfig(source: NodeJS.ProcessEnv = process.env): ObjectStoreConfig {
+  const parsed = objectStoreShape.safeParse(source);
+  if (!parsed.success) throw invalid([parsed.error]);
+  return objectStoreConfigOf(parsed.data);
 }

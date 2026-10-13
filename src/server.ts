@@ -1,6 +1,6 @@
 import { createApp, startCms } from '@/app';
 import { appOptionsFromEnv } from '@/config/app-options';
-import { loadEnvOrExit } from '@/config/env';
+import { loadEnvOrExit, objectStoreConfigOf } from '@/config/env';
 import { contentItemBlobs } from '@/features/content-items';
 import { createRepositories } from '@/shared/data/repositories';
 import { createDatabase } from '@/shared/db/client';
@@ -8,7 +8,7 @@ import { describeDatabaseError } from '@/shared/db/startup';
 import { createLogger } from '@/shared/http/logging';
 import { loadEnvFile } from '@/shared/runtime/env-file';
 import { createShutdown } from '@/shared/runtime/shutdown';
-import { createLocalObjectStore } from '@/shared/storage/object-store';
+import { createConfiguredObjectStore } from '@/shared/storage/object-store-config';
 
 // Before validation: `.env` (or ENV_FILE) fills in what the real environment does not set.
 loadEnvFile(process.env['ENV_FILE'] ?? '.env');
@@ -22,8 +22,8 @@ const logger = createLogger({ level: env.LOG_LEVEL });
 const database = env.database ? createDatabase(env.database, { logger }) : null;
 const repositories = createRepositories(env.DATA_SOURCE, {
   db: database?.db,
-  // Mock blobs live on disk in development so uploads survive restarts; seeds are written once.
-  overrides: { objects: createLocalObjectStore(env.OBJECT_STORE_DIR, contentItemBlobs()) },
+  // Files live on disk in development (uploads survive restarts; seeds are written once) or in the GCS bucket.
+  overrides: { objects: await createConfiguredObjectStore(objectStoreConfigOf(env), { seed: contentItemBlobs() }) },
 });
 // Set by the shutdown controller; readiness answers 503 from then on.
 let draining = false;
