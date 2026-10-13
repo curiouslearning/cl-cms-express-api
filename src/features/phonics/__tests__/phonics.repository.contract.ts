@@ -1,0 +1,292 @@
+import { randomUUID } from 'node:crypto';
+import type { StepDefinitions } from 'jest-cucumber';
+import type { GraphemeRecord, PhonemeRecord, PhonicsRepository, SoundRecord } from '../phonics.repository';
+
+export type PhonicsRepositoryFactory = () => Promise<PhonicsRepository>;
+
+const AT = '2026-10-14T00:00:00.000Z';
+let tick = 0;
+/** Creation times that increase within a scenario, so "creation order" is well defined. */
+const nextTime = (): Date => new Date(Date.parse(AT) + (tick += 1) * 1000);
+
+const grapheme = (languageCode: string, text: string): GraphemeRecord => ({
+  id: randomUUID(),
+  languageCode,
+  text,
+  notes: '',
+  imageKey: null,
+  imageType: null,
+  createdAt: nextTime(),
+  updatedAt: nextTime(),
+});
+
+const phoneme = (languageCode: string, label: string): PhonemeRecord => ({
+  id: randomUUID(),
+  languageCode,
+  label,
+  ipa: null,
+  createdAt: nextTime(),
+  updatedAt: nextTime(),
+});
+
+const sound = (graphemeId: string, phonemeId: string, sortOrder: number): SoundRecord => ({
+  id: randomUUID(),
+  graphemeId,
+  phonemeId,
+  audioKey: null,
+  audioType: null,
+  sortOrder,
+  createdAt: nextTime(),
+  updatedAt: nextTime(),
+});
+
+const outcome = (value: unknown): string | undefined => (typeof value === 'string' ? value : undefined);
+
+/** The contract every PhonicsRepository implementation must pass (phonics.repository.feature). */
+export const phonicsRepositoryContract =
+  (factory: PhonicsRepositoryFactory): StepDefinitions =>
+  ({ given, when, then }) => {
+    let repo: PhonicsRepository;
+    let result: unknown;
+    let outcomes: unknown[] = [];
+
+    const graphemeNamed = async (text: string, languageCode: string): Promise<GraphemeRecord> => {
+      const found = await repo.findGraphemeByText(languageCode, text);
+      if (!found) throw new Error(`No grapheme "${text}" in "${languageCode}"`);
+      return found;
+    };
+    const phonemeNamed = async (label: string, languageCode: string): Promise<PhonemeRecord> => {
+      const found = await repo.findPhonemeByLabel(languageCode, label);
+      if (!found) throw new Error(`No phoneme "${label}" in "${languageCode}"`);
+      return found;
+    };
+    /** Labels of a grapheme's sounds, in order. */
+    const soundLabels = async (graphemeId: string): Promise<string[]> => {
+      const sounds = await repo.listSounds([graphemeId]);
+      return Promise.all(sounds.map(async (s) => (await repo.findPhoneme(s.phonemeId))?.label ?? '?'));
+    };
+    const soundNamed = async (label: string, text: string, languageCode: string): Promise<SoundRecord> => {
+      const g = await graphemeNamed(text, languageCode);
+      const p = await phonemeNamed(label, languageCode);
+      const found = (await repo.listSounds([g.id])).find((s) => s.phonemeId === p.id);
+      if (!found) throw new Error(`No sound "${label}" on "${text}"`);
+      return found;
+    };
+
+    given('a phonics repository seeded with the base seed', async () => {
+      repo = await factory();
+      result = undefined;
+      outcomes = [];
+    });
+
+    // Lists and counts ---------------------------------------------------------------------------------------------
+
+    then(/^the "([^"]*)" grapheme texts should be "([^"]*)"$/, async (languageCode: string, texts: string) => {
+      expect((await repo.listGraphemes(languageCode)).map((g) => g.text).join(', ')).toBe(texts);
+    });
+
+    then(/^the "([^"]*)" phoneme labels should be "([^"]*)"$/, async (languageCode: string, labels: string) => {
+      expect((await repo.listPhonemes(languageCode)).map((p) => p.label).join(', ')).toBe(labels);
+    });
+
+    then(/^the "([^"]*)" phoneme labels should not include "([^"]*)"$/, async (languageCode: string, label: string) => {
+      expect((await repo.listPhonemes(languageCode)).map((p) => p.label)).not.toContain(label);
+    });
+
+    then(/^"([^"]*)" should count (\d+) phonics items$/, async (languageCode: string, n: string) => {
+      expect(await repo.countByLanguage(languageCode)).toBe(Number(n));
+    });
+
+    then(/^the grapheme "([^"]*)" in "([^"]*)" should have the sounds "([^"]*)"$/, async (text: string, languageCode: string, labels: string) => {
+      expect((await soundLabels((await graphemeNamed(text, languageCode)).id)).join(', ')).toBe(labels);
+    });
+
+    then(/^the grapheme "([^"]*)" in "([^"]*)" should have the notes "([^"]*)"$/, async (text: string, languageCode: string, notes: string) => {
+      expect((await graphemeNamed(text, languageCode)).notes).toBe(notes);
+    });
+
+    then(/^the grapheme "([^"]*)" in "([^"]*)" should not exist$/, async (text: string, languageCode: string) => {
+      expect(await repo.findGraphemeByText(languageCode, text)).toBeUndefined();
+    });
+
+    // Outcomes -----------------------------------------------------------------------------------------------------
+
+    then(/^the write should report "([^"]*)"$/, (expected: string) => {
+      expect(outcome(result)).toBe(expected);
+    });
+
+    then(/^the write should return the grapheme "([^"]*)"$/, async (text: string) => {
+      expect(outcome(result)).toBeUndefined();
+      const row = result as GraphemeRecord;
+      expect(row.text).toBe(text);
+      expect(row).toEqual(await repo.findGrapheme(row.id));
+    });
+
+    then(/^the write should return the grapheme "([^"]*)" with the sounds "([^"]*)"$/, async (text: string, labels: string) => {
+      const { grapheme: row, sounds } = result as { grapheme: GraphemeRecord; sounds: SoundRecord[] };
+      expect(row.text).toBe(text);
+      const names = await Promise.all(sounds.map(async (s) => (await repo.findPhoneme(s.phonemeId))?.label));
+      expect(names.join(', ')).toBe(labels);
+      for (const s of sounds) expect(await repo.findSound(s.id)).toBeUndefined();
+    });
+
+    then(/^the write should return the phoneme "([^"]*)"$/, (label: string) => {
+      expect(outcome(result)).toBeUndefined();
+      expect((result as PhonemeRecord).label).toBe(label);
+    });
+
+    then(/^the write should return the phoneme "([^"]*)" with the IPA "([^"]*)"$/, async (label: string, ipa: string) => {
+      const row = result as PhonemeRecord;
+      expect({ label: row.label, ipa: row.ipa }).toEqual({ label, ipa });
+      expect(await repo.findPhoneme(row.id)).toEqual(row);
+    });
+
+    then(/^the write should return the phoneme "([^"]*)" with no IPA$/, async (label: string) => {
+      const row = result as PhonemeRecord;
+      expect({ label: row.label, ipa: row.ipa }).toEqual({ label, ipa: null });
+      expect(await repo.findPhoneme(row.id)).toEqual(row);
+    });
+
+    then(/^the write should return a sound of the phoneme "([^"]*)"$/, async (label: string) => {
+      expect(outcome(result)).toBeUndefined();
+      const row = result as SoundRecord;
+      expect((await repo.findPhoneme(row.phonemeId))?.label).toBe(label);
+    });
+
+    when(/^two requests insert the grapheme "([^"]*)" in "([^"]*)" at the same time$/, async (text: string, languageCode: string) => {
+      outcomes = await Promise.all([repo.insertGrapheme(grapheme(languageCode, text)), repo.insertGrapheme(grapheme(languageCode, text))]);
+    });
+
+    then('exactly one insert should succeed', () => {
+      expect(outcomes.filter((o) => o !== 'taken')).toHaveLength(1);
+    });
+
+    // Graphemes ----------------------------------------------------------------------------------------------------
+
+    when(/^I insert the grapheme "([^"]*)" in "([^"]*)"$/, async (text: string, languageCode: string) => {
+      result = await repo.insertGrapheme(grapheme(languageCode, text));
+    });
+
+    when(/^I set the notes of the grapheme "([^"]*)" in "([^"]*)" to "([^"]*)"$/, async (text: string, languageCode: string, notes: string) => {
+      result = await repo.updateGrapheme((await graphemeNamed(text, languageCode)).id, { notes });
+    });
+
+    when(/^I rename the grapheme "([^"]*)" in "([^"]*)" to "([^"]*)"$/, async (text: string, languageCode: string, to: string) => {
+      result = await repo.updateGrapheme((await graphemeNamed(text, languageCode)).id, { text: to, updatedAt: nextTime() });
+    });
+
+    when(/^I update the grapheme "([^"]*)" in "([^"]*)" with nothing$/, async (text: string, languageCode: string) => {
+      result = await repo.updateGrapheme((await graphemeNamed(text, languageCode)).id, {});
+    });
+
+    when(/^I rename an unknown grapheme to "([^"]*)"$/, async (to: string) => {
+      result = await repo.updateGrapheme(randomUUID(), { text: to });
+    });
+
+    when(/^I delete the grapheme "([^"]*)" in "([^"]*)"$/, async (text: string, languageCode: string) => {
+      result = await repo.deleteGrapheme((await graphemeNamed(text, languageCode)).id);
+    });
+
+    when('I delete an unknown grapheme', async () => {
+      result = await repo.deleteGrapheme(randomUUID());
+    });
+
+    // Phonemes -----------------------------------------------------------------------------------------------------
+
+    given(/^the phoneme "([^"]*)" in "([^"]*)"$/, async (label: string, languageCode: string) => {
+      expect(outcome(await repo.insertPhoneme(phoneme(languageCode, label)))).toBeUndefined();
+    });
+
+    when(/^I insert the phoneme "([^"]*)" in "([^"]*)"$/, async (label: string, languageCode: string) => {
+      result = await repo.insertPhoneme(phoneme(languageCode, label));
+    });
+
+    when(/^I set the IPA of the phoneme "([^"]*)" in "([^"]*)" to "([^"]*)"$/, async (label: string, languageCode: string, ipa: string) => {
+      result = await repo.updatePhoneme((await phonemeNamed(label, languageCode)).id, { ipa });
+    });
+
+    when(/^I set the IPA of the phoneme "([^"]*)" in "([^"]*)" to nothing$/, async (label: string, languageCode: string) => {
+      result = await repo.updatePhoneme((await phonemeNamed(label, languageCode)).id, { ipa: null });
+    });
+
+    when(/^I relabel the phoneme "([^"]*)" in "([^"]*)" to "([^"]*)"$/, async (label: string, languageCode: string, to: string) => {
+      result = await repo.updatePhoneme((await phonemeNamed(label, languageCode)).id, { label: to });
+    });
+
+    when(/^I update the phoneme "([^"]*)" in "([^"]*)" with nothing$/, async (label: string, languageCode: string) => {
+      result = await repo.updatePhoneme((await phonemeNamed(label, languageCode)).id, {});
+    });
+
+    when(/^I relabel an unknown phoneme to "([^"]*)"$/, async (to: string) => {
+      result = await repo.updatePhoneme(randomUUID(), { label: to });
+    });
+
+    when(/^I delete the phoneme "([^"]*)" in "([^"]*)"$/, async (label: string, languageCode: string) => {
+      result = await repo.deletePhoneme((await phonemeNamed(label, languageCode)).id);
+    });
+
+    when('I delete an unknown phoneme', async () => {
+      result = await repo.deletePhoneme(randomUUID());
+    });
+
+    then(/^the phoneme "([^"]*)" in "([^"]*)" can now be deleted$/, async (label: string, languageCode: string) => {
+      expect(outcome(await repo.deletePhoneme((await phonemeNamed(label, languageCode)).id))).toBeUndefined();
+    });
+
+    // Sounds -------------------------------------------------------------------------------------------------------
+
+    when(
+      /^I add the sound "([^"]*)" to the grapheme "([^"]*)" in "([^"]*)" with sort order (\d+)$/,
+      async (label: string, text: string, languageCode: string, order: string) => {
+        const g = await graphemeNamed(text, languageCode);
+        const p = await phonemeNamed(label, languageCode);
+        result = await repo.insertSound(sound(g.id, p.id, Number(order)));
+      },
+    );
+
+    when(/^I add a sound of an unknown phoneme to the grapheme "([^"]*)" in "([^"]*)"$/, async (text: string, languageCode: string) => {
+      result = await repo.insertSound(sound((await graphemeNamed(text, languageCode)).id, randomUUID(), 3));
+    });
+
+    when(/^I add the sound "([^"]*)" to an unknown grapheme$/, async (label: string) => {
+      result = await repo.insertSound(sound(randomUUID(), (await phonemeNamed(label, 'en')).id, 0));
+    });
+
+    when(
+      /^I move the sound "([^"]*)" of the grapheme "([^"]*)" in "([^"]*)" to sort order (\d+)$/,
+      async (label: string, text: string, languageCode: string, order: string) => {
+        result = await repo.updateSound((await soundNamed(label, text, languageCode)).id, { sortOrder: Number(order) });
+      },
+    );
+
+    when(
+      /^I relink the sound "([^"]*)" of the grapheme "([^"]*)" in "([^"]*)" to the phoneme "([^"]*)"$/,
+      async (label: string, text: string, languageCode: string, to: string) => {
+        const target = await phonemeNamed(to, languageCode);
+        result = await repo.updateSound((await soundNamed(label, text, languageCode)).id, { phonemeId: target.id });
+      },
+    );
+
+    when(
+      /^I relink the sound "([^"]*)" of the grapheme "([^"]*)" in "([^"]*)" to an unknown phoneme$/,
+      async (label: string, text: string, languageCode: string) => {
+        result = await repo.updateSound((await soundNamed(label, text, languageCode)).id, { phonemeId: randomUUID() });
+      },
+    );
+
+    when(/^I update the sound "([^"]*)" of the grapheme "([^"]*)" in "([^"]*)" with nothing$/, async (label: string, text: string, languageCode: string) => {
+      result = await repo.updateSound((await soundNamed(label, text, languageCode)).id, {});
+    });
+
+    when(/^I move an unknown sound to sort order (\d+)$/, async (order: string) => {
+      result = await repo.updateSound(randomUUID(), { sortOrder: Number(order) });
+    });
+
+    when(/^I delete the sound "([^"]*)" of the grapheme "([^"]*)" in "([^"]*)"$/, async (label: string, text: string, languageCode: string) => {
+      result = await repo.deleteSound((await soundNamed(label, text, languageCode)).id);
+    });
+
+    when('I delete an unknown sound', async () => {
+      result = await repo.deleteSound(randomUUID());
+    });
+  };

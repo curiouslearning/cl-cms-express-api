@@ -1,0 +1,84 @@
+import type { graphemeSoundsTable, graphemesTable, phonemesTable, wordSegmentsTable, wordsTable } from './phonics.schema';
+
+/** Stored rows (constitution II). */
+export type GraphemeRecord = typeof graphemesTable.$inferSelect;
+export type PhonemeRecord = typeof phonemesTable.$inferSelect;
+export type SoundRecord = typeof graphemeSoundsTable.$inferSelect;
+export type WordRecord = typeof wordsTable.$inferSelect;
+export type WordSegmentRecord = typeof wordSegmentsTable.$inferSelect;
+
+/** The whole base seed (or any seed) of the phonics tables. */
+export interface PhonicsSeed {
+  graphemes: GraphemeRecord[];
+  phonemes: PhonemeRecord[];
+  sounds: SoundRecord[];
+  words: WordRecord[];
+  segments: WordSegmentRecord[];
+}
+
+export type GraphemePatch = Partial<Pick<GraphemeRecord, 'text' | 'notes' | 'imageKey' | 'imageType' | 'updatedAt'>>;
+export type PhonemePatch = Partial<Pick<PhonemeRecord, 'label' | 'ipa' | 'updatedAt'>>;
+export type SoundPatch = Partial<Pick<SoundRecord, 'phonemeId' | 'sortOrder' | 'audioKey' | 'audioType' | 'updatedAt'>>;
+export type WordPatch = Partial<Pick<WordRecord, 'text' | 'audioKey' | 'audioType' | 'updatedAt'>>;
+
+/**
+ * Write outcomes (research R3): `taken` = a unique key (text, label, grapheme+phoneme) is in use; `missing` = a row
+ * the write references is gone; `in-use` = a delete is refused because something references the row; `not-found` =
+ * the row itself does not exist.
+ */
+export type Taken = 'taken';
+export type Missing = 'missing';
+export type InUse = 'in-use';
+export type NotFound = 'not-found';
+
+const byId = (a: { id: string }, b: { id: string }): number => a.id.localeCompare(b.id);
+
+/** List orders shared by every implementation (locale-aware, then id). */
+export const byText = (a: GraphemeRecord | WordRecord, b: GraphemeRecord | WordRecord): number =>
+  a.text.localeCompare(b.text) || byId(a, b);
+export const byLabel = (a: PhonemeRecord, b: PhonemeRecord): number => a.label.localeCompare(b.label) || byId(a, b);
+/** A grapheme's sounds: by sortOrder, then creation time, then id. */
+export const bySortOrder = (a: SoundRecord, b: SoundRecord): number =>
+  a.sortOrder - b.sortOrder || a.createdAt.getTime() - b.createdAt.getTime() || byId(a, b);
+/** Segments: by word, then position. */
+export const byPosition = (a: WordSegmentRecord, b: WordSegmentRecord): number =>
+  a.wordId.localeCompare(b.wordId) || a.position - b.position;
+
+/**
+ * Data-access port for the phonics tables. Implementations: `phonics.repository.mock.ts` and
+ * `phonics.repository.postgres.ts`; both pass `__tests__/phonics.repository.feature`. Every write is atomic with the
+ * rows it depends on; outcomes are returned, never thrown.
+ */
+export interface PhonicsRepository {
+  /** A language's graphemes, by text. */
+  listGraphemes: (languageCode: string) => Promise<GraphemeRecord[]>;
+  findGrapheme: (id: string) => Promise<GraphemeRecord | undefined>;
+  findGraphemeByText: (languageCode: string, text: string) => Promise<GraphemeRecord | undefined>;
+  insertGrapheme: (row: GraphemeRecord) => Promise<GraphemeRecord | Taken>;
+  /** An empty patch returns the grapheme unchanged. */
+  updateGrapheme: (id: string, patch: GraphemePatch) => Promise<GraphemeRecord | NotFound | Taken>;
+  /** Deletes the grapheme and its sounds, unless a word segment uses one of them. */
+  deleteGrapheme: (id: string) => Promise<{ grapheme: GraphemeRecord; sounds: SoundRecord[] } | NotFound | InUse>;
+
+  /** A language's phonemes, by label. */
+  listPhonemes: (languageCode: string) => Promise<PhonemeRecord[]>;
+  findPhoneme: (id: string) => Promise<PhonemeRecord | undefined>;
+  findPhonemeByLabel: (languageCode: string, label: string) => Promise<PhonemeRecord | undefined>;
+  insertPhoneme: (row: PhonemeRecord) => Promise<PhonemeRecord | Taken>;
+  updatePhoneme: (id: string, patch: PhonemePatch) => Promise<PhonemeRecord | NotFound | Taken>;
+  /** Refused while a sound uses the phoneme. */
+  deletePhoneme: (id: string) => Promise<PhonemeRecord | NotFound | InUse>;
+
+  /** The sounds of these graphemes, by sortOrder (see `bySortOrder`). */
+  listSounds: (graphemeIds: readonly string[]) => Promise<SoundRecord[]>;
+  findSound: (id: string) => Promise<SoundRecord | undefined>;
+  /** `missing` when the grapheme or the phoneme is gone; `taken` when the pair exists. */
+  insertSound: (row: SoundRecord) => Promise<SoundRecord | Taken | Missing>;
+  /** `missing` when a new phonemeId is gone; `taken` when the grapheme already has that phoneme. */
+  updateSound: (id: string, patch: SoundPatch) => Promise<SoundRecord | NotFound | Taken | Missing>;
+  /** Refused while a word segment uses the sound. */
+  deleteSound: (id: string) => Promise<SoundRecord | NotFound | InUse>;
+
+  /** Graphemes + phonemes + words of a language (the language delete guard). */
+  countByLanguage: (languageCode: string) => Promise<number>;
+}

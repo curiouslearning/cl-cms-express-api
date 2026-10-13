@@ -95,6 +95,11 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
       publishing_state: 1,
       sessions: 0,
       previews: 0,
+      graphemes: 26,
+      phonemes: 26,
+      grapheme_sounds: 26,
+      words: 0,
+      word_segments: 0,
     });
   });
 

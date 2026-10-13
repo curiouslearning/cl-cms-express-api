@@ -9,7 +9,7 @@ Order: schema/repository, then service + routes per resource, then media, infras
 
 ## Phase 1: Persistence
 
-- [ ] T001 [US1, US2, US5] Phonics schema, migration, repository for graphemes, phonemes and sounds, base seed.
+- [X] T001 [US1, US2, US5] Phonics schema, migration, repository for graphemes, phonemes and sounds, base seed.
   - **Red first**: `src/features/phonics/__tests__/phonics.repository.feature` + `phonics.repository.contract.ts`,
     bound to the mock (`phonics.repository.steps.ts`) and Postgres (`phonics.repository.db.steps.ts`): base seed
     (26 graphemes a–z sorted, each with one sound of its letter's phoneme); case-sensitive uniqueness (insert
@@ -21,6 +21,11 @@ Order: schema/repository, then service + routes per resource, then media, infras
   - **Add**: `phonics.schema.ts` (all 5 tables, data-model.md), `npm run db:generate -- --name phonics`,
     `phonics.repository.ts`, `.mock.ts`, `.postgres.ts` (`seedPhonics`), `phonics.fixtures.ts`, `index.ts`
     (exports only; no router yet), registration in `repositories.ts`, `schema.ts`, `seed.ts`.
+  - **Done.** Red: the contract failed on step bindings (greedy patterns) and on a wrong count expectation before
+    the steps were fixed; the Postgres binding failed to load until the repository existed. Green: 12/12 on the
+    mock and on Postgres; `scripts.db` counts the new tables. Migration `drizzle/0010_phonics.sql` (all five tables).
+    Shared helper `isUniqueViolation` in `src/shared/db/rows.ts`. Note: `scripts.db.feature` intermittently times
+    out in its `afterEach` (DROP DATABASE over Jest's 5 s default); it did so on the 008 baseline too (reported).
 - [ ] T002 [US3] Words repository: words and segments.
   - **Red first**: contract scenarios: insert with segments (order kept, repeats allowed, empty allowed), taken
     text, missing sound → `'missing'`; list sorted by text; update text and/or replace segments; delete removes

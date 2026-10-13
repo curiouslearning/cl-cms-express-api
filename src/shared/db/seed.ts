@@ -3,6 +3,7 @@ import { seedEngines } from '@/features/engines';
 import { seedLanguages } from '@/features/languages';
 import { seedManifests } from '@/features/manifests';
 import { seedMcpTokens } from '@/features/mcp-tokens';
+import { seedPhonics } from '@/features/phonics';
 import { seedPublishing } from '@/features/publishing';
 import { seedUsers } from '@/features/users';
 import type { Database } from './client';
@@ -19,4 +20,5 @@ export async function seedDatabase(db: Database): Promise<void> {
   await seedManifests(db);
   await seedContentItems(db);
   await seedPublishing(db);
+  await seedPhonics(db);
 }

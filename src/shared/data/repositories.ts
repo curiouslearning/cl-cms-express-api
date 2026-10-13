@@ -26,6 +26,11 @@ import {
   type McpTokensRepository,
 } from '@/features/mcp-tokens';
 import {
+  createMockPhonicsRepository,
+  createPostgresPhonicsRepository,
+  type PhonicsRepository,
+} from '@/features/phonics';
+import {
   createMockPreviewsRepository,
   createPostgresPreviewsRepository,
   type PreviewsRepository,
@@ -55,6 +60,8 @@ export interface Repositories {
   publishing: PublishingRepository;
   sessions: SessionsRepository;
   previews: PreviewsRepository;
+  /** Graphemes, phonemes, sounds and words (spec 009). */
+  phonics: PhonicsRepository;
   /** Blob storage (ZIPs, icons). Not a repository, but swapped the same way. */
   objects: ObjectStore;
 }
@@ -78,6 +85,7 @@ export const createMockRepositories = (): Repositories => ({
   publishing: createMockPublishingRepository(),
   sessions: createMockSessionsRepository(),
   previews: createMockPreviewsRepository(),
+  phonics: createMockPhonicsRepository(),
   objects: createMemoryObjectStore(contentItemBlobs()),
 });
 
@@ -93,6 +101,7 @@ export const createPostgresRepositories = (db: Database): Repositories => ({
   publishing: createPostgresPublishingRepository(db),
   sessions: createPostgresSessionsRepository(db),
   previews: createPostgresPreviewsRepository(db),
+  phonics: createPostgresPhonicsRepository(db),
   objects: createMemoryObjectStore(contentItemBlobs()),
 });
 

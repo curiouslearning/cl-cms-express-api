@@ -9,3 +9,4 @@ export { contentItemsTable, contentItemVersionsTable, uploadClaimsTable } from '
 export { publishingStateTable } from '@/features/publishing';
 export { sessionsTable } from '@/features/session';
 export { previewsTable } from '@/features/previews';
+export { graphemesTable, phonemesTable, graphemeSoundsTable, wordsTable, wordSegmentsTable } from '@/features/phonics';
