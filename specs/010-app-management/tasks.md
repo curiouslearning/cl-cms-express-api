@@ -47,7 +47,7 @@ language guard.
     `npm run db:generate -- --name apps_schema_fetched_at` (migration `0012`), `AppPatch` gains `schemaFetchedAt`,
     fixtures (`null`), contract helpers.
 
-- [ ] T004 [US5] Schema fetcher.
+- [X] T004 [US5] Schema fetcher.
   - **Red first**: `apps.schema-fetcher.service.feature` (stubbed `fetch`, no network): `schemaUrlOf` for
     `http://localhost:8080/`, `https://x.org/ftm?x=1`, `https://x.org/ftm/#h`, `https://x.org/a/b.html`; a 200 JSON
     object is returned; the request is a GET with `Accept: application/json`, `credentials: 'omit'`, manual redirects
