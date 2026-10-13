@@ -59,6 +59,29 @@ inside each task. No schema or migration changes.
   - **Add**: `src/features/apps/fixtures/ftm-content-schema.json` = the LF bytes of
     `git -C ftm-cms show 702627c9:content-schema.json`; seeded `schemaVersion` `2.1.0` (`apps.fixtures.ts`).
 
+## Phase 5: QA round 1
+
+- [ ] T005 [US1] `Cache-Control: no-cache` on every response of the public audio paths, preflights and 429s included.
+  - **Red first**: `phonics.public-audio.api.feature`: the CORS preflight (204), the rate-limited 429 and a malformed-id
+    400 on the public audio paths carry `Cache-Control: no-cache`.
+  - **Add**: a generic mount option `cacheControl` applied by `src/app.ts` before CORS and the rate limiter (paths
+    matched case-insensitively, like `anyOrigin`); the public audio mounts use it, replacing the router-level
+    middleware in `phonics.routes.ts`.
+
+- [ ] T006 [US1, US2] Cover HEAD, `If-None-Match: *`, write methods, traversal paths, sound creation and proxied
+  origins.
+  - **Add** scenarios (`phonics.public-audio.api.feature`): HEAD answers 200 with the type and ETag and no body;
+    `If-None-Match: *` → 304; PUT, POST, PATCH and DELETE on both public paths → 404 and the stored audio is unchanged;
+    `..` segments and an encoded slash (`%2F`) in the public paths → 404; the `POST /api/graphemes/{id}/sounds` answer
+    carries `"publicAudioUrl": null`; with `TRUST_PROXY` = 1, `X-Forwarded-Proto` / `X-Forwarded-Host` set the base
+    of `publicAudioUrl` (and of a content's `publicUrl`), and without trust they are ignored. Test support: a
+    `trustProxy` option in `createTestContext`.
+
+- [ ] T007 [US1] Serve public audio without copying the stored bytes.
+  - **Add**: `Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)` in `phonics.routes.ts` (public and
+    signed-in file responses); the existing byte-equality scenarios cover it. The hash is still computed per request
+    (storing it at upload time is deferred).
+
 ## Dependencies
 
-T001 is independent. T003 links to the routes T002 adds, so T002 comes first. T004 needs T001 (the keyword).
+T001 is independent. T003 links to the routes T002 adds, so T002 comes first. T004 needs T001 (the keyword). T005–T007 follow QA of T001–T004.
