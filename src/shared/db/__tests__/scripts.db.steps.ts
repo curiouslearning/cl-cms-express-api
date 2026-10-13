@@ -109,6 +109,8 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
       grapheme_sounds: 26,
       words: 0,
       word_segments: 0,
+      apps: 1,
+      app_contents: 1,
     });
   });
 

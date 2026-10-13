@@ -10,7 +10,7 @@ Order: schema/repository, validator, service + routes per resource, public endpo
 
 ## Phase 1: Persistence
 
-- [ ] T001 [US2, US4] Apps schema, migration, repository (mock + Postgres), seed.
+- [X] T001 [US2, US4] Apps schema, migration, repository (mock + Postgres), seed.
   - **Red first**: `src/features/apps/__tests__/apps.repository.feature` + `apps.repository.contract.ts`, bound to
     the mock (`apps.repository.steps.ts`) and Postgres (`apps.repository.db.steps.ts`): the seed (FTM app, its
     schema byte-equal to the fixture file, one English starter content with 3 levels and the leading space kept in

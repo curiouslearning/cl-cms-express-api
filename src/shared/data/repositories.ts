@@ -1,5 +1,6 @@
 // The single swap point between mock data and real data access. Aggregates every feature's repository
 // port; contains no business logic.
+import { createMockAppsRepository, createPostgresAppsRepository, type AppsRepository } from '@/features/apps';
 import {
   contentItemBlobs,
   createMockContentItemsRepository,
@@ -65,6 +66,8 @@ export interface Repositories {
   previews: PreviewsRepository;
   /** Graphemes, phonemes, sounds and words (spec 009). */
   phonics: PhonicsRepository;
+  /** Apps and their contents (spec 010). */
+  apps: AppsRepository;
   /** Blob storage (ZIPs, icons). Not a repository, but swapped the same way. */
   objects: ObjectStore;
 }
@@ -77,8 +80,8 @@ export const DATA_SOURCES = ['mock', 'postgres'] as const;
 export type DataSource = (typeof DATA_SOURCES)[number];
 
 /**
- * Fresh, independent in-memory repositories seeded from each feature's fixtures. Languages and phonics share a lock
- * per language, so a language delete and a create that refers to it never interleave (as row locks do on Postgres).
+ * Fresh, independent in-memory repositories seeded from each feature's fixtures. Languages, phonics and apps share a
+ * lock per language, so a language delete and a write that refers to it never interleave (as row locks do on Postgres).
  */
 export const createMockRepositories = (): Repositories => {
   const lockLanguage = createKeyedLock();
@@ -87,6 +90,10 @@ export const createMockRepositories = (): Repositories => {
     lockLanguage,
   });
   const phonics = createMockPhonicsRepository(undefined, {
+    languageExists: async (code) => (await languages.findByCode(code)) !== undefined,
+    lockLanguage,
+  });
+  const apps = createMockAppsRepository(undefined, {
     languageExists: async (code) => (await languages.findByCode(code)) !== undefined,
     lockLanguage,
   });
@@ -102,6 +109,7 @@ export const createMockRepositories = (): Repositories => {
     sessions: createMockSessionsRepository(),
     previews: createMockPreviewsRepository(),
     phonics,
+    apps,
     objects: createMemoryObjectStore(contentItemBlobs()),
   };
 };
@@ -120,6 +128,8 @@ export const createPostgresRepositories = (db: Database): Repositories => ({
   sessions: createPostgresSessionsRepository(db),
   previews: createPostgresPreviewsRepository(db),
   phonics: createPostgresPhonicsRepository(db, { lockLanguage: lockLanguageForShare }),
+  // App content writes lock their language row FOR SHARE, like phonics creates (spec 010).
+  apps: createPostgresAppsRepository(db, { lockLanguage: lockLanguageForShare }),
   objects: createMemoryObjectStore(contentItemBlobs()),
 });
 

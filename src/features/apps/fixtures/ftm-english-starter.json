@@ -1,0 +1,384 @@
+{
+  "title": "Feed the Monster",
+  "RightToLeft": false,
+  "FeedbackTexts": [
+    "Fantastic!",
+    " Great!",
+    " Amazing!"
+  ],
+  "majversion": 3,
+  "minversion": 15,
+  "langname": "ENGLISH",
+  "FeedbackAudios": [
+    "https://feedthemonster.curiouscontent.org/lang/english/audios/fantastic.mp3",
+    " https://feedthemonster.curiouscontent.org/lang/english/audios/great.mp3",
+    " https://feedthemonster.curiouscontent.org/lang/english/audios/amazing.mp3"
+  ],
+  "OtherAudios": {
+    "Select your player": "https://feedthemonster.curiouscontent.org/lang/english/audios/Select-your-player.mp3",
+    "Watch me grow": "https://feedthemonster.curiouscontent.org/lang/english/audios/watch-me-grow.mp3",
+    "Are you sure": "https://feedthemonster.curiouscontent.org/lang/english/audios/are-you-sure.mp3"
+  },
+  "Levels": [
+    {
+      "LevelMeta": {
+        "LevelNumber": 0,
+        "PromptType": "Visible",
+        "LevelType": "LetterOnly",
+        "csvType": "match",
+        "PromptFadeout": 0,
+        "LetterGroup": 1
+      },
+      "Puzzles": [
+        {
+          "SegmentNumber": 0,
+          "targetstones": [
+            {
+              "StoneText": "a"
+            }
+          ],
+          "prompt": {
+            "PromptText": "a",
+            "PromptAudio": "https://feedthemonster.curiouscontent.org/lang/english/audios/a.mp3"
+          },
+          "foilstones": [
+            {
+              "StoneText": "c"
+            },
+            {
+              "StoneText": "t"
+            }
+          ]
+        },
+        {
+          "SegmentNumber": 1,
+          "targetstones": [
+            {
+              "StoneText": "c"
+            }
+          ],
+          "prompt": {
+            "PromptText": "c",
+            "PromptAudio": "https://feedthemonster.curiouscontent.org/lang/english/audios/c.mp3"
+          },
+          "foilstones": [
+            {
+              "StoneText": "a"
+            },
+            {
+              "StoneText": "c"
+            }
+          ]
+        },
+        {
+          "SegmentNumber": 2,
+          "targetstones": [
+            {
+              "StoneText": "a"
+            }
+          ],
+          "prompt": {
+            "PromptText": "a",
+            "PromptAudio": "https://feedthemonster.curiouscontent.org/lang/english/audios/a.mp3"
+          },
+          "foilstones": [
+            {
+              "StoneText": "a"
+            },
+            {
+              "StoneText": "t"
+            }
+          ]
+        },
+        {
+          "SegmentNumber": 3,
+          "targetstones": [
+            {
+              "StoneText": "c"
+            }
+          ],
+          "prompt": {
+            "PromptText": "c",
+            "PromptAudio": "https://feedthemonster.curiouscontent.org/lang/english/audios/c.mp3"
+          },
+          "foilstones": [
+            {
+              "StoneText": "c"
+            },
+            {
+              "StoneText": "c"
+            }
+          ]
+        },
+        {
+          "SegmentNumber": 4,
+          "targetstones": [
+            {
+              "StoneText": "t"
+            }
+          ],
+          "prompt": {
+            "PromptText": "t",
+            "PromptAudio": "https://feedthemonster.curiouscontent.org/lang/english/audios/t.mp3"
+          },
+          "foilstones": [
+            {
+              "StoneText": "a"
+            },
+            {
+              "StoneText": "c"
+            },
+            {
+              "StoneText": "a"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "LevelMeta": {
+        "LevelNumber": 1,
+        "PromptType": "Visible",
+        "LevelType": "LetterOnly",
+        "csvType": "match",
+        "PromptFadeout": 0,
+        "LetterGroup": 1
+      },
+      "Puzzles": [
+        {
+          "SegmentNumber": 0,
+          "targetstones": [
+            {
+              "StoneText": "p"
+            }
+          ],
+          "prompt": {
+            "PromptText": "p",
+            "PromptAudio": "https://feedthemonster.curiouscontent.org/lang/english/audios/p.mp3"
+          },
+          "foilstones": [
+            {
+              "StoneText": "c"
+            },
+            {
+              "StoneText": "a"
+            },
+            {
+              "StoneText": "t"
+            }
+          ]
+        },
+        {
+          "SegmentNumber": 1,
+          "targetstones": [
+            {
+              "StoneText": "c"
+            }
+          ],
+          "prompt": {
+            "PromptText": "c",
+            "PromptAudio": "https://feedthemonster.curiouscontent.org/lang/english/audios/c.mp3"
+          },
+          "foilstones": [
+            {
+              "StoneText": "t"
+            },
+            {
+              "StoneText": "t"
+            },
+            {
+              "StoneText": "t"
+            }
+          ]
+        },
+        {
+          "SegmentNumber": 2,
+          "targetstones": [
+            {
+              "StoneText": "t"
+            }
+          ],
+          "prompt": {
+            "PromptText": "t",
+            "PromptAudio": "https://feedthemonster.curiouscontent.org/lang/english/audios/t.mp3"
+          },
+          "foilstones": [
+            {
+              "StoneText": "m"
+            },
+            {
+              "StoneText": "a"
+            },
+            {
+              "StoneText": "p"
+            }
+          ]
+        },
+        {
+          "SegmentNumber": 3,
+          "targetstones": [
+            {
+              "StoneText": "m"
+            }
+          ],
+          "prompt": {
+            "PromptText": "m",
+            "PromptAudio": "https://feedthemonster.curiouscontent.org/lang/english/audios/m.mp3"
+          },
+          "foilstones": [
+            {
+              "StoneText": "p"
+            },
+            {
+              "StoneText": "p"
+            },
+            {
+              "StoneText": "c"
+            }
+          ]
+        },
+        {
+          "SegmentNumber": 4,
+          "targetstones": [
+            {
+              "StoneText": "c"
+            }
+          ],
+          "prompt": {
+            "PromptText": "c",
+            "PromptAudio": "https://feedthemonster.curiouscontent.org/lang/english/audios/c.mp3"
+          },
+          "foilstones": [
+            {
+              "StoneText": "p"
+            },
+            {
+              "StoneText": "c"
+            },
+            {
+              "StoneText": "t"
+            },
+            {
+              "StoneText": "p"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "LevelMeta": {
+        "LevelNumber": 2,
+        "PromptType": "Visible",
+        "LevelType": "LetterOnly",
+        "csvType": "match",
+        "PromptFadeout": 0,
+        "LetterGroup": 1
+      },
+      "Puzzles": [
+        {
+          "SegmentNumber": 0,
+          "targetstones": [
+            {
+              "StoneText": "n"
+            }
+          ],
+          "prompt": {
+            "PromptText": "n",
+            "PromptAudio": "https://feedthemonster.curiouscontent.org/lang/english/audios/n.mp3"
+          },
+          "foilstones": [
+            {
+              "StoneText": "p"
+            },
+            {
+              "StoneText": "n"
+            }
+          ]
+        },
+        {
+          "SegmentNumber": 1,
+          "targetstones": [
+            {
+              "StoneText": "p"
+            }
+          ],
+          "prompt": {
+            "PromptText": "p",
+            "PromptAudio": "https://feedthemonster.curiouscontent.org/lang/english/audios/p.mp3"
+          },
+          "foilstones": [
+            {
+              "StoneText": "n"
+            },
+            {
+              "StoneText": "m"
+            }
+          ]
+        },
+        {
+          "SegmentNumber": 2,
+          "targetstones": [
+            {
+              "StoneText": "a"
+            }
+          ],
+          "prompt": {
+            "PromptText": "a",
+            "PromptAudio": "https://feedthemonster.curiouscontent.org/lang/english/audios/a.mp3"
+          },
+          "foilstones": [
+            {
+              "StoneText": "t"
+            },
+            {
+              "StoneText": "m"
+            }
+          ]
+        },
+        {
+          "SegmentNumber": 3,
+          "targetstones": [
+            {
+              "StoneText": "p"
+            }
+          ],
+          "prompt": {
+            "PromptText": "p",
+            "PromptAudio": "https://feedthemonster.curiouscontent.org/lang/english/audios/p.mp3"
+          },
+          "foilstones": [
+            {
+              "StoneText": "p"
+            },
+            {
+              "StoneText": "c"
+            }
+          ]
+        },
+        {
+          "SegmentNumber": 4,
+          "targetstones": [
+            {
+              "StoneText": "m"
+            }
+          ],
+          "prompt": {
+            "PromptText": "m",
+            "PromptAudio": "https://feedthemonster.curiouscontent.org/lang/english/audios/m.mp3"
+          },
+          "foilstones": [
+            {
+              "StoneText": "c"
+            },
+            {
+              "StoneText": "a"
+            },
+            {
+              "StoneText": "p"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
