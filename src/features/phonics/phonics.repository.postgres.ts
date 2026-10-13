@@ -10,6 +10,7 @@ import {
   type GraphemeRecord,
   type InUse,
   type Missing,
+  type NoLanguage,
   type NotFound,
   type PhonemeRecord,
   type PhonicsRepository,
@@ -24,6 +25,7 @@ const NOT_FOUND: NotFound = 'not-found';
 const TAKEN: Taken = 'taken';
 const MISSING: Missing = 'missing';
 const IN_USE: InUse = 'in-use';
+const NO_LANGUAGE: NoLanguage = 'no-language';
 
 /** The query surface shared by the database and a transaction. */
 type Queries = Pick<Database, 'select' | 'insert' | 'update' | 'delete'>;
@@ -76,12 +78,41 @@ const insertSegments = async (tx: Queries, wordId: string, soundIds: readonly st
   await tx.insert(wordSegmentsTable).values(soundIds.map((soundId, position) => ({ wordId, position, soundId })));
 };
 
+export interface PostgresPhonicsOptions {
+  /**
+   * Locks the language row FOR SHARE inside the insert's transaction and says whether it exists (the languages
+   * feature's `lockLanguageForShare`, wired in src/shared/data/repositories.ts). Default: every language exists.
+   */
+  lockLanguage?: (tx: Pick<Database, 'select'>, code: string) => Promise<boolean>;
+}
+
+const countIn = async (
+  tx: Pick<Database, 'select'>,
+  table: typeof graphemesTable | typeof phonemesTable | typeof wordsTable,
+  languageCode: string,
+): Promise<number> => (await tx.select({ n: count() }).from(table).where(eq(table.languageCode, languageCode)))[0]?.n ?? 0;
+
+/**
+ * Graphemes + phonemes + words of a language, inside the caller's transaction: the languages feature counts them
+ * after locking the language row, so a racing insert is either seen or refused.
+ */
+export async function countPhonicsRows(tx: Pick<Database, 'select'>, languageCode: string): Promise<number> {
+  return (
+    (await countIn(tx, graphemesTable, languageCode)) +
+    (await countIn(tx, phonemesTable, languageCode)) +
+    (await countIn(tx, wordsTable, languageCode))
+  );
+}
+
 /**
  * Postgres implementation of PhonicsRepository; behaves like the mock (phonics.repository.feature). A write that
  * references rows locks them `FOR SHARE`; a guarded delete locks its row `FOR UPDATE` before looking for references,
  * so a racing reference either sees the row gone or is seen by the delete (research R3).
  */
-export function createPostgresPhonicsRepository(db: Database): PhonicsRepository {
+export function createPostgresPhonicsRepository(
+  db: Database,
+  { lockLanguage = () => Promise.resolve(true) }: PostgresPhonicsOptions = {},
+): PhonicsRepository {
   const findGrapheme = async (id: string) => (await db.select().from(graphemesTable).where(eq(graphemesTable.id, id)))[0];
   const findPhoneme = async (id: string) => (await db.select().from(phonemesTable).where(eq(phonemesTable.id, id)))[0];
   const findSound = async (id: string) =>
@@ -89,8 +120,6 @@ export function createPostgresPhonicsRepository(db: Database): PhonicsRepository
 
   const findWord = async (id: string) => (await db.select().from(wordsTable).where(eq(wordsTable.id, id)))[0];
 
-  const countWhere = async (table: typeof graphemesTable | typeof phonemesTable | typeof wordsTable, languageCode: string) =>
-    (await db.select({ n: count() }).from(table).where(eq(table.languageCode, languageCode)))[0]?.n ?? 0;
 
   return {
     listGraphemes: async (languageCode) =>
@@ -103,8 +132,11 @@ export function createPostgresPhonicsRepository(db: Database): PhonicsRepository
           .from(graphemesTable)
           .where(and(eq(graphemesTable.languageCode, languageCode), eq(graphemesTable.text, text)))
       )[0],
-    insertGrapheme: async (row) =>
-      (await db.insert(graphemesTable).values(row).onConflictDoNothing().returning())[0] ?? TAKEN,
+    insertGrapheme: (row) =>
+      db.transaction(async (tx): Promise<GraphemeRecord | Taken | NoLanguage> => {
+        if (!(await lockLanguage(tx, row.languageCode))) return NO_LANGUAGE;
+        return (await tx.insert(graphemesTable).values(row).onConflictDoNothing().returning())[0] ?? TAKEN;
+      }),
     updateGrapheme: async (id, patch) =>
       Object.keys(patch).length === 0
         ? ((await findGrapheme(id)) ?? NOT_FOUND)
@@ -136,7 +168,11 @@ export function createPostgresPhonicsRepository(db: Database): PhonicsRepository
           .from(phonemesTable)
           .where(and(eq(phonemesTable.languageCode, languageCode), eq(phonemesTable.label, label)))
       )[0],
-    insertPhoneme: async (row) => (await db.insert(phonemesTable).values(row).onConflictDoNothing().returning())[0] ?? TAKEN,
+    insertPhoneme: (row) =>
+      db.transaction(async (tx): Promise<PhonemeRecord | Taken | NoLanguage> => {
+        if (!(await lockLanguage(tx, row.languageCode))) return NO_LANGUAGE;
+        return (await tx.insert(phonemesTable).values(row).onConflictDoNothing().returning())[0] ?? TAKEN;
+      }),
     updatePhoneme: async (id, patch) =>
       Object.keys(patch).length === 0
         ? ((await findPhoneme(id)) ?? NOT_FOUND)
@@ -201,7 +237,8 @@ export function createPostgresPhonicsRepository(db: Database): PhonicsRepository
         ? []
         : (await db.select().from(wordSegmentsTable).where(inArray(wordSegmentsTable.wordId, [...wordIds]))).sort(byPosition),
     insertWord: (row, soundIds) =>
-      db.transaction(async (tx): Promise<WordRecord | Taken | Missing> => {
+      db.transaction(async (tx): Promise<WordRecord | Taken | Missing | NoLanguage> => {
+        if (!(await lockLanguage(tx, row.languageCode))) return NO_LANGUAGE;
         if (!(await soundsExist(tx, soundIds))) return MISSING;
         const [word] = await tx.insert(wordsTable).values(row).onConflictDoNothing().returning();
         if (!word) return TAKEN;
@@ -233,10 +270,7 @@ export function createPostgresPhonicsRepository(db: Database): PhonicsRepository
         return word;
       }),
 
-    countByLanguage: async (languageCode) =>
-      (await countWhere(graphemesTable, languageCode)) +
-      (await countWhere(phonemesTable, languageCode)) +
-      (await countWhere(wordsTable, languageCode)),
+    countByLanguage: (languageCode) => countPhonicsRows(db, languageCode),
   };
 }
 

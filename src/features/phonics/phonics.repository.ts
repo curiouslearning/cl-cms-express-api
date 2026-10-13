@@ -30,6 +30,8 @@ export type Taken = 'taken';
 export type Missing = 'missing';
 export type InUse = 'in-use';
 export type NotFound = 'not-found';
+/** The language of a new grapheme, phoneme or word does not exist (checked atomically with the insert). */
+export type NoLanguage = 'no-language';
 
 const byId = (a: { id: string }, b: { id: string }): number => a.id.localeCompare(b.id);
 
@@ -54,7 +56,7 @@ export interface PhonicsRepository {
   listGraphemes: (languageCode: string) => Promise<GraphemeRecord[]>;
   findGrapheme: (id: string) => Promise<GraphemeRecord | undefined>;
   findGraphemeByText: (languageCode: string, text: string) => Promise<GraphemeRecord | undefined>;
-  insertGrapheme: (row: GraphemeRecord) => Promise<GraphemeRecord | Taken>;
+  insertGrapheme: (row: GraphemeRecord) => Promise<GraphemeRecord | Taken | NoLanguage>;
   /** An empty patch returns the grapheme unchanged. */
   updateGrapheme: (id: string, patch: GraphemePatch) => Promise<GraphemeRecord | NotFound | Taken>;
   /** Deletes the grapheme and its sounds, unless a word segment uses one of them. */
@@ -64,7 +66,7 @@ export interface PhonicsRepository {
   listPhonemes: (languageCode: string) => Promise<PhonemeRecord[]>;
   findPhoneme: (id: string) => Promise<PhonemeRecord | undefined>;
   findPhonemeByLabel: (languageCode: string, label: string) => Promise<PhonemeRecord | undefined>;
-  insertPhoneme: (row: PhonemeRecord) => Promise<PhonemeRecord | Taken>;
+  insertPhoneme: (row: PhonemeRecord) => Promise<PhonemeRecord | Taken | NoLanguage>;
   updatePhoneme: (id: string, patch: PhonemePatch) => Promise<PhonemeRecord | NotFound | Taken>;
   /** Refused while a sound uses the phoneme. */
   deletePhoneme: (id: string) => Promise<PhonemeRecord | NotFound | InUse>;
@@ -86,7 +88,7 @@ export interface PhonicsRepository {
   /** The segments of these words, by word then position. */
   listSegments: (wordIds: readonly string[]) => Promise<WordSegmentRecord[]>;
   /** Stores the word with `soundIds` as its segments (positions 0…n-1); `missing` when a sound is gone. */
-  insertWord: (row: WordRecord, soundIds: readonly string[]) => Promise<WordRecord | Taken | Missing>;
+  insertWord: (row: WordRecord, soundIds: readonly string[]) => Promise<WordRecord | Taken | Missing | NoLanguage>;
   /** `soundIds`, when given, replace every segment. Checks in order: not-found, missing, taken. */
   updateWord: (id: string, patch: WordPatch, soundIds?: readonly string[]) => Promise<WordRecord | NotFound | Taken | Missing>;
   /** Deletes the word and its segments. */

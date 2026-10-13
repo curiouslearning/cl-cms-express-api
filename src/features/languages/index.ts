@@ -4,7 +4,12 @@ import { createLanguagesService, type LanguagesServiceDeps } from './languages.s
 
 export type { LanguageRecord, LanguagesRepository } from './languages.repository';
 export { createMockLanguagesRepository } from './languages.repository.mock';
-export { createPostgresLanguagesRepository, seedLanguages } from './languages.repository.postgres';
+export {
+  createPostgresLanguagesRepository,
+  lockLanguageForShare,
+  seedLanguages,
+  type LanguageQueries,
+} from './languages.repository.postgres';
 export { languagesTable } from './languages.schema';
 export type { LangContentRef, Language } from './languages.types';
 

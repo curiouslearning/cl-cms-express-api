@@ -15,7 +15,17 @@ const copy = <T>(value: T): T => structuredClone(value);
  * In-memory phonics repository over a private copy of the seed. Each method runs within one tick, so every write is
  * atomic with the checks it makes (research R3).
  */
-export function createMockPhonicsRepository(seed: PhonicsSeed = phonicsFixtures()): PhonicsRepository {
+export interface MockPhonicsOptions {
+  /** Whether a language exists (wired to the languages mock; default: every language). */
+  languageExists?: (code: string) => Promise<boolean>;
+  /** Serialises work per language with the languages mock (the mock's stand-in for row locks). */
+  lockLanguage?: <T>(code: string, run: () => Promise<T>) => Promise<T>;
+}
+
+export function createMockPhonicsRepository(
+  seed: PhonicsSeed = phonicsFixtures(),
+  { languageExists = () => Promise.resolve(true), lockLanguage = (_code, run) => run() }: MockPhonicsOptions = {},
+): PhonicsRepository {
   const data = copy(seed);
   const graphemes = new Map(data.graphemes.map((row) => [row.id, row]));
   const phonemes = new Map(data.phonemes.map((row) => [row.id, row]));
@@ -48,11 +58,13 @@ export function createMockPhonicsRepository(seed: PhonicsSeed = phonicsFixtures(
     findGrapheme: (id) => Promise.resolve(copy(graphemes.get(id))),
     findGraphemeByText: (languageCode, text) =>
       Promise.resolve(copy(languageRows(graphemes, languageCode).find((g) => g.text === text))),
-    insertGrapheme: (row) => {
-      if (graphemes.has(row.id) || graphemeTextTaken(row.languageCode, row.text)) return Promise.resolve('taken');
-      graphemes.set(row.id, copy(row));
-      return Promise.resolve(copy(row));
-    },
+    insertGrapheme: (row) =>
+      lockLanguage(row.languageCode, async () => {
+        if (!(await languageExists(row.languageCode))) return 'no-language';
+        if (graphemes.has(row.id) || graphemeTextTaken(row.languageCode, row.text)) return 'taken';
+        graphemes.set(row.id, copy(row));
+        return copy(row);
+      }),
     updateGrapheme: (id, patch) => {
       const row = graphemes.get(id);
       if (!row) return Promise.resolve('not-found');
@@ -74,11 +86,13 @@ export function createMockPhonicsRepository(seed: PhonicsSeed = phonicsFixtures(
     findPhoneme: (id) => Promise.resolve(copy(phonemes.get(id))),
     findPhonemeByLabel: (languageCode, label) =>
       Promise.resolve(copy(languageRows(phonemes, languageCode).find((p) => p.label === label))),
-    insertPhoneme: (row) => {
-      if (phonemes.has(row.id) || phonemeLabelTaken(row.languageCode, row.label)) return Promise.resolve('taken');
-      phonemes.set(row.id, copy(row));
-      return Promise.resolve(copy(row));
-    },
+    insertPhoneme: (row) =>
+      lockLanguage(row.languageCode, async () => {
+        if (!(await languageExists(row.languageCode))) return 'no-language';
+        if (phonemes.has(row.id) || phonemeLabelTaken(row.languageCode, row.label)) return 'taken';
+        phonemes.set(row.id, copy(row));
+        return copy(row);
+      }),
     updatePhoneme: (id, patch) => {
       const row = phonemes.get(id);
       if (!row) return Promise.resolve('not-found');
@@ -131,13 +145,15 @@ export function createMockPhonicsRepository(seed: PhonicsSeed = phonicsFixtures(
       const wanted = new Set(wordIds);
       return Promise.resolve(copy(segments.filter((segment) => wanted.has(segment.wordId))).sort(byPosition));
     },
-    insertWord: (row, soundIds) => {
-      if (!allSoundsExist(soundIds)) return Promise.resolve('missing');
-      if (words.has(row.id) || wordTextTaken(row.languageCode, row.text)) return Promise.resolve('taken');
-      words.set(row.id, copy(row));
-      setSegments(row.id, soundIds);
-      return Promise.resolve(copy(row));
-    },
+    insertWord: (row, soundIds) =>
+      lockLanguage(row.languageCode, async () => {
+        if (!(await languageExists(row.languageCode))) return 'no-language';
+        if (!allSoundsExist(soundIds)) return 'missing';
+        if (words.has(row.id) || wordTextTaken(row.languageCode, row.text)) return 'taken';
+        words.set(row.id, copy(row));
+        setSegments(row.id, soundIds);
+        return copy(row);
+      }),
     updateWord: (id, patch, soundIds) => {
       const row = words.get(id);
       if (!row) return Promise.resolve('not-found');

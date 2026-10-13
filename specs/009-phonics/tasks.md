@@ -142,6 +142,19 @@ Order: schema/repository, then service + routes per resource, then media, infras
   - **Done.** Red: the full `test:db` run failed 5 scenarios with "Exceeded timeout of 5000 ms for a hook" (and it
     had failed intermittently since the 008 tip). Green: 5 consecutive full `test:db` runs, 562/562 each.
 
+- [X] T015 [US1, US2, US3] Make a language delete and a phonics create atomic with each other (QA finding, FR-009).
+  The service checks (`languageExists`, `countPhonics`) ran as separate statements, so a concurrent delete and create
+  could both commit and orphan the new row.
+  - **Red first**: `src/shared/data/__tests__/language-references.feature` (bound to the mocks and to Postgres):
+    creates for a deleted language report `no-language`; the repository refuses to delete a referenced language
+    (`in-use`); 20 rounds of a delete racing a grapheme or phoneme create never keep both. 3 of 4 failed on both.
+  - **Done.** Postgres: `insertGrapheme`, `insertPhoneme` and `insertWord` lock the language row FOR SHARE in their
+    transaction (`lockLanguageForShare`, from languages); `deleteByCode` locks it FOR UPDATE and counts the phonics
+    rows in the same transaction (`countPhonicsRows`, from phonics); both ports are wired in
+    `src/shared/data/repositories.ts` (and the FTM command). Mocks: the same checks, serialised per language by a
+    shared keyed lock (`src/shared/data/keyed-lock.ts`). The services keep their early checks and map the new
+    outcomes (400 `VALIDATION_ERROR` on `languageCode`; 409). Green: 4/4 on the mocks and on Postgres.
+
 ## Dependencies
 
 T001 → … → T012 in order (T006 needs only T003; T008 needs nothing from phonics; T009 needs T008's configured

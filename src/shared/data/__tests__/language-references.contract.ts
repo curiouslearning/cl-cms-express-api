@@ -1,0 +1,125 @@
+import { randomUUID } from 'node:crypto';
+import type { StepDefinitions } from 'jest-cucumber';
+import type { Repositories } from '../repositories';
+
+/** The language/phonics reference contract (language-references.feature), for any data source. */
+export const languageReferencesContract =
+  (factory: () => Promise<Repositories>): StepDefinitions =>
+  ({ given, when, then }) => {
+    let repos: Repositories;
+    let rounds: { deleted: unknown; created: unknown; languageLeft: boolean; rowsLeft: number }[] = [];
+    const at = new Date('2026-10-20T00:00:00.000Z');
+
+    const language = (code: string) => ({
+      code,
+      tagId: 'Zulu',
+      displayName: 'Zulu',
+      displayNameNative: 'isiZulu',
+      languageInEnglishName: 'Zulu',
+      description: '',
+      createdAt: at,
+    });
+    const grapheme = (languageCode: string, text: string) => ({
+      id: randomUUID(),
+      languageCode,
+      text,
+      notes: '',
+      imageKey: null,
+      imageType: null,
+      createdAt: at,
+      updatedAt: at,
+    });
+    const phoneme = (languageCode: string, label: string) => ({
+      id: randomUUID(),
+      languageCode,
+      label,
+      ipa: null,
+      createdAt: at,
+      updatedAt: at,
+    });
+    const word = (languageCode: string, text: string) => ({
+      id: randomUUID(),
+      languageCode,
+      text,
+      audioKey: null,
+      audioType: null,
+      createdAt: at,
+      updatedAt: at,
+    });
+
+    given('the repositories of the data source, freshly seeded', async () => {
+      repos = await factory();
+      rounds = [];
+    });
+
+    given(/^a language "(.*)" with no content$/, async (code: string) => {
+      expect(await repos.languages.insert(language(code))).toBeDefined();
+    });
+
+    when(/^the language "(.*)" is deleted$/, async (code: string) => {
+      expect(await repos.languages.deleteByCode(code)).toBe(true);
+    });
+
+    when(/^a phoneme is created in "(.*)"$/, async (code: string) => {
+      expect(typeof (await repos.phonics.insertPhoneme(phoneme(code, 'ng')))).toBe('object');
+    });
+
+    then(/^creating a grapheme in "(.*)" should report "(.*)"$/, async (code: string, outcome: string) => {
+      expect(await repos.phonics.insertGrapheme(grapheme(code, 'ng'))).toBe(outcome);
+    });
+
+    then(/^creating a phoneme in "(.*)" should report "(.*)"$/, async (code: string, outcome: string) => {
+      expect(await repos.phonics.insertPhoneme(phoneme(code, 'ng'))).toBe(outcome);
+    });
+
+    then(/^creating a word in "(.*)" should report "(.*)"$/, async (code: string, outcome: string) => {
+      expect(await repos.phonics.insertWord(word(code, 'ngoma'), [])).toBe(outcome);
+    });
+
+    then(/^"(.*)" should count (\d+) phonics items$/, async (code: string, n: string) => {
+      expect(await repos.phonics.countByLanguage(code)).toBe(Number(n));
+    });
+
+    then(/^deleting the language "(.*)" should report "(.*)"$/, async (code: string, outcome: string) => {
+      expect(String(await repos.languages.deleteByCode(code))).toBe(outcome);
+    });
+
+    then(/^the language "(.*)" should still exist$/, async (code: string) => {
+      expect(await repos.languages.findByCode(code)).toBeDefined();
+    });
+
+    when(
+      /^the language "(.*)" is deleted while a grapheme or a phoneme is created in it, (\d+) times$/,
+      async (code: string, times: string) => {
+        for (let i = 0; i < Number(times); i += 1) {
+          if (!(await repos.languages.findByCode(code))) await repos.languages.insert(language(code));
+          const create =
+            i % 2 === 0
+              ? repos.phonics.insertGrapheme(grapheme(code, `g${String(i)}`))
+              : repos.phonics.insertPhoneme(phoneme(code, `p${String(i)}`));
+          const [deleted, created] = await Promise.all([repos.languages.deleteByCode(code), create]);
+          rounds.push({
+            deleted,
+            created,
+            languageLeft: (await repos.languages.findByCode(code)) !== undefined,
+            rowsLeft: await repos.phonics.countByLanguage(code),
+          });
+          // Clean up so the next round starts from a language with nothing referring to it.
+          for (const g of await repos.phonics.listGraphemes(code)) await repos.phonics.deleteGrapheme(g.id);
+          for (const p of await repos.phonics.listPhonemes(code)) await repos.phonics.deletePhoneme(p.id);
+        }
+      },
+    );
+
+    then('no round should have both deleted the language and kept the new row', () => {
+      expect(rounds.length).toBeGreaterThan(0);
+      for (const round of rounds) {
+        const createdRow = typeof round.created === 'object';
+        // Exactly one wins: either the delete (and the create reports no-language) or the create (delete in-use).
+        expect(round.deleted === true && createdRow).toBe(false);
+        expect(round.languageLeft || round.rowsLeft === 0).toBe(true);
+        if (round.deleted === true) expect(round.created).toBe('no-language');
+        else expect(round.deleted).toBe('in-use');
+      }
+    });
+  };

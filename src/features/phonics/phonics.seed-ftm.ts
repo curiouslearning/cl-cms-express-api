@@ -160,7 +160,7 @@ export async function seedFtm({
       createdAt: at,
       updatedAt: at,
     });
-    if (row === 'taken') throw new Error(`Grapheme "${tile}" appeared while seeding; run the seeder again`);
+    if (typeof row === 'string') throw new Error(`Grapheme "${tile}" could not be stored (${row}); run the seeder again`);
     report.graphemesCreated += 1;
     return row;
   };
@@ -177,7 +177,7 @@ export async function seedFtm({
       createdAt: at,
       updatedAt: at,
     });
-    if (row === 'taken') throw new Error(`Phoneme "${tile}" appeared while seeding; run the seeder again`);
+    if (typeof row === 'string') throw new Error(`Phoneme "${tile}" could not be stored (${row}); run the seeder again`);
     report.phonemesCreated += 1;
     return row;
   };

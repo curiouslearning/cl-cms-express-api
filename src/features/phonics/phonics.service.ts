@@ -235,6 +235,7 @@ export function createPhonicsService({
         updatedAt: at,
       });
       if (row === 'taken') throw new ConflictError(`Phoneme "${input.label}" already exists in "${input.languageCode}"`);
+      if (row === 'no-language') throw invalid(['languageCode'], `Unknown language "${input.languageCode}"`);
       return toPhoneme(row);
     },
 
@@ -272,6 +273,7 @@ export function createPhonicsService({
         updatedAt: at,
       });
       if (row === 'taken') throw new ConflictError(`Grapheme "${input.text}" already exists in "${input.languageCode}"`);
+      if (row === 'no-language') throw invalid(['languageCode'], `Unknown language "${input.languageCode}"`);
       return presentGrapheme(row);
     },
 
@@ -361,6 +363,7 @@ export function createPhonicsService({
         input.segments,
       );
       if (row === 'taken') throw new ConflictError(`Word "${input.text}" already exists in "${input.languageCode}"`);
+      if (row === 'no-language') throw invalid(['languageCode'], `Unknown language "${input.languageCode}"`);
       if (row === 'missing') throw invalid(['segments'], 'A segment sound no longer exists');
       return presentWord(row);
     },

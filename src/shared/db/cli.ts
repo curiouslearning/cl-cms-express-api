@@ -1,7 +1,7 @@
 import { rmSync } from 'node:fs';
 import path from 'node:path';
 import { loadDatabaseConfig, loadObjectStoreConfig } from '@/config/env';
-import { createPostgresLanguagesRepository } from '@/features/languages';
+import { createPostgresLanguagesRepository, lockLanguageForShare } from '@/features/languages';
 import {
   createPostgresPhonicsRepository,
   formatFtmReport,
@@ -76,7 +76,7 @@ export const DB_COMMANDS: Record<string, DbCommand> = {
     run: async ({ db, objects, env }) => {
       const languages = createPostgresLanguagesRepository(db);
       const report = await seedFtm({
-        repository: createPostgresPhonicsRepository(db),
+        repository: createPostgresPhonicsRepository(db, { lockLanguage: lockLanguageForShare }),
         objects,
         languageExists: async (code) => (await languages.findByCode(code)) !== undefined,
         sourceDir: ftmSourceDir(env),

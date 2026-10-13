@@ -118,7 +118,12 @@ export function createLanguagesService({
       if ((await countPhonics(code)) > 0) {
         throw new ConflictError(`Language "${code}" has graphemes, phonemes or words and cannot be deleted`);
       }
-      if (!(await repository.deleteByCode(code))) throw new NotFoundError(`Language "${code}" not found`);
+      // The repository checks again, atomically with the delete: a grapheme, phoneme or word created meanwhile wins.
+      const deleted = await repository.deleteByCode(code);
+      if (deleted === 'in-use') {
+        throw new ConflictError(`Language "${code}" has graphemes, phonemes or words and cannot be deleted`);
+      }
+      if (!deleted) throw new NotFoundError(`Language "${code}" not found`);
       await onChange('language deleted');
     },
   };

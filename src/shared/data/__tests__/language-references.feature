@@ -1,0 +1,28 @@
+Feature: Languages and the phonics rows that refer to them stay consistent (spec 009, FR-009)
+  There are no foreign keys. The repositories, wired together in src/shared/data/repositories.ts, make "create a
+  grapheme, phoneme or word for a language" and "delete a language that nothing refers to" atomic with each other:
+  on Postgres the create locks the language row FOR SHARE and the delete locks it FOR UPDATE before counting. The
+  mocks and Postgres pass the same scenarios.
+
+  Background:
+    Given the repositories of the data source, freshly seeded
+    And a language "zu" with no content
+
+  Scenario: Creates for a language that no longer exists are refused by the repository
+    When the language "zu" is deleted
+    Then creating a grapheme in "zu" should report "no-language"
+    And creating a phoneme in "zu" should report "no-language"
+    And creating a word in "zu" should report "no-language"
+    And "zu" should count 0 phonics items
+
+  Scenario: The repository refuses to delete a language that phonics rows refer to
+    When a phoneme is created in "zu"
+    Then deleting the language "zu" should report "in-use"
+    And the language "zu" should still exist
+
+  Scenario: A language with nothing referring to it is deleted
+    Then deleting the language "zu" should report "true"
+
+  Scenario: Deletes racing with creates never leave a row without its language
+    When the language "zu" is deleted while a grapheme or a phoneme is created in it, 20 times
+    Then no round should have both deleted the language and kept the new row

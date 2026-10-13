@@ -20,5 +20,9 @@ export interface LanguagesRepository {
   insert: (row: LanguageRecord) => Promise<LanguageRecord | undefined>;
   /** An empty patch returns the language unchanged; undefined when the code is unknown. */
   update: (code: string, patch: LanguagePatch) => Promise<LanguageRecord | undefined>;
-  deleteByCode: (code: string) => Promise<boolean>;
+  /**
+   * False when the code is unknown; `in-use` when rows of another feature refer to the language (counted inside the
+   * delete, atomically with it; spec 009).
+   */
+  deleteByCode: (code: string) => Promise<boolean | 'in-use'>;
 }

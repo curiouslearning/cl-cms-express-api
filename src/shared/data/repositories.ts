@@ -13,6 +13,7 @@ import { createMockEnginesRepository, createPostgresEnginesRepository, type Engi
 import {
   createMockLanguagesRepository,
   createPostgresLanguagesRepository,
+  lockLanguageForShare,
   type LanguagesRepository,
 } from '@/features/languages';
 import {
@@ -26,6 +27,7 @@ import {
   type McpTokensRepository,
 } from '@/features/mcp-tokens';
 import {
+  countPhonicsRows,
   createMockPhonicsRepository,
   createPostgresPhonicsRepository,
   type PhonicsRepository,
@@ -48,6 +50,7 @@ import {
 import { createMockUsersRepository, createPostgresUsersRepository, type UsersRepository } from '@/features/users';
 import type { Database } from '@/shared/db/client';
 import { createMemoryObjectStore, type ObjectStore } from '@/shared/storage/object-store';
+import { createKeyedLock } from './keyed-lock';
 
 export interface Repositories {
   engines: EnginesRepository;
@@ -73,26 +76,41 @@ export interface Repositories {
 export const DATA_SOURCES = ['mock', 'postgres'] as const;
 export type DataSource = (typeof DATA_SOURCES)[number];
 
-/** Fresh, independent in-memory repositories seeded from each feature's fixtures. */
-export const createMockRepositories = (): Repositories => ({
-  engines: createMockEnginesRepository(),
-  languages: createMockLanguagesRepository(),
-  contentItems: createMockContentItemsRepository(),
-  uploadClaims: createMockUploadClaimsRepository(),
-  manifests: createMockManifestsRepository(),
-  users: createMockUsersRepository(),
-  mcpTokens: createMockMcpTokensRepository(),
-  publishing: createMockPublishingRepository(),
-  sessions: createMockSessionsRepository(),
-  previews: createMockPreviewsRepository(),
-  phonics: createMockPhonicsRepository(),
-  objects: createMemoryObjectStore(contentItemBlobs()),
-});
+/**
+ * Fresh, independent in-memory repositories seeded from each feature's fixtures. Languages and phonics share a lock
+ * per language, so a language delete and a create that refers to it never interleave (as row locks do on Postgres).
+ */
+export const createMockRepositories = (): Repositories => {
+  const lockLanguage = createKeyedLock();
+  const languages = createMockLanguagesRepository(undefined, {
+    countReferences: (code) => phonics.countByLanguage(code),
+    lockLanguage,
+  });
+  const phonics = createMockPhonicsRepository(undefined, {
+    languageExists: async (code) => (await languages.findByCode(code)) !== undefined,
+    lockLanguage,
+  });
+  return {
+    engines: createMockEnginesRepository(),
+    languages,
+    contentItems: createMockContentItemsRepository(),
+    uploadClaims: createMockUploadClaimsRepository(),
+    manifests: createMockManifestsRepository(),
+    users: createMockUsersRepository(),
+    mcpTokens: createMockMcpTokensRepository(),
+    publishing: createMockPublishingRepository(),
+    sessions: createMockSessionsRepository(),
+    previews: createMockPreviewsRepository(),
+    phonics,
+    objects: createMemoryObjectStore(contentItemBlobs()),
+  };
+};
 
 /** Every repository on Postgres. Blobs stay in an object store (the server passes the local one). */
 export const createPostgresRepositories = (db: Database): Repositories => ({
   engines: createPostgresEnginesRepository(db),
-  languages: createPostgresLanguagesRepository(db),
+  // Language deletes and phonics creates lock the language row, so neither can orphan the other (spec 009).
+  languages: createPostgresLanguagesRepository(db, { countReferences: countPhonicsRows }),
   contentItems: createPostgresContentItemsRepository(db),
   uploadClaims: createPostgresUploadClaimsRepository(db),
   manifests: createPostgresManifestsRepository(db),
@@ -101,7 +119,7 @@ export const createPostgresRepositories = (db: Database): Repositories => ({
   publishing: createPostgresPublishingRepository(db),
   sessions: createPostgresSessionsRepository(db),
   previews: createPostgresPreviewsRepository(db),
-  phonics: createPostgresPhonicsRepository(db),
+  phonics: createPostgresPhonicsRepository(db, { lockLanguage: lockLanguageForShare }),
   objects: createMemoryObjectStore(contentItemBlobs()),
 });
 
