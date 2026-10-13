@@ -30,6 +30,8 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
   let cookie: string | null;
   let previousCookie: string | null;
   let tokenSequence = 0;
+  /** Values remembered from responses, substituted for `{{name}}` in URLs and bodies. */
+  let remembered: Record<string, string> = {};
 
   beforeEach(async () => {
     ctx = createTestContext();
@@ -39,6 +41,7 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     response = undefined;
     cookie = null;
     previousCookie = null;
+    remembered = {};
   });
 
   const last = (): Response => {
@@ -62,6 +65,9 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     cookie = value === '' ? null : value;
   };
 
+  /** Replaces `{{name}}` with a remembered value; unknown names are left as they are. */
+  const fill = (text: string): string => text.replace(/\{\{(\w+)\}\}/g, (match, name: string) => remembered[name] ?? match);
+
   const send = async (
     method: string,
     url: string,
@@ -79,13 +85,13 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     };
     const build = methods[method];
     if (!build) throw new Error(`Unsupported method ${method}`);
-    let req = build(url);
+    let req = build(fill(url));
     if (identity) req = req.set(MOCK_USER_HEADER, identity);
     if (bearer) req = req.set('Authorization', `Bearer ${bearer}`);
     if (origin) req = req.set('Origin', origin);
     if (withCookie) req = req.set('Cookie', `${SESSION_COOKIE}=${withCookie}`);
     for (const [name, value] of Object.entries(headers)) req = req.set(name, value);
-    response = await (body === undefined ? req : req.set('Content-Type', 'application/json').send(body));
+    response = await (body === undefined ? req : req.set('Content-Type', 'application/json').send(fill(body)));
     rememberCookie();
   };
 
@@ -199,6 +205,12 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
   given('the server does not honour the test identity header', async () => {
     ctx = createTestContext({ testIdentityHeader: false });
     await ctx.ready;
+  });
+
+  given(/^I remember the response field "([^"]*)" as "([^"]*)"$/, (path: string, name: string) => {
+    const value = field(path);
+    if (typeof value !== 'string' && typeof value !== 'number') throw new Error(`No value at ${path} to remember`);
+    remembered[name] = String(value);
   });
 
   // Requests ------------------------------------------------------------------

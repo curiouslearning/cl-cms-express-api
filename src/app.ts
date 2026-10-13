@@ -5,6 +5,7 @@ import { healthModule } from '@/features/health';
 import { languagesModule } from '@/features/languages';
 import { manifestsModule } from '@/features/manifests';
 import { createBearerStrategy, mcpTokensModule } from '@/features/mcp-tokens';
+import { phonicsModule } from '@/features/phonics';
 import { previewsModule } from '@/features/previews';
 import { publishingModule } from '@/features/publishing';
 import { sessionModule, type AuthProviderName } from '@/features/session';
@@ -147,6 +148,10 @@ export function buildCms({
     objects: repos.objects,
   });
   const engines = enginesModule({ repository: repos.engines, onChange });
+  const phonics = phonicsModule({
+    repository: repos.phonics,
+    languageExists: async (code) => (await repos.languages.findByCode(code)) !== undefined,
+  });
   const users = usersModule({
     repository: repos.users,
     manifestExists: manifests.exists,
@@ -215,6 +220,7 @@ export function buildCms({
       }),
     },
     { path: '/api/manifests', access: 'signed-in', router: manifests.router },
+    { path: '/api/phonemes', access: 'signed-in', router: phonics.phonemes },
     { path: '/api/mcp-tokens', access: 'session', router: mcpTokensModule({ repository: repos.mcpTokens }) },
     { path: '/api/publishing', access: 'signed-in', router: publishing.router },
     // Public: the unguessable token is the capability, and sandboxed previews cannot send the session.

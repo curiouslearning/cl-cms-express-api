@@ -3,6 +3,8 @@ export class AppError extends Error {
     public readonly status: number,
     public readonly code: string,
     message: string,
+    /** Sent as `error.details` when present (validation issues). */
+    public readonly details?: unknown,
   ) {
     super(message);
     this.name = new.target.name;
@@ -13,6 +15,22 @@ export class AppError extends Error {
 export class BadRequestError extends AppError {
   constructor(message: string) {
     super(400, 'BAD_REQUEST', message);
+  }
+}
+
+/** One invalid input, in the shape of a Zod issue's essentials. */
+export interface ValidationIssue {
+  path: (string | number)[];
+  message: string;
+}
+
+/**
+ * Input that is well-formed but refers to something that does not exist or does not fit (e.g. an unknown language
+ * code). Same code and `details` shape as a schema validation failure, so clients handle both alike.
+ */
+export class ValidationError extends AppError {
+  constructor(message: string, details: ValidationIssue[]) {
+    super(400, 'VALIDATION_ERROR', message, details);
   }
 }
 

@@ -49,6 +49,8 @@ tags:
     description: Sandboxed game previews; capability URLs, no session.
   - name: tokens
   - name: users
+  - name: phonics
+    description: Graphemes, phonemes, sounds and words per language (spec 009, contract v1).
 
 paths:
   /health:
@@ -1105,6 +1107,94 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  # ── Phonics (spec 009) ─────────────────────────────────────────────────────
+  /api/phonemes:
+    get:
+      tags: [phonics]
+      operationId: listPhonemes
+      summary: A language's phonemes, sorted by label (an unknown language has none)
+      x-roles: [admin, user, contributor]
+      parameters:
+        - $ref: '#/components/parameters/LanguageQuery'
+      responses:
+        '200':
+          description: Phonemes.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Phoneme' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [phonics]
+      operationId: createPhoneme
+      summary: Create a phoneme (label unique in the language, case-sensitive)
+      x-roles: [admin, user]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [languageCode, label]
+              properties:
+                languageCode: { type: string, minLength: 1, maxLength: 64, description: An existing language (400 otherwise). }
+                label: { type: string, minLength: 1, maxLength: 100, description: Trimmed. }
+                ipa: { type: [string, 'null'], maxLength: 100, description: Trimmed; empty is null. }
+      responses:
+        '201':
+          description: Created.
+          headers:
+            Location: { $ref: '#/components/headers/Location' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Phoneme' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/phonemes/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    patch:
+      tags: [phonics]
+      operationId: updatePhoneme
+      summary: Relabel a phoneme or change its IPA (the language is immutable)
+      x-roles: [admin, user]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                label: { type: string, minLength: 1, maxLength: 100 }
+                ipa: { type: [string, 'null'], maxLength: 100, description: Empty or null clears it. }
+      responses:
+        '200':
+          description: The updated phoneme.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Phoneme' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    delete:
+      tags: [phonics]
+      operationId: deletePhoneme
+      summary: Delete a phoneme no sound uses (409 otherwise)
+      x-roles: [admin, user]
+      responses:
+        '204': { description: Deleted. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
 components:
   securitySchemes:
     cookieAuth:
@@ -1134,6 +1224,13 @@ components:
       required: true
       description: Unguessable preview capability (base64url, 43 characters), valid 30 minutes.
       schema: { type: string, pattern: '^[A-Za-z0-9_-]{43}$' }
+
+    LanguageQuery:
+      name: language
+      in: query
+      required: true
+      description: Language code (required; 400 when missing).
+      schema: { type: string, minLength: 1, maxLength: 64 }
 
   headers:
     Location:
@@ -1194,6 +1291,20 @@ components:
           schema: { $ref: '#/components/schemas/Error' }
 
   schemas:
+    PhonemeRef:
+      type: object
+      required: [id, label, ipa]
+      properties:
+        id: { type: string, format: uuid }
+        label: { type: string, description: 'e.g. "c" or "/k/"' }
+        ipa: { type: [string, 'null'] }
+    Phoneme:
+      allOf:
+        - $ref: '#/components/schemas/PhonemeRef'
+        - type: object
+          required: [languageCode]
+          properties:
+            languageCode: { type: string }
     Error:
       type: object
       required: [error]

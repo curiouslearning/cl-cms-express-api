@@ -38,7 +38,7 @@ Order: schema/repository, then service + routes per resource, then media, infras
 
 ## Phase 2: Service and routes
 
-- [ ] T003 [US1] Phonemes API, `ValidationError`, the "language exists" port.
+- [X] T003 [US1] Phonemes API, `ValidationError`, the "language exists" port.
   - **Red first**: `phonics.api.feature` phoneme scenarios: list (language required → 400; sorted; unknown language
     → []), create (201 + Location, trimming, empty ipa → null, duplicate 409, case-sensitive, unknown language 400
     `VALIDATION_ERROR` with details, strict body 400), patch (label, ipa null, taken 409, unknown 404, returns
@@ -48,6 +48,7 @@ Order: schema/repository, then service + routes per resource, then media, infras
   - **Add**: `ValidationError` + handler, `phonics.validation.ts`, `phonics.types.ts`, `phonics.service.ts`,
     `phonics.routes.ts`, `phonicsModule`, mount `/api/phonemes` in `app.ts` with `languageExists`, openapi.yaml
     (`/api/phonemes`, `/api/phonemes/{id}`, schemas `Phoneme`).
+  - **Done.** Red: 21/22 phoneme API scenarios failed (no route). Green: 22 API + 3 service scenarios; contract test covers the two new paths. Shared: `ValidationError` (400 `VALIDATION_ERROR` with `details`), the error handler sends any `AppError`'s details; API steps remember response fields and fill `{{name}}` in URLs and bodies.
 - [ ] T004 [US2] Graphemes and sounds API.
   - **Red first**: api scenarios: list (26 a–z with sounds), get (404, malformed 400), create (201 + Location, notes
     default, duplicate 409, unknown language 400), patch (text, notes, taken 409), delete (204, sounds gone);
