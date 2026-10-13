@@ -182,7 +182,7 @@ Feature: Phonics API (contract v1: graphemes, phonemes, sounds and words)
     When I GET "/api/graphemes?language=en&v=1"
     Then the response status should be 200
     And the response should be a list of 26 items
-    And the response field "2" should equal { "id": "10000000-0000-4000-8000-000000000003", "languageCode": "en", "text": "c", "notes": "", "hasImage": false, "sounds": [{ "id": "30000000-0000-4000-8000-000000000003", "graphemeId": "10000000-0000-4000-8000-000000000003", "phoneme": { "id": "20000000-0000-4000-8000-000000000003", "label": "c", "ipa": null }, "hasAudio": false, "sortOrder": 0 }], "createdAt": "2026-10-13T00:00:00.000Z", "updatedAt": "2026-10-13T00:00:00.000Z" }
+    And the response field "2" should equal { "id": "10000000-0000-4000-8000-000000000003", "languageCode": "en", "text": "c", "notes": "", "hasImage": false, "sounds": [{ "id": "30000000-0000-4000-8000-000000000003", "graphemeId": "10000000-0000-4000-8000-000000000003", "phoneme": { "id": "20000000-0000-4000-8000-000000000003", "label": "c", "ipa": null }, "hasAudio": false, "publicAudioUrl": null, "sortOrder": 0 }], "createdAt": "2026-10-13T00:00:00.000Z", "updatedAt": "2026-10-13T00:00:00.000Z" }
     And the response field "25.text" should equal "z"
 
   Scenario: Listing graphemes needs a language; an unknown one has none
@@ -482,7 +482,7 @@ Feature: Phonics API (contract v1: graphemes, phonemes, sounds and words)
       { "languageCode": "en", "text": "cat", "hasAudio": false }
       """
     And the response field "segments" should be a list of 3 items
-    And the response field "segments.0" should equal { "position": 0, "sound": { "id": "30000000-0000-4000-8000-000000000003", "graphemeId": "10000000-0000-4000-8000-000000000003", "phoneme": { "id": "20000000-0000-4000-8000-000000000003", "label": "c", "ipa": null }, "hasAudio": false, "sortOrder": 0, "graphemeText": "c" } }
+    And the response field "segments.0" should equal { "position": 0, "sound": { "id": "30000000-0000-4000-8000-000000000003", "graphemeId": "10000000-0000-4000-8000-000000000003", "phoneme": { "id": "20000000-0000-4000-8000-000000000003", "label": "c", "ipa": null }, "hasAudio": false, "publicAudioUrl": null, "sortOrder": 0, "graphemeText": "c" } }
     And the response field "segments.2.sound.graphemeText" should equal "t"
     When I GET the returned location
     Then the response status should be 200
@@ -749,12 +749,13 @@ Feature: Phonics API (contract v1: graphemes, phonemes, sounds and words)
       | application/pdf |
 
   Scenario: Uploading, serving and removing a sound's audio
-    Given I am signed in as an editor
+    Given the public API base is "https://cms-api.example.org"
+    And I am signed in as an editor
     When I PUT a "audio/mpeg" file of 1000 bytes to "/api/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio"
     Then the response status should be 200
     And the response should be exactly:
       """
-      { "id": "30000000-0000-4000-8000-000000000001", "graphemeId": "10000000-0000-4000-8000-000000000001", "phoneme": { "id": "20000000-0000-4000-8000-000000000001", "label": "a", "ipa": null }, "hasAudio": true, "sortOrder": 0 }
+      { "id": "30000000-0000-4000-8000-000000000001", "graphemeId": "10000000-0000-4000-8000-000000000001", "phoneme": { "id": "20000000-0000-4000-8000-000000000001", "label": "a", "ipa": null }, "hasAudio": true, "publicAudioUrl": "https://cms-api.example.org/api/public/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio", "sortOrder": 0 }
       """
     And the object store should hold "graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio.mp3"
     When I GET the file "/api/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio?v=x-1"

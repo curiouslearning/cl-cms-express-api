@@ -37,23 +37,24 @@ export interface PhonicsService {
   updatePhoneme: (id: string, input: UpdatePhonemeInput) => Promise<Phoneme>;
   deletePhoneme: (id: string) => Promise<void>;
 
-  listGraphemes: (languageCode: string) => Promise<Grapheme[]>;
-  getGrapheme: (id: string) => Promise<Grapheme>;
-  createGrapheme: (input: CreateGraphemeInput) => Promise<Grapheme>;
-  updateGrapheme: (id: string, input: UpdateGraphemeInput) => Promise<Grapheme>;
+  // `base` = the public API origin (PUBLIC_API_BASE or the request's) for every `publicAudioUrl`.
+  listGraphemes: (languageCode: string, base: string) => Promise<Grapheme[]>;
+  getGrapheme: (id: string, base: string) => Promise<Grapheme>;
+  createGrapheme: (input: CreateGraphemeInput, base: string) => Promise<Grapheme>;
+  updateGrapheme: (id: string, input: UpdateGraphemeInput, base: string) => Promise<Grapheme>;
   /** Returns what was deleted, so stored files can be removed. */
   deleteGrapheme: (id: string) => Promise<{ grapheme: GraphemeRecord; sounds: SoundRecord[] }>;
 
   /** The sound of the grapheme in the path (404 when it belongs to another). */
-  getSound: (graphemeId: string, soundId: string) => Promise<Sound>;
-  addSound: (graphemeId: string, input: CreateSoundInput) => Promise<Sound>;
-  updateSound: (graphemeId: string, soundId: string, input: UpdateSoundInput) => Promise<Sound>;
+  getSound: (graphemeId: string, soundId: string, base: string) => Promise<Sound>;
+  addSound: (graphemeId: string, input: CreateSoundInput, base: string) => Promise<Sound>;
+  updateSound: (graphemeId: string, soundId: string, input: UpdateSoundInput, base: string) => Promise<Sound>;
   deleteSound: (graphemeId: string, soundId: string) => Promise<SoundRecord>;
 
-  listWords: (languageCode: string) => Promise<Word[]>;
-  getWord: (id: string) => Promise<Word>;
-  createWord: (input: CreateWordInput) => Promise<Word>;
-  updateWord: (id: string, input: UpdateWordInput) => Promise<Word>;
+  listWords: (languageCode: string, base: string) => Promise<Word[]>;
+  getWord: (id: string, base: string) => Promise<Word>;
+  createWord: (input: CreateWordInput, base: string) => Promise<Word>;
+  updateWord: (id: string, input: UpdateWordInput, base: string) => Promise<Word>;
   /** Returns what was deleted, so its audio can be removed. */
   deleteWord: (id: string) => Promise<WordRecord>;
 
@@ -70,11 +71,20 @@ export const toPhoneme = (row: PhonemeRecord): Phoneme => ({
 
 const toPhonemeRef = (row: PhonemeRecord): PhonemeRef => ({ id: row.id, label: row.label, ipa: row.ipa });
 
-export const toSound = (row: SoundRecord, phoneme: PhonemeRecord): Sound => ({
+/** Where sound and word audio are served without credentials, to any origin (spec 011; mounted by app.ts). */
+export const PUBLIC_GRAPHEME_AUDIO_PATH = '/api/public/graphemes';
+export const PUBLIC_WORD_AUDIO_PATH = '/api/public/words';
+
+export const soundAudioUrlOf = (base: string, graphemeId: string, soundId: string): string =>
+  `${base}${PUBLIC_GRAPHEME_AUDIO_PATH}/${graphemeId}/sounds/${soundId}/audio`;
+export const wordAudioUrlOf = (base: string, wordId: string): string => `${base}${PUBLIC_WORD_AUDIO_PATH}/${wordId}/audio`;
+
+export const toSound = (row: SoundRecord, phoneme: PhonemeRecord, base: string): Sound => ({
   id: row.id,
   graphemeId: row.graphemeId,
   phoneme: toPhonemeRef(phoneme),
   hasAudio: row.audioKey !== null,
+  publicAudioUrl: row.audioKey === null ? null : soundAudioUrlOf(base, row.graphemeId, row.id),
   sortOrder: row.sortOrder,
 });
 
@@ -112,14 +122,14 @@ export function createPhonicsService({
     };
   };
 
-  const presentGraphemes = async (rows: GraphemeRecord[]): Promise<Grapheme[]> => {
+  const presentGraphemes = async (rows: GraphemeRecord[], base: string): Promise<Grapheme[]> => {
     if (rows.length === 0) return [];
     const lookup = await phonemeLookup(rows.map((row) => row.languageCode));
     const sounds = await repository.listSounds(rows.map((row) => row.id));
     const byGrapheme = new Map<string, Sound[]>();
     for (const sound of sounds) {
       const list = byGrapheme.get(sound.graphemeId) ?? [];
-      list.push(toSound(sound, await lookup(sound.phonemeId)));
+      list.push(toSound(sound, await lookup(sound.phonemeId), base));
       byGrapheme.set(sound.graphemeId, list);
     }
     return rows.map((row) => ({
@@ -134,8 +144,8 @@ export function createPhonicsService({
     }));
   };
 
-  const presentGrapheme = async (row: GraphemeRecord): Promise<Grapheme> => {
-    const [grapheme] = await presentGraphemes([row]);
+  const presentGrapheme = async (row: GraphemeRecord, base: string): Promise<Grapheme> => {
+    const [grapheme] = await presentGraphemes([row], base);
     if (!grapheme) throw new Error('A presented grapheme is missing');
     return grapheme;
   };
@@ -163,29 +173,29 @@ export function createPhonicsService({
   };
 
   /** A language's sounds with their grapheme text and phoneme, by sound id: what segments may use. */
-  const languageSounds = async (languageCode: string): Promise<Map<string, SegmentSound>> => {
+  const languageSounds = async (languageCode: string, base: string): Promise<Map<string, SegmentSound>> => {
     const graphemes = await repository.listGraphemes(languageCode);
     const texts = new Map(graphemes.map((g) => [g.id, g.text]));
     const lookup = await phonemeLookup([languageCode]);
     const sounds = new Map<string, SegmentSound>();
     for (const sound of await repository.listSounds(graphemes.map((g) => g.id))) {
-      sounds.set(sound.id, { ...toSound(sound, await lookup(sound.phonemeId)), graphemeText: texts.get(sound.graphemeId) ?? '' });
+      sounds.set(sound.id, { ...toSound(sound, await lookup(sound.phonemeId), base), graphemeText: texts.get(sound.graphemeId) ?? '' });
     }
     return sounds;
   };
 
   /** Every segment must be a sound of a grapheme of the language; the first that is not is a 400. */
-  const checkSegments = async (languageCode: string, soundIds: readonly string[]): Promise<void> => {
-    const sounds = await languageSounds(languageCode);
+  const checkSegments = async (languageCode: string, soundIds: readonly string[], base: string): Promise<void> => {
+    const sounds = await languageSounds(languageCode, base);
     const index = soundIds.findIndex((id) => !sounds.has(id));
     if (index >= 0) throw invalid(['segments', index], `Segment ${String(index)} is not a sound of "${languageCode}"`);
   };
 
-  const presentWords = async (rows: WordRecord[]): Promise<Word[]> => {
+  const presentWords = async (rows: WordRecord[], base: string): Promise<Word[]> => {
     if (rows.length === 0) return [];
     const sounds = new Map<string, SegmentSound>();
     for (const code of new Set(rows.map((row) => row.languageCode))) {
-      for (const [id, sound] of await languageSounds(code)) sounds.set(id, sound);
+      for (const [id, sound] of await languageSounds(code, base)) sounds.set(id, sound);
     }
     const segments = new Map<string, WordSegment[]>();
     for (const segment of await repository.listSegments(rows.map((row) => row.id))) {
@@ -200,14 +210,15 @@ export function createPhonicsService({
       languageCode: row.languageCode,
       text: row.text,
       hasAudio: row.audioKey !== null,
+      publicAudioUrl: row.audioKey === null ? null : wordAudioUrlOf(base, row.id),
       segments: segments.get(row.id) ?? [],
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),
     }));
   };
 
-  const presentWord = async (row: WordRecord): Promise<Word> => {
-    const [word] = await presentWords([row]);
+  const presentWord = async (row: WordRecord, base: string): Promise<Word> => {
+    const [word] = await presentWords([row], base);
     if (!word) throw new Error('A presented word is missing');
     return word;
   };
@@ -218,7 +229,8 @@ export function createPhonicsService({
     return row;
   };
 
-  const presentSound = async (row: SoundRecord): Promise<Sound> => toSound(row, await (await phonemeLookup([]))(row.phonemeId));
+  const presentSound = async (row: SoundRecord, base: string): Promise<Sound> =>
+    toSound(row, await (await phonemeLookup([]))(row.phonemeId), base);
 
   return {
     listPhonemes: async (languageCode) => (await repository.listPhonemes(languageCode)).map(toPhoneme),
@@ -255,11 +267,11 @@ export function createPhonicsService({
       if (outcome === 'in-use') throw new ConflictError('This phoneme is used by a sound; remove the sound first');
     },
 
-    listGraphemes: async (languageCode) => presentGraphemes(await repository.listGraphemes(languageCode)),
+    listGraphemes: async (languageCode, base) => presentGraphemes(await repository.listGraphemes(languageCode), base),
 
-    getGrapheme: async (id) => presentGrapheme(await requireGrapheme(id)),
+    getGrapheme: async (id, base) => presentGrapheme(await requireGrapheme(id), base),
 
-    createGrapheme: async (input) => {
+    createGrapheme: async (input, base) => {
       await requireLanguage(input.languageCode);
       const at = now();
       const row = await repository.insertGrapheme({
@@ -274,17 +286,17 @@ export function createPhonicsService({
       });
       if (row === 'taken') throw new ConflictError(`Grapheme "${input.text}" already exists in "${input.languageCode}"`);
       if (row === 'no-language') throw invalid(['languageCode'], `Unknown language "${input.languageCode}"`);
-      return presentGrapheme(row);
+      return presentGrapheme(row, base);
     },
 
-    updateGrapheme: async (id, input) => {
+    updateGrapheme: async (id, input, base) => {
       const patch: GraphemePatch = {};
       if (input.text !== undefined) patch.text = input.text;
       if (input.notes !== undefined) patch.notes = input.notes;
       const row = await repository.updateGrapheme(id, Object.keys(patch).length === 0 ? patch : { ...patch, updatedAt: now() });
       if (row === 'not-found') throw graphemeNotFound(id);
       if (row === 'taken') throw new ConflictError(`Grapheme "${input.text ?? ''}" already exists in this language`);
-      return presentGrapheme(row);
+      return presentGrapheme(row, base);
     },
 
     deleteGrapheme: async (id) => {
@@ -294,9 +306,9 @@ export function createPhonicsService({
       return outcome;
     },
 
-    getSound: async (graphemeId, soundId) => presentSound(await requireSound(graphemeId, soundId)),
+    getSound: async (graphemeId, soundId, base) => presentSound(await requireSound(graphemeId, soundId), base),
 
-    addSound: async (graphemeId, input) => {
+    addSound: async (graphemeId, input, base) => {
       const grapheme = await requireGrapheme(graphemeId);
       const phoneme = await requirePhonemeFor(grapheme, input.phonemeId);
       const existing = await repository.listSounds([graphemeId]);
@@ -317,10 +329,10 @@ export function createPhonicsService({
         await requireGrapheme(graphemeId);
         throw invalid(['phonemeId'], `Phoneme "${input.phonemeId}" no longer exists`);
       }
-      return toSound(row, phoneme);
+      return toSound(row, phoneme, base);
     },
 
-    updateSound: async (graphemeId, soundId, input) => {
+    updateSound: async (graphemeId, soundId, input, base) => {
       await requireSound(graphemeId, soundId);
       const patch: SoundPatch = {};
       if (input.phonemeId !== undefined) {
@@ -331,7 +343,7 @@ export function createPhonicsService({
       if (row === 'not-found') throw soundNotFound(soundId);
       if (row === 'taken') throw new ConflictError('The grapheme already has this phoneme');
       if (row === 'missing') throw invalid(['phonemeId'], `Phoneme "${input.phonemeId ?? ''}" no longer exists`);
-      return presentSound(row);
+      return presentSound(row, base);
     },
 
     deleteSound: async (graphemeId, soundId) => {
@@ -342,13 +354,13 @@ export function createPhonicsService({
       return outcome;
     },
 
-    listWords: async (languageCode) => presentWords(await repository.listWords(languageCode)),
+    listWords: async (languageCode, base) => presentWords(await repository.listWords(languageCode), base),
 
-    getWord: async (id) => presentWord(await requireWord(id)),
+    getWord: async (id, base) => presentWord(await requireWord(id), base),
 
-    createWord: async (input) => {
+    createWord: async (input, base) => {
       await requireLanguage(input.languageCode);
-      await checkSegments(input.languageCode, input.segments);
+      await checkSegments(input.languageCode, input.segments, base);
       const at = now();
       const row = await repository.insertWord(
         {
@@ -365,12 +377,12 @@ export function createPhonicsService({
       if (row === 'taken') throw new ConflictError(`Word "${input.text}" already exists in "${input.languageCode}"`);
       if (row === 'no-language') throw invalid(['languageCode'], `Unknown language "${input.languageCode}"`);
       if (row === 'missing') throw invalid(['segments'], 'A segment sound no longer exists');
-      return presentWord(row);
+      return presentWord(row, base);
     },
 
-    updateWord: async (id, input) => {
+    updateWord: async (id, input, base) => {
       const word = await requireWord(id);
-      if (input.segments) await checkSegments(word.languageCode, input.segments);
+      if (input.segments) await checkSegments(word.languageCode, input.segments, base);
       const patch: WordPatch = {};
       if (input.text !== undefined) patch.text = input.text;
       const changed = input.text !== undefined || input.segments !== undefined;
@@ -378,7 +390,7 @@ export function createPhonicsService({
       if (row === 'not-found') throw wordNotFound(id);
       if (row === 'taken') throw new ConflictError(`Word "${input.text ?? ''}" already exists in this language`);
       if (row === 'missing') throw invalid(['segments'], 'A segment sound no longer exists');
-      return presentWord(row);
+      return presentWord(row, base);
     },
 
     deleteWord: async (id) => {

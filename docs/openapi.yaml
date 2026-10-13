@@ -2217,12 +2217,18 @@ components:
         sound: { $ref: '#/components/schemas/SegmentSound' }
     Word:
       type: object
-      required: [id, languageCode, text, hasAudio, segments, createdAt, updatedAt]
+      required: [id, languageCode, text, hasAudio, publicAudioUrl, segments, createdAt, updatedAt]
       properties:
         id: { type: string, format: uuid }
         languageCode: { type: string }
         text: { type: string }
         hasAudio: { type: boolean }
+        publicAudioUrl:
+          type: [string, 'null']
+          format: uri
+          description: >-
+            Absolute link to `getPublicWordAudio` (`<base>/api/public/words/{id}/audio`, base = PUBLIC_API_BASE or the
+            request's origin); `null` exactly when `hasAudio` is false.
         segments:
           type: array
           description: By position (0…n-1).
@@ -2232,12 +2238,18 @@ components:
     Sound:
       type: object
       description: One grapheme making one phoneme (a grapheme–phoneme correspondence); holds the audio.
-      required: [id, graphemeId, phoneme, hasAudio, sortOrder]
+      required: [id, graphemeId, phoneme, hasAudio, publicAudioUrl, sortOrder]
       properties:
         id: { type: string, format: uuid }
         graphemeId: { type: string, format: uuid }
         phoneme: { $ref: '#/components/schemas/PhonemeRef' }
         hasAudio: { type: boolean }
+        publicAudioUrl:
+          type: [string, 'null']
+          format: uri
+          description: >-
+            Absolute link to `getPublicSoundAudio` (`<base>/api/public/graphemes/{graphemeId}/sounds/{id}/audio`, base =
+            PUBLIC_API_BASE or the request's origin); `null` exactly when `hasAudio` is false.
         sortOrder: { type: integer, minimum: 0 }
     Grapheme:
       type: object

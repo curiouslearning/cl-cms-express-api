@@ -22,10 +22,7 @@ export type {
   WordSegmentRecord,
 } from './phonics.repository';
 export { PHONICS_OBJECT_PREFIXES } from './phonics.media';
-
-/** Where sound and word audio are served without credentials, to any origin (spec 011; mounted by app.ts). */
-export const PUBLIC_GRAPHEME_AUDIO_PATH = '/api/public/graphemes';
-export const PUBLIC_WORD_AUDIO_PATH = '/api/public/words';
+export { PUBLIC_GRAPHEME_AUDIO_PATH, PUBLIC_WORD_AUDIO_PATH } from './phonics.service';
 export { formatFtmReport, ftmSourceDir, seedFtm, type FtmSeedReport } from './phonics.seed-ftm';
 export { createMockPhonicsRepository } from './phonics.repository.mock';
 export { countPhonicsRows, createPostgresPhonicsRepository, seedPhonics } from './phonics.repository.postgres';
@@ -37,6 +34,8 @@ export interface PhonicsModuleDeps extends PhonicsServiceDeps {
   objects: ObjectStore;
   /** Upload limit per file (default 5 MB) and where uploads stream to. */
   mediaLimits?: { media?: number | undefined; tempRoot?: string | undefined } | undefined;
+  /** PUBLIC_API_BASE: the origin of every `publicAudioUrl` (default: the request's origin). */
+  publicApiBase?: string | undefined;
 }
 
 export interface PhonicsModule {
@@ -52,14 +51,14 @@ export interface PhonicsModule {
 }
 
 /** Composition root for the phonics feature. */
-export function phonicsModule({ objects, mediaLimits = {}, ...deps }: PhonicsModuleDeps): PhonicsModule {
+export function phonicsModule({ objects, mediaLimits = {}, publicApiBase, ...deps }: PhonicsModuleDeps): PhonicsModule {
   const service = createPhonicsService(deps);
   const media = createPhonicsMedia({ repository: deps.repository, objects, service, ...(deps.now ? { now: deps.now } : {}) });
   const limits: MediaLimits = { media: mediaLimits.media ?? DEFAULT_MEDIA_LIMIT, tempRoot: mediaLimits.tempRoot };
   return {
-    graphemes: createGraphemesRouter(service, media, limits),
+    graphemes: createGraphemesRouter(service, media, limits, publicApiBase),
     phonemes: createPhonemesRouter(service),
-    words: createWordsRouter(service, media, limits),
+    words: createWordsRouter(service, media, limits, publicApiBase),
     publicGraphemeAudio: createPublicGraphemeAudioRouter(media),
     publicWordAudio: createPublicWordAudioRouter(media),
     countForLanguage: service.countForLanguage,

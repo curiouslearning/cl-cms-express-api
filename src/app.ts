@@ -48,7 +48,7 @@ export interface AppDeps {
    * every data source; tests pass a stub so nothing reaches the network.
    */
   schemaFetcher?: SchemaFetcher | undefined;
-  /** PUBLIC_API_BASE: the origin of public content URLs (default: the request's origin). */
+  /** PUBLIC_API_BASE: the origin of public content and audio URLs (default: the request's origin). */
   publicApiBase?: string | undefined;
 }
 
@@ -183,6 +183,7 @@ export function buildCms({
     languageExists: async (code) => (await repos.languages.findByCode(code)) !== undefined,
     objects: repos.objects,
     mediaLimits: { media: uploadLimits?.media, tempRoot: uploadLimits?.tempRoot },
+    publicApiBase,
   });
   const apps = appsModule({
     repository: repos.apps,

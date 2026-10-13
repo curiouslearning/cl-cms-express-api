@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { Router, type Request, type RequestHandler, type Response } from 'express';
 import { EDITOR_ROLES, requireRole } from '@/shared/auth/auth';
 import { BadRequestError } from '@/shared/http/errors';
+import { publicBaseOf } from '@/shared/http/public-base';
 import { parseMultipart, type UploadedFile } from '@/shared/http/multipart';
 import type { StoredObject } from '@/shared/storage/object-store';
 import type { PhonicsMedia } from './phonics.media';
@@ -79,26 +80,32 @@ export function createPhonemesRouter(service: PhonicsService): Router {
 }
 
 /** Mounted at /api/graphemes: graphemes, their image, their sounds and the sounds' audio. */
-export function createGraphemesRouter(service: PhonicsService, media: PhonicsMedia, limits: MediaLimits): Router {
+export function createGraphemesRouter(
+  service: PhonicsService,
+  media: PhonicsMedia,
+  limits: MediaLimits,
+  publicApiBase?: string,
+): Router {
   const router = Router();
+  const base = (req: Request): string => publicBaseOf(req, publicApiBase);
   const editorOnly = requireRole(EDITOR_ROLES);
 
   router.get('/', async (req, res) => {
-    res.json(await service.listGraphemes(languageQuerySchema.parse(req.query).language));
+    res.json(await service.listGraphemes(languageQuerySchema.parse(req.query).language, base(req)));
   });
 
   router.post('/', editorOnly, async (req, res) => {
-    const created = await service.createGrapheme(createGraphemeSchema.parse(req.body));
+    const created = await service.createGrapheme(createGraphemeSchema.parse(req.body), base(req));
     res.status(201).location(`${req.baseUrl}/${created.id}`).json(created);
   });
 
   router.get('/:id', async (req, res) => {
-    res.json(await service.getGrapheme(idParamsSchema.parse(req.params).id));
+    res.json(await service.getGrapheme(idParamsSchema.parse(req.params).id, base(req)));
   });
 
   router.patch('/:id', editorOnly, async (req, res) => {
     const { id } = idParamsSchema.parse(req.params);
-    res.json(await service.updateGrapheme(id, updateGraphemeSchema.parse(req.body)));
+    res.json(await service.updateGrapheme(id, updateGraphemeSchema.parse(req.body), base(req)));
   });
 
   router.delete('/:id', editorOnly, async (req, res) => {
@@ -108,7 +115,7 @@ export function createGraphemesRouter(service: PhonicsService, media: PhonicsMed
 
   router.put('/:id/image', editorOnly, async (req, res) => {
     const { id } = idParamsSchema.parse(req.params);
-    res.json(await withFile(req, limits, (file) => media.putGraphemeImage(id, file)));
+    res.json(await withFile(req, limits, (file) => media.putGraphemeImage(id, file, base(req))));
   });
 
   router.get('/:id/image', async (req, res) => {
@@ -122,13 +129,13 @@ export function createGraphemesRouter(service: PhonicsService, media: PhonicsMed
 
   router.post('/:id/sounds', editorOnly, async (req, res) => {
     const { id } = idParamsSchema.parse(req.params);
-    const created = await service.addSound(id, createSoundSchema.parse(req.body));
+    const created = await service.addSound(id, createSoundSchema.parse(req.body), base(req));
     res.status(201).location(`${req.baseUrl}/${id}/sounds/${created.id}`).json(created);
   });
 
   router.patch('/:id/sounds/:soundId', editorOnly, async (req, res) => {
     const { id, soundId } = soundParamsSchema.parse(req.params);
-    res.json(await service.updateSound(id, soundId, updateSoundSchema.parse(req.body)));
+    res.json(await service.updateSound(id, soundId, updateSoundSchema.parse(req.body), base(req)));
   });
 
   router.delete('/:id/sounds/:soundId', editorOnly, async (req, res) => {
@@ -139,7 +146,7 @@ export function createGraphemesRouter(service: PhonicsService, media: PhonicsMed
 
   router.put('/:id/sounds/:soundId/audio', editorOnly, async (req, res) => {
     const { id, soundId } = soundParamsSchema.parse(req.params);
-    res.json(await withFile(req, limits, (file) => media.putSoundAudio(id, soundId, file)));
+    res.json(await withFile(req, limits, (file) => media.putSoundAudio(id, soundId, file, base(req))));
   });
 
   router.get('/:id/sounds/:soundId/audio', async (req, res) => {
@@ -157,26 +164,32 @@ export function createGraphemesRouter(service: PhonicsService, media: PhonicsMed
 }
 
 /** Mounted at /api/words: words and their audio. */
-export function createWordsRouter(service: PhonicsService, media: PhonicsMedia, limits: MediaLimits): Router {
+export function createWordsRouter(
+  service: PhonicsService,
+  media: PhonicsMedia,
+  limits: MediaLimits,
+  publicApiBase?: string,
+): Router {
   const router = Router();
+  const base = (req: Request): string => publicBaseOf(req, publicApiBase);
   const editorOnly = requireRole(EDITOR_ROLES);
 
   router.get('/', async (req, res) => {
-    res.json(await service.listWords(languageQuerySchema.parse(req.query).language));
+    res.json(await service.listWords(languageQuerySchema.parse(req.query).language, base(req)));
   });
 
   router.post('/', editorOnly, async (req, res) => {
-    const created = await service.createWord(createWordSchema.parse(req.body));
+    const created = await service.createWord(createWordSchema.parse(req.body), base(req));
     res.status(201).location(`${req.baseUrl}/${created.id}`).json(created);
   });
 
   router.get('/:id', async (req, res) => {
-    res.json(await service.getWord(idParamsSchema.parse(req.params).id));
+    res.json(await service.getWord(idParamsSchema.parse(req.params).id, base(req)));
   });
 
   router.patch('/:id', editorOnly, async (req, res) => {
     const { id } = idParamsSchema.parse(req.params);
-    res.json(await service.updateWord(id, updateWordSchema.parse(req.body)));
+    res.json(await service.updateWord(id, updateWordSchema.parse(req.body), base(req)));
   });
 
   router.delete('/:id', editorOnly, async (req, res) => {
@@ -186,7 +199,7 @@ export function createWordsRouter(service: PhonicsService, media: PhonicsMedia, 
 
   router.put('/:id/audio', editorOnly, async (req, res) => {
     const { id } = idParamsSchema.parse(req.params);
-    res.json(await withFile(req, limits, (file) => media.putWordAudio(id, file)));
+    res.json(await withFile(req, limits, (file) => media.putWordAudio(id, file, base(req))));
   });
 
   router.get('/:id/audio', async (req, res) => {

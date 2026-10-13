@@ -19,6 +19,8 @@ export interface Sound {
   graphemeId: string;
   phoneme: PhonemeRef;
   hasAudio: boolean;
+  /** Absolute link to the audio on the public endpoint (spec 011); null exactly when `hasAudio` is false. */
+  publicAudioUrl: string | null;
   sortOrder: number;
 }
 
@@ -50,6 +52,8 @@ export interface Word {
   languageCode: string;
   text: string;
   hasAudio: boolean;
+  /** Absolute link to the audio on the public endpoint (spec 011); null exactly when `hasAudio` is false. */
+  publicAudioUrl: string | null;
   /** By position (0…n-1). */
   segments: WordSegment[];
   createdAt: string;

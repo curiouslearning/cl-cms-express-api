@@ -1,5 +1,6 @@
 import { Router, type Request } from 'express';
 import { ADMIN_ROLES, currentUser, EDITOR_ROLES, requireRole } from '@/shared/auth/auth';
+import { publicBaseOf } from '@/shared/http/public-base';
 import type { AppsService } from './apps.service';
 import {
   contentListQuerySchema,
@@ -11,10 +12,6 @@ import {
   updateAppSchema,
   updateContentSchema,
 } from './apps.validation';
-
-/** The public API origin for `publicUrl`: PUBLIC_API_BASE, else the request's (honours TRUST_PROXY). */
-const publicBaseOf = (req: Request, publicApiBase: string | undefined): string =>
-  publicApiBase ?? `${req.protocol}://${req.host}`;
 
 /** Mounted at /api/apps (signed-in; JSON bodies up to 5 MB, parsed after authentication). */
 export function createAppsRouter(service: AppsService, publicApiBase?: string): Router {

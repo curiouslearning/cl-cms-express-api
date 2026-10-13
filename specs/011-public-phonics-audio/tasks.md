@@ -37,7 +37,7 @@ inside each task. No schema or migration changes.
 
 ## Phase 3: Audio links in responses (US2)
 
-- [ ] T003 [US2] Add `publicAudioUrl` to `Sound` (also in word segments) and `Word`.
+- [X] T003 [US2] Add `publicAudioUrl` to `Sound` (also in word segments) and `Word`.
   - **Red first**: `phonics.api.feature`: `null` on seeded sounds and new words; after an upload the absolute URL
     (request origin by default, `PUBLIC_API_BASE` when set) in the `PUT …/audio` answer, `GET /api/graphemes`,
     `GET /api/graphemes/{id}`, sound writes, word reads and word segments; back to `null` after the audio is removed;

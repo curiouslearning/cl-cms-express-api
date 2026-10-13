@@ -12,6 +12,7 @@ import { createMockPhonicsRepository } from '../phonics.repository.mock';
 import { createPhonicsService, type PhonicsService } from '../phonics.service';
 
 const LANGUAGES = new Set(['en', 'fr']);
+const BASE = 'http://api.test';
 
 const steps: StepDefinitions = ({ given, when, then }) => {
   let repository: PhonicsRepository;
@@ -147,7 +148,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
 
   when(/^at "(.*)" an image is uploaded for the grapheme "(.*)"$/, async (iso: string, text: string) => {
     clock = new Date(iso);
-    await media().putGraphemeImage(await graphemeId(text), upload('image/png'));
+    await media().putGraphemeImage(await graphemeId(text), upload('image/png'), BASE);
   });
 
   when(/^at "(.*)" the image of the grapheme "(.*)" is removed$/, async (iso: string, text: string) => {
@@ -160,12 +161,42 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     ids = ['aaaaaaaa-0000-4000-8000-0000000000a1', 'aaaaaaaa-0000-4000-8000-0000000000a2'];
     const id = await graphemeId(text);
     const phoneme = await service.createPhoneme({ languageCode: 'en', label: '/s/' });
-    const sound = await service.addSound(id, { phonemeId: phoneme.id });
-    await service.updateSound(id, sound.id, { sortOrder: 4 });
+    const sound = await service.addSound(id, { phonemeId: phoneme.id }, BASE);
+    await service.updateSound(id, sound.id, { sortOrder: 4 }, BASE);
     const files = media();
-    await files.putSoundAudio(id, sound.id, upload('audio/mpeg'));
+    await files.putSoundAudio(id, sound.id, upload('audio/mpeg'), BASE);
     await files.deleteSoundAudio(id, sound.id);
     await files.deleteSound(id, sound.id);
+  });
+
+  const firstSound = async (text: string): Promise<string> => {
+    const [sound] = await repository.listSounds([await graphemeId(text)]);
+    if (!sound) throw new Error(`Grapheme ${text} has no sound`);
+    return sound.id;
+  };
+
+  when(/^I read the grapheme "(.*)" with the base "(.*)"$/, async (text: string, base: string) => {
+    result = await service.getGrapheme(await graphemeId(text), base);
+  });
+
+  when(/^audio is uploaded for the first sound of the grapheme "(.*)" with the base "(.*)"$/, async (text: string, base: string) => {
+    result = await media().putSoundAudio(await graphemeId(text), await firstSound(text), upload('audio/mpeg'), base);
+  });
+
+  when(/^I create the word "(.*)" from the first sounds of "(.*)" and "(.*)" with the base "(.*)"$/, async (text: string, a: string, b: string, base: string) => {
+    ids = ['aaaaaaaa-0000-4000-8000-000000000001'];
+    result = await service.createWord({ languageCode: 'en', text, segments: [await firstSound(a), await firstSound(b)] }, base);
+  });
+
+  when(/^audio is uploaded for the word "(.*)" with the base "(.*)"$/, async (text: string, base: string) => {
+    const word = await repository.findWordByText('en', text);
+    if (!word) throw new Error(`No word ${text}`);
+    result = await media().putWordAudio(word.id, upload('audio/mpeg'), base);
+  });
+
+  then(/^the result field "(.*)" should equal (.+)$/, (path: string, json: string) => {
+    const value = path.split('.').reduce<unknown>((node, key) => (node as Record<string, unknown> | undefined)?.[key], result);
+    expect(value).toEqual(JSON.parse(json));
   });
 
   then(/^the grapheme "(.*)" should have been updated at "(.*)"$/, async (text: string, iso: string) => {

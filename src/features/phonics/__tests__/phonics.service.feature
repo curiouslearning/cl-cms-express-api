@@ -57,3 +57,15 @@ Feature: Phonics service
     Then the grapheme "c" should have been updated at "2026-10-20T11:00:00.000Z"
     When at "2026-10-20T12:00:00.000Z" the sounds of the grapheme "c" are changed in every way
     Then the grapheme "c" should have been updated at "2026-10-20T11:00:00.000Z"
+
+  Scenario: Audio links are built from the base the caller passes, only for sounds and words with audio
+    When I read the grapheme "c" with the base "https://cms-api.example.org"
+    Then the result field "sounds.0.publicAudioUrl" should equal null
+    When audio is uploaded for the first sound of the grapheme "c" with the base "https://cms-api.example.org"
+    Then the result field "publicAudioUrl" should equal "https://cms-api.example.org/api/public/graphemes/10000000-0000-4000-8000-000000000003/sounds/30000000-0000-4000-8000-000000000003/audio"
+    When I create the word "ca" from the first sounds of "c" and "a" with the base "http://api.test"
+    Then the result field "publicAudioUrl" should equal null
+    And the result field "segments.0.sound.publicAudioUrl" should equal "http://api.test/api/public/graphemes/10000000-0000-4000-8000-000000000003/sounds/30000000-0000-4000-8000-000000000003/audio"
+    And the result field "segments.1.sound.publicAudioUrl" should equal null
+    When audio is uploaded for the word "ca" with the base "http://api.test"
+    Then the result field "publicAudioUrl" should equal "http://api.test/api/public/words/aaaaaaaa-0000-4000-8000-000000000001/audio"

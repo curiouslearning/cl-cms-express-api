@@ -180,3 +180,84 @@ Feature: Public phonics audio (spec 011, contract v3 §5)
       | memory |
       | local  |
       | gcs    |
+
+  # ── publicAudioUrl on sounds and words ───────────────────────────────────────────────────────────────────────────
+
+  Scenario: Sounds and words without audio carry a null publicAudioUrl
+    Given I am signed in as an editor
+    When I GET "/api/graphemes?language=en"
+    Then the response field "0.sounds.0.publicAudioUrl" should equal null
+    When I GET "/api/graphemes/10000000-0000-4000-8000-000000000001"
+    Then the response field "sounds.0.publicAudioUrl" should equal null
+    When I PATCH "/api/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001" with:
+      """
+      { "sortOrder": 3 }
+      """
+    Then the response field "publicAudioUrl" should equal null
+    When I POST "/api/words" with:
+      """
+      { "languageCode": "en", "text": "ab", "segments": ["30000000-0000-4000-8000-000000000001"] }
+      """
+    Then the response field "publicAudioUrl" should equal null
+    And the response field "segments.0.sound.publicAudioUrl" should equal null
+
+  Scenario: With audio, sounds and words carry the absolute public link, from the request's origin by default
+    Given I am signed in as an editor
+    When I PUT a "audio/mpeg" file of 1000 bytes to "/api/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio"
+    Then the response field "publicAudioUrl" should match "^http://127\.0\.0\.1:\d+/api/public/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio$"
+    When I GET the file at the response field "publicAudioUrl" without credentials
+    Then the response status should be 200
+    And the response body should be the uploaded bytes
+    When I GET "/api/graphemes?language=en"
+    Then the response field "0.sounds.0.publicAudioUrl" should match "^http://127\.0\.0\.1:\d+/api/public/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio$"
+    When I PATCH "/api/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001" with:
+      """
+      { "sortOrder": 2 }
+      """
+    Then the response field "publicAudioUrl" should match "/api/public/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio$"
+    When I PUT a "image/png" file to "/api/graphemes/10000000-0000-4000-8000-000000000001/image"
+    Then the response field "sounds.0.publicAudioUrl" should match "/api/public/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio$"
+    When I POST "/api/words" with:
+      """
+      { "languageCode": "en", "text": "ab", "segments": ["30000000-0000-4000-8000-000000000001", "30000000-0000-4000-8000-000000000002"] }
+      """
+    And I remember the response field "id" as "word"
+    Then the response field "publicAudioUrl" should equal null
+    And the response field "segments.0.sound.publicAudioUrl" should match "^http://127\.0\.0\.1:\d+/api/public/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio$"
+    And the response field "segments.1.sound.publicAudioUrl" should equal null
+    When I PUT a "audio/ogg" file of 500 bytes to "/api/words/{{word}}/audio"
+    Then the response field "publicAudioUrl" should match "^http://127\.0\.0\.1:\d+/api/public/words/[0-9a-f-]{36}/audio$"
+    And the response field "publicAudioUrl" should end with "/api/public/words/{{word}}/audio"
+    When I GET the file at the response field "publicAudioUrl" without credentials
+    Then the response status should be 200
+    And the response header "Content-Type" should be "audio/ogg"
+    And the response body should be the uploaded bytes
+    When I GET "/api/words/{{word}}"
+    Then the response field "publicAudioUrl" should end with "/api/public/words/{{word}}/audio"
+    When I PATCH "/api/words/{{word}}" with:
+      """
+      { "text": "abba" }
+      """
+    Then the response field "publicAudioUrl" should end with "/api/public/words/{{word}}/audio"
+    When I GET "/api/words?language=en"
+    Then the response field "0.publicAudioUrl" should end with "/api/public/words/{{word}}/audio"
+    When I DELETE "/api/words/{{word}}/audio"
+    And I GET "/api/words/{{word}}"
+    Then the response field "publicAudioUrl" should equal null
+    When I DELETE "/api/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio"
+    And I GET "/api/graphemes/10000000-0000-4000-8000-000000000001"
+    Then the response field "sounds.0.publicAudioUrl" should equal null
+
+  Scenario: PUBLIC_API_BASE sets the origin of audio links
+    Given the public API base is "https://cms-api.example.org"
+    And I am signed in as an editor
+    When I PUT a "audio/wav" file to "/api/graphemes/10000000-0000-4000-8000-000000000002/sounds/30000000-0000-4000-8000-000000000002/audio"
+    Then the response field "publicAudioUrl" should equal "https://cms-api.example.org/api/public/graphemes/10000000-0000-4000-8000-000000000002/sounds/30000000-0000-4000-8000-000000000002/audio"
+    When I POST "/api/words" with:
+      """
+      { "languageCode": "en", "text": "b", "segments": ["30000000-0000-4000-8000-000000000002"] }
+      """
+    And I remember the response field "id" as "word"
+    Then the response field "segments.0.sound.publicAudioUrl" should equal "https://cms-api.example.org/api/public/graphemes/10000000-0000-4000-8000-000000000002/sounds/30000000-0000-4000-8000-000000000002/audio"
+    When I PUT a "audio/mpeg" file to "/api/words/{{word}}/audio"
+    Then the response field "publicAudioUrl" should equal "https://cms-api.example.org/api/public/words/{{word}}/audio"

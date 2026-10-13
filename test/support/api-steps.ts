@@ -316,6 +316,17 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     },
   );
 
+  when(/^I GET the file at the response field "([^"]*)" without credentials$/, async (path: string) => {
+    const link = field(path);
+    if (typeof link !== 'string') throw new Error(`The response field "${path}" is not a URL: ${JSON.stringify(link)}`);
+    const url = new URL(link);
+    await getFile(`${url.pathname}${url.search}`, true);
+  });
+
+  then(/^the response field "([^"]*)" should end with "([^"]*)"$/, (path: string, suffix: string) => {
+    expect(String(field(path)).endsWith(fill(suffix))).toBe(true);
+  });
+
   then('the file body should be empty', () => {
     const body: unknown = last().body;
     expect(Buffer.isBuffer(body) ? body.length : 0).toBe(0);
@@ -652,7 +663,7 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
   });
 
   then(/^the response field "(.*)" should equal (.+)$/, (path: string, json: string) => {
-    expect(field(path)).toEqual(JSON.parse(json));
+    expect(field(path)).toEqual(JSON.parse(fill(json)));
   });
 
   then(/^the response list "(.*)" should have no "(.*)" equal to (.+)$/, (path: string, key: string, json: string) => {
