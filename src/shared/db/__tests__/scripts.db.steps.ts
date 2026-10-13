@@ -13,6 +13,9 @@ const journalEntries = (): number =>
   (JSON.parse(readFileSync(path.resolve(MIGRATIONS_FOLDER, 'meta/_journal.json'), 'utf8')) as { entries: unknown[] })
     .entries.length;
 
+/** How long the after-scenario clean-up (closing the pool, dropping the scratch database) may take. */
+const DROP_TIMEOUT_MS = 30_000;
+
 const steps: StepDefinitions = ({ given, when, then, and }) => {
   let scratch: ScratchDatabase | undefined;
   let inspect: DatabaseHandle | undefined;
@@ -28,7 +31,9 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     await scratch?.drop();
     inspect = undefined;
     scratch = undefined;
-  });
+    // Dropping a database (WITH (FORCE)) can take several seconds on a busy local server; Jest's 5 s default for
+    // hooks made this suite fail intermittently.
+  }, DROP_TIMEOUT_MS);
 
   const db = () => {
     if (!inspect) throw new Error('No database');
