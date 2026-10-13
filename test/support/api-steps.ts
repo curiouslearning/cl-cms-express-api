@@ -688,6 +688,17 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     ctx.repositories.objects.exists = () => Promise.reject(new Error(message));
   });
 
+  // Postgres mode adds a `database` readiness check (spec 008); here it is a stand-in that answers or fails.
+  given('the server checks a database that answers', async () => {
+    ctx = createTestContext({ readinessChecks: { database: () => Promise.resolve() } });
+    await ctx.ready;
+  });
+
+  given(/^the server checks a database that fails with "(.*)"$/, async (message: string) => {
+    ctx = createTestContext({ readinessChecks: { database: () => Promise.reject(new Error(message)) } });
+    await ctx.ready;
+  });
+
   // Rate limits: low limits and a controllable clock.
   let clockMs = 0;
 

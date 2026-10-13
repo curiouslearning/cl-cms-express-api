@@ -49,3 +49,22 @@ Feature: Health checks
   Scenario: Outside draining, keep-alive connections stay open
     When I GET "/health/live" with the header "Connection" set to "keep-alive"
     Then the response header "Connection" should be "keep-alive"
+
+  Scenario: In Postgres mode readiness also checks the database (spec 008)
+    Given the server checks a database that answers
+    When I GET "/health/ready"
+    Then the response status should be 200
+    And the response should be exactly:
+      """
+      { "status": "ready", "checks": { "objectStore": "ok", "database": "ok" } }
+      """
+
+  Scenario: A failing database makes the instance not ready, without details (spec 008)
+    Given the server checks a database that fails with "connect ECONNREFUSED 127.0.0.1:5432"
+    When I GET "/health/ready"
+    Then the response status should be 503
+    And the response should be exactly:
+      """
+      { "status": "not-ready", "checks": { "objectStore": "ok", "database": "failed" } }
+      """
+    And the response body should not contain "ECONNREFUSED"

@@ -29,7 +29,8 @@ const app = createApp({
   repositories,
   ...appOptionsFromEnv(env),
   logger,
-  readiness: { isDraining: () => draining },
+  // Postgres mode: readiness also runs `select 1` (within the 2 s readiness timeout).
+  readiness: { isDraining: () => draining, checks: database ? { database: database.ping } : {} },
 });
 
 try {

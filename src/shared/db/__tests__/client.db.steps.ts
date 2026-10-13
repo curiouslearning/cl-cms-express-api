@@ -1,7 +1,9 @@
 import { sql } from 'drizzle-orm';
+import type { Express } from 'express';
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
+import request, { type Response } from 'supertest';
 import { eventually, testDatabase, testDatabaseUrl } from '@test/support/database';
-import { featurePath } from '@test/support/test-app';
+import { createTestContext, featurePath } from '@test/support/test-app';
 import { createDatabase, type DatabaseHandle } from '../client';
 
 const config = (url: string) => ({ url, poolMax: 2, idleMs: 30_000, connectTimeoutMs: 2_000 });
@@ -101,6 +103,36 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     await eventually(async () => {
       expect(await connectionsOfClient()).toBe(0);
     });
+  });
+
+  let app: Express | undefined;
+  let readiness: Response | undefined;
+
+  given('an app whose readiness pings a database client for a closed port', async () => {
+    open('postgres://cms:cms@127.0.0.1:1/cms');
+    const database = client;
+    if (!database) throw new Error('No client');
+    const ctx = createTestContext({ readinessChecks: { database: database.ping } });
+    await ctx.ready;
+    app = ctx.app;
+  });
+
+  when('I check readiness', async () => {
+    if (!app) throw new Error('No app');
+    readiness = await request(app).get('/health/ready');
+  });
+
+  then(
+    /^readiness should answer 503 with the database "(.*)" and the object store "(.*)"$/,
+    (database: string, objectStore: string) => {
+      expect(readiness?.status).toBe(503);
+      expect(readiness?.body).toEqual({ status: 'not-ready', checks: { objectStore, database } });
+    },
+  );
+
+  and('liveness should still answer 200', async () => {
+    if (!app) throw new Error('No app');
+    expect((await request(app).get('/health/live')).status).toBe(200);
   });
 };
 

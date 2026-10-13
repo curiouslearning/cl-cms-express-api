@@ -24,3 +24,9 @@ Feature: Database client
     And the client holds an idle connection
     When I close the client
     Then the test database should have no connection from that client
+
+  Scenario: Readiness reports a database nobody listens for as failed, and the process keeps serving
+    Given an app whose readiness pings a database client for a closed port
+    When I check readiness
+    Then readiness should answer 503 with the database "failed" and the object store "ok"
+    And liveness should still answer 200

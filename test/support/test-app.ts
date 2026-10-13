@@ -29,6 +29,8 @@ export interface TestContextOptions {
   logLevel?: LogLevel;
   /** Defaults to off in tests, so scenarios are not throttled by accident. */
   rateLimits?: RateLimits;
+  /** Extra readiness checks next to the object store (Postgres mode adds `database`). */
+  readinessChecks?: Record<string, () => Promise<unknown>>;
 }
 
 /**
@@ -40,6 +42,7 @@ export function createTestContext({
   uploadLimits,
   logLevel = 'info',
   rateLimits = { enabled: false, max: 0, authMax: 0 },
+  readinessChecks = {},
 }: TestContextOptions = {}): TestContext {
   const logs: string[] = [];
   let draining = false;
@@ -51,7 +54,7 @@ export function createTestContext({
     secureCookies: false,
     uploadLimits,
     logger: createLogger({ level: logLevel, write: (line) => logs.push(line) }),
-    readiness: { isDraining: () => draining },
+    readiness: { isDraining: () => draining, checks: readinessChecks },
     rateLimits,
     cors: { allowedOrigins: [TEST_ALLOWED_ORIGIN], allowLocalhost: false },
   });

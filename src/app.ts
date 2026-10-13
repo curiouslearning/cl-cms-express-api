@@ -29,8 +29,11 @@ export interface AppDeps {
   uploadLimits?: Partial<UploadLimits> | undefined;
   /** Structured JSON logger (default: info level to stdout). */
   logger?: Logger;
-  /** Readiness turns 503 while draining (set by the shutdown controller). */
-  readiness?: { isDraining: () => boolean };
+  /**
+   * Readiness turns 503 while draining (set by the shutdown controller). `checks` are added next to the object store
+   * (DATA_SOURCE=postgres adds `database`, a `select 1`).
+   */
+  readiness?: { isDraining: () => boolean; checks?: Record<string, () => Promise<unknown>> };
   /** Per-IP limits per minute (default: enabled, 300 general, 10 for sign-in and token creation). */
   rateLimits?: RateLimits;
   cors: CorsOptions;
@@ -158,8 +161,7 @@ export function buildCms({
       path: '/health',
       access: 'public',
       router: healthModule({
-        // No database yet (DATA_SOURCE=mock); B-LATER-1 adds a `database` check with the Postgres pool.
-        checks: { objectStore: () => repos.objects.exists('health/probe') },
+        checks: { objectStore: () => repos.objects.exists('health/probe'), ...readiness.checks },
         isDraining: readiness.isDraining,
         logger,
       }),

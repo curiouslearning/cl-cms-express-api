@@ -107,11 +107,13 @@ Every repository task (T002–T011) delivers, for its feature:
     names the `db:*` scripts T014 adds; env-docs guards against Docker instructions and a Compose file. Checked by
     hand: `node dist/server.js` with `DATA_SOURCE=postgres` on the unmigrated `cms` database logs one line,
     "the database schema is missing; run \"npm run db:migrate\"", and exits 1.
-- [ ] T013 [US2] Readiness reports the database.
+- [X] T013 [US2] Readiness reports the database.
   - **Red first**: `health.feature`: with an extra `database` check, ready lists both, and a failing database check
     gives 503 without details while the object store stays `ok`; mock mode unchanged. `client.db.feature`: the
     readiness check against a stopped server fails within the timeout.
   - **Change**: `AppDeps.readiness.checks`; `server.ts` passes `database: ping`.
+  - **Done.** Red: 2 health scenarios and the closed-port readiness scenario failed (extra checks were ignored).
+    Green: default 741/741, `test:db` 105/105; mock-mode readiness is unchanged (`objectStore` only).
 
 ## Phase 4: Scripts and verification
 
