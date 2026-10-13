@@ -122,6 +122,8 @@ mcp-tokens, publishing, session, previews. `health` has none.
 - **Empty patches**: `update(id, {})` reads the row instead of issuing an empty `UPDATE`.
 - **Insert semantics**: where the mock's `insert` is `Map.set` (content items, manifests, MCP tokens, sessions,
   previews), the Postgres insert replaces an existing row with the same key and keeps its `seq`.
+- **Sessions**: stored like the mock's, with no expiry. In postgres mode they therefore survive restarts and last
+  until sign-out; idle and absolute limits are B-LATER-2 (spec Assumptions, research R15).
 - **Test database**: global setup creates `cms_test_<hex>` from `DATABASE_URL` (local only), migrates it and exposes
   its URL to workers; each test file opens one pool; each scenario truncates every table (`RESTART IDENTITY`) and
   reseeds. Teardown drops the database (`WITH (FORCE)`).

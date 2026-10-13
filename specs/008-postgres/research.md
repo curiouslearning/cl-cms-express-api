@@ -149,3 +149,16 @@ Each entry: Decision, Rationale, Alternatives considered.
 - **Decision**: no Docker anything for local development; env.README drops the Docker option and describes Laragon
   (and the portable EDB binaries) only.
 - **Rationale**: task constraint; AC6.
+
+## R15. Session lifetime (known limitation)
+
+- **Decision**: the Postgres sessions repository stores exactly what the mock stores (FR-003, FR-005) and adds no
+  expiry column, timeout or cleanup job. The resulting behaviour change is accepted: in `postgres` mode sessions
+  survive server restarts (with the mock a restart signs everyone out) and never expire on the server; a session ends
+  only on sign-out or `db:reset`. Abandoned rows stay in `sessions`.
+- **Rationale**: spec 002 already left mock sessions without idle or absolute timeouts and assigned real lifetimes
+  (12 h idle / 7 d absolute) to B-LATER-2. Adding expiry here would change API behaviour (FR-015) and the mock in
+  the same feature that only swaps storage. Only mock sign-in exists, and production stays inert until B-LATER-2
+  (`docs/deploy.md`), so no deployed environment is exposed.
+- **Follow-up (B-LATER-2)**: add `created_at` / `last_seen_at` checks for the idle and absolute limits to both
+  repositories, delete expired rows, and set the cookie lifetime to match.

@@ -232,3 +232,9 @@ The orchestrator's acceptance criteria, verbatim in substance:
   by the services, exactly as with the mock; the database adds no foreign keys that the mock does not enforce.
 - Production connectivity (Cloud SQL connector, migrations in CI, secrets) is out of scope; `.circleci/config.yml` is
   not changed.
+- **Known, accepted limitation: session lifetime.** With the mock, sessions live in memory, so a server restart signs
+  everyone out (spec 002). In `postgres` mode a session is a row, so it survives restarts and never expires on the
+  server: it ends only on sign-out (or `db:reset`). Neither mode has an idle or absolute timeout, and nothing deletes
+  abandoned session rows. The cookie itself has no `Max-Age`, so a browser normally drops it when it closes, but the
+  row stays valid for anyone who holds the id. Real lifetimes (12 h idle / 7 d absolute, spec 002) and cleanup of
+  expired rows are deferred to B-LATER-2 (Google sign-in). See research R15.

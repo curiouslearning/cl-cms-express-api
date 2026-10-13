@@ -143,6 +143,7 @@ Every repository task (T002–T011) delivers, for its feature:
     CLAUDE.md (commands, data, the Postgres files of a feature), constitution 1.2.1 → 1.3.0 (I, II, III, V, stack row).
     env.README was updated in T012. Also replaces a NUL byte that T015 wrote into this file by mistake with the
     text `\u0000`. Gates: default 742/742, `test:db` 422/422.
+  - Note: commit 2395541 ("replace a stray NUL byte in the T016 note") also belongs to T016.
 - [X] T017 [US1–US4] Acceptance run: AC1–AC6 from a clean `cms` database, recorded in `quickstart.md`.
   - **Done.** AC1–AC6 all PASS; results in `quickstart.md`.
 
@@ -157,3 +158,7 @@ Every repository task (T002–T011) delivers, for its feature:
   - **Done.** Red: the 6 new scenarios failed (`loadEnvOrExit` did not exist). Green: default 748/748, `test:db`
     422/422. By hand: `env -u DATABASE_URL ENV_FILE=<nonexistent> DATA_SOURCE=postgres node dist/server.js` printed
     `Error: Invalid environment configuration` and a Node stack trace; now one JSON `start-up failed` line, exit 1.
+- [X] T019 [US1] Record the session lifetime change as a known, accepted limitation.
+  - In `postgres` mode sessions survive restarts and never expire on the server (they end on sign-out or
+    `db:reset`); idle and absolute expiry are deferred to B-LATER-2. Recorded in `spec.md` (Assumptions),
+    `research.md` (R15) and `plan.md` (Design notes). Docs only; no code change.
