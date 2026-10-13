@@ -1,6 +1,6 @@
 import { defineFeature, loadFeature } from 'jest-cucumber';
 import { featurePath } from '@test/support/test-app';
-import { loadEnv, type Env } from '../env';
+import { loadEnv, loadEnvOrExit, type Env } from '../env';
 
 const feature = loadFeature(featurePath(__dirname, 'env.feature'));
 
@@ -162,6 +162,64 @@ defineFeature(feature, (test) => {
     then(/^the configuration should not include "(.*)"$/, (key: string) => {
       expect(failure).toBeUndefined();
       expect(Object.keys(env ?? {})).not.toContain(key);
+    });
+  });
+  describe('server start-up', () => {
+    const lines: { msg: string; fields: Record<string, unknown> | undefined }[] = [];
+    let exitCode: number | undefined;
+
+    beforeEach(() => {
+      lines.length = 0;
+      exitCode = undefined;
+    });
+
+    const whenServerLoads = (): void => {
+      const exited = new Error('exited');
+      try {
+        env = loadEnvOrExit(source, {
+          logger: { error: (msg, fields) => lines.push({ msg, fields }) },
+          exit: (code) => {
+            exitCode = code;
+            throw exited;
+          },
+        });
+      } catch (error: unknown) {
+        if (error !== exited) throw error;
+      }
+    };
+
+    test('The server reports invalid configuration in one line and exits 1, without a stack trace', ({
+      given,
+      when,
+      then,
+      and,
+    }) => {
+      givenEnvironment(given);
+      when('the server loads its configuration', whenServerLoads);
+      then(/^it should log one "(.*)" line mentioning "(.*)"$/, (msg: string, variable: string) => {
+        expect(lines).toHaveLength(1);
+        expect(lines[0]?.msg).toBe(msg);
+        expect(String(lines[0]?.fields?.['err'])).toContain(variable);
+      });
+      and('the line should not contain a stack trace', () => {
+        expect(Object.keys(lines[0]?.fields ?? {})).toEqual(['err']);
+        expect(String(lines[0]?.fields?.['err'])).not.toMatch(/\n\s+at /);
+      });
+      and(/^the server should exit with code (\d+)$/, (code: string) => {
+        expect(exitCode).toBe(Number(code));
+      });
+    });
+
+    test('The server starts on a valid configuration without logging or exiting', ({ given, when, then }) => {
+      given('an empty environment', () => {
+        source = {};
+      });
+      when('the server loads its configuration', whenServerLoads);
+      then('nothing should be logged and the server should not exit', () => {
+        expect(lines).toHaveLength(0);
+        expect(exitCode).toBeUndefined();
+        expect(env?.PORT).toBe(3000);
+      });
     });
   });
 });

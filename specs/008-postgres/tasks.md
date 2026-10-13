@@ -145,3 +145,15 @@ Every repository task (T002–T011) delivers, for its feature:
     text `\u0000`. Gates: default 742/742, `test:db` 422/422.
 - [X] T017 [US1–US4] Acceptance run: AC1–AC6 from a clean `cms` database, recorded in `quickstart.md`.
   - **Done.** AC1–AC6 all PASS; results in `quickstart.md`.
+
+## Phase 6: QA follow-ups
+
+- [X] T018 [US2] Invalid configuration at server start-up: one line, no stack trace, exit 1.
+  - **Red first**: `env.feature`: for a missing `DATABASE_URL` in Postgres mode, an invalid `PORT`, `LOG_LEVEL`,
+    `DATA_SOURCE` and production without `ALLOW_MOCK_AUTH`, the server logs one `start-up failed` line naming the
+    variable (only an `err` field, no stack) and exits 1; a valid configuration logs nothing and does not exit.
+  - **Change**: `loadEnvOrExit` in `src/config/env.ts`; `server.ts` uses it with an error-level logger (LOG_LEVEL
+    itself may be the invalid variable).
+  - **Done.** Red: the 6 new scenarios failed (`loadEnvOrExit` did not exist). Green: default 748/748, `test:db`
+    422/422. By hand: `env -u DATABASE_URL ENV_FILE=<nonexistent> DATA_SOURCE=postgres node dist/server.js` printed
+    `Error: Invalid environment configuration` and a Node stack trace; now one JSON `start-up failed` line, exit 1.

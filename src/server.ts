@@ -1,6 +1,6 @@
 import { createApp, startCms } from '@/app';
 import { appOptionsFromEnv } from '@/config/app-options';
-import { loadEnv } from '@/config/env';
+import { loadEnvOrExit } from '@/config/env';
 import { contentItemBlobs } from '@/features/content-items';
 import { createRepositories } from '@/shared/data/repositories';
 import { createDatabase } from '@/shared/db/client';
@@ -12,7 +12,11 @@ import { createLocalObjectStore } from '@/shared/storage/object-store';
 
 // Before validation: `.env` (or ENV_FILE) fills in what the real environment does not set.
 loadEnvFile(process.env['ENV_FILE'] ?? '.env');
-const env = loadEnv();
+// Invalid configuration: one line, no stack trace, exit 1. LOG_LEVEL may be the invalid variable, hence level error.
+const env = loadEnvOrExit(process.env, {
+  logger: createLogger({ level: 'error' }),
+  exit: (code) => process.exit(code),
+});
 const logger = createLogger({ level: env.LOG_LEVEL });
 // DATA_SOURCE=postgres: one pool for the process. Nothing connects until the first query.
 const database = env.database ? createDatabase(env.database, { logger }) : null;

@@ -95,3 +95,25 @@ Feature: Environment configuration
       | PG_POOL_CONNECT_TIMEOUT_MS | never       |
     When the configuration is loaded
     Then there should be no database settings
+
+  Scenario Outline: The server reports invalid configuration in one line and exits 1, without a stack trace
+    Given the environment:
+      | name   | value   |
+      | <name> | <value> |
+    When the server loads its configuration
+    Then it should log one "start-up failed" line mentioning "<variable>"
+    And the line should not contain a stack trace
+    And the server should exit with code 1
+
+    Examples:
+      | name        | value        | variable        |
+      | DATA_SOURCE | postgres     | DATABASE_URL    |
+      | PORT        | not-a-number | PORT            |
+      | LOG_LEVEL   | loud         | LOG_LEVEL       |
+      | NODE_ENV    | production   | ALLOW_MOCK_AUTH |
+      | DATA_SOURCE | sqlite       | DATA_SOURCE     |
+
+  Scenario: The server starts on a valid configuration without logging or exiting
+    Given an empty environment
+    When the server loads its configuration
+    Then nothing should be logged and the server should not exit

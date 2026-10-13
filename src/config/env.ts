@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { DATA_SOURCES } from '@/shared/data/repositories';
 import type { DatabaseConfig } from '@/shared/db/client';
-import { LOG_LEVELS } from '@/shared/http/logging';
+import { LOG_LEVELS, type Logger } from '@/shared/http/logging';
 
 const csv = z
   .string()
@@ -105,6 +105,26 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   const errors = [result.error, database?.error].filter((error) => error !== undefined);
   if (!result.success || (database && !database.success)) throw invalid(errors);
   return { ...result.data, database: database ? toDatabaseConfig(database.data) : null };
+}
+
+export interface ServerEnvOptions {
+  /** Where invalid configuration is reported: one `start-up failed` line. */
+  logger: Pick<Logger, 'error'>;
+  /** Stops the process (`process.exit` in the server entry). */
+  exit: (code: number) => never;
+}
+
+/**
+ * For the server entry: like `loadEnv`, but invalid configuration (any variable) is logged as one line with the
+ * message, no stack trace, and the process exits 1, the same way a database start-up failure does.
+ */
+export function loadEnvOrExit(source: NodeJS.ProcessEnv, { logger, exit }: ServerEnvOptions): Env {
+  try {
+    return loadEnv(source);
+  } catch (error: unknown) {
+    logger.error('start-up failed', { err: error instanceof Error ? error.message : String(error) });
+    return exit(1);
+  }
 }
 
 /**
