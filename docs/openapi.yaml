@@ -1675,7 +1675,8 @@ paths:
         `format` support); otherwise 400 `VALIDATION_ERROR` with `details[0].path = ["schema"]`. Without `schema`, the
         API checks the name (409), then fetches `schemaUrl` (contract v2 §4: GET without credentials, 10 s, 5 MB, at
         most 3 http(s) redirects, a 2xx JSON object) and sets `schemaFetchedAt`; any fetch problem is 422
-        `SCHEMA_FETCH_FAILED`. Known MVP risk: an admin can make the API fetch any http(s) URL (SSRF).
+        `SCHEMA_FETCH_FAILED`. Known MVP risks: an admin can make the API fetch any http(s) URL (SSRF), and an admin
+        schema with a catastrophic `pattern` can stall content validation (ReDoS).
       x-roles: [admin]
       requestBody:
         required: true

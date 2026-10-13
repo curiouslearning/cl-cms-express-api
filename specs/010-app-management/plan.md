@@ -54,7 +54,7 @@ schema fetcher uses the platform `fetch` (no new dependency, research R9)
 | V. Typed persistence | Drizzle schema + generated migrations `0011_apps` and `0012_apps_schema_fetched_at` (0011 is never edited); access only in the repository | PASS |
 | VI. Green build | Every task commit passes typecheck, lint, test:coverage ≥ 80 % and test:db | PASS |
 | VII. Simplicity | `ajv` justified below; no format plugin (YAGNI) | PASS (see Complexity Tracking) |
-| VIII. Atomic commits | 9 tasks, one commit each | PASS |
+| VIII. Atomic commits | 15 tasks (T001–T015), one commit each | PASS |
 
 Post-design re-check: PASS.
 
@@ -121,5 +121,6 @@ docs/openapi.yaml                # every apps operation
 | Violation | Why Needed | Simpler Alternative Rejected Because |
 |-----------|------------|-------------------------------------|
 | New runtime dependency `ajv` (VII) | The contract fixes Ajv 8 `Ajv2020` strict as the validator for app schemas and contents | Hand-written JSON Schema validation is out of the question; Zod cannot validate arbitrary user-supplied JSON Schemas |
+| Admin regex patterns without a time limit (ReDoS, accepted MVP risk) | Contract §4: app schemas are arbitrary JSON Schemas compiled by Ajv | A linear-time engine (`re2`) needs a native build (constitution V); a safe-regex check or worker time budget is deferred (research R10) |
 | Unrestricted outbound fetch (SSRF, accepted MVP risk) | Contract v2 §4: the API fetches `<app url>/content-schema.json` | Destination allowlists or private-range blocking are deferred by the contract; mitigated by admin-only access, GET only, no credentials, 10 s / 5 MB / 3 redirects |
 | Repository outcome strings (`'taken'`, `'no-app'`, `'no-language'`, `'in-use'`) | References without foreign keys must be atomic with the write (FR-009, FR-010) | Check-then-write in the service races |

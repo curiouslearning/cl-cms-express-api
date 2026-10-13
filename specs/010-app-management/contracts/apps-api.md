@@ -31,15 +31,20 @@ Rules:
 - `name`: trimmed, 1–100. `url`: absolute http(s), ≤ 2048. `schema`: a JSON object with a non-empty string
   `x-schema-version` that compiles (Ajv 2020-12, strict); otherwise 400 `VALIDATION_ERROR`,
   `details: [{ path: ["schema"], message }]`. Unknown body fields → 400.
-- `schemaUrl` = `new URL('content-schema.json', base)`, `base` = `url` without query and hash, with a trailing `/`
-  on the path (`https://x.org/ftm?x=1` → `https://x.org/ftm/content-schema.json`). Derived on every response.
+- `schemaUrl` = `new URL('content-schema.json', base)`, `base` = `url` without query, hash and userinfo; a last path
+  segment containing a `.` is dropped, otherwise a trailing `/` is added (`https://x.org/ftm?x=1` →
+  `https://x.org/ftm/content-schema.json`, `http://localhost:8080/index.html?x=1#y` →
+  `http://localhost:8080/content-schema.json`, `https://x.org/a/b.html` → `https://x.org/a/content-schema.json`).
+  Derived on every response.
+- `url` with a username or password (`http://user:pw@host/`): 400 `VALIDATION_ERROR`, `details: [{ path: ["url"], message }]`.
 - `schemaFetchedAt`: set on a create without `schema` and on a reload; `null` after a create or PATCH with `schema`;
   unchanged by a PATCH of `name`/`url` (changing `url` does not re-fetch).
 - Schema fetch: `GET`, no credentials, 10 s, 5 MB, at most 3 redirects (http(s) only), 2xx, a JSON object. Any
   problem: **422** `{ "error": { "code": "SCHEMA_FETCH_FAILED", "message": "Could not fetch the app schema from http://localhost:8080/content-schema.json: HTTP 404" } }`
   (no `details`). A fetched schema that does not compile: 400 `VALIDATION_ERROR` like an uploaded one. A create checks
   the name (409) before fetching. A failed reload changes nothing; a successful one leaves contents untouched.
-- Known MVP risk: an admin can make the API fetch any http(s) URL (SSRF).
+- Known MVP risks: an admin can make the API fetch any http(s) URL (SSRF), and an admin schema with a catastrophic
+  `pattern` can stall content validation (ReDoS).
 - `langCode`: an existing language, else 400 `VALIDATION_ERROR`, `details: [{ path: ["langCode"], message }]`.
 - `data`: a JSON object validated against the app's current schema on POST and on every PATCH (even without
   `data`); success stamps `schemaVersion` = the app's. Failure: **422**

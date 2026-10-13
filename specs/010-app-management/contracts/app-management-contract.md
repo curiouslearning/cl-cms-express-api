@@ -77,9 +77,12 @@ Known MVP risk: anyone with a content id can read it through the public endpoint
 
 ## 4. v2 additions (2026-10-13)
 ### Schema discovery
-- `schemaUrl` = `new URL('content-schema.json', base)` where `base` is `app.url` without query and hash, with a `/`
-  appended to the path if it doesn't already end with one. `http://localhost:8080/` → `http://localhost:8080/content-schema.json`;
-  `https://x.org/ftm?x=1` → `https://x.org/ftm/content-schema.json`.
+- `schemaUrl` = `new URL('content-schema.json', base)` where `base` is `app.url` without query, hash and userinfo.
+  If the path's last segment contains a `.` (a file such as `index.html`) it is dropped; otherwise a `/` is appended to
+  the path if it doesn't already end with one. `http://localhost:8080/` → `http://localhost:8080/content-schema.json`;
+  `https://x.org/ftm?x=1` → `https://x.org/ftm/content-schema.json`; `http://localhost:8080/index.html?x=1#y` →
+  `http://localhost:8080/content-schema.json`; `https://x.org/a/b.html` → `https://x.org/a/content-schema.json`.
+- An app `url` with a username or password is refused (400 `VALIDATION_ERROR` on `url`).
 - The **API** fetches it server-side (no CORS needed on the app host): GET, no credentials or cookies, 10 s timeout,
   5 MB cap, at most 3 redirects and only to http(s), 2xx required, body must parse as a JSON object. The result then
   goes through the same checks as an uploaded schema (Ajv2020 strict compile + string `x-schema-version`).
@@ -89,7 +92,8 @@ Known MVP risk: anyone with a content id can read it through the public endpoint
 - The fetcher is an injectable dependency so tests and mock mode can stub it; the mock seed's FTM app is unaffected.
 - Full app responses add `schemaUrl` (derived, always present) and `schemaFetchedAt` (ISO time of the last
   successful fetch; `null` when the schema was uploaded). The app list is unchanged.
-- Known MVP risk: an admin can make the API fetch any http(s) URL (SSRF). Admin-only. Accepted for now; record it.
+- Known MVP risks: an admin can make the API fetch any http(s) URL (SSRF), and an admin-supplied schema can contain a
+  catastrophic `pattern` regex that stalls content validation (ReDoS). Both admin-only. Accepted for now; record them.
 
 ### Content document editor (frontend)
 - **Form tab:** a nested form generated from `app.schema` with react-jsonschema-form (`@rjsf/mui` +

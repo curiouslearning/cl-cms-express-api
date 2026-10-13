@@ -84,6 +84,15 @@
 - **Alternatives**: `node:http` by hand (more code for the same caps); automatic redirects (cannot cap hops or
   schemes); blocking private addresses (deferred by the contract, recorded as an MVP risk).
 
+## R10 — ReDoS (contract §4, recorded after QA round 1)
+
+- **Risk**: Ajv compiles a schema's `pattern` (and `patternProperties`) to a JavaScript `RegExp`, which has no time
+  limit. An admin can register a schema whose pattern backtracks catastrophically, so a crafted (or merely long)
+  string in a content write blocks the instance's event loop.
+- **Decision**: accepted MVP risk (admin-only, as the contract says), recorded next to SSRF. Mitigations deferred: a
+  linear-time regex engine for Ajv (`code.regExp`, e.g. `re2`, which needs a native build and is therefore excluded
+  by constitution V), a safe-regex check at schema upload, or validating in a worker with a time budget.
+
 ## R8 — Seed files
 
 - **Decision**: `src/features/apps/fixtures/ftm-content-schema.json` = `git show 6e50ea5d:content-schema.json` of

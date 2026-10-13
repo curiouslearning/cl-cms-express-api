@@ -89,9 +89,13 @@ Settled from the contract, the orchestrator's task, the constitution and the exi
 
 Settled from contract v2 §4, the orchestrator's task and the existing code.
 
-- Q: How is `schemaUrl` derived? → A: As §4 says: `app.url` without query and hash, `/` appended to the path when it
-  does not end with one, then `new URL('content-schema.json', base)`. It is computed on every response from the
-  current `url`, never stored.
+- Q: How is `schemaUrl` derived? → A: As §4 says (amended after QA round 1): `app.url` without query, hash and
+  userinfo; if the path's last segment contains a `.` (a file such as `index.html`) it is dropped, otherwise `/` is
+  appended to the path when it does not end with one; then `new URL('content-schema.json', base)`.
+  `http://localhost:8080/index.html?x=1#y` → `http://localhost:8080/content-schema.json`, `https://x.org/a/b.html` →
+  `https://x.org/a/content-schema.json`. It is computed on every response from the current `url`, never stored.
+- Q: May an app `url` carry a username or password? → A: No (contract §4, QA round 1): 400 `VALIDATION_ERROR` with
+  `details[0].path = ["url"]` on create and PATCH, so credentials never reach `schemaUrl`, a fetch or an error message.
 - Q: When is `schemaFetchedAt` set? → A: To the clock's time on a create without `schema` and on a successful reload.
   A create with `schema` or a PATCH that sends `schema` sets it to `null` (the schema was uploaded). A PATCH of `name`
   or `url` only leaves it (and the schema) as it is; changing `url` does not re-fetch.
@@ -242,7 +246,9 @@ fetcher.
    not compile → 400 and unchanged; unknown app → 404; malformed id → 400; user or contributor → 403; anonymous → 401.
 6. **Given** a PATCH that sends `schema`, **Then** `schemaFetchedAt` becomes `null`; a PATCH of `url` changes
    `schemaUrl` but not the schema or `schemaFetchedAt`.
-7. **Given** the real HTTP fetcher, **Then** it sends no credentials, follows at most 3 redirects and only to http(s),
+7. **Given** an app URL that names a file (`http://localhost:8080/index.html?x=1`), **Then** `schemaUrl` is
+   `http://localhost:8080/content-schema.json`; an app URL with a username or password is refused with 400 on `url`.
+8. **Given** the real HTTP fetcher, **Then** it sends no credentials, follows at most 3 redirects and only to http(s),
    gives up after 10 s and stops reading after 5 MB.
 
 ### Edge Cases
@@ -272,7 +278,8 @@ fetcher.
 - **FR-003**: An app's `schema` MUST be a JSON object with a non-empty string `x-schema-version` that compiles with
   Ajv 8 `Ajv2020` in strict mode with the `x-schema-version` keyword registered; otherwise 400. `schemaVersion` MUST
   be copied from it on create and on every schema change.
-- **FR-004**: App names MUST be unique; app URLs MUST be absolute `http`/`https` URLs (max 2048).
+- **FR-004**: App names MUST be unique; app URLs MUST be absolute `http`/`https` URLs (max 2048) without a username or
+  password.
 - **FR-005**: A content's `data` MUST validate against its app's current schema on create and on every PATCH; on
   success its `schemaVersion` MUST be the app's current `schemaVersion`. Failures MUST answer 422 `CONTENT_INVALID`
   with `details: [{ path, message }]`, bounded to the first 50.
@@ -337,4 +344,7 @@ fetcher.
   risk, contract §4): admin-only, `GET` only, no credentials sent, 10 s / 5 MB / 3 redirects, and the body is never
   echoed except as a schema that compiled. Restricting destinations (private address ranges, an allowlist) is
   deferred.
+- An admin-supplied schema can contain a catastrophic `pattern` regex that stalls content validation (ReDoS,
+  accepted MVP risk, contract §4): admin-only; Ajv compiles patterns to JavaScript `RegExp` (no timeout), so one
+  content write can block the instance. A safe-regex engine or a validation time budget is deferred.
 - Contents are not published or versioned; the public endpoint always serves the current document.

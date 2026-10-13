@@ -142,8 +142,31 @@ language guard.
     cause with only a `code` names the code.
   - **Add**: the cause description in `apps.schema-fetcher.ts`.
 
+## Phase 8: QA round 1 (2026-10-13)
+
+- [ ] T012 [US1] The `/api/apps` body-limit bypass matches paths case-insensitively, like routing and CORS.
+  - **Red first**: `apps.api.feature`: an anonymous 300 kB body to `/API/APPS` is 401 (not parsed before sign-in); an
+    admin's 300 kB schema to `/API/Apps` is 201.
+  - **Add**: lower-cased comparison in `src/app.ts`.
+
+- [ ] T013 [US1, US5] Refuse app URLs with a username or password.
+  - **Red first**: `apps.api.feature`: create and PATCH with `http://user:pw@host/` or `https://user@host/` → 400
+    `VALIDATION_ERROR` on `url`; nothing echoes the credentials.
+  - **Add**: the check in `apps.validation.ts`; openapi `url` description.
+
+- [ ] T014 [US5] `schemaUrl` drops a last path segment that names a file (contract §4 amendment).
+  - **Red first**: `apps.schema-fetcher.service.feature` outline: `http://localhost:8080/index.html?x=1#y` →
+    `http://localhost:8080/content-schema.json`, `https://x.org/a/b.html` → `https://x.org/a/content-schema.json`;
+    `apps.api.feature`: an app at `.../index.html` shows that `schemaUrl` and is fetched there.
+  - **Add**: `schemaUrlOf`; openapi `schemaUrl` description.
+
+- [ ] T015 [US1, US2] An app schema changed without a new `x-schema-version` applies to the next content write.
+  - **Red first**: `apps.api.feature`: PATCH the FTM schema keeping 2.0.0 but requiring a new property, then a content
+    PATCH is 422 naming it, and a valid one is 200.
+  - **Add**: nothing expected (the validator cache keys on the schema text, R2); test only.
+
 ## Dependencies
 
-T001 → T002 → T003 → T004 → T005 → T010 → T006 → T007 → T008; T009 needs T001 and T007; T011 needs T004 (contents via the API). Sequential
+T001 → T002 → T003 → T004 → T005 → T010 → T006 → T007 → T008; T009 needs T001 and T007 (contents via the API); T011 needs T004; T012–T015 follow T011. Sequential
 (one shared app wiring). Renumbered on 2026-10-13 for contract v2: T003, T004 and T006 are new; the former T003–T006
 are now T005, T007, T008 and T009.
