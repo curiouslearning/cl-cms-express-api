@@ -15,6 +15,13 @@
       "when": 1791862948952,
       "tag": "0001_languages",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1791863115118,
+      "tag": "0002_users",
+      "breakpoints": true
     }
   ]
 }
