@@ -1,3 +1,4 @@
+import { seedContentItems } from '@/features/content-items';
 import { seedEngines } from '@/features/engines';
 import { seedLanguages } from '@/features/languages';
 import { seedManifests } from '@/features/manifests';
@@ -15,4 +16,5 @@ export async function seedDatabase(db: Database): Promise<void> {
   await seedUsers(db);
   await seedMcpTokens(db);
   await seedManifests(db);
+  await seedContentItems(db);
 }

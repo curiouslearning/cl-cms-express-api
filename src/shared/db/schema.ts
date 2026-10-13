@@ -5,3 +5,4 @@ export { languagesTable } from '@/features/languages';
 export { usersTable } from '@/features/users';
 export { mcpTokensTable } from '@/features/mcp-tokens';
 export { manifestsTable } from '@/features/manifests';
+export { contentItemsTable, contentItemVersionsTable } from '@/features/content-items';

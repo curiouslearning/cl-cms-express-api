@@ -1,0 +1,53 @@
+import { bigint, bigserial, index, integer, pgTable, primaryKey, text } from 'drizzle-orm/pg-core';
+import { instant } from '@/shared/db/columns';
+import type { ContentKind, ContentStatus } from './content-items.types';
+
+/** One uploaded ZIP version. Engine, book and language references are kept consistent by the services. */
+export const contentItemsTable = pgTable(
+  'content_items',
+  {
+    id: text('id').primaryKey(),
+    kind: text('kind').$type<ContentKind>().notNull(),
+    engineSlug: text('engine_slug').notNull(),
+    /** "" unless kind is core, or lang under a three-tier engine. */
+    bookSlug: text('book_slug').notNull(),
+    /** "" unless kind is lang. */
+    langCode: text('lang_code').notNull(),
+    version: integer('version').notNull(),
+    status: text('status').$type<ContentStatus>().notNull(),
+    filename: text('filename').notNull(),
+    size: bigint('size', { mode: 'number' }).notNull(),
+    /** Object-store key of the uploaded ZIP. */
+    storageKey: text('storage_key').notNull(),
+    /** Object-store key of the PNG icon (language packs only). */
+    iconStorageKey: text('icon_storage_key'),
+    versionNotes: text('version_notes').notNull(),
+    uploadedBy: text('uploaded_by'),
+    promotedBy: text('promoted_by'),
+    promotedAt: instant('promoted_at'),
+    demotedBy: text('demoted_by'),
+    demotedAt: instant('demoted_at'),
+    /** Historical: set on every promotion and never cleared, for the publish change report. */
+    lastPromotedBy: text('last_promoted_by'),
+    lastPromotedAt: instant('last_promoted_at'),
+    createdAt: instant('created_at').notNull(),
+    /** Insertion order: items created at the same moment keep the mock's order. */
+    seq: bigserial('seq', { mode: 'number' }).notNull(),
+  },
+  (table) => [
+    index('content_items_logical_key_idx').on(table.kind, table.engineSlug, table.bookSlug, table.langCode),
+  ],
+);
+
+/** The highest version handed out per logical item, so concurrent uploads never get the same version. */
+export const contentItemVersionsTable = pgTable(
+  'content_item_versions',
+  {
+    kind: text('kind').$type<ContentKind>().notNull(),
+    engineSlug: text('engine_slug').notNull(),
+    bookSlug: text('book_slug').notNull(),
+    langCode: text('lang_code').notNull(),
+    lastVersion: integer('last_version').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.kind, table.engineSlug, table.bookSlug, table.langCode] })],
+);

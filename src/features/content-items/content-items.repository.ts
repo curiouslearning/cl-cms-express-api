@@ -1,32 +1,8 @@
+import type { contentItemsTable } from './content-items.schema';
 import type { ContentKind, ContentStatus } from './content-items.types';
 
-export interface ContentItemRecord {
-  id: string;
-  kind: ContentKind;
-  engineSlug: string;
-  /** "" unless kind is core, or lang under a three-tier engine. */
-  bookSlug: string;
-  /** "" unless kind is lang. */
-  langCode: string;
-  version: number;
-  status: ContentStatus;
-  filename: string;
-  size: number;
-  /** Object-store key of the uploaded ZIP. */
-  storageKey: string;
-  /** Object-store key of the PNG icon (language packs only). */
-  iconStorageKey: string | null;
-  versionNotes: string;
-  uploadedBy: string | null;
-  promotedBy: string | null;
-  promotedAt: Date | null;
-  demotedBy: string | null;
-  demotedAt: Date | null;
-  /** Historical: set on every promotion and never cleared, for the publish change report. */
-  lastPromotedBy: string | null;
-  lastPromotedAt: Date | null;
-  createdAt: Date;
-}
+/** A stored content item: the table row (constitution II), without the Postgres insertion order. */
+export type ContentItemRecord = Omit<typeof contentItemsTable.$inferSelect, 'seq'>;
 
 export type ContentItemPatch = Partial<
   Pick<
@@ -49,13 +25,23 @@ export interface ContentItemFilter {
   langCode?: string | undefined;
 }
 
-/** Data-access port for uploaded content items. */
+/** List order shared by every implementation: newest first; ties keep insertion order. */
+export const newestFirst = (a: ContentItemRecord, b: ContentItemRecord): number =>
+  b.createdAt.getTime() - a.createdAt.getTime();
+
+/**
+ * Data-access port for uploaded content items. Implementations: `content-items.repository.mock.ts` and
+ * `content-items.repository.postgres.ts`; both pass `__tests__/content-items.repository.feature`.
+ */
 export interface ContentItemsRepository {
   /** Newest first. */
   findAll: (filter?: ContentItemFilter) => Promise<ContentItemRecord[]>;
   findById: (id: string) => Promise<ContentItemRecord | undefined>;
+  /** An empty patch returns the item unchanged; undefined when the id is unknown. */
   update: (id: string, patch: ContentItemPatch) => Promise<ContentItemRecord | undefined>;
+  /** How many of the given (distinct) ids existed and were deleted. */
   deleteByIds: (ids: string[]) => Promise<number>;
+  /** Stores the item; an existing item with the same id is replaced and keeps its place. */
   insert: (row: ContentItemRecord) => Promise<ContentItemRecord>;
   /** The next version of a logical item (highest existing + 1, or 1); allocated atomically. */
   nextVersion: (key: Pick<ContentItemRecord, 'kind' | 'engineSlug' | 'bookSlug' | 'langCode'>) => Promise<number>;

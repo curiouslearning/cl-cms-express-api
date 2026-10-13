@@ -10,6 +10,8 @@ export { contentItemBlobs, fixtureZip, solidPng } from './content-items.blobs';
 export { logicalKey } from './content-items.repository';
 export type { ContentItemRecord, ContentItemsRepository } from './content-items.repository';
 export { createMockContentItemsRepository } from './content-items.repository.mock';
+export { createPostgresContentItemsRepository, seedContentItems } from './content-items.repository.postgres';
+export { contentItemsTable, contentItemVersionsTable } from './content-items.schema';
 export type { UploadClaimsRepository } from './content-items.claims.repository';
 export { createMockUploadClaimsRepository } from './content-items.claims.repository.mock';
 export { pinKey } from './content-items.service';

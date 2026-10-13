@@ -1,5 +1,5 @@
 import { contentItemsFixtures } from './content-items.fixtures';
-import { logicalKey, type ContentItemRecord, type ContentItemsRepository } from './content-items.repository';
+import { logicalKey, newestFirst, type ContentItemRecord, type ContentItemsRepository } from './content-items.repository';
 
 /** In-memory content-items repository over a private copy of the seed. */
 export function createMockContentItemsRepository(
@@ -19,7 +19,7 @@ export function createMockContentItemsRepository(
               (filter.engineSlug === undefined || row.engineSlug === filter.engineSlug) &&
               (filter.langCode === undefined || row.langCode === filter.langCode),
           ),
-        ).sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime()),
+        ).sort(newestFirst),
       ),
 
     findById: (id) => Promise.resolve(structuredClone(rows.get(id))),

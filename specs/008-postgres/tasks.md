@@ -64,9 +64,12 @@ Every repository task (T002–T011) delivers, for its feature:
   delete.
   - **Done.** Red: Postgres binding failed to load (no repository). Green: 7/7 on both, including the key order
     of `entries` (`json` column). Migration `drizzle/0004_manifests.sql`.
-- [ ] T007 [US1] content-items: `content_items`, `content_item_versions`. Contract: newest first (ties: insertion
+- [X] T007 [US1] content-items: `content_items`, `content_item_versions`. Contract: newest first (ties: insertion
   order), each filter, find, update (patch, empty), delete by ids (unknown and duplicate ids), insert (replace keeps
   position), `nextVersion` (existing rows, remembered allocations, concurrent calls distinct).
+  - **Done.** Red: Postgres binding failed to load (no repository). Green: 12/12 on both. `nextVersion` is one
+    `INSERT ... ON CONFLICT DO UPDATE` on `content_item_versions`. Migration `drizzle/0005_content_items.sql`
+    (index on the logical key; data-model.md updated to match).
 - [ ] T008 [US1] upload claims (content-items): `upload_claims`. Contract: claim/pending/done, stale takeover after
   15 minutes, never over a done claim, `holds`, `complete` only by the holder, `release` only by the holder, two
   concurrent claims: exactly one `claimed`.

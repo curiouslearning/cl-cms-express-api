@@ -52,7 +52,7 @@ Tables mirror the mock repositories one to one. Conventions (research.md R3–R7
 | | `promoted_at`, `demoted_at`, `last_promoted_at` | timestamptz(3) null | |
 | | `created_at` | timestamptz(3) not null | list order: newest first, ties by `seq` |
 | | `seq` | bigserial | |
-| | index | (`engine_slug`, `lang_code`), (`kind`, `status`) | list filters |
+| | index | (`kind`, `engine_slug`, `book_slug`, `lang_code`) | the logical item: version allocation, superseded scans |
 | `content_item_versions` | `kind`, `engine_slug`, `book_slug`, `lang_code` | text, PK (all four) | the logical item |
 | | `last_version` | integer not null | highest version handed out |
 | `upload_claims` | `key` | text PK | scoped idempotency key |
