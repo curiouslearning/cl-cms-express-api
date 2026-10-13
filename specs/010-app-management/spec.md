@@ -9,9 +9,14 @@
 **Input**: Orchestrator task: the CMS manages *apps* (games such as Feed The Monster). Each app has a saved copy of
 its content schema (JSON Schema draft 2020-12). The CMS stores per-app, per-language JSON *contents* validated
 against that schema, and serves each content's document on a public, credential-free URL that the launched app
-fetches. The cross-project contract `C:/projects/curiouslearning/docs/app-management/contract.md` (section 2 and the
-seed; copied to `contracts/app-management-contract.md`) is authoritative for behaviour; this project's conventions
-(route prefix, error envelope, ids, roles, repositories, migrations, feature boundaries) are authoritative for form.
+fetches. The cross-project contract `C:/projects/curiouslearning/docs/app-management/contract.md` (section 2, the
+seed and, since v2, section 4 "Schema discovery"; copied to `contracts/app-management-contract.md`) is authoritative
+for behaviour; this project's conventions (route prefix, error envelope, ids, roles, repositories, migrations, feature
+boundaries) are authoritative for form.
+
+**Amended 2026-10-13 for contract v2**: `schema` is optional on create (the API fetches it from the app), a new
+`POST /api/apps/{id}/schema/reload`, full apps carry `schemaUrl` and `schemaFetchedAt`, and fetch problems answer 422
+`SCHEMA_FETCH_FAILED` (User Story 5, FR-017 to FR-023).
 
 ## Context
 
@@ -76,6 +81,36 @@ Settled from the contract, the orchestrator's task, the constitution and the exi
 - Q: Is `schema` compiled with formats? → A: No format plugin: Ajv 8 `Ajv2020`, `strict: true`, `allErrors: true`,
   plus the `x-schema-version` keyword. A schema that uses `format` (or any keyword Ajv does not know) does not compile
   in strict mode and is refused with 400. Recorded as an open question for the human.
+
+### Session 2026-10-13 (contract v2: schema discovery)
+
+Settled from contract v2 §4, the orchestrator's task and the existing code.
+
+- Q: How is `schemaUrl` derived? → A: As §4 says: `app.url` without query and hash, `/` appended to the path when it
+  does not end with one, then `new URL('content-schema.json', base)`. It is computed on every response from the
+  current `url`, never stored.
+- Q: When is `schemaFetchedAt` set? → A: To the clock's time on a create without `schema` and on a successful reload.
+  A create with `schema` or a PATCH that sends `schema` sets it to `null` (the schema was uploaded). A PATCH of `name`
+  or `url` only leaves it (and the schema) as it is; changing `url` does not re-fetch.
+- Q: Order of checks on `POST /api/apps` without `schema`? → A: Body validation (400), then the name (409, so a taken
+  name never costs a fetch), then the fetch (422), then the schema checks (400 `VALIDATION_ERROR`,
+  `details[0].path = ["schema"]`, the message naming `schemaUrl`), then the insert (409 if the name was taken
+  meanwhile).
+- Q: Reload of an unknown app? → A: 404 before any fetch; malformed id 400. Success stores `schema`, `schemaVersion`,
+  `schemaFetchedAt` and `updatedAt`, and, like a PATCH of `schema`, does not re-validate or re-stamp contents.
+- Q: What exactly is a fetch problem? → A: Any of: an invalid or non-http(s) `schemaUrl`; a network error; no complete
+  answer within 10 s (one deadline for the whole fetch, redirects and body included); more than 3 redirects; a
+  redirect without `Location` or to a non-http(s) URL; a final status outside 2xx; a body (declared or read) over
+  5 MB; a body that is not JSON; JSON that is not an object. Each → 422
+  `{ error: { code: "SCHEMA_FETCH_FAILED", message: "Could not fetch the app schema from <schemaUrl>: <reason>" } }`
+  (no `details`). The response's `Content-Type` is not checked.
+- Q: What does the request look like? → A: `GET`, `Accept: application/json`, redirects followed manually, no cookies,
+  no `Authorization`, no credentials of any kind, nothing from the caller's request forwarded.
+- Q: Which fetcher runs where? → A: An injectable `SchemaFetcher` dependency. The server uses the real HTTP fetcher in
+  both data sources (so a developer in mock mode can register the FTM fork running on :8080); tests always inject a
+  stub, so no test needs the network or the FTM fork. The seeded FTM app is unchanged (`schemaFetchedAt: null`).
+- Q: Is the outbound URL restricted? → A: No (accepted MVP risk, contract §4): an admin can make the API fetch any
+  http(s) URL, including internal addresses (SSRF). Admin-only, bounded by the timeout, size and redirect caps.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -171,6 +206,40 @@ A developer's mock data and local database start with the Feed The Monster app a
 2. **Given** the seeded schema, **Then** the seeded content validates against it.
 3. **Given** `db:seed` run twice, **Then** nothing changes.
 
+---
+
+### User Story 5 - Load an app's schema from the app itself (Priority: P1)
+
+An admin registers an app with only its name and URL; the API fetches the schema the app serves at
+`<app url>/content-schema.json`. When the app ships a new schema, the admin reloads it with one call.
+
+**Why this priority**: the contract's default way to register an app (v2); uploading a schema file becomes the
+fallback.
+
+**Independent Test**: `POST /api/apps` without `schema` and `POST /api/apps/{id}/schema/reload`, with a stubbed
+fetcher.
+
+**Acceptance Scenarios**:
+
+1. **Given** an app at `http://games.test/ftm?x=1#top` that serves a valid schema with `x-schema-version` `"2.0.0"`,
+   **When** an admin creates `{ name, url }`, **Then** 201 with the fetched schema, `schemaVersion: "2.0.0"`,
+   `schemaUrl: "http://games.test/ftm/content-schema.json"` and `schemaFetchedAt` = now.
+2. **Given** a create with `schema`, **Then** `schemaFetchedAt` is `null` and `schemaUrl` is still derived; the seeded
+   FTM app shows `schemaUrl: "http://localhost:8080/content-schema.json"`, `schemaFetchedAt: null`.
+3. **Given** the fetch fails (network error, timeout, non-2xx, too large, not JSON, not an object), **When** an admin
+   creates without `schema`, **Then** 422 `SCHEMA_FETCH_FAILED` whose message names the schema URL and the reason, and
+   no app is created. A fetched schema that does not compile or lacks `x-schema-version` → 400 `VALIDATION_ERROR`.
+   A taken name → 409 without fetching.
+4. **Given** an app, **When** an admin reloads its schema and the app now serves version `"2.1.0"`, **Then** 200 with
+   the new schema, `schemaVersion: "2.1.0"`, a new `schemaFetchedAt` and `updatedAt`; its contents keep their
+   `schemaVersion`.
+5. **Given** a reload whose fetch fails → 422 `SCHEMA_FETCH_FAILED` and the app is unchanged; a fetched schema that does
+   not compile → 400 and unchanged; unknown app → 404; malformed id → 400; user or contributor → 403; anonymous → 401.
+6. **Given** a PATCH that sends `schema`, **Then** `schemaFetchedAt` becomes `null`; a PATCH of `url` changes
+   `schemaUrl` but not the schema or `schemaFetchedAt`.
+7. **Given** the real HTTP fetcher, **Then** it sends no credentials, follows at most 3 redirects and only to http(s),
+   gives up after 10 s and stops reading after 5 MB.
+
 ### Edge Cases
 
 - Names and URLs are trimmed; an empty name after trimming is 400; a name longer than 100 is 400.
@@ -189,10 +258,10 @@ A developer's mock data and local database start with the Feed The Monster app a
 ### Functional Requirements
 
 - **FR-001**: The API MUST expose the contract's endpoints under `/api`: `GET|POST /api/apps`,
-  `GET|PATCH|DELETE /api/apps/{id}`, `GET|POST /api/apps/{id}/contents`,
+  `GET|PATCH|DELETE /api/apps/{id}`, `POST /api/apps/{id}/schema/reload`, `GET|POST /api/apps/{id}/contents`,
   `GET|PATCH|DELETE /api/apps/{id}/contents/{contentId}` (signed-in) and `GET /api/public/contents/{contentId}`
-  (public), with the contract's request and response fields plus `contentCount` on every app and `publicUrl` on
-  every content.
+  (public), with the contract's request and response fields plus `contentCount` on every app, `publicUrl` on
+  every content, and `schemaUrl` and `schemaFetchedAt` on every full app.
 - **FR-002**: Reads MUST require a signed-in caller; app writes `ADMIN_ROLES`; content writes `EDITOR_ROLES`. Errors
   MUST use the `{ error: { code, message, details? } }` envelope.
 - **FR-003**: An app's `schema` MUST be a JSON object with a non-empty string `x-schema-version` that compiles with
@@ -221,10 +290,24 @@ A developer's mock data and local database start with the Feed The Monster app a
   in US4, with fixed UUIDs, idempotently; the schema and document are stored as JSON files inside this project.
 - **FR-016**: `docs/openapi.yaml`, `.env.example`, `env.README.md` and `scripts/ci/check-deploy-env.sh` MUST
   document the new routes and `PUBLIC_API_BASE`.
+- **FR-017**: `schema` MUST be optional on `POST /api/apps`; without it the API MUST fetch the schema from the app's
+  `schemaUrl` and apply the FR-003 checks to the result.
+- **FR-018**: `schemaUrl` MUST be derived from `url` as contract §4 defines and be present on every full app.
+- **FR-019**: Every full app MUST carry `schemaFetchedAt`: the time of the last successful fetch, or `null` when the
+  schema was uploaded (create with `schema`, PATCH of `schema`). The app list MUST NOT change.
+- **FR-020**: `POST /api/apps/{id}/schema/reload` (`ADMIN_ROLES`) MUST fetch the schema from the app's `schemaUrl`,
+  check it like an uploaded one and store it like a PATCH of `schema` (contents untouched), with `schemaFetchedAt` set;
+  200 with the full app.
+- **FR-021**: Every fetch problem MUST answer 422 `SCHEMA_FETCH_FAILED` (message naming `schemaUrl` and the reason) and
+  change nothing; a fetched schema that fails FR-003 MUST answer 400 `VALIDATION_ERROR`.
+- **FR-022**: The fetch MUST be a credential-free `GET` with a 10 s deadline, a 5 MB body cap and at most 3 redirects,
+  each to an http(s) URL, requiring a 2xx answer whose body parses as a JSON object.
+- **FR-023**: The fetcher MUST be an injectable dependency; tests MUST NOT reach the network.
 
 ### Key Entities
 
-- **App**: id, name (unique), url, schema (JSON Schema document), schemaVersion, createdAt, updatedAt, createdBy.
+- **App**: id, name (unique), url, schema (JSON Schema document), schemaVersion, schemaFetchedAt (or null),
+  createdAt, updatedAt, createdBy; `schemaUrl` is derived from url.
 - **App content**: id, appId, name (unique per app + language), langCode, schemaVersion (of the last successful
   validation), data (the document), createdAt, updatedAt, createdBy, updatedBy.
 
@@ -245,4 +328,8 @@ A developer's mock data and local database start with the Feed The Monster app a
 - Languages are the existing `languages` feature; English is `en`.
 - The frontend (cl-cms-app) builds the launch URL from `app.url` and `content.publicUrl`.
 - Anyone holding a content id can read it through the public endpoint (accepted MVP risk; ids are random UUIDs).
+- An admin can make the API fetch any http(s) URL through an app's `url` (server-side request forgery, accepted MVP
+  risk, contract §4): admin-only, `GET` only, no credentials sent, 10 s / 5 MB / 3 redirects, and the body is never
+  echoed except as a schema that compiled. Restricting destinations (private address ranges, an allowlist) is
+  deferred.
 - Contents are not published or versioned; the public endpoint always serves the current document.

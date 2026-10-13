@@ -66,6 +66,24 @@
   contents (`countAppContentRows`). Mocks: one tick per write plus the shared per-language keyed lock.
 - **Why**: FR-009/FR-010 without foreign keys (spec 008 convention), the same outcomes in both data sources.
 
+## R9 — Schema fetcher (contract v2 §4)
+
+- **Decision**: `createHttpSchemaFetcher` over the platform `fetch` (Node ≥ 22), injectable. One deadline
+  (`AbortSignal.timeout(10 s)`) covers the whole fetch: every hop and the body. `redirect: 'manual'`: on
+  301/302/303/307/308 the fetcher resolves `Location` against the current URL, refuses a non-http(s) target, and stops
+  after 3 hops. A declared `Content-Length` over 5 MB fails before reading; the body is read as a stream and the read
+  is cancelled as soon as 5 MB is exceeded. `credentials: 'omit'`, only `Accept: application/json` is sent; Node's
+  `fetch` has no cookie jar. The body is parsed with `JSON.parse`; arrays, `null` and scalars are refused.
+- **Why**: no new dependency (constitution VII); manual redirects are the only way to cap hops and schemes; the
+  stream cap protects memory when the server lies about or omits `Content-Length`.
+- **Tests**: the fetcher's scenarios pass a stubbed `fetch` returning `Response` objects (including an endless
+  streaming body, and an abort-aware hang with a short `timeoutMs`); API scenarios inject a stub `SchemaFetcher`
+  through `AppDeps.schemaFetcher`. Nothing touches the network or needs the FTM fork.
+- **Server wiring**: `createApp` defaults to the real fetcher, whatever `DATA_SOURCE` is; the test harness always
+  passes a stub.
+- **Alternatives**: `node:http` by hand (more code for the same caps); automatic redirects (cannot cap hops or
+  schemes); blocking private addresses (deferred by the contract, recorded as an MVP risk).
+
 ## R8 — Seed files
 
 - **Decision**: `src/features/apps/fixtures/ftm-content-schema.json` = `git show de2234a1:content-schema.json` of

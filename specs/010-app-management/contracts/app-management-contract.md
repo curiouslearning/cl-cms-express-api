@@ -1,6 +1,6 @@
 # App management — cross-project contract
 
-Status: draft v1 (2026-10-13). Owner: orchestrator. Projects: `ftm-cms/` (FTM fork), `cl-cms-express-api/`, `cl-cms-app/`.
+Status: draft v2 (2026-10-13; v2 adds schema discovery, schema reload and the schema-driven content form — see §4). Owner: orchestrator. Projects: `ftm-cms/` (FTM fork), `cl-cms-express-api/`, `cl-cms-app/`.
 
 ## Goal
 The CMS manages *apps* (games such as Feed The Monster). Each app has a saved copy of its **content schema**
@@ -17,6 +17,8 @@ from the URL passed in the `content` query parameter.
 - Launch: `<appUrl>?content=<url-encoded absolute URL>`. The app does `GET <content>` and treats the JSON response
   body as the content document. If `content` is missing, or the fetch or shape check fails, the app shows a clear
   error screen instead of the game. Other existing query params (`cr_user_id`, `cr_lang`, …) keep working.
+- **Schema discovery (v2):** the deployed app serves its schema at `<appUrl>/content-schema.json` (copied into the
+  build output and served by the dev server, `Content-Type: application/json`). See §4 for how the URL is derived.
 - Audio and image URLs inside the content are absolute (the existing data already uses
   `https://feedthemonster.curiouscontent.org/lang/<lang>/audios/...`).
 
@@ -37,7 +39,8 @@ Reference schema: `ftm-cms/content-schema.json` (commit de2234a1, x-schema-versi
 | Method | Path | Auth | Notes |
 |---|---|---|---|
 | GET | `/apps` | any signed-in | `[{id,name,url,schemaVersion,contentCount,createdAt,updatedAt}]` by name |
-| POST | `/apps` | admin | `{name,url,schema}` → 201 full app. 400 invalid, 409 duplicate name |
+| POST | `/apps` | admin | `{name,url,schema?}` → 201 full app. Without `schema` the API fetches it from the app (§4). 400 invalid, 409 duplicate name, 422 `SCHEMA_FETCH_FAILED` |
+| POST | `/apps/:id/schema/reload` | admin | v2. Fetches the schema from the app (§4), validates and stores it like a PATCH of `schema`. 200 full app. 422 `SCHEMA_FETCH_FAILED`, 400 if it doesn't compile |
 | GET | `/apps/:id` | any signed-in | full app incl. `schema`. 404 |
 | PATCH | `/apps/:id` | admin | any of `{name,url,schema}`. Existing contents are NOT re-validated; they keep their own `schemaVersion` |
 | DELETE | `/apps/:id` | admin | 409 if it still has contents, 204 otherwise |
@@ -63,9 +66,40 @@ Known MVP risk: anyone with a content id can read it through the public endpoint
 ## 3. Frontend (cl-cms-app)
 - Nav entry **Apps**.
 - `/apps`: table (name, url, schema version, content count, updated). Admins see Create.
-- Create/edit app (admin): name, url, schema JSON file upload (shows the parsed `x-schema-version` before saving).
+- Create/edit app (admin): name, url. By default the schema is loaded from the app on save (v2, §4); a schema JSON
+  file upload stays as a fallback (shows the parsed `x-schema-version` before saving). The app page has
+  **Reload schema** (admin) and shows `schemaUrl` and `schemaFetchedAt`.
 - `/apps/:id`: app details, read-only schema viewer with download, and a contents table with a **language filter**
   (`?lang=`). Each row has an "outdated" badge when `content.schemaVersion !== app.schemaVersion`, plus Edit, Delete and **Launch**.
-- Content create/edit (editor roles): name, language select, JSON editor (textarea + "load from file"). Show 422
-  `errors[]` as a list of `path: message`.
+- Content create/edit (editor roles): name, language select, and the document editor of §4 (Form tab + JSON tab).
+  Show 422 `errors[]` on the matching form fields where the path resolves, and as a list of `path: message`.
 - Launch: `window.open(launchUrl, '_blank', 'noopener,noreferrer')`.
+
+## 4. v2 additions (2026-10-13)
+### Schema discovery
+- `schemaUrl` = `new URL('content-schema.json', base)` where `base` is `app.url` without query and hash, with a `/`
+  appended to the path if it doesn't already end with one. `http://localhost:8080/` → `http://localhost:8080/content-schema.json`;
+  `https://x.org/ftm?x=1` → `https://x.org/ftm/content-schema.json`.
+- The **API** fetches it server-side (no CORS needed on the app host): GET, no credentials or cookies, 10 s timeout,
+  5 MB cap, at most 3 redirects and only to http(s), 2xx required, body must parse as a JSON object. The result then
+  goes through the same checks as an uploaded schema (Ajv2020 strict compile + string `x-schema-version`).
+- Any fetch problem (network, timeout, non-2xx, too large, not JSON, not an object) → 422
+  `{ error: { code: "SCHEMA_FETCH_FAILED", message: "<names schemaUrl and the reason>" } }`. Compile problems stay 400
+  `VALIDATION_ERROR`.
+- The fetcher is an injectable dependency so tests and mock mode can stub it; the mock seed's FTM app is unaffected.
+- Full app responses add `schemaUrl` (derived, always present) and `schemaFetchedAt` (ISO time of the last
+  successful fetch; `null` when the schema was uploaded). The app list is unchanged.
+- Known MVP risk: an admin can make the API fetch any http(s) URL (SSRF). Admin-only. Accepted for now; record it.
+
+### Content document editor (frontend)
+- **Form tab:** a nested form generated from `app.schema` with react-jsonschema-form (`@rjsf/mui` +
+  `@rjsf/validator-ajv8`, validator built with `Ajv2020` and the `x-schema-version` keyword registered). Field labels
+  and help text come from the schema's `title`/`description`. Arrays (`Levels` → `Puzzles` → …) can be added,
+  removed, reordered and collapsed.
+- **JSON tab:** the existing textarea + "Load from file", editing the **same** document. Switching tabs carries the
+  document over; invalid JSON blocks switching to the Form tab with the parser's message.
+- New content starts from the schema's defaults. Saving validates client-side first (nothing is sent while invalid),
+  then the server's 422 is shown as above.
+- The selected language is the content's `langCode` (from the CMS languages list).
+- Must stay usable with a full FTM language document (~1–2 MB, dozens of levels): nested arrays render collapsed /
+  lazily so opening and typing do not freeze the page.

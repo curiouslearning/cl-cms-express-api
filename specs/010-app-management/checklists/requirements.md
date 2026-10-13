@@ -34,3 +34,6 @@
 
 - Decisions the contract leaves open are recorded under Clarifications and repeated in the final report (content
   PATCH always revalidates; no `format` support; `error.details` carries the 422 issues; `PUBLIC_API_BASE`).
+- Contract v2 (2026-10-13): User Story 5 and FR-017 to FR-023 added for schema discovery and reload; the v2
+  decisions are under Clarifications "Session 2026-10-13 (contract v2: schema discovery)"; the SSRF risk is under
+  Assumptions.

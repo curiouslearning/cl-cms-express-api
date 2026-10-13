@@ -12,6 +12,7 @@ No foreign keys (spec 008); references are enforced by the repository (research 
 | `url` | text not null | absolute http(s), ≤ 2048 |
 | `schema` | json not null | JSON Schema document (object) |
 | `schema_version` | text not null | `schema["x-schema-version"]` |
+| `schema_fetched_at` | instant, **nullable** | v2: last successful fetch from `schemaUrl`; `null` when the schema was uploaded (migration `0012_apps_schema_fetched_at`, added after `0011_apps`) |
 | `created_at` | instant not null | |
 | `updated_at` | instant not null | every PATCH |
 | `created_by` | text not null | email of the creator |
@@ -41,7 +42,7 @@ Unique `app_contents_app_lang_name_unique` on (`app_id`, `lang_code`, `name`).
 | `contentCounts()` | `Map<appId, number>` |
 | `findApp(id)` | record or undefined |
 | `insertApp(row)` | record or `'taken'` |
-| `updateApp(id, patch)` | record, `'not-found'` or `'taken'` (empty patch → unchanged) |
+| `updateApp(id, patch)` | record, `'not-found'` or `'taken'` (empty patch → unchanged); the patch may set `schemaFetchedAt` (a time or `null`) |
 | `deleteApp(id)` | record, `'not-found'` or `'in-use'` (app row locked `FOR UPDATE`, contents counted) |
 | `listContents(appId, langCode?)` | summaries (no `data`) by name, then langCode, then id |
 | `findContent(id)` | full record or undefined |
@@ -55,8 +56,17 @@ Unique `app_contents_app_lang_name_unique` on (`app_id`, `lang_code`, `name`).
 ## Public API types (`apps.types.ts`)
 
 - `AppSummary` = `{ id, name, url, schemaVersion, contentCount, createdAt, updatedAt }`
-- `App` = `AppSummary & { schema, createdBy }`
+- `App` = `AppSummary & { schema, createdBy, schemaUrl, schemaFetchedAt }` (v2: `schemaUrl` derived from `url`,
+  never stored; `schemaFetchedAt` ISO string or `null`)
 - `AppContentSummary` = `{ id, appId, name, langCode, schemaVersion, createdAt, updatedAt, publicUrl }`
 - `AppContent` = `AppContentSummary & { data, createdBy, updatedBy }`
 
 Dates are ISO 8601 strings.
+
+## Schema fetcher (v2, `apps.schema-fetcher.ts`)
+
+- `schemaUrlOf(appUrl)` → the derived URL (contract §4).
+- `SchemaFetcher = (url: string) => Promise<Record<string, unknown>>`; it throws `SchemaFetchError(reason)` for
+  every fetch problem (the service turns it into 422 `SCHEMA_FETCH_FAILED`).
+- `createHttpSchemaFetcher({ fetch?, timeoutMs = 10 000, maxBytes = 5 MB, maxRedirects = 3 })`: the real one, over
+  an injectable `fetch` (tests pass a stub; the server uses `globalThis.fetch`).

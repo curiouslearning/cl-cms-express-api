@@ -7,7 +7,8 @@ bearer token. Roles: admin = `admin`; editor = `admin` or `user`; any = `admin`,
 | Method | Path | Roles | Request | Success | Errors |
 |---|---|---|---|---|---|
 | GET | `/api/apps` | any | — | 200 `AppSummary[]` by name | 401 |
-| POST | `/api/apps` | admin | `{ name, url, schema }` | 201 `App` + `Location: /api/apps/{id}` | 400, 401, 403, 409 (name), 413 |
+| POST | `/api/apps` | admin | `{ name, url, schema? }` (without `schema`: fetched from `schemaUrl`) | 201 `App` + `Location: /api/apps/{id}` | 400, 401, 403, 409 (name), 413, 422 `SCHEMA_FETCH_FAILED` |
+| POST | `/api/apps/{id}/schema/reload` | admin | — | 200 `App` (schema fetched from `schemaUrl`) | 400, 401, 403, 404, 422 `SCHEMA_FETCH_FAILED` |
 | GET | `/api/apps/{id}` | any | — | 200 `App` | 400, 401, 404 |
 | PATCH | `/api/apps/{id}` | admin | any of `{ name, url, schema }` | 200 `App` | 400, 401, 403, 404, 409, 413 |
 | DELETE | `/api/apps/{id}` | admin | — | 204 | 400, 401, 403, 404, 409 (has contents) |
@@ -21,7 +22,7 @@ bearer token. Roles: admin = `admin`; editor = `admin` or `user`; any = `admin`,
 Shapes:
 
 - `AppSummary` = `{ id, name, url, schemaVersion, contentCount, createdAt, updatedAt }`
-- `App` = `AppSummary` + `{ schema, createdBy }`
+- `App` = `AppSummary` + `{ schema, createdBy, schemaUrl, schemaFetchedAt }` (`schemaFetchedAt`: ISO string or `null`)
 - `AppContentSummary` = `{ id, appId, name, langCode, schemaVersion, createdAt, updatedAt, publicUrl }`
 - `AppContent` = `AppContentSummary` + `{ data, createdBy, updatedBy }`
 
@@ -30,6 +31,15 @@ Rules:
 - `name`: trimmed, 1–100. `url`: absolute http(s), ≤ 2048. `schema`: a JSON object with a non-empty string
   `x-schema-version` that compiles (Ajv 2020-12, strict); otherwise 400 `VALIDATION_ERROR`,
   `details: [{ path: ["schema"], message }]`. Unknown body fields → 400.
+- `schemaUrl` = `new URL('content-schema.json', base)`, `base` = `url` without query and hash, with a trailing `/`
+  on the path (`https://x.org/ftm?x=1` → `https://x.org/ftm/content-schema.json`). Derived on every response.
+- `schemaFetchedAt`: set on a create without `schema` and on a reload; `null` after a create or PATCH with `schema`;
+  unchanged by a PATCH of `name`/`url` (changing `url` does not re-fetch).
+- Schema fetch: `GET`, no credentials, 10 s, 5 MB, at most 3 redirects (http(s) only), 2xx, a JSON object. Any
+  problem: **422** `{ "error": { "code": "SCHEMA_FETCH_FAILED", "message": "Could not fetch the app schema from http://localhost:8080/content-schema.json: HTTP 404" } }`
+  (no `details`). A fetched schema that does not compile: 400 `VALIDATION_ERROR` like an uploaded one. A create checks
+  the name (409) before fetching. A failed reload changes nothing; a successful one leaves contents untouched.
+- Known MVP risk: an admin can make the API fetch any http(s) URL (SSRF).
 - `langCode`: an existing language, else 400 `VALIDATION_ERROR`, `details: [{ path: ["langCode"], message }]`.
 - `data`: a JSON object validated against the app's current schema on POST and on every PATCH (even without
   `data`); success stamps `schemaVersion` = the app's. Failure: **422**

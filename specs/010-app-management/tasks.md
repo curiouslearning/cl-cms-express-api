@@ -6,7 +6,8 @@
 
 One commit per task (constitution VIII). `npm run typecheck`, `npm run lint`, `npm run test:coverage` (≥ 80 %) and
 `npm run test:db` pass before each commit. Scenarios are written first and seen to fail (Red) inside each task.
-Order: schema/repository, validator, service + routes per resource, public endpoint, language guard.
+Order: schema/repository, validator, schema-discovery foundations, service + routes per resource, public endpoint,
+language guard.
 
 ## Phase 1: Persistence
 
@@ -34,23 +35,58 @@ Order: schema/repository, validator, service + routes per resource, public endpo
     a message naming the problem; issues map to `{ path, message }` with `/` for the root and the extra property
     named; more than 50 issues are cut to 50 with the total kept; the cache compiles once per (app, version, schema
     text) and recompiles when the schema text changes under the same version.
-  - **Add**: `ajv` dependency, `apps.json-schema.ts`.
+  - **Add**: `ajv` dependency (`package.json`, `package-lock.json`), `apps.json-schema.ts`.
 
-## Phase 3: Service and routes
+## Phase 3: Schema discovery foundations (contract v2)
 
-- [ ] T003 [US1] Apps API (`/api/apps`, `/api/apps/{id}`) and the per-mount JSON body limit.
-  - **Red first**: `apps.api.feature` app scenarios: list (seed, sorted, `contentCount`), get (404, malformed 400,
-    full app with `schema`), create (201 + Location, trimming, `schemaVersion` from the schema, `contentCount` 0,
-    `createdBy`; duplicate 409; bad URL, empty name, missing/invalid/non-compiling schema, unknown field → 400),
-    patch (name, url, schema → new `schemaVersion`; taken name 409; unknown 404; empty body 200), delete (409 with
-    contents, 204 without, 404), roles (401 anonymous, 403 for user and contributor on writes), a schema body over
-    100 kB is accepted. `apps.service.feature`: create uses the clock and id generator. `access.api.feature`
-    (or the CORS/limits feature): other routes keep the 100 kB limit.
+- [ ] T003 [US5] `schema_fetched_at` column.
+  - **Red first**: `apps.repository.feature` (mock and Postgres): the seeded app has no fetch time; an inserted app
+    keeps the fetch time it was given; an update can set a fetch time and clear it (`null`); an update without it
+    keeps it.
+  - **Add**: `schemaFetchedAt: instant('schema_fetched_at')` (nullable) in `apps.schema.ts`,
+    `npm run db:generate -- --name apps_schema_fetched_at` (migration `0012`), `AppPatch` gains `schemaFetchedAt`,
+    fixtures (`null`), contract helpers.
+
+- [ ] T004 [US5] Schema fetcher.
+  - **Red first**: `apps.schema-fetcher.service.feature` (stubbed `fetch`, no network): `schemaUrlOf` for
+    `http://localhost:8080/`, `https://x.org/ftm?x=1`, `https://x.org/ftm/#h`, `https://x.org/a/b.html`; a 200 JSON
+    object is returned; the request is a GET with `Accept: application/json`, `credentials: 'omit'`, manual redirects
+    and no cookie or authorization header; up to 3 redirects followed (relative `Location` resolved); a 4th refused;
+    a redirect to `ftp:` or without `Location` refused; a non-http(s) URL refused before fetching; non-2xx, network
+    error, declared size over the cap, streamed size over the cap (read cancelled), invalid JSON, a JSON array or
+    `null`, and the deadline (short `timeoutMs`) each fail with a `SchemaFetchError` naming the reason.
+  - **Add**: `apps.schema-fetcher.ts` (`schemaUrlOf`, `SchemaFetchError`, `SchemaFetcher`,
+    `createHttpSchemaFetcher`).
+
+## Phase 4: Service and routes
+
+- [ ] T005 [US1, US5] Apps API (`/api/apps`, `/api/apps/{id}`) and the per-mount JSON body limit.
+  - **Red first**: `apps.api.feature` app scenarios: list (seed, sorted, `contentCount`, no `schemaUrl`/
+    `schemaFetchedAt`), get (404, malformed 400, full app with `schema`, `schemaUrl`
+    `http://localhost:8080/content-schema.json`, `schemaFetchedAt` null), create with `schema` (201 + Location,
+    trimming, `schemaVersion` from the schema, `contentCount` 0, `createdBy`, `schemaUrl` derived, `schemaFetchedAt`
+    null; duplicate 409; bad URL, empty name, invalid/non-compiling schema, unknown field → 400), patch (name, url →
+    new `schemaUrl`, schema → new `schemaVersion` and `schemaFetchedAt` null; taken name 409; unknown 404; empty body
+    200), delete (409 with contents, 204 without, 404), roles (401 anonymous, 403 for user and contributor on writes),
+    a schema body over 100 kB is accepted. `apps.service.feature`: create uses the clock and id generator.
+    `access.api.feature` (or the CORS/limits feature): other routes keep the 100 kB limit. Until T006, a create
+    without `schema` is 400.
   - **Add**: `apps.validation.ts`, `apps.types.ts`, `apps.service.ts`, `apps.routes.ts`, `appsModule`,
     `Mount.jsonLimit` in `app.ts`, mount `/api/apps` (signed-in, 5 MB), openapi.yaml (`/api/apps`,
     `/api/apps/{id}`, schemas `AppSummary`, `App`).
 
-- [ ] T004 [US2] Contents API (`/api/apps/{id}/contents…`).
+- [ ] T006 [US5] Create without `schema` and `POST /api/apps/{id}/schema/reload`.
+  - **Red first**: api scenarios with a stub fetcher per test context: create without `schema` (201, fetched schema
+    and version, `schemaFetchedAt` = now, the fetcher asked for the derived `schemaUrl`); fetch failure → 422
+    `SCHEMA_FETCH_FAILED` naming the URL and reason, nothing created; a fetched schema that does not compile → 400;
+    a taken name → 409 with no fetch; reload (200, new schema/version/`schemaFetchedAt`/`updatedAt`, contents keep
+    their version); reload failure 422 and 400 leave the app unchanged; reload unknown 404, malformed 400, 401, 403
+    for user and contributor. `apps.service.feature`: the fetcher is not called for an upload.
+  - **Add**: `UnprocessableEntityError` (422, code given) in `src/shared/http/errors.ts`, `schemaFetcher` in
+    `AppDeps`/`CmsDeps` (default: the real HTTP fetcher), the test context's stub fetcher and its steps, service and
+    route, openapi.yaml (`/api/apps/{id}/schema/reload`, optional `schema`, the 422 response).
+
+- [ ] T007 [US2] Contents API (`/api/apps/{id}/contents…`).
   - **Red first**: api scenarios: list (seed summary without `data`, `?lang=en`, `?lang=fr` → [], unknown app 404),
     get (full with `data`; content of another app 404; unknown 404), create (201 + Location, `schemaVersion` stamped,
     `createdBy`/`updatedBy`; unknown language 400 with `details.0.path` `["langCode"]`; invalid data 422
@@ -58,13 +94,13 @@ Order: schema/repository, validator, service + routes per resource, public endpo
     a ~1.5 MB document accepted; over 5 MB 413), patch (rename; re-stamps `schemaVersion` after the app schema
     changed; an app schema update leaves existing contents with their old version; invalid data 422; taken 409;
     unknown language 400), delete (204, then 404), roles (401, 403 contributor on writes, reads allowed).
-  - **Add**: `UnprocessableContentError` (422) in `src/shared/http/errors.ts`, content service methods and routes,
-    openapi.yaml (`/api/apps/{id}/contents`, `/api/apps/{id}/contents/{contentId}`, `AppContentSummary`,
-    `AppContent`, the 422 response).
+  - **Add**: content service methods and routes (422 through `UnprocessableEntityError`), openapi.yaml
+    (`/api/apps/{id}/contents`, `/api/apps/{id}/contents/{contentId}`, `AppContentSummary`, `AppContent`, the 422
+    response).
 
-## Phase 4: Public content and launch URL
+## Phase 5: Public content and launch URL
 
-- [ ] T005 [US3] Public content endpoint, any-origin CORS, `PUBLIC_API_BASE` and `publicUrl`.
+- [ ] T008 [US3] Public content endpoint, any-origin CORS, `PUBLIC_API_BASE` and `publicUrl`.
   - **Red first**: api scenarios: anonymous GET returns exactly the stored document with `Access-Control-Allow-Origin: *`,
     no credentials header and `Cache-Control: no-store`, from an allowed origin, a foreign origin and no origin;
     preflight from a foreign origin → 204 with `*`; a session cookie is not needed and not used; unknown id 404 with
@@ -75,9 +111,9 @@ Order: schema/repository, validator, service + routes per resource, public endpo
     `appOptionsFromEnv`, `PUBLIC_API_BASE` in `env.ts`, `.env.example`, `env.README.md`,
     `scripts/ci/check-deploy-env.sh`, openapi.yaml (`/api/public/contents/{contentId}`, `publicUrl`).
 
-## Phase 5: Language guard
+## Phase 6: Language guard
 
-- [ ] T006 [US2] Deleting a language that app contents use is refused.
+- [ ] T009 [US2] Deleting a language that app contents use is refused.
   - **Red first**: `languages.api.feature`: a language with only app contents → 409 mentioning "app contents"; after
     deleting them → 204. `languages.service.feature`: the port is consulted. `language-references.feature` (mock and
     Postgres): a content create for a deleted language reports `'no-language'`; deleting a language an app content
@@ -87,4 +123,6 @@ Order: schema/repository, validator, service + routes per resource, public endpo
 
 ## Dependencies
 
-T001 → T002 → T003 → T004 → T005; T006 needs T001 and T004 (contents via the API). Sequential (one shared app wiring).
+T001 → T002 → T003 → T004 → T005 → T006 → T007 → T008; T009 needs T001 and T007 (contents via the API). Sequential
+(one shared app wiring). Renumbered on 2026-10-13 for contract v2: T003, T004 and T006 are new; the former T003–T006
+are now T005, T007, T008 and T009.
