@@ -1,0 +1,26 @@
+Feature: Database client
+  The API talks to Postgres through one pool per process. Readiness pings it, and a connection the server drops must
+  never crash the process.
+
+  Scenario: Ping succeeds against a running database
+    Given a database client for the test database
+    When I ping the database
+    Then the ping should succeed
+
+  Scenario: Ping fails against a port where nothing listens
+    Given a database client for a closed port
+    When I ping the database
+    Then the ping should fail
+
+  Scenario: A connection dropped by the server is logged, not thrown
+    Given a database client for the test database
+    And the client holds an idle connection
+    When the server terminates that connection
+    Then the client should log a warning "idle database connection failed"
+    And a later ping should succeed
+
+  Scenario: Closing the client releases its connections
+    Given a database client for the test database
+    And the client holds an idle connection
+    When I close the client
+    Then the test database should have no connection from that client

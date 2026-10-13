@@ -20,7 +20,7 @@ Every repository task (T002–T011) delivers, for its feature:
 
 ## Phase 1: Infrastructure
 
-- [ ] T001 [US1, US4] Database foundation, test infrastructure and the reworked guard.
+- [X] T001 [US1, US4] Database foundation, test infrastructure and the reworked guard.
   - **Red first**: `src/shared/runtime/__tests__/no-database.service.feature` becomes
     `data-source.service.feature`: no SQLite package; learners stay removed (contract, routes, folder); an app
     built in mock mode with database variables set ignores them and becomes ready with the object store alone.
@@ -32,6 +32,9 @@ Every repository task (T002–T011) delivers, for its feature:
     `schema.ts` (empty aggregator), `local.ts`; `jest.db.config.ts` + `test/support/database.ts` (create/drop a
     throwaway database; global setup refuses non-local URLs); `jest.config.ts` ignores `*.db.steps.ts` and excludes
     postgres-only files from coverage; scripts `db:generate`, `test:db`.
+  - **Done.** Red: `test:db` global setup failed (no `src/shared/db/local.ts`); the renamed guard failed on the
+    installed drizzle packages before its rewrite. Green: default 641/641, `test:db` 20/20 (db coverage 96.8/95/100/100).
+    The throwaway database is dropped after the run.
 
 ## Phase 2: Repositories (one feature per task)
 

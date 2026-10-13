@@ -9,12 +9,16 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "test": "jest",
-    "test:coverage": "jest --coverage"
+    "test:coverage": "jest --coverage",
+    "test:db": "jest --config jest.db.config.ts --runInBand --coverage",
+    "db:generate": "drizzle-kit generate"
   },
   "dependencies": {
     "busboy": "^1.6.0",
+    "drizzle-orm": "0.45.3",
     "express": "^5.2.1",
     "fflate": "^0.8.3",
+    "pg": "8.23.0",
     "zod": "^4.6.5"
   },
   "devDependencies": {
@@ -23,7 +27,9 @@
     "@types/express": "^5.0.6",
     "@types/jest": "^30.0.0",
     "@types/node": "^22.20.4",
+    "@types/pg": "8.23.1",
     "@types/supertest": "^7.2.1",
+    "drizzle-kit": "0.31.11",
     "eslint": "^10.11.0",
     "jest": "^30.5.2",
     "jest-cucumber": "^4.5.0",

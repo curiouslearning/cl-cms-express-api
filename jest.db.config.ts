@@ -1,0 +1,28 @@
+import type { Config } from 'jest';
+
+/**
+ * `npm run test:db`: the scenarios that need Postgres, against a throwaway database the global setup creates from
+ * DATABASE_URL (local only) and the teardown drops. Runs in band: every file shares that one database.
+ * Keep `moduleNameMapper` and `transform` in step with jest.config.ts (Jest loads config files as plain ESM, so one
+ * cannot import the other without an extension tsc refuses).
+ */
+const config: Config = {
+  testEnvironment: 'node',
+  roots: ['<rootDir>/src', '<rootDir>/test'],
+  testMatch: ['**/*.db.steps.ts', '**/src/shared/db/**/*.steps.ts'],
+  moduleNameMapper: {
+    '^@/(.*)$': '<rootDir>/src/$1',
+    '^@test/(.*)$': '<rootDir>/test/$1',
+  },
+  transform: {
+    '^.+\\.ts$': ['ts-jest', { tsconfig: { module: 'CommonJS', verbatimModuleSyntax: false } }],
+  },
+  globalSetup: '<rootDir>/test/support/db-global-setup.ts',
+  globalTeardown: '<rootDir>/test/support/db-global-teardown.ts',
+  setupFilesAfterEnv: ['<rootDir>/test/support/db-setup.ts'],
+  collectCoverageFrom: ['src/**/*.repository.postgres.ts', 'src/shared/db/**/*.ts', '!src/**/__tests__/**'],
+  coverageThreshold: { global: { branches: 80, functions: 80, lines: 80, statements: 80 } },
+  coverageDirectory: '<rootDir>/coverage/db',
+};
+
+export default config;
