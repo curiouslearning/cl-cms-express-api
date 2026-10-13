@@ -75,9 +75,12 @@ Every repository task (T002–T011) delivers, for its feature:
   concurrent claims: exactly one `claimed`.
   - **Done.** Red: Postgres binding failed to load (no repository). Green: 6/6 on both. `STALE_CLAIM_MS` moved
     to the port (`content-items.claims.repository.ts`). Migration `drizzle/0006_upload_claims.sql`.
-- [ ] T009 [US1] publishing: `publishing_state`; the mock's transition rules move to `publishing.transitions.ts`
+- [X] T009 [US1] publishing: `publishing_state`; the mock's transition rules move to `publishing.transitions.ts`
   (shared). Contract: delivery state, rebuild while idle/running (coalesced), publish while idle/running, a missing
   state row is created from the default.
+  - **Done.** Red: Postgres binding failed to load (no repository). Green: 9/9 on both; every publishing scenario
+    still passes after the rules moved to `publishing.transitions.ts`. Migration `drizzle/0007_publishing.sql`
+    (single row, `check (id = 1)`).
 - [ ] T010 [US1] session: `sessions`. Contract: insert, find, delete, unknown id.
 - [ ] T011 [US1] previews: `previews`. Contract: insert, find before expiry, expired token not found and removed,
   zips round-trip.

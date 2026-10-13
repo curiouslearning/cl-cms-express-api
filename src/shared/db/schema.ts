@@ -6,3 +6,4 @@ export { usersTable } from '@/features/users';
 export { mcpTokensTable } from '@/features/mcp-tokens';
 export { manifestsTable } from '@/features/manifests';
 export { contentItemsTable, contentItemVersionsTable, uploadClaimsTable } from '@/features/content-items';
+export { publishingStateTable } from '@/features/publishing';
