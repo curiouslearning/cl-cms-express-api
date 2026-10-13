@@ -16,8 +16,9 @@ const EXTENSIONS: Record<MediaKind, Record<string, string>> = {
   audio: { 'audio/mpeg': 'mp3', 'audio/wav': 'wav', 'audio/ogg': 'ogg', 'audio/webm': 'webm' },
 };
 
-/** Other names for accepted audio types: WAV spellings, and how browsers label `.webm` files. */
+/** Other names for accepted audio types: WAV and MP3 spellings, and how browsers label `.webm` files. */
 const AUDIO_ALIASES: Record<string, string> = {
+  'audio/mp3': 'audio/mpeg',
   'audio/x-wav': 'audio/wav',
   'audio/wave': 'audio/wav',
   'audio/vnd.wave': 'audio/wav',

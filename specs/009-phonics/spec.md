@@ -27,10 +27,11 @@ English Feed the Monster tiles and spelling words into the local database with o
 
 Settled from the contract, the orchestrator's task, the constitution and the existing code.
 
-- Q: The task says the FTM English data has "56" spell words, but the rule it gives (distinct prompts of levels with
-  `LevelType: "Word"`) yields **80** in `ftm_english.json` (25 levels, 125 puzzles; 56 is the number of distinct
-  `LetterOnly`/`matchSound` prompts). Which wins? → A: The rule. The seeder seeds every distinct Word-level prompt
-  (80 today) and reports the count; the discrepancy is reported to the orchestrator.
+- Q: How many FTM English spell words are there? → A: **80**: the distinct prompts of levels with
+  `LevelType: "Word"` in `ftm_english.json` (25 levels, 125 puzzles). The orchestrator confirmed 80; an earlier
+  expected count was wrong. The seeder seeds every distinct Word-level prompt and reports the count.
+- Q: Is `audio/mp3` (how some browsers label `.mp3` files) accepted? → A: Yes, as an alias stored as `audio/mpeg`
+  (orchestrator decision; contract updated).
 - Q: `GET /api/graphemes|phonemes|words?language=xx` for a language that does not exist? → A: An empty list. Only
   writes check that the language exists (contract: "unknown language on create → 400").
 - Q: Which error code for the other 400s that concern references in a body (a phoneme of another language, an
@@ -216,7 +217,8 @@ with Application Default Credentials; local development keeps the disk driver.
 - **FR-009**: There MUST be no database foreign keys; the service enforces every reference rule identically in mock
   and Postgres modes, and Postgres writes that depend on another row's existence MUST be atomic with that check.
 - **FR-010**: Uploads MUST use the multipart field `file`. Audio: `audio/mpeg`, `audio/wav`, `audio/ogg`,
-  `audio/webm` (aliases `audio/x-wav`, `audio/wave`, `audio/vnd.wave` → `audio/wav`; `video/webm` → `audio/webm`).
+  `audio/webm` (aliases `audio/x-wav`, `audio/wave`, `audio/vnd.wave` → `audio/wav`; `audio/mp3` → `audio/mpeg`; `video/webm` →
+  `audio/webm`).
   Image: `image/png`, `image/jpeg`, `image/webp`. 5 MB each. Wrong type 415, too large 413, missing part 400.
 - **FR-011**: Files MUST be stored under `graphemes/{graphemeId}/image.{ext}`,
   `graphemes/{graphemeId}/sounds/{soundId}/audio.{ext}` and `words/{wordId}/audio.{ext}` with a lower-case

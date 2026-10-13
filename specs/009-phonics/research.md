@@ -43,7 +43,8 @@ handling uniform. Existing errors are unchanged (they have no details).
 
 **Decision**: `PUT` routes reuse `parseMultipart` with a single accepted field `file` limited to 5 MB (413 above; 415
 for a non-multipart body; 400 for any other file field or a missing `file`). The declared part type is normalised
-(`audio/x-wav|audio/wave|audio/vnd.wave` → `audio/wav`; for audio `video/webm` → `audio/webm`), checked against the
+(`audio/x-wav|audio/wave|audio/vnd.wave` → `audio/wav`; `audio/mp3` → `audio/mpeg`; for audio `video/webm` →
+`audio/webm`), checked against the
 allowed list (415), and maps to the key extension (`mp3`, `wav`, `ogg`, `webm`, `png`, `jpg`, `webp`). Parameters
 in the part type (`audio/webm;codecs=opus`) are ignored for the check. The file is moved into the store with
 `putFile`, then the row is updated; if the row vanished meanwhile, the new object is deleted and the answer is 404.
@@ -93,8 +94,8 @@ wins; segments = that puzzle's `targetstones` mapped to the tile sounds; audio =
 under `audios/`, falling back to `audios/<word>.mp3`, attached only when the word has none. Existing words are left
 as they are. Output: counts of tiles, words, attached audio (new vs already present) and the list of missing audio.
 
-English data today: 150 levels, 88 tiles (only `q` lacks an mp3), 80 distinct Word prompts (not 56; see spec
-Clarifications).
+English data today: 150 levels, 88 tiles (only `q` lacks an mp3), 80 distinct Word prompts (confirmed by the
+orchestrator; see spec Clarifications).
 
 ## R9. `FTM_SOURCE_DIR` documentation
 

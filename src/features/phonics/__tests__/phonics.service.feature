@@ -28,6 +28,7 @@ Feature: Phonics service
       | IMAGE/JPEG               | image | image/jpeg | jpg  |
       | image/webp               | image | image/webp | webp |
       | audio/mpeg               | audio | audio/mpeg | mp3  |
+      | audio/mp3                | audio | audio/mpeg | mp3  |
       | audio/x-wav              | audio | audio/wav  | wav  |
       | audio/wave               | audio | audio/wav  | wav  |
       | audio/vnd.wave           | audio | audio/wav  | wav  |

@@ -28,5 +28,4 @@
 
 ## Notes
 
-- The task's expected "56" FTM words conflicts with its own rule (80 distinct Word-level prompts in the data); the
-  rule is implemented and the discrepancy reported (spec Clarifications).
+- FTM English has 80 distinct Word-level prompts; the orchestrator confirmed 80 (spec Clarifications).

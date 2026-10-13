@@ -126,9 +126,16 @@ Order: schema/repository, then service + routes per resource, then media, infras
 - [X] T012 [US1–US6] README: the phonics API, files, `db:seed:ftm`, GCS driver; run the local acceptance
   (`db:migrate`, `db:seed`, `db:seed:ftm` twice, smoke test) and record the results here.
 
-  - **Done.** Local acceptance on `postgres://cms:cms@localhost:5432/cms` (Laragon PG16): `db:migrate`, `db:seed` and `db:seed:ftm` succeeded. FTM report: tiles 88 (created 62 graphemes, 62 phonemes, 62 sounds; attached 87 sound audio files), words 80 (created 80; attached 80 word audio files), missing audio (1): `audios/q.mp3`. A second `db:seed:ftm` created and attached 0; the 167 stored files kept their sizes and modification times. Smoke test (`DATA_SOURCE=postgres`, mock sign-in as `user`): `GET /api/graphemes?language=en` → 88 graphemes, 87 of 88 sounds with audio; `GET .../graphemes/{a}/sounds/{a}/audio` → 200 `audio/mpeg`, `Cache-Control: private, no-cache`, bytes identical to `audios/a.mp3` (anonymous: 401); `GET /api/words?language=en` → 80 words, all with audio; "cat" = c·a·t with sound ids …0003, …0001, …0020 (the base-seed sounds of c, a, t). The task text expected 56 words; the rule it gives yields 80 (spec Clarifications).
+  - **Done.** Local acceptance on `postgres://cms:cms@localhost:5432/cms` (Laragon PG16): `db:migrate`, `db:seed` and `db:seed:ftm` succeeded. FTM report: tiles 88 (created 62 graphemes, 62 phonemes, 62 sounds; attached 87 sound audio files), words 80 (created 80; attached 80 word audio files), missing audio (1): `audios/q.mp3`. A second `db:seed:ftm` created and attached 0; the 167 stored files kept their sizes and modification times. Smoke test (`DATA_SOURCE=postgres`, mock sign-in as `user`): `GET /api/graphemes?language=en` → 88 graphemes, 87 of 88 sounds with audio; `GET .../graphemes/{a}/sounds/{a}/audio` → 200 `audio/mpeg`, `Cache-Control: private, no-cache`, bytes identical to `audios/a.mp3` (anonymous: 401); `GET /api/words?language=en` → 80 words, all with audio; "cat" = c·a·t with sound ids …0003, …0001, …0020 (the base-seed sounds of c, a, t). 80 words is the confirmed count (spec Clarifications).
+
 ## Phase 6: Follow-ups (orchestrator decisions after the first QA pass)
 
+- [X] T013 [US4] Accept `audio/mp3` as an alias stored as `audio/mpeg` (contract updated), and state the confirmed
+  80 FTM words wherever a spec or doc still said 56.
+  - **Red first**: the service normalisation outline and the API audio-alias outline gain an `audio/mp3` row.
+  - **Add**: the alias in `phonics.media.ts`, the openapi description, spec/research/checklist wording, the contract
+    copy.
+  - **Done.** Red: the two new `audio/mp3` rows failed (415 / refused). Green: service 18/18, API 110/110 (an `audio/mp3` upload is stored as `audio.mp3` and served as `audio/mpeg`). The specs now state the confirmed 80 FTM words.
 - [X] T014 [infra] Fix the intermittent `scripts.db.feature` failures (an 008 defect): its after-scenario hook
   (close the pool, drop the scratch database `WITH (FORCE)`) ran under Jest's 5 s default and timed out on a busy
   local server. The hook now has a 30 s timeout.

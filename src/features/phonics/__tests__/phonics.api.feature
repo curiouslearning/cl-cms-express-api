@@ -780,6 +780,7 @@ Feature: Phonics API (contract v1: graphemes, phonemes, sounds and words)
     Examples:
       | type                    | ext  | stored     |
       | audio/mpeg              | mp3  | audio/mpeg |
+      | audio/mp3               | mp3  | audio/mpeg |
       | audio/wav               | wav  | audio/wav  |
       | audio/x-wav             | wav  | audio/wav  |
       | audio/wave              | wav  | audio/wav  |

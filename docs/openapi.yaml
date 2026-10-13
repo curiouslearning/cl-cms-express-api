@@ -1541,7 +1541,8 @@ paths:
       summary: Upload or replace the sound's audio (a replaced file of another type is deleted)
       description: >-
         Multipart field `file` (≤ 5 MB), declared type `audio/mpeg`, `audio/wav`, `audio/ogg` or `audio/webm`.
-        `audio/x-wav`, `audio/wave` and `audio/vnd.wave` are stored as `audio/wav`; `video/webm` as `audio/webm`.
+        `audio/x-wav`, `audio/wave` and `audio/vnd.wave` are stored as `audio/wav`; `audio/mp3` as `audio/mpeg`;
+        `video/webm` as `audio/webm`.
       x-roles: [admin, user]
       requestBody:
         required: true
