@@ -3,3 +3,4 @@
 export { coresTable, coreSlugsTable, enginesTable, engineSlugsTable } from '@/features/engines';
 export { languagesTable } from '@/features/languages';
 export { usersTable } from '@/features/users';
+export { mcpTokensTable } from '@/features/mcp-tokens';

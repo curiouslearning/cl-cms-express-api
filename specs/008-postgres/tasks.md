@@ -55,8 +55,10 @@ Every repository task (T002–T011) delivers, for its feature:
   refuses a taken email, update, delete, reassign auto-add targets.
   - **Done.** Red: Postgres binding failed to load (no repository). Green: 7/7 on both. Migration
     `drizzle/0002_users.sql` (index on `auto_add_manifest`).
-- [ ] T005 [US1] mcp-tokens: `mcp_tokens`. Contract: ordered by owner then creation (ties: insertion order), owner
+- [X] T005 [US1] mcp-tokens: `mcp_tokens`. Contract: ordered by owner then creation (ties: insertion order), owner
   filter, find by id and by hash, insert replaces the same id, delete, delete by owner returns the count.
+  - **Done.** Red: Postgres binding failed to load (no repository). Green: 6/6 on both. Migration
+    `drizzle/0003_mcp_tokens.sql` (indexes on `token_hash`, `owner_email`).
 - [ ] T006 [US1] manifests: `manifests`. Contract: ordered by type then name (locale-aware, e.g. `all-development`
   before `English`; ties: insertion order), entries round-trip exactly, insert, update (partial, entries, empty),
   delete.
