@@ -97,11 +97,12 @@ Order: schema/repository, then service + routes per resource, then media, infras
   - **Add**: `@google-cloud/storage` 8.3.0, `gcs-object-store.ts`, `object-store-config.ts`, env schema +
     `loadObjectStoreConfig`, `server.ts` uses it, `.env.example`, `env.README.md`, `check-deploy-env.sh`.
   - **Done.** Red: env-docs failed (OBJECT_STORE_DRIVER/GCS_CMS_BUCKET undocumented) and the configuration scenario failed (Zod took over a shared refine-parameters object) until fixed. Green: 10 driver/configuration scenarios against a fake bucket (no real GCS), 2 env scenarios, env-docs, deploy-env (2 new lines pass), install guard with the new packages. Pinned 8.3.0, not 8.2.0: 8.2.0 pulls gaxios 6 with a moderate `uuid` advisory; with 8.3.0 `npm audit --omit=dev` reports 0. The library is imported lazily, only for `OBJECT_STORE_DRIVER=gcs`.
-- [ ] T009 [US5] Db command context `{ db, objects, env }`.
+- [X] T009 [US5] Db command context `{ db, objects, env }`.
   - **Red first**: `scripts.db.feature`: every command still reports and refuses as before; a command entry receives
     the object store built from `OBJECT_STORE_DRIVER` / `OBJECT_STORE_DIR` / `GCS_CMS_BUCKET` and the environment.
   - **Add**: `COMMANDS` entries become `{ local, run(ctx) }` with `ctx = { db, objects, env }`; `objects` from
     `createConfiguredObjectStore(loadObjectStoreConfig(env))` (no seed blobs), opened only for commands that need it.
+  - **Done.** Red: 3 of 4 context scenarios failed against the old command map. Green: 4/4 (in both suites); `scripts.db` unchanged and green. Entries are `{ local, objects, run(ctx) }`; `objects` is opened from `loadObjectStoreConfig` only for entries that declare it (no seed blobs), a returned string is appended to the report, and `runDbCommand` takes an optional command map for tests.
 - [ ] T010 [US5] `db:reset` clears the local phonics files.
   - **Red first**: `scripts.db.feature`: after reset, files under `graphemes/` and `words/` in the local object store
     directory are gone and other files (content-item blobs) are kept; with `OBJECT_STORE_DRIVER=gcs` reset touches
