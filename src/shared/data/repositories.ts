@@ -1,6 +1,11 @@
 // The single swap point between mock data and real data access. Aggregates every feature's repository
 // port; contains no business logic.
-import { createMockAppsRepository, createPostgresAppsRepository, type AppsRepository } from '@/features/apps';
+import {
+  countAppContentRows,
+  createMockAppsRepository,
+  createPostgresAppsRepository,
+  type AppsRepository,
+} from '@/features/apps';
 import {
   contentItemBlobs,
   createMockContentItemsRepository,
@@ -86,7 +91,8 @@ export type DataSource = (typeof DATA_SOURCES)[number];
 export const createMockRepositories = (): Repositories => {
   const lockLanguage = createKeyedLock();
   const languages = createMockLanguagesRepository(undefined, {
-    countReferences: (code) => phonics.countByLanguage(code),
+    // Phonics rows and app contents refer to languages (specs 009 and 010).
+    countReferences: async (code) => (await phonics.countByLanguage(code)) + (await apps.countByLanguage(code)),
     lockLanguage,
   });
   const phonics = createMockPhonicsRepository(undefined, {
@@ -117,8 +123,11 @@ export const createMockRepositories = (): Repositories => {
 /** Every repository on Postgres. Blobs stay in an object store (the server passes the local one). */
 export const createPostgresRepositories = (db: Database): Repositories => ({
   engines: createPostgresEnginesRepository(db),
-  // Language deletes and phonics creates lock the language row, so neither can orphan the other (spec 009).
-  languages: createPostgresLanguagesRepository(db, { countReferences: countPhonicsRows }),
+  // Language deletes and phonics or app content writes lock the language row, so neither can orphan the other
+  // (specs 009 and 010).
+  languages: createPostgresLanguagesRepository(db, {
+    countReferences: async (tx, code) => (await countPhonicsRows(tx, code)) + (await countAppContentRows(tx, code)),
+  }),
   contentItems: createPostgresContentItemsRepository(db),
   uploadClaims: createPostgresUploadClaimsRepository(db),
   manifests: createPostgresManifestsRepository(db),

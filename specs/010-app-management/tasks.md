@@ -124,7 +124,7 @@ language guard.
 
 ## Phase 6: Language guard
 
-- [ ] T009 [US2] Deleting a language that app contents use is refused.
+- [X] T009 [US2] Deleting a language that app contents use is refused.
   - **Red first**: `languages.api.feature`: a language with only app contents → 409 mentioning "app contents"; after
     deleting them → 204. `languages.service.feature`: the port is consulted. `language-references.feature` (mock and
     Postgres): a content create for a deleted language reports `'no-language'`; deleting a language an app content

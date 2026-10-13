@@ -47,6 +47,21 @@ export const languageReferencesContract =
       updatedAt: at,
     });
 
+    const FTM_APP_ID = '40000000-0000-4000-8000-000000000001';
+    const SEEDED_CONTENT_ID = '50000000-0000-4000-8000-000000000001';
+    const appContent = (langCode: string, name: string) => ({
+      id: randomUUID(),
+      appId: FTM_APP_ID,
+      name,
+      langCode,
+      schemaVersion: '2.0.0',
+      data: { title: name },
+      createdAt: at,
+      updatedAt: at,
+      createdBy: 'editor@curiouslearning.org',
+      updatedBy: 'editor@curiouslearning.org',
+    });
+
     given('the repositories of the data source, freshly seeded', async () => {
       repos = await factory();
       rounds = [];
@@ -75,6 +90,38 @@ export const languageReferencesContract =
     then(/^creating a word in "(.*)" should report "(.*)"$/, async (code: string, outcome: string) => {
       expect(await repos.phonics.insertWord(word(code, 'ngoma'), [])).toBe(outcome);
     });
+
+    when(/^an app content is created in "(.*)"$/, async (code: string) => {
+      expect(typeof (await repos.apps.insertContent(appContent(code, 'Zulu levels')))).toBe('object');
+    });
+
+    then(/^creating an app content in "(.*)" should report "(.*)"$/, async (code: string, outcome: string) => {
+      expect(await repos.apps.insertContent(appContent(code, 'Zulu levels'))).toBe(outcome);
+    });
+
+    then(/^moving the seeded app content to "(.*)" should report "(.*)"$/, async (code: string, outcome: string) => {
+      expect(await repos.apps.updateContent(SEEDED_CONTENT_ID, { langCode: code })).toBe(outcome);
+    });
+
+    when(
+      /^the language "(.*)" is deleted while an app content is created in it, (\d+) times$/,
+      async (code: string, times: string) => {
+        for (let i = 0; i < Number(times); i += 1) {
+          if (!(await repos.languages.findByCode(code))) await repos.languages.insert(language(code));
+          const [deleted, created] = await Promise.all([
+            repos.languages.deleteByCode(code),
+            repos.apps.insertContent(appContent(code, `Round ${String(i)}`)),
+          ]);
+          rounds.push({
+            deleted,
+            created,
+            languageLeft: (await repos.languages.findByCode(code)) !== undefined,
+            rowsLeft: await repos.apps.countByLanguage(code),
+          });
+          if (typeof created === 'object') await repos.apps.deleteContent(created.id);
+        }
+      },
+    );
 
     then(/^"(.*)" should count (\d+) phonics items$/, async (code: string, n: string) => {
       expect(await repos.phonics.countByLanguage(code)).toBe(Number(n));

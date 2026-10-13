@@ -222,6 +222,7 @@ export function buildCms({
         repository: repos.languages,
         listLangContent: () => repos.contentItems.findAll({ kind: 'lang' }),
         countPhonics: phonics.countForLanguage,
+        countAppContents: (code) => repos.apps.countByLanguage(code),
         onChange,
       }),
     },

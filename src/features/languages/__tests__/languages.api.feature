@@ -133,3 +133,15 @@ Feature: Languages API
     When I DELETE "/api/phonemes/{{phoneme}}"
     And I DELETE "/api/languages/haitian-creole"
     Then the response status should be 204
+
+  Scenario: A language that app contents use cannot be deleted (spec 010)
+    Given I am signed in as an editor
+    When I POST the English starter fixture as "Kreyòl levels" in "haitian-creole" to "/api/apps/40000000-0000-4000-8000-000000000001/contents"
+    And I remember the response field "id" as "content"
+    And I DELETE "/api/languages/haitian-creole"
+    Then the response status should be 409
+    And the error code should be "CONFLICT"
+    And the error message should mention "app contents"
+    When I DELETE "/api/apps/40000000-0000-4000-8000-000000000001/contents/{{content}}"
+    And I DELETE "/api/languages/haitian-creole"
+    Then the response status should be 204

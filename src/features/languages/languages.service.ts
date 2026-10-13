@@ -17,6 +17,8 @@ export interface LanguagesServiceDeps {
   listLangContent: () => Promise<LangContentRef[]>;
   /** Graphemes + phonemes + words of a language; supplied by the phonics feature (default: none). */
   countPhonics?: (code: string) => Promise<number>;
+  /** App contents in a language (spec 010; supplied by the apps feature, wired in app.ts). */
+  countAppContents?: (code: string) => Promise<number>;
   /** Called after a successful editorial change, e.g. to schedule a rebuild. */
   onChange?: (reason: string) => Promise<void>;
   now?: () => Date;
@@ -59,6 +61,7 @@ export function createLanguagesService({
   repository,
   listLangContent,
   countPhonics = () => Promise.resolve(0),
+  countAppContents = () => Promise.resolve(0),
   onChange = () => Promise.resolve(),
   now = () => new Date(),
 }: LanguagesServiceDeps): LanguagesService {
@@ -118,10 +121,16 @@ export function createLanguagesService({
       if ((await countPhonics(code)) > 0) {
         throw new ConflictError(`Language "${code}" has graphemes, phonemes or words and cannot be deleted`);
       }
-      // The repository checks again, atomically with the delete: a grapheme, phoneme or word created meanwhile wins.
+      if ((await countAppContents(code)) > 0) {
+        throw new ConflictError(`Language "${code}" has app contents and cannot be deleted`);
+      }
+      // The repository checks again, atomically with the delete: a grapheme, phoneme, word or app content created
+      // meanwhile wins.
       const deleted = await repository.deleteByCode(code);
       if (deleted === 'in-use') {
-        throw new ConflictError(`Language "${code}" has graphemes, phonemes or words and cannot be deleted`);
+        throw new ConflictError(
+          `Language "${code}" has graphemes, phonemes, words or app contents and cannot be deleted`,
+        );
       }
       if (!deleted) throw new NotFoundError(`Language "${code}" not found`);
       await onChange('language deleted');
