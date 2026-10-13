@@ -15,6 +15,8 @@ export interface LanguagesServiceDeps {
   repository: LanguagesRepository;
   /** Every lang-tier content item; supplied by the content-items feature. */
   listLangContent: () => Promise<LangContentRef[]>;
+  /** Graphemes + phonemes + words of a language; supplied by the phonics feature (default: none). */
+  countPhonics?: (code: string) => Promise<number>;
   /** Called after a successful editorial change, e.g. to schedule a rebuild. */
   onChange?: (reason: string) => Promise<void>;
   now?: () => Date;
@@ -56,6 +58,7 @@ const toLanguage = (row: LanguageRecord, counts: GameCounts): Language => ({
 export function createLanguagesService({
   repository,
   listLangContent,
+  countPhonics = () => Promise.resolve(0),
   onChange = () => Promise.resolve(),
   now = () => new Date(),
 }: LanguagesServiceDeps): LanguagesService {
@@ -111,6 +114,9 @@ export function createLanguagesService({
         throw new ConflictError(
           `Language "${code}" has content (${String(production)} production, ${String(development)} development) and cannot be deleted`,
         );
+      }
+      if ((await countPhonics(code)) > 0) {
+        throw new ConflictError(`Language "${code}" has graphemes, phonemes or words and cannot be deleted`);
       }
       if (!(await repository.deleteByCode(code))) throw new NotFoundError(`Language "${code}" not found`);
       await onChange('language deleted');

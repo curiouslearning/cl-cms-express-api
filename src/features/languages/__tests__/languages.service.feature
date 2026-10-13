@@ -23,3 +23,8 @@ Feature: Languages service
       | ftm        |          | sw       | development |
     When I try to delete the language "sw"
     Then a "ConflictError" should be raised
+
+  Scenario: A language with phonics content cannot be deleted
+    Given the language "sw" has 3 graphemes, phonemes or words
+    When I try to delete the language "sw"
+    Then a "ConflictError" should be raised

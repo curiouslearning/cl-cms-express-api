@@ -183,6 +183,7 @@ export function buildCms({
       router: languagesModule({
         repository: repos.languages,
         listLangContent: () => repos.contentItems.findAll({ kind: 'lang' }),
+        countPhonics: phonics.countForLanguage,
         onChange,
       }),
     },

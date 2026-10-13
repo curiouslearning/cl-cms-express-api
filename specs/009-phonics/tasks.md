@@ -65,11 +65,12 @@ Order: schema/repository, then service + routes per resource, then media, infras
     → 409; roles.
   - **Add**: word service + routes, mount `/api/words`, openapi.yaml (`Word`, `WordSegment`).
   - **Done.** Red: 18 new word scenarios failed (no route). Green: 72 API scenarios on mocks and Postgres; contract test covers the two new paths.
-- [ ] T006 [US2] Language delete guard.
+- [X] T006 [US2] Language delete guard.
   - **Red first**: `languages.api.feature`: a language with only phonics content → 409 "has graphemes, phonemes or
     words"; after deleting them → 204. `languages.service.feature`: the port is consulted.
   - **Add**: `countPhonics` port in `languagesModule`, wired to `phonics.countForLanguage` in `app.ts`.
 
+  - **Done.** Red: the API scenario got 204 instead of 409 and the service scenario had no steps. Green: languages API 13/13 and service 4/4; `countPhonics` is wired to `phonics.countForLanguage` in `app.ts`.
 ## Phase 3: Media
 
 - [ ] T007 [US4] Grapheme image, sound audio and word audio: upload, serve, delete, cleanup.

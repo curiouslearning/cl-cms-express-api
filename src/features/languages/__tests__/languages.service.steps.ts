@@ -13,11 +13,13 @@ defineFeature(feature, (test) => {
   let counts: ReturnType<typeof countGames>;
   let created: Language;
   let thrown: unknown;
+  let phonics: Record<string, number>;
 
   const service = () =>
     createLanguagesService({
       repository: createMockLanguagesRepository(),
       listLangContent: () => Promise.resolve(packs),
+      countPhonics: (code) => Promise.resolve(phonics[code] ?? 0),
       now: () => clock,
     });
 
@@ -31,6 +33,7 @@ defineFeature(feature, (test) => {
     packs = [];
     clock = new Date();
     thrown = undefined;
+    phonics = {};
   });
 
   test('A game counts as production when any of its language packs is in production', ({ given, when, then, and }) => {
@@ -62,6 +65,18 @@ defineFeature(feature, (test) => {
 
   test('A language with any content cannot be deleted', ({ given, when, then }) => {
     givenPacks(given);
+    when(/^I try to delete the language "(.*)"$/, async (code: string) => {
+      thrown = await captureError(() => service().remove(code));
+    });
+    then(/^a "(.*)" should be raised$/, (name: string) => {
+      expectErrorNamed(thrown, name);
+    });
+  });
+
+  test('A language with phonics content cannot be deleted', ({ given, when, then }) => {
+    given(/^the language "(.*)" has (\d+) graphemes, phonemes or words$/, (code: string, n: string) => {
+      phonics[code] = Number(n);
+    });
     when(/^I try to delete the language "(.*)"$/, async (code: string) => {
       thrown = await captureError(() => service().remove(code));
     });

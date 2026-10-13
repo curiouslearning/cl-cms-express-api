@@ -119,3 +119,17 @@ Feature: Languages API
     Given I am signed in as an admin
     When I DELETE "/api/languages/zz"
     Then the response status should be 404
+
+  Scenario: A language with graphemes, phonemes or words cannot be deleted (spec 009)
+    Given I am signed in as an editor
+    When I POST "/api/phonemes" with:
+      """
+      { "languageCode": "haitian-creole", "label": "ou" }
+      """
+    And I remember the response field "id" as "phoneme"
+    And I DELETE "/api/languages/haitian-creole"
+    Then the response status should be 409
+    And the error message should mention "graphemes, phonemes or words"
+    When I DELETE "/api/phonemes/{{phoneme}}"
+    And I DELETE "/api/languages/haitian-creole"
+    Then the response status should be 204
