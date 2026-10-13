@@ -174,3 +174,294 @@ Feature: Phonics API (contract v1: graphemes, phonemes, sounds and words)
     Given I am not signed in
     When I GET "/api/phonemes?language=en"
     Then the response status should be 401
+
+  # ── Graphemes ──────────────────────────────────────────────────────────────────────────────────────────────────
+
+  Scenario: Listing a language's graphemes with their sounds, sorted by text
+    Given I am signed in as a contributor
+    When I GET "/api/graphemes?language=en&v=1"
+    Then the response status should be 200
+    And the response should be a list of 26 items
+    And the response field "2" should equal { "id": "10000000-0000-4000-8000-000000000003", "languageCode": "en", "text": "c", "notes": "", "hasImage": false, "sounds": [{ "id": "30000000-0000-4000-8000-000000000003", "graphemeId": "10000000-0000-4000-8000-000000000003", "phoneme": { "id": "20000000-0000-4000-8000-000000000003", "label": "c", "ipa": null }, "hasAudio": false, "sortOrder": 0 }], "createdAt": "2026-10-13T00:00:00.000Z", "updatedAt": "2026-10-13T00:00:00.000Z" }
+    And the response field "25.text" should equal "z"
+
+  Scenario: Listing graphemes needs a language; an unknown one has none
+    Given I am signed in as a contributor
+    When I GET "/api/graphemes"
+    Then the response status should be 400
+    And the error code should be "VALIDATION_ERROR"
+    When I GET "/api/graphemes?language=xx"
+    Then the response status should be 200
+    And the response should be a list of 0 items
+
+  Scenario: Fetching one grapheme
+    Given I am signed in as a contributor
+    When I GET "/api/graphemes/10000000-0000-4000-8000-000000000001"
+    Then the response status should be 200
+    And the response field "text" should equal "a"
+    And the response field "sounds.0.phoneme.label" should equal "a"
+    When I GET "/api/graphemes/99999999-0000-4000-8000-000000000001"
+    Then the response status should be 404
+    When I GET "/api/graphemes/not-a-uuid"
+    Then the response status should be 400
+
+  Scenario: Creating a grapheme
+    Given I am signed in as an editor
+    When I POST "/api/graphemes" with:
+      """
+      { "languageCode": "en", "text": " sh " }
+      """
+    Then the response status should be 201
+    And the response header "Location" should match "^/api/graphemes/[0-9a-f-]{36}$"
+    And the response should match:
+      """
+      { "languageCode": "en", "text": "sh", "notes": "", "hasImage": false, "sounds": [] }
+      """
+    When I GET the returned location
+    Then the response status should be 200
+    And the response field "text" should equal "sh"
+
+  Scenario: Grapheme texts are unique per language, case-sensitively
+    Given I am signed in as an editor
+    When I POST "/api/graphemes" with:
+      """
+      { "languageCode": "en", "text": "a" }
+      """
+    Then the response status should be 409
+    When I POST "/api/graphemes" with:
+      """
+      { "languageCode": "en", "text": "A", "notes": "capital" }
+      """
+    Then the response status should be 201
+    And the response field "notes" should equal "capital"
+
+  Scenario: A grapheme for an unknown language is a validation error
+    Given I am signed in as an editor
+    When I POST "/api/graphemes" with:
+      """
+      { "languageCode": "xx", "text": "a" }
+      """
+    Then the response status should be 400
+    And the error code should be "VALIDATION_ERROR"
+    And the response field "error.details.0.path" should equal ["languageCode"]
+
+  Scenario Outline: Rejecting invalid grapheme details
+    Given I am signed in as an editor
+    When I <method> "<url>" with:
+      """
+      <body>
+      """
+    Then the response status should be 400
+    And the error code should be "VALIDATION_ERROR"
+
+    Examples:
+      | method | url                                                   | body                                          |
+      | POST   | /api/graphemes                                        | { "languageCode": "en", "text": " " }         |
+      | POST   | /api/graphemes                                        | { "languageCode": "en", "text": "x", "x": 1 } |
+      | PATCH  | /api/graphemes/10000000-0000-4000-8000-000000000001   | { "languageCode": "fr" }                      |
+      | PATCH  | /api/graphemes/10000000-0000-4000-8000-000000000001   | { "text": "" }                                |
+
+  Scenario: Updating a grapheme's text and notes
+    Given I am signed in as an editor
+    When I PATCH "/api/graphemes/10000000-0000-4000-8000-000000000001" with:
+      """
+      { "text": "ah", "notes": " as in father " }
+      """
+    Then the response status should be 200
+    And the response should match:
+      """
+      { "id": "10000000-0000-4000-8000-000000000001", "text": "ah", "notes": "as in father", "createdAt": "2026-10-13T00:00:00.000Z" }
+      """
+    And the response field "updatedAt" should match "^20\d\d-"
+    And the response field "sounds" should be a list of 1 item
+
+  Scenario: Renaming a grapheme to a taken text is a conflict; unknown graphemes are not found
+    Given I am signed in as an editor
+    When I PATCH "/api/graphemes/10000000-0000-4000-8000-000000000001" with:
+      """
+      { "text": "b" }
+      """
+    Then the response status should be 409
+    When I PATCH "/api/graphemes/99999999-0000-4000-8000-000000000001" with:
+      """
+      { "notes": "x" }
+      """
+    Then the response status should be 404
+    When I DELETE "/api/graphemes/99999999-0000-4000-8000-000000000001"
+    Then the response status should be 404
+
+  Scenario: Deleting a grapheme deletes its sounds
+    Given I am signed in as an editor
+    When I DELETE "/api/graphemes/10000000-0000-4000-8000-000000000003"
+    Then the response status should be 204
+    And the response body should be empty
+    When I GET "/api/graphemes/10000000-0000-4000-8000-000000000003"
+    Then the response status should be 404
+    When I DELETE "/api/phonemes/20000000-0000-4000-8000-000000000003"
+    Then the response status should be 204
+
+  # ── Sounds ─────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  Scenario: Adding a sound puts it last in the grapheme's order
+    Given I am signed in as an editor
+    When I POST "/api/phonemes" with:
+      """
+      { "languageCode": "en", "label": "/s/", "ipa": "s" }
+      """
+    And I remember the response field "id" as "s"
+    And I POST "/api/graphemes/10000000-0000-4000-8000-000000000003/sounds" with:
+      """
+      { "phonemeId": "{{s}}" }
+      """
+    Then the response status should be 201
+    And the response header "Location" should match "^/api/graphemes/10000000-0000-4000-8000-000000000003/sounds/[0-9a-f-]{36}$"
+    And the response should match:
+      """
+      { "graphemeId": "10000000-0000-4000-8000-000000000003", "phoneme": { "label": "/s/", "ipa": "s" }, "hasAudio": false, "sortOrder": 1 }
+      """
+    When I GET "/api/graphemes/10000000-0000-4000-8000-000000000003"
+    Then the response field "sounds" should be a list of 2 items
+    And the response field "sounds.1.phoneme.label" should equal "/s/"
+
+  Scenario: A grapheme has a phoneme only once
+    Given I am signed in as an editor
+    When I POST "/api/graphemes/10000000-0000-4000-8000-000000000003/sounds" with:
+      """
+      { "phonemeId": "20000000-0000-4000-8000-000000000003" }
+      """
+    Then the response status should be 409
+
+  Scenario: A sound's phoneme must exist in the grapheme's language
+    Given I am signed in as an editor
+    When I POST "/api/phonemes" with:
+      """
+      { "languageCode": "fr", "label": "k" }
+      """
+    And I remember the response field "id" as "frenchK"
+    And I POST "/api/graphemes/10000000-0000-4000-8000-000000000003/sounds" with:
+      """
+      { "phonemeId": "{{frenchK}}" }
+      """
+    Then the response status should be 400
+    And the error code should be "VALIDATION_ERROR"
+    And the response field "error.details.0.path" should equal ["phonemeId"]
+    When I POST "/api/graphemes/10000000-0000-4000-8000-000000000003/sounds" with:
+      """
+      { "phonemeId": "99999999-0000-4000-8000-000000000001" }
+      """
+    Then the response status should be 400
+    And the error code should be "VALIDATION_ERROR"
+    When I POST "/api/graphemes/99999999-0000-4000-8000-000000000001/sounds" with:
+      """
+      { "phonemeId": "20000000-0000-4000-8000-000000000003" }
+      """
+    Then the response status should be 404
+
+  Scenario: Reordering and relinking a sound
+    Given I am signed in as an editor
+    When I POST "/api/phonemes" with:
+      """
+      { "languageCode": "en", "label": "/s/" }
+      """
+    And I remember the response field "id" as "s"
+    And I POST "/api/graphemes/10000000-0000-4000-8000-000000000003/sounds" with:
+      """
+      { "phonemeId": "{{s}}" }
+      """
+    And I remember the response field "id" as "soundS"
+    And I PATCH "/api/graphemes/10000000-0000-4000-8000-000000000003/sounds/30000000-0000-4000-8000-000000000003" with:
+      """
+      { "sortOrder": 5 }
+      """
+    Then the response status should be 200
+    And the response should match:
+      """
+      { "id": "30000000-0000-4000-8000-000000000003", "sortOrder": 5, "phoneme": { "label": "c" } }
+      """
+    When I GET "/api/graphemes/10000000-0000-4000-8000-000000000003"
+    Then the response field "sounds.0.phoneme.label" should equal "/s/"
+    When I POST "/api/phonemes" with:
+      """
+      { "languageCode": "en", "label": "/k/" }
+      """
+    And I remember the response field "id" as "k"
+    And I PATCH "/api/graphemes/10000000-0000-4000-8000-000000000003/sounds/30000000-0000-4000-8000-000000000003" with:
+      """
+      { "phonemeId": "{{k}}" }
+      """
+    Then the response status should be 200
+    And the response field "phoneme.label" should equal "/k/"
+    When I PATCH "/api/graphemes/10000000-0000-4000-8000-000000000003/sounds/{{soundS}}" with:
+      """
+      { "phonemeId": "{{k}}" }
+      """
+    Then the response status should be 409
+
+  Scenario: Relinking a sound to a phoneme of another language is a validation error
+    Given I am signed in as an editor
+    When I POST "/api/phonemes" with:
+      """
+      { "languageCode": "fr", "label": "k" }
+      """
+    And I remember the response field "id" as "frenchK"
+    And I PATCH "/api/graphemes/10000000-0000-4000-8000-000000000003/sounds/30000000-0000-4000-8000-000000000003" with:
+      """
+      { "phonemeId": "{{frenchK}}" }
+      """
+    Then the response status should be 400
+    And the error code should be "VALIDATION_ERROR"
+
+  Scenario Outline: Rejecting invalid sound details
+    Given I am signed in as an editor
+    When I <method> "<url>" with:
+      """
+      <body>
+      """
+    Then the response status should be 400
+    And the error code should be "VALIDATION_ERROR"
+
+    Examples:
+      | method | url                                                                                             | body                    |
+      | POST   | /api/graphemes/10000000-0000-4000-8000-000000000003/sounds                                      | { "phonemeId": "nope" } |
+      | POST   | /api/graphemes/10000000-0000-4000-8000-000000000003/sounds                                      | { }                     |
+      | PATCH  | /api/graphemes/10000000-0000-4000-8000-000000000003/sounds/30000000-0000-4000-8000-000000000003 | { "sortOrder": -1 }     |
+      | PATCH  | /api/graphemes/10000000-0000-4000-8000-000000000003/sounds/30000000-0000-4000-8000-000000000003 | { "sortOrder": 1.5 }    |
+      | PATCH  | /api/graphemes/10000000-0000-4000-8000-000000000003/sounds/30000000-0000-4000-8000-000000000003 | { "audioKey": "x" }     |
+
+  Scenario: A sound is addressed through its own grapheme only
+    Given I am signed in as an editor
+    When I PATCH "/api/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000003" with:
+      """
+      { "sortOrder": 2 }
+      """
+    Then the response status should be 404
+    When I DELETE "/api/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000003"
+    Then the response status should be 404
+    When I DELETE "/api/graphemes/10000000-0000-4000-8000-000000000003/sounds/99999999-0000-4000-8000-000000000001"
+    Then the response status should be 404
+
+  Scenario: Deleting a sound
+    Given I am signed in as an editor
+    When I DELETE "/api/graphemes/10000000-0000-4000-8000-000000000003/sounds/30000000-0000-4000-8000-000000000003"
+    Then the response status should be 204
+    When I GET "/api/graphemes/10000000-0000-4000-8000-000000000003"
+    Then the response field "sounds" should be a list of 0 items
+
+  Scenario Outline: Contributors read graphemes but cannot change them or their sounds
+    Given I am signed in as a contributor
+    When I send <method> "<url>" with the body <body>
+    Then the response status should be 403
+
+    Examples:
+      | method | url                                                                                             | body                                                    |
+      | POST   | /api/graphemes                                                                                  | { "languageCode": "en", "text": "x" }                   |
+      | PATCH  | /api/graphemes/10000000-0000-4000-8000-000000000001                                             | { "notes": "x" }                                        |
+      | DELETE | /api/graphemes/10000000-0000-4000-8000-000000000001                                             | none                                                    |
+      | POST   | /api/graphemes/10000000-0000-4000-8000-000000000003/sounds                                      | { "phonemeId": "20000000-0000-4000-8000-000000000001" } |
+      | PATCH  | /api/graphemes/10000000-0000-4000-8000-000000000003/sounds/30000000-0000-4000-8000-000000000003 | { "sortOrder": 1 }                                      |
+      | DELETE | /api/graphemes/10000000-0000-4000-8000-000000000003/sounds/30000000-0000-4000-8000-000000000003 | none                                                    |
+
+  Scenario: Anonymous callers cannot read graphemes
+    Given I am not signed in
+    When I GET "/api/graphemes?language=en"
+    Then the response status should be 401

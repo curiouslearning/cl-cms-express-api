@@ -24,3 +24,22 @@ export const updatePhonemeSchema = z.object({ label, ipa }).partial().strict();
 
 export type CreatePhonemeInput = z.infer<typeof createPhonemeSchema>;
 export type UpdatePhonemeInput = z.infer<typeof updatePhonemeSchema>;
+
+export const soundParamsSchema = z.object({ id: z.uuid(), soundId: z.uuid() });
+
+const text = z.string().trim().min(1, 'Text is required').max(100);
+const notes = z.string().trim().max(1000);
+
+export const createGraphemeSchema = z.object({ languageCode, text, notes: notes.default('') }).strict();
+/** The language is immutable. */
+export const updateGraphemeSchema = z.object({ text, notes }).partial().strict();
+
+const sortOrder = z.number().int().min(0).max(1_000_000);
+
+export const createSoundSchema = z.object({ phonemeId: z.uuid() }).strict();
+export const updateSoundSchema = z.object({ phonemeId: z.uuid(), sortOrder }).partial().strict();
+
+export type CreateGraphemeInput = z.infer<typeof createGraphemeSchema>;
+export type UpdateGraphemeInput = z.infer<typeof updateGraphemeSchema>;
+export type CreateSoundInput = z.infer<typeof createSoundSchema>;
+export type UpdateSoundInput = z.infer<typeof updateSoundSchema>;

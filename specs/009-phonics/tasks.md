@@ -49,7 +49,7 @@ Order: schema/repository, then service + routes per resource, then media, infras
     `phonics.routes.ts`, `phonicsModule`, mount `/api/phonemes` in `app.ts` with `languageExists`, openapi.yaml
     (`/api/phonemes`, `/api/phonemes/{id}`, schemas `Phoneme`).
   - **Done.** Red: 21/22 phoneme API scenarios failed (no route). Green: 22 API + 3 service scenarios; contract test covers the two new paths. Shared: `ValidationError` (400 `VALIDATION_ERROR` with `details`), the error handler sends any `AppError`'s details; API steps remember response fields and fill `{{name}}` in URLs and bodies.
-- [ ] T004 [US2] Graphemes and sounds API.
+- [X] T004 [US2] Graphemes and sounds API.
   - **Red first**: api scenarios: list (26 a–z with sounds), get (404, malformed 400), create (201 + Location, notes
     default, duplicate 409, unknown language 400), patch (text, notes, taken 409), delete (204, sounds gone);
     sounds: add (201, sortOrder last, same phoneme 409, other-language phoneme 400, unknown phoneme 400), patch
@@ -57,6 +57,7 @@ Order: schema/repository, then service + routes per resource, then media, infras
     (401/403).
   - **Add**: grapheme and sound service + routes, mount `/api/graphemes`, openapi.yaml (`Grapheme`, `Sound`,
     `PhonemeRef` schemas and 4 paths).
+  - **Done.** Red: 31 of the new grapheme and sound scenarios failed (no route). Green: 54 API scenarios on mocks and Postgres; contract test covers the four new paths.
 - [ ] T005 [US3] Words API.
   - **Red first**: api scenarios: create "cat" with c·a·t sounds (segments with `graphemeText` and phoneme), empty
     segments, repeated sound, sound of another language 400, unknown sound 400, duplicate 409, unknown language 400;

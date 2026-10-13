@@ -12,3 +12,25 @@ export interface PhonemeRef {
 export interface Phoneme extends PhonemeRef {
   languageCode: string;
 }
+
+/** One grapheme making one phoneme (a grapheme–phoneme correspondence); holds the audio. */
+export interface Sound {
+  id: string;
+  graphemeId: string;
+  phoneme: PhonemeRef;
+  hasAudio: boolean;
+  sortOrder: number;
+}
+
+/** A written unit of a language ("c", "sh", "ane"). */
+export interface Grapheme {
+  id: string;
+  languageCode: string;
+  text: string;
+  notes: string;
+  hasImage: boolean;
+  /** Ordered by `sortOrder` (ties: creation, then id). */
+  sounds: Sound[];
+  createdAt: string;
+  updatedAt: string;
+}

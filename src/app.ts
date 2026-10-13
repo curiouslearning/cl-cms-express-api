@@ -220,6 +220,7 @@ export function buildCms({
       }),
     },
     { path: '/api/manifests', access: 'signed-in', router: manifests.router },
+    { path: '/api/graphemes', access: 'signed-in', router: phonics.graphemes },
     { path: '/api/phonemes', access: 'signed-in', router: phonics.phonemes },
     { path: '/api/mcp-tokens', access: 'session', router: mcpTokensModule({ repository: repos.mcpTokens }) },
     { path: '/api/publishing', access: 'signed-in', router: publishing.router },
