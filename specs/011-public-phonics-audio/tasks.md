@@ -10,7 +10,7 @@ inside each task. No schema or migration changes.
 
 ## Phase 1: App schemas (US3)
 
-- [ ] T001 [US3] Register the `x-cms-source` annotation keyword in the apps Ajv.
+- [X] T001 [US3] Register the `x-cms-source` annotation keyword in the apps Ajv.
   - **Red first**: `apps.json-schema.service.feature`: a strict-mode schema carrying `"x-cms-source": "grapheme"`,
     `["grapheme","word"]` and `"audio"` next to a `$ref` compiles; documents with any strings in the annotated
     fields validate, and a document breaking another rule is still invalid. `apps.api.feature`: an admin registers

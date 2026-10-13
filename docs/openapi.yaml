@@ -2065,7 +2065,10 @@ components:
   schemas:
     AppSchemaDocument:
       type: object
-      description: A JSON Schema (draft 2020-12) document with a top-level string `x-schema-version`.
+      description: >-
+        A JSON Schema (draft 2020-12) document with a top-level string `x-schema-version`. The annotation keyword
+        `x-cms-source` (contract v3 §5: `"grapheme"`, `"word"`, `"audio"` or a list of them, on string properties) is
+        accepted anywhere with any value and never affects validation.
       required: [x-schema-version]
       properties:
         x-schema-version: { type: string, minLength: 1 }

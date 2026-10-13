@@ -83,6 +83,16 @@ Feature: Apps API (spec 010)
     Then the response status should be 200
     And the response field "name" should equal "Word Garden"
 
+  Scenario: An uploaded schema carrying the x-cms-source annotation is accepted (contract v3 §5)
+    Given I am signed in as an admin
+    When I POST "/api/apps" with:
+      """
+      { "name": "Annotated", "url": "https://annotated.example.org/", "schema": { "x-schema-version": "2.1.0", "type": "object", "properties": { "StoneText": { "type": "string", "x-cms-source": "grapheme" }, "PromptText": { "type": "string", "x-cms-source": ["grapheme", "word"] } } } }
+      """
+    Then the response status should be 201
+    And the response field "schemaVersion" should equal "2.1.0"
+    And the response field "schema.properties.PromptText.x-cms-source" should equal ["grapheme", "word"]
+
   Scenario: An app name is unique, case-sensitively
     Given I am signed in as an admin
     When I POST "/api/apps" with:

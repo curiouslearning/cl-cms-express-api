@@ -11,6 +11,29 @@ Feature: App schemas and content validation
     When I validate the English starter fixture against the FTM schema fixture
     Then the document should be valid
 
+  Scenario: The x-cms-source annotation (contract v3 §5) compiles in strict mode and never affects validation
+    Given the annotated schema {"x-schema-version":"2.1.0","type":"object","required":["StoneText","PromptText","PromptAudio"],"additionalProperties":false,"properties":{"StoneText":{"type":"string","x-cms-source":"grapheme"},"PromptText":{"type":"string","x-cms-source":["grapheme","word"]},"PromptAudio":{"$ref":"#/$defs/audio","x-cms-source":"audio"},"Other":{"type":"string","x-cms-source":"something-new"}},"$defs":{"audio":{"type":"string","minLength":1}}}
+    When I check the annotated schema
+    Then the schema should be accepted with the version "2.1.0"
+    When I validate the document {"StoneText":"not a grapheme","PromptText":"anything","PromptAudio":"https://elsewhere.example.org/a.mp3","Other":"x"} against the annotated schema
+    Then the document should be valid
+    When I validate the document {"StoneText":"a","PromptText":"b","PromptAudio":""} against the annotated schema
+    Then the document should be invalid with 1 problem
+    And the problems should be:
+      | path         | message                                  |
+      | /PromptAudio | must NOT have fewer than 1 characters    |
+
+  Scenario Outline: x-cms-source is accepted with any value
+    When I check the schema {"x-schema-version":"1.0.0","type":"object","properties":{"a":{"type":"string","x-cms-source":<value>}}}
+    Then the schema should be accepted with the version "1.0.0"
+
+    Examples:
+      | value              |
+      | "word"             |
+      | ["grapheme","word"] |
+      | 3                  |
+      | null               |
+
   Scenario Outline: A schema without a usable version, or that does not compile, is refused
     When I check the schema <schema>
     Then the schema should be refused with a message mentioning "<problem>"

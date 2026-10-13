@@ -6,6 +6,11 @@ import Ajv2020 from 'ajv/dist/2020.js';
 
 /** The top-level keyword holding an app schema's version (contract §1). */
 export const SCHEMA_VERSION_KEYWORD = 'x-schema-version';
+/**
+ * Annotation telling the CMS where a string field's value can be picked from (contract v3 §5: "grapheme", "word",
+ * "audio" or a list of them). Registered without a validate function: it never affects validation, any value is fine.
+ */
+export const CMS_SOURCE_KEYWORD = 'x-cms-source';
 /** At most this many problems are listed for an invalid document; the total is kept. */
 export const MAX_CONTENT_ISSUES = 50;
 /** Default number of compiled validators kept in memory. */
@@ -33,6 +38,7 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
 export function compileSchema(schema: Record<string, unknown>): ValidateFunction {
   const ajv = new Ajv2020({ strict: true, allErrors: true });
   ajv.addKeyword({ keyword: SCHEMA_VERSION_KEYWORD, schemaType: 'string' });
+  ajv.addKeyword({ keyword: CMS_SOURCE_KEYWORD });
   return ajv.compile(schema);
 }
 

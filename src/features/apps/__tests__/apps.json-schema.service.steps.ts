@@ -31,6 +31,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   let cache: ValidatorCache;
   let compiles = 0;
   let failure: unknown;
+  let annotated: unknown;
 
   const counting = (schema: Record<string, unknown>) => {
     compiles += 1;
@@ -53,6 +54,18 @@ const steps: StepDefinitions = ({ given, when, then }) => {
 
   when('I check the FTM schema fixture', () => {
     checked = checkSchema(ftmSchemaFixture());
+  });
+
+  given(/^the annotated schema (.+)$/, (json: string) => {
+    annotated = parse(json);
+  });
+
+  when('I check the annotated schema', () => {
+    checked = checkSchema(annotated);
+  });
+
+  when(/^I validate the document (.+) against the annotated schema$/, (data: string) => {
+    result = validateOnce(annotated, parse(data));
   });
 
   when(/^I check the schema (.+)$/, (json: string) => {
