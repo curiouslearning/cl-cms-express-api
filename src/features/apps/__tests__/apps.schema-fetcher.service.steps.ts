@@ -166,6 +166,12 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     expect((failure as SchemaFetchError).reason).toContain(reason);
   });
 
+  then(/^the failure reason should not contain "(.*)"$/, (text: string) => {
+    expect(failure).toBeInstanceOf(SchemaFetchError);
+    expect((failure as SchemaFetchError).reason).not.toContain(text);
+    expect((failure as SchemaFetchError).message).not.toContain(text);
+  });
+
   then(/^(\d+) requests? should have been made$/, (count: string) => {
     expect(requests).toHaveLength(Number(count));
   });

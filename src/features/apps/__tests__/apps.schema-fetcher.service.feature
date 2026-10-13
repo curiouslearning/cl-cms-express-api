@@ -66,9 +66,10 @@ Feature: Fetching an app's schema from the app
     And 0 requests should have been made
 
     Examples:
-      | url                   | reason                 |
-      | ftp://games.test/s    | not an http(s) URL     |
-      | not a url             | not an http(s) URL     |
+      | url                       | reason                 |
+      | ftp://games.test/s        | not an http(s) URL     |
+      | not a url                 | not an http(s) URL     |
+      | http://u:pw@games.test/s  | a URL with credentials |
 
   Scenario Outline: Answers that are not a usable schema document fail
     Given "https://a.test/s.json" answers <status> with the body <body>
@@ -121,3 +122,22 @@ Feature: Fetching an app's schema from the app
     Given "https://a.test/s.json" fails with a cause that only has the code "ECONNRESET"
     When I fetch the schema from "https://a.test/s.json"
     Then the fetch should fail with "the request failed (fetch failed: ECONNRESET)"
+
+  Scenario Outline: A redirect to a URL with credentials is refused without naming it
+    Given "https://a.test/s.json" redirects with 302 to "<location>"
+    When I fetch the schema from "https://a.test/s.json"
+    Then the fetch should fail with "redirected to a URL with credentials"
+    And the failure reason should not contain "secret"
+    And the requested URLs should be "https://a.test/s.json"
+
+    Examples:
+      | location                          |
+      | http://u:secret@127.0.0.1/        |
+      | https://secret@b.test/s.json      |
+      | //u:secret@b.test/s.json          |
+
+  Scenario: A network error that quotes a URL with credentials is reported without them
+    Given "https://a.test/s.json" fails with a network error "Request cannot be constructed from a URL that includes credentials: http://u:secret@127.0.0.1/x"
+    When I fetch the schema from "https://a.test/s.json"
+    Then the fetch should fail with "http://127.0.0.1/x"
+    And the failure reason should not contain "secret"

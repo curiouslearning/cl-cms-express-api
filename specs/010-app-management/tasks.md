@@ -167,7 +167,7 @@ language guard.
 
 ## Phase 9: QA round 2 (2026-10-13)
 
-- [ ] T016 [US5] Never follow a redirect to a URL with credentials, and never echo userinfo in a fetch failure.
+- [X] T016 [US5] Never follow a redirect to a URL with credentials, and never echo userinfo in a fetch failure.
   - Found by QA: `302 Location: http://u:secret@127.0.0.1/` was followed; Node's fetch then threw "Request cannot be
     constructed from a URL that includes credentials: http://u:secret@…", which reached the 422 message.
   - **Red first**: `apps.schema-fetcher.service.feature`: such a redirect fails with "redirected to a URL with

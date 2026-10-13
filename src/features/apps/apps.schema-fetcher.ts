@@ -33,6 +33,10 @@ export interface HttpSchemaFetcherOptions {
 const SCHEMA_FILE = 'content-schema.json';
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 const isHttp = (url: URL): boolean => url.protocol === 'http:' || url.protocol === 'https:';
+const hasCredentials = (url: URL): boolean => url.username !== '' || url.password !== '';
+
+/** Removes the userinfo of every URL quoted in a text, so no reason can echo a username or password. */
+const withoutUserinfo = (text: string): string => text.replace(/\b([a-z][a-z0-9+.-]*:\/\/)[^\s/?#@]*@/gi, '$1');
 
 /**
  * `content-schema.json` next to the app (contract §4): the app URL without query, hash and userinfo; a last path
@@ -137,6 +141,8 @@ export function createHttpSchemaFetcher({
           throw new SchemaFetchError('a redirect to an invalid URL');
         }
         if (!isHttp(next)) throw new SchemaFetchError(`a redirect to a non-http(s) URL (${next.protocol})`);
+        // Never named: the URL holds the credentials.
+        if (hasCredentials(next)) throw new SchemaFetchError('redirected to a URL with credentials');
         current = next;
         continue;
       }
@@ -161,13 +167,14 @@ export function createHttpSchemaFetcher({
       throw new SchemaFetchError('not an http(s) URL');
     }
     if (!isHttp(start)) throw new SchemaFetchError('not an http(s) URL');
+    if (hasCredentials(start)) throw new SchemaFetchError('a URL with credentials');
     const signal = AbortSignal.timeout(timeoutMs);
     try {
       return await fetchFrom(start, signal);
     } catch (error: unknown) {
       if (error instanceof SchemaFetchError) throw error;
       if (signal.aborted) throw new SchemaFetchError(`no answer within ${String(timeoutMs / 1000)} s`);
-      throw new SchemaFetchError(`the request failed (${describe(error)})`);
+      throw new SchemaFetchError(`the request failed (${withoutUserinfo(describe(error))})`);
     }
   };
 }
