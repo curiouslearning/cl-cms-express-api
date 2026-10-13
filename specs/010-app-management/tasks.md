@@ -132,8 +132,18 @@ language guard.
   - **Add**: `countAppContents` port in the languages service (message), reference count in `repositories.ts`
     (mock and Postgres) includes app contents, wiring in `app.ts`.
 
+## Phase 7: Fixes found while verifying
+
+- [ ] T011 [US5] Name the reason of a refused connection in `SCHEMA_FETCH_FAILED`.
+  - Found by booting the built server: fetching `http://localhost:8080/content-schema.json` with nothing listening
+    answered "the request failed (fetch failed: )", because Node's cause is an `AggregateError` (IPv6 and IPv4
+    attempts) with an empty message.
+  - **Red first**: `apps.schema-fetcher.service.feature`: an `AggregateError` cause names its first inner error; a
+    cause with only a `code` names the code.
+  - **Add**: the cause description in `apps.schema-fetcher.ts`.
+
 ## Dependencies
 
-T001 → T002 → T003 → T004 → T005 → T010 → T006 → T007 → T008; T009 needs T001 and T007 (contents via the API). Sequential
+T001 → T002 → T003 → T004 → T005 → T010 → T006 → T007 → T008; T009 needs T001 and T007; T011 needs T004 (contents via the API). Sequential
 (one shared app wiring). Renumbered on 2026-10-13 for contract v2: T003, T004 and T006 are new; the former T003–T006
 are now T005, T007, T008 and T009.
