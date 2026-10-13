@@ -4,8 +4,8 @@
 by `ENV_FILE`). Real environment variables always win over the file. Every value is validated at start-up
 (`src/config/env.ts`), and an invalid value stops the server with a message naming the variable.
 
-- **Local development**: `cp .env.example .env`. The defaults run the whole CMS on mock data with mock sign-in. You
-  normally change nothing.
+- **Local development**: `cp .env.example .env`. It runs the CMS on the local Postgres database (see "Local Postgres"
+  below) with mock sign-in. Set `DATA_SOURCE=mock` to run without any database.
 - **Production** (Cloud Run): non-secret values are set as Cloud Run environment variables, from the committed
   `deploy/<env>.env.yaml` files (see [`docs/deploy.md`](docs/deploy.md)). Secrets are mounted
   from **Google Secret Manager** (POC project `crparent-cms`; the POC maps them in
@@ -22,7 +22,11 @@ A test (`src/config/__tests__/env-docs.feature`) fails if this file, `.env.examp
 | `ENV_FILE` | no | `.env` | no | leave unset (commented out in `.env.example`: it is read before the file) | unset; Cloud Run passes real env vars |
 | `TRUST_PROXY` | yes behind a proxy | `0` | no | `0` | **`1` behind Cloud Run** (the Docker image sets it). Otherwise every client shares one rate-limit bucket and logs show the proxy's IP |
 | `SHUTDOWN_TIMEOUT_MS` | no | `10000` | no | default | keep below Cloud Run's termination grace (10 s by default; up to 25 000 if raised) |
-| `DATA_SOURCE` | no | `mock` | no | `mock` (no database needed) | `mock` until B-LATER-1 adds `postgres` |
+| `DATA_SOURCE` | no | `mock` | no | `postgres` (local database, below); `mock` needs no database | `mock` until the production database is set up (`postgres` needs `DATABASE_URL`) |
+| `DATABASE_URL` | when `DATA_SOURCE=postgres` | (none) | yes, outside local development | `postgres://cms:cms@localhost:5432/cms` (below). Read only in postgres mode; the `db:*` scripts always read it | Secret Manager `cms-database-url`; never in `deploy/*.env.yaml` (the deploy check refuses it) |
+| `PG_POOL_MAX` | no | `8` | no | default | per instance; small Cloud SQL tiers allow only a few dozen connections in total |
+| `PG_POOL_IDLE_MS` | no | `30000` | no | default | default |
+| `PG_POOL_CONNECT_TIMEOUT_MS` | no | `10000` | no | default | default |
 | `OBJECT_STORE_DIR` | no | `data/objects` | no | default; delete the folder to reseed | a writable path (the image creates `data/objects`); replaced by GCS/R2 with B-LATER-3 |
 | `CORS_ORIGINS` | only for a cross-origin SPA | (empty) | no | empty (same origin via the dev proxy, D4) | depends on M1: empty for same-origin hosting, else the SPA origin(s), comma-separated |
 | `RATE_LIMIT_ENABLED` | no | `true` | no | `true` (`false` only for load tests) | `true` |
@@ -35,6 +39,26 @@ A test (`src/config/__tests__/env-docs.feature`) fails if this file, `.env.examp
 Test accounts (mock sign-in, any role): `admin@curiouslearning.org` (admin), `editor@curiouslearning.org` (user),
 `contributor@curiouslearning.org` (contributor).
 
+### Local Postgres
+
+Local development runs on PostgreSQL 16 installed natively; no Docker is needed or used.
+
+1. **Install and start Postgres 16** on `localhost:5432`:
+   - **Laragon** (Windows): Menu → Tools → Quick add → PostgreSQL, then Menu → PostgreSQL → Start. The binaries
+     (`psql`, `pg_ctl`) are under `<laragon>\bin\postgresql\pgsql-16.*\bin`, which may not be on `PATH`.
+   - **Portable binaries** (any OS): the EDB binaries ZIP; run `initdb -D <dir> -U postgres`, then
+     `pg_ctl -D <dir> start`. No installer needed.
+2. **Create the role and database** once, as the superuser:
+   `psql -U postgres -c "CREATE ROLE cms LOGIN PASSWORD 'cms' CREATEDB" -c "CREATE DATABASE cms OWNER cms"`.
+   `CREATEDB` lets `npm run test:db` create (and drop) its throwaway test database.
+3. **Create the schema and load the mock data**: `npm run db:migrate && npm run db:seed`. Both can be run again
+   safely: they change nothing the second time.
+4. `npm run dev`. `GET /health/ready` lists `"database": "ok"`.
+
+`npm run db:reset` returns the database to the freshly seeded state (it drops and recreates the schema, then migrates
+and seeds). `db:seed` and `db:reset` refuse any `DATABASE_URL` that is not on this machine. The driver is the
+pure-JavaScript `pg`, so no C++ build tools are needed.
+
 ## 2. What the real backends will need (planned, not read yet)
 
 These names come from the POC and stay commented out in `.env.example` until the matching backend exists. Values are
@@ -42,10 +66,6 @@ never written anywhere in this repository.
 
 | Variable | Backend | Secret | Where to get it |
 |---|---|---|---|
-| `DATABASE_URL` | Postgres / Cloud SQL (B-LATER-1, decision M2) | yes | Secret Manager `cms-database-url`; locally a Postgres 16 URL (see "Local Postgres" below) |
-| `PG_POOL_MAX` | Postgres pool | no | tuning; POC default pool size |
-| `PG_POOL_IDLE_MS` | Postgres pool | no | tuning |
-| `PG_POOL_CONNECT_TIMEOUT_MS` | Postgres pool | no | tuning |
 | `CLOUD_SQL_CONNECTION_NAME` | Cloud SQL connector | no | GCP console → Cloud SQL → instance → "Connection name" (`project:region:instance`) |
 | `GOOGLE_CLIENT_ID` | Google OAuth sign-in (B-LATER-2, M3) | no | GCP console → APIs & Services → Credentials → OAuth 2.0 Client (web). Redirect URI = `<API origin>/api/session/google/callback` (final path set by B-LATER-2) |
 | `GOOGLE_CLIENT_SECRET` | Google OAuth | yes | same OAuth client; Secret Manager `cms-google-client-secret` |
@@ -65,15 +85,6 @@ never written anywhere in this repository.
 | `CMS_DEPLOYMENT` | deployment name in logs and status | no | e.g. `staging`, `production` |
 | `GCP_PROJECT_ID` | GCP project | no | `crparent-cms` (POC) |
 | `GCP_REGION` | Cloud Run / Cloud SQL region | no | the region of the service |
-
-**Local Postgres, for later (B-LATER-1).** Nothing needs a database today. When the Postgres work starts, any of
-these gives a local Postgres 16 on `localhost:5432`:
-- **Laragon**: Menu → Tools → Quick add → PostgreSQL.
-- **Docker**: `docker run --name cms-pg -e POSTGRES_USER=cms -e POSTGRES_PASSWORD=<pick a local one> -e POSTGRES_DB=cms -p 5432:5432 -d postgres:16`.
-- **Portable ZIP**: the EDB Windows binaries ZIP; run `initdb`, then `pg_ctl start`. No installer needed.
-
-The driver will be the pure-JavaScript `pg`, so no C++ build tools are needed. `DATABASE_URL` then takes the form
-`postgres://cms:<password>@localhost:5432/cms`.
 
 **Not this service's variables:**
 - `EXPO_PUBLIC_PUBLIC_BUCKET_BASE_URL` belongs to the POC's Expo app (devices), not the API.

@@ -86,9 +86,11 @@ const steps: StepDefinitions = ({ given, and, when, then }) => {
   };
 
   then(
-    /^the safety check should allow exactly the variables the API reads, except "(.*)" and "(.*)"$/,
-    (a: string, b: string) => {
-      const expected = ENV_KEYS.filter((key) => key !== a && key !== b);
+    /^the safety check should allow exactly the variables the API reads, except (.*)$/,
+    (list: string) => {
+      const excepted = [...list.matchAll(/"([^"]+)"/g)].map((match) => match[1]);
+      expect(excepted.length).toBeGreaterThan(1);
+      const expected = ENV_KEYS.filter((key) => !excepted.includes(key));
       expect([...scriptList('allowed_keys')].sort()).toEqual([...expected].sort());
     },
   );

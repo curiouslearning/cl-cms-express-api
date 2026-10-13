@@ -91,7 +91,7 @@ Every repository task (T002–T011) delivers, for its feature:
 
 ## Phase 3: Wiring
 
-- [ ] T012 [US1, US2] Select Postgres at startup.
+- [X] T012 [US1, US2] Select Postgres at startup.
   - **Red first**: `env.feature`: postgres mode reads the database variables with their defaults; a missing or
     non-postgres `DATABASE_URL` fails naming `DATABASE_URL` and `DATA_SOURCE=postgres`; invalid pool values fail
     naming the variable; mock mode ignores all of them. `env-docs.feature`: database variables are read and
@@ -101,6 +101,12 @@ Every repository task (T002–T011) delivers, for its feature:
   - **Change**: `DATA_SOURCES` gets `postgres`; `createPostgresRepositories(db)`; `createRepositories(source, { db,
     overrides })`; `server.ts` builds the database and logs startup failures with the hint; `.env.example`,
     `env.README.md` tables; `scripts/ci/check-deploy-env.sh`.
+  - **Done.** Red: 18 scenarios failed (env, env-docs, deploy-env, registry, start-up hints). Green: default
+    739/739, `test:db` 104/104. Also: `.env.example` uses `DATA_SOURCE=postgres` (the documented local setup); the
+    env.README "Local Postgres" section replaces the Docker option with Laragon / portable binaries and already
+    names the `db:*` scripts T014 adds; env-docs guards against Docker instructions and a Compose file. Checked by
+    hand: `node dist/server.js` with `DATA_SOURCE=postgres` on the unmigrated `cms` database logs one line,
+    "the database schema is missing; run \"npm run db:migrate\"", and exits 1.
 - [ ] T013 [US2] Readiness reports the database.
   - **Red first**: `health.feature`: with an extra `database` check, ready lists both, and a failing database check
     gives 503 without details while the object store stays `ok`; mock mode unchanged. `client.db.feature`: the

@@ -89,6 +89,71 @@ defineFeature(feature, (test) => {
     });
   });
 
+  const givenEnvironment = (given: (m: string, fn: (table: { name: string; value: string }[]) => void) => void) => {
+    given('the environment:', (table) => {
+      source = Object.fromEntries(table.map(({ name, value }) => [name, value]));
+    });
+  };
+
+  const databaseSettings = (then: (m: RegExp, fn: (...args: string[]) => void) => void): void => {
+    then(
+      /^the database settings should be "(.*)" with a pool of (\d+), idle (\d+) ms and connect timeout (\d+) ms$/,
+      (url, poolMax, idleMs, connectTimeoutMs) => {
+        expect(failure).toBeUndefined();
+        expect(env?.database).toEqual({
+          url,
+          poolMax: Number(poolMax),
+          idleMs: Number(idleMs),
+          connectTimeoutMs: Number(connectTimeoutMs),
+        });
+      },
+    );
+  };
+
+  test('Postgres mode reads the database settings, with defaults for the pool', ({ given, when, then }) => {
+    givenEnvironment(given);
+    when('the configuration is loaded', whenLoaded);
+    databaseSettings(then);
+  });
+
+  test('The pool can be tuned in Postgres mode', ({ given, when, then }) => {
+    givenEnvironment(given);
+    when('the configuration is loaded', whenLoaded);
+    databaseSettings(then);
+  });
+
+  const failsMentioning = (then: (m: RegExp, fn: (a: string, b: string) => void) => void): void => {
+    then(/^loading should fail with a message mentioning "(.*)" and "(.*)"$/, (variable: string, reason: string) => {
+      expect(env).toBeUndefined();
+      expect(failure?.message).toContain(variable);
+      expect(failure?.message).toContain(reason);
+    });
+  };
+
+  test('Invalid database settings stop Postgres mode, naming the variable', ({ given, when, then }) => {
+    givenEnvironment(given);
+    when('the configuration is loaded', whenLoaded);
+    failsMentioning(then);
+  });
+
+  test('Invalid pool settings stop Postgres mode, naming the variable', ({ given, when, then }) => {
+    givenEnvironment(given);
+    when('the configuration is loaded', whenLoaded);
+    failsMentioning(then);
+  });
+
+  test('Mock mode does not read the database settings', ({ given, when, then }) => {
+    givenEnvironment(given);
+    when('the configuration is loaded', whenLoaded);
+    then('there should be no database settings', () => {
+      expect(failure).toBeUndefined();
+      expect(env?.DATA_SOURCE).toBe('mock');
+      expect(env?.database).toBeNull();
+      expect(Object.keys(env ?? {})).not.toContain('DATABASE_URL');
+      expect(Object.keys(env ?? {})).not.toContain('PG_POOL_MAX');
+    });
+  });
+
   test('There is no default mock user', ({ given, when, then }) => {
     given(/^the environment variable "(.*)" is set to "(.*)"$/, (key: string, value: string) => {
       source = { [key]: value };

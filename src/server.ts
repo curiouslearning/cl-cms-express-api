@@ -3,6 +3,8 @@ import { appOptionsFromEnv } from '@/config/app-options';
 import { loadEnv } from '@/config/env';
 import { contentItemBlobs } from '@/features/content-items';
 import { createRepositories } from '@/shared/data/repositories';
+import { createDatabase } from '@/shared/db/client';
+import { describeDatabaseError } from '@/shared/db/startup';
 import { createLogger } from '@/shared/http/logging';
 import { loadEnvFile } from '@/shared/runtime/env-file';
 import { createShutdown } from '@/shared/runtime/shutdown';
@@ -12,9 +14,12 @@ import { createLocalObjectStore } from '@/shared/storage/object-store';
 loadEnvFile(process.env['ENV_FILE'] ?? '.env');
 const env = loadEnv();
 const logger = createLogger({ level: env.LOG_LEVEL });
+// DATA_SOURCE=postgres: one pool for the process. Nothing connects until the first query.
+const database = env.database ? createDatabase(env.database, { logger }) : null;
 const repositories = createRepositories(env.DATA_SOURCE, {
+  db: database?.db,
   // Mock blobs live on disk in development so uploads survive restarts; seeds are written once.
-  objects: createLocalObjectStore(env.OBJECT_STORE_DIR, contentItemBlobs()),
+  overrides: { objects: createLocalObjectStore(env.OBJECT_STORE_DIR, contentItemBlobs()) },
 });
 // Set by the shutdown controller; readiness answers 503 from then on.
 let draining = false;
@@ -27,7 +32,15 @@ const app = createApp({
   readiness: { isDraining: () => draining },
 });
 
-await startCms({ repositories });
+try {
+  await startCms({ repositories });
+} catch (error: unknown) {
+  // Without its data the server cannot serve: say why in one line (no stack trace, no password) and stop.
+  if (!env.database) throw error;
+  logger.error('start-up failed', { err: describeDatabaseError(error, env.database.url) });
+  await database?.close();
+  process.exit(1);
+}
 
 const server = app.listen(env.PORT, () => {
   logger.info('server listening', {

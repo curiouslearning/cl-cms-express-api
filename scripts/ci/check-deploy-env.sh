@@ -5,7 +5,8 @@
 #   check-deploy-env.sh <env-file> <test|prod> <private|public>
 #
 # Format: blank lines, comments, or KEY: "value" (gcloud's --env-vars-file needs string values). No duplicate keys,
-# only variables the API reads (allowed_keys), nothing Cloud Run sets itself (PORT, K_*), NODE_ENV "production".
+# only variables the API reads (allowed_keys), no secret (secret_keys: Secret Manager mounts them), nothing Cloud Run
+# sets itself (PORT, K_*), NODE_ENV "production".
 #
 # Safety rules (spec 007, FR-007). The check fails closed: a sign-in setting it does not recognise is refused.
 #   AUTH_PROVIDER    missing or "mock" -> mock sign-in ON; a real provider ("google") -> off; anything else refused.
@@ -14,9 +15,11 @@
 set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
-# Variables the API reads (src/config/env.ts ENV_KEYS) minus PORT (Cloud Run sets it) and ENV_FILE (no file in the
-# image). Kept in step with the code by src/shared/runtime/__tests__/deploy-env.service.feature.
-allowed_keys=(NODE_ENV OBJECT_STORE_DIR DATA_SOURCE CORS_ORIGINS TRUST_PROXY AUTH_PROVIDER ALLOW_MOCK_AUTH LOG_LEVEL RATE_LIMIT_ENABLED RATE_LIMIT_MAX RATE_LIMIT_AUTH_MAX SHUTDOWN_TIMEOUT_MS)
+# Variables the API reads (src/config/env.ts ENV_KEYS) minus PORT (Cloud Run sets it), ENV_FILE (no file in the
+# image) and the secrets below. Kept in step with the code by src/shared/runtime/__tests__/deploy-env.service.feature.
+allowed_keys=(NODE_ENV OBJECT_STORE_DIR DATA_SOURCE CORS_ORIGINS TRUST_PROXY AUTH_PROVIDER ALLOW_MOCK_AUTH LOG_LEVEL RATE_LIMIT_ENABLED RATE_LIMIT_MAX RATE_LIMIT_AUTH_MAX SHUTDOWN_TIMEOUT_MS PG_POOL_MAX PG_POOL_IDLE_MS PG_POOL_CONNECT_TIMEOUT_MS)
+# Variables the API reads that hold secrets: they come from Secret Manager, never from a committed env file.
+secret_keys=(DATABASE_URL)
 # Sign-in providers the API defines (src/features/session AUTH_PROVIDERS), split by whether they are mock sign-in.
 mock_providers=(mock)
 real_providers=(google)
@@ -52,6 +55,8 @@ while IFS= read -r line || [[ -n $line ]]; do
   value=${BASH_REMATCH[2]}
   [[ -z ${values[$key]+set} ]] || die "$file:$line_no: duplicate key $key"
   [[ $key == PORT || $key == K_* ]] && die "$file:$line_no: $key is set by Cloud Run; remove it"
+  one_of "$key" "${secret_keys[@]}" &&
+    die "$file:$line_no: $key is a secret; mount it from Secret Manager, never in a deploy env file"
   one_of "$key" "${allowed_keys[@]}" ||
     die "$file:$line_no: $key is not a variable the API reads in Cloud Run (allowed: ${allowed_keys[*]})"
   values[$key]=$value

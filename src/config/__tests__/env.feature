@@ -36,3 +36,62 @@ Feature: Environment configuration
     Given the environment variable "MOCK_AUTH_DEFAULT_USER" is set to "admin@curiouslearning.org"
     When the configuration is loaded
     Then the configuration should not include "MOCK_AUTH_DEFAULT_USER"
+
+  Scenario: Postgres mode reads the database settings, with defaults for the pool
+    Given the environment:
+      | name         | value                                  |
+      | DATA_SOURCE  | postgres                               |
+      | DATABASE_URL | postgres://cms:cms@localhost:5432/cms  |
+    When the configuration is loaded
+    Then the database settings should be "postgres://cms:cms@localhost:5432/cms" with a pool of 8, idle 30000 ms and connect timeout 10000 ms
+
+  Scenario: The pool can be tuned in Postgres mode
+    Given the environment:
+      | name                       | value                                  |
+      | DATA_SOURCE                | postgres                               |
+      | DATABASE_URL               | postgresql://cms:cms@127.0.0.1/cms     |
+      | PG_POOL_MAX                | 4                                      |
+      | PG_POOL_IDLE_MS            | 0                                      |
+      | PG_POOL_CONNECT_TIMEOUT_MS | 2000                                   |
+    When the configuration is loaded
+    Then the database settings should be "postgresql://cms:cms@127.0.0.1/cms" with a pool of 4, idle 0 ms and connect timeout 2000 ms
+
+  Scenario Outline: Invalid database settings stop Postgres mode, naming the variable
+    Given the environment:
+      | name        | value    |
+      | DATA_SOURCE | postgres |
+      | <name>      | <value>  |
+    When the configuration is loaded
+    Then loading should fail with a message mentioning "<variable>" and "<reason>"
+
+    Examples:
+      | name                       | value                                 | variable                   | reason                                   |
+      | PG_POOL_MAX                | 4                                     | DATABASE_URL               | required when DATA_SOURCE=postgres       |
+      | DATABASE_URL               |                                       | DATABASE_URL               | required when DATA_SOURCE=postgres       |
+      | DATABASE_URL               | mysql://cms:cms@localhost:3306/cms    | DATABASE_URL               | must be a postgres:// or postgresql://   |
+      | DATABASE_URL               | data/app.db                           | DATABASE_URL               | must be a postgres:// or postgresql://   |
+
+  Scenario Outline: Invalid pool settings stop Postgres mode, naming the variable
+    Given the environment:
+      | name         | value                                 |
+      | DATA_SOURCE  | postgres                              |
+      | DATABASE_URL | postgres://cms:cms@localhost:5432/cms |
+      | <name>       | <value>                               |
+    When the configuration is loaded
+    Then loading should fail with a message mentioning "<name>" and ""
+
+    Examples:
+      | name                       | value |
+      | PG_POOL_MAX                | 0     |
+      | PG_POOL_IDLE_MS            | -1    |
+      | PG_POOL_CONNECT_TIMEOUT_MS | soon  |
+
+  Scenario: Mock mode does not read the database settings
+    Given the environment:
+      | name                       | value       |
+      | DATA_SOURCE                | mock        |
+      | DATABASE_URL               | data/app.db |
+      | PG_POOL_MAX                | lots        |
+      | PG_POOL_CONNECT_TIMEOUT_MS | never       |
+    When the configuration is loaded
+    Then there should be no database settings

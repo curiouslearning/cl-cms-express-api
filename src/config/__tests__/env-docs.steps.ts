@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
 import { featurePath } from '@test/support/test-app';
@@ -36,6 +36,24 @@ const steps: StepDefinitions = ({ given, then }) => {
 
   then(/^"(.*)" should not be a variable the server reads$/, (key: string) => {
     expect(readKeys).not.toContain(key);
+  });
+
+  then(/^"(.*)" should be a variable the server reads$/, (key: string) => {
+    expect(readKeys).toContain(key);
+  });
+
+  then(/^"(.*)" should set "(.*)" to "(.*)"$/, (_file: string, key: string, value: string) => {
+    expect(exampleLines).toContain(`${key}=${value}`);
+  });
+
+  then(/^no line of "(.*)" or "(.*)" should tell to run Postgres in Docker$/, (first: string, second: string) => {
+    const lines = [...read(first).split('\n'), ...read(second).split('\n')];
+    expect(lines.filter((line) => /docker[ -](run|compose)|postgres:\d/i.test(line))).toEqual([]);
+  });
+
+  then('the repository should have no Docker Compose file', () => {
+    const names = ['docker-compose.yml', 'docker-compose.yaml', 'compose.yml', 'compose.yaml'];
+    expect(names.filter((name) => existsSync(path.join(root, name)))).toEqual([]);
   });
 
   given(/^the documented variables in "(.*)" and "(.*)"$/, (example: string, doc: string) => {

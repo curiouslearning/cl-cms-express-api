@@ -88,9 +88,22 @@ Feature: Deploy env files and the mock sign-in safety check
       | K_ANYTHING: "x"            | K_ANYTHING is set by Cloud Run |
       | RATE_LIMIT_WINDOW: "60"    | RATE_LIMIT_WINDOW is not a variable the API reads |
       | ENV_FILE: ".env.prod"      | ENV_FILE is not a variable the API reads |
+      | DATABASE_URL: "postgres://cms:pw@db/cms" | DATABASE_URL is a secret |
+
+  Scenario Outline: Database pool settings may be set in a deploy env file (spec 008)
+    Given the deploy env file "deploy/test.env.yaml"
+    And the line '<line>' added
+    When the safety check runs for "test" with "private" access
+    Then it should pass
+
+    Examples:
+      | line                                 |
+      | PG_POOL_MAX: "4"                     |
+      | PG_POOL_IDLE_MS: "10000"             |
+      | PG_POOL_CONNECT_TIMEOUT_MS: "5000"   |
 
   Scenario: The safety check's lists stay in step with the API
-    Then the safety check should allow exactly the variables the API reads, except "PORT" and "ENV_FILE"
+    Then the safety check should allow exactly the variables the API reads, except "PORT", "ENV_FILE" and "DATABASE_URL"
     And every sign-in provider the API configuration accepts should be known to the safety check
     And the safety check should only list sign-in providers the session feature defines, with only "mock" as mock sign-in
 

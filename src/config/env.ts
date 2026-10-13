@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { DATA_SOURCES } from '@/shared/data/repositories';
+import type { DatabaseConfig } from '@/shared/db/client';
 import { LOG_LEVELS } from '@/shared/http/logging';
 
 const csv = z
@@ -51,8 +52,37 @@ const envShape = z.object({
   SHUTDOWN_TIMEOUT_MS: z.coerce.number().int().positive().default(10_000),
 });
 
-/** Every variable the server reads: the schema's keys plus ENV_FILE (read before the schema, in server.ts). */
-export const ENV_KEYS: readonly string[] = [...Object.keys(envShape.shape), 'ENV_FILE'];
+const REQUIRED_FOR_POSTGRES = 'required when DATA_SOURCE=postgres';
+
+/** Read only when DATA_SOURCE=postgres (spec 008); in mock mode they are ignored, even when invalid. */
+const databaseShape = z.object({
+  /** postgres://user:password@host:port/database. A secret outside local development. */
+  DATABASE_URL: z
+    .string({ error: REQUIRED_FOR_POSTGRES })
+    .trim()
+    .min(1, { error: REQUIRED_FOR_POSTGRES, abort: true })
+    .regex(/^postgres(ql)?:\/\//, 'must be a postgres:// or postgresql:// URL'),
+  /** Most connections the pool opens (per instance). */
+  PG_POOL_MAX: z.coerce.number().int().positive().default(8),
+  /** How long an idle connection is kept, in ms. */
+  PG_POOL_IDLE_MS: z.coerce.number().int().min(0).default(30_000),
+  /** How long opening a connection may take, in ms. */
+  PG_POOL_CONNECT_TIMEOUT_MS: z.coerce.number().int().positive().default(10_000),
+});
+
+const toDatabaseConfig = (parsed: z.infer<typeof databaseShape>): DatabaseConfig => ({
+  url: parsed.DATABASE_URL,
+  poolMax: parsed.PG_POOL_MAX,
+  idleMs: parsed.PG_POOL_IDLE_MS,
+  connectTimeoutMs: parsed.PG_POOL_CONNECT_TIMEOUT_MS,
+});
+
+/** Every variable the server reads: the schemas' keys plus ENV_FILE (read before the schema, in server.ts). */
+export const ENV_KEYS: readonly string[] = [
+  ...Object.keys(envShape.shape),
+  ...Object.keys(databaseShape.shape),
+  'ENV_FILE',
+];
 
 const envSchema = envShape
   // Mock is the only provider today; once a real one exists, apply this only when AUTH_PROVIDER is mock.
@@ -61,12 +91,27 @@ const envSchema = envShape
     message: 'Mock auth is disabled in production; set ALLOW_MOCK_AUTH=true to override',
   });
 
-export type Env = z.infer<typeof envSchema>;
+export type Env = z.infer<typeof envSchema> & {
+  /** The Postgres connection settings; null unless DATA_SOURCE=postgres. */
+  database: DatabaseConfig | null;
+};
+
+const invalid = (errors: z.ZodError[]): Error =>
+  new Error(`Invalid environment configuration:\n${errors.map((error) => z.prettifyError(error)).join('\n')}`);
 
 export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   const result = envSchema.safeParse(source);
-  if (!result.success) {
-    throw new Error(`Invalid environment configuration:\n${z.prettifyError(result.error)}`);
-  }
-  return result.data;
+  const database = source['DATA_SOURCE'] === 'postgres' ? databaseShape.safeParse(source) : undefined;
+  const errors = [result.error, database?.error].filter((error) => error !== undefined);
+  if (!result.success || (database && !database.success)) throw invalid(errors);
+  return { ...result.data, database: database ? toDatabaseConfig(database.data) : null };
+}
+
+/**
+ * The database settings alone, whatever DATA_SOURCE says: the db scripts (migrate, seed, reset) always need them.
+ */
+export function loadDatabaseConfig(source: NodeJS.ProcessEnv = process.env): DatabaseConfig {
+  const database = databaseShape.safeParse(source);
+  if (!database.success) throw invalid([database.error]);
+  return toDatabaseConfig(database.data);
 }
