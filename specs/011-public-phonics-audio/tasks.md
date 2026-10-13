@@ -50,7 +50,7 @@ inside each task. No schema or migration changes.
 
 ## Phase 4: FTM content schema 2.1.0 (US3)
 
-- [ ] T004 [US3] Re-sync the seeded FTM schema to content schema 2.1.0 (ftm-cms 702627c9).
+- [X] T004 [US3] Re-sync the seeded FTM schema to content schema 2.1.0 (ftm-cms 702627c9).
   - **Red first**: `apps.json-schema.service.feature`: the fixture file has the sha256
     `f149c3089dd42b20730dec080b530a7a4266ce92b3e4230cd0a19379fa9946ce`, no `$id`, compiles with version `2.1.0`,
     carries `x-cms-source` on `StoneText` (`"grapheme"`), `PromptText` (`["grapheme","word"]`) and `PromptAudio`

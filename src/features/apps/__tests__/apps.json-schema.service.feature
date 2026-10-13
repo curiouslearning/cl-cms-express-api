@@ -3,11 +3,16 @@ Feature: App schemas and content validation
   strict, all errors). Content documents are validated against them; problems are listed as JSON Pointer paths and
   messages, at most 50. Compiled validators are cached per app, schema version and schema text.
 
-  Scenario: The seeded FTM schema is ftm-cms 6e50ea5d (2.0.0, no $id), compiles, and the seeded content matches it
-    Then the FTM schema fixture file should have the sha256 "e9f0650675c64cfafea8a50d3d705cf8ee11519574cb6ef1272b6ccec9691dc0"
+  Scenario: The seeded FTM schema is ftm-cms 702627c9 (2.1.0, no $id, x-cms-source), compiles, and the seeded content matches it
+    Then the FTM schema fixture file should have the sha256 "f149c3089dd42b20730dec080b530a7a4266ce92b3e4230cd0a19379fa9946ce"
     And the FTM schema fixture should have no "$id"
+    And the FTM schema fixture should annotate exactly:
+      | property    | source             |
+      | StoneText   | "grapheme"         |
+      | PromptText  | ["grapheme","word"] |
+      | PromptAudio | "audio"            |
     When I check the FTM schema fixture
-    Then the schema should be accepted with the version "2.0.0"
+    Then the schema should be accepted with the version "2.1.0"
     When I validate the English starter fixture against the FTM schema fixture
     Then the document should be valid
 

@@ -6,6 +6,7 @@ import { featurePath } from '@test/support/test-app';
 import { ftmEnglishStarterFixture, ftmSchemaFixture } from '../apps.fixtures';
 import {
   checkSchema,
+  CMS_SOURCE_KEYWORD,
   compileSchema,
   createValidatorCache,
   MAX_CONTENT_ISSUES,
@@ -50,6 +51,26 @@ const steps: StepDefinitions = ({ given, when, then }) => {
 
   then(/^the FTM schema fixture should have no "(.*)"$/, (key: string) => {
     expect(Object.keys(ftmSchemaFixture())).not.toContain(key);
+  });
+
+  then('the FTM schema fixture should annotate exactly:', (table: { property: string; source: string }[]) => {
+    /** Every property carrying x-cms-source, anywhere in the schema, by property name. */
+    const found: Record<string, unknown> = {};
+    const walk = (node: unknown): void => {
+      if (Array.isArray(node)) {
+        node.forEach(walk);
+        return;
+      }
+      if (typeof node !== 'object' || node === null) return;
+      for (const [key, value] of Object.entries(node)) {
+        if (typeof value === 'object' && value !== null && CMS_SOURCE_KEYWORD in value) {
+          found[key] = (value as Record<string, unknown>)[CMS_SOURCE_KEYWORD];
+        }
+        walk(value);
+      }
+    };
+    walk(ftmSchemaFixture());
+    expect(found).toEqual(Object.fromEntries(table.map(({ property, source }) => [property, parse(source)])));
   });
 
   when('I check the FTM schema fixture', () => {

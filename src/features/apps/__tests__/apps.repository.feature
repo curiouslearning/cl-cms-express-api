@@ -1,6 +1,6 @@
 Feature: Apps repository contract
   Every AppsRepository implementation (the mock and Postgres) behaves the same, starting from the seed: the app
-  "Feed The Monster" with the FTM content schema 2.0.0 and one English content "English – starter levels". Languages
+  "Feed The Monster" with the FTM content schema 2.1.0 and one English content "English – starter levels". Languages
   are the languages fixtures (en, es, fr, haitian-creole, sw); "xx" does not exist.
 
   Background:
@@ -8,9 +8,9 @@ Feature: Apps repository contract
 
   Scenario: The seed holds Feed The Monster and its English starter content, documents unchanged
     Then the app names should be "Feed The Monster"
-    And the app "Feed The Monster" should have the schema version "2.0.0" and exactly the FTM schema fixture
+    And the app "Feed The Monster" should have the schema version "2.1.0" and exactly the FTM schema fixture
     And the contents of "Feed The Monster" should be "English – starter levels (en)"
-    And the content "English – starter levels" should be stamped "2.0.0"
+    And the content "English – starter levels" should be stamped "2.1.0"
     And the content "English – starter levels" should hold exactly the English starter fixture
     And that document should have 3 levels and the feedback audio 2 starting with a space
     And "Feed The Monster" should count 1 content

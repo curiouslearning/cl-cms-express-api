@@ -1,6 +1,6 @@
 Feature: Apps API (spec 010)
   Signed-in users read apps; admins register, change and delete them. The seed holds "Feed The Monster"
-  (40000000-0000-4000-8000-000000000001, http://localhost:8080/, schema 2.0.0) with one English content.
+  (40000000-0000-4000-8000-000000000001, http://localhost:8080/, schema 2.1.0) with one English content.
 
   # ── Apps: reading ─────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -9,7 +9,7 @@ Feature: Apps API (spec 010)
     When I GET "/api/apps"
     Then the response status should be 200
     And the response should be a list of 1 item
-    And the response field "0" should equal { "id": "40000000-0000-4000-8000-000000000001", "name": "Feed The Monster", "url": "http://localhost:8080/", "schemaVersion": "2.0.0", "contentCount": 1, "createdAt": "2026-10-13T00:00:00.000Z", "updatedAt": "2026-10-13T00:00:00.000Z" }
+    And the response field "0" should equal { "id": "40000000-0000-4000-8000-000000000001", "name": "Feed The Monster", "url": "http://localhost:8080/", "schemaVersion": "2.1.0", "contentCount": 1, "createdAt": "2026-10-13T00:00:00.000Z", "updatedAt": "2026-10-13T00:00:00.000Z" }
 
   Scenario: Apps are listed by name
     Given I am signed in as an admin
@@ -36,7 +36,7 @@ Feature: Apps API (spec 010)
       """
       {
         "id": "40000000-0000-4000-8000-000000000001", "name": "Feed The Monster", "url": "http://localhost:8080/",
-        "schemaVersion": "2.0.0", "contentCount": 1, "createdBy": "admin@curiouslearning.org",
+        "schemaVersion": "2.1.0", "contentCount": 1, "createdBy": "admin@curiouslearning.org",
         "schemaUrl": "http://localhost:8080/content-schema.json", "schemaFetchedAt": null,
         "createdAt": "2026-10-13T00:00:00.000Z", "updatedAt": "2026-10-13T00:00:00.000Z"
       }
@@ -228,7 +228,7 @@ Feature: Apps API (spec 010)
     Then the response status should be 200
     And the response should match:
       """
-      { "name": "FTM", "url": "https://ftm.example.org/game/", "schemaUrl": "https://ftm.example.org/game/content-schema.json", "schemaVersion": "2.0.0", "schemaFetchedAt": null }
+      { "name": "FTM", "url": "https://ftm.example.org/game/", "schemaUrl": "https://ftm.example.org/game/content-schema.json", "schemaVersion": "2.1.0", "schemaFetchedAt": null }
       """
     And the response field "updatedAt" should match "^(?!2026-10-13T00:00:00.000Z)"
 
@@ -410,18 +410,18 @@ Feature: Apps API (spec 010)
 
   Scenario: Reloading the schema stores the app's current schema and leaves its contents alone
     Given I am signed in as an admin
-    And "http://localhost:8080/content-schema.json" serves the FTM schema at version "2.1.0"
+    And "http://localhost:8080/content-schema.json" serves the FTM schema at version "2.2.0"
     When I POST "/api/apps/40000000-0000-4000-8000-000000000001/schema/reload"
     Then the response status should be 200
     And the schema should have been fetched from "http://localhost:8080/content-schema.json"
-    And the response field "schemaVersion" should equal "2.1.0"
-    And the response field "schema.x-schema-version" should equal "2.1.0"
+    And the response field "schemaVersion" should equal "2.2.0"
+    And the response field "schema.x-schema-version" should equal "2.2.0"
     And the response field "schemaFetchedAt" should match "^\d{4}-\d{2}-\d{2}T"
     And the response field "updatedAt" should match "^(?!2026-10-13T00:00:00.000Z)"
     And the response field "contentCount" should equal 1
     When I GET "/api/apps/40000000-0000-4000-8000-000000000001"
-    Then the response field "schemaVersion" should equal "2.1.0"
-    When I PATCH "/api/apps/40000000-0000-4000-8000-000000000001" with the FTM schema at version "2.2.0"
+    Then the response field "schemaVersion" should equal "2.2.0"
+    When I PATCH "/api/apps/40000000-0000-4000-8000-000000000001" with the FTM schema at version "2.3.0"
     Then the response field "schemaFetchedAt" should equal null
 
   Scenario: A failed reload changes nothing
@@ -441,7 +441,7 @@ Feature: Apps API (spec 010)
     When I GET "/api/apps/40000000-0000-4000-8000-000000000001"
     Then the response should match:
       """
-      { "schemaVersion": "2.0.0", "schemaFetchedAt": null, "updatedAt": "2026-10-13T00:00:00.000Z" }
+      { "schemaVersion": "2.1.0", "schemaFetchedAt": null, "updatedAt": "2026-10-13T00:00:00.000Z" }
       """
 
   Scenario: Reloading an unknown or malformed app id fetches nothing
@@ -474,7 +474,7 @@ Feature: Apps API (spec 010)
     And the response should be a list of 1 item
     And the response should match:
       """
-      [{ "id": "50000000-0000-4000-8000-000000000001", "appId": "40000000-0000-4000-8000-000000000001", "name": "English – starter levels", "langCode": "en", "schemaVersion": "2.0.0", "createdAt": "2026-10-13T00:00:00.000Z", "updatedAt": "2026-10-13T00:00:00.000Z" }]
+      [{ "id": "50000000-0000-4000-8000-000000000001", "appId": "40000000-0000-4000-8000-000000000001", "name": "English – starter levels", "langCode": "en", "schemaVersion": "2.1.0", "createdAt": "2026-10-13T00:00:00.000Z", "updatedAt": "2026-10-13T00:00:00.000Z" }]
       """
     And the response field "0.data" should be absent
     And the response field "0.publicUrl" should match "/api/public/contents/50000000-0000-4000-8000-000000000001$"
@@ -506,7 +506,7 @@ Feature: Apps API (spec 010)
       """
       {
         "id": "50000000-0000-4000-8000-000000000001", "appId": "40000000-0000-4000-8000-000000000001",
-        "name": "English – starter levels", "langCode": "en", "schemaVersion": "2.0.0",
+        "name": "English – starter levels", "langCode": "en", "schemaVersion": "2.1.0",
         "createdBy": "admin@curiouslearning.org", "updatedBy": "admin@curiouslearning.org"
       }
       """
@@ -542,7 +542,7 @@ Feature: Apps API (spec 010)
       """
       {
         "appId": "40000000-0000-4000-8000-000000000001", "name": "French levels", "langCode": "fr",
-        "schemaVersion": "2.0.0", "createdBy": "editor@curiouslearning.org", "updatedBy": "editor@curiouslearning.org"
+        "schemaVersion": "2.1.0", "createdBy": "editor@curiouslearning.org", "updatedBy": "editor@curiouslearning.org"
       }
       """
     And the response field "data" should be exactly the English starter fixture
@@ -559,7 +559,7 @@ Feature: Apps API (spec 010)
       """
     Then the response status should be 422
     And the error code should be "CONTENT_INVALID"
-    And the error message should mention "Content does not match the app schema 2.0.0"
+    And the error message should mention "Content does not match the app schema 2.1.0"
     And the error details should contain the path "/" with a message mentioning "must have required property 'RightToLeft'"
     And the error details should contain the path "/" with a message mentioning "additional property" and "colour"
     And the error details should contain the path "/title" with a message mentioning "must be string"
@@ -616,9 +616,9 @@ Feature: Apps API (spec 010)
 
   Scenario: Renaming a content re-validates it and re-stamps the app's current schema version
     Given I am signed in as an admin
-    When I PATCH "/api/apps/40000000-0000-4000-8000-000000000001" with the FTM schema at version "2.1.0"
+    When I PATCH "/api/apps/40000000-0000-4000-8000-000000000001" with the FTM schema at version "2.2.0"
     And I GET "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001"
-    Then the response field "schemaVersion" should equal "2.0.0"
+    Then the response field "schemaVersion" should equal "2.1.0"
     Given I am signed in as an editor
     When I PATCH "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001" with:
       """
@@ -627,7 +627,7 @@ Feature: Apps API (spec 010)
     Then the response status should be 200
     And the response should match:
       """
-      { "name": "English – level pack 1", "schemaVersion": "2.1.0", "updatedBy": "editor@curiouslearning.org", "createdBy": "admin@curiouslearning.org" }
+      { "name": "English – level pack 1", "schemaVersion": "2.2.0", "updatedBy": "editor@curiouslearning.org", "createdBy": "admin@curiouslearning.org" }
       """
     And the response field "updatedAt" should match "^(?!2026-10-13T00:00:00.000Z)"
     And the response field "data" should be exactly the English starter fixture
@@ -664,9 +664,9 @@ Feature: Apps API (spec 010)
       {}
       """
     Then the response status should be 200
-    When I PATCH "/api/apps/40000000-0000-4000-8000-000000000001" with the FTM schema still at version "2.0.0" but also requiring the string "studio"
+    When I PATCH "/api/apps/40000000-0000-4000-8000-000000000001" with the FTM schema still at version "2.1.0" but also requiring the string "studio"
     Then the response status should be 200
-    And the response field "schemaVersion" should equal "2.0.0"
+    And the response field "schemaVersion" should equal "2.1.0"
     When I PATCH "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001" with:
       """
       {}
@@ -677,7 +677,7 @@ Feature: Apps API (spec 010)
     When I PATCH "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001" with the English starter fixture plus "studio" set to "Curious Learning"
     Then the response status should be 200
     And the response field "data.studio" should equal "Curious Learning"
-    And the response field "schemaVersion" should equal "2.0.0"
+    And the response field "schemaVersion" should equal "2.1.0"
 
   Scenario: Patching with an invalid document, a taken name or an unknown language fails
     Given I am signed in as an editor

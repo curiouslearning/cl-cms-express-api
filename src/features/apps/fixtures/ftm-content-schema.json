@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Feed The Monster content document",
   "description": "The level content for one language of Feed The Monster: game title, feedback texts and audios, and the list of levels with their puzzles. The game loads this document from the URL in the `content` launch parameter. It has the same shape as the historical lang/<language>/ftm_<language>.json files.",
-  "x-schema-version": "2.0.0",
+  "x-schema-version": "2.1.0",
   "type": "object",
   "required": [
     "title",
@@ -129,7 +129,7 @@
   "$defs": {
     "audioUrl": {
       "title": "Audio URL",
-      "description": "Absolute http(s) URL of an MP3 recording, for example https://feedthemonster.curiouscontent.org/lang/english/audios/a.mp3. (Some older content has a leading space before the URL; it is tolerated but should be avoided.)",
+      "description": "Absolute http(s) URL of a recording, for example https://feedthemonster.curiouscontent.org/lang/english/audios/a.mp3 or a CMS public audio link. Other hosts must allow cross-origin requests (Access-Control-Allow-Origin). MP3 or WAV plays everywhere; OGG and WebM play only where the browser can decode them (Chromium-based browsers, Android WebView and Firefox do; Safari and iOS vary by version). (Some older content has a leading space before the URL; it is tolerated but should be avoided.)",
       "type": "string",
       "pattern": "^\\s*https?://\\S+$"
     },
@@ -281,12 +281,17 @@
         "PromptText": {
           "title": "Prompt text",
           "description": "The letter or word of the prompt. Shown on screen when PromptType is Visible. For LetterInWord levels this is the whole word.",
+          "x-cms-source": [
+            "grapheme",
+            "word"
+          ],
           "type": "string",
           "minLength": 1
         },
         "PromptAudio": {
           "title": "Prompt recording",
           "description": "Recording played for the prompt: the letter sound for LetterOnly and LetterInWord levels, the whole word for Word levels.",
+          "x-cms-source": "audio",
           "$ref": "#/$defs/audioUrl"
         }
       }
@@ -303,6 +308,7 @@
         "StoneText": {
           "title": "Stone text",
           "description": "The letter (or letter group, e.g. \"sh\") printed on the stone.",
+          "x-cms-source": "grapheme",
           "type": "string",
           "minLength": 1
         }

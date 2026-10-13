@@ -1,5 +1,5 @@
 import type { AppContentRecord, AppRecord, AppsSeed } from './apps.repository';
-// Exact copy (LF bytes) of ftm-cms/content-schema.json at commit 6e50ea5d (x-schema-version 2.0.0, no $id).
+// Exact copy (LF bytes) of ftm-cms/content-schema.json at commit 702627c9 (x-schema-version 2.1.0, no $id, x-cms-source annotations).
 import ftmContentSchema from './fixtures/ftm-content-schema.json';
 // FeedTheMonsterJS/lang/english/ftm_english.json: every top-level field, only Levels[0..2], strings unchanged.
 import ftmEnglishStarter from './fixtures/ftm-english-starter.json';
@@ -7,7 +7,7 @@ import ftmEnglishStarter from './fixtures/ftm-english-starter.json';
 /** The seeded Feed The Monster app and its English starter content (fixed, readable UUIDs). */
 export const FTM_APP_ID = '40000000-0000-4000-8000-000000000001';
 export const FTM_ENGLISH_STARTER_ID = '50000000-0000-4000-8000-000000000001';
-export const FTM_SCHEMA_VERSION = '2.0.0';
+export const FTM_SCHEMA_VERSION = '2.1.0';
 
 const SEEDED_AT = '2026-10-13T00:00:00.000Z';
 const SEEDED_BY = 'admin@curiouslearning.org';
