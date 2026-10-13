@@ -129,3 +129,71 @@ Feature: Phonics repository contract
     And "en" should count 51 phonics items
     When I delete an unknown grapheme
     Then the write should report "not-found"
+
+  Scenario: A word keeps its segments in order, repeats included
+    When I insert the word "cat" in "en" with the sounds "c, a, t"
+    Then the write should return the word "cat"
+    And the word "cat" in "en" should have the segments "c, a, t"
+    When I insert the word "dad" in "en" with the sounds "d, a, d"
+    Then the word "dad" in "en" should have the segments "d, a, d"
+    When I insert the word "hmm" in "en" with no sounds
+    Then the word "hmm" in "en" should have the segments ""
+    And the "en" word texts should be "cat, dad, hmm"
+    And "en" should count 55 phonics items
+
+  Scenario: Words are unique per language, case-sensitively
+    Given the word "cat" in "en" with the sounds "c, a, t"
+    When I insert the word "cat" in "en" with the sounds "c, a, t"
+    Then the write should report "taken"
+    When I insert the word "Cat" in "en" with the sounds "c, a, t"
+    Then the write should return the word "Cat"
+    And the "en" word texts should be "cat, Cat"
+
+  Scenario: A word with a sound that is gone is refused
+    When I insert the word "cot" in "en" with the sounds "c" and an unknown sound
+    Then the write should report "missing"
+    And the "en" word texts should be ""
+
+  Scenario: Updating a word replaces its segments
+    Given the word "cat" in "en" with the sounds "c, a, t"
+    When I replace the segments of the word "cat" in "en" with the sounds "b, a, t"
+    Then the write should return the word "cat"
+    And the word "cat" in "en" should have the segments "b, a, t"
+    When I rename the word "cat" in "en" to "bat"
+    Then the write should return the word "bat"
+    And the word "bat" in "en" should have the segments "b, a, t"
+    When I replace the segments of the word "bat" in "en" with the sounds "b" and an unknown sound
+    Then the write should report "missing"
+    And the word "bat" in "en" should have the segments "b, a, t"
+    When I update the word "bat" in "en" with nothing
+    Then the write should return the word "bat"
+    When I rename an unknown word to "zz"
+    Then the write should report "not-found"
+
+  Scenario: Renaming a word to a taken text is refused
+    Given the word "cat" in "en" with the sounds "c, a, t"
+    And the word "bat" in "en" with the sounds "b, a, t"
+    When I rename the word "bat" in "en" to "cat"
+    Then the write should report "taken"
+
+  Scenario: Sounds and graphemes used by a word cannot be deleted
+    Given the word "cat" in "en" with the sounds "c, a, t"
+    When I delete the sound "t" of the grapheme "t" in "en"
+    Then the write should report "in-use"
+    When I delete the grapheme "c" in "en"
+    Then the write should report "in-use"
+    And the grapheme "c" in "en" should have the sounds "c"
+
+  Scenario: Deleting a word deletes its segments
+    Given the word "cat" in "en" with the sounds "c, a, t"
+    When I delete the word "cat" in "en"
+    Then the write should return the deleted word "cat"
+    And the "en" word texts should be ""
+    When I delete the sound "t" of the grapheme "t" in "en"
+    Then the write should return a sound of the phoneme "t"
+    When I delete an unknown word
+    Then the write should report "not-found"
+
+  Scenario: A sound deleted while a word is created with it: one of them is refused
+    When a word "tap" in "en" with the sounds "t, a, p" is inserted while the sound "t" of the grapheme "t" is deleted
+    Then either the word or the delete should have been refused

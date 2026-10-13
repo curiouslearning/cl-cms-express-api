@@ -4,6 +4,7 @@ import { insertMissing, isUniqueViolation, single } from '@/shared/db/rows';
 import { phonicsFixtures } from './phonics.fixtures';
 import {
   byLabel,
+  byPosition,
   bySortOrder,
   byText,
   type GraphemeRecord,
@@ -15,6 +16,7 @@ import {
   type PhonicsSeed,
   type SoundRecord,
   type Taken,
+  type WordRecord,
 } from './phonics.repository';
 import { graphemeSoundsTable, graphemesTable, phonemesTable, wordSegmentsTable, wordsTable } from './phonics.schema';
 
@@ -65,6 +67,15 @@ const segmentUses = async (tx: Queries, soundIds: readonly string[]): Promise<bo
       .limit(1)
   ).length > 0;
 
+/** True when every sound exists; locks them `FOR SHARE` until the transaction ends. */
+const soundsExist = async (tx: Queries, soundIds: readonly string[]): Promise<boolean> =>
+  (await lockSounds(tx, soundIds, 'share')).length === new Set(soundIds).size;
+
+const insertSegments = async (tx: Queries, wordId: string, soundIds: readonly string[]): Promise<void> => {
+  if (soundIds.length === 0) return;
+  await tx.insert(wordSegmentsTable).values(soundIds.map((soundId, position) => ({ wordId, position, soundId })));
+};
+
 /**
  * Postgres implementation of PhonicsRepository; behaves like the mock (phonics.repository.feature). A write that
  * references rows locks them `FOR SHARE`; a guarded delete locks its row `FOR UPDATE` before looking for references,
@@ -75,6 +86,8 @@ export function createPostgresPhonicsRepository(db: Database): PhonicsRepository
   const findPhoneme = async (id: string) => (await db.select().from(phonemesTable).where(eq(phonemesTable.id, id)))[0];
   const findSound = async (id: string) =>
     (await db.select().from(graphemeSoundsTable).where(eq(graphemeSoundsTable.id, id)))[0];
+
+  const findWord = async (id: string) => (await db.select().from(wordsTable).where(eq(wordsTable.id, id)))[0];
 
   const countWhere = async (table: typeof graphemesTable | typeof phonemesTable | typeof wordsTable, languageCode: string) =>
     (await db.select({ n: count() }).from(table).where(eq(table.languageCode, languageCode)))[0]?.n ?? 0;
@@ -176,6 +189,48 @@ export function createPostgresPhonicsRepository(db: Database): PhonicsRepository
         if (await segmentUses(tx, [id])) return IN_USE;
         await tx.delete(graphemeSoundsTable).where(eq(graphemeSoundsTable.id, id));
         return sound;
+      }),
+
+    listWords: async (languageCode) =>
+      (await db.select().from(wordsTable).where(eq(wordsTable.languageCode, languageCode))).sort(byText),
+    findWord,
+    findWordByText: async (languageCode, text) =>
+      (await db.select().from(wordsTable).where(and(eq(wordsTable.languageCode, languageCode), eq(wordsTable.text, text))))[0],
+    listSegments: async (wordIds) =>
+      wordIds.length === 0
+        ? []
+        : (await db.select().from(wordSegmentsTable).where(inArray(wordSegmentsTable.wordId, [...wordIds]))).sort(byPosition),
+    insertWord: (row, soundIds) =>
+      db.transaction(async (tx): Promise<WordRecord | Taken | Missing> => {
+        if (!(await soundsExist(tx, soundIds))) return MISSING;
+        const [word] = await tx.insert(wordsTable).values(row).onConflictDoNothing().returning();
+        if (!word) return TAKEN;
+        await insertSegments(tx, word.id, soundIds);
+        return word;
+      }),
+    updateWord: (id, patch, soundIds) =>
+      orTaken(() =>
+        db.transaction(async (tx): Promise<WordRecord | NotFound | Missing> => {
+          const [current] = await tx.select().from(wordsTable).where(eq(wordsTable.id, id)).for('update');
+          if (!current) return NOT_FOUND;
+          if (soundIds && !(await soundsExist(tx, soundIds))) return MISSING;
+          const word =
+            Object.keys(patch).length === 0
+              ? current
+              : single(await tx.update(wordsTable).set(patch).where(eq(wordsTable.id, id)).returning(), 'word');
+          if (soundIds) {
+            await tx.delete(wordSegmentsTable).where(eq(wordSegmentsTable.wordId, id));
+            await insertSegments(tx, id, soundIds);
+          }
+          return word;
+        }),
+      ),
+    deleteWord: (id) =>
+      db.transaction(async (tx): Promise<WordRecord | NotFound> => {
+        const [word] = await tx.delete(wordsTable).where(eq(wordsTable.id, id)).returning();
+        if (!word) return NOT_FOUND;
+        await tx.delete(wordSegmentsTable).where(eq(wordSegmentsTable.wordId, id));
+        return word;
       }),
 
     countByLanguage: async (languageCode) =>

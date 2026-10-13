@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { StepDefinitions } from 'jest-cucumber';
-import type { GraphemeRecord, PhonemeRecord, PhonicsRepository, SoundRecord } from '../phonics.repository';
+import type { GraphemeRecord, PhonemeRecord, PhonicsRepository, SoundRecord, WordRecord } from '../phonics.repository';
 
 export type PhonicsRepositoryFactory = () => Promise<PhonicsRepository>;
 
@@ -39,6 +39,18 @@ const sound = (graphemeId: string, phonemeId: string, sortOrder: number): SoundR
   createdAt: nextTime(),
   updatedAt: nextTime(),
 });
+
+const word = (languageCode: string, text: string): WordRecord => ({
+  id: randomUUID(),
+  languageCode,
+  text,
+  audioKey: null,
+  audioType: null,
+  createdAt: nextTime(),
+  updatedAt: nextTime(),
+});
+
+const list = (text: string): string[] => (text === '' ? [] : text.split(', '));
 
 const outcome = (value: unknown): string | undefined => (typeof value === 'string' ? value : undefined);
 
@@ -288,5 +300,122 @@ export const phonicsRepositoryContract =
 
     when('I delete an unknown sound', async () => {
       result = await repo.deleteSound(randomUUID());
+    });
+
+    // Words --------------------------------------------------------------------------------------------------------
+
+    /** Sounds named by letters of the base seed ("c, a, t"): the sound of the grapheme with the phoneme of that letter. */
+    const letterSounds = async (letters: string, languageCode: string): Promise<string[]> =>
+      Promise.all(list(letters).map(async (letter) => (await soundNamed(letter, letter, languageCode)).id));
+    const wordNamed = async (text: string, languageCode: string): Promise<WordRecord> => {
+      const found = await repo.findWordByText(languageCode, text);
+      if (!found) throw new Error(`No word "${text}" in "${languageCode}"`);
+      return found;
+    };
+
+    given(/^the word "([^"]*)" in "([^"]*)" with the sounds "([^"]*)"$/, async (text: string, languageCode: string, letters: string) => {
+      expect(outcome(await repo.insertWord(word(languageCode, text), await letterSounds(letters, languageCode)))).toBeUndefined();
+    });
+
+    when(/^I insert the word "([^"]*)" in "([^"]*)" with the sounds "([^"]*)"$/, async (text: string, languageCode: string, letters: string) => {
+      result = await repo.insertWord(word(languageCode, text), await letterSounds(letters, languageCode));
+    });
+
+    when(/^I insert the word "([^"]*)" in "([^"]*)" with no sounds$/, async (text: string, languageCode: string) => {
+      result = await repo.insertWord(word(languageCode, text), []);
+    });
+
+    when(
+      /^I insert the word "([^"]*)" in "([^"]*)" with the sounds "([^"]*)" and an unknown sound$/,
+      async (text: string, languageCode: string, letters: string) => {
+        result = await repo.insertWord(word(languageCode, text), [...(await letterSounds(letters, languageCode)), randomUUID()]);
+      },
+    );
+
+    when(
+      /^I replace the segments of the word "([^"]*)" in "([^"]*)" with the sounds "([^"]*)"$/,
+      async (text: string, languageCode: string, letters: string) => {
+        const target = await wordNamed(text, languageCode);
+        result = await repo.updateWord(target.id, { updatedAt: nextTime() }, await letterSounds(letters, languageCode));
+      },
+    );
+
+    when(
+      /^I replace the segments of the word "([^"]*)" in "([^"]*)" with the sounds "([^"]*)" and an unknown sound$/,
+      async (text: string, languageCode: string, letters: string) => {
+        const target = await wordNamed(text, languageCode);
+        result = await repo.updateWord(target.id, {}, [...(await letterSounds(letters, languageCode)), randomUUID()]);
+      },
+    );
+
+    when(/^I rename the word "([^"]*)" in "([^"]*)" to "([^"]*)"$/, async (text: string, languageCode: string, to: string) => {
+      result = await repo.updateWord((await wordNamed(text, languageCode)).id, { text: to });
+    });
+
+    when(/^I update the word "([^"]*)" in "([^"]*)" with nothing$/, async (text: string, languageCode: string) => {
+      result = await repo.updateWord((await wordNamed(text, languageCode)).id, {});
+    });
+
+    when(/^I rename an unknown word to "([^"]*)"$/, async (to: string) => {
+      result = await repo.updateWord(randomUUID(), { text: to });
+    });
+
+    when(/^I delete the word "([^"]*)" in "([^"]*)"$/, async (text: string, languageCode: string) => {
+      result = await repo.deleteWord((await wordNamed(text, languageCode)).id);
+    });
+
+    when('I delete an unknown word', async () => {
+      result = await repo.deleteWord(randomUUID());
+    });
+
+    then(/^the write should return the word "([^"]*)"$/, async (text: string) => {
+      expect(outcome(result)).toBeUndefined();
+      const row = result as WordRecord;
+      expect(row.text).toBe(text);
+      expect(await repo.findWord(row.id)).toEqual(row);
+    });
+
+    then(/^the write should return the deleted word "([^"]*)"$/, async (text: string) => {
+      const row = result as WordRecord;
+      expect(row.text).toBe(text);
+      expect(await repo.findWord(row.id)).toBeUndefined();
+      expect(await repo.listSegments([row.id])).toEqual([]);
+    });
+
+    then(/^the word "([^"]*)" in "([^"]*)" should have the segments "([^"]*)"$/, async (text: string, languageCode: string, letters: string) => {
+      const target = await wordNamed(text, languageCode);
+      const segments = await repo.listSegments([target.id]);
+      expect(segments.map((segment) => segment.position)).toEqual(segments.map((_, i) => i));
+      const labels = await Promise.all(
+        segments.map(async (segment) => {
+          const s = await repo.findSound(segment.soundId);
+          return s ? (await repo.findPhoneme(s.phonemeId))?.label : '?';
+        }),
+      );
+      expect(labels.join(', ')).toBe(letters);
+    });
+
+    then(/^the "([^"]*)" word texts should be "([^"]*)"$/, async (languageCode: string, texts: string) => {
+      expect((await repo.listWords(languageCode)).map((w) => w.text).join(', ')).toBe(texts);
+    });
+
+    when(
+      /^a word "([^"]*)" in "([^"]*)" with the sounds "([^"]*)" is inserted while the sound "([^"]*)" of the grapheme "([^"]*)" is deleted$/,
+      async (text: string, languageCode: string, letters: string, label: string, graphemeText: string) => {
+        const soundIds = await letterSounds(letters, languageCode);
+        const doomed = await soundNamed(label, graphemeText, languageCode);
+        outcomes = await Promise.all([repo.insertWord(word(languageCode, text), soundIds), repo.deleteSound(doomed.id)]);
+      },
+    );
+
+    then('either the word or the delete should have been refused', async () => {
+      const [inserted, deleted] = outcomes;
+      const wordRefused = inserted === 'missing';
+      const deleteRefused = deleted === 'in-use';
+      expect(wordRefused !== deleteRefused).toBe(true);
+      if (deleteRefused) {
+        const segments = await repo.listSegments([(inserted as WordRecord).id]);
+        for (const segment of segments) expect(await repo.findSound(segment.soundId)).toBeDefined();
+      }
     });
   };

@@ -79,6 +79,19 @@ export interface PhonicsRepository {
   /** Refused while a word segment uses the sound. */
   deleteSound: (id: string) => Promise<SoundRecord | NotFound | InUse>;
 
+  /** A language's words, by text. */
+  listWords: (languageCode: string) => Promise<WordRecord[]>;
+  findWord: (id: string) => Promise<WordRecord | undefined>;
+  findWordByText: (languageCode: string, text: string) => Promise<WordRecord | undefined>;
+  /** The segments of these words, by word then position. */
+  listSegments: (wordIds: readonly string[]) => Promise<WordSegmentRecord[]>;
+  /** Stores the word with `soundIds` as its segments (positions 0…n-1); `missing` when a sound is gone. */
+  insertWord: (row: WordRecord, soundIds: readonly string[]) => Promise<WordRecord | Taken | Missing>;
+  /** `soundIds`, when given, replace every segment. Checks in order: not-found, missing, taken. */
+  updateWord: (id: string, patch: WordPatch, soundIds?: readonly string[]) => Promise<WordRecord | NotFound | Taken | Missing>;
+  /** Deletes the word and its segments. */
+  deleteWord: (id: string) => Promise<WordRecord | NotFound>;
+
   /** Graphemes + phonemes + words of a language (the language delete guard). */
   countByLanguage: (languageCode: string) => Promise<number>;
 }

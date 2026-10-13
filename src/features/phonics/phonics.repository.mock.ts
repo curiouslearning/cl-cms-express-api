@@ -1,6 +1,7 @@
 import { phonicsFixtures } from './phonics.fixtures';
 import {
   byLabel,
+  byPosition,
   bySortOrder,
   byText,
   type PhonicsRepository,
@@ -20,7 +21,7 @@ export function createMockPhonicsRepository(seed: PhonicsSeed = phonicsFixtures(
   const phonemes = new Map(data.phonemes.map((row) => [row.id, row]));
   const sounds = new Map(data.sounds.map((row) => [row.id, row]));
   const words = new Map(data.words.map((row) => [row.id, row]));
-  const segments = data.segments;
+  let segments = data.segments;
 
   const graphemeTextTaken = (languageCode: string, text: string, except?: string): boolean =>
     [...graphemes.values()].some((g) => g.languageCode === languageCode && g.text === text && g.id !== except);
@@ -28,6 +29,15 @@ export function createMockPhonicsRepository(seed: PhonicsSeed = phonicsFixtures(
     [...phonemes.values()].some((p) => p.languageCode === languageCode && p.label === label && p.id !== except);
   const soundPairTaken = (graphemeId: string, phonemeId: string, except?: string): boolean =>
     [...sounds.values()].some((s) => s.graphemeId === graphemeId && s.phonemeId === phonemeId && s.id !== except);
+  const wordTextTaken = (languageCode: string, text: string, except?: string): boolean =>
+    [...words.values()].some((w) => w.languageCode === languageCode && w.text === text && w.id !== except);
+  const allSoundsExist = (soundIds: readonly string[]): boolean => soundIds.every((id) => sounds.has(id));
+  const setSegments = (wordId: string, soundIds: readonly string[]): void => {
+    segments = [
+      ...segments.filter((segment) => segment.wordId !== wordId),
+      ...soundIds.map((soundId, position) => ({ wordId, position, soundId })),
+    ];
+  };
   const soundUsed = (soundId: string): boolean => segments.some((segment) => segment.soundId === soundId);
 
   const languageRows = <T extends { languageCode: string }>(rows: Map<string, T>, languageCode: string): T[] =>
@@ -110,6 +120,38 @@ export function createMockPhonicsRepository(seed: PhonicsSeed = phonicsFixtures(
       if (!row) return Promise.resolve('not-found');
       if (soundUsed(id)) return Promise.resolve('in-use');
       sounds.delete(id);
+      return Promise.resolve(copy(row));
+    },
+
+    listWords: (languageCode) => Promise.resolve(copy(languageRows(words, languageCode)).sort(byText)),
+    findWord: (id) => Promise.resolve(copy(words.get(id))),
+    findWordByText: (languageCode, text) =>
+      Promise.resolve(copy(languageRows(words, languageCode).find((w) => w.text === text))),
+    listSegments: (wordIds) => {
+      const wanted = new Set(wordIds);
+      return Promise.resolve(copy(segments.filter((segment) => wanted.has(segment.wordId))).sort(byPosition));
+    },
+    insertWord: (row, soundIds) => {
+      if (!allSoundsExist(soundIds)) return Promise.resolve('missing');
+      if (words.has(row.id) || wordTextTaken(row.languageCode, row.text)) return Promise.resolve('taken');
+      words.set(row.id, copy(row));
+      setSegments(row.id, soundIds);
+      return Promise.resolve(copy(row));
+    },
+    updateWord: (id, patch, soundIds) => {
+      const row = words.get(id);
+      if (!row) return Promise.resolve('not-found');
+      if (soundIds && !allSoundsExist(soundIds)) return Promise.resolve('missing');
+      if (patch.text !== undefined && wordTextTaken(row.languageCode, patch.text, id)) return Promise.resolve('taken');
+      Object.assign(row, copy(patch));
+      if (soundIds) setSegments(id, soundIds);
+      return Promise.resolve(copy(row));
+    },
+    deleteWord: (id) => {
+      const row = words.get(id);
+      if (!row) return Promise.resolve('not-found');
+      words.delete(id);
+      setSegments(id, []);
       return Promise.resolve(copy(row));
     },
 

@@ -26,13 +26,15 @@ Order: schema/repository, then service + routes per resource, then media, infras
     mock and on Postgres; `scripts.db` counts the new tables. Migration `drizzle/0010_phonics.sql` (all five tables).
     Shared helper `isUniqueViolation` in `src/shared/db/rows.ts`. Note: `scripts.db.feature` intermittently times
     out in its `afterEach` (DROP DATABASE over Jest's 5 s default); it did so on the 008 baseline too (reported).
-- [ ] T002 [US3] Words repository: words and segments.
+- [X] T002 [US3] Words repository: words and segments.
   - **Red first**: contract scenarios: insert with segments (order kept, repeats allowed, empty allowed), taken
     text, missing sound → `'missing'`; list sorted by text; update text and/or replace segments; delete removes
     segments; sound and grapheme deletes refused (`'in-use'`) while a segment uses the sound; `countByLanguage`
     counts words.
   - **Add**: word methods in the port, mock and Postgres (transactions, `FOR SHARE` / `FOR UPDATE` locks per
     research R3).
+  - **Done.** Red: the 8 new scenarios failed (no steps, no word methods). Green: 20/20 on the mock and on Postgres,
+    including a racing word insert and sound delete (exactly one is refused).
 
 ## Phase 2: Service and routes
 
