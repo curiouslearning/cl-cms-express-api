@@ -1,0 +1,100 @@
+# Tasks: Local PostgreSQL data source
+
+**Input**: [spec.md](spec.md), [plan.md](plan.md), [research.md](research.md), [data-model.md](data-model.md),
+[contracts/local-database.md](contracts/local-database.md), [quickstart.md](quickstart.md)
+
+One commit per task (constitution VIII). `npm run typecheck`, `npm run lint` and `npm run test:coverage` pass before
+each commit, and from T001 on `npm run test:db` passes too against the local Postgres. Scenarios are written first and
+seen to fail (Red) inside each task. Tasks are ordered by layer: infrastructure, then per feature schema + migration +
+repository, then wiring, scripts, API-level verification and docs.
+
+Every repository task (T002–T011) delivers, for its feature:
+- `<feature>.schema.ts` (tables per data-model.md), exported from `index.ts` and added to `src/shared/db/schema.ts`;
+- a migration generated with `npm run db:generate -- --name <feature>` (never edited afterwards);
+- the `<X>Record` types switched to `$inferSelect` (minus `seq`) in `<feature>.repository.ts`, and the mock's sort
+  comparators moved there so both implementations share them;
+- `<feature>.repository.postgres.ts`: `create<Feature>PostgresRepository(db)` and `seed<Feature>(db)` (registered
+  in `src/shared/db/seed.ts`), exported from `index.ts`;
+- `__tests__/<feature>.repository.feature` (contract scenarios), its step module, and two bindings: the mock
+  (`.repository.steps.ts`, default suite) and Postgres (`.repository.db.steps.ts`, `test:db`).
+
+## Phase 1: Infrastructure
+
+- [ ] T001 [US1, US4] Database foundation, test infrastructure and the reworked guard.
+  - **Red first**: `src/shared/runtime/__tests__/no-database.service.feature` becomes
+    `data-source.service.feature`: no SQLite package; learners stay removed (contract, routes, folder); an app
+    built in mock mode with database variables set ignores them and becomes ready with the object store alone.
+    `src/shared/db/__tests__/local.service.feature`: local URLs accepted (`localhost`, `127.0.0.1`, `::1`), others
+    and Cloud SQL socket URLs refused. `src/shared/db/__tests__/client.db.feature`: `ping` succeeds against the test
+    database and fails against a closed port; a dropped connection is logged by the pool's error listener, not
+    thrown.
+  - **Add**: pinned `drizzle-orm`, `pg`, `drizzle-kit`, `@types/pg`; `drizzle.config.ts`; `src/shared/db/client.ts`,
+    `schema.ts` (empty aggregator), `local.ts`; `jest.db.config.ts` + `test/support/database.ts` (create/drop a
+    throwaway database; global setup refuses non-local URLs); `jest.config.ts` ignores `*.db.steps.ts` and excludes
+    postgres-only files from coverage; scripts `db:generate`, `test:db`.
+
+## Phase 2: Repositories (one feature per task)
+
+- [ ] T002 [US1] engines: `engines`, `cores`, `engine_slugs`, `core_slugs`; the first migration; `src/shared/db/migrate.ts`
+  (`runMigrations`); `src/shared/db/seed.ts` (`seedDatabase`); per-scenario truncate + seed in
+  `test/support/database.ts`. Contract: list order by slug, find, orientation update, upsert engine/core (replace,
+  core moves to the end of its slug ties), reservations (first wins; concurrent reservations of one slug: exactly one
+  succeeds), per-engine filters.
+- [ ] T003 [US1] languages: `languages`. Contract: sorted by code, insert refuses a taken code (also concurrently),
+  update (patch and empty patch), unknown code, delete.
+- [ ] T004 [US1] users: `users`. Contract: sorted by email (locale-aware), lookups are case-insensitive, insert
+  refuses a taken email, update, delete, reassign auto-add targets.
+- [ ] T005 [US1] mcp-tokens: `mcp_tokens`. Contract: ordered by owner then creation (ties: insertion order), owner
+  filter, find by id and by hash, insert replaces the same id, delete, delete by owner returns the count.
+- [ ] T006 [US1] manifests: `manifests`. Contract: ordered by type then name (locale-aware, e.g. `all-development`
+  before `English`; ties: insertion order), entries round-trip exactly, insert, update (partial, entries, empty),
+  delete.
+- [ ] T007 [US1] content-items: `content_items`, `content_item_versions`. Contract: newest first (ties: insertion
+  order), each filter, find, update (patch, empty), delete by ids (unknown and duplicate ids), insert (replace keeps
+  position), `nextVersion` (existing rows, remembered allocations, concurrent calls distinct).
+- [ ] T008 [US1] upload claims (content-items): `upload_claims`. Contract: claim/pending/done, stale takeover after
+  15 minutes, never over a done claim, `holds`, `complete` only by the holder, `release` only by the holder, two
+  concurrent claims: exactly one `claimed`.
+- [ ] T009 [US1] publishing: `publishing_state`; the mock's transition rules move to `publishing.transitions.ts`
+  (shared). Contract: delivery state, rebuild while idle/running (coalesced), publish while idle/running, a missing
+  state row is created from the default.
+- [ ] T010 [US1] session: `sessions`. Contract: insert, find, delete, unknown id.
+- [ ] T011 [US1] previews: `previews`. Contract: insert, find before expiry, expired token not found and removed,
+  zips round-trip.
+
+## Phase 3: Wiring
+
+- [ ] T012 [US1, US2] Select Postgres at startup.
+  - **Red first**: `env.feature`: postgres mode reads the database variables with their defaults; a missing or
+    non-postgres `DATABASE_URL` fails naming `DATABASE_URL` and `DATA_SOURCE=postgres`; invalid pool values fail
+    naming the variable; mock mode ignores all of them. `env-docs.feature`: database variables are read and
+    documented; `CLOUD_SQL_CONNECTION_NAME` stays planned. `deploy-env.service.feature`: pool variables allowed,
+    `DATABASE_URL` refused as a secret. `src/shared/db/__tests__/startup.db.feature`: an unmigrated database and a
+    closed port produce one-line hints.
+  - **Change**: `DATA_SOURCES` gets `postgres`; `createPostgresRepositories(db)`; `createRepositories(source, { db,
+    overrides })`; `server.ts` builds the database and logs startup failures with the hint; `.env.example`,
+    `env.README.md` tables; `scripts/ci/check-deploy-env.sh`.
+- [ ] T013 [US2] Readiness reports the database.
+  - **Red first**: `health.feature`: with an extra `database` check, ready lists both, and a failing database check
+    gives 503 without details while the object store stays `ok`; mock mode unchanged. `client.db.feature`: the
+    readiness check against a stopped server fails within the timeout.
+  - **Change**: `AppDeps.readiness.checks`; `server.ts` passes `database: ping`.
+
+## Phase 4: Scripts and verification
+
+- [ ] T014 [US1, US3] `db:migrate`, `db:seed`, `db:reset`.
+  - **Red first**: `src/shared/db/__tests__/scripts.db.feature`: migrate + seed on an empty database, a second
+    run changes nothing (row counts and contents), reset after edits equals a fresh seed, seed and reset refuse a
+    non-local URL, a missing `DATABASE_URL` is named.
+  - **Add**: `src/shared/db/reset.ts`, `src/shared/db/cli.ts` (`runDbCommand`), `scripts/db.ts`; `tsconfig.json`
+    includes `scripts`.
+- [ ] T015 [US1, US4] The API scenarios run against Postgres in `test:db`.
+  - `createTestContext` uses Postgres repositories (fresh truncate + seed per scenario) when a test database is
+    active; `jest.db.config.ts` adds `*.api.steps.ts`. Every API scenario passes on both data sources.
+
+## Phase 5: Documentation and acceptance
+
+- [ ] T016 [US1–US4] Docs: README (local setup, scripts), `env.README.md` (local Postgres on Laragon / portable
+  binaries, no Docker), `CLAUDE.md` (database commands, the Postgres files of a feature), constitution 1.3.0
+  (Technology Stack row, Principle V present tense, Sync Impact Report).
+- [ ] T017 [US1–US4] Acceptance run: AC1–AC6 from a clean `cms` database, recorded in `quickstart.md`.
