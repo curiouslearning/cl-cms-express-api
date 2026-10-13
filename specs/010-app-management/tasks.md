@@ -39,7 +39,7 @@ language guard.
 
 ## Phase 3: Schema discovery foundations (contract v2)
 
-- [ ] T003 [US5] `schema_fetched_at` column.
+- [X] T003 [US5] `schema_fetched_at` column.
   - **Red first**: `apps.repository.feature` (mock and Postgres): the seeded app has no fetch time; an inserted app
     keeps the fetch time it was given; an update can set a fetch time and clear it (`null`); an update without it
     keeps it.

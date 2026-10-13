@@ -39,6 +39,18 @@ Feature: Apps repository contract
     When I rename an unknown app to "Zz"
     Then the write should report "not-found"
 
+  Scenario: An app remembers when its schema was last fetched from the app
+    Then the app "Feed The Monster" should have no schema fetch time
+    When I insert the app "Fetched" fetched at "2026-10-20T08:00:00.000Z"
+    Then the app "Fetched" should have the schema fetch time "2026-10-20T08:00:00.000Z"
+    When I rename the app "Fetched" to "Still fetched"
+    Then the app "Still fetched" should have the schema fetch time "2026-10-20T08:00:00.000Z"
+    When I mark the schema of the app "Still fetched" as fetched at "2026-10-21T09:30:00.123Z"
+    Then the write should return the app "Still fetched" with the schema fetch time "2026-10-21T09:30:00.123Z"
+    And the app "Still fetched" should have the schema fetch time "2026-10-21T09:30:00.123Z"
+    When I mark the schema of the app "Still fetched" as uploaded
+    Then the app "Still fetched" should have no schema fetch time
+
   Scenario: An app with contents cannot be deleted
     When I delete the app "Feed The Monster"
     Then the write should report "in-use"

@@ -14,6 +14,8 @@ export const appsTable = pgTable(
     schema: json('schema').$type<Record<string, unknown>>().notNull(),
     /** `schema["x-schema-version"]`. */
     schemaVersion: text('schema_version').notNull(),
+    /** When the schema was last fetched from the app (contract v2 §4); null when it was uploaded. */
+    schemaFetchedAt: instant('schema_fetched_at'),
     createdAt: instant('created_at').notNull(),
     updatedAt: instant('updated_at').notNull(),
     createdBy: text('created_by').notNull(),

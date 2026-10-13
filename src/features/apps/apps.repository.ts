@@ -12,7 +12,7 @@ export interface AppsSeed {
   contents: AppContentRecord[];
 }
 
-export type AppPatch = Partial<Pick<AppRecord, 'name' | 'url' | 'schema' | 'schemaVersion' | 'updatedAt'>>;
+export type AppPatch = Partial<Pick<AppRecord, 'name' | 'url' | 'schema' | 'schemaVersion' | 'schemaFetchedAt' | 'updatedAt'>>;
 export type AppContentPatch = Partial<
   Pick<AppContentRecord, 'name' | 'langCode' | 'schemaVersion' | 'data' | 'updatedAt' | 'updatedBy'>
 >;

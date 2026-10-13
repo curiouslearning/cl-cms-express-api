@@ -14,6 +14,7 @@ const app = (name: string): AppRecord => ({
   url: 'https://games.example.org/',
   schema: { type: 'object', 'x-schema-version': '1.0.0' },
   schemaVersion: '1.0.0',
+  schemaFetchedAt: null,
   createdAt: AT,
   updatedAt: AT,
   createdBy: BY,
@@ -82,6 +83,31 @@ export const appsRepositoryContract =
 
     when(/^I insert the app "([^"]*)"$/, async (name: string) => {
       result = await repo.insertApp(app(name));
+    });
+
+    when(/^I insert the app "([^"]*)" fetched at "([^"]*)"$/, async (name: string, at: string) => {
+      result = await repo.insertApp({ ...app(name), schemaFetchedAt: new Date(at) });
+    });
+
+    when(/^I mark the schema of the app "([^"]*)" as fetched at "([^"]*)"$/, async (name: string, at: string) => {
+      result = await repo.updateApp((await appNamed(name)).id, { schemaFetchedAt: new Date(at) });
+    });
+
+    when(/^I mark the schema of the app "([^"]*)" as uploaded$/, async (name: string) => {
+      result = await repo.updateApp((await appNamed(name)).id, { schemaFetchedAt: null });
+    });
+
+    then(/^the app "([^"]*)" should have no schema fetch time$/, async (name: string) => {
+      expect((await repo.findApp((await appNamed(name)).id))?.schemaFetchedAt).toBeNull();
+    });
+
+    then(/^the app "([^"]*)" should have the schema fetch time "([^"]*)"$/, async (name: string, at: string) => {
+      expect((await repo.findApp((await appNamed(name)).id))?.schemaFetchedAt?.toISOString()).toBe(at);
+    });
+
+    then(/^the write should return the app "([^"]*)" with the schema fetch time "([^"]*)"$/, (name: string, at: string) => {
+      const row = returned();
+      expect([row.name, row.schemaFetchedAt?.toISOString()]).toEqual([name, at]);
     });
 
     when(/^I rename the app "([^"]*)" to "([^"]*)"$/, async (from: string, to: string) => {

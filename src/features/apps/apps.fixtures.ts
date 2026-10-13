@@ -25,6 +25,8 @@ export const appsFixtures = (): AppsSeed => {
     url: 'http://localhost:8080/',
     schema: ftmSchemaFixture(),
     schemaVersion: FTM_SCHEMA_VERSION,
+    // A copy of the schema file, not fetched from the app.
+    schemaFetchedAt: null,
     createdAt: new Date(SEEDED_AT),
     updatedAt: new Date(SEEDED_AT),
     createdBy: SEEDED_BY,

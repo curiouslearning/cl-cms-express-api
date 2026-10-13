@@ -85,6 +85,13 @@
       "when": 1791892231205,
       "tag": "0011_apps",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1791894427261,
+      "tag": "0012_apps_schema_fetched_at",
+      "breakpoints": true
     }
   ]
 }
