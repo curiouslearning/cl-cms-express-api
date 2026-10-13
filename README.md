@@ -47,7 +47,8 @@ is annotated in `.env.example`; where to get each value (local and production) i
 | `npm run test:db`      | Repository contracts and every API scenario on Postgres (throwaway database; needs the local server) |
 | `npm run db:migrate`   | Apply pending migrations to `DATABASE_URL`      |
 | `npm run db:seed`      | Load the fixtures (local database only; idempotent) |
-| `npm run db:reset`     | Drop and recreate the schema, migrate, seed (local database only) |
+| `npm run db:reset`     | Drop and recreate the schema, migrate, seed, remove the local phonics files (local database only) |
+| `npm run db:seed:ftm`  | Load the Feed the Monster English tiles, words and audio (`FTM_SOURCE_DIR`; local database only; idempotent) |
 | `npm run db:generate`  | Generate a migration from the schema code (`-- --name <change>`) |
 | `npm run typecheck`    | `tsc --noEmit` with strict settings             |
 | `npm run lint`         | ESLint (typescript-eslint strictTypeChecked)    |
@@ -81,6 +82,7 @@ is re-checked on every request.
 | Manifests | `/api/manifests[/{id}]`, `POST /api/manifests/validation` | writes: editor; all-development is protected |
 | Publishing | `GET /api/publishing[/changes]`, `POST /api/publishing/{rebuild,publish}-requests` | requests: editor, 202 |
 | Tokens | `/api/mcp-tokens[/{id}]` | session only; `?scope=all` for admins |
+| Phonics | `/api/graphemes[/{id}[/image|/sounds[/{soundId}[/audio]]]]`, `/api/phonemes[/{id}]`, `/api/words[/{id}[/audio]]` | `?language=` on lists; writes and file `PUT`/`DELETE`: editor (spec 009) |
 
 Collections are JSON arrays, and absent values are `null`. Creates return `201` with `Location`, deletes `204`,
 and background work `202`. Errors use `{ "error": { "code", "message", "details?" } }`.
@@ -102,14 +104,23 @@ The full contract is `docs/openapi.yaml`.
 | `editor@curiouslearning.org` | user (editor) |
 | `contributor@curiouslearning.org` | contributor |
 
-**Files (ZIPs, icons)** go through the `ObjectStore` port (`src/shared/storage/object-store.ts`). In development they
-live under `OBJECT_STORE_DIR` (default `data/objects`, git-ignored). The seeded packages are written there once:
+**Files (ZIPs, icons, phonics images and audio)** go through the `ObjectStore` port
+(`src/shared/storage/object-store.ts`). `OBJECT_STORE_DRIVER` picks the driver: `local` (default) keeps them under
+`OBJECT_STORE_DIR` (default `data/objects`, git-ignored); `gcs` keeps them in the bucket `GCS_CMS_BUCKET` with
+Application Default Credentials (deployed environments). The seeded packages are written there once:
 tiny but real HTML5 packages that preview and show which engine, book and language they were built from, plus a
 PNG icon per language pack. Tests use the in-memory store.
 
 **Uploads** go to `POST /api/content-items` (multipart, `kind=engine|core|lang`, optional `Idempotency-Key`
-header). **Previews** come from `POST /api/content-items/{id}/previews`, whose `entryUrl` is a 30-minute
+header). **Phonics files** are `PUT` as the multipart field `file` (≤ 5 MB; images PNG/JPEG/WebP, audio
+MP3/WAV/OGG/WebM) and served by authenticated `GET`s with `Cache-Control: private, no-cache`. **Previews** come from `POST /api/content-items/{id}/previews`, whose `entryUrl` is a 30-minute
 capability URL served in a CSP sandbox. See `specs/003-content-uploads-assets/quickstart.md`.
+
+**Phonics data.** The fixtures include English letters a–z (a grapheme, a phoneme and a sound each). For real
+content, `npm run db:migrate && npm run db:seed && npm run db:seed:ftm` loads the Feed the Monster English tiles
+(88 graphemes, a–z reused), the spell words (80) with their segments, and their audio from
+`FTM_SOURCE_DIR` (default: the POC's `bundled-content/engines/ftm/lang/english`, read only). See
+`specs/009-phonics/quickstart.md`.
 
 Each feature defines a repository interface (`<feature>.repository.ts`) with two implementations: an in-memory mock
 (`<feature>.repository.mock.ts`, seeded from `<feature>.fixtures.ts`) and Postgres
@@ -136,7 +147,7 @@ src/
   features/<feature>/      # routes, service, repository (+ .mock, .postgres), schema, fixtures, validation, __tests__/
 test/support/              # test app factory, shared Gherkin API steps, the test:db database
 drizzle/                   # generated SQL migrations (committed)
-scripts/db.ts              # entry for db:migrate | db:seed | db:reset
+scripts/db.ts              # entry for db:migrate | db:seed | db:reset | db:seed:ftm
 docs/openapi.yaml          # the API contract (checked by a test)
 docs/deploy.md             # CI/CD and Cloud Run: jobs, contexts, IAM, releases
 .circleci/, scripts/ci/    # CircleCI pipeline and its scripts

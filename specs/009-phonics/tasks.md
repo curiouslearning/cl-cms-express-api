@@ -123,9 +123,10 @@ Order: schema/repository, then service + routes per resource, then media, infras
   - **Done.** Red: the seeder module did not exist; the new `scripts.db` scenarios failed on the unknown command. Green: 9 seeder scenarios on the mock repository and an in-memory store with the fixture copy (`__tests__/fixtures/ftm/`; never the POC folder), and `scripts.db` 13/13 on Postgres (seed:ftm loads, a second run leaves rows and files identical, a missing folder and a non-local URL are refused, usage lists the command). Source files are read with `putBytes` (never moved). Ids of new rows are name-based UUIDs. `FTM_SOURCE_DIR` is documented in env.README.md and as a value-less commented line in `.env.example`.
 ## Phase 5: Documentation
 
-- [ ] T012 [US1–US6] README: the phonics API, files, `db:seed:ftm`, GCS driver; run the local acceptance
+- [X] T012 [US1–US6] README: the phonics API, files, `db:seed:ftm`, GCS driver; run the local acceptance
   (`db:migrate`, `db:seed`, `db:seed:ftm` twice, smoke test) and record the results here.
 
+  - **Done.** Local acceptance on `postgres://cms:cms@localhost:5432/cms` (Laragon PG16): `db:migrate`, `db:seed` and `db:seed:ftm` succeeded. FTM report: tiles 88 (created 62 graphemes, 62 phonemes, 62 sounds; attached 87 sound audio files), words 80 (created 80; attached 80 word audio files), missing audio (1): `audios/q.mp3`. A second `db:seed:ftm` created and attached 0; the 167 stored files kept their sizes and modification times. Smoke test (`DATA_SOURCE=postgres`, mock sign-in as `user`): `GET /api/graphemes?language=en` → 88 graphemes, 87 of 88 sounds with audio; `GET .../graphemes/{a}/sounds/{a}/audio` → 200 `audio/mpeg`, `Cache-Control: private, no-cache`, bytes identical to `audios/a.mp3` (anonymous: 401); `GET /api/words?language=en` → 80 words, all with audio; "cat" = c·a·t with sound ids …0003, …0001, …0020 (the base-seed sounds of c, a, t). The task text expected 56 words; the rule it gives yields 80 (spec Clarifications).
 ## Dependencies
 
 T001 → … → T012 in order (T006 needs only T003; T008 needs nothing from phonics; T009 needs T008's configured
