@@ -1,0 +1,58 @@
+# Tasks: Public phonics audio
+
+**Input**: [spec.md](spec.md), [plan.md](plan.md), [research.md](research.md), [data-model.md](data-model.md),
+[contracts/app-management-contract.md](contracts/app-management-contract.md) §5,
+[contracts/public-audio-api.md](contracts/public-audio-api.md), [quickstart.md](quickstart.md)
+
+One commit per task (constitution VIII). `npm run typecheck`, `npm run lint`, `npm run test:coverage` (≥ 80 %),
+`npm run test:db` and `npm run build` pass before each commit. Scenarios are written first and seen to fail (Red)
+inside each task. No schema or migration changes.
+
+## Phase 1: App schemas (US3)
+
+- [ ] T001 [US3] Register the `x-cms-source` annotation keyword in the apps Ajv.
+  - **Red first**: `apps.json-schema.service.feature`: a strict-mode schema carrying `"x-cms-source": "grapheme"`,
+    `["grapheme","word"]` and `"audio"` next to a `$ref` compiles; documents with any strings in the annotated
+    fields validate, and a document breaking another rule is still invalid. `apps.api.feature`: an admin registers
+    an app whose uploaded schema uses `x-cms-source` → 201.
+  - **Add**: `ajv.addKeyword({ keyword: 'x-cms-source' })` in `compileSchema` (`apps.json-schema.ts`), exported
+    `CMS_SOURCE_KEYWORD`; `docs/openapi.yaml` notes the accepted annotation on the app schema.
+
+## Phase 2: Public audio (US1)
+
+- [ ] T002 [US1] Serve sound and word audio publicly with any-origin CORS, `no-cache` and an ETag.
+  - **Red first**: `phonics.api.feature`: after an editor uploads audio, an anonymous GET from a foreign origin of
+    `/api/public/graphemes/{g}/sounds/{s}/audio` and `/api/public/words/{w}/audio` → 200, the uploaded bytes, the
+    stored `Content-Type`, `Access-Control-Allow-Origin: *`, no credentials header, `Cache-Control: no-cache`, an
+    `ETag`; `If-None-Match` with that tag → 304 with the same headers and no body; a replaced file → 200 with a new
+    tag; preflight → 204 `GET, OPTIONS`; the CMS origin with a session still gets `*`; unknown ids, a sound of another
+    grapheme, no audio and a vanished stored object → 404 envelope with `*` and `no-cache`; malformed ids → 400 with
+    `*`; a mixed-case path gets the same treatment; the general rate limit gives 429; the same responses on the local
+    directory store and on the GCS driver (fake bucket).
+  - **Add**: `createPublicGraphemeAudioRouter` / `createPublicWordAudioRouter` (`phonics.routes.ts`),
+    `PUBLIC_GRAPHEME_AUDIO_PATH` / `PUBLIC_WORD_AUDIO_PATH` and the routers in `phonicsModule` (`index.ts`); two
+    `public`, `anyOrigin` mounts in `src/app.ts`; `docs/openapi.yaml` operations (`security: []`, `x-roles: []`,
+    400/404/429, headers, MVP risk); test support: object-store driver option in `createTestContext`, GCS fake moved
+    to `test/support/fake-gcs-bucket.ts`, anonymous file and `If-None-Match` steps.
+
+## Phase 3: Audio links in responses (US2)
+
+- [ ] T003 [US2] Add `publicAudioUrl` to `Sound` (also in word segments) and `Word`.
+  - **Red first**: `phonics.api.feature`: `null` on seeded sounds and new words; after an upload the absolute URL
+    (request origin by default, `PUBLIC_API_BASE` when set) in the `PUT …/audio` answer, `GET /api/graphemes`,
+    `GET /api/graphemes/{id}`, sound writes, word reads and word segments; back to `null` after the audio is removed;
+    following the URL serves the audio. Existing exact-shape scenarios gain `"publicAudioUrl": null`.
+    `phonics.service.feature`: the URL is built from the base the caller passes.
+  - **Add**: `publicBaseOf` moved to `src/shared/http/public-base.ts` (apps routes use it);
+    `Sound.publicAudioUrl` / `Word.publicAudioUrl` (`phonics.types.ts`); the service's read and write operations take
+    `base`; phonics routes pass `publicBaseOf(req, publicApiBase)`; `phonicsModule({ publicApiBase })` wired in
+    `src/app.ts`; `docs/openapi.yaml` schemas; `env.README.md` / `.env.example` mention `publicAudioUrl`.
+
+## Pending (not yet a task)
+
+- Re-sync the FTM seed fixture to content schema 2.1.0 (with `x-cms-source`) once ftm-cms publishes its commit and
+  sha256; the seeded English starter content must keep validating. Added as its own task when the commit arrives.
+
+## Dependencies
+
+T001 is independent. T003 links to the routes T002 adds, so T002 comes first.
