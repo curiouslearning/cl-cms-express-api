@@ -130,13 +130,17 @@ Every repository task (T002–T011) delivers, for its feature:
   - `createTestContext` uses Postgres repositories (fresh truncate + seed per scenario) when a test database is
     active; `jest.db.config.ts` adds `*.api.steps.ts`. Every API scenario passes on both data sources.
   - **Done.** Red: 10 upload scenarios failed on Postgres with "invalid byte sequence for encoding UTF8: 0x00": the
-    upload service scopes claim keys as `<uploader> <key>`, which Postgres text cannot store. Fix inside the
+    upload service scopes claim keys as `<uploader>\u0000<key>`, which Postgres text cannot store. Fix inside the
     Postgres claims repository (escape `\` then NUL, one-to-one), with a new contract scenario for NUL keys and
     for a literal `\0` not colliding. Green: `test:db` 422/422 (every API scenario on Postgres), default 742/742.
 
 ## Phase 5: Documentation and acceptance
 
-- [ ] T016 [US1–US4] Docs: README (local setup, scripts), `env.README.md` (local Postgres on Laragon / portable
+- [X] T016 [US1–US4] Docs: README (local setup, scripts), `env.README.md` (local Postgres on Laragon / portable
   binaries, no Docker), `CLAUDE.md` (database commands, the Postgres files of a feature), constitution 1.3.0
   (Technology Stack row, Principle V present tense, Sync Impact Report).
+  - **Done.** README (getting started on Postgres, scripts table, health, data sources, schema changes, layout),
+    CLAUDE.md (commands, data, the Postgres files of a feature), constitution 1.2.1 → 1.3.0 (I, II, III, V, stack row).
+    env.README was updated in T012. Also replaces a NUL byte that T015 wrote into this file by mistake with the
+    text ` `. Gates: default 742/742, `test:db` 422/422.
 - [ ] T017 [US1–US4] Acceptance run: AC1–AC6 from a clean `cms` database, recorded in `quickstart.md`.

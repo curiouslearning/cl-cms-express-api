@@ -1,18 +1,23 @@
 # cl-cms-api
 
-TypeScript Express 5 API for the Curious Learning CMS: a feature-driven layout, mock repositories (no database
-yet), Gherkin-style Jest tests, a Vite build, and Spec Kit for spec-driven development.
+TypeScript Express 5 API for the Curious Learning CMS: a feature-driven layout, repositories on PostgreSQL (Drizzle)
+or in-memory mocks, Gherkin-style Jest tests, a Vite build, and Spec Kit for spec-driven development.
 
 ## Getting started
 
 ```bash
 npm ci
-cp .env.example .env
+cp .env.example .env      # DATA_SOURCE=postgres, DATABASE_URL=postgres://cms:cms@localhost:5432/cms
+npm run db:migrate        # create the schema (committed migrations under drizzle/)
+npm run db:seed           # load the mock fixtures; running it again changes nothing
 npm run dev
 ```
 
-The server listens on `PORT` (default 3000). It needs no database: all CMS data comes from mock repositories
-(`DATA_SOURCE=mock`), and `npm ci` needs no C++ build tools.
+The server listens on `PORT` (default 3000). Local development uses PostgreSQL 16 installed natively (Laragon on
+Windows, or the portable binaries; no Docker): set it up once as described in
+[`env.README.md`](env.README.md#local-postgres). To run without any database, set `DATA_SOURCE=mock`: every
+repository is then an in-memory mock seeded from the fixtures (what `npm test` and CI use; data is lost on restart).
+`npm ci` needs no C++ build tools.
 Configuration: `.env` (or `ENV_FILE`) is read at start-up, and real environment variables win over it. Every variable
 is annotated in `.env.example`; where to get each value (local and production) is in [`env.README.md`](env.README.md).
 
@@ -21,8 +26,8 @@ is annotated in `.env.example`; where to get each value (local and production) i
 - **Logs**: one JSON object per line on stdout (`LOG_LEVEL`). Every response carries `X-Request-Id` (a valid
   incoming one is reused), and request lines include it. Tokens, preview URLs, query strings and headers are never
   logged.
-- **Health**: `GET /health/live` (and `/health`) is liveness. `GET /health/ready` checks the object store (there is no
-  database yet), and answers 503 while draining.
+- **Health**: `GET /health/live` (and `/health`) is liveness. `GET /health/ready` checks the object store and, with
+  `DATA_SOURCE=postgres`, the database (`select 1`, 2 s timeout), and answers 503 when one fails or while draining.
 - **Rate limits** (per IP per minute, per instance): 300 for `/api/*` (previews exempt); 10 for sign-in plus token
   creation. Responses carry `RateLimit-*` headers; over the limit the answer is 429 with `Retry-After`.
 - **Shutdown**: SIGTERM/SIGINT drains (readiness 503, `Connection: close`), lets in-flight requests finish within
@@ -39,6 +44,11 @@ is annotated in `.env.example`; where to get each value (local and production) i
 | `npm run dev`          | Run with watch mode (tsx)                       |
 | `npm test`             | Run Gherkin scenarios (Jest + jest-cucumber)    |
 | `npm run test:coverage`| Tests with the 80% coverage threshold (the gate) |
+| `npm run test:db`      | Repository contracts and every API scenario on Postgres (throwaway database; needs the local server) |
+| `npm run db:migrate`   | Apply pending migrations to `DATABASE_URL`      |
+| `npm run db:seed`      | Load the fixtures (local database only; idempotent) |
+| `npm run db:reset`     | Drop and recreate the schema, migrate, seed (local database only) |
+| `npm run db:generate`  | Generate a migration from the schema code (`-- --name <change>`) |
 | `npm run typecheck`    | `tsc --noEmit` with strict settings             |
 | `npm run lint`         | ESLint (typescript-eslint strictTypeChecked)    |
 | `npm run build`        | Typecheck + Vite SSR build → `dist/server.js`   |
@@ -75,10 +85,11 @@ is re-checked on every request.
 Collections are JSON arrays, and absent values are `null`. Creates return `201` with `Location`, deletes `204`,
 and background work `202`. Errors use `{ "error": { "code", "message", "details?" } }`.
 
-### Mock data and swapping in real data
+### Data sources and mock data
 
-All CMS data currently comes from in-memory mocks seeded per feature
-(`src/features/<feature>/<feature>.fixtures.ts`); state resets on restart. Mock users:
+Every feature's fixtures (`src/features/<feature>/<feature>.fixtures.ts`) are the starting data: `npm run db:seed`
+loads them into Postgres (`DATA_SOURCE=postgres`, where changes persist), and `DATA_SOURCE=mock` serves them from
+memory (state resets on restart). Mock users:
 `admin@curiouslearning.org`, `editor@curiouslearning.org` (role `user`),
 `contributor@curiouslearning.org`. Sign in as one with `POST /api/session`
 (`{"email": "..."}` or `{"role": "admin" | "user" | "contributor"}`), which sets an httpOnly session
@@ -100,15 +111,17 @@ PNG icon per language pack. Tests use the in-memory store.
 header). **Previews** come from `POST /api/content-items/{id}/previews`, whose `entryUrl` is a 30-minute
 capability URL served in a CSP sandbox. See `specs/003-content-uploads-assets/quickstart.md`.
 
-Each feature defines a repository interface (`<feature>.repository.ts`) with a mock
-implementation (`<feature>.repository.mock.ts`). To use real API calls or a database (Postgres arrives with
-B-LATER-1; see `env.README.md`):
+Each feature defines a repository interface (`<feature>.repository.ts`) with two implementations: an in-memory mock
+(`<feature>.repository.mock.ts`, seeded from `<feature>.fixtures.ts`) and Postgres
+(`<feature>.repository.postgres.ts`, on the tables in `<feature>.schema.ts`). `DATA_SOURCE` (`mock` | `postgres`)
+selects one set for the whole app in `src/shared/data/repositories.ts`; `createRepositories` also takes per-feature
+`overrides`. Both implementations pass the same contract scenarios (`__tests__/<feature>.repository.feature`: the
+mock in `npm test`, Postgres in `npm run test:db`). Real auth plugs in the same way: add an `AuthStrategy`
+(`src/shared/auth/auth.ts`) and compose it in `buildCms` (`src/app.ts`).
 
-1. Implement the interface (e.g. `<feature>.repository.api.ts`).
-2. Register it in `src/shared/data/repositories.ts`: add a data source to `DATA_SOURCES` and a
-   factory, or pass per-feature `overrides` to `createRepositories` to swap one feature at a time.
-3. Select it with `DATA_SOURCE`. Real auth plugs in the same way: add an `AuthStrategy`
-   (`src/shared/auth/auth.ts`) and compose it in `buildCms` (`src/app.ts`).
+**Schema changes**: edit `<feature>.schema.ts` (re-export a new table from the feature's `index.ts` and from
+`src/shared/db/schema.ts`), then `npm run db:generate -- --name <change>` and commit the new file under `drizzle/`.
+Applied migrations are never edited, and the schema is never pushed (`drizzle-kit push`).
 
 ## Structure
 
@@ -118,9 +131,12 @@ src/
   config/                  # Zod-validated env
   shared/http, shared/runtime # errors, CORS, security headers, logging, rate limits; env file, shutdown
   shared/storage           # ObjectStore port (memory and local-directory mocks)
-  shared/auth, shared/data # roles + auth middleware; the mock ↔ real repository swap point
-  features/<feature>/      # routes, service, repository (+ .mock), fixtures, validation, __tests__/
-test/support/              # test app factory, shared Gherkin API steps
+  shared/auth, shared/data # roles + auth middleware; the mock ↔ Postgres repository swap point
+  shared/db                # Postgres client, schema aggregator, migrate/seed/reset, start-up hints
+  features/<feature>/      # routes, service, repository (+ .mock, .postgres), schema, fixtures, validation, __tests__/
+test/support/              # test app factory, shared Gherkin API steps, the test:db database
+drizzle/                   # generated SQL migrations (committed)
+scripts/db.ts              # entry for db:migrate | db:seed | db:reset
 docs/openapi.yaml          # the API contract (checked by a test)
 docs/deploy.md             # CI/CD and Cloud Run: jobs, contexts, IAM, releases
 .circleci/, scripts/ci/    # CircleCI pipeline and its scripts
@@ -160,8 +176,13 @@ What goes where:
   answer `201` with `Location`, deletes `204`. Errors are thrown as `AppError` subclasses, never sent by hand.
 - **`widgets.service.ts`**: `createWidgetsService({ repository, onChange })` holds the rules ("a widget name is
   unique", "deleting a published widget is a conflict") and never sees `req` or `res`.
-- **`widgets.repository.ts` / `.mock.ts` / `.fixtures.ts`**: the interface is what a real implementation (Postgres,
-  B-LATER-1) will implement later. The mock keeps records in a `Map`, seeded from the fixtures.
+- **`widgets.repository.ts` / `.mock.ts` / `.fixtures.ts`**: the interface and its `WidgetRecord` (the table row,
+  `typeof widgetsTable.$inferSelect`). The mock keeps records in a `Map`, seeded from the fixtures.
+- **`widgets.schema.ts` / `.repository.postgres.ts`**: the Drizzle table(s) and
+  `createPostgresWidgetsRepository(db)` plus `seedWidgets(db)` (fixtures, "do nothing on conflict"). Lists are sorted
+  with the same comparator as the mock, so order matches exactly.
+- **`__tests__/widgets.repository.feature`**: the repository contract, bound to the mock
+  (`widgets.repository.steps.ts`) and to Postgres (`widgets.repository.db.steps.ts`, `npm run test:db`).
 - **Cross-feature needs** (for example "does this engine exist?") are ports in the service deps, such as
   `engineExists: (slug) => Promise<boolean>`. `src/app.ts` wires them; `widgets` never imports `@/features/engines`
   internals.
@@ -169,7 +190,9 @@ What goes where:
 Wiring it in:
 
 1. **Register the repository** in `src/shared/data/repositories.ts`: add `widgets: WidgetsRepository` to
-   `Repositories` and `widgets: createMockWidgetsRepository()` to `createMockRepositories()`.
+   `Repositories`, `createMockWidgetsRepository()` to `createMockRepositories()` and
+   `createPostgresWidgetsRepository(db)` to `createPostgresRepositories()`. Add the table to `src/shared/db/schema.ts`,
+   `seedWidgets` to `src/shared/db/seed.ts`, and generate the migration (`npm run db:generate -- --name widgets`).
 2. **Mount it** in `buildCms` (`src/app.ts`) by adding a row to the mount table, with an access level:
    `{ path: '/api/widgets', access: 'signed-in', router: widgetsModule({ repository: repos.widgets, onChange }) }`.
    The levels are `public` (no credential), `signed-in` (session or bearer token) and `session` (session only).
@@ -180,7 +203,7 @@ Wiring it in:
    (`src/shared/http/__tests__/contract.feature`) fails until the mounted routes, their security and their roles
    all match the document.
 4. **Test it**: write the scenarios first, run them and see them fail (red), then implement. Run
-   `npm run typecheck`, `npm run lint` and `npm run test:coverage` (≥ 80%) before committing.
+   `npm run typecheck`, `npm run lint`, `npm run test:coverage` (≥ 80%) and `npm run test:db` before committing.
 
 ## Spec-driven workflow
 
