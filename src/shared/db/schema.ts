@@ -8,3 +8,4 @@ export { manifestsTable } from '@/features/manifests';
 export { contentItemsTable, contentItemVersionsTable, uploadClaimsTable } from '@/features/content-items';
 export { publishingStateTable } from '@/features/publishing';
 export { sessionsTable } from '@/features/session';
+export { previewsTable } from '@/features/previews';

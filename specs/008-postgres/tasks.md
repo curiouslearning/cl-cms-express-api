@@ -84,8 +84,10 @@ Every repository task (T002–T011) delivers, for its feature:
 - [X] T010 [US1] session: `sessions`. Contract: insert, find, delete, unknown id.
   - **Done.** Red: Postgres binding failed to load (no repository). Green: 2/2 on both (plus replace on insert).
     Migration `drizzle/0008_sessions.sql`. Sessions start empty; nothing is seeded.
-- [ ] T011 [US1] previews: `previews`. Contract: insert, find before expiry, expired token not found and removed,
+- [X] T011 [US1] previews: `previews`. Contract: insert, find before expiry, expired token not found and removed,
   zips round-trip.
+  - **Done.** Red: Postgres binding failed to load (no repository). Green: 3/3 on both. Migration
+    `drizzle/0009_previews.sql`. Previews start empty; nothing is seeded.
 
 ## Phase 3: Wiring
 

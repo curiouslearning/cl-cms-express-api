@@ -1,4 +1,4 @@
-import type { Channel } from '@/features/content-items';
+import type { previewsTable } from './previews.schema';
 
 export interface PreviewZip {
   /** "core", "book-<slug>" or "lang-<code>". */
@@ -9,21 +9,16 @@ export interface PreviewZip {
   storageKey: string;
 }
 
-export interface PreviewRecord {
-  /** Unguessable capability; whoever holds it may load the preview. */
-  token: string;
-  itemId: string;
-  channel: Channel;
-  zips: PreviewZip[];
-  /** Item ids + versions; extracted packages are cached per key. */
-  cacheKey: string;
-  createdAt: Date;
-  expiresAt: Date;
-}
+/** A preview capability: the table row (constitution II). */
+export type PreviewRecord = typeof previewsTable.$inferSelect;
 
-/** Data-access port for preview capabilities. The mock keeps them in memory (one instance). */
+/**
+ * Data-access port for preview capabilities. Implementations: `previews.repository.mock.ts` and
+ * `previews.repository.postgres.ts`; both pass `__tests__/previews.repository.feature`.
+ */
 export interface PreviewsRepository {
+  /** Stores the preview; an existing preview with the same token is replaced. */
   insert: (row: PreviewRecord) => Promise<PreviewRecord>;
-  /** Undefined when unknown or expired at `now`. */
+  /** Undefined when unknown or expired at `now`; an expired preview is removed. */
   findByToken: (token: string, now: Date) => Promise<PreviewRecord | undefined>;
 }

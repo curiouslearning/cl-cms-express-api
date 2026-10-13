@@ -5,6 +5,8 @@ import type { Preview } from './previews.types';
 
 export type { PreviewRecord, PreviewsRepository } from './previews.repository';
 export { createMockPreviewsRepository } from './previews.repository.mock';
+export { createPostgresPreviewsRepository } from './previews.repository.postgres';
+export { previewsTable } from './previews.schema';
 export { extractPackage } from './previews.extract';
 export type { Preview } from './previews.types';
 
