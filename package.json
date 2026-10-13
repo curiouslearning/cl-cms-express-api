@@ -11,7 +11,10 @@
     "test": "jest",
     "test:coverage": "jest --coverage",
     "test:db": "jest --config jest.db.config.ts --runInBand --coverage",
-    "db:generate": "drizzle-kit generate"
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "tsx --tsconfig tsconfig.json scripts/db.ts migrate",
+    "db:seed": "tsx --tsconfig tsconfig.json scripts/db.ts seed",
+    "db:reset": "tsx --tsconfig tsconfig.json scripts/db.ts reset"
   },
   "dependencies": {
     "busboy": "^1.6.0",

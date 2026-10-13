@@ -1,0 +1,164 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { sql } from 'drizzle-orm';
+import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
+import { createScratchDatabase, tableNames, type ScratchDatabase } from '@test/support/database';
+import { featurePath } from '@test/support/test-app';
+import { runDbCommand } from '../cli';
+import { createDatabase, type DatabaseHandle } from '../client';
+import { MIGRATIONS_FOLDER } from '../migrate';
+
+const journalEntries = (): number =>
+  (JSON.parse(readFileSync(path.resolve(MIGRATIONS_FOLDER, 'meta/_journal.json'), 'utf8')) as { entries: unknown[] })
+    .entries.length;
+
+const steps: StepDefinitions = ({ given, when, then, and }) => {
+  let scratch: ScratchDatabase | undefined;
+  let inspect: DatabaseHandle | undefined;
+  let report: string | undefined;
+  let failure: string | undefined;
+  let remembered = '';
+
+  afterEach(async () => {
+    await inspect?.close();
+    await scratch?.drop();
+    inspect = undefined;
+    scratch = undefined;
+  });
+
+  const db = () => {
+    if (!inspect) throw new Error('No database');
+    return inspect.db;
+  };
+
+  const run = async (command: string, source: NodeJS.ProcessEnv): Promise<void> => {
+    report = undefined;
+    failure = undefined;
+    try {
+      report = await runDbCommand(command, { source });
+    } catch (error: unknown) {
+      failure = error instanceof Error ? error.message : String(error);
+    }
+  };
+
+  const runHere = async (command: string): Promise<void> => {
+    await run(command, { DATABASE_URL: scratch?.url });
+    expect(failure).toBeUndefined();
+  };
+
+  /** Every row of every table, in a stable order: equal dumps mean equal databases. */
+  const dump = async (): Promise<string> => {
+    const parts: string[] = [];
+    for (const name of tableNames()) {
+      const result = await db().execute<{ row: string }>(
+        sql`select to_jsonb(t)::text as row from ${sql.identifier(name)} t order by 1`,
+      );
+      parts.push(`${name}: ${result.rows.map((r) => r.row).join('\n')}`);
+    }
+    return parts.join('\n\n');
+  };
+
+  given('an empty local database', async () => {
+    scratch = await createScratchDatabase();
+    inspect = createDatabase({ url: scratch.url, poolMax: 2, idleMs: 1_000, connectTimeoutMs: 5_000 });
+    remembered = '';
+  });
+
+  when(/^I run "([^"]*)"$/, async (command: string) => {
+    if (command === 'migrate' || command === 'seed' || command === 'reset') await runHere(command);
+    else await run(command, { DATABASE_URL: scratch?.url });
+  });
+
+  given('the database is migrated and seeded', async () => {
+    await runHere('migrate');
+    await runHere('seed');
+  });
+
+  then('every table should hold its fixtures', async () => {
+    const counts: Record<string, number> = {};
+    for (const name of tableNames()) {
+      const result = await db().execute<{ n: number }>(sql`select count(*)::int as n from ${sql.identifier(name)}`);
+      counts[name] = result.rows[0]?.n ?? -1;
+    }
+    expect(counts).toEqual({
+      engines: 2,
+      cores: 2,
+      engine_slugs: 3,
+      core_slugs: 2,
+      languages: 5,
+      users: 3,
+      mcp_tokens: 2,
+      manifests: 4,
+      content_items: 13,
+      content_item_versions: 0,
+      upload_claims: 0,
+      publishing_state: 1,
+      sessions: 0,
+      previews: 0,
+    });
+  });
+
+  and('I remember the contents of the database', async () => {
+    remembered = await dump();
+    expect(remembered.length).toBeGreaterThan(100);
+  });
+
+  then('the database should hold exactly the remembered contents', async () => {
+    expect(await dump()).toBe(remembered);
+  });
+
+  and('every migration should be recorded once', async () => {
+    const result = await db().execute<{ n: number; distinct: number }>(
+      sql`select count(*)::int as n, count(distinct hash)::int as distinct from drizzle.__drizzle_migrations`,
+    );
+    expect(result.rows[0]).toEqual({ n: journalEntries(), distinct: journalEntries() });
+  });
+
+  when(/^the language "(.*)" is renamed "(.*)" in the database$/, async (code: string, name: string) => {
+    await db().execute(sql`update languages set display_name = ${name} where code = ${code}`);
+  });
+
+  then(/^the language "(.*)" should still be named "(.*)"$/, async (code: string, name: string) => {
+    const result = await db().execute<{ name: string }>(
+      sql`select display_name as name from languages where code = ${code}`,
+    );
+    expect(result.rows[0]?.name).toBe(name);
+  });
+
+  and(/^the engine "(.*)" is deleted from the database$/, async (slug: string) => {
+    await db().execute(sql`delete from engines where slug = ${slug}`);
+  });
+
+  and('an extra table is created in the database', async () => {
+    await db().execute(sql`create table extra_thing (id integer)`);
+  });
+
+  and('the extra table should be gone', async () => {
+    const result = await db().execute<{ found: string | null }>(sql`select to_regclass('public.extra_thing')::text as found`);
+    expect(result.rows[0]?.found).toBeNull();
+  });
+
+  then(/^it should report "(.*)" and the database name without its password$/, (text: string) => {
+    expect(report).toContain(text);
+    expect(report).toContain(`database ${scratch?.name ?? '?'} on localhost:5432`);
+    expect(report).not.toContain(':cms@');
+  });
+
+  when(/^I run "(.*)" against "(.*)"$/, async (command: string, url: string) => {
+    await run(command, { DATABASE_URL: url });
+  });
+
+  when(/^I run "(.*)" without a DATABASE_URL$/, async (command: string) => {
+    await run(command, {});
+  });
+
+  then(/^it should fail with "(.*)"$/, (text: string) => {
+    expect(failure).toContain(text);
+  });
+
+  and(/^the message should not contain "(.*)"$/, (text: string) => {
+    expect(failure).not.toContain(text);
+  });
+};
+
+autoBindSteps([loadFeature(featurePath(__dirname, 'scripts.db.feature'))], [steps]);

@@ -52,7 +52,7 @@ const envShape = z.object({
   SHUTDOWN_TIMEOUT_MS: z.coerce.number().int().positive().default(10_000),
 });
 
-const REQUIRED_FOR_POSTGRES = 'required when DATA_SOURCE=postgres';
+const REQUIRED_FOR_POSTGRES = 'required when DATA_SOURCE=postgres, and by the db:* scripts';
 
 /** Read only when DATA_SOURCE=postgres (spec 008); in mock mode they are ignored, even when invalid. */
 const databaseShape = z.object({

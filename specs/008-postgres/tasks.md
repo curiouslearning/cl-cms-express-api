@@ -117,12 +117,15 @@ Every repository task (T002–T011) delivers, for its feature:
 
 ## Phase 4: Scripts and verification
 
-- [ ] T014 [US1, US3] `db:migrate`, `db:seed`, `db:reset`.
+- [X] T014 [US1, US3] `db:migrate`, `db:seed`, `db:reset`.
   - **Red first**: `src/shared/db/__tests__/scripts.db.feature`: migrate + seed on an empty database, a second
     run changes nothing (row counts and contents), reset after edits equals a fresh seed, seed and reset refuse a
     non-local URL, a missing `DATABASE_URL` is named.
   - **Add**: `src/shared/db/reset.ts`, `src/shared/db/cli.ts` (`runDbCommand`), `scripts/db.ts`; `tsconfig.json`
     includes `scripts`.
+  - **Done.** Red: the suite failed to load (no `src/shared/db/cli.ts`). Green: `test:db` 113/113 (each scenario
+    on its own scratch database); default 741/741. Smoke-tested the npm entries on a temporary database: migrate,
+    seed, seed again, reset all exit 0; a non-local URL, a missing URL and a closed port exit 1 with one line.
 - [ ] T015 [US1, US4] The API scenarios run against Postgres in `test:db`.
   - `createTestContext` uses Postgres repositories (fresh truncate + seed per scenario) when a test database is
     active; `jest.db.config.ts` adds `*.api.steps.ts`. Every API scenario passes on both data sources.
