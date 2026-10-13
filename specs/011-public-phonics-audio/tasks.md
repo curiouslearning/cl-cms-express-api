@@ -68,7 +68,7 @@ inside each task. No schema or migration changes.
     matched case-insensitively, like `anyOrigin`); the public audio mounts use it, replacing the router-level
     middleware in `phonics.routes.ts`.
 
-- [ ] T006 [US1, US2] Cover HEAD, `If-None-Match: *`, write methods, traversal paths, sound creation and proxied
+- [X] T006 [US1, US2] Cover HEAD, `If-None-Match: *`, write methods, traversal paths, sound creation and proxied
   origins.
   - **Add** scenarios (`phonics.public-audio.api.feature`): HEAD answers 200 with the type and ETag and no body;
     `If-None-Match: *` → 304; PUT, POST, PATCH and DELETE on both public paths → 404 and the stored audio is unchanged;

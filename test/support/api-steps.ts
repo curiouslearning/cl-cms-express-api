@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
-import { createServer } from 'node:http';
+import { createServer, request as httpRequest, type IncomingHttpHeaders } from 'node:http';
 import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -325,6 +325,54 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
 
   then(/^the response field "([^"]*)" should end with "([^"]*)"$/, (path: string, suffix: string) => {
     expect(String(field(path)).endsWith(fill(suffix))).toBe(true);
+  });
+
+  when(/^I send HEAD "([^"]*)" without credentials$/, async (url: string) => {
+    response = await request(ctx.app).head(fill(url));
+  });
+
+  then('the response should have no body bytes', () => {
+    const body: unknown = last().body;
+    expect(Buffer.isBuffer(body) ? body.length : 0).toBe(0);
+    expect(last().text).toBeFalsy();
+  });
+
+  /** A GET whose path is sent byte for byte (supertest resolves `..` and would never send it). */
+  let raw: { status: number; headers: IncomingHttpHeaders; body: Buffer } | undefined;
+
+  when(/^I GET the raw path "([^"]*)" without credentials from origin "([^"]*)"$/, async (rawPath: string, origin: string) => {
+    const server = createServer(ctx.app);
+    await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+    try {
+      const address = server.address();
+      if (address === null || typeof address === 'string') throw new Error('No port');
+      raw = await new Promise((resolve, reject) => {
+        const req = httpRequest(
+          { host: '127.0.0.1', port: address.port, path: fill(rawPath), method: 'GET', headers: { Origin: origin } },
+          (res) => {
+            const chunks: Buffer[] = [];
+            res.on('data', (chunk: Buffer) => chunks.push(chunk));
+            res.on('end', () => {
+              resolve({ status: res.statusCode ?? 0, headers: res.headers, body: Buffer.concat(chunks) });
+            });
+          },
+        );
+        req.on('error', reject);
+        req.end();
+      });
+    } finally {
+      await new Promise<void>((done) => server.close(() => {
+        done();
+      }));
+    }
+  });
+
+  then(/^the raw response status should be (\d+)$/, (status: string) => {
+    expect(raw?.status).toBe(Number(status));
+  });
+
+  then(/^the raw response header "([^"]*)" should be "([^"]*)"$/, (name: string, value: string) => {
+    expect(raw?.headers[name.toLowerCase()]).toBe(value);
   });
 
   then('the file body should be empty', () => {
@@ -1066,6 +1114,16 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
 
   then('the response body should be exactly the English starter fixture', () => {
     expect(last().text).toBe(JSON.stringify(ftmEnglishStarterFixture()));
+  });
+
+  given(/^the API trusts (\d+) proxy hops?$/, async (hops: string) => {
+    ctx.dispose();
+    ctx = createTestContext({ trustProxy: Number(hops) });
+    await ctx.ready;
+  });
+
+  when(/^I GET "([^"]*)" with the headers:$/, async (url: string, rows: { name: string; value: string }[]) => {
+    await send('GET', url, undefined, undefined, cookie, Object.fromEntries(rows.map(({ name, value }) => [name, value])));
   });
 
   given(/^the public API base is "(.*)"$/, async (base: string) => {

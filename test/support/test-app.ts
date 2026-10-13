@@ -78,6 +78,8 @@ export interface TestContextOptions {
   /** PUBLIC_API_BASE (default: unset, so public URLs use the request's origin). */
   publicApiBase?: string;
   objectStore?: TestObjectStore;
+  /** Express `trust proxy` hop count (TRUST_PROXY; default 0). */
+  trustProxy?: number;
 }
 
 /**
@@ -94,6 +96,7 @@ export function createTestContext({
   readinessChecks = {},
   publicApiBase,
   objectStore = 'memory',
+  trustProxy = 0,
 }: TestContextOptions = {}): TestContext {
   const logs: string[] = [];
   let draining = false;
@@ -120,6 +123,7 @@ export function createTestContext({
     cors: { allowedOrigins: [TEST_ALLOWED_ORIGIN], allowLocalhost: false },
     schemaFetcher: schemas.fetcher,
     publicApiBase,
+    trustProxy,
   });
   return {
     app,
