@@ -58,8 +58,20 @@ Local development runs on PostgreSQL 16 installed natively; no Docker is needed 
 4. `npm run dev`. `GET /health/ready` lists `"database": "ok"`.
 
 `npm run db:reset` returns the database to the freshly seeded state (it drops and recreates the schema, then migrates
-and seeds). `db:seed` and `db:reset` refuse any `DATABASE_URL` that is not on this machine. The driver is the
+and seeds) and removes the local phonics files (`graphemes/`, `words/` under `OBJECT_STORE_DIR`; never a GCS
+bucket). `db:seed` and `db:reset` refuse any `DATABASE_URL` that is not on this machine. The driver is the
 pure-JavaScript `pg`, so no C++ build tools are needed.
+
+### Feed the Monster content (optional)
+
+`npm run db:seed:ftm` loads the FTM English tiles (graphemes, each with one phoneme and one sound, a–z reused), the
+spell words with their segments, and their audio into the local database and the configured object store. Run it
+after `db:seed`; a second run changes nothing. It refuses a non-local `DATABASE_URL` and prints its counts and the
+audio files the content names but the folder lacks.
+
+| Variable | Read by | Default | Secret | Notes |
+|---|---|---|---|---|
+| `FTM_SOURCE_DIR` | `npm run db:seed:ftm` only (never the server) | `../Curious-Learning-Deploy/bundled-content/engines/ftm/lang/english` | no | folder holding `ftm_english.json` and `audios/*.mp3`; read only (files are copied, never moved) |
 
 ## 2. What the real backends will need (planned, not read yet)
 

@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { sql } from 'drizzle-orm';
@@ -194,6 +194,60 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
 
   then(/^the report should mention "(.*)"$/, (text: string) => {
     expect(report).toContain(text);
+  });
+
+  const FTM_FIXTURE = path.resolve(__dirname, '../../../features/phonics/__tests__/fixtures/ftm');
+
+  and('an empty local object store directory', () => {
+    objectsDir = mkdtempSync(path.join(tmpdir(), 'cl-ftm-objects-'));
+  });
+
+  when(/^I run "(.*)" with the FTM fixture folder and that object store directory$/, async (command: string) => {
+    await run(command, { DATABASE_URL: scratch?.url, OBJECT_STORE_DIR: objectsDir, FTM_SOURCE_DIR: FTM_FIXTURE });
+    expect(failure).toBeUndefined();
+  });
+
+  when(/^I run "(.*)" with the FTM source folder "(.*)"$/, async (command: string, dir: string) => {
+    objectsDir ??= mkdtempSync(path.join(tmpdir(), 'cl-ftm-objects-'));
+    await run(command, { DATABASE_URL: scratch?.url, OBJECT_STORE_DIR: objectsDir, FTM_SOURCE_DIR: dir });
+  });
+
+  and(/^the table "(.*)" should hold (\d+) rows$/, async (table: string, n: string) => {
+    const result = await db().execute<{ n: number }>(sql`select count(*)::int as n from ${sql.identifier(table)}`);
+    expect(result.rows[0]?.n).toBe(Number(n));
+  });
+
+  /** `{cat}` in a key is the id of the word "cat". */
+  const resolveKey = async (key: string): Promise<string> => {
+    const match = /\{(\w+)\}/.exec(key);
+    if (!match?.[1]) return key;
+    const result = await db().execute<{ id: string }>(sql`select id from words where text = ${match[1]}`);
+    return key.replace(match[0], result.rows[0]?.id ?? '?');
+  };
+
+  then(/^the object store directory should hold the word file "(.*)"$/, async (key: string) => {
+    expect(existsSync(path.join(objectsDir ?? '', await resolveKey(key)))).toBe(true);
+  });
+
+  /** Every file under the object store directory with its size and modification time. */
+  const files = (dir: string, prefix = ''): string[] =>
+    readdirSync(dir).flatMap((name) => {
+      const full = path.join(dir, name);
+      const stats = statSync(full);
+      return stats.isDirectory() ? files(full, `${prefix}${name}/`) : [`${prefix}${name} ${String(stats.size)} ${String(stats.mtimeMs)}`];
+    });
+
+  let rememberedFiles: string[] = [];
+
+  and('I remember the contents of the database and of the object store directory', async () => {
+    remembered = await dump();
+    rememberedFiles = files(objectsDir ?? '').sort();
+    expect(rememberedFiles.length).toBeGreaterThan(0);
+  });
+
+  then('the database and the object store directory should hold exactly the remembered contents', async () => {
+    expect(await dump()).toBe(remembered);
+    expect(files(objectsDir ?? '').sort()).toEqual(rememberedFiles);
   });
 };
 

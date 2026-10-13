@@ -1,4 +1,4 @@
-// Entry for `npm run db:migrate`, `db:seed` and `db:reset` (spec 008). The work is in src/shared/db/cli.ts.
+// Entry for `npm run db:migrate`, `db:seed`, `db:reset` (spec 008) and `db:seed:ftm` (spec 009). The work is in src/shared/db/cli.ts.
 import { runDbCommand } from '@/shared/db/cli';
 import { describeDatabaseError } from '@/shared/db/startup';
 import { loadEnvFile } from '@/shared/runtime/env-file';

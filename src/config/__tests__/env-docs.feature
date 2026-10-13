@@ -51,5 +51,9 @@ Feature: Environment documentation stays in step with the code
     And "GCS_CMS_BUCKET" should be a variable the server reads
     And ".env.example" should set "OBJECT_STORE_DRIVER" to "local"
 
+  Scenario: FTM_SOURCE_DIR is documented for db:seed:ftm and is not a server variable (spec 009)
+    Then "FTM_SOURCE_DIR" should be a commented-out line in ".env.example"
+    And "FTM_SOURCE_DIR" should not be a variable the server reads
+
   Scenario: Every active variable is fully annotated
     Then every active line in ".env.example" should be preceded by its purpose, required, default, example and secret notes

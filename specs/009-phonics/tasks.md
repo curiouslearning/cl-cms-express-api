@@ -110,7 +110,7 @@ Order: schema/repository, then service + routes per resource, then media, infras
   - **Add**: reset removes the `graphemes/` and `words/` prefixes of the local store directory (local driver only;
     never GCS: reset is local-only).
   - **Done.** Red: both new scenarios failed (files kept, no report line). Green: `scripts.db` 10/10. Reset reads the object store settings before dropping anything, removes `graphemes/` and `words/` under `OBJECT_STORE_DIR` (content files stay), and with `OBJECT_STORE_DRIVER=gcs` touches no bucket and says so. The prefixes are the phonics feature's `PHONICS_OBJECT_PREFIXES`.
-- [ ] T011 [US5] FTM seeder `npm run db:seed:ftm`.
+- [X] T011 [US5] FTM seeder `npm run db:seed:ftm`.
   - **Red first**: `phonics.seed-ftm.feature` against the mock repository, an in-memory store and a small fixture
     copy (`__tests__/fixtures/ftm/`): tiles (targets + foils, a–z reused), audio attached when present, missing audio
     reported, words with segments and audio, whitespace in audio paths trimmed, second run changes nothing (rows and
@@ -120,6 +120,7 @@ Order: schema/repository, then service + routes per resource, then media, infras
   - **Add**: `phonics.seed-ftm.ts`, `seed:ftm` entry in the command map, `db:seed:ftm` script, `FTM_SOURCE_DIR` docs
     (env.README.md, commented line in `.env.example`, env-docs scenario).
 
+  - **Done.** Red: the seeder module did not exist; the new `scripts.db` scenarios failed on the unknown command. Green: 9 seeder scenarios on the mock repository and an in-memory store with the fixture copy (`__tests__/fixtures/ftm/`; never the POC folder), and `scripts.db` 13/13 on Postgres (seed:ftm loads, a second run leaves rows and files identical, a missing folder and a non-local URL are refused, usage lists the command). Source files are read with `putBytes` (never moved). Ids of new rows are name-based UUIDs. `FTM_SOURCE_DIR` is documented in env.README.md and as a value-less commented line in `.env.example`.
 ## Phase 5: Documentation
 
 - [ ] T012 [US1–US6] README: the phonics API, files, `db:seed:ftm`, GCS driver; run the local acceptance

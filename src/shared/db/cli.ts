@@ -1,7 +1,14 @@
 import { rmSync } from 'node:fs';
 import path from 'node:path';
 import { loadDatabaseConfig, loadObjectStoreConfig } from '@/config/env';
-import { PHONICS_OBJECT_PREFIXES } from '@/features/phonics';
+import { createPostgresLanguagesRepository } from '@/features/languages';
+import {
+  createPostgresPhonicsRepository,
+  formatFtmReport,
+  ftmSourceDir,
+  PHONICS_OBJECT_PREFIXES,
+  seedFtm,
+} from '@/features/phonics';
 import type { ObjectStore } from '@/shared/storage/object-store';
 import { createConfiguredObjectStore, type ObjectStoreConfig } from '@/shared/storage/object-store-config';
 import { createDatabase, type Database } from './client';
@@ -57,6 +64,24 @@ export const DB_COMMANDS: Record<string, DbCommand> = {
       const config = loadObjectStoreConfig(env);
       await resetDatabase(db);
       return clearLocalPhonicsFiles(config);
+    },
+  },
+  /**
+   * Loads the Feed the Monster English tiles, words and audio (FTM_SOURCE_DIR) into the local database and the
+   * configured object store; a second run changes nothing (spec 009).
+   */
+  'seed:ftm': {
+    local: true,
+    objects: true,
+    run: async ({ db, objects, env }) => {
+      const languages = createPostgresLanguagesRepository(db);
+      const report = await seedFtm({
+        repository: createPostgresPhonicsRepository(db),
+        objects,
+        languageExists: async (code) => (await languages.findByCode(code)) !== undefined,
+        sourceDir: ftmSourceDir(env),
+      });
+      return formatFtmReport(report);
     },
   },
 };

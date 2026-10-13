@@ -42,9 +42,10 @@ Feature: Database scripts (npm run db:migrate, db:seed, db:reset)
     And the message should not contain "s3cret"
 
     Examples:
-      | command |
-      | seed    |
-      | reset   |
+      | command  |
+      | seed     |
+      | reset    |
+      | seed:ftm |
 
   Scenario: A missing DATABASE_URL is named
     When I run "migrate" without a DATABASE_URL
@@ -52,7 +53,7 @@ Feature: Database scripts (npm run db:migrate, db:seed, db:reset)
 
   Scenario: An unknown command is refused with the usage
     When I run "drop-everything"
-    Then it should fail with "usage: db <migrate|seed|reset>"
+    Then it should fail with "usage: db <migrate|seed|reset|seed:ftm>"
 
   Scenario: Reset also removes the local phonics files and keeps every other file (spec 009)
     Given the database is migrated and seeded
@@ -67,3 +68,24 @@ Feature: Database scripts (npm run db:migrate, db:seed, db:reset)
     Given the database is migrated and seeded
     When I run "reset" with the GCS driver and the bucket "cl-cms-files-test"
     Then the report should mention "GCS bucket cl-cms-files-test left as it is"
+
+  Scenario: The FTM seeder loads tiles, words and audio, and a second run changes nothing (spec 009)
+    Given the database is migrated and seeded
+    And an empty local object store directory
+    When I run "seed:ftm" with the FTM fixture folder and that object store directory
+    Then the report should mention "tiles: 6 (created 1 graphemes, 1 phonemes, 1 sounds; attached 5 sound audio files)"
+    And the report should mention "words: 2 (created 2; attached 1 word audio files)"
+    And the report should mention "missing audio (2): audios/q.mp3, audios/shot.mp3"
+    And the table "graphemes" should hold 27 rows
+    And the table "words" should hold 2 rows
+    And the table "word_segments" should hold 6 rows
+    And the object store directory should hold the word file "words/{cat}/audio.mp3"
+    And I remember the contents of the database and of the object store directory
+    When I run "seed:ftm" with the FTM fixture folder and that object store directory
+    Then the report should mention "created 0 graphemes, 0 phonemes, 0 sounds; attached 0 sound audio files"
+    And the database and the object store directory should hold exactly the remembered contents
+
+  Scenario: The FTM seeder names a missing source folder (spec 009)
+    Given the database is migrated and seeded
+    When I run "seed:ftm" with the FTM source folder "does/not/exist"
+    Then it should fail with "FTM_SOURCE_DIR"
