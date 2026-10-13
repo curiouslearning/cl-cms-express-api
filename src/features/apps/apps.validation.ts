@@ -30,3 +30,18 @@ export const updateAppSchema = z.object({ name, url, schema }).partial().strict(
 
 export type CreateAppInput = z.infer<typeof createAppSchema>;
 export type UpdateAppInput = z.infer<typeof updateAppSchema>;
+
+export const contentParamsSchema = z.object({ id: z.uuid(), contentId: z.uuid() });
+
+/** `?lang=` narrows a content list to one language (an unknown one lists nothing); other parameters are ignored. */
+export const contentListQuerySchema = z.object({ lang: z.string().trim().min(1).max(64).optional() });
+
+const langCode = z.string().trim().min(1, 'Language code is required').max(64);
+const data = jsonObject('The content document');
+
+export const createContentSchema = z.object({ name, langCode, data }).strict();
+/** Every PATCH re-validates the resulting document against the app's current schema. */
+export const updateContentSchema = z.object({ name, langCode, data }).partial().strict();
+
+export type CreateContentInput = z.infer<typeof createContentSchema>;
+export type UpdateContentInput = z.infer<typeof updateContentSchema>;

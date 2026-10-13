@@ -20,7 +20,7 @@ export {
 } from './apps.schema-fetcher';
 export { countAppContentRows, createPostgresAppsRepository, seedApps } from './apps.repository.postgres';
 export { appContentsTable, appsTable } from './apps.schema';
-export type { App, AppSummary } from './apps.types';
+export type { App, AppContent, AppContentSummary, AppSummary } from './apps.types';
 
 export type AppsModuleDeps = AppsServiceDeps;
 

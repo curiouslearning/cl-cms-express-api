@@ -399,3 +399,246 @@ Feature: Apps API (spec 010)
     When I POST "/api/apps/40000000-0000-4000-8000-000000000001/schema/reload"
     Then the response status should be 401
     And no schema should have been fetched
+
+  # ── Contents ──────────────────────────────────────────────────────────────────────────────────────────────────
+  # The seeded content "English – starter levels" is 50000000-0000-4000-8000-000000000001.
+
+  Scenario: Listing an app's contents, without their documents, optionally for one language
+    Given I am signed in as a contributor
+    When I GET "/api/apps/40000000-0000-4000-8000-000000000001/contents"
+    Then the response status should be 200
+    And the response should be a list of 1 item
+    And the response field "0" should equal { "id": "50000000-0000-4000-8000-000000000001", "appId": "40000000-0000-4000-8000-000000000001", "name": "English – starter levels", "langCode": "en", "schemaVersion": "2.0.0", "createdAt": "2026-10-13T00:00:00.000Z", "updatedAt": "2026-10-13T00:00:00.000Z" }
+    When I GET "/api/apps/40000000-0000-4000-8000-000000000001/contents?lang=en"
+    Then the response should be a list of 1 item
+    When I GET "/api/apps/40000000-0000-4000-8000-000000000001/contents?lang=fr"
+    Then the response status should be 200
+    And the response should be a list of 0 items
+    When I GET "/api/apps/40000000-0000-4000-8000-0000000000ff/contents"
+    Then the response status should be 404
+    When I GET "/api/apps/not-a-uuid/contents"
+    Then the response status should be 400
+
+  Scenario: Contents are listed by name, then language
+    Given I am signed in as an editor
+    When I POST the English starter fixture as "Alpha" in "fr" to "/api/apps/40000000-0000-4000-8000-000000000001/contents"
+    And I POST the English starter fixture as "Alpha" in "es" to "/api/apps/40000000-0000-4000-8000-000000000001/contents"
+    And I GET "/api/apps/40000000-0000-4000-8000-000000000001/contents"
+    Then the response should be a list of 3 items
+    And the response field "0.langCode" should equal "es"
+    And the response field "1.langCode" should equal "fr"
+    And the response field "2.name" should equal "English – starter levels"
+
+  Scenario: Reading a content returns its document as stored
+    Given I am signed in as a contributor
+    When I GET "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001"
+    Then the response status should be 200
+    And the response should match:
+      """
+      {
+        "id": "50000000-0000-4000-8000-000000000001", "appId": "40000000-0000-4000-8000-000000000001",
+        "name": "English – starter levels", "langCode": "en", "schemaVersion": "2.0.0",
+        "createdBy": "admin@curiouslearning.org", "updatedBy": "admin@curiouslearning.org"
+      }
+      """
+    And the response field "data" should be exactly the English starter fixture
+
+  Scenario: A content is found only under its own app
+    Given I am signed in as an admin
+    When I POST "/api/apps" with:
+      """
+      { "name": "Other", "url": "https://other.example.org/", "schema": { "x-schema-version": "1.0.0", "type": "object" } }
+      """
+    And I remember the response field "id" as "other"
+    And I GET "/api/apps/{{other}}/contents/50000000-0000-4000-8000-000000000001"
+    Then the response status should be 404
+    When I PATCH "/api/apps/{{other}}/contents/50000000-0000-4000-8000-000000000001" with:
+      """
+      { "name": "Stolen" }
+      """
+    Then the response status should be 404
+    When I DELETE "/api/apps/{{other}}/contents/50000000-0000-4000-8000-000000000001"
+    Then the response status should be 404
+    When I GET "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-0000000000ff"
+    Then the response status should be 404
+    When I GET "/api/apps/40000000-0000-4000-8000-000000000001/contents/nope"
+    Then the response status should be 400
+
+  Scenario: An editor creates a content that matches the app's schema
+    Given I am signed in as an editor
+    When I POST the English starter fixture as "  French levels " in "fr" to "/api/apps/40000000-0000-4000-8000-000000000001/contents"
+    Then the response status should be 201
+    And the response header "Location" should match "^/api/apps/40000000-0000-4000-8000-000000000001/contents/[0-9a-f-]{36}$"
+    And the response should match:
+      """
+      {
+        "appId": "40000000-0000-4000-8000-000000000001", "name": "French levels", "langCode": "fr",
+        "schemaVersion": "2.0.0", "createdBy": "editor@curiouslearning.org", "updatedBy": "editor@curiouslearning.org"
+      }
+      """
+    And the response field "data" should be exactly the English starter fixture
+    When I GET the returned location
+    Then the response status should be 200
+    When I GET "/api/apps/40000000-0000-4000-8000-000000000001"
+    Then the response field "contentCount" should equal 2
+
+  Scenario: A document that does not match is 422 with every problem as a JSON Pointer
+    Given I am signed in as an editor
+    When I POST "/api/apps/40000000-0000-4000-8000-000000000001/contents" with:
+      """
+      { "name": "Broken", "langCode": "en", "data": { "title": 5, "Levels": [{}], "colour": "red" } }
+      """
+    Then the response status should be 422
+    And the error code should be "CONTENT_INVALID"
+    And the error message should mention "Content does not match the app schema 2.0.0"
+    And the error details should contain the path "/" with a message mentioning "must have required property 'RightToLeft'"
+    And the error details should contain the path "/" with a message mentioning "additional property" and "colour"
+    And the error details should contain the path "/title" with a message mentioning "must be string"
+    And the error details should contain the path "/Levels/0" with a message mentioning "LevelMeta"
+
+  Scenario: A document must be a JSON object
+    Given I am signed in as an editor
+    When I POST "/api/apps/40000000-0000-4000-8000-000000000001/contents" with:
+      """
+      { "name": "List", "langCode": "en", "data": [1, 2] }
+      """
+    Then the response status should be 400
+    And the error code should be "VALIDATION_ERROR"
+    And the response field "error.details.0.path.0" should equal "data"
+
+  Scenario: An unknown language is 400; a name is unique per app and language; an unknown app is 404
+    Given I am signed in as an editor
+    When I POST the English starter fixture as "Klingon" in "tlh" to "/api/apps/40000000-0000-4000-8000-000000000001/contents"
+    Then the response status should be 400
+    And the error code should be "VALIDATION_ERROR"
+    And the response field "error.details.0.path" should equal ["langCode"]
+    When I POST the English starter fixture as "English – starter levels" in "en" to "/api/apps/40000000-0000-4000-8000-000000000001/contents"
+    Then the response status should be 409
+    And the error code should be "CONFLICT"
+    When I POST the English starter fixture as "English – starter levels" in "sw" to "/api/apps/40000000-0000-4000-8000-000000000001/contents"
+    Then the response status should be 201
+    When I POST the English starter fixture as "Lost" in "en" to "/api/apps/40000000-0000-4000-8000-0000000000ff/contents"
+    Then the response status should be 404
+
+  Scenario: Unknown fields and missing fields are refused
+    Given I am signed in as an editor
+    When I POST "/api/apps/40000000-0000-4000-8000-000000000001/contents" with:
+      """
+      { "name": "X", "langCode": "en" }
+      """
+    Then the response status should be 400
+    When I POST "/api/apps/40000000-0000-4000-8000-000000000001/contents" with:
+      """
+      { "name": "X", "langCode": "en", "data": {}, "schemaVersion": "9" }
+      """
+    Then the response status should be 400
+
+  Scenario: A full-size language document is accepted; over 5 MB is 413
+    Given I am signed in as an editor
+    When I POST the English starter fixture with 1200 levels as "Big" in "en" to "/api/apps/40000000-0000-4000-8000-000000000001/contents"
+    Then the response status should be 201
+    And the response field "data.Levels" should be a list of 1200 items
+    When I POST "/api/apps/40000000-0000-4000-8000-000000000001/contents" with:
+      """
+      { "name": "Huge", "langCode": "en", "data": { "title": "{{pad 5200 kB}}" } }
+      """
+    Then the response status should be 413
+    And the error code should be "PAYLOAD_TOO_LARGE"
+
+  Scenario: Renaming a content re-validates it and re-stamps the app's current schema version
+    Given I am signed in as an admin
+    When I PATCH "/api/apps/40000000-0000-4000-8000-000000000001" with the FTM schema at version "2.1.0"
+    And I GET "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001"
+    Then the response field "schemaVersion" should equal "2.0.0"
+    Given I am signed in as an editor
+    When I PATCH "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001" with:
+      """
+      { "name": "English – level pack 1" }
+      """
+    Then the response status should be 200
+    And the response should match:
+      """
+      { "name": "English – level pack 1", "schemaVersion": "2.1.0", "updatedBy": "editor@curiouslearning.org", "createdBy": "admin@curiouslearning.org" }
+      """
+    And the response field "updatedAt" should match "^(?!2026-10-13T00:00:00.000Z)"
+    And the response field "data" should be exactly the English starter fixture
+
+  Scenario: A content validated against an older schema with the same $id is re-validated against the new one
+    Given I am signed in as an admin
+    When I PATCH "/api/apps/40000000-0000-4000-8000-000000000001" with:
+      """
+      { "schema": { "$id": "https://ftm.example.org/schema.json", "x-schema-version": "5.0.0", "type": "object" } }
+      """
+    And I PATCH "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001" with:
+      """
+      { "data": { "anything": true } }
+      """
+    Then the response status should be 200
+    And the response field "schemaVersion" should equal "5.0.0"
+    When I PATCH "/api/apps/40000000-0000-4000-8000-000000000001" with:
+      """
+      { "schema": { "$id": "https://ftm.example.org/schema.json", "x-schema-version": "5.1.0", "type": "object", "required": ["title"], "properties": { "title": { "type": "string" } } } }
+      """
+    Then the response status should be 200
+    And the response field "schemaVersion" should equal "5.1.0"
+    When I PATCH "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001" with:
+      """
+      {}
+      """
+    Then the response status should be 422
+    And the error details should contain the path "/" with a message mentioning "title"
+
+  Scenario: Patching with an invalid document, a taken name or an unknown language fails
+    Given I am signed in as an editor
+    When I POST the English starter fixture as "Second" in "en" to "/api/apps/40000000-0000-4000-8000-000000000001/contents"
+    And I remember the response field "id" as "second"
+    And I PATCH "/api/apps/40000000-0000-4000-8000-000000000001/contents/{{second}}" with:
+      """
+      { "data": { "title": "Only a title" } }
+      """
+    Then the response status should be 422
+    And the error code should be "CONTENT_INVALID"
+    When I PATCH "/api/apps/40000000-0000-4000-8000-000000000001/contents/{{second}}" with:
+      """
+      { "name": "English – starter levels" }
+      """
+    Then the response status should be 409
+    When I PATCH "/api/apps/40000000-0000-4000-8000-000000000001/contents/{{second}}" with:
+      """
+      { "langCode": "tlh" }
+      """
+    Then the response status should be 400
+    And the response field "error.details.0.path" should equal ["langCode"]
+    When I PATCH "/api/apps/40000000-0000-4000-8000-000000000001/contents/{{second}}" with:
+      """
+      { "langCode": "fr", "name": "English – starter levels" }
+      """
+    Then the response status should be 200
+    And the response field "langCode" should equal "fr"
+
+  Scenario: Deleting a content
+    Given I am signed in as an editor
+    When I DELETE "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001"
+    Then the response status should be 204
+    And the response body should be empty
+    When I DELETE "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001"
+    Then the response status should be 404
+    When I GET "/api/apps/40000000-0000-4000-8000-000000000001"
+    Then the response field "contentCount" should equal 0
+
+  Scenario: Contributors read contents but do not write them; anonymous callers are 401
+    Given I am signed in as a contributor
+    When I POST the English starter fixture as "Nope" in "fr" to "/api/apps/40000000-0000-4000-8000-000000000001/contents"
+    Then the response status should be 403
+    When I PATCH "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001" with:
+      """
+      { "name": "Nope" }
+      """
+    Then the response status should be 403
+    When I DELETE "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001"
+    Then the response status should be 403
+    Given I am not signed in
+    When I GET "/api/apps/40000000-0000-4000-8000-000000000001/contents"
+    Then the response status should be 401
+    When I GET "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001"
+    Then the response status should be 401

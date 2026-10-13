@@ -49,3 +49,23 @@ Feature: Apps service rules
     Given the app "Fetched" whose schema was fetched at "2026-10-30T00:00:00.000Z"
     When an admin changes nothing on the app "Fetched"
     Then the app should have been updated at "2026-10-30T00:00:00.000Z"
+
+  Scenario: A content is checked against the language port before it is validated or stored
+    Given the app "Fetched" whose schema was fetched at "2026-10-30T00:00:00.000Z"
+    And the languages port knows only "en"
+    When an editor tries to add the content "Bonjour" in "fr" to the app "Fetched"
+    Then a ValidationError should be raised
+    And the app "Fetched" should have no contents
+
+  Scenario: A language deleted between the check and the write is reported as unknown
+    Given the app "Fetched" whose schema was fetched at "2026-10-30T00:00:00.000Z"
+    And the repository has lost the language "en"
+    When an editor tries to add the content "Hello" in "en" to the app "Fetched"
+    Then a ValidationError should be raised
+
+  Scenario: Editing a content uses the clock and the editor, and stamps the app's version
+    Given the app "Fetched" whose schema was fetched at "2026-10-30T00:00:00.000Z"
+    And "editor@curiouslearning.org" added the content "Hello" in "en" to the app "Fetched"
+    When the clock reads "2026-11-05T00:00:00.000Z"
+    And "admin@curiouslearning.org" renames the content to "Hi"
+    Then the content should be "Hi", updated at "2026-11-05T00:00:00.000Z" by "admin@curiouslearning.org" and stamped "1.0.0"

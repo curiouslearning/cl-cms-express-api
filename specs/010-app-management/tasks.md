@@ -87,7 +87,7 @@ language guard.
     `AppDeps`/`CmsDeps` (default: the real HTTP fetcher), the test context's stub fetcher and its steps, service and
     route, openapi.yaml (`/api/apps/{id}/schema/reload`, optional `schema`, the 422 response).
 
-- [ ] T007 [US2] Contents API (`/api/apps/{id}/contents…`).
+- [X] T007 [US2] Contents API (`/api/apps/{id}/contents…`).
   - **Red first**: api scenarios: list (seed summary without `data`, `?lang=en`, `?lang=fr` → [], unknown app 404),
     get (full with `data`; content of another app 404; unknown 404), create (201 + Location, `schemaVersion` stamped,
     `createdBy`/`updatedBy`; unknown language 400 with `details.0.path` `["langCode"]`; invalid data 422

@@ -1,11 +1,12 @@
+import { randomUUID } from 'node:crypto';
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
-import { captureError } from '@test/support/service-steps';
+import { captureError, expectErrorNamed } from '@test/support/service-steps';
 import { featurePath } from '@test/support/test-app';
 import type { AppsRepository } from '../apps.repository';
 import { createMockAppsRepository } from '../apps.repository.mock';
 import { SchemaFetchError } from '../apps.schema-fetcher';
 import { createAppsService, type AppsService } from '../apps.service';
-import type { App } from '../apps.types';
+import type { App, AppContent } from '../apps.types';
 
 const schemaAt = (version: string): Record<string, unknown> => ({ 'x-schema-version': version, type: 'object' });
 
@@ -19,6 +20,8 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   let fetched: string[];
   let broken: Error | undefined;
   let thrown: unknown;
+  let languages: string[];
+  let content: AppContent;
   const ids = new Map<string, string>();
 
   const fetchSchema = (url: string): Promise<Record<string, unknown>> => {
@@ -29,8 +32,19 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   };
 
   beforeEach(() => {
-    repository = createMockAppsRepository({ apps: [], contents: [] });
-    service = createAppsService({ repository, fetchSchema, now: () => clock, generateId: () => nextId });
+    languages = ['en', 'fr'];
+    repository = createMockAppsRepository({ apps: [], contents: [] }, { languageExists: (code) => Promise.resolve(languages.includes(code)) });
+    service = createAppsService({
+      repository,
+      fetchSchema,
+      languageExists: (code) => Promise.resolve(code === 'en' || languages.includes(code)),
+      now: () => clock,
+      generateId: () => {
+        const id = nextId;
+        nextId = randomUUID();
+        return id;
+      },
+    });
     ids.clear();
     served = new Map();
     fetched = [];
@@ -70,6 +84,44 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     expect(thrown).toBe(broken);
     expect((thrown as Error).message).toBe(message);
   });
+
+  given(/^the languages port knows only "(.*)"$/, (code: string) => {
+    languages = [code];
+  });
+
+  given(/^the repository has lost the language "(.*)"$/, (code: string) => {
+    // The service's port still says yes; the repository's atomic re-check says no.
+    languages = languages.filter((known) => known !== code);
+  });
+
+  when(/^an editor tries to add the content "(.*)" in "(.*)" to the app "(.*)"$/, async (name: string, lang: string, appName: string) => {
+    thrown = await captureError(() =>
+      service.createContent(idOf(appName), { name, langCode: lang, data: {} }, 'editor@curiouslearning.org'),
+    );
+  });
+
+  given(/^"(.*)" added the content "(.*)" in "(.*)" to the app "(.*)"$/, async (by: string, name: string, lang: string, appName: string) => {
+    content = await service.createContent(idOf(appName), { name, langCode: lang, data: {} }, by);
+  });
+
+  when(/^"(.*)" renames the content to "(.*)"$/, async (by: string, name: string) => {
+    content = await service.updateContent(content.appId, content.id, { name }, by);
+  });
+
+  then(/^a (\w+) should be raised$/, (name: string) => {
+    expectErrorNamed(thrown, name);
+  });
+
+  then(/^the app "(.*)" should have no contents$/, async (name: string) => {
+    expect(await repository.listContents(idOf(name))).toEqual([]);
+  });
+
+  then(
+    /^the content should be "(.*)", updated at "(.*)" by "(.*)" and stamped "(.*)"$/,
+    (name: string, at: string, by: string, version: string) => {
+      expect([content.name, content.updatedAt, content.updatedBy, content.schemaVersion]).toEqual([name, at, by, version]);
+    },
+  );
 
   then(/^the app should have the schema version "([^"]*)"$/, (version: string) => {
     expect(app.schemaVersion).toBe(version);

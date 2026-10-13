@@ -11,6 +11,25 @@ export interface AppSummary {
   updatedAt: string;
 }
 
+/** A content in a list (no document). */
+export interface AppContentSummary {
+  id: string;
+  appId: string;
+  name: string;
+  langCode: string;
+  /** The app's schemaVersion when the document was last validated. */
+  schemaVersion: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** One content with its document. */
+export interface AppContent extends AppContentSummary {
+  data: Record<string, unknown>;
+  createdBy: string;
+  updatedBy: string;
+}
+
 /** One app with its schema. */
 export interface App extends AppSummary {
   schema: Record<string, unknown>;

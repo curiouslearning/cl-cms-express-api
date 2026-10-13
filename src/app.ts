@@ -178,7 +178,11 @@ export function buildCms({
     objects: repos.objects,
     mediaLimits: { media: uploadLimits?.media, tempRoot: uploadLimits?.tempRoot },
   });
-  const apps = appsModule({ repository: repos.apps, fetchSchema: schemaFetcher });
+  const apps = appsModule({
+    repository: repos.apps,
+    fetchSchema: schemaFetcher,
+    languageExists: async (code) => (await repos.languages.findByCode(code)) !== undefined,
+  });
   const users = usersModule({
     repository: repos.users,
     manifestExists: manifests.exists,

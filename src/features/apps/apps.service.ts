@@ -1,15 +1,26 @@
 import { randomUUID } from 'node:crypto';
 import { ConflictError, NotFoundError, UnprocessableEntityError, ValidationError } from '@/shared/http/errors';
-import { checkSchema } from './apps.json-schema';
-import type { AppPatch, AppRecord, AppsRepository } from './apps.repository';
+import { checkSchema, createValidatorCache, type ValidatorCache } from './apps.json-schema';
+import type {
+  AppContentPatch,
+  AppContentRecord,
+  AppContentSummaryRecord,
+  AppPatch,
+  AppRecord,
+  AppsRepository,
+} from './apps.repository';
 import { SchemaFetchError, schemaUrlOf, type SchemaFetcher } from './apps.schema-fetcher';
-import type { App, AppSummary } from './apps.types';
-import type { CreateAppInput, UpdateAppInput } from './apps.validation';
+import type { App, AppContent, AppContentSummary, AppSummary } from './apps.types';
+import type { CreateAppInput, CreateContentInput, UpdateAppInput, UpdateContentInput } from './apps.validation';
 
 export interface AppsServiceDeps {
   repository: AppsRepository;
   /** Loads `<app url>/content-schema.json` (contract v2 §4); stubbed in tests. */
   fetchSchema: SchemaFetcher;
+  /** Supplied by the languages feature (wired in app.ts); the repository re-checks atomically with the write. */
+  languageExists: (code: string) => Promise<boolean>;
+  /** Compiled content validators (default: a bounded cache per app, version and schema text). */
+  validators?: ValidatorCache;
   now?: () => Date;
   generateId?: () => string;
 }
@@ -23,7 +34,37 @@ export interface AppsService {
   reloadSchema: (id: string) => Promise<App>;
   updateApp: (id: string, input: UpdateAppInput) => Promise<App>;
   deleteApp: (id: string) => Promise<void>;
+
+  /** 404 when the app does not exist. */
+  listContents: (appId: string, langCode?: string) => Promise<AppContentSummary[]>;
+  /** 404 unless the content belongs to the app. */
+  getContent: (appId: string, contentId: string) => Promise<AppContent>;
+  /** `by` = the caller's email. */
+  createContent: (appId: string, input: CreateContentInput, by: string) => Promise<AppContent>;
+  /** Re-validates the resulting document and stamps the app's current schema version, even for an empty patch. */
+  updateContent: (appId: string, contentId: string, input: UpdateContentInput, by: string) => Promise<AppContent>;
+  deleteContent: (appId: string, contentId: string) => Promise<void>;
 }
+
+const toContentSummary = (row: AppContentSummaryRecord): AppContentSummary => ({
+  id: row.id,
+  appId: row.appId,
+  name: row.name,
+  langCode: row.langCode,
+  schemaVersion: row.schemaVersion,
+  createdAt: row.createdAt.toISOString(),
+  updatedAt: row.updatedAt.toISOString(),
+});
+
+const toContent = (row: AppContentRecord): AppContent => ({
+  ...toContentSummary(row),
+  data: row.data,
+  createdBy: row.createdBy,
+  updatedBy: row.updatedBy,
+});
+
+const unknownLanguage = (code: string) =>
+  new ValidationError(`Unknown language "${code}"`, [{ path: ['langCode'], message: `Unknown language "${code}"` }]);
 
 const toSummary = (row: AppRecord, contentCount: number): AppSummary => ({
   id: row.id,
@@ -74,10 +115,15 @@ async function fetchUsableSchema(
 
 const appNotFound = (id: string) => new NotFoundError(`App ${id} not found`);
 const nameTaken = (name: string) => new ConflictError(`An app named "${name}" already exists`);
+const contentNotFound = (id: string) => new NotFoundError(`Content ${id} not found`);
+const contentNameTaken = (name: string, langCode: string) =>
+  new ConflictError(`A content named "${name}" already exists for this app in "${langCode}"`);
 
 export function createAppsService({
   repository,
   fetchSchema,
+  languageExists,
+  validators = createValidatorCache(),
   now = () => new Date(),
   generateId = randomUUID,
 }: AppsServiceDeps): AppsService {
@@ -87,6 +133,24 @@ export function createAppsService({
     const row = await repository.findApp(id);
     if (!row) throw appNotFound(id);
     return row;
+  };
+
+  const findContent = async (appId: string, contentId: string): Promise<AppContentRecord> => {
+    const row = await repository.findContent(contentId);
+    if (row?.appId !== appId) throw contentNotFound(contentId);
+    return row;
+  };
+
+  /** 422 CONTENT_INVALID listing the problems (at most 50; the message gives the total). */
+  const validateDocument = (app: AppRecord, data: Record<string, unknown>): void => {
+    const result = validators.validate(app, data);
+    if (result.valid) return;
+    const problems = `${String(result.total)} problem${result.total === 1 ? '' : 's'}`;
+    throw new UnprocessableEntityError(
+      'CONTENT_INVALID',
+      `Content does not match the app schema ${app.schemaVersion} (${problems})`,
+      result.issues,
+    );
   };
 
   return {
@@ -154,6 +218,60 @@ export function createAppsService({
       const outcome = await repository.deleteApp(id);
       if (outcome === 'not-found') throw appNotFound(id);
       if (outcome === 'in-use') throw new ConflictError(`App ${id} still has contents; delete them first`);
+    },
+
+    listContents: async (appId, langCode) => {
+      await findApp(appId);
+      return (await repository.listContents(appId, langCode)).map(toContentSummary);
+    },
+
+    getContent: async (appId, contentId) => toContent(await findContent(appId, contentId)),
+
+    createContent: async (appId, { name, langCode, data }, by) => {
+      const app = await findApp(appId);
+      if (!(await languageExists(langCode))) throw unknownLanguage(langCode);
+      validateDocument(app, data);
+      const at = now();
+      const row = await repository.insertContent({
+        id: generateId(),
+        appId,
+        name,
+        langCode,
+        schemaVersion: app.schemaVersion,
+        data,
+        createdAt: at,
+        updatedAt: at,
+        createdBy: by,
+        updatedBy: by,
+      });
+      if (row === 'no-app') throw appNotFound(appId);
+      if (row === 'no-language') throw unknownLanguage(langCode);
+      if (row === 'taken') throw contentNameTaken(name, langCode);
+      return toContent(row);
+    },
+
+    updateContent: async (appId, contentId, { name, langCode, data }, by) => {
+      const current = await findContent(appId, contentId);
+      const app = await findApp(appId);
+      if (langCode !== undefined && langCode !== current.langCode && !(await languageExists(langCode))) {
+        throw unknownLanguage(langCode);
+      }
+      const document = data ?? current.data;
+      validateDocument(app, document);
+      const patch: AppContentPatch = { schemaVersion: app.schemaVersion, updatedAt: now(), updatedBy: by };
+      if (name !== undefined) patch.name = name;
+      if (langCode !== undefined) patch.langCode = langCode;
+      if (data !== undefined) patch.data = data;
+      const row = await repository.updateContent(contentId, patch);
+      if (row === 'not-found') throw contentNotFound(contentId);
+      if (row === 'no-language') throw unknownLanguage(langCode ?? current.langCode);
+      if (row === 'taken') throw contentNameTaken(name ?? current.name, langCode ?? current.langCode);
+      return toContent(row);
+    },
+
+    deleteContent: async (appId, contentId) => {
+      await findContent(appId, contentId);
+      if ((await repository.deleteContent(contentId)) === 'not-found') throw contentNotFound(contentId);
     },
   };
 }

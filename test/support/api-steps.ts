@@ -6,7 +6,7 @@ import path from 'node:path';
 import { strToU8, zipSync } from 'fflate';
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
 import request, { type Response, type Test } from 'supertest';
-import { ftmSchemaFixture } from '@/features/apps';
+import { ftmEnglishStarterFixture, ftmSchemaFixture } from '@/features/apps';
 import { fixtureZip, solidPng, type ContentItemRecord } from '@/features/content-items';
 import { hashToken, MCP_TOKEN_PREFIX, TOKEN_PERMISSIONS } from '@/features/mcp-tokens';
 import { SESSION_COOKIE } from '@/features/session';
@@ -976,6 +976,48 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
   then(/^the response field "(.*)" should be absent$/, (path: string) => {
     expect(field(path)).toBeUndefined();
   });
+
+  /** The English starter document, its levels cycled to `levels` entries when given (a full-size document). */
+  const starterDocument = (levels?: number): Record<string, unknown> => {
+    const document = ftmEnglishStarterFixture();
+    const starter = document['Levels'];
+    if (levels !== undefined && Array.isArray(starter)) {
+      document['Levels'] = Array.from({ length: levels }, (_, i): unknown => starter[i % starter.length]);
+    }
+    return document;
+  };
+
+  when(/^I POST the English starter fixture as "([^"]*)" in "([^"]*)" to "([^"]*)"$/, async (name: string, lang: string, url: string) => {
+    await send('POST', url, JSON.stringify({ name, langCode: lang, data: starterDocument() }));
+  });
+
+  when(
+    /^I POST the English starter fixture with (\d+) levels as "([^"]*)" in "([^"]*)" to "([^"]*)"$/,
+    async (levels: string, name: string, lang: string, url: string) => {
+      await send('POST', url, JSON.stringify({ name, langCode: lang, data: starterDocument(Number(levels)) }));
+    },
+  );
+
+  then(/^the response field "(.*)" should be exactly the English starter fixture$/, (path: string) => {
+    // Same keys in the same order, strings unchanged.
+    expect(JSON.stringify(field(path))).toBe(JSON.stringify(ftmEnglishStarterFixture()));
+  });
+
+  then(
+    /^the error details should contain the path "([^"]*)" with a message mentioning "([^"]*)"(?: and "([^"]*)")?$/,
+    (path: string, text: string, more: string | undefined) => {
+      const details = (last().body as ErrorBody).error.details;
+      if (!Array.isArray(details)) throw new Error(`No error details in ${JSON.stringify(last().body)}`);
+      const matches = (details as { path?: unknown; message?: unknown }[]).filter(
+        (issue) =>
+          issue.path === path &&
+          typeof issue.message === 'string' &&
+          issue.message.includes(text) &&
+          (more === undefined || issue.message.includes(more)),
+      );
+      expect({ details, matches: matches.length }).toMatchObject({ matches: 1 });
+    },
+  );
 
   then(/^the response field "(.*)" should be exactly the FTM schema fixture$/, (path: string) => {
     // Same keys in the same order: the stored schema comes back as it was sent.

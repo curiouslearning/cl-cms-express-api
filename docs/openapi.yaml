@@ -1785,6 +1785,122 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/SchemaFetchFailed' }
+  /api/apps/{id}/contents:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [apps]
+      operationId: listAppContents
+      summary: An app's contents, without their documents, by name then language
+      x-roles: [admin, user, contributor]
+      parameters:
+        - name: lang
+          in: query
+          required: false
+          description: Only this language (an unknown one lists nothing).
+          schema: { type: string, minLength: 1, maxLength: 64 }
+      responses:
+        '200':
+          description: Contents.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/AppContentSummary' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [apps]
+      operationId: createAppContent
+      summary: Create a content whose document matches the app's current schema
+      x-roles: [admin, user]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name, langCode, data]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 100, description: Trimmed; unique per app and language. }
+                langCode: { type: string, minLength: 1, maxLength: 64, description: An existing language (400 otherwise). }
+                data: { type: object, description: The content document (a JSON object). }
+      responses:
+        '201':
+          description: Created, stamped with the app's schemaVersion.
+          headers:
+            Location: { $ref: '#/components/headers/Location' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AppContent' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '422': { $ref: '#/components/responses/ContentInvalid' }
+  /api/apps/{id}/contents/{contentId}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/ContentId'
+    get:
+      tags: [apps]
+      operationId: getAppContent
+      summary: One content of the app, with its document
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: The content.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AppContent' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [apps]
+      operationId: updateAppContent
+      summary: Change a content; the resulting document is re-validated and stamped with the app's current version
+      description: >-
+        Every PATCH, even an empty one or one without `data`, validates the resulting document against the app's
+        current schema (422 otherwise) and sets `schemaVersion` to the app's.
+      x-roles: [admin, user]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                name: { type: string, minLength: 1, maxLength: 100 }
+                langCode: { type: string, minLength: 1, maxLength: 64 }
+                data: { type: object }
+      responses:
+        '200':
+          description: The updated content.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AppContent' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '422': { $ref: '#/components/responses/ContentInvalid' }
+    delete:
+      tags: [apps]
+      operationId: deleteAppContent
+      summary: Delete a content
+      x-roles: [admin, user]
+      responses:
+        '204': { description: Deleted. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
 
 components:
   securitySchemes:
@@ -1828,6 +1944,13 @@ components:
       in: path
       required: true
       description: A sound of the grapheme in the path (404 otherwise).
+      schema: { type: string, format: uuid }
+
+    ContentId:
+      name: contentId
+      in: path
+      required: true
+      description: A content of the app in the path (404 otherwise).
       schema: { type: string, format: uuid }
 
   headers:
@@ -1876,6 +1999,14 @@ components:
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
+    ContentInvalid:
+      description: >-
+        `CONTENT_INVALID`: the document does not match the app's current schema. `details` lists at most 50 problems as
+        `{ path, message }`, `path` being the JSON Pointer of the offending value (`/` for the document root); the
+        message gives the total, e.g. "Content does not match the app schema 2.0.0 (3 problems)".
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
     SchemaFetchFailed:
       description: >-
         `SCHEMA_FETCH_FAILED`: the app's schema could not be fetched from `schemaUrl` (network error, timeout, non-2xx,
@@ -1918,6 +2049,26 @@ components:
         contentCount: { type: integer, minimum: 0 }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
+    AppContentSummary:
+      type: object
+      required: [id, appId, name, langCode, schemaVersion, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        appId: { type: string, format: uuid }
+        name: { type: string }
+        langCode: { type: string }
+        schemaVersion: { type: string, description: The app's schemaVersion when the document was last validated. }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    AppContent:
+      allOf:
+        - $ref: '#/components/schemas/AppContentSummary'
+        - type: object
+          required: [data, createdBy, updatedBy]
+          properties:
+            data: { type: object, description: The content document, keys in the order they were sent. }
+            createdBy: { type: string, format: email }
+            updatedBy: { type: string, format: email }
     App:
       allOf:
         - $ref: '#/components/schemas/AppSummary'
