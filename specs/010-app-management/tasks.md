@@ -134,7 +134,7 @@ language guard.
 
 ## Phase 7: Fixes found while verifying
 
-- [ ] T011 [US5] Name the reason of a refused connection in `SCHEMA_FETCH_FAILED`.
+- [X] T011 [US5] Name the reason of a refused connection in `SCHEMA_FETCH_FAILED`.
   - Found by booting the built server: fetching `http://localhost:8080/content-schema.json` with nothing listening
     answered "the request failed (fetch failed: )", because Node's cause is an `AggregateError` (IPv6 and IPv4
     attempts) with an empty message.

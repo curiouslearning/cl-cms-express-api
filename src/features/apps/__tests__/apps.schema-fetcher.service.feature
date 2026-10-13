@@ -107,3 +107,13 @@ Feature: Fetching an app's schema from the app
     Given "https://a.test/s.json" fails with a network error "connect ECONNREFUSED"
     When I fetch the schema from "https://a.test/s.json"
     Then the fetch should fail with "the request failed (fetch failed: connect ECONNREFUSED)"
+
+  Scenario: A refused connection to a dual-stack host names the first attempt
+    Given "http://localhost:8080/content-schema.json" fails with refused connections to "::1:8080" and "127.0.0.1:8080"
+    When I fetch the schema from "http://localhost:8080/content-schema.json"
+    Then the fetch should fail with "the request failed (fetch failed: connect ECONNREFUSED ::1:8080)"
+
+  Scenario: A cause without a message is named by its code
+    Given "https://a.test/s.json" fails with a cause that only has the code "ECONNRESET"
+    When I fetch the schema from "https://a.test/s.json"
+    Then the fetch should fail with "the request failed (fetch failed: ECONNRESET)"

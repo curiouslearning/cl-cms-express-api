@@ -49,10 +49,23 @@ export function schemaUrlOf(appUrl: string): string {
 const MB = 1024 * 1024;
 const sizeLabel = (bytes: number): string => (bytes % MB === 0 ? `${String(bytes / MB)} MB` : `${String(bytes)} bytes`);
 
+/**
+ * Node's fetch reports network problems as "fetch failed" with the reason in `cause`. A host with several addresses
+ * (`localhost`: IPv6 and IPv4) gives an AggregateError with an empty message, so its first attempt is named instead;
+ * a cause with neither is named by its `code`.
+ */
+const causeText = (cause: Error): string => {
+  if (cause.message !== '') return cause.message;
+  const attempt: unknown = cause instanceof AggregateError ? cause.errors[0] : undefined;
+  if (attempt instanceof Error && attempt.message !== '') return attempt.message;
+  const code: unknown = (cause as { code?: unknown }).code;
+  return typeof code === 'string' ? code : cause.name;
+};
+
 const describe = (error: unknown): string => {
   if (!(error instanceof Error)) return String(error);
   const { cause } = error;
-  return cause instanceof Error ? `${error.message}: ${cause.message}` : error.message;
+  return cause instanceof Error ? `${error.message}: ${causeText(cause)}` : error.message;
 };
 
 /** Reads at most `maxBytes`; a longer body is cancelled as soon as it passes the cap. */

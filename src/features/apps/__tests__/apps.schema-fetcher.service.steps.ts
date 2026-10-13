@@ -112,6 +112,19 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     answers.set(url, () => Promise.reject(new TypeError('fetch failed', { cause: new Error(cause) })));
   });
 
+  given(
+    /^"([^"]*)" fails with refused connections to "([^"]*)" and "([^"]*)"$/,
+    (url: string, first: string, second: string) => {
+      // What Node's fetch throws for `localhost` when both the IPv6 and the IPv4 attempt are refused.
+      const attempts = [new Error(`connect ECONNREFUSED ${first}`), new Error(`connect ECONNREFUSED ${second}`)];
+      answers.set(url, () => Promise.reject(new TypeError('fetch failed', { cause: new AggregateError(attempts, '') })));
+    },
+  );
+
+  given(/^"([^"]*)" fails with a cause that only has the code "(.*)"$/, (url: string, code: string) => {
+    answers.set(url, () => Promise.reject(new TypeError('fetch failed', { cause: Object.assign(new Error(''), { code }) })));
+  });
+
   // Fetching ---------------------------------------------------------------------------------------------------------
 
   const fetchWith = async (url: string, options: HttpSchemaFetcherOptions = {}): Promise<void> => {
