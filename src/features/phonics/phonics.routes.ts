@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { Router, type Request, type RequestHandler, type Response } from 'express';
+import { Router, type Request, type Response } from 'express';
 import { EDITOR_ROLES, requireRole } from '@/shared/auth/auth';
 import { BadRequestError } from '@/shared/http/errors';
 import { publicBaseOf } from '@/shared/http/public-base';
@@ -214,12 +214,6 @@ export function createWordsRouter(
   return router;
 }
 
-/** Every response of the public audio paths, errors included: reuse nothing without asking again (spec 011). */
-const publicNoCache: RequestHandler = (_req, res, next) => {
-  res.setHeader('Cache-Control', 'no-cache');
-  next();
-};
-
 /**
  * A strong ETag from the bytes, so it is the same for every object-store driver and changes with the file. Express's
  * `send` keeps it and answers 304 when `If-None-Match` matches (research R1).
@@ -230,12 +224,12 @@ function sendPublicFile(res: Response, file: StoredObject): void {
 }
 
 /**
- * Mounted at PUBLIC_GRAPHEME_AUDIO_PATH: no credential, readable from any origin (CORS is set by the mount). Anyone with
- * the link can fetch the audio (accepted MVP risk; ids are random UUIDs).
+ * Mounted at PUBLIC_GRAPHEME_AUDIO_PATH: no credential, readable from any origin, `Cache-Control: no-cache` (both set by
+ * the mount, so preflights and 429s carry them too). Anyone with the link can fetch the audio (accepted MVP risk; ids
+ * are random UUIDs).
  */
 export function createPublicGraphemeAudioRouter(media: PhonicsMedia): Router {
   const router = Router();
-  router.use(publicNoCache);
   router.get('/:graphemeId/sounds/:soundId/audio', async (req, res) => {
     const { graphemeId, soundId } = publicSoundAudioParamsSchema.parse(req.params);
     sendPublicFile(res, await media.soundAudio(graphemeId, soundId));
@@ -246,7 +240,6 @@ export function createPublicGraphemeAudioRouter(media: PhonicsMedia): Router {
 /** Mounted at PUBLIC_WORD_AUDIO_PATH: like the grapheme sound audio, for a word. */
 export function createPublicWordAudioRouter(media: PhonicsMedia): Router {
   const router = Router();
-  router.use(publicNoCache);
   router.get('/:wordId/audio', async (req, res) => {
     sendPublicFile(res, await media.wordAudio(publicWordAudioParamsSchema.parse(req.params).wordId));
   });

@@ -70,6 +70,7 @@ Feature: Public phonics audio (spec 011, contract v3 §5)
     And the response header "Access-Control-Allow-Origin" should be "*"
     And the response header "Access-Control-Allow-Methods" should be "GET, OPTIONS"
     And the response header "Access-Control-Allow-Credentials" should be absent
+    And the response header "Cache-Control" should be "no-cache"
 
     Examples:
       | path                                                                                                         |
@@ -134,6 +135,7 @@ Feature: Public phonics audio (spec 011, contract v3 §5)
     Then the response status should be 400
     And the error code should be "VALIDATION_ERROR"
     And the response header "Access-Control-Allow-Origin" should be "*"
+    And the response header "Cache-Control" should be "no-cache"
 
     Examples:
       | path                                                                               |
@@ -155,6 +157,10 @@ Feature: Public phonics audio (spec 011, contract v3 §5)
     Then the response status should be 429
     And the error code should be "TOO_MANY_REQUESTS"
     And the response header "Access-Control-Allow-Origin" should be "*"
+    And the response header "Cache-Control" should be "no-cache"
+    When I GET "/api/public/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio" 1 times
+    Then the response status should be 429
+    And the response header "Cache-Control" should be "no-cache"
 
   Scenario Outline: Every object-store driver serves the same responses (<driver>)
     Given the object store is the <driver> driver

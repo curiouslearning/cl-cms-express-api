@@ -99,7 +99,19 @@ export interface Mount {
   jsonLimit?: string;
   /** Readable from any origin without credentials (`Access-Control-Allow-Origin: *`), preflights included. */
   anyOrigin?: boolean;
+  /**
+   * `Cache-Control` for every response under the path, set before CORS and the rate limiter so preflights, 429s and
+   * errors carry it too.
+   */
+  cacheControl?: string;
 }
+
+/** Whether `path` is `prefix` or under it; routing ignores case, so this does too. */
+const isUnder = (path: string, prefix: string): boolean => {
+  const lower = path.toLowerCase();
+  const own = prefix.toLowerCase();
+  return lower === own || lower.startsWith(`${own}/`);
+};
 
 /** The global JSON body limit. */
 export const DEFAULT_JSON_LIMIT = '100kb';
@@ -269,8 +281,15 @@ export function buildCms({
     // Public: launched apps fetch their content from their own origin, without the CMS session (spec 010).
     { path: PUBLIC_CONTENTS_PATH, access: 'public', router: apps.publicContents, anyOrigin: true },
     // Public: games play CMS audio picked into their contents, from their own origin, without the session (spec 011).
-    { path: PUBLIC_GRAPHEME_AUDIO_PATH, access: 'public', router: phonics.publicGraphemeAudio, anyOrigin: true },
-    { path: PUBLIC_WORD_AUDIO_PATH, access: 'public', router: phonics.publicWordAudio, anyOrigin: true },
+    // Files are replaced in place: every response, errors included, is revalidated (ETag → 304).
+    {
+      path: PUBLIC_GRAPHEME_AUDIO_PATH,
+      access: 'public',
+      router: phonics.publicGraphemeAudio,
+      anyOrigin: true,
+      cacheControl: 'no-cache',
+    },
+    { path: PUBLIC_WORD_AUDIO_PATH, access: 'public', router: phonics.publicWordAudio, anyOrigin: true, cacheControl: 'no-cache' },
     { path: '/api/publishing', access: 'signed-in', router: publishing.router },
     // Public: the unguessable token is the capability, and sandboxed previews cannot send the session.
     { path: '/api/previews', access: 'public', router: previews.router },
@@ -313,6 +332,12 @@ export function createApp(deps: AppDeps): Express {
   });
   app.set('trust proxy', trustProxy);
   app.use(securityHeaders({ hsts }));
+  const cached = mounts.flatMap(({ path, cacheControl }) => (cacheControl === undefined ? [] : [{ path, cacheControl }]));
+  app.use((req, res, next) => {
+    const mount = cached.find(({ path }) => isUnder(req.path, path));
+    if (mount) res.setHeader('Cache-Control', mount.cacheControl);
+    next();
+  });
   app.use(
     createCors({
       ...cors,

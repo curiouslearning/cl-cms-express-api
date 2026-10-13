@@ -61,7 +61,7 @@ inside each task. No schema or migration changes.
 
 ## Phase 5: QA round 1
 
-- [ ] T005 [US1] `Cache-Control: no-cache` on every response of the public audio paths, preflights and 429s included.
+- [X] T005 [US1] `Cache-Control: no-cache` on every response of the public audio paths, preflights and 429s included.
   - **Red first**: `phonics.public-audio.api.feature`: the CORS preflight (204), the rate-limited 429 and a malformed-id
     400 on the public audio paths carry `Cache-Control: no-cache`.
   - **Add**: a generic mount option `cacheControl` applied by `src/app.ts` before CORS and the rate limiter (paths
