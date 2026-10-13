@@ -2,7 +2,14 @@
 import type { Router } from 'express';
 import type { ObjectStore } from '@/shared/storage/object-store';
 import { createPhonicsMedia, DEFAULT_MEDIA_LIMIT } from './phonics.media';
-import { createGraphemesRouter, createPhonemesRouter, createWordsRouter, type MediaLimits } from './phonics.routes';
+import {
+  createGraphemesRouter,
+  createPhonemesRouter,
+  createPublicGraphemeAudioRouter,
+  createPublicWordAudioRouter,
+  createWordsRouter,
+  type MediaLimits,
+} from './phonics.routes';
 import { createPhonicsService, type PhonicsServiceDeps } from './phonics.service';
 
 export type {
@@ -15,6 +22,10 @@ export type {
   WordSegmentRecord,
 } from './phonics.repository';
 export { PHONICS_OBJECT_PREFIXES } from './phonics.media';
+
+/** Where sound and word audio are served without credentials, to any origin (spec 011; mounted by app.ts). */
+export const PUBLIC_GRAPHEME_AUDIO_PATH = '/api/public/graphemes';
+export const PUBLIC_WORD_AUDIO_PATH = '/api/public/words';
 export { formatFtmReport, ftmSourceDir, seedFtm, type FtmSeedReport } from './phonics.seed-ftm';
 export { createMockPhonicsRepository } from './phonics.repository.mock';
 export { countPhonicsRows, createPostgresPhonicsRepository, seedPhonics } from './phonics.repository.postgres';
@@ -32,6 +43,10 @@ export interface PhonicsModule {
   graphemes: Router;
   phonemes: Router;
   words: Router;
+  /** Mounted at PUBLIC_GRAPHEME_AUDIO_PATH: public, any origin. */
+  publicGraphemeAudio: Router;
+  /** Mounted at PUBLIC_WORD_AUDIO_PATH: public, any origin. */
+  publicWordAudio: Router;
   /** Graphemes + phonemes + words of a language, for the languages feature's delete guard. */
   countForLanguage: (languageCode: string) => Promise<number>;
 }
@@ -45,6 +60,8 @@ export function phonicsModule({ objects, mediaLimits = {}, ...deps }: PhonicsMod
     graphemes: createGraphemesRouter(service, media, limits),
     phonemes: createPhonemesRouter(service),
     words: createWordsRouter(service, media, limits),
+    publicGraphemeAudio: createPublicGraphemeAudioRouter(media),
+    publicWordAudio: createPublicWordAudioRouter(media),
     countForLanguage: service.countForLanguage,
   };
 }

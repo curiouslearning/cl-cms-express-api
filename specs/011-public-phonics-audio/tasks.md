@@ -20,7 +20,7 @@ inside each task. No schema or migration changes.
 
 ## Phase 2: Public audio (US1)
 
-- [ ] T002 [US1] Serve sound and word audio publicly with any-origin CORS, `no-cache` and an ETag.
+- [X] T002 [US1] Serve sound and word audio publicly with any-origin CORS, `no-cache` and an ETag.
   - **Red first**: `phonics.api.feature`: after an editor uploads audio, an anonymous GET from a foreign origin of
     `/api/public/graphemes/{g}/sounds/{s}/audio` and `/api/public/words/{w}/audio` → 200, the uploaded bytes, the
     stored `Content-Type`, `Access-Control-Allow-Origin: *`, no credentials header, `Cache-Control: no-cache`, an

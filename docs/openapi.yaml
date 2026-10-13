@@ -1928,6 +1928,47 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '404': { $ref: '#/components/responses/NotFound' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/public/graphemes/{graphemeId}/sounds/{soundId}/audio:
+    parameters:
+      - $ref: '#/components/parameters/PublicGraphemeId'
+      - $ref: '#/components/parameters/SoundId'
+    get:
+      tags: [phonics]
+      operationId: getPublicSoundAudio
+      summary: A grapheme sound's audio, for games (no credential, any origin)
+      description: >-
+        The stored audio bytes with the stored content type (spec 011, contract v3 §5); a sound's `publicAudioUrl`
+        points here. Every response (304, errors and preflights included) carries `Access-Control-Allow-Origin: *`,
+        never `Access-Control-Allow-Credentials` or `Vary: *`, and `Cache-Control: no-cache`. A 200 carries a strong `ETag` (the
+        SHA-256 of the bytes); a matching `If-None-Match` is a 304 without a body. 404 when the grapheme or sound is
+        unknown, the sound belongs to another grapheme, or there is no audio. Rate limited like the rest of /api.
+        Known MVP risk: anyone with the link can fetch the audio (ids are random UUIDs).
+      security: []
+      x-roles: []
+      responses:
+        '200': { $ref: '#/components/responses/PublicAudio' }
+        '304': { $ref: '#/components/responses/PublicAudioNotModified' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/public/words/{wordId}/audio:
+    parameters:
+      - $ref: '#/components/parameters/PublicWordId'
+    get:
+      tags: [phonics]
+      operationId: getPublicWordAudio
+      summary: A word's audio, for games (no credential, any origin)
+      description: >-
+        Like `getPublicSoundAudio`, for a word; a word's `publicAudioUrl` points here. 404 when the word is unknown or
+        has no audio. Known MVP risk: anyone with the link can fetch the audio (ids are random UUIDs).
+      security: []
+      x-roles: []
+      responses:
+        '200': { $ref: '#/components/responses/PublicAudio' }
+        '304': { $ref: '#/components/responses/PublicAudioNotModified' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
 
 components:
   securitySchemes:
@@ -1973,6 +2014,16 @@ components:
       description: A sound of the grapheme in the path (404 otherwise).
       schema: { type: string, format: uuid }
 
+    PublicGraphemeId:
+      name: graphemeId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    PublicWordId:
+      name: wordId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
     PublicContentId:
       name: contentId
       in: path
@@ -2016,6 +2067,23 @@ components:
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
+    PublicAudio:
+      description: The audio, with its stored content type.
+      headers:
+        Access-Control-Allow-Origin: { schema: { type: string, enum: ['*'] } }
+        Cache-Control: { schema: { type: string, enum: [no-cache] } }
+        ETag: { description: 'Strong: `"<base64url SHA-256 of the bytes>"`.', schema: { type: string } }
+      content:
+        audio/mpeg: { schema: { type: string, format: binary } }
+        audio/wav: { schema: { type: string, format: binary } }
+        audio/ogg: { schema: { type: string, format: binary } }
+        audio/webm: { schema: { type: string, format: binary } }
+    PublicAudioNotModified:
+      description: '`If-None-Match` matched the current `ETag`; no body.'
+      headers:
+        Access-Control-Allow-Origin: { schema: { type: string, enum: ['*'] } }
+        Cache-Control: { schema: { type: string, enum: [no-cache] } }
+        ETag: { schema: { type: string } }
     NotFound:
       description: '`NOT_FOUND`.'
       content:

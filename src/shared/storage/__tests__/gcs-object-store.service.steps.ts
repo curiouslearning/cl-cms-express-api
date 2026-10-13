@@ -1,60 +1,13 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { Writable } from 'node:stream';
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
+import { fakeGcsBucket as fakeBucket, type FakeGcsObject as FakeObject } from '@test/support/fake-gcs-bucket';
 import { featurePath } from '@test/support/test-app';
 import { loadObjectStoreConfig, objectStoreConfigOf } from '@/config/env';
-import { createGcsObjectStore, type GcsBucket, type GcsFile } from '../gcs-object-store';
+import { createGcsObjectStore } from '../gcs-object-store';
 import type { ObjectStore, StoredObject } from '../object-store';
 import { createConfiguredObjectStore, describeObjectStore } from '../object-store-config';
-
-interface FakeObject {
-  bytes: Buffer;
-  contentType: string | undefined;
-  /** How it was written: one `save` request or a write stream. */
-  via: 'save' | 'stream';
-}
-
-/** An in-memory stand-in for a bucket: the subset of the client the driver uses, with GCS's 404 errors. */
-function fakeBucket(objects: Map<string, FakeObject>, failures: { readCode?: number }): GcsBucket {
-  const notFound = (): Error => Object.assign(new Error('No such object'), { code: 404 });
-  return {
-    file: (name): GcsFile => ({
-      save: (data, { contentType }) => {
-        objects.set(name, { bytes: Buffer.from(data), contentType, via: 'save' });
-        return Promise.resolve();
-      },
-      createWriteStream: ({ contentType }) => {
-        const chunks: Buffer[] = [];
-        return new Writable({
-          write(chunk: Buffer, _encoding, done) {
-            chunks.push(chunk);
-            done();
-          },
-          final(done) {
-            objects.set(name, { bytes: Buffer.concat(chunks), contentType, via: 'stream' });
-            done();
-          },
-        });
-      },
-      download: () => {
-        const object = objects.get(name);
-        return object ? Promise.resolve([object.bytes]) : Promise.reject(notFound());
-      },
-      getMetadata: () => {
-        if (failures.readCode !== undefined) return Promise.reject(Object.assign(new Error('denied'), { code: failures.readCode }));
-        const object = objects.get(name);
-        return object ? Promise.resolve([{ contentType: object.contentType }]) : Promise.reject(notFound());
-      },
-      exists: () => Promise.resolve([objects.has(name)]),
-      delete: ({ ignoreNotFound }) => {
-        if (!objects.delete(name) && !ignoreNotFound) return Promise.reject(notFound());
-        return Promise.resolve();
-      },
-    }),
-  };
-}
 
 const parseEnv = (list: string): NodeJS.ProcessEnv =>
   Object.fromEntries(

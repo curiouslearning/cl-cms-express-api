@@ -1,3 +1,5 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { Express } from 'express';
 import request from 'supertest';
@@ -7,7 +9,10 @@ import type { AuthProviderName } from '@/features/session';
 import { MOCK_USER_HEADER, MOCK_USERS } from '@/features/users';
 import { createMockRepositories, createRepositories, type Repositories } from '@/shared/data/repositories';
 import { createLogger, type LogLevel } from '@/shared/http/logging';
+import { createGcsObjectStore } from '@/shared/storage/gcs-object-store';
+import { createLocalObjectStore, type ObjectStore } from '@/shared/storage/object-store';
 import { hasTestDatabase, resetTestDatabase, testDatabase } from './database';
+import { fakeGcsBucket } from './fake-gcs-bucket';
 
 export const TEST_ALLOWED_ORIGIN = 'https://cms.example.org';
 
@@ -49,7 +54,15 @@ export interface TestContext {
   logs: string[];
   /** Puts the app into the draining state (readiness → 503), as a shutdown would. */
   drain: () => void;
+  /** Removes what the context created on disk (the local object store's directory). */
+  dispose: () => void;
 }
+
+/**
+ * The object-store driver behind the app: `memory` (default), `local` (a fresh temporary directory) or `gcs` (the GCS
+ * driver over an in-memory fake bucket).
+ */
+export type TestObjectStore = 'memory' | 'local' | 'gcs';
 
 export interface TestContextOptions {
   authProvider?: AuthProviderName;
@@ -64,6 +77,7 @@ export interface TestContextOptions {
   readinessChecks?: Record<string, () => Promise<unknown>>;
   /** PUBLIC_API_BASE (default: unset, so public URLs use the request's origin). */
   publicApiBase?: string;
+  objectStore?: TestObjectStore;
 }
 
 /**
@@ -79,12 +93,21 @@ export function createTestContext({
   rateLimits = { enabled: false, max: 0, authMax: 0 },
   readinessChecks = {},
   publicApiBase,
+  objectStore = 'memory',
 }: TestContextOptions = {}): TestContext {
   const logs: string[] = [];
   let draining = false;
   const onPostgres = hasTestDatabase();
   const schemas = createStubSchemaServer();
-  const repositories = onPostgres ? createRepositories('postgres', { db: testDatabase().db }) : createMockRepositories();
+  const base = onPostgres ? createRepositories('postgres', { db: testDatabase().db }) : createMockRepositories();
+  const localDir = objectStore === 'local' ? mkdtempSync(path.join(tmpdir(), 'cl-objects-')) : undefined;
+  const objects: ObjectStore =
+    localDir !== undefined
+      ? createLocalObjectStore(localDir)
+      : objectStore === 'gcs'
+        ? createGcsObjectStore(fakeGcsBucket(new Map(), {}))
+        : base.objects;
+  const repositories: Repositories = { ...base, objects };
   const app = createApp({
     repositories,
     authProvider,
@@ -106,6 +129,9 @@ export function createTestContext({
     logs,
     drain: () => {
       draining = true;
+    },
+    dispose: () => {
+      if (localDir !== undefined) rmSync(localDir, { recursive: true, force: true });
     },
   };
 }

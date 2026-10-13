@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { connect } from 'node:net';
@@ -15,7 +16,7 @@ import { ROLES } from '@/shared/auth/auth';
 import type { ErrorBody } from '@/shared/http/error-handler';
 import { LOG_LEVELS } from '@/shared/http/logging';
 import { decodeEverything, encodedPath } from './encoding';
-import { createTestContext, featurePath, roleFromPhrase, type TestContext } from './test-app';
+import { createTestContext, featurePath, roleFromPhrase, type TestContext, type TestObjectStore } from './test-app';
 
 /**
  * Generic HTTP steps shared by every `*.api.feature`: sign in as a mock role (test header or a
@@ -43,6 +44,10 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     cookie = null;
     previousCookie = null;
     remembered = {};
+  });
+
+  afterEach(() => {
+    ctx.dispose();
   });
 
   const last = (): Response => {
@@ -283,9 +288,11 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     response = await req.field('note', 'no file here');
   });
 
-  when(/^I GET the file "([^"]*)"$/, async (url: string) => {
+  /** A binary GET: as the signed-in identity, or anonymously (no identity, token or cookie) with extra headers. */
+  const getFile = async (url: string, anonymous: boolean, headers: Record<string, string> = {}): Promise<void> => {
     let req = request(ctx.app).get(fill(url));
-    if (identity) req = req.set(MOCK_USER_HEADER, identity);
+    if (identity && !anonymous) req = req.set(MOCK_USER_HEADER, identity);
+    for (const [name, value] of Object.entries(headers)) req = req.set(name, fill(value));
     response = await req.buffer(true).parse((res, done) => {
       const chunks: Buffer[] = [];
       res.on('data', (chunk: Buffer) => chunks.push(chunk));
@@ -293,6 +300,50 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
         done(null, Buffer.concat(chunks));
       });
     });
+  };
+
+  when(/^I GET the file "([^"]*)"$/, async (url: string) => {
+    await getFile(url, false);
+  });
+
+  when(
+    /^I GET the file "([^"]*)" without credentials(?: from origin "([^"]*)")?(?: with the header "([^"]*)" set to "(.*)")?$/,
+    async (url: string, origin?: string, name?: string, value?: string) => {
+      const headers: Record<string, string> = {};
+      if (origin) headers['Origin'] = origin;
+      if (name !== undefined && value !== undefined) headers[name] = value.replace(/\\"/g, '"');
+      await getFile(url, true, headers);
+    },
+  );
+
+  then('the file body should be empty', () => {
+    const body: unknown = last().body;
+    expect(Buffer.isBuffer(body) ? body.length : 0).toBe(0);
+    expect(last().headers['content-length'] ?? '0').toBe('0');
+  });
+
+  then(/^the response header "([^"]*)" should be the SHA-256 of the uploaded bytes$/, (name: string) => {
+    if (!lastMedia) throw new Error('Nothing was uploaded');
+    expect(last().headers[name.toLowerCase()]).toBe(`"${createHash('sha256').update(lastMedia).digest('base64url')}"`);
+  });
+
+  given(/^I remember the response header "([^"]*)" as "([^"]*)"$/, (name: string, key: string) => {
+    const value: unknown = last().headers[name.toLowerCase()];
+    if (typeof value !== 'string') throw new Error(`The last response had no ${name} header`);
+    remembered[key] = value;
+  });
+
+  then(/^the response header "([^"]*)" should (be|differ from) the remembered "([^"]*)"$/, (name: string, how: string, key: string) => {
+    const value = remembered[key];
+    if (value === undefined) throw new Error(`Nothing remembered as "${key}"`);
+    if (how === 'be') expect(last().headers[name.toLowerCase()]).toBe(value);
+    else expect(last().headers[name.toLowerCase()]).not.toBe(value);
+  });
+
+  given(/^the object store is the (memory|local|gcs) driver$/, async (driver: TestObjectStore) => {
+    ctx.dispose();
+    ctx = createTestContext({ objectStore: driver });
+    await ctx.ready;
   });
 
   then('the response body should be the uploaded bytes', () => {
@@ -372,7 +423,7 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
   };
 
   const anonymousGet = async (url: string): Promise<void> => {
-    response = await request(ctx.app).get(url);
+    response = await request(ctx.app).get(fill(url));
   };
 
   const previewBase = (): string => {
