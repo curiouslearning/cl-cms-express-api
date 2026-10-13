@@ -1,7 +1,9 @@
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
+import { captureError } from '@test/support/service-steps';
 import { featurePath } from '@test/support/test-app';
 import type { AppsRepository } from '../apps.repository';
 import { createMockAppsRepository } from '../apps.repository.mock';
+import { SchemaFetchError } from '../apps.schema-fetcher';
 import { createAppsService, type AppsService } from '../apps.service';
 import type { App } from '../apps.types';
 
@@ -13,12 +15,64 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   let repository: AppsRepository;
   let service: AppsService;
   let app: App;
+  let served: Map<string, Record<string, unknown>>;
+  let fetched: string[];
+  let broken: Error | undefined;
+  let thrown: unknown;
   const ids = new Map<string, string>();
+
+  const fetchSchema = (url: string): Promise<Record<string, unknown>> => {
+    fetched.push(url);
+    if (broken) return Promise.reject(broken);
+    const schema = served.get(url);
+    return schema ? Promise.resolve(schema) : Promise.reject(new SchemaFetchError('HTTP 404'));
+  };
 
   beforeEach(() => {
     repository = createMockAppsRepository({ apps: [], contents: [] });
-    service = createAppsService({ repository, now: () => clock, generateId: () => nextId });
+    service = createAppsService({ repository, fetchSchema, now: () => clock, generateId: () => nextId });
     ids.clear();
+    served = new Map();
+    fetched = [];
+    broken = undefined;
+    thrown = undefined;
+  });
+
+  given(/^"(.*)" serves a schema at version "(.*)"$/, (url: string, version: string) => {
+    served.set(url, schemaAt(version));
+  });
+
+  given(/^the fetcher breaks with "(.*)"$/, (message: string) => {
+    broken = new Error(message);
+  });
+
+  when(/^"(.*)" creates the app "(.*)" without a schema$/, async (by: string, name: string) => {
+    app = await service.createApp({ name, url: 'https://garden.example.org/' }, by);
+  });
+
+  when(/^"(.*)" tries to create the app "(.*)" without a schema$/, async (by: string, name: string) => {
+    thrown = await captureError(() => service.createApp({ name, url: 'https://garden.example.org/' }, by));
+  });
+
+  when(/^an admin reloads the schema of the app "(.*)"$/, async (name: string) => {
+    app = await service.reloadSchema(idOf(name));
+  });
+
+  then('no schema should have been fetched', () => {
+    expect(fetched).toEqual([]);
+  });
+
+  then(/^the schema should have been fetched from "(.*)"$/, (url: string) => {
+    expect(fetched).toEqual([url]);
+  });
+
+  then(/^the error "(.*)" should be passed on$/, (message: string) => {
+    expect(thrown).toBe(broken);
+    expect((thrown as Error).message).toBe(message);
+  });
+
+  then(/^the app should have the schema version "([^"]*)"$/, (version: string) => {
+    expect(app.schemaVersion).toBe(version);
   });
 
   given(/^the clock reads "(.*)"$/, (iso: string) => {

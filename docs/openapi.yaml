@@ -1668,11 +1668,14 @@ paths:
     post:
       tags: [apps]
       operationId: createApp
-      summary: Register an app with the JSON Schema of its content document
+      summary: Register an app; its content schema is uploaded or fetched from the app
       description: >-
         Bodies under /api/apps may be up to 5 MB and are parsed only after authentication. The schema must be a JSON
         object with a non-empty string `x-schema-version` that compiles with Ajv 8 (draft 2020-12, strict mode, no
-        `format` support); otherwise 400 `VALIDATION_ERROR` with `details[0].path = ["schema"]`.
+        `format` support); otherwise 400 `VALIDATION_ERROR` with `details[0].path = ["schema"]`. Without `schema`, the
+        API checks the name (409), then fetches `schemaUrl` (contract v2 §4: GET without credentials, 10 s, 5 MB, at
+        most 3 http(s) redirects, a 2xx JSON object) and sets `schemaFetchedAt`; any fetch problem is 422
+        `SCHEMA_FETCH_FAILED`. Known MVP risk: an admin can make the API fetch any http(s) URL (SSRF).
       x-roles: [admin]
       requestBody:
         required: true
@@ -1681,7 +1684,7 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [name, url, schema]
+              required: [name, url]
               properties:
                 name: { type: string, minLength: 1, maxLength: 100, description: Trimmed; unique, case-sensitive. }
                 url: { type: string, format: uri, maxLength: 2048, description: Absolute http(s) URL; trimmed. }
@@ -1699,6 +1702,7 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '409': { $ref: '#/components/responses/Conflict' }
         '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '422': { $ref: '#/components/responses/SchemaFetchFailed' }
   /api/apps/{id}:
     parameters:
       - $ref: '#/components/parameters/Id'
@@ -1759,6 +1763,28 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+  /api/apps/{id}/schema/reload:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [apps]
+      operationId: reloadAppSchema
+      summary: Fetch the app's schema again from its schemaUrl and store it
+      description: >-
+        Fetches `schemaUrl` like a create without `schema`, checks the result like an uploaded schema, and stores it
+        like a PATCH of `schema` (contents are not re-validated), with `schemaFetchedAt` set. A failure changes nothing.
+      x-roles: [admin]
+      responses:
+        '200':
+          description: The app with its new schema.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/App' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/SchemaFetchFailed' }
 
 components:
   securitySchemes:
@@ -1847,6 +1873,14 @@ components:
           schema: { $ref: '#/components/schemas/Error' }
     PayloadTooLarge:
       description: '`PAYLOAD_TOO_LARGE`: JSON body over 100 kB (5 MB under /api/apps), or an upload over its limit (file 200 MB, icon 2 MB, phonics image or audio 5 MB).'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    SchemaFetchFailed:
+      description: >-
+        `SCHEMA_FETCH_FAILED`: the app's schema could not be fetched from `schemaUrl` (network error, timeout, non-2xx,
+        over 5 MB, too many or non-http(s) redirects, not JSON, not an object). The message names the URL and the
+        reason; no `details`.
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }

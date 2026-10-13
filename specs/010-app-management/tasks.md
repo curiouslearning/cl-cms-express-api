@@ -76,7 +76,7 @@ language guard.
     `Mount.jsonLimit` in `app.ts`, mount `/api/apps` (signed-in, 5 MB), openapi.yaml (`/api/apps`,
     `/api/apps/{id}`, schemas `AppSummary`, `App`).
 
-- [ ] T006 [US5] Create without `schema` and `POST /api/apps/{id}/schema/reload`.
+- [X] T006 [US5] Create without `schema` and `POST /api/apps/{id}/schema/reload`.
   - **Red first**: api scenarios with a stub fetcher per test context: create without `schema` (201, fetched schema
     and version, `schemaFetchedAt` = now, the fetcher asked for the derived `schemaUrl`); fetch failure → 422
     `SCHEMA_FETCH_FAILED` naming the URL and reason, nothing created; a fetched schema that does not compile → 400;

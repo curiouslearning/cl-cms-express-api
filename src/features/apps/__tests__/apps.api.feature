@@ -268,3 +268,134 @@ Feature: Apps API (spec 010)
     Given I am not signed in
     When I DELETE "/api/apps/40000000-0000-4000-8000-000000000001"
     Then the response status should be 401
+
+  # ── Schema discovery (contract v2 §4; a stub stands in for the apps' servers) ─────────────────────────────────
+
+  Scenario: Without a schema, the API fetches it from the app
+    Given I am signed in as an admin
+    And "http://games.test/ftm/content-schema.json" serves the schema:
+      """
+      { "x-schema-version": "2.0.0", "type": "object", "required": ["title"], "properties": { "title": { "type": "string" } } }
+      """
+    When I POST "/api/apps" with:
+      """
+      { "name": "Fetched Game", "url": "http://games.test/ftm?x=1#top" }
+      """
+    Then the response status should be 201
+    And the schema should have been fetched from "http://games.test/ftm/content-schema.json"
+    And the response should match:
+      """
+      {
+        "name": "Fetched Game", "url": "http://games.test/ftm?x=1#top", "schemaVersion": "2.0.0",
+        "schemaUrl": "http://games.test/ftm/content-schema.json",
+        "schema": { "x-schema-version": "2.0.0", "type": "object", "required": ["title"], "properties": { "title": { "type": "string" } } }
+      }
+      """
+    And the response field "schemaFetchedAt" should match "^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$"
+    And the response field "schemaFetchedAt" should be the same as the response field "createdAt"
+
+  Scenario: A schema that cannot be fetched is 422 and creates nothing
+    Given I am signed in as an admin
+    And fetching "http://games.test/content-schema.json" fails with "HTTP 500"
+    When I POST "/api/apps" with:
+      """
+      { "name": "Broken Game", "url": "http://games.test/" }
+      """
+    Then the response status should be 422
+    And the error code should be "SCHEMA_FETCH_FAILED"
+    And the error message should mention "http://games.test/content-schema.json"
+    And the error message should mention "HTTP 500"
+    And the response field "error.details" should be absent
+    When I GET "/api/apps"
+    Then the response should be a list of 1 item
+
+  Scenario: Nothing served at the schema URL is 422 too
+    Given I am signed in as an admin
+    When I POST "/api/apps" with:
+      """
+      { "name": "Silent Game", "url": "http://silent.test/game/" }
+      """
+    Then the response status should be 422
+    And the error code should be "SCHEMA_FETCH_FAILED"
+    And the error message should mention "http://silent.test/game/content-schema.json"
+
+  Scenario: A fetched schema that does not compile is 400, like an uploaded one
+    Given I am signed in as an admin
+    And "http://games.test/content-schema.json" serves the schema:
+      """
+      { "type": "object" }
+      """
+    When I POST "/api/apps" with:
+      """
+      { "name": "Odd Game", "url": "http://games.test/" }
+      """
+    Then the response status should be 400
+    And the error code should be "VALIDATION_ERROR"
+    And the response field "error.details.0.path.0" should equal "schema"
+    And the error message should mention "http://games.test/content-schema.json"
+    And the error message should mention "x-schema-version"
+
+  Scenario: A taken name is refused before anything is fetched
+    Given I am signed in as an admin
+    When I POST "/api/apps" with:
+      """
+      { "name": "Feed The Monster", "url": "http://games.test/" }
+      """
+    Then the response status should be 409
+    And no schema should have been fetched
+
+  Scenario: Reloading the schema stores the app's current schema and leaves its contents alone
+    Given I am signed in as an admin
+    And "http://localhost:8080/content-schema.json" serves the FTM schema at version "2.1.0"
+    When I POST "/api/apps/40000000-0000-4000-8000-000000000001/schema/reload"
+    Then the response status should be 200
+    And the schema should have been fetched from "http://localhost:8080/content-schema.json"
+    And the response field "schemaVersion" should equal "2.1.0"
+    And the response field "schema.x-schema-version" should equal "2.1.0"
+    And the response field "schemaFetchedAt" should match "^\d{4}-\d{2}-\d{2}T"
+    And the response field "updatedAt" should match "^(?!2026-10-13T00:00:00.000Z)"
+    And the response field "contentCount" should equal 1
+    When I GET "/api/apps/40000000-0000-4000-8000-000000000001"
+    Then the response field "schemaVersion" should equal "2.1.0"
+    When I PATCH "/api/apps/40000000-0000-4000-8000-000000000001" with the FTM schema at version "2.2.0"
+    Then the response field "schemaFetchedAt" should equal null
+
+  Scenario: A failed reload changes nothing
+    Given I am signed in as an admin
+    And fetching "http://localhost:8080/content-schema.json" fails with "no answer within 10 s"
+    When I POST "/api/apps/40000000-0000-4000-8000-000000000001/schema/reload"
+    Then the response status should be 422
+    And the error code should be "SCHEMA_FETCH_FAILED"
+    And the error message should mention "no answer within 10 s"
+    Given "http://localhost:8080/content-schema.json" serves the schema:
+      """
+      { "x-schema-version": "3.0.0", "type": "nothing" }
+      """
+    When I POST "/api/apps/40000000-0000-4000-8000-000000000001/schema/reload"
+    Then the response status should be 400
+    And the error code should be "VALIDATION_ERROR"
+    When I GET "/api/apps/40000000-0000-4000-8000-000000000001"
+    Then the response should match:
+      """
+      { "schemaVersion": "2.0.0", "schemaFetchedAt": null, "updatedAt": "2026-10-13T00:00:00.000Z" }
+      """
+
+  Scenario: Reloading an unknown or malformed app id fetches nothing
+    Given I am signed in as an admin
+    When I POST "/api/apps/40000000-0000-4000-8000-0000000000ff/schema/reload"
+    Then the response status should be 404
+    When I POST "/api/apps/not-a-uuid/schema/reload"
+    Then the response status should be 400
+    And no schema should have been fetched
+
+  Scenario: Only admins reload a schema; anonymous callers are 401
+    Given I am signed in as an editor
+    When I POST "/api/apps/40000000-0000-4000-8000-000000000001/schema/reload"
+    Then the response status should be 403
+    Given I am signed in as a contributor
+    When I POST "/api/apps/40000000-0000-4000-8000-000000000001/schema/reload"
+    Then the response status should be 403
+    Given I am not signed in
+    When I POST "/api/apps/40000000-0000-4000-8000-000000000001/schema/reload"
+    Then the response status should be 401
+    And no schema should have been fetched

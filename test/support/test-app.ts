@@ -2,6 +2,7 @@ import path from 'node:path';
 import type { Express } from 'express';
 import request from 'supertest';
 import { createApp, startCms, type RateLimits } from '@/app';
+import { SchemaFetchError, type SchemaFetcher } from '@/features/apps';
 import type { AuthProviderName } from '@/features/session';
 import { MOCK_USER_HEADER, MOCK_USERS } from '@/features/users';
 import { createMockRepositories, createRepositories, type Repositories } from '@/shared/data/repositories';
@@ -10,8 +11,37 @@ import { hasTestDatabase, resetTestDatabase, testDatabase } from './database';
 
 export const TEST_ALLOWED_ORIGIN = 'https://cms.example.org';
 
+/**
+ * Stands in for the apps' own servers (contract v2 §4): the app's schema fetcher reads from here, never the network.
+ * A URL nothing serves fails like an HTTP 404.
+ */
+export interface StubSchemaServer {
+  serve: (url: string, schema: Record<string, unknown>) => void;
+  fail: (url: string, reason: string) => void;
+  /** Every URL the API asked for, in order. */
+  requests: string[];
+  fetcher: SchemaFetcher;
+}
+
+export function createStubSchemaServer(): StubSchemaServer {
+  const answers = new Map<string, Record<string, unknown> | SchemaFetchError>();
+  const requests: string[] = [];
+  return {
+    serve: (url, schema) => answers.set(url, structuredClone(schema)),
+    fail: (url, reason) => answers.set(url, new SchemaFetchError(reason)),
+    requests,
+    fetcher: (url) => {
+      requests.push(url);
+      const answer = answers.get(url) ?? new SchemaFetchError('HTTP 404');
+      return answer instanceof SchemaFetchError ? Promise.reject(answer) : Promise.resolve(structuredClone(answer));
+    },
+  };
+}
+
 export interface TestContext {
   app: Express;
+  /** What the apps "serve" at their schema URLs. */
+  schemas: StubSchemaServer;
   repositories: Repositories;
   /** Start-up reconciliation; await it before the first request. */
   ready: Promise<void>;
@@ -50,6 +80,7 @@ export function createTestContext({
   const logs: string[] = [];
   let draining = false;
   const onPostgres = hasTestDatabase();
+  const schemas = createStubSchemaServer();
   const repositories = onPostgres ? createRepositories('postgres', { db: testDatabase().db }) : createMockRepositories();
   const app = createApp({
     repositories,
@@ -61,9 +92,11 @@ export function createTestContext({
     readiness: { isDraining: () => draining, checks: readinessChecks },
     rateLimits,
     cors: { allowedOrigins: [TEST_ALLOWED_ORIGIN], allowLocalhost: false },
+    schemaFetcher: schemas.fetcher,
   });
   return {
     app,
+    schemas,
     repositories,
     ready: (onPostgres ? resetTestDatabase() : Promise.resolve()).then(() => startCms({ repositories })),
     logs,

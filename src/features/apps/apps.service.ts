@@ -1,13 +1,15 @@
 import { randomUUID } from 'node:crypto';
-import { ConflictError, NotFoundError, ValidationError } from '@/shared/http/errors';
+import { ConflictError, NotFoundError, UnprocessableEntityError, ValidationError } from '@/shared/http/errors';
 import { checkSchema } from './apps.json-schema';
 import type { AppPatch, AppRecord, AppsRepository } from './apps.repository';
-import { schemaUrlOf } from './apps.schema-fetcher';
+import { SchemaFetchError, schemaUrlOf, type SchemaFetcher } from './apps.schema-fetcher';
 import type { App, AppSummary } from './apps.types';
 import type { CreateAppInput, UpdateAppInput } from './apps.validation';
 
 export interface AppsServiceDeps {
   repository: AppsRepository;
+  /** Loads `<app url>/content-schema.json` (contract v2 §4); stubbed in tests. */
+  fetchSchema: SchemaFetcher;
   now?: () => Date;
   generateId?: () => string;
 }
@@ -15,8 +17,10 @@ export interface AppsServiceDeps {
 export interface AppsService {
   listApps: () => Promise<AppSummary[]>;
   getApp: (id: string) => Promise<App>;
-  /** `by` = the caller's email. */
+  /** `by` = the caller's email. Without `schema`, it is fetched from the app. */
   createApp: (input: CreateAppInput, by: string) => Promise<App>;
+  /** Fetches the app's schema again and stores it like a PATCH of `schema` (contents untouched). */
+  reloadSchema: (id: string) => Promise<App>;
   updateApp: (id: string, input: UpdateAppInput) => Promise<App>;
   deleteApp: (id: string) => Promise<void>;
 }
@@ -39,17 +43,44 @@ export const toApp = (row: AppRecord, contentCount: number): App => ({
   schemaFetchedAt: row.schemaFetchedAt?.toISOString() ?? null,
 });
 
-/** The version of a usable schema, or a 400 naming the problem under `schema`. */
-export const schemaVersionOf = (schema: unknown): string => {
+/**
+ * The version of a usable schema, or a 400 naming the problem under `schema`; `source` names where a fetched schema
+ * came from.
+ */
+export const schemaVersionOf = (schema: unknown, source?: string): string => {
   const checked = checkSchema(schema);
-  if (!checked.ok) throw new ValidationError(checked.message, [{ path: ['schema'], message: checked.message }]);
+  if (!checked.ok) {
+    const message = source === undefined ? checked.message : `The schema fetched from ${source} is not usable: ${checked.message}`;
+    throw new ValidationError(message, [{ path: ['schema'], message }]);
+  }
   return checked.version;
 };
+
+/** A fetched schema and its version; fetch problems are 422 SCHEMA_FETCH_FAILED, unusable schemas 400. */
+async function fetchUsableSchema(
+  fetchSchema: SchemaFetcher,
+  appUrl: string,
+): Promise<{ schema: Record<string, unknown>; schemaVersion: string }> {
+  const schemaUrl = schemaUrlOf(appUrl);
+  let schema: Record<string, unknown>;
+  try {
+    schema = await fetchSchema(schemaUrl);
+  } catch (error: unknown) {
+    if (!(error instanceof SchemaFetchError)) throw error;
+    throw new UnprocessableEntityError('SCHEMA_FETCH_FAILED', `Could not fetch the app schema from ${schemaUrl}: ${error.reason}`);
+  }
+  return { schema, schemaVersion: schemaVersionOf(schema, schemaUrl) };
+}
 
 const appNotFound = (id: string) => new NotFoundError(`App ${id} not found`);
 const nameTaken = (name: string) => new ConflictError(`An app named "${name}" already exists`);
 
-export function createAppsService({ repository, now = () => new Date(), generateId = randomUUID }: AppsServiceDeps): AppsService {
+export function createAppsService({
+  repository,
+  fetchSchema,
+  now = () => new Date(),
+  generateId = randomUUID,
+}: AppsServiceDeps): AppsService {
   const countOf = async (id: string): Promise<number> => (await repository.contentCounts()).get(id) ?? 0;
 
   const findApp = async (id: string): Promise<AppRecord> => {
@@ -66,8 +97,17 @@ export function createAppsService({ repository, now = () => new Date(), generate
 
     getApp: async (id) => toApp(await findApp(id), await countOf(id)),
 
-    createApp: async ({ name, url, schema }, by) => {
-      const schemaVersion = schemaVersionOf(schema);
+    createApp: async ({ name, url, schema: uploaded }, by) => {
+      let schema: Record<string, unknown>;
+      let schemaVersion: string;
+      if (uploaded === undefined) {
+        // A taken name never costs a fetch (the insert still catches a racing one).
+        if ((await repository.listApps()).some((app) => app.name === name)) throw nameTaken(name);
+        ({ schema, schemaVersion } = await fetchUsableSchema(fetchSchema, url));
+      } else {
+        schema = uploaded;
+        schemaVersion = schemaVersionOf(schema);
+      }
       const at = now();
       const row = await repository.insertApp({
         id: generateId(),
@@ -75,7 +115,7 @@ export function createAppsService({ repository, now = () => new Date(), generate
         url,
         schema,
         schemaVersion,
-        schemaFetchedAt: null,
+        schemaFetchedAt: uploaded === undefined ? at : null,
         createdAt: at,
         updatedAt: at,
         createdBy: by,
@@ -98,6 +138,15 @@ export function createAppsService({ repository, now = () => new Date(), generate
       const row = await repository.updateApp(id, patch);
       if (row === 'not-found') throw appNotFound(id);
       if (row === 'taken') throw nameTaken(name ?? '');
+      return toApp(row, await countOf(id));
+    },
+
+    reloadSchema: async (id) => {
+      const { schema, schemaVersion } = await fetchUsableSchema(fetchSchema, (await findApp(id)).url);
+      const at = now();
+      const row = await repository.updateApp(id, { schema, schemaVersion, schemaFetchedAt: at, updatedAt: at });
+      // Deleted meanwhile; a schema patch cannot take a name.
+      if (typeof row !== 'object') throw appNotFound(id);
       return toApp(row, await countOf(id));
     },
 

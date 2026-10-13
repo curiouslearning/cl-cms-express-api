@@ -12,6 +12,12 @@ export type {
 } from './apps.repository';
 export { ftmEnglishStarterFixture, ftmSchemaFixture } from './apps.fixtures';
 export { createMockAppsRepository } from './apps.repository.mock';
+export {
+  createHttpSchemaFetcher,
+  SchemaFetchError,
+  schemaUrlOf,
+  type SchemaFetcher,
+} from './apps.schema-fetcher';
 export { countAppContentRows, createPostgresAppsRepository, seedApps } from './apps.repository.postgres';
 export { appContentsTable, appsTable } from './apps.schema';
 export type { App, AppSummary } from './apps.types';

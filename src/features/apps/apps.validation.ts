@@ -24,7 +24,8 @@ export const jsonObject = (what: string) =>
 
 const schema = jsonObject('The schema');
 
-export const createAppSchema = z.object({ name, url, schema }).strict();
+/** Without `schema`, the API fetches it from the app (contract v2 §4). */
+export const createAppSchema = z.object({ name, url, schema: schema.optional() }).strict();
 export const updateAppSchema = z.object({ name, url, schema }).partial().strict();
 
 export type CreateAppInput = z.infer<typeof createAppSchema>;

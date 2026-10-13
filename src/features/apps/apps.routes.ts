@@ -26,6 +26,10 @@ export function createAppsRouter(service: AppsService): Router {
     res.json(await service.updateApp(id, updateAppSchema.parse(req.body)));
   });
 
+  router.post('/:id/schema/reload', adminOnly, async (req, res) => {
+    res.json(await service.reloadSchema(idParamsSchema.parse(req.params).id));
+  });
+
   router.delete('/:id', adminOnly, async (req, res) => {
     await service.deleteApp(idParamsSchema.parse(req.params).id);
     res.status(204).end();

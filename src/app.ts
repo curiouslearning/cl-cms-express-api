@@ -1,5 +1,5 @@
 import express, { type Express, type RequestHandler, type Router } from 'express';
-import { appsModule } from '@/features/apps';
+import { appsModule, createHttpSchemaFetcher, type SchemaFetcher } from '@/features/apps';
 import { contentItemsModule, type UploadLimits } from '@/features/content-items';
 import { enginesModule } from '@/features/engines';
 import { healthModule } from '@/features/health';
@@ -43,6 +43,11 @@ export interface AppDeps {
   trustProxy?: number;
   /** Send Strict-Transport-Security (production behind HTTPS). */
   hsts?: boolean;
+  /**
+   * Loads an app's schema from `<app url>/content-schema.json` (contract v2 §4). Default: the real HTTP fetcher, in
+   * every data source; tests pass a stub so nothing reaches the network.
+   */
+  schemaFetcher?: SchemaFetcher | undefined;
 }
 
 export interface RateLimits {
@@ -99,7 +104,14 @@ export const APPS_JSON_LIMIT = '5mb';
 
 export type CmsDeps = Pick<
   AppDeps,
-  'repositories' | 'authProvider' | 'testIdentity' | 'secureCookies' | 'uploadLimits' | 'logger' | 'readiness'
+  | 'repositories'
+  | 'authProvider'
+  | 'testIdentity'
+  | 'secureCookies'
+  | 'uploadLimits'
+  | 'logger'
+  | 'readiness'
+  | 'schemaFetcher'
 >;
 
 export interface Cms {
@@ -117,6 +129,7 @@ export function buildCms({
   uploadLimits,
   logger = createLogger(),
   readiness = { isDraining: () => false },
+  schemaFetcher = createHttpSchemaFetcher(),
 }: CmsDeps): Cms {
   const findAllowlisted = (email: string) => repos.users.findByEmail(email);
   const session = sessionModule({
@@ -165,7 +178,7 @@ export function buildCms({
     objects: repos.objects,
     mediaLimits: { media: uploadLimits?.media, tempRoot: uploadLimits?.tempRoot },
   });
-  const apps = appsModule({ repository: repos.apps });
+  const apps = appsModule({ repository: repos.apps, fetchSchema: schemaFetcher });
   const users = usersModule({
     repository: repos.users,
     manifestExists: manifests.exists,

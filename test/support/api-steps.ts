@@ -949,6 +949,34 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     await send('PATCH', url, JSON.stringify({ schema: { ...ftmSchemaFixture(), 'x-schema-version': version } }));
   });
 
+  given(/^"([^"]*)" serves the schema:$/, (url: string, json: string) => {
+    ctx.schemas.serve(url, JSON.parse(json) as Record<string, unknown>);
+  });
+
+  given(/^"([^"]*)" serves the FTM schema at version "([^"]*)"$/, (url: string, version: string) => {
+    ctx.schemas.serve(url, { ...ftmSchemaFixture(), 'x-schema-version': version });
+  });
+
+  given(/^fetching "([^"]*)" fails with "(.*)"$/, (url: string, reason: string) => {
+    ctx.schemas.fail(url, reason);
+  });
+
+  then(/^the schema should have been fetched from "([^"]*)"$/, (url: string) => {
+    expect(ctx.schemas.requests).toEqual([url]);
+  });
+
+  then('no schema should have been fetched', () => {
+    expect(ctx.schemas.requests).toEqual([]);
+  });
+
+  then(/^the response field "(.*)" should be the same as the response field "(.*)"$/, (path: string, other: string) => {
+    expect(field(path)).toEqual(field(other));
+  });
+
+  then(/^the response field "(.*)" should be absent$/, (path: string) => {
+    expect(field(path)).toBeUndefined();
+  });
+
   then(/^the response field "(.*)" should be exactly the FTM schema fixture$/, (path: string) => {
     // Same keys in the same order: the stored schema comes back as it was sent.
     expect(JSON.stringify(field(path))).toBe(JSON.stringify(ftmSchemaFixture()));

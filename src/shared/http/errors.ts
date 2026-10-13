@@ -58,6 +58,16 @@ export class ConflictError extends AppError {
   }
 }
 
+/**
+ * 422: the request is well-formed, but what it refers to cannot be processed (a content document that does not match
+ * its schema, a schema that cannot be fetched). The code names the reason.
+ */
+export class UnprocessableEntityError extends AppError {
+  constructor(code: string, message: string, details?: unknown) {
+    super(422, code, message, details);
+  }
+}
+
 export class PayloadTooLargeError extends AppError {
   constructor(message = 'Request body is too large') {
     super(413, 'PAYLOAD_TOO_LARGE', message);
