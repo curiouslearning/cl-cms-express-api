@@ -162,3 +162,8 @@ Every repository task (T002–T011) delivers, for its feature:
   - In `postgres` mode sessions survive restarts and never expire on the server (they end on sign-out or
     `db:reset`); idle and absolute expiry are deferred to B-LATER-2. Recorded in `spec.md` (Assumptions),
     `research.md` (R15) and `plan.md` (Design notes). Docs only; no code change.
+- [X] T020 [US1] Contract: a replaced manifest or MCP token keeps its list position on ties.
+  - `manifests.repository.feature` and `mcp-tokens.repository.feature`: the tie scenarios now re-insert the first
+    record (same sort keys) and expect the order unchanged and the record replaced. Content items already had this
+    ("also when one is replaced"). Test-only; both implementations already pass (mock in the default suite,
+    Postgres in `test:db`).

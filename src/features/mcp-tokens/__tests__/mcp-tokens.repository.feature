@@ -9,10 +9,12 @@ Feature: MCP tokens repository contract
     And the tokens of "editor@curiouslearning.org" should be "b0000000-0000-4000-8000-000000000001"
     And the tokens of "nobody@example.org" should be ""
 
-  Scenario: Tokens created at the same moment keep their insertion order
+  Scenario: Tokens created at the same moment keep their insertion order, also when one is replaced
     When I create the token "t-later" for "editor@curiouslearning.org" with hash "h-later" at "2026-10-13T01:02:03.456Z"
     And I create the token "t-early" for "editor@curiouslearning.org" with hash "h-early" at "2026-10-13T01:02:03.456Z"
+    And I create the token "t-later" for "editor@curiouslearning.org" with hash "h-again" at "2026-10-13T01:02:03.456Z"
     Then the tokens of "editor@curiouslearning.org" should be "b0000000-0000-4000-8000-000000000001, t-later, t-early"
+    And the hash "h-again" should find the token "t-later"
     And the token "t-later" should have been created at "2026-10-13T01:02:03.456Z"
 
   Scenario: Tokens are found by id and by hash

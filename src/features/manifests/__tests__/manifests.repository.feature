@@ -9,10 +9,12 @@ Feature: Manifests repository contract
     And I insert the "other" manifest "b-1" named "beta"
     Then the manifest names should be "English, Spanish, all-development, beta, West Africa pilot, Zeta"
 
-  Scenario: Manifests with the same type and name keep their insertion order
+  Scenario: Manifests with the same type and name keep their insertion order, also when one is replaced
     When I insert the "other" manifest "dup-2" named "Dup"
     And I insert the "other" manifest "dup-1" named "Dup"
+    And I insert the "other" manifest "dup-2" named "Dup"
     Then the "other" manifest ids named "Dup" should be "dup-2, dup-1"
+    And there should be 6 manifests
 
   Scenario: A manifest and its entries come back exactly as stored
     When I insert the "language" manifest "m-entries" named "French" with entries:
