@@ -144,7 +144,7 @@ language guard.
 
 ## Phase 8: QA round 1 (2026-10-13)
 
-- [ ] T012 [US1] The `/api/apps` body-limit bypass matches paths case-insensitively, like routing and CORS.
+- [X] T012 [US1] The `/api/apps` body-limit bypass matches paths case-insensitively, like routing and CORS.
   - **Red first**: `apps.api.feature`: an anonymous 300 kB body to `/API/APPS` is 401 (not parsed before sign-in); an
     admin's 300 kB schema to `/API/Apps` is 201.
   - **Add**: lower-cased comparison in `src/app.ts`.

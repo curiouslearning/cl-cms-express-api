@@ -167,6 +167,20 @@ Feature: Apps API (spec 010)
       """
     Then the response status should be 401
 
+  Scenario: The 5 MB limit and parsing after sign-in hold whatever the path's case
+    Given I am not signed in
+    When I POST "/API/APPS" with:
+      """
+      { "name": "Huge", "url": "https://huge.example.org/", "schema": { "x-schema-version": "1.0.0", "description": "{{pad 300 kB}}" } }
+      """
+    Then the response status should be 401
+    Given I am signed in as an admin
+    When I POST "/API/Apps" with:
+      """
+      { "name": "Big", "url": "https://big.example.org/", "schema": { "x-schema-version": "1.0.0", "description": "{{pad 300 kB}}" } }
+      """
+    Then the response status should be 201
+
   # ── Apps: changing and deleting ───────────────────────────────────────────────────────────────────────────────
 
   Scenario: Renaming an app and changing its URL changes its schema URL, not its schema

@@ -316,11 +316,15 @@ export function createApp(deps: AppDeps): Express {
       anyOriginPaths: mounts.filter((mount) => mount.anyOrigin === true).map((mount) => mount.path),
     }),
   );
-  // Mounts with their own limit parse their bodies after their guards (see Mount.jsonLimit).
-  const ownLimitPaths = mounts.filter((mount) => mount.jsonLimit !== undefined).map((mount) => mount.path);
+  // Mounts with their own limit parse their bodies after their guards (see Mount.jsonLimit). Routing ignores case,
+  // so this match does too: `/API/Apps` reaches the same mount and must skip the global parser as well.
+  const ownLimitPaths = mounts
+    .filter((mount) => mount.jsonLimit !== undefined)
+    .map((mount) => mount.path.toLowerCase());
   const json = express.json({ limit: DEFAULT_JSON_LIMIT });
   app.use((req, res, next) => {
-    if (ownLimitPaths.some((path) => req.path === path || req.path.startsWith(`${path}/`))) {
+    const path = req.path.toLowerCase();
+    if (ownLimitPaths.some((own) => path === own || path.startsWith(`${own}/`))) {
       next();
       return;
     }
