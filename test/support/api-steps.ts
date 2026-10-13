@@ -297,6 +297,17 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     expect(await ctx.repositories.objects.exists(fill(key))).toBe(!not);
   });
 
+  when(/^the stored object "([^"]*)" disappears$/, async (key: string) => {
+    await ctx.repositories.objects.delete(fill(key));
+  });
+
+  then(/^the response field "([^"]*)" should (be|differ from) the remembered "([^"]*)"$/, (path: string, how: string, name: string) => {
+    const value = remembered[name];
+    if (value === undefined) throw new Error(`Nothing remembered as "${name}"`);
+    if (how === 'be') expect(String(field(path))).toBe(value);
+    else expect(String(field(path))).not.toBe(value);
+  });
+
   given(/^media uploads are limited to (\d+) bytes$/, async (limit: string) => {
     ctx = createTestContext({ uploadLimits: { media: Number(limit) } });
     await ctx.ready;

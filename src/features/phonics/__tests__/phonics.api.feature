@@ -698,6 +698,7 @@ Feature: Phonics API (contract v1: graphemes, phonemes, sounds and words)
     Then the response status should be 200
     And the response header "Content-Type" should be "image/png"
     And the response header "Cache-Control" should be "private, no-cache"
+    And the response header "X-Content-Type-Options" should be "nosniff"
     And the response body should be the uploaded bytes
     When I DELETE "/api/graphemes/10000000-0000-4000-8000-000000000001/image"
     Then the response status should be 204
@@ -921,3 +922,80 @@ Feature: Phonics API (contract v1: graphemes, phonemes, sounds and words)
     Given I am not signed in
     When I GET "/api/graphemes/10000000-0000-4000-8000-000000000001/image"
     Then the response status should be 401
+
+  # ── QA follow-ups (T017) ───────────────────────────────────────────────────────────────────────────────────────
+
+  Scenario: A file whose stored object is gone is not found, though the row still points to it
+    Given I am signed in as an editor
+    When I PUT a "image/png" file to "/api/graphemes/10000000-0000-4000-8000-000000000001/image"
+    And the stored object "graphemes/10000000-0000-4000-8000-000000000001/image.png" disappears
+    And I GET "/api/graphemes/10000000-0000-4000-8000-000000000001/image"
+    Then the response status should be 404
+    And the error code should be "NOT_FOUND"
+
+  Scenario Outline: A malformed percent-escape in a phonics path is a 400
+    Given I am signed in as an editor
+    When I GET "<url>"
+    Then the response status should be 400
+    And the error code should be "BAD_REQUEST"
+
+    Examples:
+      | url                                                                          |
+      | /api/graphemes/%E0%A4%A                                                      |
+      | /api/graphemes/%ZZ/image                                                     |
+      | /api/graphemes/10000000-0000-4000-8000-000000000001/sounds/%E0%A4%A/audio    |
+      | /api/words/%E0%A4%A                                                          |
+      | /api/words/%ZZ/audio                                                         |
+
+  Scenario: Renaming a grapheme, a phoneme or a word to its current value succeeds
+    Given I am signed in as an editor
+    When I PATCH "/api/graphemes/10000000-0000-4000-8000-000000000001" with:
+      """
+      { "text": "a" }
+      """
+    Then the response status should be 200
+    And the response field "text" should equal "a"
+    When I PATCH "/api/phonemes/20000000-0000-4000-8000-000000000001" with:
+      """
+      { "label": "a" }
+      """
+    Then the response status should be 200
+    And the response field "label" should equal "a"
+    When I POST "/api/words" with:
+      """
+      { "languageCode": "en", "text": "cat", "segments": [] }
+      """
+    And I remember the response field "id" as "word"
+    And I PATCH "/api/words/{{word}}" with:
+      """
+      { "text": "cat" }
+      """
+    Then the response status should be 200
+    And the response field "text" should equal "cat"
+
+  Scenario: A grapheme's update time changes with its image and not with its sounds
+    Given I am signed in as an editor
+    When I GET "/api/graphemes/10000000-0000-4000-8000-000000000003"
+    And I remember the response field "updatedAt" as "fixture"
+    And I PUT a "image/png" file to "/api/graphemes/10000000-0000-4000-8000-000000000003/image"
+    Then the response field "updatedAt" should differ from the remembered "fixture"
+    And I remember the response field "updatedAt" as "afterImage"
+    When I POST "/api/phonemes" with:
+      """
+      { "languageCode": "en", "label": "/s/" }
+      """
+    And I remember the response field "id" as "s"
+    And I POST "/api/graphemes/10000000-0000-4000-8000-000000000003/sounds" with:
+      """
+      { "phonemeId": "{{s}}" }
+      """
+    And I remember the response field "id" as "sound"
+    And I PATCH "/api/graphemes/10000000-0000-4000-8000-000000000003/sounds/{{sound}}" with:
+      """
+      { "sortOrder": 7 }
+      """
+    And I PUT a "audio/mpeg" file to "/api/graphemes/10000000-0000-4000-8000-000000000003/sounds/{{sound}}/audio"
+    And I DELETE "/api/graphemes/10000000-0000-4000-8000-000000000003/sounds/{{sound}}/audio"
+    And I DELETE "/api/graphemes/10000000-0000-4000-8000-000000000003/sounds/{{sound}}"
+    And I GET "/api/graphemes/10000000-0000-4000-8000-000000000003"
+    Then the response field "updatedAt" should be the remembered "afterImage"

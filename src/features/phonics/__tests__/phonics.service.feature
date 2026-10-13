@@ -49,3 +49,11 @@ Feature: Phonics service
     Then the image key of grapheme "g1" as "png" should be "graphemes/g1/image.png"
     And the audio key of sound "s1" of grapheme "g1" as "mp3" should be "graphemes/g1/sounds/s1/audio.mp3"
     And the audio key of word "w1" as "webm" should be "words/w1/audio.webm"
+
+  Scenario: A grapheme's update time follows its image, never its sounds
+    When at "2026-10-20T10:00:00.000Z" an image is uploaded for the grapheme "c"
+    Then the grapheme "c" should have been updated at "2026-10-20T10:00:00.000Z"
+    When at "2026-10-20T11:00:00.000Z" the image of the grapheme "c" is removed
+    Then the grapheme "c" should have been updated at "2026-10-20T11:00:00.000Z"
+    When at "2026-10-20T12:00:00.000Z" the sounds of the grapheme "c" are changed in every way
+    Then the grapheme "c" should have been updated at "2026-10-20T11:00:00.000Z"

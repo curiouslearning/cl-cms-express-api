@@ -163,6 +163,15 @@ Order: schema/repository, then service + routes per resource, then media, infras
   - **Done.** `createLocalObjectStore().delete` prunes empty parent folders up to (not including) the store root.
     Green: object store 13/13.
 
+- [X] T017 [US1–US4] Scenarios for the QA coverage gaps (behaviour already correct; these pin it down).
+  - **Done.** API: a row pointing to a stored object that is gone → `GET` 404; a malformed percent-escape on
+    grapheme, sound-audio and word paths → 400 `BAD_REQUEST` (5 examples); renaming a grapheme, phoneme or word to its
+    current value → 200; a grapheme's `updatedAt` changes on image upload and not on adding, reordering, uploading
+    audio for, removing the audio of, or deleting a sound; `X-Content-Type-Options: nosniff` on a file `GET`.
+    Service (fake clock): `updatedAt` equals the time of the image upload, then of its removal, and is unchanged by
+    every sound change. New API steps: "the stored object … disappears", "the response field … should be / differ
+    from the remembered …". They passed when first run (no behaviour change). Green: API 118/118, service 19/19.
+
 ## Dependencies
 
 T001 → … → T012 in order (T006 needs only T003; T008 needs nothing from phonics; T009 needs T008's configured
