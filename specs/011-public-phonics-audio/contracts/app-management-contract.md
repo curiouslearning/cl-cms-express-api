@@ -33,7 +33,7 @@ from the URL passed in the `content` query parameter.
 
 Validation: Ajv 8 `Ajv2020` (draft 2020-12) in strict mode, with `ajv.addKeyword({ keyword: 'x-schema-version', schemaType: 'string' })`
 registered, or the FTM schema won't compile. Compile and cache per (appId, schemaVersion).
-Reference schema: `ftm-cms/content-schema.json` (commit 6e50ea5d, x-schema-version 2.0.0, no `$id`; sha256 of the LF bytes e9f06506…691dc0). Copy it with `git -C ftm-cms show 6e50ea5d:content-schema.json` (the working copy may have CRLF).
+Reference schema: `ftm-cms/content-schema.json` (commit 702627c9, x-schema-version 2.1.0, no `$id`, carries `x-cms-source` — §5; sha256 of the LF bytes f149c308…9946ce). Copy it with `git -C ftm-cms show 702627c9:content-schema.json` (the working copy may have CRLF). (2.0.0 was 6e50ea5d.)
 
 ### Endpoints
 | Method | Path | Auth | Notes |
@@ -134,7 +134,7 @@ audio links**.
 | GET | `/api/public/graphemes/:graphemeId/sounds/:soundId/audio` | **none** | the sound's audio bytes |
 | GET | `/api/public/words/:wordId/audio` | **none** | the word's audio bytes |
 - Same CORS treatment as `/api/public/contents/:id`: `Access-Control-Allow-Origin: *`, never credentials, preflight
-  OK, also on errors. `Content-Type` = the stored type. `Cache-Control: no-cache` with an `ETag` (files are replaced
+  OK, also on errors. Never send `Vary: *` (the game's service worker `cache.add` rejects it); `Vary: Origin` is fine. `Content-Type` = the stored type. `Cache-Control: no-cache` with an `ETag` (files are replaced
   in place). 404 JSON when the grapheme/sound/word is unknown or has no audio; 400 for malformed ids.
 - `Sound` gains `publicAudioUrl` (absolute, built from `PUBLIC_API_BASE` like `publicUrl`; `null` when
   `hasAudio` is false). `Word` gains `publicAudioUrl` the same way. Everything else unchanged.

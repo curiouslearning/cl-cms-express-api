@@ -125,6 +125,7 @@ Decisions this spec takes where contract §5 is silent (none changes the contrac
 - **FR-003**: Both paths MUST get the any-origin CORS treatment of `/api/public/contents/{id}`:
   `Access-Control-Allow-Origin: *` on every response (errors and preflights included), never
   `Access-Control-Allow-Credentials`, preflights answered 204 with `GET, OPTIONS`.
+  They MUST never send `Vary: *` (contract §5: a service worker's `cache.add` rejects it).
 - **FR-004**: Successful responses MUST carry `Cache-Control: no-cache` and an `ETag`; a request whose
   `If-None-Match` matches MUST get 304 without a body.
 - **FR-005**: Unknown grapheme, sound or word, a sound of another grapheme, no audio, or a missing stored object MUST
@@ -138,6 +139,8 @@ Decisions this spec takes where contract §5 is silent (none changes the contrac
   in strict mode; it MUST NOT affect validation.
 - **FR-010**: `docs/openapi.yaml` MUST document both operations (public, `x-roles: []`, 400/404/429, headers) and the
   new fields; the contract test MUST pass.
+- **FR-012**: The seeded FTM app's schema MUST be the LF bytes of ftm-cms 702627c9 `content-schema.json`
+  (x-schema-version 2.1.0); the seeded English starter content MUST validate against it and be stamped 2.1.0.
 - **FR-011**: The accepted MVP risk (anyone with a link can fetch that audio) MUST be recorded next to the existing
   risks (this spec's Assumptions and the OpenAPI operation descriptions).
 
@@ -162,5 +165,7 @@ Decisions this spec takes where contract §5 is silent (none changes the contrac
 - Known MVP risk (same as contents, contract §5): anyone with a public audio link can fetch that audio; ids are
   random UUIDs. Accepted for now.
 - The existing signed-in audio routes (`/api/graphemes/…/audio`, `/api/words/…/audio`) are unchanged.
-- The FTM seed fixture stays at content schema 2.0.0 until ftm-cms publishes 2.1.0 (commit and sha256 from the
-  orchestrator); its re-sync is then added as its own task.
+- The FTM seed fixture moves to content schema 2.1.0 (ftm-cms 702627c9, sha256 `f149c308…9946ce`, no `$id`,
+  `x-cms-source` on `StoneText`, `PromptText`, `PromptAudio`); the seeded app becomes 2.1.0 and the English slice must
+  still validate (FR-012). `db:seed` never overwrites an existing app: an existing local database keeps 2.0.0 until
+  `db:reset` or a schema reload.

@@ -48,11 +48,17 @@ inside each task. No schema or migration changes.
     `base`; phonics routes pass `publicBaseOf(req, publicApiBase)`; `phonicsModule({ publicApiBase })` wired in
     `src/app.ts`; `docs/openapi.yaml` schemas; `env.README.md` / `.env.example` mention `publicAudioUrl`.
 
-## Pending (not yet a task)
+## Phase 4: FTM content schema 2.1.0 (US3)
 
-- Re-sync the FTM seed fixture to content schema 2.1.0 (with `x-cms-source`) once ftm-cms publishes its commit and
-  sha256; the seeded English starter content must keep validating. Added as its own task when the commit arrives.
+- [ ] T004 [US3] Re-sync the seeded FTM schema to content schema 2.1.0 (ftm-cms 702627c9).
+  - **Red first**: `apps.json-schema.service.feature`: the fixture file has the sha256
+    `f149c3089dd42b20730dec080b530a7a4266ce92b3e4230cd0a19379fa9946ce`, no `$id`, compiles with version `2.1.0`,
+    carries `x-cms-source` on `StoneText` (`"grapheme"`), `PromptText` (`["grapheme","word"]`) and `PromptAudio`
+    (`"audio"`), and the seeded English starter content validates against it. `apps.repository.feature` and
+    `apps.api.feature`: the seeded app and content are at `2.1.0`.
+  - **Add**: `src/features/apps/fixtures/ftm-content-schema.json` = the LF bytes of
+    `git -C ftm-cms show 702627c9:content-schema.json`; seeded `schemaVersion` `2.1.0` (`apps.fixtures.ts`).
 
 ## Dependencies
 
-T001 is independent. T003 links to the routes T002 adds, so T002 comes first.
+T001 is independent. T003 links to the routes T002 adds, so T002 comes first. T004 needs T001 (the keyword).

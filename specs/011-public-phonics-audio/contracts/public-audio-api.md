@@ -12,6 +12,7 @@ Headers on every response of these paths (success, 304, errors, preflight):
 - `Access-Control-Allow-Origin: *`; never `Access-Control-Allow-Credentials`. A preflight (`OPTIONS` with
   `Access-Control-Request-Method`) answers 204 with `Access-Control-Allow-Methods: GET, OPTIONS`.
 - `Cache-Control: no-cache`.
+- Never `Vary: *` (the game's service worker `cache.add` rejects it); no `Vary` is sent on these paths.
 
 On 200: `Content-Type` = the stored type (`audio/mpeg`, `audio/wav`, `audio/ogg` or `audio/webm`), the whole file,
 and `ETag: "<base64url SHA-256 of the bytes>"` (strong). The same `ETag` with `If-None-Match` → 304, no body. A
