@@ -60,7 +60,7 @@ language guard.
 
 ## Phase 4: Service and routes
 
-- [ ] T005 [US1, US5] Apps API (`/api/apps`, `/api/apps/{id}`) and the per-mount JSON body limit.
+- [X] T005 [US1, US5] Apps API (`/api/apps`, `/api/apps/{id}`) and the per-mount JSON body limit.
   - **Red first**: `apps.api.feature` app scenarios: list (seed, sorted, `contentCount`, no `schemaUrl`/
     `schemaFetchedAt`), get (404, malformed 400, full app with `schema`, `schemaUrl`
     `http://localhost:8080/content-schema.json`, `schemaFetchedAt` null), create with `schema` (201 + Location,
@@ -69,8 +69,9 @@ language guard.
     new `schemaUrl`, schema → new `schemaVersion` and `schemaFetchedAt` null; taken name 409; unknown 404; empty body
     200), delete (409 with contents, 204 without, 404), roles (401 anonymous, 403 for user and contributor on writes),
     a schema body over 100 kB is accepted. `apps.service.feature`: create uses the clock and id generator.
-    `access.api.feature` (or the CORS/limits feature): other routes keep the 100 kB limit. Until T006, a create
-    without `schema` is 400.
+    Other routes keep the 100 kB limit; an anonymous large body to `/api/apps` is 401 (not parsed). Two versions of
+    one schema sharing an `$id` compile (a PATCH keeping the FTM `$id`; a json-schema cache scenario, QA finding).
+    Until T006, a create without `schema` is 400.
   - **Add**: `apps.validation.ts`, `apps.types.ts`, `apps.service.ts`, `apps.routes.ts`, `appsModule`,
     `Mount.jsonLimit` in `app.ts`, mount `/api/apps` (signed-in, 5 MB), openapi.yaml (`/api/apps`,
     `/api/apps/{id}`, schemas `AppSummary`, `App`).

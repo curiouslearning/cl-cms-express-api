@@ -1,0 +1,270 @@
+Feature: Apps API (spec 010)
+  Signed-in users read apps; admins register, change and delete them. The seed holds "Feed The Monster"
+  (40000000-0000-4000-8000-000000000001, http://localhost:8080/, schema 1.0.0) with one English content.
+
+  # ── Apps: reading ─────────────────────────────────────────────────────────────────────────────────────────────
+
+  Scenario: Listing apps, by name, with their content count and without schema details
+    Given I am signed in as a contributor
+    When I GET "/api/apps"
+    Then the response status should be 200
+    And the response should be a list of 1 item
+    And the response field "0" should equal { "id": "40000000-0000-4000-8000-000000000001", "name": "Feed The Monster", "url": "http://localhost:8080/", "schemaVersion": "1.0.0", "contentCount": 1, "createdAt": "2026-10-13T00:00:00.000Z", "updatedAt": "2026-10-13T00:00:00.000Z" }
+
+  Scenario: Apps are listed by name
+    Given I am signed in as an admin
+    When I POST "/api/apps" with:
+      """
+      { "name": "Alpha Game", "url": "https://alpha.example.org/", "schema": { "x-schema-version": "1.0.0", "type": "object" } }
+      """
+    And I POST "/api/apps" with:
+      """
+      { "name": "zeta game", "url": "https://zeta.example.org/", "schema": { "x-schema-version": "1.0.0", "type": "object" } }
+      """
+    And I GET "/api/apps"
+    Then the response should be a list of 3 items
+    And the response field "0.name" should equal "Alpha Game"
+    And the response field "1.name" should equal "Feed The Monster"
+    And the response field "2.name" should equal "zeta game"
+    And the response field "2.contentCount" should equal 0
+
+  Scenario: Reading an app returns its schema, its schema URL and when the schema was fetched
+    Given I am signed in as a contributor
+    When I GET "/api/apps/40000000-0000-4000-8000-000000000001"
+    Then the response status should be 200
+    And the response should match:
+      """
+      {
+        "id": "40000000-0000-4000-8000-000000000001", "name": "Feed The Monster", "url": "http://localhost:8080/",
+        "schemaVersion": "1.0.0", "contentCount": 1, "createdBy": "admin@curiouslearning.org",
+        "schemaUrl": "http://localhost:8080/content-schema.json", "schemaFetchedAt": null,
+        "createdAt": "2026-10-13T00:00:00.000Z", "updatedAt": "2026-10-13T00:00:00.000Z"
+      }
+      """
+    And the response field "schema" should be exactly the FTM schema fixture
+
+  Scenario: Reading an unknown app is 404, a malformed id 400
+    Given I am signed in as a contributor
+    When I GET "/api/apps/40000000-0000-4000-8000-0000000000ff"
+    Then the response status should be 404
+    And the error code should be "NOT_FOUND"
+    When I GET "/api/apps/not-a-uuid"
+    Then the response status should be 400
+    And the error code should be "VALIDATION_ERROR"
+
+  Scenario: Reading apps needs a signed-in caller
+    Given I am not signed in
+    When I GET "/api/apps"
+    Then the response status should be 401
+    When I GET "/api/apps/40000000-0000-4000-8000-000000000001"
+    Then the response status should be 401
+
+  # ── Apps: creating ────────────────────────────────────────────────────────────────────────────────────────────
+
+  Scenario: An admin registers an app with its schema
+    Given I am signed in as an admin
+    When I POST "/api/apps" with:
+      """
+      { "name": "  Word Garden ", "url": " https://garden.example.org/play?mode=kid ", "schema": { "x-schema-version": "2.0.0", "type": "object", "required": ["title"], "properties": { "title": { "type": "string" } } } }
+      """
+    Then the response status should be 201
+    And the response header "Location" should match "^/api/apps/[0-9a-f-]{36}$"
+    And the response should match:
+      """
+      {
+        "name": "Word Garden", "url": "https://garden.example.org/play?mode=kid", "schemaVersion": "2.0.0",
+        "contentCount": 0, "createdBy": "admin@curiouslearning.org",
+        "schemaUrl": "https://garden.example.org/play/content-schema.json", "schemaFetchedAt": null,
+        "schema": { "x-schema-version": "2.0.0", "type": "object", "required": ["title"], "properties": { "title": { "type": "string" } } }
+      }
+      """
+    And the response field "createdAt" should match "^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$"
+    When I GET the returned location
+    Then the response status should be 200
+    And the response field "name" should equal "Word Garden"
+
+  Scenario: An app name is unique, case-sensitively
+    Given I am signed in as an admin
+    When I POST "/api/apps" with:
+      """
+      { "name": "Feed The Monster", "url": "https://other.example.org/", "schema": { "x-schema-version": "1.0.0" } }
+      """
+    Then the response status should be 409
+    And the error code should be "CONFLICT"
+    When I POST "/api/apps" with:
+      """
+      { "name": "feed the monster", "url": "https://other.example.org/", "schema": { "x-schema-version": "1.0.0" } }
+      """
+    Then the response status should be 201
+
+  Scenario Outline: Invalid app bodies are refused with 400
+    Given I am signed in as an admin
+    When I POST "/api/apps" with:
+      """
+      <body>
+      """
+    Then the response status should be 400
+    And the error code should be "VALIDATION_ERROR"
+    And the response field "error.details.0.path.0" should equal "<field>"
+
+    Examples:
+      | body                                                                                                       | field  |
+      | { "name": "  ", "url": "https://a.example.org/", "schema": { "x-schema-version": "1.0.0" } }               | name   |
+      | { "name": "{{pad 1 kB}}", "url": "https://a.example.org/", "schema": { "x-schema-version": "1.0.0" } }     | name   |
+      | { "name": "A", "url": "ftp://a.example.org/", "schema": { "x-schema-version": "1.0.0" } }                  | url    |
+      | { "name": "A", "url": "/relative/path", "schema": { "x-schema-version": "1.0.0" } }                        | url    |
+      | { "name": "A", "url": "javascript:alert(1)", "schema": { "x-schema-version": "1.0.0" } }                   | url    |
+      | { "name": "A", "url": "https://a.example.org/", "schema": [] }                                             | schema |
+      | { "name": "A", "url": "https://a.example.org/", "schema": "text" }                                         | schema |
+      | { "name": "A", "url": "https://a.example.org/", "schema": { "type": "object" } }                           | schema |
+      | { "name": "A", "url": "https://a.example.org/", "schema": { "x-schema-version": 2 } }                      | schema |
+      | { "name": "A", "url": "https://a.example.org/", "schema": { "x-schema-version": "1.0.0", "type": "nope" } } | schema |
+      | { "name": "A", "url": "https://a.example.org/", "schema": { "x-schema-version": "1.0.0", "foo": 1 } }      | schema |
+
+  Scenario: Unknown fields are refused
+    Given I am signed in as an admin
+    When I POST "/api/apps" with:
+      """
+      { "name": "A", "url": "https://a.example.org/", "schema": { "x-schema-version": "1.0.0" }, "schemaVersion": "9.9.9" }
+      """
+    Then the response status should be 400
+    And the error code should be "VALIDATION_ERROR"
+
+  Scenario: The message of a schema that does not compile names the problem
+    Given I am signed in as an admin
+    When I POST "/api/apps" with:
+      """
+      { "name": "A", "url": "https://a.example.org/", "schema": { "x-schema-version": "1.0.0", "$ref": "https://elsewhere.example.org/s.json" } }
+      """
+    Then the response status should be 400
+    And the response field "error.details.0.message" should match "does not compile.*elsewhere\.example\.org"
+
+  Scenario: An app schema over 100 kB is accepted
+    Given I am signed in as an admin
+    When I POST "/api/apps" with:
+      """
+      { "name": "Big", "url": "https://big.example.org/", "schema": { "x-schema-version": "1.0.0", "description": "{{pad 300 kB}}" } }
+      """
+    Then the response status should be 201
+
+  Scenario: Bodies over 5 MB are refused with 413, other routes keep 100 kB, and anonymous bodies are not read
+    Given I am signed in as an admin
+    When I POST "/api/apps" with:
+      """
+      { "name": "Huge", "url": "https://huge.example.org/", "schema": { "x-schema-version": "1.0.0", "description": "{{pad 5200 kB}}" } }
+      """
+    Then the response status should be 413
+    And the error code should be "PAYLOAD_TOO_LARGE"
+    When I POST "/api/languages" with:
+      """
+      { "code": "xx", "displayName": "{{pad 200 kB}}" }
+      """
+    Then the response status should be 413
+    Given I am not signed in
+    When I POST "/api/apps" with:
+      """
+      { "name": "Huge", "url": "https://huge.example.org/", "schema": { "x-schema-version": "1.0.0", "description": "{{pad 300 kB}}" } }
+      """
+    Then the response status should be 401
+
+  # ── Apps: changing and deleting ───────────────────────────────────────────────────────────────────────────────
+
+  Scenario: Renaming an app and changing its URL changes its schema URL, not its schema
+    Given I am signed in as an admin
+    When I PATCH "/api/apps/40000000-0000-4000-8000-000000000001" with:
+      """
+      { "name": " FTM ", "url": "https://ftm.example.org/game/" }
+      """
+    Then the response status should be 200
+    And the response should match:
+      """
+      { "name": "FTM", "url": "https://ftm.example.org/game/", "schemaUrl": "https://ftm.example.org/game/content-schema.json", "schemaVersion": "1.0.0", "schemaFetchedAt": null }
+      """
+    And the response field "updatedAt" should match "^(?!2026-10-13T00:00:00.000Z)"
+
+  Scenario: A new schema changes the app's version, also when it keeps the same $id
+    Given I am signed in as an admin
+    When I PATCH "/api/apps/40000000-0000-4000-8000-000000000001" with the FTM schema at version "1.1.0"
+    Then the response status should be 200
+    And the response field "schemaVersion" should equal "1.1.0"
+    And the response field "schema.x-schema-version" should equal "1.1.0"
+    And the response field "schemaFetchedAt" should equal null
+    When I PATCH "/api/apps/40000000-0000-4000-8000-000000000001" with the FTM schema at version "1.2.0"
+    Then the response status should be 200
+    And the response field "schemaVersion" should equal "1.2.0"
+
+  Scenario: An empty patch returns the app unchanged
+    Given I am signed in as an admin
+    When I PATCH "/api/apps/40000000-0000-4000-8000-000000000001" with:
+      """
+      {}
+      """
+    Then the response status should be 200
+    And the response field "updatedAt" should equal "2026-10-13T00:00:00.000Z"
+
+  Scenario: Patching to a taken name, an invalid schema or an unknown app fails
+    Given I am signed in as an admin
+    When I POST "/api/apps" with:
+      """
+      { "name": "Other", "url": "https://other.example.org/", "schema": { "x-schema-version": "1.0.0" } }
+      """
+    And I PATCH "/api/apps/40000000-0000-4000-8000-000000000001" with:
+      """
+      { "name": "Other" }
+      """
+    Then the response status should be 409
+    When I PATCH "/api/apps/40000000-0000-4000-8000-000000000001" with:
+      """
+      { "schema": { "type": "object" } }
+      """
+    Then the response status should be 400
+    And the response field "error.details.0.path.0" should equal "schema"
+    When I PATCH "/api/apps/40000000-0000-4000-8000-0000000000ff" with:
+      """
+      { "name": "Ghost" }
+      """
+    Then the response status should be 404
+
+  Scenario: An app with contents cannot be deleted; without contents it can
+    Given I am signed in as an admin
+    When I DELETE "/api/apps/40000000-0000-4000-8000-000000000001"
+    Then the response status should be 409
+    And the error code should be "CONFLICT"
+    And the error message should mention "contents"
+    When I POST "/api/apps" with:
+      """
+      { "name": "Short-lived", "url": "https://short.example.org/", "schema": { "x-schema-version": "1.0.0" } }
+      """
+    And I remember the response field "id" as "app"
+    And I DELETE "/api/apps/{{app}}"
+    Then the response status should be 204
+    And the response body should be empty
+    When I DELETE "/api/apps/{{app}}"
+    Then the response status should be 404
+
+  Scenario Outline: Only admins change apps
+    Given I am signed in as <role>
+    When I <method> "<path>" with:
+      """
+      { "name": "Nope", "url": "https://nope.example.org/", "schema": { "x-schema-version": "1.0.0" } }
+      """
+    Then the response status should be 403
+    And the error code should be "FORBIDDEN"
+
+    Examples:
+      | role          | method | path                                            |
+      | an editor     | POST   | /api/apps                                       |
+      | a contributor | POST   | /api/apps                                       |
+      | an editor     | PATCH  | /api/apps/40000000-0000-4000-8000-000000000001  |
+      | a contributor | PATCH  | /api/apps/40000000-0000-4000-8000-000000000001  |
+
+  Scenario: Only admins delete apps; anonymous callers are 401
+    Given I am signed in as an editor
+    When I DELETE "/api/apps/40000000-0000-4000-8000-000000000001"
+    Then the response status should be 403
+    Given I am signed in as a contributor
+    When I DELETE "/api/apps/40000000-0000-4000-8000-000000000001"
+    Then the response status should be 403
+    Given I am not signed in
+    When I DELETE "/api/apps/40000000-0000-4000-8000-000000000001"
+    Then the response status should be 401

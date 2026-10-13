@@ -1,4 +1,5 @@
 import express, { type Express, type RequestHandler, type Router } from 'express';
+import { appsModule } from '@/features/apps';
 import { contentItemsModule, type UploadLimits } from '@/features/content-items';
 import { enginesModule } from '@/features/engines';
 import { healthModule } from '@/features/health';
@@ -84,7 +85,17 @@ export interface Mount {
   path: string;
   access: Access;
   router: Router;
+  /**
+   * Its own JSON body limit (e.g. `5mb`), instead of the global 100 kB. Such bodies are parsed after the access guard,
+   * so only authenticated callers can send large ones.
+   */
+  jsonLimit?: string;
 }
+
+/** The global JSON body limit. */
+export const DEFAULT_JSON_LIMIT = '100kb';
+/** Bodies under /api/apps: content documents (a full FTM language file is about 0.7–2 MB) and schemas. */
+export const APPS_JSON_LIMIT = '5mb';
 
 export type CmsDeps = Pick<
   AppDeps,
@@ -154,6 +165,7 @@ export function buildCms({
     objects: repos.objects,
     mediaLimits: { media: uploadLimits?.media, tempRoot: uploadLimits?.tempRoot },
   });
+  const apps = appsModule({ repository: repos.apps });
   const users = usersModule({
     repository: repos.users,
     manifestExists: manifests.exists,
@@ -227,6 +239,7 @@ export function buildCms({
     { path: '/api/phonemes', access: 'signed-in', router: phonics.phonemes },
     { path: '/api/words', access: 'signed-in', router: phonics.words },
     { path: '/api/mcp-tokens', access: 'session', router: mcpTokensModule({ repository: repos.mcpTokens }) },
+    { path: '/api/apps', access: 'signed-in', router: apps.apps, jsonLimit: APPS_JSON_LIMIT },
     { path: '/api/publishing', access: 'signed-in', router: publishing.router },
     // Public: the unguessable token is the capability, and sandboxed previews cannot send the session.
     { path: '/api/previews', access: 'public', router: previews.router },
@@ -270,11 +283,21 @@ export function createApp(deps: AppDeps): Express {
   app.set('trust proxy', trustProxy);
   app.use(securityHeaders({ hsts }));
   app.use(createCors({ ...cors, allowTestHeader: deps.testIdentity !== undefined }));
-  app.use(express.json({ limit: '100kb' }));
+  // Mounts with their own limit parse their bodies after their guards (see Mount.jsonLimit).
+  const ownLimitPaths = mounts.filter((mount) => mount.jsonLimit !== undefined).map((mount) => mount.path);
+  const json = express.json({ limit: DEFAULT_JSON_LIMIT });
+  app.use((req, res, next) => {
+    if (ownLimitPaths.some((path) => req.path === path || req.path.startsWith(`${path}/`))) {
+      next();
+      return;
+    }
+    json(req, res, next);
+  });
   mountRateLimits(app, deps.rateLimits ?? DEFAULT_RATE_LIMITS);
 
-  for (const { path, access, router } of mounts) {
-    app.use(path, ...guardsFor(access, auth), router);
+  for (const { path, access, router, jsonLimit } of mounts) {
+    const bodyParser = jsonLimit === undefined ? [] : [express.json({ limit: jsonLimit })];
+    app.use(path, ...guardsFor(access, auth), ...bodyParser, router);
   }
 
   app.use(notFoundHandler);

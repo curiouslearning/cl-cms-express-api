@@ -6,6 +6,7 @@ import path from 'node:path';
 import { strToU8, zipSync } from 'fflate';
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
 import request, { type Response, type Test } from 'supertest';
+import { ftmSchemaFixture } from '@/features/apps';
 import { fixtureZip, solidPng, type ContentItemRecord } from '@/features/content-items';
 import { hashToken, MCP_TOKEN_PREFIX, TOKEN_PERMISSIONS } from '@/features/mcp-tokens';
 import { SESSION_COOKIE } from '@/features/session';
@@ -65,8 +66,14 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     cookie = value === '' ? null : value;
   };
 
-  /** Replaces `{{name}}` with a remembered value; unknown names are left as they are. */
-  const fill = (text: string): string => text.replace(/\{\{(\w+)\}\}/g, (match, name: string) => remembered[name] ?? match);
+  /**
+   * Replaces `{{name}}` with a remembered value (unknown names are left as they are) and `{{pad N kB}}` with N × 1024
+   * "x" characters (large JSON bodies).
+   */
+  const fill = (text: string): string =>
+    text
+      .replace(/\{\{pad (\d+) kB\}\}/g, (_match, kb: string) => 'x'.repeat(Number(kb) * 1024))
+      .replace(/\{\{(\w+)\}\}/g, (match, name: string) => remembered[name] ?? match);
 
   const send = async (
     method: string,
@@ -934,6 +941,17 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
 
   then('the response body should be empty', () => {
     expect(last().text).toBe('');
+  });
+
+  // Apps (spec 010) ---------------------------------------------------------------------------------------------------
+
+  when(/^I PATCH "([^"]*)" with the FTM schema at version "([^"]*)"$/, async (url: string, version: string) => {
+    await send('PATCH', url, JSON.stringify({ schema: { ...ftmSchemaFixture(), 'x-schema-version': version } }));
+  });
+
+  then(/^the response field "(.*)" should be exactly the FTM schema fixture$/, (path: string) => {
+    // Same keys in the same order: the stored schema comes back as it was sent.
+    expect(JSON.stringify(field(path))).toBe(JSON.stringify(ftmSchemaFixture()));
   });
 };
 

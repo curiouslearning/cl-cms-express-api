@@ -63,6 +63,16 @@ Feature: App schemas and content validation
     And I validate {"a":1} for app "B" with the schema {"$id":"https://example.org/s.json","x-schema-version":"1.0.0","type":"array"}
     Then the last document should be invalid
 
+  Scenario: Two versions of one app's schema sharing an $id both compile (a schema PATCH or reload)
+    Given a validator cache
+    When I validate {"a":1} for app "A" with the schema {"$id":"https://example.org/s.json","x-schema-version":"1.0.0","type":"object"}
+    And I validate {"a":1} for app "A" with the schema {"$id":"https://example.org/s.json","x-schema-version":"2.0.0","type":"array"}
+    Then the cache should have compiled 2 schemas
+    And the last document should be invalid
+    When I validate {"a":1} for app "A" with the schema {"$id":"https://example.org/s.json","x-schema-version":"2.0.0","type":"object"}
+    Then the cache should have compiled 3 schemas
+    And the last document should be valid
+
   Scenario: The cache keeps a bounded number of validators
     Given a validator cache of at most 2 validators
     When I validate {} for app "A" with the schema {"x-schema-version":"1.0.0","type":"object"}

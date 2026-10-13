@@ -121,6 +121,11 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     expect(compiles).toBe(Number(count));
   });
 
+  then('the last document should be valid', () => {
+    expect(failure).toBeUndefined();
+    expect(result).toEqual({ valid: true });
+  });
+
   then('the last document should be invalid', () => {
     expect(invalid().total).toBeGreaterThan(0);
   });

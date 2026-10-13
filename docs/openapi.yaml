@@ -51,6 +51,8 @@ tags:
   - name: users
   - name: phonics
     description: Graphemes, phonemes, sounds and words per language (spec 009, contract v1).
+  - name: apps
+    description: Apps (games), their content schemas and their per-language contents (spec 010).
 
 paths:
   /health:
@@ -1649,6 +1651,115 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  # ── Apps (spec 010) ────────────────────────────────────────────────────────
+  /api/apps:
+    get:
+      tags: [apps]
+      operationId: listApps
+      summary: Apps, by name, with their content count
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: Apps.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/AppSummary' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [apps]
+      operationId: createApp
+      summary: Register an app with the JSON Schema of its content document
+      description: >-
+        Bodies under /api/apps may be up to 5 MB and are parsed only after authentication. The schema must be a JSON
+        object with a non-empty string `x-schema-version` that compiles with Ajv 8 (draft 2020-12, strict mode, no
+        `format` support); otherwise 400 `VALIDATION_ERROR` with `details[0].path = ["schema"]`.
+      x-roles: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name, url, schema]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 100, description: Trimmed; unique, case-sensitive. }
+                url: { type: string, format: uri, maxLength: 2048, description: Absolute http(s) URL; trimmed. }
+                schema: { $ref: '#/components/schemas/AppSchemaDocument' }
+      responses:
+        '201':
+          description: Created.
+          headers:
+            Location: { $ref: '#/components/headers/Location' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/App' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+  /api/apps/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [apps]
+      operationId: getApp
+      summary: One app with its schema
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: The app.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/App' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [apps]
+      operationId: updateApp
+      summary: Change an app's name, URL or schema
+      description: >-
+        A new schema sets `schemaVersion` from its `x-schema-version` and `schemaFetchedAt` to null; existing contents
+        are not re-validated and keep their own `schemaVersion`. An empty body returns the app unchanged.
+      x-roles: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                name: { type: string, minLength: 1, maxLength: 100 }
+                url: { type: string, format: uri, maxLength: 2048 }
+                schema: { $ref: '#/components/schemas/AppSchemaDocument' }
+      responses:
+        '200':
+          description: The updated app.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/App' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+    delete:
+      tags: [apps]
+      operationId: deleteApp
+      summary: Delete an app without contents (409 otherwise)
+      x-roles: [admin]
+      responses:
+        '204': { description: Deleted. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
 components:
   securitySchemes:
     cookieAuth:
@@ -1735,7 +1846,7 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
     PayloadTooLarge:
-      description: '`PAYLOAD_TOO_LARGE`: JSON body over 100 kB, or an upload over its limit (file 200 MB, icon 2 MB, phonics image or audio 5 MB).'
+      description: '`PAYLOAD_TOO_LARGE`: JSON body over 100 kB (5 MB under /api/apps), or an upload over its limit (file 200 MB, icon 2 MB, phonics image or audio 5 MB).'
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
@@ -1755,6 +1866,41 @@ components:
           schema: { $ref: '#/components/schemas/Error' }
 
   schemas:
+    AppSchemaDocument:
+      type: object
+      description: A JSON Schema (draft 2020-12) document with a top-level string `x-schema-version`.
+      required: [x-schema-version]
+      properties:
+        x-schema-version: { type: string, minLength: 1 }
+      additionalProperties: true
+    AppSummary:
+      type: object
+      required: [id, name, url, schemaVersion, contentCount, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        url: { type: string }
+        schemaVersion: { type: string, description: 'The schema''s `x-schema-version`.' }
+        contentCount: { type: integer, minimum: 0 }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    App:
+      allOf:
+        - $ref: '#/components/schemas/AppSummary'
+        - type: object
+          required: [schema, createdBy, schemaUrl, schemaFetchedAt]
+          properties:
+            schema: { $ref: '#/components/schemas/AppSchemaDocument' }
+            createdBy: { type: string, format: email }
+            schemaUrl:
+              type: string
+              description: >-
+                Where the app serves its schema: `url` without query and hash, `/` appended to its path, then
+                `content-schema.json` (contract v2 §4).
+            schemaFetchedAt:
+              type: [string, 'null']
+              format: date-time
+              description: The last successful fetch of the schema from the app; null when it was uploaded.
     MediaUpload:
       type: object
       required: [file]

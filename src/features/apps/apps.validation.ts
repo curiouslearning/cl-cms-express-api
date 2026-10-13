@@ -1,0 +1,31 @@
+import { z } from 'zod';
+
+/** Ids are UUIDs; a malformed one is a 400, never a lookup. */
+export const idParamsSchema = z.object({ id: z.uuid() });
+
+const isHttpUrl = (value: string): boolean => {
+  try {
+    const { protocol } = new URL(value);
+    return protocol === 'http:' || protocol === 'https:';
+  } catch {
+    return false;
+  }
+};
+
+const name = z.string().trim().min(1, 'Name is required').max(100);
+const url = z.string().trim().max(2048).refine(isHttpUrl, 'URL must be an absolute http or https URL');
+
+/** A JSON object (not an array, not null); its content is checked by the service. */
+export const jsonObject = (what: string) =>
+  z.custom<Record<string, unknown>>(
+    (value) => typeof value === 'object' && value !== null && !Array.isArray(value),
+    `${what} must be a JSON object`,
+  );
+
+const schema = jsonObject('The schema');
+
+export const createAppSchema = z.object({ name, url, schema }).strict();
+export const updateAppSchema = z.object({ name, url, schema }).partial().strict();
+
+export type CreateAppInput = z.infer<typeof createAppSchema>;
+export type UpdateAppInput = z.infer<typeof updateAppSchema>;
