@@ -31,6 +31,7 @@ A test (`src/config/__tests__/env-docs.feature`) fails if this file, `.env.examp
 | `OBJECT_STORE_DRIVER` | no | `local` | no | `local` (files under `OBJECT_STORE_DIR`) | `gcs` once the environment has its bucket (spec 009): files in `GCS_CMS_BUCKET` |
 | `GCS_CMS_BUCKET` | when `OBJECT_STORE_DRIVER=gcs` | (none) | no | leave empty | the CMS bucket name; the Cloud Run service account needs `roles/storage.objectAdmin` on it. Credentials are Application Default Credentials (the service account); never a key file |
 | `CORS_ORIGINS` | only for a cross-origin SPA | (empty) | no | empty (same origin via the dev proxy, D4) | depends on M1: empty for same-origin hosting, else the SPA origin(s), comma-separated |
+| `PUBLIC_API_BASE` | when the API is reached through another origin | (empty: the request's origin) | no | empty | the public API origin, e.g. `https://cms-api.example.org` (absolute http(s); trailing `/` removed). Base of every content's `publicUrl` (spec 010), which launched apps fetch without credentials |
 | `RATE_LIMIT_ENABLED` | no | `true` | no | `true` (`false` only for load tests) | `true` |
 | `RATE_LIMIT_MAX` | no | `300` | no | default | tune from traffic; counters are per instance |
 | `RATE_LIMIT_AUTH_MAX` | no | `10` | no | default | default |
@@ -93,7 +94,6 @@ never written anywhere in this repository.
 | `PUBLIC_BUCKET_NAME` | R2 PUBLIC bucket | no | R2 bucket name |
 | `CLOUDFLARE_ZONE_ID` | CDN purge (B-LATER-4) | yes (POC) | Cloudflare dashboard → domain → Overview → Zone ID; Secret Manager `cms-cloudflare-zone-id` |
 | `CLOUDFLARE_CACHE_PURGE_TOKEN` | CDN purge | yes | Cloudflare API token with "Cache Purge" on the zone; Secret Manager `cms-cloudflare-cache-purge-token` |
-| `PUBLIC_API_BASE` | absolute URLs the API writes into manifests | no | the public API origin, e.g. `https://cms-api.example.org` |
 | `CMS_BUCKET_BASE_URL` | public URL of the CMS bucket (`DeliveryStatus.baseUrl`) | no | GCS public/CDN URL of `GCS_CMS_BUCKET` |
 | `CMS_DEPLOYMENT` | deployment name in logs and status | no | e.g. `staging`, `production` |
 | `GCP_PROJECT_ID` | GCP project | no | `crparent-cms` (POC) |

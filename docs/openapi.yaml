@@ -1901,6 +1901,32 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /api/public/contents/{contentId}:
+    parameters:
+      - $ref: '#/components/parameters/PublicContentId'
+    get:
+      tags: [apps]
+      operationId: getPublicContent
+      summary: A content's document, for the launched app (no credential, any origin)
+      description: >-
+        Returns exactly the stored document. Every response (errors and preflights included) carries
+        `Access-Control-Allow-Origin: *` and never `Access-Control-Allow-Credentials`; responses carry
+        `Cache-Control: no-store`. Rate limited like the rest of /api. Known MVP risk: anyone holding a content id can
+        read it (ids are random UUIDs).
+      security: []
+      x-roles: []
+      responses:
+        '200':
+          description: The content document.
+          headers:
+            Access-Control-Allow-Origin: { schema: { type: string, enum: ['*'] } }
+            Cache-Control: { schema: { type: string, enum: [no-store] } }
+          content:
+            application/json:
+              schema: { type: object }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
 
 components:
   securitySchemes:
@@ -1946,6 +1972,11 @@ components:
       description: A sound of the grapheme in the path (404 otherwise).
       schema: { type: string, format: uuid }
 
+    PublicContentId:
+      name: contentId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
     ContentId:
       name: contentId
       in: path
@@ -2051,7 +2082,7 @@ components:
         updatedAt: { type: string, format: date-time }
     AppContentSummary:
       type: object
-      required: [id, appId, name, langCode, schemaVersion, createdAt, updatedAt]
+      required: [id, appId, name, langCode, schemaVersion, createdAt, updatedAt, publicUrl]
       properties:
         id: { type: string, format: uuid }
         appId: { type: string, format: uuid }
@@ -2060,6 +2091,13 @@ components:
         schemaVersion: { type: string, description: The app's schemaVersion when the document was last validated. }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
+        publicUrl:
+          type: string
+          format: uri
+          description: >-
+            Absolute URL of the document on the public endpoint: `<PUBLIC_API_BASE or the request's origin>` +
+            `/api/public/contents/{id}`. Launch URL: `app.url` + (`&` if it has a query, else `?`) + `content=` +
+            `encodeURIComponent(publicUrl)`.
     AppContent:
       allOf:
         - $ref: '#/components/schemas/AppContentSummary'

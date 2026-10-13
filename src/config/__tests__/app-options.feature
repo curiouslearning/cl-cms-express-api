@@ -17,3 +17,8 @@ Feature: App options derived from the environment
     When the server's app options are derived
     Then Secure cookies and HSTS should be on
     And localhost origins should not be allowed
+
+  Scenario: The public API base reaches the app (spec 010)
+    Given the environment "PUBLIC_API_BASE=https://cms-api.example.org/" and "NODE_ENV=development"
+    When the server's app options are derived
+    Then the app's public API base should be "https://cms-api.example.org"

@@ -62,6 +62,8 @@ export interface TestContextOptions {
   rateLimits?: RateLimits;
   /** Extra readiness checks next to the object store (Postgres mode adds `database`). */
   readinessChecks?: Record<string, () => Promise<unknown>>;
+  /** PUBLIC_API_BASE (default: unset, so public URLs use the request's origin). */
+  publicApiBase?: string;
 }
 
 /**
@@ -76,6 +78,7 @@ export function createTestContext({
   logLevel = 'info',
   rateLimits = { enabled: false, max: 0, authMax: 0 },
   readinessChecks = {},
+  publicApiBase,
 }: TestContextOptions = {}): TestContext {
   const logs: string[] = [];
   let draining = false;
@@ -93,6 +96,7 @@ export function createTestContext({
     rateLimits,
     cors: { allowedOrigins: [TEST_ALLOWED_ORIGIN], allowLocalhost: false },
     schemaFetcher: schemas.fetcher,
+    publicApiBase,
   });
   return {
     app,

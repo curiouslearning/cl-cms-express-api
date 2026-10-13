@@ -41,7 +41,6 @@ Feature: Environment documentation stays in step with the code
       | PUBLIC_BUCKET_NAME                    |
       | CLOUDFLARE_ZONE_ID                    |
       | CLOUDFLARE_CACHE_PURGE_TOKEN          |
-      | PUBLIC_API_BASE                       |
       | CMS_BUCKET_BASE_URL                   |
       | GCP_PROJECT_ID                        |
       | CLOUD_SQL_CONNECTION_NAME             |
@@ -57,3 +56,6 @@ Feature: Environment documentation stays in step with the code
 
   Scenario: Every active variable is fully annotated
     Then every active line in ".env.example" should be preceded by its purpose, required, default, example and secret notes
+
+  Scenario: PUBLIC_API_BASE is read and documented (spec 010)
+    Then "PUBLIC_API_BASE" should be a variable the server reads

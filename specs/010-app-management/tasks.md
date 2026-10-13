@@ -111,7 +111,7 @@ language guard.
 
 ## Phase 5: Public content and launch URL
 
-- [ ] T008 [US3] Public content endpoint, any-origin CORS, `PUBLIC_API_BASE` and `publicUrl`.
+- [X] T008 [US3] Public content endpoint, any-origin CORS, `PUBLIC_API_BASE` and `publicUrl`.
   - **Red first**: api scenarios: anonymous GET returns exactly the stored document with `Access-Control-Allow-Origin: *`,
     no credentials header and `Cache-Control: no-store`, from an allowed origin, a foreign origin and no origin;
     preflight from a foreign origin → 204 with `*`; a session cookie is not needed and not used; unknown id 404 with

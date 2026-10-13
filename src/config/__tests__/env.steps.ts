@@ -222,6 +222,38 @@ defineFeature(feature, (test) => {
       });
     });
   });
+  const publicApiBase = (then: (m: RegExp | string, fn: (value: string) => void) => void): void => {
+    then(/^the public API base should be "(.*)"$/, (value: string) => {
+      expect(failure).toBeUndefined();
+      expect(env?.PUBLIC_API_BASE).toBe(value === '' ? undefined : value);
+    });
+  };
+
+  test('The public API base is optional (spec 010)', ({ given, when, then }) => {
+    given('an empty environment', () => {
+      source = {};
+    });
+    when('the configuration is loaded', whenLoaded);
+    then('the public API base should be unset', () => {
+      expect(failure).toBeUndefined();
+      expect(env?.PUBLIC_API_BASE).toBeUndefined();
+    });
+  });
+
+  test('The public API base is an absolute http(s) URL, kept without trailing slashes (spec 010)', ({ given, when, then }) => {
+    givenVariable(given);
+    when('the configuration is loaded', whenLoaded);
+    publicApiBase(then);
+  });
+
+  test('Anything else is refused, naming the variable (spec 010)', ({ given, when, then }) => {
+    givenVariable(given);
+    when('the configuration is loaded', whenLoaded);
+    then(/^loading should fail with a message mentioning "(.*)"$/, (text: string) => {
+      expect(failure?.message).toContain(text);
+    });
+  });
+
   for (const title of [
     'The GCS object store driver needs its bucket (spec 009)',
     'An unknown object store driver is refused (spec 009)',

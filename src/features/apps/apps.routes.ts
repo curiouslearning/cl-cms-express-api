@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { Router, type Request } from 'express';
 import { ADMIN_ROLES, currentUser, EDITOR_ROLES, requireRole } from '@/shared/auth/auth';
 import type { AppsService } from './apps.service';
 import {
@@ -7,13 +7,19 @@ import {
   createAppSchema,
   createContentSchema,
   idParamsSchema,
+  publicContentParamsSchema,
   updateAppSchema,
   updateContentSchema,
 } from './apps.validation';
 
+/** The public API origin for `publicUrl`: PUBLIC_API_BASE, else the request's (honours TRUST_PROXY). */
+const publicBaseOf = (req: Request, publicApiBase: string | undefined): string =>
+  publicApiBase ?? `${req.protocol}://${req.host}`;
+
 /** Mounted at /api/apps (signed-in; JSON bodies up to 5 MB, parsed after authentication). */
-export function createAppsRouter(service: AppsService): Router {
+export function createAppsRouter(service: AppsService, publicApiBase?: string): Router {
   const router = Router();
+  const base = (req: Request): string => publicBaseOf(req, publicApiBase);
   const adminOnly = requireRole(ADMIN_ROLES);
   const editorOnly = requireRole(EDITOR_ROLES);
 
@@ -48,29 +54,49 @@ export function createAppsRouter(service: AppsService): Router {
 
   router.get('/:id/contents', async (req, res) => {
     const { id } = idParamsSchema.parse(req.params);
-    res.json(await service.listContents(id, contentListQuerySchema.parse(req.query).lang));
+    res.json(await service.listContents(id, contentListQuerySchema.parse(req.query).lang, base(req)));
   });
 
   router.post('/:id/contents', editorOnly, async (req, res) => {
     const { id } = idParamsSchema.parse(req.params);
-    const created = await service.createContent(id, createContentSchema.parse(req.body), currentUser(req).email);
+    const created = await service.createContent(id, createContentSchema.parse(req.body), currentUser(req).email, base(req));
     res.status(201).location(`${req.baseUrl}/${id}/contents/${created.id}`).json(created);
   });
 
   router.get('/:id/contents/:contentId', async (req, res) => {
     const { id, contentId } = contentParamsSchema.parse(req.params);
-    res.json(await service.getContent(id, contentId));
+    res.json(await service.getContent(id, contentId, base(req)));
   });
 
   router.patch('/:id/contents/:contentId', editorOnly, async (req, res) => {
     const { id, contentId } = contentParamsSchema.parse(req.params);
-    res.json(await service.updateContent(id, contentId, updateContentSchema.parse(req.body), currentUser(req).email));
+    const input = updateContentSchema.parse(req.body);
+    res.json(await service.updateContent(id, contentId, input, currentUser(req).email, base(req)));
   });
 
   router.delete('/:id/contents/:contentId', editorOnly, async (req, res) => {
     const { id, contentId } = contentParamsSchema.parse(req.params);
     await service.deleteContent(id, contentId);
     res.status(204).end();
+  });
+
+  return router;
+}
+
+/**
+ * Mounted at /api/public/contents: no credential, readable from any origin (CORS is set by the mount), never cached.
+ * Anyone holding a content id can read it (accepted MVP risk; ids are random UUIDs).
+ */
+export function createPublicContentsRouter(service: AppsService): Router {
+  const router = Router();
+
+  router.use((_req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store');
+    next();
+  });
+
+  router.get('/:contentId', async (req, res) => {
+    res.json(await service.publicDocument(publicContentParamsSchema.parse(req.params).contentId));
   });
 
   return router;

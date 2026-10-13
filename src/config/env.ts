@@ -14,6 +14,15 @@ const csv = z
       .filter((item) => item.length > 0),
   );
 
+const isHttpUrl = (value: string): boolean => {
+  try {
+    const { protocol } = new URL(value);
+    return protocol === 'http:' || protocol === 'https:';
+  } catch {
+    return false;
+  }
+};
+
 const booleanFlag = z
   .enum(['true', 'false', '1', '0'])
   .default('false')
@@ -44,6 +53,16 @@ const envShape = z.object({
   DATA_SOURCE: z.enum(DATA_SOURCES).default('mock'),
   /** Comma-separated browser origins allowed to call the API with credentials. */
   CORS_ORIGINS: csv,
+  /**
+   * Where the API is reachable from outside (e.g. https://cms-api.example.org): the base of the public content URLs
+   * (spec 010). Empty means unset: the request's origin is used. Trailing slashes are removed.
+   */
+  PUBLIC_API_BASE: z
+    .string()
+    .trim()
+    .optional()
+    .transform((value) => (value === undefined || value === '' ? undefined : value.replace(/\/+$/, '')))
+    .refine((value) => value === undefined || isHttpUrl(value), 'must be an absolute http(s) URL, e.g. https://cms-api.example.org'),
   /** Express `trust proxy` hop count (1 behind a single load balancer such as Cloud Run). */
   TRUST_PROXY: z.coerce.number().int().min(0).default(0),
   AUTH_PROVIDER: z.enum(CONFIG_AUTH_PROVIDERS).default('mock'),

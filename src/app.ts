@@ -1,5 +1,5 @@
 import express, { type Express, type RequestHandler, type Router } from 'express';
-import { appsModule, createHttpSchemaFetcher, type SchemaFetcher } from '@/features/apps';
+import { appsModule, createHttpSchemaFetcher, PUBLIC_CONTENTS_PATH, type SchemaFetcher } from '@/features/apps';
 import { contentItemsModule, type UploadLimits } from '@/features/content-items';
 import { enginesModule } from '@/features/engines';
 import { healthModule } from '@/features/health';
@@ -48,6 +48,8 @@ export interface AppDeps {
    * every data source; tests pass a stub so nothing reaches the network.
    */
   schemaFetcher?: SchemaFetcher | undefined;
+  /** PUBLIC_API_BASE: the origin of public content URLs (default: the request's origin). */
+  publicApiBase?: string | undefined;
 }
 
 export interface RateLimits {
@@ -95,6 +97,8 @@ export interface Mount {
    * so only authenticated callers can send large ones.
    */
   jsonLimit?: string;
+  /** Readable from any origin without credentials (`Access-Control-Allow-Origin: *`), preflights included. */
+  anyOrigin?: boolean;
 }
 
 /** The global JSON body limit. */
@@ -112,6 +116,7 @@ export type CmsDeps = Pick<
   | 'logger'
   | 'readiness'
   | 'schemaFetcher'
+  | 'publicApiBase'
 >;
 
 export interface Cms {
@@ -130,6 +135,7 @@ export function buildCms({
   logger = createLogger(),
   readiness = { isDraining: () => false },
   schemaFetcher = createHttpSchemaFetcher(),
+  publicApiBase,
 }: CmsDeps): Cms {
   const findAllowlisted = (email: string) => repos.users.findByEmail(email);
   const session = sessionModule({
@@ -182,6 +188,7 @@ export function buildCms({
     repository: repos.apps,
     fetchSchema: schemaFetcher,
     languageExists: async (code) => (await repos.languages.findByCode(code)) !== undefined,
+    publicApiBase,
   });
   const users = usersModule({
     repository: repos.users,
@@ -257,6 +264,8 @@ export function buildCms({
     { path: '/api/words', access: 'signed-in', router: phonics.words },
     { path: '/api/mcp-tokens', access: 'session', router: mcpTokensModule({ repository: repos.mcpTokens }) },
     { path: '/api/apps', access: 'signed-in', router: apps.apps, jsonLimit: APPS_JSON_LIMIT },
+    // Public: launched apps fetch their content from their own origin, without the CMS session (spec 010).
+    { path: PUBLIC_CONTENTS_PATH, access: 'public', router: apps.publicContents, anyOrigin: true },
     { path: '/api/publishing', access: 'signed-in', router: publishing.router },
     // Public: the unguessable token is the capability, and sandboxed previews cannot send the session.
     { path: '/api/previews', access: 'public', router: previews.router },
@@ -299,7 +308,13 @@ export function createApp(deps: AppDeps): Express {
   });
   app.set('trust proxy', trustProxy);
   app.use(securityHeaders({ hsts }));
-  app.use(createCors({ ...cors, allowTestHeader: deps.testIdentity !== undefined }));
+  app.use(
+    createCors({
+      ...cors,
+      allowTestHeader: deps.testIdentity !== undefined,
+      anyOriginPaths: mounts.filter((mount) => mount.anyOrigin === true).map((mount) => mount.path),
+    }),
+  );
   // Mounts with their own limit parse their bodies after their guards (see Mount.jsonLimit).
   const ownLimitPaths = mounts.filter((mount) => mount.jsonLimit !== undefined).map((mount) => mount.path);
   const json = express.json({ limit: DEFAULT_JSON_LIMIT });

@@ -408,7 +408,12 @@ Feature: Apps API (spec 010)
     When I GET "/api/apps/40000000-0000-4000-8000-000000000001/contents"
     Then the response status should be 200
     And the response should be a list of 1 item
-    And the response field "0" should equal { "id": "50000000-0000-4000-8000-000000000001", "appId": "40000000-0000-4000-8000-000000000001", "name": "English – starter levels", "langCode": "en", "schemaVersion": "2.0.0", "createdAt": "2026-10-13T00:00:00.000Z", "updatedAt": "2026-10-13T00:00:00.000Z" }
+    And the response should match:
+      """
+      [{ "id": "50000000-0000-4000-8000-000000000001", "appId": "40000000-0000-4000-8000-000000000001", "name": "English – starter levels", "langCode": "en", "schemaVersion": "2.0.0", "createdAt": "2026-10-13T00:00:00.000Z", "updatedAt": "2026-10-13T00:00:00.000Z" }]
+      """
+    And the response field "0.data" should be absent
+    And the response field "0.publicUrl" should match "/api/public/contents/50000000-0000-4000-8000-000000000001$"
     When I GET "/api/apps/40000000-0000-4000-8000-000000000001/contents?lang=en"
     Then the response should be a list of 1 item
     When I GET "/api/apps/40000000-0000-4000-8000-000000000001/contents?lang=fr"
@@ -642,3 +647,85 @@ Feature: Apps API (spec 010)
     Then the response status should be 401
     When I GET "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001"
     Then the response status should be 401
+
+  # ── Public contents and launch URLs ───────────────────────────────────────────────────────────────────────────
+  # The launched app fetches its content from its own origin, without credentials: any origin may read it.
+
+  Scenario: Anyone fetches a content's document without credentials, from any origin
+    Given I am not signed in
+    When I GET "/api/public/contents/50000000-0000-4000-8000-000000000001" from origin "http://localhost:8080"
+    Then the response status should be 200
+    And the response body should be exactly the English starter fixture
+    And the response header "Access-Control-Allow-Origin" should be "*"
+    And the response header "Access-Control-Allow-Credentials" should be absent
+    And the response header "Cache-Control" should be "no-store"
+    And the response header "Content-Type" should match "^application/json"
+    When I GET "/api/public/contents/50000000-0000-4000-8000-000000000001" without credentials
+    Then the response status should be 200
+    And the response header "Access-Control-Allow-Origin" should be "*"
+
+  Scenario: The CMS's own origin and session do not turn the public document into a credentialed response
+    Given I sign in with a session as an editor
+    When I GET "/api/public/contents/50000000-0000-4000-8000-000000000001" from origin "https://cms.example.org"
+    Then the response status should be 200
+    And the response header "Access-Control-Allow-Origin" should be "*"
+    And the response header "Access-Control-Allow-Credentials" should be absent
+
+  Scenario: A preflight from any origin is answered for the public path only
+    When I send a preflight request for GET "/api/public/contents/50000000-0000-4000-8000-000000000001" from origin "https://game.example.net"
+    Then the response status should be 204
+    And the response header "Access-Control-Allow-Origin" should be "*"
+    And the response header "Access-Control-Allow-Methods" should be "GET, OPTIONS"
+    And the response header "Access-Control-Allow-Credentials" should be absent
+    When I send a preflight request for GET "/api/apps" from origin "https://game.example.net"
+    Then the response status should be 204
+    And the response header "Access-Control-Allow-Origin" should be absent
+
+  Scenario: Other API routes still refuse a foreign origin
+    Given I am signed in as an editor
+    When I GET "/api/apps" from origin "https://game.example.net"
+    Then the response status should be 200
+    And the response header "Access-Control-Allow-Origin" should be absent
+
+  Scenario: An unknown content is a 404 in the envelope, still readable from any origin
+    Given I am not signed in
+    When I GET "/api/public/contents/50000000-0000-4000-8000-0000000000ff" from origin "http://localhost:8080"
+    Then the response status should be 404
+    And the error code should be "NOT_FOUND"
+    And the response header "Access-Control-Allow-Origin" should be "*"
+    And the response header "Cache-Control" should be "no-store"
+    When I GET "/api/public/contents/not-a-uuid" from origin "http://localhost:8080"
+    Then the response status should be 400
+    And the response header "Access-Control-Allow-Origin" should be "*"
+
+  Scenario: A deleted content is no longer served
+    Given I am signed in as an editor
+    When I DELETE "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001"
+    And I GET "/api/public/contents/50000000-0000-4000-8000-000000000001" without credentials
+    Then the response status should be 404
+
+  Scenario: The public document follows edits
+    Given I am signed in as an editor
+    When I PATCH "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001" with the English starter fixture titled "Edited"
+    And I GET "/api/public/contents/50000000-0000-4000-8000-000000000001" without credentials
+    Then the response field "title" should equal "Edited"
+
+  Scenario: Contents carry the absolute public URL of their document, from the request's origin by default
+    Given I am signed in as a contributor
+    When I GET "/api/apps/40000000-0000-4000-8000-000000000001/contents"
+    Then the response field "0.publicUrl" should match "^http://127\.0\.0\.1:\d+/api/public/contents/50000000-0000-4000-8000-000000000001$"
+    When I GET "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001"
+    Then the response field "publicUrl" should match "^http://127\.0\.0\.1:\d+/api/public/contents/50000000-0000-4000-8000-000000000001$"
+
+  Scenario: PUBLIC_API_BASE sets the origin of public URLs
+    Given the public API base is "https://cms-api.example.org"
+    And I am signed in as an editor
+    When I GET "/api/apps/40000000-0000-4000-8000-000000000001/contents"
+    Then the response field "0.publicUrl" should equal "https://cms-api.example.org/api/public/contents/50000000-0000-4000-8000-000000000001"
+    When I POST the English starter fixture as "Copy" in "fr" to "/api/apps/40000000-0000-4000-8000-000000000001/contents"
+    Then the response field "publicUrl" should match "^https://cms-api\.example\.org/api/public/contents/[0-9a-f-]{36}$"
+    When I PATCH "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001" with:
+      """
+      { "name": "Renamed" }
+      """
+    Then the response field "publicUrl" should equal "https://cms-api.example.org/api/public/contents/50000000-0000-4000-8000-000000000001"

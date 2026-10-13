@@ -35,18 +35,32 @@ export interface AppsService {
   updateApp: (id: string, input: UpdateAppInput) => Promise<App>;
   deleteApp: (id: string) => Promise<void>;
 
+  // `base` = the public API origin (PUBLIC_API_BASE or the request's) for `publicUrl`.
   /** 404 when the app does not exist. */
-  listContents: (appId: string, langCode?: string) => Promise<AppContentSummary[]>;
+  listContents: (appId: string, langCode: string | undefined, base: string) => Promise<AppContentSummary[]>;
   /** 404 unless the content belongs to the app. */
-  getContent: (appId: string, contentId: string) => Promise<AppContent>;
+  getContent: (appId: string, contentId: string, base: string) => Promise<AppContent>;
   /** `by` = the caller's email. */
-  createContent: (appId: string, input: CreateContentInput, by: string) => Promise<AppContent>;
+  createContent: (appId: string, input: CreateContentInput, by: string, base: string) => Promise<AppContent>;
   /** Re-validates the resulting document and stamps the app's current schema version, even for an empty patch. */
-  updateContent: (appId: string, contentId: string, input: UpdateContentInput, by: string) => Promise<AppContent>;
+  updateContent: (
+    appId: string,
+    contentId: string,
+    input: UpdateContentInput,
+    by: string,
+    base: string,
+  ) => Promise<AppContent>;
   deleteContent: (appId: string, contentId: string) => Promise<void>;
+  /** The stored document of any content, for the public endpoint (404 when unknown). */
+  publicDocument: (contentId: string) => Promise<Record<string, unknown>>;
 }
 
-const toContentSummary = (row: AppContentSummaryRecord): AppContentSummary => ({
+/** Where contents are served without credentials (mounted by app.ts). */
+export const PUBLIC_CONTENTS_PATH = '/api/public/contents';
+
+export const publicUrlOf = (base: string, contentId: string): string => `${base}${PUBLIC_CONTENTS_PATH}/${contentId}`;
+
+const toContentSummary = (row: AppContentSummaryRecord, base: string): AppContentSummary => ({
   id: row.id,
   appId: row.appId,
   name: row.name,
@@ -54,10 +68,11 @@ const toContentSummary = (row: AppContentSummaryRecord): AppContentSummary => ({
   schemaVersion: row.schemaVersion,
   createdAt: row.createdAt.toISOString(),
   updatedAt: row.updatedAt.toISOString(),
+  publicUrl: publicUrlOf(base, row.id),
 });
 
-const toContent = (row: AppContentRecord): AppContent => ({
-  ...toContentSummary(row),
+const toContent = (row: AppContentRecord, base: string): AppContent => ({
+  ...toContentSummary(row, base),
   data: row.data,
   createdBy: row.createdBy,
   updatedBy: row.updatedBy,
@@ -220,14 +235,14 @@ export function createAppsService({
       if (outcome === 'in-use') throw new ConflictError(`App ${id} still has contents; delete them first`);
     },
 
-    listContents: async (appId, langCode) => {
+    listContents: async (appId, langCode, base) => {
       await findApp(appId);
-      return (await repository.listContents(appId, langCode)).map(toContentSummary);
+      return (await repository.listContents(appId, langCode)).map((row) => toContentSummary(row, base));
     },
 
-    getContent: async (appId, contentId) => toContent(await findContent(appId, contentId)),
+    getContent: async (appId, contentId, base) => toContent(await findContent(appId, contentId), base),
 
-    createContent: async (appId, { name, langCode, data }, by) => {
+    createContent: async (appId, { name, langCode, data }, by, base) => {
       const app = await findApp(appId);
       if (!(await languageExists(langCode))) throw unknownLanguage(langCode);
       validateDocument(app, data);
@@ -247,10 +262,10 @@ export function createAppsService({
       if (row === 'no-app') throw appNotFound(appId);
       if (row === 'no-language') throw unknownLanguage(langCode);
       if (row === 'taken') throw contentNameTaken(name, langCode);
-      return toContent(row);
+      return toContent(row, base);
     },
 
-    updateContent: async (appId, contentId, { name, langCode, data }, by) => {
+    updateContent: async (appId, contentId, { name, langCode, data }, by, base) => {
       const current = await findContent(appId, contentId);
       const app = await findApp(appId);
       if (langCode !== undefined && langCode !== current.langCode && !(await languageExists(langCode))) {
@@ -266,12 +281,18 @@ export function createAppsService({
       if (row === 'not-found') throw contentNotFound(contentId);
       if (row === 'no-language') throw unknownLanguage(langCode ?? current.langCode);
       if (row === 'taken') throw contentNameTaken(name ?? current.name, langCode ?? current.langCode);
-      return toContent(row);
+      return toContent(row, base);
     },
 
     deleteContent: async (appId, contentId) => {
       await findContent(appId, contentId);
       if ((await repository.deleteContent(contentId)) === 'not-found') throw contentNotFound(contentId);
+    },
+
+    publicDocument: async (contentId) => {
+      const row = await repository.findContent(contentId);
+      if (!row) throw contentNotFound(contentId);
+      return row.data;
     },
   };
 }

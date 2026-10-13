@@ -113,6 +113,12 @@ Feature: Deploy env files and the mock sign-in safety check
       | OBJECT_STORE_DRIVER: "gcs"           |
       | GCS_CMS_BUCKET: "cl-cms-files-test"  |
 
+  Scenario: The public API base may be set in a deploy env file (spec 010)
+    Given the deploy env file "deploy/test.env.yaml"
+    And the line 'PUBLIC_API_BASE: "https://cms-api-test.example.org"' added
+    When the safety check runs for "test" with "private" access
+    Then it should pass
+
   Scenario: The safety check's lists stay in step with the API
     Then the safety check should allow exactly the variables the API reads, except "PORT", "ENV_FILE" and "DATABASE_URL"
     And every sign-in provider the API configuration accepts should be known to the safety check

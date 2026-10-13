@@ -21,6 +21,8 @@ export interface AppContentSummary {
   schemaVersion: string;
   createdAt: string;
   updatedAt: string;
+  /** Absolute URL of the document on the public, credential-free endpoint (what the launched app fetches). */
+  publicUrl: string;
 }
 
 /** One content with its document. */

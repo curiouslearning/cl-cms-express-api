@@ -998,6 +998,19 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     },
   );
 
+  when(/^I PATCH "([^"]*)" with the English starter fixture titled "([^"]*)"$/, async (url: string, title: string) => {
+    await send('PATCH', url, JSON.stringify({ data: { ...starterDocument(), title } }));
+  });
+
+  then('the response body should be exactly the English starter fixture', () => {
+    expect(last().text).toBe(JSON.stringify(ftmEnglishStarterFixture()));
+  });
+
+  given(/^the public API base is "(.*)"$/, async (base: string) => {
+    ctx = createTestContext({ publicApiBase: base });
+    await ctx.ready;
+  });
+
   then(/^the response field "(.*)" should be exactly the English starter fixture$/, (path: string) => {
     // Same keys in the same order, strings unchanged.
     expect(JSON.stringify(field(path))).toBe(JSON.stringify(ftmEnglishStarterFixture()));

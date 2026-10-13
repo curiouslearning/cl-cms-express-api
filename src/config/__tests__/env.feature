@@ -127,3 +127,32 @@ Feature: Environment configuration
     Given the environment variable "OBJECT_STORE_DRIVER" is set to "s3"
     When the configuration is loaded
     Then loading should fail with a message mentioning "OBJECT_STORE_DRIVER"
+
+  Scenario: The public API base is optional (spec 010)
+    Given an empty environment
+    When the configuration is loaded
+    Then the public API base should be unset
+
+  Scenario Outline: The public API base is an absolute http(s) URL, kept without trailing slashes (spec 010)
+    Given the environment variable "PUBLIC_API_BASE" is set to "<value>"
+    When the configuration is loaded
+    Then the public API base should be "<read>"
+
+    Examples:
+      | value                            | read                         |
+      | https://cms-api.example.org      | https://cms-api.example.org  |
+      | https://cms-api.example.org/     | https://cms-api.example.org  |
+      |  http://localhost:3000//         | http://localhost:3000        |
+      | https://example.org/cms/         | https://example.org/cms      |
+      |                                  |                              |
+
+  Scenario Outline: Anything else is refused, naming the variable (spec 010)
+    Given the environment variable "PUBLIC_API_BASE" is set to "<value>"
+    When the configuration is loaded
+    Then loading should fail with a message mentioning "PUBLIC_API_BASE"
+
+    Examples:
+      | value                  |
+      | cms-api.example.org    |
+      | /api                   |
+      | ftp://cms.example.org  |

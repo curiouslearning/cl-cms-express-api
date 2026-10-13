@@ -32,6 +32,7 @@ export type CreateAppInput = z.infer<typeof createAppSchema>;
 export type UpdateAppInput = z.infer<typeof updateAppSchema>;
 
 export const contentParamsSchema = z.object({ id: z.uuid(), contentId: z.uuid() });
+export const publicContentParamsSchema = z.object({ contentId: z.uuid() });
 
 /** `?lang=` narrows a content list to one language (an unknown one lists nothing); other parameters are ignored. */
 export const contentListQuerySchema = z.object({ lang: z.string().trim().min(1).max(64).optional() });
