@@ -5,10 +5,11 @@ import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import pg from 'pg';
 import { assertLocalDatabaseUrl } from '../../src/shared/db/local';
+import { runMigrations } from '../../src/shared/db/migrate';
 import { loadEnvFile } from '../../src/shared/runtime/env-file';
 import { TEST_DATABASE_ENV, TEST_DATABASE_PREFIX } from './database-env';
 
-/** Creates a throwaway database next to the one DATABASE_URL names, for this run only. */
+/** Creates and migrates a throwaway database next to the one DATABASE_URL names, for this run only. */
 export default async function globalSetup(): Promise<void> {
   loadEnvFile(process.env['ENV_FILE'] ?? '.env');
   const adminUrl = process.env['DATABASE_URL'];
@@ -29,5 +30,12 @@ export default async function globalSetup(): Promise<void> {
   }
   const url = new URL(adminUrl);
   url.pathname = `/${name}`;
+  const testClient = new pg.Client({ connectionString: url.toString() });
+  await testClient.connect();
+  try {
+    await runMigrations(drizzle({ client: testClient }));
+  } finally {
+    await testClient.end();
+  }
   process.env[TEST_DATABASE_ENV] = url.toString();
 }

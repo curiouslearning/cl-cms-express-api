@@ -38,11 +38,15 @@ Every repository task (T002–T011) delivers, for its feature:
 
 ## Phase 2: Repositories (one feature per task)
 
-- [ ] T002 [US1] engines: `engines`, `cores`, `engine_slugs`, `core_slugs`; the first migration; `src/shared/db/migrate.ts`
+- [X] T002 [US1] engines: `engines`, `cores`, `engine_slugs`, `core_slugs`; the first migration; `src/shared/db/migrate.ts`
   (`runMigrations`); `src/shared/db/seed.ts` (`seedDatabase`); per-scenario truncate + seed in
   `test/support/database.ts`. Contract: list order by slug, find, orientation update, upsert engine/core (replace,
   core moves to the end of its slug ties), reservations (first wins; concurrent reservations of one slug: exactly one
   succeeds), per-engine filters.
+  - **Done.** Red: the mock binding failed 3/9 until the contract stopped using `instanceof Date` (the mock's
+    `structuredClone` builds Dates in another realm under Jest); the Postgres binding failed to load (no
+    repository). Green: 9/9 on both. Shared helpers `src/shared/db/columns.ts` (`instant`) and `rows.ts`
+    (`single`, `insertMissing`). Migration `drizzle/0000_engines.sql`.
 - [ ] T003 [US1] languages: `languages`. Contract: sorted by code, insert refuses a taken code (also concurrently),
   update (patch and empty patch), unknown code, delete.
 - [ ] T004 [US1] users: `users`. Contract: sorted by email (locale-aware), lookups are case-insensitive, insert

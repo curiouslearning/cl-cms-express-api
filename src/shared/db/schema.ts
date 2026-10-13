@@ -1,3 +1,3 @@
 // Every table of the API, for the database client and drizzle-kit (drizzle.config.ts). Tables are declared in each
 // feature's `<feature>.schema.ts` and re-exported here through the feature's public `index.ts` only (constitution I).
-export {};
+export { coresTable, coreSlugsTable, enginesTable, engineSlugsTable } from '@/features/engines';

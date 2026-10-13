@@ -1,7 +1,5 @@
 import { enginesFixtures, type EnginesSeed } from './engines.fixtures';
-import type { EnginesRepository } from './engines.repository';
-
-const bySlug = (a: { slug: string }, b: { slug: string }): number => a.slug.localeCompare(b.slug);
+import { byEngineThenSlug, bySlug, type EnginesRepository } from './engines.repository';
 
 /** In-memory engines repository over a private copy of the seed. */
 export function createMockEnginesRepository(seed: EnginesSeed = enginesFixtures()): EnginesRepository {
@@ -45,9 +43,7 @@ export function createMockEnginesRepository(seed: EnginesSeed = enginesFixtures(
 
     findCoreSlugReservations: (engineSlug) =>
       Promise.resolve(
-        structuredClone(data.coreSlugs.filter((r) => engineSlug === undefined || r.engineSlug === engineSlug)).sort(
-          (a, b) => a.engineSlug.localeCompare(b.engineSlug) || bySlug(a, b),
-        ),
+        structuredClone(data.coreSlugs.filter((r) => engineSlug === undefined || r.engineSlug === engineSlug)).sort(byEngineThenSlug),
       ),
 
     reserveCoreSlug: (row) => {

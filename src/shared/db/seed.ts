@@ -1,0 +1,10 @@
+import { seedEngines } from '@/features/engines';
+import type { Database } from './client';
+
+/**
+ * Loads every feature's fixtures (the mock data) into the database. Each seeder inserts with "do nothing on
+ * conflict", so a second run adds and changes nothing.
+ */
+export async function seedDatabase(db: Database): Promise<void> {
+  await seedEngines(db);
+}
