@@ -1,28 +1,25 @@
-import type { ManifestEntry, ManifestType } from './manifests.types';
+import type { manifestsTable } from './manifests.schema';
 
-export interface ManifestRecord {
-  id: string;
-  type: ManifestType;
-  name: string;
-  /** Language manifests only; "" for `other`. */
-  langCode: string;
-  displayName: string;
-  displayNameNative: string;
-  description: string;
-  enabled: boolean;
-  entries: ManifestEntry[];
-  updatedBy: string | null;
-  createdAt: Date;
-  updatedAt: Date;
-}
+/** A stored manifest: the table row (constitution II), without the Postgres insertion order. */
+export type ManifestRecord = Omit<typeof manifestsTable.$inferSelect, 'seq'>;
 
 export type ManifestPatch = Partial<Omit<ManifestRecord, 'id' | 'createdAt'>>;
 
-/** Data-access port for curated manifests. */
+/** List order shared by every implementation: type, then name (locale-aware); ties keep insertion order. */
+export const byTypeThenName = (a: ManifestRecord, b: ManifestRecord): number =>
+  a.type.localeCompare(b.type) || a.name.localeCompare(b.name);
+
+/**
+ * Data-access port for curated manifests. Implementations: `manifests.repository.mock.ts` and
+ * `manifests.repository.postgres.ts`; both pass `__tests__/manifests.repository.feature`.
+ */
 export interface ManifestsRepository {
+  /** By type, then name. */
   findAll: () => Promise<ManifestRecord[]>;
   findById: (id: string) => Promise<ManifestRecord | undefined>;
+  /** Stores the manifest; an existing manifest with the same id is replaced. */
   insert: (row: ManifestRecord) => Promise<ManifestRecord>;
+  /** An empty patch returns the manifest unchanged; undefined when the id is unknown. */
   update: (id: string, patch: ManifestPatch) => Promise<ManifestRecord | undefined>;
   deleteById: (id: string) => Promise<boolean>;
 }

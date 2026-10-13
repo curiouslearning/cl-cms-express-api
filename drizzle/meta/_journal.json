@@ -29,6 +29,13 @@
       "when": 1791863280584,
       "tag": "0003_mcp_tokens",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1791863426589,
+      "tag": "0004_manifests",
+      "breakpoints": true
     }
   ]
 }

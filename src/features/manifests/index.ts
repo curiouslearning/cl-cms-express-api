@@ -4,6 +4,8 @@ import { createManifestsService, type ManifestsService, type ManifestsServiceDep
 
 export type { ManifestRecord, ManifestsRepository } from './manifests.repository';
 export { createMockManifestsRepository } from './manifests.repository.mock';
+export { createPostgresManifestsRepository, seedManifests } from './manifests.repository.postgres';
+export { manifestsTable } from './manifests.schema';
 export type { Manifest, ManifestEntry, ManifestSummary } from './manifests.types';
 
 export interface ManifestsModule {

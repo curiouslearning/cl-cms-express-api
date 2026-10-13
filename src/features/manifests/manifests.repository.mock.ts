@@ -1,5 +1,5 @@
 import { manifestsFixtures } from './manifests.fixtures';
-import type { ManifestRecord, ManifestsRepository } from './manifests.repository';
+import { byTypeThenName, type ManifestRecord, type ManifestsRepository } from './manifests.repository';
 
 /** In-memory manifests repository over a private copy of the seed. */
 export function createMockManifestsRepository(
@@ -10,9 +10,7 @@ export function createMockManifestsRepository(
   return {
     findAll: () =>
       Promise.resolve(
-        structuredClone([...rows.values()]).sort(
-          (a, b) => a.type.localeCompare(b.type) || a.name.localeCompare(b.name),
-        ),
+        structuredClone([...rows.values()]).sort(byTypeThenName),
       ),
 
     findById: (id) => Promise.resolve(structuredClone(rows.get(id))),

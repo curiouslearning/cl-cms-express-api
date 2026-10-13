@@ -59,9 +59,11 @@ Every repository task (T002–T011) delivers, for its feature:
   filter, find by id and by hash, insert replaces the same id, delete, delete by owner returns the count.
   - **Done.** Red: Postgres binding failed to load (no repository). Green: 6/6 on both. Migration
     `drizzle/0003_mcp_tokens.sql` (indexes on `token_hash`, `owner_email`).
-- [ ] T006 [US1] manifests: `manifests`. Contract: ordered by type then name (locale-aware, e.g. `all-development`
+- [X] T006 [US1] manifests: `manifests`. Contract: ordered by type then name (locale-aware, e.g. `all-development`
   before `English`; ties: insertion order), entries round-trip exactly, insert, update (partial, entries, empty),
   delete.
+  - **Done.** Red: Postgres binding failed to load (no repository). Green: 7/7 on both, including the key order
+    of `entries` (`json` column). Migration `drizzle/0004_manifests.sql`.
 - [ ] T007 [US1] content-items: `content_items`, `content_item_versions`. Contract: newest first (ties: insertion
   order), each filter, find, update (patch, empty), delete by ids (unknown and duplicate ids), insert (replace keeps
   position), `nextVersion` (existing rows, remembered allocations, concurrent calls distinct).
