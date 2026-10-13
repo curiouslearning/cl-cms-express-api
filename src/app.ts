@@ -26,8 +26,8 @@ export interface AppDeps {
   testIdentity?: { defaultEmail: string | null } | undefined;
   /** Mark the session cookie `Secure` (production behind HTTPS). */
   secureCookies?: boolean;
-  /** Upload size limits in bytes (default 200 MB ZIP, 2 MB icon). */
-  uploadLimits?: Partial<UploadLimits> | undefined;
+  /** Upload size limits in bytes (default 200 MB ZIP, 2 MB icon, 5 MB phonics media file). */
+  uploadLimits?: (Partial<UploadLimits> & { media?: number | undefined }) | undefined;
   /** Structured JSON logger (default: info level to stdout). */
   logger?: Logger;
   /**
@@ -151,6 +151,8 @@ export function buildCms({
   const phonics = phonicsModule({
     repository: repos.phonics,
     languageExists: async (code) => (await repos.languages.findByCode(code)) !== undefined,
+    objects: repos.objects,
+    mediaLimits: { media: uploadLimits?.media, tempRoot: uploadLimits?.tempRoot },
   });
   const users = usersModule({
     repository: repos.users,

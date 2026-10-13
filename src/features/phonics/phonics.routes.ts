@@ -1,5 +1,9 @@
-import { Router } from 'express';
+import { Router, type Request, type Response } from 'express';
 import { EDITOR_ROLES, requireRole } from '@/shared/auth/auth';
+import { BadRequestError } from '@/shared/http/errors';
+import { parseMultipart, type UploadedFile } from '@/shared/http/multipart';
+import type { StoredObject } from '@/shared/storage/object-store';
+import type { PhonicsMedia } from './phonics.media';
 import type { PhonicsService } from './phonics.service';
 import {
   createGraphemeSchema,
@@ -14,6 +18,34 @@ import {
   updateSoundSchema,
   updateWordSchema,
 } from './phonics.validation';
+
+export interface MediaLimits {
+  /** Bytes per file (default 5 MB). */
+  media: number;
+  /** Where uploads stream to before they are stored (default: the OS temp directory). */
+  tempRoot?: string | undefined;
+}
+
+/** Reads the multipart body's single `file` part, hands it to `use`, and always removes the temporary file. */
+async function withFile<T>(req: Request, limits: MediaLimits, use: (file: UploadedFile) => Promise<T>): Promise<T> {
+  const parsed = await parseMultipart(req, {
+    files: { file: limits.media },
+    ...(limits.tempRoot ? { tempRoot: limits.tempRoot } : {}),
+  });
+  try {
+    const file = parsed.files['file'];
+    if (!file) throw new BadRequestError('Attach the file as the multipart field "file"');
+    return await use(file);
+  } finally {
+    await parsed.cleanup();
+  }
+}
+
+/** Files are only for signed-in users and change in place, so browsers revalidate every time. */
+function sendFile(res: Response, file: StoredObject): void {
+  res.setHeader('Cache-Control', 'private, no-cache');
+  res.type(file.contentType).send(Buffer.from(file.bytes));
+}
 
 /** Mounted at /api/phonemes. */
 export function createPhonemesRouter(service: PhonicsService): Router {
@@ -43,8 +75,8 @@ export function createPhonemesRouter(service: PhonicsService): Router {
   return router;
 }
 
-/** Mounted at /api/graphemes: graphemes and their sounds. */
-export function createGraphemesRouter(service: PhonicsService): Router {
+/** Mounted at /api/graphemes: graphemes, their image, their sounds and the sounds' audio. */
+export function createGraphemesRouter(service: PhonicsService, media: PhonicsMedia, limits: MediaLimits): Router {
   const router = Router();
   const editorOnly = requireRole(EDITOR_ROLES);
 
@@ -67,7 +99,21 @@ export function createGraphemesRouter(service: PhonicsService): Router {
   });
 
   router.delete('/:id', editorOnly, async (req, res) => {
-    await service.deleteGrapheme(idParamsSchema.parse(req.params).id);
+    await media.deleteGrapheme(idParamsSchema.parse(req.params).id);
+    res.status(204).end();
+  });
+
+  router.put('/:id/image', editorOnly, async (req, res) => {
+    const { id } = idParamsSchema.parse(req.params);
+    res.json(await withFile(req, limits, (file) => media.putGraphemeImage(id, file)));
+  });
+
+  router.get('/:id/image', async (req, res) => {
+    sendFile(res, await media.graphemeImage(idParamsSchema.parse(req.params).id));
+  });
+
+  router.delete('/:id/image', editorOnly, async (req, res) => {
+    await media.deleteGraphemeImage(idParamsSchema.parse(req.params).id);
     res.status(204).end();
   });
 
@@ -84,15 +130,31 @@ export function createGraphemesRouter(service: PhonicsService): Router {
 
   router.delete('/:id/sounds/:soundId', editorOnly, async (req, res) => {
     const { id, soundId } = soundParamsSchema.parse(req.params);
-    await service.deleteSound(id, soundId);
+    await media.deleteSound(id, soundId);
+    res.status(204).end();
+  });
+
+  router.put('/:id/sounds/:soundId/audio', editorOnly, async (req, res) => {
+    const { id, soundId } = soundParamsSchema.parse(req.params);
+    res.json(await withFile(req, limits, (file) => media.putSoundAudio(id, soundId, file)));
+  });
+
+  router.get('/:id/sounds/:soundId/audio', async (req, res) => {
+    const { id, soundId } = soundParamsSchema.parse(req.params);
+    sendFile(res, await media.soundAudio(id, soundId));
+  });
+
+  router.delete('/:id/sounds/:soundId/audio', editorOnly, async (req, res) => {
+    const { id, soundId } = soundParamsSchema.parse(req.params);
+    await media.deleteSoundAudio(id, soundId);
     res.status(204).end();
   });
 
   return router;
 }
 
-/** Mounted at /api/words. */
-export function createWordsRouter(service: PhonicsService): Router {
+/** Mounted at /api/words: words and their audio. */
+export function createWordsRouter(service: PhonicsService, media: PhonicsMedia, limits: MediaLimits): Router {
   const router = Router();
   const editorOnly = requireRole(EDITOR_ROLES);
 
@@ -115,7 +177,21 @@ export function createWordsRouter(service: PhonicsService): Router {
   });
 
   router.delete('/:id', editorOnly, async (req, res) => {
-    await service.deleteWord(idParamsSchema.parse(req.params).id);
+    await media.deleteWord(idParamsSchema.parse(req.params).id);
+    res.status(204).end();
+  });
+
+  router.put('/:id/audio', editorOnly, async (req, res) => {
+    const { id } = idParamsSchema.parse(req.params);
+    res.json(await withFile(req, limits, (file) => media.putWordAudio(id, file)));
+  });
+
+  router.get('/:id/audio', async (req, res) => {
+    sendFile(res, await media.wordAudio(idParamsSchema.parse(req.params).id));
+  });
+
+  router.delete('/:id/audio', editorOnly, async (req, res) => {
+    await media.deleteWordAudio(idParamsSchema.parse(req.params).id);
     res.status(204).end();
   });
 

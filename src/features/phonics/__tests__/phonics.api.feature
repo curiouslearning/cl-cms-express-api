@@ -681,3 +681,242 @@ Feature: Phonics API (contract v1: graphemes, phonemes, sounds and words)
     Given I am not signed in
     When I GET "/api/words?language=en"
     Then the response status should be 401
+
+  # ── Files: grapheme image, sound audio, word audio ─────────────────────────────────────────────────────────────
+
+  Scenario: Uploading, serving and removing a grapheme image
+    Given I am signed in as an editor
+    When I PUT a "image/png" file of 300 bytes to "/api/graphemes/10000000-0000-4000-8000-000000000001/image"
+    Then the response status should be 200
+    And the response should match:
+      """
+      { "id": "10000000-0000-4000-8000-000000000001", "text": "a", "hasImage": true }
+      """
+    And the response field "sounds" should be a list of 1 item
+    And the object store should hold "graphemes/10000000-0000-4000-8000-000000000001/image.png"
+    When I GET the file "/api/graphemes/10000000-0000-4000-8000-000000000001/image?v=2026-10-13T00:00:00.000Z"
+    Then the response status should be 200
+    And the response header "Content-Type" should be "image/png"
+    And the response header "Cache-Control" should be "private, no-cache"
+    And the response body should be the uploaded bytes
+    When I DELETE "/api/graphemes/10000000-0000-4000-8000-000000000001/image"
+    Then the response status should be 204
+    And the object store should not hold "graphemes/10000000-0000-4000-8000-000000000001/image.png"
+    When I GET "/api/graphemes/10000000-0000-4000-8000-000000000001"
+    Then the response field "hasImage" should equal false
+    When I GET "/api/graphemes/10000000-0000-4000-8000-000000000001/image"
+    Then the response status should be 404
+    When I DELETE "/api/graphemes/10000000-0000-4000-8000-000000000001/image"
+    Then the response status should be 204
+
+  Scenario: Replacing a PNG image with a JPEG deletes the PNG
+    Given I am signed in as an editor
+    When I PUT a "image/png" file to "/api/graphemes/10000000-0000-4000-8000-000000000001/image"
+    And I PUT a "image/jpeg" file of 500 bytes to "/api/graphemes/10000000-0000-4000-8000-000000000001/image"
+    Then the response status should be 200
+    And the object store should hold "graphemes/10000000-0000-4000-8000-000000000001/image.jpg"
+    And the object store should not hold "graphemes/10000000-0000-4000-8000-000000000001/image.png"
+    When I GET the file "/api/graphemes/10000000-0000-4000-8000-000000000001/image"
+    Then the response header "Content-Type" should be "image/jpeg"
+    And the response body should be the uploaded bytes
+
+  Scenario Outline: Accepted image types
+    Given I am signed in as an editor
+    When I PUT a "<type>" file to "/api/graphemes/10000000-0000-4000-8000-000000000002/image"
+    Then the response status should be 200
+    And the object store should hold "graphemes/10000000-0000-4000-8000-000000000002/image.<ext>"
+
+    Examples:
+      | type       | ext  |
+      | image/png  | png  |
+      | image/jpeg | jpg  |
+      | image/webp | webp |
+
+  Scenario Outline: Wrong image types are refused with 415
+    Given I am signed in as an editor
+    When I PUT a "<type>" file to "/api/graphemes/10000000-0000-4000-8000-000000000001/image"
+    Then the response status should be 415
+    And the error code should be "UNSUPPORTED_MEDIA_TYPE"
+    And the object store should not hold "graphemes/10000000-0000-4000-8000-000000000001/image.png"
+
+    Examples:
+      | type            |
+      | image/gif       |
+      | image/svg+xml   |
+      | audio/mpeg      |
+      | video/webm      |
+      | application/pdf |
+
+  Scenario: Uploading, serving and removing a sound's audio
+    Given I am signed in as an editor
+    When I PUT a "audio/mpeg" file of 1000 bytes to "/api/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio"
+    Then the response status should be 200
+    And the response should be exactly:
+      """
+      { "id": "30000000-0000-4000-8000-000000000001", "graphemeId": "10000000-0000-4000-8000-000000000001", "phoneme": { "id": "20000000-0000-4000-8000-000000000001", "label": "a", "ipa": null }, "hasAudio": true, "sortOrder": 0 }
+      """
+    And the object store should hold "graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio.mp3"
+    When I GET the file "/api/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio?v=x-1"
+    Then the response status should be 200
+    And the response header "Content-Type" should be "audio/mpeg"
+    And the response header "Cache-Control" should be "private, no-cache"
+    And the response body should be the uploaded bytes
+    When I GET "/api/graphemes/10000000-0000-4000-8000-000000000001"
+    Then the response field "sounds.0.hasAudio" should equal true
+    When I DELETE "/api/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio"
+    Then the response status should be 204
+    And the object store should not hold "graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio.mp3"
+    When I GET "/api/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio"
+    Then the response status should be 404
+
+  Scenario Outline: Accepted audio types and their aliases
+    Given I am signed in as an editor
+    When I PUT a "<type>" file to "/api/graphemes/10000000-0000-4000-8000-000000000002/sounds/30000000-0000-4000-8000-000000000002/audio"
+    Then the response status should be 200
+    And the object store should hold "graphemes/10000000-0000-4000-8000-000000000002/sounds/30000000-0000-4000-8000-000000000002/audio.<ext>"
+    When I GET the file "/api/graphemes/10000000-0000-4000-8000-000000000002/sounds/30000000-0000-4000-8000-000000000002/audio"
+    Then the response header "Content-Type" should be "<stored>"
+
+    Examples:
+      | type                    | ext  | stored     |
+      | audio/mpeg              | mp3  | audio/mpeg |
+      | audio/wav               | wav  | audio/wav  |
+      | audio/x-wav             | wav  | audio/wav  |
+      | audio/wave              | wav  | audio/wav  |
+      | audio/vnd.wave          | wav  | audio/wav  |
+      | audio/ogg               | ogg  | audio/ogg  |
+      | audio/webm              | webm | audio/webm |
+      | video/webm              | webm | audio/webm |
+      | audio/webm;codecs=opus  | webm | audio/webm |
+
+  Scenario Outline: Wrong audio types are refused with 415
+    Given I am signed in as an editor
+    When I PUT a "<type>" file to "/api/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio"
+    Then the response status should be 415
+
+    Examples:
+      | type       |
+      | audio/flac |
+      | image/png  |
+      | text/plain |
+
+  Scenario: Replacing an MP3 with a WAV deletes the MP3
+    Given I am signed in as an editor
+    When I PUT a "audio/mpeg" file to "/api/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio"
+    And I PUT a "audio/x-wav" file to "/api/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio"
+    Then the response status should be 200
+    And the object store should hold "graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio.wav"
+    And the object store should not hold "graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio.mp3"
+
+  Scenario: Uploading, serving and removing a word's audio
+    Given I am signed in as an editor
+    When I POST "/api/words" with:
+      """
+      { "languageCode": "en", "text": "at", "segments": ["30000000-0000-4000-8000-000000000001", "30000000-0000-4000-8000-000000000020"] }
+      """
+    And I remember the response field "id" as "word"
+    And I PUT a "audio/ogg" file of 2000 bytes to "/api/words/{{word}}/audio"
+    Then the response status should be 200
+    And the response should match:
+      """
+      { "text": "at", "hasAudio": true }
+      """
+    And the response field "segments" should be a list of 2 items
+    And the object store should hold "words/{{word}}/audio.ogg"
+    When I GET the file "/api/words/{{word}}/audio?v=1"
+    Then the response header "Content-Type" should be "audio/ogg"
+    And the response header "Cache-Control" should be "private, no-cache"
+    And the response body should be the uploaded bytes
+    When I DELETE "/api/words/{{word}}/audio"
+    Then the response status should be 204
+    And the object store should not hold "words/{{word}}/audio.ogg"
+    When I GET "/api/words/{{word}}/audio"
+    Then the response status should be 404
+
+  Scenario: Deleting a grapheme, a sound or a word deletes its files
+    Given I am signed in as an editor
+    When I POST "/api/words" with:
+      """
+      { "languageCode": "en", "text": "hmm", "segments": [] }
+      """
+    And I remember the response field "id" as "word"
+    And I PUT a "audio/mpeg" file to "/api/words/{{word}}/audio"
+    And I PUT a "image/webp" file to "/api/graphemes/10000000-0000-4000-8000-000000000003/image"
+    And I PUT a "audio/mpeg" file to "/api/graphemes/10000000-0000-4000-8000-000000000003/sounds/30000000-0000-4000-8000-000000000003/audio"
+    And I PUT a "audio/mpeg" file to "/api/graphemes/10000000-0000-4000-8000-000000000002/sounds/30000000-0000-4000-8000-000000000002/audio"
+    And I DELETE "/api/words/{{word}}"
+    Then the response status should be 204
+    And the object store should not hold "words/{{word}}/audio.mp3"
+    When I DELETE "/api/graphemes/10000000-0000-4000-8000-000000000003"
+    Then the response status should be 204
+    And the object store should not hold "graphemes/10000000-0000-4000-8000-000000000003/image.webp"
+    And the object store should not hold "graphemes/10000000-0000-4000-8000-000000000003/sounds/30000000-0000-4000-8000-000000000003/audio.mp3"
+    When I DELETE "/api/graphemes/10000000-0000-4000-8000-000000000002/sounds/30000000-0000-4000-8000-000000000002"
+    Then the response status should be 204
+    And the object store should not hold "graphemes/10000000-0000-4000-8000-000000000002/sounds/30000000-0000-4000-8000-000000000002/audio.mp3"
+
+  Scenario: A file over the limit is refused with 413 and nothing is stored
+    Given media uploads are limited to 100 bytes
+    And I am signed in as an editor
+    When I PUT a "image/png" file of 101 bytes to "/api/graphemes/10000000-0000-4000-8000-000000000001/image"
+    Then the response status should be 413
+    And the error code should be "PAYLOAD_TOO_LARGE"
+    And the object store should not hold "graphemes/10000000-0000-4000-8000-000000000001/image.png"
+    When I PUT a "image/png" file of 100 bytes to "/api/graphemes/10000000-0000-4000-8000-000000000001/image"
+    Then the response status should be 200
+
+  Scenario: The default limit is 5 MB
+    Given I am signed in as an editor
+    When I PUT a "audio/mpeg" file of 5242881 bytes to "/api/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio"
+    Then the response status should be 413
+
+  Scenario: Malformed uploads are refused
+    Given I am signed in as an editor
+    When I PUT a multipart form without a file to "/api/graphemes/10000000-0000-4000-8000-000000000001/image"
+    Then the response status should be 400
+    When I PUT a "image/png" file as the field "image" to "/api/graphemes/10000000-0000-4000-8000-000000000001/image"
+    Then the response status should be 400
+    When I PUT an empty "image/png" file to "/api/graphemes/10000000-0000-4000-8000-000000000001/image"
+    Then the response status should be 400
+    When I send PUT "/api/graphemes/10000000-0000-4000-8000-000000000001/image" with the body { "file": "x" }
+    Then the response status should be 415
+    And the error code should be "UNSUPPORTED_MEDIA_TYPE"
+
+  Scenario: Files of unknown things are not found
+    Given I am signed in as an editor
+    When I PUT a "image/png" file to "/api/graphemes/99999999-0000-4000-8000-000000000001/image"
+    Then the response status should be 404
+    When I PUT a "audio/mpeg" file to "/api/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000003/audio"
+    Then the response status should be 404
+    When I PUT a "audio/mpeg" file to "/api/words/99999999-0000-4000-8000-000000000001/audio"
+    Then the response status should be 404
+    When I GET "/api/words/99999999-0000-4000-8000-000000000001/audio"
+    Then the response status should be 404
+    When I DELETE "/api/graphemes/99999999-0000-4000-8000-000000000001/image"
+    Then the response status should be 404
+    When I PUT a "image/png" file to "/api/graphemes/not-a-uuid/image"
+    Then the response status should be 400
+
+  Scenario Outline: Contributors may fetch files but not change them
+    Given I am signed in as a contributor
+    When I send <method> "<url>" with the body none
+    Then the response status should be 403
+
+    Examples:
+      | method | url                                                                                                   |
+      | PUT    | /api/graphemes/10000000-0000-4000-8000-000000000001/image                                             |
+      | DELETE | /api/graphemes/10000000-0000-4000-8000-000000000001/image                                             |
+      | PUT    | /api/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio |
+      | DELETE | /api/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio |
+      | PUT    | /api/words/99999999-0000-4000-8000-000000000001/audio                                                 |
+      | DELETE | /api/words/99999999-0000-4000-8000-000000000001/audio                                                 |
+
+  Scenario: Contributors can fetch a file; anonymous callers cannot
+    Given I am signed in as an editor
+    When I PUT a "image/png" file to "/api/graphemes/10000000-0000-4000-8000-000000000001/image"
+    Given I am signed in as a contributor
+    When I GET the file "/api/graphemes/10000000-0000-4000-8000-000000000001/image"
+    Then the response status should be 200
+    Given I am not signed in
+    When I GET "/api/graphemes/10000000-0000-4000-8000-000000000001/image"
+    Then the response status should be 401

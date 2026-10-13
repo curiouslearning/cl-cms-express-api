@@ -18,3 +18,33 @@ Feature: Phonics service
   Scenario: An empty phoneme patch changes nothing, not even the update time
     When I update the phoneme "a" in "en" with nothing
     Then the stored phoneme "a" in "en" should have been created and updated at "2026-10-13T00:00:00.000Z"
+
+  Scenario Outline: Declared upload types are normalised before they are accepted
+    Then a "<declared>" <kind> upload should be stored as "<stored>" with the extension "<ext>"
+
+    Examples:
+      | declared                 | kind  | stored     | ext  |
+      | image/png                | image | image/png  | png  |
+      | IMAGE/JPEG               | image | image/jpeg | jpg  |
+      | image/webp               | image | image/webp | webp |
+      | audio/mpeg               | audio | audio/mpeg | mp3  |
+      | audio/x-wav              | audio | audio/wav  | wav  |
+      | audio/wave               | audio | audio/wav  | wav  |
+      | audio/vnd.wave           | audio | audio/wav  | wav  |
+      | audio/ogg; codecs=vorbis | audio | audio/ogg  | ogg  |
+      | video/webm               | audio | audio/webm | webm |
+
+  Scenario Outline: Other declared types are refused
+    Then a "<declared>" <kind> upload should be refused
+
+    Examples:
+      | declared   | kind  |
+      | video/webm | image |
+      | image/gif  | image |
+      | audio/mp4  | audio |
+      |            | audio |
+
+  Scenario: File keys follow the contract
+    Then the image key of grapheme "g1" as "png" should be "graphemes/g1/image.png"
+    And the audio key of sound "s1" of grapheme "g1" as "mp3" should be "graphemes/g1/sounds/s1/audio.mp3"
+    And the audio key of word "w1" as "webm" should be "words/w1/audio.webm"

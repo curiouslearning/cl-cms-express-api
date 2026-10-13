@@ -73,7 +73,7 @@ Order: schema/repository, then service + routes per resource, then media, infras
   - **Done.** Red: the API scenario got 204 instead of 409 and the service scenario had no steps. Green: languages API 13/13 and service 4/4; `countPhonics` is wired to `phonics.countForLanguage` in `app.ts`.
 ## Phase 3: Media
 
-- [ ] T007 [US4] Grapheme image, sound audio and word audio: upload, serve, delete, cleanup.
+- [X] T007 [US4] Grapheme image, sound audio and word audio: upload, serve, delete, cleanup.
   - **Red first**: api scenarios for the three file routes: `PUT` PNG/JPEG/WEBP and MP3/WAV/OGG/WEBM (200, response
     shapes `Grapheme`/`Sound`/`Word`, `hasImage`/`hasAudio`), `GET` bytes + content type + `Cache-Control: private,
     no-cache` with `?v=` ignored, replace png→jpg deletes the old object, WAV aliases → `audio/wav`, `video/webm` →
@@ -84,6 +84,7 @@ Order: schema/repository, then service + routes per resource, then media, infras
     multipart with a given part type and size, remembered response fields in URLs, binary body checks; openapi.yaml
     (6 file paths: binary GET, multipart PUT, DELETE).
 
+  - **Done.** Red: 36 of the new file scenarios failed (no routes). Green: 109 API scenarios on mocks and Postgres (every type, alias, 413 at a 100-byte limit and at the 5 MB default, 415 for wrong and non-multipart bodies, 400 for missing/other/empty parts, 404s, roles, cleanup on deletes); 9+4+1 service scenarios for type normalisation and keys; contract test covers the three file paths. `phonics.media.ts` owns uploads, downloads and the deletes that remove files; `AppDeps.uploadLimits.media` sets the limit (default 5 MB).
 ## Phase 4: Infrastructure and seeding
 
 - [ ] T008 [US6] GCS object store driver and `OBJECT_STORE_DRIVER`.

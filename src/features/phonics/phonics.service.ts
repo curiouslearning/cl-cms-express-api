@@ -44,6 +44,8 @@ export interface PhonicsService {
   /** Returns what was deleted, so stored files can be removed. */
   deleteGrapheme: (id: string) => Promise<{ grapheme: GraphemeRecord; sounds: SoundRecord[] }>;
 
+  /** The sound of the grapheme in the path (404 when it belongs to another). */
+  getSound: (graphemeId: string, soundId: string) => Promise<Sound>;
   addSound: (graphemeId: string, input: CreateSoundInput) => Promise<Sound>;
   updateSound: (graphemeId: string, soundId: string, input: UpdateSoundInput) => Promise<Sound>;
   deleteSound: (graphemeId: string, soundId: string) => Promise<SoundRecord>;
@@ -289,6 +291,8 @@ export function createPhonicsService({
       if (outcome === 'in-use') throw new ConflictError('A sound of this grapheme is used in a word; change the word first');
       return outcome;
     },
+
+    getSound: async (graphemeId, soundId) => presentSound(await requireSound(graphemeId, soundId)),
 
     addSound: async (graphemeId, input) => {
       const grapheme = await requireGrapheme(graphemeId);

@@ -82,6 +82,7 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
       POST: (path) => agent.post(path),
       PATCH: (path) => agent.patch(path),
       DELETE: (path) => agent.delete(path),
+      PUT: (path) => agent.put(path),
     };
     const build = methods[method];
     if (!build) throw new Error(`Unsupported method ${method}`);
@@ -223,7 +224,7 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     await send(method, url, body);
   });
 
-  when(/^I send (GET|POST|PATCH|DELETE) "([^"]*)" with the body (.+)$/, async (method: string, url: string, body: string) => {
+  when(/^I send (GET|POST|PATCH|PUT|DELETE) "([^"]*)" with the body (.+)$/, async (method: string, url: string, body: string) => {
     await send(method, url, body === 'none' ? undefined : body);
   });
 
@@ -233,6 +234,72 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
 
   when(/^I (GET|DELETE|POST|PATCH) "([^"]*)" with the previous session cookie$/, async (method: string, url: string) => {
     await send(method, url, undefined, undefined, previousCookie);
+  });
+
+  // Media files (spec 009): multipart PUT with a chosen part type and size, binary GET, object store checks -------
+
+  /** The bytes of the last media upload, to compare with what a GET returns. */
+  let lastMedia: Buffer | undefined;
+
+  /** Deterministic bytes: a size and a type give the same content every time. */
+  const mediaBytes = (contentType: string, size: number): Buffer =>
+    Buffer.from(Array.from({ length: size }, (_, i) => (i * 31 + contentType.length * 7) % 256));
+
+  const putMedia = async (url: string, field: string, contentType: string, size: number, filename: string): Promise<void> => {
+    let req = request(ctx.app).put(fill(url));
+    if (identity) req = req.set(MOCK_USER_HEADER, identity);
+    if (bearer) req = req.set('Authorization', `Bearer ${bearer}`);
+    if (cookie) req = req.set('Cookie', `${SESSION_COOKIE}=${cookie}`);
+    lastMedia = mediaBytes(contentType, size);
+    response = await req.attach(field, lastMedia, { filename, contentType });
+  };
+
+  when(/^I PUT a "([^"]*)" file of (\d+) bytes to "([^"]*)"$/, async (contentType: string, size: string, url: string) => {
+    await putMedia(url, 'file', contentType, Number(size), 'upload.bin');
+  });
+
+  when(/^I PUT a "([^"]*)" file to "([^"]*)"$/, async (contentType: string, url: string) => {
+    await putMedia(url, 'file', contentType, 64, 'upload.bin');
+  });
+
+  when(/^I PUT a "([^"]*)" file as the field "([^"]*)" to "([^"]*)"$/, async (contentType: string, field: string, url: string) => {
+    await putMedia(url, field, contentType, 64, 'upload.bin');
+  });
+
+  when(/^I PUT an empty "([^"]*)" file to "([^"]*)"$/, async (contentType: string, url: string) => {
+    await putMedia(url, 'file', contentType, 0, 'empty.bin');
+  });
+
+  when(/^I PUT a multipart form without a file to "([^"]*)"$/, async (url: string) => {
+    let req = request(ctx.app).put(fill(url));
+    if (identity) req = req.set(MOCK_USER_HEADER, identity);
+    response = await req.field('note', 'no file here');
+  });
+
+  when(/^I GET the file "([^"]*)"$/, async (url: string) => {
+    let req = request(ctx.app).get(fill(url));
+    if (identity) req = req.set(MOCK_USER_HEADER, identity);
+    response = await req.buffer(true).parse((res, done) => {
+      const chunks: Buffer[] = [];
+      res.on('data', (chunk: Buffer) => chunks.push(chunk));
+      res.on('end', () => {
+        done(null, Buffer.concat(chunks));
+      });
+    });
+  });
+
+  then('the response body should be the uploaded bytes', () => {
+    if (!lastMedia) throw new Error('Nothing was uploaded');
+    expect(Buffer.compare(last().body as Buffer, lastMedia)).toBe(0);
+  });
+
+  then(/^the object store should (not )?hold "([^"]*)"$/, async (not: string | undefined, key: string) => {
+    expect(await ctx.repositories.objects.exists(fill(key))).toBe(!not);
+  });
+
+  given(/^media uploads are limited to (\d+) bytes$/, async (limit: string) => {
+    ctx = createTestContext({ uploadLimits: { media: Number(limit) } });
+    await ctx.ready;
   });
 
   // Multipart uploads: `@zip`, `@png` and `@text` attach fixture bytes; anything else is a text field.

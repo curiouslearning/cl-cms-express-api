@@ -1475,6 +1475,179 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /api/graphemes/{id}/image:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    put:
+      tags: [phonics]
+      operationId: putGraphemeImage
+      summary: Upload or replace the grapheme's image (a replaced file of another type is deleted)
+      description: Multipart field `file` (≤ 5 MB), declared type `image/png`, `image/jpeg` or `image/webp`.
+      x-roles: [admin, user]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { $ref: '#/components/schemas/MediaUpload' }
+            encoding:
+              file: { contentType: 'image/png, image/jpeg, image/webp' }
+      responses:
+        '200':
+          description: The grapheme (`hasImage` true, `updatedAt` changed).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Grapheme' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+    get:
+      tags: [phonics]
+      operationId: getGraphemeImage
+      summary: The image bytes (unknown query parameters such as `?v=` are ignored)
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: The image, with its stored content type.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/PrivateNoCache' }
+          content:
+            image/png: { schema: { type: string, format: binary } }
+            image/jpeg: { schema: { type: string, format: binary } }
+            image/webp: { schema: { type: string, format: binary } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [phonics]
+      operationId: deleteGraphemeImage
+      summary: Remove the image (idempotent)
+      x-roles: [admin, user]
+      responses:
+        '204': { description: Removed, or there was none. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/graphemes/{id}/sounds/{soundId}/audio:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/SoundId'
+    put:
+      tags: [phonics]
+      operationId: putGraphemeSoundAudio
+      summary: Upload or replace the sound's audio (a replaced file of another type is deleted)
+      description: >-
+        Multipart field `file` (≤ 5 MB), declared type `audio/mpeg`, `audio/wav`, `audio/ogg` or `audio/webm`.
+        `audio/x-wav`, `audio/wave` and `audio/vnd.wave` are stored as `audio/wav`; `video/webm` as `audio/webm`.
+      x-roles: [admin, user]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { $ref: '#/components/schemas/MediaUpload' }
+            encoding:
+              file: { contentType: 'audio/mpeg, audio/wav, audio/ogg, audio/webm' }
+      responses:
+        '200':
+          description: The sound (`hasAudio` true).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Sound' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+    get:
+      tags: [phonics]
+      operationId: getGraphemeSoundAudio
+      summary: The audio bytes (unknown query parameters such as `?v=` are ignored)
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: The audio, with its stored content type.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/PrivateNoCache' }
+          content:
+            audio/mpeg: { schema: { type: string, format: binary } }
+            audio/wav: { schema: { type: string, format: binary } }
+            audio/ogg: { schema: { type: string, format: binary } }
+            audio/webm: { schema: { type: string, format: binary } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [phonics]
+      operationId: deleteGraphemeSoundAudio
+      summary: Remove the sound's audio (idempotent)
+      x-roles: [admin, user]
+      responses:
+        '204': { description: Removed, or there was none. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/words/{id}/audio:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    put:
+      tags: [phonics]
+      operationId: putWordAudio
+      summary: Upload or replace the word's audio (same types and limit as sound audio)
+      x-roles: [admin, user]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { $ref: '#/components/schemas/MediaUpload' }
+            encoding:
+              file: { contentType: 'audio/mpeg, audio/wav, audio/ogg, audio/webm' }
+      responses:
+        '200':
+          description: The word (`hasAudio` true, `updatedAt` changed).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Word' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+    get:
+      tags: [phonics]
+      operationId: getWordAudio
+      summary: The audio bytes (unknown query parameters such as `?v=` are ignored)
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: The audio, with its stored content type.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/PrivateNoCache' }
+          content:
+            audio/mpeg: { schema: { type: string, format: binary } }
+            audio/wav: { schema: { type: string, format: binary } }
+            audio/ogg: { schema: { type: string, format: binary } }
+            audio/webm: { schema: { type: string, format: binary } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [phonics]
+      operationId: deleteWordAudio
+      summary: Remove the word's audio (idempotent)
+      x-roles: [admin, user]
+      responses:
+        '204': { description: Removed, or there was none. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
 components:
   securitySchemes:
     cookieAuth:
@@ -1523,6 +1696,9 @@ components:
     Location:
       description: URL of the created resource (or of the status to poll, for 202).
       schema: { type: string }
+    PrivateNoCache:
+      description: '`private, no-cache`: files are for signed-in users and are revalidated on every use.'
+      schema: { type: string, enum: ['private, no-cache'] }
 
   responses:
     BadRequest:
@@ -1558,7 +1734,7 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
     PayloadTooLarge:
-      description: '`PAYLOAD_TOO_LARGE`: JSON body over 100 kB, or an upload over its limit (file 200 MB, icon 2 MB).'
+      description: '`PAYLOAD_TOO_LARGE`: JSON body over 100 kB, or an upload over its limit (file 200 MB, icon 2 MB, phonics image or audio 5 MB).'
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
@@ -1578,6 +1754,11 @@ components:
           schema: { $ref: '#/components/schemas/Error' }
 
   schemas:
+    MediaUpload:
+      type: object
+      required: [file]
+      properties:
+        file: { type: string, format: binary, description: The only accepted part (any other file part is a 400). }
     SegmentSound:
       allOf:
         - $ref: '#/components/schemas/Sound'

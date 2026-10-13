@@ -2,6 +2,7 @@ import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber'
 import { captureError, expectErrorNamed } from '@test/support/service-steps';
 import { featurePath } from '@test/support/test-app';
 import type { PhonicsRepository } from '../phonics.repository';
+import { graphemeImageKey, mediaType, soundAudioKey, wordAudioKey, type MediaKind } from '../phonics.media';
 import { createMockPhonicsRepository } from '../phonics.repository.mock';
 import { createPhonicsService, type PhonicsService } from '../phonics.service';
 
@@ -82,6 +83,37 @@ const steps: StepDefinitions = ({ given, when, then }) => {
       expect([row.createdAt.toISOString(), row.updatedAt.toISOString()]).toEqual([iso, iso]);
     },
   );
+
+  const kindOf = (kind: string): MediaKind => {
+    if (kind === 'image' || kind === 'audio') return kind;
+    throw new Error(`Unknown kind ${kind}`);
+  };
+
+  then(
+    /^a "([^"]*)" (image|audio) upload should be stored as "([^"]*)" with the extension "([^"]*)"$/,
+    (declared: string, kind: string, contentType: string, extension: string) => {
+      expect(mediaType(kindOf(kind), declared)).toEqual({ contentType, extension });
+    },
+  );
+
+  then(/^a "([^"]*)" (image|audio) upload should be refused$/, (declared: string, kind: string) => {
+    expect(mediaType(kindOf(kind), declared)).toBeUndefined();
+  });
+
+  then(/^the image key of grapheme "([^"]*)" as "([^"]*)" should be "([^"]*)"$/, (id: string, ext: string, key: string) => {
+    expect(graphemeImageKey(id, ext)).toBe(key);
+  });
+
+  then(
+    /^the audio key of sound "([^"]*)" of grapheme "([^"]*)" as "([^"]*)" should be "([^"]*)"$/,
+    (soundId: string, graphemeId: string, ext: string, key: string) => {
+      expect(soundAudioKey(graphemeId, soundId, ext)).toBe(key);
+    },
+  );
+
+  then(/^the audio key of word "([^"]*)" as "([^"]*)" should be "([^"]*)"$/, (id: string, ext: string, key: string) => {
+    expect(wordAudioKey(id, ext)).toBe(key);
+  });
 };
 
 autoBindSteps([loadFeature(featurePath(__dirname, 'phonics.service.feature'))], [steps]);

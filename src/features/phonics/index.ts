@@ -1,6 +1,8 @@
 // Phonics: graphemes, phonemes, sounds (grapheme–phoneme correspondences) and words (spec 009).
 import type { Router } from 'express';
-import { createGraphemesRouter, createPhonemesRouter, createWordsRouter } from './phonics.routes';
+import type { ObjectStore } from '@/shared/storage/object-store';
+import { createPhonicsMedia, DEFAULT_MEDIA_LIMIT } from './phonics.media';
+import { createGraphemesRouter, createPhonemesRouter, createWordsRouter, type MediaLimits } from './phonics.routes';
 import { createPhonicsService, type PhonicsServiceDeps } from './phonics.service';
 
 export type {
@@ -17,6 +19,13 @@ export { createPostgresPhonicsRepository, seedPhonics } from './phonics.reposito
 export { graphemeSoundsTable, graphemesTable, phonemesTable, wordSegmentsTable, wordsTable } from './phonics.schema';
 export type { Grapheme, Phoneme, PhonemeRef, SegmentSound, Sound, Word, WordSegment } from './phonics.types';
 
+export interface PhonicsModuleDeps extends PhonicsServiceDeps {
+  /** Where grapheme images and sound/word audio are stored. */
+  objects: ObjectStore;
+  /** Upload limit per file (default 5 MB) and where uploads stream to. */
+  mediaLimits?: { media?: number | undefined; tempRoot?: string | undefined } | undefined;
+}
+
 export interface PhonicsModule {
   graphemes: Router;
   phonemes: Router;
@@ -26,12 +35,14 @@ export interface PhonicsModule {
 }
 
 /** Composition root for the phonics feature. */
-export function phonicsModule(deps: PhonicsServiceDeps): PhonicsModule {
+export function phonicsModule({ objects, mediaLimits = {}, ...deps }: PhonicsModuleDeps): PhonicsModule {
   const service = createPhonicsService(deps);
+  const media = createPhonicsMedia({ repository: deps.repository, objects, service, ...(deps.now ? { now: deps.now } : {}) });
+  const limits: MediaLimits = { media: mediaLimits.media ?? DEFAULT_MEDIA_LIMIT, tempRoot: mediaLimits.tempRoot };
   return {
-    graphemes: createGraphemesRouter(service),
+    graphemes: createGraphemesRouter(service, media, limits),
     phonemes: createPhonemesRouter(service),
-    words: createWordsRouter(service),
+    words: createWordsRouter(service, media, limits),
     countForLanguage: service.countForLanguage,
   };
 }
