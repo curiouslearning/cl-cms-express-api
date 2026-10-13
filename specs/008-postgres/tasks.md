@@ -70,9 +70,11 @@ Every repository task (T002–T011) delivers, for its feature:
   - **Done.** Red: Postgres binding failed to load (no repository). Green: 12/12 on both. `nextVersion` is one
     `INSERT ... ON CONFLICT DO UPDATE` on `content_item_versions`. Migration `drizzle/0005_content_items.sql`
     (index on the logical key; data-model.md updated to match).
-- [ ] T008 [US1] upload claims (content-items): `upload_claims`. Contract: claim/pending/done, stale takeover after
+- [X] T008 [US1] upload claims (content-items): `upload_claims`. Contract: claim/pending/done, stale takeover after
   15 minutes, never over a done claim, `holds`, `complete` only by the holder, `release` only by the holder, two
   concurrent claims: exactly one `claimed`.
+  - **Done.** Red: Postgres binding failed to load (no repository). Green: 6/6 on both. `STALE_CLAIM_MS` moved
+    to the port (`content-items.claims.repository.ts`). Migration `drizzle/0006_upload_claims.sql`.
 - [ ] T009 [US1] publishing: `publishing_state`; the mock's transition rules move to `publishing.transitions.ts`
   (shared). Contract: delivery state, rebuild while idle/running (coalesced), publish while idle/running, a missing
   state row is created from the default.

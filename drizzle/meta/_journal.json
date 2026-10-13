@@ -43,6 +43,13 @@
       "when": 1791863579089,
       "tag": "0005_content_items",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1791863721801,
+      "tag": "0006_upload_claims",
+      "breakpoints": true
     }
   ]
 }

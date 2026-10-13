@@ -51,3 +51,14 @@ export const contentItemVersionsTable = pgTable(
   },
   (table) => [primaryKey({ columns: [table.kind, table.engineSlug, table.bookSlug, table.langCode] })],
 );
+
+/** Upload idempotency claims (POC `upload_idempotency`): pending until `item_id` and `fingerprint` are set. */
+export const uploadClaimsTable = pgTable('upload_claims', {
+  /** The idempotency key, scoped to its caller. */
+  key: text('key').primaryKey(),
+  /** The request holding the claim. */
+  owner: text('owner').notNull(),
+  claimedAt: instant('claimed_at').notNull(),
+  itemId: text('item_id'),
+  fingerprint: text('fingerprint'),
+});
