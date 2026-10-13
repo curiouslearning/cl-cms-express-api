@@ -4,8 +4,9 @@ import request from 'supertest';
 import { createApp, startCms, type RateLimits } from '@/app';
 import type { AuthProviderName } from '@/features/session';
 import { MOCK_USER_HEADER, MOCK_USERS } from '@/features/users';
-import { createMockRepositories, type Repositories } from '@/shared/data/repositories';
+import { createMockRepositories, createRepositories, type Repositories } from '@/shared/data/repositories';
 import { createLogger, type LogLevel } from '@/shared/http/logging';
+import { hasTestDatabase, resetTestDatabase, testDatabase } from './database';
 
 export const TEST_ALLOWED_ORIGIN = 'https://cms.example.org';
 
@@ -34,7 +35,9 @@ export interface TestContextOptions {
 }
 
 /**
- * Builds a fully wired app backed by fresh mock repositories (there is no database). Requests are anonymous unless they send `X-Mock-User` (see `as`) or a session cookie.
+ * Builds a fully wired app backed by fresh repositories: in-memory mocks, or, under `npm run test:db`, Postgres on
+ * the throwaway database, emptied and reseeded for this context (spec 008). Requests are anonymous unless they send
+ * `X-Mock-User` (see `as`) or a session cookie.
  */
 export function createTestContext({
   authProvider = 'mock',
@@ -46,7 +49,8 @@ export function createTestContext({
 }: TestContextOptions = {}): TestContext {
   const logs: string[] = [];
   let draining = false;
-  const repositories = createMockRepositories();
+  const onPostgres = hasTestDatabase();
+  const repositories = onPostgres ? createRepositories('postgres', { db: testDatabase().db }) : createMockRepositories();
   const app = createApp({
     repositories,
     authProvider,
@@ -61,7 +65,7 @@ export function createTestContext({
   return {
     app,
     repositories,
-    ready: startCms({ repositories }),
+    ready: (onPostgres ? resetTestDatabase() : Promise.resolve()).then(() => startCms({ repositories })),
     logs,
     drain: () => {
       draining = true;

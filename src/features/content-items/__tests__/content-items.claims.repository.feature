@@ -61,3 +61,11 @@ Feature: Upload claims repository contract
   Scenario: Two simultaneous claims of one key: exactly one is claimed
     When "req-1" and "req-2" claim "key-race" at the same time
     Then exactly one claim should be "claimed" and the other "pending"
+
+  Scenario: A key may hold any character, as the upload service scopes keys with a NUL separator
+    When "req-1" claims the key "busy-1" scoped to "contributor@curiouslearning.org" at minute 0
+    Then the claim should be "claimed"
+    When "req-2" claims the key "busy-1" scoped to "contributor@curiouslearning.org" at minute 1
+    Then the claim should be "pending"
+    When "req-3" claims the literal key "contributor@curiouslearning.org\0busy-1" at minute 1
+    Then the claim should be "claimed"

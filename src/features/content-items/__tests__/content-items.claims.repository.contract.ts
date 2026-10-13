@@ -31,6 +31,17 @@ export const uploadClaimsRepositoryContract =
 
     when(/^"(.*)" claims "(.*)" at minute (.*)$/, claims);
 
+    // Like UploadService.begin: `<uploader>\u0000<Idempotency-Key>`.
+    when(
+      /^"(.*)" claims the key "(.*)" scoped to "(.*)" at minute (.*)$/,
+      async (owner: string, key: string, uploader: string, at: string) => {
+        await claims(owner, `${uploader}\u0000${key}`, at);
+      },
+    );
+
+    // A backslash and a zero, not a NUL: must not collide with the scoped key above.
+    when(/^"(.*)" claims the literal key "(.*)" at minute (.*)$/, claims);
+
     given(/^"(.*)" claimed "(.*)" at minute (.*)$/, async (owner: string, key: string, at: string) => {
       await claims(owner, key, at);
       expect(claim?.status).toBe('claimed');

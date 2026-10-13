@@ -9,7 +9,8 @@ import type { Config } from 'jest';
 const config: Config = {
   testEnvironment: 'node',
   roots: ['<rootDir>/src', '<rootDir>/test'],
-  testMatch: ['**/*.db.steps.ts', '**/src/shared/db/**/*.steps.ts'],
+  // Plus every API scenario (and health), run on Postgres instead of the mocks: test/support/test-app.ts.
+  testMatch: ['**/*.db.steps.ts', '**/src/shared/db/**/*.steps.ts', '**/*.api.steps.ts', '**/health.steps.ts'],
   moduleNameMapper: {
     '^@/(.*)$': '<rootDir>/src/$1',
     '^@test/(.*)$': '<rootDir>/test/$1',

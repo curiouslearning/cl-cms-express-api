@@ -126,9 +126,13 @@ Every repository task (T002–T011) delivers, for its feature:
   - **Done.** Red: the suite failed to load (no `src/shared/db/cli.ts`). Green: `test:db` 113/113 (each scenario
     on its own scratch database); default 741/741. Smoke-tested the npm entries on a temporary database: migrate,
     seed, seed again, reset all exit 0; a non-local URL, a missing URL and a closed port exit 1 with one line.
-- [ ] T015 [US1, US4] The API scenarios run against Postgres in `test:db`.
+- [X] T015 [US1, US4] The API scenarios run against Postgres in `test:db`.
   - `createTestContext` uses Postgres repositories (fresh truncate + seed per scenario) when a test database is
     active; `jest.db.config.ts` adds `*.api.steps.ts`. Every API scenario passes on both data sources.
+  - **Done.** Red: 10 upload scenarios failed on Postgres with "invalid byte sequence for encoding UTF8: 0x00": the
+    upload service scopes claim keys as `<uploader> <key>`, which Postgres text cannot store. Fix inside the
+    Postgres claims repository (escape `\` then NUL, one-to-one), with a new contract scenario for NUL keys and
+    for a literal `\0` not colliding. Green: `test:db` 422/422 (every API scenario on Postgres), default 742/742.
 
 ## Phase 5: Documentation and acceptance
 
