@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import { DATA_SOURCES } from '@/shared/data/repositories';
-import { LOG_LEVELS } from '@/shared/http/logging';
+import type { DatabaseConfig } from '@/shared/db/client';
+import { LOG_LEVELS, type Logger } from '@/shared/http/logging';
+import { OBJECT_STORE_DRIVERS, type ObjectStoreConfig } from '@/shared/storage/object-store-config';
 
 const csv = z
   .string()
@@ -12,6 +14,15 @@ const csv = z
       .filter((item) => item.length > 0),
   );
 
+const isHttpUrl = (value: string): boolean => {
+  try {
+    const { protocol } = new URL(value);
+    return protocol === 'http:' || protocol === 'https:';
+  } catch {
+    return false;
+  }
+};
+
 const booleanFlag = z
   .enum(['true', 'false', '1', '0'])
   .default('false')
@@ -22,18 +33,39 @@ const enabledFlag = z
   .default('true')
   .transform((value) => value === 'true' || value === '1');
 
+/** The AUTH_PROVIDER values the configuration accepts (scripts/ci/check-deploy-env.sh must know each one). */
+export const CONFIG_AUTH_PROVIDERS = ['mock'] as const;
+
 const envShape = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().positive().default(3000),
-  /** Directory of the local mock object store (ZIPs, icons). */
+  /** Directory of the local object store (ZIPs, icons, phonics files); used when OBJECT_STORE_DRIVER=local. */
   OBJECT_STORE_DIR: z.string().min(1).default('data/objects'),
+  /** Where files live: `local` (OBJECT_STORE_DIR) or `gcs` (the GCS_CMS_BUCKET bucket, Application Default Credentials). */
+  OBJECT_STORE_DRIVER: z.enum(OBJECT_STORE_DRIVERS).default('local'),
+  /** The CMS bucket; required when OBJECT_STORE_DRIVER=gcs. Empty means unset. */
+  GCS_CMS_BUCKET: z
+    .string()
+    .trim()
+    .optional()
+    .transform((value) => (value === '' ? undefined : value)),
   /** Where CMS data comes from; see src/shared/data/repositories.ts. */
   DATA_SOURCE: z.enum(DATA_SOURCES).default('mock'),
   /** Comma-separated browser origins allowed to call the API with credentials. */
   CORS_ORIGINS: csv,
+  /**
+   * Where the API is reachable from outside (e.g. https://cms-api.example.org): the base of the public content URLs
+   * (spec 010). Empty means unset: the request's origin is used. Trailing slashes are removed.
+   */
+  PUBLIC_API_BASE: z
+    .string()
+    .trim()
+    .optional()
+    .transform((value) => (value === undefined || value === '' ? undefined : value.replace(/\/+$/, '')))
+    .refine((value) => value === undefined || isHttpUrl(value), 'must be an absolute http(s) URL, e.g. https://cms-api.example.org'),
   /** Express `trust proxy` hop count (1 behind a single load balancer such as Cloud Run). */
   TRUST_PROXY: z.coerce.number().int().min(0).default(0),
-  AUTH_PROVIDER: z.enum(['mock']).default('mock'),
+  AUTH_PROVIDER: z.enum(CONFIG_AUTH_PROVIDERS).default('mock'),
   /** Mock auth trusts a request header, so production must opt in explicitly. */
   ALLOW_MOCK_AUTH: booleanFlag,
   /** debug | info | warn | error | silent. */
@@ -48,22 +80,116 @@ const envShape = z.object({
   SHUTDOWN_TIMEOUT_MS: z.coerce.number().int().positive().default(10_000),
 });
 
-/** Every variable the server reads: the schema's keys plus ENV_FILE (read before the schema, in server.ts). */
-export const ENV_KEYS: readonly string[] = [...Object.keys(envShape.shape), 'ENV_FILE'];
+const REQUIRED_FOR_POSTGRES = 'required when DATA_SOURCE=postgres, and by the db:* scripts';
+
+/** Read only when DATA_SOURCE=postgres (spec 008); in mock mode they are ignored, even when invalid. */
+const databaseShape = z.object({
+  /** postgres://user:password@host:port/database. A secret outside local development. */
+  DATABASE_URL: z
+    .string({ error: REQUIRED_FOR_POSTGRES })
+    .trim()
+    .min(1, { error: REQUIRED_FOR_POSTGRES, abort: true })
+    .regex(/^postgres(ql)?:\/\//, 'must be a postgres:// or postgresql:// URL'),
+  /** Most connections the pool opens (per instance). */
+  PG_POOL_MAX: z.coerce.number().int().positive().default(8),
+  /** How long an idle connection is kept, in ms. */
+  PG_POOL_IDLE_MS: z.coerce.number().int().min(0).default(30_000),
+  /** How long opening a connection may take, in ms. */
+  PG_POOL_CONNECT_TIMEOUT_MS: z.coerce.number().int().positive().default(10_000),
+});
+
+const toDatabaseConfig = (parsed: z.infer<typeof databaseShape>): DatabaseConfig => ({
+  url: parsed.DATABASE_URL,
+  poolMax: parsed.PG_POOL_MAX,
+  idleMs: parsed.PG_POOL_IDLE_MS,
+  connectTimeoutMs: parsed.PG_POOL_CONNECT_TIMEOUT_MS,
+});
+
+/** Every variable the server reads: the schemas' keys plus ENV_FILE (read before the schema, in server.ts). */
+export const ENV_KEYS: readonly string[] = [
+  ...Object.keys(envShape.shape),
+  ...Object.keys(databaseShape.shape),
+  'ENV_FILE',
+];
+
+const GCS_BUCKET_REQUIRED = 'GCS_CMS_BUCKET is required when OBJECT_STORE_DRIVER=gcs';
+/** A fresh object per use: Zod takes ownership of refine parameters. */
+const gcsNeedsBucket = () => ({ path: ['GCS_CMS_BUCKET'], message: GCS_BUCKET_REQUIRED });
+const needsBucket = (env: { OBJECT_STORE_DRIVER: string; GCS_CMS_BUCKET?: string | undefined }): boolean =>
+  env.OBJECT_STORE_DRIVER !== 'gcs' || env.GCS_CMS_BUCKET !== undefined;
 
 const envSchema = envShape
+  .refine(needsBucket, gcsNeedsBucket())
   // Mock is the only provider today; once a real one exists, apply this only when AUTH_PROVIDER is mock.
   .refine((env) => env.NODE_ENV !== 'production' || env.ALLOW_MOCK_AUTH, {
     path: ['AUTH_PROVIDER'],
     message: 'Mock auth is disabled in production; set ALLOW_MOCK_AUTH=true to override',
   });
 
-export type Env = z.infer<typeof envSchema>;
+export type Env = z.infer<typeof envSchema> & {
+  /** The Postgres connection settings; null unless DATA_SOURCE=postgres. */
+  database: DatabaseConfig | null;
+};
+
+const invalid = (errors: z.ZodError[]): Error =>
+  new Error(`Invalid environment configuration:\n${errors.map((error) => z.prettifyError(error)).join('\n')}`);
 
 export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   const result = envSchema.safeParse(source);
-  if (!result.success) {
-    throw new Error(`Invalid environment configuration:\n${z.prettifyError(result.error)}`);
+  const database = source['DATA_SOURCE'] === 'postgres' ? databaseShape.safeParse(source) : undefined;
+  const errors = [result.error, database?.error].filter((error) => error !== undefined);
+  if (!result.success || (database && !database.success)) throw invalid(errors);
+  return { ...result.data, database: database ? toDatabaseConfig(database.data) : null };
+}
+
+export interface ServerEnvOptions {
+  /** Where invalid configuration is reported: one `start-up failed` line. */
+  logger: Pick<Logger, 'error'>;
+  /** Stops the process (`process.exit` in the server entry). */
+  exit: (code: number) => never;
+}
+
+/**
+ * For the server entry: like `loadEnv`, but invalid configuration (any variable) is logged as one line with the
+ * message, no stack trace, and the process exits 1, the same way a database start-up failure does.
+ */
+export function loadEnvOrExit(source: NodeJS.ProcessEnv, { logger, exit }: ServerEnvOptions): Env {
+  try {
+    return loadEnv(source);
+  } catch (error: unknown) {
+    logger.error('start-up failed', { err: error instanceof Error ? error.message : String(error) });
+    return exit(1);
   }
-  return result.data;
+}
+
+/**
+ * The database settings alone, whatever DATA_SOURCE says: the db scripts (migrate, seed, reset) always need them.
+ */
+export function loadDatabaseConfig(source: NodeJS.ProcessEnv = process.env): DatabaseConfig {
+  const database = databaseShape.safeParse(source);
+  if (!database.success) throw invalid([database.error]);
+  return toDatabaseConfig(database.data);
+}
+
+const objectStoreShape = envShape.pick({ OBJECT_STORE_DIR: true, OBJECT_STORE_DRIVER: true, GCS_CMS_BUCKET: true }).refine(
+  needsBucket,
+  gcsNeedsBucket(),
+);
+
+/** The object store settings of a loaded configuration. */
+export function objectStoreConfigOf(
+  env: Pick<z.infer<typeof objectStoreShape>, 'OBJECT_STORE_DIR' | 'OBJECT_STORE_DRIVER' | 'GCS_CMS_BUCKET'>,
+): ObjectStoreConfig {
+  if (env.OBJECT_STORE_DRIVER === 'gcs') {
+    if (env.GCS_CMS_BUCKET === undefined) throw new Error(GCS_BUCKET_REQUIRED);
+    return { driver: 'gcs', bucket: env.GCS_CMS_BUCKET };
+  }
+  return { driver: 'local', dir: env.OBJECT_STORE_DIR };
+}
+
+/** The object store settings alone, for the db scripts (seed:ftm writes files where the server reads them). */
+export function loadObjectStoreConfig(source: NodeJS.ProcessEnv = process.env): ObjectStoreConfig {
+  const parsed = objectStoreShape.safeParse(source);
+  if (!parsed.success) throw invalid([parsed.error]);
+  return objectStoreConfigOf(parsed.data);
 }

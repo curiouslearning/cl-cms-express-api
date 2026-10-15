@@ -13,11 +13,15 @@ defineFeature(feature, (test) => {
   let counts: ReturnType<typeof countGames>;
   let created: Language;
   let thrown: unknown;
+  let phonics: Record<string, number>;
+  let appContents: Record<string, number>;
 
   const service = () =>
     createLanguagesService({
       repository: createMockLanguagesRepository(),
       listLangContent: () => Promise.resolve(packs),
+      countPhonics: (code) => Promise.resolve(phonics[code] ?? 0),
+      countAppContents: (code) => Promise.resolve(appContents[code] ?? 0),
       now: () => clock,
     });
 
@@ -31,6 +35,8 @@ defineFeature(feature, (test) => {
     packs = [];
     clock = new Date();
     thrown = undefined;
+    phonics = {};
+    appContents = {};
   });
 
   test('A game counts as production when any of its language packs is in production', ({ given, when, then, and }) => {
@@ -67,6 +73,33 @@ defineFeature(feature, (test) => {
     });
     then(/^a "(.*)" should be raised$/, (name: string) => {
       expectErrorNamed(thrown, name);
+    });
+  });
+
+  test('A language with phonics content cannot be deleted', ({ given, when, then }) => {
+    given(/^the language "(.*)" has (\d+) graphemes, phonemes or words$/, (code: string, n: string) => {
+      phonics[code] = Number(n);
+    });
+    when(/^I try to delete the language "(.*)"$/, async (code: string) => {
+      thrown = await captureError(() => service().remove(code));
+    });
+    then(/^a "(.*)" should be raised$/, (name: string) => {
+      expectErrorNamed(thrown, name);
+    });
+  });
+
+  test('A language that app contents use cannot be deleted (spec 010)', ({ given, when, then, and }) => {
+    given(/^the language "(.*)" has (\d+) app contents$/, (code: string, n: string) => {
+      appContents[code] = Number(n);
+    });
+    when(/^I try to delete the language "(.*)"$/, async (code: string) => {
+      thrown = await captureError(() => service().remove(code));
+    });
+    then(/^a "(.*)" should be raised$/, (name: string) => {
+      expectErrorNamed(thrown, name);
+    });
+    and(/^the error message should mention "(.*)"$/, (text: string) => {
+      expect((thrown as Error).message).toContain(text);
     });
   });
 });

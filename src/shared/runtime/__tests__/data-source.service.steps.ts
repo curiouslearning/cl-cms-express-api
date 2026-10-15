@@ -43,10 +43,10 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     expect(quoted(list).filter((name) => names.includes(name))).toEqual([]);
   });
 
-  then(/^it should have no (.*) script$/, (list: string) => {
-    const scripts = Object.keys(pkg.scripts ?? {});
-    expect(scripts).toContain('test:coverage');
-    expect(quoted(list).filter((name) => scripts.includes(name))).toEqual([]);
+  then(/^no script should run "(.*)"$/, (command: string) => {
+    const scripts = Object.entries(pkg.scripts ?? {});
+    expect(scripts.map(([name]) => name)).toContain('test:coverage');
+    expect(scripts.filter(([, line]) => line.includes(command)).map(([name]) => name)).toEqual([]);
   });
 
   then(/^the repository should have no (.*)$/, (list: string) => {
@@ -94,4 +94,4 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   });
 };
 
-autoBindSteps([loadFeature(featurePath(__dirname, 'no-database.service.feature'))], [steps]);
+autoBindSteps([loadFeature(featurePath(__dirname, 'data-source.service.feature'))], [steps]);

@@ -9,6 +9,11 @@ export interface CorsOptions {
   maxAgeSeconds?: number;
   /** Also allow the test-only `X-Mock-User` header (only when the test identity is enabled). */
   allowTestHeader?: boolean;
+  /**
+   * Path prefixes any origin may read without credentials (`Access-Control-Allow-Origin: *`, never
+   * `…-Credentials`), on every response and preflight: documents fetched by apps on other origins (spec 010).
+   */
+  anyOriginPaths?: readonly string[];
 }
 
 const ALLOWED_METHODS = 'GET, POST, PUT, PATCH, DELETE, OPTIONS';
@@ -51,12 +56,26 @@ export function isOriginAllowed(origin: string | undefined, options: CorsOptions
 export function createCors(options: CorsOptions): RequestHandler {
   const maxAge = String(options.maxAgeSeconds ?? 600);
   const allowedHeaders = [...ALLOWED_HEADERS, ...(options.allowTestHeader ? [TEST_HEADER] : [])].join(', ');
+  const anyOriginPaths = (options.anyOriginPaths ?? []).map((path) => path.toLowerCase());
+  const isAnyOrigin = (path: string): boolean => {
+    const lower = path.toLowerCase();
+    return anyOriginPaths.some((prefix) => lower === prefix || lower.startsWith(`${prefix}/`));
+  };
 
   return (req, res, next) => {
     const origin = req.header('origin');
-    if (origin) res.vary('Origin');
 
-    if (origin && isOriginAllowed(origin, options)) {
+    if (isAnyOrigin(req.path)) {
+      res.setHeader('Access-Control-Allow-Origin', '*');
+      if (req.method === 'OPTIONS') {
+        res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
+        res.setHeader('Access-Control-Max-Age', maxAge);
+      }
+    } else if (origin) {
+      res.vary('Origin');
+    }
+
+    if (origin && !isAnyOrigin(req.path) && isOriginAllowed(origin, options)) {
       res.setHeader('Access-Control-Allow-Origin', origin);
       res.setHeader('Access-Control-Allow-Credentials', 'true');
       res.setHeader('Access-Control-Expose-Headers', EXPOSED_HEADERS);

@@ -1,0 +1,24 @@
+Feature: Previews repository contract
+  Every PreviewsRepository implementation (the mock and Postgres) behaves the same. A preview capability is found
+  until it expires; an expired one is removed when it is looked up.
+
+  Background:
+    Given an empty previews repository
+    And the preview "tok-1" for item "c0000000-0000-4000-8000-000000000003" expiring at "2026-10-13T01:00:00.000Z"
+
+  Scenario: A preview is found exactly as stored until it expires
+    When I look up "tok-1" at "2026-10-13T00:59:59.999Z"
+    Then I should get the preview exactly as stored
+    When I look up "tok-2" at "2026-10-13T00:00:00.000Z"
+    Then I should get nothing
+
+  Scenario: An expired preview is not found, and is gone afterwards
+    When I look up "tok-1" at "2026-10-13T01:00:00.000Z"
+    Then I should get nothing
+    When I look up "tok-1" at "2026-10-13T00:30:00.000Z"
+    Then I should get nothing
+
+  Scenario: Storing an existing token replaces that preview
+    When the preview "tok-1" is stored again for item "c0000000-0000-4000-8000-000000000012" expiring at "2026-10-13T02:00:00.000Z"
+    When I look up "tok-1" at "2026-10-13T01:30:00.000Z"
+    Then I should get the preview exactly as stored

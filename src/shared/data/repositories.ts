@@ -1,21 +1,62 @@
 // The single swap point between mock data and real data access. Aggregates every feature's repository
 // port; contains no business logic.
 import {
+  countAppContentRows,
+  createMockAppsRepository,
+  createPostgresAppsRepository,
+  type AppsRepository,
+} from '@/features/apps';
+import {
   contentItemBlobs,
   createMockContentItemsRepository,
   createMockUploadClaimsRepository,
+  createPostgresContentItemsRepository,
+  createPostgresUploadClaimsRepository,
   type ContentItemsRepository,
   type UploadClaimsRepository,
 } from '@/features/content-items';
-import { createMockEnginesRepository, type EnginesRepository } from '@/features/engines';
-import { createMockLanguagesRepository, type LanguagesRepository } from '@/features/languages';
-import { createMockManifestsRepository, type ManifestsRepository } from '@/features/manifests';
-import { createMockMcpTokensRepository, type McpTokensRepository } from '@/features/mcp-tokens';
-import { createMockPublishingRepository, type PublishingRepository } from '@/features/publishing';
-import { createMockPreviewsRepository, type PreviewsRepository } from '@/features/previews';
-import { createMockSessionsRepository, type SessionsRepository } from '@/features/session';
-import { createMockUsersRepository, type UsersRepository } from '@/features/users';
+import { createMockEnginesRepository, createPostgresEnginesRepository, type EnginesRepository } from '@/features/engines';
+import {
+  createMockLanguagesRepository,
+  createPostgresLanguagesRepository,
+  lockLanguageForShare,
+  type LanguagesRepository,
+} from '@/features/languages';
+import {
+  createMockManifestsRepository,
+  createPostgresManifestsRepository,
+  type ManifestsRepository,
+} from '@/features/manifests';
+import {
+  createMockMcpTokensRepository,
+  createPostgresMcpTokensRepository,
+  type McpTokensRepository,
+} from '@/features/mcp-tokens';
+import {
+  countPhonicsRows,
+  createMockPhonicsRepository,
+  createPostgresPhonicsRepository,
+  type PhonicsRepository,
+} from '@/features/phonics';
+import {
+  createMockPreviewsRepository,
+  createPostgresPreviewsRepository,
+  type PreviewsRepository,
+} from '@/features/previews';
+import {
+  createMockPublishingRepository,
+  createPostgresPublishingRepository,
+  type PublishingRepository,
+} from '@/features/publishing';
+import {
+  createMockSessionsRepository,
+  createPostgresSessionsRepository,
+  type SessionsRepository,
+} from '@/features/session';
+import { createMockUsersRepository, createPostgresUsersRepository, type UsersRepository } from '@/features/users';
+import type { Database } from '@/shared/db/client';
 import { createMemoryObjectStore, type ObjectStore } from '@/shared/storage/object-store';
+import { createKeyedLock } from './keyed-lock';
 
 export interface Repositories {
   engines: EnginesRepository;
@@ -28,40 +69,89 @@ export interface Repositories {
   publishing: PublishingRepository;
   sessions: SessionsRepository;
   previews: PreviewsRepository;
+  /** Graphemes, phonemes, sounds and words (spec 009). */
+  phonics: PhonicsRepository;
+  /** Apps and their contents (spec 010). */
+  apps: AppsRepository;
   /** Blob storage (ZIPs, icons). Not a repository, but swapped the same way. */
   objects: ObjectStore;
 }
 
 /**
- * Available data sources. To wire real API calls, add a key here (e.g. `api`) with a factory
- * that returns real repositories, then select it with `DATA_SOURCE`.
+ * Available data sources: `mock` (in-memory, seeded from each feature's fixtures; no database) and `postgres`
+ * (every repository on one database client; spec 008). Selected with `DATA_SOURCE`.
  */
-export const DATA_SOURCES = ['mock'] as const;
+export const DATA_SOURCES = ['mock', 'postgres'] as const;
 export type DataSource = (typeof DATA_SOURCES)[number];
 
-/** Fresh, independent in-memory repositories seeded from each feature's fixtures. */
-export const createMockRepositories = (): Repositories => ({
-  engines: createMockEnginesRepository(),
-  languages: createMockLanguagesRepository(),
-  contentItems: createMockContentItemsRepository(),
-  uploadClaims: createMockUploadClaimsRepository(),
-  manifests: createMockManifestsRepository(),
-  users: createMockUsersRepository(),
-  mcpTokens: createMockMcpTokensRepository(),
-  publishing: createMockPublishingRepository(),
-  sessions: createMockSessionsRepository(),
-  previews: createMockPreviewsRepository(),
+/**
+ * Fresh, independent in-memory repositories seeded from each feature's fixtures. Languages, phonics and apps share a
+ * lock per language, so a language delete and a write that refers to it never interleave (as row locks do on Postgres).
+ */
+export const createMockRepositories = (): Repositories => {
+  const lockLanguage = createKeyedLock();
+  const languages = createMockLanguagesRepository(undefined, {
+    // Phonics rows and app contents refer to languages (specs 009 and 010).
+    countReferences: async (code) => (await phonics.countByLanguage(code)) + (await apps.countByLanguage(code)),
+    lockLanguage,
+  });
+  const phonics = createMockPhonicsRepository(undefined, {
+    languageExists: async (code) => (await languages.findByCode(code)) !== undefined,
+    lockLanguage,
+  });
+  const apps = createMockAppsRepository(undefined, {
+    languageExists: async (code) => (await languages.findByCode(code)) !== undefined,
+    lockLanguage,
+  });
+  return {
+    engines: createMockEnginesRepository(),
+    languages,
+    contentItems: createMockContentItemsRepository(),
+    uploadClaims: createMockUploadClaimsRepository(),
+    manifests: createMockManifestsRepository(),
+    users: createMockUsersRepository(),
+    mcpTokens: createMockMcpTokensRepository(),
+    publishing: createMockPublishingRepository(),
+    sessions: createMockSessionsRepository(),
+    previews: createMockPreviewsRepository(),
+    phonics,
+    apps,
+    objects: createMemoryObjectStore(contentItemBlobs()),
+  };
+};
+
+/** Every repository on Postgres. Blobs stay in an object store (the server passes the local one). */
+export const createPostgresRepositories = (db: Database): Repositories => ({
+  engines: createPostgresEnginesRepository(db),
+  // Language deletes and phonics or app content writes lock the language row, so neither can orphan the other
+  // (specs 009 and 010).
+  languages: createPostgresLanguagesRepository(db, {
+    countReferences: async (tx, code) => (await countPhonicsRows(tx, code)) + (await countAppContentRows(tx, code)),
+  }),
+  contentItems: createPostgresContentItemsRepository(db),
+  uploadClaims: createPostgresUploadClaimsRepository(db),
+  manifests: createPostgresManifestsRepository(db),
+  users: createPostgresUsersRepository(db),
+  mcpTokens: createPostgresMcpTokensRepository(db),
+  publishing: createPostgresPublishingRepository(db),
+  sessions: createPostgresSessionsRepository(db),
+  previews: createPostgresPreviewsRepository(db),
+  phonics: createPostgresPhonicsRepository(db, { lockLanguage: lockLanguageForShare }),
+  // App content writes lock their language row FOR SHARE, like phonics creates (spec 010).
+  apps: createPostgresAppsRepository(db, { lockLanguage: lockLanguageForShare }),
   objects: createMemoryObjectStore(contentItemBlobs()),
 });
 
-const factories: Record<DataSource, () => Repositories> = {
-  mock: createMockRepositories,
-};
+export interface RepositoryOptions {
+  /** The database client; required for `postgres`. */
+  db?: Database | undefined;
+  /** Swaps individual repositories (e.g. the object store). */
+  overrides?: Partial<Repositories>;
+}
 
-/**
- * Builds the repositories for a data source. `overrides` swaps individual features, so real
- * implementations can replace mocks one feature at a time.
- */
-export function createRepositories(source: DataSource, overrides: Partial<Repositories> = {}): Repositories {
-  return { ...factories[source](), ...overrides };
+/** Builds the repositories for a data source. */
+export function createRepositories(source: DataSource, { db, overrides = {} }: RepositoryOptions = {}): Repositories {
+  if (source === 'mock') return { ...createMockRepositories(), ...overrides };
+  if (!db) throw new Error('DATA_SOURCE=postgres needs a database client (createDatabase in server.ts)');
+  return { ...createPostgresRepositories(db), ...overrides };
 }

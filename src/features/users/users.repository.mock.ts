@@ -1,5 +1,5 @@
 import { usersFixtures } from './users.fixtures';
-import type { UserRecord, UsersRepository } from './users.repository';
+import { byEmail, type UserRecord, type UsersRepository } from './users.repository';
 
 /** In-memory allowlist over a private copy of the seed. */
 export function createMockUsersRepository(seed: UserRecord[] = usersFixtures()): UsersRepository {
@@ -7,7 +7,7 @@ export function createMockUsersRepository(seed: UserRecord[] = usersFixtures()):
 
   return {
     findAll: () =>
-      Promise.resolve(structuredClone([...rows.values()]).sort((a, b) => a.email.localeCompare(b.email))),
+      Promise.resolve(structuredClone([...rows.values()]).sort(byEmail)),
 
     findByEmail: (email) => Promise.resolve(structuredClone(rows.get(email.toLowerCase()))),
 

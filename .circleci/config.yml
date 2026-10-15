@@ -1,0 +1,237 @@
+version: 2.1
+
+# CI/CD for cl-cms-express-api. How it works, the context variables and the GCP roles: docs/deploy.md.
+# - Every branch and PR: gates.
+# - main: gates -> publish-image -> deploy-test -> smoke-test-test -> mark-tested (context cl-cms-test).
+# - Tags vX.Y.Z only: hold-prod (approval) -> promote-image -> deploy-prod -> smoke-test-prod (context cl-cms-prod).
+# Non-trivial shell lives in scripts/ci/; its behaviour is tested in src/shared/runtime/__tests__/.
+# GCP login is keyless (CircleCI OIDC -> Workload Identity Federation), so every job that logs in uses a context.
+
+executors:
+  node:
+    docker:
+      - image: cimg/node:22.23.3
+    resource_class: medium
+  gcp:
+    # Google Cloud CLI (from Google's apt repository), Docker CLI, curl and Node. The gcloud version is fixed by this
+    # tag and printed by scripts/ci/gcp-auth.sh.
+    docker:
+      - image: cimg/gcp:2026.10.1
+    resource_class: small
+
+commands:
+  gcp-login:
+    description: Keyless login to Google Cloud. The job must use a context (cl-cms-test or cl-cms-prod).
+    steps:
+      - run:
+          name: Log in to Google Cloud (OIDC, Workload Identity Federation)
+          command: bash scripts/ci/gcp-auth.sh
+
+release-tags: &release-tags
+  tags:
+    only: /^v\d+\.\d+\.\d+$/
+  branches:
+    ignore: /.*/
+
+main-only: &main-only
+  branches:
+    only: main
+
+jobs:
+  gates:
+    executor: node
+    steps:
+      - checkout
+      - restore_cache:
+          keys:
+            - npm-v1-{{ checksum "package-lock.json" }}
+      - run:
+          name: Install dependencies
+          command: npm ci
+      - save_cache:
+          key: npm-v1-{{ checksum "package-lock.json" }}
+          paths:
+            - ~/.npm
+      - run:
+          name: Lint
+          command: npm run lint
+      - run:
+          name: Typecheck
+          command: npm run typecheck
+      - run:
+          name: Test (Gherkin scenarios, 80% coverage threshold)
+          command: npm run test:coverage -- --ci --reporters=default --reporters=jest-junit
+          environment:
+            JEST_JUNIT_OUTPUT_DIR: reports/junit
+      - store_test_results:
+          path: reports/junit
+          when: always
+      - store_artifacts:
+          path: coverage
+          destination: coverage
+      - run:
+          name: Build
+          command: npm run build
+      - setup_remote_docker:
+          version: docker29
+      - run:
+          name: Build the container image
+          command: docker build --platform linux/amd64 --provenance=false --tag cl-cms-api:ci .
+
+  publish-image:
+    executor: gcp
+    steps:
+      - checkout
+      - setup_remote_docker:
+          version: docker29
+      - gcp-login
+      - run:
+          name: Build, push to Artifact Registry and record the digest
+          command: bash scripts/ci/publish-image.sh workspace
+      - persist_to_workspace:
+          root: workspace
+          paths:
+            - image-ref
+
+  promote-image:
+    executor: gcp
+    steps:
+      - checkout
+      - run:
+          name: Check the prod runtime settings (refused while mock sign-in is on)
+          command: bash scripts/ci/check-deploy-env.sh deploy/prod.env.yaml prod public
+      - run:
+          name: Install crane (pinned, checksum-verified)
+          command: |
+            bash scripts/ci/install-crane.sh "$HOME/.local/crane"
+            echo 'export PATH="$HOME/.local/crane:$PATH"' >> "$BASH_ENV"
+      - gcp-login
+      - run:
+          name: Copy the smoke-tested image from the test registry, by digest
+          command: bash scripts/ci/promote-image.sh workspace
+      - persist_to_workspace:
+          root: workspace
+          paths:
+            - image-ref
+
+  deploy:
+    parameters:
+      env:
+        type: enum
+        enum: [test, prod]
+      access:
+        type: enum
+        enum: [private, public]
+      max-instances:
+        type: integer
+    executor: gcp
+    steps:
+      - checkout
+      - run:
+          name: Check the runtime settings (mock sign-in only when private, never in prod)
+          command: bash scripts/ci/check-deploy-env.sh deploy/<< parameters.env >>.env.yaml << parameters.env >> << parameters.access >>
+      - attach_workspace:
+          at: workspace
+      - gcp-login
+      - run:
+          name: Deploy to Cloud Run (<< parameters.env >>, << parameters.access >>)
+          command: bash scripts/ci/deploy-cloud-run.sh << parameters.env >> << parameters.access >> << parameters.max-instances >> workspace
+      - persist_to_workspace:
+          root: workspace
+          paths:
+            - service-url
+            - revision
+            - deploy-status
+
+  mark-tested:
+    executor: gcp
+    steps:
+      - checkout
+      - attach_workspace:
+          at: workspace
+      - gcp-login
+      - run:
+          name: Tag the smoke-tested image tested-<commit> (only those can be released)
+          command: bash scripts/ci/mark-tested.sh workspace
+
+  smoke-test:
+    parameters:
+      access:
+        type: enum
+        enum: [private, public]
+    executor: gcp
+    steps:
+      - checkout
+      - attach_workspace:
+          at: workspace
+      - gcp-login
+      - run:
+          name: Check /health/ready (<< parameters.access >>)
+          command: bash scripts/ci/smoke-test.sh << parameters.access >> workspace
+
+workflows:
+  api:
+    jobs:
+      - gates
+      # deploy-test, smoke-test-test and mark-tested share a serial group: one of them runs at a time across
+      # pipelines. That is not commit order; deploy-cloud-run.sh skips a deploy that a later commit already superseded
+      # (no rollback), and smoke-test.sh checks that the revision it tests is the one this pipeline deployed.
+      - publish-image:
+          requires: [gates]
+          context: cl-cms-test
+          filters: *main-only
+      # P3 placeholder: migrate-test goes here. A Cloud Run Job that runs the database migrations with the image just
+      # published (requires publish-image); deploy-test then requires migrate-test instead of publish-image.
+      - deploy:
+          name: deploy-test
+          serial-group: << pipeline.project.slug >>/deploy-test
+          env: test
+          # Mock phase: deploy/test.env.yaml turns mock sign-in on, so the service must be private (the deploy check
+          # enforces it). Switch to public when Google sign-in (B-LATER-2) replaces mock sign-in.
+          access: private
+          max-instances: 2
+          requires: [publish-image]
+          context: cl-cms-test
+          filters: *main-only
+      - smoke-test:
+          name: smoke-test-test
+          serial-group: << pipeline.project.slug >>/deploy-test
+          access: private
+          requires: [deploy-test]
+          context: cl-cms-test
+          filters: *main-only
+      - mark-tested:
+          serial-group: << pipeline.project.slug >>/deploy-test
+          requires: [smoke-test-test]
+          context: cl-cms-test
+          filters: *main-only
+
+  # Inert until phase C: nobody pushes vX.Y.Z tags before then, and deploy/prod.env.yaml (mock sign-in) is refused.
+  # Anyone with write access can approve hold-prod, but the jobs after it use the restricted cl-cms-prod context, so
+  # they fail unless the approver is in that context's security group.
+  release-prod:
+    jobs:
+      - hold-prod:
+          type: approval
+          filters: *release-tags
+      - promote-image:
+          requires: [hold-prod]
+          context: cl-cms-prod
+          filters: *release-tags
+      # P3 placeholder: migrate-prod (Cloud Run Job) goes here, between promote-image and deploy-prod.
+      - deploy:
+          name: deploy-prod
+          serial-group: << pipeline.project.slug >>/deploy-prod
+          env: prod
+          access: public
+          max-instances: 3
+          requires: [promote-image]
+          context: cl-cms-prod
+          filters: *release-tags
+      - smoke-test:
+          name: smoke-test-prod
+          serial-group: << pipeline.project.slug >>/deploy-prod
+          access: public
+          requires: [deploy-prod]
+          context: cl-cms-prod
+          filters: *release-tags

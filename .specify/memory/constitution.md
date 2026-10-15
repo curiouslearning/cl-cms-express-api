@@ -1,6 +1,34 @@
 <!--
 Sync Impact Report
 ==================
+Version change: 1.2.1 → 1.3.0 (MINOR, spec 008 T016: Postgres is now a real data source; B-LATER-1, local part)
+Bump rationale: MINOR. Guidance is materially expanded: Principle V now describes Drizzle on Postgres as in use
+  (no longer "arrives with B-LATER-1"), and Principle III adds repository contract scenarios and the database test
+  suite. No principle is removed or redefined; mock-backed development and CI keep working unchanged.
+Modified principles:
+  - I. Feature-Driven Architecture: shared infrastructure lists the database client and migrations (src/shared/db).
+  - II. Strict Type Safety: record types are the table rows (`$inferSelect`), minus internal columns such as an
+    insertion-order `seq`.
+  - III. Behaviour-Driven, Test-First Development: every repository has contract scenarios that its mock and its
+    Postgres implementation both pass; API scenarios run on mocks in `npm test` and on a fresh, migrated, seeded
+    Postgres database in `npm run test:db`; coverage is gated by each suite for the code it can run.
+  - V. Typed Persistence via ORM: present tense; `DATA_SOURCE` = `mock` | `postgres`; `db:generate`,
+    `db:migrate`, `db:seed`, `db:reset`; no `drizzle-kit push`; local Postgres is native (no Docker).
+Added sections: none
+Removed sections: none
+Other changes: Technology Stack table, Data row.
+Templates requiring updates:
+  - .specify/templates/plan-template.md ✅ no change needed (reads gates from this file at runtime)
+  - .specify/templates/spec-template.md ✅ no change needed
+  - .specify/templates/tasks-template.md ✅ no change needed
+  - .specify/templates/checklist-template.md ✅ no change needed
+  - README.md ✅ updated by spec 008 T016
+  - CLAUDE.md ✅ updated by spec 008 T016 (on the orchestrator's instruction for this feature)
+Follow-up TODOs:
+  - CI runs `npm test` only; `npm run test:db` needs a Postgres service in CI (out of scope for spec 008:
+    `.circleci/config.yml` is not changed).
+
+Previous change: 1.2.1 (record kept as written)
 Version change: 1.2.0 → 1.2.1 (PATCH, spec 005 T006; this entry also lists the T011 corrections of the 1.2.0
   record below, which is kept exactly as written at 1.2.0)
 Changes in 1.2.1:
@@ -66,8 +94,8 @@ Code is organised by business capability, not by technical layer.
   middleware, and wires cross-feature needs as ports.
 - Features MUST NOT import another feature's internals. Cross-feature use goes through the
   other feature's public `index.ts` export.
-- Cross-cutting infrastructure (data-source registry, HTTP errors, auth, storage, config; later the DB
-  client) lives in `src/shared/` or
+- Cross-cutting infrastructure (data-source registry, HTTP errors, auth, storage, config, the database
+  client, schema aggregator and migrations in `src/shared/db/`) lives in `src/shared/` or
   `src/config/` and MUST NOT contain feature-specific business logic.
 - Layering inside a feature is one-directional: routes → service → repository → schema.
   Routes never touch the database; services never touch `req`/`res`.
@@ -83,9 +111,10 @@ spec-kit specs map one-to-one onto feature folders.
 - `any` is forbidden (`@typescript-eslint/no-explicit-any: error`). Use `unknown` and narrow.
 - `@ts-ignore` / `@ts-expect-error` / non-null assertions require an inline justification
   comment and reviewer approval.
-- Types for persisted data MUST be inferred from the ORM schema (`$inferSelect`/`$inferInsert`) once a
-  feature has tables; until then a feature declares its stored record types (`<X>Record`) once, next to
-  its repository interface in `<feature>.repository.ts`, and its public API types in `<feature>.types.ts`;
+- Types for persisted data MUST be inferred from the ORM schema (`$inferSelect`/`$inferInsert`, minus
+  internal columns such as an insertion-order `seq`): a feature declares its stored record types
+  (`<X>Record`) once, next to its repository interface in `<feature>.repository.ts`, and both the mock and
+  the Postgres repository use them; its public API types live in `<feature>.types.ts`;
   types for request input MUST be inferred from the validation schema (`z.infer`).
   Hand-duplicated shapes of the same data are not allowed.
 - `npm run typecheck` and `npm run lint` (typescript-eslint `strictTypeChecked`) MUST pass.
@@ -104,13 +133,17 @@ between the database, the API contract and the code.
   pass, never on their own in a failing state (Principle VIII).
 - Each feature MUST have:
   - API-level scenarios (`<feature>.api.feature`) exercising the real Express app through
-    `supertest` against fresh mock repositories (and, once a feature has tables, a fresh, migrated
-    test database);
+    `supertest`: against fresh mock repositories in `npm test`, and against a fresh, migrated, seeded
+    Postgres test database in `npm run test:db`;
+  - repository contract scenarios (`<feature>.repository.feature`) that every implementation of the
+    feature's repository (the mock and Postgres) passes unchanged;
   - service-level scenarios (`<feature>.service.feature`) for business rules, using
     injected fakes for repositories, clocks and ID generators.
 - Tests MUST be deterministic and isolated: no shared state between scenarios, no network,
   no real clock or randomness in assertions.
-- Global coverage MUST stay at or above 80% (branches, functions, lines, statements).
+- Global coverage MUST stay at or above 80% (branches, functions, lines, statements): `npm run
+  test:coverage` measures the code that runs without a database, `npm run test:db` the code that
+  needs one (`*.repository.postgres.ts`, `src/shared/db/`).
 
 **Rationale**: Gherkin keeps tests readable by non-developers and traceable to spec-kit
 acceptance criteria; testing through the HTTP boundary verifies the contract clients rely on.
@@ -132,19 +165,21 @@ keeps security-sensitive details server-side.
 
 ### V. Typed Persistence via ORM
 
-- Until a feature has real tables, its repository is an async interface backed by
-  `<feature>.repository.mock.ts` + `<feature>.fixtures.ts`, registered in
-  `src/shared/data/repositories.ts` and selected by `DATA_SOURCE`. No database is required to run
-  or test the API.
-- Real persistence uses **Drizzle ORM** on Postgres through the pure-JavaScript `pg` driver. The ORM
-  packages, `drizzle.config.ts` and the schema aggregator are added with the first real table
-  (B-LATER-1), not before (Principle VII). Each feature then declares its tables in
-  `<feature>.schema.ts`, re-exported by one shared schema module for the client and `drizzle-kit`.
+- Every repository is an async interface with an in-memory mock (`<feature>.repository.mock.ts` +
+  `<feature>.fixtures.ts`) and a Postgres implementation (`<feature>.repository.postgres.ts`),
+  registered in `src/shared/data/repositories.ts` and selected for the whole app by `DATA_SOURCE`
+  (`mock` | `postgres`). `mock` needs no database: `npm test` and CI run on it.
+- Real persistence uses **Drizzle ORM** on Postgres through the pure-JavaScript `pg` driver. Each
+  feature declares its tables in `<feature>.schema.ts`, exported from its `index.ts` and re-exported
+  by one shared schema module (`src/shared/db/schema.ts`) for the client and `drizzle-kit`. Local
+  development runs Postgres natively; no workflow depends on Docker.
 - Dependencies that need a native (C++) build at install time are not allowed: `npm ci` must
   succeed without build tools (enforced by `src/shared/runtime/__tests__/install.service.feature`).
-- Schema changes MUST ship as generated, committed migrations (a `db:generate` script running
-  `drizzle-kit generate`, added with B-LATER-1);
-  editing an applied migration is forbidden.
+- Schema changes MUST ship as generated, committed migrations (`npm run db:generate` runs
+  `drizzle-kit generate` into `drizzle/`; `npm run db:migrate` applies them); editing an applied
+  migration and pushing the schema without a migration (`drizzle-kit push`) are forbidden.
+  `db:seed` loads the fixtures idempotently and `db:reset` rebuilds a local database; both refuse a
+  non-local database.
 - Database access happens only in repositories, which return ORM-inferred row types; services
   map rows to public API types.
 - Raw SQL is allowed only via Drizzle's `sql` template (parameterised), never string
@@ -205,7 +240,7 @@ reviewer check work task by task, and lets any single task be rolled back withou
 | Language       | TypeScript (strict, see Principle II)                          |
 | HTTP framework | Express 5 (native async error propagation)                     |
 | Validation     | Zod 4                                                          |
-| Data           | Mock repositories (`DATA_SOURCE=mock`); Drizzle ORM + drizzle-kit on Postgres (`pg`) arrive with B-LATER-1 |
+| Data           | PostgreSQL 16 via Drizzle ORM + drizzle-kit on `pg` (`DATA_SOURCE=postgres`; native local install, no Docker); in-memory mocks (`DATA_SOURCE=mock`) for tests and CI |
 | Build          | Vite (SSR build, dependencies externalised) → `dist/server.js` |
 | Tests          | Jest + ts-jest + jest-cucumber (Gherkin) + supertest           |
 | Lint           | ESLint + typescript-eslint `strictTypeChecked`                 |
@@ -262,4 +297,4 @@ Before merge, all of the following MUST succeed locally and in CI:
   violations block merge.
 - Runtime development guidance for agents lives in `CLAUDE.md`.
 
-**Version**: 1.2.1 | **Ratified**: 2026-09-30 | **Last Amended**: 2026-10-05
+**Version**: 1.3.0 | **Ratified**: 2026-09-30 | **Last Amended**: 2026-10-13

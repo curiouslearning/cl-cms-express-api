@@ -6,6 +6,8 @@ import { createSessionStrategy } from './session.strategy';
 
 export type { SessionRecord, SessionsRepository } from './session.repository';
 export { createMockSessionsRepository } from './session.repository.mock';
+export { createPostgresSessionsRepository } from './session.repository.postgres';
+export { sessionsTable } from './session.schema';
 export { createSessionService } from './session.service';
 export type { AllowlistedUser, SessionService, SessionServiceDeps } from './session.service';
 export { SESSION_COOKIE } from './session.strategy';

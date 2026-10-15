@@ -4,6 +4,8 @@ import { createPublishingService, type PublishingServiceDeps } from './publishin
 
 export type { DeliveryRecord, PublishingRepository } from './publishing.repository';
 export { createMockPublishingRepository } from './publishing.repository.mock';
+export { createPostgresPublishingRepository, seedPublishing } from './publishing.repository.postgres';
+export { publishingStateTable } from './publishing.schema';
 export type { ChangeReport, DeliveryStatus, PublishState, RebuildState } from './publishing.types';
 
 export interface PublishingModule {

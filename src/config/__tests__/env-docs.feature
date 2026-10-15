@@ -12,9 +12,17 @@ Feature: Environment documentation stays in step with the code
   Scenario: Variables read before the schema are documented but commented out
     Then "ENV_FILE" should be a commented-out line in ".env.example"
 
-  Scenario: DATABASE_URL is documented as planned for Postgres, not read today
-    Then "DATABASE_URL" should be a commented-out line in ".env.example"
-    And "DATABASE_URL" should not be a variable the server reads
+  Scenario: The Postgres variables are read and documented; the Cloud SQL connector stays planned (spec 008)
+    Then "DATABASE_URL" should be a variable the server reads
+    And "PG_POOL_MAX" should be a variable the server reads
+    And "CLOUD_SQL_CONNECTION_NAME" should be a commented-out line in ".env.example"
+    And "CLOUD_SQL_CONNECTION_NAME" should not be a variable the server reads
+
+  Scenario: The documented local setup runs on the local Postgres, without Docker
+    Then ".env.example" should set "DATA_SOURCE" to "postgres"
+    And ".env.example" should set "DATABASE_URL" to "postgres://cms:cms@localhost:5432/cms"
+    And no line of "env.README.md" or ".env.example" should tell to run Postgres in Docker
+    And the repository should have no Docker Compose file
 
   Scenario: Nothing active in .env.example is unread
     Then every active line in ".env.example" should be a variable the server reads
@@ -24,21 +32,30 @@ Feature: Environment documentation stays in step with the code
     And no commented-out variable in ".env.example" should have a value
     And the planned variables should include the POC backends
       | name                                  |
-      | PG_POOL_MAX                           |
       | GOOGLE_CLIENT_ID                      |
       | GOOGLE_CLIENT_SECRET                  |
       | SESSION_SECRET                        |
-      | GCS_CMS_BUCKET                        |
       | CLOUDFLARE_ACCOUNT_ID                 |
       | CLOUDFLARE_R2_ACCESS_KEY_ID           |
       | CLOUDFLARE_R2_SECRET_ACCESS_KEY       |
       | PUBLIC_BUCKET_NAME                    |
       | CLOUDFLARE_ZONE_ID                    |
       | CLOUDFLARE_CACHE_PURGE_TOKEN          |
-      | PUBLIC_API_BASE                       |
       | CMS_BUCKET_BASE_URL                   |
       | GCP_PROJECT_ID                        |
       | CLOUD_SQL_CONNECTION_NAME             |
 
+  Scenario: The object store driver and the GCS bucket are read and documented (spec 009)
+    Then "OBJECT_STORE_DRIVER" should be a variable the server reads
+    And "GCS_CMS_BUCKET" should be a variable the server reads
+    And ".env.example" should set "OBJECT_STORE_DRIVER" to "local"
+
+  Scenario: FTM_SOURCE_DIR is documented for db:seed:ftm and is not a server variable (spec 009)
+    Then "FTM_SOURCE_DIR" should be a commented-out line in ".env.example"
+    And "FTM_SOURCE_DIR" should not be a variable the server reads
+
   Scenario: Every active variable is fully annotated
     Then every active line in ".env.example" should be preceded by its purpose, required, default, example and secret notes
+
+  Scenario: PUBLIC_API_BASE is read and documented (spec 010)
+    Then "PUBLIC_API_BASE" should be a variable the server reads

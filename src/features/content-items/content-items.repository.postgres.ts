@@ -1,0 +1,95 @@
+import { and, eq, getTableColumns, inArray, sql, type SQL } from 'drizzle-orm';
+import type { Database } from '@/shared/db/client';
+import { insertMissing, single } from '@/shared/db/rows';
+import { contentItemsFixtures } from './content-items.fixtures';
+import {
+  newestFirst,
+  type ContentItemFilter,
+  type ContentItemRecord,
+  type ContentItemsRepository,
+} from './content-items.repository';
+import { contentItemsTable, contentItemVersionsTable } from './content-items.schema';
+
+const { seq: _seq, ...columns } = getTableColumns(contentItemsTable);
+
+const filterBy = (filter: ContentItemFilter): SQL | undefined =>
+  and(
+    filter.kind === undefined ? undefined : eq(contentItemsTable.kind, filter.kind),
+    filter.status === undefined ? undefined : eq(contentItemsTable.status, filter.status),
+    filter.engineSlug === undefined ? undefined : eq(contentItemsTable.engineSlug, filter.engineSlug),
+    filter.langCode === undefined ? undefined : eq(contentItemsTable.langCode, filter.langCode),
+  );
+
+/** Postgres implementation of ContentItemsRepository; behaves like the mock (content-items.repository.feature). */
+export function createPostgresContentItemsRepository(db: Database): ContentItemsRepository {
+  const findById = async (id: string) =>
+    (await db.select(columns).from(contentItemsTable).where(eq(contentItemsTable.id, id)))[0];
+
+  return {
+    findAll: async (filter = {}) =>
+      (
+        await db.select(columns).from(contentItemsTable).where(filterBy(filter)).orderBy(contentItemsTable.seq)
+      ).sort(newestFirst),
+
+    findById,
+
+    update: async (id, patch) =>
+      Object.keys(patch).length === 0
+        ? findById(id)
+        : (await db.update(contentItemsTable).set(patch).where(eq(contentItemsTable.id, id)).returning(columns))[0],
+
+    deleteByIds: async (ids) => {
+      const distinct = [...new Set(ids)];
+      if (distinct.length === 0) return 0;
+      const deleted = await db
+        .delete(contentItemsTable)
+        .where(inArray(contentItemsTable.id, distinct))
+        .returning({ id: contentItemsTable.id });
+      return deleted.length;
+    },
+
+    // Like the mock's Map.set: an item with the same id is replaced and keeps its place.
+    insert: async (row) => {
+      const { id: _id, ...changes } = row;
+      const rows = await db
+        .insert(contentItemsTable)
+        .values(row)
+        .onConflictDoUpdate({ target: contentItemsTable.id, set: changes })
+        .returning(columns);
+      return single(rows, 'content item');
+    },
+
+    // One statement: the counter row is locked while it moves to max(handed out, highest stored) + 1, so concurrent
+    // uploads of one item get consecutive versions.
+    nextVersion: async ({ kind, engineSlug, bookSlug, langCode }) => {
+      const highestStored = sql`(select coalesce(max(${contentItemsTable.version}), 0) from ${contentItemsTable} where ${and(
+        eq(contentItemsTable.kind, kind),
+        eq(contentItemsTable.engineSlug, engineSlug),
+        eq(contentItemsTable.bookSlug, bookSlug),
+        eq(contentItemsTable.langCode, langCode),
+      )})`;
+      const rows = await db
+        .insert(contentItemVersionsTable)
+        .values({ kind, engineSlug, bookSlug, langCode, lastVersion: sql`${highestStored} + 1` })
+        .onConflictDoUpdate({
+          target: [
+            contentItemVersionsTable.kind,
+            contentItemVersionsTable.engineSlug,
+            contentItemVersionsTable.bookSlug,
+            contentItemVersionsTable.langCode,
+          ],
+          set: { lastVersion: sql`greatest(${contentItemVersionsTable.lastVersion}, ${highestStored}) + 1` },
+        })
+        .returning({ lastVersion: contentItemVersionsTable.lastVersion });
+      return single(rows, 'version counter').lastVersion;
+    },
+  };
+}
+
+/** Loads the content item fixtures; existing rows are left as they are. Version counters start empty, as in the mock. */
+export async function seedContentItems(
+  db: Database,
+  seed: ContentItemRecord[] = contentItemsFixtures(),
+): Promise<void> {
+  await insertMissing(db, contentItemsTable, seed);
+}

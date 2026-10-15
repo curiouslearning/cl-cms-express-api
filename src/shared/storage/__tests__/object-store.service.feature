@@ -56,3 +56,15 @@ Feature: Object store
   Scenario: An unknown key reads as missing
     Given a in-memory object store
     Then reading "zips/missing.zip" should give nothing
+
+  Scenario: Deleting from the local store removes the folders it leaves empty, up to the store root (spec 009)
+    Given a local object store
+    When I store the bytes "a" as "graphemes/g1/sounds/s1/audio.mp3" with type "audio/mpeg"
+    And I store the bytes "b" as "graphemes/g1/image.png" with type "image/png"
+    And I store the bytes "c" as "words/w1/audio.mp3" with type "audio/mpeg"
+    And I delete "graphemes/g1/sounds/s1/audio.mp3" twice
+    And I delete "words/w1/audio.mp3" twice
+    Then the store folder "graphemes/g1/sounds" should be gone
+    And the store folder "words" should be gone
+    And the store folder "graphemes/g1" should remain
+    And the store root should remain

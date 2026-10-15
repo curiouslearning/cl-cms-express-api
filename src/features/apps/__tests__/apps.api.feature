@@ -1,0 +1,817 @@
+Feature: Apps API (spec 010)
+  Signed-in users read apps; admins register, change and delete them. The seed holds "Feed The Monster"
+  (40000000-0000-4000-8000-000000000001, http://localhost:8080/, schema 2.1.0) with one English content.
+
+  # ── Apps: reading ─────────────────────────────────────────────────────────────────────────────────────────────
+
+  Scenario: Listing apps, by name, with their content count and without schema details
+    Given I am signed in as a contributor
+    When I GET "/api/apps"
+    Then the response status should be 200
+    And the response should be a list of 1 item
+    And the response field "0" should equal { "id": "40000000-0000-4000-8000-000000000001", "name": "Feed The Monster", "url": "http://localhost:8080/", "schemaVersion": "2.1.0", "contentCount": 1, "createdAt": "2026-10-13T00:00:00.000Z", "updatedAt": "2026-10-13T00:00:00.000Z" }
+
+  Scenario: Apps are listed by name
+    Given I am signed in as an admin
+    When I POST "/api/apps" with:
+      """
+      { "name": "Alpha Game", "url": "https://alpha.example.org/", "schema": { "x-schema-version": "1.0.0", "type": "object" } }
+      """
+    And I POST "/api/apps" with:
+      """
+      { "name": "zeta game", "url": "https://zeta.example.org/", "schema": { "x-schema-version": "1.0.0", "type": "object" } }
+      """
+    And I GET "/api/apps"
+    Then the response should be a list of 3 items
+    And the response field "0.name" should equal "Alpha Game"
+    And the response field "1.name" should equal "Feed The Monster"
+    And the response field "2.name" should equal "zeta game"
+    And the response field "2.contentCount" should equal 0
+
+  Scenario: Reading an app returns its schema, its schema URL and when the schema was fetched
+    Given I am signed in as a contributor
+    When I GET "/api/apps/40000000-0000-4000-8000-000000000001"
+    Then the response status should be 200
+    And the response should match:
+      """
+      {
+        "id": "40000000-0000-4000-8000-000000000001", "name": "Feed The Monster", "url": "http://localhost:8080/",
+        "schemaVersion": "2.1.0", "contentCount": 1, "createdBy": "admin@curiouslearning.org",
+        "schemaUrl": "http://localhost:8080/content-schema.json", "schemaFetchedAt": null,
+        "createdAt": "2026-10-13T00:00:00.000Z", "updatedAt": "2026-10-13T00:00:00.000Z"
+      }
+      """
+    And the response field "schema" should be exactly the FTM schema fixture
+
+  Scenario: Reading an unknown app is 404, a malformed id 400
+    Given I am signed in as a contributor
+    When I GET "/api/apps/40000000-0000-4000-8000-0000000000ff"
+    Then the response status should be 404
+    And the error code should be "NOT_FOUND"
+    When I GET "/api/apps/not-a-uuid"
+    Then the response status should be 400
+    And the error code should be "VALIDATION_ERROR"
+
+  Scenario: Reading apps needs a signed-in caller
+    Given I am not signed in
+    When I GET "/api/apps"
+    Then the response status should be 401
+    When I GET "/api/apps/40000000-0000-4000-8000-000000000001"
+    Then the response status should be 401
+
+  # ── Apps: creating ────────────────────────────────────────────────────────────────────────────────────────────
+
+  Scenario: An admin registers an app with its schema
+    Given I am signed in as an admin
+    When I POST "/api/apps" with:
+      """
+      { "name": "  Word Garden ", "url": " https://garden.example.org/play?mode=kid ", "schema": { "x-schema-version": "2.0.0", "type": "object", "required": ["title"], "properties": { "title": { "type": "string" } } } }
+      """
+    Then the response status should be 201
+    And the response header "Location" should match "^/api/apps/[0-9a-f-]{36}$"
+    And the response should match:
+      """
+      {
+        "name": "Word Garden", "url": "https://garden.example.org/play?mode=kid", "schemaVersion": "2.0.0",
+        "contentCount": 0, "createdBy": "admin@curiouslearning.org",
+        "schemaUrl": "https://garden.example.org/play/content-schema.json", "schemaFetchedAt": null,
+        "schema": { "x-schema-version": "2.0.0", "type": "object", "required": ["title"], "properties": { "title": { "type": "string" } } }
+      }
+      """
+    And the response field "createdAt" should match "^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$"
+    When I GET the returned location
+    Then the response status should be 200
+    And the response field "name" should equal "Word Garden"
+
+  Scenario: An uploaded schema carrying the x-cms-source annotation is accepted (contract v3 §5)
+    Given I am signed in as an admin
+    When I POST "/api/apps" with:
+      """
+      { "name": "Annotated", "url": "https://annotated.example.org/", "schema": { "x-schema-version": "2.1.0", "type": "object", "properties": { "StoneText": { "type": "string", "x-cms-source": "grapheme" }, "PromptText": { "type": "string", "x-cms-source": ["grapheme", "word"] } } } }
+      """
+    Then the response status should be 201
+    And the response field "schemaVersion" should equal "2.1.0"
+    And the response field "schema.properties.PromptText.x-cms-source" should equal ["grapheme", "word"]
+
+  Scenario: An app name is unique, case-sensitively
+    Given I am signed in as an admin
+    When I POST "/api/apps" with:
+      """
+      { "name": "Feed The Monster", "url": "https://other.example.org/", "schema": { "x-schema-version": "1.0.0" } }
+      """
+    Then the response status should be 409
+    And the error code should be "CONFLICT"
+    When I POST "/api/apps" with:
+      """
+      { "name": "feed the monster", "url": "https://other.example.org/", "schema": { "x-schema-version": "1.0.0" } }
+      """
+    Then the response status should be 201
+
+  Scenario Outline: Invalid app bodies are refused with 400
+    Given I am signed in as an admin
+    When I POST "/api/apps" with:
+      """
+      <body>
+      """
+    Then the response status should be 400
+    And the error code should be "VALIDATION_ERROR"
+    And the response field "error.details.0.path.0" should equal "<field>"
+
+    Examples:
+      | body                                                                                                       | field  |
+      | { "name": "  ", "url": "https://a.example.org/", "schema": { "x-schema-version": "1.0.0" } }               | name   |
+      | { "name": "{{pad 1 kB}}", "url": "https://a.example.org/", "schema": { "x-schema-version": "1.0.0" } }     | name   |
+      | { "name": "A", "url": "ftp://a.example.org/", "schema": { "x-schema-version": "1.0.0" } }                  | url    |
+      | { "name": "A", "url": "/relative/path", "schema": { "x-schema-version": "1.0.0" } }                        | url    |
+      | { "name": "A", "url": "javascript:alert(1)", "schema": { "x-schema-version": "1.0.0" } }                   | url    |
+      | { "name": "A", "url": "https://a.example.org/", "schema": [] }                                             | schema |
+      | { "name": "A", "url": "https://a.example.org/", "schema": "text" }                                         | schema |
+      | { "name": "A", "url": "https://a.example.org/", "schema": { "type": "object" } }                           | schema |
+      | { "name": "A", "url": "https://a.example.org/", "schema": { "x-schema-version": 2 } }                      | schema |
+      | { "name": "A", "url": "https://a.example.org/", "schema": { "x-schema-version": "1.0.0", "type": "nope" } } | schema |
+      | { "name": "A", "url": "https://a.example.org/", "schema": { "x-schema-version": "1.0.0", "foo": 1 } }      | schema |
+
+  Scenario: Unknown fields are refused
+    Given I am signed in as an admin
+    When I POST "/api/apps" with:
+      """
+      { "name": "A", "url": "https://a.example.org/", "schema": { "x-schema-version": "1.0.0" }, "schemaVersion": "9.9.9" }
+      """
+    Then the response status should be 400
+    And the error code should be "VALIDATION_ERROR"
+
+  Scenario: The message of a schema that does not compile names the problem
+    Given I am signed in as an admin
+    When I POST "/api/apps" with:
+      """
+      { "name": "A", "url": "https://a.example.org/", "schema": { "x-schema-version": "1.0.0", "$ref": "https://elsewhere.example.org/s.json" } }
+      """
+    Then the response status should be 400
+    And the response field "error.details.0.message" should match "does not compile.*elsewhere\.example\.org"
+
+  Scenario: An app schema over 100 kB is accepted
+    Given I am signed in as an admin
+    When I POST "/api/apps" with:
+      """
+      { "name": "Big", "url": "https://big.example.org/", "schema": { "x-schema-version": "1.0.0", "description": "{{pad 300 kB}}" } }
+      """
+    Then the response status should be 201
+
+  Scenario: Bodies over 5 MB are refused with 413, other routes keep 100 kB, and anonymous bodies are not read
+    Given I am signed in as an admin
+    When I POST "/api/apps" with:
+      """
+      { "name": "Huge", "url": "https://huge.example.org/", "schema": { "x-schema-version": "1.0.0", "description": "{{pad 5200 kB}}" } }
+      """
+    Then the response status should be 413
+    And the error code should be "PAYLOAD_TOO_LARGE"
+    When I POST "/api/languages" with:
+      """
+      { "code": "xx", "displayName": "{{pad 200 kB}}" }
+      """
+    Then the response status should be 413
+    Given I am not signed in
+    When I POST "/api/apps" with:
+      """
+      { "name": "Huge", "url": "https://huge.example.org/", "schema": { "x-schema-version": "1.0.0", "description": "{{pad 300 kB}}" } }
+      """
+    Then the response status should be 401
+
+  Scenario: The 5 MB limit and parsing after sign-in hold whatever the path's case
+    Given I am not signed in
+    When I POST "/API/APPS" with:
+      """
+      { "name": "Huge", "url": "https://huge.example.org/", "schema": { "x-schema-version": "1.0.0", "description": "{{pad 300 kB}}" } }
+      """
+    Then the response status should be 401
+    Given I am signed in as an admin
+    When I POST "/API/Apps" with:
+      """
+      { "name": "Big", "url": "https://big.example.org/", "schema": { "x-schema-version": "1.0.0", "description": "{{pad 300 kB}}" } }
+      """
+    Then the response status should be 201
+
+  Scenario Outline: An app URL with a username or password is refused, and its credentials are never echoed
+    Given I am signed in as an admin
+    When I POST "/api/apps" with:
+      """
+      { "name": "Secret Game", "url": "<url>" }
+      """
+    Then the response status should be 400
+    And the error code should be "VALIDATION_ERROR"
+    And the response field "error.details.0.path.0" should equal "url"
+    And the response body should not contain "pw"
+    And no schema should have been fetched
+    When I PATCH "/api/apps/40000000-0000-4000-8000-000000000001" with:
+      """
+      { "url": "<url>" }
+      """
+    Then the response status should be 400
+    And the response field "error.details.0.path.0" should equal "url"
+    When I GET "/api/apps/40000000-0000-4000-8000-000000000001"
+    Then the response field "url" should equal "http://localhost:8080/"
+
+    Examples:
+      | url                              |
+      | http://user:pw@games.test/       |
+      | https://pw@games.test/ftm/       |
+      | http://:pw@games.test/           |
+
+  # ── Apps: changing and deleting ───────────────────────────────────────────────────────────────────────────────
+
+  Scenario: Renaming an app and changing its URL changes its schema URL, not its schema
+    Given I am signed in as an admin
+    When I PATCH "/api/apps/40000000-0000-4000-8000-000000000001" with:
+      """
+      { "name": " FTM ", "url": "https://ftm.example.org/game/" }
+      """
+    Then the response status should be 200
+    And the response should match:
+      """
+      { "name": "FTM", "url": "https://ftm.example.org/game/", "schemaUrl": "https://ftm.example.org/game/content-schema.json", "schemaVersion": "2.1.0", "schemaFetchedAt": null }
+      """
+    And the response field "updatedAt" should match "^(?!2026-10-13T00:00:00.000Z)"
+
+  Scenario: A new schema changes the app's version, also when it keeps the same $id
+    Given I am signed in as an admin
+    When I PATCH "/api/apps/40000000-0000-4000-8000-000000000001" with the FTM schema at version "1.1.0"
+    Then the response status should be 200
+    And the response field "schemaVersion" should equal "1.1.0"
+    And the response field "schema.x-schema-version" should equal "1.1.0"
+    And the response field "schemaFetchedAt" should equal null
+    When I PATCH "/api/apps/40000000-0000-4000-8000-000000000001" with the FTM schema at version "1.2.0"
+    Then the response status should be 200
+    And the response field "schemaVersion" should equal "1.2.0"
+
+  Scenario: An empty patch returns the app unchanged
+    Given I am signed in as an admin
+    When I PATCH "/api/apps/40000000-0000-4000-8000-000000000001" with:
+      """
+      {}
+      """
+    Then the response status should be 200
+    And the response field "updatedAt" should equal "2026-10-13T00:00:00.000Z"
+
+  Scenario: Patching to a taken name, an invalid schema or an unknown app fails
+    Given I am signed in as an admin
+    When I POST "/api/apps" with:
+      """
+      { "name": "Other", "url": "https://other.example.org/", "schema": { "x-schema-version": "1.0.0" } }
+      """
+    And I PATCH "/api/apps/40000000-0000-4000-8000-000000000001" with:
+      """
+      { "name": "Other" }
+      """
+    Then the response status should be 409
+    When I PATCH "/api/apps/40000000-0000-4000-8000-000000000001" with:
+      """
+      { "schema": { "type": "object" } }
+      """
+    Then the response status should be 400
+    And the response field "error.details.0.path.0" should equal "schema"
+    When I PATCH "/api/apps/40000000-0000-4000-8000-0000000000ff" with:
+      """
+      { "name": "Ghost" }
+      """
+    Then the response status should be 404
+
+  Scenario: An app with contents cannot be deleted; without contents it can
+    Given I am signed in as an admin
+    When I DELETE "/api/apps/40000000-0000-4000-8000-000000000001"
+    Then the response status should be 409
+    And the error code should be "CONFLICT"
+    And the error message should mention "contents"
+    When I POST "/api/apps" with:
+      """
+      { "name": "Short-lived", "url": "https://short.example.org/", "schema": { "x-schema-version": "1.0.0" } }
+      """
+    And I remember the response field "id" as "app"
+    And I DELETE "/api/apps/{{app}}"
+    Then the response status should be 204
+    And the response body should be empty
+    When I DELETE "/api/apps/{{app}}"
+    Then the response status should be 404
+
+  Scenario Outline: Only admins change apps
+    Given I am signed in as <role>
+    When I <method> "<path>" with:
+      """
+      { "name": "Nope", "url": "https://nope.example.org/", "schema": { "x-schema-version": "1.0.0" } }
+      """
+    Then the response status should be 403
+    And the error code should be "FORBIDDEN"
+
+    Examples:
+      | role          | method | path                                            |
+      | an editor     | POST   | /api/apps                                       |
+      | a contributor | POST   | /api/apps                                       |
+      | an editor     | PATCH  | /api/apps/40000000-0000-4000-8000-000000000001  |
+      | a contributor | PATCH  | /api/apps/40000000-0000-4000-8000-000000000001  |
+
+  Scenario: Only admins delete apps; anonymous callers are 401
+    Given I am signed in as an editor
+    When I DELETE "/api/apps/40000000-0000-4000-8000-000000000001"
+    Then the response status should be 403
+    Given I am signed in as a contributor
+    When I DELETE "/api/apps/40000000-0000-4000-8000-000000000001"
+    Then the response status should be 403
+    Given I am not signed in
+    When I DELETE "/api/apps/40000000-0000-4000-8000-000000000001"
+    Then the response status should be 401
+
+  # ── Schema discovery (contract v2 §4; a stub stands in for the apps' servers) ─────────────────────────────────
+
+  Scenario: Without a schema, the API fetches it from the app
+    Given I am signed in as an admin
+    And "http://games.test/ftm/content-schema.json" serves the schema:
+      """
+      { "x-schema-version": "2.0.0", "type": "object", "required": ["title"], "properties": { "title": { "type": "string" } } }
+      """
+    When I POST "/api/apps" with:
+      """
+      { "name": "Fetched Game", "url": "http://games.test/ftm?x=1#top" }
+      """
+    Then the response status should be 201
+    And the schema should have been fetched from "http://games.test/ftm/content-schema.json"
+    And the response should match:
+      """
+      {
+        "name": "Fetched Game", "url": "http://games.test/ftm?x=1#top", "schemaVersion": "2.0.0",
+        "schemaUrl": "http://games.test/ftm/content-schema.json",
+        "schema": { "x-schema-version": "2.0.0", "type": "object", "required": ["title"], "properties": { "title": { "type": "string" } } }
+      }
+      """
+    And the response field "schemaFetchedAt" should match "^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$"
+    And the response field "schemaFetchedAt" should be the same as the response field "createdAt"
+
+  Scenario: An app URL that names a file is fetched next to that file
+    Given I am signed in as an admin
+    And "http://games.test/play/content-schema.json" serves the schema:
+      """
+      { "x-schema-version": "1.0.0", "type": "object" }
+      """
+    When I POST "/api/apps" with:
+      """
+      { "name": "Indexed Game", "url": "http://games.test/play/index.html?lang=en#start" }
+      """
+    Then the response status should be 201
+    And the schema should have been fetched from "http://games.test/play/content-schema.json"
+    And the response field "schemaUrl" should equal "http://games.test/play/content-schema.json"
+
+  Scenario: A schema that cannot be fetched is 422 and creates nothing
+    Given I am signed in as an admin
+    And fetching "http://games.test/content-schema.json" fails with "HTTP 500"
+    When I POST "/api/apps" with:
+      """
+      { "name": "Broken Game", "url": "http://games.test/" }
+      """
+    Then the response status should be 422
+    And the error code should be "SCHEMA_FETCH_FAILED"
+    And the error message should mention "http://games.test/content-schema.json"
+    And the error message should mention "HTTP 500"
+    And the response field "error.details" should be absent
+    When I GET "/api/apps"
+    Then the response should be a list of 1 item
+
+  Scenario: Nothing served at the schema URL is 422 too
+    Given I am signed in as an admin
+    When I POST "/api/apps" with:
+      """
+      { "name": "Silent Game", "url": "http://silent.test/game/" }
+      """
+    Then the response status should be 422
+    And the error code should be "SCHEMA_FETCH_FAILED"
+    And the error message should mention "http://silent.test/game/content-schema.json"
+
+  Scenario: A fetched schema that does not compile is 400, like an uploaded one
+    Given I am signed in as an admin
+    And "http://games.test/content-schema.json" serves the schema:
+      """
+      { "type": "object" }
+      """
+    When I POST "/api/apps" with:
+      """
+      { "name": "Odd Game", "url": "http://games.test/" }
+      """
+    Then the response status should be 400
+    And the error code should be "VALIDATION_ERROR"
+    And the response field "error.details.0.path.0" should equal "schema"
+    And the error message should mention "http://games.test/content-schema.json"
+    And the error message should mention "x-schema-version"
+
+  Scenario: A taken name is refused before anything is fetched
+    Given I am signed in as an admin
+    When I POST "/api/apps" with:
+      """
+      { "name": "Feed The Monster", "url": "http://games.test/" }
+      """
+    Then the response status should be 409
+    And no schema should have been fetched
+
+  Scenario: Reloading the schema stores the app's current schema and leaves its contents alone
+    Given I am signed in as an admin
+    And "http://localhost:8080/content-schema.json" serves the FTM schema at version "2.2.0"
+    When I POST "/api/apps/40000000-0000-4000-8000-000000000001/schema/reload"
+    Then the response status should be 200
+    And the schema should have been fetched from "http://localhost:8080/content-schema.json"
+    And the response field "schemaVersion" should equal "2.2.0"
+    And the response field "schema.x-schema-version" should equal "2.2.0"
+    And the response field "schemaFetchedAt" should match "^\d{4}-\d{2}-\d{2}T"
+    And the response field "updatedAt" should match "^(?!2026-10-13T00:00:00.000Z)"
+    And the response field "contentCount" should equal 1
+    When I GET "/api/apps/40000000-0000-4000-8000-000000000001"
+    Then the response field "schemaVersion" should equal "2.2.0"
+    When I PATCH "/api/apps/40000000-0000-4000-8000-000000000001" with the FTM schema at version "2.3.0"
+    Then the response field "schemaFetchedAt" should equal null
+
+  Scenario: A failed reload changes nothing
+    Given I am signed in as an admin
+    And fetching "http://localhost:8080/content-schema.json" fails with "no answer within 10 s"
+    When I POST "/api/apps/40000000-0000-4000-8000-000000000001/schema/reload"
+    Then the response status should be 422
+    And the error code should be "SCHEMA_FETCH_FAILED"
+    And the error message should mention "no answer within 10 s"
+    Given "http://localhost:8080/content-schema.json" serves the schema:
+      """
+      { "x-schema-version": "3.0.0", "type": "nothing" }
+      """
+    When I POST "/api/apps/40000000-0000-4000-8000-000000000001/schema/reload"
+    Then the response status should be 400
+    And the error code should be "VALIDATION_ERROR"
+    When I GET "/api/apps/40000000-0000-4000-8000-000000000001"
+    Then the response should match:
+      """
+      { "schemaVersion": "2.1.0", "schemaFetchedAt": null, "updatedAt": "2026-10-13T00:00:00.000Z" }
+      """
+
+  Scenario: Reloading an unknown or malformed app id fetches nothing
+    Given I am signed in as an admin
+    When I POST "/api/apps/40000000-0000-4000-8000-0000000000ff/schema/reload"
+    Then the response status should be 404
+    When I POST "/api/apps/not-a-uuid/schema/reload"
+    Then the response status should be 400
+    And no schema should have been fetched
+
+  Scenario: Only admins reload a schema; anonymous callers are 401
+    Given I am signed in as an editor
+    When I POST "/api/apps/40000000-0000-4000-8000-000000000001/schema/reload"
+    Then the response status should be 403
+    Given I am signed in as a contributor
+    When I POST "/api/apps/40000000-0000-4000-8000-000000000001/schema/reload"
+    Then the response status should be 403
+    Given I am not signed in
+    When I POST "/api/apps/40000000-0000-4000-8000-000000000001/schema/reload"
+    Then the response status should be 401
+    And no schema should have been fetched
+
+  # ── Contents ──────────────────────────────────────────────────────────────────────────────────────────────────
+  # The seeded content "English – starter levels" is 50000000-0000-4000-8000-000000000001.
+
+  Scenario: Listing an app's contents, without their documents, optionally for one language
+    Given I am signed in as a contributor
+    When I GET "/api/apps/40000000-0000-4000-8000-000000000001/contents"
+    Then the response status should be 200
+    And the response should be a list of 1 item
+    And the response should match:
+      """
+      [{ "id": "50000000-0000-4000-8000-000000000001", "appId": "40000000-0000-4000-8000-000000000001", "name": "English – starter levels", "langCode": "en", "schemaVersion": "2.1.0", "createdAt": "2026-10-13T00:00:00.000Z", "updatedAt": "2026-10-13T00:00:00.000Z" }]
+      """
+    And the response field "0.data" should be absent
+    And the response field "0.publicUrl" should match "/api/public/contents/50000000-0000-4000-8000-000000000001$"
+    When I GET "/api/apps/40000000-0000-4000-8000-000000000001/contents?lang=en"
+    Then the response should be a list of 1 item
+    When I GET "/api/apps/40000000-0000-4000-8000-000000000001/contents?lang=fr"
+    Then the response status should be 200
+    And the response should be a list of 0 items
+    When I GET "/api/apps/40000000-0000-4000-8000-0000000000ff/contents"
+    Then the response status should be 404
+    When I GET "/api/apps/not-a-uuid/contents"
+    Then the response status should be 400
+
+  Scenario: Contents are listed by name, then language
+    Given I am signed in as an editor
+    When I POST the English starter fixture as "Alpha" in "fr" to "/api/apps/40000000-0000-4000-8000-000000000001/contents"
+    And I POST the English starter fixture as "Alpha" in "es" to "/api/apps/40000000-0000-4000-8000-000000000001/contents"
+    And I GET "/api/apps/40000000-0000-4000-8000-000000000001/contents"
+    Then the response should be a list of 3 items
+    And the response field "0.langCode" should equal "es"
+    And the response field "1.langCode" should equal "fr"
+    And the response field "2.name" should equal "English – starter levels"
+
+  Scenario: Reading a content returns its document as stored
+    Given I am signed in as a contributor
+    When I GET "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001"
+    Then the response status should be 200
+    And the response should match:
+      """
+      {
+        "id": "50000000-0000-4000-8000-000000000001", "appId": "40000000-0000-4000-8000-000000000001",
+        "name": "English – starter levels", "langCode": "en", "schemaVersion": "2.1.0",
+        "createdBy": "admin@curiouslearning.org", "updatedBy": "admin@curiouslearning.org"
+      }
+      """
+    And the response field "data" should be exactly the English starter fixture
+
+  Scenario: A content is found only under its own app
+    Given I am signed in as an admin
+    When I POST "/api/apps" with:
+      """
+      { "name": "Other", "url": "https://other.example.org/", "schema": { "x-schema-version": "1.0.0", "type": "object" } }
+      """
+    And I remember the response field "id" as "other"
+    And I GET "/api/apps/{{other}}/contents/50000000-0000-4000-8000-000000000001"
+    Then the response status should be 404
+    When I PATCH "/api/apps/{{other}}/contents/50000000-0000-4000-8000-000000000001" with:
+      """
+      { "name": "Stolen" }
+      """
+    Then the response status should be 404
+    When I DELETE "/api/apps/{{other}}/contents/50000000-0000-4000-8000-000000000001"
+    Then the response status should be 404
+    When I GET "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-0000000000ff"
+    Then the response status should be 404
+    When I GET "/api/apps/40000000-0000-4000-8000-000000000001/contents/nope"
+    Then the response status should be 400
+
+  Scenario: An editor creates a content that matches the app's schema
+    Given I am signed in as an editor
+    When I POST the English starter fixture as "  French levels " in "fr" to "/api/apps/40000000-0000-4000-8000-000000000001/contents"
+    Then the response status should be 201
+    And the response header "Location" should match "^/api/apps/40000000-0000-4000-8000-000000000001/contents/[0-9a-f-]{36}$"
+    And the response should match:
+      """
+      {
+        "appId": "40000000-0000-4000-8000-000000000001", "name": "French levels", "langCode": "fr",
+        "schemaVersion": "2.1.0", "createdBy": "editor@curiouslearning.org", "updatedBy": "editor@curiouslearning.org"
+      }
+      """
+    And the response field "data" should be exactly the English starter fixture
+    When I GET the returned location
+    Then the response status should be 200
+    When I GET "/api/apps/40000000-0000-4000-8000-000000000001"
+    Then the response field "contentCount" should equal 2
+
+  Scenario: A document that does not match is 422 with every problem as a JSON Pointer
+    Given I am signed in as an editor
+    When I POST "/api/apps/40000000-0000-4000-8000-000000000001/contents" with:
+      """
+      { "name": "Broken", "langCode": "en", "data": { "title": 5, "Levels": [{}], "colour": "red" } }
+      """
+    Then the response status should be 422
+    And the error code should be "CONTENT_INVALID"
+    And the error message should mention "Content does not match the app schema 2.1.0"
+    And the error details should contain the path "/" with a message mentioning "must have required property 'RightToLeft'"
+    And the error details should contain the path "/" with a message mentioning "additional property" and "colour"
+    And the error details should contain the path "/title" with a message mentioning "must be string"
+    And the error details should contain the path "/Levels/0" with a message mentioning "LevelMeta"
+
+  Scenario: A document must be a JSON object
+    Given I am signed in as an editor
+    When I POST "/api/apps/40000000-0000-4000-8000-000000000001/contents" with:
+      """
+      { "name": "List", "langCode": "en", "data": [1, 2] }
+      """
+    Then the response status should be 400
+    And the error code should be "VALIDATION_ERROR"
+    And the response field "error.details.0.path.0" should equal "data"
+
+  Scenario: An unknown language is 400; a name is unique per app and language; an unknown app is 404
+    Given I am signed in as an editor
+    When I POST the English starter fixture as "Klingon" in "tlh" to "/api/apps/40000000-0000-4000-8000-000000000001/contents"
+    Then the response status should be 400
+    And the error code should be "VALIDATION_ERROR"
+    And the response field "error.details.0.path" should equal ["langCode"]
+    When I POST the English starter fixture as "English – starter levels" in "en" to "/api/apps/40000000-0000-4000-8000-000000000001/contents"
+    Then the response status should be 409
+    And the error code should be "CONFLICT"
+    When I POST the English starter fixture as "English – starter levels" in "sw" to "/api/apps/40000000-0000-4000-8000-000000000001/contents"
+    Then the response status should be 201
+    When I POST the English starter fixture as "Lost" in "en" to "/api/apps/40000000-0000-4000-8000-0000000000ff/contents"
+    Then the response status should be 404
+
+  Scenario: Unknown fields and missing fields are refused
+    Given I am signed in as an editor
+    When I POST "/api/apps/40000000-0000-4000-8000-000000000001/contents" with:
+      """
+      { "name": "X", "langCode": "en" }
+      """
+    Then the response status should be 400
+    When I POST "/api/apps/40000000-0000-4000-8000-000000000001/contents" with:
+      """
+      { "name": "X", "langCode": "en", "data": {}, "schemaVersion": "9" }
+      """
+    Then the response status should be 400
+
+  Scenario: A full-size language document is accepted; over 5 MB is 413
+    Given I am signed in as an editor
+    When I POST the English starter fixture with 1200 levels as "Big" in "en" to "/api/apps/40000000-0000-4000-8000-000000000001/contents"
+    Then the response status should be 201
+    And the response field "data.Levels" should be a list of 1200 items
+    When I POST "/api/apps/40000000-0000-4000-8000-000000000001/contents" with:
+      """
+      { "name": "Huge", "langCode": "en", "data": { "title": "{{pad 5200 kB}}" } }
+      """
+    Then the response status should be 413
+    And the error code should be "PAYLOAD_TOO_LARGE"
+
+  Scenario: Renaming a content re-validates it and re-stamps the app's current schema version
+    Given I am signed in as an admin
+    When I PATCH "/api/apps/40000000-0000-4000-8000-000000000001" with the FTM schema at version "2.2.0"
+    And I GET "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001"
+    Then the response field "schemaVersion" should equal "2.1.0"
+    Given I am signed in as an editor
+    When I PATCH "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001" with:
+      """
+      { "name": "English – level pack 1" }
+      """
+    Then the response status should be 200
+    And the response should match:
+      """
+      { "name": "English – level pack 1", "schemaVersion": "2.2.0", "updatedBy": "editor@curiouslearning.org", "createdBy": "admin@curiouslearning.org" }
+      """
+    And the response field "updatedAt" should match "^(?!2026-10-13T00:00:00.000Z)"
+    And the response field "data" should be exactly the English starter fixture
+
+  Scenario: A content validated against an older schema with the same $id is re-validated against the new one
+    Given I am signed in as an admin
+    When I PATCH "/api/apps/40000000-0000-4000-8000-000000000001" with:
+      """
+      { "schema": { "$id": "https://ftm.example.org/schema.json", "x-schema-version": "5.0.0", "type": "object" } }
+      """
+    And I PATCH "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001" with:
+      """
+      { "data": { "anything": true } }
+      """
+    Then the response status should be 200
+    And the response field "schemaVersion" should equal "5.0.0"
+    When I PATCH "/api/apps/40000000-0000-4000-8000-000000000001" with:
+      """
+      { "schema": { "$id": "https://ftm.example.org/schema.json", "x-schema-version": "5.1.0", "type": "object", "required": ["title"], "properties": { "title": { "type": "string" } } } }
+      """
+    Then the response status should be 200
+    And the response field "schemaVersion" should equal "5.1.0"
+    When I PATCH "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001" with:
+      """
+      {}
+      """
+    Then the response status should be 422
+    And the error details should contain the path "/" with a message mentioning "title"
+
+  Scenario: A schema changed without a new version applies to the next content write
+    Given I am signed in as an admin
+    When I PATCH "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001" with:
+      """
+      {}
+      """
+    Then the response status should be 200
+    When I PATCH "/api/apps/40000000-0000-4000-8000-000000000001" with the FTM schema still at version "2.1.0" but also requiring the string "studio"
+    Then the response status should be 200
+    And the response field "schemaVersion" should equal "2.1.0"
+    When I PATCH "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001" with:
+      """
+      {}
+      """
+    Then the response status should be 422
+    And the error code should be "CONTENT_INVALID"
+    And the error details should contain the path "/" with a message mentioning "studio"
+    When I PATCH "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001" with the English starter fixture plus "studio" set to "Curious Learning"
+    Then the response status should be 200
+    And the response field "data.studio" should equal "Curious Learning"
+    And the response field "schemaVersion" should equal "2.1.0"
+
+  Scenario: Patching with an invalid document, a taken name or an unknown language fails
+    Given I am signed in as an editor
+    When I POST the English starter fixture as "Second" in "en" to "/api/apps/40000000-0000-4000-8000-000000000001/contents"
+    And I remember the response field "id" as "second"
+    And I PATCH "/api/apps/40000000-0000-4000-8000-000000000001/contents/{{second}}" with:
+      """
+      { "data": { "title": "Only a title" } }
+      """
+    Then the response status should be 422
+    And the error code should be "CONTENT_INVALID"
+    When I PATCH "/api/apps/40000000-0000-4000-8000-000000000001/contents/{{second}}" with:
+      """
+      { "name": "English – starter levels" }
+      """
+    Then the response status should be 409
+    When I PATCH "/api/apps/40000000-0000-4000-8000-000000000001/contents/{{second}}" with:
+      """
+      { "langCode": "tlh" }
+      """
+    Then the response status should be 400
+    And the response field "error.details.0.path" should equal ["langCode"]
+    When I PATCH "/api/apps/40000000-0000-4000-8000-000000000001/contents/{{second}}" with:
+      """
+      { "langCode": "fr", "name": "English – starter levels" }
+      """
+    Then the response status should be 200
+    And the response field "langCode" should equal "fr"
+
+  Scenario: Deleting a content
+    Given I am signed in as an editor
+    When I DELETE "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001"
+    Then the response status should be 204
+    And the response body should be empty
+    When I DELETE "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001"
+    Then the response status should be 404
+    When I GET "/api/apps/40000000-0000-4000-8000-000000000001"
+    Then the response field "contentCount" should equal 0
+
+  Scenario: Contributors read contents but do not write them; anonymous callers are 401
+    Given I am signed in as a contributor
+    When I POST the English starter fixture as "Nope" in "fr" to "/api/apps/40000000-0000-4000-8000-000000000001/contents"
+    Then the response status should be 403
+    When I PATCH "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001" with:
+      """
+      { "name": "Nope" }
+      """
+    Then the response status should be 403
+    When I DELETE "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001"
+    Then the response status should be 403
+    Given I am not signed in
+    When I GET "/api/apps/40000000-0000-4000-8000-000000000001/contents"
+    Then the response status should be 401
+    When I GET "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001"
+    Then the response status should be 401
+
+  # ── Public contents and launch URLs ───────────────────────────────────────────────────────────────────────────
+  # The launched app fetches its content from its own origin, without credentials: any origin may read it.
+
+  Scenario: Anyone fetches a content's document without credentials, from any origin
+    Given I am not signed in
+    When I GET "/api/public/contents/50000000-0000-4000-8000-000000000001" from origin "http://localhost:8080"
+    Then the response status should be 200
+    And the response body should be exactly the English starter fixture
+    And the response header "Access-Control-Allow-Origin" should be "*"
+    And the response header "Access-Control-Allow-Credentials" should be absent
+    And the response header "Cache-Control" should be "no-store"
+    And the response header "Content-Type" should match "^application/json"
+    When I GET "/api/public/contents/50000000-0000-4000-8000-000000000001" without credentials
+    Then the response status should be 200
+    And the response header "Access-Control-Allow-Origin" should be "*"
+
+  Scenario: The CMS's own origin and session do not turn the public document into a credentialed response
+    Given I sign in with a session as an editor
+    When I GET "/api/public/contents/50000000-0000-4000-8000-000000000001" from origin "https://cms.example.org"
+    Then the response status should be 200
+    And the response header "Access-Control-Allow-Origin" should be "*"
+    And the response header "Access-Control-Allow-Credentials" should be absent
+
+  Scenario: A preflight from any origin is answered for the public path only
+    When I send a preflight request for GET "/api/public/contents/50000000-0000-4000-8000-000000000001" from origin "https://game.example.net"
+    Then the response status should be 204
+    And the response header "Access-Control-Allow-Origin" should be "*"
+    And the response header "Access-Control-Allow-Methods" should be "GET, OPTIONS"
+    And the response header "Access-Control-Allow-Credentials" should be absent
+    When I send a preflight request for GET "/api/apps" from origin "https://game.example.net"
+    Then the response status should be 204
+    And the response header "Access-Control-Allow-Origin" should be absent
+
+  Scenario: Other API routes still refuse a foreign origin
+    Given I am signed in as an editor
+    When I GET "/api/apps" from origin "https://game.example.net"
+    Then the response status should be 200
+    And the response header "Access-Control-Allow-Origin" should be absent
+
+  Scenario: An unknown content is a 404 in the envelope, still readable from any origin
+    Given I am not signed in
+    When I GET "/api/public/contents/50000000-0000-4000-8000-0000000000ff" from origin "http://localhost:8080"
+    Then the response status should be 404
+    And the error code should be "NOT_FOUND"
+    And the response header "Access-Control-Allow-Origin" should be "*"
+    And the response header "Cache-Control" should be "no-store"
+    When I GET "/api/public/contents/not-a-uuid" from origin "http://localhost:8080"
+    Then the response status should be 400
+    And the response header "Access-Control-Allow-Origin" should be "*"
+
+  Scenario: A deleted content is no longer served
+    Given I am signed in as an editor
+    When I DELETE "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001"
+    And I GET "/api/public/contents/50000000-0000-4000-8000-000000000001" without credentials
+    Then the response status should be 404
+
+  Scenario: The public document follows edits
+    Given I am signed in as an editor
+    When I PATCH "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001" with the English starter fixture titled "Edited"
+    And I GET "/api/public/contents/50000000-0000-4000-8000-000000000001" without credentials
+    Then the response field "title" should equal "Edited"
+
+  Scenario: Contents carry the absolute public URL of their document, from the request's origin by default
+    Given I am signed in as a contributor
+    When I GET "/api/apps/40000000-0000-4000-8000-000000000001/contents"
+    Then the response field "0.publicUrl" should match "^http://127\.0\.0\.1:\d+/api/public/contents/50000000-0000-4000-8000-000000000001$"
+    When I GET "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001"
+    Then the response field "publicUrl" should match "^http://127\.0\.0\.1:\d+/api/public/contents/50000000-0000-4000-8000-000000000001$"
+
+  Scenario: PUBLIC_API_BASE sets the origin of public URLs
+    Given the public API base is "https://cms-api.example.org"
+    And I am signed in as an editor
+    When I GET "/api/apps/40000000-0000-4000-8000-000000000001/contents"
+    Then the response field "0.publicUrl" should equal "https://cms-api.example.org/api/public/contents/50000000-0000-4000-8000-000000000001"
+    When I POST the English starter fixture as "Copy" in "fr" to "/api/apps/40000000-0000-4000-8000-000000000001/contents"
+    Then the response field "publicUrl" should match "^https://cms-api\.example\.org/api/public/contents/[0-9a-f-]{36}$"
+    When I PATCH "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001" with:
+      """
+      { "name": "Renamed" }
+      """
+    Then the response field "publicUrl" should equal "https://cms-api.example.org/api/public/contents/50000000-0000-4000-8000-000000000001"

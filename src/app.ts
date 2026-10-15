@@ -1,10 +1,12 @@
 import express, { type Express, type RequestHandler, type Router } from 'express';
+import { appsModule, createHttpSchemaFetcher, PUBLIC_CONTENTS_PATH, type SchemaFetcher } from '@/features/apps';
 import { contentItemsModule, type UploadLimits } from '@/features/content-items';
 import { enginesModule } from '@/features/engines';
 import { healthModule } from '@/features/health';
 import { languagesModule } from '@/features/languages';
 import { manifestsModule } from '@/features/manifests';
 import { createBearerStrategy, mcpTokensModule } from '@/features/mcp-tokens';
+import { phonicsModule, PUBLIC_GRAPHEME_AUDIO_PATH, PUBLIC_WORD_AUDIO_PATH } from '@/features/phonics';
 import { previewsModule } from '@/features/previews';
 import { publishingModule } from '@/features/publishing';
 import { sessionModule, type AuthProviderName } from '@/features/session';
@@ -25,12 +27,15 @@ export interface AppDeps {
   testIdentity?: { defaultEmail: string | null } | undefined;
   /** Mark the session cookie `Secure` (production behind HTTPS). */
   secureCookies?: boolean;
-  /** Upload size limits in bytes (default 200 MB ZIP, 2 MB icon). */
-  uploadLimits?: Partial<UploadLimits> | undefined;
+  /** Upload size limits in bytes (default 200 MB ZIP, 2 MB icon, 5 MB phonics media file). */
+  uploadLimits?: (Partial<UploadLimits> & { media?: number | undefined }) | undefined;
   /** Structured JSON logger (default: info level to stdout). */
   logger?: Logger;
-  /** Readiness turns 503 while draining (set by the shutdown controller). */
-  readiness?: { isDraining: () => boolean };
+  /**
+   * Readiness turns 503 while draining (set by the shutdown controller). `checks` are added next to the object store
+   * (DATA_SOURCE=postgres adds `database`, a `select 1`).
+   */
+  readiness?: { isDraining: () => boolean; checks?: Record<string, () => Promise<unknown>> };
   /** Per-IP limits per minute (default: enabled, 300 general, 10 for sign-in and token creation). */
   rateLimits?: RateLimits;
   cors: CorsOptions;
@@ -38,6 +43,13 @@ export interface AppDeps {
   trustProxy?: number;
   /** Send Strict-Transport-Security (production behind HTTPS). */
   hsts?: boolean;
+  /**
+   * Loads an app's schema from `<app url>/content-schema.json` (contract v2 §4). Default: the real HTTP fetcher, in
+   * every data source; tests pass a stub so nothing reaches the network.
+   */
+  schemaFetcher?: SchemaFetcher | undefined;
+  /** PUBLIC_API_BASE: the origin of public content and audio URLs (default: the request's origin). */
+  publicApiBase?: string | undefined;
 }
 
 export interface RateLimits {
@@ -80,11 +92,43 @@ export interface Mount {
   path: string;
   access: Access;
   router: Router;
+  /**
+   * Its own JSON body limit (e.g. `5mb`), instead of the global 100 kB. Such bodies are parsed after the access guard,
+   * so only authenticated callers can send large ones.
+   */
+  jsonLimit?: string;
+  /** Readable from any origin without credentials (`Access-Control-Allow-Origin: *`), preflights included. */
+  anyOrigin?: boolean;
+  /**
+   * `Cache-Control` for every response under the path, set before CORS and the rate limiter so preflights, 429s and
+   * errors carry it too.
+   */
+  cacheControl?: string;
 }
+
+/** Whether `path` is `prefix` or under it; routing ignores case, so this does too. */
+const isUnder = (path: string, prefix: string): boolean => {
+  const lower = path.toLowerCase();
+  const own = prefix.toLowerCase();
+  return lower === own || lower.startsWith(`${own}/`);
+};
+
+/** The global JSON body limit. */
+export const DEFAULT_JSON_LIMIT = '100kb';
+/** Bodies under /api/apps: content documents (a full FTM language file is about 0.7–2 MB) and schemas. */
+export const APPS_JSON_LIMIT = '5mb';
 
 export type CmsDeps = Pick<
   AppDeps,
-  'repositories' | 'authProvider' | 'testIdentity' | 'secureCookies' | 'uploadLimits' | 'logger' | 'readiness'
+  | 'repositories'
+  | 'authProvider'
+  | 'testIdentity'
+  | 'secureCookies'
+  | 'uploadLimits'
+  | 'logger'
+  | 'readiness'
+  | 'schemaFetcher'
+  | 'publicApiBase'
 >;
 
 export interface Cms {
@@ -102,6 +146,8 @@ export function buildCms({
   uploadLimits,
   logger = createLogger(),
   readiness = { isDraining: () => false },
+  schemaFetcher = createHttpSchemaFetcher(),
+  publicApiBase,
 }: CmsDeps): Cms {
   const findAllowlisted = (email: string) => repos.users.findByEmail(email);
   const session = sessionModule({
@@ -144,6 +190,19 @@ export function buildCms({
     objects: repos.objects,
   });
   const engines = enginesModule({ repository: repos.engines, onChange });
+  const phonics = phonicsModule({
+    repository: repos.phonics,
+    languageExists: async (code) => (await repos.languages.findByCode(code)) !== undefined,
+    objects: repos.objects,
+    mediaLimits: { media: uploadLimits?.media, tempRoot: uploadLimits?.tempRoot },
+    publicApiBase,
+  });
+  const apps = appsModule({
+    repository: repos.apps,
+    fetchSchema: schemaFetcher,
+    languageExists: async (code) => (await repos.languages.findByCode(code)) !== undefined,
+    publicApiBase,
+  });
   const users = usersModule({
     repository: repos.users,
     manifestExists: manifests.exists,
@@ -158,8 +217,7 @@ export function buildCms({
       path: '/health',
       access: 'public',
       router: healthModule({
-        // No database yet (DATA_SOURCE=mock); B-LATER-1 adds a `database` check with the Postgres pool.
-        checks: { objectStore: () => repos.objects.exists('health/probe') },
+        checks: { objectStore: () => repos.objects.exists('health/probe'), ...readiness.checks },
         isDraining: readiness.isDraining,
         logger,
       }),
@@ -176,6 +234,8 @@ export function buildCms({
       router: languagesModule({
         repository: repos.languages,
         listLangContent: () => repos.contentItems.findAll({ kind: 'lang' }),
+        countPhonics: phonics.countForLanguage,
+        countAppContents: (code) => repos.apps.countByLanguage(code),
         onChange,
       }),
     },
@@ -213,7 +273,23 @@ export function buildCms({
       }),
     },
     { path: '/api/manifests', access: 'signed-in', router: manifests.router },
+    { path: '/api/graphemes', access: 'signed-in', router: phonics.graphemes },
+    { path: '/api/phonemes', access: 'signed-in', router: phonics.phonemes },
+    { path: '/api/words', access: 'signed-in', router: phonics.words },
     { path: '/api/mcp-tokens', access: 'session', router: mcpTokensModule({ repository: repos.mcpTokens }) },
+    { path: '/api/apps', access: 'signed-in', router: apps.apps, jsonLimit: APPS_JSON_LIMIT },
+    // Public: launched apps fetch their content from their own origin, without the CMS session (spec 010).
+    { path: PUBLIC_CONTENTS_PATH, access: 'public', router: apps.publicContents, anyOrigin: true },
+    // Public: games play CMS audio picked into their contents, from their own origin, without the session (spec 011).
+    // Files are replaced in place: every response, errors included, is revalidated (ETag → 304).
+    {
+      path: PUBLIC_GRAPHEME_AUDIO_PATH,
+      access: 'public',
+      router: phonics.publicGraphemeAudio,
+      anyOrigin: true,
+      cacheControl: 'no-cache',
+    },
+    { path: PUBLIC_WORD_AUDIO_PATH, access: 'public', router: phonics.publicWordAudio, anyOrigin: true, cacheControl: 'no-cache' },
     { path: '/api/publishing', access: 'signed-in', router: publishing.router },
     // Public: the unguessable token is the capability, and sandboxed previews cannot send the session.
     { path: '/api/previews', access: 'public', router: previews.router },
@@ -256,12 +332,38 @@ export function createApp(deps: AppDeps): Express {
   });
   app.set('trust proxy', trustProxy);
   app.use(securityHeaders({ hsts }));
-  app.use(createCors({ ...cors, allowTestHeader: deps.testIdentity !== undefined }));
-  app.use(express.json({ limit: '100kb' }));
+  const cached = mounts.flatMap(({ path, cacheControl }) => (cacheControl === undefined ? [] : [{ path, cacheControl }]));
+  app.use((req, res, next) => {
+    const mount = cached.find(({ path }) => isUnder(req.path, path));
+    if (mount) res.setHeader('Cache-Control', mount.cacheControl);
+    next();
+  });
+  app.use(
+    createCors({
+      ...cors,
+      allowTestHeader: deps.testIdentity !== undefined,
+      anyOriginPaths: mounts.filter((mount) => mount.anyOrigin === true).map((mount) => mount.path),
+    }),
+  );
+  // Mounts with their own limit parse their bodies after their guards (see Mount.jsonLimit). Routing ignores case,
+  // so this match does too: `/API/Apps` reaches the same mount and must skip the global parser as well.
+  const ownLimitPaths = mounts
+    .filter((mount) => mount.jsonLimit !== undefined)
+    .map((mount) => mount.path.toLowerCase());
+  const json = express.json({ limit: DEFAULT_JSON_LIMIT });
+  app.use((req, res, next) => {
+    const path = req.path.toLowerCase();
+    if (ownLimitPaths.some((own) => path === own || path.startsWith(`${own}/`))) {
+      next();
+      return;
+    }
+    json(req, res, next);
+  });
   mountRateLimits(app, deps.rateLimits ?? DEFAULT_RATE_LIMITS);
 
-  for (const { path, access, router } of mounts) {
-    app.use(path, ...guardsFor(access, auth), router);
+  for (const { path, access, router, jsonLimit } of mounts) {
+    const bodyParser = jsonLimit === undefined ? [] : [express.json({ limit: jsonLimit })];
+    app.use(path, ...guardsFor(access, auth), ...bodyParser, router);
   }
 
   app.use(notFoundHandler);

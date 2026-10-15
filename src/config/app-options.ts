@@ -4,7 +4,7 @@ import type { Env } from './env';
 /** The createApp options the server entry derives from the environment (everything except wiring). */
 export type ServerAppOptions = Pick<
   AppDeps,
-  'authProvider' | 'testIdentity' | 'secureCookies' | 'cors' | 'trustProxy' | 'hsts' | 'rateLimits'
+  'authProvider' | 'testIdentity' | 'secureCookies' | 'cors' | 'trustProxy' | 'hsts' | 'rateLimits' | 'publicApiBase'
 >;
 
 /**
@@ -22,5 +22,6 @@ export function appOptionsFromEnv(env: Env): ServerAppOptions {
     trustProxy: env.TRUST_PROXY,
     hsts: isProduction,
     rateLimits: { enabled: env.RATE_LIMIT_ENABLED, max: env.RATE_LIMIT_MAX, authMax: env.RATE_LIMIT_AUTH_MAX },
+    publicApiBase: env.PUBLIC_API_BASE,
   };
 }

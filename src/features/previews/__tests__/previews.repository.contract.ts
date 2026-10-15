@@ -1,0 +1,54 @@
+import type { StepDefinitions } from 'jest-cucumber';
+import type { PreviewRecord, PreviewsRepository } from '../previews.repository';
+
+export type PreviewsRepositoryFactory = () => Promise<PreviewsRepository>;
+
+const preview = (token: string, itemId: string, expiresAt: string): PreviewRecord => ({
+  token,
+  itemId,
+  channel: 'development',
+  zips: [
+    { name: 'core', itemId: 'c0000000-0000-4000-8000-000000000002', version: 2, size: 18_950_000, storageKey: 'zips/core.zip' },
+    { name: 'lang-en', itemId, version: 2, size: 42_600_000, storageKey: 'zips/lang-en.zip' },
+  ],
+  cacheKey: `${itemId}@2`,
+  createdAt: new Date('2026-10-13T00:00:00.123Z'),
+  expiresAt: new Date(expiresAt),
+});
+
+/** The contract every PreviewsRepository implementation must pass (previews.repository.feature). */
+export const previewsRepositoryContract =
+  (factory: PreviewsRepositoryFactory): StepDefinitions =>
+  ({ given, when, then, and }) => {
+    let repo: PreviewsRepository;
+    let stored: PreviewRecord | undefined;
+    let found: PreviewRecord | undefined;
+
+    given('an empty previews repository', async () => {
+      repo = await factory();
+      stored = undefined;
+      found = undefined;
+    });
+
+    const store = async (token: string, itemId: string, expiresAt: string): Promise<void> => {
+      stored = preview(token, itemId, expiresAt);
+      expect(await repo.insert(stored)).toEqual(stored);
+    };
+
+    and(/^the preview "(.*)" for item "(.*)" expiring at "(.*)"$/, store);
+    when(/^the preview "(.*)" is stored again for item "(.*)" expiring at "(.*)"$/, store);
+
+    when(/^I look up "(.*)" at "(.*)"$/, async (token: string, at: string) => {
+      found = await repo.findByToken(token, new Date(at));
+    });
+
+    then('I should get the preview exactly as stored', () => {
+      expect(found).toEqual(stored);
+      // Key order included: the zips are served back as JSON.
+      expect(JSON.stringify(found?.zips)).toBe(JSON.stringify(stored?.zips));
+    });
+
+    then('I should get nothing', () => {
+      expect(found).toBeUndefined();
+    });
+  };

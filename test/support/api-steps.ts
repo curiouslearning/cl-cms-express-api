@@ -1,11 +1,13 @@
+import { createHash } from 'node:crypto';
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
-import { createServer } from 'node:http';
+import { createServer, request as httpRequest, type IncomingHttpHeaders } from 'node:http';
 import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { strToU8, zipSync } from 'fflate';
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
 import request, { type Response, type Test } from 'supertest';
+import { ftmEnglishStarterFixture, ftmSchemaFixture } from '@/features/apps';
 import { fixtureZip, solidPng, type ContentItemRecord } from '@/features/content-items';
 import { hashToken, MCP_TOKEN_PREFIX, TOKEN_PERMISSIONS } from '@/features/mcp-tokens';
 import { SESSION_COOKIE } from '@/features/session';
@@ -14,7 +16,7 @@ import { ROLES } from '@/shared/auth/auth';
 import type { ErrorBody } from '@/shared/http/error-handler';
 import { LOG_LEVELS } from '@/shared/http/logging';
 import { decodeEverything, encodedPath } from './encoding';
-import { createTestContext, featurePath, roleFromPhrase, type TestContext } from './test-app';
+import { createTestContext, featurePath, roleFromPhrase, type TestContext, type TestObjectStore } from './test-app';
 
 /**
  * Generic HTTP steps shared by every `*.api.feature`: sign in as a mock role (test header or a
@@ -30,6 +32,8 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
   let cookie: string | null;
   let previousCookie: string | null;
   let tokenSequence = 0;
+  /** Values remembered from responses, substituted for `{{name}}` in URLs and bodies. */
+  let remembered: Record<string, string> = {};
 
   beforeEach(async () => {
     ctx = createTestContext();
@@ -39,6 +43,11 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     response = undefined;
     cookie = null;
     previousCookie = null;
+    remembered = {};
+  });
+
+  afterEach(() => {
+    ctx.dispose();
   });
 
   const last = (): Response => {
@@ -62,6 +71,15 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     cookie = value === '' ? null : value;
   };
 
+  /**
+   * Replaces `{{name}}` with a remembered value (unknown names are left as they are) and `{{pad N kB}}` with N × 1024
+   * "x" characters (large JSON bodies).
+   */
+  const fill = (text: string): string =>
+    text
+      .replace(/\{\{pad (\d+) kB\}\}/g, (_match, kb: string) => 'x'.repeat(Number(kb) * 1024))
+      .replace(/\{\{(\w+)\}\}/g, (match, name: string) => remembered[name] ?? match);
+
   const send = async (
     method: string,
     url: string,
@@ -76,16 +94,17 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
       POST: (path) => agent.post(path),
       PATCH: (path) => agent.patch(path),
       DELETE: (path) => agent.delete(path),
+      PUT: (path) => agent.put(path),
     };
     const build = methods[method];
     if (!build) throw new Error(`Unsupported method ${method}`);
-    let req = build(url);
+    let req = build(fill(url));
     if (identity) req = req.set(MOCK_USER_HEADER, identity);
     if (bearer) req = req.set('Authorization', `Bearer ${bearer}`);
     if (origin) req = req.set('Origin', origin);
     if (withCookie) req = req.set('Cookie', `${SESSION_COOKIE}=${withCookie}`);
     for (const [name, value] of Object.entries(headers)) req = req.set(name, value);
-    response = await (body === undefined ? req : req.set('Content-Type', 'application/json').send(body));
+    response = await (body === undefined ? req : req.set('Content-Type', 'application/json').send(fill(body)));
     rememberCookie();
   };
 
@@ -201,6 +220,12 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     await ctx.ready;
   });
 
+  given(/^I remember the response field "([^"]*)" as "([^"]*)"$/, (path: string, name: string) => {
+    const value = field(path);
+    if (typeof value !== 'string' && typeof value !== 'number') throw new Error(`No value at ${path} to remember`);
+    remembered[name] = String(value);
+  });
+
   // Requests ------------------------------------------------------------------
 
   when(/^I (GET|DELETE|POST|PATCH) "([^"]*)"$/, async (method: string, url: string) => {
@@ -211,7 +236,7 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     await send(method, url, body);
   });
 
-  when(/^I send (GET|POST|PATCH|DELETE) "([^"]*)" with the body (.+)$/, async (method: string, url: string, body: string) => {
+  when(/^I send (GET|POST|PATCH|PUT|DELETE) "([^"]*)" with the body (.+)$/, async (method: string, url: string, body: string) => {
     await send(method, url, body === 'none' ? undefined : body);
   });
 
@@ -221,6 +246,188 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
 
   when(/^I (GET|DELETE|POST|PATCH) "([^"]*)" with the previous session cookie$/, async (method: string, url: string) => {
     await send(method, url, undefined, undefined, previousCookie);
+  });
+
+  // Media files (spec 009): multipart PUT with a chosen part type and size, binary GET, object store checks -------
+
+  /** The bytes of the last media upload, to compare with what a GET returns. */
+  let lastMedia: Buffer | undefined;
+
+  /** Deterministic bytes: a size and a type give the same content every time. */
+  const mediaBytes = (contentType: string, size: number): Buffer =>
+    Buffer.from(Array.from({ length: size }, (_, i) => (i * 31 + contentType.length * 7) % 256));
+
+  const putMedia = async (url: string, field: string, contentType: string, size: number, filename: string): Promise<void> => {
+    let req = request(ctx.app).put(fill(url));
+    if (identity) req = req.set(MOCK_USER_HEADER, identity);
+    if (bearer) req = req.set('Authorization', `Bearer ${bearer}`);
+    if (cookie) req = req.set('Cookie', `${SESSION_COOKIE}=${cookie}`);
+    lastMedia = mediaBytes(contentType, size);
+    response = await req.attach(field, lastMedia, { filename, contentType });
+  };
+
+  when(/^I PUT a "([^"]*)" file of (\d+) bytes to "([^"]*)"$/, async (contentType: string, size: string, url: string) => {
+    await putMedia(url, 'file', contentType, Number(size), 'upload.bin');
+  });
+
+  when(/^I PUT a "([^"]*)" file to "([^"]*)"$/, async (contentType: string, url: string) => {
+    await putMedia(url, 'file', contentType, 64, 'upload.bin');
+  });
+
+  when(/^I PUT a "([^"]*)" file as the field "([^"]*)" to "([^"]*)"$/, async (contentType: string, field: string, url: string) => {
+    await putMedia(url, field, contentType, 64, 'upload.bin');
+  });
+
+  when(/^I PUT an empty "([^"]*)" file to "([^"]*)"$/, async (contentType: string, url: string) => {
+    await putMedia(url, 'file', contentType, 0, 'empty.bin');
+  });
+
+  when(/^I PUT a multipart form without a file to "([^"]*)"$/, async (url: string) => {
+    let req = request(ctx.app).put(fill(url));
+    if (identity) req = req.set(MOCK_USER_HEADER, identity);
+    response = await req.field('note', 'no file here');
+  });
+
+  /** A binary GET: as the signed-in identity, or anonymously (no identity, token or cookie) with extra headers. */
+  const getFile = async (url: string, anonymous: boolean, headers: Record<string, string> = {}): Promise<void> => {
+    let req = request(ctx.app).get(fill(url));
+    if (identity && !anonymous) req = req.set(MOCK_USER_HEADER, identity);
+    for (const [name, value] of Object.entries(headers)) req = req.set(name, fill(value));
+    response = await req.buffer(true).parse((res, done) => {
+      const chunks: Buffer[] = [];
+      res.on('data', (chunk: Buffer) => chunks.push(chunk));
+      res.on('end', () => {
+        done(null, Buffer.concat(chunks));
+      });
+    });
+  };
+
+  when(/^I GET the file "([^"]*)"$/, async (url: string) => {
+    await getFile(url, false);
+  });
+
+  when(
+    /^I GET the file "([^"]*)" without credentials(?: from origin "([^"]*)")?(?: with the header "([^"]*)" set to "(.*)")?$/,
+    async (url: string, origin?: string, name?: string, value?: string) => {
+      const headers: Record<string, string> = {};
+      if (origin) headers['Origin'] = origin;
+      if (name !== undefined && value !== undefined) headers[name] = value.replace(/\\"/g, '"');
+      await getFile(url, true, headers);
+    },
+  );
+
+  when(/^I GET the file at the response field "([^"]*)" without credentials$/, async (path: string) => {
+    const link = field(path);
+    if (typeof link !== 'string') throw new Error(`The response field "${path}" is not a URL: ${JSON.stringify(link)}`);
+    const url = new URL(link);
+    await getFile(`${url.pathname}${url.search}`, true);
+  });
+
+  then(/^the response field "([^"]*)" should end with "([^"]*)"$/, (path: string, suffix: string) => {
+    expect(String(field(path)).endsWith(fill(suffix))).toBe(true);
+  });
+
+  when(/^I send HEAD "([^"]*)" without credentials$/, async (url: string) => {
+    response = await request(ctx.app).head(fill(url));
+  });
+
+  then('the response should have no body bytes', () => {
+    const body: unknown = last().body;
+    expect(Buffer.isBuffer(body) ? body.length : 0).toBe(0);
+    expect(last().text).toBeFalsy();
+  });
+
+  /** A GET whose path is sent byte for byte (supertest resolves `..` and would never send it). */
+  let raw: { status: number; headers: IncomingHttpHeaders; body: Buffer } | undefined;
+
+  when(/^I GET the raw path "([^"]*)" without credentials from origin "([^"]*)"$/, async (rawPath: string, origin: string) => {
+    const server = createServer(ctx.app);
+    await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+    try {
+      const address = server.address();
+      if (address === null || typeof address === 'string') throw new Error('No port');
+      raw = await new Promise((resolve, reject) => {
+        const req = httpRequest(
+          { host: '127.0.0.1', port: address.port, path: fill(rawPath), method: 'GET', headers: { Origin: origin } },
+          (res) => {
+            const chunks: Buffer[] = [];
+            res.on('data', (chunk: Buffer) => chunks.push(chunk));
+            res.on('end', () => {
+              resolve({ status: res.statusCode ?? 0, headers: res.headers, body: Buffer.concat(chunks) });
+            });
+          },
+        );
+        req.on('error', reject);
+        req.end();
+      });
+    } finally {
+      await new Promise<void>((done) => server.close(() => {
+        done();
+      }));
+    }
+  });
+
+  then(/^the raw response status should be (\d+)$/, (status: string) => {
+    expect(raw?.status).toBe(Number(status));
+  });
+
+  then(/^the raw response header "([^"]*)" should be "([^"]*)"$/, (name: string, value: string) => {
+    expect(raw?.headers[name.toLowerCase()]).toBe(value);
+  });
+
+  then('the file body should be empty', () => {
+    const body: unknown = last().body;
+    expect(Buffer.isBuffer(body) ? body.length : 0).toBe(0);
+    expect(last().headers['content-length'] ?? '0').toBe('0');
+  });
+
+  then(/^the response header "([^"]*)" should be the SHA-256 of the uploaded bytes$/, (name: string) => {
+    if (!lastMedia) throw new Error('Nothing was uploaded');
+    expect(last().headers[name.toLowerCase()]).toBe(`"${createHash('sha256').update(lastMedia).digest('base64url')}"`);
+  });
+
+  given(/^I remember the response header "([^"]*)" as "([^"]*)"$/, (name: string, key: string) => {
+    const value: unknown = last().headers[name.toLowerCase()];
+    if (typeof value !== 'string') throw new Error(`The last response had no ${name} header`);
+    remembered[key] = value;
+  });
+
+  then(/^the response header "([^"]*)" should (be|differ from) the remembered "([^"]*)"$/, (name: string, how: string, key: string) => {
+    const value = remembered[key];
+    if (value === undefined) throw new Error(`Nothing remembered as "${key}"`);
+    if (how === 'be') expect(last().headers[name.toLowerCase()]).toBe(value);
+    else expect(last().headers[name.toLowerCase()]).not.toBe(value);
+  });
+
+  given(/^the object store is the (memory|local|gcs) driver$/, async (driver: TestObjectStore) => {
+    ctx.dispose();
+    ctx = createTestContext({ objectStore: driver });
+    await ctx.ready;
+  });
+
+  then('the response body should be the uploaded bytes', () => {
+    if (!lastMedia) throw new Error('Nothing was uploaded');
+    expect(Buffer.compare(last().body as Buffer, lastMedia)).toBe(0);
+  });
+
+  then(/^the object store should (not )?hold "([^"]*)"$/, async (not: string | undefined, key: string) => {
+    expect(await ctx.repositories.objects.exists(fill(key))).toBe(!not);
+  });
+
+  when(/^the stored object "([^"]*)" disappears$/, async (key: string) => {
+    await ctx.repositories.objects.delete(fill(key));
+  });
+
+  then(/^the response field "([^"]*)" should (be|differ from) the remembered "([^"]*)"$/, (path: string, how: string, name: string) => {
+    const value = remembered[name];
+    if (value === undefined) throw new Error(`Nothing remembered as "${name}"`);
+    if (how === 'be') expect(String(field(path))).toBe(value);
+    else expect(String(field(path))).not.toBe(value);
+  });
+
+  given(/^media uploads are limited to (\d+) bytes$/, async (limit: string) => {
+    ctx = createTestContext({ uploadLimits: { media: Number(limit) } });
+    await ctx.ready;
   });
 
   // Multipart uploads: `@zip`, `@png` and `@text` attach fixture bytes; anything else is a text field.
@@ -275,7 +482,7 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
   };
 
   const anonymousGet = async (url: string): Promise<void> => {
-    response = await request(ctx.app).get(url);
+    response = await request(ctx.app).get(fill(url));
   };
 
   const previewBase = (): string => {
@@ -504,7 +711,7 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
   });
 
   then(/^the response field "(.*)" should equal (.+)$/, (path: string, json: string) => {
-    expect(field(path)).toEqual(JSON.parse(json));
+    expect(field(path)).toEqual(JSON.parse(fill(json)));
   });
 
   then(/^the response list "(.*)" should have no "(.*)" equal to (.+)$/, (path: string, key: string, json: string) => {
@@ -688,6 +895,17 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     ctx.repositories.objects.exists = () => Promise.reject(new Error(message));
   });
 
+  // Postgres mode adds a `database` readiness check (spec 008); here it is a stand-in that answers or fails.
+  given('the server checks a database that answers', async () => {
+    ctx = createTestContext({ readinessChecks: { database: () => Promise.resolve() } });
+    await ctx.ready;
+  });
+
+  given(/^the server checks a database that fails with "(.*)"$/, async (message: string) => {
+    ctx = createTestContext({ readinessChecks: { database: () => Promise.reject(new Error(message)) } });
+    await ctx.ready;
+  });
+
   // Rate limits: low limits and a controllable clock.
   let clockMs = 0;
 
@@ -833,6 +1051,130 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
 
   then('the response body should be empty', () => {
     expect(last().text).toBe('');
+  });
+
+  // Apps (spec 010) ---------------------------------------------------------------------------------------------------
+
+  when(/^I PATCH "([^"]*)" with the FTM schema at version "([^"]*)"$/, async (url: string, version: string) => {
+    await send('PATCH', url, JSON.stringify({ schema: { ...ftmSchemaFixture(), 'x-schema-version': version } }));
+  });
+
+  given(/^"([^"]*)" serves the schema:$/, (url: string, json: string) => {
+    ctx.schemas.serve(url, JSON.parse(json) as Record<string, unknown>);
+  });
+
+  given(/^"([^"]*)" serves the FTM schema at version "([^"]*)"$/, (url: string, version: string) => {
+    ctx.schemas.serve(url, { ...ftmSchemaFixture(), 'x-schema-version': version });
+  });
+
+  given(/^fetching "([^"]*)" fails with "(.*)"$/, (url: string, reason: string) => {
+    ctx.schemas.fail(url, reason);
+  });
+
+  then(/^the schema should have been fetched from "([^"]*)"$/, (url: string) => {
+    expect(ctx.schemas.requests).toEqual([url]);
+  });
+
+  then('no schema should have been fetched', () => {
+    expect(ctx.schemas.requests).toEqual([]);
+  });
+
+  then(/^the response field "(.*)" should be the same as the response field "(.*)"$/, (path: string, other: string) => {
+    expect(field(path)).toEqual(field(other));
+  });
+
+  then(/^the response field "(.*)" should be absent$/, (path: string) => {
+    expect(field(path)).toBeUndefined();
+  });
+
+  /** The English starter document, its levels cycled to `levels` entries when given (a full-size document). */
+  const starterDocument = (levels?: number): Record<string, unknown> => {
+    const document = ftmEnglishStarterFixture();
+    const starter = document['Levels'];
+    if (levels !== undefined && Array.isArray(starter)) {
+      document['Levels'] = Array.from({ length: levels }, (_, i): unknown => starter[i % starter.length]);
+    }
+    return document;
+  };
+
+  when(/^I POST the English starter fixture as "([^"]*)" in "([^"]*)" to "([^"]*)"$/, async (name: string, lang: string, url: string) => {
+    await send('POST', url, JSON.stringify({ name, langCode: lang, data: starterDocument() }));
+  });
+
+  when(
+    /^I POST the English starter fixture with (\d+) levels as "([^"]*)" in "([^"]*)" to "([^"]*)"$/,
+    async (levels: string, name: string, lang: string, url: string) => {
+      await send('POST', url, JSON.stringify({ name, langCode: lang, data: starterDocument(Number(levels)) }));
+    },
+  );
+
+  when(/^I PATCH "([^"]*)" with the English starter fixture titled "([^"]*)"$/, async (url: string, title: string) => {
+    await send('PATCH', url, JSON.stringify({ data: { ...starterDocument(), title } }));
+  });
+
+  then('the response body should be exactly the English starter fixture', () => {
+    expect(last().text).toBe(JSON.stringify(ftmEnglishStarterFixture()));
+  });
+
+  given(/^the API trusts (\d+) proxy hops?$/, async (hops: string) => {
+    ctx.dispose();
+    ctx = createTestContext({ trustProxy: Number(hops) });
+    await ctx.ready;
+  });
+
+  when(/^I GET "([^"]*)" with the headers:$/, async (url: string, rows: { name: string; value: string }[]) => {
+    await send('GET', url, undefined, undefined, cookie, Object.fromEntries(rows.map(({ name, value }) => [name, value])));
+  });
+
+  given(/^the public API base is "(.*)"$/, async (base: string) => {
+    ctx = createTestContext({ publicApiBase: base });
+    await ctx.ready;
+  });
+
+  then(/^the response field "(.*)" should be exactly the English starter fixture$/, (path: string) => {
+    // Same keys in the same order, strings unchanged.
+    expect(JSON.stringify(field(path))).toBe(JSON.stringify(ftmEnglishStarterFixture()));
+  });
+
+  then(
+    /^the error details should contain the path "([^"]*)" with a message mentioning "([^"]*)"(?: and "([^"]*)")?$/,
+    (path: string, text: string, more: string | undefined) => {
+      const details = (last().body as ErrorBody).error.details;
+      if (!Array.isArray(details)) throw new Error(`No error details in ${JSON.stringify(last().body)}`);
+      const matches = (details as { path?: unknown; message?: unknown }[]).filter(
+        (issue) =>
+          issue.path === path &&
+          typeof issue.message === 'string' &&
+          issue.message.includes(text) &&
+          (more === undefined || issue.message.includes(more)),
+      );
+      expect({ details, matches: matches.length }).toMatchObject({ matches: 1 });
+    },
+  );
+
+  when(
+    /^I PATCH "([^"]*)" with the FTM schema still at version "([^"]*)" but also requiring the string "([^"]*)"$/,
+    async (url: string, version: string, property: string) => {
+      const schema = ftmSchemaFixture();
+      const properties = schema['properties'];
+      const required = schema['required'];
+      if (typeof properties !== 'object' || properties === null || !Array.isArray(required)) {
+        throw new Error('The FTM schema fixture has no top-level properties or required list');
+      }
+      schema['x-schema-version'] = version;
+      schema['properties'] = { ...properties, [property]: { type: 'string' } };
+      schema['required'] = [...(required as unknown[]), property];
+      await send('PATCH', url, JSON.stringify({ schema }));
+    },
+  );
+
+  when(/^I PATCH "([^"]*)" with the English starter fixture plus "([^"]*)" set to "([^"]*)"$/, async (url: string, key: string, value: string) => {
+    await send('PATCH', url, JSON.stringify({ data: { ...starterDocument(), [key]: value } }));
+  });
+
+  then(/^the response field "(.*)" should be exactly the FTM schema fixture$/, (path: string) => {
+    // Same keys in the same order: the stored schema comes back as it was sent.
+    expect(JSON.stringify(field(path))).toBe(JSON.stringify(ftmSchemaFixture()));
   });
 };
 

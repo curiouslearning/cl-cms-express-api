@@ -1,20 +1,29 @@
 import { createApp, startCms } from '@/app';
 import { appOptionsFromEnv } from '@/config/app-options';
-import { loadEnv } from '@/config/env';
+import { loadEnvOrExit, objectStoreConfigOf } from '@/config/env';
 import { contentItemBlobs } from '@/features/content-items';
 import { createRepositories } from '@/shared/data/repositories';
+import { createDatabase } from '@/shared/db/client';
+import { describeDatabaseError } from '@/shared/db/startup';
 import { createLogger } from '@/shared/http/logging';
 import { loadEnvFile } from '@/shared/runtime/env-file';
 import { createShutdown } from '@/shared/runtime/shutdown';
-import { createLocalObjectStore } from '@/shared/storage/object-store';
+import { createConfiguredObjectStore } from '@/shared/storage/object-store-config';
 
 // Before validation: `.env` (or ENV_FILE) fills in what the real environment does not set.
 loadEnvFile(process.env['ENV_FILE'] ?? '.env');
-const env = loadEnv();
+// Invalid configuration: one line, no stack trace, exit 1. LOG_LEVEL may be the invalid variable, hence level error.
+const env = loadEnvOrExit(process.env, {
+  logger: createLogger({ level: 'error' }),
+  exit: (code) => process.exit(code),
+});
 const logger = createLogger({ level: env.LOG_LEVEL });
+// DATA_SOURCE=postgres: one pool for the process. Nothing connects until the first query.
+const database = env.database ? createDatabase(env.database, { logger }) : null;
 const repositories = createRepositories(env.DATA_SOURCE, {
-  // Mock blobs live on disk in development so uploads survive restarts; seeds are written once.
-  objects: createLocalObjectStore(env.OBJECT_STORE_DIR, contentItemBlobs()),
+  db: database?.db,
+  // Files live on disk in development (uploads survive restarts; seeds are written once) or in the GCS bucket.
+  overrides: { objects: await createConfiguredObjectStore(objectStoreConfigOf(env), { seed: contentItemBlobs() }) },
 });
 // Set by the shutdown controller; readiness answers 503 from then on.
 let draining = false;
@@ -24,10 +33,19 @@ const app = createApp({
   repositories,
   ...appOptionsFromEnv(env),
   logger,
-  readiness: { isDraining: () => draining },
+  // Postgres mode: readiness also runs `select 1` (within the 2 s readiness timeout).
+  readiness: { isDraining: () => draining, checks: database ? { database: database.ping } : {} },
 });
 
-await startCms({ repositories });
+try {
+  await startCms({ repositories });
+} catch (error: unknown) {
+  // Without its data the server cannot serve: say why in one line (no stack trace, no password) and stop.
+  if (!env.database) throw error;
+  logger.error('start-up failed', { err: describeDatabaseError(error, env.database.url) });
+  await database?.close();
+  process.exit(1);
+}
 
 const server = app.listen(env.PORT, () => {
   logger.info('server listening', {

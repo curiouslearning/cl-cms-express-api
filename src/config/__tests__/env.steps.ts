@@ -1,6 +1,6 @@
 import { defineFeature, loadFeature } from 'jest-cucumber';
 import { featurePath } from '@test/support/test-app';
-import { loadEnv, type Env } from '../env';
+import { loadEnv, loadEnvOrExit, type Env } from '../env';
 
 const feature = loadFeature(featurePath(__dirname, 'env.feature'));
 
@@ -89,6 +89,71 @@ defineFeature(feature, (test) => {
     });
   });
 
+  const givenEnvironment = (given: (m: string, fn: (table: { name: string; value: string }[]) => void) => void) => {
+    given('the environment:', (table) => {
+      source = Object.fromEntries(table.map(({ name, value }) => [name, value]));
+    });
+  };
+
+  const databaseSettings = (then: (m: RegExp, fn: (...args: string[]) => void) => void): void => {
+    then(
+      /^the database settings should be "(.*)" with a pool of (\d+), idle (\d+) ms and connect timeout (\d+) ms$/,
+      (url, poolMax, idleMs, connectTimeoutMs) => {
+        expect(failure).toBeUndefined();
+        expect(env?.database).toEqual({
+          url,
+          poolMax: Number(poolMax),
+          idleMs: Number(idleMs),
+          connectTimeoutMs: Number(connectTimeoutMs),
+        });
+      },
+    );
+  };
+
+  test('Postgres mode reads the database settings, with defaults for the pool', ({ given, when, then }) => {
+    givenEnvironment(given);
+    when('the configuration is loaded', whenLoaded);
+    databaseSettings(then);
+  });
+
+  test('The pool can be tuned in Postgres mode', ({ given, when, then }) => {
+    givenEnvironment(given);
+    when('the configuration is loaded', whenLoaded);
+    databaseSettings(then);
+  });
+
+  const failsMentioning = (then: (m: RegExp, fn: (a: string, b: string) => void) => void): void => {
+    then(/^loading should fail with a message mentioning "(.*)" and "(.*)"$/, (variable: string, reason: string) => {
+      expect(env).toBeUndefined();
+      expect(failure?.message).toContain(variable);
+      expect(failure?.message).toContain(reason);
+    });
+  };
+
+  test('Invalid database settings stop Postgres mode, naming the variable', ({ given, when, then }) => {
+    givenEnvironment(given);
+    when('the configuration is loaded', whenLoaded);
+    failsMentioning(then);
+  });
+
+  test('Invalid pool settings stop Postgres mode, naming the variable', ({ given, when, then }) => {
+    givenEnvironment(given);
+    when('the configuration is loaded', whenLoaded);
+    failsMentioning(then);
+  });
+
+  test('Mock mode does not read the database settings', ({ given, when, then }) => {
+    givenEnvironment(given);
+    when('the configuration is loaded', whenLoaded);
+    then('there should be no database settings', () => {
+      expect(failure).toBeUndefined();
+      expect(env?.DATA_SOURCE).toBe('mock');
+      expect(env?.database).toBeNull();
+      expect(Object.keys(env ?? {})).not.toContain('DATABASE_URL');
+      expect(Object.keys(env ?? {})).not.toContain('PG_POOL_MAX');
+    });
+  });
+
   test('There is no default mock user', ({ given, when, then }) => {
     given(/^the environment variable "(.*)" is set to "(.*)"$/, (key: string, value: string) => {
       source = { [key]: value };
@@ -99,4 +164,106 @@ defineFeature(feature, (test) => {
       expect(Object.keys(env ?? {})).not.toContain(key);
     });
   });
+  describe('server start-up', () => {
+    const lines: { msg: string; fields: Record<string, unknown> | undefined }[] = [];
+    let exitCode: number | undefined;
+
+    beforeEach(() => {
+      lines.length = 0;
+      exitCode = undefined;
+    });
+
+    const whenServerLoads = (): void => {
+      const exited = new Error('exited');
+      try {
+        env = loadEnvOrExit(source, {
+          logger: { error: (msg, fields) => lines.push({ msg, fields }) },
+          exit: (code) => {
+            exitCode = code;
+            throw exited;
+          },
+        });
+      } catch (error: unknown) {
+        if (error !== exited) throw error;
+      }
+    };
+
+    test('The server reports invalid configuration in one line and exits 1, without a stack trace', ({
+      given,
+      when,
+      then,
+      and,
+    }) => {
+      givenEnvironment(given);
+      when('the server loads its configuration', whenServerLoads);
+      then(/^it should log one "(.*)" line mentioning "(.*)"$/, (msg: string, variable: string) => {
+        expect(lines).toHaveLength(1);
+        expect(lines[0]?.msg).toBe(msg);
+        expect(String(lines[0]?.fields?.['err'])).toContain(variable);
+      });
+      and('the line should not contain a stack trace', () => {
+        expect(Object.keys(lines[0]?.fields ?? {})).toEqual(['err']);
+        expect(String(lines[0]?.fields?.['err'])).not.toMatch(/\n\s+at /);
+      });
+      and(/^the server should exit with code (\d+)$/, (code: string) => {
+        expect(exitCode).toBe(Number(code));
+      });
+    });
+
+    test('The server starts on a valid configuration without logging or exiting', ({ given, when, then }) => {
+      given('an empty environment', () => {
+        source = {};
+      });
+      when('the server loads its configuration', whenServerLoads);
+      then('nothing should be logged and the server should not exit', () => {
+        expect(lines).toHaveLength(0);
+        expect(exitCode).toBeUndefined();
+        expect(env?.PORT).toBe(3000);
+      });
+    });
+  });
+  const publicApiBase = (then: (m: RegExp | string, fn: (value: string) => void) => void): void => {
+    then(/^the public API base should be "(.*)"$/, (value: string) => {
+      expect(failure).toBeUndefined();
+      expect(env?.PUBLIC_API_BASE).toBe(value === '' ? undefined : value);
+    });
+  };
+
+  test('The public API base is optional (spec 010)', ({ given, when, then }) => {
+    given('an empty environment', () => {
+      source = {};
+    });
+    when('the configuration is loaded', whenLoaded);
+    then('the public API base should be unset', () => {
+      expect(failure).toBeUndefined();
+      expect(env?.PUBLIC_API_BASE).toBeUndefined();
+    });
+  });
+
+  test('The public API base is an absolute http(s) URL, kept without trailing slashes (spec 010)', ({ given, when, then }) => {
+    givenVariable(given);
+    when('the configuration is loaded', whenLoaded);
+    publicApiBase(then);
+  });
+
+  test('Anything else is refused, naming the variable (spec 010)', ({ given, when, then }) => {
+    givenVariable(given);
+    when('the configuration is loaded', whenLoaded);
+    then(/^loading should fail with a message mentioning "(.*)"$/, (text: string) => {
+      expect(failure?.message).toContain(text);
+    });
+  });
+
+  for (const title of [
+    'The GCS object store driver needs its bucket (spec 009)',
+    'An unknown object store driver is refused (spec 009)',
+  ]) {
+    test(title, ({ given, when, then }) => {
+      givenVariable(given);
+      when('the configuration is loaded', whenLoaded);
+      then(/^loading should fail with a message mentioning "(.*)"$/, (text: string) => {
+        expect(failure?.message).toContain(text);
+      });
+    });
+  }
 });

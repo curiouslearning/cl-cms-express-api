@@ -1,5 +1,5 @@
 Feature: The published contract matches the server
-  docs/openapi.yaml is the contract both cl-express-api and cl-cms-app follow (decision D1).
+  docs/openapi.yaml is the contract both cl-cms-express-api and cl-cms-app follow (decision D1).
   It must list exactly the routes the server mounts, with the credential each one requires.
 
   Background:

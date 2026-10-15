@@ -3,7 +3,7 @@
 Start the API with mock data and mock auth (the defaults):
 
 ```sh
-cd cl-express-api
+cd cl-cms-express-api
 npm run dev                      # http://localhost:3000, DATA_SOURCE=mock, AUTH_PROVIDER=mock
 ```
 

@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: Curious Learning CMS API
   version: 0.4.0
-  summary: REST contract shared by cl-express-api and cl-cms-app (decision D1).
+  summary: REST contract shared by cl-cms-express-api and cl-cms-app (decision D1).
   description: |
     Normative contract for the CMS backend. Spec: `specs/002-cms-api-contract/`.
 
@@ -49,6 +49,10 @@ tags:
     description: Sandboxed game previews; capability URLs, no session.
   - name: tokens
   - name: users
+  - name: phonics
+    description: Graphemes, phonemes, sounds and words per language (spec 009, contract v1).
+  - name: apps
+    description: Apps (games), their content schemas and their per-language contents (spec 010).
 
 paths:
   /health:
@@ -1105,6 +1109,867 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  # ── Phonics (spec 009) ─────────────────────────────────────────────────────
+  /api/phonemes:
+    get:
+      tags: [phonics]
+      operationId: listPhonemes
+      summary: A language's phonemes, sorted by label (an unknown language has none)
+      x-roles: [admin, user, contributor]
+      parameters:
+        - $ref: '#/components/parameters/LanguageQuery'
+      responses:
+        '200':
+          description: Phonemes.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Phoneme' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [phonics]
+      operationId: createPhoneme
+      summary: Create a phoneme (label unique in the language, case-sensitive)
+      x-roles: [admin, user]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [languageCode, label]
+              properties:
+                languageCode: { type: string, minLength: 1, maxLength: 64, description: An existing language (400 otherwise). }
+                label: { type: string, minLength: 1, maxLength: 100, description: Trimmed. }
+                ipa: { type: [string, 'null'], maxLength: 100, description: Trimmed; empty is null. }
+      responses:
+        '201':
+          description: Created.
+          headers:
+            Location: { $ref: '#/components/headers/Location' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Phoneme' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/phonemes/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    patch:
+      tags: [phonics]
+      operationId: updatePhoneme
+      summary: Relabel a phoneme or change its IPA (the language is immutable)
+      x-roles: [admin, user]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                label: { type: string, minLength: 1, maxLength: 100 }
+                ipa: { type: [string, 'null'], maxLength: 100, description: Empty or null clears it. }
+      responses:
+        '200':
+          description: The updated phoneme.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Phoneme' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    delete:
+      tags: [phonics]
+      operationId: deletePhoneme
+      summary: Delete a phoneme no sound uses (409 otherwise)
+      x-roles: [admin, user]
+      responses:
+        '204': { description: Deleted. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/graphemes:
+    get:
+      tags: [phonics]
+      operationId: listGraphemes
+      summary: A language's graphemes with their sounds, sorted by text (an unknown language has none)
+      x-roles: [admin, user, contributor]
+      parameters:
+        - $ref: '#/components/parameters/LanguageQuery'
+      responses:
+        '200':
+          description: Graphemes.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Grapheme' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [phonics]
+      operationId: createGrapheme
+      summary: Create a grapheme (text unique in the language, case-sensitive)
+      x-roles: [admin, user]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [languageCode, text]
+              properties:
+                languageCode: { type: string, minLength: 1, maxLength: 64, description: An existing language (400 otherwise). }
+                text: { type: string, minLength: 1, maxLength: 100, description: Trimmed. }
+                notes: { type: string, maxLength: 1000, default: '' }
+      responses:
+        '201':
+          description: Created (no sounds yet).
+          headers:
+            Location: { $ref: '#/components/headers/Location' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Grapheme' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/graphemes/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [phonics]
+      operationId: getGrapheme
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: The grapheme.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Grapheme' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [phonics]
+      operationId: updateGrapheme
+      summary: Change the text or notes (the language is immutable)
+      x-roles: [admin, user]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                text: { type: string, minLength: 1, maxLength: 100 }
+                notes: { type: string, maxLength: 1000 }
+      responses:
+        '200':
+          description: The updated grapheme.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Grapheme' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    delete:
+      tags: [phonics]
+      operationId: deleteGrapheme
+      summary: Delete a grapheme, its sounds and their files (409 while a word uses one of its sounds)
+      x-roles: [admin, user]
+      responses:
+        '204': { description: Deleted. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/graphemes/{id}/sounds:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [phonics]
+      operationId: addGraphemeSound
+      summary: Link the grapheme to a phoneme of its language; the new sound goes last
+      x-roles: [admin, user]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [phonemeId]
+              properties:
+                phonemeId: { type: string, format: uuid, description: A phoneme of the grapheme's language (400 otherwise). }
+      responses:
+        '201':
+          description: Created.
+          headers:
+            Location: { $ref: '#/components/headers/Location' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Sound' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/graphemes/{id}/sounds/{soundId}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/SoundId'
+    patch:
+      tags: [phonics]
+      operationId: updateGraphemeSound
+      summary: Relink a sound to another phoneme of the language, or move it in the order
+      x-roles: [admin, user]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                phonemeId: { type: string, format: uuid }
+                sortOrder: { type: integer, minimum: 0, maximum: 1000000 }
+      responses:
+        '200':
+          description: The updated sound.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Sound' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    delete:
+      tags: [phonics]
+      operationId: deleteGraphemeSound
+      summary: Delete a sound and its audio (409 while a word uses it)
+      x-roles: [admin, user]
+      responses:
+        '204': { description: Deleted. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/words:
+    get:
+      tags: [phonics]
+      operationId: listWords
+      summary: A language's words with their segments, sorted by text (an unknown language has none)
+      x-roles: [admin, user, contributor]
+      parameters:
+        - $ref: '#/components/parameters/LanguageQuery'
+      responses:
+        '200':
+          description: Words.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Word' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [phonics]
+      operationId: createWord
+      summary: Create a word from sounds (text unique in the language, case-sensitive)
+      x-roles: [admin, user]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [languageCode, text, segments]
+              properties:
+                languageCode: { type: string, minLength: 1, maxLength: 64, description: An existing language (400 otherwise). }
+                text: { type: string, minLength: 1, maxLength: 100, description: Trimmed. }
+                segments:
+                  type: array
+                  maxItems: 100
+                  description: Sound ids in order; each a sound of a grapheme of the language (400 otherwise). May repeat; may be empty.
+                  items: { type: string, format: uuid }
+      responses:
+        '201':
+          description: Created.
+          headers:
+            Location: { $ref: '#/components/headers/Location' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Word' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/words/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [phonics]
+      operationId: getWord
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: The word.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Word' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [phonics]
+      operationId: updateWord
+      summary: Change the text and/or replace every segment (the language is immutable)
+      x-roles: [admin, user]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                text: { type: string, minLength: 1, maxLength: 100 }
+                segments:
+                  type: array
+                  maxItems: 100
+                  description: Replaces the whole list.
+                  items: { type: string, format: uuid }
+      responses:
+        '200':
+          description: The updated word.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Word' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    delete:
+      tags: [phonics]
+      operationId: deleteWord
+      summary: Delete a word, its segments and its audio
+      x-roles: [admin, user]
+      responses:
+        '204': { description: Deleted. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/graphemes/{id}/image:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    put:
+      tags: [phonics]
+      operationId: putGraphemeImage
+      summary: Upload or replace the grapheme's image (a replaced file of another type is deleted)
+      description: Multipart field `file` (≤ 5 MB), declared type `image/png`, `image/jpeg` or `image/webp`.
+      x-roles: [admin, user]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { $ref: '#/components/schemas/MediaUpload' }
+            encoding:
+              file: { contentType: 'image/png, image/jpeg, image/webp' }
+      responses:
+        '200':
+          description: The grapheme (`hasImage` true, `updatedAt` changed).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Grapheme' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+    get:
+      tags: [phonics]
+      operationId: getGraphemeImage
+      summary: The image bytes (unknown query parameters such as `?v=` are ignored)
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: The image, with its stored content type.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/PrivateNoCache' }
+          content:
+            image/png: { schema: { type: string, format: binary } }
+            image/jpeg: { schema: { type: string, format: binary } }
+            image/webp: { schema: { type: string, format: binary } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [phonics]
+      operationId: deleteGraphemeImage
+      summary: Remove the image (idempotent)
+      x-roles: [admin, user]
+      responses:
+        '204': { description: Removed, or there was none. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/graphemes/{id}/sounds/{soundId}/audio:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/SoundId'
+    put:
+      tags: [phonics]
+      operationId: putGraphemeSoundAudio
+      summary: Upload or replace the sound's audio (a replaced file of another type is deleted)
+      description: >-
+        Multipart field `file` (≤ 5 MB), declared type `audio/mpeg`, `audio/wav`, `audio/ogg` or `audio/webm`.
+        `audio/x-wav`, `audio/wave` and `audio/vnd.wave` are stored as `audio/wav`; `audio/mp3` as `audio/mpeg`;
+        `video/webm` as `audio/webm`.
+      x-roles: [admin, user]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { $ref: '#/components/schemas/MediaUpload' }
+            encoding:
+              file: { contentType: 'audio/mpeg, audio/wav, audio/ogg, audio/webm' }
+      responses:
+        '200':
+          description: The sound (`hasAudio` true).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Sound' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+    get:
+      tags: [phonics]
+      operationId: getGraphemeSoundAudio
+      summary: The audio bytes (unknown query parameters such as `?v=` are ignored)
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: The audio, with its stored content type.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/PrivateNoCache' }
+          content:
+            audio/mpeg: { schema: { type: string, format: binary } }
+            audio/wav: { schema: { type: string, format: binary } }
+            audio/ogg: { schema: { type: string, format: binary } }
+            audio/webm: { schema: { type: string, format: binary } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [phonics]
+      operationId: deleteGraphemeSoundAudio
+      summary: Remove the sound's audio (idempotent)
+      x-roles: [admin, user]
+      responses:
+        '204': { description: Removed, or there was none. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/words/{id}/audio:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    put:
+      tags: [phonics]
+      operationId: putWordAudio
+      summary: Upload or replace the word's audio (same types and limit as sound audio)
+      x-roles: [admin, user]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { $ref: '#/components/schemas/MediaUpload' }
+            encoding:
+              file: { contentType: 'audio/mpeg, audio/wav, audio/ogg, audio/webm' }
+      responses:
+        '200':
+          description: The word (`hasAudio` true, `updatedAt` changed).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Word' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+    get:
+      tags: [phonics]
+      operationId: getWordAudio
+      summary: The audio bytes (unknown query parameters such as `?v=` are ignored)
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: The audio, with its stored content type.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/PrivateNoCache' }
+          content:
+            audio/mpeg: { schema: { type: string, format: binary } }
+            audio/wav: { schema: { type: string, format: binary } }
+            audio/ogg: { schema: { type: string, format: binary } }
+            audio/webm: { schema: { type: string, format: binary } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [phonics]
+      operationId: deleteWordAudio
+      summary: Remove the word's audio (idempotent)
+      x-roles: [admin, user]
+      responses:
+        '204': { description: Removed, or there was none. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  # ── Apps (spec 010) ────────────────────────────────────────────────────────
+  /api/apps:
+    get:
+      tags: [apps]
+      operationId: listApps
+      summary: Apps, by name, with their content count
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: Apps.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/AppSummary' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [apps]
+      operationId: createApp
+      summary: Register an app; its content schema is uploaded or fetched from the app
+      description: >-
+        Bodies under /api/apps may be up to 5 MB and are parsed only after authentication. The schema must be a JSON
+        object with a non-empty string `x-schema-version` that compiles with Ajv 8 (draft 2020-12, strict mode, no
+        `format` support); otherwise 400 `VALIDATION_ERROR` with `details[0].path = ["schema"]`. Without `schema`, the
+        API checks the name (409), then fetches `schemaUrl` (contract v2 §4: GET without credentials, 10 s, 5 MB, at
+        most 3 http(s) redirects, a 2xx JSON object) and sets `schemaFetchedAt`; any fetch problem is 422
+        `SCHEMA_FETCH_FAILED`. Known MVP risks: an admin can make the API fetch any http(s) URL (SSRF), and an admin
+        schema with a catastrophic `pattern` can stall content validation (ReDoS).
+      x-roles: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name, url]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 100, description: Trimmed; unique, case-sensitive. }
+                url: { type: string, format: uri, maxLength: 2048, description: 'Absolute http(s) URL without a username or password (400 otherwise); trimmed.' }
+                schema: { $ref: '#/components/schemas/AppSchemaDocument' }
+      responses:
+        '201':
+          description: Created.
+          headers:
+            Location: { $ref: '#/components/headers/Location' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/App' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '422': { $ref: '#/components/responses/SchemaFetchFailed' }
+  /api/apps/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [apps]
+      operationId: getApp
+      summary: One app with its schema
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: The app.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/App' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [apps]
+      operationId: updateApp
+      summary: Change an app's name, URL or schema
+      description: >-
+        A new schema sets `schemaVersion` from its `x-schema-version` and `schemaFetchedAt` to null; existing contents
+        are not re-validated and keep their own `schemaVersion`. An empty body returns the app unchanged.
+      x-roles: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                name: { type: string, minLength: 1, maxLength: 100 }
+                url: { type: string, format: uri, maxLength: 2048, description: 'Absolute http(s) URL without a username or password; does not re-fetch the schema.' }
+                schema: { $ref: '#/components/schemas/AppSchemaDocument' }
+      responses:
+        '200':
+          description: The updated app.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/App' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+    delete:
+      tags: [apps]
+      operationId: deleteApp
+      summary: Delete an app without contents (409 otherwise)
+      x-roles: [admin]
+      responses:
+        '204': { description: Deleted. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/apps/{id}/schema/reload:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [apps]
+      operationId: reloadAppSchema
+      summary: Fetch the app's schema again from its schemaUrl and store it
+      description: >-
+        Fetches `schemaUrl` like a create without `schema`, checks the result like an uploaded schema, and stores it
+        like a PATCH of `schema` (contents are not re-validated), with `schemaFetchedAt` set. A failure changes nothing.
+      x-roles: [admin]
+      responses:
+        '200':
+          description: The app with its new schema.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/App' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/SchemaFetchFailed' }
+  /api/apps/{id}/contents:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [apps]
+      operationId: listAppContents
+      summary: An app's contents, without their documents, by name then language
+      x-roles: [admin, user, contributor]
+      parameters:
+        - name: lang
+          in: query
+          required: false
+          description: Only this language (an unknown one lists nothing).
+          schema: { type: string, minLength: 1, maxLength: 64 }
+      responses:
+        '200':
+          description: Contents.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/AppContentSummary' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [apps]
+      operationId: createAppContent
+      summary: Create a content whose document matches the app's current schema
+      x-roles: [admin, user]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name, langCode, data]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 100, description: Trimmed; unique per app and language. }
+                langCode: { type: string, minLength: 1, maxLength: 64, description: An existing language (400 otherwise). }
+                data: { type: object, description: The content document (a JSON object). }
+      responses:
+        '201':
+          description: Created, stamped with the app's schemaVersion.
+          headers:
+            Location: { $ref: '#/components/headers/Location' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AppContent' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '422': { $ref: '#/components/responses/ContentInvalid' }
+  /api/apps/{id}/contents/{contentId}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/ContentId'
+    get:
+      tags: [apps]
+      operationId: getAppContent
+      summary: One content of the app, with its document
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: The content.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AppContent' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [apps]
+      operationId: updateAppContent
+      summary: Change a content; the resulting document is re-validated and stamped with the app's current version
+      description: >-
+        Every PATCH, even an empty one or one without `data`, validates the resulting document against the app's
+        current schema (422 otherwise) and sets `schemaVersion` to the app's.
+      x-roles: [admin, user]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                name: { type: string, minLength: 1, maxLength: 100 }
+                langCode: { type: string, minLength: 1, maxLength: 64 }
+                data: { type: object }
+      responses:
+        '200':
+          description: The updated content.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AppContent' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '422': { $ref: '#/components/responses/ContentInvalid' }
+    delete:
+      tags: [apps]
+      operationId: deleteAppContent
+      summary: Delete a content
+      x-roles: [admin, user]
+      responses:
+        '204': { description: Deleted. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/public/contents/{contentId}:
+    parameters:
+      - $ref: '#/components/parameters/PublicContentId'
+    get:
+      tags: [apps]
+      operationId: getPublicContent
+      summary: A content's document, for the launched app (no credential, any origin)
+      description: >-
+        Returns exactly the stored document. Every response (errors and preflights included) carries
+        `Access-Control-Allow-Origin: *` and never `Access-Control-Allow-Credentials`; responses carry
+        `Cache-Control: no-store`. Rate limited like the rest of /api. Known MVP risk: anyone holding a content id can
+        read it (ids are random UUIDs).
+      security: []
+      x-roles: []
+      responses:
+        '200':
+          description: The content document.
+          headers:
+            Access-Control-Allow-Origin: { schema: { type: string, enum: ['*'] } }
+            Cache-Control: { schema: { type: string, enum: [no-store] } }
+          content:
+            application/json:
+              schema: { type: object }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/public/graphemes/{graphemeId}/sounds/{soundId}/audio:
+    parameters:
+      - $ref: '#/components/parameters/PublicGraphemeId'
+      - $ref: '#/components/parameters/SoundId'
+    get:
+      tags: [phonics]
+      operationId: getPublicSoundAudio
+      summary: A grapheme sound's audio, for games (no credential, any origin)
+      description: >-
+        The stored audio bytes with the stored content type (spec 011, contract v3 §5); a sound's `publicAudioUrl`
+        points here. Every response (304, errors and preflights included) carries `Access-Control-Allow-Origin: *`,
+        never `Access-Control-Allow-Credentials` or `Vary: *`, and `Cache-Control: no-cache`. A 200 carries a strong `ETag` (the
+        SHA-256 of the bytes); a matching `If-None-Match` is a 304 without a body. 404 when the grapheme or sound is
+        unknown, the sound belongs to another grapheme, or there is no audio. Rate limited like the rest of /api.
+        Known MVP risk: anyone with the link can fetch the audio (ids are random UUIDs).
+      security: []
+      x-roles: []
+      responses:
+        '200': { $ref: '#/components/responses/PublicAudio' }
+        '304': { $ref: '#/components/responses/PublicAudioNotModified' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/public/words/{wordId}/audio:
+    parameters:
+      - $ref: '#/components/parameters/PublicWordId'
+    get:
+      tags: [phonics]
+      operationId: getPublicWordAudio
+      summary: A word's audio, for games (no credential, any origin)
+      description: >-
+        Like `getPublicSoundAudio`, for a word; a word's `publicAudioUrl` points here. 404 when the word is unknown or
+        has no audio. Known MVP risk: anyone with the link can fetch the audio (ids are random UUIDs).
+      security: []
+      x-roles: []
+      responses:
+        '200': { $ref: '#/components/responses/PublicAudio' }
+        '304': { $ref: '#/components/responses/PublicAudioNotModified' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
 components:
   securitySchemes:
     cookieAuth:
@@ -1135,10 +2000,49 @@ components:
       description: Unguessable preview capability (base64url, 43 characters), valid 30 minutes.
       schema: { type: string, pattern: '^[A-Za-z0-9_-]{43}$' }
 
+    LanguageQuery:
+      name: language
+      in: query
+      required: true
+      description: Language code (required; 400 when missing).
+      schema: { type: string, minLength: 1, maxLength: 64 }
+
+    SoundId:
+      name: soundId
+      in: path
+      required: true
+      description: A sound of the grapheme in the path (404 otherwise).
+      schema: { type: string, format: uuid }
+
+    PublicGraphemeId:
+      name: graphemeId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    PublicWordId:
+      name: wordId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    PublicContentId:
+      name: contentId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    ContentId:
+      name: contentId
+      in: path
+      required: true
+      description: A content of the app in the path (404 otherwise).
+      schema: { type: string, format: uuid }
+
   headers:
     Location:
       description: URL of the created resource (or of the status to poll, for 202).
       schema: { type: string }
+    PrivateNoCache:
+      description: '`private, no-cache`: files are for signed-in users and are revalidated on every use.'
+      schema: { type: string, enum: ['private, no-cache'] }
 
   responses:
     BadRequest:
@@ -1163,6 +2067,23 @@ components:
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
+    PublicAudio:
+      description: The audio, with its stored content type.
+      headers:
+        Access-Control-Allow-Origin: { schema: { type: string, enum: ['*'] } }
+        Cache-Control: { schema: { type: string, enum: [no-cache] } }
+        ETag: { description: 'Strong: `"<base64url SHA-256 of the bytes>"`.', schema: { type: string } }
+      content:
+        audio/mpeg: { schema: { type: string, format: binary } }
+        audio/wav: { schema: { type: string, format: binary } }
+        audio/ogg: { schema: { type: string, format: binary } }
+        audio/webm: { schema: { type: string, format: binary } }
+    PublicAudioNotModified:
+      description: '`If-None-Match` matched the current `ETag`; no body.'
+      headers:
+        Access-Control-Allow-Origin: { schema: { type: string, enum: ['*'] } }
+        Cache-Control: { schema: { type: string, enum: [no-cache] } }
+        ETag: { schema: { type: string } }
     NotFound:
       description: '`NOT_FOUND`.'
       content:
@@ -1174,7 +2095,23 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
     PayloadTooLarge:
-      description: '`PAYLOAD_TOO_LARGE`: JSON body over 100 kB, or an upload over its limit (file 200 MB, icon 2 MB).'
+      description: '`PAYLOAD_TOO_LARGE`: JSON body over 100 kB (5 MB under /api/apps), or an upload over its limit (file 200 MB, icon 2 MB, phonics image or audio 5 MB).'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    ContentInvalid:
+      description: >-
+        `CONTENT_INVALID`: the document does not match the app's current schema. `details` lists at most 50 problems as
+        `{ path, message }`, `path` being the JSON Pointer of the offending value (`/` for the document root); the
+        message gives the total, e.g. "Content does not match the app schema 2.0.0 (3 problems)".
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    SchemaFetchFailed:
+      description: >-
+        `SCHEMA_FETCH_FAILED`: the app's schema could not be fetched from `schemaUrl` (network error, timeout, non-2xx,
+        over 5 MB, too many or non-http(s) redirects, not JSON, not an object). The message names the URL and the
+        reason; no `details`.
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
@@ -1194,6 +2131,155 @@ components:
           schema: { $ref: '#/components/schemas/Error' }
 
   schemas:
+    AppSchemaDocument:
+      type: object
+      description: >-
+        A JSON Schema (draft 2020-12) document with a top-level string `x-schema-version`. The annotation keyword
+        `x-cms-source` (contract v3 §5: `"grapheme"`, `"word"`, `"audio"` or a list of them, on string properties) is
+        accepted anywhere with any value and never affects validation.
+      required: [x-schema-version]
+      properties:
+        x-schema-version: { type: string, minLength: 1 }
+      additionalProperties: true
+    AppSummary:
+      type: object
+      required: [id, name, url, schemaVersion, contentCount, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        url: { type: string }
+        schemaVersion: { type: string, description: 'The schema''s `x-schema-version`.' }
+        contentCount: { type: integer, minimum: 0 }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    AppContentSummary:
+      type: object
+      required: [id, appId, name, langCode, schemaVersion, createdAt, updatedAt, publicUrl]
+      properties:
+        id: { type: string, format: uuid }
+        appId: { type: string, format: uuid }
+        name: { type: string }
+        langCode: { type: string }
+        schemaVersion: { type: string, description: The app's schemaVersion when the document was last validated. }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        publicUrl:
+          type: string
+          format: uri
+          description: >-
+            Absolute URL of the document on the public endpoint: `<PUBLIC_API_BASE or the request's origin>` +
+            `/api/public/contents/{id}`. Launch URL: `app.url` + (`&` if it has a query, else `?`) + `content=` +
+            `encodeURIComponent(publicUrl)`.
+    AppContent:
+      allOf:
+        - $ref: '#/components/schemas/AppContentSummary'
+        - type: object
+          required: [data, createdBy, updatedBy]
+          properties:
+            data: { type: object, description: The content document, keys in the order they were sent. }
+            createdBy: { type: string, format: email }
+            updatedBy: { type: string, format: email }
+    App:
+      allOf:
+        - $ref: '#/components/schemas/AppSummary'
+        - type: object
+          required: [schema, createdBy, schemaUrl, schemaFetchedAt]
+          properties:
+            schema: { $ref: '#/components/schemas/AppSchemaDocument' }
+            createdBy: { type: string, format: email }
+            schemaUrl:
+              type: string
+              description: >-
+                Where the app serves its schema (contract §4): `url` without query, hash and userinfo; a last path
+                segment containing a `.` (e.g. `index.html`) is dropped, otherwise `/` is appended; then
+                `content-schema.json`. `https://x.org/a/b.html` → `https://x.org/a/content-schema.json`.
+            schemaFetchedAt:
+              type: [string, 'null']
+              format: date-time
+              description: The last successful fetch of the schema from the app; null when it was uploaded.
+    MediaUpload:
+      type: object
+      required: [file]
+      properties:
+        file: { type: string, format: binary, description: The only accepted part (any other file part is a 400). }
+    SegmentSound:
+      allOf:
+        - $ref: '#/components/schemas/Sound'
+        - type: object
+          required: [graphemeText]
+          properties:
+            graphemeText: { type: string }
+    WordSegment:
+      type: object
+      required: [position, sound]
+      properties:
+        position: { type: integer, minimum: 0 }
+        sound: { $ref: '#/components/schemas/SegmentSound' }
+    Word:
+      type: object
+      required: [id, languageCode, text, hasAudio, publicAudioUrl, segments, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        languageCode: { type: string }
+        text: { type: string }
+        hasAudio: { type: boolean }
+        publicAudioUrl:
+          type: [string, 'null']
+          format: uri
+          description: >-
+            Absolute link to `getPublicWordAudio` (`<base>/api/public/words/{id}/audio`, base = PUBLIC_API_BASE or the
+            request's origin); `null` exactly when `hasAudio` is false.
+        segments:
+          type: array
+          description: By position (0…n-1).
+          items: { $ref: '#/components/schemas/WordSegment' }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time, description: Changes with the text, segments or audio. }
+    Sound:
+      type: object
+      description: One grapheme making one phoneme (a grapheme–phoneme correspondence); holds the audio.
+      required: [id, graphemeId, phoneme, hasAudio, publicAudioUrl, sortOrder]
+      properties:
+        id: { type: string, format: uuid }
+        graphemeId: { type: string, format: uuid }
+        phoneme: { $ref: '#/components/schemas/PhonemeRef' }
+        hasAudio: { type: boolean }
+        publicAudioUrl:
+          type: [string, 'null']
+          format: uri
+          description: >-
+            Absolute link to `getPublicSoundAudio` (`<base>/api/public/graphemes/{graphemeId}/sounds/{id}/audio`, base =
+            PUBLIC_API_BASE or the request's origin); `null` exactly when `hasAudio` is false.
+        sortOrder: { type: integer, minimum: 0 }
+    Grapheme:
+      type: object
+      required: [id, languageCode, text, notes, hasImage, sounds, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        languageCode: { type: string }
+        text: { type: string }
+        notes: { type: string }
+        hasImage: { type: boolean }
+        sounds:
+          type: array
+          description: Ordered by sortOrder (ties by creation, then id).
+          items: { $ref: '#/components/schemas/Sound' }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time, description: Changes with the text, notes or image. }
+    PhonemeRef:
+      type: object
+      required: [id, label, ipa]
+      properties:
+        id: { type: string, format: uuid }
+        label: { type: string, description: 'e.g. "c" or "/k/"' }
+        ipa: { type: [string, 'null'] }
+    Phoneme:
+      allOf:
+        - $ref: '#/components/schemas/PhonemeRef'
+        - type: object
+          required: [languageCode]
+          properties:
+            languageCode: { type: string }
     Error:
       type: object
       required: [error]

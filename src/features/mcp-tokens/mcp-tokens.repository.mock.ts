@@ -1,5 +1,5 @@
 import { mcpTokensFixtures } from './mcp-tokens.fixtures';
-import type { McpTokenRecord, McpTokensRepository } from './mcp-tokens.repository';
+import { byOwnerThenCreation, type McpTokenRecord, type McpTokensRepository } from './mcp-tokens.repository';
 
 /** In-memory token store over a private copy of the seed. */
 export function createMockMcpTokensRepository(
@@ -10,9 +10,7 @@ export function createMockMcpTokensRepository(
   return {
     findAll: (ownerEmail) =>
       Promise.resolve(
-        structuredClone([...rows.values()].filter((r) => ownerEmail === undefined || r.ownerEmail === ownerEmail)).sort(
-          (a, b) => a.ownerEmail.localeCompare(b.ownerEmail) || a.createdAt.getTime() - b.createdAt.getTime(),
-        ),
+        structuredClone([...rows.values()].filter((r) => ownerEmail === undefined || r.ownerEmail === ownerEmail)).sort(byOwnerThenCreation),
       ),
 
     findById: (id) => Promise.resolve(structuredClone(rows.get(id))),

@@ -1,0 +1,43 @@
+// Apps: games with a saved content schema, their per-language contents, and the public content documents (spec 010).
+import type { Router } from 'express';
+import { createAppsRouter, createPublicContentsRouter } from './apps.routes';
+import { createAppsService, type AppsServiceDeps } from './apps.service';
+
+export { PUBLIC_CONTENTS_PATH } from './apps.service';
+
+export type {
+  AppContentRecord,
+  AppContentSummaryRecord,
+  AppRecord,
+  AppsRepository,
+  AppsSeed,
+} from './apps.repository';
+export { ftmEnglishStarterFixture, ftmSchemaFixture } from './apps.fixtures';
+export { createMockAppsRepository } from './apps.repository.mock';
+export {
+  createHttpSchemaFetcher,
+  SchemaFetchError,
+  schemaUrlOf,
+  type SchemaFetcher,
+} from './apps.schema-fetcher';
+export { countAppContentRows, createPostgresAppsRepository, seedApps } from './apps.repository.postgres';
+export { appContentsTable, appsTable } from './apps.schema';
+export type { App, AppContent, AppContentSummary, AppSummary } from './apps.types';
+
+export interface AppsModuleDeps extends AppsServiceDeps {
+  /** PUBLIC_API_BASE: the origin of `publicUrl` (default: the request's origin). */
+  publicApiBase?: string | undefined;
+}
+
+export interface AppsModule {
+  /** Mounted at /api/apps. */
+  apps: Router;
+  /** Mounted at PUBLIC_CONTENTS_PATH: public, any origin. */
+  publicContents: Router;
+}
+
+/** Composition root for the apps feature. */
+export function appsModule({ publicApiBase, ...deps }: AppsModuleDeps): AppsModule {
+  const service = createAppsService(deps);
+  return { apps: createAppsRouter(service, publicApiBase), publicContents: createPublicContentsRouter(service) };
+}

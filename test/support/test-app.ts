@@ -1,16 +1,52 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { Express } from 'express';
 import request from 'supertest';
 import { createApp, startCms, type RateLimits } from '@/app';
+import { SchemaFetchError, type SchemaFetcher } from '@/features/apps';
 import type { AuthProviderName } from '@/features/session';
 import { MOCK_USER_HEADER, MOCK_USERS } from '@/features/users';
-import { createMockRepositories, type Repositories } from '@/shared/data/repositories';
+import { createMockRepositories, createRepositories, type Repositories } from '@/shared/data/repositories';
 import { createLogger, type LogLevel } from '@/shared/http/logging';
+import { createGcsObjectStore } from '@/shared/storage/gcs-object-store';
+import { createLocalObjectStore, type ObjectStore } from '@/shared/storage/object-store';
+import { hasTestDatabase, resetTestDatabase, testDatabase } from './database';
+import { fakeGcsBucket } from './fake-gcs-bucket';
 
 export const TEST_ALLOWED_ORIGIN = 'https://cms.example.org';
 
+/**
+ * Stands in for the apps' own servers (contract v2 §4): the app's schema fetcher reads from here, never the network.
+ * A URL nothing serves fails like an HTTP 404.
+ */
+export interface StubSchemaServer {
+  serve: (url: string, schema: Record<string, unknown>) => void;
+  fail: (url: string, reason: string) => void;
+  /** Every URL the API asked for, in order. */
+  requests: string[];
+  fetcher: SchemaFetcher;
+}
+
+export function createStubSchemaServer(): StubSchemaServer {
+  const answers = new Map<string, Record<string, unknown> | SchemaFetchError>();
+  const requests: string[] = [];
+  return {
+    serve: (url, schema) => answers.set(url, structuredClone(schema)),
+    fail: (url, reason) => answers.set(url, new SchemaFetchError(reason)),
+    requests,
+    fetcher: (url) => {
+      requests.push(url);
+      const answer = answers.get(url) ?? new SchemaFetchError('HTTP 404');
+      return answer instanceof SchemaFetchError ? Promise.reject(answer) : Promise.resolve(structuredClone(answer));
+    },
+  };
+}
+
 export interface TestContext {
   app: Express;
+  /** What the apps "serve" at their schema URLs. */
+  schemas: StubSchemaServer;
   repositories: Repositories;
   /** Start-up reconciliation; await it before the first request. */
   ready: Promise<void>;
@@ -18,21 +54,38 @@ export interface TestContext {
   logs: string[];
   /** Puts the app into the draining state (readiness → 503), as a shutdown would. */
   drain: () => void;
+  /** Removes what the context created on disk (the local object store's directory). */
+  dispose: () => void;
 }
+
+/**
+ * The object-store driver behind the app: `memory` (default), `local` (a fresh temporary directory) or `gcs` (the GCS
+ * driver over an in-memory fake bucket).
+ */
+export type TestObjectStore = 'memory' | 'local' | 'gcs';
 
 export interface TestContextOptions {
   authProvider?: AuthProviderName;
   /** Honour `X-Mock-User` (default true; production-like apps turn it off). */
   testIdentityHeader?: boolean;
   /** Upload size limits in bytes (defaults: 200 MB file, 2 MB icon). */
-  uploadLimits?: { file?: number; icon?: number; tempRoot?: string };
+  uploadLimits?: { file?: number; icon?: number; media?: number; tempRoot?: string };
   logLevel?: LogLevel;
   /** Defaults to off in tests, so scenarios are not throttled by accident. */
   rateLimits?: RateLimits;
+  /** Extra readiness checks next to the object store (Postgres mode adds `database`). */
+  readinessChecks?: Record<string, () => Promise<unknown>>;
+  /** PUBLIC_API_BASE (default: unset, so public URLs use the request's origin). */
+  publicApiBase?: string;
+  objectStore?: TestObjectStore;
+  /** Express `trust proxy` hop count (TRUST_PROXY; default 0). */
+  trustProxy?: number;
 }
 
 /**
- * Builds a fully wired app backed by fresh mock repositories (there is no database). Requests are anonymous unless they send `X-Mock-User` (see `as`) or a session cookie.
+ * Builds a fully wired app backed by fresh repositories: in-memory mocks, or, under `npm run test:db`, Postgres on
+ * the throwaway database, emptied and reseeded for this context (spec 008). Requests are anonymous unless they send
+ * `X-Mock-User` (see `as`) or a session cookie.
  */
 export function createTestContext({
   authProvider = 'mock',
@@ -40,10 +93,24 @@ export function createTestContext({
   uploadLimits,
   logLevel = 'info',
   rateLimits = { enabled: false, max: 0, authMax: 0 },
+  readinessChecks = {},
+  publicApiBase,
+  objectStore = 'memory',
+  trustProxy = 0,
 }: TestContextOptions = {}): TestContext {
   const logs: string[] = [];
   let draining = false;
-  const repositories = createMockRepositories();
+  const onPostgres = hasTestDatabase();
+  const schemas = createStubSchemaServer();
+  const base = onPostgres ? createRepositories('postgres', { db: testDatabase().db }) : createMockRepositories();
+  const localDir = objectStore === 'local' ? mkdtempSync(path.join(tmpdir(), 'cl-objects-')) : undefined;
+  const objects: ObjectStore =
+    localDir !== undefined
+      ? createLocalObjectStore(localDir)
+      : objectStore === 'gcs'
+        ? createGcsObjectStore(fakeGcsBucket(new Map(), {}))
+        : base.objects;
+  const repositories: Repositories = { ...base, objects };
   const app = createApp({
     repositories,
     authProvider,
@@ -51,17 +118,24 @@ export function createTestContext({
     secureCookies: false,
     uploadLimits,
     logger: createLogger({ level: logLevel, write: (line) => logs.push(line) }),
-    readiness: { isDraining: () => draining },
+    readiness: { isDraining: () => draining, checks: readinessChecks },
     rateLimits,
     cors: { allowedOrigins: [TEST_ALLOWED_ORIGIN], allowLocalhost: false },
+    schemaFetcher: schemas.fetcher,
+    publicApiBase,
+    trustProxy,
   });
   return {
     app,
+    schemas,
     repositories,
-    ready: startCms({ repositories }),
+    ready: (onPostgres ? resetTestDatabase() : Promise.resolve()).then(() => startCms({ repositories })),
     logs,
     drain: () => {
       draining = true;
+    },
+    dispose: () => {
+      if (localDir !== undefined) rmSync(localDir, { recursive: true, force: true });
     },
   };
 }

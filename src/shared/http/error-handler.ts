@@ -42,7 +42,7 @@ const translate = (err: unknown, log: Logger): Translated => {
   if (err instanceof ZodError) {
     return envelope(400, 'VALIDATION_ERROR', 'Request validation failed', err.issues);
   }
-  if (err instanceof AppError) return envelope(err.status, err.code, err.message);
+  if (err instanceof AppError) return envelope(err.status, err.code, err.message, err.details);
   const parserError = bodyParserError(err);
   if (parserError) return parserError;
   // Express decodes route params; a malformed escape (e.g. "%E0%A4%A") is the client's mistake, and anonymous

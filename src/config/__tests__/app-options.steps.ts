@@ -24,6 +24,10 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     expect(options.hsts).toBe(true);
   });
 
+  then(/^the app's public API base should be "(.*)"$/, (base: string) => {
+    expect(options.publicApiBase).toBe(base);
+  });
+
   then('localhost origins should not be allowed', () => {
     expect(options.cors.allowLocalhost).toBe(false);
   });

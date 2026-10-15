@@ -4,6 +4,8 @@ import { createMcpTokensService, type McpTokensServiceDeps } from './mcp-tokens.
 
 export type { McpTokenRecord, McpTokensRepository } from './mcp-tokens.repository';
 export { createMockMcpTokensRepository } from './mcp-tokens.repository.mock';
+export { createPostgresMcpTokensRepository, seedMcpTokens } from './mcp-tokens.repository.postgres';
+export { mcpTokensTable } from './mcp-tokens.schema';
 export { hashToken } from './mcp-tokens.service';
 export { createBearerStrategy } from './mcp-tokens.strategy';
 export { MCP_TOKEN_PREFIX, TOKEN_PERMISSIONS } from './mcp-tokens.types';

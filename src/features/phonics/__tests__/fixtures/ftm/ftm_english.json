@@ -1,0 +1,57 @@
+{
+  "title": "Feed The Monster (fixture: a small copy of the shape of ftm_english.json)",
+  "langname": "english",
+  "Levels": [
+    {
+      "LevelMeta": { "LevelNumber": 0, "PromptType": "Visible", "LevelType": "LetterOnly", "csvType": "match" },
+      "Puzzles": [
+        {
+          "SegmentNumber": 0,
+          "targetstones": [{ "StoneText": "a" }],
+          "prompt": { "PromptText": "a", "PromptAudio": "lang/english/audios/a.mp3" },
+          "foilstones": [{ "StoneText": "c" }, { "StoneText": "t" }]
+        },
+        {
+          "SegmentNumber": 1,
+          "targetstones": [{ "StoneText": "sh" }],
+          "prompt": { "PromptText": "sh", "PromptAudio": "lang/english/audios/sh.mp3" },
+          "foilstones": [{ "StoneText": "q" }, { "StoneText": "a" }]
+        }
+      ]
+    },
+    {
+      "LevelMeta": { "LevelNumber": 1, "PromptType": "Visible", "LevelType": "LetterInWord", "csvType": "matchfirst" },
+      "Puzzles": [
+        {
+          "SegmentNumber": 0,
+          "targetstones": [{ "StoneText": "a" }],
+          "prompt": { "PromptText": "at", "PromptAudio": "lang/english/audios/at.mp3" },
+          "foilstones": [{ "StoneText": "o" }]
+        }
+      ]
+    },
+    {
+      "LevelMeta": { "LevelNumber": 2, "PromptType": "Visible", "LevelType": "Word", "csvType": "spell" },
+      "Puzzles": [
+        {
+          "SegmentNumber": 0,
+          "targetstones": [{ "StoneText": "c" }, { "StoneText": "a" }, { "StoneText": "t" }],
+          "prompt": { "PromptText": "cat", "PromptAudio": "  lang/english/audios/cat.mp3 " },
+          "foilstones": [{ "StoneText": "sh" }]
+        },
+        {
+          "SegmentNumber": 1,
+          "targetstones": [{ "StoneText": "sh" }, { "StoneText": "o" }, { "StoneText": "t" }],
+          "prompt": { "PromptText": "shot", "PromptAudio": "lang/english/audios/shot.mp3" },
+          "foilstones": []
+        },
+        {
+          "SegmentNumber": 2,
+          "targetstones": [{ "StoneText": "c" }, { "StoneText": "a" }, { "StoneText": "t" }],
+          "prompt": { "PromptText": "cat", "PromptAudio": "lang/english/audios/cat.mp3" },
+          "foilstones": [{ "StoneText": "o" }]
+        }
+      ]
+    }
+  ]
+}

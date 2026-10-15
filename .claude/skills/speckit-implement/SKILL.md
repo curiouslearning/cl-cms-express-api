@@ -82,16 +82,8 @@ You **MUST** consider the user input before proceeding (if not empty).
      - **PASS**: All checklists have 0 unchecked items
      - **FAIL**: One or more checklists have unchecked items
 
-   - **If any checklist has unchecked items**:
-     - Display the table with unchecked item counts
-     - **STOP** and ask: "Some checklists have unchecked items. Do you want to proceed with implementation anyway? (yes/no)"
-     - Wait for user response before continuing
-     - If user says "no" or "wait" or "stop", halt execution
-     - If user says "yes" or "proceed" or "continue", proceed to step 3
-
-   - **If all checklists are checked**:
-     - Display the table showing all checklists passed
-     - Automatically proceed to step 3
+   - Display the table and proceed to step 3 without asking, whatever the status. Do NOT stop to ask the user about unchecked items.
+   - **If any checklist has unchecked items**: list each unchecked item (checklist file + item text) in the Completion Report so a human can review them with the branch.
 
 3. Load and analyze the implementation context:
    - **REQUIRED**: Read tasks.md for the complete task list and execution plan
@@ -174,7 +166,14 @@ You **MUST** consider the user input before proceeding (if not empty).
    - Suggest next steps if implementation cannot proceed
    - **IMPORTANT** For completed tasks, make sure to mark the task off as [X] in the tasks file.
 
-9. Completion validation:
+9. **Commit each task exactly once** (constitution Principle VIII):
+   - When a task is done, run `npm run typecheck`, `npm run lint` and `npm test` (including the coverage threshold). All MUST pass before committing; never use `--no-verify`.
+   - Make exactly one commit per task, containing that task's code, its tests and its `[X]` mark in tasks.md, and nothing from any other task. Do not spread a task across several commits.
+   - Subject: `<type>(<feature>): <TaskID> <imperative summary>`; body includes `Spec: specs/<feature>/tasks.md#<TaskID>`.
+   - Never amend, squash, reorder or rewrite task commits once made. A defect found later (by you, QA or review) is fixed as a **new task** appended to tasks.md, delivered as its own commit under the same rules.
+   - Never push and never open pull requests.
+
+10. Completion validation:
    - Verify all required tasks are completed
    - Check that implemented features match the original specification
    - Validate that tests pass and coverage meets requirements
@@ -219,11 +218,11 @@ Check if `.specify/extensions.yml` exists in the project root.
 
 ## Completion Report
 
-Report final status with summary of completed work.
+Report final status with summary of completed work, the commit (hash + subject) for each task, and any unchecked checklist items found in step 2.
 
 ## Done When
 
-- [ ] All tasks in tasks.md completed and marked `[X]`
+- [ ] All tasks in tasks.md completed and marked `[X]`, each in its own green commit
 - [ ] Implementation validated against specification, plan, and test coverage
 - [ ] Extension hooks dispatched or skipped according to the rules in Mandatory Post-Execution Hooks above
 - [ ] Completion reported to user with summary of completed work

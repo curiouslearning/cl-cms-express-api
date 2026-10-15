@@ -1,0 +1,261 @@
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { sql } from 'drizzle-orm';
+import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
+import { createScratchDatabase, tableNames, type ScratchDatabase } from '@test/support/database';
+import { featurePath } from '@test/support/test-app';
+import { runDbCommand } from '../cli';
+import { createDatabase, type DatabaseHandle } from '../client';
+import { MIGRATIONS_FOLDER } from '../migrate';
+
+const journalEntries = (): number =>
+  (JSON.parse(readFileSync(path.resolve(MIGRATIONS_FOLDER, 'meta/_journal.json'), 'utf8')) as { entries: unknown[] })
+    .entries.length;
+
+/** How long the after-scenario clean-up (closing the pool, dropping the scratch database) may take. */
+const DROP_TIMEOUT_MS = 30_000;
+
+const steps: StepDefinitions = ({ given, when, then, and }) => {
+  let scratch: ScratchDatabase | undefined;
+  let inspect: DatabaseHandle | undefined;
+  let report: string | undefined;
+  let failure: string | undefined;
+  let remembered = '';
+  let objectsDir: string | undefined;
+
+  afterEach(async () => {
+    if (objectsDir) rmSync(objectsDir, { recursive: true, force: true });
+    objectsDir = undefined;
+    await inspect?.close();
+    await scratch?.drop();
+    inspect = undefined;
+    scratch = undefined;
+    // Dropping a database (WITH (FORCE)) can take several seconds on a busy local server; Jest's 5 s default for
+    // hooks made this suite fail intermittently.
+  }, DROP_TIMEOUT_MS);
+
+  const db = () => {
+    if (!inspect) throw new Error('No database');
+    return inspect.db;
+  };
+
+  const run = async (command: string, source: NodeJS.ProcessEnv): Promise<void> => {
+    report = undefined;
+    failure = undefined;
+    try {
+      report = await runDbCommand(command, { source });
+    } catch (error: unknown) {
+      failure = error instanceof Error ? error.message : String(error);
+    }
+  };
+
+  const runHere = async (command: string): Promise<void> => {
+    await run(command, { DATABASE_URL: scratch?.url });
+    expect(failure).toBeUndefined();
+  };
+
+  /** Every row of every table, in a stable order: equal dumps mean equal databases. */
+  const dump = async (): Promise<string> => {
+    const parts: string[] = [];
+    for (const name of tableNames()) {
+      const result = await db().execute<{ row: string }>(
+        sql`select to_jsonb(t)::text as row from ${sql.identifier(name)} t order by 1`,
+      );
+      parts.push(`${name}: ${result.rows.map((r) => r.row).join('\n')}`);
+    }
+    return parts.join('\n\n');
+  };
+
+  given('an empty local database', async () => {
+    scratch = await createScratchDatabase();
+    inspect = createDatabase({ url: scratch.url, poolMax: 2, idleMs: 1_000, connectTimeoutMs: 5_000 });
+    remembered = '';
+  });
+
+  when(/^I run "([^"]*)"$/, async (command: string) => {
+    if (command === 'migrate' || command === 'seed' || command === 'reset') await runHere(command);
+    else await run(command, { DATABASE_URL: scratch?.url });
+  });
+
+  given('the database is migrated and seeded', async () => {
+    await runHere('migrate');
+    await runHere('seed');
+  });
+
+  then('every table should hold its fixtures', async () => {
+    const counts: Record<string, number> = {};
+    for (const name of tableNames()) {
+      const result = await db().execute<{ n: number }>(sql`select count(*)::int as n from ${sql.identifier(name)}`);
+      counts[name] = result.rows[0]?.n ?? -1;
+    }
+    expect(counts).toEqual({
+      engines: 2,
+      cores: 2,
+      engine_slugs: 3,
+      core_slugs: 2,
+      languages: 5,
+      users: 3,
+      mcp_tokens: 2,
+      manifests: 4,
+      content_items: 13,
+      content_item_versions: 0,
+      upload_claims: 0,
+      publishing_state: 1,
+      sessions: 0,
+      previews: 0,
+      graphemes: 26,
+      phonemes: 26,
+      grapheme_sounds: 26,
+      words: 0,
+      word_segments: 0,
+      apps: 1,
+      app_contents: 1,
+    });
+  });
+
+  and('I remember the contents of the database', async () => {
+    remembered = await dump();
+    expect(remembered.length).toBeGreaterThan(100);
+  });
+
+  then('the database should hold exactly the remembered contents', async () => {
+    expect(await dump()).toBe(remembered);
+  });
+
+  and('every migration should be recorded once', async () => {
+    const result = await db().execute<{ n: number; distinct: number }>(
+      sql`select count(*)::int as n, count(distinct hash)::int as distinct from drizzle.__drizzle_migrations`,
+    );
+    expect(result.rows[0]).toEqual({ n: journalEntries(), distinct: journalEntries() });
+  });
+
+  when(/^the language "(.*)" is renamed "(.*)" in the database$/, async (code: string, name: string) => {
+    await db().execute(sql`update languages set display_name = ${name} where code = ${code}`);
+  });
+
+  then(/^the language "(.*)" should still be named "(.*)"$/, async (code: string, name: string) => {
+    const result = await db().execute<{ name: string }>(
+      sql`select display_name as name from languages where code = ${code}`,
+    );
+    expect(result.rows[0]?.name).toBe(name);
+  });
+
+  and(/^the engine "(.*)" is deleted from the database$/, async (slug: string) => {
+    await db().execute(sql`delete from engines where slug = ${slug}`);
+  });
+
+  and('an extra table is created in the database', async () => {
+    await db().execute(sql`create table extra_thing (id integer)`);
+  });
+
+  and('the extra table should be gone', async () => {
+    const result = await db().execute<{ found: string | null }>(sql`select to_regclass('public.extra_thing')::text as found`);
+    expect(result.rows[0]?.found).toBeNull();
+  });
+
+  then(/^it should report "(.*)" and the database name without its password$/, (text: string) => {
+    expect(report).toContain(text);
+    expect(report).toContain(`database ${scratch?.name ?? '?'} on localhost:5432`);
+    expect(report).not.toContain(':cms@');
+  });
+
+  when(/^I run "(.*)" against "(.*)"$/, async (command: string, url: string) => {
+    await run(command, { DATABASE_URL: url });
+  });
+
+  when(/^I run "(.*)" without a DATABASE_URL$/, async (command: string) => {
+    await run(command, {});
+  });
+
+  then(/^it should fail with "(.*)"$/, (text: string) => {
+    expect(failure).toContain(text);
+  });
+
+  and(/^the message should not contain "(.*)"$/, (text: string) => {
+    expect(failure).not.toContain(text);
+  });
+
+  and(/^a local object store directory holding (.*)$/, (list: string) => {
+    objectsDir = mkdtempSync(path.join(tmpdir(), 'cl-reset-'));
+    for (const [, key = ''] of list.matchAll(/"([^"]+)"/g)) {
+      const file = path.join(objectsDir, key);
+      mkdirSync(path.dirname(file), { recursive: true });
+      writeFileSync(file, 'x');
+    }
+  });
+
+  when(/^I run "(.*)" with that object store directory$/, async (command: string) => {
+    await run(command, { DATABASE_URL: scratch?.url, OBJECT_STORE_DIR: objectsDir });
+    expect(failure).toBeUndefined();
+  });
+
+  when(/^I run "(.*)" with the GCS driver and the bucket "(.*)"$/, async (command: string, bucket: string) => {
+    await run(command, { DATABASE_URL: scratch?.url, OBJECT_STORE_DRIVER: 'gcs', GCS_CMS_BUCKET: bucket });
+    expect(failure).toBeUndefined();
+  });
+
+  then(/^the object store directory should (not )?hold "(.*)"$/, (not: string | undefined, key: string) => {
+    expect(existsSync(path.join(objectsDir ?? '', key))).toBe(!not);
+  });
+
+  then(/^the report should mention "(.*)"$/, (text: string) => {
+    expect(report).toContain(text);
+  });
+
+  const FTM_FIXTURE = path.resolve(__dirname, '../../../features/phonics/__tests__/fixtures/ftm');
+
+  and('an empty local object store directory', () => {
+    objectsDir = mkdtempSync(path.join(tmpdir(), 'cl-ftm-objects-'));
+  });
+
+  when(/^I run "(.*)" with the FTM fixture folder and that object store directory$/, async (command: string) => {
+    await run(command, { DATABASE_URL: scratch?.url, OBJECT_STORE_DIR: objectsDir, FTM_SOURCE_DIR: FTM_FIXTURE });
+    expect(failure).toBeUndefined();
+  });
+
+  when(/^I run "(.*)" with the FTM source folder "(.*)"$/, async (command: string, dir: string) => {
+    objectsDir ??= mkdtempSync(path.join(tmpdir(), 'cl-ftm-objects-'));
+    await run(command, { DATABASE_URL: scratch?.url, OBJECT_STORE_DIR: objectsDir, FTM_SOURCE_DIR: dir });
+  });
+
+  and(/^the table "(.*)" should hold (\d+) rows$/, async (table: string, n: string) => {
+    const result = await db().execute<{ n: number }>(sql`select count(*)::int as n from ${sql.identifier(table)}`);
+    expect(result.rows[0]?.n).toBe(Number(n));
+  });
+
+  /** `{cat}` in a key is the id of the word "cat". */
+  const resolveKey = async (key: string): Promise<string> => {
+    const match = /\{(\w+)\}/.exec(key);
+    if (!match?.[1]) return key;
+    const result = await db().execute<{ id: string }>(sql`select id from words where text = ${match[1]}`);
+    return key.replace(match[0], result.rows[0]?.id ?? '?');
+  };
+
+  then(/^the object store directory should hold the word file "(.*)"$/, async (key: string) => {
+    expect(existsSync(path.join(objectsDir ?? '', await resolveKey(key)))).toBe(true);
+  });
+
+  /** Every file under the object store directory with its size and modification time. */
+  const files = (dir: string, prefix = ''): string[] =>
+    readdirSync(dir).flatMap((name) => {
+      const full = path.join(dir, name);
+      const stats = statSync(full);
+      return stats.isDirectory() ? files(full, `${prefix}${name}/`) : [`${prefix}${name} ${String(stats.size)} ${String(stats.mtimeMs)}`];
+    });
+
+  let rememberedFiles: string[] = [];
+
+  and('I remember the contents of the database and of the object store directory', async () => {
+    remembered = await dump();
+    rememberedFiles = files(objectsDir ?? '').sort();
+    expect(rememberedFiles.length).toBeGreaterThan(0);
+  });
+
+  then('the database and the object store directory should hold exactly the remembered contents', async () => {
+    expect(await dump()).toBe(remembered);
+    expect(files(objectsDir ?? '').sort()).toEqual(rememberedFiles);
+  });
+};
+
+autoBindSteps([loadFeature(featurePath(__dirname, 'scripts.db.feature'))], [steps]);

@@ -1,0 +1,29 @@
+Feature: A database problem at start-up is explained in one line
+  The server cannot serve without its database. Instead of a stack trace it says what failed and what to do.
+
+  Scenario Outline: Known Postgres and network errors get a hint
+    When the start-up fails with the error code "<code>" and the message "<message>"
+    Then the explanation should contain "<hint>"
+    And the explanation should not contain "s3cret"
+
+    Examples:
+      | code         | message                                      | hint                                                    |
+      | 42P01        | relation "manifests" does not exist          | the database schema is missing; run "npm run db:migrate" |
+      | 3D000        | database "cms" does not exist                | database "cms" does not exist                           |
+      | 28P01        | password authentication failed for user cms  | Postgres refused the credentials in DATABASE_URL        |
+      | 28000        | no pg_hba.conf entry for host                | Postgres refused the credentials in DATABASE_URL        |
+      | ECONNREFUSED | connect ECONNREFUSED 127.0.0.1:5432          | cannot reach Postgres at db.example.org:6543 (ECONNREFUSED); is it running? |
+      | ENOTFOUND    | getaddrinfo ENOTFOUND db.example.org         | cannot reach Postgres at db.example.org:6543 (ENOTFOUND)  |
+      | ETIMEDOUT    | connect ETIMEDOUT                            | cannot reach Postgres at db.example.org:6543 (ETIMEDOUT)  |
+
+  Scenario: The original error is found inside the query error that wraps it
+    When the start-up fails with a query error wrapping the code "42P01"
+    Then the explanation should contain "npm run db:migrate"
+
+  Scenario: An unknown error keeps its own message
+    When the start-up fails with the error code "XX000" and the message "something odd"
+    Then the explanation should contain "database error: something odd"
+
+  Scenario: A value that is not an error is still explained
+    When the start-up fails with the value "boom"
+    Then the explanation should contain "database error: boom"

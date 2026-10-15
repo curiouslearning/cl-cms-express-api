@@ -1,0 +1,13 @@
+// Every table of the API, for the database client and drizzle-kit (drizzle.config.ts). Tables are declared in each
+// feature's `<feature>.schema.ts` and re-exported here through the feature's public `index.ts` only (constitution I).
+export { coresTable, coreSlugsTable, enginesTable, engineSlugsTable } from '@/features/engines';
+export { languagesTable } from '@/features/languages';
+export { usersTable } from '@/features/users';
+export { mcpTokensTable } from '@/features/mcp-tokens';
+export { manifestsTable } from '@/features/manifests';
+export { contentItemsTable, contentItemVersionsTable, uploadClaimsTable } from '@/features/content-items';
+export { publishingStateTable } from '@/features/publishing';
+export { sessionsTable } from '@/features/session';
+export { previewsTable } from '@/features/previews';
+export { graphemesTable, phonemesTable, graphemeSoundsTable, wordsTable, wordSegmentsTable } from '@/features/phonics';
+export { appsTable, appContentsTable } from '@/features/apps';

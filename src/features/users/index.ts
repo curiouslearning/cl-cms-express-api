@@ -6,6 +6,8 @@ export { createTestHeaderStrategy, MOCK_USER_HEADER } from './users.auth.mock';
 export { MOCK_USERS } from './users.fixtures';
 export type { UserRecord, UsersRepository } from './users.repository';
 export { createMockUsersRepository } from './users.repository.mock';
+export { createPostgresUsersRepository, seedUsers } from './users.repository.postgres';
+export { usersTable } from './users.schema';
 export type { User } from './users.types';
 
 /** Composition root for the users feature (the allowlist). */

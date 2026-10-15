@@ -1,7 +1,4 @@
-import type { ClaimResult, UploadClaimsRepository } from './content-items.claims.repository';
-
-/** A pending claim older than this is treated as abandoned (the POC's stale-claim TTL). */
-export const STALE_CLAIM_MS = 15 * 60 * 1000;
+import { STALE_CLAIM_MS, type ClaimResult, type UploadClaimsRepository } from './content-items.claims.repository';
 
 interface Claim {
   owner: string;
