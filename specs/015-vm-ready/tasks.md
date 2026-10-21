@@ -30,10 +30,11 @@ One commit per task; typecheck, lint, test:coverage, build and test:db pass befo
 - [ ] T004 [US1] Mark deployed databases and refuse seed, reset and FTM content on a marked one.
   - **Why**: an SSH tunnel (`ssh -L 5433:localhost:5432 vm`, `DATABASE_URL=postgres://cms:<pw>@127.0.0.1:5433/cms`)
     looks local, has no IAM-shaped user and no `cloudsqlsuperuser`, so `db:reset` would drop the test database.
-  - **Marker**: `ALTER DATABASE <db> SET cms.deployment = '<CMS_DEPLOYMENT>'`, read with
-    `current_setting('cms.deployment', true)`. Chosen over a one-row table: no schema change or migration, and it is a
-    property of the database itself, so dropping the schema (what `db:reset` does) cannot remove it; a dump restored
-    into a new database is marked again at the next start-up or migrate.
+  - **Marker**: a one-row table `cms_deployment.marker (deployment)` in its own schema, written by `db:migrate` and at
+    start-up when `CMS_DEPLOYMENT` is set. Not `ALTER DATABASE … SET cms.deployment`: Postgres 15+ lets only superusers
+    set a custom setting that way (checked on the local PG16: "permission denied to set parameter"), and neither Cloud SQL
+    nor local roles are superusers. The table needs only the database owner's rights, sits outside the `public` and
+    `drizzle` schemas that `db:reset` drops, is not managed by drizzle-kit, and survives a dump and restore.
   - **Red first**: `cli.service.feature`: a local-only command on a database whose marker is set (stubbed) is refused
     before it runs; `db:migrate` under `CMS_DEPLOYMENT=test` marks the database (stubbed). `startup.service.feature`:
     start-up marks the database when `CMS_DEPLOYMENT` is set, not otherwise, and a failed mark is a warning.
