@@ -11,6 +11,13 @@ export const FIREBASE_CERTS_URL = 'https://www.googleapis.com/robot/v1/metadata/
 export const CLOCK_TOLERANCE_SECONDS = 60;
 /** A key id missing from fresh keys refetches them at most this often (an unknown kid is almost always forged). */
 export const KEY_REFETCH_COOLDOWN_MS = 60_000;
+/**
+ * After the keys expire, how long the last ones stay usable while Google cannot be reached (a refresh failed). Google
+ * publishes keys hours before using them and keeps them long after, so a few hours of grace stays safe.
+ */
+export const KEY_GRACE_MS = 6 * 3_600_000;
+/** How long fetches back off after a failed one (the same 60 s as for unknown key ids). */
+export const KEY_FETCH_BACKOFF_MS = KEY_REFETCH_COOLDOWN_MS;
 /** How long keys are kept when Google's answer has no `Cache-Control: max-age`. */
 export const DEFAULT_KEY_MAX_AGE_MS = 3_600_000;
 const FETCH_TIMEOUT_MS = 5_000;
@@ -60,9 +67,12 @@ export function createGoogleKeyStore({
   let keys = new Map<string, KeyObject>();
   let expiresAt = 0;
   let lastFetchAt = Number.NEGATIVE_INFINITY;
-  let inFlight: Promise<void> | undefined;
+  /** Set when a fetch fails: no new fetch before it. */
+  let retryAfter = Number.NEGATIVE_INFINITY;
+  let inFlight: Promise<boolean> | undefined;
 
-  const load = async (): Promise<void> => {
+  /** Resolves true when the keys were refreshed, false when Google could not be reached (backs off). */
+  const load = async (): Promise<boolean> => {
     lastFetchAt = now();
     try {
       const response = await fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
@@ -70,12 +80,22 @@ export function createGoogleKeyStore({
       const fresh = parseKeys(await response.json());
       keys = fresh;
       expiresAt = now() + maxAgeMs(response.headers.get('cache-control'));
+      return true;
     } catch {
-      throw new ServiceUnavailableError('Google sign-in keys are unavailable. Retry later');
+      retryAfter = now() + KEY_FETCH_BACKOFF_MS;
+      return false;
     }
   };
 
-  const refresh = (): Promise<void> => {
+  /** The last keys, while they are fresh or within the grace period after a failed refresh. */
+  const lastKeys = (kid: string): KeyObject | undefined => {
+    if (now() >= expiresAt + KEY_GRACE_MS) {
+      throw new ServiceUnavailableError('Google sign-in keys are unavailable. Retry later');
+    }
+    return keys.get(kid);
+  };
+
+  const refresh = (): Promise<boolean> => {
     inFlight ??= load().finally(() => {
       inFlight = undefined;
     });
@@ -87,8 +107,9 @@ export function createGoogleKeyStore({
       const fresh = now() < expiresAt;
       if (fresh && keys.has(kid)) return keys.get(kid);
       if (fresh && now() - lastFetchAt < KEY_REFETCH_COOLDOWN_MS) return undefined;
-      await refresh();
-      return keys.get(kid);
+      // Backing off after a failed fetch: no request reaches Google, the last keys serve within the grace period.
+      if (now() < retryAfter) return lastKeys(kid);
+      return (await refresh()) ? keys.get(kid) : lastKeys(kid);
     },
   };
 }

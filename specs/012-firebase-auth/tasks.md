@@ -102,7 +102,7 @@ inside each task.
   - **Change**: `check-deploy-env.sh` (prod: only `production` or unset); `CMS_DEPLOYMENT` no longer trimmed but
     refused when padded (`src/config/env.ts`); `docs/deploy.md` safety rules.
 
-- [ ] T010 [US2] Ride out a Google key outage: keep the last keys for a bounded grace period and back off fetches.
+- [X] T010 [US2] Ride out a Google key outage: keep the last keys for a bounded grace period and back off fetches.
   - **Red first**: `session.firebase.service.feature`: after the keys expire and a refresh fails, a token signed by a
     known key is still accepted for up to 6 hours past expiry, fetches back off for 60 s after a failure, and past the
     grace period the answer is `ServiceUnavailableError`; a first load that fails is not retried within 60 s.
