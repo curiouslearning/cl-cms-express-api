@@ -149,3 +149,38 @@ Feature: Firebase sign-in over HTTP
     When I GET "/api/me"
     Then the response field "provider" should equal "mock"
     And the response should not have the field "firebase"
+
+  Scenario Outline: The firebase object always has exactly its four keys (cl-cms-app 010)
+    Given <state>
+    When I GET "/api/me"
+    Then the response field "firebase" should equal {"apiKey":"test-web-api-key","authDomain":"cl-cms-test-project.firebaseapp.com","projectId":"cl-cms-test-project","tenantId":null}
+
+    Examples:
+      | state                                                       |
+      | I am not signed in                                          |
+      | I have signed in with a Firebase token for "editor@curiouslearning.org" |
+
+  Scenario: The sign-in answer carries the same firebase object
+    When I sign in with a Firebase token for "editor@curiouslearning.org"
+    Then the response status should be 200
+    And the response field "firebase" should equal {"apiKey":"test-web-api-key","authDomain":"cl-cms-test-project.firebaseapp.com","projectId":"cl-cms-test-project","tenantId":null}
+
+  Scenario: The SPA on its own origin signs in with credentials across origins
+    When I send a preflight request for POST "/api/session" from origin "https://cms.example.org"
+    Then the response status should be 204
+    And the response header "Access-Control-Allow-Origin" should be "https://cms.example.org"
+    And the response header "Access-Control-Allow-Credentials" should be "true"
+    And the response header "Access-Control-Allow-Headers" should contain "Content-Type"
+    When I sign in with a Firebase token for "editor@curiouslearning.org" from origin "https://cms.example.org"
+    Then the response status should be 200
+    And the response header "Access-Control-Allow-Origin" should be "https://cms.example.org"
+    And the response header "Access-Control-Allow-Credentials" should be "true"
+    And the session cookie should be set as httpOnly, SameSite=Lax and path-wide
+
+  Scenario: A rate-limited sign-in answers with the error envelope
+    Given the server uses Firebase auth with 1 sign-ins per minute
+    When I sign in with a Firebase token for "editor@curiouslearning.org"
+    And I sign in with a Firebase token for "editor@curiouslearning.org"
+    Then the response status should be 429
+    And the error code should be "TOO_MANY_REQUESTS"
+    And the error message should mention "Retry later"

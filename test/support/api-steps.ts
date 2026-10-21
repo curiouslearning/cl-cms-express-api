@@ -256,6 +256,17 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
 
   when(/^I sign in with a Firebase token for "([^"]*)"$/, (email: string) => signInWithToken(signToken(validClaims(email))));
 
+  given(/^I have signed in with a Firebase token for "([^"]*)"$/, async (email: string) => {
+    await signInWithToken(signToken(validClaims(email)));
+    expect(last().status).toBe(200);
+  });
+
+  when(/^I sign in with a Firebase token for "([^"]*)" from origin "([^"]*)"$/, async (email: string, origin: string) => {
+    identity = null;
+    idToken = signToken(validClaims(email));
+    await send('POST', '/api/session', JSON.stringify({ idToken }), origin);
+  });
+
   when(/^I sign in with a Firebase token for "([^"]*)" with (.*)$/, (email: string, phrase: string) =>
     signInWithToken(tokenWith(phrase, email)),
   );
@@ -804,6 +815,10 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
 
   then(/^the response header "(.*)" should be "(.*)"$/, (name: string, value: string) => {
     expect(last().headers[name.toLowerCase()]).toBe(value);
+  });
+
+  then(/^the response header "([^"]*)" should contain "([^"]*)"$/, (name: string, text: string) => {
+    expect(last().headers[name.toLowerCase()] ?? '').toContain(text);
   });
 
   then(/^the response header "(.*)" should be absent$/, (name: string) => {

@@ -83,3 +83,12 @@ inside each task.
   - **Add**: `CMS_DEPLOYMENT` in `env.ts`; `ensureTestAllowlist` in `src/features/users/`; `startCms({ seedTestAllowlist
     })` and `server.ts`; `deploy/test.env.yaml` `CMS_DEPLOYMENT: "test"`, `deploy/prod.env.yaml`
     `CMS_DEPLOYMENT: "production"`; the prod rule and `allowed_keys` in `check-deploy-env.sh`; docs.
+
+## Phase 6: Contract alignment with cl-cms-app 010-firebase-auth
+
+- [X] T008 [US1, US3] Pin the session contract the SPA relies on (tests only).
+  - **Add** scenarios (`session.firebase.api.feature`): the `firebase` object has exactly the four keys
+    `apiKey`, `authDomain`, `projectId`, `tenantId` (null when unset) on `GET /api/me` signed out and signed in and on
+    the `POST /api/session` 200 answer; a credentialed cross-origin sign-in from the allowed SPA origin (preflight for
+    the JSON POST, then the POST) gets `Access-Control-Allow-Origin: <origin>` and `Access-Control-Allow-Credentials:
+    true`, and the cookie; the 429 on sign-in uses the error envelope with a message.
