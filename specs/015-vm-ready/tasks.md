@@ -52,7 +52,7 @@ One commit per task; typecheck, lint, test:coverage, build and test:db pass befo
   - **Red first**: `client.service.feature`: `closeDatabase(handle)` closes the handle, and `null` resolves;
     `container.service.feature` (static): `src/server.ts` passes `close: closeDatabase(database)` to `createShutdown`.
 
-- [ ] T007 [US1] Do not retry pool exhaustion; log it distinctly.
+- [X] T007 [US1] Do not retry pool exhaustion; log it distinctly.
   - **Red first**: `client.db.feature`: with a pool of 1 held by a slow query, a second query fails with pg-pool's
     "timeout exceeded when trying to connect" after one socket, logging `database pool exhausted`, not a retry.
 

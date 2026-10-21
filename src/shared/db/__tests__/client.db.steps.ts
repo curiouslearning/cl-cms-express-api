@@ -52,7 +52,14 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   let fake: FakeCloudSqlConnector | undefined;
   let whoAmI: { user: string; db: string } | undefined;
 
-  const throughFakeConnector = async (failFirst: boolean): Promise<void> => {
+  let slowQuery: Promise<unknown> | undefined;
+
+  afterEach(async () => {
+    await slowQuery;
+    slowQuery = undefined;
+  });
+
+  const throughFakeConnector = async (failFirst: boolean, connectTimeoutMs = 5_000): Promise<void> => {
     const url = new URL(testDatabaseUrl());
     fake = createFakeCloudSqlConnector({
       target: { host: url.hostname, port: Number(url.port || '5432') },
@@ -63,7 +70,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
       {
         poolMax: 1,
         idleMs: 1_000,
-        connectTimeoutMs: 5_000,
+        connectTimeoutMs,
         cloudSql: {
           instanceConnectionName: 'cl-cms-test:local:test-pg',
           user: decodeURIComponent(url.username),
@@ -71,7 +78,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
           ipType: 'PUBLIC',
         },
       },
-      { createConnector: fake.createConnector },
+      { createConnector: fake.createConnector, logger: { warn: (message: string) => warnings.push(message) } },
     );
   };
 
@@ -80,6 +87,32 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   given('a database client for the test database through a fake Cloud SQL connector whose first socket fails', () =>
     throughFakeConnector(true),
   );
+
+  given('a database client for the test database through a fake Cloud SQL connector with a pool of 1', () =>
+    throughFakeConnector(false, 300),
+  );
+
+  and("a slow query holds the pool's only connection", async () => {
+    if (!client) throw new Error('No client');
+    await client.ping();
+    // Not awaited: it keeps the one connection busy while the next query waits for it.
+    slowQuery = client.db.execute(sql`select pg_sleep(1)`).catch(() => undefined);
+    await eventually(() => {
+      expect(fake?.streams()).toBe(1);
+    });
+  });
+
+  then(/^the ping should fail with "(.*)"$/, (message: string) => {
+    expect(pingError).toBeInstanceOf(Error);
+    // Drizzle wraps the driver's error ("Failed query: …") and keeps it as the cause.
+    const error = pingError as Error & { cause?: unknown };
+    const reasons = [error.message, error.cause instanceof Error ? error.cause.message : ''];
+    expect(reasons.join('\n')).toContain(message);
+  });
+
+  then(/^the client should not have logged "(.*)"$/, (message: string) => {
+    expect(warnings).not.toContain(message);
+  });
 
   then(/^the fake connector should have handed out (\d+) sockets$/, (count: string) => {
     expect(fake?.streams()).toBe(Number(count));

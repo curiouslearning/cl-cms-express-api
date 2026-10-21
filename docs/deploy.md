@@ -116,7 +116,8 @@ few. The API's share, with `PG_POOL_MAX: "3"` in `deploy/test.env.yaml`:
 **CPU throttling (Cloud Run).** By default Cloud Run throttles the CPU outside requests, so the connector's background refresh
 of its ephemeral certificate (hourly) can run late, and the first connection after an idle spell can fail. The API
 retries a failed Cloud SQL connection once (logged as `database connection failed, retrying once`), which covers
-this. `--no-cpu-throttling` (instance-based billing) removes the cause but bills the instance for its whole life,
+this. A full pool (every connection busy past `PG_POOL_CONNECT_TIMEOUT_MS`) is not retried: it is logged as
+`database pool exhausted` and the query fails with pg-pool's `timeout exceeded when trying to connect`. `--no-cpu-throttling` (instance-based billing) removes the cause but bills the instance for its whole life,
 not only during requests; not worth it for test traffic.
 
 That leaves about 9 for the other apps on the instance. Raise `PG_POOL_MAX` only together with the instance tier

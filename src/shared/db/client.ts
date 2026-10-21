@@ -114,8 +114,11 @@ export function createDatabase(config: UrlDatabaseConfig, deps: DatabaseDeps = {
   return handleOf(poolOf(config, { connectionString: config.url }), deps);
 }
 
+/** pg-pool's error when the pool is full and no connection came free within `connectionTimeoutMillis`. */
+const POOL_EXHAUSTED = 'timeout exceeded when trying to connect';
+
 /**
- * Retries a failed connection once. Under Cloud Run's CPU throttling the connector's background refresh of its
+ * Retries a failed connection once (not a full pool's wait, which is a different failure). Under Cloud Run's CPU throttling the connector's background refresh of its
  * ephemeral certificate can be late; the failed attempt makes it refresh, so a second attempt usually works. Bounded:
  * one retry, then the error goes to the caller.
  */
@@ -125,7 +128,14 @@ const retryConnectOnce = (pool: pg.Pool, { logger }: DatabaseDeps): void => {
     try {
       return await connectOnce();
     } catch (error: unknown) {
-      logger?.warn('database connection failed, retrying once', { err: error instanceof Error ? error.message : String(error) });
+      const reason = error instanceof Error ? error.message : String(error);
+      // Every connection is busy and none came free in time: a new socket would not help, and a retry would only
+      // wait in the queue again. Said apart from a failed connection so the logs point at the pool size or a slow query.
+      if (reason === POOL_EXHAUSTED) {
+        logger?.warn('database pool exhausted', { err: reason });
+        throw error;
+      }
+      logger?.warn('database connection failed, retrying once', { err: reason });
       return connectOnce();
     }
   };

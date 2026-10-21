@@ -55,3 +55,12 @@ Feature: Database client
     When I ping the database
     Then the ping should succeed
     And the fake connector should have handed out 2 sockets
+
+  Scenario: A full pool is not retried; the wait times out once and is logged as exhaustion (spec 015 T007)
+    Given a database client for the test database through a fake Cloud SQL connector with a pool of 1
+    And a slow query holds the pool's only connection
+    When I ping the database
+    Then the ping should fail with "timeout exceeded when trying to connect"
+    And the fake connector should have handed out 1 sockets
+    And the client should log a warning "database pool exhausted"
+    And the client should not have logged "database connection failed, retrying once"
