@@ -1,9 +1,55 @@
 # Deploying cl-cms-api (CircleCI → Google Cloud Run)
 
+> **Moving to GitHub Actions (spec 014).** The section "GitHub Actions" below describes the new pipeline. The CircleCI
+> pipeline stays until the first green GitHub deploy, then a later task retires it.
+
 The pipeline is `.circleci/config.yml`. Its shell lives in `scripts/ci/`, and the runtime settings of each environment
 in `deploy/<env>.env.yaml`. Design notes: `specs/007-circleci/` (spec, research, contract). The GCP and CircleCI setup
 steps for the user are in the workspace plan `cms.md`, section 7. This page is the reference for what the pipeline
 expects from that setup.
+
+## GitHub Actions (spec 014)
+
+Workflows: [.github/workflows](../.github/workflows). Design: [specs/014-github-actions](../specs/014-github-actions/spec.md);
+GitHub settings: [contracts/github-settings.md](../specs/014-github-actions/contracts/github-settings.md); infra:
+[contracts/infra-contract.md](../specs/014-github-actions/contracts/infra-contract.md). The scripts below keep their
+names and behaviour; the workflows set `CIRCLE_SHA1`/`CIRCLE_TAG` explicitly until CircleCI is retired.
+
+| Environment | Trigger | Gate | Image |
+|---|---|---|---|
+| (none) | every PR into `develop` or `main` | required checks `gates`, `test-db`, `ci-scripts`, `workflows` | built, not pushed |
+| `development` | push to `develop` | CI green + repository variable `DEVELOPMENT_DEPLOY_ENABLED=true` (else skipped) | built and pushed per push |
+| `test` | a release is created (release PR merged): `release.yml` starts **Deploy release** on the tag | `check` + the `test` reviewer; `v*` tags only | built **once** per release (`publish-image-once.sh`), by digest |
+| `production` | **by hand**: Deploy release on the tag, environment `production`, version typed again | `check` (newest test deployment succeeded) + `production` reviewers, no self-review; `v*` tags; `tested-<sha>` | the tested digest copied by crane (`promote-image.sh`), never rebuilt |
+
+A deploy job, in order: `check-deploy-env.sh deploy/<env>.env.yaml <env> public` (before any login; mock sign-in on a
+public service is refused, so test deploys wait for runbook F2's env file), `npm ci`, keyless login as the deployer
+(`google-github-actions/auth`), image (above), **migrations** when the env file names Cloud SQL (`migrate-db.sh`: `npm
+run db:migrate` through the connector, logged in a second time as the runtime account, which owns the tables; never a
+seed or reset), `cloud-run-traffic.sh before`, `deploy-cloud-run.sh <env> public <max>`, `smoke-test.sh public`
+(`/health/ready` on the Cloud Run URL; `/health` isn't behind the Hosting rewrite), `mark-tested.sh` (test), and on
+any failure after the deploy `cloud-run-traffic.sh rollback` (traffic back to the previous revision, only if this
+run's revision still serves). Test also attaches `cl-cms-api-image.txt` (the image by digest) to the release.
+
+Migrations run before the new revision gets traffic and are not undone by a rollback (Drizzle has no down migrations),
+so each migration must work with the previous release's code too (expand first, remove later).
+
+**Releasing**: merge `develop` into `main` (reviewed PR, merge commit); release-please keeps a release PR with the next
+version; merging it creates `vX.Y.Z`, a GitHub Release with generated notes, a Deploy release run for test waiting for
+its reviewer, and a `main` → `develop` PR (merge it). **Promoting**: Actions → Deploy release → "Use workflow from":
+Tags → `vX.Y.Z`; environment `production`; version `vX.Y.Z`; another person approves. **Rolling back**: automatic on a
+failed smoke test; by hand, Deploy release for the earlier tag (production deploys an older approved release, as
+`deploy-cloud-run.sh` always did), or `gcloud run services update-traffic`.
+
+**Environment variables** (Settings → Environments → each): `GCP_WORKLOAD_IDENTITY_PROVIDER`,
+`GCP_DEPLOYER_SERVICE_ACCOUNT`, `GOOGLE_PROJECT_ID`, `GOOGLE_COMPUTE_REGION`, `AR_REPO`, `CLOUD_RUN_SERVICE`,
+`RUNTIME_SERVICE_ACCOUNT`, `CLOUD_RUN_MAX_INSTANCES` (test `2`, production `3`), and `SOURCE_AR_REPO` (production).
+None is secret.
+
+**Checked offline**: `bash -n` and `shellcheck -x -P SCRIPTDIR scripts/ci/*.sh`, actionlint, zizmor, the Gherkin suite.
+**Only a real run proves**: the new WIF provider and its condition, the second (runtime) login and the connector with
+its credentials file, `docker build`/push on the runner, `gh workflow run` on a tag, the deployment-status check,
+`cloud-run-traffic.sh` against real gcloud output, release-please's PR, tag and release.
 
 ## At a glance
 

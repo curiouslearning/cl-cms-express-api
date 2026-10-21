@@ -27,7 +27,7 @@ stub harness outside the repo (recorded in each commit body); committed scenario
 
 ## Phase 3: Docs
 
-- [ ] T010 [US6] `docs/deploy.md`: GitHub Actions pipeline, variables, migrations, release/promote/rollback; CircleCI
+- [X] T010 [US6] `docs/deploy.md`: GitHub Actions pipeline, variables, migrations, release/promote/rollback; CircleCI
   kept until the first green GitHub deploy
 - [ ] T011 Check every task's gates and the spec's acceptance scenarios; mark the spec status
 
