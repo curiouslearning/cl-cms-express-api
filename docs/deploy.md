@@ -70,9 +70,9 @@ to 24 failures = 2 minutes), liveness on `/health/live` (every 30 s, 3 s timeout
 - New settings (database, buckets, Google sign-in, `CMS_DEPLOYMENT`, …) are added by the task that makes the API read
   them. The target values are in cms.md §7.13.
 
-### Single VM (test, spec 015)
+### Single VM (test, spec 015): the current test target
 
-The test CMS can also run on one Compute Engine VM with Docker Compose (Caddy, the SPA, this API, Postgres 16, uploads
+The test CMS runs on one Compute Engine VM with Docker Compose (Caddy, the SPA, this API, Postgres 16, uploads
 in GCS). The API's settings for it are `deploy/test-vm.env.example` (`KEY=value`, for `env_file:`; a test keeps it
 loadable), and what the compose file can rely on (port 3000, user `node`, `/health/live` and `/health/ready`, SIGTERM,
 the password file, the migrate command) is `specs/015-vm-ready/contracts/vm-stack.md`. `scripts/ci/check-deploy-env.sh`
@@ -81,18 +81,28 @@ is for the Cloud Run env files and is not run by that stack.
 ### Migrations from the image (spec 015)
 
 The image carries the migrations (`/app/drizzle`) and a built db CLI: `node dist/db.js migrate`, for example
-`docker compose run --rm api node dist/db.js migrate` on the VM stack. It needs only the database settings of the
-service. `seed`, `reset` and `seed:ftm` are refused on any database that is not on the machine (such as the `postgres`
-service) and on Cloud SQL.
+`docker compose run --rm api node dist/db.js migrate` on the VM stack (devops runs it as the `migrate` service). It
+needs only the database settings of the service. Deployed databases get **migrations only**: `seed`, `reset` and
+`seed:ftm` are refused on any database that is not on the machine (such as the `postgres` service), on a database marked
+as a deployment (`db:migrate` and start-up mark it when `CMS_DEPLOYMENT` is set, so an SSH tunnel to the VM cannot reset
+it either), and on Cloud SQL.
 
-### Database (spec 013)
+### Database on the VM (spec 015)
 
-With `DATA_SOURCE: "postgres"` a deployed service reaches Cloud SQL through the Cloud SQL connector:
+The `postgres` container (Postgres 16, data on the VM's persistent disk) is reached at `postgres:5432` inside the
+compose network: `DATABASE_URL=postgres://cms@postgres:5432/cms` with the password from `DATABASE_PASSWORD_FILE` (a
+compose secret written from Secret Manager). One API container with `PG_POOL_MAX=5`, plus one connection for a
+migration, against the container's `max_connections` (devops sets 30; the Postgres default is 100).
+
+### Database on Cloud SQL (spec 013): parked option
+
+Not used by the current test target; kept for a Cloud Run deployment. With `DATA_SOURCE: "postgres"` a Cloud Run
+service reaches Cloud SQL through the Cloud SQL connector:
 `CLOUD_SQL_CONNECTION_NAME`, `DB_IAM_USER` (service account email without `.gserviceaccount.com`) and `DB_NAME` in
 the env file, IAM database authentication as the runtime service account. No `DATABASE_URL` secret is mounted (the
 API refuses one next to `CLOUD_SQL_CONNECTION_NAME`).
 
-**Connections.** The test instance is a shared `db-f1-micro`, whose default `max_connections` is 25 (Cloud SQL sets
+**Connections (Cloud SQL).** A shared `db-f1-micro` instance, whose default `max_connections` is 25 (Cloud SQL sets
 it from memory: "tiny (~0.5 GB)" → 25), of which Postgres reserves 3 for superusers and Cloud SQL's own agents use a
 few. The API's share, with `PG_POOL_MAX: "3"` in `deploy/test.env.yaml`:
 
@@ -103,7 +113,7 @@ few. The API's share, with `PG_POOL_MAX: "3"` in `deploy/test.env.yaml`:
 | × 2 revisions while a `--no-traffic` deploy overlaps the old one | 12 |
 | + 1 for `db:migrate` (pool of 1) | 13 |
 
-**CPU throttling.** By default Cloud Run throttles the CPU outside requests, so the connector's background refresh
+**CPU throttling (Cloud Run).** By default Cloud Run throttles the CPU outside requests, so the connector's background refresh
 of its ephemeral certificate (hourly) can run late, and the first connection after an idle spell can fail. The API
 retries a failed Cloud SQL connection once (logged as `database connection failed, retrying once`), which covers
 this. `--no-cpu-throttling` (instance-based billing) removes the cause but bills the instance for its whole life,

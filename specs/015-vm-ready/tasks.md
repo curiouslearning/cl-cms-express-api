@@ -44,7 +44,7 @@ One commit per task; typecheck, lint, test:coverage, build and test:db pass befo
   - **Change**: `src/shared/db/deployment.ts` (`markDeployment`, `deploymentOf`), `cli.ts`, `startup.ts`, `server.ts`,
     `env.README.md`.
 
-- [ ] T005 Describe the VM container target in the database docs; keep Cloud SQL as a parked option.
+- [X] T005 Describe the VM container target in the database docs; keep Cloud SQL as a parked option.
   - **Change**: `docs/deploy.md` "Database", `env.README.md` "Migrating …", the `PG_POOL_MAX` comment in
     `deploy/test.env.yaml`.
 

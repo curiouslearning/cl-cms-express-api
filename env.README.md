@@ -102,9 +102,13 @@ and seeds) and removes the local phonics files (`graphemes/`, `words/` under `OB
 bucket). `db:seed` and `db:reset` refuse any `DATABASE_URL` that is not on this machine. The driver is the
 pure-JavaScript `pg`, so no C++ build tools are needed.
 
-### Migrating a Cloud SQL database (spec 013)
+### Migrating a deployed database
 
-The test environment's Cloud SQL instance only accepts the Cloud SQL connector with IAM database authentication. Run
+**On the VM (the current test target, spec 015)**: the stack runs the image's CLI, `node dist/db.js migrate`, as a
+one-off container with the api's settings (devops: `stack.sh migrate`; see `docs/deploy.md`). Nothing to install on
+your machine, no tunnel. Deployed databases get migrations only; the API adds the test admins itself at start-up.
+
+**On Cloud SQL (spec 013, parked option)**: a Cloud SQL instance with IAM database authentication only accepts the Cloud SQL connector with IAM database authentication. Run
 `npm run db:migrate` from a machine whose Google account may impersonate the runtime service account
 (`roles/iam.serviceAccountTokenCreator` on it), either way below.
 
