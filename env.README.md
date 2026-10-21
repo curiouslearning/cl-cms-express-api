@@ -41,6 +41,7 @@ A test (`src/config/__tests__/env-docs.feature`) fails if this file, `.env.examp
 | `FIREBASE_WEB_API_KEY` | when `AUTH_PROVIDER=firebase` | (none) | no (public, sent to the SPA) | leave empty | Firebase console → Project settings → General → Web API key |
 | `FIREBASE_AUTH_DOMAIN` | when `AUTH_PROVIDER=firebase` | (none) | no | leave empty | `<project>.firebaseapp.com` (or a custom auth domain); host name only |
 | `FIREBASE_TENANT_ID` | for a common (shared) auth project | (empty: no tenant) | no | leave empty | Identity Platform → Tenants → the CMS tenant's ID; empty for a dedicated project |
+| `CMS_DEPLOYMENT` | no | (empty) | no | leave empty | `test` in the test environment (adds the M23 test admins `miguelc@codev.com` and `miguelc@curiouslearning.org` to the allowlist at start-up, if absent), `production` in prod (the deploy check refuses `test` there) |
 | `LOG_LEVEL` | no | `info` | no | `info` (or `debug`) | `info`; Cloud Logging parses the JSON lines |
 
 Test accounts (mock sign-in, any role): `admin@curiouslearning.org` (admin), `editor@curiouslearning.org` (user),
@@ -128,7 +129,6 @@ never written anywhere in this repository.
 | `CLOUDFLARE_ZONE_ID` | CDN purge (B-LATER-4) | yes (POC) | Cloudflare dashboard → domain → Overview → Zone ID; Secret Manager `cms-cloudflare-zone-id` |
 | `CLOUDFLARE_CACHE_PURGE_TOKEN` | CDN purge | yes | Cloudflare API token with "Cache Purge" on the zone; Secret Manager `cms-cloudflare-cache-purge-token` |
 | `CMS_BUCKET_BASE_URL` | public URL of the CMS bucket (`DeliveryStatus.baseUrl`) | no | GCS public/CDN URL of `GCS_CMS_BUCKET` |
-| `CMS_DEPLOYMENT` | deployment name in logs and status | no | e.g. `staging`, `production` |
 | `GCP_PROJECT_ID` | GCP project | no | `crparent-cms` (POC) |
 | `GCP_REGION` | Cloud Run / Cloud SQL region | no | the region of the service |
 

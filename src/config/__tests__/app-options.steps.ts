@@ -1,11 +1,20 @@
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
 import { featurePath } from '@test/support/test-app';
-import { appOptionsFromEnv, type ServerAppOptions } from '../app-options';
+import { appOptionsFromEnv, startOptionsFromEnv, type ServerAppOptions, type ServerStartOptions } from '../app-options';
 import { loadEnv } from '../env';
 
 const steps: StepDefinitions = ({ given, when, then }) => {
   let source: NodeJS.ProcessEnv = {};
   let options: ServerAppOptions;
+  let start: ServerStartOptions;
+
+  when("the server's start-up options are derived", () => {
+    start = startOptionsFromEnv(loadEnv(source));
+  });
+
+  then(/^the test admins should (be|not be) seeded$/, (seeded: string) => {
+    expect(start.seedTestAllowlist).toBe(seeded === 'be');
+  });
 
   given(/^the environment "(.*)=(.*)" and "(.*)=(.*)"$/, (k1: string, v1: string, k2: string, v2: string) => {
     source = { [k1]: v1, [k2]: v2 };

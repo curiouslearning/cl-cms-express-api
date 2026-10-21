@@ -234,6 +234,11 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     useFirebase({ rateLimits: { enabled: true, max: 1000, authMax: Number(authMax) } }),
   );
 
+  given('the server starts as the test deployment', async () => {
+    ctx = createTestContext({ seedTestAllowlist: true });
+    await ctx.ready;
+  });
+
   given('the server uses mock authentication', async () => {
     ctx = createTestContext({ authProvider: 'mock' });
     await ctx.ready;

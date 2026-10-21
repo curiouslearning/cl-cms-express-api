@@ -10,7 +10,7 @@ import { phonicsModule, PUBLIC_GRAPHEME_AUDIO_PATH, PUBLIC_WORD_AUDIO_PATH } fro
 import { previewsModule } from '@/features/previews';
 import { publishingModule } from '@/features/publishing';
 import { sessionModule, type AuthProviderName, type FirebaseAuthOptions } from '@/features/session';
-import { createTestHeaderStrategy, usersModule } from '@/features/users';
+import { createTestHeaderStrategy, ensureTestAllowlist, usersModule } from '@/features/users';
 import { createAuthProvider, requireAuth, requireSession, type AuthProvider, type AuthStrategy } from '@/shared/auth/auth';
 import type { Repositories } from '@/shared/data/repositories';
 import { createCors, type CorsOptions } from '@/shared/http/cors';
@@ -310,9 +310,14 @@ const guardsFor = (access: Access, auth: AuthProvider): RequestHandler[] => {
 
 /**
  * Start-up work that must finish before serving: the protected all-development manifest exists
- * and lists exactly the tiles with something in development (FR-025).
+ * and lists exactly the tiles with something in development (FR-025), and, in the test deployment only
+ * (`seedTestAllowlist`), the M23 test admins are on the allowlist.
  */
-export async function startCms({ repositories: repos }: Pick<AppDeps, 'repositories'>): Promise<void> {
+export async function startCms({
+  repositories: repos,
+  seedTestAllowlist = false,
+}: Pick<AppDeps, 'repositories'> & { seedTestAllowlist?: boolean }): Promise<void> {
+  if (seedTestAllowlist) await ensureTestAllowlist(repos.users);
   await manifestsModule({
     repository: repos.manifests,
     engines: repos.engines,

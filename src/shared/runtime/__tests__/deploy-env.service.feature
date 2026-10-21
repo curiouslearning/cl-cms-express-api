@@ -25,12 +25,14 @@ Feature: Deploy env files and the mock sign-in safety check
       | DATA_SOURCE         | mock                                 |
       | AUTH_PROVIDER       | mock                                 |
       | ALLOW_MOCK_AUTH     | true                                 |
+      | CMS_DEPLOYMENT      | test                                 |
 
   Scenario: The prod settings never start the API with mock sign-in
     Given the deploy env file "deploy/prod.env.yaml"
     Then the API should refuse to start with it
     And it should set "CORS_ORIGINS" to "https://cms-next.curiouslearning.net"
     And it should set "ALLOW_MOCK_AUTH" to "false"
+    And it should set "CMS_DEPLOYMENT" to "production"
 
   Scenario: The committed test file passes for a private test deploy
     Given the deploy env file "deploy/test.env.yaml"
@@ -131,6 +133,13 @@ Feature: Deploy env files and the mock sign-in safety check
     And the API should start with it and read
       | variable      | value    |
       | AUTH_PROVIDER | firebase |
+
+  Scenario: A prod deploy never runs as the test deployment, which seeds test admins (MIGRATION.md M23)
+    Given the deploy env file "deploy/prod.env.yaml"
+    And its "AUTH_PROVIDER" line replaced by 'AUTH_PROVIDER: "firebase"'
+    And its "CMS_DEPLOYMENT" line replaced by 'CMS_DEPLOYMENT: "test"'
+    When the safety check runs for "prod" with "public" access
+    Then it should fail saying "it adds the test admins to the allowlist"
 
   Scenario: The safety check's lists stay in step with the API
     Then the safety check should allow exactly the variables the API reads, except "PORT", "ENV_FILE" and "DATABASE_URL"

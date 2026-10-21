@@ -38,3 +38,16 @@ Feature: App options derived from the environment
     Given the environment "AUTH_PROVIDER=mock" and "NODE_ENV=development"
     When the server's app options are derived
     Then the app should use mock auth without Firebase settings
+
+  Scenario Outline: Only the test deployment seeds the test admins at start-up (MIGRATION.md M23)
+    Given the environment "CMS_DEPLOYMENT=<deployment>" and "NODE_ENV=development"
+    When the server's start-up options are derived
+    Then the test admins should <seeded> seeded
+
+    Examples:
+      | deployment | seeded |
+      | test       | be     |
+      | production | not be |
+      | staging    | not be |
+      | Test       | not be |
+      |            | not be |

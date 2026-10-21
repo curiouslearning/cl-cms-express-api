@@ -162,3 +162,24 @@ Feature: Users API
       { "autoAddManifest": "" }
       """
     Then the response field "autoAddManifest" should equal null
+
+  Scenario: The test deployment starts with the M23 admins on the allowlist (spec 012)
+    Given the server starts as the test deployment
+    And I am signed in as an admin
+    When I GET "/api/users"
+    Then the response list should contain an item matching:
+      """
+      { "email": "miguelc@codev.com", "role": "admin" }
+      """
+    And the response list should contain an item matching:
+      """
+      { "email": "miguelc@curiouslearning.org", "role": "admin" }
+      """
+
+  Scenario: Other deployments start without them
+    Given I am signed in as an admin
+    When I GET "/api/users"
+    Then the response list should not contain an item matching:
+      """
+      { "email": "miguelc@codev.com" }
+      """

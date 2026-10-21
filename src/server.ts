@@ -1,5 +1,5 @@
 import { createApp, startCms } from '@/app';
-import { appOptionsFromEnv } from '@/config/app-options';
+import { appOptionsFromEnv, startOptionsFromEnv } from '@/config/app-options';
 import { loadEnvOrExit, objectStoreConfigOf } from '@/config/env';
 import { contentItemBlobs } from '@/features/content-items';
 import { createRepositories } from '@/shared/data/repositories';
@@ -38,7 +38,8 @@ const app = createApp({
 });
 
 try {
-  await startCms({ repositories });
+  // CMS_DEPLOYMENT=test also adds the M23 test admins to the allowlist.
+  await startCms({ repositories, ...startOptionsFromEnv(env) });
 } catch (error: unknown) {
   // Without its data the server cannot serve: say why in one line (no stack trace, no password) and stop.
   if (!env.database) throw error;

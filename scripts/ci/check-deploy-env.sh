@@ -12,12 +12,13 @@
 #   AUTH_PROVIDER    missing or "mock" -> mock sign-in ON; a real provider ("firebase") -> off; anything else refused.
 #   ALLOW_MOCK_AUTH  missing, "false" or "0" -> off; "true" or "1" -> ON; anything else refused.
 # Mock sign-in is ON if either says so. Then the service must be deployed private, and a prod deploy is never allowed.
+#   CMS_DEPLOYMENT   "test" seeds test admins into the allowlist (MIGRATION.md M23), so a prod deploy refuses it.
 set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 # Variables the API reads (src/config/env.ts ENV_KEYS) minus PORT (Cloud Run sets it), ENV_FILE (no file in the
 # image) and the secrets below. Kept in step with the code by src/shared/runtime/__tests__/deploy-env.service.feature.
-allowed_keys=(NODE_ENV OBJECT_STORE_DIR OBJECT_STORE_DRIVER GCS_CMS_BUCKET DATA_SOURCE CORS_ORIGINS PUBLIC_API_BASE TRUST_PROXY AUTH_PROVIDER ALLOW_MOCK_AUTH LOG_LEVEL RATE_LIMIT_ENABLED RATE_LIMIT_MAX RATE_LIMIT_AUTH_MAX SHUTDOWN_TIMEOUT_MS PG_POOL_MAX PG_POOL_IDLE_MS PG_POOL_CONNECT_TIMEOUT_MS FIREBASE_PROJECT_ID FIREBASE_WEB_API_KEY FIREBASE_AUTH_DOMAIN FIREBASE_TENANT_ID)
+allowed_keys=(NODE_ENV OBJECT_STORE_DIR OBJECT_STORE_DRIVER GCS_CMS_BUCKET DATA_SOURCE CORS_ORIGINS PUBLIC_API_BASE TRUST_PROXY AUTH_PROVIDER ALLOW_MOCK_AUTH LOG_LEVEL RATE_LIMIT_ENABLED RATE_LIMIT_MAX RATE_LIMIT_AUTH_MAX SHUTDOWN_TIMEOUT_MS PG_POOL_MAX PG_POOL_IDLE_MS PG_POOL_CONNECT_TIMEOUT_MS FIREBASE_PROJECT_ID FIREBASE_WEB_API_KEY FIREBASE_AUTH_DOMAIN FIREBASE_TENANT_ID CMS_DEPLOYMENT)
 # Variables the API reads that hold secrets: they come from Secret Manager, never from a committed env file.
 secret_keys=(DATABASE_URL)
 # Sign-in providers the API defines (src/features/session AUTH_PROVIDERS), split by whether they are mock sign-in.
@@ -85,6 +86,10 @@ case ${values[ALLOW_MOCK_AUTH]-false} in
   *) die "$file: ALLOW_MOCK_AUTH must be one of: true 1 false 0 (got \"$allow_mock\")" ;;
 esac
 setting="AUTH_PROVIDER=$auth_provider, ALLOW_MOCK_AUTH=$allow_mock"
+
+if [[ $env == prod && ${values[CMS_DEPLOYMENT]-} == test ]]; then
+  die "$file: CMS_DEPLOYMENT must not be \"test\" in prod (it adds the test admins to the allowlist)"
+fi
 
 if [[ $mock_auth == on && $env == prod ]]; then
   die "$file: mock sign-in is on ($setting); it is never allowed in prod"

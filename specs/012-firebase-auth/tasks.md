@@ -74,7 +74,7 @@ inside each task.
 
 ## Phase 5: Test environment seed (US4)
 
-- [ ] T007 [US4] Seed the M23 test admins when `CMS_DEPLOYMENT=test`.
+- [X] T007 [US4] Seed the M23 test admins when `CMS_DEPLOYMENT=test`.
   - **Red first**: `users.service.feature` (or a new `users.test-seed.service.feature`): the seed adds both emails
     as admin when absent, leaves an existing entry unchanged, and a second run changes nothing; `app-options.feature`:
     `CMS_DEPLOYMENT=test` turns the seed on, anything else off; an API scenario: after `startCms` with the seed on,

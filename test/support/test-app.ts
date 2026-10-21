@@ -85,6 +85,8 @@ export interface TestContextOptions {
   trustProxy?: number;
   /** FIREBASE_TENANT_ID under authProvider `firebase` (default: none). */
   firebaseTenantId?: string | null;
+  /** CMS_DEPLOYMENT=test: start-up adds the M23 test admins (default: off). */
+  seedTestAllowlist?: boolean;
 }
 
 /**
@@ -103,6 +105,7 @@ export function createTestContext({
   objectStore = 'memory',
   trustProxy = 0,
   firebaseTenantId = null,
+  seedTestAllowlist = false,
 }: TestContextOptions = {}): TestContext {
   const firebaseKeys = createFakeKeyServer();
   const firebase =
@@ -145,7 +148,7 @@ export function createTestContext({
     app,
     schemas,
     repositories,
-    ready: (onPostgres ? resetTestDatabase() : Promise.resolve()).then(() => startCms({ repositories })),
+    ready: (onPostgres ? resetTestDatabase() : Promise.resolve()).then(() => startCms({ repositories, seedTestAllowlist })),
     logs,
     firebaseKeys,
     drain: () => {

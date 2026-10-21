@@ -7,6 +7,16 @@ export type ServerAppOptions = Pick<
   'authProvider' | 'firebase' | 'testIdentity' | 'secureCookies' | 'cors' | 'trustProxy' | 'hsts' | 'rateLimits' | 'publicApiBase'
 >;
 
+/** What `startCms` does before serving, from the environment. */
+export interface ServerStartOptions {
+  /** CMS_DEPLOYMENT=test (exactly): add the M23 test admins to the allowlist. */
+  seedTestAllowlist: boolean;
+}
+
+export const startOptionsFromEnv = (env: Pick<Env, 'CMS_DEPLOYMENT'>): ServerStartOptions => ({
+  seedTestAllowlist: env.CMS_DEPLOYMENT === 'test',
+});
+
 /**
  * Pure mapping from the validated environment to app options. The `X-Mock-User` test identity is never enabled
  * here, whatever NODE_ENV says: only the Jest test harness (`test/support/test-app.ts`) turns it on, so a server

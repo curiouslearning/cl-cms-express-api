@@ -70,6 +70,15 @@ const envShape = z.object({
   AUTH_PROVIDER: z.enum(CONFIG_AUTH_PROVIDERS).default('mock'),
   /** Mock sign-in needs no proof of identity, so production must opt in explicitly. Ignored by `firebase`. */
   ALLOW_MOCK_AUTH: booleanFlag,
+  /**
+   * Which deployment this is (`test`, `production`, …), free text; empty means unset. `test` adds the test admins
+   * to the allowlist at start-up (MIGRATION.md M23).
+   */
+  CMS_DEPLOYMENT: z
+    .string()
+    .trim()
+    .optional()
+    .transform((value) => (value === '' ? undefined : value)),
   /** debug | info | warn | error | silent. */
   LOG_LEVEL: z.enum(LOG_LEVELS).default('info'),
   /** Per-IP rate limiting (fixed one-minute windows). */
