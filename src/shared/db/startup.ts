@@ -24,6 +24,20 @@ const findCode = (error: unknown): { code: string; message: string } | undefined
   return undefined;
 };
 
+/** pg-pool's connect timeouts: a full pool that freed nothing in time, or a new connection that did not finish in time. */
+const TIMEOUT_MESSAGES = new Set(['timeout exceeded when trying to connect', 'Connection terminated due to connection timeout']);
+
+/** The first connect-timeout message along the error and its causes (these errors carry no `code`). */
+const findTimeout = (error: unknown): string | undefined => {
+  let current: unknown = error;
+  for (let depth = 0; typeof current === 'object' && current !== null && depth < 5; depth += 1) {
+    const { message, cause } = current as ErrorLike;
+    if (typeof message === 'string' && TIMEOUT_MESSAGES.has(message)) return message;
+    current = cause;
+  }
+  return undefined;
+};
+
 /**
  * One line that says what went wrong with the database at start-up and what to do, without the password.
  * The server logs it and exits instead of printing a stack trace.
@@ -33,6 +47,10 @@ export function describeDatabaseError(error: unknown, database: DatabaseTarget |
   const target = describeDatabase(database);
   const cloudSql = typeof database !== 'string' && 'cloudSql' in database ? database.cloudSql : undefined;
   const hostPort = cloudSql ? `Cloud SQL instance ${cloudSql.instanceConnectionName}` : target.replace(/^database .* on /, '');
+  const timeout = findTimeout(error);
+  if (timeout !== undefined) {
+    return `${cloudSql ? hostPort : `Postgres at ${hostPort}`} did not answer within PG_POOL_CONNECT_TIMEOUT_MS; is it running and reachable, or is the pool (PG_POOL_MAX) busy? (${timeout})`;
+  }
   switch (found?.code) {
     case '42P01':
       return `the database schema is missing; run "npm run db:migrate" (${target}: ${found.message})`;

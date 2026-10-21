@@ -33,6 +33,20 @@ const steps: StepDefinitions = ({ when, then, and }) => {
     explanation = describeDatabaseError(wrapped, URL);
   });
 
+  // As pg-pool throws it (the client's own error as its cause, no code), wrapped by drizzle's query error.
+  const timedOut = (message: string): Error =>
+    new Error('Failed query: select 1', {
+      cause: new Error(message, { cause: new Error('Connection terminated unexpectedly') }),
+    });
+
+  when(/^the start-up fails with a query error wrapping the message "(.*)"$/, (message: string) => {
+    explanation = describeDatabaseError(timedOut(message), URL);
+  });
+
+  when(/^the start-up on Cloud SQL fails with the message "(.*)"$/, (message: string) => {
+    explanation = describeDatabaseError(timedOut(message), CLOUD_SQL);
+  });
+
   when(/^the start-up fails with the value "(.*)"$/, (value: string) => {
     explanation = describeDatabaseError(value, URL);
   });

@@ -20,6 +20,22 @@ Feature: A database problem at start-up is explained in one line
     When the start-up fails with a query error wrapping the code "42P01"
     Then the explanation should contain "npm run db:migrate"
 
+  Scenario Outline: A connect timeout is explained as one and quotes pg's message (spec 015 T008)
+    When the start-up fails with a query error wrapping the message "<message>"
+    Then the explanation should contain "Postgres at db.example.org:6543 did not answer within PG_POOL_CONNECT_TIMEOUT_MS"
+    And the explanation should contain "(<message>)"
+    And the explanation should not contain "s3cret"
+
+    Examples:
+      | message                                          |
+      | timeout exceeded when trying to connect          |
+      | Connection terminated due to connection timeout  |
+
+  Scenario: On Cloud SQL a connect timeout names the instance (spec 015 T008)
+    When the start-up on Cloud SQL fails with the message "Connection terminated due to connection timeout"
+    Then the explanation should contain "Cloud SQL instance cl-cms-test:us-central1:cl-cms-test-pg did not answer within PG_POOL_CONNECT_TIMEOUT_MS"
+    And the explanation should contain "(Connection terminated due to connection timeout)"
+
   Scenario: An unknown error keeps its own message
     When the start-up fails with the error code "XX000" and the message "something odd"
     Then the explanation should contain "database error: something odd"

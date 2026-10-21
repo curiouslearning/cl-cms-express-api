@@ -56,6 +56,6 @@ One commit per task; typecheck, lint, test:coverage, build and test:db pass befo
   - **Red first**: `client.db.feature`: with a pool of 1 held by a slow query, a second query fails with pg-pool's
     "timeout exceeded when trying to connect" after one socket, logging `database pool exhausted`, not a retry.
 
-- [ ] T008 Surface a connect timeout's reason in the one-line start-up hint.
+- [X] T008 Surface a connect timeout's reason in the one-line start-up hint.
   - **Red first**: `startup.service.feature`: a query error wrapping "timeout exceeded when trying to connect" or
     "Connection terminated due to connection timeout" explains a timeout and quotes pg's message.
