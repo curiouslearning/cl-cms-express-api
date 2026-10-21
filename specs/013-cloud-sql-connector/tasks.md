@@ -68,4 +68,4 @@ target, through the connector or a proxy, on any port.
   - **Change**: `openDatabase` wraps the Cloud SQL pool's `connect` with one retry (logged); `docs/deploy.md` on CPU
     throttling and `--no-cpu-throttling`.
 
-- [ ] T009 Restore the formatting of `install.service.steps.ts` (`'unrs-resolver':` entry).
+- [X] T009 Restore the formatting of `install.service.steps.ts` (`'unrs-resolver':` entry).
