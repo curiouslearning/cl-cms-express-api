@@ -12,7 +12,7 @@
 #   AUTH_PROVIDER    missing or "mock" -> mock sign-in ON; a real provider ("firebase") -> off; anything else refused.
 #   ALLOW_MOCK_AUTH  missing, "false" or "0" -> off; "true" or "1" -> ON; anything else refused.
 # Mock sign-in is ON if either says so. Then the service must be deployed private, and a prod deploy is never allowed.
-#   CMS_DEPLOYMENT   "test" seeds test admins into the allowlist (MIGRATION.md M23), so a prod deploy refuses it.
+#   CMS_DEPLOYMENT   "test" seeds test admins into the allowlist (MIGRATION.md M23): prod accepts only "production" or none.
 set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
@@ -87,8 +87,10 @@ case ${values[ALLOW_MOCK_AUTH]-false} in
 esac
 setting="AUTH_PROVIDER=$auth_provider, ALLOW_MOCK_AUTH=$allow_mock"
 
-if [[ $env == prod && ${values[CMS_DEPLOYMENT]-} == test ]]; then
-  die "$file: CMS_DEPLOYMENT must not be \"test\" in prod (it adds the test admins to the allowlist)"
+# Fails closed: in prod only the exact value "production" (or no line) passes; " test", "TEST", "" and the rest are
+# refused, because the API seeds the test admins for "test" (MIGRATION.md M23).
+if [[ $env == prod && -n ${values[CMS_DEPLOYMENT]+set} && ${values[CMS_DEPLOYMENT]} != production ]]; then
+  die "$file: CMS_DEPLOYMENT must be exactly \"production\" in prod, or absent (got \"${values[CMS_DEPLOYMENT]}\"); \"test\" adds the test admins to the allowlist"
 fi
 
 if [[ $mock_auth == on && $env == prod ]]; then

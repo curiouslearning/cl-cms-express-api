@@ -1,3 +1,4 @@
+import { generateKeyPairSync } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import type { KeyObject } from 'node:crypto';
@@ -77,7 +78,10 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     const cert = (kid: string) => ({ [kid]: readFileSync(path.join(repoRoot, 'test/support/fixtures/securetoken-test-cert.pem'), 'utf8') });
     const certKid = /^holds the test certificate as "(.*)"$/.exec(failure);
     if (certKid) server.publish(cert(certKid[1] ?? ''));
-    else if (failure === 'cannot be reached') server.fail('network');
+    else if (failure === 'holds an EC key as the default key') {
+      const ec = generateKeyPairSync('ec', { namedCurve: 'P-256' }).publicKey.export({ type: 'spki', format: 'pem' });
+      server.publish({ [GOOGLE_TEST_KID]: ec.toString() });
+    } else if (failure === 'cannot be reached') server.fail('network');
     else if (failure === 'answers HTTP 500') server.fail('http-500');
     else if (failure === 'is a list') server.publish([testKey(GOOGLE_TEST_KID).publicPem]);
     else if (failure === 'holds a number instead of a key') server.publish({ [GOOGLE_TEST_KID]: 42 });
@@ -143,6 +147,12 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
 
   then(/^a (\w+) should be raised$/, (name: string) => {
     expectErrorNamed(error, name);
+  });
+
+  then('a server error other than UnauthorizedError should be raised', () => {
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).name).not.toBe('UnauthorizedError');
+    expect(identity).toBeUndefined();
   });
 
   then('all of them should be accepted', () => {

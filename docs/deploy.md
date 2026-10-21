@@ -105,6 +105,9 @@ recognise is refused, never read as "off".
 - `AUTH_PROVIDER`: missing or exactly `mock` → mock sign-in **on**; exactly `firebase` → off; anything else (`Mock`,
   ` mock`, `""`, …) → refused.
 - `ALLOW_MOCK_AUTH`: missing, `false` or `0` → off; `true` or `1` → **on**; anything else (`TRUE`, `yes`, …) → refused.
+- `CMS_DEPLOYMENT` in a **prod** deploy: exactly `production`, or no line; anything else (`test`, ` test`, `TEST`,
+  `""`, …) → refused, because `test` makes the API add the test admins to the allowlist (MIGRATION.md M23). The API
+  itself refuses a value with surrounding whitespace.
 - Keys: only the variables the API reads (an allowlist in the script, kept equal to `src/config/env.ts` by a test);
   `PORT` and any `K_*` are refused.
 

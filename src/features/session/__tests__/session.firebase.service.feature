@@ -39,6 +39,7 @@ Feature: Firebase ID token verification
       | no auth time                        |
       | the issuer of another project       |
       | the audience of another project     |
+      | an audience list with the project   |
       | an empty subject                    |
       | no subject                          |
       | a subject of 129 characters         |
@@ -133,6 +134,44 @@ Feature: Firebase ID token verification
       | is a list                       |
       | holds a number instead of a key |
       | holds text that is not a key    |
+
+  Scenario: During a Google outage the last keys stay usable for a while, and fetches back off (QA 012)
+    Given Google publishes its signing keys with "public, max-age=600"
+    When a valid token for "amy@example.org" is verified
+    And 601 seconds pass
+    And Google's key document cannot be reached
+    And a valid token for "amy@example.org" is verified
+    Then the identity should be "amy@example.org"
+    And the keys should have been fetched 2 times
+    When 30 seconds pass
+    And a valid token for "amy@example.org" is verified
+    Then the identity should be "amy@example.org"
+    And the keys should have been fetched 2 times
+    When 31 seconds pass
+    And a valid token for "amy@example.org" is verified
+    Then the identity should be "amy@example.org"
+    And the keys should have been fetched 3 times
+
+  Scenario: Past the grace period the outage makes sign-in unavailable (QA 012)
+    Given Google publishes its signing keys with "public, max-age=600"
+    When a valid token for "amy@example.org" is verified
+    And Google's key document cannot be reached
+    And 22201 seconds pass
+    And a valid token for "amy@example.org" is verified
+    Then a ServiceUnavailableError should be raised
+
+  Scenario: Keys that never loaded are not refetched by every request (QA 012)
+    Given Google's key document cannot be reached
+    When a valid token for "amy@example.org" is verified
+    And 30 seconds pass
+    And a valid token for "amy@example.org" is verified
+    Then a ServiceUnavailableError should be raised
+    And the keys should have been fetched 1 time
+
+  Scenario: A key of the wrong type is a server fault, not a bad token (QA 012)
+    Given Google's key document holds an EC key as the default key
+    When a valid token for "amy@example.org" is verified
+    Then a server error other than UnauthorizedError should be raised
 
   Scenario: Google's X.509 certificates are read as public keys
     Given Google's key document holds the test certificate as "cert-1"

@@ -145,7 +145,31 @@ Feature: Deploy env files and the mock sign-in safety check
     And its "AUTH_PROVIDER" line replaced by 'AUTH_PROVIDER: "firebase"'
     And its "CMS_DEPLOYMENT" line replaced by 'CMS_DEPLOYMENT: "test"'
     When the safety check runs for "prod" with "public" access
-    Then it should fail saying "it adds the test admins to the allowlist"
+    Then it should fail saying "CMS_DEPLOYMENT must be exactly"
+
+  Scenario Outline: A prod deploy accepts CMS_DEPLOYMENT only as exactly "production" (fails closed, QA 012)
+    Given the deploy env file "deploy/prod.env.yaml"
+    And its "AUTH_PROVIDER" line replaced by 'AUTH_PROVIDER: "firebase"'
+    And its "CMS_DEPLOYMENT" line replaced by '<line>'
+    When the safety check runs for "prod" with "public" access
+    Then it should fail saying "CMS_DEPLOYMENT must be exactly"
+
+    Examples:
+      | line                       |
+      | CMS_DEPLOYMENT: " test"    |
+      | CMS_DEPLOYMENT: "test "    |
+      | CMS_DEPLOYMENT: "TEST"     |
+      | CMS_DEPLOYMENT: "Test"     |
+      | CMS_DEPLOYMENT: "test"     |
+      | CMS_DEPLOYMENT: "staging"  |
+      | CMS_DEPLOYMENT: ""         |
+
+  Scenario: A prod deploy may leave CMS_DEPLOYMENT out
+    Given the deploy env file "deploy/prod.env.yaml"
+    And its "AUTH_PROVIDER" line replaced by 'AUTH_PROVIDER: "firebase"'
+    And its "CMS_DEPLOYMENT" line removed
+    When the safety check runs for "prod" with "public" access
+    Then it should pass
 
   Scenario: The Cloud SQL connector settings may be set in a deploy env file, without DATABASE_URL (spec 013)
     Given the deploy env file "deploy/test.env.yaml"

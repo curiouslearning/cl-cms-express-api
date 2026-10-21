@@ -184,3 +184,19 @@ Feature: Firebase sign-in over HTTP
     Then the response status should be 429
     And the error code should be "TOO_MANY_REQUESTS"
     And the error message should mention "Retry later"
+
+  Scenario: In production the session cookie is Secure, even when the request arrived over plain HTTP (QA 012)
+    Given the server uses Firebase auth with production cookies
+    When I sign in with a Firebase token for "editor@curiouslearning.org"
+    Then the response status should be 200
+    And the session cookie should be Secure
+
+  Scenario: A rejected token never reaches the logs (QA 012)
+    When I sign in with a Firebase token for "editor@curiouslearning.org" with an expiry 61 seconds ago
+    Then the response status should be 401
+    And no log line should contain the ID token
+
+  Scenario: A malformed sign-in body never puts its token in the logs (QA 012)
+    When I sign in with a Firebase token for "editor@curiouslearning.org" and an extra field
+    Then the response status should be 400
+    And no log line should contain the ID token

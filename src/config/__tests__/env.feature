@@ -273,3 +273,12 @@ Feature: Environment configuration
       | DB_IAM_USER               |           |
     When the configuration is loaded
     Then there should be no database settings
+
+  Scenario Outline: CMS_DEPLOYMENT with surrounding whitespace stops start-up (QA 012)
+    Given the environment variable "CMS_DEPLOYMENT" is set to "<value>"
+    When the configuration is loaded
+    Then loading should fail with a message mentioning "CMS_DEPLOYMENT"
+
+    Examples:
+      | value  |
+      |  test  |
