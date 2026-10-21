@@ -1,7 +1,7 @@
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
 import { createFakeCloudSqlConnector, type FakeCloudSqlConnector } from '@test/support/fake-cloud-sql-connector';
 import { featurePath } from '@test/support/test-app';
-import { CLOUD_SQL_IP_TYPES, openDatabase, type CloudSqlIpType, type DatabaseHandle } from '../client';
+import { CLOUD_SQL_IP_TYPES, closeDatabase, openDatabase, type CloudSqlIpType, type DatabaseHandle } from '../client';
 
 const POOL = { poolMax: 1, idleMs: 1_000, connectTimeoutMs: 1_000 };
 
@@ -78,6 +78,15 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
 
   then(/^(\d+) warnings? "(.*)" should have been logged$/, (count: string, message: string) => {
     expect(warnings.filter((warning) => warning === message)).toHaveLength(Number(count));
+  });
+
+  when("the shutdown's close step for it runs", async () => {
+    await closeDatabase(handle ?? null)();
+    handle = undefined;
+  });
+
+  then("the shutdown's close step without a database should resolve", async () => {
+    await expect(closeDatabase(null)()).resolves.toBeUndefined();
   });
 
   when('I close the database', async () => {

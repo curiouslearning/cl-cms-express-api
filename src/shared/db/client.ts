@@ -187,3 +187,13 @@ export async function openDatabase(
     throw new Error(`Cloud SQL connector could not open instance ${instanceConnectionName}: ${reason}`, { cause: error });
   }
 }
+
+/**
+ * The shutdown's close step (`createShutdown({ close })`): closes the pool and the Cloud SQL connector, if the process
+ * opened a database at all (DATA_SOURCE=mock opens none).
+ */
+export function closeDatabase(handle: DatabaseHandle | null): () => Promise<void> {
+  return async () => {
+    await handle?.close();
+  };
+}

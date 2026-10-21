@@ -18,6 +18,10 @@ Feature: Container image
     Given the repository's Vite config
     Then it should build the entries "server" from "src/server.ts" and "db" from "scripts/db.ts"
 
+  Scenario: The server closes its database when it shuts down (spec 015 T006)
+    Given the server entry "src/server.ts"
+    Then it should pass "close: closeDatabase(database)" to createShutdown
+
   Scenario: Secrets and local data never enter the build context
     Given the repository's .dockerignore
     Then it should exclude ".env", "data", "node_modules", "dist", "coverage" and ".git"

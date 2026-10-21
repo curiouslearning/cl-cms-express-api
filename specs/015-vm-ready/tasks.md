@@ -48,7 +48,7 @@ One commit per task; typecheck, lint, test:coverage, build and test:db pass befo
   - **Change**: `docs/deploy.md` "Database", `env.README.md` "Migrating …", the `PG_POOL_MAX` comment in
     `deploy/test.env.yaml`.
 
-- [ ] T006 [US4] Test that the server wires the database close into shutdown.
+- [X] T006 [US4] Test that the server wires the database close into shutdown.
   - **Red first**: `client.service.feature`: `closeDatabase(handle)` closes the handle, and `null` resolves;
     `container.service.feature` (static): `src/server.ts` passes `close: closeDatabase(database)` to `createShutdown`.
 

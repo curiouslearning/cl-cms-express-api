@@ -28,6 +28,15 @@ const steps: StepDefinitions = ({ given, then }) => {
     expect(runtime()).toMatch(/npm ci --omit=dev/);
   });
 
+  given(/^the server entry "(.*)"$/, (file: string) => {
+    text = readFileSync(path.join(root, file), 'utf8');
+  });
+
+  then(/^it should pass "(.*)" to createShutdown$/, (option: string) => {
+    const call = /createShutdown\(\{([\s\S]*?)\n\}\);/.exec(text);
+    expect(call?.[1]).toContain(option);
+  });
+
   given("the repository's Vite config", () => {
     text = readFileSync(path.join(root, 'vite.config.ts'), 'utf8');
   });

@@ -3,7 +3,7 @@ import { appOptionsFromEnv, startOptionsFromEnv } from '@/config/app-options';
 import { loadEnvOrExit, objectStoreConfigOf } from '@/config/env';
 import { contentItemBlobs } from '@/features/content-items';
 import { createRepositories } from '@/shared/data/repositories';
-import { openDatabase, type DatabaseHandle } from '@/shared/db/client';
+import { closeDatabase, openDatabase, type DatabaseHandle } from '@/shared/db/client';
 import { describeDatabaseError, markDatabaseDeployment } from '@/shared/db/startup';
 import { createLogger } from '@/shared/http/logging';
 import { loadEnvFile } from '@/shared/runtime/env-file';
@@ -77,9 +77,7 @@ const onSignal = createShutdown({
   exit: (code) => process.exit(code),
   logger,
   // The pool and the Cloud SQL connector (spec 013), after in-flight requests finished.
-  close: async () => {
-    await database?.close();
-  },
+  close: closeDatabase(database),
 });
 
 process.on('SIGINT', onSignal);

@@ -44,3 +44,10 @@ Feature: Opening the database by URL or through the Cloud SQL connector (spec 01
     And I query the database
     Then the query should fail
     And 0 warnings "database connection failed, retrying once" should have been logged
+
+  Scenario: The shutdown's close step closes the database, and no database is fine (spec 015 T006)
+    Given a fake Cloud SQL connector
+    When I open the Cloud SQL instance "p:r:i" as "sa@p.iam" on database "cms" over "PUBLIC"
+    And the shutdown's close step for it runs
+    Then the connector should be closed
+    And the shutdown's close step without a database should resolve
