@@ -62,7 +62,7 @@ One commit per task; typecheck, lint, test:coverage, build and test:db pass befo
 
 ## QA round 1 on 015 (@ 183ba6d)
 
-- [ ] T009 [US3] A malformed `DATABASE_URL` next to `DATABASE_PASSWORD_FILE` is a configuration issue naming `DATABASE_URL`.
+- [X] T009 [US3] A malformed `DATABASE_URL` next to `DATABASE_PASSWORD_FILE` is a configuration issue naming `DATABASE_URL`.
   - **Red first**: `env.feature`: `postgres://cms@ho st:5432/cms` with the password file fails naming `DATABASE_URL`
     (not a bare "Invalid URL"), and never the password.
   - **Change**: `src/config/env.ts` (`withPasswordFile`).

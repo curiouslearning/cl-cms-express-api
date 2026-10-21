@@ -428,6 +428,16 @@ defineFeature(feature, (test) => {
     });
   });
 
+  test('A malformed DATABASE_URL next to the password file is refused naming DATABASE_URL (spec 015 T009)', ({ given, and, when, then }) => {
+    givenPasswordFile(given);
+    givenUrlAndFile(and);
+    when('the configuration is loaded', whenLoaded);
+    failsMentioning(then);
+    and(/^the message should not contain "(.*)"$/, (secret: string) => {
+      expect(failure?.message).not.toContain(secret);
+    });
+  });
+
   test('The password file does not go with the Cloud SQL connector (spec 015)', ({ given, and, when, then }) => {
     givenPasswordFile(given);
     and('the Cloud SQL settings with DATABASE_PASSWORD_FILE naming that file', () => {

@@ -310,6 +310,13 @@ Feature: Environment configuration
       |         | postgres://cms@postgres:5432/cms      | naming that file   | is empty                       |
       | hunter2 | postgres://cms:other@postgres:5432/cms | naming that file  | DATABASE_URL has a password    |
 
+  Scenario: A malformed DATABASE_URL next to the password file is refused naming DATABASE_URL (spec 015 T009)
+    Given a password file holding "hunter2"
+    And the environment with DATABASE_URL "postgres://cms@ho st:5432/cms" and DATABASE_PASSWORD_FILE naming that file
+    When the configuration is loaded
+    Then loading should fail with a message mentioning "DATABASE_URL" and "is not a valid URL"
+    And the message should not contain "hunter2"
+
   Scenario: The password file does not go with the Cloud SQL connector (spec 015)
     Given a password file holding "hunter2"
     And the Cloud SQL settings with DATABASE_PASSWORD_FILE naming that file

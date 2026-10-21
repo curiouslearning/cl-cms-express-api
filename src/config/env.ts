@@ -166,8 +166,9 @@ const cloudSqlShape = poolShape.extend({
     .refine((value) => value === undefined || value === '', 'must be empty with Cloud SQL (the connector uses IAM, no password)'),
 });
 
-const passwordFileIssue = (message: string): z.ZodError =>
-  new z.ZodError([{ code: 'custom', path: ['DATABASE_PASSWORD_FILE'], message, input: undefined }]);
+const databaseIssue = (variable: 'DATABASE_URL' | 'DATABASE_PASSWORD_FILE', message: string): z.ZodError =>
+  new z.ZodError([{ code: 'custom', path: [variable], message, input: undefined }]);
+const passwordFileIssue = (message: string): z.ZodError => databaseIssue('DATABASE_PASSWORD_FILE', message);
 
 /**
  * DATABASE_URL with the password from DATABASE_PASSWORD_FILE, when that is set (one trailing newline dropped). The
@@ -175,7 +176,13 @@ const passwordFileIssue = (message: string): z.ZodError =>
  */
 const withPasswordFile = (url: string, file: string | undefined): { url: string } | { error: z.ZodError } => {
   if (file === undefined || file === '') return { url };
-  const parsed = new URL(url);
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    // The URL is not quoted: it may be a secret elsewhere.
+    return { error: databaseIssue('DATABASE_URL', 'is not a valid URL, so DATABASE_PASSWORD_FILE cannot add its password') };
+  }
   if (parsed.password !== '') {
     return { error: passwordFileIssue('must be unset when DATABASE_URL has a password (keep the password in one place)') };
   }
