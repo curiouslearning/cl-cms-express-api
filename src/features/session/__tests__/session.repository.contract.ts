@@ -16,8 +16,26 @@ export const sessionsRepositoryContract =
     });
 
     when(/^I store the session "(.*)" for "(.*)" created at "(.*)"$/, async (id: string, email: string, at: string) => {
-      const row = { id, email, createdAt: new Date(at) };
+      const row = { id, email, createdAt: new Date(at), name: null, picture: null };
       expect(await repo.insert(row)).toEqual(row);
+    });
+
+    when(
+      /^I store the session "(.*)" for "(.*)" named "(.*)" with the picture "(.*)"$/,
+      async (id: string, email: string, name: string, picture: string) => {
+        const row = { id, email, createdAt: new Date('2026-10-21T00:00:00.000Z'), name, picture };
+        expect(await repo.insert(row)).toEqual(row);
+      },
+    );
+
+    then(/^the session "(.*)" should have the name "(.*)" and the picture "(.*)"$/, async (id: string, name: string, picture: string) => {
+      const row = await repo.findById(id);
+      expect([row?.name, row?.picture]).toEqual([name, picture]);
+    });
+
+    then(/^the session "(.*)" should have no name and no picture$/, async (id: string) => {
+      const row = await repo.findById(id);
+      expect([row?.name, row?.picture]).toEqual([null, null]);
     });
 
     then(

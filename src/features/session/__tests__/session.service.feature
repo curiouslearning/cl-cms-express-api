@@ -37,5 +37,13 @@ Feature: Session service
     When the session is signed out
     Then the session should no longer resolve
 
+  Scenario: A session reports the name and picture stored with it (spec 012)
+    Given a stored session for "amy@example.org" named "Amy Example" with the picture "https://example.org/amy.png"
+    Then who-am-I for that session should report "amy@example.org" named "Amy Example" with the picture "https://example.org/amy.png"
+
+  Scenario: A mock sign-in has no name or picture
+    When "amy@example.org" signs in by email
+    Then who-am-I for that session should report "amy@example.org" with no name and no picture
+
   Scenario: Reporting an anonymous caller
     Then an anonymous caller should be reported as signed out with provider "mock"

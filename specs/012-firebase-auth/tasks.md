@@ -23,7 +23,7 @@ inside each task.
     dotted text stay readable.
   - **Change**: a JWT rule in `SECRETS` and an `idToken` rule in `FIELD_RULES` (`src/shared/http/logging.ts`).
 
-- [ ] T003 [US1] Store the signed-in user's name and picture with the session.
+- [X] T003 [US1] Store the signed-in user's name and picture with the session.
   - **Red first**: `session.repository.feature` (mock and Postgres): a session stored with a name and picture returns
     them; one stored without returns null for both. `session.service.feature`: a session created with a profile
     reports its name and picture through `whoAmI(resolve(id))`; mock sign-in reports null.

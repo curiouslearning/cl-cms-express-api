@@ -18,3 +18,11 @@ Feature: Sessions repository contract
     When I store the session "s-1" for "editor@curiouslearning.org" created at "2026-10-13T00:00:00.000Z"
     And I store the session "s-1" for "admin@curiouslearning.org" created at "2026-10-13T00:00:01.000Z"
     Then the session "s-1" should belong to "admin@curiouslearning.org" and be created at "2026-10-13T00:00:01.000Z"
+
+  Scenario: A session keeps the signed-in user's name and picture (spec 012)
+    When I store the session "s-1" for "editor@curiouslearning.org" named "Ed Itor" with the picture "https://lh3.googleusercontent.com/a/ed"
+    Then the session "s-1" should have the name "Ed Itor" and the picture "https://lh3.googleusercontent.com/a/ed"
+
+  Scenario: A session without a profile has no name or picture
+    When I store the session "s-1" for "editor@curiouslearning.org" created at "2026-10-13T00:00:00.000Z"
+    Then the session "s-1" should have no name and no picture

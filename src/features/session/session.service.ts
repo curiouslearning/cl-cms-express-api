@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { ADMIN_ROLES, EDITOR_ROLES, hasRole, type CurrentUser, type Role } from '@/shared/auth/auth';
+import { ADMIN_ROLES, EDITOR_ROLES, hasRole, type CurrentUser, type Role, type UserProfile } from '@/shared/auth/auth';
 import { ForbiddenError } from '@/shared/http/errors';
 import type { SessionsRepository } from './session.repository';
 import type { AuthProviderName, Session } from './session.types';
@@ -43,8 +43,8 @@ export function createSessionService({
     provider,
     user: user && {
       email: user.email,
-      name: null,
-      picture: null,
+      name: user.profile?.name ?? null,
+      picture: user.profile?.picture ?? null,
       role: user.role,
       permissions: {
         canUpload: true,
@@ -67,15 +67,17 @@ export function createSessionService({
     return user;
   };
 
+  /** Stores a new session for an allowlisted user and invalidates `previousId`. */
+  const startSession = async (user: AllowlistedUser, profile: UserProfile, previousId?: string) => {
+    if (previousId) await repository.deleteById(previousId);
+    const row = await repository.insert({ id: generateId(), email: user.email, createdAt: now(), ...profile });
+    return { sessionId: row.id, session: whoAmI({ email: user.email, role: user.role, credential: 'session', profile }) };
+  };
+
   return {
     whoAmI,
 
-    signIn: async (input, previousId) => {
-      const user = await pickUser(input);
-      if (previousId) await repository.deleteById(previousId);
-      const row = await repository.insert({ id: generateId(), email: user.email, createdAt: now() });
-      return { sessionId: row.id, session: whoAmI({ email: user.email, role: user.role, credential: 'session' }) };
-    },
+    signIn: async (input, previousId) => startSession(await pickUser(input), { name: null, picture: null }, previousId),
 
     signOut: async (sessionId) => {
       if (sessionId) await repository.deleteById(sessionId);
@@ -85,7 +87,9 @@ export function createSessionService({
       const row = await repository.findById(sessionId);
       if (!row) return null;
       const user = await findAllowlisted(row.email);
-      return user ? { email: user.email, role: user.role, credential: 'session' } : null;
+      return user
+        ? { email: user.email, role: user.role, credential: 'session', profile: { name: row.name, picture: row.picture } }
+        : null;
     },
   };
 }
