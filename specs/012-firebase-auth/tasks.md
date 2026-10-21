@@ -49,7 +49,7 @@ inside each task.
 
 ## Phase 3: Sign-in over HTTP (US1, US2, US3)
 
-- [ ] T005 [US1] Sign in with a Firebase ID token and publish the Firebase web config in `Session`.
+- [X] T005 [US1] Sign in with a Firebase ID token and publish the Firebase web config in `Session`.
   - **Red first**: `session.firebase.api.feature`: spec US1 #1–#6, US2 #1–#3 and #5 (503), US3 #1 (with and without
     a tenant) and #2 (an `{ "idToken" }` body under mock → 400; mock `Session` has no `firebase`); the sign-in is rate
     limited with the auth bucket. `session.service.feature`: `signInWithIdToken` creates a session for an

@@ -9,7 +9,7 @@ import { createBearerStrategy, mcpTokensModule } from '@/features/mcp-tokens';
 import { phonicsModule, PUBLIC_GRAPHEME_AUDIO_PATH, PUBLIC_WORD_AUDIO_PATH } from '@/features/phonics';
 import { previewsModule } from '@/features/previews';
 import { publishingModule } from '@/features/publishing';
-import { sessionModule, type AuthProviderName } from '@/features/session';
+import { sessionModule, type AuthProviderName, type FirebaseAuthOptions } from '@/features/session';
 import { createTestHeaderStrategy, usersModule } from '@/features/users';
 import { createAuthProvider, requireAuth, requireSession, type AuthProvider, type AuthStrategy } from '@/shared/auth/auth';
 import type { Repositories } from '@/shared/data/repositories';
@@ -21,8 +21,10 @@ import { securityHeaders } from '@/shared/http/security-headers';
 
 export interface AppDeps {
   repositories: Repositories;
-  /** Which sign-in the server offers; `mock` mounts the dev-only POST /api/session. */
+  /** Which sign-in POST /api/session offers: `mock` (dev only) or `firebase` (Google through Firebase, spec 012). */
   authProvider: AuthProviderName;
+  /** Required when `authProvider` is `firebase`: the public web config (and, in tests, local keys and a clock). */
+  firebase?: FirebaseAuthOptions | undefined;
   /** Honour the `X-Mock-User` test header (tests only). */
   testIdentity?: { defaultEmail: string | null } | undefined;
   /** Mark the session cookie `Secure` (production behind HTTPS). */
@@ -122,6 +124,7 @@ export type CmsDeps = Pick<
   AppDeps,
   | 'repositories'
   | 'authProvider'
+  | 'firebase'
   | 'testIdentity'
   | 'secureCookies'
   | 'uploadLimits'
@@ -141,6 +144,7 @@ export interface Cms {
 export function buildCms({
   repositories: repos,
   authProvider,
+  firebase,
   testIdentity,
   secureCookies = false,
   uploadLimits,
@@ -156,6 +160,7 @@ export function buildCms({
     findAllowlisted,
     listAllowlisted: () => repos.users.findAll(),
     secureCookies,
+    firebase,
   });
   // Order matters: a bearer header decides on its own, so session-only routes can refuse it.
   const strategies: AuthStrategy[] = [

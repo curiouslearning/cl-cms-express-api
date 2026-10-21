@@ -47,3 +47,31 @@ Feature: Session service
 
   Scenario: Reporting an anonymous caller
     Then an anonymous caller should be reported as signed out with provider "mock"
+
+  Scenario: A verified Firebase identity on the allowlist gets a session with its name and picture (spec 012)
+    Given Firebase sign-in, whose verifier accepts the token "good" as "amy@example.org" named "Amy Example"
+    When the token "good" signs in
+    Then who-am-I for that session should report "amy@example.org" named "Amy Example" with the picture "https://example.org/amy.png"
+
+  Scenario: A verified Firebase identity that is not allowlisted is forbidden
+    Given Firebase sign-in, whose verifier accepts the token "good" as "stranger@example.org" named "Stranger"
+    When the token "good" signs in
+    Then a ForbiddenError should be raised
+
+  Scenario: A token the verifier rejects never reaches the allowlist
+    Given Firebase sign-in, whose verifier accepts the token "good" as "amy@example.org" named "Amy Example"
+    When the token "forged" signs in
+    Then an UnauthorizedError should be raised
+
+  Scenario: Firebase sign-in replaces the previous session
+    Given Firebase sign-in, whose verifier accepts the token "good" as "amy@example.org" named "Amy Example"
+    And "boss@example.org" has signed in by email
+    When the token "good" signs in with the previous session
+    Then the previous session should no longer resolve
+
+  Scenario: Firebase reports its web config to anonymous callers
+    Given Firebase sign-in, whose verifier accepts the token "good" as "amy@example.org" named "Amy Example"
+    Then an anonymous caller should be reported as signed out with the Firebase config of project "cms-test"
+
+  Scenario: Firebase sign-in cannot be set up without its settings
+    Then creating a Firebase sign-in service without settings should fail

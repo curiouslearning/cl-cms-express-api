@@ -7,7 +7,7 @@ info:
     Normative contract for the CMS backend. Spec: `specs/002-cms-api-contract/`.
 
     **Credentials.** A request is *signed in* with either a session cookie (`cl_cms_session`, from
-    `POST /api/session` while mock auth is on) or a personal access token sent as `Authorization: Bearer crmcp_…`.
+    `POST /api/session`, mock or Firebase sign-in) or a personal access token sent as `Authorization: Bearer crmcp_…`.
     A bearer `edit` token acts as role `user` and an `upload` token as `contributor`, never above the owner's current
     role. Operations whose `security` lists only `cookieAuth` are **session only**: a bearer credential gets 403.
     The allowlist and role are re-checked on every request.
@@ -130,10 +130,19 @@ paths:
     post:
       tags: [session]
       operationId: signIn
-      summary: Mock sign-in (only mounted when AUTH_PROVIDER=mock)
+      summary: Sign in (mock or Firebase, by AUTH_PROVIDER)
       description: |
-        Signs in as an allowlisted email, or as the first allowlisted user (ordered by email) holding a role.
-        Any previous session sent in the cookie is invalidated. 404 when the server is not using mock auth.
+        **AUTH_PROVIDER=mock** (development only): `{email}` signs in as that allowlisted email, `{role}` as the first
+        allowlisted user (ordered by email) holding the role. Answers 201.
+
+        **AUTH_PROVIDER=firebase** (spec 012): `{idToken}` is a Firebase ID token from a Google sign-in with the
+        Firebase JS SDK (initialised from `firebase` in `GET /api/me`). The API checks Google's signature, issuer and
+        audience (`FIREBASE_PROJECT_ID`), expiry, issue and auth times (60 s tolerance), a verified email, the
+        `google.com` sign-in provider and the tenant (`FIREBASE_TENANT_ID`, or none), then the allowlist
+        (case-insensitive). Answers 200 with the token's name and picture.
+
+        A body of the other provider's shape is a 400. Either way the session cookie is set and any previous session
+        sent in the cookie is invalidated. Shares the strict sign-in rate limit.
       security: []
       x-roles: []
       requestBody:
@@ -142,8 +151,17 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/SignInRequest' }
       responses:
+        '200':
+          description: Signed in with a Firebase ID token (AUTH_PROVIDER=firebase).
+          headers:
+            Set-Cookie:
+              description: '`cl_cms_session=<id>; Path=/; HttpOnly; SameSite=Lax` (plus `Secure` in production).'
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Session' }
         '201':
-          description: Signed in.
+          description: Signed in with mock auth (AUTH_PROVIDER=mock).
           headers:
             Set-Cookie:
               description: '`cl_cms_session=<id>; Path=/; HttpOnly; SameSite=Lax` (plus `Secure` in production).'
@@ -152,8 +170,17 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Session' }
         '400': { $ref: '#/components/responses/BadRequest' }
+        '401':
+          description: '`UNAUTHENTICATED`: the Firebase ID token was rejected (invalid, expired, other project or tenant, unverified email, not a Google sign-in).'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
         '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
+        '503':
+          description: '`SERVICE_UNAVAILABLE`: Google''s public signing keys could not be fetched; retry later.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
     delete:
       tags: [session]
       operationId: signOut
@@ -1976,7 +2003,7 @@ components:
       type: apiKey
       in: cookie
       name: cl_cms_session
-      description: Session cookie (httpOnly, SameSite=Lax). Issued by `POST /api/session` in mock mode.
+      description: Session cookie (httpOnly, SameSite=Lax). Issued by `POST /api/session` (mock or Firebase sign-in).
     bearerAuth:
       type: http
       scheme: bearer
@@ -2337,13 +2364,28 @@ components:
           oneOf:
             - type: 'null'
             - $ref: '#/components/schemas/SessionUser'
+        firebase:
+          $ref: '#/components/schemas/FirebaseWebConfig'
+    FirebaseWebConfig:
+      type: object
+      description: >-
+        Present only when `provider` is `firebase` (signed in or not): the public values the SPA passes to the
+        Firebase JS SDK, so the deployment chooses the auth project without rebuilding the SPA. Not secrets.
+      required: [apiKey, authDomain, projectId, tenantId]
+      properties:
+        apiKey: { type: string }
+        authDomain: { type: string }
+        projectId: { type: string }
+        tenantId:
+          type: [string, 'null']
+          description: The CMS tenant in a shared Identity Platform project; null in a dedicated project.
     SessionUser:
       type: object
       required: [email, name, picture, role, permissions]
       properties:
         email: { type: string, format: email }
-        name: { type: [string, 'null'] }
-        picture: { type: [string, 'null'] }
+        name: { type: [string, 'null'], description: From the Firebase ID token; null for mock sign-in. }
+        picture: { type: [string, 'null'], description: From the Firebase ID token; null for mock sign-in. }
         role: { $ref: '#/components/schemas/Role' }
         permissions:
           type: object
@@ -2353,8 +2395,13 @@ components:
             canEdit: { type: boolean }
             canManageUsers: { type: boolean }
     SignInRequest:
-      description: Exactly one of `email` or `role`.
+      description: 'Mock: exactly one of `email` or `role`. Firebase: exactly `idToken`.'
       oneOf:
+        - type: object
+          additionalProperties: false
+          required: [idToken]
+          properties:
+            idToken: { type: string, minLength: 1, maxLength: 16384, description: Firebase ID token (AUTH_PROVIDER=firebase). }
         - type: object
           additionalProperties: false
           required: [email]

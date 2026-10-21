@@ -2,6 +2,7 @@ import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber'
 import { captureError, expectErrorNamed } from '@test/support/service-steps';
 import { featurePath } from '@test/support/test-app';
 import { ROLES, type Role } from '@/shared/auth/auth';
+import { UnauthorizedError } from '@/shared/http/errors';
 import { createMockSessionsRepository } from '../session.repository.mock';
 import type { SessionsRepository } from '../session.repository';
 import { createSessionService, type AllowlistedUser, type SessionService } from '../session.service';
@@ -116,7 +117,54 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     expect(await resolve(sessionId)).toBeNull();
   });
 
-  then(/^a (\w+) should be raised$/, (name: string) => {
+  const firebaseConfig = { apiKey: 'key', authDomain: 'cms-test.firebaseapp.com', projectId: 'cms-test', tenantId: null };
+
+  given(
+    /^Firebase sign-in, whose verifier accepts the token "(.*)" as "(.*)" named "(.*)"$/,
+    (accepted: string, email: string, name: string) => {
+      service = createSessionService({
+        repository,
+        provider: 'firebase',
+        findAllowlisted: (candidate) => Promise.resolve(allowlist.get(candidate)),
+        listAllowlisted: () => Promise.resolve([...allowlist.values()]),
+        firebase: {
+          config: firebaseConfig,
+          verifyIdToken: (token) =>
+            token === accepted
+              ? Promise.resolve({ uid: 'uid-1', email, name, picture: 'https://example.org/amy.png' })
+              : Promise.reject(new UnauthorizedError('Invalid ID token: forged')),
+        },
+      });
+    },
+  );
+
+  when(/^the token "(.*)" signs in( with the previous session)?$/, async (token: string, withPrevious?: string) => {
+    error = await captureError(async () => {
+      sessionId = (await service.signInWithIdToken(token, withPrevious ? previousId : undefined)).sessionId;
+    });
+  });
+
+  then(/^an anonymous caller should be reported as signed out with the Firebase config of project "(.*)"$/, (projectId: string) => {
+    expect(service.whoAmI(null)).toEqual({
+      authenticated: false,
+      provider: 'firebase',
+      user: null,
+      firebase: { ...firebaseConfig, projectId },
+    });
+  });
+
+  then('creating a Firebase sign-in service without settings should fail', () => {
+    expect(() =>
+      createSessionService({
+        repository,
+        provider: 'firebase',
+        findAllowlisted: () => Promise.resolve(undefined),
+        listAllowlisted: () => Promise.resolve([]),
+      }),
+    ).toThrow(/Firebase settings/);
+  });
+
+  then(/^an? (\w+) should be raised$/, (name: string) => {
     expectErrorNamed(error, name);
   });
 

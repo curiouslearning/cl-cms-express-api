@@ -1,7 +1,9 @@
 import type { Router } from 'express';
 import type { AuthProvider, AuthStrategy } from '@/shared/auth/auth';
 import { createMeRouter, createSessionRouter } from './session.routes';
+import { createFirebaseIdTokenVerifier, createGoogleKeyStore, type GoogleKeyStore } from './session.firebase';
 import { createSessionService, type SessionServiceDeps } from './session.service';
+import type { FirebaseWebConfig } from './session.types';
 import { createSessionStrategy } from './session.strategy';
 
 export type { SessionRecord, SessionsRepository } from './session.repository';
@@ -19,10 +21,19 @@ export { createSessionService } from './session.service';
 export type { AllowlistedUser, SessionService, SessionServiceDeps } from './session.service';
 export { SESSION_COOKIE } from './session.strategy';
 export { AUTH_PROVIDERS } from './session.types';
-export type { AuthProviderName, Session, SessionUser } from './session.types';
+export type { AuthProviderName, FirebaseWebConfig, Session, SessionUser } from './session.types';
 
-export interface SessionModuleDeps extends SessionServiceDeps {
+/** Firebase auth settings (spec 012). `keys` and `now` default to Google's live keys and the real clock. */
+export interface FirebaseAuthOptions {
+  config: FirebaseWebConfig;
+  keys?: GoogleKeyStore;
+  now?: () => Date;
+}
+
+export interface SessionModuleDeps extends Omit<SessionServiceDeps, 'firebase'> {
   secureCookies: boolean;
+  /** Required when `provider` is `firebase`. */
+  firebase?: FirebaseAuthOptions | undefined;
 }
 
 export interface SessionModule {
@@ -33,13 +44,25 @@ export interface SessionModule {
 }
 
 /** Composition root for sessions (who-am-I, mock sign-in, sign-out). */
-export function sessionModule({ secureCookies, ...deps }: SessionModuleDeps): SessionModule {
-  const service = createSessionService(deps);
+export function sessionModule({ secureCookies, firebase, ...deps }: SessionModuleDeps): SessionModule {
+  const verifier =
+    deps.provider === 'firebase' && firebase
+      ? {
+          config: firebase.config,
+          verifyIdToken: createFirebaseIdTokenVerifier({
+            projectId: firebase.config.projectId,
+            tenantId: firebase.config.tenantId,
+            keys: firebase.keys ?? createGoogleKeyStore(),
+            ...(firebase.now ? { now: firebase.now } : {}),
+          }),
+        }
+      : undefined;
+  const service = createSessionService({ ...deps, firebase: verifier });
   return {
     strategy: createSessionStrategy(service),
     routers: (auth) => ({
       me: createMeRouter({ service, auth }),
-      session: createSessionRouter({ service, mockSignIn: deps.provider === 'mock', secureCookies }),
+      session: createSessionRouter({ service, provider: deps.provider, secureCookies }),
     }),
   };
 }

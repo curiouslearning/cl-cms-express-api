@@ -1,8 +1,9 @@
 import { randomBytes } from 'node:crypto';
 import { ADMIN_ROLES, EDITOR_ROLES, hasRole, type CurrentUser, type Role, type UserProfile } from '@/shared/auth/auth';
 import { ForbiddenError } from '@/shared/http/errors';
+import type { IdTokenVerifier } from './session.firebase';
 import type { SessionsRepository } from './session.repository';
-import type { AuthProviderName, Session } from './session.types';
+import type { AuthProviderName, FirebaseWebConfig, Session } from './session.types';
 import type { SignInInput } from './session.validation';
 
 export interface AllowlistedUser {
@@ -14,6 +15,11 @@ export interface SessionService {
   whoAmI: (user: CurrentUser | null) => Session;
   /** Signs in and invalidates `previousId` (the cookie the client already had), if any. */
   signIn: (input: SignInInput, previousId?: string) => Promise<{ sessionId: string; session: Session }>;
+  /**
+   * Firebase sign-in: verifies the ID token (UnauthorizedError / ServiceUnavailableError), then the allowlist
+   * (ForbiddenError), and starts a session like `signIn`.
+   */
+  signInWithIdToken: (idToken: string, previousId?: string) => Promise<{ sessionId: string; session: Session }>;
   signOut: (sessionId: string | undefined) => Promise<void>;
   /** The caller behind a session id, re-checked against the allowlist; null when unknown or removed. */
   resolve: (sessionId: string) => Promise<CurrentUser | null>;
@@ -25,6 +31,8 @@ export interface SessionServiceDeps {
   /** Supplied by the users feature. */
   findAllowlisted: (email: string) => Promise<AllowlistedUser | undefined>;
   listAllowlisted: () => Promise<AllowlistedUser[]>;
+  /** Required when `provider` is `firebase`: the public web config and the ID token verifier. */
+  firebase?: { config: FirebaseWebConfig; verifyIdToken: IdTokenVerifier } | undefined;
   now?: () => Date;
   /** At least 128 bits of randomness (FR-007). */
   generateId?: () => string;
@@ -35,9 +43,12 @@ export function createSessionService({
   provider,
   findAllowlisted,
   listAllowlisted,
+  firebase,
   now = () => new Date(),
   generateId = () => randomBytes(32).toString('base64url'),
 }: SessionServiceDeps): SessionService {
+  if (provider === 'firebase' && !firebase) throw new Error('AUTH_PROVIDER=firebase needs the Firebase settings');
+  const firebaseConfig = provider === 'firebase' && firebase ? firebase.config : undefined;
   const whoAmI = (user: CurrentUser | null): Session => ({
     authenticated: user !== null,
     provider,
@@ -52,6 +63,7 @@ export function createSessionService({
         canManageUsers: hasRole(user, ADMIN_ROLES),
       },
     },
+    ...(firebaseConfig ? { firebase: { ...firebaseConfig } } : {}),
   });
 
   const pickUser = async (input: SignInInput): Promise<AllowlistedUser> => {
@@ -78,6 +90,14 @@ export function createSessionService({
     whoAmI,
 
     signIn: async (input, previousId) => startSession(await pickUser(input), { name: null, picture: null }, previousId),
+
+    signInWithIdToken: async (idToken, previousId) => {
+      if (!firebase) throw new Error('Firebase sign-in is not configured');
+      const identity = await firebase.verifyIdToken(idToken);
+      const user = await findAllowlisted(identity.email);
+      if (!user) throw new ForbiddenError(`${identity.email} is not on the allowlist`);
+      return startSession(user, { name: identity.name, picture: identity.picture }, previousId);
+    },
 
     signOut: async (sessionId) => {
       if (sessionId) await repository.deleteById(sessionId);

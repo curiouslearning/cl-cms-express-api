@@ -117,13 +117,14 @@ Feature: Session API
     When I GET "/api/me"
     Then the response field "user.role" should equal "contributor"
 
-  Scenario: Mock sign-in does not exist without mock authentication
+  Scenario: Mock sign-in is refused without mock authentication (spec 012: Firebase takes an ID token instead)
     Given the server does not use mock authentication
     When I sign in with:
       """
       { "email": "admin@curiouslearning.org" }
       """
-    Then the response status should be 404
+    Then the response status should be 400
+    And no session cookie should be set
     When I GET "/api/me"
     Then the response field "provider" should equal "firebase"
 

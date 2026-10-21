@@ -11,6 +11,7 @@ import { ftmEnglishStarterFixture, ftmSchemaFixture } from '@/features/apps';
 import { fixtureZip, solidPng, type ContentItemRecord } from '@/features/content-items';
 import { hashToken, MCP_TOKEN_PREFIX, TOKEN_PERMISSIONS } from '@/features/mcp-tokens';
 import { SESSION_COOKIE } from '@/features/session';
+import { signToken, tokenWith, validClaims } from './firebase-tokens';
 import { MOCK_USER_HEADER, MOCK_USERS } from '@/features/users';
 import { ROLES } from '@/shared/auth/auth';
 import type { ErrorBody } from '@/shared/http/error-handler';
@@ -213,6 +214,55 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
   given('the server does not use mock authentication', async () => {
     ctx = createTestContext({ authProvider: 'firebase' });
     await ctx.ready;
+  });
+
+  // Firebase sign-in (spec 012) ---------------------------------------------
+
+  /** The last ID token sent, to prove it never reaches a log line. */
+  let idToken: string | undefined;
+
+  const useFirebase = async (options: { firebaseTenantId?: string; rateLimits?: { enabled: true; max: number; authMax: number } }) => {
+    ctx = createTestContext({ authProvider: 'firebase', ...options });
+    await ctx.ready;
+  };
+
+  given('the server uses Firebase auth', () => useFirebase({}));
+
+  given(/^the server uses Firebase auth with the tenant "(.*)"$/, (tenant: string) => useFirebase({ firebaseTenantId: tenant }));
+
+  given(/^the server uses Firebase auth with (\d+) sign-ins per minute$/, (authMax: string) =>
+    useFirebase({ rateLimits: { enabled: true, max: 1000, authMax: Number(authMax) } }),
+  );
+
+  given('the server uses mock authentication', async () => {
+    ctx = createTestContext({ authProvider: 'mock' });
+    await ctx.ready;
+  });
+
+  given("Google's signing keys cannot be fetched", () => {
+    ctx.firebaseKeys.fail('network');
+  });
+
+  const signInWithToken = async (token: string): Promise<void> => {
+    identity = null;
+    idToken = token;
+    await send('POST', '/api/session', JSON.stringify({ idToken: token }));
+  };
+
+  when(/^I sign in with a Firebase token for "([^"]*)"$/, (email: string) => signInWithToken(signToken(validClaims(email))));
+
+  when(/^I sign in with a Firebase token for "([^"]*)" with (.*)$/, (email: string, phrase: string) =>
+    signInWithToken(tokenWith(phrase, email)),
+  );
+
+  then('no log line should contain the ID token', () => {
+    expect(idToken).toBeDefined();
+    expect(ctx.logs.length).toBeGreaterThan(0);
+    for (const piece of (idToken ?? '').split('.')) expect(ctx.logs.filter((line) => line.includes(piece))).toEqual([]);
+  });
+
+  then(/^the response should not have the field "(.*)"$/, (name: string) => {
+    expect(Object.keys(last().body as object)).not.toContain(name);
   });
 
   given('the server does not honour the test identity header', async () => {

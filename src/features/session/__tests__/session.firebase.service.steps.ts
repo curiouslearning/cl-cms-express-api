@@ -9,9 +9,8 @@ import {
   signToken,
   TEST_FIREBASE,
   testKey,
-  unsignedToken,
+  tokenWith,
   validClaims,
-  type Claims,
   type FakeKeyServer,
 } from '@test/support/firebase-tokens';
 import { captureError, expectErrorNamed } from '@test/support/service-steps';
@@ -24,59 +23,6 @@ import {
   type GoogleKeyStore,
   type IdTokenVerifier,
 } from '../session.firebase';
-
-const seconds = (date: Date): number => Math.floor(date.getTime() / 1000);
-
-/** One claim or header change per Gherkin phrase. */
-const change = (phrase: string, email: string): string => {
-  const claims = validClaims(email);
-  const now = seconds(FIREBASE_TEST_NOW);
-  const firebase = claims['firebase'] as Claims;
-  const withClaims = (patch: Claims): string => signToken({ ...claims, ...patch });
-  const without = (name: string): string => signToken(Object.fromEntries(Object.entries(claims).filter(([key]) => key !== name)));
-  const tenant = /^the tenant "(.*)"$/.exec(phrase);
-  if (tenant) return withClaims({ firebase: { ...firebase, tenant: tenant[1] } });
-  const provider = /^the sign-in provider "(.*)"$/.exec(phrase);
-  if (provider) return withClaims({ firebase: { ...firebase, sign_in_provider: provider[1] } });
-  const header = { alg: 'RS256', typ: 'JWT', kid: GOOGLE_TEST_KID };
-  const table: Record<string, () => string> = {
-    'an expiry 59 seconds ago': () => withClaims({ exp: now - 59 }),
-    'an expiry 61 seconds ago': () => withClaims({ exp: now - 61 }),
-    'an issue time 59 seconds ahead': () => withClaims({ iat: now + 59 }),
-    'an issue time 61 seconds ahead': () => withClaims({ iat: now + 61 }),
-    'an auth time 59 seconds ahead': () => withClaims({ auth_time: now + 59 }),
-    'an auth time 61 seconds ahead': () => withClaims({ auth_time: now + 61 }),
-    'no expiry': () => without('exp'),
-    'no issue time': () => without('iat'),
-    'no auth time': () => without('auth_time'),
-    'the issuer of another project': () => withClaims({ iss: 'https://securetoken.google.com/another-project' }),
-    'the audience of another project': () => withClaims({ aud: 'another-project' }),
-    'an empty subject': () => withClaims({ sub: '' }),
-    'no subject': () => without('sub'),
-    'a subject of 129 characters': () => withClaims({ sub: 'u'.repeat(129) }),
-    'no email': () => without('email'),
-    'an empty email': () => withClaims({ email: '  ' }),
-    'an unverified email': () => withClaims({ email_verified: false }),
-    'an email verification flag "true"': () => withClaims({ email_verified: 'true' }),
-    'no email verification flag': () => without('email_verified'),
-    'no firebase claim': () => without('firebase'),
-    'no tenant': () => signToken(claims),
-    'no name and no picture': () => {
-      const rest = { ...claims };
-      delete rest['name'];
-      delete rest['picture'];
-      return signToken(rest);
-    },
-    'a foreign signature': () => signToken(claims, GOOGLE_TEST_KID, testKey('attacker').privateKey),
-    'the algorithm HS256': () => unsignedToken({ ...header, alg: 'HS256' }, claims, 'c2lnbmF0dXJl'),
-    'the algorithm none': () => unsignedToken({ ...header, alg: 'none' }, claims),
-    'an unknown key id': () => signToken(claims, 'unpublished-key'),
-    'no key id': () => unsignedToken({ alg: 'RS256', typ: 'JWT' }, claims, 'c2lnbmF0dXJl'),
-  };
-  const build = table[phrase];
-  if (!build) throw new Error(`Unknown token change "${phrase}"`);
-  return build();
-};
 
 const steps: StepDefinitions = ({ given, when, then, and }) => {
   let server: FakeKeyServer;
@@ -148,7 +94,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   });
 
   when(/^a token for "([^"]*)" with (.*) is verified$/, async (email: string, phrase: string) => {
-    await verify(change(phrase, email));
+    await verify(tokenWith(phrase, email));
   });
 
   when(/^the token "(.*)" is verified$/, async (token: string) => {
