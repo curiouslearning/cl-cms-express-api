@@ -23,7 +23,11 @@ A test (`src/config/__tests__/env-docs.feature`) fails if this file, `.env.examp
 | `TRUST_PROXY` | yes behind a proxy | `0` | no | `0` | **`1` behind Cloud Run** (the Docker image sets it). Otherwise every client shares one rate-limit bucket and logs show the proxy's IP |
 | `SHUTDOWN_TIMEOUT_MS` | no | `10000` | no | default | keep below Cloud Run's termination grace (10 s by default; up to 25 000 if raised) |
 | `DATA_SOURCE` | no | `mock` | no | `postgres` (local database, below); `mock` needs no database | `mock` until the production database is set up (`postgres` needs `DATABASE_URL`) |
-| `DATABASE_URL` | when `DATA_SOURCE=postgres` | (none) | yes, outside local development | `postgres://cms:cms@localhost:5432/cms` (below). Read only in postgres mode; the `db:*` scripts always read it | Secret Manager `cms-database-url`; never in `deploy/*.env.yaml` (the deploy check refuses it) |
+| `DATABASE_URL` | when `DATA_SOURCE=postgres` without `CLOUD_SQL_CONNECTION_NAME` | (none) | yes, outside local development | `postgres://cms:cms@localhost:5432/cms` (below). Read only in postgres mode; the `db:*` scripts read it (or the Cloud SQL settings) | not needed where the Cloud SQL connector is used; otherwise Secret Manager, never in `deploy/*.env.yaml` (the deploy check refuses it). Must be empty when `CLOUD_SQL_CONNECTION_NAME` is set |
+| `CLOUD_SQL_CONNECTION_NAME` | for Cloud SQL (spec 013) | (empty: use `DATABASE_URL`) | no | leave empty | `project:region:instance` (GCP console → Cloud SQL → instance → "Connection name"). The API connects through Google's Cloud SQL connector with IAM database authentication as its runtime service account: no password. Needs `roles/cloudsql.client` and `roles/cloudsql.instanceUser` and a Cloud SQL IAM user for the service account (infra) |
+| `DB_IAM_USER` | when `CLOUD_SQL_CONNECTION_NAME` is set | (none) | no | leave empty | the runtime service account email **without** `.gserviceaccount.com`, e.g. `cl-cms-api-runtime@cl-cms-test.iam` (infra output `cloud_run_env`) |
+| `DB_NAME` | when `CLOUD_SQL_CONNECTION_NAME` is set | (none) | no | leave empty | the database, e.g. `cms` |
+| `CLOUD_SQL_IP_TYPE` | no | `PUBLIC` | no | default | `PUBLIC` (instance public IP; no authorized networks needed with the connector), `PRIVATE` (VPC) or `PSC` |
 | `PG_POOL_MAX` | no | `8` | no | default | per instance; small Cloud SQL tiers allow only a few dozen connections in total |
 | `PG_POOL_IDLE_MS` | no | `30000` | no | default | default |
 | `PG_POOL_CONNECT_TIMEOUT_MS` | no | `10000` | no | default | default |
@@ -115,7 +119,6 @@ never written anywhere in this repository.
 
 | Variable | Backend | Secret | Where to get it |
 |---|---|---|---|
-| `CLOUD_SQL_CONNECTION_NAME` | Cloud SQL connector | no | GCP console → Cloud SQL → instance → "Connection name" (`project:region:instance`) |
 | `GOOGLE_CLIENT_ID` | Google OAuth sign-in (B-LATER-2, M3); **superseded by Firebase sign-in (spec 012)** | no | GCP console → APIs & Services → Credentials → OAuth 2.0 Client (web). Redirect URI = `<API origin>/api/session/google/callback` (final path set by B-LATER-2) |
 | `GOOGLE_CLIENT_SECRET` | Google OAuth | yes | same OAuth client; Secret Manager `cms-google-client-secret` |
 | `SESSION_SECRET` | signed/stored sessions | yes | 32+ random bytes (`openssl rand -base64 48`); Secret Manager `cms-session-secret` |

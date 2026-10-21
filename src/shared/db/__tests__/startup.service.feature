@@ -27,3 +27,15 @@ Feature: A database problem at start-up is explained in one line
   Scenario: A value that is not an error is still explained
     When the start-up fails with the value "boom"
     Then the explanation should contain "database error: boom"
+
+  Scenario Outline: On Cloud SQL the explanation names the instance and the IAM user (spec 013)
+    When the start-up on Cloud SQL fails with the error code "<code>" and the message "<message>"
+    Then the explanation should contain "<hint>"
+    And the explanation should not contain "DATABASE_URL"
+
+    Examples:
+      | code         | message                                     | hint                                                                                     |
+      | 28P01        | password authentication failed for user x  | Cloud SQL refused the IAM user cl-cms-api-runtime@cl-cms-test.iam                        |
+      | 42P01        | relation "manifests" does not exist         | database cms on Cloud SQL instance cl-cms-test:us-central1:cl-cms-test-pg                |
+      | ETIMEDOUT    | connect ETIMEDOUT                           | cannot reach Cloud SQL instance cl-cms-test:us-central1:cl-cms-test-pg (ETIMEDOUT)       |
+      | XX000        | Cloud SQL connector could not open instance | database error: Cloud SQL connector could not open instance                              |

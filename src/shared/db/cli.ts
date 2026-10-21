@@ -108,6 +108,7 @@ export async function runDbCommand(command: string, { source, commands = DB_COMM
   const entry = Object.hasOwn(commands, command) ? commands[command] : undefined;
   if (!entry) throw new Error(`usage: db <${Object.keys(commands).join('|')}> (got "${command}")`);
   const config = loadDatabaseConfig(source);
+  if (!('url' in config)) throw new Error('Cloud SQL targets arrive in the db scripts with spec 013 T003');
   if (entry.local) assertLocalDatabaseUrl(config.url, `db:${command}`);
   const objects = entry.objects ? await createConfiguredObjectStore(loadObjectStoreConfig(source)) : NO_OBJECTS;
   const database = createDatabase({ ...config, poolMax: 1 });

@@ -1,4 +1,4 @@
-import { describeDatabaseUrl } from './local';
+import { describeDatabase, type DatabaseTarget } from './local';
 
 const NETWORK_CODES = new Set(['ECONNREFUSED', 'ENOTFOUND', 'ETIMEDOUT', 'EHOSTUNREACH', 'ECONNRESET']);
 
@@ -26,10 +26,11 @@ const findCode = (error: unknown): { code: string; message: string } | undefined
  * One line that says what went wrong with the database at start-up and what to do, without the password.
  * The server logs it and exits instead of printing a stack trace.
  */
-export function describeDatabaseError(error: unknown, url: string): string {
+export function describeDatabaseError(error: unknown, database: DatabaseTarget | string): string {
   const found = findCode(error);
-  const target = describeDatabaseUrl(url);
-  const hostPort = target.replace(/^database .* on /, '');
+  const target = describeDatabase(database);
+  const cloudSql = typeof database !== 'string' && 'cloudSql' in database ? database.cloudSql : undefined;
+  const hostPort = cloudSql ? `Cloud SQL instance ${cloudSql.instanceConnectionName}` : target.replace(/^database .* on /, '');
   switch (found?.code) {
     case '42P01':
       return `the database schema is missing; run "npm run db:migrate" (${target}: ${found.message})`;
@@ -37,10 +38,15 @@ export function describeDatabaseError(error: unknown, url: string): string {
       return `${found.message}; create it (env.README.md, "Local Postgres")`;
     case '28P01':
     case '28000':
+      if (cloudSql) {
+        return `Cloud SQL refused the IAM user ${cloudSql.user} on ${target} (${found.message}); is it a Cloud SQL IAM user with access to the database?`;
+      }
       return `Postgres refused the credentials in DATABASE_URL for ${target} (${found.message})`;
     default:
       if (found && NETWORK_CODES.has(found.code)) {
-        return `cannot reach Postgres at ${hostPort} (${found.code}); is it running? Check DATABASE_URL`;
+        return cloudSql
+          ? `cannot reach ${hostPort} (${found.code}); check CLOUD_SQL_CONNECTION_NAME and CLOUD_SQL_IP_TYPE`
+          : `cannot reach Postgres at ${hostPort} (${found.code}); is it running? Check DATABASE_URL`;
       }
       return `database error: ${error instanceof Error ? error.message : String(error)}`;
   }

@@ -141,6 +141,19 @@ Feature: Deploy env files and the mock sign-in safety check
     When the safety check runs for "prod" with "public" access
     Then it should fail saying "it adds the test admins to the allowlist"
 
+  Scenario: The Cloud SQL connector settings may be set in a deploy env file, without DATABASE_URL (spec 013)
+    Given the deploy env file "deploy/test.env.yaml"
+    And its "DATA_SOURCE" line replaced by 'DATA_SOURCE: "postgres"'
+    And the line 'CLOUD_SQL_CONNECTION_NAME: "cl-cms-test:us-central1:cl-cms-test-pg"' added
+    And the line 'DB_IAM_USER: "cl-cms-api-runtime@cl-cms-test.iam"' added
+    And the line 'DB_NAME: "cms"' added
+    And the line 'CLOUD_SQL_IP_TYPE: "PUBLIC"' added
+    When the safety check runs for "test" with "private" access
+    Then it should pass
+    And the API should start with it and read
+      | variable    | value    |
+      | DATA_SOURCE | postgres |
+
   Scenario: The safety check's lists stay in step with the API
     Then the safety check should allow exactly the variables the API reads, except "PORT", "ENV_FILE" and "DATABASE_URL"
     And every sign-in provider the API configuration accepts should be known to the safety check

@@ -14,7 +14,7 @@ One commit per task (constitution VIII). `npm run typecheck`, `npm run lint`, `n
   - **Add**: `DatabaseConfig` union, `CloudSqlConnector` port, `openDatabase` (`src/shared/db/client.ts`), lazy import
     of `Connector`; dependency `@google-cloud/cloud-sql-connector` 1.12.0; `protobufjs` on the install allow-list.
 
-- [ ] T002 [US1, US3] Configure the Cloud SQL target from the environment and use it in the server.
+- [X] T002 [US1, US3] Configure the Cloud SQL target from the environment and use it in the server.
   - **Red first**: `env.feature`: the Cloud SQL settings are read (IP type default `PUBLIC`), each missing or invalid
     one fails naming it, `DATABASE_URL` together with `CLOUD_SQL_CONNECTION_NAME` is refused, mock mode reads none.
     `startup.service.feature`: errors on a Cloud SQL target name the instance and user, never a URL. `env-docs`: the

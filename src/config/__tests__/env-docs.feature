@@ -12,11 +12,13 @@ Feature: Environment documentation stays in step with the code
   Scenario: Variables read before the schema are documented but commented out
     Then "ENV_FILE" should be a commented-out line in ".env.example"
 
-  Scenario: The Postgres variables are read and documented; the Cloud SQL connector stays planned (spec 008)
+  Scenario: The Postgres variables and the Cloud SQL connector's are read and documented (specs 008, 013)
     Then "DATABASE_URL" should be a variable the server reads
     And "PG_POOL_MAX" should be a variable the server reads
-    And "CLOUD_SQL_CONNECTION_NAME" should be a commented-out line in ".env.example"
-    And "CLOUD_SQL_CONNECTION_NAME" should not be a variable the server reads
+    And "CLOUD_SQL_CONNECTION_NAME" should be a variable the server reads
+    And "DB_IAM_USER" should be a variable the server reads
+    And "DB_NAME" should be a variable the server reads
+    And "CLOUD_SQL_IP_TYPE" should be a variable the server reads
 
   Scenario: The documented local setup runs on the local Postgres, without Docker
     Then ".env.example" should set "DATA_SOURCE" to "postgres"
@@ -43,7 +45,6 @@ Feature: Environment documentation stays in step with the code
       | CLOUDFLARE_CACHE_PURGE_TOKEN          |
       | CMS_BUCKET_BASE_URL                   |
       | GCP_PROJECT_ID                        |
-      | CLOUD_SQL_CONNECTION_NAME             |
 
   Scenario: The object store driver and the GCS bucket are read and documented (spec 009)
     Then "OBJECT_STORE_DRIVER" should be a variable the server reads

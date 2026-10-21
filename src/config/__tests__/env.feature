@@ -220,3 +220,56 @@ Feature: Environment configuration
       | FIREBASE_AUTH_DOMAIN | https://x/y  |
     When the configuration is loaded
     Then there should be no Firebase settings
+
+  Scenario: Postgres mode reaches Cloud SQL through the connector as the IAM user (spec 013)
+    Given the environment:
+      | name                      | value                                  |
+      | DATA_SOURCE               | postgres                               |
+      | CLOUD_SQL_CONNECTION_NAME | cl-cms-test:us-central1:cl-cms-test-pg |
+      | DB_IAM_USER               | cl-cms-api-runtime@cl-cms-test.iam     |
+      | DB_NAME                   | cms                                    |
+    When the configuration is loaded
+    Then the database settings should be the Cloud SQL instance "cl-cms-test:us-central1:cl-cms-test-pg" as "cl-cms-api-runtime@cl-cms-test.iam" on "cms" over "PUBLIC" with a pool of 8
+
+  Scenario: The connector's IP type and the pool can be set (spec 013)
+    Given the environment:
+      | name                      | value                                  |
+      | DATA_SOURCE               | postgres                               |
+      | CLOUD_SQL_CONNECTION_NAME | cl-cms-test:us-central1:cl-cms-test-pg |
+      | DB_IAM_USER               | cl-cms-api-runtime@cl-cms-test.iam     |
+      | DB_NAME                   | cms                                    |
+      | CLOUD_SQL_IP_TYPE         | PRIVATE                                |
+      | PG_POOL_MAX               | 4                                      |
+      | DATABASE_URL              |                                        |
+    When the configuration is loaded
+    Then the database settings should be the Cloud SQL instance "cl-cms-test:us-central1:cl-cms-test-pg" as "cl-cms-api-runtime@cl-cms-test.iam" on "cms" over "PRIVATE" with a pool of 4
+
+  Scenario Outline: A missing or invalid Cloud SQL setting stops Postgres mode, naming the variable (spec 013)
+    Given the environment:
+      | name                      | value                                  |
+      | DATA_SOURCE               | postgres                               |
+      | CLOUD_SQL_CONNECTION_NAME | cl-cms-test:us-central1:cl-cms-test-pg |
+      | DB_IAM_USER               | cl-cms-api-runtime@cl-cms-test.iam     |
+      | DB_NAME                   | cms                                    |
+      | <name>                    | <value>                                |
+    When the configuration is loaded
+    Then loading should fail with a message mentioning "<name>" and "<reason>"
+
+    Examples:
+      | name                      | value                                               | reason                                         |
+      | DB_IAM_USER               |                                                     | required when CLOUD_SQL_CONNECTION_NAME is set |
+      | DB_NAME                   |                                                     | required when CLOUD_SQL_CONNECTION_NAME is set |
+      | DB_IAM_USER               | cl-cms-api-runtime@cl-cms-test.iam.gserviceaccount.com | drop ".gserviceaccount.com"                 |
+      | DB_NAME                   | cms; drop                                           | letters, digits                                |
+      | CLOUD_SQL_CONNECTION_NAME | cl-cms-test-pg                                      | project:region:instance                        |
+      | CLOUD_SQL_IP_TYPE         | public                                              | CLOUD_SQL_IP_TYPE                              |
+      | DATABASE_URL              | postgres://cms:cms@localhost:5432/cms               | one way to connect                             |
+
+  Scenario: Mock mode does not read the Cloud SQL settings (spec 013)
+    Given the environment:
+      | name                      | value     |
+      | DATA_SOURCE               | mock      |
+      | CLOUD_SQL_CONNECTION_NAME | not valid |
+      | DB_IAM_USER               |           |
+    When the configuration is loaded
+    Then there should be no database settings

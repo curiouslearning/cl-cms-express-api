@@ -70,6 +70,13 @@ to 24 failures = 2 minutes), liveness on `/health/live` (every 30 s, 3 s timeout
 - New settings (database, buckets, Google sign-in, `CMS_DEPLOYMENT`, …) are added by the task that makes the API read
   them. The target values are in cms.md §7.13.
 
+### Database (spec 013)
+
+With `DATA_SOURCE: "postgres"` a deployed service reaches Cloud SQL through the Cloud SQL connector:
+`CLOUD_SQL_CONNECTION_NAME`, `DB_IAM_USER` (service account email without `.gserviceaccount.com`) and `DB_NAME` in
+the env file, IAM database authentication as the runtime service account. No `DATABASE_URL` secret is mounted (the
+API refuses one next to `CLOUD_SQL_CONNECTION_NAME`).
+
 ### Safety rules (`scripts/ci/check-deploy-env.sh`)
 
 Run before every deploy and before a prod promotion, before any GCP login. It fails closed: a value it does not

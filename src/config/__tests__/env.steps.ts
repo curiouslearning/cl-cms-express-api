@@ -312,4 +312,47 @@ defineFeature(feature, (test) => {
       expect(env?.firebase).toBeNull();
     });
   });
+
+  // Cloud SQL connector (spec 013) ---------------------------------------------
+
+  const cloudSqlSettings = (then: (m: RegExp, fn: (...args: string[]) => void) => void): void => {
+    then(
+      /^the database settings should be the Cloud SQL instance "(.*)" as "(.*)" on "(.*)" over "(.*)" with a pool of (\d+)$/,
+      (instanceConnectionName, user, database, ipType, poolMax) => {
+        expect(failure).toBeUndefined();
+        expect(env?.database).toEqual({
+          cloudSql: { instanceConnectionName, user, database, ipType },
+          poolMax: Number(poolMax),
+          idleMs: 30_000,
+          connectTimeoutMs: 10_000,
+        });
+      },
+    );
+  };
+
+  for (const title of [
+    'Postgres mode reaches Cloud SQL through the connector as the IAM user (spec 013)',
+    "The connector's IP type and the pool can be set (spec 013)",
+  ]) {
+    test(title, ({ given, when, then }) => {
+      givenEnvironment(given);
+      when('the configuration is loaded', whenLoaded);
+      cloudSqlSettings(then);
+    });
+  }
+
+  test('A missing or invalid Cloud SQL setting stops Postgres mode, naming the variable (spec 013)', ({ given, when, then }) => {
+    givenEnvironment(given);
+    when('the configuration is loaded', whenLoaded);
+    failsMentioning(then);
+  });
+
+  test('Mock mode does not read the Cloud SQL settings (spec 013)', ({ given, when, then }) => {
+    givenEnvironment(given);
+    when('the configuration is loaded', whenLoaded);
+    then('there should be no database settings', () => {
+      expect(failure).toBeUndefined();
+      expect(env?.database).toBeNull();
+    });
+  });
 });

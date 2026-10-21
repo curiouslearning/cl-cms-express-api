@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { FirebaseWebConfig } from '@/features/session';
 import { DATA_SOURCES } from '@/shared/data/repositories';
-import type { UrlDatabaseConfig as DatabaseConfig } from '@/shared/db/client';
+import { CLOUD_SQL_IP_TYPES, type DatabaseConfig } from '@/shared/db/client';
 import { LOG_LEVELS, type Logger } from '@/shared/http/logging';
 import { OBJECT_STORE_DRIVERS, type ObjectStoreConfig } from '@/shared/storage/object-store-config';
 
@@ -93,14 +93,8 @@ const envShape = z.object({
 
 const REQUIRED_FOR_POSTGRES = 'required when DATA_SOURCE=postgres, and by the db:* scripts';
 
-/** Read only when DATA_SOURCE=postgres (spec 008); in mock mode they are ignored, even when invalid. */
-const databaseShape = z.object({
-  /** postgres://user:password@host:port/database. A secret outside local development. */
-  DATABASE_URL: z
-    .string({ error: REQUIRED_FOR_POSTGRES })
-    .trim()
-    .min(1, { error: REQUIRED_FOR_POSTGRES, abort: true })
-    .regex(/^postgres(ql)?:\/\//, 'must be a postgres:// or postgresql:// URL'),
+/** Pool settings, for either way of connecting. */
+const poolShape = z.object({
   /** Most connections the pool opens (per instance). */
   PG_POOL_MAX: z.coerce.number().int().positive().default(8),
   /** How long an idle connection is kept, in ms. */
@@ -109,6 +103,81 @@ const databaseShape = z.object({
   PG_POOL_CONNECT_TIMEOUT_MS: z.coerce.number().int().positive().default(10_000),
 });
 
+/** Read only when DATA_SOURCE=postgres (spec 008) without CLOUD_SQL_CONNECTION_NAME; ignored in mock mode. */
+const databaseShape = poolShape.extend({
+  /** postgres://user:password@host:port/database. A secret outside local development. */
+  DATABASE_URL: z
+    .string({ error: REQUIRED_FOR_POSTGRES })
+    .trim()
+    .min(1, { error: REQUIRED_FOR_POSTGRES, abort: true })
+    .regex(/^postgres(ql)?:\/\//, 'must be a postgres:// or postgresql:// URL'),
+});
+
+const REQUIRED_FOR_CLOUD_SQL = 'required when CLOUD_SQL_CONNECTION_NAME is set';
+const requiredForCloudSql = () =>
+  z
+    .string({ error: REQUIRED_FOR_CLOUD_SQL })
+    .trim()
+    .min(1, { error: REQUIRED_FOR_CLOUD_SQL, abort: true });
+
+/**
+ * Read when DATA_SOURCE=postgres and CLOUD_SQL_CONNECTION_NAME is set (spec 013): Cloud SQL through Google's connector,
+ * with IAM database authentication as the runtime service account. No password and no DATABASE_URL.
+ */
+const cloudSqlShape = poolShape.extend({
+  /** The instance: project:region:instance. */
+  CLOUD_SQL_CONNECTION_NAME: z
+    .string()
+    .trim()
+    .regex(
+      /^[a-z0-9][a-z0-9.:-]*:[a-z0-9-]+:[a-z0-9-]+$/,
+      'must be project:region:instance, e.g. cl-cms-test:us-central1:cl-cms-test-pg',
+    ),
+  /** The Cloud SQL IAM user: the service account email without ".gserviceaccount.com". */
+  DB_IAM_USER: requiredForCloudSql().refine(
+    (value) => !value.endsWith('.gserviceaccount.com'),
+    'drop ".gserviceaccount.com": Cloud SQL names a service account user like cl-cms-api-runtime@cl-cms-test.iam',
+  ),
+  /** The database on the instance. */
+  DB_NAME: requiredForCloudSql().regex(/^[A-Za-z0-9_-]+$/, 'must be a database name (letters, digits, _ and -)'),
+  /** Which address of the instance the connector uses. */
+  CLOUD_SQL_IP_TYPE: z.enum(CLOUD_SQL_IP_TYPES).default('PUBLIC'),
+  /** One way to connect: a DATABASE_URL next to the connector settings is a mistake. */
+  DATABASE_URL: z
+    .string()
+    .trim()
+    .optional()
+    .refine(
+      (value) => value === undefined || value === '',
+      'must be empty when CLOUD_SQL_CONNECTION_NAME is set (one way to connect: the connector or the URL)',
+    ),
+});
+
+type DatabaseParse = { success: true; data: DatabaseConfig; error?: undefined } | { success: false; error: z.ZodError };
+
+/** The database settings: the connector when CLOUD_SQL_CONNECTION_NAME is set, else DATABASE_URL. */
+const parseDatabase = (source: NodeJS.ProcessEnv): DatabaseParse => {
+  const pool = (parsed: z.infer<typeof poolShape>) => ({
+    poolMax: parsed.PG_POOL_MAX,
+    idleMs: parsed.PG_POOL_IDLE_MS,
+    connectTimeoutMs: parsed.PG_POOL_CONNECT_TIMEOUT_MS,
+  });
+  if ((source['CLOUD_SQL_CONNECTION_NAME'] ?? '').trim() !== '') {
+    const parsed = cloudSqlShape.safeParse(source);
+    if (!parsed.success) return { success: false, error: parsed.error };
+    const { CLOUD_SQL_CONNECTION_NAME, DB_IAM_USER, DB_NAME, CLOUD_SQL_IP_TYPE } = parsed.data;
+    return {
+      success: true,
+      data: {
+        cloudSql: { instanceConnectionName: CLOUD_SQL_CONNECTION_NAME, user: DB_IAM_USER, database: DB_NAME, ipType: CLOUD_SQL_IP_TYPE },
+        ...pool(parsed.data),
+      },
+    };
+  }
+  const parsed = databaseShape.safeParse(source);
+  if (!parsed.success) return { success: false, error: parsed.error };
+  return { success: true, data: { url: parsed.data.DATABASE_URL, ...pool(parsed.data) } };
+};
 const REQUIRED_FOR_FIREBASE = 'required when AUTH_PROVIDER=firebase';
 const requiredForFirebase = () =>
   z
@@ -146,17 +215,11 @@ const toFirebaseConfig = (parsed: z.infer<typeof firebaseShape>): FirebaseWebCon
   tenantId: parsed.FIREBASE_TENANT_ID,
 });
 
-const toDatabaseConfig = (parsed: z.infer<typeof databaseShape>): DatabaseConfig => ({
-  url: parsed.DATABASE_URL,
-  poolMax: parsed.PG_POOL_MAX,
-  idleMs: parsed.PG_POOL_IDLE_MS,
-  connectTimeoutMs: parsed.PG_POOL_CONNECT_TIMEOUT_MS,
-});
 
 /** Every variable the server reads: the schemas' keys plus ENV_FILE (read before the schema, in server.ts). */
 export const ENV_KEYS: readonly string[] = [
   ...Object.keys(envShape.shape),
-  ...Object.keys(databaseShape.shape),
+  ...new Set([...Object.keys(databaseShape.shape), ...Object.keys(cloudSqlShape.shape)]),
   ...Object.keys(firebaseShape.shape),
   'ENV_FILE',
 ];
@@ -187,13 +250,13 @@ const invalid = (errors: z.ZodError[]): Error =>
 
 export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   const result = envSchema.safeParse(source);
-  const database = source['DATA_SOURCE'] === 'postgres' ? databaseShape.safeParse(source) : undefined;
+  const database = source['DATA_SOURCE'] === 'postgres' ? parseDatabase(source) : undefined;
   const firebase = source['AUTH_PROVIDER'] === 'firebase' ? firebaseShape.safeParse(source) : undefined;
   const errors = [result.error, database?.error, firebase?.error].filter((error) => error !== undefined);
   if (!result.success || (database && !database.success) || (firebase && !firebase.success)) throw invalid(errors);
   return {
     ...result.data,
-    database: database ? toDatabaseConfig(database.data) : null,
+    database: database?.success ? database.data : null,
     firebase: firebase ? toFirebaseConfig(firebase.data) : null,
   };
 }
@@ -220,11 +283,12 @@ export function loadEnvOrExit(source: NodeJS.ProcessEnv, { logger, exit }: Serve
 
 /**
  * The database settings alone, whatever DATA_SOURCE says: the db scripts (migrate, seed, reset) always need them.
+ * A DATABASE_URL, or the Cloud SQL connector settings (spec 013).
  */
 export function loadDatabaseConfig(source: NodeJS.ProcessEnv = process.env): DatabaseConfig {
-  const database = databaseShape.safeParse(source);
+  const database = parseDatabase(source);
   if (!database.success) throw invalid([database.error]);
-  return toDatabaseConfig(database.data);
+  return database.data;
 }
 
 const objectStoreShape = envShape.pick({ OBJECT_STORE_DIR: true, OBJECT_STORE_DRIVER: true, GCS_CMS_BUCKET: true }).refine(

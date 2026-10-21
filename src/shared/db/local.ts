@@ -29,6 +29,17 @@ export function describeDatabaseUrl(url: string): string {
   return `database ${name} on ${host}`;
 }
 
+/** The part of a database configuration that names its target (structural: this file stays alias-free). */
+export type DatabaseTarget = { url: string } | { cloudSql: { instanceConnectionName: string; user: string; database: string } };
+
+/** "database cms on localhost:5432" or "database cms on Cloud SQL instance p:r:i as user@p.iam": no credentials. */
+export function describeDatabase(target: DatabaseTarget | string): string {
+  if (typeof target === 'string') return describeDatabaseUrl(target);
+  if ('url' in target) return describeDatabaseUrl(target.url);
+  const { database, instanceConnectionName, user } = target.cloudSql;
+  return `database ${database} on Cloud SQL instance ${instanceConnectionName} as ${user}`;
+}
+
 /** Throws unless `url` is local; `purpose` names the caller in the message (e.g. "db:seed"). */
 export function assertLocalDatabaseUrl(url: string, purpose: string): void {
   if (isLocalDatabaseUrl(url)) return;
