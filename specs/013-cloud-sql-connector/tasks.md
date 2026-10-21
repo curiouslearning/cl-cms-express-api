@@ -27,3 +27,45 @@ One commit per task (constitution VIII). `npm run typecheck`, `npm run lint`, `n
     and reports "database cms on Cloud SQL instance …"; `db:seed`, `db:reset`, `db:seed:ftm` refuse a Cloud SQL target.
   - **Change**: `runDbCommand` uses `loadDatabaseConfig` (both targets) and `openDatabase` (connector injectable);
     `env.README.md` "Migrating the test database" (connector, or Auth Proxy with `--auto-iam-authn`).
+
+## QA round 1
+
+Policy (orchestrator): deployed and shared databases get migrations only (`db:migrate`) plus the M23 admin seed the API
+runs at start-up under `CMS_DEPLOYMENT=test`. `db:seed`, `db:reset` and `db:seed:ftm` are refused against any Cloud SQL
+target, through the connector or a proxy, on any port.
+
+- [ ] T004 [US1] Shutdown closes the database pool and the Cloud SQL connector.
+  - **Red first**: `shutdown.service.feature`: after the server closes, the close step runs and is awaited before the
+    exit; a close that fails exits 1; a close that hangs is cut by the shutdown timeout (exit 1).
+  - **Change**: `createShutdown({ close })` in `src/shared/runtime/shutdown.ts`; `src/server.ts` passes
+    `database.close`.
+
+- [ ] T005 [US4] Refuse fixtures, reset and FTM content on Cloud SQL, however it is reached.
+  - **Red first**: `cli.service.feature`: before connecting, a URL whose user contains `@` or ends in `.iam` (e.g.
+    `postgresql://cl-cms-api-runtime%40cl-cms-test.iam@127.0.0.1:5434/cms`) is refused for `db:seed`, `db:reset`,
+    `db:seed:ftm` and `db:migrate` still runs; after connecting and before any write, a database that has the role
+    `cloudsqlsuperuser` (stubbed detection; e.g. `postgres@127.0.0.1:5434` through a proxy) is refused and the command
+    does not run. `client.db.feature`: the local test database is not detected as Cloud SQL.
+  - **Change**: `isCloudSqlDatabase(db)` (`client.ts`), pre- and post-connect guards in `runDbCommand`
+    (`cli.ts`, detection injectable), `local.ts`; `env.README.md`.
+
+- [ ] T006 [US4] A real-environment choice of how to connect wins over `.env`; non-destructive credentials for migrating.
+  - **Red first**: `env-file.service.feature`: with `CLOUD_SQL_CONNECTION_NAME` in the real environment, the file's
+    `DATABASE_URL` is not loaded (and the other way round, the file's Cloud SQL settings yield to a real
+    `DATABASE_URL`); other file values still load.
+  - **Change**: `loadEnvFile` (`src/shared/runtime/env-file.ts`); `env.README.md` PowerShell and bash commands, and
+    credentials in a separate gcloud config (`CLOUDSDK_CONFIG` + `GOOGLE_APPLICATION_CREDENTIALS`) so the operator's
+    ADC (OpenTofu) is untouched, plus how to restore it.
+
+- [ ] T007 [US1] A small pool for the shared test instance.
+  - **Red first**: `deploy-env.service.feature`: the test settings read `PG_POOL_MAX` 3.
+  - **Change**: `deploy/test.env.yaml` `PG_POOL_MAX: "3"`; the connection arithmetic in `docs/deploy.md` and
+    `env.README.md`.
+
+- [ ] T008 [US1] Retry a failed Cloud SQL connection once.
+  - **Red first**: `client.service.feature`: when every socket fails, a query tries exactly twice and then fails;
+    a URL target tries once. `client.db.feature`: a first failing socket and a working second one answer the query.
+  - **Change**: `openDatabase` wraps the Cloud SQL pool's `connect` with one retry (logged); `docs/deploy.md` on CPU
+    throttling and `--no-cpu-throttling`.
+
+- [ ] T009 Restore the formatting of `install.service.steps.ts` (`'unrs-resolver':` entry).
