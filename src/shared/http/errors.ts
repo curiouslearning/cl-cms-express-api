@@ -85,3 +85,10 @@ export class TooManyRequestsError extends AppError {
     super(429, 'TOO_MANY_REQUESTS', message);
   }
 }
+
+/** 503: a service the request depends on (e.g. Google's sign-in keys) cannot be reached. Retrying later may work. */
+export class ServiceUnavailableError extends AppError {
+  constructor(message = 'A required service is unavailable. Retry later') {
+    super(503, 'SERVICE_UNAVAILABLE', message);
+  }
+}

@@ -8,6 +8,13 @@ export type { SessionRecord, SessionsRepository } from './session.repository';
 export { createMockSessionsRepository } from './session.repository.mock';
 export { createPostgresSessionsRepository } from './session.repository.postgres';
 export { sessionsTable } from './session.schema';
+export {
+  CLOCK_TOLERANCE_SECONDS,
+  createFirebaseIdTokenVerifier,
+  createGoogleKeyStore,
+  FIREBASE_CERTS_URL,
+} from './session.firebase';
+export type { FirebaseIdentity, GoogleKeyStore, IdTokenVerifier, KeyFetch } from './session.firebase';
 export { createSessionService } from './session.service';
 export type { AllowlistedUser, SessionService, SessionServiceDeps } from './session.service';
 export { SESSION_COOKIE } from './session.strategy';

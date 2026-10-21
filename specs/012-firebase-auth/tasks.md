@@ -33,7 +33,7 @@ inside each task.
 
 ## Phase 2: Verification (US2)
 
-- [ ] T004 [US2] Verify Firebase ID tokens against Google's securetoken keys (`jsonwebtoken`, own key cache).
+- [X] T004 [US2] Verify Firebase ID tokens against Google's securetoken keys (`jsonwebtoken`, own key cache).
   - **Red first**: `session.firebase.service.feature` with locally generated RSA keys, an injected fetch and clock:
     a valid token → `{ uid, email (lower-cased), name, picture }`; each rejection of spec US2 #2 → `UnauthorizedError`
     (not a JWT, foreign signature, HS256 / `none`, unknown kid, expired beyond 60 s, `exp` within 60 s accepted,
