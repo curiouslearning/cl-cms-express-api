@@ -17,7 +17,7 @@ inside each task.
     comment in `scripts/ci/check-deploy-env.sh`; the `Session.provider` enum in `docs/openapi.yaml`;
     test support step "the server does not use mock authentication" uses `firebase`.
 
-- [ ] T002 [US2] Never log ID tokens: redact JWT-shaped strings and `idToken` fields.
+- [X] T002 [US2] Never log ID tokens: redact JWT-shaped strings and `idToken` fields.
   - **Red first**: `logging.service.feature`: a message or field holding a JWT (`eyJ….….…`, also inside a longer
     string) shows `[redacted-jwt]`; a field named `idToken` is `[redacted]` whatever its value; a UUID and ordinary
     dotted text stay readable.

@@ -20,6 +20,8 @@ export interface Logger {
 }
 
 const SECRETS: [RegExp, string][] = [
+  // JWTs (Firebase ID tokens): header `{"…` is always `eyJ` in base64url. Matched whole, however short each segment.
+  [/eyJ[A-Za-z0-9_-]*\.[A-Za-z0-9_-]*\.[A-Za-z0-9_-]*/g, '[redacted-jwt]'],
   // Personal access tokens: never log any part of them (the POC logged a prefix).
   [/crmcp_[0-9a-z]+/gi, 'crmcp_[redacted]'],
   // Preview capability tokens in URLs: any case (Express routing is case-insensitive) and any characters up to
@@ -52,6 +54,8 @@ const redactText = (text: string, inPath = false): string =>
  */
 const FIELD_RULES: Record<string, (text: string) => string> = {
   reqId: redactSecrets,
+  // A sign-in body's ID token: hidden whole, whatever it holds (spec 012).
+  idToken: () => '[redacted]',
   path: (text) => redactText(text, true),
 };
 
