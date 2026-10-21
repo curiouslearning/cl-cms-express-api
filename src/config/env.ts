@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { FirebaseWebConfig } from '@/features/session';
 import { DATA_SOURCES } from '@/shared/data/repositories';
 import type { DatabaseConfig } from '@/shared/db/client';
 import { LOG_LEVELS, type Logger } from '@/shared/http/logging';
@@ -34,7 +35,7 @@ const enabledFlag = z
   .transform((value) => value === 'true' || value === '1');
 
 /** The AUTH_PROVIDER values the configuration accepts (scripts/ci/check-deploy-env.sh must know each one). */
-export const CONFIG_AUTH_PROVIDERS = ['mock'] as const;
+export const CONFIG_AUTH_PROVIDERS = ['mock', 'firebase'] as const;
 
 const envShape = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -65,8 +66,9 @@ const envShape = z.object({
     .refine((value) => value === undefined || isHttpUrl(value), 'must be an absolute http(s) URL, e.g. https://cms-api.example.org'),
   /** Express `trust proxy` hop count (1 behind a single load balancer such as Cloud Run). */
   TRUST_PROXY: z.coerce.number().int().min(0).default(0),
+  /** `mock` (development) or `firebase` (Google sign-in through Firebase Authentication, spec 012). */
   AUTH_PROVIDER: z.enum(CONFIG_AUTH_PROVIDERS).default('mock'),
-  /** Mock auth trusts a request header, so production must opt in explicitly. */
+  /** Mock sign-in needs no proof of identity, so production must opt in explicitly. Ignored by `firebase`. */
   ALLOW_MOCK_AUTH: booleanFlag,
   /** debug | info | warn | error | silent. */
   LOG_LEVEL: z.enum(LOG_LEVELS).default('info'),
@@ -98,6 +100,43 @@ const databaseShape = z.object({
   PG_POOL_CONNECT_TIMEOUT_MS: z.coerce.number().int().positive().default(10_000),
 });
 
+const REQUIRED_FOR_FIREBASE = 'required when AUTH_PROVIDER=firebase';
+const requiredForFirebase = () =>
+  z
+    .string({ error: REQUIRED_FOR_FIREBASE })
+    .trim()
+    .min(1, { error: REQUIRED_FOR_FIREBASE, abort: true });
+
+/** Read only when AUTH_PROVIDER=firebase (spec 012). Public web values, not secrets. */
+const firebaseShape = z.object({
+  /** The Firebase / Identity Platform project that signs ID tokens (their `aud`). */
+  FIREBASE_PROJECT_ID: requiredForFirebase().regex(
+    /^[a-z][a-z0-9-]{4,28}[a-z0-9]$/,
+    'must be a Firebase project id (6-30 lower-case letters, digits or hyphens), e.g. cl-cms-test',
+  ),
+  /** The project's web API key (public: the SPA embeds it). */
+  FIREBASE_WEB_API_KEY: requiredForFirebase().regex(/^[A-Za-z0-9_-]+$/, 'must be the web API key (letters, digits, - and _)'),
+  /** Where the Firebase sign-in helper is served, e.g. <project>.firebaseapp.com or a custom domain. */
+  FIREBASE_AUTH_DOMAIN: requiredForFirebase().regex(
+    /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/i,
+    'must be a host name such as cl-cms-test.firebaseapp.com (no https://, no path)',
+  ),
+  /** Identity Platform tenant of the CMS in a shared (common) auth project. Empty = a dedicated project. */
+  FIREBASE_TENANT_ID: z
+    .string()
+    .trim()
+    .optional()
+    .transform((value) => (value === undefined || value === '' ? null : value))
+    .refine((value) => value === null || /^[A-Za-z0-9-]{1,128}$/.test(value), 'must be a tenant id such as cms-a1b2c'),
+});
+
+const toFirebaseConfig = (parsed: z.infer<typeof firebaseShape>): FirebaseWebConfig => ({
+  apiKey: parsed.FIREBASE_WEB_API_KEY,
+  authDomain: parsed.FIREBASE_AUTH_DOMAIN,
+  projectId: parsed.FIREBASE_PROJECT_ID,
+  tenantId: parsed.FIREBASE_TENANT_ID,
+});
+
 const toDatabaseConfig = (parsed: z.infer<typeof databaseShape>): DatabaseConfig => ({
   url: parsed.DATABASE_URL,
   poolMax: parsed.PG_POOL_MAX,
@@ -109,6 +148,7 @@ const toDatabaseConfig = (parsed: z.infer<typeof databaseShape>): DatabaseConfig
 export const ENV_KEYS: readonly string[] = [
   ...Object.keys(envShape.shape),
   ...Object.keys(databaseShape.shape),
+  ...Object.keys(firebaseShape.shape),
   'ENV_FILE',
 ];
 
@@ -120,8 +160,8 @@ const needsBucket = (env: { OBJECT_STORE_DRIVER: string; GCS_CMS_BUCKET?: string
 
 const envSchema = envShape
   .refine(needsBucket, gcsNeedsBucket())
-  // Mock is the only provider today; once a real one exists, apply this only when AUTH_PROVIDER is mock.
-  .refine((env) => env.NODE_ENV !== 'production' || env.ALLOW_MOCK_AUTH, {
+  // Only mock sign-in needs the opt-in: Firebase proves identity on its own.
+  .refine((env) => env.NODE_ENV !== 'production' || env.AUTH_PROVIDER !== 'mock' || env.ALLOW_MOCK_AUTH, {
     path: ['AUTH_PROVIDER'],
     message: 'Mock auth is disabled in production; set ALLOW_MOCK_AUTH=true to override',
   });
@@ -129,6 +169,8 @@ const envSchema = envShape
 export type Env = z.infer<typeof envSchema> & {
   /** The Postgres connection settings; null unless DATA_SOURCE=postgres. */
   database: DatabaseConfig | null;
+  /** The Firebase web settings; null unless AUTH_PROVIDER=firebase. */
+  firebase: FirebaseWebConfig | null;
 };
 
 const invalid = (errors: z.ZodError[]): Error =>
@@ -137,9 +179,14 @@ const invalid = (errors: z.ZodError[]): Error =>
 export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   const result = envSchema.safeParse(source);
   const database = source['DATA_SOURCE'] === 'postgres' ? databaseShape.safeParse(source) : undefined;
-  const errors = [result.error, database?.error].filter((error) => error !== undefined);
-  if (!result.success || (database && !database.success)) throw invalid(errors);
-  return { ...result.data, database: database ? toDatabaseConfig(database.data) : null };
+  const firebase = source['AUTH_PROVIDER'] === 'firebase' ? firebaseShape.safeParse(source) : undefined;
+  const errors = [result.error, database?.error, firebase?.error].filter((error) => error !== undefined);
+  if (!result.success || (database && !database.success) || (firebase && !firebase.success)) throw invalid(errors);
+  return {
+    ...result.data,
+    database: database ? toDatabaseConfig(database.data) : null,
+    firebase: firebase ? toFirebaseConfig(firebase.data) : null,
+  };
 }
 
 export interface ServerEnvOptions {

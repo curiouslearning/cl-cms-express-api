@@ -35,12 +35,45 @@ A test (`src/config/__tests__/env-docs.feature`) fails if this file, `.env.examp
 | `RATE_LIMIT_ENABLED` | no | `true` | no | `true` (`false` only for load tests) | `true` |
 | `RATE_LIMIT_MAX` | no | `300` | no | default | tune from traffic; counters are per instance |
 | `RATE_LIMIT_AUTH_MAX` | no | `10` | no | default | default |
-| `AUTH_PROVIDER` | no | `mock` | no | `mock` | `mock` until B-LATER-2 adds Google OAuth |
-| `ALLOW_MOCK_AUTH` | to run the production image today | `false` | no | not needed (`development`) | `true` **only** for a staging/demo container; never for real users |
+| `AUTH_PROVIDER` | no | `mock` | no | `mock` | `firebase` for real users (Google accounts through Firebase Authentication, spec 012); see "Auth modes" below |
+| `ALLOW_MOCK_AUTH` | to run the production image with mock auth | `false` | no | not needed (`development`) | `true` **only** for a staging/demo container on mock auth; never for real users. Ignored by `firebase` |
+| `FIREBASE_PROJECT_ID` | when `AUTH_PROVIDER=firebase` | (none) | no | leave empty (mock auth) | the Firebase / Identity Platform project that signs the ID tokens: Firebase console → Project settings → Project ID |
+| `FIREBASE_WEB_API_KEY` | when `AUTH_PROVIDER=firebase` | (none) | no (public, sent to the SPA) | leave empty | Firebase console → Project settings → General → Web API key |
+| `FIREBASE_AUTH_DOMAIN` | when `AUTH_PROVIDER=firebase` | (none) | no | leave empty | `<project>.firebaseapp.com` (or a custom auth domain); host name only |
+| `FIREBASE_TENANT_ID` | for a common (shared) auth project | (empty: no tenant) | no | leave empty | Identity Platform → Tenants → the CMS tenant's ID; empty for a dedicated project |
 | `LOG_LEVEL` | no | `info` | no | `info` (or `debug`) | `info`; Cloud Logging parses the JSON lines |
 
 Test accounts (mock sign-in, any role): `admin@curiouslearning.org` (admin), `editor@curiouslearning.org` (user),
 `contributor@curiouslearning.org` (contributor).
+
+### Auth modes (spec 012)
+
+Firebase only proves who the user is (a Google account: gmail.com or Google Workspace). Who may sign in, and with
+which role, is still the CMS allowlist (`/api/users`). The API keeps its own `cl_cms_session` cookie either way. The SPA
+reads the Firebase settings from `GET /api/me`, so switching modes needs no SPA rebuild.
+
+| Mode | Settings | Firebase setup |
+|---|---|---|
+| **Mock** (development, tests) | `AUTH_PROVIDER=mock` | none |
+| **Dedicated** project | `AUTH_PROVIDER=firebase`, `FIREBASE_PROJECT_ID=<cms test project>`, `FIREBASE_WEB_API_KEY=…`, `FIREBASE_AUTH_DOMAIN=<cms test project>.firebaseapp.com`, no `FIREBASE_TENANT_ID` | Authentication → Sign-in method → Google enabled; the SPA's origin in Authorized domains |
+| **Common** (shared) project | `AUTH_PROVIDER=firebase`, `FIREBASE_PROJECT_ID=<shared auth project>`, its `FIREBASE_WEB_API_KEY` and `FIREBASE_AUTH_DOMAIN`, `FIREBASE_TENANT_ID=<cms tenant>` | Identity Platform with multi-tenancy; a tenant for the CMS with Google enabled; the SPA's origin in Authorized domains |
+
+Example (dedicated):
+
+```
+AUTH_PROVIDER=firebase
+FIREBASE_PROJECT_ID=cl-cms-test
+FIREBASE_WEB_API_KEY=AIzaSyExample-not-real
+FIREBASE_AUTH_DOMAIN=cl-cms-test.firebaseapp.com
+```
+
+Example (common): the same with the shared project's values plus `FIREBASE_TENANT_ID=cms-a1b2c`.
+
+- The API checks every ID token against Google's public keys (fetched from googleapis.com and cached for their
+  max-age; Cloud Run needs outbound internet), the project, the tenant, expiry (60 s clock tolerance), a verified email
+  and the `google.com` provider. No service-account key is involved.
+- Sessions are rows in the `sessions` table with `DATA_SOURCE=postgres`, so any Cloud Run instance accepts them. With
+  `DATA_SOURCE=mock` they live in one instance's memory: run a single instance, or users are signed out at random.
 
 ### Local Postgres
 
@@ -82,7 +115,7 @@ never written anywhere in this repository.
 | Variable | Backend | Secret | Where to get it |
 |---|---|---|---|
 | `CLOUD_SQL_CONNECTION_NAME` | Cloud SQL connector | no | GCP console → Cloud SQL → instance → "Connection name" (`project:region:instance`) |
-| `GOOGLE_CLIENT_ID` | Google OAuth sign-in (B-LATER-2, M3) | no | GCP console → APIs & Services → Credentials → OAuth 2.0 Client (web). Redirect URI = `<API origin>/api/session/google/callback` (final path set by B-LATER-2) |
+| `GOOGLE_CLIENT_ID` | Google OAuth sign-in (B-LATER-2, M3); **superseded by Firebase sign-in (spec 012)** | no | GCP console → APIs & Services → Credentials → OAuth 2.0 Client (web). Redirect URI = `<API origin>/api/session/google/callback` (final path set by B-LATER-2) |
 | `GOOGLE_CLIENT_SECRET` | Google OAuth | yes | same OAuth client; Secret Manager `cms-google-client-secret` |
 | `SESSION_SECRET` | signed/stored sessions | yes | 32+ random bytes (`openssl rand -base64 48`); Secret Manager `cms-session-secret` |
 | `PUBLIC_OBJECT_STORE_DIR` | local stand-in for the PUBLIC bucket | no | a local directory; POC dev-only |

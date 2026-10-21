@@ -83,7 +83,8 @@ recognise is refused, never read as "off".
 
 1. Mock sign-in on → the service must be deployed `private`. Anything else fails.
 2. Mock sign-in on → any `prod` deploy fails. Today `deploy/prod.env.yaml` has `AUTH_PROVIDER: "mock"`, so
-   `promote-image` fails at its first step. **This is intended**: prod stays inert until Google sign-in (B-LATER-2).
+   `promote-image` fails at its first step. **This is intended**: prod stays inert until it is switched to
+   `AUTH_PROVIDER: "firebase"` with its `FIREBASE_*` settings (spec 012; env.README.md, "Auth modes").
 3. `NODE_ENV` must be `production` (in development mode the API allows mock sign-in without `ALLOW_MOCK_AUTH`).
 
 The deploy also reads the service's IAM policy: before deploying (existing service), before moving traffic and after.

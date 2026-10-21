@@ -266,4 +266,50 @@ defineFeature(feature, (test) => {
       });
     });
   }
+
+  // Firebase auth (spec 012) ---------------------------------------------------
+
+  test('Firebase auth reads its web settings, with an optional tenant (spec 012)', ({ given, when, then }) => {
+    givenEnvironment(given);
+    when('the configuration is loaded', whenLoaded);
+    then(
+      /^the Firebase settings should be project "(.*)", API key "(.*)", auth domain "(.*)" and tenant "(.*)"$/,
+      (projectId: string, apiKey: string, authDomain: string, tenant: string) => {
+        expect(failure).toBeUndefined();
+        expect(env?.firebase).toEqual({ projectId, apiKey, authDomain, tenantId: tenant === '' ? null : tenant });
+      },
+    );
+  });
+
+  test('A missing or invalid Firebase setting stops Firebase auth, naming the variable (spec 012)', ({ given, when, then }) => {
+    givenEnvironment(given);
+    when('the configuration is loaded', whenLoaded);
+    failsMentioning(then);
+  });
+
+  test('Firebase auth without its settings at all names the first missing one (spec 012)', ({ given, when, then }) => {
+    givenVariable(given);
+    when('the configuration is loaded', whenLoaded);
+    then(/^loading should fail with a message mentioning "(.*)"$/, (text: string) => {
+      expect(failure?.message).toContain(text);
+    });
+  });
+
+  test('Firebase auth in production needs no ALLOW_MOCK_AUTH (spec 012)', ({ given, when, then }) => {
+    givenEnvironment(given);
+    when('the configuration is loaded', whenLoaded);
+    then(/^the environment should be "(.*)"$/, (nodeEnv: string) => {
+      expect(failure).toBeUndefined();
+      expect(env?.NODE_ENV).toBe(nodeEnv);
+    });
+  });
+
+  test('Mock auth does not read the Firebase settings (spec 012)', ({ given, when, then }) => {
+    givenEnvironment(given);
+    when('the configuration is loaded', whenLoaded);
+    then('there should be no Firebase settings', () => {
+      expect(failure).toBeUndefined();
+      expect(env?.firebase).toBeNull();
+    });
+  });
 });

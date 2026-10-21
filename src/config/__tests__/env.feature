@@ -112,6 +112,7 @@ Feature: Environment configuration
       | LOG_LEVEL   | loud         | LOG_LEVEL       |
       | NODE_ENV    | production   | ALLOW_MOCK_AUTH |
       | DATA_SOURCE | sqlite       | DATA_SOURCE     |
+      | AUTH_PROVIDER | firebase   | FIREBASE_PROJECT_ID |
 
   Scenario: The server starts on a valid configuration without logging or exiting
     Given an empty environment
@@ -156,3 +157,66 @@ Feature: Environment configuration
       | cms-api.example.org    |
       | /api                   |
       | ftp://cms.example.org  |
+
+  Scenario Outline: Firebase auth reads its web settings, with an optional tenant (spec 012)
+    Given the environment:
+      | name                 | value                       |
+      | AUTH_PROVIDER        | firebase                    |
+      | FIREBASE_PROJECT_ID  | cl-cms-test                 |
+      | FIREBASE_WEB_API_KEY | AIzaTest_key-123            |
+      | FIREBASE_AUTH_DOMAIN | cl-cms-test.firebaseapp.com |
+      | FIREBASE_TENANT_ID   | <tenant>                    |
+    When the configuration is loaded
+    Then the Firebase settings should be project "cl-cms-test", API key "AIzaTest_key-123", auth domain "cl-cms-test.firebaseapp.com" and tenant "<read>"
+
+    Examples:
+      | tenant       | read      |
+      |              |           |
+      | cms-abc12    | cms-abc12 |
+      |  cms-abc12   | cms-abc12 |
+
+  Scenario Outline: A missing or invalid Firebase setting stops Firebase auth, naming the variable (spec 012)
+    Given the environment:
+      | name                 | value                       |
+      | AUTH_PROVIDER        | firebase                    |
+      | FIREBASE_PROJECT_ID  | cl-cms-test                 |
+      | FIREBASE_WEB_API_KEY | AIzaTest_key-123            |
+      | FIREBASE_AUTH_DOMAIN | cl-cms-test.firebaseapp.com |
+      | <name>               | <value>                     |
+    When the configuration is loaded
+    Then loading should fail with a message mentioning "<name>" and "<reason>"
+
+    Examples:
+      | name                 | value                               | reason                               |
+      | FIREBASE_PROJECT_ID  |                                     | required when AUTH_PROVIDER=firebase |
+      | FIREBASE_WEB_API_KEY |                                     | required when AUTH_PROVIDER=firebase |
+      | FIREBASE_AUTH_DOMAIN |                                     | required when AUTH_PROVIDER=firebase |
+      | FIREBASE_PROJECT_ID  | CL CMS                              | must be a Firebase project id        |
+      | FIREBASE_WEB_API_KEY | key with spaces                     | must be the web API key              |
+      | FIREBASE_AUTH_DOMAIN | https://cl-cms-test.firebaseapp.com | must be a host name                  |
+      | FIREBASE_TENANT_ID   | cms tenant                          | must be a tenant id                  |
+
+  Scenario: Firebase auth without its settings at all names the first missing one (spec 012)
+    Given the environment variable "AUTH_PROVIDER" is set to "firebase"
+    When the configuration is loaded
+    Then loading should fail with a message mentioning "FIREBASE_PROJECT_ID"
+
+  Scenario: Firebase auth in production needs no ALLOW_MOCK_AUTH (spec 012)
+    Given the environment:
+      | name                 | value                       |
+      | AUTH_PROVIDER        | firebase                    |
+      | FIREBASE_PROJECT_ID  | cl-cms-test                 |
+      | FIREBASE_WEB_API_KEY | AIzaTest_key-123            |
+      | FIREBASE_AUTH_DOMAIN | cl-cms-test.firebaseapp.com |
+      | NODE_ENV             | production                  |
+    When the configuration is loaded
+    Then the environment should be "production"
+
+  Scenario: Mock auth does not read the Firebase settings (spec 012)
+    Given the environment:
+      | name                 | value        |
+      | AUTH_PROVIDER        | mock         |
+      | FIREBASE_PROJECT_ID  | NOT VALID    |
+      | FIREBASE_AUTH_DOMAIN | https://x/y  |
+    When the configuration is loaded
+    Then there should be no Firebase settings

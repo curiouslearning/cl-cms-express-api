@@ -119,6 +119,19 @@ Feature: Deploy env files and the mock sign-in safety check
     When the safety check runs for "test" with "private" access
     Then it should pass
 
+  Scenario: A Firebase prod deploy may be public, with its settings in the env file (spec 012)
+    Given the deploy env file "deploy/prod.env.yaml"
+    And its "AUTH_PROVIDER" line replaced by 'AUTH_PROVIDER: "firebase"'
+    And the line 'FIREBASE_PROJECT_ID: "crparent-cms"' added
+    And the line 'FIREBASE_WEB_API_KEY: "AIzaSyExample-not-real"' added
+    And the line 'FIREBASE_AUTH_DOMAIN: "crparent-cms.firebaseapp.com"' added
+    And the line 'FIREBASE_TENANT_ID: "cms-a1b2c"' added
+    When the safety check runs for "prod" with "public" access
+    Then it should pass
+    And the API should start with it and read
+      | variable      | value    |
+      | AUTH_PROVIDER | firebase |
+
   Scenario: The safety check's lists stay in step with the API
     Then the safety check should allow exactly the variables the API reads, except "PORT", "ENV_FILE" and "DATABASE_URL"
     And every sign-in provider the API configuration accepts should be known to the safety check

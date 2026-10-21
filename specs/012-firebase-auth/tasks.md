@@ -62,7 +62,7 @@ inside each task.
 
 ## Phase 4: Configuration (US3)
 
-- [ ] T006 [US3] Configure Firebase auth from the environment and document the three modes.
+- [X] T006 [US3] Configure Firebase auth from the environment and document the three modes.
   - **Red first**: `env.feature`: `AUTH_PROVIDER=firebase` with the three required variables loads them (tenant
     null; set when given; empty tenant = unset); each missing or invalid one fails naming it; `firebase` in
     production needs no `ALLOW_MOCK_AUTH`; mock in production still does. `app-options.feature`: the Firebase options

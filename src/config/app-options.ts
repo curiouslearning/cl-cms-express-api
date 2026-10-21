@@ -4,7 +4,7 @@ import type { Env } from './env';
 /** The createApp options the server entry derives from the environment (everything except wiring). */
 export type ServerAppOptions = Pick<
   AppDeps,
-  'authProvider' | 'testIdentity' | 'secureCookies' | 'cors' | 'trustProxy' | 'hsts' | 'rateLimits' | 'publicApiBase'
+  'authProvider' | 'firebase' | 'testIdentity' | 'secureCookies' | 'cors' | 'trustProxy' | 'hsts' | 'rateLimits' | 'publicApiBase'
 >;
 
 /**
@@ -16,6 +16,8 @@ export function appOptionsFromEnv(env: Env): ServerAppOptions {
   const isProduction = env.NODE_ENV === 'production';
   return {
     authProvider: env.AUTH_PROVIDER,
+    // Google's live signing keys and the real clock (createGoogleKeyStore defaults).
+    firebase: env.firebase ? { config: env.firebase } : undefined,
     testIdentity: undefined,
     secureCookies: isProduction,
     cors: { allowedOrigins: env.CORS_ORIGINS, allowLocalhost: !isProduction },
