@@ -70,6 +70,13 @@ to 24 failures = 2 minutes), liveness on `/health/live` (every 30 s, 3 s timeout
 - New settings (database, buckets, Google sign-in, `CMS_DEPLOYMENT`, …) are added by the task that makes the API read
   them. The target values are in cms.md §7.13.
 
+### Migrations from the image (spec 015)
+
+The image carries the migrations (`/app/drizzle`) and a built db CLI: `node dist/db.js migrate`, for example
+`docker compose run --rm api node dist/db.js migrate` on the VM stack. It needs only the database settings of the
+service. `seed`, `reset` and `seed:ftm` are refused on any database that is not on the machine (such as the `postgres`
+service) and on Cloud SQL.
+
 ### Database (spec 013)
 
 With `DATA_SOURCE: "postgres"` a deployed service reaches Cloud SQL through the Cloud SQL connector:

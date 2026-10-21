@@ -4,7 +4,7 @@
 
 One commit per task; typecheck, lint, test:coverage, build and test:db pass before each.
 
-- [ ] T001 [US1] Ship the migrations and a built db CLI in the production image.
+- [X] T001 [US1] Ship the migrations and a built db CLI in the production image.
   - **Red first**: `container.service.feature`: Vite builds `server` and `db` entries; the runtime stage copies `dist`
     and `drizzle` from the build stage and only the package manifests from the repository; the build stage copies
     `scripts/db.ts` and `drizzle`. `local.service.feature`: `postgres://cms:pw@postgres:5432/cms` is not local.

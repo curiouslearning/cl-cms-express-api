@@ -5,12 +5,18 @@ Feature: Container image
     Given the repository's Dockerfile
     Then it should have a build stage and a runtime stage based on "node:22-bookworm-slim"
     And the runtime stage should install production dependencies only
-    And the runtime stage should copy "dist" from the build stage and nothing else from the repository
+    And the runtime stage should copy "dist" and "drizzle" from the build stage and nothing else from the repository
     And the runtime stage should run as the user "node"
     And the runtime stage should set "TRUST_PROXY=1"
     And it should expose port 3000
     And it should check health at "/health/live"
     And it should start with "node dist/server.js"
+
+  Scenario: The image can run the migrations as a one-off (spec 015): node dist/db.js migrate
+    Given the repository's Dockerfile
+    Then the build stage should copy "scripts/db.ts" and "drizzle" from the repository
+    Given the repository's Vite config
+    Then it should build the entries "server" from "src/server.ts" and "db" from "scripts/db.ts"
 
   Scenario: Secrets and local data never enter the build context
     Given the repository's .dockerignore
