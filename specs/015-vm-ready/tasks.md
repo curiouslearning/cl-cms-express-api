@@ -27,7 +27,7 @@ One commit per task; typecheck, lint, test:coverage, build and test:db pass befo
 
 ## QA round 2 (on 013 @ e68a9ad, folded into 015)
 
-- [ ] T004 [US1] Mark deployed databases and refuse seed, reset and FTM content on a marked one.
+- [X] T004 [US1] Mark deployed databases and refuse seed, reset and FTM content on a marked one.
   - **Why**: an SSH tunnel (`ssh -L 5433:localhost:5432 vm`, `DATABASE_URL=postgres://cms:<pw>@127.0.0.1:5433/cms`)
     looks local, has no IAM-shaped user and no `cloudsqlsuperuser`, so `db:reset` would drop the test database.
   - **Marker**: a one-row table `cms_deployment.marker (deployment)` in its own schema, written by `db:migrate` and at

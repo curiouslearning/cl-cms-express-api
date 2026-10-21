@@ -1,3 +1,5 @@
+import type { Database } from './client';
+import { markDeployment } from './deployment';
 import { describeDatabase, type DatabaseTarget } from './local';
 
 const NETWORK_CODES = new Set(['ECONNREFUSED', 'ENOTFOUND', 'ETIMEDOUT', 'EHOSTUNREACH', 'ECONNRESET']);
@@ -49,5 +51,35 @@ export function describeDatabaseError(error: unknown, database: DatabaseTarget |
           : `cannot reach Postgres at ${hostPort} (${found.code}); is it running? Check DATABASE_URL`;
       }
       return `database error: ${error instanceof Error ? error.message : String(error)}`;
+  }
+}
+
+export interface MarkDeploymentOptions {
+  db: Database;
+  /** CMS_DEPLOYMENT; unset = local development, nothing is marked. */
+  deployment: string | undefined;
+  logger: { warn: (message: string, fields?: Record<string, unknown>) => void };
+  mark?: (db: Database, deployment: string) => Promise<void>;
+}
+
+/**
+ * Start-up: marks the database with CMS_DEPLOYMENT (spec 015 T004), so the db scripts refuse to seed or reset it
+ * however they reach it. A failure (e.g. a role that may not create the marker's schema) is a warning: serving goes
+ * on, and `db:migrate` marks it too.
+ */
+export async function markDatabaseDeployment({
+  db,
+  deployment,
+  logger,
+  mark = markDeployment,
+}: MarkDeploymentOptions): Promise<void> {
+  if (deployment === undefined || deployment === '') return;
+  try {
+    await mark(db, deployment);
+  } catch (error: unknown) {
+    logger.warn('could not mark the database with its deployment', {
+      deployment,
+      err: error instanceof Error ? error.message : String(error),
+    });
   }
 }

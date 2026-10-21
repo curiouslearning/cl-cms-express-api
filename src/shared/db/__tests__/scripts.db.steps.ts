@@ -7,6 +7,7 @@ import { createScratchDatabase, tableNames, type ScratchDatabase } from '@test/s
 import { featurePath } from '@test/support/test-app';
 import { runDbCommand } from '../cli';
 import { createDatabase, type DatabaseHandle } from '../client';
+import { deploymentOf, markDeployment } from '../deployment';
 import { MIGRATIONS_FOLDER } from '../migrate';
 
 const journalEntries = (): number =>
@@ -71,6 +72,34 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     scratch = await createScratchDatabase();
     inspect = createDatabase({ url: scratch.url, poolMax: 2, idleMs: 1_000, connectTimeoutMs: 5_000 });
     remembered = '';
+  });
+
+  /** The scratch database as an SSH tunnel would show it: 127.0.0.1 instead of localhost. */
+  const tunnelShaped = (): string => {
+    const url = new URL(scratch?.url ?? '');
+    url.hostname = '127.0.0.1';
+    return url.toString();
+  };
+
+  when(/^I run "([^"]*)" with CMS_DEPLOYMENT "(.*)"$/, async (command: string, deployment: string) => {
+    await run(command, { DATABASE_URL: scratch?.url, CMS_DEPLOYMENT: deployment });
+    expect(failure).toBeUndefined();
+  });
+
+  then(/^the database should be marked as the deployment "(.*)"$/, async (name: string) => {
+    expect(await deploymentOf(db())).toBe(name);
+  });
+
+  and(/^the database is marked as the deployment "(.*)"$/, async (name: string) => {
+    await markDeployment(db(), name);
+  });
+
+  when(/^I run "([^"]*)" through a tunnel-shaped URL to it$/, async (command: string) => {
+    await run(command, { DATABASE_URL: tunnelShaped() });
+  });
+
+  then('it should not have failed', () => {
+    expect(failure).toBeUndefined();
   });
 
   when(/^I run "([^"]*)"$/, async (command: string) => {

@@ -1,6 +1,6 @@
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
 import { featurePath } from '@test/support/test-app';
-import { describeDatabaseError } from '../startup';
+import { describeDatabaseError, markDatabaseDeployment } from '../startup';
 
 const URL = 'postgres://cms:s3cret@db.example.org:6543/cms';
 const CLOUD_SQL = {
@@ -35,6 +35,38 @@ const steps: StepDefinitions = ({ when, then, and }) => {
 
   when(/^the start-up fails with the value "(.*)"$/, (value: string) => {
     explanation = describeDatabaseError(value, URL);
+  });
+
+  let marked: string[] = [];
+  let warnings: string[] = [];
+
+  when(
+    /^the server prepares its database with CMS_DEPLOYMENT "(.*)" and marking (succeeds|fails)$/,
+    async (deployment: string, outcome: string) => {
+      marked = [];
+      warnings = [];
+      await markDatabaseDeployment({
+        db: {} as never,
+        deployment: deployment === '' ? undefined : deployment,
+        logger: {
+          warn: (message: string) => {
+            warnings.push(message);
+          },
+        },
+        mark: (_db, name) => {
+          marked.push(name);
+          return outcome === 'fails' ? Promise.reject(new Error('permission denied for database cms')) : Promise.resolve();
+        },
+      });
+    },
+  );
+
+  then(/^the database should (have been marked "(.*)"|not have been marked)$/, (_phrase: string, name: string | undefined) => {
+    expect(marked).toEqual(name === undefined ? [] : [name]);
+  });
+
+  and(/^(\d+) warning "(.*)" should have been logged$/, (count: string, message: string) => {
+    expect(warnings.filter((warning) => warning === message)).toHaveLength(Number(count));
   });
 
   then(/^the explanation should contain "(.*)"$/, (text: string) => {

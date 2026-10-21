@@ -89,3 +89,25 @@ Feature: Database scripts (npm run db:migrate, db:seed, db:reset)
     Given the database is migrated and seeded
     When I run "seed:ftm" with the FTM source folder "does/not/exist"
     Then it should fail with "FTM_SOURCE_DIR"
+
+  Scenario: Migrate marks the database with CMS_DEPLOYMENT (spec 015 T004)
+    When I run "migrate" with CMS_DEPLOYMENT "test"
+    Then the database should be marked as the deployment "test"
+
+  Scenario: A database without a marker can be seeded through a tunnel-shaped URL (spec 015 T004)
+    Given the database is migrated and seeded
+    When I run "seed" through a tunnel-shaped URL to it
+    Then it should not have failed
+
+  Scenario Outline: A marked database refuses seed and reset, even through a tunnel-shaped URL (spec 015 T004)
+    Given the database is migrated and seeded
+    And the database is marked as the deployment "test"
+    And I remember the contents of the database
+    When I run "<command>" through a tunnel-shaped URL to it
+    Then it should fail with "db:<command> refuses a database marked as the deployment"
+    And the database should hold exactly the remembered contents
+
+    Examples:
+      | command |
+      | seed    |
+      | reset   |

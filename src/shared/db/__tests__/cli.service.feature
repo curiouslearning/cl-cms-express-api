@@ -75,3 +75,10 @@ Feature: Db commands get a context (spec 009)
     Given a local probe command
     When I run the probe against the URL "postgresql://cms:cms@localhost:5432/cms"
     Then the probe should have run
+
+  Scenario: A local-only command on a database marked as a deployment is refused before it runs (spec 015 T004)
+    Given a local probe command
+    And the database turns out to be marked as the deployment "test"
+    When I run the probe against the URL "postgresql://cms:secret@127.0.0.1:5433/cms"
+    Then it should fail naming "db:probe refuses a database marked as the deployment"
+    And the probe should not have run

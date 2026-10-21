@@ -4,7 +4,7 @@ import { loadEnvOrExit, objectStoreConfigOf } from '@/config/env';
 import { contentItemBlobs } from '@/features/content-items';
 import { createRepositories } from '@/shared/data/repositories';
 import { openDatabase, type DatabaseHandle } from '@/shared/db/client';
-import { describeDatabaseError } from '@/shared/db/startup';
+import { describeDatabaseError, markDatabaseDeployment } from '@/shared/db/startup';
 import { createLogger } from '@/shared/http/logging';
 import { loadEnvFile } from '@/shared/runtime/env-file';
 import { createShutdown } from '@/shared/runtime/shutdown';
@@ -49,6 +49,8 @@ const app = createApp({
 try {
   // CMS_DEPLOYMENT=test also adds the M23 test admins to the allowlist.
   await startCms({ repositories, ...startOptionsFromEnv(env) });
+  // Seed and reset refuse a marked database, however they reach it (spec 015 T004).
+  if (database) await markDatabaseDeployment({ db: database.db, deployment: env.CMS_DEPLOYMENT, logger });
 } catch (error: unknown) {
   // Without its data the server cannot serve: say why in one line (no stack trace, no password) and stop.
   if (!env.database) throw error;

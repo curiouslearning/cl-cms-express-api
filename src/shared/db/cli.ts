@@ -12,6 +12,7 @@ import {
 import type { ObjectStore } from '@/shared/storage/object-store';
 import { createConfiguredObjectStore, type ObjectStoreConfig } from '@/shared/storage/object-store-config';
 import { isCloudSqlDatabase, openDatabase, type CloudSqlConnector, type Database } from './client';
+import { deploymentOf as markedDeploymentOf, markDeployment } from './deployment';
 import { assertLocalDatabase, describeDatabase, MIGRATIONS_ONLY } from './local';
 import { runMigrations } from './migrate';
 import { resetDatabase } from './reset';
@@ -52,7 +53,18 @@ export function clearLocalPhonicsFiles(config: ObjectStoreConfig): string {
 /** The named commands of `npm run db:<command>`. */
 export const DB_COMMANDS: Record<string, DbCommand> = {
   /** Applies pending migrations. Not destructive, so not limited to local databases. */
-  migrate: { local: false, objects: false, run: ({ db }) => done(runMigrations(db)) },
+  /** Applies pending migrations, then marks the database with CMS_DEPLOYMENT when it is set (spec 015 T004). */
+  migrate: {
+    local: false,
+    objects: false,
+    run: async ({ db, env }) => {
+      await runMigrations(db);
+      const deployment = env['CMS_DEPLOYMENT'] ?? '';
+      if (deployment === '') return undefined;
+      await markDeployment(db, deployment);
+      return `marked as the deployment "${deployment}"`;
+    },
+  },
   /** Loads the fixtures (mock data); a second run changes nothing. */
   seed: { local: true, objects: false, run: ({ db }) => done(seedDatabase(db)) },
   /** Drops and recreates the schema, then migrates and seeds; clears the local phonics files. */
@@ -102,6 +114,8 @@ export interface DbCommandOptions {
   createConnector?: () => Promise<CloudSqlConnector>;
   /** Asks the connected database whether it is Cloud SQL (tests stub it; default: the `cloudsqlsuperuser` query). */
   isCloudSql?: (db: Database) => Promise<boolean>;
+  /** Reads the database's deployment marker (tests stub it; default: `cms_deployment.marker`). */
+  deploymentOf?: (db: Database) => Promise<string | null>;
 }
 
 /**
@@ -111,7 +125,7 @@ export interface DbCommandOptions {
  */
 export async function runDbCommand(
   command: string,
-  { source, commands = DB_COMMANDS, createConnector, isCloudSql = isCloudSqlDatabase }: DbCommandOptions,
+  { source, commands = DB_COMMANDS, createConnector, isCloudSql = isCloudSqlDatabase, deploymentOf = markedDeploymentOf }: DbCommandOptions,
 ): Promise<string> {
   const entry = Object.hasOwn(commands, command) ? commands[command] : undefined;
   if (!entry) throw new Error(`usage: db <${Object.keys(commands).join('|')}> (got "${command}")`);
@@ -124,6 +138,13 @@ export async function runDbCommand(
     // The authoritative check, before any write: a proxy can make a Cloud SQL instance look local, on any port.
     if (entry.local && (await isCloudSql(database.db))) {
       throw new Error(`db:${command} refuses a Cloud SQL instance (${describeDatabase(config)}): ${MIGRATIONS_ONLY}`);
+    }
+    // A deployed database is marked (db:migrate, start-up): an SSH tunnel to it looks local, so ask the database.
+    const deployment = entry.local ? await deploymentOf(database.db) : null;
+    if (deployment !== null) {
+      throw new Error(
+        `db:${command} refuses a database marked as the deployment "${deployment}" (${describeDatabase(config)}): ${MIGRATIONS_ONLY}`,
+      );
     }
     detail = await entry.run({ db: database.db, objects, env: source });
   } finally {

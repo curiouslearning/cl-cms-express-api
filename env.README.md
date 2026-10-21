@@ -156,7 +156,10 @@ start-up under `CMS_DEPLOYMENT=test`. `db:seed`, `db:reset` and `db:seed:ftm` re
 the Cloud SQL settings (connector) are refused outright; a `DATABASE_URL` whose user looks like a Cloud SQL IAM user
 (contains `@` or ends in `.iam`) is refused before connecting; and after connecting, before any write, a database that
 has the role `cloudsqlsuperuser` (every Cloud SQL instance has it) is refused, whatever the host, port or user, so a
-proxy on `127.0.0.1` cannot slip through.
+proxy on `127.0.0.1` cannot slip through. On any other deployed database (the VM's Postgres container), `db:migrate`
+and the API's start-up write `CMS_DEPLOYMENT` into a one-row table `cms_deployment.marker`, and the three commands
+refuse a database that has it, so an SSH tunnel (`127.0.0.1:5433` → the VM) cannot slip through either. To seed a
+local copy of a deployed database on purpose, drop that schema first: `drop schema cms_deployment cascade`.
 
 ### Feed the Monster content (optional)
 

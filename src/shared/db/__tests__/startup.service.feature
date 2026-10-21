@@ -39,3 +39,14 @@ Feature: A database problem at start-up is explained in one line
       | 42P01        | relation "manifests" does not exist         | database cms on Cloud SQL instance cl-cms-test:us-central1:cl-cms-test-pg                |
       | ETIMEDOUT    | connect ETIMEDOUT                           | cannot reach Cloud SQL instance cl-cms-test:us-central1:cl-cms-test-pg (ETIMEDOUT)       |
       | XX000        | Cloud SQL connector could not open instance | database error: Cloud SQL connector could not open instance                              |
+
+  Scenario Outline: Start-up marks the database with its deployment, and a failed mark is only a warning (spec 015 T004)
+    When the server prepares its database with CMS_DEPLOYMENT "<deployment>" and marking <outcome>
+    Then the database should <marked>
+    And <warnings> warning "could not mark the database with its deployment" should have been logged
+
+    Examples:
+      | deployment | outcome  | marked                          | warnings |
+      | test       | succeeds | have been marked "test"         | 0        |
+      |            | succeeds | not have been marked            | 0        |
+      | test       | fails    | have been marked "test"         | 1        |
