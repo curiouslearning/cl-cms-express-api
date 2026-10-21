@@ -59,3 +59,36 @@ One commit per task; typecheck, lint, test:coverage, build and test:db pass befo
 - [X] T008 Surface a connect timeout's reason in the one-line start-up hint.
   - **Red first**: `startup.service.feature`: a query error wrapping "timeout exceeded when trying to connect" or
     "Connection terminated due to connection timeout" explains a timeout and quotes pg's message.
+
+## QA round 1 on 015 (@ 183ba6d)
+
+- [ ] T009 [US3] A malformed `DATABASE_URL` next to `DATABASE_PASSWORD_FILE` is a configuration issue naming `DATABASE_URL`.
+  - **Red first**: `env.feature`: `postgres://cms@ho st:5432/cms` with the password file fails naming `DATABASE_URL`
+    (not a bare "Invalid URL"), and never the password.
+  - **Change**: `src/config/env.ts` (`withPasswordFile`).
+
+- [ ] T010 [US3] The wrong-password hint names `DATABASE_PASSWORD_FILE` when the password came from the file.
+  - **Red first**: `startup.service.feature`: 28P01 on a URL target whose password came from the file names
+    `DATABASE_PASSWORD_FILE`, not `DATABASE_URL`; without the file it still names `DATABASE_URL`.
+  - **Change**: the URL config carries `passwordFile`; `src/shared/db/startup.ts`.
+
+- [ ] T011 Docs: the stack's Postgres allows 30 connections, not the default 100.
+  - **Change**: `contracts/vm-stack.md` (`PG_POOL_MAX` row), `deploy/test-vm.env.example`, `plan.md` gates line.
+
+- [ ] T012 [US1] Cover the marker's remaining paths.
+  - **Red first**: `scripts.db.feature`: `seed:ftm` on a marked database through a tunnel-shaped URL is refused, the
+    database and the object store untouched. `cli.service.feature` (stubbed): `migrate` under `CMS_DEPLOYMENT=test` runs
+    the migrations, then marks with "test"; under `" test"` it is refused naming `CMS_DEPLOYMENT` before any migration
+    runs (as the API refuses it at start-up). `container.service.feature` (static): `src/server.ts` calls
+    `markDatabaseDeployment` with `deployment: env.CMS_DEPLOYMENT`.
+  - **Change**: `src/shared/db/cli.ts` (`migrateCommand({ migrate, mark })`, the whitespace check).
+
+- [ ] T013 [US1] Marking tolerates a concurrent mark (migrate and API start-up at once).
+  - **Red first**: `scripts.db.feature` (Postgres): on a database without the marker schema, several concurrent
+    `markDeployment` calls from separate pools all succeed and leave one row.
+  - **Change**: `src/shared/db/deployment.ts`: the create-if-not-exists and upsert run in one transaction behind a
+    transaction-scoped advisory lock, so concurrent `create … if not exists` cannot hit a duplicate-key error.
+
+- [ ] T014 Investigate the `test:db` flake in `cors-and-security.api` and `session.firebase.api` (42–48 s suites,
+  6 failures once, pass on rerun). Fix the cause if it is a real timeout or ordering issue; no blanket timeouts or
+  retries.
