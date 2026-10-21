@@ -54,7 +54,7 @@ Test accounts (mock sign-in, any role): `admin@curiouslearning.org` (admin), `ed
 ### Auth modes (spec 012)
 
 Firebase only proves who the user is (a Google account: gmail.com or Google Workspace). Who may sign in, and with
-which role, is still the CMS allowlist (`/api/users`). The API keeps its own `cl_cms_session` cookie either way. The SPA
+which role, is still the CMS allowlist (`/api/users`). The API keeps its own `__session` cookie either way (the only cookie name Firebase Hosting forwards to Cloud Run). The SPA
 reads the Firebase settings from `GET /api/me`, so switching modes needs no SPA rebuild.
 
 | Mode | Settings | Firebase setup |

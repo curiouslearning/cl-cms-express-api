@@ -6,7 +6,7 @@ info:
   description: |
     Normative contract for the CMS backend. Spec: `specs/002-cms-api-contract/`.
 
-    **Credentials.** A request is *signed in* with either a session cookie (`cl_cms_session`, from
+    **Credentials.** A request is *signed in* with either a session cookie (`__session`, from
     `POST /api/session`, mock or Firebase sign-in) or a personal access token sent as `Authorization: Bearer crmcp_…`.
     A bearer `edit` token acts as role `user` and an `upload` token as `contributor`, never above the owner's current
     role. Operations whose `security` lists only `cookieAuth` are **session only**: a bearer credential gets 403.
@@ -20,6 +20,8 @@ info:
     background work 202. Every error uses the `Error` envelope. JSON bodies are limited to 100 kB.
 
     **Uploads and previews.** `POST /api/content-items` takes multipart uploads (optional `Idempotency-Key` header).
+    Session-dependent `/api` responses carry `Cache-Control: private, no-store` (routes with their own policy, and
+    the public any-origin paths, keep theirs).
     Previews are 30-minute capability URLs under `/api/previews/{token}/`, served in a CSP sandbox without the session.
 
     **Rate limits** (per client IP, fixed one-minute windows): every `/api/*` call except previews is limited to 300
@@ -155,7 +157,7 @@ paths:
           description: Signed in with a Firebase ID token (AUTH_PROVIDER=firebase).
           headers:
             Set-Cookie:
-              description: '`cl_cms_session=<id>; Path=/; HttpOnly; SameSite=Lax` (plus `Secure` in production).'
+              description: '`__session=<id>; Path=/; HttpOnly; SameSite=Lax` (plus `Secure` in production). Named `__session`: the only cookie Firebase Hosting forwards to Cloud Run.'
               schema: { type: string }
           content:
             application/json:
@@ -164,7 +166,7 @@ paths:
           description: Signed in with mock auth (AUTH_PROVIDER=mock).
           headers:
             Set-Cookie:
-              description: '`cl_cms_session=<id>; Path=/; HttpOnly; SameSite=Lax` (plus `Secure` in production).'
+              description: '`__session=<id>; Path=/; HttpOnly; SameSite=Lax` (plus `Secure` in production). Named `__session`: the only cookie Firebase Hosting forwards to Cloud Run.'
               schema: { type: string }
           content:
             application/json:
@@ -2002,7 +2004,7 @@ components:
     cookieAuth:
       type: apiKey
       in: cookie
-      name: cl_cms_session
+      name: __session
       description: Session cookie (httpOnly, SameSite=Lax). Issued by `POST /api/session` (mock or Firebase sign-in).
     bearerAuth:
       type: http

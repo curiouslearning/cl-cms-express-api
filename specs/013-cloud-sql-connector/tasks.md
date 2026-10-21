@@ -69,3 +69,18 @@ target, through the connector or a proxy, on any port.
     throttling and `--no-cpu-throttling`.
 
 - [X] T009 Restore the formatting of `install.service.steps.ts` (`'unrs-resolver':` entry).
+
+## Deploy runbook F1 (ai-workspaces/cms-test-deploy-runbook.md §F1)
+
+Test deploys put the SPA on Firebase Hosting with a rewrite `/api/** → Cloud Run cl-cms-api` (same origin). Hosting
+forwards only a cookie named `__session` to Cloud Run.
+
+- [X] T010 Name the session cookie `__session` and never let a cache keep session-dependent `/api` answers.
+  - **Red first**: `session.api.feature`: the cookie set on sign-in is `__session` (httpOnly, SameSite=Lax, path `/`)
+    and a request carrying `__session` is signed in, while one carrying only the old `cl_cms_session` is anonymous.
+    `cors-and-security.api.feature`: `GET /api/me` (signed in and out), sign-in, sign-out, a signed-in read, a 401 and
+    an unknown `/api` path answer `Cache-Control: private, no-store`; the public audio path keeps `no-cache`, a public
+    content its own header, and `/health` gets none of it.
+  - **Change**: `SESSION_COOKIE = '__session'` (`session.strategy.ts`); a default `Cache-Control: private, no-store`
+    for `/api` responses outside `anyOrigin` and `cacheControl` mounts (`src/app.ts`; routes that set their own header
+    keep it); `docs/openapi.yaml`, `env.README.md`. Spec 012's cookie name is updated in its own docs commit.
