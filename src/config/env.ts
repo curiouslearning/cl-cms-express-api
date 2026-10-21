@@ -76,8 +76,9 @@ const envShape = z.object({
    */
   CMS_DEPLOYMENT: z
     .string()
-    .trim()
     .optional()
+    // Never trimmed: " test" must not quietly become "test" (the deploy check compares the exact value).
+    .refine((value) => value === undefined || value === value.trim(), 'must not have surrounding whitespace')
     .transform((value) => (value === '' ? undefined : value)),
   /** debug | info | warn | error | silent. */
   LOG_LEVEL: z.enum(LOG_LEVELS).default('info'),

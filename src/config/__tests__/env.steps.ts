@@ -312,4 +312,16 @@ defineFeature(feature, (test) => {
       expect(env?.firebase).toBeNull();
     });
   });
+
+  test('CMS_DEPLOYMENT with surrounding whitespace stops start-up (QA 012)', ({ given, when, then }) => {
+    given(/^the environment variable "(.*)" is set to "(.*)"$/, (key: string, value: string) => {
+      // Gherkin trims table cells, so the padding is added here: the value is " test ".
+      source = { [key]: ` ${value} ` };
+    });
+    when('the configuration is loaded', whenLoaded);
+    then(/^loading should fail with a message mentioning "(.*)"$/, (text: string) => {
+      expect(env).toBeUndefined();
+      expect(failure?.message).toContain(text);
+    });
+  });
 });

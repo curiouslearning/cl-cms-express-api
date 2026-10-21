@@ -95,7 +95,7 @@ inside each task.
 
 ## QA round 1
 
-- [ ] T009 [US4] Fail closed on `CMS_DEPLOYMENT` in prod; the API refuses padded values.
+- [X] T009 [US4] Fail closed on `CMS_DEPLOYMENT` in prod; the API refuses padded values.
   - **Red first**: `deploy-env.service.feature`: a prod deploy whose `CMS_DEPLOYMENT` is `" test"`, `"test "`, `"TEST"`,
     `"Test"`, `"staging"` or `""` is refused; exactly `"production"`, or no line, passes. `env.feature`: a
     `CMS_DEPLOYMENT` with surrounding whitespace stops start-up, naming the variable.
