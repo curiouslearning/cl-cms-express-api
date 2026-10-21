@@ -111,3 +111,13 @@ Feature: Database scripts (npm run db:migrate, db:seed, db:reset)
       | command |
       | seed    |
       | reset   |
+
+  Scenario: A marked database refuses the FTM seeder through a tunnel-shaped URL, its files untouched (spec 015 T012)
+    Given the database is migrated and seeded
+    And the database is marked as the deployment "test"
+    And an empty local object store directory
+    And I remember the contents of the database
+    When I run "seed:ftm" with the FTM fixture folder and that object store directory through a tunnel-shaped URL
+    Then it should fail with "db:seed:ftm refuses a database marked as the deployment"
+    And the database should hold exactly the remembered contents
+    And the object store directory should be empty

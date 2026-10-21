@@ -82,3 +82,27 @@ Feature: Db commands get a context (spec 009)
     When I run the probe against the URL "postgresql://cms:secret@127.0.0.1:5433/cms"
     Then it should fail naming "db:probe refuses a database marked as the deployment"
     And the probe should not have run
+
+  Scenario: Migrate under CMS_DEPLOYMENT=test runs the migrations, then marks the database (spec 015 T012)
+    Given a migrate command with stubbed migrations and marking
+    When I run it with CMS_DEPLOYMENT "test"
+    Then the stubs should have run "migrate, mark test"
+    And the report should mention "marked as the deployment"
+
+  Scenario: Migrate without CMS_DEPLOYMENT runs the migrations and marks nothing (spec 015 T012)
+    Given a migrate command with stubbed migrations and marking
+    When I run it without CMS_DEPLOYMENT
+    Then the stubs should have run "migrate"
+
+  Scenario: Migrate refuses a CMS_DEPLOYMENT with a leading space before migrating anything (spec 015 T012)
+    Given a migrate command with stubbed migrations and marking
+    When I run it with CMS_DEPLOYMENT " test"
+    Then it should fail naming "CMS_DEPLOYMENT"
+    And it should fail naming "surrounding whitespace"
+    And the stubs should have run ""
+
+  Scenario: Migrate refuses a CMS_DEPLOYMENT with a trailing space before migrating anything (spec 015 T012)
+    Given a migrate command with stubbed migrations and marking
+    When I run it with CMS_DEPLOYMENT "test "
+    Then it should fail naming "CMS_DEPLOYMENT"
+    And the stubs should have run ""

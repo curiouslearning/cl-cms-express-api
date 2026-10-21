@@ -37,6 +37,10 @@ const steps: StepDefinitions = ({ given, then }) => {
     expect(call?.[1]).toContain(option);
   });
 
+  then(/^it should call "(.*)"$/, (call: string) => {
+    expect(text).toContain(call);
+  });
+
   given("the repository's Vite config", () => {
     text = readFileSync(path.join(root, 'vite.config.ts'), 'utf8');
   });

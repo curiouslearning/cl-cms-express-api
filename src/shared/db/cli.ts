@@ -50,21 +50,36 @@ export function clearLocalPhonicsFiles(config: ObjectStoreConfig): string {
   return `object store: removed the phonics files (${PHONICS_OBJECT_PREFIXES.map((p) => `${p}/`).join(', ')}) under ${config.dir}`;
 }
 
-/** The named commands of `npm run db:<command>`. */
-export const DB_COMMANDS: Record<string, DbCommand> = {
-  /** Applies pending migrations. Not destructive, so not limited to local databases. */
-  /** Applies pending migrations, then marks the database with CMS_DEPLOYMENT when it is set (spec 015 T004). */
-  migrate: {
+export interface MigrateCommandDeps {
+  migrate?: (db: Database) => Promise<void>;
+  mark?: (db: Database, deployment: string) => Promise<void>;
+}
+
+/**
+ * Applies pending migrations, then marks the database with CMS_DEPLOYMENT when it is set (spec 015 T004). Not
+ * destructive, so not limited to local databases. A CMS_DEPLOYMENT with surrounding whitespace is refused before any
+ * migration runs, as the API refuses it at start-up (it is never trimmed: " test" must not quietly become "test").
+ */
+export function migrateCommand({ migrate = runMigrations, mark = markDeployment }: MigrateCommandDeps = {}): DbCommand {
+  return {
     local: false,
     objects: false,
     run: async ({ db, env }) => {
-      await runMigrations(db);
       const deployment = env['CMS_DEPLOYMENT'] ?? '';
+      if (deployment !== deployment.trim()) {
+        throw new Error(`CMS_DEPLOYMENT must not have surrounding whitespace (got "${deployment}"); nothing was migrated`);
+      }
+      await migrate(db);
       if (deployment === '') return undefined;
-      await markDeployment(db, deployment);
+      await mark(db, deployment);
       return `marked as the deployment "${deployment}"`;
     },
-  },
+  };
+}
+
+/** The named commands of `npm run db:<command>`. */
+export const DB_COMMANDS: Record<string, DbCommand> = {
+  migrate: migrateCommand(),
   /** Loads the fixtures (mock data); a second run changes nothing. */
   seed: { local: true, objects: false, run: ({ db }) => done(seedDatabase(db)) },
   /** Drops and recreates the schema, then migrates and seeds; clears the local phonics files. */

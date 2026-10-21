@@ -75,7 +75,7 @@ One commit per task; typecheck, lint, test:coverage, build and test:db pass befo
 - [X] T011 Docs: the stack's Postgres allows 30 connections, not the default 100.
   - **Change**: `contracts/vm-stack.md` (`PG_POOL_MAX` row), `deploy/test-vm.env.example`, `plan.md` gates line.
 
-- [ ] T012 [US1] Cover the marker's remaining paths.
+- [X] T012 [US1] Cover the marker's remaining paths.
   - **Red first**: `scripts.db.feature`: `seed:ftm` on a marked database through a tunnel-shaped URL is refused, the
     database and the object store untouched. `cli.service.feature` (stubbed): `migrate` under `CMS_DEPLOYMENT=test` runs
     the migrations, then marks with "test"; under `" test"` it is refused naming `CMS_DEPLOYMENT` before any migration

@@ -243,6 +243,17 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     expect(failure).toBeUndefined();
   });
 
+  when(
+    /^I run "(.*)" with the FTM fixture folder and that object store directory through a tunnel-shaped URL$/,
+    async (command: string) => {
+      await run(command, { DATABASE_URL: tunnelShaped(), OBJECT_STORE_DIR: objectsDir, FTM_SOURCE_DIR: FTM_FIXTURE });
+    },
+  );
+
+  then('the object store directory should be empty', () => {
+    expect(readdirSync(objectsDir ?? '')).toEqual([]);
+  });
+
   when(/^I run "(.*)" with the FTM source folder "(.*)"$/, async (command: string, dir: string) => {
     objectsDir ??= mkdtempSync(path.join(tmpdir(), 'cl-ftm-objects-'));
     await run(command, { DATABASE_URL: scratch?.url, OBJECT_STORE_DIR: objectsDir, FTM_SOURCE_DIR: dir });

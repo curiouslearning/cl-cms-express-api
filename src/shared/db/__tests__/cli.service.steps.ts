@@ -4,7 +4,7 @@ import path from 'node:path';
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
 import { createFakeCloudSqlConnector, type FakeCloudSqlConnector } from '@test/support/fake-cloud-sql-connector';
 import { featurePath } from '@test/support/test-app';
-import { runDbCommand, type DbCommand } from '../cli';
+import { migrateCommand, runDbCommand, type DbCommand } from '../cli';
 
 /** A local URL: the pool never connects, because the probe sends no query. */
 const DATABASE_URL = 'postgres://cms:cms@localhost:5432/cms_cli_probe';
@@ -215,6 +215,35 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   then('the probe should have run', () => {
     expect(failure).toBeUndefined();
     expect(ran).toBe(true);
+  });
+
+  let calls: string[] = [];
+
+  given('a migrate command with stubbed migrations and marking', () => {
+    reset();
+    calls = [];
+    probe = migrateCommand({
+      migrate: () => {
+        calls.push('migrate');
+        return Promise.resolve();
+      },
+      mark: (_db, deployment) => {
+        calls.push(`mark ${deployment}`);
+        return Promise.resolve();
+      },
+    });
+  });
+
+  when(/^I run it with CMS_DEPLOYMENT "(.*)"$/, async (deployment: string) => {
+    await run('migrate', { CMS_DEPLOYMENT: deployment }, { migrate: probe });
+  });
+
+  when('I run it without CMS_DEPLOYMENT', async () => {
+    await run('migrate', {}, { migrate: probe });
+  });
+
+  then(/^the stubs should have run "(.*)"$/, (list: string) => {
+    expect(calls.join(', ')).toBe(list);
   });
 
   then('touching its object store should have failed', () => {

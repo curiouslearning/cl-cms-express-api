@@ -22,6 +22,10 @@ Feature: Container image
     Given the server entry "src/server.ts"
     Then it should pass "close: closeDatabase(database)" to createShutdown
 
+  Scenario: The server marks its database with CMS_DEPLOYMENT at start-up (spec 015 T012)
+    Given the server entry "src/server.ts"
+    Then it should call "markDatabaseDeployment({ db: database.db, deployment: env.CMS_DEPLOYMENT, logger })"
+
   Scenario: Secrets and local data never enter the build context
     Given the repository's .dockerignore
     Then it should exclude ".env", "data", "node_modules", "dist", "coverage" and ".git"
