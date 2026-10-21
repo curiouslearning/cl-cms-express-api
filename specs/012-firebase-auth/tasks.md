@@ -92,3 +92,27 @@ inside each task.
     the `POST /api/session` 200 answer; a credentialed cross-origin sign-in from the allowed SPA origin (preflight for
     the JSON POST, then the POST) gets `Access-Control-Allow-Origin: <origin>` and `Access-Control-Allow-Credentials:
     true`, and the cookie; the 429 on sign-in uses the error envelope with a message.
+
+## QA round 1
+
+- [ ] T009 [US4] Fail closed on `CMS_DEPLOYMENT` in prod; the API refuses padded values.
+  - **Red first**: `deploy-env.service.feature`: a prod deploy whose `CMS_DEPLOYMENT` is `" test"`, `"test "`, `"TEST"`,
+    `"Test"`, `"staging"` or `""` is refused; exactly `"production"`, or no line, passes. `env.feature`: a
+    `CMS_DEPLOYMENT` with surrounding whitespace stops start-up, naming the variable.
+  - **Change**: `check-deploy-env.sh` (prod: only `production` or unset); `CMS_DEPLOYMENT` no longer trimmed but
+    refused when padded (`src/config/env.ts`); `docs/deploy.md` safety rules.
+
+- [ ] T010 [US2] Ride out a Google key outage: keep the last keys for a bounded grace period and back off fetches.
+  - **Red first**: `session.firebase.service.feature`: after the keys expire and a refresh fails, a token signed by a
+    known key is still accepted for up to 6 hours past expiry, fetches back off for 60 s after a failure, and past the
+    grace period the answer is `ServiceUnavailableError`; a first load that fails is not retried within 60 s.
+  - **Change**: `createGoogleKeyStore` (`session.firebase.ts`), `KEY_GRACE_MS`.
+
+- [ ] T011 [US2] Harden the verifier: `aud` must be a string; a non-JWT library error is rethrown.
+  - **Red first**: `session.firebase.service.feature`: a token whose `aud` is `["<project>"]` is rejected; a key of the
+    wrong type (EC) for an RS256 token raises a plain error (500), not `UnauthorizedError`.
+  - **Change**: `session.firebase.ts`.
+
+- [ ] T012 [US1, US2] Cover `Secure` cookies in production and redaction on rejected sign-ins (tests only).
+  - **Add**: `session.firebase.api.feature`: with production cookies the sign-in cookie is `Secure`; after a 401 and
+    a 400 sign-in no log line holds the ID token.
