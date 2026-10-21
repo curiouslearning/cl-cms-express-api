@@ -2332,7 +2332,7 @@ components:
       required: [authenticated, provider, user]
       properties:
         authenticated: { type: boolean }
-        provider: { type: string, enum: [mock, google] }
+        provider: { type: string, enum: [mock, firebase] }
         user:
           oneOf:
             - type: 'null'

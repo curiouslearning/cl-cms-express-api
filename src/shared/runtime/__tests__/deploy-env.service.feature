@@ -61,14 +61,14 @@ Feature: Deploy env files and the mock sign-in safety check
 
   Scenario: ALLOW_MOCK_AUTH "1" counts as mock sign-in even with another provider
     Given the deploy env file "deploy/prod.env.yaml"
-    And its "AUTH_PROVIDER" line replaced by 'AUTH_PROVIDER: "google"'
+    And its "AUTH_PROVIDER" line replaced by 'AUTH_PROVIDER: "firebase"'
     And its "ALLOW_MOCK_AUTH" line replaced by 'ALLOW_MOCK_AUTH: "1"'
     When the safety check runs for "prod" with "public" access
     Then it should fail saying "never allowed in prod"
 
   Scenario: Without mock sign-in a prod deploy may be public
     Given the deploy env file "deploy/prod.env.yaml"
-    And its "AUTH_PROVIDER" line replaced by 'AUTH_PROVIDER: "google"'
+    And its "AUTH_PROVIDER" line replaced by 'AUTH_PROVIDER: "firebase"'
     When the safety check runs for "prod" with "public" access
     Then it should pass
 
@@ -137,10 +137,11 @@ Feature: Deploy env files and the mock sign-in safety check
       | AUTH_PROVIDER: " mock" |
       | AUTH_PROVIDER: ""      |
       | AUTH_PROVIDER: "saml"  |
+      | AUTH_PROVIDER: "google" |
 
   Scenario Outline: An unrecognised ALLOW_MOCK_AUTH is refused, never read as "off"
     Given the deploy env file "deploy/prod.env.yaml"
-    And its "AUTH_PROVIDER" line replaced by 'AUTH_PROVIDER: "google"'
+    And its "AUTH_PROVIDER" line replaced by 'AUTH_PROVIDER: "firebase"'
     And its "ALLOW_MOCK_AUTH" line replaced by '<line>'
     When the safety check runs for "prod" with "public" access
     Then it should fail saying "ALLOW_MOCK_AUTH must be one of"
@@ -154,7 +155,7 @@ Feature: Deploy env files and the mock sign-in safety check
 
   Scenario Outline: ALLOW_MOCK_AUTH off values with a real provider allow a public prod deploy
     Given the deploy env file "deploy/prod.env.yaml"
-    And its "AUTH_PROVIDER" line replaced by 'AUTH_PROVIDER: "google"'
+    And its "AUTH_PROVIDER" line replaced by 'AUTH_PROVIDER: "firebase"'
     And its "ALLOW_MOCK_AUTH" line replaced by '<line>'
     When the safety check runs for "prod" with "public" access
     Then it should pass

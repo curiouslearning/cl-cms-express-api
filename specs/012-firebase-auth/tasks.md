@@ -9,7 +9,7 @@ inside each task.
 
 ## Phase 1: Groundwork
 
-- [ ] T001 [US3] Replace the unimplemented `google` provider with `firebase`.
+- [X] T001 [US3] Replace the unimplemented `google` provider with `firebase`.
   - **Red first**: `deploy-env.service.feature`: the "real provider" scenarios use `AUTH_PROVIDER: "firebase"` and
     pass; `AUTH_PROVIDER: "google"` is refused like any unknown value. `session.api.feature`: under the `firebase`
     provider `GET /api/me` reports `provider: "firebase"`.

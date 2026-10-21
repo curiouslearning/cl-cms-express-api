@@ -211,7 +211,7 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
   });
 
   given('the server does not use mock authentication', async () => {
-    ctx = createTestContext({ authProvider: 'google' });
+    ctx = createTestContext({ authProvider: 'firebase' });
     await ctx.ready;
   });
 

@@ -75,7 +75,7 @@ to 24 failures = 2 minutes), liveness on `/health/live` (every 30 s, 3 s timeout
 Run before every deploy and before a prod promotion, before any GCP login. It fails closed: a value it does not
 recognise is refused, never read as "off".
 
-- `AUTH_PROVIDER`: missing or exactly `mock` → mock sign-in **on**; exactly `google` → off; anything else (`Mock`,
+- `AUTH_PROVIDER`: missing or exactly `mock` → mock sign-in **on**; exactly `firebase` → off; anything else (`Mock`,
   ` mock`, `""`, …) → refused.
 - `ALLOW_MOCK_AUTH`: missing, `false` or `0` → off; `true` or `1` → **on**; anything else (`TRUE`, `yes`, …) → refused.
 - Keys: only the variables the API reads (an allowlist in the script, kept equal to `src/config/env.ts` by a test);

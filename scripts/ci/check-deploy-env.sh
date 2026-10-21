@@ -9,7 +9,7 @@
 # sets itself (PORT, K_*), NODE_ENV "production".
 #
 # Safety rules (spec 007, FR-007). The check fails closed: a sign-in setting it does not recognise is refused.
-#   AUTH_PROVIDER    missing or "mock" -> mock sign-in ON; a real provider ("google") -> off; anything else refused.
+#   AUTH_PROVIDER    missing or "mock" -> mock sign-in ON; a real provider ("firebase") -> off; anything else refused.
 #   ALLOW_MOCK_AUTH  missing, "false" or "0" -> off; "true" or "1" -> ON; anything else refused.
 # Mock sign-in is ON if either says so. Then the service must be deployed private, and a prod deploy is never allowed.
 set -euo pipefail
@@ -22,7 +22,7 @@ allowed_keys=(NODE_ENV OBJECT_STORE_DIR OBJECT_STORE_DRIVER GCS_CMS_BUCKET DATA_
 secret_keys=(DATABASE_URL)
 # Sign-in providers the API defines (src/features/session AUTH_PROVIDERS), split by whether they are mock sign-in.
 mock_providers=(mock)
-real_providers=(google)
+real_providers=(firebase)
 
 usage='usage: check-deploy-env.sh <env-file> <test|prod> <private|public>'
 [[ $# -eq 3 ]] || die "$usage"

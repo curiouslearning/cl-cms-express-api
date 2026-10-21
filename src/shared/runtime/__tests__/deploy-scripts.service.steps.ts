@@ -308,7 +308,7 @@ const steps: StepDefinitions = ({ given, and, when, then }) => {
       let text = readFileSync(path.join(repoRoot, `deploy/${name}.env.yaml`), 'utf8');
       if (name === target) {
         text = text
-          .replace(/^AUTH_PROVIDER: .*$/m, 'AUTH_PROVIDER: "google"')
+          .replace(/^AUTH_PROVIDER: .*$/m, 'AUTH_PROVIDER: "firebase"')
           .replace(/^ALLOW_MOCK_AUTH: .*$/m, 'ALLOW_MOCK_AUTH: "false"');
       }
       writeFileSync(path.join(project, 'deploy', `${name}.env.yaml`), text);
