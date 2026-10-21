@@ -2,7 +2,9 @@
 # Deploys the image in <workspace-dir>/image-ref, by digest, to the Cloud Run service $CLOUD_RUN_SERVICE with the
 # committed settings in deploy/<env>.env.yaml. Run gcp-auth.sh first.
 #
-#   deploy-cloud-run.sh <test|prod> <private|public> <max-instances> <workspace-dir>
+#   deploy-cloud-run.sh <development|test|prod> <private|public> <max-instances> <workspace-dir>
+#
+# development behaves as test (spec 014): the superseded check applies, and only prod deploys an older commit.
 #
 # The new revision only gets traffic once everything is checked:
 #   1. the env file passes the safety rules (check-deploy-env.sh);
@@ -25,7 +27,7 @@ set -euo pipefail
 script_dir=$(dirname "${BASH_SOURCE[0]}")
 . "$script_dir/lib.sh"
 
-usage='usage: deploy-cloud-run.sh <test|prod> <private|public> <max-instances> <workspace-dir>'
+usage='usage: deploy-cloud-run.sh <development|test|prod> <private|public> <max-instances> <workspace-dir>'
 [[ $# -eq 4 ]] || die "$usage"
 env=$1
 access=$2

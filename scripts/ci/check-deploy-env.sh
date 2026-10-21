@@ -2,7 +2,9 @@
 # Checks a deploy env file (deploy/<env>.env.yaml) before it reaches Cloud Run. Runs before every deploy and before
 # a prod image promotion; needs no GCP access.
 #
-#   check-deploy-env.sh <env-file> <test|prod> <private|public>
+#   check-deploy-env.sh <env-file> <development|test|prod> <private|public>
+#
+# development follows the test rules (spec 014): mock sign-in only on a private service; only prod has the prod rules.
 #
 # Format: blank lines, comments, or KEY: "value" (gcloud's --env-vars-file needs string values). No duplicate keys,
 # only variables the API reads (allowed_keys), no secret (secret_keys: Secret Manager mounts them), nothing Cloud Run
@@ -25,12 +27,12 @@ secret_keys=(DATABASE_URL)
 mock_providers=(mock)
 real_providers=(firebase)
 
-usage='usage: check-deploy-env.sh <env-file> <test|prod> <private|public>'
+usage='usage: check-deploy-env.sh <env-file> <development|test|prod> <private|public>'
 [[ $# -eq 3 ]] || die "$usage"
 file=$1
 env=$2
 access=$3
-case $env in test | prod) ;; *) die "$usage" ;; esac
+case $env in development | test | prod) ;; *) die "$usage" ;; esac
 case $access in private | public) ;; *) die "$usage" ;; esac
 [[ -f $file ]] || die "$file: no such file"
 
