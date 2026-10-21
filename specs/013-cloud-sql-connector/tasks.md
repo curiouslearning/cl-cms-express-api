@@ -57,7 +57,7 @@ target, through the connector or a proxy, on any port.
     credentials in a separate gcloud config (`CLOUDSDK_CONFIG` + `GOOGLE_APPLICATION_CREDENTIALS`) so the operator's
     ADC (OpenTofu) is untouched, plus how to restore it.
 
-- [ ] T007 [US1] A small pool for the shared test instance.
+- [X] T007 [US1] A small pool for the shared test instance.
   - **Red first**: `deploy-env.service.feature`: the test settings read `PG_POOL_MAX` 3.
   - **Change**: `deploy/test.env.yaml` `PG_POOL_MAX: "3"`; the connection arithmetic in `docs/deploy.md` and
     `env.README.md`.

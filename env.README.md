@@ -28,7 +28,7 @@ A test (`src/config/__tests__/env-docs.feature`) fails if this file, `.env.examp
 | `DB_IAM_USER` | when `CLOUD_SQL_CONNECTION_NAME` is set | (none) | no | leave empty | the runtime service account email **without** `.gserviceaccount.com`, e.g. `cl-cms-api-runtime@cl-cms-test.iam` (infra output `cloud_run_env`) |
 | `DB_NAME` | when `CLOUD_SQL_CONNECTION_NAME` is set | (none) | no | leave empty | the database, e.g. `cms` |
 | `CLOUD_SQL_IP_TYPE` | no | `PUBLIC` | no | default | `PUBLIC` (instance public IP; no authorized networks needed with the connector), `PRIVATE` (VPC) or `PSC` |
-| `PG_POOL_MAX` | no | `8` | no | default | per instance; small Cloud SQL tiers allow only a few dozen connections in total |
+| `PG_POOL_MAX` | no | `8` | no | default | per instance; `3` on the shared test instance (db-f1-micro: 25 connections in all; the arithmetic is in `docs/deploy.md`, "Database") |
 | `PG_POOL_IDLE_MS` | no | `30000` | no | default | default |
 | `PG_POOL_CONNECT_TIMEOUT_MS` | no | `10000` | no | default | default |
 | `OBJECT_STORE_DIR` | no | `data/objects` | no | default; delete the folder to reseed (`db:reset` also clears its phonics files) | a writable path (the image creates `data/objects`) while `OBJECT_STORE_DRIVER=local` |

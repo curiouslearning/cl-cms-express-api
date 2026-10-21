@@ -77,6 +77,20 @@ With `DATA_SOURCE: "postgres"` a deployed service reaches Cloud SQL through the 
 the env file, IAM database authentication as the runtime service account. No `DATABASE_URL` secret is mounted (the
 API refuses one next to `CLOUD_SQL_CONNECTION_NAME`).
 
+**Connections.** The test instance is a shared `db-f1-micro`, whose default `max_connections` is 25 (Cloud SQL sets
+it from memory: "tiny (~0.5 GB)" → 25), of which Postgres reserves 3 for superusers and Cloud SQL's own agents use a
+few. The API's share, with `PG_POOL_MAX: "3"` in `deploy/test.env.yaml`:
+
+| | connections |
+|---|---|
+| per instance (`PG_POOL_MAX`) | 3 |
+| × up to 2 instances (`--max-instances 2`) | 6 |
+| × 2 revisions while a `--no-traffic` deploy overlaps the old one | 12 |
+| + 1 for `db:migrate` (pool of 1) | 13 |
+
+That leaves about 9 for the other apps on the instance. Raise `PG_POOL_MAX` only together with the instance tier
+or after checking `SELECT count(*) FROM pg_stat_activity` under load.
+
 ### Safety rules (`scripts/ci/check-deploy-env.sh`)
 
 Run before every deploy and before a prod promotion, before any GCP login. It fails closed: a value it does not
