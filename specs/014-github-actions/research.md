@@ -68,8 +68,9 @@ impersonation that `google-github-actions/auth` writes (runbook A7 is the same q
 status.traffic[] --filter percent=100`, as `smoke-test.sh:44-50`) to `<ws>/previous-revision` (empty for a new
 service). `rollback <ws>` acts only when `<ws>/deploy-status` is `deployed`: if the serving revision is still
 `<ws>/revision`, it runs `gcloud run services update-traffic --to-revisions=<previous>=100` and checks the serving
-revision again; if another revision serves, it refuses to touch it; with no previous revision it says so. It always
-exits non-zero (a rollback means the deploy failed), so the job stays failed.
+revision again; if another revision serves, it refuses to touch it; with no previous revision it says so. It exits 0
+when the previous revision serves at the end (or nothing of this run was deployed) and non-zero when it can't get
+there; the job stays failed either way, because rollback only runs after a failed step.
 
 ## R5. Tested marker
 

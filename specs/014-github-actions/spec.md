@@ -4,7 +4,7 @@
 
 **Created**: 2026-10-21
 
-**Status**: Draft (implemented on this branch; awaiting QA and the first real runs)
+**Status**: Implemented (offline checks pass; awaiting QA, T012 and the first real runs)
 
 **Input**: Orchestrator: "Move CMS CI/CD from CircleCI to GitHub Actions. The workflows build and deploy
 cl-cms-express-api (API → Cloud Run) to the services the OpenTofu repos provision, with auto versioning, changelog
