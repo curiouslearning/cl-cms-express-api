@@ -21,17 +21,25 @@ export async function deploymentOf(db: Database): Promise<string | null> {
   return result.rows[0]?.deployment ?? null;
 }
 
-/** Marks the database as belonging to `deployment`; marking again replaces the name. */
+/**
+ * Marks the database as belonging to `deployment`; marking again replaces the name. `db:migrate` and the API's start-up
+ * can mark at the same moment: concurrent `create … if not exists` race in the catalog (a duplicate-key error on
+ * `pg_namespace`), so the whole mark runs in one transaction behind a transaction-scoped advisory lock, and the second
+ * caller finds the schema and table already there.
+ */
 export async function markDeployment(db: Database, deployment: string): Promise<void> {
   if (deployment.trim() === '' || deployment !== deployment.trim()) {
     throw new Error(`CMS_DEPLOYMENT "${deployment}" cannot mark a database`);
   }
-  await db.execute(sql`create schema if not exists cms_deployment`);
-  await db.execute(sql`create table if not exists cms_deployment.marker (
-    id boolean primary key default true check (id),
-    deployment text not null,
-    marked_at timestamptz not null default now()
-  )`);
-  await db.execute(sql`insert into cms_deployment.marker (id, deployment) values (true, ${deployment})
-    on conflict (id) do update set deployment = excluded.deployment, marked_at = now()`);
+  await db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext('cms_deployment.marker'))`);
+    await tx.execute(sql`create schema if not exists cms_deployment`);
+    await tx.execute(sql`create table if not exists cms_deployment.marker (
+      id boolean primary key default true check (id),
+      deployment text not null,
+      marked_at timestamptz not null default now()
+    )`);
+    await tx.execute(sql`insert into cms_deployment.marker (id, deployment) values (true, ${deployment})
+      on conflict (id) do update set deployment = excluded.deployment, marked_at = now()`);
+  });
 }

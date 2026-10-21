@@ -94,6 +94,33 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     await markDeployment(db(), name);
   });
 
+  let markFailures: string[] = [];
+
+  when(/^(\d+) clients mark the database as the deployment "(.*)" at the same time$/, async (count: string, name: string) => {
+    // One pool each, like the migrate container and the API: separate sessions racing on the same DDL.
+    const clients = Array.from({ length: Number(count) }, () =>
+      createDatabase({ url: scratch?.url ?? '', poolMax: 1, idleMs: 1_000, connectTimeoutMs: 5_000 }),
+    );
+    try {
+      await Promise.all(clients.map((client) => client.ping()));
+      const results = await Promise.allSettled(clients.map((client) => markDeployment(client.db, name)));
+      markFailures = results.flatMap((result) =>
+        result.status === 'rejected' ? [result.reason instanceof Error ? `${result.reason.message} ${String(result.reason.cause)}` : String(result.reason)] : [],
+      );
+    } finally {
+      await Promise.all(clients.map((client) => client.close()));
+    }
+  });
+
+  then('every mark should have succeeded', () => {
+    expect(markFailures).toEqual([]);
+  });
+
+  and(/^the marker table should hold (\d+) rows?$/, async (count: string) => {
+    const result = await db().execute<{ n: number }>(sql`select count(*)::int as n from cms_deployment.marker`);
+    expect(result.rows[0]?.n).toBe(Number(count));
+  });
+
   when(/^I run "([^"]*)" through a tunnel-shaped URL to it$/, async (command: string) => {
     await run(command, { DATABASE_URL: tunnelShaped() });
   });

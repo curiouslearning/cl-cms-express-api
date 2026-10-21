@@ -83,7 +83,7 @@ One commit per task; typecheck, lint, test:coverage, build and test:db pass befo
     `markDatabaseDeployment` with `deployment: env.CMS_DEPLOYMENT`.
   - **Change**: `src/shared/db/cli.ts` (`migrateCommand({ migrate, mark })`, the whitespace check).
 
-- [ ] T013 [US1] Marking tolerates a concurrent mark (migrate and API start-up at once).
+- [X] T013 [US1] Marking tolerates a concurrent mark (migrate and API start-up at once).
   - **Red first**: `scripts.db.feature` (Postgres): on a database without the marker schema, several concurrent
     `markDeployment` calls from separate pools all succeed and leave one row.
   - **Change**: `src/shared/db/deployment.ts`: the create-if-not-exists and upsert run in one transaction behind a
