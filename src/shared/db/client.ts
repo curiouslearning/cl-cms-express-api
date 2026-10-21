@@ -32,7 +32,11 @@ export interface PoolSettings {
 }
 
 /** A DATABASE_URL target (local development, the Cloud SQL Auth Proxy). */
-export type UrlDatabaseConfig = PoolSettings & { url: string };
+export type UrlDatabaseConfig = PoolSettings & {
+  url: string;
+  /** DATABASE_PASSWORD_FILE, when the password in `url` came from it (spec 015): the hints name the file. */
+  passwordFile?: string | undefined;
+};
 /** A Cloud SQL target (CLOUD_SQL_CONNECTION_NAME, DB_IAM_USER, DB_NAME; spec 013). */
 export type CloudSqlDatabaseConfig = PoolSettings & { cloudSql: CloudSqlTarget };
 /** Where the database is and how big the pool may grow. */

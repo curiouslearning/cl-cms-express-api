@@ -67,7 +67,7 @@ One commit per task; typecheck, lint, test:coverage, build and test:db pass befo
     (not a bare "Invalid URL"), and never the password.
   - **Change**: `src/config/env.ts` (`withPasswordFile`).
 
-- [ ] T010 [US3] The wrong-password hint names `DATABASE_PASSWORD_FILE` when the password came from the file.
+- [X] T010 [US3] The wrong-password hint names `DATABASE_PASSWORD_FILE` when the password came from the file.
   - **Red first**: `startup.service.feature`: 28P01 on a URL target whose password came from the file names
     `DATABASE_PASSWORD_FILE`, not `DATABASE_URL`; without the file it still names `DATABASE_URL`.
   - **Change**: the URL config carries `passwordFile`; `src/shared/db/startup.ts`.

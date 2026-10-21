@@ -222,7 +222,11 @@ const parseDatabase = (source: NodeJS.ProcessEnv): DatabaseParse => {
   if (!parsed.success) return { success: false, error: parsed.error };
   const target = withPasswordFile(parsed.data.DATABASE_URL, parsed.data.DATABASE_PASSWORD_FILE);
   if ('error' in target) return { success: false, error: target.error };
-  return { success: true, data: { url: target.url, ...pool(parsed.data) } };
+  const file = parsed.data.DATABASE_PASSWORD_FILE;
+  return {
+    success: true,
+    data: { url: target.url, ...(file === undefined || file === '' ? {} : { passwordFile: file }), ...pool(parsed.data) },
+  };
 };
 const REQUIRED_FOR_FIREBASE = 'required when AUTH_PROVIDER=firebase';
 const requiredForFirebase = () =>

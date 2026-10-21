@@ -16,6 +16,17 @@ Feature: A database problem at start-up is explained in one line
       | ENOTFOUND    | getaddrinfo ENOTFOUND db.example.org         | cannot reach Postgres at db.example.org:6543 (ENOTFOUND)  |
       | ETIMEDOUT    | connect ETIMEDOUT                            | cannot reach Postgres at db.example.org:6543 (ETIMEDOUT)  |
 
+  Scenario Outline: With the password from DATABASE_PASSWORD_FILE a refused login names the file (spec 015 T010)
+    When the start-up with the password from the file "/run/secrets/postgres_password" fails with the error code "<code>" and the message "<message>"
+    Then the explanation should contain "Postgres refused the user in DATABASE_URL with the password in DATABASE_PASSWORD_FILE (/run/secrets/postgres_password)"
+    And the explanation should not contain "credentials in DATABASE_URL"
+    And the explanation should not contain "s3cret"
+
+    Examples:
+      | code  | message                                     |
+      | 28P01 | password authentication failed for user cms |
+      | 28000 | no pg_hba.conf entry for host               |
+
   Scenario: The original error is found inside the query error that wraps it
     When the start-up fails with a query error wrapping the code "42P01"
     Then the explanation should contain "npm run db:migrate"

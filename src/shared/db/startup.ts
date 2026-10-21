@@ -46,6 +46,7 @@ export function describeDatabaseError(error: unknown, database: DatabaseTarget |
   const found = findCode(error);
   const target = describeDatabase(database);
   const cloudSql = typeof database !== 'string' && 'cloudSql' in database ? database.cloudSql : undefined;
+  const passwordFile = typeof database !== 'string' && 'url' in database ? database.passwordFile : undefined;
   const hostPort = cloudSql ? `Cloud SQL instance ${cloudSql.instanceConnectionName}` : target.replace(/^database .* on /, '');
   const timeout = findTimeout(error);
   if (timeout !== undefined) {
@@ -60,6 +61,9 @@ export function describeDatabaseError(error: unknown, database: DatabaseTarget |
     case '28000':
       if (cloudSql) {
         return `Cloud SQL refused the IAM user ${cloudSql.user} on ${target} (${found.message}); is it a Cloud SQL IAM user with access to the database?`;
+      }
+      if (passwordFile !== undefined) {
+        return `Postgres refused the user in DATABASE_URL with the password in DATABASE_PASSWORD_FILE (${passwordFile}) for ${target} (${found.message})`;
       }
       return `Postgres refused the credentials in DATABASE_URL for ${target} (${found.message})`;
     default:

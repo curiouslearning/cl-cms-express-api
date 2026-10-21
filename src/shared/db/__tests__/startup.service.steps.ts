@@ -28,6 +28,13 @@ const steps: StepDefinitions = ({ when, then, and }) => {
     explanation = describeDatabaseError(coded(code, message), CLOUD_SQL);
   });
 
+  when(
+    /^the start-up with the password from the file "(.*)" fails with the error code "(.*)" and the message "(.*)"$/,
+    (file: string, code: string, message: string) => {
+      explanation = describeDatabaseError(coded(code, message), { url: URL, passwordFile: file });
+    },
+  );
+
   when(/^the start-up fails with a query error wrapping the code "(.*)"$/, (code: string) => {
     const wrapped = new Error('Failed query: select ... from "manifests"', { cause: coded(code, 'relation missing') });
     explanation = describeDatabaseError(wrapped, URL);

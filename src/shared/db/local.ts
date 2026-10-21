@@ -30,7 +30,7 @@ export function describeDatabaseUrl(url: string): string {
 }
 
 /** The part of a database configuration that names its target (structural: this file stays alias-free). */
-export type DatabaseTarget = { url: string } | { cloudSql: { instanceConnectionName: string; user: string; database: string } };
+export type DatabaseTarget = { url: string; passwordFile?: string | undefined } | { cloudSql: { instanceConnectionName: string; user: string; database: string } };
 
 /** "database cms on localhost:5432" or "database cms on Cloud SQL instance p:r:i as user@p.iam": no credentials. */
 export function describeDatabase(target: DatabaseTarget | string): string {
