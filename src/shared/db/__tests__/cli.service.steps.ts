@@ -2,6 +2,7 @@ import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
+import { createFakeCloudSqlConnector, type FakeCloudSqlConnector } from '@test/support/fake-cloud-sql-connector';
 import { featurePath } from '@test/support/test-app';
 import { runDbCommand, type DbCommand } from '../cli';
 
@@ -29,6 +30,60 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     report = undefined;
     failure = undefined;
   };
+
+  let fake: FakeCloudSqlConnector = createFakeCloudSqlConnector();
+
+  const cloudSql = (instance: string, user: string, database: string): NodeJS.ProcessEnv => ({
+    DATABASE_URL: '',
+    CLOUD_SQL_CONNECTION_NAME: instance,
+    DB_IAM_USER: user,
+    DB_NAME: database,
+  });
+
+  when(
+    /^I run the probe on the Cloud SQL instance "(.*)" as "(.*)" on "(.*)"$/,
+    async (instance: string, user: string, database: string) => {
+      fake = createFakeCloudSqlConnector();
+      try {
+        report = await runDbCommand('probe', {
+          source: cloudSql(instance, user, database),
+          commands: { probe },
+          createConnector: fake.createConnector,
+        });
+      } catch (error: unknown) {
+        failure = error instanceof Error ? error.message : String(error);
+      }
+    },
+  );
+
+  when(
+    /^I run "db:(.*)" on the Cloud SQL instance "(.*)" as "(.*)" on "(.*)"$/,
+    async (command: string, instance: string, user: string, database: string) => {
+      reset();
+      fake = createFakeCloudSqlConnector();
+      try {
+        report = await runDbCommand(command, { source: cloudSql(instance, user, database), createConnector: fake.createConnector });
+      } catch (error: unknown) {
+        failure = error instanceof Error ? error.message : String(error);
+      }
+    },
+  );
+
+  then(/^the connector should have been asked for "(.*)" with IAM auth$/, (instance: string) => {
+    expect(fake.requests).toEqual([{ instanceConnectionName: instance, authType: 'IAM', ipType: 'PUBLIC' }]);
+  });
+
+  then(/^the report should mention "(.*)"$/, (text: string) => {
+    expect(report).toContain(text);
+  });
+
+  then('the connector should have been closed', () => {
+    expect(fake.closed()).toBe(true);
+  });
+
+  then('no connector should have been created', () => {
+    expect(fake.created()).toBe(0);
+  });
 
   const run = async (command: string, source: NodeJS.ProcessEnv, commands?: Record<string, DbCommand>): Promise<void> => {
     try {

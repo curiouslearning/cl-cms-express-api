@@ -40,6 +40,17 @@ export function describeDatabase(target: DatabaseTarget | string): string {
   return `database ${database} on Cloud SQL instance ${instanceConnectionName} as ${user}`;
 }
 
+/** Throws unless the target is a local URL; a Cloud SQL target never is. */
+export function assertLocalDatabase(target: DatabaseTarget, purpose: string): void {
+  if ('url' in target) {
+    assertLocalDatabaseUrl(target.url, purpose);
+    return;
+  }
+  throw new Error(
+    `${purpose} only runs against a local database (localhost, 127.0.0.1 or ::1); the settings point to ${describeDatabase(target)}`,
+  );
+}
+
 /** Throws unless `url` is local; `purpose` names the caller in the message (e.g. "db:seed"). */
 export function assertLocalDatabaseUrl(url: string, purpose: string): void {
   if (isLocalDatabaseUrl(url)) return;

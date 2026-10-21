@@ -11,8 +11,8 @@ import {
 } from '@/features/phonics';
 import type { ObjectStore } from '@/shared/storage/object-store';
 import { createConfiguredObjectStore, type ObjectStoreConfig } from '@/shared/storage/object-store-config';
-import { createDatabase, type Database } from './client';
-import { assertLocalDatabaseUrl, describeDatabaseUrl } from './local';
+import { openDatabase, type CloudSqlConnector, type Database } from './client';
+import { assertLocalDatabase, describeDatabase } from './local';
 import { runMigrations } from './migrate';
 import { resetDatabase } from './reset';
 import { seedDatabase } from './seed';
@@ -98,25 +98,30 @@ export interface DbCommandOptions {
   source: NodeJS.ProcessEnv;
   /** The command map (tests pass their own). */
   commands?: Record<string, DbCommand>;
+  /** The Cloud SQL connector (tests pass a fake; default: Google's, loaded only for a Cloud SQL target). */
+  createConnector?: () => Promise<CloudSqlConnector>;
 }
 
 /**
- * Runs `npm run db:<command>` against DATABASE_URL (whatever DATA_SOURCE says) and returns the one-line report.
- * Local-only commands refuse a database that is not on this machine. Throws with a message on failure.
+ * Runs `npm run db:<command>` against DATABASE_URL or, when CLOUD_SQL_CONNECTION_NAME is set, the Cloud SQL instance
+ * through the connector (spec 013), whatever DATA_SOURCE says, and returns the one-line report. Local-only commands
+ * refuse a database that is not on this machine. Throws with a message on failure.
  */
-export async function runDbCommand(command: string, { source, commands = DB_COMMANDS }: DbCommandOptions): Promise<string> {
+export async function runDbCommand(
+  command: string,
+  { source, commands = DB_COMMANDS, createConnector }: DbCommandOptions,
+): Promise<string> {
   const entry = Object.hasOwn(commands, command) ? commands[command] : undefined;
   if (!entry) throw new Error(`usage: db <${Object.keys(commands).join('|')}> (got "${command}")`);
   const config = loadDatabaseConfig(source);
-  if (!('url' in config)) throw new Error('Cloud SQL targets arrive in the db scripts with spec 013 T003');
-  if (entry.local) assertLocalDatabaseUrl(config.url, `db:${command}`);
+  if (entry.local) assertLocalDatabase(config, `db:${command}`);
   const objects = entry.objects ? await createConfiguredObjectStore(loadObjectStoreConfig(source)) : NO_OBJECTS;
-  const database = createDatabase({ ...config, poolMax: 1 });
+  const database = await openDatabase({ ...config, poolMax: 1 }, createConnector ? { createConnector } : {});
   let detail: string | undefined;
   try {
     detail = await entry.run({ db: database.db, objects, env: source });
   } finally {
     await database.close();
   }
-  return `db:${command}: done (${describeDatabaseUrl(config.url)})${detail ? `\n${detail}` : ''}`;
+  return `db:${command}: done (${describeDatabase(config)})${detail ? `\n${detail}` : ''}`;
 }

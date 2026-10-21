@@ -101,6 +101,23 @@ and seeds) and removes the local phonics files (`graphemes/`, `words/` under `OB
 bucket). `db:seed` and `db:reset` refuse any `DATABASE_URL` that is not on this machine. The driver is the
 pure-JavaScript `pg`, so no C++ build tools are needed.
 
+### Migrating a Cloud SQL database (spec 013)
+
+The test environment's Cloud SQL instance only accepts the Cloud SQL connector with IAM database authentication. Run
+`npm run db:migrate` from a machine with Google credentials that may act as the runtime service account, either way:
+
+1. **Through the connector** (the API's own path): `gcloud auth application-default login
+   --impersonate-service-account=<runtime SA email>`, then
+   `DATABASE_URL= CLOUD_SQL_CONNECTION_NAME=<project:region:instance> DB_IAM_USER=<SA email without
+   .gserviceaccount.com> DB_NAME=cms npm run db:migrate`.
+2. **Through the Cloud SQL Auth Proxy**: `cloud-sql-proxy --auto-iam-authn --impersonate-service-account=<runtime SA
+   email> --port 5434 <project:region:instance>`, then
+   `DATABASE_URL=postgresql://<SA email without .gserviceaccount.com, @ as %40>@127.0.0.1:5434/cms?sslmode=disable
+   npm run db:migrate`.
+
+`db:seed`, `db:reset` and `db:seed:ftm` refuse both: they only run against a database on this machine (the proxy's
+`127.0.0.1` port counts as local, so never point them at a proxy to a shared instance).
+
 ### Feed the Monster content (optional)
 
 `npm run db:seed:ftm` loads the FTM English tiles (graphemes, each with one phoneme and one sound, a–z reused), the

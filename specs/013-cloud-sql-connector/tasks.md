@@ -22,7 +22,7 @@ One commit per task (constitution VIII). `npm run typecheck`, `npm run lint`, `n
   - **Change**: `src/config/env.ts`, `src/server.ts` (`await openDatabase`), `describeDatabaseError` takes the config,
     `.env.example`, `env.README.md`, `docs/deploy.md`, `check-deploy-env.sh` `allowed_keys`.
 
-- [ ] T003 [US4] Run the db scripts through the same path.
+- [X] T003 [US4] Run the db scripts through the same path.
   - **Red first**: `cli.service.feature`: `db:migrate` with Cloud SQL settings opens the database through the connector
     and reports "database cms on Cloud SQL instance …"; `db:seed`, `db:reset`, `db:seed:ftm` refuse a Cloud SQL target.
   - **Change**: `runDbCommand` uses `loadDatabaseConfig` (both targets) and `openDatabase` (connector injectable);

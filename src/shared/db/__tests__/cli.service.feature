@@ -25,3 +25,23 @@ Feature: Db commands get a context (spec 009)
   Scenario: The usage lists the named commands
     When I run the unknown command "drop-everything" against the real command map
     Then it should fail naming "usage: db <migrate|seed|reset"
+
+  Scenario: With the Cloud SQL settings a command goes through the connector as the IAM user (spec 013)
+    Given a probe command that does not need files
+    When I run the probe on the Cloud SQL instance "cl-cms-test:us-central1:cl-cms-test-pg" as "cl-cms-api-runtime@cl-cms-test.iam" on "cms"
+    Then the probe should have run
+    And the connector should have been asked for "cl-cms-test:us-central1:cl-cms-test-pg" with IAM auth
+    And the report should mention "database cms on Cloud SQL instance cl-cms-test:us-central1:cl-cms-test-pg as cl-cms-api-runtime@cl-cms-test.iam"
+    And the connector should have been closed
+
+  Scenario Outline: Commands that only run on a local database refuse a Cloud SQL target (spec 013)
+    When I run "<command>" on the Cloud SQL instance "cl-cms-test:us-central1:cl-cms-test-pg" as "cl-cms-api-runtime@cl-cms-test.iam" on "cms"
+    Then it should fail naming "<command> only runs against a local database"
+    And it should fail naming "Cloud SQL instance cl-cms-test:us-central1:cl-cms-test-pg"
+    And no connector should have been created
+
+    Examples:
+      | command     |
+      | db:seed     |
+      | db:reset    |
+      | db:seed:ftm |
