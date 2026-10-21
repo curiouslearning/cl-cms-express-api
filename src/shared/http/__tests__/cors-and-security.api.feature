@@ -76,3 +76,12 @@ Feature: CORS and security headers
     Then the response header "Cache-Control" should be "no-cache"
     When I GET "/health"
     Then the response header "Cache-Control" should not contain "private"
+
+  Scenario: Same-origin requests need no CORS_ORIGINS: an unlisted Origin is answered, without CORS headers (spec 015)
+    When I sign in from origin "https://cms.203-0-113-10.sslip.io" with:
+      """
+      { "role": "admin" }
+      """
+    Then the response status should be 201
+    And the response header "Access-Control-Allow-Origin" should be absent
+    And the session cookie should be set as httpOnly, SameSite=Lax and path-wide

@@ -52,7 +52,7 @@ is annotated in `.env.example`; where to get each value (local and production) i
 | `npm run db:generate`  | Generate a migration from the schema code (`-- --name <change>`) |
 | `npm run typecheck`    | `tsc --noEmit` with strict settings             |
 | `npm run lint`         | ESLint (typescript-eslint strictTypeChecked)    |
-| `npm run build`        | Typecheck + Vite SSR build → `dist/server.js`   |
+| `npm run build`        | Typecheck + Vite SSR build → `dist/server.js` and the db CLI `dist/db.js` (`node dist/db.js migrate`) |
 | `npm start`            | Run the built server                            |
 
 ## API

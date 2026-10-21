@@ -70,6 +70,14 @@ to 24 failures = 2 minutes), liveness on `/health/live` (every 30 s, 3 s timeout
 - New settings (database, buckets, Google sign-in, `CMS_DEPLOYMENT`, …) are added by the task that makes the API read
   them. The target values are in cms.md §7.13.
 
+### Single VM (test, spec 015)
+
+The test CMS can also run on one Compute Engine VM with Docker Compose (Caddy, the SPA, this API, Postgres 16, uploads
+in GCS). The API's settings for it are `deploy/test-vm.env.example` (`KEY=value`, for `env_file:`; a test keeps it
+loadable), and what the compose file can rely on (port 3000, user `node`, `/health/live` and `/health/ready`, SIGTERM,
+the password file, the migrate command) is `specs/015-vm-ready/contracts/vm-stack.md`. `scripts/ci/check-deploy-env.sh`
+is for the Cloud Run env files and is not run by that stack.
+
 ### Migrations from the image (spec 015)
 
 The image carries the migrations (`/app/drizzle`) and a built db CLI: `node dist/db.js migrate`, for example

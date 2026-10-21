@@ -19,7 +19,7 @@ One commit per task; typecheck, lint, test:coverage, build and test:db pass befo
     scripts) reads it too. `env-docs`, `deploy-env` lists stay in step.
   - **Change**: `src/config/env.ts`, `.env.example`, `env.README.md`, `check-deploy-env.sh` `allowed_keys`.
 
-- [ ] T003 [US2] A committed example env for the VM layout, validated.
+- [X] T003 [US2] A committed example env for the VM layout, validated.
   - **Red first**: `vm-env.service.feature`: `deploy/test-vm.env.example` has only `KEY=value` lines and comments, only
     variables the API reads, no secret values, and loads through `loadEnv` with the values of the layout.
     `cors-and-security.api.feature`: without `CORS_ORIGINS`, a same-origin sign-in POST (its own `Origin`) succeeds.
