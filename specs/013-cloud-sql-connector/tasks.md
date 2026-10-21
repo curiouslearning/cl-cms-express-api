@@ -34,7 +34,7 @@ Policy (orchestrator): deployed and shared databases get migrations only (`db:mi
 runs at start-up under `CMS_DEPLOYMENT=test`. `db:seed`, `db:reset` and `db:seed:ftm` are refused against any Cloud SQL
 target, through the connector or a proxy, on any port.
 
-- [ ] T004 [US1] Shutdown closes the database pool and the Cloud SQL connector.
+- [X] T004 [US1] Shutdown closes the database pool and the Cloud SQL connector.
   - **Red first**: `shutdown.service.feature`: after the server closes, the close step runs and is awaited before the
     exit; a close that fails exits 1; a close that hangs is cut by the shutdown timeout (exit 1).
   - **Change**: `createShutdown({ close })` in `src/shared/runtime/shutdown.ts`; `src/server.ts` passes

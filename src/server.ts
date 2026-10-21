@@ -74,6 +74,10 @@ const onSignal = createShutdown({
   timeoutMs: env.SHUTDOWN_TIMEOUT_MS,
   exit: (code) => process.exit(code),
   logger,
+  // The pool and the Cloud SQL connector (spec 013), after in-flight requests finished.
+  close: async () => {
+    await database?.close();
+  },
 });
 
 process.on('SIGINT', onSignal);

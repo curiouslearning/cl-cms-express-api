@@ -9,6 +9,14 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   let finishInFlight: (() => void) | undefined;
   let timer: { fn: () => void; ms: number; cleared: boolean } | undefined;
   let onSignal: (signal: string) => void;
+  /** What happened, in order: "server" when it closed, "database" when its close started. */
+  let events: string[];
+  /** null: the database closes at once; otherwise the close waits for these. */
+  let pendingClose: { resolve: () => void; reject: (error: Error) => void } | null;
+  let manualClose: boolean;
+
+  /** Lets the shutdown's awaited steps run. */
+  const settle = () => new Promise<void>((resolve) => setImmediate(resolve));
 
   given(/^a running server with requests in flight and a shutdown timeout of (\d+) ms$/, (ms: string) => {
     draining = false;
@@ -16,11 +24,22 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     exitCodes = [];
     finishInFlight = undefined;
     timer = undefined;
+    events = [];
+    pendingClose = null;
+    manualClose = false;
     onSignal = createShutdown({
+      close: () => {
+        events.push('database');
+        if (!manualClose) return Promise.resolve();
+        return new Promise<void>((resolve, reject) => {
+          pendingClose = { resolve, reject };
+        });
+      },
       server: {
         close: (done) => {
           closedServer = true;
           finishInFlight = () => {
+            events.push('server');
             done();
           };
         },
@@ -49,8 +68,31 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     onSignal(signal);
   });
 
-  when('the in-flight requests finish', () => {
+  given('the database closes only when told', () => {
+    manualClose = true;
+  });
+
+  when('the in-flight requests finish', async () => {
     finishInFlight?.();
+    await settle();
+  });
+
+  then('the database should be closing', () => {
+    expect(events).toContain('database');
+  });
+
+  when('the database finishes closing', async () => {
+    pendingClose?.resolve();
+    await settle();
+  });
+
+  when('the database fails to close', async () => {
+    pendingClose?.reject(new Error('pool end failed'));
+    await settle();
+  });
+
+  then('the server should have closed before the database', () => {
+    expect(events).toEqual(['server', 'database']);
   });
 
   when(/^(\d+) ms pass$/, (ms: string) => {
