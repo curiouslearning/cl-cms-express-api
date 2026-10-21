@@ -28,4 +28,4 @@ VM layout is validated by a test.
 | III | `container.service.feature`, `env.feature`, `local.service.feature`, `deploy-env`, a VM env feature; red first | PASS |
 | IV | Fails fast naming the variable; the password is never echoed | PASS |
 | V | No schema change, no new dependency | PASS |
-| VI–VIII | Gates at each of 3 task commits | PASS |
+| VI–VIII | Gates at each task commit (T001–T014) | PASS |

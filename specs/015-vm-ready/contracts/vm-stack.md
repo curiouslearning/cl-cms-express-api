@@ -46,7 +46,7 @@ The full list with comments: `deploy/test-vm.env.example` (validated by a test).
 | `DATA_SOURCE` | `postgres` |
 | `DATABASE_URL` | `postgres://cms@postgres:5432/cms`: no password in it |
 | `DATABASE_PASSWORD_FILE` | `/run/secrets/postgres_password`: a file holding only the password (one trailing newline allowed). Mount it as a compose secret written from Secret Manager at stack start. Same value as the Postgres container's `POSTGRES_PASSWORD_FILE` |
-| `PG_POOL_MAX` | `5` (Postgres 16 default `max_connections` is 100; one API container) |
+| `PG_POOL_MAX` | `5` (the stack sets Postgres `max_connections=30`; one API container plus the one-off migrate) |
 | `AUTH_PROVIDER` | `firebase` |
 | `FIREBASE_PROJECT_ID` | `cl-cms-test` |
 | `FIREBASE_WEB_API_KEY` | the web API key of `cl-cms-test` (public) |

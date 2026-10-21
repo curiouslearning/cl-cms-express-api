@@ -72,7 +72,7 @@ One commit per task; typecheck, lint, test:coverage, build and test:db pass befo
     `DATABASE_PASSWORD_FILE`, not `DATABASE_URL`; without the file it still names `DATABASE_URL`.
   - **Change**: the URL config carries `passwordFile`; `src/shared/db/startup.ts`.
 
-- [ ] T011 Docs: the stack's Postgres allows 30 connections, not the default 100.
+- [X] T011 Docs: the stack's Postgres allows 30 connections, not the default 100.
   - **Change**: `contracts/vm-stack.md` (`PG_POOL_MAX` row), `deploy/test-vm.env.example`, `plan.md` gates line.
 
 - [ ] T012 [US1] Cover the marker's remaining paths.
