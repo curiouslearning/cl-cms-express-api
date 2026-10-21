@@ -310,6 +310,11 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     await send('POST', '/api/session', body);
   });
 
+  when(/^I GET "([^"]*)" with the session cookie named "([^"]*)"$/, async (url: string, name: string) => {
+    const value = cookie ?? '';
+    await send('GET', url, undefined, undefined, null, { Cookie: `${name}=${value}` });
+  });
+
   when(/^I (GET|DELETE|POST|PATCH) "([^"]*)" with the previous session cookie$/, async (method: string, url: string) => {
     await send(method, url, undefined, undefined, previousCookie);
   });

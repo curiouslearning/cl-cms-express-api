@@ -28,7 +28,7 @@ A test (`src/config/__tests__/env-docs.feature`) fails if this file, `.env.examp
 | `DB_IAM_USER` | when `CLOUD_SQL_CONNECTION_NAME` is set | (none) | no | leave empty | the runtime service account email **without** `.gserviceaccount.com`, e.g. `cl-cms-api-runtime@cl-cms-test.iam` (infra output `cloud_run_env`) |
 | `DB_NAME` | when `CLOUD_SQL_CONNECTION_NAME` is set | (none) | no | leave empty | the database, e.g. `cms` |
 | `CLOUD_SQL_IP_TYPE` | no | `PUBLIC` | no | default | `PUBLIC` (instance public IP; no authorized networks needed with the connector), `PRIVATE` (VPC) or `PSC` |
-| `PG_POOL_MAX` | no | `8` | no | default | per instance; small Cloud SQL tiers allow only a few dozen connections in total |
+| `PG_POOL_MAX` | no | `8` | no | default | per instance; `3` on the shared test instance (db-f1-micro: 25 connections in all; the arithmetic is in `docs/deploy.md`, "Database") |
 | `PG_POOL_IDLE_MS` | no | `30000` | no | default | default |
 | `PG_POOL_CONNECT_TIMEOUT_MS` | no | `10000` | no | default | default |
 | `OBJECT_STORE_DIR` | no | `data/objects` | no | default; delete the folder to reseed (`db:reset` also clears its phonics files) | a writable path (the image creates `data/objects`) while `OBJECT_STORE_DRIVER=local` |
@@ -54,7 +54,7 @@ Test accounts (mock sign-in, any role): `admin@curiouslearning.org` (admin), `ed
 ### Auth modes (spec 012)
 
 Firebase only proves who the user is (a Google account: gmail.com or Google Workspace). Who may sign in, and with
-which role, is still the CMS allowlist (`/api/users`). The API keeps its own `cl_cms_session` cookie either way. The SPA
+which role, is still the CMS allowlist (`/api/users`). The API keeps its own `__session` cookie either way (the only cookie name Firebase Hosting forwards to Cloud Run). The SPA
 reads the Firebase settings from `GET /api/me`, so switching modes needs no SPA rebuild.
 
 | Mode | Settings | Firebase setup |
@@ -104,19 +104,58 @@ pure-JavaScript `pg`, so no C++ build tools are needed.
 ### Migrating a Cloud SQL database (spec 013)
 
 The test environment's Cloud SQL instance only accepts the Cloud SQL connector with IAM database authentication. Run
-`npm run db:migrate` from a machine with Google credentials that may act as the runtime service account, either way:
+`npm run db:migrate` from a machine whose Google account may impersonate the runtime service account
+(`roles/iam.serviceAccountTokenCreator` on it), either way below.
 
-1. **Through the connector** (the API's own path): `gcloud auth application-default login
-   --impersonate-service-account=<runtime SA email>`, then
-   `DATABASE_URL= CLOUD_SQL_CONNECTION_NAME=<project:region:instance> DB_IAM_USER=<SA email without
-   .gserviceaccount.com> DB_NAME=cms npm run db:migrate`.
+**Your `.env` stays as it is.** The real environment chooses how to connect: setting `CLOUD_SQL_CONNECTION_NAME` in
+the shell makes the `.env` file's `DATABASE_URL` yield, and setting `DATABASE_URL` in the shell makes the file's Cloud
+SQL settings yield (spec 013 T006). This matters on Windows: PowerShell cannot hide a file value with an empty one,
+because `$env:DATABASE_URL = ""` deletes the variable and the file's value would load.
+
+**Credentials without touching your own ADC.** `gcloud auth application-default login --impersonate-service-account`
+overwrites your Application Default Credentials, which OpenTofu also uses. Keep the impersonated credentials in a
+separate gcloud config directory and point only this command at them:
+
+PowerShell:
+
+```powershell
+$env:CLOUDSDK_CONFIG = "$HOME\.config\gcloud-cl-cms-migrate"     # a separate gcloud config: your own is untouched
+gcloud auth application-default login --impersonate-service-account=<runtime SA email>
+$env:GOOGLE_APPLICATION_CREDENTIALS = "$env:CLOUDSDK_CONFIG\application_default_credentials.json"
+$env:CLOUD_SQL_CONNECTION_NAME = "<project:region:instance>"
+$env:DB_IAM_USER = "<runtime SA email without .gserviceaccount.com>"
+$env:DB_NAME = "cms"
+npm run db:migrate
+Remove-Item Env:CLOUDSDK_CONFIG, Env:GOOGLE_APPLICATION_CREDENTIALS, Env:CLOUD_SQL_CONNECTION_NAME, Env:DB_IAM_USER, Env:DB_NAME
+```
+
+bash:
+
+```bash
+export CLOUDSDK_CONFIG=~/.config/gcloud-cl-cms-migrate
+gcloud auth application-default login --impersonate-service-account=<runtime SA email>
+GOOGLE_APPLICATION_CREDENTIALS=$CLOUDSDK_CONFIG/application_default_credentials.json \
+CLOUD_SQL_CONNECTION_NAME=<project:region:instance> DB_IAM_USER=<SA email without .gserviceaccount.com> DB_NAME=cms \
+  npm run db:migrate
+unset CLOUDSDK_CONFIG
+```
+
+If your ADC was already overwritten by an impersonating login, restore it with `gcloud auth application-default login`
+(no flags) in a shell without `CLOUDSDK_CONFIG`.
+
+1. **Through the connector** (the API's own path): the commands above.
 2. **Through the Cloud SQL Auth Proxy**: `cloud-sql-proxy --auto-iam-authn --impersonate-service-account=<runtime SA
-   email> --port 5434 <project:region:instance>`, then
-   `DATABASE_URL=postgresql://<SA email without .gserviceaccount.com, @ as %40>@127.0.0.1:5434/cms?sslmode=disable
-   npm run db:migrate`.
+   email> --port 5434 <project:region:instance>` (the proxy impersonates from your own ADC without changing it), then
+   in another shell `DATABASE_URL=postgresql://<SA email without .gserviceaccount.com, @ as %40>@127.0.0.1:5434/cms?sslmode=disable
+   npm run db:migrate` (PowerShell: `$env:DATABASE_URL = "postgresql://…"`; the `.env` file's Cloud SQL settings, if
+   any, yield to it).
 
-`db:seed`, `db:reset` and `db:seed:ftm` refuse both: they only run against a database on this machine (the proxy's
-`127.0.0.1` port counts as local, so never point them at a proxy to a shared instance).
+Deployed and shared databases get **migrations only**: `db:migrate`, plus the test admins the API itself adds at
+start-up under `CMS_DEPLOYMENT=test`. `db:seed`, `db:reset` and `db:seed:ftm` refuse any Cloud SQL target, three ways:
+the Cloud SQL settings (connector) are refused outright; a `DATABASE_URL` whose user looks like a Cloud SQL IAM user
+(contains `@` or ends in `.iam`) is refused before connecting; and after connecting, before any write, a database that
+has the role `cloudsqlsuperuser` (every Cloud SQL instance has it) is refused, whatever the host, port or user, so a
+proxy on `127.0.0.1` cannot slip through.
 
 ### Feed the Monster content (optional)
 

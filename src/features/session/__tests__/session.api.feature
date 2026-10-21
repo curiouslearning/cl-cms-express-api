@@ -27,6 +27,17 @@ Feature: Session API
       """
     And the response body should not contain the session id
 
+  Scenario: The session cookie is named __session, the only cookie Firebase Hosting forwards (runbook F1)
+    When I sign in with:
+      """
+      { "email": "editor@curiouslearning.org" }
+      """
+    Then the response header "Set-Cookie" should match "^__session=[A-Za-z0-9_-]{43,};"
+    When I GET "/api/me" with the session cookie named "__session"
+    Then the response field "authenticated" should equal true
+    When I GET "/api/me" with the session cookie named "cl_cms_session"
+    Then the response field "authenticated" should equal false
+
   Scenario: Signing in with a role picks the first allowlisted user holding it
     When I sign in with:
       """

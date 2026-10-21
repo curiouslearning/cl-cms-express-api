@@ -343,16 +343,22 @@ export function createApp(deps: AppDeps): Express {
   app.set('trust proxy', trustProxy);
   app.use(securityHeaders({ hsts }));
   const cached = mounts.flatMap(({ path, cacheControl }) => (cacheControl === undefined ? [] : [{ path, cacheControl }]));
+  const anyOriginPaths = mounts.filter((mount) => mount.anyOrigin === true).map((mount) => mount.path);
   app.use((req, res, next) => {
     const mount = cached.find(({ path }) => isUnder(req.path, path));
     if (mount) res.setHeader('Cache-Control', mount.cacheControl);
+    // Everything else under /api may depend on the session: no shared cache (CDN, Firebase Hosting) may keep it.
+    // Routes that set their own header (downloads, previews) replace this default.
+    else if (isUnder(req.path, '/api') && !anyOriginPaths.some((path) => isUnder(req.path, path))) {
+      res.setHeader('Cache-Control', 'private, no-store');
+    }
     next();
   });
   app.use(
     createCors({
       ...cors,
       allowTestHeader: deps.testIdentity !== undefined,
-      anyOriginPaths: mounts.filter((mount) => mount.anyOrigin === true).map((mount) => mount.path),
+      anyOriginPaths,
     }),
   );
   // Mounts with their own limit parse their bodies after their guards (see Mount.jsonLimit). Routing ignores case,

@@ -24,6 +24,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   });
 
   const reset = (): void => {
+    cloudSqlDetected = false;
     ran = false;
     note = undefined;
     touchFailed = false;
@@ -32,6 +33,42 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   };
 
   let fake: FakeCloudSqlConnector = createFakeCloudSqlConnector();
+  /** Stands in for the `cloudsqlsuperuser` query: no database is contacted in these scenarios. */
+  let cloudSqlDetected = false;
+  const isCloudSql = () => Promise.resolve(cloudSqlDetected);
+
+  given('the database turns out to be a Cloud SQL instance', () => {
+    cloudSqlDetected = true;
+  });
+
+  given('a local probe command', () => {
+    reset();
+    probe = {
+      local: true,
+      objects: false,
+      run: () => {
+        ran = true;
+        return Promise.resolve(undefined);
+      },
+    };
+  });
+
+  when(/^I run the probe against the URL "(.*)"$/, async (url: string) => {
+    try {
+      report = await runDbCommand('probe', { source: { DATABASE_URL: url }, commands: { probe }, isCloudSql });
+    } catch (error: unknown) {
+      failure = error instanceof Error ? error.message : String(error);
+    }
+  });
+
+  when(/^I run "db:(.*)" against the URL "(.*)"$/, async (command: string, url: string) => {
+    reset();
+    try {
+      report = await runDbCommand(command, { source: { DATABASE_URL: url }, isCloudSql });
+    } catch (error: unknown) {
+      failure = error instanceof Error ? error.message : String(error);
+    }
+  });
 
   const cloudSql = (instance: string, user: string, database: string): NodeJS.ProcessEnv => ({
     DATABASE_URL: '',
@@ -87,7 +124,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
 
   const run = async (command: string, source: NodeJS.ProcessEnv, commands?: Record<string, DbCommand>): Promise<void> => {
     try {
-      report = await runDbCommand(command, { source: { DATABASE_URL, ...source }, ...(commands ? { commands } : {}) });
+      report = await runDbCommand(command, { source: { DATABASE_URL, ...source }, isCloudSql, ...(commands ? { commands } : {}) });
     } catch (error: unknown) {
       failure = error instanceof Error ? error.message : String(error);
     }

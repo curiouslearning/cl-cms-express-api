@@ -27,6 +27,13 @@ Feature: Deploy env files and the mock sign-in safety check
       | ALLOW_MOCK_AUTH     | true                                 |
       | CMS_DEPLOYMENT      | test                                 |
 
+  Scenario: The test service keeps a small pool on the shared Cloud SQL instance (spec 013 T007)
+    Given the deploy env file "deploy/test.env.yaml"
+    Then it should set "PG_POOL_MAX" to "3"
+    And its "PG_POOL_MAX" line replaced by 'PG_POOL_MAX: "4"'
+    When the safety check runs for "test" with "private" access
+    Then it should pass
+
   Scenario: The prod settings never start the API with mock sign-in
     Given the deploy env file "deploy/prod.env.yaml"
     Then the API should refuse to start with it
@@ -100,7 +107,6 @@ Feature: Deploy env files and the mock sign-in safety check
 
     Examples:
       | line                                 |
-      | PG_POOL_MAX: "4"                     |
       | PG_POOL_IDLE_MS: "10000"             |
       | PG_POOL_CONNECT_TIMEOUT_MS: "5000"   |
 

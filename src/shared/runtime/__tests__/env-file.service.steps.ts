@@ -1,7 +1,8 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
+import { repoRoot } from '@test/support/bash';
 import { featurePath } from '@test/support/test-app';
 import { loadEnv } from '@/config/env';
 import { loadEnvFile } from '../env-file';
@@ -32,6 +33,26 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   when(/^the env file is loaded into an environment with "(.*)" = "(.*)"$/, (key: string, value: string) => {
     target = { [key]: value };
     loadEnvFile(file, target);
+  });
+
+  given('the committed .env.example as the env file', () => {
+    copyFileSync(path.join(repoRoot, '.env.example'), file);
+  });
+
+  when(
+    /^the env file is loaded into an environment with the Cloud SQL settings "(.*)", "(.*)" and "(.*)"$/,
+    (instance: string, user: string, database: string) => {
+      target = { CLOUD_SQL_CONNECTION_NAME: instance, DB_IAM_USER: user, DB_NAME: database };
+      loadEnvFile(file, target);
+    },
+  );
+
+  then(/^the environment should not have "(.*)"$/, (key: string) => {
+    expect(target[key]).toBeUndefined();
+  });
+
+  then(/^the loaded database settings should be the Cloud SQL instance "(.*)"$/, (instance: string) => {
+    expect(loadEnv(target).database).toMatchObject({ cloudSql: { instanceConnectionName: instance } });
   });
 
   when('a missing env file is loaded into an empty environment', () => {

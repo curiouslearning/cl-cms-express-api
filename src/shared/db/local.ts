@@ -40,14 +40,32 @@ export function describeDatabase(target: DatabaseTarget | string): string {
   return `database ${database} on Cloud SQL instance ${instanceConnectionName} as ${user}`;
 }
 
-/** Throws unless the target is a local URL; a Cloud SQL target never is. */
+/** What every refusal of a deployed or shared database adds (spec 013 policy). */
+export const MIGRATIONS_ONLY = 'only db:migrate runs on a deployed or shared database';
+
+/**
+ * True when the URL's user is shaped like a Cloud SQL IAM user (an email, `…@…`, or a service account name ending in
+ * `.iam`): the Auth Proxy with `--auto-iam-authn` makes a shared instance look local (127.0.0.1).
+ */
+export function hasCloudSqlIamUser(url: string): boolean {
+  const user = decodeURIComponent(parse(url)?.username ?? '');
+  return user.includes('@') || user.endsWith('.iam');
+}
+
+/**
+ * Throws unless the target is a local URL with an ordinary user; a Cloud SQL target never is. This is the check before
+ * connecting; `runDbCommand` also asks the database itself (`isCloudSqlDatabase`) before any write.
+ */
 export function assertLocalDatabase(target: DatabaseTarget, purpose: string): void {
   if ('url' in target) {
+    if (hasCloudSqlIamUser(target.url)) {
+      throw new Error(`${purpose} refuses a Cloud SQL IAM user (${describeDatabaseUrl(target.url)}): ${MIGRATIONS_ONLY}`);
+    }
     assertLocalDatabaseUrl(target.url, purpose);
     return;
   }
   throw new Error(
-    `${purpose} only runs against a local database (localhost, 127.0.0.1 or ::1); the settings point to ${describeDatabase(target)}`,
+    `${purpose} only runs against a local database (localhost, 127.0.0.1 or ::1); the settings point to ${describeDatabase(target)}; ${MIGRATIONS_ONLY}`,
   );
 }
 

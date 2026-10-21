@@ -26,7 +26,7 @@ authenticates `GET /api/engines`.
 **Acceptance Scenarios**:
 
 1. **Given** the server uses Firebase auth, **When** an allowlisted user posts a valid ID token, **Then** 200, the
-   `cl_cms_session` cookie is set (httpOnly, SameSite=Lax, path `/`, `Secure` in production) and the body is the
+   `__session` cookie (named `cl_cms_session` until spec 013 T010, runbook F1) is set (httpOnly, SameSite=Lax, path `/`, `Secure` in production) and the body is the
    `Session` with the user's allowlist role and the token's `name` and `picture`.
 2. **Given** that session, **When** the user calls `GET /api/me`, **Then** it reports them signed in with the same
    name and picture; protected routes accept the cookie.
@@ -106,7 +106,7 @@ project and a common project.
   `email_verified === true`, `firebase.sign_in_provider === 'google.com'`, and `firebase.tenant` equal to
   `FIREBASE_TENANT_ID` when set, absent when not.
 - **FR-004**: The verified email (trimmed, lower-cased) is looked up in the allowlist; absent → 403.
-- **FR-005**: Success issues the same `cl_cms_session` cookie and session record as mock sign-in, invalidates any
+- **FR-005**: Success issues the same `__session` cookie (renamed from `cl_cms_session` by spec 013 T010: Firebase Hosting forwards only `__session`) and session record as mock sign-in, invalidates any
   previous session from the cookie, stores the token's `name` and `picture` with the session, and answers 200
   `Session`.
 - **FR-006**: `Session` gains `firebase: { apiKey, authDomain, projectId, tenantId: string | null }` only when

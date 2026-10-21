@@ -49,3 +49,30 @@ Feature: CORS and security headers
     Then the repository file ".gitattributes" should contain the line "* text=auto eol=lf"
     And the repository file ".gitattributes" should contain the line "*.png binary"
     And the repository file ".gitattributes" should contain the line "*.zip binary"
+
+  Scenario Outline: Session-dependent /api answers are never cacheable (runbook F1)
+    Given <who>
+    When I <request>
+    Then the response header "Cache-Control" should be "private, no-store"
+
+    Examples:
+      | who                                  | request                              |
+      | I am not signed in                   | GET "/api/me"                        |
+      | I sign in with a session as an admin | GET "/api/me"                        |
+      | I sign in with a session as an admin | GET "/api/engines"                   |
+      | I am not signed in                   | GET "/api/engines"                   |
+      | I am not signed in                   | GET "/api/no-such-thing"             |
+      | I sign in with a session as an admin | DELETE "/api/session"                |
+
+  Scenario: The sign-in answer is never cacheable
+    When I sign in with:
+      """
+      { "role": "admin" }
+      """
+    Then the response header "Cache-Control" should be "private, no-store"
+
+  Scenario: Public, cache-managed paths keep their own Cache-Control and /health gets none of it
+    When I GET "/api/public/words/w0000000-0000-4000-8000-000000000000/audio" from origin "https://game.example.org"
+    Then the response header "Cache-Control" should be "no-cache"
+    When I GET "/health"
+    Then the response header "Cache-Control" should not contain "private"
