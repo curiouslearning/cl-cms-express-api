@@ -15,7 +15,7 @@ stub harness outside the repo (recorded in each commit body); committed scenario
 - [X] T001 [US2] `check-deploy-env.sh` and `deploy-cloud-run.sh` accept `development` (test's rules)
 - [X] T002 [US4][US5] `scripts/ci/cloud-run-traffic.sh before|rollback <workspace>`
 - [X] T003 [US4] `scripts/ci/publish-image-once.sh <workspace>`
-- [ ] T004 [US4][US5] `scripts/ci/migrate-db.sh <env-file>`
+- [X] T004 [US4][US5] `scripts/ci/migrate-db.sh <env-file>`
 - [ ] T005 [US4][US5] `scripts/ci/check-release.sh <test|production> <version>`
 
 ## Phase 2: Workflows
