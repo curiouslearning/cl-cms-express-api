@@ -22,6 +22,11 @@ the compose file, Caddy and Secret Manager wiring are devops'.
 docker compose run --rm api node dist/db.js migrate
 ```
 
+(devops's stack runs the same as its `migrate` service: `command: ["node", "dist/db.js", "migrate"]`,
+`docker compose --profile migrate run --rm migrate`, with the api's `env_file` and environment.) With `CMS_DEPLOYMENT`
+set, migrate also marks the database (`cms_deployment.marker`), so seed and reset refuse it from anywhere, an SSH tunnel
+included (T004).
+
 Same environment as the `api` service (needs `DATABASE_URL` and, if used, `DATABASE_PASSWORD_FILE` with the secret
 mounted). Idempotent; prints `db:migrate: done (database cms on postgres:5432)`; exit 1 with a one-line reason on
 failure. Run it after Postgres is healthy and before (or while) starting `api`: the API refuses to start on a missing
@@ -49,7 +54,7 @@ The full list with comments: `deploy/test-vm.env.example` (validated by a test).
 | `FIREBASE_TENANT_ID` | unset (no tenant) |
 | `CMS_DEPLOYMENT` | `test` (exactly; adds `miguelc@codev.com` and `miguelc@curiouslearning.org` as admins if absent) |
 | `OBJECT_STORE_DRIVER` | `gcs` |
-| `GCS_CMS_BUCKET` | the bucket name. Credentials: ADC from the metadata server (the VM's service account), no key file. The VM needs the `cloud-platform` access scope (the default GCE scopes make Storage read-only) and the SA `roles/storage.objectAdmin` on the bucket |
+| `GCS_CMS_BUCKET` | the bucket name. Credentials: ADC from the metadata server (the VM's service account), no key file. The VM needs the `cloud-platform` access scope (the default GCE scopes make Storage read-only) and the SA **`roles/storage.objectUser`** on the bucket: the store only makes object calls (`save`/`createWriteStream` = create, overwrite included; `getMetadata`, `download`, `exists` = get; `delete`), no bucket, ACL or IAM call |
 | `PUBLIC_API_BASE` | `https://<the sslip.io host>` (no trailing slash) |
 | `CORS_ORIGINS` | unset: same origin |
 | `ALLOW_MOCK_AUTH` | unset |
@@ -63,3 +68,15 @@ The image builds (`npm ci` in both stages, Vite output in `dist/`), `drizzle/` a
 `node` user can read them, `docker compose run --rm api node dist/db.js migrate` reaches the `postgres` service, the
 healthcheck command works inside the image, ADC from the metadata server reaches the bucket, and `docker compose stop`
 delivers SIGTERM to PID 1 and the container exits 0 within the grace period.
+
+## Alignment with `cl-cms-infra-tofu` `003-test-vm` @ b6de44f (`stack/api.env`, `stack/compose.yaml`, `stack/Caddyfile`)
+
+Matches: `dist/db.js migrate`, port 3000, `/health/ready` healthcheck by node `fetch`, `DATABASE_URL` without a password
+plus `DATABASE_PASSWORD_FILE=/run/secrets/postgres_password`, `TRUST_PROXY=1`, `SHUTDOWN_TIMEOUT_MS=8000` under
+`stop_grace_period: 15s`, `PG_POOL_MAX=5` (Postgres `max_connections=30`), `CMS_DEPLOYMENT=test`, the per-environment
+values from the VM metadata, no `CORS_ORIGINS`, no `FIREBASE_TENANT_ID`, `roles/storage.objectUser`. `PORT` is left to the
+image default (3000). No mismatch in either direction.
+
+Notes: in production the API also sends `Strict-Transport-Security` itself; Caddy's `header` sets the same header, so
+the response carries one value. `/health/*` is public through Caddy and names its checks (`database`, `objectStore`),
+nothing more.
