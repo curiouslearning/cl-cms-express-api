@@ -30,7 +30,7 @@ before signing in; sign in with `GoogleAuthProvider`; then `POST /api/session` w
 | `mock` | `{ "email": string }` or `{ "role": Role }` (unchanged) | **201** `Session`, `Location: /api/me` |
 | `firebase` | `{ "idToken": string }` (1–16 384 chars, no other keys) | **200** `Session` (name/picture from the token) |
 
-Both set `cl_cms_session=<id>; Path=/; HttpOnly; SameSite=Lax` (+ `Secure` in production) and invalidate the session
+Both set `__session=<id>; Path=/; HttpOnly; SameSite=Lax` (+ `Secure` in production) and invalidate the session
 in the cookie the request carried.
 
 Errors (no cookie set):
@@ -45,3 +45,9 @@ Errors (no cookie set):
 | 503 | `SERVICE_UNAVAILABLE` | firebase: Google's public keys could not be fetched (retry later) — **addition to the brief** |
 
 ## `DELETE /api/session` — unchanged: 204, cookie cleared.
+
+## Changes after spec 012 (spec 013 T010, deploy runbook F1)
+
+- The cookie is named `__session` (was `cl_cms_session`): Firebase Hosting forwards only that cookie to Cloud Run
+  behind the `/api/**` rewrite. The SPA never reads the cookie, so nothing else in this contract changes.
+- Session-dependent `/api` responses carry `Cache-Control: private, no-store`.
