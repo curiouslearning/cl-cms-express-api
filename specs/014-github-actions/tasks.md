@@ -21,7 +21,7 @@ stub harness outside the repo (recorded in each commit body); committed scenario
 ## Phase 2: Workflows
 
 - [X] T006 [US1] `.github/workflows/ci.yml` and `.github/dependabot.yml`
-- [ ] T007 [US3] `.github/workflows/release.yml`, `release-please-config.json`, `.release-please-manifest.json`
+- [X] T007 [US3] `.github/workflows/release.yml`, `release-please-config.json`, `.release-please-manifest.json`
 - [ ] T008 [US4][US5] `.github/workflows/deploy.yml`
 - [ ] T009 [US2] `.github/workflows/develop.yml`
 
