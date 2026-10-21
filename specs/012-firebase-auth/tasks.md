@@ -108,7 +108,7 @@ inside each task.
     grace period the answer is `ServiceUnavailableError`; a first load that fails is not retried within 60 s.
   - **Change**: `createGoogleKeyStore` (`session.firebase.ts`), `KEY_GRACE_MS`.
 
-- [ ] T011 [US2] Harden the verifier: `aud` must be a string; a non-JWT library error is rethrown.
+- [X] T011 [US2] Harden the verifier: `aud` must be a string; a non-JWT library error is rethrown.
   - **Red first**: `session.firebase.service.feature`: a token whose `aud` is `["<project>"]` is rejected; a key of the
     wrong type (EC) for an RS256 token raises a plain error (500), not `UnauthorizedError`.
   - **Change**: `session.firebase.ts`.

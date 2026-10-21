@@ -135,6 +135,7 @@ export const tokenWith = (phrase: string, email: string): string => {
     'no auth time': () => without('auth_time'),
     'the issuer of another project': () => withClaims({ iss: 'https://securetoken.google.com/another-project' }),
     'the audience of another project': () => withClaims({ aud: 'another-project' }),
+    'an audience list with the project': () => withClaims({ aud: [TEST_FIREBASE.projectId] }),
     'an empty subject': () => withClaims({ sub: '' }),
     'no subject': () => without('sub'),
     'a subject of 129 characters': () => withClaims({ sub: 'u'.repeat(129) }),

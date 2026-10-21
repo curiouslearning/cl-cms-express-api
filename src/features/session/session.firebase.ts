@@ -175,6 +175,8 @@ export function createFirebaseIdTokenVerifier({
     const claims = verified;
     const latest = nowSeconds + CLOCK_TOLERANCE_SECONDS;
 
+    // jsonwebtoken accepts an `aud` list that contains the project; Firebase always sends one string.
+    if (typeof claims['aud'] !== 'string') throw reject('the audience must be one project id');
     if (typeof claims['exp'] !== 'number') throw reject('no expiry');
     if (typeof claims['iat'] !== 'number' || claims['iat'] > latest) throw reject('issued in the future or no issue time');
     if (typeof claims['auth_time'] !== 'number' || claims['auth_time'] > latest) {
