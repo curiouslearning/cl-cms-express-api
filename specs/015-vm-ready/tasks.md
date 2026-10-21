@@ -89,6 +89,17 @@ One commit per task; typecheck, lint, test:coverage, build and test:db pass befo
   - **Change**: `src/shared/db/deployment.ts`: the create-if-not-exists and upsert run in one transaction behind a
     transaction-scoped advisory lock, so concurrent `create … if not exists` cannot hit a duplicate-key error.
 
-- [ ] T014 Investigate the `test:db` flake in `cors-and-security.api` and `session.firebase.api` (42–48 s suites,
+- [X] T014 Investigate the `test:db` flake in `cors-and-security.api` and `session.firebase.api` (42–48 s suites,
   6 failures once, pass on rerun). Fix the cause if it is a real timeout or ordering issue; no blanket timeouts or
   retries.
+  - **Found** (no code change): the failing run kept only the summary (`6 failed`), not the failure blocks, so the
+    cause is not proven. It ran 16:35:23–16:40:19 UTC on 2026-10-21; the `cl-cms-local` compose stack (Postgres
+    initdb, API, web, Caddy) was created and started on the same Docker host at 16:36:06–16:36:25, inside that window.
+    Not reproduced in 8 runs: the full `test:db` alone, two `test:db` runs plus the unit suite at once, and the two
+    suites (and the full run) under 48 busy CPU threads and under fsync-heavy disk writes. Under the CPU load the
+    suites slowed to the failing run's durations (`session.firebase` 45–46 s) and still passed, with the slowest
+    scenario at 2.8 s against Jest's 5 s default. No shared state was found between them and earlier files: each run
+    has its own throwaway database, the rate limiter takes the test clock, the Firebase verifier the fixed
+    `FIREBASE_TEST_NOW`, and no write is fire-and-forget. Most likely a scenario passed Jest's 5 s timeout while
+    the stack started; raising timeouts would hide that, so nothing was changed. If it recurs, keep the full log
+    (the `●` blocks) to see which step timed out.
