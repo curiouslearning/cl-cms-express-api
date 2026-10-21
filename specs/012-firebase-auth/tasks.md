@@ -113,6 +113,6 @@ inside each task.
     wrong type (EC) for an RS256 token raises a plain error (500), not `UnauthorizedError`.
   - **Change**: `session.firebase.ts`.
 
-- [ ] T012 [US1, US2] Cover `Secure` cookies in production and redaction on rejected sign-ins (tests only).
+- [X] T012 [US1, US2] Cover `Secure` cookies in production and redaction on rejected sign-ins (tests only).
   - **Add**: `session.firebase.api.feature`: with production cookies the sign-in cookie is `Secure`; after a 401 and
     a 400 sign-in no log line holds the ID token.

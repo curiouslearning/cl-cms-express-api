@@ -85,6 +85,8 @@ export interface TestContextOptions {
   trustProxy?: number;
   /** FIREBASE_TENANT_ID under authProvider `firebase` (default: none). */
   firebaseTenantId?: string | null;
+  /** Mark the session cookie `Secure`, as production does (default: off). */
+  secureCookies?: boolean;
   /** CMS_DEPLOYMENT=test: start-up adds the M23 test admins (default: off). */
   seedTestAllowlist?: boolean;
 }
@@ -105,6 +107,7 @@ export function createTestContext({
   objectStore = 'memory',
   trustProxy = 0,
   firebaseTenantId = null,
+  secureCookies = false,
   seedTestAllowlist = false,
 }: TestContextOptions = {}): TestContext {
   const firebaseKeys = createFakeKeyServer();
@@ -134,7 +137,7 @@ export function createTestContext({
     authProvider,
     firebase,
     testIdentity: testIdentityHeader ? { defaultEmail: null } : undefined,
-    secureCookies: false,
+    secureCookies,
     uploadLimits,
     logger: createLogger({ level: logLevel, write: (line) => logs.push(line) }),
     readiness: { isDraining: () => draining, checks: readinessChecks },

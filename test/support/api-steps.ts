@@ -221,12 +221,28 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
   /** The last ID token sent, to prove it never reaches a log line. */
   let idToken: string | undefined;
 
-  const useFirebase = async (options: { firebaseTenantId?: string; rateLimits?: { enabled: true; max: number; authMax: number } }) => {
+  const useFirebase = async (options: {
+    firebaseTenantId?: string;
+    rateLimits?: { enabled: true; max: number; authMax: number };
+    secureCookies?: boolean;
+  }) => {
     ctx = createTestContext({ authProvider: 'firebase', ...options });
     await ctx.ready;
   };
 
   given('the server uses Firebase auth', () => useFirebase({}));
+
+  given('the server uses Firebase auth with production cookies', () => useFirebase({ secureCookies: true }));
+
+  then('the session cookie should be Secure', () => {
+    expect(sessionSetCookie()).toMatch(/; Secure/i);
+  });
+
+  when(/^I sign in with a Firebase token for "([^"]*)" and an extra field$/, async (email: string) => {
+    identity = null;
+    idToken = signToken(validClaims(email));
+    await send('POST', '/api/session', JSON.stringify({ idToken, email }));
+  });
 
   given(/^the server uses Firebase auth with the tenant "(.*)"$/, (tenant: string) => useFirebase({ firebaseTenantId: tenant }));
 
