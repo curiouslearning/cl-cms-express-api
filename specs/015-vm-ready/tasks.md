@@ -12,7 +12,7 @@ One commit per task; typecheck, lint, test:coverage, build and test:db pass befo
     built `node dist/db.js migrate` against a scratch local database, and `node dist/db.js seed` against host
     `postgres` being refused.
 
-- [ ] T002 [US3] Read the database password from `DATABASE_PASSWORD_FILE`.
+- [X] T002 [US3] Read the database password from `DATABASE_PASSWORD_FILE`.
   - **Red first**: `env.feature`: the file's password (trailing newline dropped, special characters kept) reaches the
     URL settings; a missing or empty file, a URL that already has a password, and the file with
     `CLOUD_SQL_CONNECTION_NAME` are refused, naming the variable and never the password; `loadDatabaseConfig` (db

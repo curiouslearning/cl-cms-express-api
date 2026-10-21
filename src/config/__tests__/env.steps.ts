@@ -1,6 +1,9 @@
 import { defineFeature, loadFeature } from 'jest-cucumber';
 import { featurePath } from '@test/support/test-app';
-import { loadEnv, loadEnvOrExit, type Env } from '../env';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { loadDatabaseConfig, loadEnv, loadEnvOrExit, type Env } from '../env';
 
 const feature = loadFeature(featurePath(__dirname, 'env.feature'));
 
@@ -366,5 +369,77 @@ defineFeature(feature, (test) => {
       expect(env).toBeUndefined();
       expect(failure?.message).toContain(text);
     });
+  });
+
+  // Password file (spec 015) -----------------------------------------------------
+
+  let scratch: string | undefined;
+  let passwordFile = '';
+
+  afterEach(() => {
+    if (scratch) rmSync(scratch, { recursive: true, force: true });
+    scratch = undefined;
+  });
+
+  const givenPasswordFile = (given: (m: RegExp, fn: (content: string) => void) => void): void => {
+    given(/^a password file holding "(.*)"$/, (content: string) => {
+      scratch = mkdtempSync(path.join(tmpdir(), 'cl-pw-'));
+      passwordFile = path.join(scratch, 'postgres_password');
+      writeFileSync(passwordFile, content.replace('<CRLF>', '\r\n').replace('<LF>', '\n'));
+    });
+  };
+
+  const givenUrlAndFile = (and: (m: RegExp, fn: (url: string, which: string) => void) => void): void => {
+    and(/^the environment with DATABASE_URL "(.*)" and DATABASE_PASSWORD_FILE (naming that file|naming a missing file)$/, (url, which) => {
+      source = {
+        DATA_SOURCE: 'postgres',
+        DATABASE_URL: url,
+        DATABASE_PASSWORD_FILE: which === 'naming that file' ? passwordFile : path.join(scratch ?? tmpdir(), 'missing'),
+      };
+    });
+  };
+
+  test('The database password can come from a file, so it never sits in the environment (spec 015)', ({ given, and, when, then }) => {
+    givenPasswordFile(given);
+    givenUrlAndFile(and);
+    when('the configuration is loaded', whenLoaded);
+    then(/^the database URL should carry the password "(.*)" for user "(.*)" on "(.*)"$/, (password: string, user: string, target: string) => {
+      expect(failure).toBeUndefined();
+      const database = env?.database;
+      if (!database || !('url' in database)) throw new Error('Expected a URL database');
+      const url = new URL(database.url);
+      expect(decodeURIComponent(url.password)).toBe(password);
+      expect(decodeURIComponent(url.username)).toBe(user);
+      expect(`${url.host}${url.pathname}`).toBe(target);
+    });
+    and('the database scripts should read the same password', () => {
+      const scripts = loadDatabaseConfig(source);
+      expect(scripts).toEqual(env?.database);
+    });
+  });
+
+  test('An unusable password file stops start-up, naming the variable, never the password (spec 015)', ({ given, and, when, then }) => {
+    givenPasswordFile(given);
+    givenUrlAndFile(and);
+    when('the configuration is loaded', whenLoaded);
+    failsMentioning(then);
+    and(/^the message should not contain "(.*)"$/, (secret: string) => {
+      expect(failure?.message).not.toContain(secret);
+    });
+  });
+
+  test('The password file does not go with the Cloud SQL connector (spec 015)', ({ given, and, when, then }) => {
+    givenPasswordFile(given);
+    and('the Cloud SQL settings with DATABASE_PASSWORD_FILE naming that file', () => {
+      source = {
+        DATA_SOURCE: 'postgres',
+        CLOUD_SQL_CONNECTION_NAME: 'p:r:i',
+        DB_IAM_USER: 'sa@p.iam',
+        DB_NAME: 'cms',
+        DATABASE_PASSWORD_FILE: passwordFile,
+      };
+    });
+    when('the configuration is loaded', whenLoaded);
+    failsMentioning(then);
   });
 });

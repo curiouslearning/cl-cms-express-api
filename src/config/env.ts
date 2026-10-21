@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { z } from 'zod';
 import type { FirebaseWebConfig } from '@/features/session';
 import { DATA_SOURCES } from '@/shared/data/repositories';
@@ -112,6 +113,11 @@ const databaseShape = poolShape.extend({
     .trim()
     .min(1, { error: REQUIRED_FOR_POSTGRES, abort: true })
     .regex(/^postgres(ql)?:\/\//, 'must be a postgres:// or postgresql:// URL'),
+  /**
+   * A file holding only the database password (a compose secret such as /run/secrets/postgres_password; spec 015), so
+   * the password is in neither DATABASE_URL nor the environment. Empty means unset.
+   */
+  DATABASE_PASSWORD_FILE: z.string().trim().optional(),
 });
 
 const REQUIRED_FOR_CLOUD_SQL = 'required when CLOUD_SQL_CONNECTION_NAME is set';
@@ -152,7 +158,37 @@ const cloudSqlShape = poolShape.extend({
       (value) => value === undefined || value === '',
       'must be empty when CLOUD_SQL_CONNECTION_NAME is set (one way to connect: the connector or the URL)',
     ),
+  /** The connector authenticates with IAM: there is no password. */
+  DATABASE_PASSWORD_FILE: z
+    .string()
+    .trim()
+    .optional()
+    .refine((value) => value === undefined || value === '', 'must be empty with Cloud SQL (the connector uses IAM, no password)'),
 });
+
+const passwordFileIssue = (message: string): z.ZodError =>
+  new z.ZodError([{ code: 'custom', path: ['DATABASE_PASSWORD_FILE'], message, input: undefined }]);
+
+/**
+ * DATABASE_URL with the password from DATABASE_PASSWORD_FILE, when that is set (one trailing newline dropped). The
+ * messages never quote the file's content.
+ */
+const withPasswordFile = (url: string, file: string | undefined): { url: string } | { error: z.ZodError } => {
+  if (file === undefined || file === '') return { url };
+  const parsed = new URL(url);
+  if (parsed.password !== '') {
+    return { error: passwordFileIssue('must be unset when DATABASE_URL has a password (keep the password in one place)') };
+  }
+  let password: string;
+  try {
+    password = readFileSync(file, 'utf8').replace(/\r?\n$/, '');
+  } catch {
+    return { error: passwordFileIssue(`cannot be read (${file})`) };
+  }
+  if (password === '') return { error: passwordFileIssue(`is empty (${file})`) };
+  parsed.password = encodeURIComponent(password);
+  return { url: parsed.toString() };
+};
 
 type DatabaseParse = { success: true; data: DatabaseConfig; error?: undefined } | { success: false; error: z.ZodError };
 
@@ -177,7 +213,9 @@ const parseDatabase = (source: NodeJS.ProcessEnv): DatabaseParse => {
   }
   const parsed = databaseShape.safeParse(source);
   if (!parsed.success) return { success: false, error: parsed.error };
-  return { success: true, data: { url: parsed.data.DATABASE_URL, ...pool(parsed.data) } };
+  const target = withPasswordFile(parsed.data.DATABASE_URL, parsed.data.DATABASE_PASSWORD_FILE);
+  if ('error' in target) return { success: false, error: target.error };
+  return { success: true, data: { url: target.url, ...pool(parsed.data) } };
 };
 const REQUIRED_FOR_FIREBASE = 'required when AUTH_PROVIDER=firebase';
 const requiredForFirebase = () =>

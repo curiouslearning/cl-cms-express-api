@@ -282,3 +282,36 @@ Feature: Environment configuration
     Examples:
       | value  |
       |  test  |
+
+  Scenario Outline: The database password can come from a file, so it never sits in the environment (spec 015)
+    Given a password file holding "<content>"
+    And the environment with DATABASE_URL "postgres://cms@postgres:5432/cms" and DATABASE_PASSWORD_FILE naming that file
+    When the configuration is loaded
+    Then the database URL should carry the password "<password>" for user "cms" on "postgres:5432/cms"
+    And the database scripts should read the same password
+
+    Examples:
+      | content              | password         |
+      | s3cret               | s3cret           |
+      | s3cret<LF>           | s3cret           |
+      | s3cret<CRLF>         | s3cret           |
+      | p@ss:w/rd%#?&= x     | p@ss:w/rd%#?&= x |
+
+  Scenario Outline: An unusable password file stops start-up, naming the variable, never the password (spec 015)
+    Given a password file holding "<content>"
+    And the environment with DATABASE_URL "<url>" and DATABASE_PASSWORD_FILE <file>
+    When the configuration is loaded
+    Then loading should fail with a message mentioning "DATABASE_PASSWORD_FILE" and "<reason>"
+    And the message should not contain "hunter2"
+
+    Examples:
+      | content | url                                   | file               | reason                         |
+      | hunter2 | postgres://cms@postgres:5432/cms      | naming a missing file | cannot be read              |
+      |         | postgres://cms@postgres:5432/cms      | naming that file   | is empty                       |
+      | hunter2 | postgres://cms:other@postgres:5432/cms | naming that file  | DATABASE_URL has a password    |
+
+  Scenario: The password file does not go with the Cloud SQL connector (spec 015)
+    Given a password file holding "hunter2"
+    And the Cloud SQL settings with DATABASE_PASSWORD_FILE naming that file
+    When the configuration is loaded
+    Then loading should fail with a message mentioning "DATABASE_PASSWORD_FILE" and "Cloud SQL"
