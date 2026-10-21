@@ -114,6 +114,41 @@ export function createDatabase(config: UrlDatabaseConfig, deps: DatabaseDeps = {
   return handleOf(poolOf(config, { connectionString: config.url }), deps);
 }
 
+/**
+ * Retries a failed connection once. Under Cloud Run's CPU throttling the connector's background refresh of its
+ * ephemeral certificate can be late; the failed attempt makes it refresh, so a second attempt usually works. Bounded:
+ * one retry, then the error goes to the caller.
+ */
+const retryConnectOnce = (pool: pg.Pool, { logger }: DatabaseDeps): void => {
+  const connectOnce = pool.connect.bind(pool) as () => Promise<pg.PoolClient>;
+  const connect = async (): Promise<pg.PoolClient> => {
+    try {
+      return await connectOnce();
+    } catch (error: unknown) {
+      logger?.warn('database connection failed, retrying once', { err: error instanceof Error ? error.message : String(error) });
+      return connectOnce();
+    }
+  };
+  type Callback = (error: Error | undefined, client?: pg.PoolClient, release?: (release?: unknown) => void) => void;
+  // pg-pool's query() calls `this.connect(callback)`; awaiting callers call `connect()`.
+  Object.assign(pool, {
+    connect: (callback?: Callback): Promise<pg.PoolClient> | undefined => {
+      if (!callback) return connect();
+      connect().then(
+        (client) => {
+          callback(undefined, client, (release?: unknown) => {
+            client.release(release instanceof Error ? release : release === true);
+          });
+        },
+        (error: unknown) => {
+          callback(error instanceof Error ? error : new Error(String(error)));
+        },
+      );
+      return undefined;
+    },
+  });
+};
+
 /** The real connector, adapted to the port. Loaded lazily: local development and tests never import it. */
 const createGoogleConnector = async (): Promise<CloudSqlConnector> => {
   const { Connector, AuthTypes, IpAddressTypes } = await import('@google-cloud/cloud-sql-connector');
@@ -141,7 +176,9 @@ export async function openDatabase(
   const connector = await createConnector();
   try {
     const options = await connector.getOptions({ instanceConnectionName, authType: 'IAM', ipType });
-    return handleOf(poolOf(config, { ...options, user, database }), deps, () => {
+    const pool = poolOf(config, { ...options, user, database });
+    retryConnectOnce(pool, deps);
+    return handleOf(pool, deps, () => {
       connector.close();
     });
   } catch (error: unknown) {

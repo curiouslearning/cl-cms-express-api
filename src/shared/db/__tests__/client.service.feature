@@ -29,3 +29,18 @@ Feature: Opening the database by URL or through the Cloud SQL connector (spec 01
     Given a fake Cloud SQL connector
     When I open the database URL "postgres://cms:cms@127.0.0.1:1/cms"
     Then no connector should have been created
+
+  Scenario: A Cloud SQL connection that fails is retried once, then the query fails (spec 013 T008)
+    Given a fake Cloud SQL connector
+    When I open the Cloud SQL instance "p:r:i" as "sa@p.iam" on database "cms" over "PUBLIC"
+    And I query the database
+    Then the query should fail
+    And the connector should have handed out 2 sockets
+    And 1 warning "database connection failed, retrying once" should have been logged
+
+  Scenario: A DATABASE_URL connection is not retried
+    Given a fake Cloud SQL connector
+    When I open the database URL "postgres://cms:cms@127.0.0.1:1/cms"
+    And I query the database
+    Then the query should fail
+    And 0 warnings "database connection failed, retrying once" should have been logged

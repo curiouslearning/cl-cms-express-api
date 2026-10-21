@@ -62,7 +62,7 @@ target, through the connector or a proxy, on any port.
   - **Change**: `deploy/test.env.yaml` `PG_POOL_MAX: "3"`; the connection arithmetic in `docs/deploy.md` and
     `env.README.md`.
 
-- [ ] T008 [US1] Retry a failed Cloud SQL connection once.
+- [X] T008 [US1] Retry a failed Cloud SQL connection once.
   - **Red first**: `client.service.feature`: when every socket fails, a query tries exactly twice and then fails;
     a URL target tries once. `client.db.feature`: a first failing socket and a working second one answer the query.
   - **Change**: `openDatabase` wraps the Cloud SQL pool's `connect` with one retry (logged); `docs/deploy.md` on CPU

@@ -7,6 +7,8 @@ export interface FakeCloudSqlConnector {
   /** Pass as `openDatabase(config, { createConnector })`. */
   createConnector: () => Promise<CloudSqlConnector>;
   created: () => number;
+  /** Sockets handed to pg so far (one per connection attempt). */
+  streams: () => number;
   requests: Request[];
   closed: () => boolean;
 }
@@ -18,6 +20,8 @@ export interface FakeConnectorOptions {
   target?: { host: string; port: number };
   /** Extra driver options the fake hands to pg (e.g. a local password, since the fake has no IAM certificate). */
   password?: string;
+  /** The first socket goes nowhere (a refused connection), later ones to `target`. */
+  failFirst?: boolean;
 }
 
 /**
@@ -32,8 +36,14 @@ const socketTo = (host: string, port: number): Socket => {
 };
 
 /** Stands in for Google's Cloud SQL connector (spec 013): records requests and hands pg a plain TCP socket. */
-export function createFakeCloudSqlConnector({ failWith, target, password }: FakeConnectorOptions = {}): FakeCloudSqlConnector {
+export function createFakeCloudSqlConnector({
+  failWith,
+  target,
+  password,
+  failFirst = false,
+}: FakeConnectorOptions = {}): FakeCloudSqlConnector {
   let created = 0;
+  let streams = 0;
   let closed = false;
   const requests: Request[] = [];
   const { host, port } = target ?? { host: '127.0.0.1', port: 1 };
@@ -41,7 +51,11 @@ export function createFakeCloudSqlConnector({ failWith, target, password }: Fake
     getOptions: (request) => {
       requests.push(request);
       if (failWith !== undefined) return Promise.reject(new Error(failWith));
-      return Promise.resolve({ stream: () => socketTo(host, port), ...(password === undefined ? {} : { password }) });
+      const stream = () => {
+        streams += 1;
+        return failFirst && streams === 1 ? socketTo('127.0.0.1', 1) : socketTo(host, port);
+      };
+      return Promise.resolve({ stream, ...(password === undefined ? {} : { password }) });
     },
     close: () => {
       closed = true;
@@ -53,6 +67,7 @@ export function createFakeCloudSqlConnector({ failWith, target, password }: Fake
       return Promise.resolve(connector);
     },
     created: () => created,
+    streams: () => streams,
     requests,
     closed: () => closed,
   };

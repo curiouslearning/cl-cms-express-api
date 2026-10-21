@@ -52,11 +52,12 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   let fake: FakeCloudSqlConnector | undefined;
   let whoAmI: { user: string; db: string } | undefined;
 
-  given('a database client for the test database through a fake Cloud SQL connector', async () => {
+  const throughFakeConnector = async (failFirst: boolean): Promise<void> => {
     const url = new URL(testDatabaseUrl());
     fake = createFakeCloudSqlConnector({
       target: { host: url.hostname, port: Number(url.port || '5432') },
       password: decodeURIComponent(url.password),
+      failFirst,
     });
     client = await openDatabase(
       {
@@ -72,6 +73,16 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
       },
       { createConnector: fake.createConnector },
     );
+  };
+
+  given('a database client for the test database through a fake Cloud SQL connector', () => throughFakeConnector(false));
+
+  given('a database client for the test database through a fake Cloud SQL connector whose first socket fails', () =>
+    throughFakeConnector(true),
+  );
+
+  then(/^the fake connector should have handed out (\d+) sockets$/, (count: string) => {
+    expect(fake?.streams()).toBe(Number(count));
   });
 
   then('the test database should not be detected as Cloud SQL', async () => {

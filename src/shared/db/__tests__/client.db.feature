@@ -49,3 +49,9 @@ Feature: Database client
 
   Scenario: The local test database is not taken for a Cloud SQL instance (spec 013 T005)
     Then the test database should not be detected as Cloud SQL
+
+  Scenario: A first Cloud SQL connection that fails is retried and the query succeeds (spec 013 T008)
+    Given a database client for the test database through a fake Cloud SQL connector whose first socket fails
+    When I ping the database
+    Then the ping should succeed
+    And the fake connector should have handed out 2 sockets

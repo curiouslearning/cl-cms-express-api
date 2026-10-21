@@ -15,10 +15,19 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   let fake: FakeCloudSqlConnector;
   let handle: DatabaseHandle | undefined;
   let failure: Error | undefined;
+  let warnings: string[] = [];
+  let queryError: unknown;
+  const logger = {
+    warn: (message: string) => {
+      warnings.push(message);
+    },
+  };
 
   beforeEach(() => {
     handle = undefined;
     failure = undefined;
+    warnings = [];
+    queryError = undefined;
   });
 
   afterEach(async () => {
@@ -39,7 +48,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
       try {
         handle = await openDatabase(
           { ...POOL, cloudSql: { instanceConnectionName, user, database, ipType: asIpType(ipType) } },
-          { createConnector: fake.createConnector },
+          { createConnector: fake.createConnector, logger },
         );
       } catch (error: unknown) {
         failure = error as Error;
@@ -48,7 +57,27 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   );
 
   when(/^I open the database URL "(.*)"$/, async (url: string) => {
-    handle = await openDatabase({ ...POOL, url }, { createConnector: fake.createConnector });
+    handle = await openDatabase({ ...POOL, url }, { createConnector: fake.createConnector, logger });
+  });
+
+  when('I query the database', async () => {
+    try {
+      await handle?.ping();
+    } catch (error: unknown) {
+      queryError = error;
+    }
+  });
+
+  then('the query should fail', () => {
+    expect(queryError).toBeDefined();
+  });
+
+  then(/^the connector should have handed out (\d+) sockets$/, (count: string) => {
+    expect(fake.streams()).toBe(Number(count));
+  });
+
+  then(/^(\d+) warnings? "(.*)" should have been logged$/, (count: string, message: string) => {
+    expect(warnings.filter((warning) => warning === message)).toHaveLength(Number(count));
   });
 
   when('I close the database', async () => {
