@@ -24,3 +24,37 @@ One commit per task; typecheck, lint, test:coverage, build and test:db pass befo
     variables the API reads, no secret values, and loads through `loadEnv` with the values of the layout.
     `cors-and-security.api.feature`: without `CORS_ORIGINS`, a same-origin sign-in POST (its own `Origin`) succeeds.
   - **Add**: `deploy/test-vm.env.example`; `docs/deploy.md` "Single VM (test)".
+
+## QA round 2 (on 013 @ e68a9ad, folded into 015)
+
+- [ ] T004 [US1] Mark deployed databases and refuse seed, reset and FTM content on a marked one.
+  - **Why**: an SSH tunnel (`ssh -L 5433:localhost:5432 vm`, `DATABASE_URL=postgres://cms:<pw>@127.0.0.1:5433/cms`)
+    looks local, has no IAM-shaped user and no `cloudsqlsuperuser`, so `db:reset` would drop the test database.
+  - **Marker**: `ALTER DATABASE <db> SET cms.deployment = '<CMS_DEPLOYMENT>'`, read with
+    `current_setting('cms.deployment', true)`. Chosen over a one-row table: no schema change or migration, and it is a
+    property of the database itself, so dropping the schema (what `db:reset` does) cannot remove it; a dump restored
+    into a new database is marked again at the next start-up or migrate.
+  - **Red first**: `cli.service.feature`: a local-only command on a database whose marker is set (stubbed) is refused
+    before it runs; `db:migrate` under `CMS_DEPLOYMENT=test` marks the database (stubbed). `startup.service.feature`:
+    start-up marks the database when `CMS_DEPLOYMENT` is set, not otherwise, and a failed mark is a warning.
+    `scripts.db.feature` (Postgres): an unmarked scratch database → `db:seed` runs; marked → `db:seed` and `db:reset`
+    refused through a tunnel-shaped `127.0.0.1` URL, the data untouched; `db:migrate` with `CMS_DEPLOYMENT=test` marks
+    it. The `cloudsqlsuperuser` check stays.
+  - **Change**: `src/shared/db/deployment.ts` (`markDeployment`, `deploymentOf`), `cli.ts`, `startup.ts`, `server.ts`,
+    `env.README.md`.
+
+- [ ] T005 Describe the VM container target in the database docs; keep Cloud SQL as a parked option.
+  - **Change**: `docs/deploy.md` "Database", `env.README.md` "Migrating …", the `PG_POOL_MAX` comment in
+    `deploy/test.env.yaml`.
+
+- [ ] T006 [US4] Test that the server wires the database close into shutdown.
+  - **Red first**: `client.service.feature`: `closeDatabase(handle)` closes the handle, and `null` resolves;
+    `container.service.feature` (static): `src/server.ts` passes `close: closeDatabase(database)` to `createShutdown`.
+
+- [ ] T007 [US1] Do not retry pool exhaustion; log it distinctly.
+  - **Red first**: `client.db.feature`: with a pool of 1 held by a slow query, a second query fails with pg-pool's
+    "timeout exceeded when trying to connect" after one socket, logging `database pool exhausted`, not a retry.
+
+- [ ] T008 Surface a connect timeout's reason in the one-line start-up hint.
+  - **Red first**: `startup.service.feature`: a query error wrapping "timeout exceeded when trying to connect" or
+    "Connection terminated due to connection timeout" explains a timeout and quotes pg's message.
