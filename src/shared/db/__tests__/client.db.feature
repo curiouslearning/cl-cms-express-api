@@ -39,3 +39,10 @@ Feature: Database client
     When the proxy forwards again
     And I check readiness
     Then readiness should answer 200 with the database "ok" and the object store "ok"
+
+  Scenario: Through the Cloud SQL connector the pool uses the connector's socket, the given user and database (spec 013)
+    Given a database client for the test database through a fake Cloud SQL connector
+    When I ask the database who I am
+    Then it should answer the test database's user and database name
+    When I close the client
+    Then the fake connector should be closed

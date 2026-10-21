@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { FirebaseWebConfig } from '@/features/session';
 import { DATA_SOURCES } from '@/shared/data/repositories';
-import type { DatabaseConfig } from '@/shared/db/client';
+import type { UrlDatabaseConfig as DatabaseConfig } from '@/shared/db/client';
 import { LOG_LEVELS, type Logger } from '@/shared/http/logging';
 import { OBJECT_STORE_DRIVERS, type ObjectStoreConfig } from '@/shared/storage/object-store-config';
 

@@ -5,7 +5,8 @@ import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber'
 import request, { type Response } from 'supertest';
 import { eventually, testDatabase, testDatabaseUrl } from '@test/support/database';
 import { createTestContext, featurePath } from '@test/support/test-app';
-import { createDatabase, type DatabaseHandle } from '../client';
+import { createFakeCloudSqlConnector, type FakeCloudSqlConnector } from '@test/support/fake-cloud-sql-connector';
+import { createDatabase, openDatabase, type DatabaseHandle } from '../client';
 
 const config = (url: string) => ({ url, poolMax: 2, idleMs: 30_000, connectTimeoutMs: 2_000 });
 
@@ -46,6 +47,47 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     const url = new URL(testDatabaseUrl());
     url.searchParams.set('application_name', applicationName);
     open(url.toString());
+  });
+
+  let fake: FakeCloudSqlConnector | undefined;
+  let whoAmI: { user: string; db: string } | undefined;
+
+  given('a database client for the test database through a fake Cloud SQL connector', async () => {
+    const url = new URL(testDatabaseUrl());
+    fake = createFakeCloudSqlConnector({
+      target: { host: url.hostname, port: Number(url.port || '5432') },
+      password: decodeURIComponent(url.password),
+    });
+    client = await openDatabase(
+      {
+        poolMax: 1,
+        idleMs: 1_000,
+        connectTimeoutMs: 5_000,
+        cloudSql: {
+          instanceConnectionName: 'cl-cms-test:local:test-pg',
+          user: decodeURIComponent(url.username),
+          database: url.pathname.slice(1),
+          ipType: 'PUBLIC',
+        },
+      },
+      { createConnector: fake.createConnector },
+    );
+  });
+
+  when('I ask the database who I am', async () => {
+    if (!client) throw new Error('No client');
+    const result = await client.db.execute<{ user: string; db: string }>(sql`select current_user as user, current_database() as db`);
+    whoAmI = result.rows[0];
+  });
+
+  then("it should answer the test database's user and database name", () => {
+    const url = new URL(testDatabaseUrl());
+    expect(whoAmI).toEqual({ user: decodeURIComponent(url.username), db: url.pathname.slice(1) });
+    expect(fake?.requests).toEqual([{ instanceConnectionName: 'cl-cms-test:local:test-pg', authType: 'IAM', ipType: 'PUBLIC' }]);
+  });
+
+  then('the fake connector should be closed', () => {
+    expect(fake?.closed()).toBe(true);
   });
 
   given('a database client for a closed port', () => {

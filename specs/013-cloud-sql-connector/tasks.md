@@ -5,7 +5,7 @@
 One commit per task (constitution VIII). `npm run typecheck`, `npm run lint`, `npm run test:coverage` (≥ 80 %),
 `npm run test:db` and `npm run build` pass before each commit. Red first inside each task.
 
-- [ ] T001 [US1, US2] Open the database through the Cloud SQL connector (IAM) or a URL.
+- [X] T001 [US1, US2] Open the database through the Cloud SQL connector (IAM) or a URL.
   - **Red first**: `client.service.feature`: a Cloud SQL target asks the fake connector for the instance with
     `authType: 'IAM'` and the IP type, once; closing closes the pool and the connector; a failing `getOptions` rejects
     with a message naming the instance; a URL target never creates a connector. `client.db.feature`: through a fake
