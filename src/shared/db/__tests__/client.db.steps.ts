@@ -6,7 +6,7 @@ import request, { type Response } from 'supertest';
 import { eventually, testDatabase, testDatabaseUrl } from '@test/support/database';
 import { createTestContext, featurePath } from '@test/support/test-app';
 import { createFakeCloudSqlConnector, type FakeCloudSqlConnector } from '@test/support/fake-cloud-sql-connector';
-import { createDatabase, openDatabase, type DatabaseHandle } from '../client';
+import { createDatabase, isCloudSqlDatabase, openDatabase, type DatabaseHandle } from '../client';
 
 const config = (url: string) => ({ url, poolMax: 2, idleMs: 30_000, connectTimeoutMs: 2_000 });
 
@@ -72,6 +72,10 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
       },
       { createConnector: fake.createConnector },
     );
+  });
+
+  then('the test database should not be detected as Cloud SQL', async () => {
+    expect(await isCloudSqlDatabase(testDatabase().db)).toBe(false);
   });
 
   when('I ask the database who I am', async () => {

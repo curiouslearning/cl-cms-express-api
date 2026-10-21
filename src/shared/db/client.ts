@@ -98,6 +98,17 @@ const handleOf = (pool: pg.Pool, { logger }: DatabaseDeps, afterClose: () => voi
   };
 };
 
+/**
+ * True on a Cloud SQL for PostgreSQL instance, however it is reached (connector, Auth Proxy, any port, any user):
+ * Cloud SQL always creates the role `cloudsqlsuperuser`, which a plain Postgres does not have.
+ */
+export async function isCloudSqlDatabase(db: Database): Promise<boolean> {
+  const result = await db.execute<{ cloud_sql: boolean }>(
+    sql`select exists(select 1 from pg_roles where rolname = 'cloudsqlsuperuser') as cloud_sql`,
+  );
+  return result.rows[0]?.cloud_sql === true;
+}
+
 /** One pool per process for a DATABASE_URL. Nothing connects until the first query. */
 export function createDatabase(config: UrlDatabaseConfig, deps: DatabaseDeps = {}): DatabaseHandle {
   return handleOf(poolOf(config, { connectionString: config.url }), deps);

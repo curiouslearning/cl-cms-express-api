@@ -11,8 +11,8 @@ import {
 } from '@/features/phonics';
 import type { ObjectStore } from '@/shared/storage/object-store';
 import { createConfiguredObjectStore, type ObjectStoreConfig } from '@/shared/storage/object-store-config';
-import { openDatabase, type CloudSqlConnector, type Database } from './client';
-import { assertLocalDatabase, describeDatabase } from './local';
+import { isCloudSqlDatabase, openDatabase, type CloudSqlConnector, type Database } from './client';
+import { assertLocalDatabase, describeDatabase, MIGRATIONS_ONLY } from './local';
 import { runMigrations } from './migrate';
 import { resetDatabase } from './reset';
 import { seedDatabase } from './seed';
@@ -100,6 +100,8 @@ export interface DbCommandOptions {
   commands?: Record<string, DbCommand>;
   /** The Cloud SQL connector (tests pass a fake; default: Google's, loaded only for a Cloud SQL target). */
   createConnector?: () => Promise<CloudSqlConnector>;
+  /** Asks the connected database whether it is Cloud SQL (tests stub it; default: the `cloudsqlsuperuser` query). */
+  isCloudSql?: (db: Database) => Promise<boolean>;
 }
 
 /**
@@ -109,7 +111,7 @@ export interface DbCommandOptions {
  */
 export async function runDbCommand(
   command: string,
-  { source, commands = DB_COMMANDS, createConnector }: DbCommandOptions,
+  { source, commands = DB_COMMANDS, createConnector, isCloudSql = isCloudSqlDatabase }: DbCommandOptions,
 ): Promise<string> {
   const entry = Object.hasOwn(commands, command) ? commands[command] : undefined;
   if (!entry) throw new Error(`usage: db <${Object.keys(commands).join('|')}> (got "${command}")`);
@@ -119,6 +121,10 @@ export async function runDbCommand(
   const database = await openDatabase({ ...config, poolMax: 1 }, createConnector ? { createConnector } : {});
   let detail: string | undefined;
   try {
+    // The authoritative check, before any write: a proxy can make a Cloud SQL instance look local, on any port.
+    if (entry.local && (await isCloudSql(database.db))) {
+      throw new Error(`db:${command} refuses a Cloud SQL instance (${describeDatabase(config)}): ${MIGRATIONS_ONLY}`);
+    }
     detail = await entry.run({ db: database.db, objects, env: source });
   } finally {
     await database.close();

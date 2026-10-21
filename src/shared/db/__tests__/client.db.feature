@@ -46,3 +46,6 @@ Feature: Database client
     Then it should answer the test database's user and database name
     When I close the client
     Then the fake connector should be closed
+
+  Scenario: The local test database is not taken for a Cloud SQL instance (spec 013 T005)
+    Then the test database should not be detected as Cloud SQL

@@ -40,7 +40,7 @@ target, through the connector or a proxy, on any port.
   - **Change**: `createShutdown({ close })` in `src/shared/runtime/shutdown.ts`; `src/server.ts` passes
     `database.close`.
 
-- [ ] T005 [US4] Refuse fixtures, reset and FTM content on Cloud SQL, however it is reached.
+- [X] T005 [US4] Refuse fixtures, reset and FTM content on Cloud SQL, however it is reached.
   - **Red first**: `cli.service.feature`: before connecting, a URL whose user contains `@` or ends in `.iam` (e.g.
     `postgresql://cl-cms-api-runtime%40cl-cms-test.iam@127.0.0.1:5434/cms`) is refused for `db:seed`, `db:reset`,
     `db:seed:ftm` and `db:migrate` still runs; after connecting and before any write, a database that has the role

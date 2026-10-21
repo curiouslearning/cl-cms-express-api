@@ -115,8 +115,12 @@ The test environment's Cloud SQL instance only accepts the Cloud SQL connector w
    `DATABASE_URL=postgresql://<SA email without .gserviceaccount.com, @ as %40>@127.0.0.1:5434/cms?sslmode=disable
    npm run db:migrate`.
 
-`db:seed`, `db:reset` and `db:seed:ftm` refuse both: they only run against a database on this machine (the proxy's
-`127.0.0.1` port counts as local, so never point them at a proxy to a shared instance).
+Deployed and shared databases get **migrations only**: `db:migrate`, plus the test admins the API itself adds at
+start-up under `CMS_DEPLOYMENT=test`. `db:seed`, `db:reset` and `db:seed:ftm` refuse any Cloud SQL target, three ways:
+the Cloud SQL settings (connector) are refused outright; a `DATABASE_URL` whose user looks like a Cloud SQL IAM user
+(contains `@` or ends in `.iam`) is refused before connecting; and after connecting, before any write, a database that
+has the role `cloudsqlsuperuser` (every Cloud SQL instance has it) is refused, whatever the host, port or user, so a
+proxy on `127.0.0.1` cannot slip through.
 
 ### Feed the Monster content (optional)
 

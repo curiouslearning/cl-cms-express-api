@@ -45,3 +45,33 @@ Feature: Db commands get a context (spec 009)
       | db:seed     |
       | db:reset    |
       | db:seed:ftm |
+
+  Scenario Outline: Fixtures, reset and FTM content refuse a Cloud SQL IAM user before connecting (spec 013 T005)
+    When I run "db:<command>" against the URL "<url>"
+    Then it should fail naming "db:<command> refuses a Cloud SQL IAM user"
+    And it should fail naming "only db:migrate runs on a deployed or shared database"
+
+    Examples:
+      | command  | url                                                                     |
+      | seed     | postgresql://cl-cms-api-runtime%40cl-cms-test.iam@127.0.0.1:5434/cms     |
+      | reset    | postgresql://cl-cms-api-runtime%40cl-cms-test.iam@127.0.0.1:5434/cms     |
+      | seed:ftm | postgresql://cl-cms-api-runtime%40cl-cms-test.iam@127.0.0.1:5434/cms     |
+      | seed     | postgresql://operator%40example.org@localhost:5432/cms                  |
+      | seed     | postgresql://migrator.iam@localhost:5432/cms                            |
+
+  Scenario: A command that is not local-only (like db:migrate) still runs as a Cloud SQL IAM user through a proxy
+    Given a probe command that does not need files
+    When I run the probe against the URL "postgresql://cl-cms-api-runtime%40cl-cms-test.iam@127.0.0.1:5434/cms"
+    Then the probe should have run
+
+  Scenario: A local-only command connected to a Cloud SQL instance is refused before it writes (spec 013 T005)
+    Given a local probe command
+    And the database turns out to be a Cloud SQL instance
+    When I run the probe against the URL "postgresql://postgres:secret@127.0.0.1:5434/cms"
+    Then it should fail naming "db:probe refuses a Cloud SQL instance"
+    And the probe should not have run
+
+  Scenario: A local-only command on a database that is not Cloud SQL runs
+    Given a local probe command
+    When I run the probe against the URL "postgresql://cms:cms@localhost:5432/cms"
+    Then the probe should have run
