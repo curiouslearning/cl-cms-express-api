@@ -49,7 +49,7 @@ target, through the connector or a proxy, on any port.
   - **Change**: `isCloudSqlDatabase(db)` (`client.ts`), pre- and post-connect guards in `runDbCommand`
     (`cli.ts`, detection injectable), `local.ts`; `env.README.md`.
 
-- [ ] T006 [US4] A real-environment choice of how to connect wins over `.env`; non-destructive credentials for migrating.
+- [X] T006 [US4] A real-environment choice of how to connect wins over `.env`; non-destructive credentials for migrating.
   - **Red first**: `env-file.service.feature`: with `CLOUD_SQL_CONNECTION_NAME` in the real environment, the file's
     `DATABASE_URL` is not loaded (and the other way round, the file's Cloud SQL settings yield to a real
     `DATABASE_URL`); other file values still load.

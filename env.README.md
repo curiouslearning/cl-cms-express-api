@@ -104,16 +104,51 @@ pure-JavaScript `pg`, so no C++ build tools are needed.
 ### Migrating a Cloud SQL database (spec 013)
 
 The test environment's Cloud SQL instance only accepts the Cloud SQL connector with IAM database authentication. Run
-`npm run db:migrate` from a machine with Google credentials that may act as the runtime service account, either way:
+`npm run db:migrate` from a machine whose Google account may impersonate the runtime service account
+(`roles/iam.serviceAccountTokenCreator` on it), either way below.
 
-1. **Through the connector** (the API's own path): `gcloud auth application-default login
-   --impersonate-service-account=<runtime SA email>`, then
-   `DATABASE_URL= CLOUD_SQL_CONNECTION_NAME=<project:region:instance> DB_IAM_USER=<SA email without
-   .gserviceaccount.com> DB_NAME=cms npm run db:migrate`.
+**Your `.env` stays as it is.** The real environment chooses how to connect: setting `CLOUD_SQL_CONNECTION_NAME` in
+the shell makes the `.env` file's `DATABASE_URL` yield, and setting `DATABASE_URL` in the shell makes the file's Cloud
+SQL settings yield (spec 013 T006). This matters on Windows: PowerShell cannot hide a file value with an empty one,
+because `$env:DATABASE_URL = ""` deletes the variable and the file's value would load.
+
+**Credentials without touching your own ADC.** `gcloud auth application-default login --impersonate-service-account`
+overwrites your Application Default Credentials, which OpenTofu also uses. Keep the impersonated credentials in a
+separate gcloud config directory and point only this command at them:
+
+PowerShell:
+
+```powershell
+$env:CLOUDSDK_CONFIG = "$HOME\.config\gcloud-cl-cms-migrate"     # a separate gcloud config: your own is untouched
+gcloud auth application-default login --impersonate-service-account=<runtime SA email>
+$env:GOOGLE_APPLICATION_CREDENTIALS = "$env:CLOUDSDK_CONFIG\application_default_credentials.json"
+$env:CLOUD_SQL_CONNECTION_NAME = "<project:region:instance>"
+$env:DB_IAM_USER = "<runtime SA email without .gserviceaccount.com>"
+$env:DB_NAME = "cms"
+npm run db:migrate
+Remove-Item Env:CLOUDSDK_CONFIG, Env:GOOGLE_APPLICATION_CREDENTIALS, Env:CLOUD_SQL_CONNECTION_NAME, Env:DB_IAM_USER, Env:DB_NAME
+```
+
+bash:
+
+```bash
+export CLOUDSDK_CONFIG=~/.config/gcloud-cl-cms-migrate
+gcloud auth application-default login --impersonate-service-account=<runtime SA email>
+GOOGLE_APPLICATION_CREDENTIALS=$CLOUDSDK_CONFIG/application_default_credentials.json \
+CLOUD_SQL_CONNECTION_NAME=<project:region:instance> DB_IAM_USER=<SA email without .gserviceaccount.com> DB_NAME=cms \
+  npm run db:migrate
+unset CLOUDSDK_CONFIG
+```
+
+If your ADC was already overwritten by an impersonating login, restore it with `gcloud auth application-default login`
+(no flags) in a shell without `CLOUDSDK_CONFIG`.
+
+1. **Through the connector** (the API's own path): the commands above.
 2. **Through the Cloud SQL Auth Proxy**: `cloud-sql-proxy --auto-iam-authn --impersonate-service-account=<runtime SA
-   email> --port 5434 <project:region:instance>`, then
-   `DATABASE_URL=postgresql://<SA email without .gserviceaccount.com, @ as %40>@127.0.0.1:5434/cms?sslmode=disable
-   npm run db:migrate`.
+   email> --port 5434 <project:region:instance>` (the proxy impersonates from your own ADC without changing it), then
+   in another shell `DATABASE_URL=postgresql://<SA email without .gserviceaccount.com, @ as %40>@127.0.0.1:5434/cms?sslmode=disable
+   npm run db:migrate` (PowerShell: `$env:DATABASE_URL = "postgresql://…"`; the `.env` file's Cloud SQL settings, if
+   any, yield to it).
 
 Deployed and shared databases get **migrations only**: `db:migrate`, plus the test admins the API itself adds at
 start-up under `CMS_DEPLOYMENT=test`. `db:seed`, `db:reset` and `db:seed:ftm` refuse any Cloud SQL target, three ways:
