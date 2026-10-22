@@ -121,7 +121,7 @@ with the other `[P]` tasks of its phase.
     `src/features/apps/fixtures/ftm-definition.json`; `__tests__/fixtures/ftm-english-full.json` and
     `ftm-arabic-full.json` (copied from `FeedTheMonsterJS/lang/<language>/ftm_<language>.json`, LF).
 
-- [ ] T009 [US2] [US4] Byte-for-byte agreement with ftm-cms's 3.0.0 public schema (SC-009).
+- [X] T009 [US2] [US4] Byte-for-byte agreement with ftm-cms's 3.0.0 public schema (SC-009).
   - **Red first**: `apps.ftm-public-schema.service.feature`: importing ftm-cms's 3.0.0 authoring schema gives no error
     and no raw node; `compile(import(authoring)).publicSchema` serialized as contract §5.1 equals ftm-cms's
     `content-schema-3.0.0.public.json` byte for byte; its four `cms-*` definitions equal `cms-public-defs.json`; the

@@ -1,0 +1,598 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Feed The Monster content document",
+  "description": "The level content for one language of Feed The Monster: game title, feedback texts and audios, and the list of levels with their puzzles. The game loads this document from the URL in the `content` launch parameter. Stone texts, prompt texts and prompt recordings are references to the CMS's graphemes, words and sounds: editors pick them, and the CMS sends the game the full grapheme, word or sound object instead of the reference (see schemas/content-schema-3.0.0.public.json).",
+  "x-schema-version": "3.0.0",
+  "type": "object",
+  "required": [
+    "title",
+    "RightToLeft",
+    "FeedbackTexts",
+    "FeedbackAudios",
+    "OtherAudios",
+    "majversion",
+    "minversion",
+    "Levels"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "title": {
+      "title": "Game title",
+      "description": "Game title shown on the start screen, in the content's language (for example \"Feed the Monster\"). Titles longer than 20 characters are shown in a smaller font.",
+      "type": "string",
+      "minLength": 1
+    },
+    "RightToLeft": {
+      "title": "Right-to-left script",
+      "description": "Set to true for right-to-left scripts (Arabic, Farsi, Pashto, Urdu, ...). Controls the writing direction of the prompt text. Leave false for left-to-right scripts.",
+      "type": "boolean",
+      "default": false
+    },
+    "FeedbackTexts": {
+      "title": "Praise words",
+      "description": "Praise words shown after a correct answer, in order: \"Fantastic!\", \"Great!\", \"Amazing!\" (translated). The game uses at most the first three. Should line up one-to-one with FeedbackAudios.",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 3,
+      "items": {
+        "title": "Praise word",
+        "description": "One translated praise word.",
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "FeedbackAudios": {
+      "title": "Praise recordings",
+      "description": "Recordings of the praise words, in the same order as FeedbackTexts (fantastic, great, amazing). The game uses at most the first three.",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 3,
+      "items": {
+        "$ref": "#/$defs/audioUrl"
+      }
+    },
+    "OtherAudios": {
+      "title": "Other voice-over recordings",
+      "description": "Extra voice-over clips, keyed by the English phrase they say. The game recognises \"Select your player\", \"Watch me grow\" and \"Are you sure\". Every value is an audio URL.",
+      "type": "object",
+      "properties": {
+        "Select your player": {
+          "title": "\"Select your player\" recording",
+          "description": "Recording of \"Select your player\".",
+          "$ref": "#/$defs/audioUrl"
+        },
+        "Watch me grow": {
+          "title": "\"Watch me grow\" recording",
+          "description": "Recording of \"Watch me grow\".",
+          "$ref": "#/$defs/audioUrl"
+        },
+        "Are you sure": {
+          "title": "\"Are you sure?\" recording",
+          "description": "Recording of \"Are you sure?\" (exit confirmation).",
+          "$ref": "#/$defs/audioUrl"
+        }
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/audioUrl"
+      }
+    },
+    "majversion": {
+      "title": "Content major version",
+      "description": "Major version of this content. Together with minversion it forms the content version (majversion.minversion) that the game uses to detect new content and refresh its offline cache. Increase it (or minversion) whenever you publish a change.",
+      "type": "integer",
+      "minimum": 0
+    },
+    "minversion": {
+      "title": "Content minor version",
+      "description": "Minor version of this content. See majversion.",
+      "type": "integer",
+      "minimum": 0
+    },
+    "langname": {
+      "title": "Language name",
+      "description": "Display name of the language, usually upper case (for example \"ENGLISH\"). When the launch URL has no cr_lang parameter, the game uses it lowercased (\"english\") as the language for fonts, analytics and saved progress; without either, it uses english. Recommended.",
+      "type": "string",
+      "minLength": 1
+    },
+    "version": {
+      "title": "Legacy version",
+      "description": "Legacy single version string, shown in debug builds only when majversion/minversion are missing. Not needed for new content.",
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "number"
+        }
+      ]
+    },
+    "aboutCompany": {
+      "title": "About text (legacy)",
+      "description": "Optional legacy \"about\" text. The game stores it but does not display it today.",
+      "type": "string"
+    },
+    "descriptionText": {
+      "title": "Description text (legacy)",
+      "description": "Optional legacy description text. The game stores it but does not display it today.",
+      "type": "string"
+    },
+    "Levels": {
+      "title": "Levels",
+      "description": "The levels in play order. The first level is level 0. The level selection map shows them in this order.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/level"
+      }
+    }
+  },
+  "$defs": {
+    "audioUrl": {
+      "title": "Audio URL",
+      "description": "Absolute http(s) URL of a recording, for example https://feedthemonster.curiouscontent.org/lang/english/audios/a.mp3 or a CMS public audio link. Other hosts must allow cross-origin requests (Access-Control-Allow-Origin). MP3 or WAV plays everywhere; OGG and WebM play only where the browser can decode them (Chromium-based browsers, Android WebView and Firefox do; Safari and iOS vary by version). (Some older content has a leading space before the URL; it is tolerated but should be avoided.)",
+      "type": "string",
+      "pattern": "^\\s*https?://\\S+$"
+    },
+    "level": {
+      "title": "Level",
+      "description": "One level: its settings (LevelMeta) and its puzzles.",
+      "type": "object",
+      "required": [
+        "LevelMeta",
+        "Puzzles"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "LevelMeta": {
+          "title": "Level settings",
+          "$ref": "#/$defs/levelMeta"
+        },
+        "Puzzles": {
+          "title": "Puzzles",
+          "description": "The puzzles (segments) of the level, played in order. A level is usually 4 or 5 puzzles.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/puzzle"
+          }
+        }
+      }
+    },
+    "levelMeta": {
+      "title": "Level settings",
+      "description": "Settings for a level.",
+      "type": "object",
+      "required": [
+        "LevelNumber",
+        "PromptType",
+        "LevelType"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "LevelNumber": {
+          "title": "Level number",
+          "description": "Zero-based level number. Should match the level's position in Levels. Used for progress, scoring, tutorials and the background season (it changes every 10 levels).",
+          "type": "integer",
+          "minimum": 0
+        },
+        "PromptType": {
+          "title": "Prompt type",
+          "description": "How the prompt is given. \"Visible\": the letter or word is shown on screen (and can be played). \"Hidden\": only an audio play button is shown, so the child must listen (sound puzzles).",
+          "enum": [
+            "Visible",
+            "Hidden"
+          ],
+          "default": "Visible"
+        },
+        "LevelType": {
+          "title": "Level type",
+          "description": "The kind of puzzle. \"LetterOnly\": feed the monster the single letter in the prompt. \"LetterInWord\": the prompt is a word and the child feeds its target letter (usually the first). \"Word\": the child spells the whole word, one stone per letter, in order.",
+          "enum": [
+            "LetterOnly",
+            "LetterInWord",
+            "Word"
+          ],
+          "default": "LetterOnly"
+        },
+        "csvType": {
+          "title": "Authoring template",
+          "description": "Name of the authoring template the level came from: match (LetterOnly, visible), matchSound (LetterOnly, hidden), matchfirst (LetterInWord), spell (Word, visible), spellSound (Word, hidden). Informational; the game does not read it.",
+          "enum": [
+            "match",
+            "matchSound",
+            "matchfirst",
+            "spell",
+            "spellSound"
+          ]
+        },
+        "PromptFadeout": {
+          "title": "Prompt fade-out (legacy)",
+          "description": "Legacy prompt fade-out setting from the authoring sheets (0, or a small number of seconds). Informational; the game does not read it. Older content stores it as a text number such as \"4\".",
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string",
+              "pattern": "^-?[0-9]+$"
+            }
+          ]
+        },
+        "LetterGroup": {
+          "title": "Letter group",
+          "description": "Letter group (phonics set) this level belongs to, from the curriculum. Informational; the game does not read it.",
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "puzzle": {
+      "title": "Puzzle",
+      "description": "One puzzle (segment) of a level: what the child hears or sees, the correct stone(s) and the other stones on screen.",
+      "type": "object",
+      "required": [
+        "SegmentNumber",
+        "prompt",
+        "targetstones",
+        "foilstones"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "SegmentNumber": {
+          "title": "Puzzle number",
+          "description": "Zero-based position of the puzzle in the level. Segment 0 of a level is the one where the tutorial hand can appear.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "prompt": {
+          "title": "Prompt",
+          "$ref": "#/$defs/prompt"
+        },
+        "targetstones": {
+          "title": "Target stones",
+          "description": "The correct stone(s). LetterOnly and LetterInWord levels have one target stone. Word levels have one stone per letter (or letter group) of the word, in spelling order.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/stone"
+          }
+        },
+        "foilstones": {
+          "title": "Distractor stones",
+          "description": "Distractor stones shown together with the target stone(s). The list may also contain a target letter: the game removes one copy of each target, keeps at most 8 stones in total (dropping distractors from the start of the list) and always adds the targets.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/stone"
+          }
+        }
+      }
+    },
+    "prompt": {
+      "title": "Prompt",
+      "description": "What the child is asked to find.",
+      "type": "object",
+      "required": [
+        "PromptText",
+        "PromptAudio"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "PromptText": {
+          "title": "Prompt text",
+          "description": "The letter (grapheme) or word of the prompt. Shown on screen when PromptType is Visible. Pick a grapheme for LetterOnly levels and a word for LetterInWord and Word levels.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/cms-grapheme"
+            },
+            {
+              "$ref": "#/$defs/cms-word"
+            }
+          ]
+        },
+        "PromptAudio": {
+          "title": "Prompt recording",
+          "description": "The recording played for the prompt. Pick a sound (one sound of a grapheme, with its recording) for letter prompts, as LetterOnly and LetterInWord levels play the target letter's sound; pick a word to play the whole word's recording, as Word levels do. When the chosen sound or word has no recording yet, the prompt plays nothing.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/cms-word"
+            },
+            {
+              "$ref": "#/$defs/cms-sound"
+            }
+          ]
+        }
+      }
+    },
+    "stone": {
+      "title": "Stone",
+      "description": "A stone the child can drag to the monster.",
+      "type": "object",
+      "required": [
+        "StoneText"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "StoneText": {
+          "title": "Stone text",
+          "description": "The grapheme printed on the stone: a letter or a letter group such as \"sh\".",
+          "$ref": "#/$defs/cms-grapheme"
+        }
+      }
+    },
+    "cms-grapheme": {
+      "title": "Grapheme",
+      "description": "A grapheme picked in the CMS, resolved when the content was saved: its text, image and sounds. Open: the CMS may add keys; readers ignore unknown keys.",
+      "type": "object",
+      "required": [
+        "type",
+        "id",
+        "text",
+        "imageUrl",
+        "sounds"
+      ],
+      "properties": {
+        "type": {
+          "title": "Kind",
+          "enum": [
+            "grapheme"
+          ]
+        },
+        "id": {
+          "title": "Grapheme id",
+          "type": "string",
+          "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+        },
+        "text": {
+          "title": "Text",
+          "description": "The letter or letter group, e.g. \"a\" or \"sh\".",
+          "type": "string",
+          "minLength": 1
+        },
+        "imageUrl": {
+          "title": "Image URL",
+          "description": "Absolute URL of the grapheme image, or null when it has none.",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "sounds": {
+          "title": "Sounds",
+          "description": "The grapheme's sounds, in the grapheme's sort order.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/cms-grapheme-sound"
+          }
+        }
+      }
+    },
+    "cms-word": {
+      "title": "Word",
+      "description": "A word picked in the CMS, resolved when the content was saved: its text, recording and segments. Open: the CMS may add keys; readers ignore unknown keys.",
+      "type": "object",
+      "required": [
+        "type",
+        "id",
+        "text",
+        "audioUrl",
+        "segments"
+      ],
+      "properties": {
+        "type": {
+          "title": "Kind",
+          "enum": [
+            "word"
+          ]
+        },
+        "id": {
+          "title": "Word id",
+          "type": "string",
+          "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+        },
+        "text": {
+          "title": "Text",
+          "description": "The word, e.g. \"cat\".",
+          "type": "string",
+          "minLength": 1
+        },
+        "audioUrl": {
+          "title": "Recording URL",
+          "description": "Absolute URL of the recording (a CMS public audio link), or null when there is no recording yet. The game plays nothing for null.",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "segments": {
+          "title": "Segments",
+          "description": "The graphemes of the word in word order, each with the grapheme sound it makes in this word.",
+          "type": "array",
+          "items": {
+            "title": "Segment",
+            "type": "object",
+            "required": [
+              "grapheme",
+              "sound"
+            ],
+            "properties": {
+              "grapheme": {
+                "title": "Grapheme",
+                "description": "The grapheme of this segment.",
+                "type": "object",
+                "required": [
+                  "id",
+                  "text"
+                ],
+                "properties": {
+                  "id": {
+                    "title": "Grapheme id",
+                    "type": "string",
+                    "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+                  },
+                  "text": {
+                    "title": "Grapheme text",
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              },
+              "sound": {
+                "$ref": "#/$defs/cms-grapheme-sound"
+              }
+            }
+          }
+        }
+      }
+    },
+    "cms-sound": {
+      "title": "Sound",
+      "description": "One sound of a grapheme (a grapheme-phoneme correspondence) picked in the CMS, with its recording and its grapheme. Open: the CMS may add keys; readers ignore unknown keys.",
+      "type": "object",
+      "required": [
+        "type",
+        "id",
+        "phoneme",
+        "audioUrl",
+        "grapheme"
+      ],
+      "properties": {
+        "type": {
+          "title": "Kind",
+          "enum": [
+            "sound"
+          ]
+        },
+        "id": {
+          "title": "Sound id",
+          "type": "string",
+          "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+        },
+        "phoneme": {
+          "title": "Phoneme",
+          "description": "The phoneme of the sound: its display label (for example \"/k/\") and its IPA symbol, or null.",
+          "type": "object",
+          "required": [
+            "label",
+            "ipa"
+          ],
+          "properties": {
+            "label": {
+              "title": "Phoneme label",
+              "type": "string"
+            },
+            "ipa": {
+              "title": "IPA",
+              "description": "IPA symbol of the phoneme, or null when not set.",
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        },
+        "audioUrl": {
+          "title": "Recording URL",
+          "description": "Absolute URL of the recording (a CMS public audio link), or null when there is no recording yet. The game plays nothing for null.",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "grapheme": {
+          "title": "Grapheme",
+          "description": "The grapheme this sound belongs to.",
+          "type": "object",
+          "required": [
+            "id",
+            "text"
+          ],
+          "properties": {
+            "id": {
+              "title": "Grapheme id",
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+            },
+            "text": {
+              "title": "Grapheme text",
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      }
+    },
+    "cms-grapheme-sound": {
+      "title": "Grapheme sound",
+      "description": "A sound inside a grapheme (sounds) or a word (segments): its phoneme and recording. Open: the CMS may add keys; readers ignore unknown keys.",
+      "type": "object",
+      "required": [
+        "id",
+        "phoneme",
+        "audioUrl"
+      ],
+      "properties": {
+        "id": {
+          "title": "Sound id",
+          "type": "string",
+          "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+        },
+        "phoneme": {
+          "title": "Phoneme",
+          "description": "The phoneme of the sound: its display label (for example \"/k/\") and its IPA symbol, or null.",
+          "type": "object",
+          "required": [
+            "label",
+            "ipa"
+          ],
+          "properties": {
+            "label": {
+              "title": "Phoneme label",
+              "type": "string"
+            },
+            "ipa": {
+              "title": "IPA",
+              "description": "IPA symbol of the phoneme, or null when not set.",
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        },
+        "audioUrl": {
+          "title": "Recording URL",
+          "description": "Absolute URL of the recording (a CMS public audio link), or null when there is no recording yet. The game plays nothing for null.",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    }
+  }
+}
