@@ -57,7 +57,7 @@ with the other `[P]` tasks of its phase.
   - **Add**: `src/features/apps/apps.definition.ts` (Zod schema with recursive nodes, `Definition`/`DefinitionNode`
     types via `z.infer`, `Problem` type, `checkStructure(definition)`).
 
-- [ ] T004 [P] [US1] Pattern safety (ReDoS) check.
+- [X] T004 [P] [US1] Pattern safety (ReDoS) check.
   - **Red first**: `apps.pattern.service.feature`: FTM's two patterns pass; `PATTERN_INVALID` for a pattern that does
     not compile with `u` and for 513 characters; `PATTERN_UNSAFE` for `(a+)+`, `(\w*)*`, `(?:x{2,})+`, `(a|ab)*`,
     `(\d+){2,}`, `\1`, `\k<n>`; safe: `[a+]+` (quantifier chars inside a class), `\(a+\)+` (escaped parens),
