@@ -10,4 +10,11 @@ export { publishingStateTable } from '@/features/publishing';
 export { sessionsTable } from '@/features/session';
 export { previewsTable } from '@/features/previews';
 export { graphemesTable, phonemesTable, graphemeSoundsTable, wordsTable, wordSegmentsTable } from '@/features/phonics';
-export { appsTable, appContentsTable } from '@/features/apps';
+export {
+  appsTable,
+  appContentsTable,
+  appSchemaVersionsTable,
+  appSchemaActivationsTable,
+  appContentVersionsTable,
+  appContentReferencesTable,
+} from '@/features/apps';

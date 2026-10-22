@@ -14,7 +14,7 @@ import { DOWN_FOLDER, readJournal, type JournalEntry } from '../migrations';
 import { formatRollback, migrationStatus, rollbackMigrations, type RollbackOptions } from '../rollback';
 import { seedDatabase } from '../seed';
 
-// Walking 14 migrations up, down and up again on a fresh database takes a few seconds.
+// Walking every migration up, down and up again on a fresh database takes a few seconds.
 jest.setTimeout(120_000);
 
 /** How long the after-scenario clean-up (closing the pool, dropping the scratch database) may take. */

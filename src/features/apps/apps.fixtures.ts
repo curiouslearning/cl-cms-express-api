@@ -27,6 +27,7 @@ export const appsFixtures = (): AppsSeed => {
     schemaVersion: FTM_SCHEMA_VERSION,
     // A copy of the schema file, not fetched from the app.
     schemaFetchedAt: null,
+    activeSchemaId: null,
     createdAt: new Date(SEEDED_AT),
     updatedAt: new Date(SEEDED_AT),
     createdBy: SEEDED_BY,
@@ -42,6 +43,7 @@ export const appsFixtures = (): AppsSeed => {
     updatedAt: new Date(SEEDED_AT),
     createdBy: SEEDED_BY,
     updatedBy: SEEDED_BY,
+    syncedAt: null,
   };
   return { apps: [app], contents: [content] };
 };

@@ -1,10 +1,23 @@
-import type { appContentsTable, appsTable } from './apps.schema';
+import type {
+  appContentReferencesTable,
+  appContentsTable,
+  appContentVersionsTable,
+  appSchemaActivationsTable,
+  appSchemaVersionsTable,
+  appsTable,
+} from './apps.schema';
 
-/** Stored rows (constitution II). */
+/** Stored rows (constitution II); internal insertion-order columns (`seq`) are left out. */
 export type AppRecord = typeof appsTable.$inferSelect;
 export type AppContentRecord = typeof appContentsTable.$inferSelect;
 /** A content without its document, for lists. */
 export type AppContentSummaryRecord = Omit<AppContentRecord, 'data'>;
+export type AppSchemaVersionRecord = typeof appSchemaVersionsTable.$inferSelect;
+export type AppSchemaActivationRecord = Omit<typeof appSchemaActivationsTable.$inferSelect, 'seq'>;
+export type AppContentVersionRecord = Omit<typeof appContentVersionsTable.$inferSelect, 'seq'>;
+/** A content version without its documents, for lists. */
+export type AppContentVersionSummaryRecord = Omit<AppContentVersionRecord, 'data' | 'resolved'>;
+export type AppContentReferenceRecord = typeof appContentReferencesTable.$inferSelect;
 
 /** The whole seed (or any seed) of the apps tables. */
 export interface AppsSeed {
@@ -12,9 +25,11 @@ export interface AppsSeed {
   contents: AppContentRecord[];
 }
 
-export type AppPatch = Partial<Pick<AppRecord, 'name' | 'url' | 'schema' | 'schemaVersion' | 'schemaFetchedAt' | 'updatedAt'>>;
+export type AppPatch = Partial<
+  Pick<AppRecord, 'name' | 'url' | 'schema' | 'schemaVersion' | 'schemaFetchedAt' | 'activeSchemaId' | 'updatedAt'>
+>;
 export type AppContentPatch = Partial<
-  Pick<AppContentRecord, 'name' | 'langCode' | 'schemaVersion' | 'data' | 'updatedAt' | 'updatedBy'>
+  Pick<AppContentRecord, 'name' | 'langCode' | 'schemaVersion' | 'data' | 'updatedAt' | 'updatedBy' | 'syncedAt'>
 >;
 
 /**

@@ -15,6 +15,7 @@ const app = (name: string): AppRecord => ({
   schema: { type: 'object', 'x-schema-version': '1.0.0' },
   schemaVersion: '1.0.0',
   schemaFetchedAt: null,
+  activeSchemaId: null,
   createdAt: AT,
   updatedAt: AT,
   createdBy: BY,
@@ -31,6 +32,7 @@ const content = (appId: string, name: string, langCode: string): AppContentRecor
   updatedAt: AT,
   createdBy: BY,
   updatedBy: BY,
+  syncedAt: null,
 });
 
 const list = (text: string): string[] => (text === '' ? [] : text.split(', '));
@@ -270,6 +272,24 @@ export const appsRepositoryContract =
         expect(stored?.updatedBy).toBe('admin@curiouslearning.org');
       },
     );
+
+    // Spec 017 -------------------------------------------------------------------------------------------------
+
+    then(/^the app "([^"]*)" should have no active schema version$/, async (name: string) => {
+      expect((await repo.findApp((await appNamed(name)).id))?.activeSchemaId).toBeNull();
+    });
+
+    then(/^the content "([^"]*)" should have no sync time$/, async (name: string) => {
+      expect((await repo.findContent((await contentNamed(name)).id))?.syncedAt).toBeNull();
+    });
+
+    when(/^I mark the content "([^"]*)" as synced at "([^"]*)"$/, async (name: string, at: string) => {
+      result = await repo.updateContent((await contentNamed(name)).id, { syncedAt: new Date(at) });
+    });
+
+    then(/^the content "([^"]*)" should have the sync time "([^"]*)"$/, async (name: string, at: string) => {
+      expect((await repo.findContent((await contentNamed(name)).id))?.syncedAt?.toISOString()).toBe(at);
+    });
 
     // Races -------------------------------------------------------------------------------------------------------
 

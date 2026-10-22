@@ -195,6 +195,7 @@ export function createAppsService({
         schema,
         schemaVersion,
         schemaFetchedAt: uploaded === undefined ? at : null,
+        activeSchemaId: null,
         createdAt: at,
         updatedAt: at,
         createdBy: by,
@@ -258,6 +259,7 @@ export function createAppsService({
         updatedAt: at,
         createdBy: by,
         updatedBy: by,
+        syncedAt: null,
       });
       if (row === 'no-app') throw appNotFound(appId);
       if (row === 'no-language') throw unknownLanguage(langCode);

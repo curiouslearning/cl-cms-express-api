@@ -114,3 +114,21 @@ Feature: Apps repository contract
   Scenario: Deletes racing with content inserts never leave a content without its app
     When an app is deleted while a content is inserted for it, 10 times
     Then no round should have both deleted the app and kept the content
+
+  # ── Spec 017: the active schema version and the mirror sync time (migration 0014) ──────────────────────────────
+
+  Scenario: A new app has no active schema version
+    When I insert the app "Zebra"
+    Then the app "Zebra" should have no active schema version
+    When I rename the app "Zebra" to "Yak"
+    Then the app "Yak" should have no active schema version
+
+  Scenario: A new content has no sync time and keeps it through a patch that does not set it
+    When I insert the content "Level pack" in "fr" for "Feed The Monster"
+    Then the content "Level pack" should have no sync time
+    When I replace the document of the content "Level pack" in "fr" stamped "0.9.0"
+    Then the content "Level pack" should have no sync time
+    When I mark the content "Level pack" as synced at "2026-10-22T10:00:00.000Z"
+    Then the content "Level pack" should have the sync time "2026-10-22T10:00:00.000Z"
+    When I rename the content "Level pack" to "Level pack 2"
+    Then the content "Level pack 2" should have the sync time "2026-10-22T10:00:00.000Z"

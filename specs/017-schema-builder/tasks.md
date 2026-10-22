@@ -22,7 +22,7 @@ with the other `[P]` tasks of its phase.
 
 ## Phase 1: Schema, migration, ports
 
-- [ ] T001 [US1] [US4] [US8] Migration `0014_schema_builder` (expand) with its guarded down; new tables and columns in
+- [X] T001 [US1] [US4] [US8] Migration `0014_schema_builder` (expand) with its guarded down; new tables and columns in
   the schema code; records gain the new fields.
   - **Red first**: `apps.repository.feature` (mock and Postgres): a new app has `activeSchemaId` null; a new content has
     `syncedAt` null and keeps it through a patch that does not set it. 016's `migrations.service.feature` fails until the

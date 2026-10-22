@@ -148,6 +148,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
       schema: schemaAt('1.0.0'),
       schemaVersion: '1.0.0',
       schemaFetchedAt: at,
+      activeSchemaId: null,
       createdAt: at,
       updatedAt: at,
       createdBy: 'admin@curiouslearning.org',
