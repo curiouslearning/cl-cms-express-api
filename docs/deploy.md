@@ -87,6 +87,16 @@ needs only the database settings of the service. Deployed databases get **migrat
 as a deployment (`db:migrate` and start-up mark it when `CMS_DEPLOYMENT` is set, so an SSH tunnel to the VM cannot reset
 it either), and on Cloud SQL.
 
+### Schema rollback (spec 016)
+
+Every migration has a down (`drizzle/down/<tag>.sql`), and the image carries them. `node dist/db.js status` prints the
+schema's `head:`; `node dist/db.js rollback --to <tag> --deployment <name>` rolls the schema back in one transaction,
+refusing (before any change, with its own exit code) a step that would destroy data without `--allow-data-loss`, an
+irreversible step, a missing or wrong `--deployment` on a marked database, and a database migrated by a newer image.
+Run it with the image that applied the migrations (the new one). When to roll back versus fix forward, the
+expand/contract practice and the runbook: [`docs/migrations.md`](migrations.md); what `deploy-vm.sh` runs and the exit
+codes: `specs/016-migration-rollback/contracts/rollback-cli.md`.
+
 ### Database on the VM (spec 015)
 
 The `postgres` container (Postgres 16, data on the VM's persistent disk) is reached at `postgres:5432` inside the

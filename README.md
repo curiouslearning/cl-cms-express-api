@@ -13,9 +13,9 @@ npm run db:seed           # load the mock fixtures; running it again changes not
 npm run dev
 ```
 
-The server listens on `PORT` (default 3000). Local development uses PostgreSQL 16 installed natively (Laragon on
-Windows, or the portable binaries; no Docker): set it up once as described in
-[`env.README.md`](env.README.md#local-postgres). To run without any database, set `DATA_SOURCE=mock`: every
+The server listens on `PORT` (default 3000; locally the standalone API uses host port 5713, `PORT=5713`). Development
+runs in WSL with Docker: PostgreSQL 16 is a `postgres:16` container and the gates run in `node:22-bookworm-slim`
+containers, as described in [`env.README.md`](env.README.md#local-postgres). To run without any database, set `DATA_SOURCE=mock`: every
 repository is then an in-memory mock seeded from the fixtures (what `npm test` and CI use; data is lost on restart).
 `npm ci` needs no C++ build tools.
 Configuration: `.env` (or `ENV_FILE`) is read at start-up, and real environment variables win over it. Every variable
@@ -32,7 +32,7 @@ is annotated in `.env.example`; where to get each value (local and production) i
   creation. Responses carry `RateLimit-*` headers; over the limit the answer is 429 with `Retry-After`.
 - **Shutdown**: SIGTERM/SIGINT drains (readiness 503, `Connection: close`), lets in-flight requests finish within
   `SHUTDOWN_TIMEOUT_MS`, then exits. A second signal exits at once.
-- **Container**: `docker build -t cl-cms-api .` then `docker run -p 3000:3000 -e ALLOW_MOCK_AUTH=true cl-cms-api`.
+- **Container**: `docker build -t cl-cms-api .` then `docker run -p 127.0.0.1:5713:3000 -e ALLOW_MOCK_AUTH=true cl-cms-api`.
   The image is multi-stage on `node:22-bookworm-slim` and runs as `node`, with a `HEALTHCHECK` on `/health/live`.
   Mock auth must be allowed explicitly because the image runs with `NODE_ENV=production`.
 - **CI/CD**: CircleCI (`.circleci/config.yml`) runs the gates on every branch, deploys `main` to the test Cloud Run
@@ -49,7 +49,9 @@ is annotated in `.env.example`; where to get each value (local and production) i
 | `npm run db:seed`      | Load the fixtures (local database only; idempotent) |
 | `npm run db:reset`     | Drop and recreate the schema, migrate, seed, remove the local phonics files (local database only) |
 | `npm run db:seed:ftm`  | Load the Feed the Monster English tiles, words and audio (`FTM_SOURCE_DIR`; local database only; idempotent) |
-| `npm run db:generate`  | Generate a migration from the schema code (`-- --name <change>`) |
+| `npm run db:status`    | The schema's head, applied and pending migrations, deployment marker |
+| `npm run db:rollback`  | Roll migrations back with their downs (`-- --to <tag>` or `-- --steps <n>`; [`docs/migrations.md`](docs/migrations.md)) |
+| `npm run db:generate`  | Generate a migration from the schema code (`-- --name <change>`); write its down in `drizzle/down/` |
 | `npm run typecheck`    | `tsc --noEmit` with strict settings             |
 | `npm run lint`         | ESLint (typescript-eslint strictTypeChecked)    |
 | `npm run build`        | Typecheck + Vite SSR build → `dist/server.js` and the db CLI `dist/db.js` (`node dist/db.js migrate`) |

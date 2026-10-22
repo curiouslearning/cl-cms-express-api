@@ -1,4 +1,4 @@
-Feature: Database scripts (npm run db:migrate, db:seed, db:reset)
+Feature: Database scripts (npm run db:migrate, db:seed, db:reset, db:status, db:rollback)
   The scripts create the schema from the committed migrations, load the fixtures, and return a local database to
   its freshly seeded state, without Docker and without superuser rights. Each scenario uses its own empty database.
 
@@ -53,7 +53,7 @@ Feature: Database scripts (npm run db:migrate, db:seed, db:reset)
 
   Scenario: An unknown command is refused with the usage
     When I run "drop-everything"
-    Then it should fail with "usage: db <migrate|seed|reset|seed:ftm>"
+    Then it should fail with "usage: db <migrate|seed|reset|seed:ftm|status|rollback>"
 
   Scenario: Reset also removes the local phonics files and keeps every other file (spec 009)
     Given the database is migrated and seeded
@@ -123,8 +123,51 @@ Feature: Database scripts (npm run db:migrate, db:seed, db:reset)
     And the object store directory should be empty
 
   Scenario: Concurrent marks (migrate and the API's start-up at once) all succeed and leave one row (spec 015 T013)
-    Given an empty local database
     When 8 clients mark the database as the deployment "test" at the same time
     Then every mark should have succeeded
     And the database should be marked as the deployment "test"
     And the marker table should hold 1 row
+
+  Scenario: Status names the head of an empty and of a migrated database (spec 016)
+    When I run "status"
+    Then the report should mention "head: none"
+    And the report should mention "deployment: none"
+    When I run "migrate"
+    And I run "status"
+    Then the report should mention "head: 0013_session-profile"
+    And the report should mention "pending: none"
+
+  Scenario: Rollback through the db command, then migrate applies the migrations again (spec 016)
+    Given the database is migrated and seeded
+    When I run "rollback" with the arguments "--to 0011_apps"
+    Then the report should mention "rolled back 0013_session-profile, 0012_apps_schema_fetched_at; head is now 0011_apps"
+    When I run "rollback" with the arguments "--to 0011_apps"
+    Then the report should mention "nothing to roll back: head is already 0011_apps"
+    When I run "migrate"
+    Then every migration should be recorded once
+
+  Scenario: A marked database is rolled back only when --deployment names it, even through a tunnel-shaped URL (spec 016)
+    Given the database is migrated and seeded
+    And the database is marked as the deployment "test"
+    When I run "rollback" with the arguments "--to 0011_apps" through a tunnel-shaped URL to it
+    Then it should fail with "confirm with --deployment test"
+    When I run "status" with the arguments "" through a tunnel-shaped URL to it
+    Then the report should mention "head: 0013_session-profile"
+    And the report should mention "deployment: test"
+    When I run "rollback" with the arguments "--to 0011_apps --deployment test" through a tunnel-shaped URL to it
+    Then the report should mention "head is now 0011_apps"
+
+  Scenario Outline: The deployment confirmation on Postgres: another name, or a name for an unmarked database (spec 016 T011, US4.1, US4.3)
+    Given the database is migrated and seeded
+    And the database is marked as "<marker>"
+    And I remember the contents of the database
+    When I run "rollback" with the arguments "--to 0011_apps --deployment <given>" through a tunnel-shaped URL to it
+    Then it should fail with exit code 5 and "<message>"
+    And the database should hold exactly the remembered contents
+    When I run "status" with the arguments "" through a tunnel-shaped URL to it
+    Then the report should mention "head: 0013_session-profile"
+
+    Examples:
+      | marker | given | message                                                          |
+      | test   | prod  | --deployment prod does not match the database's marker "test"   |
+      |        | test  | the database is not marked as a deployment                      |

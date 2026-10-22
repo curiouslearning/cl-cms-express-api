@@ -12,6 +12,24 @@ import type { Database } from './client';
  */
 export const DEPLOYMENT_SCHEMA = 'cms_deployment';
 
+/**
+ * A deployment name is a safe token (spec 016 T015): it is printed on its own `deployment:` line by `db status` and
+ * compared by the deploy script, so a lower-case letter, then up to 31 lower-case letters, digits or "-". `none` is
+ * what `status` prints for an unmarked database, so it is never a name.
+ */
+export const DEPLOYMENT_NAME = /^[a-z][a-z0-9-]{0,31}$/;
+
+/** Why `value` cannot be CMS_DEPLOYMENT (a sentence naming the variable), or undefined when it can. */
+export function deploymentNameProblem(value: string): string | undefined {
+  const shown = JSON.stringify(value);
+  if (value !== value.trim()) return `CMS_DEPLOYMENT must not have surrounding whitespace (got ${shown})`;
+  if (value === 'none') return 'CMS_DEPLOYMENT must not be "none" (db status prints "none" for an unmarked database)';
+  if (!DEPLOYMENT_NAME.test(value)) {
+    return `CMS_DEPLOYMENT must be a lower-case letter, then up to 31 lower-case letters, digits or "-" (got ${shown})`;
+  }
+  return undefined;
+}
+
 /** The deployment the database is marked with, or null (no marker, or no table yet). */
 export async function deploymentOf(db: Database): Promise<string | null> {
   // Two queries: a statement naming a table that does not exist fails when parsed, whatever its CASE says.
@@ -28,9 +46,8 @@ export async function deploymentOf(db: Database): Promise<string | null> {
  * caller finds the schema and table already there.
  */
 export async function markDeployment(db: Database, deployment: string): Promise<void> {
-  if (deployment.trim() === '' || deployment !== deployment.trim()) {
-    throw new Error(`CMS_DEPLOYMENT "${deployment}" cannot mark a database`);
-  }
+  const problem = deploymentNameProblem(deployment);
+  if (problem !== undefined) throw new Error(`${problem}; the database was not marked`);
   await db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext('cms_deployment.marker'))`);
     await tx.execute(sql`create schema if not exists cms_deployment`);

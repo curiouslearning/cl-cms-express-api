@@ -4,7 +4,9 @@ import path from 'node:path';
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
 import { createFakeCloudSqlConnector, type FakeCloudSqlConnector } from '@test/support/fake-cloud-sql-connector';
 import { featurePath } from '@test/support/test-app';
-import { migrateCommand, runDbCommand, type DbCommand } from '../cli';
+import { describeFailure, migrateCommand, type DbFailure, rollbackCommand, runDbCommand, statusCommand, type DbCommand } from '../cli';
+import { DB_EXIT, DbCommandError, exitCodeOf } from '../exit-codes';
+import type { MigrationStatus, RollbackOptions, RollbackReport } from '../rollback';
 
 /** A local URL: the pool never connects, because the probe sends no query. */
 const DATABASE_URL = 'postgres://cms:cms@localhost:5432/cms_cli_probe';
@@ -129,15 +131,25 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     expect(fake.created()).toBe(0);
   });
 
-  const run = async (command: string, source: NodeJS.ProcessEnv, commands?: Record<string, DbCommand>): Promise<void> => {
+  let thrown: unknown;
+
+  const run = async (
+    command: string,
+    source: NodeJS.ProcessEnv,
+    commands?: Record<string, DbCommand>,
+    args: readonly string[] = [],
+  ): Promise<void> => {
+    thrown = undefined;
     try {
       report = await runDbCommand(command, {
         source: { DATABASE_URL, ...source },
         isCloudSql,
         deploymentOf,
+        args,
         ...(commands ? { commands } : {}),
       });
     } catch (error: unknown) {
+      thrown = error;
       failure = error instanceof Error ? error.message : String(error);
     }
   };
@@ -248,6 +260,126 @@ const steps: StepDefinitions = ({ given, when, then }) => {
 
   then('touching its object store should have failed', () => {
     expect(touchFailed).toBe(true);
+  });
+
+  // Spec 016: status and rollback, with the database work stubbed.
+  let rollbackCalls: RollbackOptions[] = [];
+  let commandMarker: string | null = null;
+
+  given(/^a rollback command with a stubbed rollback on a database marked as "(.*)"$/, (name: string) => {
+    reset();
+    rollbackCalls = [];
+    commandMarker = name === '' ? null : name;
+    probe = rollbackCommand({
+      deploymentOf: () => Promise.resolve(commandMarker),
+      rollback: (_db, options) => {
+        rollbackCalls.push(options);
+        const report: RollbackReport = {
+          from: '0013_x',
+          to: '0011_apps',
+          rolledBack: ['0013_x'],
+          holdingData: [],
+          dryRun: options.dryRun === true,
+        };
+        return Promise.resolve(report);
+      },
+    });
+  });
+
+  when(/^I run it with the arguments "(.*)"$/, async (line: string) => {
+    await run('rollback', {}, { rollback: probe }, line.split(' ').filter((word) => word !== ''));
+  });
+
+  then(/^it should fail with exit code (\d+) naming "(.*)"$/, (code: string, text: string) => {
+    expect(thrown).toBeInstanceOf(DbCommandError);
+    expect(exitCodeOf(thrown)).toBe(Number(code));
+    expect(failure).toContain(text);
+  });
+
+  then('the stubbed rollback should not have run', () => {
+    expect(rollbackCalls).toEqual([]);
+  });
+
+  const describeOptions = (options: RollbackOptions): string =>
+    [
+      'to' in options.target ? `to ${options.target.to}` : `steps ${String(options.target.steps)}`,
+      ...(options.allowDataLoss === true ? ['allow data loss'] : []),
+      ...(options.dryRun === true ? ['dry run'] : []),
+    ].join(', ');
+
+  then(/^the stubbed rollback should have been asked for "(.*)"$/, (text: string) => {
+    expect(failure).toBeUndefined();
+    expect(rollbackCalls.map(describeOptions)).toEqual([text]);
+  });
+
+  given(
+    /^a status command whose database is at "(.*)" with (\d+) of (\d+) applied, (\d+) unknown, pending "(.*)", marked as "(.*)"$/,
+    (head: string, applied: string, known: string, unknown: string, pending: string, marker: string) => {
+      reset();
+      const status: MigrationStatus = {
+        head,
+        applied: Number(applied),
+        known: Number(known),
+        unknown: Number(unknown),
+        pending: pending.split(',').map((tag) => tag.trim()).filter((tag) => tag !== ''),
+      };
+      probe = statusCommand({ status: () => Promise.resolve(status), deploymentOf: () => Promise.resolve(marker === '' ? null : marker) });
+    },
+  );
+
+  when('I run the status command', async () => {
+    await run('status', {}, { status: probe });
+  });
+
+  then(/^the report lines after the first should be "(.*)"$/, (lines: string) => {
+    expect(failure).toBeUndefined();
+    expect(report?.split('\n').slice(1).join(' | ')).toBe(lines);
+  });
+
+  let described: DbFailure | undefined;
+
+  const failures: Record<string, () => unknown> = {
+    'a data-loss refusal "x"': () => new DbCommandError('x', DB_EXIT.dataLoss),
+    'a usage error "bad"': () => new DbCommandError('bad', DB_EXIT.usage),
+    'a usage error "usage: db <a|b>"': () => new DbCommandError('usage: db <a|b>', DB_EXIT.usage),
+    'a failed rollback "y"': () => new DbCommandError('y', DB_EXIT.failed),
+    'a connection refused': () => Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:5432'), { code: 'ECONNREFUSED' }),
+    'an error "boom"': () => new Error('boom'),
+    'an irreversible refusal with manual steps': () =>
+      new DbCommandError('0014_x is irreversible (lost); by hand: 1. restore; 2. delete the row', DB_EXIT.irreversible, 'manual steps for 0014_x:\n  1. restore\n  2. delete the row'),
+    'a deployment refusal': () => new DbCommandError('confirm with --deployment test', DB_EXIT.deployment),
+    'an unknown-migration refusal': () => new DbCommandError('migrated by a newer image', DB_EXIT.unknownMigration),
+    'an error over two lines': () => new Error('relation "x" does not exist\n  LINE 1: DROP TABLE x'),
+    'a refusal over two lines': () => new DbCommandError('first\nsecond', DB_EXIT.dataLoss),
+    'the string "boom"': () => 'boom',
+  };
+
+  when(/^"(.*)" fails with (.*)$/, (command: string, name: string) => {
+    const make = failures[name];
+    if (!make) throw new Error(`No failure "${name}"`);
+    described = describeFailure(command, make(), { DATABASE_URL });
+  });
+
+  when(/^without database settings, "(.*)" fails with (.*)$/, (command: string, name: string) => {
+    const make = failures[name];
+    if (!make) throw new Error(`No failure "${name}"`);
+    described = describeFailure(command, make(), {});
+  });
+
+  then(/^the failure line should be "(.*)" with exit code (\d+)$/, (line: string, code: string) => {
+    expect({ line: described?.line, exitCode: described?.exitCode }).toEqual({ line, exitCode: Number(code) });
+  });
+
+  then('the failure should be exactly one line', () => {
+    expect(described?.line.split(/\r?\n/)).toHaveLength(1);
+  });
+
+  then(/^stdout should get "(.*)"$/, (text: string) => {
+    expect(described?.stdout).toBe(text.replace(/\\n/g, '\n'));
+  });
+
+  then('stdout should get nothing', () => {
+    expect(described?.stdout).toBeUndefined();
   });
 };
 

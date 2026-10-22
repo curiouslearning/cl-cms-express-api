@@ -8,6 +8,7 @@ import { featurePath } from '@test/support/test-app';
 import { runDbCommand } from '../cli';
 import { createDatabase, type DatabaseHandle } from '../client';
 import { deploymentOf, markDeployment } from '../deployment';
+import { exitCodeOf } from '../exit-codes';
 import { MIGRATIONS_FOLDER } from '../migrate';
 
 const journalEntries = (): number =>
@@ -41,12 +42,16 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     return inspect.db;
   };
 
-  const run = async (command: string, source: NodeJS.ProcessEnv): Promise<void> => {
+  let thrown: unknown;
+
+  const run = async (command: string, source: NodeJS.ProcessEnv, args: readonly string[] = []): Promise<void> => {
     report = undefined;
     failure = undefined;
+    thrown = undefined;
     try {
-      report = await runDbCommand(command, { source });
+      report = await runDbCommand(command, { source, args });
     } catch (error: unknown) {
+      thrown = error;
       failure = error instanceof Error ? error.message : String(error);
     }
   };
@@ -69,6 +74,9 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   };
 
   given('an empty local database', async () => {
+    // A second "empty local database" in one scenario replaces the first: drop it, never leak it (spec 016 T013).
+    await inspect?.close();
+    await scratch?.drop();
     scratch = await createScratchDatabase();
     inspect = createDatabase({ url: scratch.url, poolMax: 2, idleMs: 1_000, connectTimeoutMs: 5_000 });
     remembered = '';
@@ -123,6 +131,23 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
 
   when(/^I run "([^"]*)" through a tunnel-shaped URL to it$/, async (command: string) => {
     await run(command, { DATABASE_URL: tunnelShaped() });
+  });
+
+  when(
+    /^I run "([^"]*)" with the arguments "(.*?)"( through a tunnel-shaped URL to it)?$/,
+    async (command: string, line: string, tunnel: string | undefined) => {
+      const url = tunnel ? tunnelShaped() : scratch?.url;
+      await run(command, { DATABASE_URL: url }, line.split(' ').filter((word) => word !== ''));
+    },
+  );
+
+  and(/^the database is marked as "(.*)"$/, async (name: string) => {
+    if (name !== '') await markDeployment(db(), name);
+  });
+
+  then(/^it should fail with exit code (\d+) and "(.*)"$/, (code: string, text: string) => {
+    expect(exitCodeOf(thrown)).toBe(Number(code));
+    expect(failure).toContain(text);
   });
 
   then('it should not have failed', () => {

@@ -33,6 +33,10 @@ failure. Run it after Postgres is healthy and before (or while) starting `api`: 
 schema. `seed`, `reset` and `seed:ftm` are refused against `postgres` (not a local host) and any Cloud SQL target: test
 data stays migrations plus the two admins the API adds at start-up with `CMS_DEPLOYMENT=test`.
 
+Schema rollback (spec 016): `node dist/db.js status` and `node dist/db.js rollback --to <tag> --deployment <name>`,
+with the exit codes and what `deploy-vm.sh` should run on a failed smoke test, are in
+`specs/016-migration-rollback/contracts/rollback-cli.md`.
+
 ## Environment
 
 The full list with comments: `deploy/test-vm.env.example` (validated by a test). None of these values is a secret.

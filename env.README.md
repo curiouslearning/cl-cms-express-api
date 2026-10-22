@@ -46,7 +46,7 @@ A test (`src/config/__tests__/env-docs.feature`) fails if this file, `.env.examp
 | `FIREBASE_WEB_API_KEY` | when `AUTH_PROVIDER=firebase` | (none) | no (public, sent to the SPA) | leave empty | Firebase console → Project settings → General → Web API key |
 | `FIREBASE_AUTH_DOMAIN` | when `AUTH_PROVIDER=firebase` | (none) | no | leave empty | `<project>.firebaseapp.com` (or a custom auth domain); host name only |
 | `FIREBASE_TENANT_ID` | for a common (shared) auth project | (empty: no tenant) | no | leave empty | Identity Platform → Tenants → the CMS tenant's ID; empty for a dedicated project |
-| `CMS_DEPLOYMENT` | no | (empty) | no | leave empty | `test` in the test environment (adds the M23 test admins `miguelc@codev.com` and `miguelc@curiouslearning.org` to the allowlist at start-up, if absent), `production` in prod (the deploy check refuses `test` there) |
+| `CMS_DEPLOYMENT` | no | (empty) | no | leave empty. When set: a lower-case letter, then up to 31 lower-case letters, digits or `-` (`^[a-z][a-z0-9-]{0,31}$`), never `none`; anything else stops start-up and `db:migrate` (spec 016 T015) | `test` in the test environment (adds the M23 test admins `miguelc@codev.com` and `miguelc@curiouslearning.org` to the allowlist at start-up, if absent), `production` in prod (the deploy check refuses `test` there) |
 | `LOG_LEVEL` | no | `info` | no | `info` (or `debug`) | `info`; Cloud Logging parses the JSON lines |
 
 Test accounts (mock sign-in, any role): `admin@curiouslearning.org` (admin), `editor@curiouslearning.org` (user),
@@ -83,16 +83,32 @@ Example (common): the same with the shared project's values plus `FIREBASE_TENAN
 
 ### Local Postgres
 
-Local development runs on PostgreSQL 16 installed natively; no Docker is needed or used.
+Development runs in WSL (Ubuntu 24.04) with Docker: PostgreSQL 16 runs as a `postgres:16` container and the quality
+gates run in `node:22-bookworm-slim` containers with the repository mounted (no Node or Postgres installed on the
+host). The earlier native install (Laragon on Windows, `localhost:5432`) is no longer used.
 
-1. **Install and start Postgres 16** on `localhost:5432`:
-   - **Laragon** (Windows): Menu → Tools → Quick add → PostgreSQL, then Menu → PostgreSQL → Start. The binaries
-     (`psql`, `pg_ctl`) are under `<laragon>\bin\postgresql\pgsql-16.*\bin`, which may not be on `PATH`.
-   - **Portable binaries** (any OS): the EDB binaries ZIP; run `initdb -D <dir> -U postgres`, then
-     `pg_ctl -D <dir> start`. No installer needed.
-2. **Create the role and database** once, as the superuser:
-   `psql -U postgres -c "CREATE ROLE cms LOGIN PASSWORD 'cms' CREATEDB" -c "CREATE DATABASE cms OWNER cms"`.
-   `CREATEDB` lets `npm run test:db` create (and drop) its throwaway test database.
+- **The local CMS stack** (cl-cms-infra-tofu `local-up.sh`) serves the whole CMS at `http://localhost:5710` with its
+  Postgres on `127.0.0.1:5711`. It belongs to the stack: don't seed, reset or roll it back from here.
+- **The standalone API** (`npm run dev`, or the image) uses host port **5713**: `PORT=5713` for `npm run dev`, or
+  `docker run -p 127.0.0.1:5713:3000 …` for the image. Bind host ports to `127.0.0.1`.
+- **Gates and `test:db`** use a throwaway Postgres reached over its container's network, with no host port:
+
+  ```sh
+  docker run -d --name cl-cms-gates-pg -e POSTGRES_USER=cms -e POSTGRES_PASSWORD=cms -e POSTGRES_DB=cms postgres:16
+  docker run --rm --network container:cl-cms-gates-pg -v "$PWD":/app -w /app \
+    -e DATABASE_URL=postgres://cms:cms@localhost:5432/cms node:22-bookworm-slim \
+    bash -c 'npm ci && npm run typecheck && npm run lint && npm run test:coverage && npm run build && npm run test:db'
+  docker rm -f cl-cms-gates-pg
+  ```
+
+  `node_modules` must be Linux-built (`npm ci` in the container, as above, or once in WSL). Inside the container the
+  database is `localhost`, so the local-only commands (`db:seed`, `db:reset`) and `test:db` accept it.
+
+For a development database of your own, run the same `postgres:16` container with `-p 127.0.0.1:<port>:5432` on a free
+port of your block and point `DATABASE_URL` at it:
+
+1. **Start Postgres 16** as above (`POSTGRES_USER=cms` makes `cms` the owner, with the rights `npm run test:db` needs to
+   create and drop its throwaway database).
 3. **Create the schema and load the mock data**: `npm run db:migrate && npm run db:seed`. Both can be run again
    safely: they change nothing the second time.
 4. `npm run dev`. `GET /health/ready` lists `"database": "ok"`.

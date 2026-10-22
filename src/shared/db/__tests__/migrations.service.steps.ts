@@ -1,0 +1,120 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
+import { featurePath } from '@test/support/test-app';
+import { MIGRATIONS_FOLDER } from '../migrate';
+import { checkMigrations, DOWN_FOLDER, parseDown, readDown, readJournal, type DownGuard, type DownMigration } from '../migrations';
+
+/** Gherkin text → file text: `\n` is a line break and `\"` a quote (whether or not the table already unescaped them). */
+const unescape = (text: string): string => text.replace(/\\n/g, '\n').replace(/\\"/g, '"');
+
+const describeGuard = (guard: DownGuard): string =>
+  guard.kind === 'table' ? `table ${guard.table}` : `column ${guard.table}.${guard.column}`;
+
+const steps: StepDefinitions = ({ given, when, then, and }) => {
+  let folder: string | undefined;
+  let problems: string[] = [];
+  let down: DownMigration | undefined;
+  let failure: string | undefined;
+
+  afterEach(() => {
+    if (folder) rmSync(folder, { recursive: true, force: true });
+    folder = undefined;
+    down = undefined;
+    failure = undefined;
+    problems = [];
+  });
+
+  const scratch = (): string => {
+    if (!folder) throw new Error('No migrations folder');
+    return folder;
+  };
+
+  given(/^a migrations folder with the migrations "(.*)"$/, (list: string) => {
+    folder = mkdtempSync(path.join(tmpdir(), 'cl-migrations-'));
+    mkdirSync(path.join(folder, 'meta'));
+    mkdirSync(path.join(folder, DOWN_FOLDER));
+    const entries = list.split(',').map((tag, idx) => ({ idx, version: '7', when: 1_000 + idx, tag: tag.trim(), breakpoints: true }));
+    writeFileSync(path.join(folder, 'meta/_journal.json'), JSON.stringify({ version: '7', dialect: 'postgresql', entries }));
+    for (const entry of entries) writeFileSync(path.join(folder, `${entry.tag}.sql`), `CREATE TABLE "${entry.tag}" (id integer);`);
+  });
+
+  and(/^the down of "(.*?)" is "([\s\S]*)"$/, (tag: string, text: string) => {
+    writeFileSync(path.join(scratch(), DOWN_FOLDER, `${tag}.sql`), unescape(text));
+  });
+
+  when('the committed migrations folder is checked', () => {
+    problems = checkMigrations(MIGRATIONS_FOLDER);
+  });
+
+  when('that folder is checked', () => {
+    problems = checkMigrations(scratch());
+  });
+
+  then('there should be no problems', () => {
+    expect(problems).toEqual([]);
+  });
+
+  then(/^the problems should be "(.*)"$/, (expected: string) => {
+    expect(problems).toEqual([expected]);
+  });
+
+  and('every committed migration should have a reversible down with at least one guard', () => {
+    for (const { tag } of readJournal(MIGRATIONS_FOLDER)) {
+      const found = readDown(MIGRATIONS_FOLDER, tag);
+      expect({ tag, kind: found?.kind }).toEqual({ tag, kind: 'reversible' });
+      expect(found?.kind === 'reversible' ? found.guards.length : 0).toBeGreaterThan(0);
+    }
+  });
+
+  const read = (from: string, tag: string): void => {
+    try {
+      down = readDown(from, tag);
+    } catch (error: unknown) {
+      failure = error instanceof Error ? error.message : String(error);
+    }
+  };
+
+  when(/^the down "(.*)" is read from the committed migrations folder$/, (tag: string) => {
+    read(MIGRATIONS_FOLDER, tag);
+  });
+
+  when(/^the down "(.*)" is read from that folder$/, (tag: string) => {
+    read(scratch(), tag);
+  });
+
+  when(/^the down "(.*?)" with the text "([\s\S]*)" is parsed$/, (tag: string, text: string) => {
+    const parsed = parseDown(tag, unescape(text));
+    expect(parsed.problems).toEqual([]);
+    down = parsed.down;
+  });
+
+  then(/^it should be reversible with (\d+) statements$/, (count: string) => {
+    expect(down?.kind).toBe('reversible');
+    expect(down?.kind === 'reversible' ? down.statements.length : -1).toBe(Number(count));
+  });
+
+  and(/^its guards should be "(.*)"$/, (list: string) => {
+    expect(down?.kind === 'reversible' ? down.guards.map(describeGuard).join(', ') : '').toBe(list);
+  });
+
+  then(/^it should be irreversible because "(.*)"$/, (reason: string) => {
+    expect(down?.kind === 'irreversible' ? down.reason : undefined).toBe(reason);
+  });
+
+  and(/^its manual steps should be "(.*)"$/, (list: string) => {
+    expect(down?.kind === 'irreversible' ? down.manualSteps.join(' | ') : undefined).toBe(list);
+  });
+
+  then(/^reading should fail with "(.*)"$/, (text: string) => {
+    expect(failure).toContain(text);
+  });
+
+  then('there should be no down', () => {
+    expect(failure).toBeUndefined();
+    expect(down).toBeUndefined();
+  });
+};
+
+autoBindSteps([loadFeature(featurePath(__dirname, 'migrations.service.feature'))], [steps]);

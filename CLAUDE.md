@@ -27,10 +27,19 @@ Follow `.specify/memory/constitution.md`; it overrides anything here.
   local database to the seeded state (seed and reset refuse a non-local `DATABASE_URL`)
 - `npm run db:generate -- --name <change>` — generate a migration from the schema code; commit it under `drizzle/`.
   Never edit an applied migration; never `drizzle-kit push`.
+- Every migration ships, in the same task commit, with its down `drizzle/down/<tag>.sql` (guards for what it drops, or
+  an `-- irreversible:` note with manual steps); `npm test` fails without it, and `npm run test:db` round-trips it
+  (up → down → up). Migrations are expand/contract: the previous image must keep working on the new schema. See
+  `docs/migrations.md`.
+- `npm run db:status` / `npm run db:rollback -- --to <tag>` — the schema's head; roll back with the downs (refuses to
+  destroy data without `--allow-data-loss`, and a marked database without `--deployment <name>`).
 
-Data: `DATA_SOURCE=postgres` (local `.env`) runs every repository on PostgreSQL 16 installed natively (Laragon;
-no Docker), `DATABASE_URL=postgres://cms:cms@localhost:5432/cms`; setup in `env.README.md` ("Local Postgres").
-`DATA_SOURCE=mock` (the code default, `npm test` and CI) uses in-memory mocks and needs no database.
+Data: `DATA_SOURCE=postgres` (local `.env`) runs every repository on PostgreSQL 16. Development runs in WSL with
+Docker: Postgres is a `postgres:16` container and the gates run in `node:22-bookworm-slim` with the repository mounted
+(no host Node or Postgres); `test:db` uses a throwaway `postgres:16` reached over its container network, removed
+afterwards. The local CMS stack is at `localhost:5710` (its Postgres `127.0.0.1:5711`; never seed, reset or roll it
+back from here); the standalone API uses host port 5713. Setup and the gate commands: `env.README.md` ("Local
+Postgres"). `DATA_SOURCE=mock` (the code default, `npm test` and CI) uses in-memory mocks and needs no database.
 
 ## Adding a feature
 

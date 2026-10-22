@@ -283,6 +283,36 @@ Feature: Environment configuration
       | value  |
       |  test  |
 
+  Scenario Outline: CMS_DEPLOYMENT must be a safe name, never "none" (spec 016 T015)
+    Given the environment variable "CMS_DEPLOYMENT" is exactly "<value>"
+    When the configuration is loaded
+    Then loading should fail with a message mentioning "CMS_DEPLOYMENT"
+    And the message should mention "<reason>"
+
+    Examples:
+      | value                             | reason                                   |
+      | none                              | must not be "none"                       |
+      | Test                              | a lower-case letter, then up to 31       |
+      | te st                             | a lower-case letter, then up to 31       |
+      | 1test                             | a lower-case letter, then up to 31       |
+      | -test                             | a lower-case letter, then up to 31       |
+      | test_1                            | a lower-case letter, then up to 31       |
+      | test\nhead: x                     | a lower-case letter, then up to 31       |
+      | abcdefghijklmnopqrstuvwxyz0123456 | a lower-case letter, then up to 31       |
+
+  Scenario Outline: Safe CMS_DEPLOYMENT names load as they are (spec 016 T015)
+    Given the environment variable "CMS_DEPLOYMENT" is exactly "<value>"
+    When the configuration is loaded
+    Then CMS_DEPLOYMENT should be "<value>"
+
+    Examples:
+      | value                            |
+      | test                             |
+      | production                       |
+      | pr-7                             |
+      | a                                |
+      | abcdefghijklmnopqrstuvwxyz012345 |
+
   Scenario Outline: The database password can come from a file, so it never sits in the environment (spec 015)
     Given a password file holding "<content>"
     And the environment with DATABASE_URL "postgres://cms@postgres:5432/cms" and DATABASE_PASSWORD_FILE naming that file

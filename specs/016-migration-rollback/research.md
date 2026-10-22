@@ -133,5 +133,7 @@ So that "previous image on the new schema" always works (and the schema rollback
 ## R9. Locking
 
 The rollback transaction takes `pg_advisory_xact_lock(hashtext('cms.migrations'))` first, so two rollbacks serialise and
-the second plans from the committed state. `migrate` is Drizzle's and is not changed; the runbook says not to run
-`migrate` and `rollback` at once (the deploy script runs them in sequence).
+the second plans from the committed state. `migrate` takes the same lock (T009): `runMigrations` wraps Drizzle's
+migrator in a transaction that takes the lock first (Drizzle's own transaction becomes a savepoint), so a migrate and a
+rollback started together run one after the other. The rollback also locks its guarded tables before checking them
+(T008).

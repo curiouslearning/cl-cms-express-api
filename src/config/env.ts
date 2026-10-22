@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { FirebaseWebConfig } from '@/features/session';
 import { DATA_SOURCES } from '@/shared/data/repositories';
 import { CLOUD_SQL_IP_TYPES, type DatabaseConfig } from '@/shared/db/client';
+import { deploymentNameProblem } from '@/shared/db/deployment';
 import { LOG_LEVELS, type Logger } from '@/shared/http/logging';
 import { OBJECT_STORE_DRIVERS, type ObjectStoreConfig } from '@/shared/storage/object-store-config';
 
@@ -72,14 +73,18 @@ const envShape = z.object({
   /** Mock sign-in needs no proof of identity, so production must opt in explicitly. Ignored by `firebase`. */
   ALLOW_MOCK_AUTH: booleanFlag,
   /**
-   * Which deployment this is (`test`, `production`, …), free text; empty means unset. `test` adds the test admins
-   * to the allowlist at start-up (MIGRATION.md M23).
+   * Which deployment this is (`test`, `production`, …); empty means unset. A safe token (spec 016 T015:
+   * `^[a-z][a-z0-9-]{0,31}$`, never `none`), since it marks the database and `db status` prints it. `test` adds the
+   * test admins to the allowlist at start-up (MIGRATION.md M23).
    */
   CMS_DEPLOYMENT: z
     .string()
     .optional()
     // Never trimmed: " test" must not quietly become "test" (the deploy check compares the exact value).
-    .refine((value) => value === undefined || value === value.trim(), 'must not have surrounding whitespace')
+    .superRefine((value, ctx) => {
+      const problem = value === undefined || value === '' ? undefined : deploymentNameProblem(value);
+      if (problem !== undefined) ctx.addIssue({ code: 'custom', message: problem });
+    })
     .transform((value) => (value === '' ? undefined : value)),
   /** debug | info | warn | error | silent. */
   LOG_LEVEL: z.enum(LOG_LEVELS).default('info'),
