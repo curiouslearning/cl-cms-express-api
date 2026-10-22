@@ -4,13 +4,19 @@ import { ftmDefinitionFixture, ftmEnglishStarterFixture } from '../apps.fixtures
 import type {
   AppContentRecord,
   AppContentSummaryRecord,
+  AppContentVersionRecord,
   AppRecord,
   AppsRepository,
+  NewReference,
   NewSchemaVersion,
   SchemaVersionWrite,
+  SweepCounts,
 } from '../apps.repository';
+import type { PreviousReleaseWrites } from '../apps.repository.mock';
 
 export type AppsRepositoryFactory = () => Promise<AppsRepository>;
+/** The previous release's writes on the same store (deleting rows alone, without this release's cascades). */
+export type PreviousReleaseFactory = (repository: AppsRepository) => PreviousReleaseWrites;
 
 const AT = new Date('2026-10-20T00:00:00.000Z');
 const BY = 'editor@curiouslearning.org';
@@ -63,7 +69,7 @@ const labelOf = (c: AppContentSummaryRecord): string => `${c.name} (${c.langCode
 
 /** The contract every AppsRepository implementation must pass (apps.repository.feature). */
 export const appsRepositoryContract =
-  (factory: AppsRepositoryFactory): StepDefinitions =>
+  (factory: AppsRepositoryFactory, previousRelease: PreviousReleaseFactory): StepDefinitions =>
   ({ given, when, then }) => {
     let repo: AppsRepository;
     let result: unknown;
@@ -448,6 +454,246 @@ export const appsRepositoryContract =
       expect(await repo.listSchemaVersions(deleted.id)).toEqual([]);
       expect(await repo.listActivations(deleted.id)).toEqual([]);
     });
+
+    // Content versions (spec 017) ----------------------------------------------------------------------------
+
+    /** Named content versions ("v1") → their ids; named targets ("g1") → ids. */
+    const versionIds = new Map<string, string>();
+    const targetIds = new Map<string, string>();
+    const idOf = (map: Map<string, string>, name: string): string => {
+      const known = map.get(name);
+      if (known) return known;
+      const id = randomUUID();
+      map.set(name, id);
+      return id;
+    };
+    const nameOfVersion = (id: string): string => [...versionIds].find(([, v]) => v === id)?.[0] ?? id;
+    const nameOfTarget = (id: string): string => [...targetIds].find(([, v]) => v === id)?.[0] ?? id;
+    let clockMs = Date.parse('2026-10-22T00:00:00.000Z');
+    const tick = (): Date => new Date((clockMs += 1000));
+
+    /** "grapheme g1 at /a, sound s1 at /b" → reference rows. */
+    const referencesOf = (text: string): NewReference[] =>
+      list(text).map((item) => {
+        const [refType = '', target = '', , path = ''] = item.split(' ');
+        return { path, refType, targetId: idOf(targetIds, target), fingerprint: `fp-${target}` };
+      });
+    const targetsOf = (text: string) =>
+      list(text).map((item) => {
+        const [type = '', target = ''] = item.split(' ');
+        return { type, id: idOf(targetIds, target) };
+      });
+
+    const versionRow = async (content: { id: string; appId: string }, name: string, revision: number, at: Date): Promise<AppContentVersionRecord> => {
+      const schema = await repo.findSchemaVersion(content.appId, revision);
+      if (!schema) throw new Error(`No revision ${String(revision)}`);
+      return {
+        id: idOf(versionIds, name),
+        contentId: content.id,
+        appId: content.appId,
+        schemaId: schema.id,
+        schemaVersion: schema.schemaVersion,
+        data: { title: name },
+        resolved: null,
+        hasReferences: false,
+        source: 'editor',
+        basedOnVersionId: null,
+        createdAt: at,
+        createdBy: BY,
+      };
+    };
+
+    given(/^the app "([^"]*)" with the versions "([^"]*)" and "([^"]*)"$/, async (name: string, first: string, second: string) => {
+      expect(typeof (await repo.insertApp(app(name)))).toBe('object');
+      expect((await saveVersion(name, first, null, BY, '2026-10-21T00:00:00.000Z')).outcome).toBe('inserted');
+      expect((await saveVersion(name, second, 1, BY, '2026-10-21T00:01:00.000Z')).outcome).toBe('inserted');
+    });
+
+    const insertWithVersion = async (name: string, lang: string, appName: string, version: string, revision: number, refs: string) => {
+      const row = content((await appNamed(appName)).id, name, lang);
+      const first = await versionRow(row, version, revision, row.updatedAt);
+      return repo.insertContent({ ...row, data: first.data, schemaVersion: first.schemaVersion }, { version: first, references: referencesOf(refs) });
+    };
+
+    given(
+      /^the content "([^"]*)" in "([^"]*)" for "([^"]*)" with the version "([^"]*)" for revision (\d+) referencing "(.*)"$/,
+      async (name: string, lang: string, appName: string, version: string, revision: string, refs: string) => {
+        result = await insertWithVersion(name, lang, appName, version, Number(revision), refs);
+        expect(typeof result).toBe('object');
+      },
+    );
+
+    when(
+      /^I insert the content "([^"]*)" in "([^"]*)" for "([^"]*)" with the version "([^"]*)" for revision (\d+) referencing "(.*)"$/,
+      async (name: string, lang: string, appName: string, version: string, revision: string, refs: string) => {
+        result = await insertWithVersion(name, lang, appName, version, Number(revision), refs);
+      },
+    );
+
+    const saveContentVersion = async (name: string, version: string, revision: number, refs: string, patch: Partial<AppContentRecord> = {}, at = tick()) => {
+      const target = await contentNamed(name);
+      const row = await versionRow(target, version, revision, at);
+      return repo.insertContentVersion(target.id, row, referencesOf(refs), { updatedAt: at, updatedBy: BY, ...patch });
+    };
+
+    when(/^I save the version "([^"]*)" of "([^"]*)" for revision (\d+) referencing "(.*)"$/, async (version: string, name: string, revision: string, refs: string) => {
+      result = await saveContentVersion(name, version, Number(revision), refs);
+    });
+
+    when(/^I save a content version of "([^"]*)" for revision (\d+) of "([^"]*)"$/, async (name: string, revision: string) => {
+      result = await saveContentVersion(name, `cv-${name}`, Number(revision), '');
+    });
+
+    when(/^I save the version "([^"]*)" of "([^"]*)" for revision (\d+) moving it to "([^"]*)"$/, async (version: string, name: string, revision: string, lang: string) => {
+      result = await saveContentVersion(name, version, Number(revision), '', { langCode: lang });
+    });
+
+    when(/^I save the version "([^"]*)" of "([^"]*)" for revision (\d+) renaming it "([^"]*)"$/, async (version: string, name: string, revision: string, to: string) => {
+      result = await saveContentVersion(name, version, Number(revision), '', { name: to });
+    });
+
+    when(/^I save the version "([^"]*)" of an unknown content for revision (\d+)$/, async (version: string, revision: string) => {
+      const zebra = await appNamed('Zebra');
+      const row = await versionRow({ id: randomUUID(), appId: zebra.id }, version, Number(revision), AT);
+      result = await repo.insertContentVersion(row.contentId, row, [], { updatedAt: AT, updatedBy: BY });
+    });
+
+    when(/^I save the versions "([^"]*)" and "([^"]*)" of "([^"]*)" for revision (\d+) at the same instant$/, async (a: string, b: string, name: string, revision: string) => {
+      const at = tick();
+      await saveContentVersion(name, a, Number(revision), '', {}, at);
+      await saveContentVersion(name, b, Number(revision), '', {}, at);
+    });
+
+    then(/^the content "([^"]*)" should have (\d+) content versions?, for revision (\d+), live, without references$/, async (name: string, n: string, revision: string) => {
+      const target = await contentNamed(name);
+      const versions = await repo.listContentVersions(target.id);
+      const schema = await repo.findSchemaVersion(target.appId, Number(revision));
+      expect(versions.map((v) => [v.schemaId, v.live, v.hasReferences])).toEqual(Array.from({ length: Number(n) }, () => [schema?.id, true, false]));
+    });
+
+    then(/^the content "([^"]*)" should be synced$/, async (name: string) => {
+      const found = await repo.findContent((await contentNamed(name)).id);
+      expect(found?.syncedAt?.toISOString()).toBe(found?.updatedAt.toISOString());
+    });
+
+    then(/^the content "([^"]*)" should mirror "([^"]*)" stamped "([^"]*)"$/, async (name: string, version: string, stamp: string) => {
+      const found = await repo.findContent((await contentNamed(name)).id);
+      expect([found?.data, found?.schemaVersion]).toEqual([{ title: version }, stamp]);
+    });
+
+    const liveLabels = async (name: string): Promise<string[]> => {
+      const target = await contentNamed(name);
+      const versions = await repo.listSchemaVersions(target.appId);
+      const live = (await repo.liveContentVersions([target.id])).get(target.id) ?? [];
+      return live.map((v) => `${nameOfVersion(v.id)} for ${String(versions.find((s) => s.id === v.schemaId)?.revision)}`);
+    };
+
+    then(/^the live versions of "([^"]*)" should be "(.*)"$/, async (name: string, expected: string) => {
+      expect(await liveLabels(name)).toEqual(list(expected));
+    });
+
+    then(/^the versions of "([^"]*)" should be "(.*)"$/, async (name: string, expected: string) => {
+      const versions = await repo.listContentVersions((await contentNamed(name)).id);
+      expect(versions.map((v) => `${nameOfVersion(v.id)} ${v.live ? 'live' : 'superseded'}`)).toEqual(list(expected));
+    });
+
+    then(/^the references of the live versions of "([^"]*)" should be "(.*)"$/, async (name: string, expected: string) => {
+      const target = await contentNamed(name);
+      const live = (await repo.liveContentVersions([target.id])).get(target.id) ?? [];
+      const rows = await repo.listReferences(live.map((v) => v.id));
+      expect(rows.map((r) => `${nameOfVersion(r.contentVersionId)} ${r.path} ${r.refType} ${nameOfTarget(r.targetId)}`)).toEqual(list(expected));
+      for (const r of rows) expect([r.contentId, r.fingerprint]).toEqual([target.id, `fp-${nameOfTarget(r.targetId)}`]);
+    });
+
+    then(/^no content version "([^"]*)" should exist$/, async (version: string) => {
+      const id = versionIds.get(version) ?? '';
+      for (const a of await repo.listApps()) {
+        for (const c of await repo.listContents(a.id)) expect(await repo.findContentVersion(c.id, id)).toBeUndefined();
+      }
+      expect(await repo.listReferences([id])).toEqual([]);
+    });
+
+    then(/^the version "([^"]*)" of "([^"]*)" should be found, (live|superseded), with its document$/, async (version: string, name: string, state: string) => {
+      const found = await repo.findContentVersion((await contentNamed(name)).id, idOf(versionIds, version));
+      expect([found?.data, found?.live]).toEqual([{ title: version }, state === 'live']);
+    });
+
+    then(/^the version "([^"]*)" of "([^"]*)" should not be found$/, async (version: string, name: string) => {
+      expect(await repo.findContentVersion((await contentNamed(name)).id, idOf(versionIds, version))).toBeUndefined();
+    });
+
+    then(/^the live version of "([^"]*)" for revision (\d+) should be (?:"([^"]*)"|none)$/, async (name: string, revision: string, version: string | undefined) => {
+      const target = await contentNamed(name);
+      const schema = await repo.findSchemaVersion(target.appId, Number(revision));
+      const live = await repo.liveContentVersion(target.id, schema?.id ?? '');
+      expect(live === undefined ? undefined : nameOfVersion(live.id)).toBe(version);
+      if (live) expect(live.data).toEqual({ title: version });
+    });
+
+    then(/^(\d+) contents? should reference "(.*)"$/, async (n: string, targets: string) => {
+      expect(await repo.countReferences(targetsOf(targets))).toBe(Number(n));
+    });
+
+    then(/^the usages of "(.*)" should be:$/, async (targets: string, rows: Record<string, string>[]) => {
+      const usages = await repo.findUsages(targetsOf(targets));
+      expect(
+        usages.map((u) => ({
+          content: u.contentName,
+          language: u.langCode,
+          version: nameOfVersion(u.contentVersionId),
+          revision: String(u.schemaRevision),
+          schemaVersion: u.schemaVersion,
+          active: String(u.active),
+          references: u.references.map((r) => `${r.path} ${r.type} ${nameOfTarget(r.id)}`).join(', '),
+        })),
+      ).toEqual(rows);
+    });
+
+    given(/^the previous release created the content "([^"]*)" in "([^"]*)" for "([^"]*)"$/, async (name: string, lang: string, appName: string) => {
+      const row = content((await appNamed(appName)).id, name, lang);
+      expect(typeof (await repo.insertContent(row))).toBe('object');
+      // The previous release does not know the sync time.
+      expect(typeof (await repo.updateContent(row.id, { syncedAt: null }))).toBe('object');
+    });
+
+    given(/^the previous release edited the content "([^"]*)" at "([^"]*)"$/, async (name: string, at: string) => {
+      const target = await repo.findContent((await contentNamed(name)).id);
+      expect(typeof (await repo.updateContent(target?.id ?? '', { data: { title: 'edited' }, updatedAt: new Date(at), syncedAt: target?.syncedAt ?? null }))).toBe('object');
+    });
+
+    then(/^the unsynced contents of "([^"]*)" should be "(.*)"$/, async (appName: string, expected: string) => {
+      const rows = await repo.unsyncedContents((await appNamed(appName)).id);
+      expect(rows.map((c) => c.name).sort()).toEqual(list(expected));
+    });
+
+    then(/^the unsynced contents should include "(.*)" and not "(.*)"$/, async (included: string, excluded: string) => {
+      const names = (await repo.unsyncedContents()).map((c) => c.name);
+      expect(names).toEqual(expect.arrayContaining(list(included)));
+      for (const name of list(excluded)) expect(names).not.toContain(name);
+    });
+
+    when(/^the previous release deletes the content "([^"]*)" and the app "([^"]*)"$/, async (name: string, appName: string) => {
+      const writes = previousRelease(repo);
+      const target = await contentNamed(name);
+      await writes.deleteContentRow(target.id);
+      await writes.deleteAppRow((await appNamed(appName)).id);
+    });
+
+    when('I sweep the orphans', async () => {
+      result = await repo.sweepOrphans();
+    });
+
+    then(
+      /^the sweep should have removed (\d+) content versions?, (\d+) references?, (\d+) schema versions? and (\d+) activations?$/,
+      (versions: string, refs: string, schemas: string, activations: string) => {
+        expect(result as SweepCounts).toEqual({
+          contentVersions: Number(versions),
+          references: Number(refs),
+          schemaVersions: Number(schemas),
+          activations: Number(activations),
+        });
+      },
+    );
 
     // Races -------------------------------------------------------------------------------------------------------
 

@@ -25,6 +25,62 @@ export interface AppsSeed {
   contents: AppContentRecord[];
   schemaVersions: AppSchemaVersionRecord[];
   activations: AppSchemaActivationRecord[];
+  contentVersions: AppContentVersionRecord[];
+  references: AppContentReferenceRecord[];
+}
+
+/** A reference of a content version, as the service records it (the repository adds the version, content and schema). */
+export type NewReference = Pick<AppContentReferenceRecord, 'path' | 'refType' | 'targetId' | 'fingerprint'>;
+
+/** The first content version of a new content, with its references. */
+export interface FirstContentVersion {
+  version: AppContentVersionRecord;
+  references: NewReference[];
+}
+
+/** What a new content version changes on its content (besides the mirror and the sync time). */
+export type ContentVersionPatch = Required<Pick<AppContentRecord, 'updatedAt' | 'updatedBy'>> &
+  Partial<Pick<AppContentRecord, 'langCode' | 'name'>>;
+
+/** A content version in a list, without its documents. */
+export interface ContentVersionListItem extends AppContentVersionSummaryRecord {
+  /** The newest of its content for its schema version. */
+  live: boolean;
+}
+
+/** One content version with its documents. */
+export interface ContentVersionItem extends AppContentVersionRecord {
+  live: boolean;
+}
+
+export interface ReferenceTargetRecord {
+  type: string;
+  id: string;
+}
+
+/** One live content version that references some of the targets (contract §8.5 `Usage`). */
+export interface UsageRecord {
+  appId: string;
+  appName: string;
+  contentId: string;
+  contentName: string;
+  langCode: string;
+  contentVersionId: string;
+  schemaId: string;
+  schemaRevision: number;
+  schemaVersion: string;
+  /** Its schema version is the app's active one. */
+  active: boolean;
+  /** By path. */
+  references: { path: string; type: string; id: string }[];
+}
+
+/** What a start-up sweep removed. */
+export interface SweepCounts {
+  contentVersions: number;
+  references: number;
+  schemaVersions: number;
+  activations: number;
 }
 
 /** A schema version in a list: without its documents, with what the list shows (contract §8.1). */
@@ -93,6 +149,20 @@ export const byAppName = (a: AppRecord, b: AppRecord): number => a.name.localeCo
 export const byContentName = (a: AppContentSummaryRecord, b: AppContentSummaryRecord): number =>
   a.name.localeCompare(b.name) || a.langCode.localeCompare(b.langCode) || byId(a, b);
 
+/** Usages: by app name, content name, language, then schema revision. */
+export const byUsage = (a: UsageRecord, b: UsageRecord): number =>
+  a.appName.localeCompare(b.appName) ||
+  a.contentName.localeCompare(b.contentName) ||
+  a.langCode.localeCompare(b.langCode) ||
+  a.schemaRevision - b.schemaRevision ||
+  a.contentVersionId.localeCompare(b.contentVersionId);
+
+/** A plain code-unit order (the same in both implementations, unlike a collation). */
+export const byCodeUnits = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
+/** Drops the documents of a content version. */
+export const contentVersionSummaryOf = ({ data: _d, resolved: _r, ...summary }: AppContentVersionRecord): AppContentVersionSummaryRecord => summary;
+
 /** Newest first: highest revision first. */
 export const byRevisionDesc = (a: { revision: number }, b: { revision: number }): number => b.revision - a.revision;
 
@@ -149,11 +219,52 @@ export interface AppsRepository {
   /** An app's contents without their documents, by name, then language, then id; optionally one language only. */
   listContents: (appId: string, langCode?: string) => Promise<AppContentSummaryRecord[]>;
   findContent: (id: string) => Promise<AppContentRecord | undefined>;
-  /** Checks, atomically with the insert: the app exists, the language exists, the name is free. */
-  insertContent: (row: AppContentRecord) => Promise<AppContentRecord | NoApp | NoLanguage | Taken>;
-  /** A changed `langCode` must name an existing language. An empty patch returns the content unchanged. */
+  /**
+   * Checks, atomically with the insert: the app exists, the language exists, the name is free. With `first` (a
+   * versioned app), also stores the content's first content version and its references, the mirror (`data`,
+   * `schemaVersion`) from that version. `syncedAt` is set to `updatedAt` (this release wrote the row).
+   */
+  insertContent: (row: AppContentRecord, first?: FirstContentVersion) => Promise<AppContentRecord | NoApp | NoLanguage | Taken>;
+  /**
+   * A changed `langCode` must name an existing language. An empty patch returns the content unchanged; any other
+   * patch also sets `syncedAt` to the resulting `updatedAt`, unless it sets `syncedAt` itself.
+   */
   updateContent: (id: string, patch: AppContentPatch) => Promise<AppContentRecord | NotFound | NoLanguage | Taken>;
+  /** Also deletes its content versions and references. */
   deleteContent: (id: string) => Promise<AppContentRecord | NotFound>;
+
+  // Content versions (spec 017) -----------------------------------------------------------------------------------
+
+  /**
+   * Inserts a content version, atomically: the content exists; it becomes the live version of its (content, schema
+   * version), whose reference rows it replaces (other schema versions' rows stay); the patch is applied (a changed
+   * language must exist, a changed name must be free) and `syncedAt` set to its `updatedAt`; the mirror (`data`,
+   * `schemaVersion`) follows the version when it is now the served one (its schema version is active) or when the
+   * content has no served version (then the newest live one is the mirror's source).
+   */
+  insertContentVersion: (
+    contentId: string,
+    version: AppContentVersionRecord,
+    references: NewReference[],
+    patch: ContentVersionPatch,
+  ) => Promise<AppContentRecord | NotFound | NoLanguage | Taken>;
+  /** Every version of a content, newest first. */
+  listContentVersions: (contentId: string) => Promise<ContentVersionListItem[]>;
+  findContentVersion: (contentId: string, versionId: string) => Promise<ContentVersionItem | undefined>;
+  /** Per content, its live versions (one per schema version), newest first; contents without versions are absent. */
+  liveContentVersions: (contentIds: readonly string[]) => Promise<Map<string, AppContentVersionSummaryRecord[]>>;
+  /** A content's live version for one schema version, with its documents. */
+  liveContentVersion: (contentId: string, schemaId: string) => Promise<AppContentVersionRecord | undefined>;
+  /** The reference rows of these (live) versions, by version (in the order given), then path. */
+  listReferences: (contentVersionIds: readonly string[]) => Promise<AppContentReferenceRecord[]>;
+  /** Distinct existing contents with a live version referencing any of the targets (every schema version). */
+  countReferences: (targets: readonly ReferenceTargetRecord[]) => Promise<number>;
+  /** One usage per live content version referencing any of the targets, by app, content, language, revision. */
+  findUsages: (targets: readonly ReferenceTargetRecord[]) => Promise<UsageRecord[]>;
+  /** Contents this release did not write last (`syncedAt` null or not `updatedAt`), optionally of one app, by id. */
+  unsyncedContents: (appId?: string) => Promise<AppContentRecord[]>;
+  /** Deletes content versions and references of deleted contents, and versions and activations of deleted apps. */
+  sweepOrphans: () => Promise<SweepCounts>;
 
   /** Contents in a language (the language delete guard). */
   countByLanguage: (langCode: string) => Promise<number>;

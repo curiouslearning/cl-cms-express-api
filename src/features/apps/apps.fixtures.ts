@@ -1,6 +1,13 @@
 import { checkDefinition } from './apps.compile';
 import { definitionSchema, type Definition } from './apps.definition';
-import type { AppContentRecord, AppRecord, AppSchemaActivationRecord, AppSchemaVersionRecord, AppsSeed } from './apps.repository';
+import type {
+  AppContentRecord,
+  AppContentVersionRecord,
+  AppRecord,
+  AppSchemaActivationRecord,
+  AppSchemaVersionRecord,
+  AppsSeed,
+} from './apps.repository';
 // Exact copy (LF bytes) of ftm-cms/content-schema.json at commit 702627c9 (x-schema-version 2.1.0, no $id, x-cms-source annotations).
 import ftmContentSchema from './fixtures/ftm-content-schema.json';
 // The import of ftm-content-schema.json (spec 017, contract §2.12): the seeded version 1 of Feed The Monster.
@@ -15,6 +22,8 @@ export const FTM_SCHEMA_VERSION = '2.1.0';
 /** Its schema version 1 (the legacy import of the 2.1.0 schema) and that version's activation. */
 export const FTM_SCHEMA_V1_ID = '60000000-0000-4000-8000-000000000001';
 export const FTM_ACTIVATION_V1_ID = '61000000-0000-4000-8000-000000000001';
+/** The English starter's content version for revision 1 (no references). */
+export const FTM_ENGLISH_STARTER_V1_ID = '70000000-0000-4000-8000-000000000001';
 /** The seeded game URL: ftm-cms's local dev server (ports 5720–5729; 8080 and 4200 are not used). */
 export const FTM_APP_URL = 'http://localhost:5720/';
 /** Who saved and activated the legacy import (spec 017, FR-016). */
@@ -54,7 +63,7 @@ export const ftmSchemaVersionFixture = (): AppSchemaVersionRecord => {
 
 /**
  * Mock seed data and `db:seed`: the FTM app (http://localhost:5720/) with its schema version 1 (active) and one
- * English content.
+ * English content, which has a content version for revision 1 (served; no references) and is synced.
  */
 export const appsFixtures = (): AppsSeed => {
   const version = ftmSchemaVersionFixture();
@@ -92,7 +101,28 @@ export const appsFixtures = (): AppsSeed => {
     updatedAt: new Date(SEEDED_AT),
     createdBy: SEEDED_BY,
     updatedBy: SEEDED_BY,
-    syncedAt: null,
+    syncedAt: new Date(SEEDED_AT),
   };
-  return { apps: [app], contents: [content], schemaVersions: [version], activations: [activation] };
+  const contentVersion: AppContentVersionRecord = {
+    id: FTM_ENGLISH_STARTER_V1_ID,
+    contentId: FTM_ENGLISH_STARTER_ID,
+    appId: FTM_APP_ID,
+    schemaId: FTM_SCHEMA_V1_ID,
+    schemaVersion: FTM_SCHEMA_VERSION,
+    data: ftmEnglishStarterFixture(),
+    resolved: null,
+    hasReferences: false,
+    source: 'adopted',
+    basedOnVersionId: null,
+    createdAt: new Date(SEEDED_AT),
+    createdBy: SEEDED_BY,
+  };
+  return {
+    apps: [app],
+    contents: [content],
+    schemaVersions: [version],
+    activations: [activation],
+    contentVersions: [contentVersion],
+    references: [],
+  };
 };

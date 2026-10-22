@@ -317,7 +317,11 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
 
   and('the seeded schema versions and activations are removed', async () => {
     // Spec 017: the seed holds Feed The Monster's version 1 (app_schema_versions, app_schema_activations and the
-    // apps.active_schema_id pointer), all guarded by the down of 0014_schema_builder.
+    // apps.active_schema_id pointer) and the starter's content version (app_content_versions, app_contents.synced_at),
+    // all guarded by the down of 0014_schema_builder.
+    await db().execute(sql`delete from app_content_references`);
+    await db().execute(sql`delete from app_content_versions`);
+    await db().execute(sql`update app_contents set synced_at = null`);
     await db().execute(sql`delete from app_schema_activations`);
     await db().execute(sql`delete from app_schema_versions`);
     await db().execute(sql`update apps set active_schema_id = null`);

@@ -1,7 +1,7 @@
 import { autoBindSteps, loadFeature } from 'jest-cucumber';
 import { createMockLanguagesRepository } from '@/features/languages';
 import { featurePath } from '@test/support/test-app';
-import { createMockAppsRepository } from '../apps.repository.mock';
+import { createMockAppsRepository, mockPreviousRelease } from '../apps.repository.mock';
 import { appsRepositoryContract } from './apps.repository.contract';
 
 // The contract against the in-memory mock (default suite), with the languages fixtures as the known languages.
@@ -15,6 +15,6 @@ autoBindSteps(
           languageExists: async (code) => (await languages.findByCode(code)) !== undefined,
         }),
       );
-    }),
+    }, mockPreviousRelease),
   ],
 );

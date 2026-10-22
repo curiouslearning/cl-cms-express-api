@@ -1,12 +1,19 @@
-import { and, count, countDistinct, desc, eq, getTableColumns, inArray } from 'drizzle-orm';
+import { and, count, countDistinct, desc, eq, getTableColumns, inArray, isNull, ne, notExists, or, sql, type SQL } from 'drizzle-orm';
 import type { Database } from '@/shared/db/client';
 import { insertMissing, isUniqueViolation } from '@/shared/db/rows';
 import { appsFixtures } from './apps.fixtures';
 import {
   byAppName,
+  byCodeUnits,
   byContentName,
   byRevisionDesc,
+  byUsage,
   versionSummaryOf,
+  type AppContentVersionRecord,
+  type AppContentVersionSummaryRecord,
+  type NewReference,
+  type ReferenceTargetRecord,
+  type UsageRecord,
   type AppContentRecord,
   type AppRecord,
   type AppSchemaActivationRecord,
@@ -19,7 +26,14 @@ import {
   type SchemaVersionWrite,
   type Taken,
 } from './apps.repository';
-import { appContentsTable, appContentVersionsTable, appSchemaActivationsTable, appSchemaVersionsTable, appsTable } from './apps.schema';
+import {
+  appContentReferencesTable,
+  appContentsTable,
+  appContentVersionsTable,
+  appSchemaActivationsTable,
+  appSchemaVersionsTable,
+  appsTable,
+} from './apps.schema';
 import { compareVersions } from './apps.versioning';
 
 const NOT_FOUND: NotFound = 'not-found';
@@ -44,6 +58,62 @@ async function orTaken<T>(write: () => Promise<T>): Promise<T | Taken> {
 const { data: _data, ...summaryColumns } = getTableColumns(appContentsTable);
 /** Every activation column except the insertion order. */
 const { seq: _seq, ...activationColumns } = getTableColumns(appSchemaActivationsTable);
+/** A content version's columns without its documents (with `seq`, for ordering). */
+const { data: _cvData, resolved: _cvResolved, ...versionSummaryColumns } = getTableColumns(appContentVersionsTable);
+
+type Tx = Parameters<Parameters<Database['transaction']>[0]>[0];
+
+const withoutSeq = <T extends { seq: number }>({ seq: _s, ...rest }: T): Omit<T, 'seq'> => rest;
+
+/** Per (content, schema version), the highest seq: the live version. */
+const liveSeqs = (rows: readonly { contentId: string; schemaId: string; seq: number }[]): Map<string, number> => {
+  const live = new Map<string, number>();
+  for (const row of rows) {
+    const key = `${row.contentId}\u0000${row.schemaId}`;
+    live.set(key, Math.max(live.get(key) ?? 0, row.seq));
+  }
+  return live;
+};
+const isLiveIn = (live: Map<string, number>, row: { contentId: string; schemaId: string; seq: number }): boolean =>
+  live.get(`${row.contentId}\u0000${row.schemaId}`) === row.seq;
+
+/** `(ref_type, target_id)` is one of the targets. */
+const targetFilter = (targets: readonly ReferenceTargetRecord[]): SQL | undefined =>
+  or(...targets.map((t) => and(eq(appContentReferencesTable.refType, t.type), eq(appContentReferencesTable.targetId, t.id))));
+
+/**
+ * Stores a content version inside the caller's transaction: the version, its references (replacing the rows of its
+ * content and schema version), and the mirror when the version is now the content's source for it (spec 017, FR-017).
+ * Returns the mirror columns to set (or nothing).
+ */
+async function storeVersion(
+  tx: Tx,
+  content: { id: string; appId: string },
+  version: AppContentVersionRecord,
+  references: readonly NewReference[],
+): Promise<Pick<AppContentRecord, 'data' | 'schemaVersion'> | undefined> {
+  await tx.insert(appContentVersionsTable).values(version);
+  await tx
+    .delete(appContentReferencesTable)
+    .where(and(eq(appContentReferencesTable.contentId, content.id), eq(appContentReferencesTable.schemaId, version.schemaId)));
+  if (references.length > 0) {
+    await tx
+      .insert(appContentReferencesTable)
+      .values(references.map((r) => ({ ...r, contentVersionId: version.id, contentId: content.id, schemaId: version.schemaId })));
+  }
+  const [app] = await tx.select({ activeSchemaId: appsTable.activeSchemaId }).from(appsTable).where(eq(appsTable.id, content.appId));
+  const active = app?.activeSchemaId ?? null;
+  const served =
+    active !== null &&
+    (
+      await tx
+        .select({ id: appContentVersionsTable.id })
+        .from(appContentVersionsTable)
+        .where(and(eq(appContentVersionsTable.contentId, content.id), eq(appContentVersionsTable.schemaId, active)))
+        .limit(1)
+    ).length > 0;
+  return version.schemaId === active || !served ? { data: version.data, schemaVersion: version.schemaVersion } : undefined;
+}
 
 export interface PostgresAppsOptions {
   /**
@@ -233,12 +303,17 @@ export function createPostgresAppsRepository(
           )
       ).sort(byContentName),
     findContent,
-    insertContent: (row) =>
+    insertContent: (row, first) =>
       db.transaction(async (tx): Promise<AppContentRecord | NoApp | NoLanguage | Taken> => {
         const app = await tx.select({ id: appsTable.id }).from(appsTable).where(eq(appsTable.id, row.appId)).for('share');
         if (app.length === 0) return NO_APP;
         if (!(await lockLanguage(tx, row.langCode))) return NO_LANGUAGE;
-        return (await tx.insert(appContentsTable).values(row).onConflictDoNothing().returning())[0] ?? TAKEN;
+        const [inserted] = await tx.insert(appContentsTable).values({ ...row, syncedAt: row.updatedAt }).onConflictDoNothing().returning();
+        if (!inserted) return TAKEN;
+        if (!first) return inserted;
+        const mirror = await storeVersion(tx, inserted, first.version, first.references);
+        if (!mirror) return inserted;
+        return (await tx.update(appContentsTable).set(mirror).where(eq(appContentsTable.id, row.id)).returning())[0] ?? inserted;
       }),
     updateContent: async (id, patch) =>
       Object.keys(patch).length === 0
@@ -250,11 +325,190 @@ export function createPostgresAppsRepository(
               if (patch.langCode !== undefined && patch.langCode !== current.langCode && !(await lockLanguage(tx, patch.langCode))) {
                 return NO_LANGUAGE;
               }
-              return (await tx.update(appContentsTable).set(patch).where(eq(appContentsTable.id, id)).returning())[0] ?? NOT_FOUND;
+              const syncedAt = patch.syncedAt === undefined ? (patch.updatedAt ?? current.updatedAt) : patch.syncedAt;
+              return (
+                (await tx.update(appContentsTable).set({ ...patch, syncedAt }).where(eq(appContentsTable.id, id)).returning())[0] ??
+                NOT_FOUND
+              );
             }),
           ),
-    deleteContent: async (id) =>
-      (await db.delete(appContentsTable).where(eq(appContentsTable.id, id)).returning())[0] ?? NOT_FOUND,
+    deleteContent: (id) =>
+      db.transaction(async (tx): Promise<AppContentRecord | NotFound> => {
+        const [deleted] = await tx.delete(appContentsTable).where(eq(appContentsTable.id, id)).returning();
+        if (!deleted) return NOT_FOUND;
+        await tx.delete(appContentReferencesTable).where(eq(appContentReferencesTable.contentId, id));
+        await tx.delete(appContentVersionsTable).where(eq(appContentVersionsTable.contentId, id));
+        return deleted;
+      }),
+
+    insertContentVersion: (contentId, version, references, patch) =>
+      orTaken(() =>
+        db.transaction(async (tx): Promise<AppContentRecord | NotFound | NoLanguage> => {
+          const [current] = await tx.select().from(appContentsTable).where(eq(appContentsTable.id, contentId)).for('update');
+          if (!current) return NOT_FOUND;
+          // An activation of the app waits for this write, and this write for it (the app row).
+          await tx.select({ id: appsTable.id }).from(appsTable).where(eq(appsTable.id, current.appId)).for('share');
+          if (patch.langCode !== undefined && patch.langCode !== current.langCode && !(await lockLanguage(tx, patch.langCode))) {
+            return NO_LANGUAGE;
+          }
+          const mirror = await storeVersion(tx, current, version, references);
+          return (
+            (
+              await tx
+                .update(appContentsTable)
+                .set({ ...patch, ...mirror, syncedAt: patch.updatedAt })
+                .where(eq(appContentsTable.id, contentId))
+                .returning()
+            )[0] ?? NOT_FOUND
+          );
+        }),
+      ),
+    listContentVersions: async (contentId) => {
+      const rows = await db
+        .select(versionSummaryColumns)
+        .from(appContentVersionsTable)
+        .where(eq(appContentVersionsTable.contentId, contentId))
+        .orderBy(desc(appContentVersionsTable.seq));
+      const live = liveSeqs(rows);
+      return rows.map((row) => ({ ...withoutSeq(row), live: isLiveIn(live, row) }));
+    },
+    findContentVersion: async (contentId, versionId) => {
+      const [row] = await db
+        .select()
+        .from(appContentVersionsTable)
+        .where(and(eq(appContentVersionsTable.contentId, contentId), eq(appContentVersionsTable.id, versionId)));
+      if (!row) return undefined;
+      const [newest] = await db
+        .select({ seq: appContentVersionsTable.seq })
+        .from(appContentVersionsTable)
+        .where(and(eq(appContentVersionsTable.contentId, contentId), eq(appContentVersionsTable.schemaId, row.schemaId)))
+        .orderBy(desc(appContentVersionsTable.seq))
+        .limit(1);
+      return { ...withoutSeq(row), live: newest?.seq === row.seq };
+    },
+    liveContentVersions: async (contentIds) => {
+      const out = new Map<string, AppContentVersionSummaryRecord[]>();
+      if (contentIds.length === 0) return out;
+      const rows = await db
+        .select(versionSummaryColumns)
+        .from(appContentVersionsTable)
+        .where(inArray(appContentVersionsTable.contentId, [...contentIds]))
+        .orderBy(desc(appContentVersionsTable.seq));
+      const live = liveSeqs(rows);
+      for (const row of rows) {
+        if (!isLiveIn(live, row)) continue;
+        out.set(row.contentId, [...(out.get(row.contentId) ?? []), withoutSeq(row)]);
+      }
+      return out;
+    },
+    liveContentVersion: async (contentId, schemaId) => {
+      const [row] = await db
+        .select()
+        .from(appContentVersionsTable)
+        .where(and(eq(appContentVersionsTable.contentId, contentId), eq(appContentVersionsTable.schemaId, schemaId)))
+        .orderBy(desc(appContentVersionsTable.seq))
+        .limit(1);
+      return row ? withoutSeq(row) : undefined;
+    },
+    listReferences: async (ids) => {
+      if (ids.length === 0) return [];
+      const rows = await db.select().from(appContentReferencesTable).where(inArray(appContentReferencesTable.contentVersionId, [...ids]));
+      const order = new Map(ids.map((id, i) => [id, i]));
+      return rows.sort(
+        (a, b) => (order.get(a.contentVersionId) ?? 0) - (order.get(b.contentVersionId) ?? 0) || byCodeUnits(a.path, b.path),
+      );
+    },
+    countReferences: async (targets) => {
+      if (targets.length === 0) return 0;
+      const [row] = await db
+        .select({ n: countDistinct(appContentReferencesTable.contentId) })
+        .from(appContentReferencesTable)
+        .innerJoin(appContentsTable, eq(appContentsTable.id, appContentReferencesTable.contentId))
+        .where(targetFilter(targets));
+      return row?.n ?? 0;
+    },
+    findUsages: async (targets) => {
+      if (targets.length === 0) return [];
+      const rows = await db
+        .select({
+          contentVersionId: appContentReferencesTable.contentVersionId,
+          path: appContentReferencesTable.path,
+          type: appContentReferencesTable.refType,
+          id: appContentReferencesTable.targetId,
+          contentId: appContentsTable.id,
+          contentName: appContentsTable.name,
+          langCode: appContentsTable.langCode,
+          appId: appsTable.id,
+          appName: appsTable.name,
+          activeSchemaId: appsTable.activeSchemaId,
+          schemaId: appSchemaVersionsTable.id,
+          schemaRevision: appSchemaVersionsTable.revision,
+          schemaVersion: appSchemaVersionsTable.schemaVersion,
+        })
+        .from(appContentReferencesTable)
+        .innerJoin(appContentsTable, eq(appContentsTable.id, appContentReferencesTable.contentId))
+        .innerJoin(appsTable, eq(appsTable.id, appContentsTable.appId))
+        .innerJoin(appSchemaVersionsTable, eq(appSchemaVersionsTable.id, appContentReferencesTable.schemaId))
+        .where(targetFilter(targets));
+      const usages = new Map<string, UsageRecord>();
+      for (const row of rows) {
+        const usage = usages.get(row.contentVersionId) ?? {
+          appId: row.appId,
+          appName: row.appName,
+          contentId: row.contentId,
+          contentName: row.contentName,
+          langCode: row.langCode,
+          contentVersionId: row.contentVersionId,
+          schemaId: row.schemaId,
+          schemaRevision: row.schemaRevision,
+          schemaVersion: row.schemaVersion,
+          active: row.activeSchemaId === row.schemaId,
+          references: [],
+        };
+        usage.references.push({ path: row.path, type: row.type, id: row.id });
+        usages.set(row.contentVersionId, usage);
+      }
+      return [...usages.values()]
+        .map((u) => ({ ...u, references: u.references.sort((a, b) => byCodeUnits(a.path, b.path)) }))
+        .sort(byUsage);
+    },
+    unsyncedContents: async (appId) => {
+      const unsynced = or(isNull(appContentsTable.syncedAt), ne(appContentsTable.syncedAt, appContentsTable.updatedAt));
+      const rows = await db
+        .select()
+        .from(appContentsTable)
+        .where(appId === undefined ? unsynced : and(eq(appContentsTable.appId, appId), unsynced));
+      return rows.sort((a, b) => byCodeUnits(a.id, b.id));
+    },
+    sweepOrphans: () =>
+      db.transaction(async (tx) => {
+        const contentGone = (column: typeof appContentVersionsTable.contentId | typeof appContentReferencesTable.contentId) =>
+          notExists(tx.select({ one: sql`1` }).from(appContentsTable).where(eq(appContentsTable.id, column)));
+        const appGone = (column: typeof appSchemaVersionsTable.appId | typeof appSchemaActivationsTable.appId) =>
+          notExists(tx.select({ one: sql`1` }).from(appsTable).where(eq(appsTable.id, column)));
+        const references = await tx
+          .delete(appContentReferencesTable)
+          .where(contentGone(appContentReferencesTable.contentId))
+          .returning({ id: appContentReferencesTable.contentVersionId });
+        const contentVersions = await tx
+          .delete(appContentVersionsTable)
+          .where(contentGone(appContentVersionsTable.contentId))
+          .returning({ id: appContentVersionsTable.id });
+        const activations = await tx
+          .delete(appSchemaActivationsTable)
+          .where(appGone(appSchemaActivationsTable.appId))
+          .returning({ id: appSchemaActivationsTable.id });
+        const schemaVersions = await tx
+          .delete(appSchemaVersionsTable)
+          .where(appGone(appSchemaVersionsTable.appId))
+          .returning({ id: appSchemaVersionsTable.id });
+        return {
+          contentVersions: contentVersions.length,
+          references: references.length,
+          schemaVersions: schemaVersions.length,
+          activations: activations.length,
+        };
+      }),
 
     countByLanguage: (langCode) => countAppContentRows(db, langCode),
   };
@@ -268,4 +522,8 @@ export async function seedApps(db: Database, seed: AppsSeed = appsFixtures()): P
   await insertMissing(db, appContentsTable, seed.contents.filter(ownApp));
   await insertMissing(db, appSchemaVersionsTable, seed.schemaVersions.filter(ownApp));
   await insertMissing(db, appSchemaActivationsTable, seed.activations.filter(ownApp));
+  const contentIds = new Set((await db.select({ id: appContentsTable.id }).from(appContentsTable)).map((row) => row.id));
+  const ownContent = (row: { contentId: string }): boolean => contentIds.has(row.contentId);
+  await insertMissing(db, appContentVersionsTable, seed.contentVersions.filter(ownContent));
+  await insertMissing(db, appContentReferencesTable, seed.references.filter(ownContent));
 }

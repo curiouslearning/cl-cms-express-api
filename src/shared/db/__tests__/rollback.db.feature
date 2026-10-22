@@ -37,7 +37,7 @@ Feature: Rolling migrations back on Postgres (spec 016)
     Then the status head should be "0014_schema_builder"
     And every migration should be recorded once
 
-  Scenario: Guarded objects that hold no data need no flag (a seeded database without its schema versions, rolled back to 0011)
+  Scenario: Guarded objects that hold no data need no flag (a seeded database without its spec 017 rows, rolled back to 0011)
     Given the database is migrated and seeded
     And the seeded schema versions and activations are removed
     When I roll back to "0011_apps"
@@ -49,6 +49,8 @@ Feature: Rolling migrations back on Postgres (spec 016)
     Then it should be refused with exit code 3 and "column apps.active_schema_id (0014_schema_builder)"
     And the refusal should mention "table app_schema_versions (0014_schema_builder)"
     And the refusal should mention "table app_schema_activations (0014_schema_builder)"
+    And the refusal should mention "table app_content_versions (0014_schema_builder)"
+    And the refusal should mention "column app_contents.synced_at (0014_schema_builder)"
     And the status head should be "0014_schema_builder"
     When I roll back to "0013_session-profile" allowing data loss
     Then the report should mention "data was dropped from column apps.active_schema_id (0014_schema_builder)"

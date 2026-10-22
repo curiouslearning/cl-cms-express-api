@@ -191,7 +191,7 @@ with the other `[P]` tasks of its phase.
   - **Add / change**: `phonics.service.ts` (or `phonics.projection.ts`), `phonics.routes.ts` (public router gains the
     image route), `index.ts` (export `projectReferences` and the public types), `docs/openapi.yaml`.
 
-- [ ] T013 [US4] [US6] [US9] Content versions, references and the mirror in the repository.
+- [X] T013 [US4] [US6] [US9] Content versions, references and the mirror in the repository.
   - **Red first**: `apps.repository.feature` (mock and Postgres): `insertContent(row, version, references)` stores the
     content, its first content version and its reference rows atomically (a refused insert stores none), mirror =
     the version, `syncedAt = updatedAt`; `insertContentVersion` for the same `(content, schema)` makes the new one live

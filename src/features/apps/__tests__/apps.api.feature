@@ -830,7 +830,7 @@ Feature: Apps API (spec 010)
     And the response should match:
       """
       { "id": "60000000-0000-4000-8000-000000000001", "appId": "40000000-0000-4000-8000-000000000001", "revision": 1, "schemaVersion": "2.1.0",
-        "source": "legacy", "sourceUrl": null, "createdBy": "system", "active": true, "latest": true, "contentCount": 0, "missingContentCount": 1 }
+        "source": "legacy", "sourceUrl": null, "createdBy": "system", "active": true, "latest": true, "contentCount": 1, "missingContentCount": 0 }
       """
     And the response field "definition" should be exactly the FTM definition fixture
     And the response field "compiled" should be exactly the compiled schema of the FTM definition fixture
@@ -875,7 +875,7 @@ Feature: Apps API (spec 010)
     And the response field "0.definition" should be absent
     And the response should match:
       """
-      [{ "revision": 1, "schemaVersion": "2.1.0", "active": true, "latest": true, "contentCount": 0, "missingContentCount": 1 }]
+      [{ "revision": 1, "schemaVersion": "2.1.0", "active": true, "latest": true, "contentCount": 1, "missingContentCount": 0 }]
       """
     When I GET "/api/apps/40000000-0000-4000-8000-000000000001/schema/versions/1"
     Then the response status should be 200

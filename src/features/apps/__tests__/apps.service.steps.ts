@@ -37,7 +37,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
 
   beforeEach(() => {
     languages = ['en', 'fr'];
-    repository = createMockAppsRepository({ apps: [], contents: [], schemaVersions: [], activations: [] }, { languageExists: (code) => Promise.resolve(languages.includes(code)) });
+    repository = createMockAppsRepository({ apps: [], contents: [], schemaVersions: [], activations: [], contentVersions: [], references: [] }, { languageExists: (code) => Promise.resolve(languages.includes(code)) });
     service = createAppsService({
       repository,
       versions: createSchemaVersionsService({ repository, fetchSchema, now: () => clock }),
