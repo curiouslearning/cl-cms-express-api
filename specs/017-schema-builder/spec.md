@@ -60,6 +60,23 @@ Ambiguities found by the clarify scan and settled from D1–D9 and the existing 
 - Q6: Who designs FTM 3.0.0? → A: ftm-dev designs it against the contract; an admin then imports or builds it in the
   builder. Nothing to build in the API beyond the contract.
 
+### Session 2026-10-22 (3): ftm-cms built 3.0.0 against the contract and found two defects
+
+- Q: What exactly is the JSON Schema of the public `cms-*` definitions? → A: Pinned in contract §5.3, adopting ftm-cms's
+  generated definitions (`scripts/content-schema-public.js`, `CMS_DEFS`): every projection key required; nested objects
+  open; `audioUrl`, `imageUrl`, `phoneme.ipa` string-or-null; ids with the UUID pattern; appended after the app's own
+  definitions in the order grapheme, word, sound, grapheme-sound. The compiled key order is fixed (contract §5.1) so
+  the API's output and ftm-cms's file can be compared byte for byte, and a test does so.
+- Q: What does the public endpoint serve when the snapshot is stale or missing? → A: Never an unresolved reference.
+  The last resolved snapshot whenever one exists, stale or not (the flags tell editors; published content changes only
+  on an editor action); the authoring document only when the content has no references; and 409
+  `CONTENT_NOT_RESOLVED` when it has references but no snapshot at all (possible only after the previous release
+  created or edited it during a rollback window). This replaces the earlier "serve the authoring document when stale".
+- Q: Is exposing `X-Content-Schema-Version` to scripts optional? → A: No: `Access-Control-Expose-Headers` must list it;
+  ftm-cms's CORS-enforced end-to-end test shows the game cannot read it otherwise.
+- Q: Which local URL does the seeded FTM app use? → A: `http://localhost:5720/`. The user moved ftm-cms to ports
+  5720–5729 and the CMS to 5710–5719; 8080 and 4200 are off-limits in fixtures, seeds, tests and docs.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### US1 - An admin designs an app's schema in the builder (P1)
@@ -146,7 +163,8 @@ counts the levels of what it refers to (D6).
    every reference is replaced by the full public grapheme, word or sound object (D7, Q1).
 4. **Given** a reference to a grapheme, word or sound that does not exist, or that belongs to another language (a
    sound's language is its grapheme's), **Then** the save is refused with 422 naming the path of each bad reference.
-5. **Given** a content, **When** anyone fetches it from the public endpoint, **Then** they receive the resolved document;
+5. **Given** a content, **When** anyone fetches it from the public endpoint, **Then** they receive the resolved document
+   (never a `{ type, id }` reference: see US5.5);
    grapheme, word and sound objects carry only the public projection (contract §6), with absolute public audio URLs per
    sound and per word and a public image URL when the grapheme has an image; a sound object names its grapheme
    (`{ id, text }`).
@@ -164,6 +182,10 @@ counts the levels of what it refers to (D6).
    outdated"; it stays valid against its pinned version until an editor re-saves it, which validates it against the
    current version (A1).
 4. **Given** published content, **Then** it never changes without an editor action (D8).
+5. **Given** a content whose snapshot is stale (any reason, including an edit by the previous release), **When** it is
+   fetched publicly, **Then** the last resolved snapshot is served. **Given** a content with references and no snapshot
+   at all, **Then** the public endpoint answers 409 `CONTENT_NOT_RESOLVED` and never returns the references; after an
+   editor re-resolves it, the snapshot is served.
 
 ### US6 - Referenced phonics cannot be deleted, and usage is visible (P2)
 
@@ -208,8 +230,9 @@ counts the levels of what it refers to (D6).
 - A referenced grapheme deleted in a race with a content save (no foreign keys): the content is flagged with a
   `missing` reference; the public document keeps its snapshot.
 - The previous release edits a content during an image rollback window: its stored resolved document no longer matches
-  the authoring document; the public endpoint serves what the previous release would (the authoring document) and the
-  content is flagged outdated until an editor re-resolves it.
+  the authoring document; the public endpoint keeps serving that last snapshot and the content is flagged
+  `snapshot-stale` until an editor re-resolves it. If the previous release created a content with references (or added
+  references to one without any), there is no snapshot: the public endpoint answers 409 `CONTENT_NOT_RESOLVED`.
 - A stored legacy schema that cannot be imported (too deep, a cycle, an unsafe pattern): the app stays on its legacy
   schema, reported as needing an import, and every other app still migrates.
 
@@ -248,8 +271,12 @@ counts the levels of what it refers to (D6).
 - **FR-009** (D7): Content create and update validate the authoring document against the app's current version, then
   check every reference (exists, same language as the content; a sound through its grapheme), then store: the authoring document, the pinned version,
   the reference records, and the resolved document. Failures are 422 `CONTENT_INVALID` with an issue per path.
-- **FR-010** (D7): `GET /api/public/contents/:id` serves the resolved document (the authoring document when it has no
-  references), unchanged in path, CORS and caching, plus the pinned schema version in a response header.
+- **FR-010** (D7, D8): `GET /api/public/contents/:id`, unchanged in path, CORS and caching, never serves an unresolved
+  reference: it serves the last resolved snapshot whenever one exists (stale or not), the authoring document only when
+  the content has no references, and 409 `CONTENT_NOT_RESOLVED` when it has references but no snapshot (contract §6.6).
+  200 responses carry `X-Content-Schema-Version`, which `Access-Control-Expose-Headers` must list.
+- **FR-010a**: The public schema's reserved definitions are exactly the JSON of contract §5.3, appended after the app's
+  definitions in the fixed order, and compiled schemas use the key order of contract §5.1.
 - **FR-011** (D7, Q1): The public grapheme, word and sound projections are defined in contract §6: no notes or audit timestamps;
   absolute public audio URLs per sound and per word; a public image URL when the grapheme has an image, served by a new
   public route `GET /api/public/graphemes/:id/image` with the same treatment as the public audio routes.
@@ -304,6 +331,9 @@ counts the levels of what it refers to (D6).
 - **SC-006**: The previous API release works against the migrated database: its app and content endpoints still answer
   (checked against the 016 expand/contract rules and the round-trip test).
 - **SC-007**: cl-cms-app and ftm-cms can implement against `contracts/schema-builder-contract.md` alone.
+- **SC-009**: The API's public schema for ftm-cms's 3.0.0 authoring schema equals ftm-cms's generated
+  `content-schema-3.0.0.public.json` byte for byte, and its `cms-*` definitions equal contract §5.3 byte for byte.
+- **SC-010**: No public content response ever contains a `{ type, id }` reference.
 
 ## Assumptions
 
@@ -330,8 +360,11 @@ Other assumptions:
 - **A9**: Deleting a sound's audio or a grapheme's image is not a delete of a referenced item: it is allowed, and the
   contents using it become "references outdated" (`changed`; their snapshot's URL answers 404 until re-resolved).
   Confirmed by the user (Q2).
-- **A10**: The previous release stays usable during a rollback window, but contents it edits lose their resolved
-  snapshot until re-resolved (Edge Cases).
+- **A10**: The previous release stays usable during a rollback window. Contents it edits keep serving their last
+  snapshot (flagged `snapshot-stale`); contents it creates with references are not served (409) until re-resolved
+  (Edge Cases).
+- **A12**: Local ports: the seeded FTM app is `http://localhost:5720/` (ftm-cms 5720–5729; the CMS 5710–5719; 8080 and
+  4200 are not used). Completed specs (010, 011) keep their historical text.
 - **A11** (Q4, recommended and flagged): a new version's schema version must be **greater** than the current one by
   semantic-version precedence; a lower or equal one is **refused** (409 `SCHEMA_VERSION_NOT_GREATER`, with the current
   and the suggested version). Why refuse rather than allow: the game and caches compare versions to detect new content
