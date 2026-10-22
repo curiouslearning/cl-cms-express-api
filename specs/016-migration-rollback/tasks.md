@@ -14,13 +14,13 @@ One commit per task; typecheck, lint, test:coverage, build and test:db pass befo
   - **Add**: `drizzle/down/0000_engines.sql` … `0013_session-profile.sql`; `src/shared/db/migrations.ts`
     (`readJournal`, `parseDown`, `readDown`, `checkMigrations`).
 
-- [ ] T002 [US2] [US3] [US5] Plan a rollback (pure) and the exit-coded errors.
+- [X] T002 [US2] [US3] [US5] Plan a rollback (pure) and the exit-coded errors.
   - **Red first**: `src/shared/db/__tests__/rollback.service.feature` (npm test): `--to` a tag rolls back the newer
     applied entries newest first; head already at the target → empty plan; `--to none`; `--steps n`; unknown tag,
     target not applied / newer than the head, `steps` beyond what is applied → exit 2; an applied row the journal does
     not know → exit 6; head computed as tag / `none` / `unknown`.
-  - **Add**: `src/shared/db/exit-codes.ts` (`DB_EXIT`, `DbCommandError`), `planRollback`, `headOf` in
-    `src/shared/db/rollback.ts`.
+  - **Add**: `src/shared/db/exit-codes.ts` (`DB_EXIT`, `DbCommandError`, `exitCodeOf`, `outcomeOf`),
+    `src/shared/db/rollback-plan.ts` (`planRollback`, `headOf`, `pendingOf`).
 
 - [ ] T003 [US2] [US3] Run a rollback on Postgres; prove up → down → up for every migration.
   - **Red first**: `src/shared/db/__tests__/rollback.db.feature` (test:db): walking the journal, each migration's down

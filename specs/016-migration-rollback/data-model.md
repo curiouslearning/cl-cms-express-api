@@ -59,9 +59,9 @@ Irreversible example (future):
 
 ## Code (shared infrastructure, `src/shared/db/`)
 
-- `migrations.ts`: `readJournal(folder)`, `parseDown(tag, text)`, `readDowns(folder)`, `checkMigrations(folder)` (the
+- `migrations.ts`: `readJournal(folder)`, `parseDown(tag, text)`, `readDown(folder, tag)`, `checkMigrations(folder)` (the
   rule list above, as problems).
-- `rollback.ts`: `planRollback(journal, applied, target)` (pure), `migrationStatus(db, folder)`,
-  `rollbackMigrations(db, options)`.
-- `exit-codes.ts`: `DB_EXIT` and `DbCommandError` (message + exit code).
-- `cli.ts`: the `status` and `rollback` commands, argument parsing, the deployment confirmation, `exitCodeOf(error)`.
+- `rollback-plan.ts` (pure): `planRollback(journal, applied, target)`, `headOf`, `pendingOf`.
+- `rollback.ts`: `migrationStatus(db, folder)`, `rollbackMigrations(db, options)`, `formatRollback`.
+- `exit-codes.ts`: `DB_EXIT`, `DbCommandError` (message + exit code), `exitCodeOf`, `outcomeOf`.
+- `cli.ts`: the `status` and `rollback` commands, argument parsing, the deployment confirmation, `describeFailure`.
