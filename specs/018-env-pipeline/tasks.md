@@ -13,7 +13,7 @@ draft is kept as `chore/env-pipeline-circleci` (superseded, not to be merged).
       manifest, `cloud-run-traffic.sh`, `migrate-db.sh`, `check-release.sh`); CI on pull requests into `main` only;
       Dependabot targets `main`; the CircleCI workflows switched off (`when: false`; the file stays, product tests read
       it)
-- [ ] T003 `scripts/ci/request-test-deploy.sh`: clone cl-cms-infra-tofu and run its `propose-pin.sh api` (token from the
+- [X] T003 `scripts/ci/request-test-deploy.sh`: clone cl-cms-infra-tofu and run its `propose-pin.sh api` (token from the
       repo secret `INFRA_REPO_TOKEN`, through an askpass helper)
 - [ ] T004 Workflows: `ci.yml` on push to `main` adds `publish-image` (Environment `test`, keyless,
       `publish-image-once.sh`) → `request-test-deploy`; `dev.yml` fail-closed placeholder; `docs/deploy.md` and README
