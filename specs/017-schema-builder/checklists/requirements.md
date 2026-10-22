@@ -14,8 +14,7 @@
 
 ## Requirement Completeness
 
-- [x] No [NEEDS CLARIFICATION] markers remain — unsettled product questions are listed as Q1–Q6 with the tasks they
-  affect; none blocks planning (each has a stated interim behaviour or does not change this API)
+- [x] No [NEEDS CLARIFICATION] markers remain — Q1–Q6 were answered by the user (spec, Clarifications session 2)
 - [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic (SC-006 names the previous release, not a technology)
@@ -33,4 +32,4 @@
 
 ## Notes
 
-- Q1–Q6 must be answered by the user before `/speckit-implement`; the orchestrator relays them.
+- Q1–Q6 answered 2026-10-22 and folded in; the only remaining gate is the 016 merge.

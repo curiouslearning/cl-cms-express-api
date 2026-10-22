@@ -9,9 +9,12 @@ That fetch is replaced by schemas the CMS owns and admins design in a schema bui
 for authoring that app's content. Grapheme and word references in content resolve to full JSON objects when the
 content is saved, and the public content endpoint serves the resolved document.
 
+Amended 2026-10-22 (second session): the user answered Q1–Q6 (Clarifications, session 2). Sound references, the
+suggested schema version with its breaking-change list, and the confirmed assumptions are folded in below.
+
 Binding product decisions (from the user, 2026-10-22) are numbered **D1–D9** and cited below. Defaults the user asked
-to be flagged as assumptions are under **Assumptions** (A1–A4). Questions the decisions do not settle are under
-**Open questions** (Q1–Q6) and are not guessed: the tasks they affect say so.
+to be flagged as assumptions are under **Assumptions** (A1–A4). The answers to the open questions Q1–Q6 are binding
+too (Clarifications, session 2); defaults the user confirmed stay flagged as assumptions (A2, A9, A11).
 
 ## Clarifications
 
@@ -37,7 +40,25 @@ Ambiguities found by the clarify scan and settled from D1–D9 and the existing 
 - Q: Does the public schema carry the CMS annotations? → A: No. The public schema (for the app/game) keeps
   `x-schema-version` and drops every `x-cms-*` keyword; the authoring schema (for the CMS form) keeps them.
 
-Still open after the scan: Q1–Q6 (end of this document).
+### Session 2026-10-22 (2): the user's answers to Q1–Q6
+
+- Q1: How does FTM's prompt get exactly one recording? → A: A third reference kind, **sound**: one grapheme sound,
+  stored as `{ "type": "sound", "id" }`; resolved to the public sound object plus its grapheme (`{ id, text }`). Same
+  rules as the other kinds: exists, language (through its grapheme), usage tracking, delete guard (deleting a
+  referenced sound or its grapheme → 409 `REFERENCED`), outdated detection. A reference field's `to` may combine any
+  kinds. FTM's `PromptAudio` becomes a sound reference in 3.0.0.
+- Q2: Deleting a referenced item's audio or image? → A: Allowed; the content is flagged outdated (`changed`). Kept as
+  assumption A9.
+- Q3: Bulk re-resolve? → A: No; re-resolve stays per content. A bulk action is a possible follow-up, not in this
+  feature.
+- Q4: Who sets `x-schema-version`? → A: The admin sets it; the CMS **suggests** it. The check endpoint and the save
+  response return a suggested next version (major when the change is breaking for existing content, minor when
+  additive, patch when only annotations change) with the list of breaking changes found; "breaking" is defined in the
+  contract (§3.4). Duplicates stay refused (`SCHEMA_VERSION_TAKEN`). The version must be greater than the current one;
+  what happens otherwise was left to this spec: **refused** (409 `SCHEMA_VERSION_NOT_GREATER`), assumption A11.
+- Q5: Legacy apps whose schema cannot be imported? → A: Legacy mode as proposed: `needs-import`; start-up never fails.
+- Q6: Who designs FTM 3.0.0? → A: ftm-dev designs it against the contract; an admin then imports or builds it in the
+  builder. Nothing to build in the API beyond the contract.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -48,7 +69,7 @@ CMS compiles it to JSON Schema 2020-12 for validation and for the content form (
 
 1. **Given** an app and an admin, **When** the admin saves a definition with fields of every supported type (string,
    integer, number, boolean, enum, closed object, array, map with optional named keys, primitive union, reusable named
-   definition, grapheme/word/either reference) and every supported constraint (required, default, minimum/maximum,
+   definition, reference to a grapheme, word or sound or any combination) and every supported constraint (required, default, minimum/maximum,
    minLength/maxLength, minItems/maxItems, pattern, title, description), **Then** a new version is stored with the
    next revision number, the definition, its compiled authoring schema and its compiled public schema, and the response
    lists the guardrail warnings (US3).
@@ -61,8 +82,16 @@ CMS compiles it to JSON Schema 2020-12 for validation and for the content form (
 5. **Given** two admins editing the same app, **When** the second saves a definition based on a revision that is no
    longer the current one, **Then** the save is refused as a conflict, naming the current revision.
 6. **Given** the top-level schema version (`x-schema-version`) of a new definition equals that of an earlier version
-   of the app while the definition differs, **Then** the save is refused (A2).
-7. **Given** a non-admin (editor, contributor), **When** they try to save, check or import, **Then** they are refused;
+   of the app while the definition differs, **Then** the save is refused (`SCHEMA_VERSION_TAKEN`); **given** it is not
+   greater than the current version's, **Then** the save is refused (`SCHEMA_VERSION_NOT_GREATER`, A11).
+7. **Given** a definition compared with the app's current version, **When** the admin checks or saves it, **Then** the
+   response suggests the next schema version: the next major when a change is breaking for existing content, the next
+   minor when changes are only additive, the next patch when only annotations changed (titles, descriptions, defaults,
+   picker hints, field order), the current version when nothing changed, and `1.0.0` when the app has no version; it
+   lists every breaking and additive change found with its path (Q4).
+8. **Given** the admin saves with a version that understates the change (for example a minor bump for a breaking
+   change), **Then** the save is accepted with the warning `SCHEMA_VERSION_UNDERSTATES_CHANGE` (A11).
+9. **Given** a non-admin (editor, contributor), **When** they try to save, check or import, **Then** they are refused;
    any signed-in user can read schemas and versions (D9).
 
 ### US2 - An existing JSON Schema is imported once and becomes the definition (P1)
@@ -107,29 +136,30 @@ counts the levels of what it refers to (D6).
 
 1. **Given** an app with a current version, **Then** the content form is rendered from that version's compiled
    authoring schema (the frontend keeps rjsf and Ajv; D2), and reference fields are marked so the frontend shows its
-   grapheme/word pickers.
+   grapheme, word and sound pickers.
 2. **Given** a reference field, **Then** the authoring document stores the reference as its type and id; free text is
    refused for reference fields (D7). Plain string fields stay free, including strings with a picker hint (`pickFrom`,
    the imported `x-cms-source`).
 3. **Given** an editor saves content (create, or any update), **Then** the document is validated against the app's
    current version; each reference must exist and belong to the content's language; the CMS stores the authoring
    document, pins the content to that version, records every reference, and stores a **resolved document** in which
-   every reference is replaced by the full public grapheme or word object (D7).
-4. **Given** a reference to a grapheme or word that does not exist, or that belongs to another language, **Then** the save
-   is refused with 422 naming the path of each bad reference.
+   every reference is replaced by the full public grapheme, word or sound object (D7, Q1).
+4. **Given** a reference to a grapheme, word or sound that does not exist, or that belongs to another language (a
+   sound's language is its grapheme's), **Then** the save is refused with 422 naming the path of each bad reference.
 5. **Given** a content, **When** anyone fetches it from the public endpoint, **Then** they receive the resolved document;
-   grapheme and word objects carry only the public projection (contract §6), with absolute public audio URLs per sound
-   and per word and a public image URL when the grapheme has an image.
+   grapheme, word and sound objects carry only the public projection (contract §6), with absolute public audio URLs per
+   sound and per word and a public image URL when the grapheme has an image; a sound object names its grapheme
+   (`{ id, text }`).
 6. **Given** a content's language is changed, **Then** its references are checked against the new language.
 
 ### US5 - Stale references and stale schemas are flagged, never silently changed (P2)
 
-1. **Given** a saved content, **When** a grapheme, its sounds or phonemes, or a word it references changes in a way
+1. **Given** a saved content, **When** a grapheme, its sounds or phonemes, a sound, or a word it references changes in a way
    that changes its public projection, **Then** the public document does not change, and the content is flagged
    "references outdated" with the paths and reasons (D8).
 2. **Given** an outdated content, **When** an editor asks to re-resolve it, **Then** its resolved document is rebuilt
    from the current graphemes and words (the authoring document and the pinned version are unchanged), and the flag
-   clears.
+   clears. Re-resolve is per content (a bulk action is a possible follow-up, Q3).
 3. **Given** the app has a newer version than the one a content is pinned to, **Then** the content shows "schema
    outdated"; it stays valid against its pinned version until an editor re-saves it, which validates it against the
    current version (A1).
@@ -137,12 +167,15 @@ counts the levels of what it refers to (D6).
 
 ### US6 - Referenced phonics cannot be deleted, and usage is visible (P2)
 
-1. **Given** a grapheme, one of its sounds, or a word that some content references, **When** an editor deletes it,
-   **Then** the delete is refused with 409 naming how many contents use it (D8).
-2. **Given** a grapheme or word, **Then** anyone signed in can list where it is used: app, content, language and the
-   paths inside each document.
+1. **Given** a grapheme, sound or word that some content references, **When** an editor deletes it, **Then** the
+   delete is refused with 409 naming how many contents use it (D8). Deleting a grapheme is also refused when one of its
+   sounds is referenced, and deleting a sound when its grapheme is referenced (Q1).
+2. **Given** a grapheme, sound or word, **Then** anyone signed in can list where it is used: app, content, language and
+   the references inside each document (a grapheme's list includes references to its sounds).
 3. **Given** a referenced item is no longer referenced (the content was re-saved without it, or deleted), **Then** it can
    be deleted again.
+4. **Given** a referenced sound's or word's audio, or a referenced grapheme's image, **When** an editor deletes the
+   file, **Then** it is allowed and the contents using it are flagged "references outdated" (`changed`) (A9, Q2).
 
 ### US7 - The old schema endpoints are retired expand/contract style (P2)
 
@@ -164,6 +197,12 @@ counts the levels of what it refers to (D6).
 - An enum with no values or duplicate values; a union with fewer than two options or a non-primitive option.
 - A pattern that does not compile, is longer than the limit, or is shaped like a catastrophic backtracking pattern (ReDoS).
 - A reference field allowing no type; a reference field inside a union (not allowed: unions are primitive).
+- A sound whose grapheme's text changes: references to the sound are flagged `changed` (the projection carries the
+  grapheme's text).
+- A save whose version is lower than or equal to the current one; a first version whose suggestion is `1.0.0` but the
+  admin keeps an imported `2.1.0` (allowed: any valid version when there is no current one).
+- A legacy schema whose version string is taken or not greater than the current version (written by the previous
+  release): the app becomes `needs-import` with the reason (FR-016).
 - An as-is fragment that does not compile or refers to a missing named definition.
 - Content saved while an admin saves a new schema version: the content is pinned to the version it was validated with.
 - A referenced grapheme deleted in a race with a content save (no foreign keys): the content is flagged with a
@@ -198,23 +237,29 @@ counts the levels of what it refers to (D6).
   check and import.
 - **FR-007** (D4): Patterns must compile as JavaScript Unicode regular expressions, be at most 512 characters, and pass
   the ReDoS safety check (contract §3.3); otherwise 422.
-- **FR-008** (D9, A1): Saving requires an admin; it is refused with 409 when the base revision is not current, and
-  when the schema version string was used by an earlier, different version of the app (A2). Saving an identical
-  definition with the current schema version creates nothing and returns the current version.
+- **FR-008** (D9, A1, Q4): Saving requires an admin; it is refused with 409 when the base revision is not current
+  (`SCHEMA_REVISION_CONFLICT`), when the schema version string was used by an earlier version of the app
+  (`SCHEMA_VERSION_TAKEN`), and when it is not greater than the current version by semantic-version precedence
+  (`SCHEMA_VERSION_NOT_GREATER`, A11). Saving an identical definition with the current schema version creates nothing
+  and returns the current version.
+- **FR-008a** (Q4): Check, save and import responses carry a version suggestion computed by comparing the definition
+  with the current version (contract §3.4): bump (`major` | `minor` | `patch` | `none` | `initial`), the suggested
+  version, and the breaking and additive changes, each with a code and path. A saved version stores its suggestion.
 - **FR-009** (D7): Content create and update validate the authoring document against the app's current version, then
-  check every reference (exists, same language as the content), then store: the authoring document, the pinned version,
+  check every reference (exists, same language as the content; a sound through its grapheme), then store: the authoring document, the pinned version,
   the reference records, and the resolved document. Failures are 422 `CONTENT_INVALID` with an issue per path.
 - **FR-010** (D7): `GET /api/public/contents/:id` serves the resolved document (the authoring document when it has no
   references), unchanged in path, CORS and caching, plus the pinned schema version in a response header.
-- **FR-011** (D7): The public grapheme and word projections are defined in contract §6: no notes or audit timestamps;
+- **FR-011** (D7, Q1): The public grapheme, word and sound projections are defined in contract §6: no notes or audit timestamps;
   absolute public audio URLs per sound and per word; a public image URL when the grapheme has an image, served by a new
   public route `GET /api/public/graphemes/:id/image` with the same treatment as the public audio routes.
 - **FR-012** (D8): A content whose references' current public projections differ from the snapshot (or whose target is
   missing) is flagged `referencesOutdated`, with `outdatedReferences` on the full content; an editor can re-resolve it.
   Nothing else changes a stored resolved document.
-- **FR-013** (D8): References are recorded per content (path, type, id, fingerprint of the projection). Deleting a
-  referenced grapheme, a sound of a referenced grapheme, or a referenced word is refused with 409 `REFERENCED`.
-  "Where used" endpoints list the usages of a grapheme and of a word.
+- **FR-013** (D8, Q1): References are recorded per content (path, type, id, fingerprint of the projection). Deleting a
+  referenced grapheme or word, a referenced sound, a sound of a referenced grapheme, or a grapheme with a referenced
+  sound is refused with 409 `REFERENCED`. "Where used" endpoints list the usages of a grapheme (with its sounds), a
+  sound and a word. Deleting a referenced item's audio or image is allowed and flags the contents (A9).
 - **FR-014** (A1): A content is pinned to the version it was last validated against; `schemaOutdated` is true when the
   app's current version is newer. Re-saving validates against the current version.
 - **FR-015** (D1, US7): The deprecated endpoints keep working through the import and versioning path and answer with
@@ -222,7 +267,8 @@ counts the levels of what it refers to (D6).
 - **FR-016** (D1, US2.6): At start-up, every app without a current version is imported from its stored schema as
   version 1 (provenance `legacy`), idempotently; its contents are pinned to it when their schema version string
   matches. An app whose stored schema cannot be imported stays legacy (validated as before) and reports
-  `schemaStatus: "needs-import"` with the reasons.
+  `schemaStatus: "needs-import"` with the reasons (also when the legacy schema's version string is taken or not greater
+  than the current one). Start-up never fails because of an app's schema (Q5).
 - **FR-017** (expand/contract, 016): One expand migration adds the new tables and nullable columns, with a guarded down
   file; nothing is dropped, renamed or tightened. The app's `schema` and `schemaVersion` columns keep holding the
   current compiled authoring schema so the previous release keeps working.
@@ -235,9 +281,11 @@ counts the levels of what it refers to (D6).
   schema, provenance, created at/by. The app points at its current one.
 - **Definition**: the CMS-native field tree (contract §2): a root object or map, named definitions, nodes.
 - **Content** (existing, extended): authoring document, pinned version, resolved document and when it was resolved.
-- **Content reference**: content, path in the document, referenced type (`grapheme` | `word`) and id, fingerprint of the
-  projection it was resolved with.
-- **Public grapheme / public word**: the projections served inside resolved documents (contract §6).
+- **Content reference**: content, path in the document, referenced type (`grapheme` | `word` | `sound`) and id,
+  fingerprint of the projection it was resolved with.
+- **Public grapheme / word / sound**: the projections served inside resolved documents (contract §6).
+- **Version suggestion**: the bump, the suggested version and the breaking/additive changes between a definition and
+  the app's current version (contract §3.4); stored with each saved version.
 
 ## Success Criteria *(mandatory)*
 
@@ -251,6 +299,8 @@ counts the levels of what it refers to (D6).
 - **SC-004**: Changing a referenced grapheme, sound, phoneme or word never changes a public document; it flags the
   content until an editor re-resolves it.
 - **SC-005**: A referenced grapheme, sound or word cannot be deleted (409) in 100% of attempts through the API.
+- **SC-008**: For every breaking-change kind of contract §3.4, a check of a definition containing only that change
+  suggests the next major version and lists it; additive-only and annotation-only definitions suggest minor and patch.
 - **SC-006**: The previous API release works against the migrated database: its app and content endpoints still answer
   (checked against the 016 expand/contract rules and the round-trip test).
 - **SC-007**: cl-cms-app and ftm-cms can implement against `contracts/schema-builder-contract.md` alone.
@@ -261,9 +311,9 @@ Flagged defaults the user asked for (D9):
 
 - **A1**: Each schema save creates an immutable version. Contents stay pinned to the version they were saved with and
   show "schema outdated" when the app has moved on; re-saving validates against the current version.
-- **A2**: The top-level schema version string (`x-schema-version`) must be a semantic version (`MAJOR.MINOR.PATCH`,
-  optional pre-release) and is unique per app across versions with different definitions: it is the identifier the app
-  (game) sees, so two different schemas never share it. It does not have to increase.
+- **A2**: The top-level schema version string (`x-schema-version`) is set by the admin, must be a semantic version
+  (`MAJOR.MINOR.PATCH`, optional pre-release) and is unique per app: it is the identifier the app (game) sees, so two
+  different schemas never share it. The CMS suggests it (Q4).
 - **A3**: Schemas are per app, not shared across apps.
 - **A4**: Admins edit schemas; editors (and admins) author content; contributors read.
 
@@ -278,26 +328,21 @@ Other assumptions:
 - **A8**: Staleness is computed when contents are read (exact, no background job). Lists of an app's contents compute it
   in one pass per language.
 - **A9**: Deleting a sound's audio or a grapheme's image is not a delete of a referenced item: it is allowed, and the
-  contents using it become "references outdated" (their snapshot's URL answers 404 until re-resolved). See Q2.
+  contents using it become "references outdated" (`changed`; their snapshot's URL answers 404 until re-resolved).
+  Confirmed by the user (Q2).
 - **A10**: The previous release stays usable during a rollback window, but contents it edits lose their resolved
   snapshot until re-resolved (Edge Cases).
+- **A11** (Q4, recommended and flagged): a new version's schema version must be **greater** than the current one by
+  semantic-version precedence; a lower or equal one is **refused** (409 `SCHEMA_VERSION_NOT_GREATER`, with the current
+  and the suggested version). Why refuse rather than allow: the game and caches compare versions to detect new content
+  shapes, and a non-increasing history makes "outdated" ambiguous. A version that is greater but smaller than the
+  suggestion (a minor bump for a breaking change) is **allowed with a warning** (`SCHEMA_VERSION_UNDERSTATES_CHANGE`):
+  the suggestion is a heuristic and the admin may know that no existing content is affected. The first version of an
+  app may use any valid version (an import keeps its own, such as `2.1.0`).
 
-## Open questions
+## Answered questions
 
-Not settled by D1–D9; not guessed. Answers change the contract or the tasks named.
+Q1–Q6 were answered by the user on 2026-10-22 (Clarifications, session 2). Follow-ups outside this feature:
 
-- **Q1 (ftm-cms, product)**: A grapheme has several sounds. FTM's `PromptAudio` today is one recording. In FTM 3.0.0,
-  should the prompt's recording stay a separate audio field with a picker hint (`pickFrom: ["audio"]`, free URL), or
-  should references gain a third type, **sound** (one grapheme–phoneme recording), so the game gets exactly one? The
-  contract supports the first today; a sound reference would add a type to contract §2.11 and §6. (Affects T010, T011
-  only if a sound type is added.)
-- **Q2 (product)**: Should deleting the audio of a referenced sound or word, or the image of a referenced grapheme, be
-  refused with 409 like deleting the item (A9 assumes allowed + flagged)? (Affects T013.)
-- **Q3 (product)**: Should editors get a bulk "re-resolve all outdated contents of this app" action, or only per
-  content (assumed per content)? (Would add one endpoint to T012.)
-- **Q4 (product)**: A2 makes the schema version string unique per app. Is that acceptable for admins iterating, or
-  should the CMS assign the version string itself (for example bump the patch on each save)? (Affects T008.)
-- **Q5 (ops)**: An app whose stored legacy schema cannot be imported stays legacy (FR-016). Today only FTM 2.1.0 exists
-  and imports cleanly; confirm that keeping a legacy mode (rather than failing start-up) is wanted. (Affects T009.)
-- **Q6 (product)**: Who authors FTM 3.0.0 in the builder, and when do FTM contents move from 2.1.0 to 3.0.0 (each
-  content re-saved by an editor, A1)? This sequences ftm-cms's release; it does not change this API.
+- A bulk "re-resolve all outdated contents of an app" action (Q3).
+- FTM 3.0.0 is designed by ftm-dev against the contract and then imported or built in the builder by an admin (Q6).
