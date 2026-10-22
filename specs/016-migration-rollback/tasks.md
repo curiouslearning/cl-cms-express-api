@@ -92,8 +92,8 @@ One commit per task; typecheck, lint, test:coverage, build and test:db pass befo
     `scripts.db.feature`: US4.1 (marked database, another name) and US4.3 (unmarked database with `--deployment`) on
     Postgres.
 
-- [ ] T012 [US6] Docs: development runs in WSL with the gates and Postgres in Docker containers.
-  - **Change**: constitution (Principle V, Technology Stack; 1.4.1 PATCH), CLAUDE.md, README, `env.README.md` where they
+- [X] T012 [US6] Docs: development runs in WSL with the gates and Postgres in Docker containers.
+  - **Change**: constitution (Principle V, Technology Stack; 1.5.0 MINOR), CLAUDE.md, README, `env.README.md` where they
     say "native, no Docker".
 
 - [ ] T013 `test:db` flake (beforeEach timeout) and leaked `cms_test_*_scratch` databases.

@@ -20,10 +20,12 @@ Feature: Environment documentation stays in step with the code
     And "DB_NAME" should be a variable the server reads
     And "CLOUD_SQL_IP_TYPE" should be a variable the server reads
 
-  Scenario: The documented local setup runs on the local Postgres, without Docker
+  Scenario: The documented local setup runs Postgres and the gates in containers, on local-only ports (spec 016 T012)
     Then ".env.example" should set "DATA_SOURCE" to "postgres"
     And ".env.example" should set "DATABASE_URL" to "postgres://cms:cms@localhost:5432/cms"
-    And no line of "env.README.md" or ".env.example" should tell to run Postgres in Docker
+    And "env.README.md" should mention "postgres:16" and "node:22-bookworm-slim"
+    And no line of "env.README.md" or "README.md" should tell to install Postgres natively
+    And every host port published in "env.README.md" or "README.md" should be bound to 127.0.0.1
     And the repository should have no Docker Compose file
 
   Scenario: Nothing active in .env.example is unread
