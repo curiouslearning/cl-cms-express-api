@@ -29,9 +29,11 @@ draft is kept as `chore/env-pipeline-circleci` (superseded, not to be merged).
       `scripts/ci/check-deploy-env.sh` and `deploy/{test,prod}.env.yaml`; `src/config/env.ts` and the docs stop naming
       them (follow-up 3)
 - [X] T008 This follow-up section: it says the retired CircleCI and Cloud Run pieces were removed in T005-T007
-- [ ] T009 Scenarios for `request-test-deploy.sh` in `deploy-scripts.service.feature`: each missing input (`INFRA_REPO`,
+- [X] T009 Scenarios for `request-test-deploy.sh` in `deploy-scripts.service.feature`: each missing input (`INFRA_REPO`,
       `INFRA_REPO_TOKEN`, the workspace `image-ref`, `GITHUB_SHA`), a malformed `INFRA_REPO`, a malformed `GITHUB_SHA`,
-      and the happy path running the infra clone's `scripts/ci/propose-pin.sh api <ref> <sha>` (stub `git`)
+      and the happy path running the infra clone's `scripts/ci/propose-pin.sh api <ref> <sha>` (stub `git`). The
+      malformed-SHA scenario found a defect: the script now refuses a `GITHUB_SHA` that is not a commit hash before
+      cloning
 
 **Follow-up for express-api-dev** (done: follow-up 1 in T005, 2 in T006, 3 in T007; the retired CircleCI and Cloud Run
 pieces below are gone, not inert):

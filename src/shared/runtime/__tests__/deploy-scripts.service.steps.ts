@@ -16,6 +16,17 @@ const TEST_VARIABLES: Record<string, string> = {
   GITHUB_REPOSITORY: 'curiouslearning/cl-cms-express-api',
 };
 
+const IMAGE = `us-central1-docker.pkg.dev/cl-cms-test/cl-cms/api@${DIGEST}`;
+const INFRA_TOKEN = 'fake-infra-repo-token';
+
+/** What the request-test-deploy job has: the repository's INFRA_REPO and INFRA_REPO_TOKEN, and GitHub's variables. */
+const PIN_REQUEST_VARIABLES: Record<string, string> = {
+  INFRA_REPO: 'curiouslearning/cl-cms-infra-tofu',
+  INFRA_REPO_TOKEN: INFRA_TOKEN,
+  GITHUB_SHA: SHA,
+  GITHUB_REPOSITORY: 'curiouslearning/cl-cms-express-api',
+};
+
 /** Stub commands: each appends one line per call to $STUB_LOG and answers what the scripts need. */
 const STUBS: Record<string, string> = {
   gcloud: `#!/usr/bin/env bash
@@ -36,6 +47,21 @@ printf 'docker %s\\n' "$*" >>"$STUB_LOG"
 [[ $1 == push ]] && touch "$STUB_LOG.pushed"
 exit 0
 `,
+  // `git clone` asks the askpass helper for the password as real git would, then makes a fake infra checkout (in the
+  // last argument) whose propose-pin.sh records its arguments and SOURCE_REPO.
+  git: `#!/usr/bin/env bash
+printf 'git %s\\n' "$*" >>"$STUB_LOG"
+if [[ $1 == clone ]]; then
+  printf 'askpass %s\\n' "$("$GIT_ASKPASS" "Password for 'https://x-access-token@github.com': ")" >>"$STUB_LOG"
+  dest=\${!#}
+  mkdir -p "$dest/scripts/ci"
+  cat >"$dest/scripts/ci/propose-pin.sh" <<'PIN'
+printf 'propose-pin %s\\n' "$*" >>"$STUB_LOG"
+printf 'propose-pin-env SOURCE_REPO=%s\\n' "$SOURCE_REPO" >>"$STUB_LOG"
+PIN
+fi
+exit 0
+`,
 };
 
 const steps: StepDefinitions = ({ given, and, when, then }) => {
@@ -45,13 +71,11 @@ const steps: StepDefinitions = ({ given, and, when, then }) => {
   let scripts: string[] = [];
 
   const workspace = (): string => path.join(dir, 'workspace');
-  const calls = (tool: string): string[] => {
-    const log = path.join(dir, 'calls.log');
-    if (!existsSync(log)) return [];
-    return readFileSync(log, 'utf8')
-      .split('\n')
-      .filter((line) => line.startsWith(`${tool} `));
+  const log = (): string[] => {
+    const file = path.join(dir, 'calls.log');
+    return existsSync(file) ? readFileSync(file, 'utf8').split('\n') : [];
   };
+  const calls = (tool: string): string[] => log().filter((line) => line.startsWith(`${tool} `));
 
   beforeEach(() => {
     dir = mkdtempSync(path.join(os.tmpdir(), 'ci-scripts-'));
@@ -109,6 +133,14 @@ const steps: StepDefinitions = ({ given, and, when, then }) => {
     Object.assign(env, TEST_VARIABLES);
   });
 
+  given('the pin request variables', () => {
+    Object.assign(env, PIN_REQUEST_VARIABLES);
+  });
+
+  and('the workspace has the published image', () => {
+    writeFileSync(path.join(workspace(), 'image-ref'), `${IMAGE}\n`);
+  });
+
   and(/^no "(.*)"$/, (name: string) => {
     env = Object.fromEntries(Object.entries(env).filter(([key]) => key !== name));
   });
@@ -138,12 +170,30 @@ const steps: StepDefinitions = ({ given, and, when, then }) => {
     expect(result?.stderr).toContain(message);
   });
 
-  and(/^(gcloud|docker) should have been called with "([^"]*)"$/, (tool: string, text: string) => {
+  and(/^(gcloud|docker|git) should have been called with "([^"]*)"$/, (tool: string, text: string) => {
     expect(calls(tool).some((line) => line.includes(text))).toBe(true);
   });
 
-  and(/^(gcloud|docker) should not have been called$/, (tool: string) => {
+  and(/^(gcloud|docker|git) should not have been called$/, (tool: string) => {
     expect(calls(tool)).toEqual([]);
+  });
+
+  and('git should have read the token through its askpass helper', () => {
+    expect(calls('askpass')).toEqual([`askpass ${INFRA_TOKEN}`]);
+  });
+
+  and('no command line should contain the token', () => {
+    const commands = log().filter((line) => line !== '' && !line.startsWith('askpass '));
+    expect(commands.length).toBeGreaterThan(0);
+    expect(commands.filter((line) => line.includes(INFRA_TOKEN))).toEqual([]);
+  });
+
+  and(/^the infra checkout's propose-pin should have been called with "(.*)"$/, (args: string) => {
+    expect(calls('propose-pin')).toEqual([`propose-pin ${args.replace('<image>', IMAGE)}`]);
+  });
+
+  and(/^propose-pin should have run with "(.*)"$/, (setting: string) => {
+    expect(calls('propose-pin-env')).toEqual([`propose-pin-env ${setting}`]);
   });
 
   and(/^the workspace "(.*)" should be the image by digest$/, (file: string) => {

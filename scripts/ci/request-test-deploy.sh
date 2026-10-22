@@ -15,6 +15,7 @@ set -euo pipefail
 workspace=$1
 require_env INFRA_REPO INFRA_REPO_TOKEN GITHUB_SHA
 [[ $INFRA_REPO =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || die "INFRA_REPO must be owner/name (got '$INFRA_REPO')"
+[[ $GITHUB_SHA =~ ^[0-9a-f]{40}$ ]] || die "GITHUB_SHA is not a commit hash: $GITHUB_SHA"
 [[ -f $workspace/image-ref ]] || die "$workspace/image-ref not found: publish-image must run first"
 image_ref=$(<"$workspace/image-ref")
 
