@@ -148,3 +148,5 @@ One commit per task; typecheck, lint, test:coverage, build and test:db pass befo
 - [X] T018 Contract layout: the "Changed in T014" and "Changed in T010" sections sat under "## Commands" and split it
   from its "Same environment as the `migrate` service" paragraph.
   - **Change**: `contracts/rollback-cli.md` moves both change sections above "## Commands"; no wording changed.
+
+- [X] T019 Docs: `env.README.md` "Local Postgres" steps numbered 1, 3, 4 after T012 dropped a step; now 1, 2, 3.
