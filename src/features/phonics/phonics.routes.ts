@@ -14,6 +14,7 @@ import {
   createWordSchema,
   idParamsSchema,
   languageQuerySchema,
+  publicGraphemeImageParamsSchema,
   publicSoundAudioParamsSchema,
   publicWordAudioParamsSchema,
   soundParamsSchema,
@@ -236,6 +237,10 @@ export function createPublicGraphemeAudioRouter(media: PhonicsMedia): Router {
   router.get('/:graphemeId/sounds/:soundId/audio', async (req, res) => {
     const { graphemeId, soundId } = publicSoundAudioParamsSchema.parse(req.params);
     sendPublicFile(res, await media.soundAudio(graphemeId, soundId));
+  });
+  // Spec 017 (contract §6.4): the image of a grapheme picked into a content, the same way.
+  router.get('/:graphemeId/image', async (req, res) => {
+    sendPublicFile(res, await media.graphemeImage(publicGraphemeImageParamsSchema.parse(req.params).graphemeId));
   });
   return router;
 }

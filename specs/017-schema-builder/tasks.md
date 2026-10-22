@@ -181,7 +181,7 @@ with the other `[P]` tasks of its phase.
 
 ## Phase 4: Content versions and references (US4, US9)
 
-- [ ] T012 [P] [US4] Phonics public projection (graphemes, words, sounds) and the public grapheme image.
+- [X] T012 [P] [US4] Phonics public projection (graphemes, words, sounds) and the public grapheme image.
   - **Red first**: `phonics.service.feature`: `projectReferences(languageCode, refs, base)` returns contract §6.1, §6.2
     and §6.3 objects (sound order, null URLs, segments with grapheme text, a sound with its grapheme `{ id, text }`, no
     notes/timestamps/language), reports `not-found` and `wrong-language` per ref (a sound through its grapheme's

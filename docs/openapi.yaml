@@ -2136,6 +2136,34 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '404': { $ref: '#/components/responses/NotFound' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/public/graphemes/{graphemeId}/image:
+    parameters:
+      - $ref: '#/components/parameters/PublicGraphemeId'
+    get:
+      tags: [phonics]
+      operationId: getPublicGraphemeImage
+      summary: A grapheme's image, for games (no credential, any origin; spec 017)
+      description: >-
+        The stored image bytes with the stored content type (contract §6.4); a resolved grapheme's `imageUrl` points
+        here. Same treatment as the public audio: `Access-Control-Allow-Origin: *` on every response, `Cache-Control:
+        no-cache`, a strong `ETag` with 304 on `If-None-Match`. 404 when the grapheme is unknown or has no image.
+      security: []
+      x-roles: []
+      responses:
+        '200':
+          description: The image, with its stored content type.
+          headers:
+            Access-Control-Allow-Origin: { schema: { type: string, enum: ['*'] } }
+            Cache-Control: { schema: { type: string, enum: [no-cache] } }
+            ETag: { description: 'Strong: `"<base64url SHA-256 of the bytes>"`.', schema: { type: string } }
+          content:
+            image/png: { schema: { type: string, format: binary } }
+            image/jpeg: { schema: { type: string, format: binary } }
+            image/webp: { schema: { type: string, format: binary } }
+        '304': { $ref: '#/components/responses/PublicAudioNotModified' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
   /api/public/graphemes/{graphemeId}/sounds/{soundId}/audio:
     parameters:
       - $ref: '#/components/parameters/PublicGraphemeId'

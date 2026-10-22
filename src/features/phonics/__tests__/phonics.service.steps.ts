@@ -9,6 +9,7 @@ import type { UploadedFile } from '@/shared/http/multipart';
 import { createMemoryObjectStore } from '@/shared/storage/object-store';
 import { createPhonicsMedia, graphemeImageKey, mediaType, soundAudioKey, wordAudioKey, type MediaKind } from '../phonics.media';
 import { createMockPhonicsRepository } from '../phonics.repository.mock';
+import { projectReferences, type Projected, type ReferenceTarget } from '../phonics.projection';
 import { createPhonicsService, type PhonicsService } from '../phonics.service';
 
 const LANGUAGES = new Set(['en', 'fr']);
@@ -197,6 +198,86 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   then(/^the result field "(.*)" should equal (.+)$/, (path: string, json: string) => {
     const value = path.split('.').reduce<unknown>((node, key) => (node as Record<string, unknown> | undefined)?.[key], result);
     expect(value).toEqual(JSON.parse(json));
+  });
+
+  // Projections (spec 017) -------------------------------------------------------------------------------------
+
+  let projected = new Map<string, Projected>();
+  const reads: string[] = [];
+
+  given(/^the phoneme "(.*)" in "(.*)" is relabelled "(.*)" with the IPA "(.*)"$/, async (label: string, code: string, to: string, ipa: string) => {
+    expect(typeof (await repository.updatePhoneme((await phoneme(label, code)).id, { label: to, ipa }))).toBe('object');
+  });
+
+  given(/^the grapheme "(.*)" has an image and its sound has audio$/, async (text: string) => {
+    const id = await graphemeId(text);
+    expect(typeof (await repository.updateGrapheme(id, { imageKey: `graphemes/${id}/image.png`, imageType: 'image/png' }))).toBe('object');
+    const sound = await firstSound(text);
+    expect(typeof (await repository.updateSound(sound, { audioKey: `graphemes/${id}/sounds/${sound}/audio.mp3`, audioType: 'audio/mpeg' }))).toBe('object');
+  });
+
+  given(/^the grapheme "(.*)" has a second sound "(.*)" with the sort order (\d+)$/, async (text: string, label: string, order: string) => {
+    ids = ['aaaaaaaa-0000-4000-8000-000000000001', 'aaaaaaaa-0000-4000-8000-000000000002'];
+    const created = await service.createPhoneme({ languageCode: 'en', label });
+    const sound = await service.addSound(await graphemeId(text), { phonemeId: created.id }, BASE);
+    await service.updateSound(await graphemeId(text), sound.id, { sortOrder: Number(order) }, BASE);
+  });
+
+  given(/^the word "(.*)" made of the sounds of (.*)$/, async (text: string, letters: string) => {
+    const segments: string[] = [];
+    for (const letter of letters.replace(/ and /g, ', ').split(', ').map((l) => l.replaceAll('"', ''))) segments.push(await firstSound(letter));
+    await service.createWord({ languageCode: 'en', text, segments }, BASE);
+  });
+
+  given(/^the word "(.*)" has audio$/, async (text: string) => {
+    const word = await repository.findWordByText('en', text);
+    if (!word) throw new Error(`No word ${text}`);
+    expect(typeof (await repository.updateWord(word.id, { audioKey: `words/${word.id}/audio.mp3`, audioType: 'audio/mpeg' }))).toBe('object');
+  });
+
+  given(/^the French grapheme "(.*)" with a sound, and the French word "(.*)" made of it$/, async (text: string, word: string) => {
+    const grapheme = await service.createGrapheme({ languageCode: 'fr', text, notes: '' }, BASE);
+    const created = await service.createPhoneme({ languageCode: 'fr', label: `/${text}/` });
+    const sound = await service.addSound(grapheme.id, { phonemeId: created.id }, BASE);
+    await service.createWord({ languageCode: 'fr', text: word, segments: [sound.id] }, BASE);
+  });
+
+  given('the repository reads are counted', () => {
+    const counted = repository;
+    const wrap = (name: keyof PhonicsRepository): void => {
+      const original = counted[name] as (...args: unknown[]) => unknown;
+      (counted as unknown as Record<string, unknown>)[name] = (...args: unknown[]) => {
+        reads.push(name);
+        return original(...args);
+      };
+    };
+    for (const name of ['listGraphemes', 'listWords', 'listSounds', 'listPhonemes', 'listSegments', 'findGrapheme', 'findWord', 'findSound'] as const) wrap(name);
+  });
+
+  when(/^I project the references (\[.*\]) in "(.*)" with the base "(.*)"$/, async (json: string, code: string, base: string) => {
+    projected = await projectReferences(repository, code, JSON.parse(json) as ReferenceTarget[], base);
+  });
+
+  then(/^the projection of "(.*)" should be exactly:$/, (key: string, json: string) => {
+    const found = projected.get(key);
+    if (!found || !('projection' in found)) throw new Error(`No projection for ${key}: ${JSON.stringify(found)}`);
+    expect(JSON.stringify(found.projection)).toBe(JSON.stringify(JSON.parse(json)));
+  });
+
+  then(/^the projection field "(.*)" "(.*)" should equal "(.*)"$/, (key: string, name: string, value: string) => {
+    const found = projected.get(key);
+    if (!found || !('projection' in found)) throw new Error(`No projection for ${key}`);
+    expect((found.projection as unknown as Record<string, unknown>)[name]).toBe(value);
+  });
+
+  then('the projections should be:', (rows: { reference: string; outcome: string }[]) => {
+    expect(
+      [...projected.entries()].map(([reference, value]) => ({ reference, outcome: 'problem' in value ? value.problem : 'projected' })),
+    ).toEqual(rows);
+  });
+
+  then(/^each list of "(.*)" should have been read once and nothing looked up one by one$/, () => {
+    expect([...reads].sort()).toEqual(['listGraphemes', 'listPhonemes', 'listSegments', 'listSounds', 'listWords']);
   });
 
   then(/^the grapheme "(.*)" should have been updated at "(.*)"$/, async (text: string, iso: string) => {

@@ -30,6 +30,7 @@ export const soundParamsSchema = z.object({ id: z.uuid(), soundId: z.uuid() });
 /** Public audio paths (spec 011). */
 export const publicSoundAudioParamsSchema = z.object({ graphemeId: z.uuid(), soundId: z.uuid() });
 export const publicWordAudioParamsSchema = z.object({ wordId: z.uuid() });
+export const publicGraphemeImageParamsSchema = z.object({ graphemeId: z.uuid() });
 
 const text = z.string().trim().min(1, 'Text is required').max(100);
 const notes = z.string().trim().max(1000);
