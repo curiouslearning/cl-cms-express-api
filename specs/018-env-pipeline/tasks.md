@@ -28,8 +28,13 @@ draft is kept as `chore/env-pipeline-circleci` (superseded, not to be merged).
 - [X] T007 Retire the Cloud Run env files: delete `deploy-env.service.feature` + `.steps.ts`,
       `scripts/ci/check-deploy-env.sh` and `deploy/{test,prod}.env.yaml`; `src/config/env.ts` and the docs stop naming
       them (follow-up 3)
+- [X] T008 This follow-up section: it says the retired CircleCI and Cloud Run pieces were removed in T005-T007
+- [ ] T009 Scenarios for `request-test-deploy.sh` in `deploy-scripts.service.feature`: each missing input (`INFRA_REPO`,
+      `INFRA_REPO_TOKEN`, the workspace `image-ref`, `GITHUB_SHA`), a malformed `INFRA_REPO`, a malformed `GITHUB_SHA`,
+      and the happy path running the infra clone's `scripts/ci/propose-pin.sh api <ref> <sha>` (stub `git`)
 
-**Follow-up for express-api-dev** (product tests; not changed here, so the retired CircleCI pieces stay, inert):
+**Follow-up for express-api-dev** (done: follow-up 1 in T005, 2 in T006, 3 in T007; the retired CircleCI and Cloud Run
+pieces below are gone, not inert):
 1. `src/shared/runtime/__tests__/pipeline.service.feature` + `.steps.ts`: delete the feature (it pins
    `.circleci/config.yml`: workflows `api` and `release-prod`, contexts, serial groups). Optionally replace it with
    scenarios on `.github/workflows/ci.yml`: `publish-image` needs `gates` and `test-db`, runs only on push to `main`, in
