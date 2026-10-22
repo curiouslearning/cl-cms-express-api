@@ -99,3 +99,10 @@ One commit per task; typecheck, lint, test:coverage, build and test:db pass befo
 - [ ] T013 `test:db` flake (beforeEach timeout) and leaked `cms_test_*_scratch` databases.
   - **Change**: investigate; make the scratch databases' teardown robust (the global teardown drops every
     `cms_test_*` database of this run's prefix); fix the timeout's cause if one is found, otherwise report.
+
+- [X] T014 [US4] [US5] Contract: decide `--deployment` from `status`, as devops implemented it.
+  - **Change**: `contracts/rollback-cli.md` ("Changed in T014", **[T014]** markers): before every rollback the script
+    reads the `deployment:` line of `db.js status` with the same image: `none` → no flag; equal to `CMS_DEPLOYMENT` →
+    `--deployment <marker>`; anything else or `status` failing → run nothing, alert. The `deployment:` line (one line,
+    `<marker>` as stored or `none`) and the order of the status lines are part of the contract; supersedes T010's
+    "pass `--deployment` when `CMS_DEPLOYMENT` is set". `docs/migrations.md` follows.

@@ -117,8 +117,9 @@ Exit codes: 0 done or nothing to do · 1 failed (nothing changed) · 2 usage · 
 
 Before `migrate`, record `head:` from `status` with the new image. If `migrate` fails, run the new image's
 `rollback --to <recorded head>`: a failed deployment mark after the migrations committed also exits 1, with the schema
-forward. On a failed smoke test, switch back to the previous pins, then run the same rollback. Pass
-`--deployment "$CMS_DEPLOYMENT"` only when `CMS_DEPLOYMENT` is set. On 3 or 4 leave the schema forward and alert; a
+forward. On a failed smoke test, switch back to the previous pins, then run the same rollback. Before each rollback the
+script reads `deployment:` from the new image's `status`: `none` → no flag; equal to `CMS_DEPLOYMENT` →
+`--deployment <marker>`; anything else, or `status` failing → no rollback, alert. On 3 or 4 leave the schema forward and alert; a
 re-run of the deploy then records that forward head, so keep the first attempt's head for any later rollback. Never
 pass `--allow-data-loss` from a script. Full contract:
 `specs/016-migration-rollback/contracts/rollback-cli.md`.
