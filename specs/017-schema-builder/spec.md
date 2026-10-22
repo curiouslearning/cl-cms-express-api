@@ -13,6 +13,32 @@ Binding product decisions (from the user, 2026-10-22) are numbered **D1–D9** a
 to be flagged as assumptions are under **Assumptions** (A1–A4). Questions the decisions do not settle are under
 **Open questions** (Q1–Q6) and are not guessed: the tasks they affect say so.
 
+## Clarifications
+
+### Session 2026-10-22
+
+Ambiguities found by the clarify scan and settled from D1–D9 and the existing behaviour (no user question needed):
+
+- Q: Does the root object count as a level? → A: Yes, the root is depth 1. With D6's limit of 8 this keeps FTM 2.1.0
+  (deepest container at 7) saveable; counting from 0 would also fit, but 1 matches "levels" as an editor sees them.
+- Q: Do maps and unions count? → A: A map is an object level (it renders as a group of fields); a union is a primitive
+  leaf and does not count.
+- Q: Does a reference count as levels? → A: No. A reference is a leaf in the authoring form (one picker); the depth
+  guard is about the form (D6). The public object it resolves to is not counted.
+- Q: Does a named definition used in several places count once? → A: Depth is measured where it is used (expanded per
+  use), so the same definition can be deep in one place and shallow in another; warnings name the use path and the
+  definition location.
+- Q: Is a content PATCH that only renames it a "re-save"? → A: Yes, as today (spec 010): every PATCH re-validates
+  against the app's current version and stamps it, so it also re-pins the version and re-resolves the references.
+- Q: Re-resolve: does it re-validate against the current version? → A: No. Re-resolve refreshes only the resolved
+  snapshot of the authoring document as saved, against its pinned version; moving to a newer version is a re-save (A1).
+- Q: Can a reference be a map key or an enum value? → A: No; references are field values only (D3 lists them as a field
+  type).
+- Q: Does the public schema carry the CMS annotations? → A: No. The public schema (for the app/game) keeps
+  `x-schema-version` and drops every `x-cms-*` keyword; the authoring schema (for the CMS form) keeps them.
+
+Still open after the scan: Q1–Q6 (end of this document).
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### US1 - An admin designs an app's schema in the builder (P1)
