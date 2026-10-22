@@ -2668,8 +2668,8 @@ components:
     SchemaDefinitionInvalid:
       description: >-
         `SCHEMA_DEFINITION_INVALID`: the definition has errors (contract §7.1). `details` is
-        `{ errors: [Problem], warnings: [Problem], versionSuggestion: VersionSuggestion }`. The deprecated create by
-        fetch answers `SCHEMA_FETCH_FAILED` when the fetch fails.
+        `{ errors: [Problem], warnings: [Problem], versionSuggestion: VersionSuggestion }`. The deprecated paths with a
+        schema answer `IMPORT_FAILED` when it cannot be imported; creating an app never fetches.
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }

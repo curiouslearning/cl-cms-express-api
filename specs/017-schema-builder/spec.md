@@ -296,7 +296,7 @@ counts the levels of what it refers to (D6).
 
 ### US7 - The old schema endpoints are retired expand/contract style (P2)
 
-1. **Given** the old ways to set a schema (`POST /api/apps` with a JSON Schema or without one, `PATCH /api/apps/:id`
+1. **Given** the old ways to set a schema (`POST /api/apps` with a JSON Schema, `PATCH /api/apps/:id`
    with `schema`, `POST /api/apps/:id/schema/reload`), **Then** they keep working in this release, marked deprecated
    in the API description and with a `Deprecation` response header, and each one now goes through the import and
    creates a new version (so the CMS remains the owner) (D1). Like every save, the new version is active only when it
@@ -305,7 +305,11 @@ counts the levels of what it refers to (D6).
    the app's `schema` and `schemaVersion` columns always hold the **active** version's compiled authoring schema
    without its `x-cms-ref` annotations (the previous release cannot compile them; T022), and
    each content's `data` and `schema_version` columns hold the authoring document of its served content version (A16).
-3. A later release (not this one) removes the deprecated endpoints, the app-URL fetch and `schemaFetchedAt`.
+3. **Given** `POST /api/apps` with only a name and a URL (amended 2026-10-23, T023), **Then** the app is registered
+   without a schema and nothing is fetched: it is `needs-import` with the problem `SCHEMA_MISSING`, refuses content
+   writes (422 `SCHEMA_REVISION_UNKNOWN`) until an admin saves a first version (activated) or imports one. Fetching
+   from the app URL happens only on an admin's explicit import (or the deprecated reload).
+4. A later release (not this one) removes the deprecated endpoints, the reload's app-URL fetch and `schemaFetchedAt`.
 
 ### US8 - An admin activates a schema version, and can switch back (P1)
 
@@ -453,7 +457,9 @@ counts the levels of what it refers to (D6).
   activation readiness (FR-019) answers the same question for any target revision.
 - **FR-015** (D1, US7): The deprecated endpoints keep working through the import and versioning path and answer with
   `Deprecation`; the API description marks them `deprecated`. The versions they create follow FR-008 (active only when
-  first).
+  first). A schema they cannot import is 422 `IMPORT_FAILED`; one that imports with errors 422
+  `SCHEMA_DEFINITION_INVALID`. Creating an app with only a name and a URL is not deprecated: it registers the app
+  without a schema and never fetches (T023).
 - **FR-016** (D1, D14, US2.6, A16, A17): At start-up, every app without a version is imported from its stored schema
   as version 1 (provenance `legacy`, by `system`) and that version becomes active (activation by `system`),
   idempotently. An app whose stored schema differs from its active version's mirror (written by the previous

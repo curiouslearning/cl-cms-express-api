@@ -313,16 +313,17 @@ delete itself stays one atomic repository call, so two deletes cannot race each 
 
 **Decision**: this release (expand):
 
-- `POST /api/apps` accepts `{ name, url, definition }` (new) or the deprecated `{ name, url, schema }` / `{ name, url }`
-  (fetch). The deprecated forms import the schema and save it as revision 1 (provenance `import-upload` /
-  `import-app-url`); import errors are 422 like a save.
+- `POST /api/apps` accepts `{ name, url, definition }` (new), `{ name, url }` (amended by T023: the app is registered
+  without a schema, `needs-import` with `SCHEMA_MISSING`; nothing is fetched) or the deprecated `{ name, url, schema }`,
+  which imports the schema and saves it as revision 1 (provenance `import-upload`); a refused import is 422
+  `IMPORT_FAILED`, import errors 422 `SCHEMA_DEFINITION_INVALID` like a save.
 - `PATCH /api/apps/:id` with `schema` (deprecated): imports and saves a new version (base = latest revision; not activated, session 4).
 - `POST /api/apps/:id/schema/reload` (deprecated): one-time fetch + import + save as a new version.
 - Each deprecated use answers `Deprecation: true` and a `Link: <…/schema/versions>; rel="successor-version"` header;
   `docs/openapi.yaml` marks the operations or fields `deprecated: true`.
 - `schemaUrl` and `schemaFetchedAt` stay in app responses, deprecated.
 
-A later release (contract) removes the deprecated forms, the fetch on create, `schemaFetchedAt` and the
+A later release (contract) removes the deprecated forms, the reload's fetch, `schemaFetchedAt` and the
 `apps.schema_fetched_at` column (its own migration and guarded down).
 
 ## R15. Migration 0014 and the previous release (016 rules)

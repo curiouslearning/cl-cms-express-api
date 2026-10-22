@@ -1,6 +1,8 @@
 # Schema builder and resolved references — cross-project contract
 
-Status: draft **v5** of the app-management contract (2026-10-22). v4 history: revised with the user's answers to Q1–Q6
+Status: draft **v5.1** of the app-management contract (2026-10-23; v5.1 records what the API does where v5 was silent or
+changed by decision: create without a schema, the deprecated import errors, one blocking entry per content, the order of
+outdated reasons, adopted references; marked **[v5.1: app]**). v5: 2026-10-22. v4 history: revised with the user's answers to Q1–Q6
 (sound references, the version suggestion and breaking changes §3.4, `SCHEMA_VERSION_NOT_GREATER`); revised after
 ftm-cms built 3.0.0 (the public `cms-*` definitions pinned byte for byte in §5.3, the key order of compiled schemas fixed
 in §5.1, the public endpoint never serves unresolved references §6.6). **v5** (spec session 4): one **active** schema
@@ -39,6 +41,10 @@ Roles: **admin** = `ADMIN_ROLES`; **editor** = `EDITOR_ROLES` (editors and admin
 | 13 | New error codes `ACTIVATION_BLOCKED`, `CONTENT_VERSION_MISSING`, `SCHEMA_REVISION_UNKNOWN`, `CONTENT_VERSION_UNKNOWN` | §7.2 | app (ftm: `CONTENT_VERSION_MISSING`) |
 | 14 | Deprecated `PATCH /api/apps/:id` with `schema` and `reload` no longer change the schema in use (they save an inactive version) | §8.2 | app |
 | 15 | Local dev ports: API 5713 (standalone), frontend 5712; containers keep 3000 | §12 | app |
+| 16 | **[v5.1]** `POST /api/apps` `{ name, url }` registers the app without a schema; nothing is fetched (was: deprecated one-time fetch). Fetching from the app URL is only the admin's explicit import (§4) or the deprecated reload | §8.2 | app |
+| 17 | **[v5.1]** Deprecated create/patch/reload with a schema: 422 `IMPORT_FAILED` (cannot be imported) or 422 `SCHEMA_DEFINITION_INVALID` (imports with errors), no longer 400 | §7.2, §8.2 | app |
+| 18 | **[v5.1]** New problem code `SCHEMA_MISSING` (an app without a schema) | §7.1 | app |
+| 19 | **[v5.1]** One `BlockingContent` per content (`missing-version` wins); a fixed order of outdated reasons; adopted references are recorded even when they cannot be resolved | §8.1a, §9, §8.3.4 | app |
 
 ## 1. Summary of the change
 
@@ -48,8 +54,10 @@ Roles: **admin** = `ADMIN_ROLES`; **editor** = `EDITOR_ROLES` (editors and admin
 - **[v5: app, ftm]** Each app has exactly one **active** version once it has any. Saving does not activate (an app's
   first version is activated automatically); an admin activates a version and may switch back to an older one (§8.1a).
   The **latest** version (highest revision) is what the builder edits from and numbers after.
-- The CMS no longer fetches `<appUrl>/content-schema.json` by itself. A JSON Schema can be **imported** (upload, or a
-  one-time fetch from the app URL on an admin's request) (§4). Old endpoints are deprecated, still working (§8.2).
+- The CMS no longer fetches `<appUrl>/content-schema.json` by itself, and **creating an app never fetches** **[v5.1]**:
+  an app is created with a definition, or without a schema until an admin saves or imports one. A JSON Schema can be
+  **imported** (upload, or a one-time fetch from the app URL on an admin's request) (§4). Old endpoints are deprecated,
+  still working (§8.2).
 - Reference fields store `{ "type", "id" }` in the authoring document (`type` = `grapheme`, `word` or `sound`). On save
   the API checks them and stores a **resolved document** where each reference is the full public grapheme, word or
   sound object (§6).
@@ -910,6 +918,7 @@ for problems not tied to an instance location (e.g. `SCHEMA_VERSION_INVALID`, `D
 | `DEFINITION_UNUSED` | warning | a definition no field uses |
 | `IMPORTED_AS_RAW` | warning | import kept a fragment as-is (message lists the keywords) |
 | `IMPORT_DROPPED_ANNOTATION` | warning | import dropped an annotation |
+| `SCHEMA_MISSING` **[v5.1]** | error | the app has no schema yet (created with `{ name, url }`): an admin saves or imports a first version; only in `schemaProblems` |
 | `SCHEMA_VERSION_UNDERSTATES_CHANGE` | warning | `schemaVersion` is greater than the latest one but a smaller bump than suggested (§3.4); no `path` |
 
 A definition whose **shape** is wrong (unknown `type`, missing `key`, wrong value types, unknown keys) is a 400
@@ -920,12 +929,12 @@ of the checks above.
 
 | Status | `code` | Where | `details` |
 |---|---|---|---|
-| 422 | `SCHEMA_DEFINITION_INVALID` | save a version; deprecated create/patch/reload | `{ "errors": [Problem], "warnings": [Problem], "versionSuggestion": VersionSuggestion }` |
+| 422 | `SCHEMA_DEFINITION_INVALID` | save a version; deprecated create/patch/reload when the schema imports with errors **[v5.1]** | `{ "errors": [Problem], "warnings": [Problem], "versionSuggestion": VersionSuggestion }` |
 | 409 | `SCHEMA_REVISION_CONFLICT` | save with a `baseRevision` that is not the latest | `{ "latestRevision": 4 }` **[v5: app]** (was `currentRevision`) |
 | 409 | `SCHEMA_VERSION_TAKEN` | `schemaVersion` used by an earlier version of the app | `{ "revision": 2 }` |
 | 409 | `SCHEMA_VERSION_NOT_GREATER` | `schemaVersion` not greater than the latest version's (§3.4) | `{ "latestSchemaVersion": "3.0.0", "suggested": "4.0.0" }` **[v5: app]** (was `currentSchemaVersion`) |
 | 409 | `ACTIVATION_BLOCKED` **[v5: app]** | activate a version while contents are missing a version for it (§8.1a) | `{ "revision": 3, "blocking": [BlockingContent] }` |
-| 422 | `IMPORT_FAILED` | import refused (§4) | — |
+| 422 | `IMPORT_FAILED` | import refused (§4), also by the deprecated create/patch/reload **[v5.1]** (was a 400 before v5) | — |
 | 422 | `SCHEMA_FETCH_FAILED` | one-time fetch failed (as v2 §4) | — |
 | 422 | `SCHEMA_REVISION_UNKNOWN` **[v5: app]** | content create/update/prepare/re-resolve with a `schemaRevision` the app does not have; or a `schemaRevision` on an app with no version | `{ "schemaRevision": 7 }` |
 | 422 | `CONTENT_VERSION_UNKNOWN` **[v5: app]** | prepare `fromVersionId` or save `basedOnVersionId` that is not a version of this content | `{ "contentVersionId": "…" }` |
@@ -999,7 +1008,7 @@ revision it has seen. `schemaVersion` rules: §3.4 "Rules on save". The 422 `SCH
 | unknown app or revision | 404; 400 malformed revision |
 | editor, contributor | 403 |
 
-Blocking contents: a content of the app with no live content version for the target (`missing-version`; includes
+**[v5.1]** Each blocking content is listed once; when both reasons apply, `missing-version` is given. Blocking contents: a content of the app with no live content version for the target (`missing-version`; includes
 unversioned contents), or with an unadopted edit by the previous release (`previous-release-edit`, §8.3.4: activation
 rewrites the columns that edit lives in). Stale snapshots and outdated references do **not** block (they are flags).
 
@@ -1035,7 +1044,7 @@ activation is listed with `previousRevision: null`.
 | Method | Path | Change |
 |---|---|---|
 | GET | `/api/apps`, `/api/apps/:id` | `AppSummary` adds `schemaRevision: number \| null` (**[v5: app]** the **active** revision; `schemaVersion` is the active version's), `latestSchemaRevision: number \| null` **[v5: app]**, `schemaStatus: "current" \| "needs-import"`. `App.schema` = the **active** version's authoring schema (§5.1) (legacy apps: the stored schema). `App` adds `schemaProblems: Problem[]` (only when `needs-import`). `schemaUrl`, `schemaFetchedAt`: deprecated |
-| POST | `/api/apps` | New body `{ name, url, definition }` → 201; saves revision 1 (`source: builder`), active; 422 `SCHEMA_DEFINITION_INVALID`. Deprecated bodies: `{ name, url, schema }` (import + save, `import-upload`) and `{ name, url }` (one-time fetch + import + save, `import-app-url`), both with the deprecation headers; revision 1 is active |
+| POST | `/api/apps` | `{ name, url, definition }` → 201; saves revision 1 (`source: builder`), active; 422 `SCHEMA_DEFINITION_INVALID`. **[v5.1: app]** `{ name, url }` → 201: the app is registered **without a schema** and **nothing is fetched** (`schemaVersion: ""`, `schemaRevision` and `latestSchemaRevision` null, `schemaStatus: "needs-import"`, `schemaProblems: [SCHEMA_MISSING]`, no deprecation headers); content writes answer 422 `SCHEMA_REVISION_UNKNOWN` (`details: { "schemaRevision": null }`) until an admin saves a first version (§8.1, activated) or imports one (§4: upload, or a one-time fetch from the app URL). Deprecated: `{ name, url, schema }` (import + save, `import-upload`, revision 1 active; 422 `IMPORT_FAILED` when the schema cannot be imported, 422 `SCHEMA_DEFINITION_INVALID` when it imports with errors), with the deprecation headers |
 | PATCH | `/api/apps/:id` | `{ name?, url? }` unchanged. `schema` deprecated: import + save as a new version on the latest revision (the §3.4 save rules apply: 409 `SCHEMA_VERSION_TAKEN` / `SCHEMA_VERSION_NOT_GREATER`). **[v5: app]** The new version is **not activated**: the schema in use does not change until an admin activates it. `definition` is not accepted here (use §8.1) |
 | POST | `/api/apps/:id/schema/reload` | Deprecated: one-time fetch + import + save as a new version (same rules; an unchanged schema is a 200 no-op). **[v5: app]** Not activated |
 | DELETE | `/api/apps/:id` | Also deletes its versions and activations (still 409 while it has contents) |
@@ -1171,7 +1180,9 @@ spec FR-017). This release records when it last wrote the mirror; a later `updat
 (`previousReleaseEdit: true`). A content with no content version is **unversioned**. **Adoption** creates a content
 version (`source: "adopted"`, `createdBy` = the stored `updated_by`) from the stored `data`, pinned to the app's schema
 version whose `schemaVersion` equals the stored `schema_version`, with its references resolved (unresolved, `resolvedAt`
-null, when they cannot be: §6.6 then answers 409 `CONTENT_NOT_RESOLVED`). It is not re-validated (the writer validated
+null, when they cannot be: §6.6 then answers 409 `CONTENT_NOT_RESOLVED`; **[v5.1]** its references are recorded all the
+same, for the delete guards, usages and flags, with the fingerprint of their projection, or an empty one when the target is
+missing or of another language, so they show as outdated). It is not re-validated (the writer validated
 it against that schema). It happens at start-up, before this release's next write to that content, and on re-resolve;
 it clears `previousReleaseEdit`. A content whose stored `schema_version` names no schema version of its app cannot be
 adopted: it stays flagged (or unversioned) and blocks activation until the admin resolves the app's `needs-import`.
@@ -1219,6 +1230,10 @@ stays allowed (assumption A9, confirmed); such content versions become `referenc
 | `referencesOutdated` | a content (summary) | its served version's flag; plus every reference of the served version gets `snapshot-stale` while `previousReleaseEdit` is true | as above, or adoption |
 | `previousReleaseEdit` | a content | the previous release wrote the mirror after this release last did (§8.3.4) | adoption (start-up, next write, re-resolve) |
 
+**[v5.1]** Each outdated reference has one reason, in this order: the target is gone (`missing`) or of another language
+(`wrong-language`); else `snapshot-stale` when the version's snapshot is stale as a whole (references without a snapshot,
+or the served version of a content with a pending previous-release edit); else `changed` when its projection differs.
+
 Comparisons ignore the URL base (a `PUBLIC_API_BASE` change flags nothing). Published content never changes without an
 editor's save or re-resolve or an admin's activation: no flag changes the public document by itself; a stale snapshot
 keeps being served (§6.6). Flags of superseded content versions are not computed.
@@ -1263,7 +1278,8 @@ keeps being served (§6.6). Flags of superseded content versions are not compute
   app]** one row per live content version with its schema version and whether it is active; on delete, handle 409
   `REFERENCED` (show the count and link to the usages). Deleting audio or images stays allowed.
 - App page: `schemaRevision` (active), `latestSchemaRevision`, `schemaStatus` (`needs-import` → prompt the admin to
-  import), stop offering **Reload schema** and the create-by-fetch default (deprecated), keep
+  import; **[v5.1]** for `SCHEMA_MISSING`, offer building the first version or importing one), stop offering **Reload
+  schema**; creating an app sends a definition or nothing (the API never fetches on create), keep
   `schemaUrl`/`schemaFetchedAt` display optional.
 
 ## 11. What ftm-cms does

@@ -295,7 +295,7 @@ with the other `[P]` tasks of its phase.
 - [X] T018 [US7] [US2] Deprecated paths through import + versions; start-up sync (legacy import + activation,
   re-import without activation, adoption, sweep); adoption before writes (legacy mode confirmed, Q5).
   - **Red first**: `apps.api.feature`: `POST /api/apps` `{name,url,schema}` → revision 1 `import-upload`, active,
-    `Deprecation`/`Link` headers; `{name,url}` → fetch + revision 1 `import-app-url`, active; a schema that imports
+    `Deprecation`/`Link` headers; `{name,url}` → fetch + revision 1 `import-app-url`, active (superseded by T023: no fetch, an app without a schema); a schema that imports
     with errors → 422 `SCHEMA_DEFINITION_INVALID`; `PATCH` with `schema` → a new version on the latest revision,
     **not active** (`GET …/schema` unchanged), headers (409 `SCHEMA_VERSION_TAKEN` / `SCHEMA_VERSION_NOT_GREATER` when
     the imported version string breaks the rules); `POST …/schema/reload` → new version `import-app-url`, not active,
@@ -384,4 +384,12 @@ with the other `[P]` tasks of its phase.
     service (`App.schema` from the active version), `schemaDiffers` (mirror or full compiled), the start-up sync
     (restores the mirror; rewrites a full compiled schema stored by an earlier build). Re-run of SC-006 recorded in the
     commit body.
+
+- [X] T023 [US7] Creating an app with `{ name, url }` registers it without a schema (no fetch): confirmed; the contract
+  and the spec match the code.
+  - **Decision (coordinator)**: intended. Contract v5 → v5.1: §0 (changes 16–19), §1, §7.1 (`SCHEMA_MISSING`), §7.2
+    (`IMPORT_FAILED` / `SCHEMA_DEFINITION_INVALID` from the deprecated paths), §8.1a (one blocking entry per content,
+    `missing-version` first), §8.2 (create without a schema; deprecation wording), §8.3.4 (adopted references recorded
+    with an empty fingerprint when unresolvable), §9 (order of outdated reasons), §10 (what cl-cms-app offers). Spec US7
+    and FR-015, research R14, the T018 text updated. Documentation only: no code change.
 
