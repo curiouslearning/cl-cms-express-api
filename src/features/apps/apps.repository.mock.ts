@@ -1,5 +1,6 @@
 import { appsFixtures } from './apps.fixtures';
 import {
+  blockingContentsOf,
   byAppName,
   byCodeUnits,
   byContentName,
@@ -190,6 +191,37 @@ export function createMockAppsRepository(
         return { outcome: 'inserted', version: copy(version), activated: first };
       })();
       return Promise.resolve(write);
+    },
+    readiness: (appId, schemaId) =>
+      Promise.resolve(blockingContentsOf(contentsOf(appId), new Set(contentsOf(appId).filter((c) => liveOf(c.id).some((v) => v.schemaId === schemaId)).map((c) => c.id)))),
+    activateSchemaVersion: (appId, schemaId, { activationId, by, at }) => {
+      const app = apps.get(appId);
+      const target = versions.find((v) => v.id === schemaId && v.appId === appId);
+      if (!app || !target) return Promise.resolve({ outcome: 'not-found' });
+      if (app.activeSchemaId === schemaId) return Promise.resolve({ outcome: 'already-active' });
+      const own = contentsOf(appId);
+      const live = new Map(own.flatMap((c) => {
+        const v = liveOf(c.id).find((l) => l.schemaId === schemaId);
+        return v ? [[c.id, v] as const] : [];
+      }));
+      const blocking = blockingContentsOf(own, new Set(live.keys()));
+      if (blocking.length > 0) return Promise.resolve({ outcome: 'blocked', blocking });
+      const activation: AppSchemaActivationRecord = {
+        id: activationId,
+        appId,
+        schemaId,
+        revision: target.revision,
+        previousSchemaId: app.activeSchemaId,
+        activatedAt: at,
+        activatedBy: by,
+      };
+      Object.assign(app, { activeSchemaId: schemaId, schema: copy(target.compiled), schemaVersion: target.schemaVersion, updatedAt: at });
+      for (const c of own) {
+        const v = live.get(c.id);
+        if (v) Object.assign(c, { data: copy(v.data), schemaVersion: v.schemaVersion, syncedAt: c.updatedAt });
+      }
+      activations.push(activation);
+      return Promise.resolve({ outcome: 'activated', activation: copy(activation) });
     },
     listSchemaHeads: () => {
       const heads = new Map<string, { activeRevision: number | null; latestRevision: number }>();

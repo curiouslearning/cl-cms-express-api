@@ -75,6 +75,32 @@ export interface UsageRecord {
   references: { path: string; type: string; id: string }[];
 }
 
+/** A content that blocks activating a schema version (contract §8.1a `BlockingContent`). */
+export interface BlockingContentRecord {
+  contentId: string;
+  name: string;
+  langCode: string;
+  /** `missing-version` (no live version for the target; unversioned included) wins over `previous-release-edit`. */
+  reason: 'missing-version' | 'previous-release-edit';
+}
+
+export interface ActivationOptions {
+  activationId: string;
+  /** Email of the admin (or `system`). */
+  by: string;
+  at: Date;
+}
+
+/**
+ * What activating a schema version did: `not-found` = no such app, or the version is not one of its versions;
+ * `already-active` and `blocked` write nothing.
+ */
+export type ActivationWrite =
+  | { outcome: 'activated'; activation: AppSchemaActivationRecord }
+  | { outcome: 'already-active' }
+  | { outcome: 'blocked'; blocking: BlockingContentRecord[] }
+  | { outcome: 'not-found' };
+
 /** What a start-up sweep removed. */
 export interface SweepCounts {
   contentVersions: number;
@@ -157,6 +183,29 @@ export const byUsage = (a: UsageRecord, b: UsageRecord): number =>
   a.schemaRevision - b.schemaRevision ||
   a.contentVersionId.localeCompare(b.contentVersionId);
 
+/** Blocking contents: by name, language, then id (as content lists). */
+export const byBlocking = (a: BlockingContentRecord, b: BlockingContentRecord): number =>
+  a.name.localeCompare(b.name) || a.langCode.localeCompare(b.langCode) || a.contentId.localeCompare(b.contentId);
+
+/**
+ * The blocking contents of an app for a target schema version (contract §8.1a): those without a live version for it,
+ * and those the previous release edited since this release last wrote them.
+ */
+export function blockingContentsOf(
+  contents: readonly Pick<AppContentRecord, 'id' | 'name' | 'langCode' | 'updatedAt' | 'syncedAt'>[],
+  withVersion: ReadonlySet<string>,
+): BlockingContentRecord[] {
+  return contents
+    .flatMap((c): BlockingContentRecord[] => {
+      if (!withVersion.has(c.id)) return [{ contentId: c.id, name: c.name, langCode: c.langCode, reason: 'missing-version' }];
+      if (c.syncedAt !== null && c.syncedAt.getTime() !== c.updatedAt.getTime()) {
+        return [{ contentId: c.id, name: c.name, langCode: c.langCode, reason: 'previous-release-edit' }];
+      }
+      return [];
+    })
+    .sort(byBlocking);
+}
+
 /** A plain code-unit order (the same in both implementations, unlike a collation). */
 export const byCodeUnits = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
@@ -216,6 +265,15 @@ export interface AppsRepository {
   ) => Promise<SchemaVersionWrite>;
   /** An app's activations, newest first. */
   listActivations: (appId: string) => Promise<AppSchemaActivationRecord[]>;
+  /** The contents that block activating the schema version (contract §8.1a), by name, language, id. */
+  readiness: (appId: string, schemaId: string) => Promise<BlockingContentRecord[]>;
+  /**
+   * Activates a schema version atomically (the app row locked, blocking re-checked): the active pointer, `apps.schema`
+   * / `schemaVersion` / `updatedAt` from the target, every content's mirror (`data`, `schemaVersion`) from its live
+   * version for the target with `syncedAt = updatedAt` (`updatedAt` unchanged), and an activation row. No content
+   * version is inserted or changed.
+   */
+  activateSchemaVersion: (appId: string, schemaId: string, options: ActivationOptions) => Promise<ActivationWrite>;
   /** Per app with a version: the active and the latest revision (app lists). */
   listSchemaHeads: () => Promise<Map<string, SchemaHeads>>;
 

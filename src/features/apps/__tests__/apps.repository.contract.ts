@@ -2,7 +2,9 @@ import { randomUUID } from 'node:crypto';
 import type { StepDefinitions } from 'jest-cucumber';
 import { ftmDefinitionFixture, ftmEnglishStarterFixture } from '../apps.fixtures';
 import type {
+  ActivationWrite,
   AppContentRecord,
+  BlockingContentRecord,
   AppContentSummaryRecord,
   AppContentVersionRecord,
   AppRecord,
@@ -694,6 +696,86 @@ export const appsRepositoryContract =
         });
       },
     );
+
+    // Activation (spec 017) -------------------------------------------------------------------------------------
+
+    const blockersOf = (rows: BlockingContentRecord[]): string[] => rows.map((b) => `${b.name} ${b.langCode} ${b.reason}`);
+    const activationOf = (): ActivationWrite => result as ActivationWrite;
+    let noted: { versions: unknown; contents: Map<string, { data: unknown; schemaVersion: string; updatedAt: string }> } | undefined;
+
+    const snapshotOf = async (appName: string) => {
+      const target = await appNamed(appName);
+      const rows = await repo.listContents(target.id);
+      const versions = await Promise.all(rows.map(async (c) => Promise.all((await repo.listContentVersions(c.id)).map((v) => repo.findContentVersion(c.id, v.id)))));
+      const contents = new Map<string, { data: unknown; schemaVersion: string; updatedAt: string }>();
+      for (const c of rows) {
+        const found = await repo.findContent(c.id);
+        if (found) contents.set(c.id, { data: JSON.stringify(found.data), schemaVersion: found.schemaVersion, updatedAt: found.updatedAt.toISOString() });
+      }
+      return { versions: JSON.stringify(versions), contents };
+    };
+
+    then(/^the readiness of revision (\d+) of "([^"]*)" should be "(.*)"$/, async (revision: string, name: string, expected: string) => {
+      const target = await appNamed(name);
+      const schema = await repo.findSchemaVersion(target.id, Number(revision));
+      expect(blockersOf(await repo.readiness(target.id, schema?.id ?? ''))).toEqual(list(expected));
+    });
+
+    when(/^I activate revision (\d+) of "([^"]*)" by "([^"]*)" at "([^"]*)"$/, async (revision: string, name: string, by: string, at: string) => {
+      const target = await appNamed(name);
+      const schema = await repo.findSchemaVersion(target.id, Number(revision));
+      result = await repo.activateSchemaVersion(target.id, schema?.id ?? '', { activationId: randomUUID(), by, at: new Date(at) });
+    });
+
+    when(/^I activate revision (\d+) of "([^"]*)" as a version of "([^"]*)"$/, async (revision: string, owner: string, name: string) => {
+      const schema = await repo.findSchemaVersion((await appNamed(owner)).id, Number(revision));
+      result = await repo.activateSchemaVersion((await appNamed(name)).id, schema?.id ?? '', { activationId: randomUUID(), by: BY, at: AT });
+    });
+
+    when('I activate a version of an unknown app', async () => {
+      const schema = await repo.findSchemaVersion((await appNamed('Zebra')).id, 1);
+      result = await repo.activateSchemaVersion(randomUUID(), schema?.id ?? '', { activationId: randomUUID(), by: BY, at: AT });
+    });
+
+    then(/^the activation should report "([^"]*)"$/, (outcome: string) => {
+      expect(activationOf()).toEqual({ outcome });
+    });
+
+    then(/^the activation should be blocked by "(.*)"$/, (expected: string) => {
+      const write = activationOf();
+      if (write.outcome !== 'blocked') throw new Error(`Expected blocked, got ${JSON.stringify(write)}`);
+      expect(blockersOf(write.blocking)).toEqual(list(expected));
+    });
+
+    then(
+      /^the activation should be revision (\d+) from revision (\d+) by "([^"]*)" at "([^"]*)"$/,
+      async (revision: string, previous: string, by: string, at: string) => {
+        const write = activationOf();
+        if (write.outcome !== 'activated') throw new Error(`Expected an activation, got ${JSON.stringify(write)}`);
+        const prev = await repo.findSchemaVersionById(write.activation.previousSchemaId ?? '');
+        expect([write.activation.revision, prev?.revision, write.activation.activatedBy, write.activation.activatedAt.toISOString()]).toEqual([
+          Number(revision),
+          Number(previous),
+          by,
+          at,
+        ]);
+      },
+    );
+
+    when(/^I note every content version and content of "([^"]*)"$/, async (name: string) => {
+      noted = await snapshotOf(name);
+    });
+
+    then(/^every content version of "([^"]*)" should be as noted, and every content's update time too$/, async (name: string) => {
+      const now = await snapshotOf(name);
+      expect(now.versions).toBe(noted?.versions);
+      expect([...now.contents].map(([id, c]) => [id, c.updatedAt])).toEqual([...(noted?.contents ?? [])].map(([id, c]) => [id, c.updatedAt]));
+    });
+
+    then(/^every mirror of "([^"]*)" should be as noted$/, async (name: string) => {
+      const now = await snapshotOf(name);
+      expect([...now.contents].map(([id, c]) => [id, c.data, c.schemaVersion])).toEqual([...(noted?.contents ?? [])].map(([id, c]) => [id, c.data, c.schemaVersion]));
+    });
 
     // Races -------------------------------------------------------------------------------------------------------
 

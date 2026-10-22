@@ -261,7 +261,7 @@ with the other `[P]` tasks of its phase.
 
 ## Phase 5: Activation (US8)
 
-- [ ] T016 [US8] Activation and readiness in the repository.
+- [X] T016 [US8] Activation and readiness in the repository.
   - **Red first**: `apps.repository.feature` (mock and Postgres): `readiness(appId, schemaId)` lists every content
     without a live version for the target (`missing-version`, unversioned included) and every content with a
     previous-release edit (`previous-release-edit`), by name, language, id; `activateSchemaVersion` → `already-active`

@@ -3,13 +3,16 @@ import type { Database } from '@/shared/db/client';
 import { insertMissing, isUniqueViolation } from '@/shared/db/rows';
 import { appsFixtures } from './apps.fixtures';
 import {
+  blockingContentsOf,
   byAppName,
   byCodeUnits,
   byContentName,
   byRevisionDesc,
   byUsage,
   versionSummaryOf,
+  type ActivationWrite,
   type AppContentVersionRecord,
+  type BlockingContentRecord,
   type AppContentVersionSummaryRecord,
   type NewReference,
   type ReferenceTargetRecord,
@@ -117,6 +120,32 @@ async function storeVersion(
         .limit(1)
     ).length > 0;
   return version.schemaId === active || !served ? { data: version.data, schemaVersion: version.schemaVersion } : undefined;
+}
+
+/** The live version (highest seq) per content of an app for one schema version: content id → seq. */
+async function liveSeqsFor(tx: Queries, appId: string, schemaId: string): Promise<Map<string, number>> {
+  const rows = await tx
+    .select({ contentId: appContentVersionsTable.contentId, seq: sql<number>`max(${appContentVersionsTable.seq})`.mapWith(Number) })
+    .from(appContentVersionsTable)
+    .where(and(eq(appContentVersionsTable.appId, appId), eq(appContentVersionsTable.schemaId, schemaId)))
+    .groupBy(appContentVersionsTable.contentId);
+  return new Map(rows.map((r) => [r.contentId, r.seq]));
+}
+
+/** The blocking contents of an app for a schema version (contract §8.1a), inside the caller's transaction. */
+async function blockingFor(tx: Queries, appId: string, schemaId: string): Promise<{ blocking: BlockingContentRecord[]; live: Map<string, number> }> {
+  const contents = await tx
+    .select({
+      id: appContentsTable.id,
+      name: appContentsTable.name,
+      langCode: appContentsTable.langCode,
+      updatedAt: appContentsTable.updatedAt,
+      syncedAt: appContentsTable.syncedAt,
+    })
+    .from(appContentsTable)
+    .where(eq(appContentsTable.appId, appId));
+  const live = await liveSeqsFor(tx, appId, schemaId);
+  return { blocking: blockingContentsOf(contents, new Set(live.keys())), live };
 }
 
 export interface PostgresAppsOptions {
@@ -268,6 +297,51 @@ export function createPostgresAppsRepository(
           });
         }
         return { outcome: 'inserted', version, activated: first };
+      }),
+    readiness: async (appId, schemaId) => (await blockingFor(db, appId, schemaId)).blocking,
+    activateSchemaVersion: (appId, schemaId, { activationId, by, at }) =>
+      db.transaction(async (tx): Promise<ActivationWrite> => {
+        // The app row lock serialises activations, saves and content writes of the app (they lock it FOR SHARE).
+        const [app] = await tx.select().from(appsTable).where(eq(appsTable.id, appId)).for('update');
+        if (!app) return { outcome: 'not-found' };
+        const [target] = await tx
+          .select()
+          .from(appSchemaVersionsTable)
+          .where(and(eq(appSchemaVersionsTable.id, schemaId), eq(appSchemaVersionsTable.appId, appId)));
+        if (!target) return { outcome: 'not-found' };
+        if (app.activeSchemaId === schemaId) return { outcome: 'already-active' };
+        const { blocking, live } = await blockingFor(tx, appId, schemaId);
+        if (blocking.length > 0) return { outcome: 'blocked', blocking };
+        await tx
+          .update(appsTable)
+          .set({ activeSchemaId: schemaId, schema: target.compiled, schemaVersion: target.schemaVersion, updatedAt: at })
+          .where(eq(appsTable.id, appId));
+        if (live.size > 0) {
+          const sources = await tx
+            .select({ contentId: appContentVersionsTable.contentId, data: appContentVersionsTable.data, schemaVersion: appContentVersionsTable.schemaVersion })
+            .from(appContentVersionsTable)
+            .where(inArray(appContentVersionsTable.seq, [...live.values()]));
+          for (const source of sources) {
+            await tx
+              .update(appContentsTable)
+              .set({ data: source.data, schemaVersion: source.schemaVersion, syncedAt: sql`${appContentsTable.updatedAt}` })
+              .where(eq(appContentsTable.id, source.contentId));
+          }
+        }
+        const [activation] = await tx
+          .insert(appSchemaActivationsTable)
+          .values({
+            id: activationId,
+            appId,
+            schemaId,
+            revision: target.revision,
+            previousSchemaId: app.activeSchemaId,
+            activatedAt: at,
+            activatedBy: by,
+          })
+          .returning(activationColumns);
+        if (!activation) throw new Error('The activation insert returned no row');
+        return { outcome: 'activated', activation };
       }),
     listSchemaHeads: async () => {
       const rows = await db

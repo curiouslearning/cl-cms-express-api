@@ -325,6 +325,69 @@ Feature: Apps repository contract
     Then the unsynced contents of "Zebra" should be "Legacy, Pack"
     And the unsynced contents should include "Legacy, Pack" and not "English – starter levels, Plain"
 
+  # ── Spec 017: activation and readiness (contract §8.1a) ───────────────────────────────────────────────────────
+
+  Scenario: Readiness lists contents without a live version for the target and contents with a previous-release edit
+    Given the app "Zebra" with the versions "1.0.0" and "2.0.0"
+    And the content "Pack" in "fr" for "Zebra" with the version "v1" for revision 1 referencing ""
+    And the content "Alpha" in "es" for "Zebra" with the version "a1" for revision 1 referencing ""
+    And the previous release created the content "Legacy" in "sw" for "Zebra"
+    When I save the version "a2" of "Alpha" for revision 2 referencing ""
+    Then the readiness of revision 2 of "Zebra" should be "Legacy sw missing-version, Pack fr missing-version"
+    And the readiness of revision 1 of "Zebra" should be "Legacy sw missing-version"
+    When the previous release edited the content "Alpha" at "2026-10-23T00:00:00.000Z"
+    Then the readiness of revision 2 of "Zebra" should be "Alpha es previous-release-edit, Legacy sw missing-version, Pack fr missing-version"
+
+  Scenario: Activating an already active version writes nothing; a blocked one writes nothing and lists every blocker
+    Given the app "Zebra" with the versions "1.0.0" and "2.0.0"
+    And the content "Pack" in "fr" for "Zebra" with the version "v1" for revision 1 referencing ""
+    And the content "Alpha" in "es" for "Zebra" with the version "a1" for revision 1 referencing ""
+    When I activate revision 1 of "Zebra" by "admin@curiouslearning.org" at "2026-10-23T10:00:00.000Z"
+    Then the activation should report "already-active"
+    When I activate revision 2 of "Zebra" by "admin@curiouslearning.org" at "2026-10-23T10:00:00.000Z"
+    Then the activation should be blocked by "Alpha es missing-version, Pack fr missing-version"
+    And the app "Zebra" should be on version 1, holding its compiled schema
+    And the activations of "Zebra" should be "1 from none by editor@curiouslearning.org"
+
+  Scenario: Activation moves the pointer, the app schema and every mirror, records itself, and changes no content version
+    Given the app "Zebra" with the versions "1.0.0" and "2.0.0"
+    And the content "Pack" in "fr" for "Zebra" with the version "v1" for revision 1 referencing ""
+    And the content "Alpha" in "es" for "Zebra" with the version "a1" for revision 1 referencing ""
+    When I save the version "v2" of "Pack" for revision 2 referencing ""
+    And I save the version "a2" of "Alpha" for revision 2 referencing ""
+    And I note every content version and content of "Zebra"
+    Then the content "Pack" should mirror "v1" stamped "1.0.0"
+    When I activate revision 2 of "Zebra" by "admin@curiouslearning.org" at "2026-10-23T10:00:00.000Z"
+    Then the activation should be revision 2 from revision 1 by "admin@curiouslearning.org" at "2026-10-23T10:00:00.000Z"
+    And the app "Zebra" should be on version 2, holding its compiled schema
+    And the app "Zebra" should have been updated at "2026-10-23T10:00:00.000Z"
+    And the content "Pack" should mirror "v2" stamped "2.0.0"
+    And the content "Alpha" should mirror "a2" stamped "2.0.0"
+    And the content "Pack" should be synced
+    And every content version of "Zebra" should be as noted, and every content's update time too
+    And the activations of "Zebra" should be "2 from 1 by admin@curiouslearning.org, 1 from none by editor@curiouslearning.org"
+    When I activate revision 1 of "Zebra" by "admin@curiouslearning.org" at "2026-10-23T11:00:00.000Z"
+    Then the activation should be revision 1 from revision 2 by "admin@curiouslearning.org" at "2026-10-23T11:00:00.000Z"
+    And every mirror of "Zebra" should be as noted
+    And the app "Zebra" should be on version 1, holding its compiled schema
+
+  Scenario: A content written for another revision after readiness blocks the activation; an app without contents activates
+    Given the app "Zebra" with the versions "1.0.0" and "2.0.0"
+    Then the readiness of revision 2 of "Zebra" should be ""
+    When I insert the content "Late" in "fr" for "Zebra" with the version "l1" for revision 1 referencing ""
+    And I activate revision 2 of "Zebra" by "admin@curiouslearning.org" at "2026-10-23T10:00:00.000Z"
+    Then the activation should be blocked by "Late fr missing-version"
+    When I delete the content "Late"
+    And I activate revision 2 of "Zebra" by "admin@curiouslearning.org" at "2026-10-23T10:00:00.000Z"
+    Then the activation should be revision 2 from revision 1 by "admin@curiouslearning.org" at "2026-10-23T10:00:00.000Z"
+
+  Scenario: Activating an unknown app, or a version of another app, is not found
+    Given the app "Zebra" with the versions "1.0.0" and "2.0.0"
+    When I activate revision 1 of "Feed The Monster" as a version of "Zebra"
+    Then the activation should report "not-found"
+    When I activate a version of an unknown app
+    Then the activation should report "not-found"
+
   Scenario: The sweep removes versions and references of deleted contents, and versions and activations of deleted apps
     Given the app "Zebra" with the versions "1.0.0" and "2.0.0"
     And the content "Pack" in "fr" for "Zebra" with the version "v1" for revision 1 referencing "grapheme g1 at /a"
