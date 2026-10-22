@@ -50,3 +50,52 @@ One commit per task; typecheck, lint, test:coverage, build and test:db pass befo
     roll back versus fix forward, backup fallback, the deploy contract), `docs/deploy.md` (link), `README.md` (scripts),
     `CLAUDE.md` (commands; every migration ships with a down and the round-trip test), constitution 1.4.0 (Principle V:
     downs), `specs/015-vm-ready/contracts/vm-stack.md` (pointer to the rollback contract).
+
+## QA round 1 (on 016 @ 1fdeb00)
+
+- [ ] T006 [US3] One stderr line for every refusal and failure.
+  - **Why**: the irreversible refusal (exit 4) put each manual step on its own stderr line; the contract promises one.
+  - **Red first**: `cli.service.feature`: `describeFailure` gives exactly one line (no line break) for exit codes 1–6,
+    including an irreversible refusal with several manual steps; the steps go to stdout (`DbFailure.stdout`).
+    `rollback.db.feature`: the irreversible refusal's message is one line with the steps joined by "; ".
+  - **Change**: `DbCommandError` carries optional `details` (printed on stdout); `rollback.ts`, `cli.ts`, `scripts/db.ts`.
+
+- [ ] T007 [US1] Harden the down checker.
+  - **Why**: `DROP SCHEMA`, `DROP VIEW` / `DROP MATERIALIZED VIEW`, `UPDATE … SET`, `ALTER COLUMN … TYPE … USING` and
+    comment-split keywords (`DROP /* c */ TABLE`) went unflagged; "cascade" in a trailing comment and quoted
+    identifiers with spaces were false positives.
+  - **Red first**: adversarial rows in `migrations.service.feature`.
+  - **Change**: `migrations.ts` strips comments and string literals and masks quoted identifiers before matching;
+    guards accept quoted identifiers (`-- guard: table "my table"`).
+
+- [ ] T008 [US3] Lock the guarded tables before checking them.
+  - **Why**: a write between the guard check and the drop could slip data past the guard.
+  - **Red first**: `rollback.db.feature`: while a rollback holds its locks (paused after the guard check), an insert
+    into a guarded table waits until the rollback commits, then fails because the table is gone.
+  - **Change**: `rollback.ts` runs `LOCK TABLE … IN ACCESS EXCLUSIVE MODE` on every existing guarded table, inside the
+    transaction, before `holdsData`.
+
+- [ ] T009 [US2] `migrate` takes the rollback's advisory lock.
+  - **Red first**: `rollback.db.feature`: while a session holds `pg_advisory_lock(hashtext('cms.migrations'))`,
+    `runMigrations` waits, and runs once it is released.
+  - **Change**: `migrate.ts` runs Drizzle's migrator on one dedicated connection holding the session-level advisory
+    lock (released in `finally`).
+
+- [ ] T010 [US6] Contract fixes for devops (`contracts/rollback-cli.md`, marked "Changed in T010").
+  - Migrate exit 1 can leave the schema forward (marking fails after migrating): run the idempotent
+    `rollback --to "$prev_head"` on a migrate failure. Pass `--deployment` only when `CMS_DEPLOYMENT` is set.
+    Re-running a deploy after a human-needed failure records the already-forward head as `prev_head`.
+
+- [ ] T011 [US2] [US3] [US4] Coverage gaps.
+  - **Red first**: `rollback.db.feature`: a refused dry run (3); a missing down at rollback time (4); no `drizzle`
+    schema (`--to <tag>` 2, `--to none` 0); a malformed down at rollback time (1, specified in the contract).
+    `scripts.db.feature`: US4.1 (marked database, another name) and US4.3 (unmarked database with `--deployment`) on
+    Postgres.
+
+- [ ] T012 [US6] Docs: development runs in WSL with the gates and Postgres in Docker containers.
+  - **Change**: constitution (Principle V, Technology Stack; 1.4.1 PATCH), CLAUDE.md, README, `env.README.md` where they
+    say "native, no Docker".
+
+- [ ] T013 `test:db` flake (beforeEach timeout) and leaked `cms_test_*_scratch` databases.
+  - **Change**: investigate; make the scratch databases' teardown robust (the global teardown drops every
+    `cms_test_*` database of this run's prefix); fix the timeout's cause if one is found, otherwise report.
