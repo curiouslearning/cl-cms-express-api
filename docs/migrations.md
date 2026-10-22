@@ -145,6 +145,11 @@ when the dropped object holds data.
 | 0011_apps | `app_contents`, `apps` | both tables |
 | 0012_apps_schema_fetched_at | column `apps.schema_fetched_at` | column (refetched on demand) |
 | 0013_session-profile | columns `sessions.picture`, `sessions.name` | both columns (restored at the next sign-in) |
+| 0014_schema_builder | columns `app_contents.synced_at`, `apps.active_schema_id`; tables `app_content_references`, `app_content_versions`, `app_schema_activations`, `app_schema_versions` | all six (spec 017) |
 
 On a deployed database the API adds rows at start-up (the admins of `CMS_DEPLOYMENT=test`; the publishing state on first use), so
-rolling back past `0002_users` or `0007_publishing` there always needs `--allow-data-loss`: in practice, never.
+rolling back past `0002_users` or `0007_publishing` there always needs `--allow-data-loss`: in practice, never. The same
+holds for `0014_schema_builder`: the first start of spec 017 imports every app's schema as version 1 (the start-up sync),
+so `app_schema_versions` always has rows. Keep the schema forward instead: the previous release keeps working on it
+(it reads `apps.schema`, kept equal to the active version's compiled schema, and `app_contents.data`, kept equal to the
+served content version), and its writes are adopted at the next start (spec 017, research R15, R21).

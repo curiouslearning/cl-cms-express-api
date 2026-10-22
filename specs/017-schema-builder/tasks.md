@@ -353,7 +353,7 @@ with the other `[P]` tasks of its phase.
 
 ## Phase 7: Polish
 
-- [ ] T021 Documentation and the quickstart walk-through.
+- [X] T021 Documentation and the quickstart walk-through.
   - **Change**: README (schema builder, activation, content versions, deprecations), `docs/` pages that describe app
     schemas (any FTM app URL or game origin in them is `http://localhost:5720/`; 8080 and 4200 are not used; completed
     specs 010/011 keep their historical text), a pointer from
