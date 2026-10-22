@@ -5,14 +5,14 @@
 
 One commit per task; typecheck, lint, test:coverage, build and test:db pass before each.
 
-- [ ] T001 [US1] Down files for 0000–0013 and the check that every migration has a valid down.
+- [X] T001 [US1] Down files for 0000–0013 and the check that every migration has a valid down.
   - **Red first**: `src/shared/db/__tests__/migrations.service.feature` (npm test): the real `drizzle/` passes; on
     scratch folders, a journal tag without a down, an orphan down, a down that drops a table / column, truncates or
     deletes without its guard, `CASCADE`, an unknown directive, an empty reversible down, an irreversible down with SQL
     or without manual steps, each produce a problem naming the tag; `parseDown` returns statements, guards, reason and
     steps.
   - **Add**: `drizzle/down/0000_engines.sql` … `0013_session-profile.sql`; `src/shared/db/migrations.ts`
-    (`readJournal`, `parseDown`, `readDowns`, `checkMigrations`).
+    (`readJournal`, `parseDown`, `readDown`, `checkMigrations`).
 
 - [ ] T002 [US2] [US3] [US5] Plan a rollback (pure) and the exit-coded errors.
   - **Red first**: `src/shared/db/__tests__/rollback.service.feature` (npm test): `--to` a tag rolls back the newer
