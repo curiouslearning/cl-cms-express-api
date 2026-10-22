@@ -15,7 +15,9 @@
     "db:migrate": "tsx --tsconfig tsconfig.json scripts/db.ts migrate",
     "db:seed": "tsx --tsconfig tsconfig.json scripts/db.ts seed",
     "db:reset": "tsx --tsconfig tsconfig.json scripts/db.ts reset",
-    "db:seed:ftm": "tsx --tsconfig tsconfig.json scripts/db.ts seed:ftm"
+    "db:seed:ftm": "tsx --tsconfig tsconfig.json scripts/db.ts seed:ftm",
+    "db:status": "tsx --tsconfig tsconfig.json scripts/db.ts status",
+    "db:rollback": "tsx --tsconfig tsconfig.json scripts/db.ts rollback"
   },
   "dependencies": {
     "@google-cloud/cloud-sql-connector": "1.12.0",

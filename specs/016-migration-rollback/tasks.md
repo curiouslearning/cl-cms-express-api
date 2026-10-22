@@ -33,7 +33,7 @@ One commit per task; typecheck, lint, test:coverage, build and test:db pass befo
   - **Add**: `migrationStatus`, `rollbackMigrations` in `src/shared/db/rollback.ts` (transaction, advisory lock, guard
     queries, tracking-row delete).
 
-- [ ] T004 [US2] [US4] [US5] The `status` and `rollback` db commands, the deployment confirmation and exit codes.
+- [X] T004 [US2] [US4] [US5] The `status` and `rollback` db commands, the deployment confirmation and exit codes.
   - **Red first**: `cli.service.feature`: rollback flags parsed (`--to`/`--steps` exactly one, `--steps` a positive
     integer, unknown flag) as usage errors (2); a marked database without `--deployment`, with another name, or an
     unmarked one with `--deployment` refused (5) before the rollback runs (stubbed); matching name passes the options

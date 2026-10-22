@@ -41,11 +41,11 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     return inspect.db;
   };
 
-  const run = async (command: string, source: NodeJS.ProcessEnv): Promise<void> => {
+  const run = async (command: string, source: NodeJS.ProcessEnv, args: readonly string[] = []): Promise<void> => {
     report = undefined;
     failure = undefined;
     try {
-      report = await runDbCommand(command, { source });
+      report = await runDbCommand(command, { source, args });
     } catch (error: unknown) {
       failure = error instanceof Error ? error.message : String(error);
     }
@@ -124,6 +124,14 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   when(/^I run "([^"]*)" through a tunnel-shaped URL to it$/, async (command: string) => {
     await run(command, { DATABASE_URL: tunnelShaped() });
   });
+
+  when(
+    /^I run "([^"]*)" with the arguments "(.*?)"( through a tunnel-shaped URL to it)?$/,
+    async (command: string, line: string, tunnel: string | undefined) => {
+      const url = tunnel ? tunnelShaped() : scratch?.url;
+      await run(command, { DATABASE_URL: url }, line.split(' ').filter((word) => word !== ''));
+    },
+  );
 
   then('it should not have failed', () => {
     expect(failure).toBeUndefined();

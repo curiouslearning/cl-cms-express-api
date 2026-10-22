@@ -1,5 +1,7 @@
 import { rmSync } from 'node:fs';
 import path from 'node:path';
+import { parseArgs } from 'node:util';
+import { z } from 'zod';
 import { loadDatabaseConfig, loadObjectStoreConfig } from '@/config/env';
 import { createPostgresLanguagesRepository, lockLanguageForShare } from '@/features/languages';
 import {
@@ -13,10 +15,14 @@ import type { ObjectStore } from '@/shared/storage/object-store';
 import { createConfiguredObjectStore, type ObjectStoreConfig } from '@/shared/storage/object-store-config';
 import { isCloudSqlDatabase, openDatabase, type CloudSqlConnector, type Database } from './client';
 import { deploymentOf as markedDeploymentOf, markDeployment } from './deployment';
+import { DB_EXIT, DbCommandError, exitCodeOf, outcomeOf } from './exit-codes';
 import { assertLocalDatabase, describeDatabase, MIGRATIONS_ONLY } from './local';
 import { runMigrations } from './migrate';
 import { resetDatabase } from './reset';
+import { formatRollback, migrationStatus, rollbackMigrations, type MigrationStatus } from './rollback';
+import { NO_MIGRATION, type RollbackTarget } from './rollback-plan';
 import { seedDatabase } from './seed';
+import { describeDatabaseError } from './startup';
 
 /** What a db command works with: the database, the configured object store and the environment it was run with. */
 export interface DbCommandContext {
@@ -24,6 +30,8 @@ export interface DbCommandContext {
   /** The object store OBJECT_STORE_DRIVER names (no seed blobs); only for commands that declare `objects: true`. */
   objects: ObjectStore;
   env: NodeJS.ProcessEnv;
+  /** The command line after the command name (`db rollback --to 0011_apps` → `['--to', '0011_apps']`). */
+  args: readonly string[];
 }
 
 export interface DbCommand {
@@ -77,6 +85,140 @@ export function migrateCommand({ migrate = runMigrations, mark = markDeployment 
   };
 }
 
+type DeploymentOf = (db: Database) => Promise<string | null>;
+
+/** `head:`, `applied:`, `pending:` and `deployment:` lines; `head:` is stable for scripts (contracts/rollback-cli.md). */
+export function formatStatus(status: MigrationStatus, deployment: string | null): string {
+  const unknown =
+    status.unknown > 0
+      ? `; ${String(status.unknown)} applied migration(s) are not in this image (a newer image applied them)`
+      : '';
+  return [
+    `head: ${status.head}`,
+    `applied: ${String(status.applied)} of ${String(status.known)} known to this image${unknown}`,
+    `pending: ${status.pending.length > 0 ? status.pending.join(', ') : 'none'}`,
+    `deployment: ${deployment ?? 'none'}`,
+  ].join('\n');
+}
+
+export interface StatusCommandDeps {
+  status?: (db: Database) => Promise<MigrationStatus>;
+  deploymentOf?: DeploymentOf;
+}
+
+/** Read-only: where the schema is (spec 016). */
+export function statusCommand({ status = migrationStatus, deploymentOf = markedDeploymentOf }: StatusCommandDeps = {}): DbCommand {
+  return {
+    local: false,
+    objects: false,
+    run: async ({ db }) => formatStatus(await status(db), await deploymentOf(db)),
+  };
+}
+
+export const ROLLBACK_USAGE =
+  'usage: db rollback (--to <tag|none> | --steps <n>) [--deployment <name>] [--allow-data-loss] [--dry-run]';
+
+const rollbackFlags = z
+  .object({
+    to: z.string().min(1).optional(),
+    steps: z
+      .string()
+      .regex(/^[1-9][0-9]*$/, '--steps takes a positive whole number')
+      .transform(Number)
+      .optional(),
+    deployment: z.string().min(1, '--deployment takes the deployment name').optional(),
+    'allow-data-loss': z.boolean().optional(),
+    'dry-run': z.boolean().optional(),
+  })
+  .refine((flags) => (flags.to === undefined) !== (flags.steps === undefined), 'give exactly one of --to and --steps');
+
+export interface RollbackFlags {
+  target: RollbackTarget;
+  deployment?: string;
+  allowDataLoss: boolean;
+  dryRun: boolean;
+}
+
+/** Parses the rollback flags; anything wrong is a usage error (2). */
+export function parseRollbackArgs(args: readonly string[]): RollbackFlags {
+  let values: unknown;
+  try {
+    values = parseArgs({
+      args: [...args],
+      strict: true,
+      allowPositionals: false,
+      options: {
+        to: { type: 'string' },
+        steps: { type: 'string' },
+        deployment: { type: 'string' },
+        'allow-data-loss': { type: 'boolean' },
+        'dry-run': { type: 'boolean' },
+      },
+    }).values;
+  } catch (error: unknown) {
+    throw new DbCommandError(`${error instanceof Error ? error.message : String(error)}; ${ROLLBACK_USAGE}`, DB_EXIT.usage);
+  }
+  const parsed = rollbackFlags.safeParse(values);
+  if (!parsed.success) {
+    throw new DbCommandError(`${parsed.error.issues.map((issue) => issue.message).join('; ')}; ${ROLLBACK_USAGE}`, DB_EXIT.usage);
+  }
+  const flags = parsed.data;
+  const target: RollbackTarget = flags.steps !== undefined ? { steps: flags.steps } : { to: flags.to ?? NO_MIGRATION };
+  return {
+    target,
+    ...(flags.deployment !== undefined ? { deployment: flags.deployment } : {}),
+    allowDataLoss: flags['allow-data-loss'] === true,
+    dryRun: flags['dry-run'] === true,
+  };
+}
+
+/**
+ * A database marked as a deployment (spec 015) is rolled back only when `--deployment` names its marker; an unmarked
+ * one refuses `--deployment` (the operator meant another database). Exit 5, before anything changes.
+ */
+export function confirmDeployment(marker: string | null, given: string | undefined): void {
+  if (marker !== null && given === undefined) {
+    throw new DbCommandError(
+      `the database is marked as the deployment "${marker}": confirm with --deployment ${marker}; nothing was changed`,
+      DB_EXIT.deployment,
+    );
+  }
+  if (marker !== null && given !== marker) {
+    throw new DbCommandError(
+      `--deployment ${given ?? ''} does not match the database's marker "${marker}"; nothing was changed`,
+      DB_EXIT.deployment,
+    );
+  }
+  if (marker === null && given !== undefined) {
+    throw new DbCommandError(
+      `--deployment ${given} was given, but the database is not marked as a deployment (is this the right database?); nothing was changed`,
+      DB_EXIT.deployment,
+    );
+  }
+}
+
+export interface RollbackCommandDeps {
+  rollback?: typeof rollbackMigrations;
+  deploymentOf?: DeploymentOf;
+}
+
+/**
+ * Rolls the schema back (spec 016): `--to <tag|none>` or `--steps <n>`, in one transaction. Not local-only, like
+ * migrate: a deploy rolls back the VM's database, behind `--deployment`.
+ */
+export function rollbackCommand({ rollback = rollbackMigrations, deploymentOf = markedDeploymentOf }: RollbackCommandDeps = {}): DbCommand {
+  return {
+    local: false,
+    objects: false,
+    run: async ({ db, args }) => {
+      const flags = parseRollbackArgs(args);
+      confirmDeployment(await deploymentOf(db), flags.deployment);
+      const report = await rollback(db, { target: flags.target, allowDataLoss: flags.allowDataLoss, dryRun: flags.dryRun });
+      return formatRollback(report);
+    },
+  };
+}
+
 /** The named commands of `npm run db:<command>`. */
 export const DB_COMMANDS: Record<string, DbCommand> = {
   migrate: migrateCommand(),
@@ -111,6 +253,10 @@ export const DB_COMMANDS: Record<string, DbCommand> = {
       return formatFtmReport(report);
     },
   },
+  /** Where the schema is: the head, applied and pending migrations, the deployment marker (spec 016). */
+  status: statusCommand(),
+  /** Rolls migrations back with their downs (spec 016; contracts/rollback-cli.md). */
+  rollback: rollbackCommand(),
 };
 
 /** Stands in for the object store of a command that did not ask for one. */
@@ -131,6 +277,8 @@ export interface DbCommandOptions {
   isCloudSql?: (db: Database) => Promise<boolean>;
   /** Reads the database's deployment marker (tests stub it; default: `cms_deployment.marker`). */
   deploymentOf?: (db: Database) => Promise<string | null>;
+  /** The command line after the command name. */
+  args?: readonly string[];
 }
 
 /**
@@ -140,10 +288,17 @@ export interface DbCommandOptions {
  */
 export async function runDbCommand(
   command: string,
-  { source, commands = DB_COMMANDS, createConnector, isCloudSql = isCloudSqlDatabase, deploymentOf = markedDeploymentOf }: DbCommandOptions,
+  {
+    source,
+    commands = DB_COMMANDS,
+    createConnector,
+    isCloudSql = isCloudSqlDatabase,
+    deploymentOf = markedDeploymentOf,
+    args = [],
+  }: DbCommandOptions,
 ): Promise<string> {
   const entry = Object.hasOwn(commands, command) ? commands[command] : undefined;
-  if (!entry) throw new Error(`usage: db <${Object.keys(commands).join('|')}> (got "${command}")`);
+  if (!entry) throw new DbCommandError(`usage: db <${Object.keys(commands).join('|')}> (got "${command}")`, DB_EXIT.usage);
   const config = loadDatabaseConfig(source);
   if (entry.local) assertLocalDatabase(config, `db:${command}`);
   const objects = entry.objects ? await createConfiguredObjectStore(loadObjectStoreConfig(source)) : NO_OBJECTS;
@@ -161,9 +316,40 @@ export async function runDbCommand(
         `db:${command} refuses a database marked as the deployment "${deployment}" (${describeDatabase(config)}): ${MIGRATIONS_ONLY}`,
       );
     }
-    detail = await entry.run({ db: database.db, objects, env: source });
+    detail = await entry.run({ db: database.db, objects, env: source, args });
   } finally {
     await database.close();
   }
   return `db:${command}: done (${describeDatabase(config)})${detail ? `\n${detail}` : ''}`;
+}
+
+export interface DbFailure {
+  /** The one line for stderr: `db:<command>: failed|usage|refused: <reason>`. */
+  line: string;
+  exitCode: number;
+}
+
+/**
+ * How `node dist/db.js` reports a failure (spec 016): a DbCommandError keeps its message and exit code (2–6, or 1); a
+ * database error gets the same one-line hint as the server's start-up, naming the target but never a password; anything
+ * else keeps its message, with exit code 1.
+ */
+export function describeFailure(command: string, error: unknown, source: NodeJS.ProcessEnv): DbFailure {
+  const exitCode = exitCodeOf(error);
+  if (error instanceof DbCommandError) {
+    const outcome = outcomeOf(error);
+    // The unknown-command message already starts with "usage:".
+    const message = error.message.startsWith(`${outcome}: `) ? error.message.slice(outcome.length + 2) : error.message;
+    return { line: `db:${command}: ${outcome}: ${message}`, exitCode };
+  }
+  let target: ReturnType<typeof loadDatabaseConfig> | undefined;
+  try {
+    target = loadDatabaseConfig(source);
+  } catch {
+    target = undefined;
+  }
+  const hasCode = typeof error === 'object' && error !== null && ('code' in error || 'cause' in error);
+  const message =
+    target && hasCode ? describeDatabaseError(error, target) : error instanceof Error ? error.message : String(error);
+  return { line: `db:${command}: failed: ${message}`, exitCode };
 }
