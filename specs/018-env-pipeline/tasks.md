@@ -19,6 +19,16 @@ draft is kept as `chore/env-pipeline-circleci` (superseded, not to be merged).
       `publish-image-once.sh`) → `request-test-deploy`; `dev.yml` fail-closed placeholder; `docs/deploy.md` and README
       describe the model
 
+- [ ] T005 Retire CircleCI: delete `pipeline.service.feature` + `.steps.ts` and `.circleci/config.yml`; replace them
+      with `workflows.service.feature` on `.github/workflows/ci.yml` (`publish-image`, `request-test-deploy`) and
+      `dev.yml` (fail-closed placeholder); drop the remaining CircleCI mentions (follow-up 1)
+- [ ] T006 Retire the Cloud Run scripts `gcp-auth.sh`, `deploy-cloud-run.sh`, `smoke-test.sh`, `mark-tested.sh`,
+      `promote-image.sh`, `install-crane.sh` and their scenarios; `publish-image.sh` and `publish-image-once.sh` read
+      `GITHUB_SHA`, `GITHUB_SERVER_URL` and `GITHUB_REPOSITORY` (script, scenarios and `ci.yml` together) (follow-up 2)
+- [ ] T007 Retire the Cloud Run env files: delete `deploy-env.service.feature` + `.steps.ts`,
+      `scripts/ci/check-deploy-env.sh` and `deploy/{test,prod}.env.yaml`; `src/config/env.ts` and the docs stop naming
+      them (follow-up 3)
+
 **Follow-up for express-api-dev** (product tests; not changed here, so the retired CircleCI pieces stay, inert):
 1. `src/shared/runtime/__tests__/pipeline.service.feature` + `.steps.ts`: delete the feature (it pins
    `.circleci/config.yml`: workflows `api` and `release-prod`, contexts, serial groups). Optionally replace it with
