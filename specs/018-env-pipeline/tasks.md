@@ -34,6 +34,9 @@ draft is kept as `chore/env-pipeline-circleci` (superseded, not to be merged).
       and the happy path running the infra clone's `scripts/ci/propose-pin.sh api <ref> <sha>` (stub `git`). The
       malformed-SHA scenario found a defect: the script now refuses a `GITHUB_SHA` that is not a commit hash before
       cloning
+- [X] T010 `ci.yml` follows cl-cms-infra-tofu 004 T009/T013: `publish-image` logs in as the publisher
+      (`GCP_PUBLISHER_SERVICE_ACCOUNT`, registry writer only); `request-test-deploy` checks out with `fetch-depth: 0` and
+      passes `GITHUB_TOKEN`, so `propose-pin.sh` can refuse a commit that is not main's tip or is older than the pin
 
 **Follow-up for express-api-dev** (done: follow-up 1 in T005, 2 in T006, 3 in T007; the retired CircleCI and Cloud Run
 pieces below are gone, not inert):

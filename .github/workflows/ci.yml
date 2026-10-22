@@ -156,7 +156,7 @@ jobs:
         uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
         with:
           workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
-          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+          service_account: ${{ vars.GCP_PUBLISHER_SERVICE_ACCOUNT }} # registry writer only (cl-cms-infra-tofu modules/ci-deployer)
       - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
       - name: Build and push api:<sha> once, record its digest
         id: publish
@@ -179,11 +179,14 @@ jobs:
     env:
       INFRA_REPO: ${{ vars.INFRA_REPO }}
       INFRA_REPO_TOKEN: ${{ secrets.INFRA_REPO_TOKEN }}
+      # propose-pin.sh asks GitHub for main's tip with it, and refuses a run that is no longer the tip.
+      GITHUB_TOKEN: ${{ github.token }}
       IMAGE_REF: ${{ needs.publish-image.outputs.image-ref }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0 # propose-pin.sh refuses a commit older than the one already pinned (needs the history)
       - name: Propose the image as test's new api pin (a pull request on cl-cms-infra-tofu)
         run: |
           mkdir -p "$RUNNER_TEMP/image"
