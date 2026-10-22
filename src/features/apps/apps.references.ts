@@ -196,3 +196,36 @@ export async function resolveReferences(
   if (issues.length > 0) return { ok: false, issues };
   return { ok: true, hasReferences: true, resolved: replaceAt(document, replacements), references: rows };
 }
+
+/**
+ * Resolves an adopted document (contract §8.3.4): it is not re-validated, and its references are recorded whatever
+ * they resolve to (a target that is missing or of another language gets an empty fingerprint, so it shows as
+ * outdated). The snapshot is built only when every reference resolves and a public base is known (`PUBLIC_API_BASE`
+ * at start-up); otherwise it is null and the public endpoint answers 409 `CONTENT_NOT_RESOLVED` (contract §6.6).
+ */
+export async function resolveForAdoption(
+  definition: Definition,
+  document: Record<string, unknown>,
+  languageCode: string,
+  base: string | undefined,
+  project: ProjectReferences,
+): Promise<Extract<Resolution, { ok: true }>> {
+  const refs = collectReferences(definition, document);
+  if (refs.length === 0) return { ok: true, hasReferences: false, resolved: null, references: [] };
+  const unique = [...new Map(refs.map((r) => [referenceKeyOf(r), { type: r.type, id: r.id }])).values()];
+  const projected = await project(languageCode, unique, '');
+  const replacements: { path: string; value: unknown }[] = [];
+  const references: ResolvedReferenceRow[] = [];
+  for (const ref of refs) {
+    const answer = projected.get(referenceKeyOf(ref));
+    if (answer === undefined || 'problem' in answer) {
+      references.push({ path: ref.path, refType: ref.type, targetId: ref.id, fingerprint: '' });
+      continue;
+    }
+    if (base !== undefined) replacements.push({ path: ref.path, value: withBase(answer.projection, base) });
+    references.push({ path: ref.path, refType: ref.type, targetId: ref.id, fingerprint: fingerprintOf(answer.projection) });
+  }
+  const complete = replacements.length === refs.length;
+  const resolved = complete && base !== undefined ? replaceAt(document, replacements) : null;
+  return { ok: true, hasReferences: true, resolved, references };
+}

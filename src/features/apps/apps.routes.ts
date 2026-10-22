@@ -1,4 +1,4 @@
-import { Router, type Request } from 'express';
+import { Router, type Request, type Response } from 'express';
 import { ADMIN_ROLES, currentUser, EDITOR_ROLES, requireRole } from '@/shared/auth/auth';
 import { publicBaseOf } from '@/shared/http/public-base';
 import type { SchemaVersionsService } from './apps.schema-versions.service';
@@ -24,6 +24,15 @@ import {
 /** The schema version of a served public document (contract §6.6), listed in `Access-Control-Expose-Headers`. */
 export const CONTENT_SCHEMA_VERSION_HEADER = 'X-Content-Schema-Version';
 
+/** RFC 9745 `Deprecation` of the old schema paths (contract §8.2): 2026-10-22T00:00:00Z. */
+export const SCHEMA_PATHS_DEPRECATED_AT = '@1792627200';
+
+/** Marks a deprecated use (contract §8.2): `Deprecation` and the successor, the app's schema versions. */
+function deprecated(res: Response, appPath: string): void {
+  res.setHeader('Deprecation', SCHEMA_PATHS_DEPRECATED_AT);
+  res.setHeader('Link', `<${appPath}/schema/versions>; rel="successor-version"`);
+}
+
 /** Mounted at /api/apps (signed-in; JSON bodies up to 5 MB, parsed after authentication). */
 export function createAppsRouter(service: AppsService, versions: SchemaVersionsService, publicApiBase?: string): Router {
   const router = Router();
@@ -36,7 +45,9 @@ export function createAppsRouter(service: AppsService, versions: SchemaVersionsS
   });
 
   router.post('/', adminOnly, async (req, res) => {
-    const created = await service.createApp(createAppSchema.parse(req.body), currentUser(req).email);
+    const input = createAppSchema.parse(req.body);
+    const created = await service.createApp(input, currentUser(req).email);
+    if (input.schema !== undefined) deprecated(res, `${req.baseUrl}/${created.id}`);
     res.status(201).location(`${req.baseUrl}/${created.id}`).json(created);
   });
 
@@ -46,11 +57,17 @@ export function createAppsRouter(service: AppsService, versions: SchemaVersionsS
 
   router.patch('/:id', adminOnly, async (req, res) => {
     const { id } = idParamsSchema.parse(req.params);
-    res.json(await service.updateApp(id, updateAppSchema.parse(req.body)));
+    const input = updateAppSchema.parse(req.body);
+    const updated = await service.updateApp(id, input, currentUser(req).email);
+    if (input.schema !== undefined) deprecated(res, `${req.baseUrl}/${id}`);
+    res.json(updated);
   });
 
   router.post('/:id/schema/reload', adminOnly, async (req, res) => {
-    res.json(await service.reloadSchema(idParamsSchema.parse(req.params).id));
+    const { id } = idParamsSchema.parse(req.params);
+    const reloaded = await service.reloadSchema(id, currentUser(req).email);
+    deprecated(res, `${req.baseUrl}/${id}`);
+    res.json(reloaded);
   });
 
   router.delete('/:id', adminOnly, async (req, res) => {

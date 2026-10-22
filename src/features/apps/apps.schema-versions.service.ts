@@ -26,7 +26,7 @@ import type {
   SchemaVersionSummary,
 } from './apps.types';
 import type { ImportSchemaInput, SaveSchemaVersionInput } from './apps.validation';
-import { canonicalJson } from './apps.versioning';
+import { canonicalJson, compareVersions } from './apps.versioning';
 
 export interface SchemaVersionsServiceDeps {
   repository: AppsRepository;
@@ -146,6 +146,39 @@ export function legacyProblems(schema: Record<string, unknown>): Problem[] {
   return checkDefinition(imported.definition).errors;
 }
 
+/** An app created without a schema (no version, nothing to import): its stored `schemaVersion` is empty. */
+export const isSchemaless = (app: Pick<AppRecord, 'activeSchemaId' | 'schemaVersion'>): boolean =>
+  app.activeSchemaId === null && app.schemaVersion === '';
+
+/** The problem of an app created without a schema (it needs a first version, built or imported). */
+export const schemaMissingProblem = (): Problem =>
+  problem('SCHEMA_MISSING', 'error', 'The app has no schema yet: save a first version in the builder or import one');
+
+/** Whether `apps.schema` is not the active version's compiled schema (the previous release wrote it). */
+export const schemaDiffers = (app: AppRecord, compiled: Record<string, unknown>): boolean => canonicalJson(app.schema) !== canonicalJson(compiled);
+
+/**
+ * Why a schema written into `apps.schema` by the previous release cannot become a new version of an app that has
+ * versions (contract §8.2 `needs-import`): it does not import, has errors, or its version string is taken or not
+ * greater than the latest version's. Empty when it can (the next start-up imports it).
+ */
+export function writtenSchemaProblems(schema: Record<string, unknown>, versions: readonly SchemaVersionSummaryRecord[]): Problem[] {
+  const problems = legacyProblems(schema);
+  if (problems.length > 0) return problems;
+  const imported = importJsonSchema(schema);
+  if (!imported.ok) return [];
+  const version = imported.definition.schemaVersion;
+  const taken = versions.find((v) => v.schemaVersion === version);
+  if (taken) {
+    return [problem('SCHEMA_VERSION_TAKEN', 'error', `Revision ${String(taken.revision)} already has the schema version ${version}`)];
+  }
+  const latest = versions[0];
+  if (latest && compareVersions(version, latest.schemaVersion) <= 0) {
+    return [problem('SCHEMA_VERSION_NOT_GREATER', 'error', `The schema version ${version} is not greater than the latest version ${latest.schemaVersion}`)];
+  }
+  return [];
+}
+
 export function createSchemaVersionsService({
   repository,
   fetchSchema,
@@ -226,15 +259,22 @@ export function createSchemaVersionsService({
     }
   };
 
-  const stateFrom = (app: AppRecord, heads: { activeRevision: number | null; latestRevision: number } | undefined): SchemaState => {
-    if (heads !== undefined) {
-      return { schemaRevision: heads.activeRevision, latestSchemaRevision: heads.latestRevision, schemaStatus: 'current' };
+  /**
+   * The schema fields of an app response (contract §8.2): `needs-import` when the app has no version and no importable
+   * schema (or no schema at all), or when `apps.schema` was rewritten by the previous release and cannot become a
+   * version; `schemaProblems` says why.
+   */
+  const stateFrom = async (app: AppRecord, heads: { activeRevision: number | null; latestRevision: number } | undefined): Promise<SchemaState> => {
+    const needsImport = (problems: Problem[]): Partial<SchemaState> =>
+      problems.length === 0 ? { schemaStatus: 'current' } : { schemaStatus: 'needs-import', schemaProblems: problems };
+    if (heads === undefined) {
+      const problems = isSchemaless(app) ? [schemaMissingProblem()] : legacyProblems(app.schema);
+      return { schemaRevision: null, latestSchemaRevision: null, schemaStatus: 'current', ...needsImport(problems) };
     }
-    // Legacy: not imported yet. It needs an import when its stored schema cannot become a version.
-    const problems = legacyProblems(app.schema);
-    return problems.length === 0
-      ? { schemaRevision: null, latestSchemaRevision: null, schemaStatus: 'current' }
-      : { schemaRevision: null, latestSchemaRevision: null, schemaStatus: 'needs-import', schemaProblems: problems };
+    const state: SchemaState = { schemaRevision: heads.activeRevision, latestSchemaRevision: heads.latestRevision, schemaStatus: 'current' };
+    const active = app.activeSchemaId === null ? undefined : await repository.findSchemaVersionById(app.activeSchemaId);
+    if (!active || !schemaDiffers(app, active.compiled)) return state;
+    return { ...state, ...needsImport(writtenSchemaProblems(app.schema, await repository.listSchemaVersions(app.id))) };
   };
 
   return {
@@ -351,7 +391,7 @@ export function createSchemaVersionsService({
     stateOf: async (app) => {
       const versions = await repository.listSchemaVersions(app.id);
       const latest = versions[0];
-      return stateFrom(
+      return await stateFrom(
         app,
         latest === undefined ? undefined : { activeRevision: versions.find((v) => v.active)?.revision ?? null, latestRevision: latest.revision },
       );
@@ -359,7 +399,7 @@ export function createSchemaVersionsService({
 
     statesOf: async (apps) => {
       const heads = await repository.listSchemaHeads();
-      return new Map(apps.map((app) => [app.id, stateFrom(app, heads.get(app.id))]));
+      return new Map(await Promise.all(apps.map(async (app) => [app.id, await stateFrom(app, heads.get(app.id))] as const)));
     },
   };
 }

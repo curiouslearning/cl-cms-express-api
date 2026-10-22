@@ -1697,17 +1697,17 @@ paths:
     post:
       tags: [apps]
       operationId: createApp
-      summary: Register an app with its first schema version (a definition); deprecated, a schema uploaded or fetched
+      summary: Register an app, with its first schema version (a definition) or without a schema
       description: >-
-        Spec 017: `{ name, url, definition }` saves the definition as revision 1 (`source: builder`), active; errors are
-        422 `SCHEMA_DEFINITION_INVALID`. The bodies below without `definition` are deprecated.
-        Bodies under /api/apps may be up to 5 MB and are parsed only after authentication. The schema must be a JSON
-        object with a non-empty string `x-schema-version` that compiles with Ajv 8 (draft 2020-12, strict mode, no
-        `format` support); otherwise 400 `VALIDATION_ERROR` with `details[0].path = ["schema"]`. Without `schema`, the
-        API checks the name (409), then fetches `schemaUrl` (contract v2 §4: GET without credentials, 10 s, 5 MB, at
-        most 3 http(s) redirects, a 2xx JSON object) and sets `schemaFetchedAt`; any fetch problem is 422
-        `SCHEMA_FETCH_FAILED`. Known MVP risks: an admin can make the API fetch any http(s) URL (SSRF), and an admin
-        schema with a catastrophic `pattern` can stall content validation (ReDoS).
+        Spec 017: the CMS owns the app's schema; creating an app never fetches anything. `{ name, url, definition }`
+        saves the definition as revision 1 (`source: builder`), active; errors are 422 `SCHEMA_DEFINITION_INVALID`.
+        `{ name, url }` registers the app without a schema (`schemaVersion` "", `schemaRevision` null,
+        `schemaStatus: needs-import` with the problem `SCHEMA_MISSING`; content writes are 422
+        `SCHEMA_REVISION_UNKNOWN`) until an admin saves a first version (`POST …/schema/versions`, which activates it)
+        or imports one (`POST …/schema/import`, upload or a one-time fetch from the app URL). Deprecated:
+        `{ name, url, schema }` imports the schema (422 `IMPORT_FAILED` or `SCHEMA_DEFINITION_INVALID`) and saves it as
+        revision 1 (`source: import-upload`), active, answering `Deprecation` and `Link` headers. Bodies under /api/apps
+        may be up to 5 MB and are parsed only after authentication.
       x-roles: [admin]
       requestBody:
         required: true
@@ -1720,7 +1720,10 @@ paths:
               properties:
                 name: { type: string, minLength: 1, maxLength: 100, description: Trimmed; unique, case-sensitive. }
                 url: { type: string, format: uri, maxLength: 2048, description: 'Absolute http(s) URL without a username or password (400 otherwise); trimmed.' }
-                schema: { $ref: '#/components/schemas/AppSchemaDocument' }
+                schema:
+                  allOf: [{ $ref: '#/components/schemas/AppSchemaDocument' }]
+                  deprecated: true
+                  description: 'Deprecated: a JSON Schema imported as revision 1.'
                 definition: { $ref: '#/components/schemas/Definition' }
       responses:
         '201':
@@ -1756,10 +1759,12 @@ paths:
     patch:
       tags: [apps]
       operationId: updateApp
-      summary: Change an app's name, URL or schema
+      summary: Change an app's name or URL; deprecated, upload a schema as a new version
       description: >-
-        A new schema sets `schemaVersion` from its `x-schema-version` and `schemaFetchedAt` to null; existing contents
-        are not re-validated and keep their own `schemaVersion`. An empty body returns the app unchanged.
+        An empty body returns the app unchanged. Deprecated `schema` (contract §8.2): imported (422 `IMPORT_FAILED` or
+        `SCHEMA_DEFINITION_INVALID`) and saved as a new version on the latest revision (`source: import-upload`; 409
+        `SCHEMA_VERSION_TAKEN` / `SCHEMA_VERSION_NOT_GREATER`), not activated unless it is the app's first; an unchanged
+        schema saves nothing. Such answers carry `Deprecation` and `Link` headers; use `POST …/schema/versions`.
       x-roles: [admin]
       requestBody:
         required: true
@@ -1771,7 +1776,10 @@ paths:
               properties:
                 name: { type: string, minLength: 1, maxLength: 100 }
                 url: { type: string, format: uri, maxLength: 2048, description: 'Absolute http(s) URL without a username or password; does not re-fetch the schema.' }
-                schema: { $ref: '#/components/schemas/AppSchemaDocument' }
+                schema:
+                  allOf: [{ $ref: '#/components/schemas/AppSchemaDocument' }]
+                  deprecated: true
+                  description: 'Deprecated: a JSON Schema imported as a new, inactive version.'
       responses:
         '200':
           description: The updated app.
@@ -1782,7 +1790,8 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/Conflict' }
+        '409': { $ref: '#/components/responses/SchemaVersionConflict' }
+        '422': { $ref: '#/components/responses/SchemaDefinitionInvalid' }
         '413': { $ref: '#/components/responses/PayloadTooLarge' }
     delete:
       tags: [apps]
@@ -1802,14 +1811,23 @@ paths:
     post:
       tags: [apps]
       operationId: reloadAppSchema
-      summary: Fetch the app's schema again from its schemaUrl and store it
+      deprecated: true
+      summary: 'Deprecated: fetch the app''s schema once and save it as a new schema version (not activated)'
       description: >-
-        Fetches `schemaUrl` like a create without `schema`, checks the result like an uploaded schema, and stores it
-        like a PATCH of `schema` (contents are not re-validated), with `schemaFetchedAt` set. A failure changes nothing.
+        Spec 017 (contract §8.2): fetches `schemaUrl` once (GET without credentials, 10 s, 5 MB, at most 3 http(s)
+        redirects, a 2xx JSON object; 422 `SCHEMA_FETCH_FAILED` otherwise), imports it (422 `IMPORT_FAILED` or
+        `SCHEMA_DEFINITION_INVALID`) and saves it as a new version on the latest revision (`source: import-app-url`;
+        409 `SCHEMA_VERSION_TAKEN` / `SCHEMA_VERSION_NOT_GREATER`). It is not activated, unless it is the app's first
+        version (then `schemaFetchedAt` is set). An unchanged schema saves nothing. Answers carry
+        `Deprecation: @1792627200` and `Link: </api/apps/{id}/schema/versions>; rel="successor-version"`; use
+        `POST …/schema/import` with `{ "from": "app-url" }` and `POST …/schema/versions`.
       x-roles: [admin]
       responses:
         '200':
-          description: The app with its new schema.
+          description: The app.
+          headers:
+            Deprecation: { schema: { type: string, enum: ['@1792627200'] } }
+            Link: { schema: { type: string } }
           content:
             application/json:
               schema: { $ref: '#/components/schemas/App' }
@@ -1817,6 +1835,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/SchemaVersionConflict' }
         '422': { $ref: '#/components/responses/SchemaFetchFailed' }
   /api/apps/{id}/schema:
     parameters:

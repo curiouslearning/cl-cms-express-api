@@ -16,11 +16,11 @@ Feature: Apps API (spec 010)
     Given I am signed in as an admin
     When I POST "/api/apps" with:
       """
-      { "name": "Alpha Game", "url": "https://alpha.example.org/", "schema": { "x-schema-version": "1.0.0", "type": "object" } }
+      { "name": "Alpha Game", "url": "https://alpha.example.org/" }
       """
     And I POST "/api/apps" with:
       """
-      { "name": "zeta game", "url": "https://zeta.example.org/", "schema": { "x-schema-version": "1.0.0", "type": "object" } }
+      { "name": "zeta game", "url": "https://zeta.example.org/" }
       """
     And I GET "/api/apps"
     Then the response should be a list of 3 items
@@ -62,51 +62,154 @@ Feature: Apps API (spec 010)
     When I GET "/api/apps/40000000-0000-4000-8000-000000000001"
     Then the response status should be 401
 
-  # ── Apps: creating ────────────────────────────────────────────────────────────────────────────────────────────
+  # ── Apps: creating (spec 017: the CMS owns the schema; creating an app never fetches one) ────────────────────
 
-  Scenario: An admin registers an app with its schema
+  Scenario: An admin registers an app without a schema; nothing is fetched, and it needs a first version
     Given I am signed in as an admin
+    And "https://garden.example.org/play/content-schema.json" serves the schema:
+      """
+      { "x-schema-version": "2.0.0", "type": "object", "additionalProperties": false, "required": ["title"], "properties": { "title": { "type": "string" } } }
+      """
     When I POST "/api/apps" with:
       """
-      { "name": "  Word Garden ", "url": " https://garden.example.org/play?mode=kid ", "schema": { "x-schema-version": "2.0.0", "type": "object", "required": ["title"], "properties": { "title": { "type": "string" } } } }
+      { "name": "  Word Garden ", "url": " https://garden.example.org/play?mode=kid " }
       """
     Then the response status should be 201
+    And no schema should have been fetched
     And the response header "Location" should match "^/api/apps/[0-9a-f-]{36}$"
+    And the response header "Deprecation" should be absent
     And the response should match:
       """
       {
-        "name": "Word Garden", "url": "https://garden.example.org/play?mode=kid", "schemaVersion": "2.0.0",
+        "name": "Word Garden", "url": "https://garden.example.org/play?mode=kid", "schemaVersion": "",
         "contentCount": 0, "createdBy": "admin@curiouslearning.org",
         "schemaUrl": "https://garden.example.org/play/content-schema.json", "schemaFetchedAt": null,
-        "schema": { "x-schema-version": "2.0.0", "type": "object", "required": ["title"], "properties": { "title": { "type": "string" } } }
+        "schemaRevision": null, "latestSchemaRevision": null, "schemaStatus": "needs-import"
       }
       """
+    And the response field "schemaProblems" should be a list whose "code" values are "SCHEMA_MISSING"
     And the response field "createdAt" should match "^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$"
-    When I GET the returned location
-    Then the response status should be 200
-    And the response field "name" should equal "Word Garden"
+    And I remember the response field "id" as "garden"
+    When I GET "/api/apps/{{garden}}/schema"
+    Then the response status should be 404
+    Given I am signed in as an editor
+    When I POST "/api/apps/{{garden}}/contents" with:
+      """
+      { "name": "Too early", "langCode": "en", "data": { "title": "x" } }
+      """
+    Then the response status should be 422
+    And the error code should be "SCHEMA_REVISION_UNKNOWN"
+    Given I am signed in as an admin
+    When I POST "/api/apps/{{garden}}/schema/versions" with:
+      """
+      { "baseRevision": null, "definition": { "format": "cms-definition/1", "schemaVersion": "1.0.0", "root": { "type": "object", "fields": [ { "key": "title", "required": true, "node": { "type": "string" } } ] } } }
+      """
+    Then the response status should be 201
+    And the response field "active" should equal true
+    When I GET "/api/apps/{{garden}}"
+    Then the response should match:
+      """
+      { "schemaRevision": 1, "latestSchemaRevision": 1, "schemaStatus": "current", "schemaVersion": "1.0.0" }
+      """
+    And the response field "schemaProblems" should be absent
+    Given I am signed in as an editor
+    When I POST "/api/apps/{{garden}}/contents" with:
+      """
+      { "name": "On time", "langCode": "en", "data": { "title": "x" } }
+      """
+    Then the response status should be 201
+    And no schema should have been fetched
 
-  Scenario: An uploaded schema carrying the x-cms-source annotation is accepted (contract v3 §5)
+  Scenario: Importing from the app URL stays an explicit, one-time action of an admin
+    Given I am signed in as an admin
+    And "https://garden.example.org/content-schema.json" serves the schema:
+      """
+      { "x-schema-version": "2.0.0", "type": "object", "additionalProperties": false, "required": ["title"], "properties": { "title": { "type": "string" } } }
+      """
+    When I POST "/api/apps" with:
+      """
+      { "name": "Word Garden", "url": "https://garden.example.org/" }
+      """
+    And I remember the response field "id" as "garden"
+    Then no schema should have been fetched
+    When I POST "/api/apps/{{garden}}/schema/import" with:
+      """
+      { "from": "app-url" }
+      """
+    Then the response status should be 200
+    And the schema should have been fetched from "https://garden.example.org/content-schema.json"
+    And the response should match:
+      """
+      { "ok": true, "source": "import-app-url", "sourceUrl": "https://garden.example.org/content-schema.json", "definition": { "schemaVersion": "2.0.0" } }
+      """
+    When I GET "/api/apps/{{garden}}/schema/versions"
+    Then the response should be a list of 0 items
+
+  Scenario: Deprecated: an uploaded schema is imported and saved as the app's active revision 1
     Given I am signed in as an admin
     When I POST "/api/apps" with:
       """
-      { "name": "Annotated", "url": "https://annotated.example.org/", "schema": { "x-schema-version": "2.1.0", "type": "object", "properties": { "StoneText": { "type": "string", "x-cms-source": "grapheme" }, "PromptText": { "type": "string", "x-cms-source": ["grapheme", "word"] } } } }
+      { "name": "Uploaded", "url": "https://uploaded.example.org/", "schema": { "x-schema-version": "2.0.0", "type": "object", "additionalProperties": false, "required": ["title"], "properties": { "title": { "type": "string" } } } }
+      """
+    Then the response status should be 201
+    And the response header "Deprecation" should be "@1792627200"
+    And the response header "Link" should match "^</api/apps/[0-9a-f-]{36}/schema/versions>; rel=\"successor-version\"$"
+    And the response should match:
+      """
+      { "schemaVersion": "2.0.0", "schemaRevision": 1, "latestSchemaRevision": 1, "schemaStatus": "current", "schemaFetchedAt": null,
+        "schema": { "x-schema-version": "2.0.0", "type": "object", "required": ["title"], "additionalProperties": false, "properties": { "title": { "type": "string" } } } }
+      """
+    And I remember the response field "id" as "uploaded"
+    When I GET "/api/apps/{{uploaded}}/schema"
+    Then the response should match:
+      """
+      { "revision": 1, "source": "import-upload", "sourceUrl": null, "active": true, "createdBy": "admin@curiouslearning.org" }
+      """
+    When I GET "/api/apps/{{uploaded}}/schema/activations"
+    Then the response list should have "activatedBy" values "admin@curiouslearning.org"
+
+  Scenario: Deprecated: an uploaded schema carrying the x-cms-source annotation keeps it (contract v3 §5)
+    Given I am signed in as an admin
+    When I POST "/api/apps" with:
+      """
+      { "name": "Annotated", "url": "https://annotated.example.org/", "schema": { "x-schema-version": "2.1.0", "type": "object", "additionalProperties": false, "properties": { "StoneText": { "type": "string", "x-cms-source": "grapheme" }, "PromptText": { "type": "string", "x-cms-source": ["grapheme", "word"] } } } }
       """
     Then the response status should be 201
     And the response field "schemaVersion" should equal "2.1.0"
     And the response field "schema.properties.PromptText.x-cms-source" should equal ["grapheme", "word"]
 
+  Scenario Outline: Deprecated: a schema that cannot be imported, or imports with errors, is 422 and creates nothing
+    Given I am signed in as an admin
+    When I POST "/api/apps" with:
+      """
+      { "name": "A", "url": "https://a.example.org/", "schema": <schema> }
+      """
+    Then the response status should be 422
+    And the error code should be "<code>"
+    When I GET "/api/apps"
+    Then the response should be a list of 1 item
+
+    Examples:
+      | schema                                                                                         | code                      |
+      | { "type": "object" }                                                                           | IMPORT_FAILED             |
+      | { "x-schema-version": 2 }                                                                      | IMPORT_FAILED             |
+      | { "x-schema-version": "1.0.0", "type": "nope" }                                                | IMPORT_FAILED             |
+      | { "x-schema-version": "1.0.0", "foo": 1 }                                                      | IMPORT_FAILED             |
+      | { "x-schema-version": "1.0.0", "$ref": "https://elsewhere.example.org/s.json" }                | IMPORT_FAILED             |
+      | { "type": "object", "additionalProperties": false, "properties": {} }                          | SCHEMA_DEFINITION_INVALID |
+      | { "x-schema-version": "v1", "type": "object", "additionalProperties": false, "properties": {} } | SCHEMA_DEFINITION_INVALID |
+
   Scenario: An app name is unique, case-sensitively
     Given I am signed in as an admin
     When I POST "/api/apps" with:
       """
-      { "name": "Feed The Monster", "url": "https://other.example.org/", "schema": { "x-schema-version": "1.0.0" } }
+      { "name": "Feed The Monster", "url": "https://other.example.org/" }
       """
     Then the response status should be 409
     And the error code should be "CONFLICT"
     When I POST "/api/apps" with:
       """
-      { "name": "feed the monster", "url": "https://other.example.org/", "schema": { "x-schema-version": "1.0.0" } }
+      { "name": "feed the monster", "url": "https://other.example.org/" }
       """
     Then the response status should be 201
 
@@ -121,42 +224,29 @@ Feature: Apps API (spec 010)
     And the response field "error.details.0.path.0" should equal "<field>"
 
     Examples:
-      | body                                                                                                        | field  |
-      | { "name": "  ", "url": "https://a.example.org/", "schema": { "x-schema-version": "1.0.0" } }                | name   |
-      | { "name": "{{pad 1 kB}}", "url": "https://a.example.org/", "schema": { "x-schema-version": "1.0.0" } }      | name   |
-      | { "name": "A", "url": "ftp://a.example.org/", "schema": { "x-schema-version": "1.0.0" } }                   | url    |
-      | { "name": "A", "url": "/relative/path", "schema": { "x-schema-version": "1.0.0" } }                         | url    |
-      | { "name": "A", "url": "javascript:alert(1)", "schema": { "x-schema-version": "1.0.0" } }                    | url    |
-      | { "name": "A", "url": "https://a.example.org/", "schema": [] }                                              | schema |
-      | { "name": "A", "url": "https://a.example.org/", "schema": "text" }                                          | schema |
-      | { "name": "A", "url": "https://a.example.org/", "schema": { "type": "object" } }                            | schema |
-      | { "name": "A", "url": "https://a.example.org/", "schema": { "x-schema-version": 2 } }                       | schema |
-      | { "name": "A", "url": "https://a.example.org/", "schema": { "x-schema-version": "1.0.0", "type": "nope" } } | schema |
-      | { "name": "A", "url": "https://a.example.org/", "schema": { "x-schema-version": "1.0.0", "foo": 1 } }       | schema |
+      | body                                                                    | field  |
+      | { "name": "  ", "url": "https://a.example.org/" }                       | name   |
+      | { "name": "{{pad 1 kB}}", "url": "https://a.example.org/" }             | name   |
+      | { "name": "A", "url": "ftp://a.example.org/" }                          | url    |
+      | { "name": "A", "url": "/relative/path" }                                | url    |
+      | { "name": "A", "url": "javascript:alert(1)" }                           | url    |
+      | { "name": "A", "url": "https://a.example.org/", "schema": [] }          | schema |
+      | { "name": "A", "url": "https://a.example.org/", "schema": "text" }      | schema |
 
   Scenario: Unknown fields are refused
     Given I am signed in as an admin
     When I POST "/api/apps" with:
       """
-      { "name": "A", "url": "https://a.example.org/", "schema": { "x-schema-version": "1.0.0" }, "schemaVersion": "9.9.9" }
+      { "name": "A", "url": "https://a.example.org/", "schemaVersion": "9.9.9" }
       """
     Then the response status should be 400
     And the error code should be "VALIDATION_ERROR"
 
-  Scenario: The message of a schema that does not compile names the problem
+  Scenario: An app body over 100 kB is accepted
     Given I am signed in as an admin
     When I POST "/api/apps" with:
       """
-      { "name": "A", "url": "https://a.example.org/", "schema": { "x-schema-version": "1.0.0", "$ref": "https://elsewhere.example.org/s.json" } }
-      """
-    Then the response status should be 400
-    And the response field "error.details.0.message" should match "does not compile.*elsewhere\.example\.org"
-
-  Scenario: An app schema over 100 kB is accepted
-    Given I am signed in as an admin
-    When I POST "/api/apps" with:
-      """
-      { "name": "Big", "url": "https://big.example.org/", "schema": { "x-schema-version": "1.0.0", "description": "{{pad 300 kB}}" } }
+      { "name": "Big", "url": "https://big.example.org/", "definition": { "format": "cms-definition/1", "schemaVersion": "1.0.0", "root": { "type": "object", "fields": [ { "key": "title", "node": { "type": "string", "default": "{{pad 300 kB}}" } } ] } } }
       """
     Then the response status should be 201
 
@@ -164,7 +254,7 @@ Feature: Apps API (spec 010)
     Given I am signed in as an admin
     When I POST "/api/apps" with:
       """
-      { "name": "Huge", "url": "https://huge.example.org/", "schema": { "x-schema-version": "1.0.0", "description": "{{pad 5200 kB}}" } }
+      { "name": "Huge", "url": "https://huge.example.org/", "definition": { "format": "cms-definition/1", "schemaVersion": "1.0.0", "root": { "type": "object", "fields": [ { "key": "title", "node": { "type": "string", "default": "{{pad 5200 kB}}" } } ] } } }
       """
     Then the response status should be 413
     And the error code should be "PAYLOAD_TOO_LARGE"
@@ -176,7 +266,7 @@ Feature: Apps API (spec 010)
     Given I am not signed in
     When I POST "/api/apps" with:
       """
-      { "name": "Huge", "url": "https://huge.example.org/", "schema": { "x-schema-version": "1.0.0", "description": "{{pad 300 kB}}" } }
+      { "name": "Huge", "url": "https://huge.example.org/", "definition": { "format": "cms-definition/1", "schemaVersion": "1.0.0", "root": { "type": "object", "fields": [ { "key": "title", "node": { "type": "string", "default": "{{pad 300 kB}}" } } ] } } }
       """
     Then the response status should be 401
 
@@ -184,13 +274,13 @@ Feature: Apps API (spec 010)
     Given I am not signed in
     When I POST "/API/APPS" with:
       """
-      { "name": "Huge", "url": "https://huge.example.org/", "schema": { "x-schema-version": "1.0.0", "description": "{{pad 300 kB}}" } }
+      { "name": "Huge", "url": "https://huge.example.org/", "definition": { "format": "cms-definition/1", "schemaVersion": "1.0.0", "root": { "type": "object", "fields": [ { "key": "title", "node": { "type": "string", "default": "{{pad 300 kB}}" } } ] } } }
       """
     Then the response status should be 401
     Given I am signed in as an admin
     When I POST "/API/Apps" with:
       """
-      { "name": "Big", "url": "https://big.example.org/", "schema": { "x-schema-version": "1.0.0", "description": "{{pad 300 kB}}" } }
+      { "name": "Big", "url": "https://big.example.org/", "definition": { "format": "cms-definition/1", "schemaVersion": "1.0.0", "root": { "type": "object", "fields": [ { "key": "title", "node": { "type": "string", "default": "{{pad 300 kB}}" } } ] } } }
       """
     Then the response status should be 201
 
@@ -235,16 +325,48 @@ Feature: Apps API (spec 010)
       """
     And the response field "updatedAt" should match "^(?!2026-10-13T00:00:00.000Z)"
 
-  Scenario: A new schema changes the app's version, also when it keeps the same $id
+  Scenario: Deprecated: a patched schema is saved as a new version on the latest revision, not activated
     Given I am signed in as an admin
-    When I PATCH "/api/apps/40000000-0000-4000-8000-000000000001" with the FTM schema at version "1.1.0"
+    When I PATCH "/api/apps/40000000-0000-4000-8000-000000000001" with the FTM schema at version "2.2.0"
     Then the response status should be 200
-    And the response field "schemaVersion" should equal "1.1.0"
-    And the response field "schema.x-schema-version" should equal "1.1.0"
-    And the response field "schemaFetchedAt" should equal null
-    When I PATCH "/api/apps/40000000-0000-4000-8000-000000000001" with the FTM schema at version "1.2.0"
+    And the response header "Deprecation" should be "@1792627200"
+    And the response header "Link" should match "^</api/apps/40000000-0000-4000-8000-000000000001/schema/versions>; rel=\"successor-version\"$"
+    And the response should match:
+      """
+      { "schemaVersion": "2.1.0", "schemaRevision": 1, "latestSchemaRevision": 2, "schemaStatus": "current" }
+      """
+    And the response field "schema" should be exactly the compiled schema of the FTM definition fixture
+    When I GET "/api/apps/40000000-0000-4000-8000-000000000001/schema"
+    Then the response field "revision" should equal 1
+    When I GET "/api/apps/40000000-0000-4000-8000-000000000001/schema/versions/2"
+    Then the response should match:
+      """
+      { "revision": 2, "schemaVersion": "2.2.0", "source": "import-upload", "active": false, "latest": true, "createdBy": "admin@curiouslearning.org" }
+      """
+    When I PATCH "/api/apps/40000000-0000-4000-8000-000000000001" with the FTM schema at version "2.2.0"
     Then the response status should be 200
-    And the response field "schemaVersion" should equal "1.2.0"
+    And the response field "latestSchemaRevision" should equal 2
+    When I PATCH "/api/apps/40000000-0000-4000-8000-000000000001" with the FTM schema at version "2.1.0"
+    Then the response status should be 409
+    And the error code should be "SCHEMA_VERSION_TAKEN"
+    When I PATCH "/api/apps/40000000-0000-4000-8000-000000000001" with the FTM schema at version "2.0.5"
+    Then the response status should be 409
+    And the error code should be "SCHEMA_VERSION_NOT_GREATER"
+    And the response field "error.details.latestSchemaVersion" should equal "2.2.0"
+
+  Scenario: Deprecated: a schema patched onto an app without a version becomes its active revision 1
+    Given I am signed in as an admin
+    When I POST "/api/apps" with:
+      """
+      { "name": "Later", "url": "https://later.example.org/" }
+      """
+    And I remember the response field "id" as "later"
+    And I PATCH "/api/apps/{{later}}" with the FTM schema at version "1.0.0"
+    Then the response status should be 200
+    And the response should match:
+      """
+      { "schemaVersion": "1.0.0", "schemaRevision": 1, "latestSchemaRevision": 1, "schemaStatus": "current" }
+      """
 
   Scenario: An empty patch returns the app unchanged
     Given I am signed in as an admin
@@ -255,11 +377,11 @@ Feature: Apps API (spec 010)
     Then the response status should be 200
     And the response field "updatedAt" should equal "2026-10-13T00:00:00.000Z"
 
-  Scenario: Patching to a taken name, an invalid schema or an unknown app fails
+  Scenario: Patching to a taken name, an unusable schema or an unknown app fails
     Given I am signed in as an admin
     When I POST "/api/apps" with:
       """
-      { "name": "Other", "url": "https://other.example.org/", "schema": { "x-schema-version": "1.0.0" } }
+      { "name": "Other", "url": "https://other.example.org/" }
       """
     And I PATCH "/api/apps/40000000-0000-4000-8000-000000000001" with:
       """
@@ -270,8 +392,8 @@ Feature: Apps API (spec 010)
       """
       { "schema": { "type": "object" } }
       """
-    Then the response status should be 400
-    And the response field "error.details.0.path.0" should equal "schema"
+    Then the response status should be 422
+    And the error code should be "IMPORT_FAILED"
     When I PATCH "/api/apps/40000000-0000-4000-8000-0000000000ff" with:
       """
       { "name": "Ghost" }
@@ -286,13 +408,15 @@ Feature: Apps API (spec 010)
     And the error message should mention "contents"
     When I POST "/api/apps" with:
       """
-      { "name": "Short-lived", "url": "https://short.example.org/", "schema": { "x-schema-version": "1.0.0" } }
+      { "name": "Short-lived", "url": "https://short.example.org/", "schema": { "x-schema-version": "2.0.0", "type": "object", "additionalProperties": false, "required": ["title"], "properties": { "title": { "type": "string" } } } }
       """
     And I remember the response field "id" as "app"
     And I DELETE "/api/apps/{{app}}"
     Then the response status should be 204
     And the response body should be empty
     When I DELETE "/api/apps/{{app}}"
+    Then the response status should be 404
+    When I GET "/api/apps/{{app}}/schema/versions"
     Then the response status should be 404
 
   Scenario Outline: Only admins change apps
@@ -322,110 +446,47 @@ Feature: Apps API (spec 010)
     When I DELETE "/api/apps/40000000-0000-4000-8000-000000000001"
     Then the response status should be 401
 
-  # ── Schema discovery (contract v2 §4; a stub stands in for the apps' servers) ─────────────────────────────────
+  # ── Deprecated: one-time fetch from the app URL (contract v2 §4; a stub stands in for the apps' servers) ──────
 
-  Scenario: Without a schema, the API fetches it from the app
-    Given I am signed in as an admin
-    And "http://games.test/ftm/content-schema.json" serves the schema:
-      """
-      { "x-schema-version": "2.0.0", "type": "object", "required": ["title"], "properties": { "title": { "type": "string" } } }
-      """
-    When I POST "/api/apps" with:
-      """
-      { "name": "Fetched Game", "url": "http://games.test/ftm?x=1#top" }
-      """
-    Then the response status should be 201
-    And the schema should have been fetched from "http://games.test/ftm/content-schema.json"
-    And the response should match:
-      """
-      {
-        "name": "Fetched Game", "url": "http://games.test/ftm?x=1#top", "schemaVersion": "2.0.0",
-        "schemaUrl": "http://games.test/ftm/content-schema.json",
-        "schema": { "x-schema-version": "2.0.0", "type": "object", "required": ["title"], "properties": { "title": { "type": "string" } } }
-      }
-      """
-    And the response field "schemaFetchedAt" should match "^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$"
-    And the response field "schemaFetchedAt" should be the same as the response field "createdAt"
-
-  Scenario: An app URL that names a file is fetched next to that file
-    Given I am signed in as an admin
-    And "http://games.test/play/content-schema.json" serves the schema:
-      """
-      { "x-schema-version": "1.0.0", "type": "object" }
-      """
-    When I POST "/api/apps" with:
-      """
-      { "name": "Indexed Game", "url": "http://games.test/play/index.html?lang=en#start" }
-      """
-    Then the response status should be 201
-    And the schema should have been fetched from "http://games.test/play/content-schema.json"
-    And the response field "schemaUrl" should equal "http://games.test/play/content-schema.json"
-
-  Scenario: A schema that cannot be fetched is 422 and creates nothing
-    Given I am signed in as an admin
-    And fetching "http://games.test/content-schema.json" fails with "HTTP 500"
-    When I POST "/api/apps" with:
-      """
-      { "name": "Broken Game", "url": "http://games.test/" }
-      """
-    Then the response status should be 422
-    And the error code should be "SCHEMA_FETCH_FAILED"
-    And the error message should mention "http://games.test/content-schema.json"
-    And the error message should mention "HTTP 500"
-    And the response field "error.details" should be absent
-    When I GET "/api/apps"
-    Then the response should be a list of 1 item
-
-  Scenario: Nothing served at the schema URL is 422 too
-    Given I am signed in as an admin
-    When I POST "/api/apps" with:
-      """
-      { "name": "Silent Game", "url": "http://silent.test/game/" }
-      """
-    Then the response status should be 422
-    And the error code should be "SCHEMA_FETCH_FAILED"
-    And the error message should mention "http://silent.test/game/content-schema.json"
-
-  Scenario: A fetched schema that does not compile is 400, like an uploaded one
-    Given I am signed in as an admin
-    And "http://games.test/content-schema.json" serves the schema:
-      """
-      { "type": "object" }
-      """
-    When I POST "/api/apps" with:
-      """
-      { "name": "Odd Game", "url": "http://games.test/" }
-      """
-    Then the response status should be 400
-    And the error code should be "VALIDATION_ERROR"
-    And the response field "error.details.0.path.0" should equal "schema"
-    And the error message should mention "http://games.test/content-schema.json"
-    And the error message should mention "x-schema-version"
-
-  Scenario: A taken name is refused before anything is fetched
-    Given I am signed in as an admin
-    When I POST "/api/apps" with:
-      """
-      { "name": "Feed The Monster", "url": "http://games.test/" }
-      """
-    Then the response status should be 409
-    And no schema should have been fetched
-
-  Scenario: Reloading the schema stores the app's current schema and leaves its contents alone
+  Scenario: Reloading fetches the schema once and saves it as a new version, not activated; an unchanged schema saves nothing
     Given I am signed in as an admin
     And "http://localhost:5720/content-schema.json" serves the FTM schema at version "2.2.0"
     When I POST "/api/apps/40000000-0000-4000-8000-000000000001/schema/reload"
     Then the response status should be 200
     And the schema should have been fetched from "http://localhost:5720/content-schema.json"
-    And the response field "schemaVersion" should equal "2.2.0"
-    And the response field "schema.x-schema-version" should equal "2.2.0"
-    And the response field "schemaFetchedAt" should match "^\d{4}-\d{2}-\d{2}T"
-    And the response field "updatedAt" should match "^(?!2026-10-13T00:00:00.000Z)"
-    And the response field "contentCount" should equal 1
-    When I GET "/api/apps/40000000-0000-4000-8000-000000000001"
-    Then the response field "schemaVersion" should equal "2.2.0"
-    When I PATCH "/api/apps/40000000-0000-4000-8000-000000000001" with the FTM schema at version "2.3.0"
-    Then the response field "schemaFetchedAt" should equal null
+    And the response header "Deprecation" should be "@1792627200"
+    And the response should match:
+      """
+      { "schemaVersion": "2.1.0", "schemaRevision": 1, "latestSchemaRevision": 2, "schemaFetchedAt": null, "updatedAt": "2026-10-13T00:00:00.000Z", "contentCount": 1 }
+      """
+    When I GET "/api/apps/40000000-0000-4000-8000-000000000001/schema/versions/2"
+    Then the response should match:
+      """
+      { "schemaVersion": "2.2.0", "source": "import-app-url", "sourceUrl": "http://localhost:5720/content-schema.json", "active": false }
+      """
+    When I POST "/api/apps/40000000-0000-4000-8000-000000000001/schema/reload"
+    Then the response status should be 200
+    And the response field "latestSchemaRevision" should equal 2
+
+  Scenario: Reloading an app without a version saves the fetched schema as its active revision 1, next to the app's file
+    Given I am signed in as an admin
+    And "http://games.test/play/content-schema.json" serves the schema:
+      """
+      { "x-schema-version": "2.0.0", "type": "object", "additionalProperties": false, "required": ["title"], "properties": { "title": { "type": "string" } } }
+      """
+    When I POST "/api/apps" with:
+      """
+      { "name": "Indexed Game", "url": "http://games.test/play/index.html?lang=en#start" }
+      """
+    And I remember the response field "id" as "indexed"
+    And I POST "/api/apps/{{indexed}}/schema/reload"
+    Then the response status should be 200
+    And the schema should have been fetched from "http://games.test/play/content-schema.json"
+    And the response should match:
+      """
+      { "schemaVersion": "2.0.0", "schemaRevision": 1, "schemaStatus": "current", "schemaUrl": "http://games.test/play/content-schema.json" }
+      """
+    And the response field "schemaFetchedAt" should match "^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$"
 
   Scenario: A failed reload changes nothing
     Given I am signed in as an admin
@@ -433,18 +494,29 @@ Feature: Apps API (spec 010)
     When I POST "/api/apps/40000000-0000-4000-8000-000000000001/schema/reload"
     Then the response status should be 422
     And the error code should be "SCHEMA_FETCH_FAILED"
+    And the error message should mention "http://localhost:5720/content-schema.json"
     And the error message should mention "no answer within 10 s"
+    And the response field "error.details" should be absent
     Given "http://localhost:5720/content-schema.json" serves the schema:
       """
       { "x-schema-version": "3.0.0", "type": "nothing" }
       """
     When I POST "/api/apps/40000000-0000-4000-8000-000000000001/schema/reload"
-    Then the response status should be 400
-    And the error code should be "VALIDATION_ERROR"
+    Then the response status should be 422
+    And the error code should be "IMPORT_FAILED"
+    When I POST "/api/apps" with:
+      """
+      { "name": "Silent Game", "url": "http://silent.test/game/" }
+      """
+    And I remember the response field "id" as "silent"
+    And I POST "/api/apps/{{silent}}/schema/reload"
+    Then the response status should be 422
+    And the error code should be "SCHEMA_FETCH_FAILED"
+    And the error message should mention "http://silent.test/game/content-schema.json"
     When I GET "/api/apps/40000000-0000-4000-8000-000000000001"
     Then the response should match:
       """
-      { "schemaVersion": "2.1.0", "schemaFetchedAt": null, "updatedAt": "2026-10-13T00:00:00.000Z" }
+      { "schemaVersion": "2.1.0", "latestSchemaRevision": 1, "schemaFetchedAt": null, "updatedAt": "2026-10-13T00:00:00.000Z" }
       """
 
   Scenario: Reloading an unknown or malformed app id fetches nothing
@@ -519,7 +591,7 @@ Feature: Apps API (spec 010)
     Given I am signed in as an admin
     When I POST "/api/apps" with:
       """
-      { "name": "Other", "url": "https://other.example.org/", "schema": { "x-schema-version": "1.0.0", "type": "object" } }
+      { "name": "Other", "url": "https://other.example.org/" }
       """
     And I remember the response field "id" as "other"
     And I GET "/api/apps/{{other}}/contents/50000000-0000-4000-8000-000000000001"
@@ -801,25 +873,26 @@ Feature: Apps API (spec 010)
     Then the response status should be 404
 
   Scenario: A legacy app (no version yet) has no active schema; its status tells whether its schema can be imported
-    Given I am signed in as an admin
-    When I POST "/api/apps" with:
+    Given the previous release registered the app "Legacy Closed" at "https://closed.example.org/" with the schema:
       """
-      { "name": "Legacy Closed", "url": "https://closed.example.org/", "schema": { "x-schema-version": "1.0.0", "type": "object", "additionalProperties": false, "properties": {} } }
+      { "x-schema-version": "1.0.0", "type": "object", "additionalProperties": false, "properties": {} }
       """
-    And I remember the response field "id" as "closed"
+    And I am signed in as an admin
+    When I GET "/api/apps/{{previousApp}}"
     Then the response should match:
       """
       { "schemaRevision": null, "latestSchemaRevision": null, "schemaStatus": "current" }
       """
-    When I GET "/api/apps/{{closed}}/schema"
+    When I GET "/api/apps/{{previousApp}}/schema"
     Then the response status should be 404
-    When I GET "/api/apps/{{closed}}/schema/versions"
+    When I GET "/api/apps/{{previousApp}}/schema/versions"
     Then the response status should be 200
     And the response should be a list of 0 items
-    When I POST "/api/apps" with:
+    Given the previous release registered the app "Legacy Open" at "https://open.example.org/" with the schema:
       """
-      { "name": "Legacy Open", "url": "https://open.example.org/", "schema": { "x-schema-version": "1.0.0", "type": "object" } }
+      { "x-schema-version": "1.0.0", "type": "object" }
       """
+    When I GET "/api/apps/{{previousApp}}"
     Then the response field "schemaStatus" should equal "needs-import"
     And the response field "schemaProblems.0.code" should equal "IMPORT_FAILED"
     When I GET "/api/apps"

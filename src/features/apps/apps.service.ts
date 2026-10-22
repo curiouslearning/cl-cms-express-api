@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { CodedConflictError, ConflictError, NotFoundError, UnprocessableEntityError, ValidationError } from '@/shared/http/errors';
-import { checkDefinition } from './apps.compile';
+import { checkDefinition, type DefinitionCheck } from './apps.compile';
+import type { Definition, Problem } from './apps.definition';
+import { importJsonSchema } from './apps.import';
 import { publicStatusOf, servedDocumentOf, servedVersionOf } from './apps.content-versions';
-import { checkSchema, createValidatorCache, type ValidatorCache } from './apps.json-schema';
+import { createValidatorCache, type ValidatorCache } from './apps.json-schema';
 import { holdsReferences, resolveReferences, type ProjectReferences, type Resolution } from './apps.references';
 import type {
   AppContentPatch,
@@ -19,7 +21,8 @@ import type {
   NewReference,
 } from './apps.repository';
 import { SchemaFetchError, schemaUrlOf, type SchemaFetcher } from './apps.schema-fetcher';
-import type { SchemaState, SchemaVersionsService } from './apps.schema-versions.service';
+import { isSchemaless, type SchemaState, type SchemaVersionsService, type VersionProvenance } from './apps.schema-versions.service';
+import { adoptContent, isPreviousReleaseEdit } from './apps.startup';
 import type {
   App,
   AppContent,
@@ -57,11 +60,19 @@ export interface AppsServiceDeps {
 export interface AppsService {
   listApps: () => Promise<AppSummary[]>;
   getApp: (id: string) => Promise<App>;
-  /** `by` = the caller's email. With `definition`, it is saved as version 1; deprecated: `schema`, or fetched from the app. */
+  /**
+   * `by` = the caller's email. With `definition`, it is saved as revision 1, active; deprecated: an uploaded `schema`,
+   * imported and saved the same way. Without either, the app has no schema yet (no fetch): an admin saves its first
+   * version later (builder or import).
+   */
   createApp: (input: CreateAppInput, by: string) => Promise<App>;
-  /** Fetches the app's schema again and stores it like a PATCH of `schema` (contents untouched). */
-  reloadSchema: (id: string) => Promise<App>;
-  updateApp: (id: string, input: UpdateAppInput) => Promise<App>;
+  /**
+   * Deprecated: fetches the app's schema once, imports it and saves it as a new version on the latest revision (not
+   * activated, unless it is the app's first); an unchanged schema saves nothing.
+   */
+  reloadSchema: (id: string, by: string) => Promise<App>;
+  /** `name`/`url`; deprecated `schema`: imported and saved as a new version on the latest revision, not activated. */
+  updateApp: (id: string, input: UpdateAppInput, by: string) => Promise<App>;
   deleteApp: (id: string) => Promise<void>;
 
   // `base` = the public API origin (PUBLIC_API_BASE or the request's) for `publicUrl`.
@@ -137,33 +148,32 @@ export const toApp = (row: AppRecord, contentCount: number, state: SchemaState):
   ...(state.schemaProblems === undefined ? {} : { schemaProblems: state.schemaProblems }),
 });
 
-/**
- * The version of a usable schema, or a 400 naming the problem under `schema`; `source` names where a fetched schema
- * came from.
- */
-export const schemaVersionOf = (schema: unknown, source?: string): string => {
-  const checked = checkSchema(schema);
-  if (!checked.ok) {
-    const message = source === undefined ? checked.message : `The schema fetched from ${source} is not usable: ${checked.message}`;
-    throw new ValidationError(message, [{ path: ['schema'], message }]);
-  }
-  return checked.version;
-};
+/** 422 SCHEMA_DEFINITION_INVALID with the check's errors, warnings and version suggestion (contract §7.2). */
+const definitionInvalid = (check: DefinitionCheck, extraWarnings: readonly Problem[] = []) =>
+  new UnprocessableEntityError(
+    'SCHEMA_DEFINITION_INVALID',
+    `The definition has ${String(check.errors.length)} error${check.errors.length === 1 ? '' : 's'}`,
+    { errors: check.errors, warnings: [...extraWarnings, ...check.warnings], versionSuggestion: check.versionSuggestion },
+  );
 
-/** A fetched schema and its version; fetch problems are 422 SCHEMA_FETCH_FAILED, unusable schemas 400. */
-async function fetchUsableSchema(
-  fetchSchema: SchemaFetcher,
-  appUrl: string,
-): Promise<{ schema: Record<string, unknown>; schemaVersion: string }> {
+/** A deprecated schema (uploaded or fetched) imported and checked against the latest definition; 422 otherwise. */
+function importChecked(schema: unknown, latest: Definition | null): { definition: Definition; check: DefinitionCheck } {
+  const imported = importJsonSchema(schema);
+  if (!imported.ok) throw new UnprocessableEntityError('IMPORT_FAILED', `The schema cannot be imported: ${imported.reason}`);
+  const check = checkDefinition(imported.definition, latest);
+  if (!check.ok) throw definitionInvalid(check, imported.warnings);
+  return { definition: imported.definition, check };
+}
+
+/** One fetch of `<app url>/content-schema.json`, on an admin's request; fetch problems are 422 SCHEMA_FETCH_FAILED. */
+async function fetchOnce(fetchSchema: SchemaFetcher, appUrl: string): Promise<{ schema: Record<string, unknown>; schemaUrl: string }> {
   const schemaUrl = schemaUrlOf(appUrl);
-  let schema: Record<string, unknown>;
   try {
-    schema = await fetchSchema(schemaUrl);
+    return { schema: await fetchSchema(schemaUrl), schemaUrl };
   } catch (error: unknown) {
     if (!(error instanceof SchemaFetchError)) throw error;
     throw new UnprocessableEntityError('SCHEMA_FETCH_FAILED', `Could not fetch the app schema from ${schemaUrl}: ${error.reason}`);
   }
-  return { schema, schemaVersion: schemaVersionOf(schema, schemaUrl) };
 }
 
 const appNotFound = (id: string) => new NotFoundError(`App ${id} not found`);
@@ -182,6 +192,10 @@ const versionMissing = (contentId: string, revision: number) =>
 const contentVersionUnknown = (versionId: string) =>
   new UnprocessableEntityError('CONTENT_VERSION_UNKNOWN', `Content version ${versionId} is not a version of this content`, {
     contentVersionId: versionId,
+  });
+const noSchemaYet = (appId: string) =>
+  new UnprocessableEntityError('SCHEMA_REVISION_UNKNOWN', `App ${appId} has no schema version yet: an admin must save or import one`, {
+    schemaRevision: null,
   });
 const plural = (n: number, word: string): string => `${String(n)} ${word}${n === 1 ? '' : 's'}`;
 
@@ -413,6 +427,16 @@ export function createAppsService({
     return shown && repository.findContentVersion(contentId, shown.id);
   };
 
+  /**
+   * Adopts a content the previous release wrote (an edit, or a content it created without a version) before this
+   * release writes it (contract §8.3.4); returns the content afterwards, or undefined when there is nothing to adopt.
+   */
+  const adoptBeforeWrite = async (app: AppRecord, row: AppContentRecord, base: string): Promise<AppContentRecord | undefined> => {
+    if (app.activeSchemaId === null) return undefined;
+    if (!isPreviousReleaseEdit(row) && (await liveOf(row.id)).length > 0) return undefined;
+    return adoptContent({ repository, projectReferences, now, generateId }, app, row, base);
+  };
+
   /** The content after a write that stored `versionId`. */
   const shownAfterWrite = async (app: AppRecord, row: AppContentRecord, versionId: string, base: string): Promise<AppContent> =>
     contentView(app, row, base, await repository.findContentVersion(row.id, versionId));
@@ -430,84 +454,68 @@ export function createAppsService({
     getApp: async (id) => appOf(await findApp(id)),
 
     createApp: async ({ name, url, schema: uploaded, definition }, by) => {
+      // Checked before the app exists, so an invalid definition or schema creates nothing.
+      let first: { definition: Definition; check: DefinitionCheck; provenance: VersionProvenance } | undefined;
       if (definition !== undefined) {
-        // Checked before the app exists, so an invalid definition creates nothing.
         const check = checkDefinition(definition);
-        if (!check.ok || !check.compiled) {
-          throw new UnprocessableEntityError(
-            'SCHEMA_DEFINITION_INVALID',
-            `The definition has ${String(check.errors.length)} error${check.errors.length === 1 ? '' : 's'}`,
-            { errors: check.errors, warnings: check.warnings, versionSuggestion: check.versionSuggestion },
-          );
-        }
-        const at = now();
-        const row = await repository.insertApp({
-          id: generateId(),
-          name,
-          url,
-          schema: check.compiled,
-          schemaVersion: definition.schemaVersion,
-          schemaFetchedAt: null,
-          activeSchemaId: null,
-          createdAt: at,
-          updatedAt: at,
-          createdBy: by,
-        });
-        if (row === 'taken') throw nameTaken(name);
-        await versions.saveDefinition(row, definition, null, { source: 'builder', sourceUrl: null }, by, { check });
-        return appOf(await findApp(row.id));
-      }
-      let schema: Record<string, unknown>;
-      let schemaVersion: string;
-      if (uploaded === undefined) {
-        // A taken name never costs a fetch (the insert still catches a racing one).
-        if ((await repository.listApps()).some((app) => app.name === name)) throw nameTaken(name);
-        ({ schema, schemaVersion } = await fetchUsableSchema(fetchSchema, url));
-      } else {
-        schema = uploaded;
-        schemaVersion = schemaVersionOf(schema);
+        if (!check.ok) throw definitionInvalid(check);
+        first = { definition, check, provenance: { source: 'builder', sourceUrl: null } };
+      } else if (uploaded !== undefined) {
+        first = { ...importChecked(uploaded, null), provenance: { source: 'import-upload', sourceUrl: null } };
       }
       const at = now();
       const row = await repository.insertApp({
         id: generateId(),
         name,
         url,
-        schema,
-        schemaVersion,
-        schemaFetchedAt: uploaded === undefined ? at : null,
+        // Without a schema: nothing to validate against or import until a first version is saved.
+        schema: first?.check.compiled ?? {},
+        schemaVersion: first?.definition.schemaVersion ?? '',
+        schemaFetchedAt: null,
         activeSchemaId: null,
         createdAt: at,
         updatedAt: at,
         createdBy: by,
       });
       if (row === 'taken') throw nameTaken(name);
-      return appOf(row);
+      if (first) await versions.saveDefinition(row, first.definition, null, first.provenance, by, { check: first.check });
+      return appOf(await findApp(row.id));
     },
 
-    updateApp: async (id, { name, url, schema }) => {
+    updateApp: async (id, { name, url, schema }, by) => {
+      let app = await findApp(id);
+      if (schema !== undefined) {
+        const latest = await versions.latestOf(id);
+        const imported = importChecked(schema, latest?.definition ?? null);
+        if (name !== undefined && (await repository.listApps()).some((other) => other.name === name && other.id !== id)) {
+          throw nameTaken(name);
+        }
+        await versions.saveDefinition(app, imported.definition, latest?.revision ?? null, { source: 'import-upload', sourceUrl: null }, by, {
+          check: imported.check,
+        });
+        app = await findApp(id);
+      }
       const patch: AppPatch = {};
       if (name !== undefined) patch.name = name;
       if (url !== undefined) patch.url = url;
-      if (schema !== undefined) {
-        patch.schemaVersion = schemaVersionOf(schema);
-        patch.schema = schema;
-        // An uploaded schema (contract v2 §4).
-        patch.schemaFetchedAt = null;
-      }
-      if (Object.keys(patch).length > 0) patch.updatedAt = now();
+      if (Object.keys(patch).length === 0) return appOf(app);
+      patch.updatedAt = now();
       const row = await repository.updateApp(id, patch);
       if (row === 'not-found') throw appNotFound(id);
       if (row === 'taken') throw nameTaken(name ?? '');
       return appOf(row);
     },
 
-    reloadSchema: async (id) => {
-      const { schema, schemaVersion } = await fetchUsableSchema(fetchSchema, (await findApp(id)).url);
-      const at = now();
-      const row = await repository.updateApp(id, { schema, schemaVersion, schemaFetchedAt: at, updatedAt: at });
-      // Deleted meanwhile; a schema patch cannot take a name.
-      if (typeof row !== 'object') throw appNotFound(id);
-      return appOf(row);
+    reloadSchema: async (id, by) => {
+      const app = await findApp(id);
+      const { schema, schemaUrl } = await fetchOnce(fetchSchema, app.url);
+      const latest = await versions.latestOf(id);
+      const imported = importChecked(schema, latest?.definition ?? null);
+      await versions.saveDefinition(app, imported.definition, latest?.revision ?? null, { source: 'import-app-url', sourceUrl: schemaUrl }, by, {
+        check: imported.check,
+        schemaFetchedAt: now(),
+      });
+      return appOf(await findApp(id));
     },
 
     deleteApp: async (id) => {
@@ -604,6 +612,7 @@ export function createAppsService({
       const app = await findApp(appId);
       if (!(await languageExists(langCode))) throw unknownLanguage(langCode);
       const target = await targetOf(app, schemaRevision);
+      if (isSchemaless(app)) throw noSchemaYet(appId);
       const at = now();
       const row: AppContentRecord = {
         id: generateId(),
@@ -634,8 +643,10 @@ export function createAppsService({
     },
 
     updateContent: async (appId, contentId, { name, langCode, data, schemaRevision, basedOnVersionId }, by, base) => {
-      const current = await findContent(appId, contentId);
+      let current = await findContent(appId, contentId);
       const app = await findApp(appId);
+      // A write of this release never overwrites the previous release's last write unseen: it is adopted first.
+      current = (await adoptBeforeWrite(app, current, base)) ?? current;
       const languageChanged = langCode !== undefined && langCode !== current.langCode;
       if (data === undefined && !languageChanged && (schemaRevision !== undefined || basedOnVersionId !== undefined)) {
         const message = 'schemaRevision and basedOnVersionId need data (or a language change)';

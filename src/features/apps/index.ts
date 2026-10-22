@@ -5,6 +5,7 @@ import { createAppsService, type AppsServiceDeps } from './apps.service';
 import { createSchemaVersionsService } from './apps.schema-versions.service';
 
 export { PUBLIC_CONTENTS_PATH } from './apps.service';
+export { startUpSync, type StartUpSyncDeps, type StartUpSyncReport } from './apps.startup';
 
 export type {
   AppContentRecord,

@@ -1453,11 +1453,73 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     expect(JSON.stringify(field(path))).toBe(rememberedJson.get(name));
   });
 
+  // The previous release (spec 017, contract §8.3.4): it writes apps and contents without this release's bookkeeping.
+  let previousEdits = 0;
+
+  given(/^the previous release registered the app "([^"]*)" at "([^"]*)" with the schema:$/, async (name: string, url: string, json: string) => {
+    const schema = JSON.parse(fill(json)) as Record<string, unknown>;
+    const at = new Date('2026-10-20T00:00:00.000Z');
+    const row = await ctx.repositories.apps.insertApp({
+      id: randomUUID(),
+      name,
+      url,
+      schema,
+      schemaVersion: String(schema['x-schema-version']),
+      schemaFetchedAt: null,
+      activeSchemaId: null,
+      createdAt: at,
+      updatedAt: at,
+      createdBy: 'admin@curiouslearning.org',
+    });
+    if (typeof row !== 'object') throw new Error(`The app was not stored: ${row}`);
+    remembered['previousApp'] = row.id;
+  });
+
+  given(/^the previous release wrote the FTM schema at version "([^"]*)" into the app "([^"]*)"$/, async (version: string, appId: string) => {
+    const written = await ctx.repositories.apps.updateApp(fill(appId), { schema: { ...ftmSchemaFixture(), 'x-schema-version': version }, schemaVersion: version });
+    if (typeof written !== 'object') throw new Error(`The app was not updated: ${written}`);
+  });
+
+  given(/^the previous release edited the content "([^"]*)" with the English starter fixture titled "([^"]*)"(?: stamped "([^"]*)")?$/, async (contentId: string, title: string, stamp: string | undefined) => {
+    // It writes the mirror, its stamp and updatedAt, never syncedAt.
+    const current = await ctx.repositories.apps.findContent(fill(contentId));
+    if (!current) throw new Error(`No content ${contentId}`);
+    const app = await ctx.repositories.apps.findApp(current.appId);
+    const written = await ctx.repositories.apps.updateContent(current.id, {
+      data: { ...starterDocument(), title },
+      schemaVersion: stamp ?? app?.schemaVersion ?? current.schemaVersion,
+      // A later time for every edit, so each one differs from the sync time this release recorded.
+      updatedAt: new Date(Date.parse('2026-10-21T00:00:00.000Z') + 60_000 * (previousEdits += 1)),
+      updatedBy: 'editor@curiouslearning.org',
+      syncedAt: current.syncedAt,
+    });
+    if (typeof written !== 'object') throw new Error(`The content was not updated: ${written}`);
+  });
+
+  given(
+    /^the previous release wrote the FTM schema still at version "([^"]*)" but also requiring the string "([^"]*)" into the app "([^"]*)"$/,
+    async (version: string, property: string, appId: string) => {
+      const schema = ftmSchemaFixture();
+      const properties = schema['properties'];
+      const required = schema['required'];
+      if (typeof properties !== 'object' || properties === null || !Array.isArray(required)) throw new Error('Unexpected FTM schema fixture');
+      schema['x-schema-version'] = version;
+      schema['properties'] = { ...properties, [property]: { type: 'string' } };
+      schema['required'] = [...(required as unknown[]), property];
+      const written = await ctx.repositories.apps.updateApp(fill(appId), { schema, schemaVersion: version });
+      if (typeof written !== 'object') throw new Error(`The app was not updated: ${written}`);
+    },
+  );
+
+  when('the CMS starts again', async () => {
+    await ctx.restart();
+  });
+
   then(/^the content "([^"]*)" should have (\d+) content versions?$/, async (id: string, count: string) => {
     expect(await ctx.repositories.apps.listContentVersions(fill(id))).toHaveLength(Number(count));
   });
 
-  given(/^the previous release created the content "([^"]*)" in "([^"]*)" of the app "([^"]*)" with:$/, async (name: string, lang: string, appId: string, json: string) => {
+  given(/^the previous release created the content "([^"]*)" in "([^"]*)" of the app "([^"]*)"(?: stamped "([^"]*)")? with:$/, async (name: string, lang: string, appId: string, stamp: string | undefined, json: string) => {
     // Written without a content version, as the previous release does (contract §8.3.4).
     const app = await ctx.repositories.apps.findApp(fill(appId));
     if (!app) throw new Error(`No app ${appId}`);
@@ -1467,7 +1529,7 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
       appId: app.id,
       name,
       langCode: lang,
-      schemaVersion: app.schemaVersion,
+      schemaVersion: stamp ?? app.schemaVersion,
       data: JSON.parse(fill(json)) as Record<string, unknown>,
       createdAt: at,
       updatedAt: at,
@@ -1476,6 +1538,8 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
       syncedAt: null,
     });
     if (typeof row !== 'object') throw new Error(`The content was not stored: ${row}`);
+    // The previous release knows nothing of the sync time.
+    await ctx.repositories.apps.updateContent(row.id, { syncedAt: null });
     remembered['legacy'] = row.id;
   });
 

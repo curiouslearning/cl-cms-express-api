@@ -41,6 +41,12 @@ export {
   type ReferenceType,
 } from './phonics.projection';
 
+/** The public projections of references (spec 017), for the apps feature's start-up sync (wired in app.ts). */
+export const phonicsReferenceProjector =
+  (repository: PhonicsServiceDeps['repository']) =>
+  (languageCode: string, refs: readonly ReferenceTarget[], base: string): Promise<Map<string, Projected>> =>
+    projectReferences(repository, languageCode, refs, base);
+
 export interface PhonicsModuleDeps extends PhonicsServiceDeps {
   /** Where grapheme images and sound/word audio are stored. */
   objects: ObjectStore;

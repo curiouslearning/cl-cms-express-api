@@ -12,7 +12,13 @@ import type { App, AppContent } from '../apps.types';
 /** The public API origin passed by the routes. */
 const BASE = 'https://cms-api.example.org';
 
-const schemaAt = (version: string): Record<string, unknown> => ({ 'x-schema-version': version, type: 'object' });
+/** A closed object schema: it imports as an object definition (an open one would be refused as a raw root). */
+const schemaAt = (version: string): Record<string, unknown> => ({
+  'x-schema-version': version,
+  type: 'object',
+  additionalProperties: false,
+  properties: { title: { type: 'string' } },
+});
 
 const steps: StepDefinitions = ({ given, when, then }) => {
   let clock: Date;
@@ -70,12 +76,17 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     app = await service.createApp({ name, url: 'https://garden.example.org/' }, by);
   });
 
-  when(/^"(.*)" tries to create the app "(.*)" without a schema$/, async (by: string, name: string) => {
-    thrown = await captureError(() => service.createApp({ name, url: 'https://garden.example.org/' }, by));
+  when(/^an admin tries to reload the schema of the app "(.*)"$/, async (name: string) => {
+    thrown = await captureError(() => service.reloadSchema(idOf(name), 'admin@curiouslearning.org'));
+  });
+
+  then(/^the app should have no schema version and the status "(.*)"$/, (status: string) => {
+    expect([app.schemaRevision, app.latestSchemaRevision, app.schemaStatus, app.schemaVersion]).toEqual([null, null, status, '']);
+    expect(app.schemaProblems?.map((p) => p.code)).toEqual(['SCHEMA_MISSING']);
   });
 
   when(/^an admin reloads the schema of the app "(.*)"$/, async (name: string) => {
-    app = await service.reloadSchema(idOf(name));
+    app = await service.reloadSchema(idOf(name), 'admin@curiouslearning.org');
   });
 
   then('no schema should have been fetched', () => {
@@ -170,15 +181,15 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   });
 
   when(/^an admin gives the app "(.*)" a schema at version "(.*)"$/, async (name: string, version: string) => {
-    app = await service.updateApp(idOf(name), { schema: schemaAt(version) });
+    app = await service.updateApp(idOf(name), { schema: schemaAt(version) }, 'admin@curiouslearning.org');
   });
 
   when(/^an admin renames the app "(.*)" to "(.*)"$/, async (name: string, to: string) => {
-    app = await service.updateApp(idOf(name), { name: to });
+    app = await service.updateApp(idOf(name), { name: to }, 'admin@curiouslearning.org');
   });
 
   when(/^an admin changes nothing on the app "(.*)"$/, async (name: string) => {
-    app = await service.updateApp(idOf(name), {});
+    app = await service.updateApp(idOf(name), {}, 'admin@curiouslearning.org');
   });
 
   then(/^the app should have the id "(.*)"$/, (id: string) => {

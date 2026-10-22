@@ -292,7 +292,7 @@ with the other `[P]` tasks of its phase.
 
 ## Phase 6: Legacy, previous release, flags, guards (US2, US5, US6, US7)
 
-- [ ] T018 [US7] [US2] Deprecated paths through import + versions; start-up sync (legacy import + activation,
+- [X] T018 [US7] [US2] Deprecated paths through import + versions; start-up sync (legacy import + activation,
   re-import without activation, adoption, sweep); adoption before writes (legacy mode confirmed, Q5).
   - **Red first**: `apps.api.feature`: `POST /api/apps` `{name,url,schema}` → revision 1 `import-upload`, active,
     `Deprecation`/`Link` headers; `{name,url}` → fetch + revision 1 `import-app-url`, active; a schema that imports

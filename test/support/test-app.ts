@@ -51,6 +51,8 @@ export interface TestContext {
   repositories: Repositories;
   /** Start-up reconciliation; await it before the first request. */
   ready: Promise<void>;
+  /** Runs the start-up work again on the same data, as a restart of the server would (spec 017 start-up sync). */
+  restart: () => Promise<void>;
   /** Every JSON log line the app wrote (nothing reaches stdout in tests). */
   logs: string[];
   /** Puts the app into the draining state (readiness → 503), as a shutdown would. */
@@ -132,6 +134,8 @@ export function createTestContext({
         ? createGcsObjectStore(fakeGcsBucket(new Map(), {}))
         : base.objects;
   const repositories: Repositories = { ...base, objects };
+  const logger = createLogger({ level: logLevel, write: (line) => logs.push(line) });
+  const start = (): Promise<void> => startCms({ repositories, seedTestAllowlist, publicApiBase, logger });
   const app = createApp({
     repositories,
     authProvider,
@@ -139,7 +143,7 @@ export function createTestContext({
     testIdentity: testIdentityHeader ? { defaultEmail: null } : undefined,
     secureCookies,
     uploadLimits,
-    logger: createLogger({ level: logLevel, write: (line) => logs.push(line) }),
+    logger,
     readiness: { isDraining: () => draining, checks: readinessChecks },
     rateLimits,
     cors: { allowedOrigins: [TEST_ALLOWED_ORIGIN], allowLocalhost: false },
@@ -151,7 +155,8 @@ export function createTestContext({
     app,
     schemas,
     repositories,
-    ready: (onPostgres ? resetTestDatabase() : Promise.resolve()).then(() => startCms({ repositories, seedTestAllowlist })),
+    ready: (onPostgres ? resetTestDatabase() : Promise.resolve()).then(start),
+    restart: start,
     logs,
     firebaseKeys,
     drain: () => {

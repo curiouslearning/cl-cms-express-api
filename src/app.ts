@@ -1,12 +1,12 @@
 import express, { type Express, type RequestHandler, type Router } from 'express';
-import { appsModule, createHttpSchemaFetcher, PUBLIC_CONTENTS_PATH, type SchemaFetcher } from '@/features/apps';
+import { appsModule, createHttpSchemaFetcher, PUBLIC_CONTENTS_PATH, startUpSync, type SchemaFetcher } from '@/features/apps';
 import { contentItemsModule, type UploadLimits } from '@/features/content-items';
 import { enginesModule } from '@/features/engines';
 import { healthModule } from '@/features/health';
 import { languagesModule } from '@/features/languages';
 import { manifestsModule } from '@/features/manifests';
 import { createBearerStrategy, mcpTokensModule } from '@/features/mcp-tokens';
-import { phonicsModule, PUBLIC_GRAPHEME_AUDIO_PATH, PUBLIC_WORD_AUDIO_PATH } from '@/features/phonics';
+import { phonicsModule, phonicsReferenceProjector, PUBLIC_GRAPHEME_AUDIO_PATH, PUBLIC_WORD_AUDIO_PATH } from '@/features/phonics';
 import { previewsModule } from '@/features/previews';
 import { publishingModule } from '@/features/publishing';
 import { sessionModule, type AuthProviderName, type FirebaseAuthOptions } from '@/features/session';
@@ -311,13 +311,16 @@ const guardsFor = (access: Access, auth: AuthProvider): RequestHandler[] => {
 
 /**
  * Start-up work that must finish before serving: the protected all-development manifest exists
- * and lists exactly the tiles with something in development (FR-025), and, in the test deployment only
- * (`seedTestAllowlist`), the M23 test admins are on the allowlist.
+ * and lists exactly the tiles with something in development (FR-025); the apps' start-up sync (spec 017: orphan
+ * sweep, legacy schema import and activation, adoption of the previous release's writes; it never fails the
+ * start-up); and, in the test deployment only (`seedTestAllowlist`), the M23 test admins are on the allowlist.
  */
 export async function startCms({
   repositories: repos,
   seedTestAllowlist = false,
-}: Pick<AppDeps, 'repositories'> & { seedTestAllowlist?: boolean }): Promise<void> {
+  publicApiBase,
+  logger = createLogger(),
+}: Pick<AppDeps, 'repositories' | 'publicApiBase' | 'logger'> & { seedTestAllowlist?: boolean }): Promise<void> {
   if (seedTestAllowlist) await ensureTestAllowlist(repos.users);
   await manifestsModule({
     repository: repos.manifests,
@@ -325,6 +328,12 @@ export async function startCms({
     languages: repos.languages,
     contentItems: repos.contentItems,
   }).reconcileAllDevelopment();
+  await startUpSync({
+    repository: repos.apps,
+    projectReferences: phonicsReferenceProjector(repos.phonics),
+    publicApiBase,
+    logger,
+  });
 }
 
 export function createApp(deps: AppDeps): Express {
