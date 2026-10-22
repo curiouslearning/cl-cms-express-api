@@ -144,3 +144,7 @@ One commit per task; typecheck, lint, test:coverage, build and test:db pass befo
 - [X] T017 [US4] [US5] Contract: the `--deployment` row of the flag table follows T014.
   - **Change**: `contracts/rollback-cli.md` still said "the deploy passes `"$CMS_DEPLOYMENT"`"; it now says the deploy
     passes the marker read from `status`'s `deployment:` line (equal to `CMS_DEPLOYMENT`), and no flag for `none`.
+
+- [X] T018 Contract layout: the "Changed in T014" and "Changed in T010" sections sat under "## Commands" and split it
+  from its "Same environment as the `migrate` service" paragraph.
+  - **Change**: `contracts/rollback-cli.md` moves both change sections above "## Commands"; no wording changed.

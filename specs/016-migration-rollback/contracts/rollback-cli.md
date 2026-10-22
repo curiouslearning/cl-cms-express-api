@@ -3,8 +3,6 @@
 Spec 016. Everything below is what the API image guarantees; wiring it into `deploy-vm.sh` and the compose file is
 devops'. It extends `specs/015-vm-ready/contracts/vm-stack.md` (the `migrate` service is unchanged).
 
-## Commands (in the image, working directory `/app`)
-
 ## Changed in T014: how the script decides `--deployment` (supersedes T010 item 2)
 
 Marked **[T014]** below, matching what devops implemented in `deploy-vm.sh`. Before every rollback the script reads the
@@ -36,6 +34,8 @@ Marked **[T010]** below. Against the first version of this contract (commit `696
 5. `migrate` and `rollback` take the same advisory lock: one started while the other runs waits for it (T009).
 6. A malformed down file met at rollback time is exit 1 (`failed`, nothing changed); `npm test` rejects such files, so
    it means a hand-edited image (T011).
+
+## Commands (in the image, working directory `/app`)
 
 Same environment as the `migrate` service (`DATABASE_URL`, `DATABASE_PASSWORD_FILE` with its secret, `CMS_DEPLOYMENT`).
 
