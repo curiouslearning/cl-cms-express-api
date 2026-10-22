@@ -14,16 +14,21 @@ run in file order. Directives are whole-line SQL comments:
 | `-- guard: column <table>.<column>` | The down destroys this column's values; refuse unless every value is null or `--allow-data-loss` |
 | `-- irreversible: <reason>` | No automatic down. Every following `-- ` comment line is a manual step (at least one). The file holds no SQL statements |
 
-Any other `--` comment is free text. Identifiers in directives are bare (`sessions.name`), lower case, `[a-z_][a-z0-9_]*`.
+Any other `--` comment is free text. Identifiers in directives are bare (`sessions.name`, lower case,
+`[a-z_][a-z0-9_]*`) or double-quoted (`"My Table"."a b"`, a doubled `""` for a quote).
 
 Rules checked by `npm test` (`src/shared/db/__tests__/migrations.service.feature`):
 
 - every journal tag has a down file, and every down file has a journal tag;
 - a reversible down has at least one statement; an irreversible one has a reason, at least one manual step and no
   statement;
-- every `DROP TABLE <t>`, `TRUNCATE <t>` and `DELETE FROM <t>` has `-- guard: table <t>`; every
-  `ALTER TABLE <t> DROP COLUMN <c>` has `-- guard: column <t>.<c>` (or a table guard on `<t>`);
-- no `CASCADE`; no unknown `-- <word>:` directive (`guard`, `irreversible` only).
+- every `DROP TABLE|VIEW|MATERIALIZED VIEW <t>`, `TRUNCATE <t>` and `DELETE FROM <t>` has `-- guard: table <t>`;
+  every `ALTER TABLE <t> DROP COLUMN <c>`, `ALTER TABLE <t> ALTER [COLUMN] <c> [SET DATA] TYPE …` and
+  `UPDATE <t> SET <c> = …` has `-- guard: column <t>.<c>` (or a table guard on `<t>`);
+- no `CASCADE`, no `DROP SCHEMA`; no unknown `-- <word>:` directive (`guard`, `irreversible` only);
+- matching ignores comments (`DROP /* c */ TABLE` is a `DROP TABLE`) and string literals ('…', E'…', $tag$…$tag$),
+  and keeps quoted identifiers whole and case-sensitive: guard them quoted (`-- guard: table "My Table"`); bare names
+  are folded to lower case, like Postgres does (T007).
 
 Example (`0013_session-profile`):
 

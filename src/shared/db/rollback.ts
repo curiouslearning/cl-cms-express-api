@@ -73,20 +73,25 @@ export interface RollbackReport {
 const describeGuard = (guard: DownGuard): string =>
   guard.kind === 'table' ? `table ${guard.table}` : `column ${guard.table}.${guard.column}`;
 
-/** Does the guarded table have a row, or the guarded column a non-null value? (No: it does not exist.) */
+/** Tables, views and materialized views of `public` (a guard can name any of them). */
+const RELATION_KINDS = sql`('r', 'p', 'v', 'm')`;
+
+/** Does the guarded relation have a row, or the guarded column a non-null value? (No: it does not exist.) */
 async function holdsData(db: Executor, guard: DownGuard): Promise<boolean> {
   const table = sql.identifier(guard.table);
   if (guard.kind === 'table') {
     const exists = await db.execute<{ found: boolean }>(
-      sql`select exists (select 1 from information_schema.tables where table_schema = 'public' and table_name = ${guard.table}) as found`,
+      sql`select exists (select 1 from pg_class
+        where relnamespace = 'public'::regnamespace and relname = ${guard.table} and relkind in ${RELATION_KINDS}) as found`,
     );
     if (exists.rows[0]?.found !== true) return false;
     const result = await db.execute<{ found: boolean }>(sql`select exists (select 1 from ${table}) as found`);
     return result.rows[0]?.found === true;
   }
   const exists = await db.execute<{ found: boolean }>(
-    sql`select exists (select 1 from information_schema.columns
-      where table_schema = 'public' and table_name = ${guard.table} and column_name = ${guard.column}) as found`,
+    sql`select exists (select 1 from pg_attribute a join pg_class c on c.oid = a.attrelid
+      where c.relnamespace = 'public'::regnamespace and c.relname = ${guard.table} and c.relkind in ${RELATION_KINDS}
+        and a.attname = ${guard.column} and a.attnum > 0 and not a.attisdropped) as found`,
   );
   if (exists.rows[0]?.found !== true) return false;
   const result = await db.execute<{ found: boolean }>(

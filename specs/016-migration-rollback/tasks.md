@@ -60,7 +60,7 @@ One commit per task; typecheck, lint, test:coverage, build and test:db pass befo
     `rollback.db.feature`: the irreversible refusal's message is one line with the steps joined by "; ".
   - **Change**: `DbCommandError` carries optional `details` (printed on stdout); `rollback.ts`, `cli.ts`, `scripts/db.ts`.
 
-- [ ] T007 [US1] Harden the down checker.
+- [X] T007 [US1] Harden the down checker.
   - **Why**: `DROP SCHEMA`, `DROP VIEW` / `DROP MATERIALIZED VIEW`, `UPDATE … SET`, `ALTER COLUMN … TYPE … USING` and
     comment-split keywords (`DROP /* c */ TABLE`) went unflagged; "cascade" in a trailing comment and quoted
     identifiers with spaces were false positives.

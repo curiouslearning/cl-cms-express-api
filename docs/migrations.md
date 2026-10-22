@@ -38,8 +38,10 @@ ALTER TABLE "sessions" DROP COLUMN "name";
   anything else of that shape is reported as a typo.
 
 `npm test` (`src/shared/db/__tests__/migrations.service.feature`) fails when a journal tag has no down, a down has no
-journal tag, a down is empty or malformed, an irreversible down has SQL or no manual steps, or a down drops a table or
-column, truncates or deletes without a guard for it. `CASCADE` is not allowed in a down: name every object.
+journal tag, a down is empty or malformed, an irreversible down has SQL or no manual steps, or a down drops a table,
+view or column, truncates, deletes, updates (`UPDATE … SET`) or changes a column's type without a guard for it.
+`CASCADE` and `DROP SCHEMA` are not allowed in a down: name every object. The check ignores comments and string
+literals; quote a guard's name when the SQL quotes it with capitals or spaces (`-- guard: table "My Table"`).
 
 ## Developer workflow
 

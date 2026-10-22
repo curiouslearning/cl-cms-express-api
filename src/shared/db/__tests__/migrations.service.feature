@@ -45,6 +45,56 @@ Feature: Every migration has a down (spec 016)
       | -- irreversible: lost\n-- guard: table a\n-- 1. restore it            | 0000_a: an irreversible down takes no guards                                             |
       | -- irreversible: lost\n-- irreversible: again\n-- 1. restore it       | 0000_a: more than one irreversible directive                                             |
 
+  Scenario Outline: Adversarial downs: destruction hidden by comments, other statement kinds (spec 016 T007)
+    Given a migrations folder with the migrations "0000_a"
+    And the down of "0000_a" is "<down>"
+    When that folder is checked
+    Then the problems should be "<problem>"
+
+    Examples:
+      | down                                                                  | problem                                                                          |
+      | DROP /* sneaky */ TABLE \"a\";                                        | 0000_a: DROP TABLE a needs "-- guard: table a"                                   |
+      | DROP /* nested /* twice */ */ TABLE a;                                | 0000_a: DROP TABLE a needs "-- guard: table a"                                   |
+      | DROP -- split\nTABLE a;                                               | 0000_a: DROP TABLE a needs "-- guard: table a"                                   |
+      | DROP SCHEMA extra;                                                    | 0000_a: DROP SCHEMA is not allowed in a down (drop each object, with its guard)  |
+      | DROP VIEW IF EXISTS v;                                                | 0000_a: DROP VIEW v needs "-- guard: table v"                                    |
+      | drop materialized view \"m\";                                         | 0000_a: DROP MATERIALIZED VIEW m needs "-- guard: table m"                       |
+      | UPDATE a SET x = 1 WHERE true;                                        | 0000_a: UPDATE … SET a.x needs "-- guard: column a.x"                            |
+      | -- guard: column a.x\nUPDATE \"a\" SET \"x\" = 'y', z = coalesce(z, 2);   | 0000_a: UPDATE … SET a.z needs "-- guard: column a.z"                            |
+      | ALTER TABLE a ALTER COLUMN x TYPE integer USING x::integer;           | 0000_a: ALTER COLUMN … TYPE a.x needs "-- guard: column a.x"                     |
+      | ALTER TABLE a ALTER x SET DATA TYPE bigint;                           | 0000_a: ALTER COLUMN … TYPE a.x needs "-- guard: column a.x"                     |
+      | DROP TABLE \"my table\";                                              | 0000_a: DROP TABLE "my table" needs "-- guard: table "my table""                 |
+      | DROP TABLE \"A\";                                                     | 0000_a: DROP TABLE "A" needs "-- guard: table "A""                               |
+      | ALTER TABLE a DROP COLUMN \"default\";                                | 0000_a: DROP COLUMN a.default needs "-- guard: column a.default"                 |
+      | -- guard: table a\nTRUNCATE a; DROP TABLE b                           | 0000_a: DROP TABLE b needs "-- guard: table b"                                   |
+
+  Scenario Outline: Comments, strings and quoted names do not invent problems (spec 016 T007)
+    Given a migrations folder with the migrations "0000_a"
+    And the down of "0000_a" is "<down>"
+    When that folder is checked
+    Then there should be no problems
+
+    Examples:
+      | down                                                                              |
+      | -- guard: table a\nDROP TABLE a; -- no cascade here                               |
+      | -- guard: table a\nDROP TABLE a /* cascade */;                                    |
+      | SELECT 'DROP TABLE b; TRUNCATE b; cascade';                                       |
+      | SELECT E'it\\'s DROP TABLE b';                                                    |
+      | SELECT $q$ DELETE FROM b $q$, $x$ DROP SCHEMA y $x$;                              |
+      | -- guard: table \"my table\"\nDROP TABLE \"my table\";                              |
+      | -- guard: column \"My T\".\"a b\"\nALTER TABLE \"My T\" DROP COLUMN \"a b\";          |
+      | -- guard: table a\nDROP TABLE A;                                                  |
+      | CREATE TABLE \"drop table x\" (id integer);                                       |
+      | ALTER TABLE a ALTER COLUMN \"default\" DROP DEFAULT;                              |
+      | -- guard: table a\nDELETE FROM a WHERE note = 'cascade';                          |
+      | ALTER TABLE a RENAME COLUMN x TO y;                                                |
+
+  Scenario: A $$-quoted string is not a statement (spec 016 T007)
+    Given a migrations folder with the migrations "0000_a"
+    And the down of "0000_a" is "SELECT $$ DELETE FROM b; DROP TABLE c $$;"
+    When that folder is checked
+    Then there should be no problems
+
   Scenario Outline: A down that destroys nothing unguarded passes
     Given a migrations folder with the migrations "0000_a"
     And the down of "0000_a" is "<down>"
