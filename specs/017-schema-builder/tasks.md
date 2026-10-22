@@ -64,7 +64,7 @@ with the other `[P]` tasks of its phase.
     `(ab)+`, `(a{0,1})+`, `^-?[0-9]+$`.
   - **Add**: `src/features/apps/apps.pattern.ts` (`checkPattern(pattern) → { ok } | { ok: false, code, reason }`).
 
-- [ ] T005 [P] [US3] Depth, nested object lists and cycles.
+- [X] T005 [P] [US3] Depth, nested object lists and cycles.
   - **Red first**: `apps.guardrails.service.feature`: depth counting per contract §3.1 (root 1; object, map, array add
     1; ref adds 0 and is measured per use; reference/union leaves); `NESTING_DEEP` per container at depth ≥ 4;
     `NESTED_OBJECT_LISTS` for an inner array of objects (also through refs and maps); `DEPTH_EXCEEDED` at 9 and not at
