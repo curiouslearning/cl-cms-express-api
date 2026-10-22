@@ -2,7 +2,8 @@
 
 Decisions D1–D9 are the user's (spec). R1–R17 are the technical decisions that implement them. Revised 2026-10-22 with the
 user's answers to Q1–Q6 (spec, Clarifications session 2): sound references (R4, R11–R13), the version suggestion (R17),
-version rules (R10), legacy mode confirmed (R16).
+version rules (R10), legacy mode confirmed (R16). Revised again for spec session 4 (D10–D14: active version, content
+versions): R10–R17 are amended where marked **(session 4)**, and R18–R22 are new.
 
 ## R1. Where the code lives
 
@@ -185,16 +186,16 @@ second regex dialect that differs from what the frontend's Ajv runs); `safe-rege
 star-height heuristic, which is ~100 lines here); running validation in a worker with a timeout (heavy, and the
 pattern would still be stored).
 
-## R10. Versions, pinning and concurrency (A1, A2, A11)
+## R10. Versions, pinning and concurrency (A1, A2, A11, A13)
 
-**Decision**: `app_schema_versions` rows are insert-only. A save carries `baseRevision` (the revision the admin
-edited; `null` for an app with no version). The repository, atomically with the insert: checks the app exists, the
-current revision equals `baseRevision` (else `conflict`), the schema version string is not used by another version of
-the app (else `version-taken`), the string is greater than the current version's by semantic-version precedence when
-there is one (else `version-not-greater`), assigns `revision = current + 1`, and updates the app's
-`current_schema_id`, `schema` (compiled authoring schema), `schema_version` and `updated_at`. Saving a definition
-identical (canonical JSON) to the current version with the same schema version string returns the current version
-(200, no new row). The order of the checks is contract §3.4 "Rules on save"; the version checks are repeated in the
+**Decision** **(session 4)**: `app_schema_versions` rows are insert-only. A save carries `baseRevision` (the latest
+revision the admin saw; `null` for an app with no version). The repository, atomically with the insert: checks the app
+exists, the **latest** revision equals `baseRevision` (else `conflict`), the schema version string is not used by
+another version of the app (else `version-taken`), the string is greater than the latest version's by semantic-version
+precedence when there is one (else `version-not-greater`), assigns `revision = latest + 1`. It does **not** change the
+active version, `apps.schema` or `apps.schema_version` (D10), except for an app's first version, which it activates in
+the same transaction (D14). Saving a definition identical (canonical JSON) to the latest version with the same schema
+version string returns the latest version (200, no new row). The order of the checks is contract §3.4 "Rules on save"; the version checks are repeated in the
 repository so a concurrent save cannot slip past them.
 
 Not-greater is **refused** (A11) rather than allowed: games and caches compare versions to detect new content shapes;
@@ -206,12 +207,20 @@ Semantic-version precedence is implemented in a few lines in `apps.versioning.ts
 major/minor/patch, then a pre-release is lower than none, pre-release identifiers compared numerically or lexically);
 no dependency.
 
-A content save validates against the current version it read and stores that version's id (`schema_id`); a version
-saved meanwhile does not affect it (the content is then "schema outdated").
+A content save validates against its target version and stores a content version pinned to it (`schema_id`); an
+activation meanwhile does not affect it (the activation re-checks completeness in its own transaction, R18).
+
+Why the latest and not the active version is the baseline for numbering, conflicts and the suggestion (A13, confirmed by
+the user): version strings only go up, so a new version must be numbered after every existing one, whichever is
+active; two admins editing concurrently conflict on the history; and the builder edits from the latest.
 
 ## R11. Resolution, the resolved document and the public endpoint (D7)
 
-**Decision**: on create and on every update (R-clarify: renames too), after Ajv validation:
+**(session 4)** Everything below now applies to a **content version** (R19): its `data`, `resolved` and reference rows;
+the public endpoint serves the content's live version for the active schema version (R20). A rename no longer
+re-saves (A18).
+
+**Decision**: on create and on every write of a document (a content version), after Ajv validation against the target:
 
 1. Walk the definition and the document together to collect references `{ path, type, id }` (JSON Pointer paths with
    real keys and indexes). Only `reference` nodes produce them (raw fragments cannot contain references).
@@ -221,18 +230,20 @@ saved meanwhile does not affect it (the content is then "schema outdated").
 3. Any failure → 422 `CONTENT_INVALID` with one issue per path, `code` `REFERENCE_NOT_FOUND` or
    `REFERENCE_WRONG_LANGUAGE`.
 4. Build the resolved document: a deep copy of the authoring document with each reference replaced by its projection.
-5. Store atomically: content row (`data`, `schema_id`, `schema_version`, `resolved` = the resolved document, or `null`
-   when there are no references, `resolved_at` = `updated_at` = the save instant) and its reference rows (replacing the
-   previous set) with each projection's fingerprint.
+5. Store atomically: a new content version (`data`, `schema_id`, `schema_version`, `resolved` = the resolved document or
+   `null` when there are no references, `has_references`) and its reference rows (replacing the rows of the version it
+   supersedes) with each projection's fingerprint; the content row's mirror and `synced_at` (R21).
 
 The public endpoint **never serves an unresolved reference** (contract §6.6):
 
-- `resolved` not null → serve it, **even when stale** (`resolved_at ≠ updated_at`, or fingerprints changed). Published
-  content changes only on an editor action (D8); the flags tell editors.
-- `resolved` null and the content has no references → serve `data`.
-- `resolved` null and the content has references → 409 `CONTENT_NOT_RESOLVED`. "Has references": reference rows exist,
-  or the authoring document has a value at a `reference` node of its version (pinned; unpinned → the app's current
-  version). The second test catches contents the previous release created or edited (it writes no reference rows).
+- the served version's `resolved` not null → serve it, **even when stale** (fingerprints changed, or a previous-release
+  edit is pending). Published content changes only on an editor action or an activation (D8, D12); the flags tell
+  editors.
+- `resolved` null and the version has no references (`has_references` false) → serve its `data`.
+- `resolved` null and the version has references (an adoption that could not resolve) → 409 `CONTENT_NOT_RESOLVED`.
+- **(session 4)** no version for the active schema version → 409 `CONTENT_VERSION_MISSING` (R20); unversioned → the
+  stored `data` when it has no value at a `reference` node of the active version, else 409 `CONTENT_NOT_RESOLVED` (this
+  test catches contents the previous release created with references).
 
 Why 409 and not 503: the state lasts until an editor re-resolves; `503` invites retries that cannot succeed, and
 monitoring would read it as an outage. Why not serve `data` (the earlier rule): its `{ type, id }` objects break the game
@@ -253,7 +264,9 @@ another language (`wrong-language`), or its fingerprint differs (`changed`). Com
 
 - full content: `referencesOutdated` and `outdatedReferences: [{ path, type, id, reason }]`;
 - content lists: `referencesOutdated` per content, one projection pass per language present in the list;
-- `resolved_at ≠ updated_at` with references also counts as outdated (reason `snapshot-stale`, R15).
+- a live version with references and no snapshot, or the served version of a content with a previous-release edit, is
+  outdated with reason `snapshot-stale` (R21). **(session 4)** Flags are per content version; a content summary shows
+  its served version's.
 
 Why fingerprints and not `updatedAt`: a grapheme's `updatedAt` does not change when its sounds, their audio or their
 phonemes change, yet the projection does; a sound's projection carries its grapheme's text, which the sound's own
@@ -264,14 +277,23 @@ Alternatives: a dirty flag set by phonics on every write (a cross-feature write 
 phoneme renames unless every path calls it); `max(updatedAt)` over the grapheme, its sounds and phonemes (needs the
 same reads as the fingerprint and is less exact).
 
-Re-resolve (`POST …/contents/:contentId/resolve`, editor): rebuilds the resolved document and the reference rows from
-the stored authoring document, keeps `data` and `schema_id`, sets `resolved_at = updated_at = now`, `updated_by` = the
-editor. Failures (a target now missing or in another language) → 422 like a save.
+Re-resolve (`POST …/contents/:contentId/resolve` `{ schemaRevision? }`, editor) **(session 4)**: inserts a new content
+version for that schema version (default active) with the live version's `data` and a snapshot and reference rows
+rebuilt now (`source: re-resolve`, `based_on_version_id` = the re-resolved one); `updated_at`/`updated_by` of the content
+change. A content with a previous-release edit is adopted instead (R21). Failures (a target now missing or in another
+language) → 422 like a save.
 
 ## R13. Delete guards and "where used" (D8)
 
 **Decision**: `app_content_references` has an index on `(ref_type, target_id)`. Phonics gets two ports from apps:
 `countReferences(targets)` and `usagesOf(targets)`, each over a list of `{ type, id }`.
+
+**(session 4)** Reference rows exist only for **live** content versions, of every schema version, active or not: the
+user confirmed that inactive versions count, because re-activating their schema version would serve a dangling
+reference. Superseded versions' rows are deleted when they are superseded (A15): they can never be served again (D11:
+the newest is used), so keeping them would block deletes for nothing. Rows of contents the previous release deleted are
+swept at start-up and ignored by the queries (joined with existing contents). Usages carry the content version and its
+schema version, and whether it is active.
 
 - Delete grapheme: refused (409 `REFERENCED`) when content references the grapheme or any of its sounds (deleting a
   grapheme deletes its sounds). Delete sound: refused when content references the sound or its grapheme (the sound is
@@ -294,7 +316,7 @@ delete itself stays one atomic repository call, so two deletes cannot race each 
 - `POST /api/apps` accepts `{ name, url, definition }` (new) or the deprecated `{ name, url, schema }` / `{ name, url }`
   (fetch). The deprecated forms import the schema and save it as revision 1 (provenance `import-upload` /
   `import-app-url`); import errors are 422 like a save.
-- `PATCH /api/apps/:id` with `schema` (deprecated): imports and saves a new version (base = current revision).
+- `PATCH /api/apps/:id` with `schema` (deprecated): imports and saves a new version (base = latest revision; not activated, session 4).
 - `POST /api/apps/:id/schema/reload` (deprecated): one-time fetch + import + save as a new version.
 - Each deprecated use answers `Deprecation: true` and a `Link: <…/schema/versions>; rel="successor-version"` header;
   `docs/openapi.yaml` marks the operations or fields `deprecated: true`.
@@ -307,22 +329,23 @@ A later release (contract) removes the deprecated forms, the fetch on create, `s
 
 **Decision**: one expand migration `0014_schema_builder` (generated by `db:generate`):
 
-- new tables `app_schema_versions` and `app_content_references`;
-- new nullable columns `apps.current_schema_id`, `app_contents.schema_id`, `app_contents.resolved`,
-  `app_contents.resolved_at`;
+- new tables `app_schema_versions`, `app_schema_activations`, `app_content_versions` and `app_content_references`
+  **(session 4)**;
+- new nullable columns `apps.active_schema_id` and `app_contents.synced_at` **(session 4)**;
 - nothing dropped, renamed or tightened.
 
-Its down `drizzle/down/0014_schema_builder.sql` drops the four columns and the two tables, each with a guard (contract
-in data-model.md). The 016 round-trip test covers it automatically.
+Its down `drizzle/down/0014_schema_builder.sql` drops the two columns and the four tables, each with a guard (exact file
+in data-model.md). The 016 round-trip test (up → down → up of every journal migration) covers it automatically.
 
-The previous release on the new schema: it ignores the new tables and columns. It still reads `apps.schema` (kept equal
-to the current compiled authoring schema, R10) and `app_contents.data` (the authoring document). If it edits a content,
-it writes `data` and `updated_at` but not `resolved`/`resolved_at`; the new release detects `resolved_at ≠ updated_at`,
-keeps serving the last snapshot publicly and flags the content (`snapshot-stale`) until re-resolved. A content the
-previous release created with references has no snapshot: 409 `CONTENT_NOT_RESOLVED` until re-resolved (R11). If it
-saves a schema through its `PATCH`/reload, it writes `apps.schema` without a version; the start-up import (R16) treats
-an app whose `schema` differs from its current version's compiled schema as needing a legacy import and creates a new
-version from it.
+The previous release on the new schema **(session 4)**: it ignores the new tables and columns. It still reads
+`apps.schema` (kept equal to the **active** version's compiled authoring schema, R18) and `app_contents.data` (the
+mirror of the served content version, R21), so what it shows and validates matches what is in use. If it edits a
+content, it writes the mirror and `updated_at` but not `synced_at`; the new release detects it and adopts the edit as a
+content version (R21). A content it creates is unversioned until adopted. If it saves a schema through its
+`PATCH`/reload, it writes `apps.schema` without a version; the start-up import (R16) imports it as a new, **inactive**
+version and restores `apps.schema` to the active one's (A17). Its public endpoint serves `app_contents.data` raw, as
+before this feature: with a 3.x version active that document holds `{ type, id }` references (an accepted rollback-window
+risk, unchanged from v4).
 
 **Trade-off to note for devops**: the start-up import (R16) writes `app_schema_versions` rows on every database at the
 first start of this release, so a schema rollback past 0014 always finds data in a guarded table and needs
@@ -332,20 +355,22 @@ snapshots; the current compiled schema survives in `apps.schema`.
 
 ## R16. Start-up legacy import (D1, FR-016)
 
-**Decision**: `startCms` calls `importLegacySchemas()`: for each app whose `current_schema_id` is null, or whose
-`schema` differs from its current version's compiled authoring schema (R15), import `apps.schema` and save it with
-provenance `legacy` (base = current revision). Then pin every content of that app whose `schema_id` is null and whose
-`schema_version` equals the imported version's string. Idempotent; each app is its own transaction; one app's failure
+**Decision** **(session 4)**: `startCms` calls `startUpSync()`: (1) `sweepOrphans()`; (2) for each app whose
+`active_schema_id` is null, import `apps.schema`, save it with provenance `legacy` (by `system`) and activate it (first
+version, D14); for each app whose `schema` differs from its active version's compiled authoring schema (R15), import it
+as a new version (base = latest revision) **without** activating it and restore `apps.schema`/`schema_version` to the
+active version's (A17); (3) adopt every unsynced content (R21) whose stored `schema_version` names a version of its app.
+Idempotent; each app is its own transaction; one app's failure
 is logged and does not stop the others or the start-up (confirmed by the user, Q5: start-up never fails). An app that
-fails stays legacy: content saves validate against `apps.schema` as before, and `GET /api/apps/:id` reports
+fails stays legacy (no version: content saves validate against `apps.schema` as before) or keeps its active version, and `GET /api/apps/:id` reports
 `schemaStatus: "needs-import"` with `schemaProblems` (the import errors, recomputed on read). Failing includes the
 version rules: a stored schema written by the previous release whose `x-schema-version` is taken or not greater than the
-current version's (`SCHEMA_VERSION_TAKEN` / `SCHEMA_VERSION_NOT_GREATER` as problems), since the start-up import must not
+latest version's (`SCHEMA_VERSION_TAKEN` / `SCHEMA_VERSION_NOT_GREATER` as problems), since the start-up import must not
 bend them. An admin resolves it by importing or saving a new version.
 
 ## R17. Version suggestion and breaking changes (Q4)
 
-**Decision**: a pure function `suggestVersion(current, next)` in `apps.versioning.ts`, used by check, import, save and
+**Decision**: a pure function `suggestVersion(latest, next)` in `apps.versioning.ts`, used by check, import, save and
 the deprecated paths, implementing contract §3.4:
 
 - Expand both definitions (refs inlined per use, as in R7; both are cycle-free once checked), then walk them in
@@ -357,8 +382,10 @@ the deprecated paths, implementing contract §3.4:
 - Patterns are compared as strings: any added or different pattern is breaking (regular-expression inclusion is
   undecidable in general); a removed pattern is a loosening.
 - Raw fragments are compared as canonical JSON; any difference is breaking (not analysed).
-- The comparison is with the app's **current** version only (not with older versions), because contents are re-saved
-  against the current version.
+- The comparison is with the app's **latest** version only (session 4, A13, confirmed by the user), not with the active
+  one or older versions: numbering continues after the latest whichever version is active.
+- `object` → `map` is `TYPE_WIDENED` and the fields are then compared by key, each difference its own change (contract
+  §3.4, settled with cl-cms-app's implementation); `map` → `object` is `MAP_CLOSED` plus the field changes.
 - Stored with each saved version (`app_schema_versions.version_suggestion`) so the history shows what changed and how
   the admin versioned it.
 
@@ -371,3 +398,71 @@ paths ambiguous); treat every change as major (makes the suggestion useless).
 
 Warnings: `SCHEMA_VERSION_UNDERSTATES_CHANGE` when the chosen version bumps less than suggested (A11, allowed: the
 admin may know no content is affected).
+
+## R18. Activation (D10, D13, D14) (session 4)
+
+**Decision**: `apps.active_schema_id` points at the active version; `app_schema_activations` is an insert-only log
+(who, when, from which version), like the versions themselves (D10: "audited the way schema saves are"). Activation
+(`POST …/schema/versions/:revision/activate`, admin) runs in one repository transaction with the app row locked
+`FOR UPDATE`: it computes the blocking contents (no live version for the target; an unadopted previous-release edit),
+refuses with the full list when any (409 `ACTIVATION_BLOCKED`), else moves the pointer, writes `apps.schema` /
+`schema_version` from the target (R15 compatibility), rewrites every content's mirror from its live version for the
+target, and inserts the log row. Already active → no-op. Readiness is the same query without the write.
+
+Why block on previous-release edits (not in D13): activation rewrites `app_contents.data`, where an unadopted edit
+lives; adoption normally happens at start-up or before the next write, so this only bites during a mixed-release window.
+Why not block on outdated references: D13 names only missing versions; stale snapshots are served by design (R11).
+
+Alternatives: activating with a fallback for missing contents (rejected by D13); storing the active flag on the version
+row (versions are immutable; a pointer plus a log keeps them so).
+
+## R19. Content versions (D11) (session 4)
+
+**Decision**: `app_content_versions` rows are immutable and append-only: every save of a document, re-resolve and
+adoption inserts one (A14). "Newest" is the highest `seq` (an identity column), not `created_at`, so two saves in the
+same millisecond keep their order. The live version of `(content, schema)` is the newest; the service never reads
+superseded versions except to list them, read one, or prepare from one. `has_references` distinguishes "no references"
+from "not resolved" without re-walking the document. Content identity (name, language) stays on `app_contents`
+(unique key unchanged).
+
+Alternatives: one row per `(content, schema)` overwritten on save (rejected: D11 says several versions under the same
+schema exist and the newest is used, which implies history); versions as a JSON array on the content row (rows can be
+2 MB; queries by schema and target).
+
+Cost: an FTM document is 0.7–2 MB and stored twice (authoring + resolved) per version; a pruning job is a follow-up.
+
+## R20. What the public URL serves (D12) (session 4)
+
+**Decision**: the served content version is the live version for the active schema version; the public endpoint applies
+R11's never-unresolved rule to it (contract §6.6). The CMS launch preview opens the same `publicUrl`, so one rule covers
+both (D12). A content with versions but none for the active schema version answers 409 `CONTENT_VERSION_MISSING` (A19):
+serving another schema version's document would hand the game a shape the header and the active public schema do not
+describe. Unversioned contents keep v4's legacy behaviour (stored document when it has no references, no header).
+`X-Content-Schema-Version` is the served version's denormalised `schema_version`.
+
+## R21. The mirror, previous-release writes and adoption (A10, A16) (session 4)
+
+**Decision**: `app_contents.data`/`schema_version` mirror the served content version (else the newest live one), so the
+previous release sees a document that is valid against `apps.schema` (the active version). Every write of this release
+sets the mirror and `synced_at = updated_at`. The previous release does not know `synced_at`, so a later `updated_at`
+marks its write. **Adoption** turns such a write (or an unversioned content) into a content version pinned to the
+schema version whose string the previous release stamped (it stamps `apps.schema_version`, i.e. a version of the app),
+resolving its references with `PUBLIC_API_BASE` at start-up (A7) or the request's base otherwise; it does not
+re-validate (the previous release validated against that version's compiled schema, which D5 makes equivalent). It runs
+at start-up, before any write of this release to that content (so the write cannot overwrite the mirror unseen), and
+on re-resolve. Until then the public URL serves the last served version, flagged.
+
+Alternatives: v4's "serve the last snapshot and flag `snapshot-stale` forever until re-resolved" (kept as the interim
+state, but with content versions the edit must become a version or the next mirror rewrite loses it); refusing writes
+by the previous release (impossible: it is the previous code).
+
+## R22. Prepare: copy, then validate (D13) (session 4)
+
+**Decision**: `POST …/contents/:contentId/versions/prepare` copies a source version's `data` verbatim and runs the save
+validation (Ajv against the target, then references) without storing; it returns the copy and its issues. The editor
+fixes the copy in the target's form and saves it with `schemaRevision` and `basedOnVersionId`. No transformation is
+attempted: the definitions' changes (R17) are structural, but mapping values (a free-text `StoneText` to a grapheme
+reference) is a product decision (possible follow-up: match by text in the content's language).
+
+Alternatives: a server-side draft content version (rejected: A5, no server-side drafts); a "copy" endpoint that stores
+an invalid version (rejected: stored versions are always valid against their schema).

@@ -1,35 +1,79 @@
 # Schema builder and resolved references — cross-project contract
 
-Status: draft v4 of the app-management contract (2026-10-22; revised the same day with the user's answers to Q1–Q6:
-sound references, the version suggestion and breaking changes §3.4, `SCHEMA_VERSION_NOT_GREATER`; revised again after
-ftm-cms built 3.0.0: the public `cms-*` definitions are pinned byte for byte in §5.3, the key order of compiled
-schemas is fixed in §5.1, and the public endpoint never serves unresolved references §6.6). Extends v3
-(`specs/011-public-phonics-audio/contracts/app-management-contract.md`); where they differ, this document wins.
-Owner: orchestrator. Projects: `cl-cms-express-api/` (implements), `cl-cms-app/` (builder UI and content form),
-`ftm-cms/` (reads resolved documents, content-schema 3.0.0). Spec: `specs/017-schema-builder/spec.md`.
+Status: draft **v5** of the app-management contract (2026-10-22). v4 history: revised with the user's answers to Q1–Q6
+(sound references, the version suggestion and breaking changes §3.4, `SCHEMA_VERSION_NOT_GREATER`); revised after
+ftm-cms built 3.0.0 (the public `cms-*` definitions pinned byte for byte in §5.3, the key order of compiled schemas fixed
+in §5.1, the public endpoint never serves unresolved references §6.6). **v5** (spec session 4): one **active** schema
+version per app, activation by an admin (§8.1a), **content versions** (§8.3), the public endpoint serves the active
+version's content version (§6.6). Extends v3 (`specs/011-public-phonics-audio/contracts/app-management-contract.md`);
+where they differ, this document wins.
+Owner: orchestrator. Projects: `cl-cms-express-api/` (implements), `cl-cms-app/` (builder UI and content form; spec
+`013-schema-builder`), `ftm-cms/` (reads resolved documents, content-schema 3.0.0; branch `cms-schema-3`). Spec:
+`specs/017-schema-builder/spec.md`.
 
 Conventions as before: every path is under the API origin; errors use the envelope
 `{ "error": { "code", "message", "details?" } }`; dates are ISO 8601 strings; ids are UUIDs (400 when malformed).
 Roles: **admin** = `ADMIN_ROLES`; **editor** = `EDITOR_ROLES` (editors and admins); **signed-in** = anyone signed in.
 
+**Change markers**: **[v5: app]** changes what cl-cms-app (013) must do; **[v5: ftm]** changes what ftm-cms
+(`cms-schema-3`) must do; **[v5: app, ftm]** both. Unmarked text is unchanged from v4.
+
 ---
+
+## 0. Changes in v5 (for consumers)
+
+| # | Change | Section | Affects |
+|---|---|---|---|
+| 1 | Saving a schema version does not activate it (except an app's first). New `POST …/schema/versions/:revision/activate` (admin), readiness and activation history | §8.1, §8.1a | app |
+| 2 | `GET /api/apps/:id/schema` and `app.schema` are the **active** version (was "current" = latest) | §8.1, §8.2 | app, ftm |
+| 3 | `SchemaVersionSummary.current` replaced by `active` and `latest`; adds `missingContentCount` | §8.1 | app |
+| 4 | Version suggestion and save rules compare with the **latest** version: `VersionSuggestion.current` → `latest`; 409 details `currentRevision` → `latestRevision`, `currentSchemaVersion` → `latestSchemaVersion` | §3.4, §7.2 | app |
+| 5 | `object` → `map` rule made explicit: `TYPE_WIDENED` plus field-by-field changes | §3.4 | app |
+| 6 | Contents have **content versions**; create/update take `schemaRevision` (target, default active); a rename creates no version | §8.3 | app |
+| 7 | New content-version endpoints: list, read, prepare (copy + validate against a target) | §8.3 | app |
+| 8 | Re-resolve takes `{ schemaRevision? }` and creates a new content version; flags are per content version | §8.3, §9 | app |
+| 9 | `AppContentSummary` / `AppContent` shapes change (`versions`, `version`, `previousReleaseEdit`, `publicStatus`; `schemaOutdated` compares with the active version) | §8.3, §9 | app |
+| 10 | Public endpoint serves the content's live version for the **active** schema version; switching the active version switches every document of the app; new 409 `CONTENT_VERSION_MISSING` | §6.6 | app, ftm |
+| 11 | `X-Content-Schema-Version` = the served content version's schema version (always the active one's when present) | §6.6 | ftm |
+| 12 | `Usage` gains `contentVersionId`, `schemaRevision`, `schemaVersion`, `active`; inactive live versions count | §8.5 | app |
+| 13 | New error codes `ACTIVATION_BLOCKED`, `CONTENT_VERSION_MISSING`, `SCHEMA_REVISION_UNKNOWN`, `CONTENT_VERSION_UNKNOWN` | §7.2 | app (ftm: `CONTENT_VERSION_MISSING`) |
+| 14 | Deprecated `PATCH /api/apps/:id` with `schema` and `reload` no longer change the schema in use (they save an inactive version) | §8.2 | app |
+| 15 | Local dev ports: API 5713 (standalone), frontend 5712; containers keep 3000 | §12 | app |
 
 ## 1. Summary of the change
 
 - The CMS owns each app's schema as a **definition** (§2), saved as immutable numbered **versions**. The definition
   compiles to JSON Schema 2020-12: an **authoring schema** (the content form and its validation) and a **public
   schema** (the documents the app/game receives) (§5).
+- **[v5: app, ftm]** Each app has exactly one **active** version once it has any. Saving does not activate (an app's
+  first version is activated automatically); an admin activates a version and may switch back to an older one (§8.1a).
+  The **latest** version (highest revision) is what the builder edits from and numbers after.
 - The CMS no longer fetches `<appUrl>/content-schema.json` by itself. A JSON Schema can be **imported** (upload, or a
-  one-time fetch from the app URL on an admin's request) (§4). Old endpoints are deprecated, still working (§8.4).
+  one-time fetch from the app URL on an admin's request) (§4). Old endpoints are deprecated, still working (§8.2).
 - Reference fields store `{ "type", "id" }` in the authoring document (`type` = `grapheme`, `word` or `sound`). On save
   the API checks them and stores a **resolved document** where each reference is the full public grapheme, word or
   sound object (§6).
-- The admin sets the schema version; the CMS **suggests** it (major / minor / patch from the changes since the current
-  version) and lists the breaking changes (§3.4). Versions only go up. The public content endpoint
-  serves the resolved document.
+- **[v5: app, ftm]** Contents are versioned: each save stores a **content version** for one target schema version
+  (default: the active one). The newest content version per schema version is **live**; the live version for the
+  active schema version is **served** by the public content URL (the URL the CMS launch preview opens and the game
+  loads). Activation is refused until every content has a live version for the target (§8.1a).
+- The admin sets the schema version; the CMS **suggests** it (major / minor / patch from the changes since the latest
+  version) and lists the breaking changes (§3.4). Versions only go up.
 - Guardrails: depth warnings, a stronger warning for nested lists of objects, depth > 8 refused (§3).
-- Contents show **schema outdated** and **references outdated**; editors can **re-resolve** one content at a time (§9).
-  Referenced graphemes, sounds and words cannot be deleted (409) and have "where used" lists (§8.5).
+- Content versions show **schema outdated** and **references outdated**; editors can **re-resolve** one content
+  version at a time (§9). Referenced graphemes, sounds and words cannot be deleted (409) and have "where used" lists
+  (§8.5).
+
+### 1.1 Terms
+
+| Term | Meaning |
+|---|---|
+| latest version | the app's schema version with the highest revision |
+| active version | `apps.active_schema_id`: the one in use; `GET …/schema`, `app.schema` |
+| content version | immutable: content, schema version (revision), authoring `data`, references, resolved snapshot, provenance, author, time |
+| live content version | the newest content version of a content for one schema version |
+| served content version | the live content version for the active schema version |
+| superseded content version | a content version that is not live (a newer one exists for the same schema version) |
 
 ## 2. Definition format (`cms-definition/1`)
 
@@ -47,7 +91,7 @@ Roles: **admin** = `ADMIN_ROLES`; **editor** = `EDITOR_ROLES` (editors and admin
 | Key | Type | Rules |
 |---|---|---|
 | `format` | `"cms-definition/1"` | required, exact |
-| `schemaVersion` | string | required; semantic version `MAJOR.MINOR.PATCH[-pre]` (`^(0\|[1-9]\d*)\.(0\|[1-9]\d*)\.(0\|[1-9]\d*)(-[0-9A-Za-z.-]+)?$`); compiles to top-level `x-schema-version`; set by the admin, suggested by the CMS (§3.4); unique per app and greater than the current version (§8.1) |
+| `schemaVersion` | string | required; semantic version `MAJOR.MINOR.PATCH[-pre]` (`^(0\|[1-9]\d*)\.(0\|[1-9]\d*)\.(0\|[1-9]\d*)(-[0-9A-Za-z.-]+)?$`); compiles to top-level `x-schema-version`; set by the admin, suggested by the CMS (§3.4); unique per app and greater than the latest version (§3.4, §8.1) **[v5: app]** |
 | `root` | object node or map node | required; its `title`/`description` are the document's |
 | `definitions` | object, name → node | optional (default `{}`); names match `^[A-Za-z][A-Za-z0-9_]{0,63}$`; at most 200; order kept |
 
@@ -220,12 +264,13 @@ detected.
 ### 3.4 Version suggestion and breaking changes
 
 The admin sets `schemaVersion`; the CMS **suggests** it. Check, import and save responses carry a `VersionSuggestion`
-computed by comparing the definition with the app's **current** version (the **old** definition). A saved version
-stores the suggestion it was saved with.
+computed by comparing the definition with the app's **latest** version (the **old** definition) **[v5: app]**: the
+highest revision, whether or not it is active. Version strings only go up; activating an older version does not change
+the next number. A saved version stores the suggestion it was saved with.
 
 ```ts
 interface VersionSuggestion {
-  current: string | null;            // the current version's schemaVersion; null when the app has none
+  latest: string | null;             // [v5: app] was `current`: the latest version's schemaVersion; null when the app has none
   bump: 'initial' | 'none' | 'patch' | 'minor' | 'major';
   suggested: string;                 // see "Suggested version"
   breakingChanges: Change[];         // bump is major exactly when this is not empty
@@ -245,6 +290,15 @@ by instance path: object/map fields by `key`, array items by `[]`, map values by
 **renamed field is a removed field plus an added field**. Changes are listed in pre-order of the new definition, then
 removals in pre-order of the old one.
 
+**`object` ↔ `map` (explicit) [v5: app]**: `object` → `map` is `TYPE_WIDENED` at the node, **and** the map's named
+`fields` are then compared with the object's fields by key exactly as between two objects, each difference listed as
+its own change (`FIELD_REMOVED`, `REQUIRED_FIELD_ADDED`, `OPTIONAL_FIELD_ADDED`, `FIELD_NOW_REQUIRED`, a nested
+`TYPE_CHANGED`, …). The bump is the strongest change found, so `object` → `map` with identical fields is `minor`, and with
+a removed or newly required field it is `major`. A removed object field that the map's `values` would accept is still
+`FIELD_REMOVED` (the comparison does not reason about `values`). Likewise `map` → `object` is `MAP_CLOSED` plus the
+field-by-field changes. A map's `values` node is compared with the other map's `values` at `{}`; an object has no
+`values`, so nothing is compared at `{}` for `object` → `map`.
+
 **Breaking** (existing content valid under the old version may be invalid under the new one) → `major`:
 
 | Code | Change |
@@ -253,7 +307,7 @@ removals in pre-order of the old one.
 | `FIELD_NOW_REQUIRED` | an optional field becomes required |
 | `REQUIRED_FIELD_ADDED` | a new field is required |
 | `TYPE_CHANGED` | the node type changes, except the widenings listed as additive (e.g. `string` → `integer`, `number` → `integer`, `union` → a primitive, `array` → `object`, `enum` → `string` unless every old value is a string and the new string has no constraint, any node → or from `reference`) |
-| `MAP_CLOSED` | `map` → `object` (other keys are no longer allowed) |
+| `MAP_CLOSED` | `map` → `object` (other keys are no longer allowed); the fields are compared as well (above) |
 | `CONSTRAINT_TIGHTENED` | `minLength`, `minimum`, `minItems` added or raised; `maxLength`, `maximum`, `maxItems` added or lowered (also inside union options) |
 | `PATTERN_CHANGED` | a `pattern` added or changed (regular expressions are not compared for inclusion) |
 | `ENUM_VALUE_REMOVED` | an enum value is gone |
@@ -268,7 +322,7 @@ change:
 |---|---|
 | `OPTIONAL_FIELD_ADDED` | a new field that is not required |
 | `FIELD_NOW_OPTIONAL` | a required field becomes optional |
-| `TYPE_WIDENED` | `integer` → `number`; a primitive → a `union` with an option of that type whose constraints are not tighter; `enum` of strings → unconstrained `string`; `object` → `map` with the same fields |
+| `TYPE_WIDENED` | `integer` → `number`; a primitive → a `union` with an option of that type whose constraints are not tighter; `enum` of strings → unconstrained `string`; `object` → `map` (its fields compared as above) |
 | `CONSTRAINT_LOOSENED` | a min removed or lowered, a max removed or raised, a pattern removed |
 | `ENUM_VALUE_ADDED` | a new enum value |
 | `UNION_OPTION_ADDED` | a new union option type |
@@ -280,30 +334,32 @@ named definitions renamed, added or removed without changing any expanded node. 
 
 **Bump and suggested version**:
 
-| `bump` | When | `suggested` (from `current` = `X.Y.Z[-pre]`) |
+| `bump` | When | `suggested` (from `latest` = `X.Y.Z[-pre]`) |
 |---|---|---|
-| `initial` | the app has no current version (new app, `needs-import`) | `1.0.0` |
-| `none` | the definitions are equal (ignoring `schemaVersion`) | `current` |
+| `initial` | the app has no version (new app, legacy `needs-import`) | `1.0.0` |
+| `none` | the definitions are equal (ignoring `schemaVersion`) | `latest` |
 | `patch` | annotation-only | `X.Y.(Z+1)` |
 | `minor` | additive changes, no breaking change | `X.(Y+1).0` |
 | `major` | at least one breaking change | `(X+1).0.0` |
 
-A pre-release suffix of `current` is dropped. Breaking means "for content valid under the old version"; it does not
+A pre-release suffix of `latest` is dropped. Breaking means "for content valid under the old version"; it does not
 look at the stored contents (a breaking change that no content hits still suggests `major`).
 
-**Rules on save** (in this order; A2, A11):
+**Rules on save** (in this order; A2, A11, A13) **[v5: app]** (compare with the latest, not the active, version):
 
-1. Same definition and same `schemaVersion` as the current version → 200, nothing saved.
+1. Same definition and same `schemaVersion` as the latest version → 200, nothing saved.
 2. `schemaVersion` equal to any earlier version's of the app → 409 `SCHEMA_VERSION_TAKEN`.
-3. An app with a current version: `schemaVersion` not greater than the current one by semantic-version precedence → 409
-   `SCHEMA_VERSION_NOT_GREATER` with `{ currentSchemaVersion, suggested }`. **Refused rather than allowed**
+3. An app with a version: `schemaVersion` not greater than the latest one by semantic-version precedence → 409
+   `SCHEMA_VERSION_NOT_GREATER` with `{ latestSchemaVersion, suggested }`. **Refused rather than allowed**
    (assumption A11): games and caches compare versions to detect new content shapes.
-4. Greater than current, but the chosen version's own bump (`major` if `X` grew, `minor` if only `Y` grew, else
+4. Greater than latest, but the chosen version's own bump (`major` if `X` grew, `minor` if only `Y` grew, else
    `patch`) is smaller than `bump` (for example `3.1.0` after `3.0.0` with a breaking change) → saved, with the warning
    `SCHEMA_VERSION_UNDERSTATES_CHANGE` in the version's `warnings`; the check endpoint reports the same warning for the
-   definition's `schemaVersion` (assumption A11: the suggestion is a heuristic and the
-   admin may know no content is affected).
-5. An app without a current version accepts any valid `schemaVersion` (an import keeps its own, e.g. `2.1.0`).
+   definition's `schemaVersion` (assumption A11: the suggestion is a heuristic and the admin may know no content is
+   affected).
+5. An app without a version accepts any valid `schemaVersion` (an import keeps its own, e.g. `2.1.0`).
+6. **[v5: app]** A save never changes the active version, except that an app's first version is activated with it
+   (recorded as an activation by the saver; `system` for the start-up import).
 
 ## 4. Import (JSON Schema 2020-12 → definition)
 
@@ -344,7 +400,7 @@ Guarantee (tested on FTM 2.1.0): `compile(import(S))` accepts exactly the docume
 
 Both are JSON Schema 2020-12, deterministic for a definition, stored with the version (never recompiled).
 
-### 5.1 Authoring schema (`compiled`; also `app.schema`)
+### 5.1 Authoring schema (`compiled`; `app.schema` is the active version's)
 
 Top level: `$schema` (2020-12), the root's `title`/`description`, `x-schema-version`, the root's keywords, `$defs`
 (the definitions, when any).
@@ -777,36 +833,48 @@ unknown or has no image, 400 for a malformed id. Files are replaced in place (sa
 
 ### 6.5 Resolution on save
 
-Applies to `POST /api/apps/:id/contents`, every `PATCH /api/apps/:id/contents/:contentId`, and re-resolve (§8.3):
+Applies to `POST /api/apps/:id/contents`, a `PATCH /api/apps/:id/contents/:contentId` that writes a content version,
+re-resolve (§8.3), prepare (§8.3, checks only) and adoption (§8.3.4):
 
-1. `data` is validated against the app's **current** authoring schema (re-resolve: the pinned one). Problems → 422
-   `CONTENT_INVALID` (as v2).
+1. **[v5: app]** `data` is validated against the **target** schema version's authoring schema (the request's
+   `schemaRevision`, default the active one; re-resolve: the content version's own). Problems → 422 `CONTENT_INVALID`
+   (as v2).
 2. Each reference is checked: exists (`REFERENCE_NOT_FOUND`), belongs to the content's `langCode`
-   (`REFERENCE_WRONG_LANGUAGE`; a sound through its grapheme). Problems → 422 `CONTENT_INVALID`, `details` = `[{ "path", "message", "code" }]` with
-   the JSON Pointer of each reference (e.g. `/Levels/0/Puzzles/2/targetstones/0/StoneText`).
-3. Stored: `data` (authoring, unchanged), the pinned version, the reference list, and the resolved document (each
-   reference replaced by §6.1, §6.2 or §6.3).
+   (`REFERENCE_WRONG_LANGUAGE`; a sound through its grapheme). Problems → 422 `CONTENT_INVALID`, `details` =
+   `[{ "path", "message", "code" }]` with the JSON Pointer of each reference (e.g.
+   `/Levels/0/Puzzles/2/targetstones/0/StoneText`).
+3. **[v5: app]** Stored: a **new content version** with `data` (authoring, unchanged), the pinned schema version, the
+   reference list, and the resolved document (each reference replaced by §6.1, §6.2 or §6.3; `null` when there are no
+   references). It becomes the live version for its schema version; the content's versions for other schema versions
+   are not touched.
 
 ### 6.6 Public content endpoint (changed)
 
-`GET /api/public/contents/:contentId` — unchanged path, auth (none), CORS and `Cache-Control: no-store`. **The public
-endpoint never serves an unresolved reference** (`{ type, id }`). What it serves:
+`GET /api/public/contents/:contentId` — unchanged path, auth (none), CORS and `Cache-Control: no-store`. It is the
+content's `publicUrl`: what the **CMS launch preview** opens and what the **game** loads (one rule for both). **The
+public endpoint never serves an unresolved reference** (`{ type, id }`).
 
-| The content… | Response |
-|---|---|
-| has a resolved snapshot (`resolved` not null), current **or stale** | 200, the snapshot. A stale snapshot (§9 `snapshot-stale`, `changed`, …) is still served: published content changes only on an editor action, and the flags tell editors |
-| has no references and no snapshot | 200, the authoring document `data` (it contains no `{ type, id }`) |
-| has references but no snapshot at all | **409 `CONTENT_NOT_RESOLVED`**: `{ "error": { "code": "CONTENT_NOT_RESOLVED", "message": "Content <id> has references that were never resolved; an editor must re-resolve it" } }`. Only possible when the previous release (no resolution) created the content, or added references to one that had none, during a rollback window. Same CORS and `Cache-Control: no-store` as every response of this endpoint |
-| does not exist | 404 (unchanged) |
+**[v5: app, ftm]** It serves the content's **served content version**: its live version for the app's **active**
+schema version. When an admin activates another schema version, every content of the app switches to its live version
+for that schema version (activation guarantees one exists, §8.1a); no content version is rewritten. What it serves:
 
-"Has references" = the content has reference rows, or its authoring document holds a value at a `reference` field of
-its version (the pinned one; for a content the previous release created, unpinned, the app's current one). 409 rather
-than 503: the state is permanent until an editor acts, not a transient outage, so a retry does not help.
+| The content… | Response | `X-Content-Schema-Version` |
+|---|---|---|
+| has a served content version with a resolved snapshot (current **or stale**) | 200, the snapshot. A stale snapshot (§9 `snapshot-stale`, `changed`, `previous-release-edit`, …) is still served: published content changes only on an editor's save or re-resolve or an admin's activation | the served version's `schemaVersion` |
+| has a served content version without references | 200, its authoring `data` (it contains no `{ type, id }`) | the served version's `schemaVersion` |
+| has a served content version with references and no snapshot | **409 `CONTENT_NOT_RESOLVED`** (only for an adopted version whose references could not be resolved, §8.3.4) | — |
+| **[v5]** has content versions, but none for the active schema version (created only for a not-yet-active version) | **409 `CONTENT_VERSION_MISSING`**: `{ "error": { "code": "CONTENT_VERSION_MISSING", "message": "Content <id> has no version for the active schema version <x.y.z>" } }` | — |
+| has no content version at all (legacy, or written by the previous release and not adopted) and its stored document holds no reference (checked at the active version's `reference` fields) | 200, the stored document | absent |
+| has no content version at all and its stored document holds references | **409 `CONTENT_NOT_RESOLVED`**: `{ "error": { "code": "CONTENT_NOT_RESOLVED", "message": "Content <id> has references that were never resolved; an editor must re-resolve it" } }` | — |
+| does not exist | 404 (unchanged) | — |
 
-Header `X-Content-Schema-Version: <x-schema-version of the version the served document belongs to>` on 200 responses
-(the pinned version; absent for legacy contents not pinned to a version). It **must** be listed in
-`Access-Control-Expose-Headers` (with `*` origin): without it the header is invisible to the game's cross-origin
-`fetch` (ftm-cms's CORS-enforced e2e test proves it).
+Every 409 has the same CORS and `Cache-Control: no-store` as every response of this endpoint. 409 rather than 503: the
+state is permanent until an editor or admin acts, so a retry does not help.
+
+Header `X-Content-Schema-Version: <schemaVersion of the served content version>` on 200 responses served from a
+content version **[v5: ftm]** (by construction, the active version's `schemaVersion`; it changes when an admin
+activates another version). It **must** be listed in `Access-Control-Expose-Headers` (with `*` origin): without it the
+header is invisible to the game's cross-origin `fetch` (ftm-cms's CORS-enforced e2e test proves it).
 
 ## 7. Problems, warnings and error codes
 
@@ -842,7 +910,7 @@ for problems not tied to an instance location (e.g. `SCHEMA_VERSION_INVALID`, `D
 | `DEFINITION_UNUSED` | warning | a definition no field uses |
 | `IMPORTED_AS_RAW` | warning | import kept a fragment as-is (message lists the keywords) |
 | `IMPORT_DROPPED_ANNOTATION` | warning | import dropped an annotation |
-| `SCHEMA_VERSION_UNDERSTATES_CHANGE` | warning | `schemaVersion` is greater than the current one but a smaller bump than suggested (§3.4); no `path` |
+| `SCHEMA_VERSION_UNDERSTATES_CHANGE` | warning | `schemaVersion` is greater than the latest one but a smaller bump than suggested (§3.4); no `path` |
 
 A definition whose **shape** is wrong (unknown `type`, missing `key`, wrong value types, unknown keys) is a 400
 `VALIDATION_ERROR` with Zod paths into the request body (`["definition","root","fields",3,"node","type"]`), before any
@@ -853,49 +921,58 @@ of the checks above.
 | Status | `code` | Where | `details` |
 |---|---|---|---|
 | 422 | `SCHEMA_DEFINITION_INVALID` | save a version; deprecated create/patch/reload | `{ "errors": [Problem], "warnings": [Problem], "versionSuggestion": VersionSuggestion }` |
-| 409 | `SCHEMA_REVISION_CONFLICT` | save with a stale `baseRevision` | `{ "currentRevision": 4 }` |
+| 409 | `SCHEMA_REVISION_CONFLICT` | save with a `baseRevision` that is not the latest | `{ "latestRevision": 4 }` **[v5: app]** (was `currentRevision`) |
 | 409 | `SCHEMA_VERSION_TAKEN` | `schemaVersion` used by an earlier version of the app | `{ "revision": 2 }` |
-| 409 | `SCHEMA_VERSION_NOT_GREATER` | `schemaVersion` not greater than the current version's (§3.4) | `{ "currentSchemaVersion": "3.0.0", "suggested": "4.0.0" }` |
+| 409 | `SCHEMA_VERSION_NOT_GREATER` | `schemaVersion` not greater than the latest version's (§3.4) | `{ "latestSchemaVersion": "3.0.0", "suggested": "4.0.0" }` **[v5: app]** (was `currentSchemaVersion`) |
+| 409 | `ACTIVATION_BLOCKED` **[v5: app]** | activate a version while contents are missing a version for it (§8.1a) | `{ "revision": 3, "blocking": [BlockingContent] }` |
 | 422 | `IMPORT_FAILED` | import refused (§4) | — |
 | 422 | `SCHEMA_FETCH_FAILED` | one-time fetch failed (as v2 §4) | — |
-| 422 | `CONTENT_INVALID` | content save / re-resolve | `[{ "path", "message", "code"? }]`; `code` = `REFERENCE_NOT_FOUND` \| `REFERENCE_WRONG_LANGUAGE` for reference problems |
-| 409 | `CONTENT_NOT_RESOLVED` | public content endpoint: the content has references but no resolved snapshot (§6.6) | — |
-| 409 | `REFERENCED` | delete of a grapheme (it or one of its sounds is referenced), a sound (it or its grapheme is referenced) or a word (it is referenced) | `{ "contentCount": 3 }` |
-| 404 | `NOT_FOUND` | schema of an app with no version; unknown revision | — |
+| 422 | `SCHEMA_REVISION_UNKNOWN` **[v5: app]** | content create/update/prepare/re-resolve with a `schemaRevision` the app does not have; or a `schemaRevision` on an app with no version | `{ "schemaRevision": 7 }` |
+| 422 | `CONTENT_VERSION_UNKNOWN` **[v5: app]** | prepare `fromVersionId` or save `basedOnVersionId` that is not a version of this content | `{ "contentVersionId": "…" }` |
+| 409 | `CONTENT_VERSION_MISSING` **[v5: app, ftm]** | public content endpoint: the content has no version for the active schema version (§6.6); `PATCH` without `data` or re-resolve for a target the content has no live version for (§8.3) | `{ "schemaRevision": 3 }` (not on the public endpoint) |
+| 422 | `CONTENT_INVALID` | content save / re-resolve (prepare answers 200 with the issues in its body) | `[{ "path", "message", "code"? }]`; `code` = `REFERENCE_NOT_FOUND` \| `REFERENCE_WRONG_LANGUAGE` for reference problems |
+| 409 | `CONTENT_NOT_RESOLVED` | public content endpoint: references without a resolved snapshot (§6.6) | — |
+| 409 | `REFERENCED` | delete of a grapheme (it or one of its sounds is referenced), a sound (it or its grapheme is referenced) or a word (it is referenced), by a live content version of any schema version (§8.5) | `{ "contentCount": 3 }` |
+| 404 | `NOT_FOUND` | schema of an app with no version; unknown revision; unknown content version; content detail with a `schemaRevision` the content has no live version for | — |
 
 ## 8. Endpoints
 
-### 8.1 Schema versions (new)
+### 8.1 Schema versions
 
 | Method | Path | Role | Request | Response |
 |---|---|---|---|---|
-| GET | `/api/apps/:id/schema` | signed-in | — | 200 current `SchemaVersion`; 404 app unknown or no version yet |
-| GET | `/api/apps/:id/schema/versions` | signed-in | — | 200 `[SchemaVersionSummary]`, newest first |
+| GET | `/api/apps/:id/schema` | signed-in | — | 200 the **active** `SchemaVersion` **[v5: app, ftm]** (was "current"); 404 app unknown or no version yet |
+| GET | `/api/apps/:id/schema/versions` | signed-in | — | 200 `[SchemaVersionSummary]`, newest (highest revision) first |
 | GET | `/api/apps/:id/schema/versions/:revision` | signed-in | `revision` integer ≥ 1 (400 otherwise) | 200 `SchemaVersion`; 404 |
-| POST | `/api/apps/:id/schema/versions` | admin | `{ "definition": Definition, "baseRevision": int \| null, "importedFrom"?: { "source": "import-upload" \| "import-app-url", "sourceUrl"?: string } }` | 201 `SchemaVersion` + `Location: /api/apps/:id/schema/versions/:revision`; 200 current `SchemaVersion` when the definition (canonical JSON) and `schemaVersion` equal the current version's (nothing saved); 400; 404 app; 409 `SCHEMA_REVISION_CONFLICT`, `SCHEMA_VERSION_TAKEN`, `SCHEMA_VERSION_NOT_GREATER`; 422 `SCHEMA_DEFINITION_INVALID` |
+| POST | `/api/apps/:id/schema/versions` | admin | `{ "definition": Definition, "baseRevision": int \| null, "importedFrom"?: { "source": "import-upload" \| "import-app-url", "sourceUrl"?: string } }` | 201 `SchemaVersion` + `Location: /api/apps/:id/schema/versions/:revision`, **not active** unless it is the app's first **[v5: app]**; 200 latest `SchemaVersion` when the definition (canonical JSON) and `schemaVersion` equal the latest version's (nothing saved); 400; 404 app; 409 `SCHEMA_REVISION_CONFLICT`, `SCHEMA_VERSION_TAKEN`, `SCHEMA_VERSION_NOT_GREATER`; 422 `SCHEMA_DEFINITION_INVALID` |
 | POST | `/api/apps/:id/schema/check` | admin | `{ "definition": Definition }` | 200 `CheckResult`; 400 shape; 404 app. Never 422: errors are in the body |
 | POST | `/api/apps/:id/schema/import` | admin | `{ "from": "upload", "schema": object }` or `{ "from": "app-url" }` | 200 `ImportResult`; 400; 404; 422 `IMPORT_FAILED`, `SCHEMA_FETCH_FAILED` |
+| POST | `/api/apps/:id/schema/versions/:revision/activate` **[v5: app]** | admin | no body | §8.1a |
+| GET | `/api/apps/:id/schema/versions/:revision/readiness` **[v5: app]** | signed-in | — | 200 `ActivationReadiness`; 404 |
+| GET | `/api/apps/:id/schema/activations` **[v5: app]** | signed-in | — | 200 `[SchemaActivation]`, newest first; 404 app |
 
 ```ts
 interface SchemaVersionSummary {
   id: string; appId: string; revision: number; schemaVersion: string;
   source: 'builder' | 'import-upload' | 'import-app-url' | 'legacy'; sourceUrl: string | null;
   createdAt: string; createdBy: string;
-  contentCount: number;          // contents pinned to this version
-  current: boolean;
+  contentCount: number;          // [v5: app] contents with a live content version for this schema version
+  missingContentCount: number;   // [v5: app] contents without one (what blocks activating it)
+  active: boolean;               // [v5: app] replaces `current`
+  latest: boolean;               // [v5: app] the highest revision
 }
 interface SchemaVersion extends SchemaVersionSummary {
   definition: Definition;        // §2
   compiled: object;              // §5.1 authoring schema
   publicSchema: object;          // §5.2
   warnings: Problem[];           // as computed at save time
-  versionSuggestion: VersionSuggestion;   // §3.4, as computed at save time (against the version it replaced)
+  versionSuggestion: VersionSuggestion;   // §3.4, as computed at save time (against the version that was latest then)
 }
 interface CheckResult {
   ok: boolean;                   // no error
   errors: Problem[]; warnings: Problem[];
   compiled: object | null; publicSchema: object | null;   // null when ok is false
-  versionSuggestion: VersionSuggestion;   // §3.4, against the app's current version; computed even when ok is false
+  versionSuggestion: VersionSuggestion;   // §3.4, against the app's latest version; computed even when ok is false
                                           // (shape-valid definitions only)
 }
 interface ImportResult extends CheckResult {
@@ -904,42 +981,199 @@ interface ImportResult extends CheckResult {
 }
 ```
 
-`baseRevision` is the revision the admin started from (`null` when the app has none). `schemaVersion` rules: §3.4
-"Rules on save". The 422 `SCHEMA_DEFINITION_INVALID` details also carry `versionSuggestion`. The builder should
-pre-fill `schemaVersion` with `versionSuggestion.suggested` and show `breakingChanges`.
+`baseRevision` is the latest revision the admin started from (`null` when the app has none) **[v5: app]**: the builder
+may load any version's definition (for example to start from the active one), but `baseRevision` is always the latest
+revision it has seen. `schemaVersion` rules: §3.4 "Rules on save". The 422 `SCHEMA_DEFINITION_INVALID` details also carry
+`versionSuggestion`. The builder should pre-fill `schemaVersion` with `versionSuggestion.suggested` and show
+`breakingChanges`.
+
+### 8.1a Activation **[v5: app]**
+
+`POST /api/apps/:id/schema/versions/:revision/activate` (admin, no body):
+
+| Case | Response |
+|---|---|
+| the version is already active | 200 `SchemaVersion`; nothing recorded |
+| some contents block it (below) | **409 `ACTIVATION_BLOCKED`**, `details: { revision, blocking: [BlockingContent] }` listing **every** blocking content; nothing changes |
+| otherwise | 200 `SchemaVersion` (`active: true`); an activation is recorded |
+| unknown app or revision | 404; 400 malformed revision |
+| editor, contributor | 403 |
+
+Blocking contents: a content of the app with no live content version for the target (`missing-version`; includes
+unversioned contents), or with an unadopted edit by the previous release (`previous-release-edit`, §8.3.4: activation
+rewrites the columns that edit lives in). Stale snapshots and outdated references do **not** block (they are flags).
+
+Atomically (the app row locked; blocking re-checked inside the transaction, so a content created meanwhile without a
+version for the target makes it 409): the app's active version becomes the target; `apps.schema` / `schemaVersion`
+become the target's compiled authoring schema / `schemaVersion`; each content's stored mirror (`data`,
+`schema_version`, §8.3.4) becomes its live version for the target; a `SchemaActivation` row is inserted. No content
+version is inserted or changed. Any older version can be activated again (switch back).
+
+```ts
+interface BlockingContent {
+  contentId: string; name: string; langCode: string;
+  reason: 'missing-version' | 'previous-release-edit';
+}
+interface ActivationReadiness {
+  revision: number; active: boolean;
+  ready: boolean;                // blocking is empty
+  blocking: BlockingContent[];   // by name, language, id
+}
+interface SchemaActivation {
+  id: string; appId: string;
+  revision: number; schemaVersion: string;
+  previousRevision: number | null;   // null for the app's first activation
+  activatedAt: string; activatedBy: string;   // email; `system` for the start-up import
+}
+```
+
+An app's first version is activated when it is saved (builder, import, deprecated create, start-up import); that
+activation is listed with `previousRevision: null`.
 
 ### 8.2 Apps (changed)
 
 | Method | Path | Change |
 |---|---|---|
-| GET | `/api/apps`, `/api/apps/:id` | `AppSummary` adds `schemaRevision: number \| null`, `schemaStatus: "current" \| "needs-import"`. `App.schema` = the current version's authoring schema (§5.1) (legacy apps: the stored schema). `App` adds `schemaProblems: Problem[]` (only when `needs-import`). `schemaUrl`, `schemaFetchedAt`: deprecated |
-| POST | `/api/apps` | New body `{ name, url, definition }` → 201; saves revision 1 (`source: builder`); 422 `SCHEMA_DEFINITION_INVALID`. Deprecated bodies: `{ name, url, schema }` (import + save, `import-upload`) and `{ name, url }` (one-time fetch + import + save, `import-app-url`), both with the deprecation headers |
-| PATCH | `/api/apps/:id` | `{ name?, url? }` unchanged. `schema` deprecated: import + save as a new version on the current revision (the §3.4 save rules apply: 409 `SCHEMA_VERSION_TAKEN` / `SCHEMA_VERSION_NOT_GREATER`). `definition` is not accepted here (use §8.1) |
-| POST | `/api/apps/:id/schema/reload` | Deprecated: one-time fetch + import + save as a new version (same rules; an unchanged schema is a 200 no-op) |
-| DELETE | `/api/apps/:id` | Also deletes its versions (still 409 while it has contents) |
+| GET | `/api/apps`, `/api/apps/:id` | `AppSummary` adds `schemaRevision: number \| null` (**[v5: app]** the **active** revision; `schemaVersion` is the active version's), `latestSchemaRevision: number \| null` **[v5: app]**, `schemaStatus: "current" \| "needs-import"`. `App.schema` = the **active** version's authoring schema (§5.1) (legacy apps: the stored schema). `App` adds `schemaProblems: Problem[]` (only when `needs-import`). `schemaUrl`, `schemaFetchedAt`: deprecated |
+| POST | `/api/apps` | New body `{ name, url, definition }` → 201; saves revision 1 (`source: builder`), active; 422 `SCHEMA_DEFINITION_INVALID`. Deprecated bodies: `{ name, url, schema }` (import + save, `import-upload`) and `{ name, url }` (one-time fetch + import + save, `import-app-url`), both with the deprecation headers; revision 1 is active |
+| PATCH | `/api/apps/:id` | `{ name?, url? }` unchanged. `schema` deprecated: import + save as a new version on the latest revision (the §3.4 save rules apply: 409 `SCHEMA_VERSION_TAKEN` / `SCHEMA_VERSION_NOT_GREATER`). **[v5: app]** The new version is **not activated**: the schema in use does not change until an admin activates it. `definition` is not accepted here (use §8.1) |
+| POST | `/api/apps/:id/schema/reload` | Deprecated: one-time fetch + import + save as a new version (same rules; an unchanged schema is a 200 no-op). **[v5: app]** Not activated |
+| DELETE | `/api/apps/:id` | Also deletes its versions and activations (still 409 while it has contents) |
 
 Deprecation headers on each deprecated use: `Deprecation: @1792627200` (RFC 9745; 2026-10-22) and
 `Link: </api/apps/:id/schema/versions>; rel="successor-version"`. `docs/openapi.yaml` marks them `deprecated: true`.
 They are removed in a later release.
 
-### 8.3 Contents (changed)
+`schemaStatus` is `needs-import` when the app has no version and its stored schema cannot be imported, or when its stored
+`apps.schema` differs from its active version's compiled schema (written by the previous release) and cannot be
+imported as a new version; `schemaProblems` says why.
 
-| Method | Path | Change |
-|---|---|---|
-| GET | `/api/apps/:id/contents` | `AppContentSummary` adds `schemaRevision: number \| null`, `schemaOutdated: boolean`, `referencesOutdated: boolean` |
-| GET | `/api/apps/:id/contents/:contentId` | `AppContent` adds `resolvedAt: string \| null`, `outdatedReferences: OutdatedReference[]` |
-| POST / PATCH | `/api/apps/:id/contents[/:contentId]` | Validation, references and storage per §6.5; 422 `CONTENT_INVALID` with reference codes |
-| POST | `/api/apps/:id/contents/:contentId/resolve` | **New** (editor). No body. Rebuilds the resolved document from the stored `data` and the current graphemes, words and sounds; one content per call (a bulk action is a possible follow-up); keeps `data` and the pinned version; sets `updatedAt`/`updatedBy`/`resolvedAt`. 200 `AppContent`; 404; 422 `CONTENT_INVALID` |
+### 8.3 Contents (changed) **[v5: app]**
+
+A content (app, name, language) has **content versions**. Every write of a document creates one for a **target**
+schema version, named by `schemaRevision` (default: the active revision). Content versions are immutable and kept
+(append-only); the newest per schema version is **live**; the live one for the active version is **served** (§6.6).
+
+| Method | Path | Role | Change |
+|---|---|---|---|
+| GET | `/api/apps/:id/contents` | signed-in | `[AppContentSummary]` (shape below) |
+| GET | `/api/apps/:id/contents/:contentId` | signed-in | `AppContent`. Optional query `schemaRevision` (integer ≥ 1): the live version for that revision (404 `NOT_FOUND` when the content has none; 400 malformed). Without it: the served version, else the newest live version of any revision, else (unversioned) the stored document with `version: null` |
+| POST | `/api/apps/:id/contents` | editor | `{ name, langCode, data, schemaRevision? }`: creates the content and its first content version for the target (default active; 422 `SCHEMA_REVISION_UNKNOWN`). An app without any version (legacy `needs-import`) validates against `apps.schema` and stores no content version, as before; `schemaRevision` is then 422 `SCHEMA_REVISION_UNKNOWN`. 201 `AppContent` showing the new version |
+| PATCH | `/api/apps/:id/contents/:contentId` | editor | `{ name?, langCode?, data?, schemaRevision?, basedOnVersionId? }` (rules below). 200 `AppContent` showing the written version (or, rename only, as the detail without query) |
+| DELETE | `/api/apps/:id/contents/:contentId` | editor | Also deletes its content versions and their references |
+| GET | `/api/apps/:id/contents/:contentId/versions` | signed-in | **New**. 200 `[ContentVersionSummary]`, every content version (live and superseded), newest first |
+| GET | `/api/apps/:id/contents/:contentId/versions/:versionId` | signed-in | **New**. 200 `ContentVersion`; 404 |
+| POST | `/api/apps/:id/contents/:contentId/versions/prepare` | editor | **New**. `{ schemaRevision: int, fromVersionId?: string }` → 200 `PreparedContentVersion`; stores nothing (§8.3.2); 404 content; 422 `SCHEMA_REVISION_UNKNOWN`, `CONTENT_VERSION_UNKNOWN` |
+| POST | `/api/apps/:id/contents/:contentId/resolve` | editor | **Changed**. Body `{ schemaRevision?: int }` (default active; an empty body is allowed). Re-resolves that revision's **live content version**: a new content version (`source: "re-resolve"`) with the same `data`, validated against the same schema version, references resolved now. 200 `AppContent` showing it; 404; 409 `CONTENT_VERSION_MISSING` when the content has no live version for the target (and nothing to adopt, §8.3.4); 422 `CONTENT_INVALID`, `SCHEMA_REVISION_UNKNOWN`. One content per call (a bulk action is a possible follow-up) |
+
+**PATCH rules**:
+
+- `data` given → a new content version for the target (`schemaRevision`, default active), validated and resolved per
+  §6.5 in the resulting language. `basedOnVersionId` (optional) records where the editor started (any version of this
+  content; else 422 `CONTENT_VERSION_UNKNOWN`).
+- no `data`, `langCode` changed → a new content version for the target from the target's live version's `data`,
+  references re-checked in the new language (422 when they do not belong to it); 409 `CONTENT_VERSION_MISSING` when
+  the content has no live version for the target. The content's other live versions are not rewritten; their
+  references in the old language show `wrong-language` (§9).
+- only `name` (and/or an unchanged `langCode`) → the content is renamed; **no content version** is created.
+- `schemaRevision` or `basedOnVersionId` without `data` and without a language change → 400 `VALIDATION_ERROR`.
+- `name`/`langCode` uniqueness and existence errors as v2.
 
 ```ts
+interface LiveContentVersion {                 // one per schema revision the content has a live version for
+  id: string; schemaRevision: number; schemaVersion: string;
+  createdAt: string; createdBy: string;
+  active: boolean;                             // its schema version is the active one (= the served version)
+  schemaOutdated: boolean;                     // its schema version is not the active one
+  referencesOutdated: boolean;
+}
+interface AppContentSummary {                  // existing keys kept: id, appId, name, langCode, createdAt, updatedAt, publicUrl
+  schemaVersion: string;                       // the served version's schemaVersion, else the stored document's (legacy)
+  schemaRevision: number | null;               // the served version's revision; null when not served from a version
+  versions: LiveContentVersion[];              // by schemaRevision ascending; [] when unversioned
+  schemaOutdated: boolean;                     // no live content version for the ACTIVE schema version (unversioned included)
+  referencesOutdated: boolean;                 // the served version's (false when there is none)
+  previousReleaseEdit: boolean;                // §8.3.4
+  publicStatus: 'served' | 'legacy' | 'not-resolved' | 'missing-version';   // what §6.6 answers: 200 from a version, 200 stored document, 409 CONTENT_NOT_RESOLVED, 409 CONTENT_VERSION_MISSING
+}
+interface AppContent extends AppContentSummary {
+  data: Record<string, unknown>;               // the shown version's authoring document (see GET detail)
+  version: ContentVersionSummary | null;       // the shown version; null for an unversioned content
+  resolvedAt: string | null;                   // the shown version's (its createdAt when it has a snapshot)
+  outdatedReferences: OutdatedReference[];     // the shown version's
+  createdBy: string; updatedBy: string;
+}
+interface ContentVersionSummary {
+  id: string; contentId: string;
+  schemaRevision: number; schemaVersion: string;
+  source: 'editor' | 're-resolve' | 'adopted';
+  basedOnVersionId: string | null;
+  createdAt: string; createdBy: string;
+  live: boolean;                               // the newest for its schema version
+  served: boolean;                             // live and its schema version is active
+  schemaOutdated: boolean;                     // its schema version is not the active one
+  hasReferences: boolean;
+  resolvedAt: string | null;                   // null when it has no snapshot
+}
+interface ContentVersion extends ContentVersionSummary {
+  data: Record<string, unknown>;               // authoring document
+  referencesOutdated: boolean;                 // computed for live versions; false for superseded ones
+  outdatedReferences: OutdatedReference[];     // [] for superseded ones
+}
+interface PreparedContentVersion {
+  schemaRevision: number; schemaVersion: string;   // the target
+  basedOnVersionId: string | null;             // the source version; null when copied from an unversioned content's stored document
+  data: Record<string, unknown>;               // a verbatim copy of the source's authoring document
+  ok: boolean;                                 // issues is empty
+  issues: { path: string; message: string; code?: string }[];   // as CONTENT_INVALID details, against the target
+}
 interface OutdatedReference {
-  path: string;                                  // JSON Pointer in data
+  path: string;                                // JSON Pointer in data
   type: 'grapheme' | 'word' | 'sound'; id: string;
   reason: 'changed' | 'missing' | 'wrong-language' | 'snapshot-stale';
 }
 ```
 
-`data` stays the authoring document (references as `{type,id}`). The editor never edits the resolved document.
+`updatedAt`/`updatedBy` of a content change on every write by an editor (a new content version, a rename), not on
+activation. `data` stays the authoring document (references as `{type,id}`). The editor never edits a resolved
+document.
+
+#### 8.3.1 Writing for a not-yet-active schema version
+
+The form for target revision N is rendered from N's `compiled` (`GET …/schema/versions/N`), not from `app.schema`
+(which is the active one). Saves pass `schemaRevision: N`. The public URL keeps serving the active version's content
+version until an admin activates N (§8.1a); `GET …/schema/versions/N/readiness` lists the contents still missing a
+version for N.
+
+#### 8.3.2 Starting a content version for a new schema version (copy, then validate)
+
+1. `POST …/contents/:contentId/versions/prepare` with `{ schemaRevision: N, fromVersionId? }`. Source: `fromVersionId`
+   when given (any version of this content, live or superseded); else the served version; else the newest live
+   version; else the stored document of an unversioned content (or of an unadopted previous-release edit, §8.3.4).
+2. The API copies the source's `data` **verbatim** (no field is added, dropped or converted) and validates the copy
+   against N exactly as a save would (§6.5 steps 1–2): `ok` and `issues`. Nothing is stored.
+3. The editor opens N's form pre-filled with `data`, sees `issues` at their paths, fixes them (for FTM 2.1.0 → 3.0.0:
+   re-pick every `StoneText`, `PromptText` and `PromptAudio` as a reference), and saves:
+   `PATCH …/contents/:contentId` `{ schemaRevision: N, data, basedOnVersionId }`. When `ok` is true the copy can be
+   saved unchanged.
+
+#### 8.3.3 Re-resolve
+
+Per content version: it rebuilds the live version of one schema version (default the active one) as a new content
+version; flags (§9) are computed per content version. Superseded versions are never re-resolved.
+
+#### 8.3.4 Previous-release writes and adoption
+
+The previous release writes only `app_contents.data`, `schema_version`, `name`, `lang_code`, `updated_at`,
+`updated_by` (the **mirror**: this release keeps it equal to the served content version, else the newest live one,
+spec FR-017). This release records when it last wrote the mirror; a later `updated_at` means the previous release wrote it
+(`previousReleaseEdit: true`). A content with no content version is **unversioned**. **Adoption** creates a content
+version (`source: "adopted"`, `createdBy` = the stored `updated_by`) from the stored `data`, pinned to the app's schema
+version whose `schemaVersion` equals the stored `schema_version`, with its references resolved (unresolved, `resolvedAt`
+null, when they cannot be: §6.6 then answers 409 `CONTENT_NOT_RESOLVED`). It is not re-validated (the writer validated
+it against that schema). It happens at start-up, before this release's next write to that content, and on re-resolve;
+it clears `previousReleaseEdit`. A content whose stored `schema_version` names no schema version of its app cannot be
+adopted: it stays flagged (or unversioned) and blocks activation until the admin resolves the app's `needs-import`.
 
 ### 8.4 Public (changed / new)
 
@@ -950,60 +1184,86 @@ interface OutdatedReference {
 
 | Method | Path | Role | Change |
 |---|---|---|---|
-| DELETE | `/api/graphemes/:id` | editor | 409 `REFERENCED` when content references the grapheme or any of its sounds |
-| DELETE | `/api/graphemes/:id/sounds/:soundId` | editor | 409 `REFERENCED` when content references the sound or its grapheme |
-| DELETE | `/api/words/:id` | editor | 409 `REFERENCED` when content references the word |
+| DELETE | `/api/graphemes/:id` | editor | 409 `REFERENCED` when a live content version references the grapheme or any of its sounds |
+| DELETE | `/api/graphemes/:id/sounds/:soundId` | editor | 409 `REFERENCED` when a live content version references the sound or its grapheme |
+| DELETE | `/api/words/:id` | editor | 409 `REFERENCED` when a live content version references the word |
 | GET | `/api/graphemes/:id/usages` | signed-in | **New**. 200 `[Usage]`: references to the grapheme and to its sounds; 404 unknown grapheme |
 | GET | `/api/graphemes/:id/sounds/:soundId/usages` | signed-in | **New**. 200 `[Usage]`: references to the sound and to its grapheme (what blocks deleting it); 404 unknown grapheme or sound, or a sound of another grapheme |
 | GET | `/api/words/:id/usages` | signed-in | **New**. 200 `[Usage]`; 404 unknown word |
 
+**[v5: app]** "Live content version" = the newest content version of a content for one schema version, **active or
+not**: re-activating that schema version would serve it, so its references must not dangle. Superseded versions do not
+count. Contents deleted by the previous release do not count (their rows are swept at start-up). `contentCount` counts
+distinct contents.
+
 ```ts
-interface Usage {
+interface Usage {                                   // one per live content version that references the target
   appId: string; appName: string; contentId: string; contentName: string; langCode: string;
+  contentVersionId: string; schemaRevision: number; schemaVersion: string;   // [v5: app]
+  active: boolean;                                  // [v5: app] that schema version is the app's active one
   references: { path: string; type: 'grapheme' | 'word' | 'sound'; id: string }[];   // by path
 }
 ```
 
-Ordered by app name, content name, language. Deleting a sound's or word's audio or a grapheme's image stays allowed
-(assumption A9, confirmed); such contents become `referencesOutdated` (`changed`).
+Ordered by app name, content name, language, schema revision. Deleting a sound's or word's audio or a grapheme's image
+stays allowed (assumption A9, confirmed); such content versions become `referencesOutdated` (`changed`).
 
-## 9. Flags
+## 9. Flags **[v5: app]** (per content version)
 
-| Flag | True when | Cleared by |
-|---|---|---|
-| `schemaOutdated` | the content is pinned to an older version than the app's current one, or not pinned (legacy) | an editor re-saves it (validated against the current version) |
-| `referencesOutdated` | a reference's current projection differs from the snapshot (`changed`), its target is gone (`missing`) or in another language (`wrong-language`), or the snapshot is older than the content's last edit (`snapshot-stale`, e.g. edited by the previous release) | re-resolve (§8.3) or a re-save |
+| Flag | On | True when | Cleared by |
+|---|---|---|---|
+| `schemaOutdated` | a content version | its schema version is not the app's active one | — (it is about the version; activating its schema version makes it false) |
+| `schemaOutdated` | a content (summary/detail) | it has no live content version for the active schema version (unversioned included) | writing a version for the active schema version |
+| `referencesOutdated` | a live content version | a reference's current projection differs from the snapshot (`changed`), its target is gone (`missing`) or in another language than the content (`wrong-language`), or the version has references and no snapshot (`snapshot-stale`) | re-resolve of that schema version (§8.3.3) or a new save for it |
+| `referencesOutdated` | a content (summary) | its served version's flag; plus every reference of the served version gets `snapshot-stale` while `previousReleaseEdit` is true | as above, or adoption |
+| `previousReleaseEdit` | a content | the previous release wrote the mirror after this release last did (§8.3.4) | adoption (start-up, next write, re-resolve) |
 
-Comparisons ignore the URL base (a `PUBLIC_API_BASE` change flags nothing). Published content never changes without
-an editor action: neither flag changes the public document by itself; a stale snapshot keeps being served (§6.6).
-A content that has references but no snapshot at all is `referencesOutdated`, every reference with reason
-`snapshot-stale`; its public endpoint answers 409 `CONTENT_NOT_RESOLVED` until an editor re-resolves or re-saves it.
+Comparisons ignore the URL base (a `PUBLIC_API_BASE` change flags nothing). Published content never changes without an
+editor's save or re-resolve or an admin's activation: no flag changes the public document by itself; a stale snapshot
+keeps being served (§6.6). Flags of superseded content versions are not computed.
 
 ## 10. What cl-cms-app does
 
 - **Builder** (admin): edit the §2 tree (all node types except creating `raw`; `raw` shown read-only and deletable),
   named definitions, `schemaVersion`. Call `POST …/schema/check` for live errors and warnings (debounced) and show
   them at `at`/`path`, `strong-warning` more prominently. Show `versionSuggestion`: pre-fill `schemaVersion` with
-  `suggested`, show the bump and list `breakingChanges` (and `additiveChanges`) at their paths before saving. Save
-  with `POST …/schema/versions` and `baseRevision`; handle 409 `SCHEMA_REVISION_CONFLICT` (reload and merge),
-  `SCHEMA_VERSION_TAKEN` and `SCHEMA_VERSION_NOT_GREATER` (offer `suggested`); show the
-  `SCHEMA_VERSION_UNDERSTATES_CHANGE` warning.
+  `suggested`, show the bump and list `breakingChanges` (and `additiveChanges`) at their paths before saving. **[v5:
+  app]** The baseline is the **latest** version (`versionSuggestion.latest`), also when the builder was opened from an
+  older version. Save with `POST …/schema/versions` and `baseRevision` = the latest revision; handle 409
+  `SCHEMA_REVISION_CONFLICT` (`latestRevision`; reload and merge), `SCHEMA_VERSION_TAKEN` and
+  `SCHEMA_VERSION_NOT_GREATER` (`latestSchemaVersion`; offer `suggested`); show the
+  `SCHEMA_VERSION_UNDERSTATES_CHANGE` warning. After a save, say that the version is saved but **not active**.
 - Reference node editor: `to` is any non-empty combination of grapheme, word and sound.
 - **Import**: upload a JSON Schema file or "fetch once from the app URL" → `POST …/schema/import` → open the result in
   the builder with its warnings; save it (pass `importedFrom`).
-- **Versions**: list, view (definition, compiled schemas, warnings, pinned content count).
-- **Content form**: render `app.schema` (the authoring schema) with rjsf as now; register `x-cms-ref` in the Ajv
+- **Versions** **[v5: app]**: list with `active`/`latest` badges, `contentCount`, `missingContentCount`; view
+  (definition, compiled schemas, warnings). **Activate** (admin): show `GET …/readiness` (the blocking contents with
+  their reason, linking to each), then `POST …/activate`; on 409 `ACTIVATION_BLOCKED` show `details.blocking`. Offer
+  activating an older version (switch back) the same way. Show the activation history (`GET …/schema/activations`).
+- **Content form** **[v5: app]**: render the **target** version's `compiled` with rjsf (default target: the active
+  version = `app.schema`; any other revision: `GET …/schema/versions/:revision`); register `x-cms-ref` in the Ajv
   validator next to `x-schema-version` and `x-cms-source`. A node with `x-cms-ref` is **one picker** (not an object
   form) writing `{ "type", "id" }`, offering the content language's items of its kinds, **no free text**: graphemes,
   words, and sounds (one option per grapheme sound, labelled like `c — /k/`, playable when it has audio; ids from
-  `GET /api/graphemes?language=` → `sounds[].id`). Show the chosen item's label. Nodes with `x-cms-source` keep today's free-text combobox.
+  `GET /api/graphemes?language=` → `sounds[].id`). Show the chosen item's label. Nodes with `x-cms-source` keep today's
+  free-text combobox. Saves send `schemaRevision`; a rename-only save sends no `data`.
+- **Content versions** **[v5: app]**: on the content page, a schema-version switcher over `versions` (open
+  `GET …/contents/:contentId?schemaRevision=N`); "Create version for N" → `POST …/versions/prepare` → open N's form
+  pre-filled with `data`, show `issues`, save with `PATCH` `{ schemaRevision: N, data, basedOnVersionId }`; a history
+  list from `GET …/versions`.
 - Show `CONTENT_INVALID` reference issues (`code`) on the matching fields.
-- Content list and page: badges for `schemaOutdated` and `referencesOutdated`; on the content page list
-  `outdatedReferences` and offer **Re-resolve** (editor) → `POST …/resolve`.
-- Grapheme, sound and word pages: "Used in" from the usages endpoints (a grapheme's list includes its sounds'); on
-  delete, handle 409 `REFERENCED` (show the count and link to the usages). Deleting audio or images stays allowed.
-- App page: `schemaRevision`, `schemaStatus` (`needs-import` → prompt the admin to import), stop offering **Reload
-  schema** and the create-by-fetch default (deprecated), keep `schemaUrl`/`schemaFetchedAt` display optional.
+- Content list and page **[v5: app]**: badges for `schemaOutdated` (no version for the active schema version),
+  `referencesOutdated` (served version), `previousReleaseEdit`, and `publicStatus` other than `served`; on the content
+  page list `outdatedReferences` of the shown version and offer **Re-resolve** (editor) →
+  `POST …/resolve` `{ schemaRevision }` of the shown version.
+- **Launch preview**: unchanged (`publicUrl`); it shows the active version's content version. A content whose
+  `publicStatus` is `missing-version` or `not-resolved` cannot be previewed (the app gets 409).
+- Grapheme, sound and word pages: "Used in" from the usages endpoints (a grapheme's list includes its sounds'), **[v5:
+  app]** one row per live content version with its schema version and whether it is active; on delete, handle 409
+  `REFERENCED` (show the count and link to the usages). Deleting audio or images stays allowed.
+- App page: `schemaRevision` (active), `latestSchemaRevision`, `schemaStatus` (`needs-import` → prompt the admin to
+  import), stop offering **Reload schema** and the create-by-fetch default (deprecated), keep
+  `schemaUrl`/`schemaFetchedAt` display optional.
 
 ## 11. What ftm-cms does
 
@@ -1012,17 +1272,27 @@ A content that has references but no snapshot at all is `referencesOutdated`, ev
   Suggested shape: `StoneText` → reference `["grapheme"]`, `PromptText` → reference `["grapheme","word"]`,
   `PromptAudio` → reference `["sound"]` (one recording: the grapheme sound the prompt plays). Word levels whose prompt
   is a whole word may need the word's recording: `["sound","word"]` covers both; ftm-dev decides.
-- The game reads the **public schema** of the app's current version (`GET /api/apps/:id/schema` → `publicSchema`, or a
-  committed copy); its tests validate against it, registering only `x-schema-version`. It no longer needs to serve
-  `content-schema.json` to the CMS.
+- The game reads the **public schema** of the app's **active** version (`GET /api/apps/:id/schema` → `publicSchema`,
+  or a committed copy) **[v5: ftm]**; its tests validate against it, registering only `x-schema-version`. It no longer
+  needs to serve `content-schema.json` to the CMS.
 - Where 2.1.0 had strings, 3.0.0 reference fields are objects (§6.1–§6.3): read `StoneText.text`; `PromptText.text`
   (and `PromptText.type` to tell a grapheme from a word); `PromptAudio.audioUrl` (a sound; `PromptAudio.grapheme.text`
   names its grapheme; `audioUrl` may be `null` when the sound has no recording yet, which the game must handle).
 - Ignore unknown keys in public objects (they are open). The `cms-*` definitions in the generated public schema must
   equal §5.3 byte for byte (`CMS_DEFS` in `scripts/content-schema-public.js`); the API tests the same JSON.
-- A 409 `CONTENT_NOT_RESOLVED` from the public content endpoint is a content error like a 404 (the game's error
-  screen); the game never receives `{ type, id }` references.
+- A 409 `CONTENT_NOT_RESOLVED` **or `CONTENT_VERSION_MISSING`** **[v5: ftm]** from the public content endpoint is a
+  content error like a 404 (the game's error screen); the game never receives `{ type, id }` references.
 - Read `X-Content-Schema-Version` from the cross-origin response: the API exposes it (`Access-Control-Expose-Headers`).
-- Tell 2.x from 3.x documents by the `X-Content-Schema-Version` response header (or by shape), and keep 2.1.0 working
-  until every content has moved (each content moves when an editor re-saves it under 3.0.0).
+- **[v5: ftm]** Tell 2.x from 3.x documents by the `X-Content-Schema-Version` response header (or by shape). The
+  documents of an app switch **all together** when an admin activates a schema version (activation requires every
+  content to have a version for it), and an admin can **switch back** to 2.1.0 at any time; so the game must keep
+  reading 2.1.0 documents as long as an app can be switched back to a 2.x version, not "until every content has moved".
+  A legacy content not served from a content version has no header (treat as 2.x).
 - Image URLs (`imageUrl`) follow the same CORS/caching rules as the audio URLs (v3 §5).
+
+## 12. Local ports **[v5: app]**
+
+The user's CMS block is 5710–5719, ftm-cms 5720–5729 (8080 and 4200 are not used). The standalone API (`npm run dev` /
+`npm start` with `PORT` unset) listens on **5713**; the frontend dev server is **5712** and proxies `/api` to
+`http://localhost:5713`. Inside containers the API listens on **3000** (the image sets `PORT=3000`; Cloud Run injects
+its own `PORT`). The seeded FTM app URL is `http://localhost:5720/`. Older specs that mention 8080 stay as written.
