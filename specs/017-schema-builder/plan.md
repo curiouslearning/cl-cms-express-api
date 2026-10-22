@@ -46,7 +46,7 @@ with a guarded down (016 rules).
 | V Persistence | Repositories only; atomic version insert and content+references writes; no FKs; one generated migration `0014_schema_builder`, never edited after applying. **016 rules (1.4.0)**: ships with `drizzle/down/0014_schema_builder.sql` with a guard per dropped table/column, no `CASCADE`, checked by `npm test`, round-tripped by `npm run test:db`; **expand only** (new tables, nullable columns; nothing dropped/renamed/tightened); previous release keeps working (research R15); contract step (drop `schema_fetched_at`, remove deprecated endpoints) is a later release | PASS |
 | VI Green build | Every task keeps typecheck, lint, test:coverage (≥ 80%), build and test:db green | PASS |
 | VII Simplicity | No new dependency; deps injected (fetcher, clock, ids, ports); the old fetcher is reused for the one-time fetch | PASS |
-| VIII Task commits | 16 tasks (T001–T016), one commit each, each green (tasks.md) | PASS |
+| VIII Task commits | 17 tasks (T001–T017), one commit each, each green (tasks.md) | PASS |
 
 ## Migration rules applied (spec 016; constitution 1.4.0 pending commit on 016)
 

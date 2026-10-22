@@ -11,8 +11,8 @@ One commit per task (constitution VIII): its code, its scenarios (written first 
 each commit. Subject `<type>(schema-builder): <TaskID> <summary>`, body `Spec: specs/017-schema-builder/tasks.md#<TaskID>`.
 Every task that mounts or changes a route updates `docs/openapi.yaml` in the same commit (the contract test requires it).
 
-Order: T001 → T002 → T003 → T004 → T005 → T006 → T007 → T008 → T009 → T010; T011 can run after T001; T012 after T008;
-T013 after T009, T011, T012; T014 after T013; T015 after T012 and T011; T016 last. `[P]` = no file overlap with the
+Order: T001 → T002 → T003 → T004 → T005 → T006 → T007 → T008 → T009 → T010 → T011; T012 can run after T001; T013 after T009;
+T014 after T010, T012, T013; T015 after T014; T016 after T013 and T012; T017 last. `[P]` = no file overlap with the
 other `[P]` tasks of its phase.
 
 ## Phase 1: Schema and migration
@@ -61,12 +61,17 @@ other `[P]` tasks of its phase.
     key order, `required` order, `x-cms-source` string vs array, reference object with `x-cms-ref` in canonical kind
     order for each of the seven kind combinations); public schema per §5.2 (no `x-cms-*`; `cms-grapheme`, `cms-word`,
     `cms-sound`, `cms-grapheme-sound` `$defs` only when used; `anyOf` for several kinds);
+    the key order of contract §5.1 (each node type, the document, a `ref` with `pickFrom`, a reference); the reserved
+    `cms-*` definitions equal contract §5.3 **byte for byte** (serialized as §5.1) against
+    `__tests__/fixtures/cms-public-defs.json`, a verbatim copy of the §5.3 JSON block, and are appended after the app's
+    definitions in the order grapheme, word, sound, grapheme-sound, only as used (`cms-grapheme-sound` with grapheme or
+    word; not with sound alone; `$defs` holding only them when the app has no definitions);
     both compile with Ajv 2020 strict; `DEFAULT_INVALID` (string default too short, enum default not a value, union
     default matching no option); `RAW_INVALID` (raw that does not compile; raw with `x-cms-ref`); `checkDefinition`
     returns `ok`, errors (structure, patterns, depth, compile) and warnings, and null schemas when not ok.
     `apps.json-schema.service.feature`: `x-cms-ref` is registered and never affects validation.
-  - **Add**: `src/features/apps/apps.compile.ts` (`compileDefinition`, `checkDefinition`); `x-cms-ref` in
-    `apps.json-schema.ts`.
+  - **Add**: `src/features/apps/apps.compile.ts` (`compileDefinition`, `checkDefinition`, the pinned `CMS_PUBLIC_DEFS`);
+    `x-cms-ref` in `apps.json-schema.ts`; `__tests__/fixtures/cms-public-defs.json`.
 
 - [ ] T006 [US1] Semantic-version precedence and the version suggestion (Q4).
   - **Red first**: `apps.versioning.service.feature`: precedence (`1.10.0` > `1.9.0`, `2.0.0` > `2.0.0-rc.1`,
@@ -97,9 +102,21 @@ other `[P]` tasks of its phase.
     `src/features/apps/fixtures/ftm-definition.json`; `__tests__/fixtures/ftm-english-full.json` and
     `ftm-arabic-full.json` (copied from `FeedTheMonsterJS/lang/<language>/ftm_<language>.json`, LF).
 
+- [ ] T008 [US2] [US4] Byte-for-byte agreement with ftm-cms's 3.0.0 public schema (SC-009).
+  - **Red first**: `apps.ftm-public-schema.service.feature`: importing ftm-cms's 3.0.0 authoring schema gives no error
+    and no raw node; `compile(import(authoring)).publicSchema` serialized as contract §5.1 equals ftm-cms's
+    `content-schema-3.0.0.public.json` byte for byte; its four `cms-*` definitions equal `cms-public-defs.json`; the
+    authoring schema compiled back equals the imported file byte for byte (the import keeps the §5.1 key order). On a
+    mismatch the failure prints the first differing JSON Pointer.
+  - **Add**: `__tests__/fixtures/ftm-content-schema-3.0.0.json` and `ftm-content-schema-3.0.0.public.json`, verbatim
+    copies (LF) of ftm-cms's `content-schema.json` and `schemas/content-schema-3.0.0.public.json` from the ftm-cms commit
+    that ships 3.0.0 (today branch `ftm-cms-schema-3` @ `fbf20024`; the commit is named in a comment of the step file
+    and in the commit body). When ftm-cms changes 3.0.x, the fixtures are refreshed and the test re-run; a difference in
+    the `cms-*` part is a contract change for both projects.
+
 ## Phase 3: Versions (US1, US2, US7)
 
-- [ ] T008 [US1] Schema versions in the repository; the seed has FTM version 1.
+- [ ] T009 [US1] Schema versions in the repository; the seed has FTM version 1.
   - **Red first**: `apps.repository.feature` (mock and Postgres): `insertSchemaVersion` assigns revision 1, 2, … and
     sets the app's `currentSchemaId`, `schema`, `schemaVersion`, `updatedAt`; outcomes `not-found`, `conflict` (with the
     current revision) for a stale base, `version-taken` (with its revision), `version-not-greater` (with the current
@@ -107,11 +124,15 @@ other `[P]` tasks of its phase.
     stored and returned; two concurrent inserts on the same base: one wins, one `conflict`; `listSchemaVersions` newest first with pinned content counts; `findSchemaVersion(appId, revision)`;
     `deleteApp` removes the versions; `pinLegacyContents` pins only null-pinned contents with the matching version
     string. Seed: the FTM app has version 1 (`legacy`, definition = `ftm-definition.json`, compiled = its compiled
-    schema) and the starter content is pinned to it.
+    schema) and the starter content is pinned to it. **Ports**: the seeded FTM app URL is `http://localhost:5720/`
+    (ftm-cms 5720–5729; 8080 and 4200 are off-limits): `apps.fixtures.ts` (value and comment) and every scenario that
+    names the seed URL, its `schemaUrl` or a game origin (`apps.api.feature`, `phonics.public-audio.api.feature`, the
+    URL examples of `apps.schema-fetcher.service.feature`) move to 5720; `grep -rn "localhost:8080\|:4200" src test docs`
+    finds nothing.
   - **Add / change**: `apps.repository.ts`, `.mock.ts`, `.postgres.ts` (transaction with the app row locked
-    `FOR UPDATE`), `apps.fixtures.ts`, `seedApps`.
+    `FOR UPDATE`), `apps.fixtures.ts`, `seedApps`, the scenarios above.
 
-- [ ] T009 [US1] [US2] Schema endpoints: read, versions, save, check, import, with the version suggestion.
+- [ ] T010 [US1] [US2] Schema endpoints: read, versions, save, check, import, with the version suggestion.
   - **Red first**: `apps.api.feature` / `apps.service.feature`: `GET …/schema` (current; 404 without a version);
     `GET …/schema/versions` and `…/versions/:revision` (400 for `0`/`x`, 404 unknown); `POST …/schema/versions` →
     201 + `Location`, revision 2, warnings returned; identical re-save → 200 current, no new row; 409
@@ -129,7 +150,7 @@ other `[P]` tasks of its phase.
     `apps.routes.ts`, `apps.validation.ts`, `apps.types.ts`, `docs/openapi.yaml` (6 operations, schemas `Definition`,
     `SchemaVersion`, `SchemaVersionSummary`, `CheckResult`, `ImportResult`, `Problem`, `VersionSuggestion`, `Change`).
 
-- [ ] T010 [US7] [US2] Deprecated paths through import + versions; `POST /api/apps` with `definition`; start-up legacy
+- [ ] T011 [US7] [US2] Deprecated paths through import + versions; `POST /api/apps` with `definition`; start-up legacy
   import (legacy mode confirmed, Q5).
   - **Red first**: `apps.api.feature`: `POST /api/apps` `{name,url,definition}` → 201, revision 1 `builder`;
     `{name,url,schema}` → revision 1 `import-upload` + `Deprecation`/`Link` headers; `{name,url}` → fetch + revision 1
@@ -148,7 +169,7 @@ other `[P]` tasks of its phase.
 
 ## Phase 4: References (US4, US5, US6)
 
-- [ ] T011 [P] [US4] Phonics public projection (graphemes, words, sounds) and the public grapheme image.
+- [ ] T012 [P] [US4] Phonics public projection (graphemes, words, sounds) and the public grapheme image.
   - **Red first**: `phonics.service.feature`: `projectReferences(languageCode, refs, base)` returns contract §6.1, §6.2
     and §6.3 objects (sound order, null URLs, segments with grapheme text, a sound with its grapheme `{ id, text }`, no
     notes/timestamps/language), reports `not-found` and `wrong-language` per ref (a sound through its grapheme's
@@ -158,7 +179,7 @@ other `[P]` tasks of its phase.
   - **Add / change**: `phonics.service.ts` (or `phonics.projection.ts`), `phonics.routes.ts` (public router gains the
     image route), `index.ts` (export `projectReferences` and the public types), `docs/openapi.yaml`.
 
-- [ ] T012 [P] [US4] [US6] Content references in the repository.
+- [ ] T013 [P] [US4] [US6] Content references in the repository.
   - **Red first**: `apps.repository.feature` (mock and Postgres): `insertContent(row, references)` stores the rows
     atomically (a refused insert stores none); `updateContent(id, patch, references)` replaces them, without
     `references` keeps them; `deleteContent` removes them; `listReferences(contentIds)` by content then path;
@@ -167,34 +188,46 @@ other `[P]` tasks of its phase.
     content name, language; `sound` rows behave like the other kinds.
   - **Add / change**: `apps.repository.ts`, `.mock.ts`, `.postgres.ts`.
 
-- [ ] T013 [US4] Resolve references on save; the public endpoint serves the resolved document.
+- [ ] T014 [US4] Resolve references on save; the public endpoint serves the resolved document.
   - **Red first**: `apps.references.service.feature`: collect references by walking definition + document (arrays,
     maps, refs, the three reference kinds and mixed `to`; paths as JSON Pointers with escaping); resolved document replaces exactly the
     references; fingerprint ignores the base and key order. `apps.api.feature`: create/patch with references → 201/200,
     `GET /api/public/contents/:id` returns the resolved document (contract §6) with `X-Content-Schema-Version` exposed
     through CORS; free text in a reference field → 422 `CONTENT_INVALID`; unknown id → `REFERENCE_NOT_FOUND` at its
     path (also a grapheme id given as `type: "sound"`); another language's grapheme, word or sound →
-    `REFERENCE_WRONG_LANGUAGE`; a `type` not in the field's `to` → 422 (Ajv); a language change re-checks; a document without
-    references stores `resolved` null and the public endpoint serves `data`; a content whose `resolvedAt ≠ updatedAt`
-    (seeded) serves `data`; a legacy content not pinned to a version has no `X-Content-Schema-Version`; the content is
-    pinned to the version it was validated with.
+    `REFERENCE_WRONG_LANGUAGE`; a `type` not in the field's `to` → 422 (Ajv); a language change re-checks; the content is
+    pinned to the version it was validated with. **Public endpoint (contract §6.6)**: a document without references
+    stores `resolved` null and is served as `data`; a content whose `resolvedAt ≠ updatedAt` (seeded: edited by the
+    previous release) serves its **last snapshot**, not `data`; a content whose fingerprints changed serves its last
+    snapshot; a content with reference rows but `resolved` null (seeded) → 409 `CONTENT_NOT_RESOLVED` with
+    `Access-Control-Allow-Origin: *` and `Cache-Control: no-store`, body without any `{ type, id }`; an unpinned content
+    created by the previous release whose `data` holds references at the current version's reference fields (seeded, no
+    reference rows) → 409 too; every resolved document of the suite validates against its version's public schema (one
+    per reference kind, using the seeded phonics); no public response in the suite contains a `{ type, id }` reference (a step scans every
+    public body, SC-010). **Header**: a 200 from origin `http://localhost:5720` carries `X-Content-Schema-Version` and
+    `Access-Control-Expose-Headers` lists it (preflight and simple request); a legacy content not pinned to a version
+    has no `X-Content-Schema-Version`.
   - **Add / change**: `src/features/apps/apps.references.ts`; `apps.service.ts` (ports `projectReferences`),
-    `apps.routes.ts` (header), `src/app.ts` (wire the phonics port), `src/shared/http/cors.ts` (expose the header),
+    `apps.routes.ts` (header), `src/app.ts` (wire the phonics port), `src/shared/http/cors.ts` (add
+    `X-Content-Schema-Version` to `Access-Control-Expose-Headers`; required, not optional), `src/shared/http/errors.ts`
+    (409 `CONTENT_NOT_RESOLVED`),
     `docs/openapi.yaml`.
 
-- [ ] T014 [US5] Outdated flags and re-resolve (per content; no bulk action, Q3).
+- [ ] T015 [US5] Outdated flags and re-resolve (per content; no bulk action, Q3).
   - **Red first**: `apps.api.feature`: list and detail carry `schemaRevision`, `schemaOutdated` (after a new version;
     legacy content), `referencesOutdated`; detail `outdatedReferences` with `changed` (phoneme relabel, sound audio
     removed, word segments changed, grapheme text changed — which also flags references to its sounds —, a referenced
     sound's audio deleted, a grapheme image deleted), `missing` (target deleted behind the guard, seeded),
-    `snapshot-stale`; a `PUBLIC_API_BASE` change flags nothing; the public document is unchanged in each case;
+    `snapshot-stale` (also every reference of a content with references and no snapshot); a `PUBLIC_API_BASE` change
+    flags nothing; the public document is unchanged in each case;
     `POST …/contents/:contentId/resolve` (editor; 403 contributor; 404) rebuilds the snapshot against the pinned
     version, clears the flag, keeps `data` and `schemaRevision`, updates `updatedAt`/`updatedBy`/`resolvedAt`; 422 when a
-    target is now missing.
+    target is now missing; re-resolving a `CONTENT_NOT_RESOLVED` content makes the public endpoint answer 200 with the
+    snapshot.
   - **Add / change**: `apps.references.ts` (staleness per language pass), `apps.service.ts`, `apps.routes.ts`,
     `apps.types.ts`, `docs/openapi.yaml`.
 
-- [ ] T015 [US6] Delete guards and usages (audio and image deletes stay allowed, Q2).
+- [ ] T016 [US6] Delete guards and usages (audio and image deletes stay allowed, Q2).
   - **Red first**: `phonics.api.feature`: deleting a referenced grapheme, a grapheme whose sound is referenced, a
     referenced sound, a sound of a referenced grapheme, or a referenced word → 409 `REFERENCED` with `contentCount`
     (distinct contents), nothing deleted; after the content drops the reference → 204;
@@ -209,8 +242,10 @@ other `[P]` tasks of its phase.
 
 ## Phase 5: Polish
 
-- [ ] T016 Documentation and the quickstart walk-through.
-  - **Change**: README (schema builder, deprecations), `docs/` pages that describe app schemas, a pointer from
+- [ ] T017 Documentation and the quickstart walk-through.
+  - **Change**: README (schema builder, deprecations), `docs/` pages that describe app schemas (any FTM app URL or game
+    origin in them is `http://localhost:5720/`; 8080 and 4200 are not used; completed specs 010/011 keep their
+    historical text), a pointer from
     `specs/011-public-phonics-audio/contracts/app-management-contract.md` to the v4 contract; run every step of
     `quickstart.md` against `npm run dev` and the Postgres stack and record the result in the commit body.
   - **SC-006 check**: run the previous release (the merged 016 head, `DATA_SOURCE=postgres`) against a database migrated
