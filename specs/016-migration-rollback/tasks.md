@@ -75,7 +75,7 @@ One commit per task; typecheck, lint, test:coverage, build and test:db pass befo
   - **Change**: `rollback.ts` runs `LOCK TABLE … IN ACCESS EXCLUSIVE MODE` on every existing guarded table, inside the
     transaction, before `holdsData`.
 
-- [ ] T009 [US2] `migrate` takes the rollback's advisory lock.
+- [X] T009 [US2] `migrate` takes the rollback's advisory lock.
   - **Red first**: `rollback.db.feature`: while a session holds `pg_advisory_lock(hashtext('cms.migrations'))`,
     `runMigrations` waits, and runs once it is released.
   - **Change**: `migrate.ts` runs Drizzle's migrator on one dedicated connection holding the session-level advisory

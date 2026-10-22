@@ -118,3 +118,12 @@ Feature: Rolling migrations back on Postgres (spec 016)
     And the other session commits
     Then the rollback should be refused with exit code 3 and "column sessions.name (0013_session-profile)"
     And the session "s1" should still be named "Ada"
+
+  Scenario: Migrate waits for the migrations lock a rollback holds, then runs (spec 016 T009)
+    Given another session holds the migrations lock
+    When I start migrating
+    And migrate waits for the migrations lock
+    Then no table should exist yet
+    When the other session releases the migrations lock
+    And migrating finishes
+    Then the status head should be "0013_session-profile"

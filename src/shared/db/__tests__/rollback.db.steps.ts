@@ -393,6 +393,43 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     expect(result.rows[0]?.name).toBe(name);
   });
 
+  given('another session holds the migrations lock', async () => {
+    const client = new pg.Client({ connectionString: scratch?.url ?? '' });
+    client.on('error', () => undefined);
+    await client.connect();
+    other = client;
+    await client.query(`select pg_advisory_lock(hashtext('cms.migrations'))`);
+  });
+
+  when('I start migrating', () => {
+    pending = runMigrations(db()).then(
+      () => undefined,
+      (error: unknown) => error,
+    );
+  });
+
+  and('migrate waits for the migrations lock', async () => {
+    await eventually(async () => {
+      const result = await db().execute<{ n: number }>(
+        sql`select count(*)::int as n from pg_stat_activity
+          where datname = current_database() and wait_event_type = 'Lock' and wait_event = 'advisory' and pid <> pg_backend_pid()`,
+      );
+      expect(result.rows[0]?.n).toBe(1);
+    }, { timeoutMs: 10_000 });
+  });
+
+  then('no table should exist yet', async () => {
+    expect(await schemaSnapshot(db())).toBe('');
+  });
+
+  when('the other session releases the migrations lock', async () => {
+    await other?.query(`select pg_advisory_unlock(hashtext('cms.migrations'))`);
+  });
+
+  and('migrating finishes', async () => {
+    expect(await pending).toBeUndefined();
+  });
+
   then(/^one should report "(.*)" and the other "(.*)"$/, (first: string, second: string) => {
     expect(concurrent).toHaveLength(2);
     expect(concurrent.some((line) => line.startsWith(second))).toBe(true);

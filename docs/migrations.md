@@ -12,7 +12,8 @@ the operator runbook. The contract for the deploy script is `specs/016-migration
   in one transaction, and records each as `(hash, created_at = when)`. A failed `migrate` changes nothing.
 - `drizzle/down/<tag>.sql` is the down: SQL that returns the schema to exactly what the previous migration left.
 - `db rollback --to <tag>` runs the downs of every applied migration newer than `<tag>`, newest first, and deletes
-  their tracking rows, all in one transaction behind an advisory lock. The next `db migrate` applies them again.
+  their tracking rows, all in one transaction behind an advisory lock (the one `db migrate` takes too). The next
+  `db migrate` applies them again.
 - `db status` prints `head: <tag>` (`none`, or `unknown` when a newer image migrated the database), the applied and
   pending migrations and the deployment marker.
 
@@ -107,7 +108,7 @@ docker compose run --rm migrate node dist/db.js rollback --to <head before the d
 - `--dry-run` prints what would be rolled back and what holds data, and changes nothing.
 - Every refusal (exit 2–6) and every failure (exit 1) leaves the schema as it was. Re-running a finished `--to` is a
   no-op (exit 0).
-- Do not run `migrate` and `rollback` at the same time.
+- `migrate` and `rollback` take the same advisory lock, so one started while the other runs waits for it.
 
 Exit codes: 0 done or nothing to do · 1 failed (nothing changed) · 2 usage · 3 data would be lost (`--allow-data-loss`) ·
 4 irreversible step · 5 `--deployment` missing or wrong · 6 the database has a migration this image does not know.

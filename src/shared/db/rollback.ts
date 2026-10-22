@@ -1,7 +1,7 @@
 import { sql } from 'drizzle-orm';
 import type { Database } from './client';
 import { DB_EXIT, DbCommandError } from './exit-codes';
-import { MIGRATIONS_FOLDER } from './migrate';
+import { MIGRATIONS_FOLDER, MIGRATIONS_LOCK } from './migrate';
 import { readDown, readJournal, type DownGuard, type ReversibleDown } from './migrations';
 import { headOf, pendingOf, planRollback, UNKNOWN_MIGRATION, type AppliedMigration, type RollbackTarget } from './rollback-plan';
 
@@ -13,8 +13,6 @@ import { headOf, pendingOf, planRollback, UNKNOWN_MIGRATION, type AppliedMigrati
 
 type Executor = Pick<Database, 'execute'>;
 
-/** Taken by every rollback for the length of its transaction: two rollbacks at once run one after the other. */
-const LOCK = sql`select pg_advisory_xact_lock(hashtext('cms.migrations'))`;
 
 /** The tracking rows (none when Drizzle's table does not exist yet). */
 export async function appliedMigrations(db: Executor): Promise<AppliedMigration[]> {
@@ -149,7 +147,8 @@ export async function rollbackMigrations(db: Database, options: RollbackOptions)
   const folder = options.folder ?? MIGRATIONS_FOLDER;
   const journal = readJournal(folder);
   return db.transaction(async (tx) => {
-    await tx.execute(LOCK);
+    // The lock migrate takes too: rollbacks and migrations run one after the other.
+    await tx.execute(MIGRATIONS_LOCK);
     const plan = planRollback(journal, await appliedMigrations(tx), options.target);
     const downs = reversibleDowns(
       folder,
