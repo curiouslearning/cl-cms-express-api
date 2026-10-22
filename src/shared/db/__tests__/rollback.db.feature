@@ -78,7 +78,9 @@ Feature: Rolling migrations back on Postgres (spec 016)
     And I remember the schema
     When I roll back to "0013_session-profile" with that folder
     Then it should be refused with exit code 4 and "0014_probe is irreversible (the up cannot be undone)"
-    And the refusal should mention "1. drop the probe table by hand"
+    And the refusal should mention "by hand: 1. drop the probe table by hand; 2. delete its tracking row"
+    And the refusal should be one line
+    And its details should list "  1. drop the probe table by hand"
     And the schema should equal the remembered schema
 
   Scenario: A failing down statement undoes every step of the rollback

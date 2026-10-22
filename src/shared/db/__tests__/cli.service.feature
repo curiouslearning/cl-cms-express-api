@@ -166,6 +166,7 @@ Feature: Db commands get a context (spec 009)
   Scenario Outline: How node dist/db.js reports a failure: one line and an exit code (spec 016)
     When "<command>" fails with <error>
     Then the failure line should be "<line>" with exit code <code>
+    And the failure should be exactly one line
 
     Examples:
       | command  | error                    | line                                                                                     | code |
@@ -180,3 +181,25 @@ Feature: Db commands get a context (spec 009)
   Scenario: A failure without valid database settings keeps its message (spec 016)
     When without database settings, "migrate" fails with a connection refused
     Then the failure line should be "db:migrate: failed: connect ECONNREFUSED 127.0.0.1:5432" with exit code 1
+
+  Scenario Outline: Every refusal and failure is exactly one stderr line (spec 016 T006)
+    When "rollback" fails with <error>
+    Then the failure line should be "<line>" with exit code <code>
+    And the failure should be exactly one line
+    And stdout should get nothing
+
+    Examples:
+      | error                        | line                                                                    | code |
+      | a usage error "bad"          | db:rollback: usage: bad                                                 | 2    |
+      | a data-loss refusal "x"      | db:rollback: refused: x                                                 | 3    |
+      | a deployment refusal         | db:rollback: refused: confirm with --deployment test                    | 5    |
+      | an unknown-migration refusal | db:rollback: refused: migrated by a newer image                         | 6    |
+      | a failed rollback "y"        | db:rollback: failed: y                                                  | 1    |
+      | an error over two lines      | db:rollback: failed: relation "x" does not exist LINE 1: DROP TABLE x   | 1    |
+      | a refusal over two lines     | db:rollback: refused: first second                                      | 3    |
+
+  Scenario: An irreversible refusal is one stderr line; its manual steps go to stdout (spec 016 T006)
+    When "rollback" fails with an irreversible refusal with manual steps
+    Then the failure line should be "db:rollback: refused: 0014_x is irreversible (lost); by hand: 1. restore; 2. delete the row" with exit code 4
+    And the failure should be exactly one line
+    And stdout should get "manual steps for 0014_x:\n  1. restore\n  2. delete the row"

@@ -324,10 +324,15 @@ export async function runDbCommand(
 }
 
 export interface DbFailure {
-  /** The one line for stderr: `db:<command>: failed|usage|refused: <reason>`. */
+  /** The one line for stderr: `db:<command>: failed|usage|refused: <reason>` (never a line break). */
   line: string;
   exitCode: number;
+  /** More for the operator, for stdout (an irreversible migration's manual steps). */
+  stdout?: string;
 }
+
+/** Any line breaks in a reason (a driver message, a SQL error with its context) become spaces. */
+const oneLine = (text: string): string => text.replace(/\s*[\r\n]+\s*/g, ' ').trim();
 
 /**
  * How `node dist/db.js` reports a failure (spec 016): a DbCommandError keeps its message and exit code (2–6, or 1); a
@@ -340,7 +345,11 @@ export function describeFailure(command: string, error: unknown, source: NodeJS.
     const outcome = outcomeOf(error);
     // The unknown-command message already starts with "usage:".
     const message = error.message.startsWith(`${outcome}: `) ? error.message.slice(outcome.length + 2) : error.message;
-    return { line: `db:${command}: ${outcome}: ${message}`, exitCode };
+    return {
+      line: `db:${command}: ${outcome}: ${oneLine(message)}`,
+      exitCode,
+      ...(error.details !== undefined ? { stdout: error.details } : {}),
+    };
   }
   let target: ReturnType<typeof loadDatabaseConfig> | undefined;
   try {
@@ -351,5 +360,5 @@ export function describeFailure(command: string, error: unknown, source: NodeJS.
   const hasCode = typeof error === 'object' && error !== null && ('code' in error || 'cause' in error);
   const message =
     target && hasCode ? describeDatabaseError(error, target) : error instanceof Error ? error.message : String(error);
-  return { line: `db:${command}: failed: ${message}`, exitCode };
+  return { line: `db:${command}: failed: ${oneLine(message)}`, exitCode };
 }

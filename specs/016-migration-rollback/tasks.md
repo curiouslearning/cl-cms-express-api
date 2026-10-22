@@ -53,7 +53,7 @@ One commit per task; typecheck, lint, test:coverage, build and test:db pass befo
 
 ## QA round 1 (on 016 @ 1fdeb00)
 
-- [ ] T006 [US3] One stderr line for every refusal and failure.
+- [X] T006 [US3] One stderr line for every refusal and failure.
   - **Why**: the irreversible refusal (exit 4) put each manual step on its own stderr line; the contract promises one.
   - **Red first**: `cli.service.feature`: `describeFailure` gives exactly one line (no line break) for exit codes 1–6,
     including an irreversible refusal with several manual steps; the steps go to stdout (`DbFailure.stdout`).

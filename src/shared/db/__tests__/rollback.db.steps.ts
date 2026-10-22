@@ -6,7 +6,7 @@ import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber'
 import { createScratchDatabase, type ScratchDatabase } from '@test/support/database';
 import { featurePath } from '@test/support/test-app';
 import { createDatabase, type Database, type DatabaseHandle } from '../client';
-import { exitCodeOf } from '../exit-codes';
+import { DbCommandError, exitCodeOf } from '../exit-codes';
 import { MIGRATIONS_FOLDER, runMigrations } from '../migrate';
 import { DOWN_FOLDER, readJournal, type JournalEntry } from '../migrations';
 import { formatRollback, migrationStatus, rollbackMigrations, type RollbackOptions } from '../rollback';
@@ -272,6 +272,14 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
 
   and(/^the refusal should mention "(.*)"$/, (text: string) => {
     expect((failure as Error).message).toContain(text);
+  });
+
+  and('the refusal should be one line', () => {
+    expect((failure as Error).message).not.toMatch(/[\r\n]/);
+  });
+
+  and(/^its details should list "(.*)"$/, (line: string) => {
+    expect(failure instanceof DbCommandError ? failure.details?.split('\n') : []).toContain(line);
   });
 
   then(/^the status head should be "(.*)"$/, async (head: string) => {

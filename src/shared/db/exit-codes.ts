@@ -25,9 +25,14 @@ export type DbExitCode = (typeof DB_EXIT)[keyof typeof DB_EXIT];
 export class DbCommandError extends Error {
   override readonly name = 'DbCommandError';
 
+  /**
+   * @param message the one-line reason (stderr)
+   * @param details more for the operator, such as an irreversible migration's manual steps (stdout, may span lines)
+   */
   constructor(
     message: string,
     readonly exitCode: Exclude<DbExitCode, 0>,
+    readonly details?: string,
   ) {
     super(message);
   }

@@ -4,7 +4,7 @@ import path from 'node:path';
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
 import { createFakeCloudSqlConnector, type FakeCloudSqlConnector } from '@test/support/fake-cloud-sql-connector';
 import { featurePath } from '@test/support/test-app';
-import { describeFailure, migrateCommand, rollbackCommand, runDbCommand, statusCommand, type DbCommand } from '../cli';
+import { describeFailure, migrateCommand, type DbFailure, rollbackCommand, runDbCommand, statusCommand, type DbCommand } from '../cli';
 import { DB_EXIT, DbCommandError, exitCodeOf } from '../exit-codes';
 import type { MigrationStatus, RollbackOptions, RollbackReport } from '../rollback';
 
@@ -336,7 +336,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     expect(report?.split('\n').slice(1).join(' | ')).toBe(lines);
   });
 
-  let described: { line: string; exitCode: number } | undefined;
+  let described: DbFailure | undefined;
 
   const failures: Record<string, () => unknown> = {
     'a data-loss refusal "x"': () => new DbCommandError('x', DB_EXIT.dataLoss),
@@ -345,6 +345,12 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     'a failed rollback "y"': () => new DbCommandError('y', DB_EXIT.failed),
     'a connection refused': () => Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:5432'), { code: 'ECONNREFUSED' }),
     'an error "boom"': () => new Error('boom'),
+    'an irreversible refusal with manual steps': () =>
+      new DbCommandError('0014_x is irreversible (lost); by hand: 1. restore; 2. delete the row', DB_EXIT.irreversible, 'manual steps for 0014_x:\n  1. restore\n  2. delete the row'),
+    'a deployment refusal': () => new DbCommandError('confirm with --deployment test', DB_EXIT.deployment),
+    'an unknown-migration refusal': () => new DbCommandError('migrated by a newer image', DB_EXIT.unknownMigration),
+    'an error over two lines': () => new Error('relation "x" does not exist\n  LINE 1: DROP TABLE x'),
+    'a refusal over two lines': () => new DbCommandError('first\nsecond', DB_EXIT.dataLoss),
     'the string "boom"': () => 'boom',
   };
 
@@ -361,7 +367,19 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   });
 
   then(/^the failure line should be "(.*)" with exit code (\d+)$/, (line: string, code: string) => {
-    expect(described).toEqual({ line, exitCode: Number(code) });
+    expect({ line: described?.line, exitCode: described?.exitCode }).toEqual({ line, exitCode: Number(code) });
+  });
+
+  then('the failure should be exactly one line', () => {
+    expect(described?.line.split(/\r?\n/)).toHaveLength(1);
+  });
+
+  then(/^stdout should get "(.*)"$/, (text: string) => {
+    expect(described?.stdout).toBe(text.replace(/\\n/g, '\n'));
+  });
+
+  then('stdout should get nothing', () => {
+    expect(described?.stdout).toBeUndefined();
   });
 };
 

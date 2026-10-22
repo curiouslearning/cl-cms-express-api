@@ -11,6 +11,7 @@ try {
 } catch (error: unknown) {
   // One line, never a password: a refusal (2–6) keeps its reason, a database error gets the start-up hint.
   const failure = describeFailure(command, error, process.env);
+  if (failure.stdout !== undefined) console.log(failure.stdout);
   console.error(failure.line);
   process.exitCode = failure.exitCode;
 }

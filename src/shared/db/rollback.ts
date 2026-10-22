@@ -106,10 +106,12 @@ function reversibleDowns(folder: string, tags: string[]): ReversibleDown[] {
       );
     }
     if (down.kind === 'irreversible') {
-      const manual = down.manualSteps.map((step) => `\n  ${step}`).join('');
+      // One line for stderr (the steps joined by "; "); the steps one per line for stdout.
       throw new DbCommandError(
-        `${tag} is irreversible (${down.reason}); nothing was changed. Roll back no further than ${tag}, or by hand:${manual}`,
+        `${tag} is irreversible (${down.reason}); nothing was changed. Roll back no further than ${tag}, or by hand: ` +
+          down.manualSteps.join('; '),
         DB_EXIT.irreversible,
+        [`manual steps for ${tag}:`, ...down.manualSteps.map((step) => `  ${step}`)].join('\n'),
       );
     }
     return down;
