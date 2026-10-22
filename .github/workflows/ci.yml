@@ -1,17 +1,16 @@
-# Pull-request checks for cl-cms-express-api (spec 014 US1). The four jobs are the required status checks on develop and
-# main (contracts/github-settings.md §2). develop.yml and release.yml run the same jobs through workflow_call.
-# Shell lives in scripts/ci/; this file only wires it. How it all fits: docs/deploy.md.
+# Checks for cl-cms-express-api (spec 014 US1; specs/018-env-pipeline). The four jobs are the required status checks on
+# main. Shell lives in scripts/ci/; this file only wires it. How it all fits: docs/deploy.md and cl-cms-infra-tofu
+# docs/ENV-PIPELINE.md.
 name: CI
 
 on:
   pull_request:
-    branches: [develop, main]
-  workflow_call:
+    branches: [main]
 
 permissions: {}
 
 concurrency:
-  # A newer push to the same PR replaces the older run; runs called from develop.yml/release.yml are never cancelled.
+  # A newer push to the same PR replaces the older run; runs on main are never cancelled.
   group: ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 

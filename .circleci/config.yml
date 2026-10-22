@@ -1,5 +1,10 @@
 version: 2.1
 
+# RETIRED (specs/018-env-pipeline): CI/CD is GitHub Actions (.github/workflows, cl-cms-infra-tofu docs/ENV-PIPELINE.md).
+# Both workflows below are switched off with `when: false`. The file stays only because the product test
+# src/shared/runtime/__tests__/pipeline.service.feature reads it; express-api-dev deletes both together
+# (specs/018-env-pipeline/tasks.md, follow-up 1). Unfollow the project in CircleCI.
+
 # CI/CD for cl-cms-express-api. How it works, the context variables and the GCP roles: docs/deploy.md.
 # - Every branch and PR: gates.
 # - main: gates -> publish-image -> deploy-test -> smoke-test-test -> mark-tested (context cl-cms-test).
@@ -171,6 +176,7 @@ jobs:
 
 workflows:
   api:
+    when: false
     jobs:
       - gates
       # deploy-test, smoke-test-test and mark-tested share a serial group: one of them runs at a time across
@@ -210,6 +216,7 @@ workflows:
   # Anyone with write access can approve hold-prod, but the jobs after it use the restricted cl-cms-prod context, so
   # they fail unless the approver is in that context's security group.
   release-prod:
+    when: false
     jobs:
       - hold-prod:
           type: approval

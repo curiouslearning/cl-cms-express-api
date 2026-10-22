@@ -9,7 +9,7 @@ builds or deploys. One commit per task; typecheck, lint, test:coverage and build
 draft is kept as `chore/env-pipeline-circleci` (superseded, not to be merged).
 
 - [X] T001 This task list
-- [ ] T002 Remove 014's Cloud Run release flow (`deploy.yml`, `release.yml`, `develop.yml`, release-please config and
+- [X] T002 Remove 014's Cloud Run release flow (`deploy.yml`, `release.yml`, `develop.yml`, release-please config and
       manifest, `cloud-run-traffic.sh`, `migrate-db.sh`, `check-release.sh`); CI on pull requests into `main` only;
       Dependabot targets `main`; the CircleCI workflows switched off (`when: false`; the file stays, product tests read
       it)
