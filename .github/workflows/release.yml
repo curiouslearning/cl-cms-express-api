@@ -1,0 +1,96 @@
+# Releases from main (spec 014 US3; the same design as cl-cms-app spec 011 research R3). On every push to main:
+#   ci ............... the PR checks again, on what main now holds
+#   release-please ... opens/updates the release PR; when that PR has just been merged: tag vX.Y.Z + GitHub Release
+#                      with generated notes (no CHANGELOG.md in this repository: research R6)
+#   start-test-deploy  (release created) starts "Deploy release" ON THE TAG for test, where the image is built once
+#   sync-develop ..... (release created) opens (or reuses) a PR merging main back into develop
+# GITHUB_TOKEN's events start no other workflow except workflow_dispatch, hence the dispatch. A GitHub App token
+# (vars.RELEASE_APP_CLIENT_ID + secrets.RELEASE_APP_PRIVATE_KEY), when configured, lets the release PR and the develop
+# sync PR run their checks.
+name: Release
+
+on:
+  push:
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: release-main
+  cancel-in-progress: false
+
+jobs:
+  ci:
+    # zizmor's self-repository syntax ($/...) is not understood by actionlint 1.7.12, which this repo also runs.
+    uses: ./.github/workflows/ci.yml # zizmor: ignore[self-repository]
+    permissions:
+      contents: read
+
+  release-please:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+    outputs:
+      release_created: ${{ steps.release.outputs.release_created }}
+      tag_name: ${{ steps.release.outputs.tag_name }}
+    steps:
+      - id: app-token
+        if: vars.RELEASE_APP_CLIENT_ID != ''
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-issues: write
+      - id: release
+        uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
+        with:
+          token: ${{ steps.app-token.outputs.token || github.token }}
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+  start-test-deploy:
+    needs: [ci, release-please]
+    if: needs.release-please.outputs.release_created == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Start "Deploy release" on the tag, for test
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.release-please.outputs.tag_name }}
+        run: |
+          gh workflow run deploy.yml --repo "$GITHUB_REPOSITORY" --ref "$TAG" -f environment=test -f version="$TAG"
+          echo "Started Deploy release for $TAG; it waits for the test environment's reviewer." >> "$GITHUB_STEP_SUMMARY"
+
+  sync-develop:
+    needs: release-please
+    if: needs.release-please.outputs.release_created == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+    steps:
+      - id: app-token
+        if: vars.RELEASE_APP_CLIENT_ID != ''
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-pull-requests: write
+      - name: Open (or reuse) a PR merging main back into develop
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token || github.token }}
+          TAG: ${{ needs.release-please.outputs.tag_name }}
+        run: |
+          open=$(gh pr list --repo "$GITHUB_REPOSITORY" --base develop --head main --state open --json number --jq 'length')
+          if [ "$open" != '0' ]; then echo 'A main → develop PR is already open.'; exit 0; fi
+          gh pr create --repo "$GITHUB_REPOSITORY" --base develop --head main \
+            --title "chore: merge release $TAG back into develop" \
+            --body "Brings the release commit (version bump) of $TAG into develop. Merge with a merge commit."
