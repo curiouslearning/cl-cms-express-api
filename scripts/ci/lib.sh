@@ -16,6 +16,6 @@ require_env() {
     [[ -n ${!name:-} ]] || missing+=("$name")
   done
   if ((${#missing[@]} > 0)); then
-    die "missing environment variable(s): ${missing[*]}. Set them in the job's CircleCI context (see docs/deploy.md)."
+    die "missing environment variable(s): ${missing[*]}. Set them in the job's CircleCI context or GitHub environment (see docs/deploy.md)."
   fi
 }
