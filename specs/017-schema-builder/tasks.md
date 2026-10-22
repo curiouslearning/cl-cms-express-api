@@ -3,16 +3,16 @@
 **Input**: [spec.md](spec.md), [plan.md](plan.md), [research.md](research.md), [data-model.md](data-model.md),
 [contracts/schema-builder-contract.md](contracts/schema-builder-contract.md), [quickstart.md](quickstart.md)
 
-**Do not start before `016-migration-rollback` is merged** (T001 needs its down-file check and round-trip test) and
-before the user answers the open questions marked on a task (spec Q1–Q6).
+**Do not start before `016-migration-rollback` is merged** (T001 needs its down-file check and round-trip test). The
+open questions Q1–Q6 are answered (spec, Clarifications session 2) and folded into the tasks below.
 
 One commit per task (constitution VIII): its code, its scenarios (written first and seen red), its `[X]` here.
 `npm run typecheck`, `npm run lint`, `npm run test:coverage` (≥ 80%), `npm run build` and `npm run test:db` pass before
 each commit. Subject `<type>(schema-builder): <TaskID> <summary>`, body `Spec: specs/017-schema-builder/tasks.md#<TaskID>`.
 Every task that mounts or changes a route updates `docs/openapi.yaml` in the same commit (the contract test requires it).
 
-Order: T001 → T002 → T003 → T004 → T005 → T006 → T007 → T008 → T009; T010 can run after T001; T011 after T007;
-T012 after T008, T010, T011; T013 after T012; T014 after T011 and T010; T015 last. `[P]` = no file overlap with the
+Order: T001 → T002 → T003 → T004 → T005 → T006 → T007 → T008 → T009 → T010; T011 can run after T001; T012 after T008;
+T013 after T009, T011, T012; T014 after T013; T015 after T012 and T011; T016 last. `[P]` = no file overlap with the
 other `[P]` tasks of its phase.
 
 ## Phase 1: Schema and migration
@@ -35,7 +35,8 @@ other `[P]` tasks of its phase.
     `type`, missing `key`, wrong value types → shape issues with paths; then the rule checks, one scenario per code:
     `KEY_DUPLICATE`, `KEY_INVALID` (empty, > 200, control character; spaces and any casing accepted),
     `DEFINITION_NAME_INVALID`, `DEFINITION_UNKNOWN`, `RANGE_INVALID` (each min/max pair), `ENUM_INVALID`,
-    `UNION_INVALID`, `REFERENCE_TYPES_INVALID`, `PICK_FROM_INVALID`, `SCHEMA_VERSION_INVALID`, `TOO_LARGE` (5,001 nodes;
+    `UNION_INVALID`, `REFERENCE_TYPES_INVALID` (empty, duplicate, unknown kind; every combination of grapheme, word and
+    sound accepted), `PICK_FROM_INVALID`, `SCHEMA_VERSION_INVALID`, `TOO_LARGE` (5,001 nodes;
     201 definitions), warning `DEFINITION_UNUSED`; each problem carries `at` (contract §7.1).
   - **Add**: `src/features/apps/apps.definition.ts` (Zod schema with recursive nodes, `Definition`/`DefinitionNode`
     types via `z.infer`, `Problem` type, `checkStructure(definition)`).
@@ -57,8 +58,9 @@ other `[P]` tasks of its phase.
 
 - [ ] T005 [US1] Compile a definition to the authoring and public schemas; one `checkDefinition`.
   - **Red first**: `apps.compile.service.feature`: each node compiles as contract §5.1 (exact JSON per node type,
-    key order, `required` order, `x-cms-source` string vs array, reference object with `x-cms-ref`); public schema
-    per §5.2 (no `x-cms-*`, `cms-grapheme`/`cms-word`/`cms-sound` `$defs` only when used, anyOf for either);
+    key order, `required` order, `x-cms-source` string vs array, reference object with `x-cms-ref` in canonical kind
+    order for each of the seven kind combinations); public schema per §5.2 (no `x-cms-*`; `cms-grapheme`, `cms-word`,
+    `cms-sound`, `cms-grapheme-sound` `$defs` only when used; `anyOf` for several kinds);
     both compile with Ajv 2020 strict; `DEFAULT_INVALID` (string default too short, enum default not a value, union
     default matching no option); `RAW_INVALID` (raw that does not compile; raw with `x-cms-ref`); `checkDefinition`
     returns `ok`, errors (structure, patterns, depth, compile) and warnings, and null schemas when not ok.
@@ -66,7 +68,23 @@ other `[P]` tasks of its phase.
   - **Add**: `src/features/apps/apps.compile.ts` (`compileDefinition`, `checkDefinition`); `x-cms-ref` in
     `apps.json-schema.ts`.
 
-- [ ] T006 [US2] Import JSON Schema 2020-12 into a definition; prove the FTM round trip.
+- [ ] T006 [US1] Semantic-version precedence and the version suggestion (Q4).
+  - **Red first**: `apps.versioning.service.feature`: precedence (`1.10.0` > `1.9.0`, `2.0.0` > `2.0.0-rc.1`,
+    `2.0.0-rc.10` > `2.0.0-rc.9`, `2.0.0-alpha` < `2.0.0-beta`); `suggestVersion(current, next)` per contract §3.4: one
+    scenario per breaking code (`FIELD_REMOVED` incl. a rename, `FIELD_NOW_REQUIRED`, `REQUIRED_FIELD_ADDED`,
+    `TYPE_CHANGED` for each non-widening pair listed, `MAP_CLOSED`, `CONSTRAINT_TIGHTENED` for each min/max incl. inside
+    a union option, `PATTERN_CHANGED` added/changed, `ENUM_VALUE_REMOVED`, `UNION_OPTION_REMOVED`,
+    `REFERENCE_KIND_REMOVED`, `RAW_CHANGED`) → `major`, `(X+1).0.0`; one per additive code (`OPTIONAL_FIELD_ADDED`,
+    `FIELD_NOW_OPTIONAL`, each `TYPE_WIDENED` case, `CONSTRAINT_LOOSENED` incl. a removed pattern, `ENUM_VALUE_ADDED`,
+    `UNION_OPTION_ADDED`, `REFERENCE_KIND_ADDED`) → `minor`; annotation-only (title, description, default, pickFrom,
+    field order, a definition renamed with equal expansion) → `patch` with no change listed; equal → `none`; no current
+    → `initial`, `1.0.0`; a pre-release current is bumped from its base; changes in pre-order with `path` and `at`, a
+    change inside a definition used twice listed at both paths; the chosen version's bump vs the suggestion →
+    `SCHEMA_VERSION_UNDERSTATES_CHANGE`.
+  - **Add**: `src/features/apps/apps.versioning.ts` (`compareVersions`, `suggestVersion`, `bumpOf`); `checkDefinition`
+    takes the current definition and returns `versionSuggestion`.
+
+- [ ] T007 [US2] Import JSON Schema 2020-12 into a definition; prove the FTM round trip.
   - **Red first**: `apps.import.service.feature`: each mapping row of contract §4 (one scenario per row, including
     `const`, map with named keys, union, `$ref` with `x-cms-source`, `x-cms-ref` back to `reference`); raw for each
     listed unmodelled keyword (smallest enclosing node, `IMPORTED_AS_RAW` naming the keywords); dropped annotations
@@ -81,24 +99,27 @@ other `[P]` tasks of its phase.
 
 ## Phase 3: Versions (US1, US2, US7)
 
-- [ ] T007 [US1] Schema versions in the repository; the seed has FTM version 1.
+- [ ] T008 [US1] Schema versions in the repository; the seed has FTM version 1.
   - **Red first**: `apps.repository.feature` (mock and Postgres): `insertSchemaVersion` assigns revision 1, 2, … and
     sets the app's `currentSchemaId`, `schema`, `schemaVersion`, `updatedAt`; outcomes `not-found`, `conflict` (with the
-    current revision) for a stale base, `version-taken`; two concurrent inserts on the same base: one wins, one
-    `conflict`; `listSchemaVersions` newest first with pinned content counts; `findSchemaVersion(appId, revision)`;
+    current revision) for a stale base, `version-taken` (with its revision), `version-not-greater` (with the current
+    string; also for a pre-release of the current version); a first version with any valid string; `versionSuggestion`
+    stored and returned; two concurrent inserts on the same base: one wins, one `conflict`; `listSchemaVersions` newest first with pinned content counts; `findSchemaVersion(appId, revision)`;
     `deleteApp` removes the versions; `pinLegacyContents` pins only null-pinned contents with the matching version
     string. Seed: the FTM app has version 1 (`legacy`, definition = `ftm-definition.json`, compiled = its compiled
     schema) and the starter content is pinned to it.
   - **Add / change**: `apps.repository.ts`, `.mock.ts`, `.postgres.ts` (transaction with the app row locked
     `FOR UPDATE`), `apps.fixtures.ts`, `seedApps`.
 
-- [ ] T008 [US1] [US2] Schema endpoints: read, versions, save, check, import. *(Q4 decides the version-string rule;
-  A2 until answered.)*
+- [ ] T009 [US1] [US2] Schema endpoints: read, versions, save, check, import, with the version suggestion.
   - **Red first**: `apps.api.feature` / `apps.service.feature`: `GET …/schema` (current; 404 without a version);
     `GET …/schema/versions` and `…/versions/:revision` (400 for `0`/`x`, 404 unknown); `POST …/schema/versions` →
     201 + `Location`, revision 2, warnings returned; identical re-save → 200 current, no new row; 409
-    `SCHEMA_REVISION_CONFLICT` with `currentRevision`; 409 `SCHEMA_VERSION_TAKEN`; 422 `SCHEMA_DEFINITION_INVALID` with
-    `{errors, warnings}` for depth 9, a cycle and an unsafe pattern; 400 for a malformed definition shape; editors and
+    `SCHEMA_REVISION_CONFLICT` with `currentRevision`; 409 `SCHEMA_VERSION_TAKEN`; 409 `SCHEMA_VERSION_NOT_GREATER` with
+    `currentSchemaVersion` and `suggested`; a smaller bump than suggested → 201 with `SCHEMA_VERSION_UNDERSTATES_CHANGE`
+    in `warnings`; check, import and save responses carry `versionSuggestion` (the FTM 3.0.0 change of the quickstart →
+    `major`, `3.0.0`, the two `TYPE_CHANGED`); 422 `SCHEMA_DEFINITION_INVALID` with `{errors, warnings,
+    versionSuggestion}` for depth 9, a cycle and an unsafe pattern; 400 for a malformed definition shape; editors and
     contributors get 403 on save/check/import, read 200; `POST …/schema/check` → 200 with `ok`/errors/warnings, never
     422; `POST …/schema/import` upload → 200 `ImportResult`, `from: app-url` uses the injected fetcher once (422
     `SCHEMA_FETCH_FAILED`, 422 `IMPORT_FAILED`); `importedFrom` recorded on save. App responses carry
@@ -106,49 +127,54 @@ other `[P]` tasks of its phase.
     keyed by version id).
   - **Add / change**: `apps.service.ts` (or a split `apps.schema-versions.service.ts` composed by `index.ts`),
     `apps.routes.ts`, `apps.validation.ts`, `apps.types.ts`, `docs/openapi.yaml` (6 operations, schemas `Definition`,
-    `SchemaVersion`, `SchemaVersionSummary`, `CheckResult`, `ImportResult`, `Problem`).
+    `SchemaVersion`, `SchemaVersionSummary`, `CheckResult`, `ImportResult`, `Problem`, `VersionSuggestion`, `Change`).
 
-- [ ] T009 [US7] [US2] Deprecated paths through import + versions; `POST /api/apps` with `definition`; start-up legacy
-  import. *(Q5 decides the legacy mode; FR-016 until answered.)*
+- [ ] T010 [US7] [US2] Deprecated paths through import + versions; `POST /api/apps` with `definition`; start-up legacy
+  import (legacy mode confirmed, Q5).
   - **Red first**: `apps.api.feature`: `POST /api/apps` `{name,url,definition}` → 201, revision 1 `builder`;
     `{name,url,schema}` → revision 1 `import-upload` + `Deprecation`/`Link` headers; `{name,url}` → fetch + revision 1
     `import-app-url`; a schema that imports with errors → 422 `SCHEMA_DEFINITION_INVALID`; `PATCH` with `schema` → new
-    version on the current revision + headers; `POST …/schema/reload` → new version `import-app-url` + headers.
+    version on the current revision + headers (409 `SCHEMA_VERSION_TAKEN` / `SCHEMA_VERSION_NOT_GREATER` when the
+    imported version string breaks the rules); `POST …/schema/reload` → new version `import-app-url` + headers, an
+    unchanged schema → 200 no-op.
     `apps.service.feature`: `importLegacySchemas` imports an app without a version (provenance `legacy`, by `system`),
     pins matching contents, is idempotent, imports again when `apps.schema` differs from the current compiled schema
-    (written by the previous release), leaves an app whose schema fails as `needs-import` with `schemaProblems` and
-    continues with the others; content saves of a `needs-import` app validate against `apps.schema`.
+    (written by the previous release) with a greater version string, leaves an app whose schema fails (an import error,
+    or a taken / not-greater version string) as `needs-import` with `schemaProblems` and continues with the others;
+    start-up never fails because of it; content saves of a `needs-import` app validate against `apps.schema`.
   - **Add / change**: `apps.service.ts`, `apps.routes.ts` (headers), `index.ts` (`importLegacySchemas` exported),
     `src/app.ts` (`startCms` calls it), `docs/openapi.yaml` (`deprecated: true` on the reload operation and on the
     `schema` request properties; `definition` on create).
 
 ## Phase 4: References (US4, US5, US6)
 
-- [ ] T010 [P] [US4] Phonics public projection and the public grapheme image. *(Q1: a `sound` reference type would be
-  added here and in T012.)*
-  - **Red first**: `phonics.service.feature`: `projectReferences(languageCode, refs, base)` returns contract §6.1/§6.2
-    objects (sound order, null URLs, segments with grapheme text, no notes/timestamps/language), reports
-    `not-found` and `wrong-language` per ref, reads each language's lists once. `phonics.api.feature`:
+- [ ] T011 [P] [US4] Phonics public projection (graphemes, words, sounds) and the public grapheme image.
+  - **Red first**: `phonics.service.feature`: `projectReferences(languageCode, refs, base)` returns contract §6.1, §6.2
+    and §6.3 objects (sound order, null URLs, segments with grapheme text, a sound with its grapheme `{ id, text }`, no
+    notes/timestamps/language), reports `not-found` and `wrong-language` per ref (a sound through its grapheme's
+    language), reads each language's lists once. `phonics.api.feature`:
     `GET /api/public/graphemes/:id/image` without credentials, `Access-Control-Allow-Origin: *`, `Cache-Control:
     no-cache`, `ETag` and 304, stored `Content-Type`; 404 unknown/no image; 400 malformed id.
   - **Add / change**: `phonics.service.ts` (or `phonics.projection.ts`), `phonics.routes.ts` (public router gains the
     image route), `index.ts` (export `projectReferences` and the public types), `docs/openapi.yaml`.
 
-- [ ] T011 [P] [US4] [US6] Content references in the repository.
+- [ ] T012 [P] [US4] [US6] Content references in the repository.
   - **Red first**: `apps.repository.feature` (mock and Postgres): `insertContent(row, references)` stores the rows
     atomically (a refused insert stores none); `updateContent(id, patch, references)` replaces them, without
     `references` keeps them; `deleteContent` removes them; `listReferences(contentIds)` by content then path;
-    `countReferences(type, ids)`; `findUsages(type, id)` grouped per content with its paths, ordered by app name,
-    content name, language.
+    `countReferences(targets)` counts distinct contents over several `{type, id}` (grapheme + its sounds);
+    `findUsages(targets)` grouped per content with its `references` (`{path, type, id}`, by path), ordered by app name,
+    content name, language; `sound` rows behave like the other kinds.
   - **Add / change**: `apps.repository.ts`, `.mock.ts`, `.postgres.ts`.
 
-- [ ] T012 [US4] Resolve references on save; the public endpoint serves the resolved document.
+- [ ] T013 [US4] Resolve references on save; the public endpoint serves the resolved document.
   - **Red first**: `apps.references.service.feature`: collect references by walking definition + document (arrays,
-    maps, refs, both reference kinds; paths as JSON Pointers with escaping); resolved document replaces exactly the
+    maps, refs, the three reference kinds and mixed `to`; paths as JSON Pointers with escaping); resolved document replaces exactly the
     references; fingerprint ignores the base and key order. `apps.api.feature`: create/patch with references → 201/200,
     `GET /api/public/contents/:id` returns the resolved document (contract §6) with `X-Content-Schema-Version` exposed
     through CORS; free text in a reference field → 422 `CONTENT_INVALID`; unknown id → `REFERENCE_NOT_FOUND` at its
-    path; another language's id → `REFERENCE_WRONG_LANGUAGE`; a language change re-checks; a document without
+    path (also a grapheme id given as `type: "sound"`); another language's grapheme, word or sound →
+    `REFERENCE_WRONG_LANGUAGE`; a `type` not in the field's `to` → 422 (Ajv); a language change re-checks; a document without
     references stores `resolved` null and the public endpoint serves `data`; a content whose `resolvedAt ≠ updatedAt`
     (seeded) serves `data`; a legacy content not pinned to a version has no `X-Content-Schema-Version`; the content is
     pinned to the version it was validated with.
@@ -156,10 +182,11 @@ other `[P]` tasks of its phase.
     `apps.routes.ts` (header), `src/app.ts` (wire the phonics port), `src/shared/http/cors.ts` (expose the header),
     `docs/openapi.yaml`.
 
-- [ ] T013 [US5] Outdated flags and re-resolve. *(Q3: a bulk re-resolve would be one more endpoint here.)*
+- [ ] T014 [US5] Outdated flags and re-resolve (per content; no bulk action, Q3).
   - **Red first**: `apps.api.feature`: list and detail carry `schemaRevision`, `schemaOutdated` (after a new version;
     legacy content), `referencesOutdated`; detail `outdatedReferences` with `changed` (phoneme relabel, sound audio
-    removed, word segments changed, grapheme text changed), `missing` (target deleted behind the guard, seeded),
+    removed, word segments changed, grapheme text changed — which also flags references to its sounds —, a referenced
+    sound's audio deleted, a grapheme image deleted), `missing` (target deleted behind the guard, seeded),
     `snapshot-stale`; a `PUBLIC_API_BASE` change flags nothing; the public document is unchanged in each case;
     `POST …/contents/:contentId/resolve` (editor; 403 contributor; 404) rebuilds the snapshot against the pinned
     version, clears the flag, keeps `data` and `schemaRevision`, updates `updatedAt`/`updatedBy`/`resolvedAt`; 422 when a
@@ -167,11 +194,14 @@ other `[P]` tasks of its phase.
   - **Add / change**: `apps.references.ts` (staleness per language pass), `apps.service.ts`, `apps.routes.ts`,
     `apps.types.ts`, `docs/openapi.yaml`.
 
-- [ ] T014 [US6] Delete guards and usages. *(Q2: refusing audio/image deletes too would be added here.)*
-  - **Red first**: `phonics.api.feature`: deleting a referenced grapheme, a sound of a referenced grapheme, or a
-    referenced word → 409 `REFERENCED` with `contentCount`, nothing deleted; after the content drops the reference →
-    204; `GET /api/graphemes/:id/usages` and `/api/words/:id/usages` → usages (contract §8.5), `[]` when unused, 404
-    unknown, 400 malformed; deleting a referenced sound's audio is allowed (A9).
+- [ ] T015 [US6] Delete guards and usages (audio and image deletes stay allowed, Q2).
+  - **Red first**: `phonics.api.feature`: deleting a referenced grapheme, a grapheme whose sound is referenced, a
+    referenced sound, a sound of a referenced grapheme, or a referenced word → 409 `REFERENCED` with `contentCount`
+    (distinct contents), nothing deleted; after the content drops the reference → 204;
+    `GET /api/graphemes/:id/usages` (grapheme and its sounds' references), `/api/graphemes/:id/sounds/:soundId/usages`
+    (the sound and its grapheme; 404 for a sound of another grapheme) and `/api/words/:id/usages` → usages (contract
+    §8.5), `[]` when unused, 404 unknown, 400 malformed; deleting a referenced sound's or word's audio and a referenced
+    grapheme's image is allowed (A9).
     `phonics.service.feature`: the guard runs before the repository delete.
   - **Add / change**: `phonics.service.ts` / `phonics.media.ts` (ports `countReferences`, `usagesOf`),
     `phonics.routes.ts`, `src/shared/http/errors.ts` (`ReferencedError`, 409 `REFERENCED`), `src/app.ts` (wire the
@@ -179,11 +209,12 @@ other `[P]` tasks of its phase.
 
 ## Phase 5: Polish
 
-- [ ] T015 Documentation and the quickstart walk-through.
+- [ ] T016 Documentation and the quickstart walk-through.
   - **Change**: README (schema builder, deprecations), `docs/` pages that describe app schemas, a pointer from
     `specs/011-public-phonics-audio/contracts/app-management-contract.md` to the v4 contract; run every step of
     `quickstart.md` against `npm run dev` and the Postgres stack and record the result in the commit body.
   - **SC-006 check**: run the previous release (the merged 016 head, `DATA_SOURCE=postgres`) against a database migrated
     to 0014 and used by this release (versions, references, a resolved content): list/get apps and contents, edit a
-    content, `PATCH` a schema; then start this release again and confirm the content shows `snapshot-stale` and the
-    patched schema was imported as a new version (research R15). Record the result in the commit body.
+    content, `PATCH` a schema with a greater `x-schema-version`; then start this release again and confirm the content
+    shows `snapshot-stale` and the patched schema was imported as a new version (research R15, R16); repeat with an
+    unchanged version string and confirm the app shows `needs-import` and start-up succeeds. Record the result in the commit body.
