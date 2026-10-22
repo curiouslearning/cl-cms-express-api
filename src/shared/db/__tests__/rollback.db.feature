@@ -1,0 +1,109 @@
+Feature: Rolling migrations back on Postgres (spec 016)
+  Each migration's down returns the schema to exactly what migrating to the previous migration produced, and a later
+  migrate applies it again. A rollback is one transaction: refused before any change when a guarded table or column
+  holds data, when an irreversible migration is in the way, or when the database has a migration this image does not
+  know; undone completely when a statement fails. Each scenario uses its own empty database.
+
+  Background:
+    Given an empty local database
+
+  Scenario: Every migration rolls back to the previous migration's schema, and applies again (up, down, up)
+    When I walk the journal: migrate to each migration, roll it back one step, and migrate to it again
+    Then every migration should have been walked
+    And after each rollback the schema should equal the schema migrated to the previous migration
+    And after each second migrate the schema should equal the schema after the first
+    And after each step the tracking table should hold one row per migration up to it
+
+  Scenario: Rolling back every migration empties the schema, and migrate rebuilds the same schema
+    Given the database is migrated
+    And I remember the schema
+    When I roll back to "none"
+    Then the public schema should hold nothing
+    And the tracking table should hold 0 rows
+    When I migrate
+    Then the schema should equal the remembered schema
+    And every migration should be recorded once
+
+  Scenario: Rolling back to a tag, twice: the second run changes nothing
+    Given the database is migrated
+    When I roll back to "0011_apps"
+    Then the report should be "rolled back 0013_session-profile, 0012_apps_schema_fetched_at; head is now 0011_apps"
+    And the status head should be "0011_apps"
+    And I remember the schema
+    When I roll back to "0011_apps"
+    Then the report should be "nothing to roll back: head is already 0011_apps"
+    And the schema should equal the remembered schema
+    When I migrate
+    Then the status head should be "0013_session-profile"
+    And every migration should be recorded once
+
+  Scenario: Guarded objects that hold no data need no flag (a seeded database rolled back to 0011)
+    Given the database is migrated and seeded
+    When I roll back to "0011_apps"
+    Then the status head should be "0011_apps"
+
+  Scenario: A guarded column holding data refuses the rollback, and nothing changes
+    Given the database is migrated
+    And a session with the name "Ada" is stored
+    And I remember the schema
+    When I roll back to "0012_apps_schema_fetched_at"
+    Then it should be refused with exit code 3 and "column sessions.name (0013_session-profile)"
+    And the refusal should mention "--allow-data-loss"
+    And the schema should equal the remembered schema
+    And the status head should be "0013_session-profile"
+
+  Scenario: The same rollback with data loss allowed runs and says what held data
+    Given the database is migrated
+    And a session with the name "Ada" is stored
+    When I roll back to "0012_apps_schema_fetched_at" allowing data loss
+    Then the report should mention "data was dropped from column sessions.name (0013_session-profile)"
+    And the status head should be "0012_apps_schema_fetched_at"
+
+  Scenario: A guarded table holding rows refuses the rollback, naming every such table
+    Given the database is migrated and seeded
+    When I roll back to "0010_phonics"
+    Then it should be refused with exit code 3 and "table app_contents (0011_apps), table apps (0011_apps)"
+
+  Scenario: A dry run reports the plan and changes nothing
+    Given the database is migrated
+    And I remember the schema
+    When I roll back to "0011_apps" as a dry run
+    Then the report should be "dry run: would roll back 0013_session-profile, 0012_apps_schema_fetched_at; head would be 0011_apps"
+    And the schema should equal the remembered schema
+    And the status head should be "0013_session-profile"
+
+  Scenario: An irreversible migration is never rolled back, and its manual steps are printed
+    Given a migrations folder with an extra migration "0014_probe" whose down is irreversible
+    And the database is migrated with that folder
+    And I remember the schema
+    When I roll back to "0013_session-profile" with that folder
+    Then it should be refused with exit code 4 and "0014_probe is irreversible (the up cannot be undone)"
+    And the refusal should mention "1. drop the probe table by hand"
+    And the schema should equal the remembered schema
+
+  Scenario: A failing down statement undoes every step of the rollback
+    Given a migrations folder with extra migrations "0014_probe" whose down fails and "0015_probe" whose down works
+    And the database is migrated with that folder
+    And I remember the schema
+    When I roll back to "0013_session-profile" with that folder
+    Then it should be refused with exit code 1 and "rolling back 0014_probe failed, so nothing was changed"
+    And the schema should equal the remembered schema
+    And the tracking table should hold 16 rows
+
+  Scenario: A database migrated by a newer image is refused, and its status head is unknown
+    Given a migrations folder with an extra migration "0014_probe" whose down works
+    And the database is migrated with that folder
+    When I roll back to "0013_session-profile"
+    Then it should be refused with exit code 6 and "migrated by a newer image"
+    And the status head should be "unknown"
+
+  Scenario: The status of an empty and of a migrated database
+    Then the status should be head "none", 0 applied of 14, pending "0000_engines … 0013_session-profile"
+    When I migrate
+    Then the status should be head "0013_session-profile", 14 applied of 14, pending ""
+
+  Scenario: Two rollbacks at once: one rolls back, the other finds nothing to do
+    Given the database is migrated
+    When two rollbacks to "0011_apps" run at the same time
+    Then one should report "rolled back 0013_session-profile, 0012_apps_schema_fetched_at" and the other "nothing to roll back"
+    And the status head should be "0011_apps"

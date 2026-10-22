@@ -22,7 +22,7 @@ One commit per task; typecheck, lint, test:coverage, build and test:db pass befo
   - **Add**: `src/shared/db/exit-codes.ts` (`DB_EXIT`, `DbCommandError`, `exitCodeOf`, `outcomeOf`),
     `src/shared/db/rollback-plan.ts` (`planRollback`, `headOf`, `pendingOf`).
 
-- [ ] T003 [US2] [US3] Run a rollback on Postgres; prove up → down → up for every migration.
+- [X] T003 [US2] [US3] Run a rollback on Postgres; prove up → down → up for every migration.
   - **Red first**: `src/shared/db/__tests__/rollback.db.feature` (test:db): walking the journal, each migration's down
     leaves the catalog snapshot equal to the previous migration's and the second up equal to the first; rolling back
     everything leaves an empty `public` schema and `migrate` then rebuilds the same schema with each migration recorded
