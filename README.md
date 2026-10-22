@@ -13,7 +13,7 @@ npm run db:seed           # load the mock fixtures; running it again changes not
 npm run dev
 ```
 
-The server listens on `PORT` (default 3000; locally the standalone API uses host port 5713, `PORT=5713`). Development
+The server listens on `PORT` (default 5713, the standalone API's local port; the image sets `PORT=3000`). Development
 runs in WSL with Docker: PostgreSQL 16 is a `postgres:16` container and the gates run in `node:22-bookworm-slim`
 containers, as described in [`env.README.md`](env.README.md#local-postgres). To run without any database, set `DATA_SOURCE=mock`: every
 repository is then an in-memory mock seeded from the fixtures (what `npm test` and CI use; data is lost on restart).

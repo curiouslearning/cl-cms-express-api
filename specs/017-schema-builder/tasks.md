@@ -35,7 +35,7 @@ with the other `[P]` tasks of its phase.
     `seq`); null fields in `apps.fixtures.ts`; mock and Postgres repositories carry the new columns. `npm run test:db`
     round-trips 0014 up → down → up (016's walk over every journal migration); the commit body records the run.
 
-- [ ] T002 [P] Standalone dev port 5713 (FR-022, A12).
+- [X] T002 [P] Standalone dev port 5713 (FR-022, A12).
   - **Red first**: `src/config/__tests__/env.feature`: with `PORT` unset the port is 5713 (was 3000); `env.steps.ts`
     default expectation 5713.
   - **Change**: `src/config/env.ts` (`PORT` default 5713); `.env.example` (`PORT=5713`, default and example lines);

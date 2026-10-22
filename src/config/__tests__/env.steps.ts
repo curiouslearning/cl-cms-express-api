@@ -221,7 +221,7 @@ defineFeature(feature, (test) => {
       then('nothing should be logged and the server should not exit', () => {
         expect(lines).toHaveLength(0);
         expect(exitCode).toBeUndefined();
-        expect(env?.PORT).toBe(3000);
+        expect(env?.PORT).toBe(5713);
       });
     });
   });

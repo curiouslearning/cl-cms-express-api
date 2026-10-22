@@ -41,7 +41,7 @@ export const CONFIG_AUTH_PROVIDERS = ['mock', 'firebase'] as const;
 
 const envShape = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
-  PORT: z.coerce.number().int().positive().default(3000),
+  PORT: z.coerce.number().int().positive().default(5713),
   /** Directory of the local object store (ZIPs, icons, phonics files); used when OBJECT_STORE_DRIVER=local. */
   OBJECT_STORE_DIR: z.string().min(1).default('data/objects'),
   /** Where files live: `local` (OBJECT_STORE_DIR) or `gcs` (the GCS_CMS_BUCKET bucket, Application Default Credentials). */

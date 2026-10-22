@@ -4,7 +4,7 @@ Feature: Environment configuration
   Scenario: Defaults are applied when variables are absent
     Given an empty environment
     When the configuration is loaded
-    Then the port should be 3000
+    Then the port should be 5713
     And the environment should be "development"
 
   Scenario: An invalid port is rejected

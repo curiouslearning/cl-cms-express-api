@@ -18,7 +18,7 @@ A test (`src/config/__tests__/env-docs.feature`) fails if this file, `.env.examp
 | Variable | Required | Default | Secret | Local development | Production / where to get it |
 |---|---|---|---|---|---|
 | `NODE_ENV` | no | `development` | no | leave `development` | `production` (set in the Docker image) |
-| `PORT` | no | `3000` | no | `3000` (the SPA's Vite proxy points here, D4) | Cloud Run injects it; don't set it by hand |
+| `PORT` | no | `5713` | no | `5713` (the SPA's Vite dev server on 5712 proxies here) | containers listen on `3000` (the image sets it); Cloud Run injects its own; don't set it by hand |
 | `ENV_FILE` | no | `.env` | no | leave unset (commented out in `.env.example`: it is read before the file) | unset; Cloud Run passes real env vars |
 | `TRUST_PROXY` | yes behind a proxy | `0` | no | `0` | **`1` behind Cloud Run** (the Docker image sets it). Otherwise every client shares one rate-limit bucket and logs show the proxy's IP |
 | `SHUTDOWN_TIMEOUT_MS` | no | `10000` | no | default | keep below Cloud Run's termination grace (10 s by default; up to 25 000 if raised) |
@@ -89,8 +89,9 @@ host). The earlier native install (Laragon on Windows, `localhost:5432`) is no l
 
 - **The local CMS stack** (cl-cms-infra-tofu `local-up.sh`) serves the whole CMS at `http://localhost:5710` with its
   Postgres on `127.0.0.1:5711`. It belongs to the stack: don't seed, reset or roll it back from here.
-- **The standalone API** (`npm run dev`, or the image) uses host port **5713**: `PORT=5713` for `npm run dev`, or
-  `docker run -p 127.0.0.1:5713:3000 …` for the image. Bind host ports to `127.0.0.1`.
+- **The standalone API** (`npm run dev`, or the image) uses host port **5713**: the `PORT` default for `npm run dev`
+  and `npm start`, or `docker run -p 127.0.0.1:5713:3000 …` for the image (inside containers the API listens on 3000).
+  The frontend's dev server is 5712 and proxies `/api` to 5713. Bind host ports to `127.0.0.1`.
 - **Gates and `test:db`** use a throwaway Postgres reached over its container's network, with no host port:
 
   ```sh
