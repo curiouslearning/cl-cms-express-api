@@ -363,8 +363,6 @@ Other assumptions:
 - **A10**: The previous release stays usable during a rollback window. Contents it edits keep serving their last
   snapshot (flagged `snapshot-stale`); contents it creates with references are not served (409) until re-resolved
   (Edge Cases).
-- **A12**: Local ports: the seeded FTM app is `http://localhost:5720/` (ftm-cms 5720–5729; the CMS 5710–5719; 8080 and
-  4200 are not used). Completed specs (010, 011) keep their historical text.
 - **A11** (Q4, recommended and flagged): a new version's schema version must be **greater** than the current one by
   semantic-version precedence; a lower or equal one is **refused** (409 `SCHEMA_VERSION_NOT_GREATER`, with the current
   and the suggested version). Why refuse rather than allow: the game and caches compare versions to detect new content
@@ -372,6 +370,8 @@ Other assumptions:
   suggestion (a minor bump for a breaking change) is **allowed with a warning** (`SCHEMA_VERSION_UNDERSTATES_CHANGE`):
   the suggestion is a heuristic and the admin may know that no existing content is affected. The first version of an
   app may use any valid version (an import keeps its own, such as `2.1.0`).
+- **A12**: Local ports: the seeded FTM app is `http://localhost:5720/` (ftm-cms 5720–5729; the CMS 5710–5719; 8080 and
+  4200 are not used). Completed specs (010, 011) keep their historical text.
 
 ## Answered questions
 
