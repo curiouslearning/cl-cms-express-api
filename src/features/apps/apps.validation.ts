@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { definitionSchema } from './apps.definition';
 
 /** Ids are UUIDs; a malformed one is a 400, never a lookup. */
 export const idParamsSchema = z.object({ id: z.uuid() });
@@ -39,8 +40,17 @@ export const jsonObject = (what: string) =>
 
 const schema = jsonObject('The schema');
 
-/** Without `schema`, the API fetches it from the app (contract v2 §4). */
-export const createAppSchema = z.object({ name, url, schema: schema.optional() }).strict();
+/**
+ * `definition`: the app's first schema version (spec 017). Deprecated: `schema` (imported), or neither (fetched from
+ * the app, contract v2 §4).
+ */
+export const createAppSchema = z
+  .object({ name, url, schema: schema.optional(), definition: definitionSchema.optional() })
+  .strict()
+  .refine((body) => body.schema === undefined || body.definition === undefined, {
+    message: 'Send either a definition or a schema, not both',
+    path: ['definition'],
+  });
 export const updateAppSchema = z.object({ name, url, schema }).partial().strict();
 
 export type CreateAppInput = z.infer<typeof createAppSchema>;
@@ -61,3 +71,26 @@ export const updateContentSchema = z.object({ name, langCode, data }).partial().
 
 export type CreateContentInput = z.infer<typeof createContentSchema>;
 export type UpdateContentInput = z.infer<typeof updateContentSchema>;
+
+// Schema versions (spec 017, contract §8.1) -----------------------------------------------------------------------
+
+/** A revision in a path: an integer ≥ 1 (400 otherwise). */
+export const revisionParamsSchema = z.object({ id: z.uuid(), revision: z.coerce.number().int().min(1) });
+
+const importedFrom = z
+  .object({ source: z.enum(['import-upload', 'import-app-url']), sourceUrl: z.string().trim().max(2048).optional() })
+  .strict();
+
+export const saveSchemaVersionSchema = z
+  .object({ definition: definitionSchema, baseRevision: z.number().int().min(1).nullable(), importedFrom: importedFrom.optional() })
+  .strict();
+
+export const checkDefinitionSchema = z.object({ definition: definitionSchema }).strict();
+
+export const importSchemaSchema = z.discriminatedUnion('from', [
+  z.object({ from: z.literal('upload'), schema: jsonObject('The schema') }).strict(),
+  z.object({ from: z.literal('app-url') }).strict(),
+]);
+
+export type SaveSchemaVersionInput = z.infer<typeof saveSchemaVersionSchema>;
+export type ImportSchemaInput = z.infer<typeof importSchemaSchema>;

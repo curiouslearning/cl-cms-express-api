@@ -40,6 +40,12 @@ export interface SchemaVersionSummaryRecord
   missingContentCount: number;
 }
 
+/** An app's active revision (null when none is active) and its latest revision. */
+export interface SchemaHeads {
+  activeRevision: number | null;
+  latestRevision: number;
+}
+
 /** A schema version to insert: the repository assigns its revision. */
 export type NewSchemaVersion = Omit<AppSchemaVersionRecord, 'revision'>;
 
@@ -137,6 +143,8 @@ export interface AppsRepository {
   ) => Promise<SchemaVersionWrite>;
   /** An app's activations, newest first. */
   listActivations: (appId: string) => Promise<AppSchemaActivationRecord[]>;
+  /** Per app with a version: the active and the latest revision (app lists). */
+  listSchemaHeads: () => Promise<Map<string, SchemaHeads>>;
 
   /** An app's contents without their documents, by name, then language, then id; optionally one language only. */
   listContents: (appId: string, langCode?: string) => Promise<AppContentSummaryRecord[]>;

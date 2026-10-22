@@ -2,6 +2,7 @@
 import type { Router } from 'express';
 import { createAppsRouter, createPublicContentsRouter } from './apps.routes';
 import { createAppsService, type AppsServiceDeps } from './apps.service';
+import { createSchemaVersionsService } from './apps.schema-versions.service';
 
 export { PUBLIC_CONTENTS_PATH } from './apps.service';
 
@@ -38,9 +39,21 @@ export {
   appSchemaVersionsTable,
   appsTable,
 } from './apps.schema';
-export type { App, AppContent, AppContentSummary, AppSummary } from './apps.types';
+export type {
+  App,
+  AppContent,
+  AppContentSummary,
+  AppSummary,
+  CheckResult,
+  Definition,
+  ImportResult,
+  Problem,
+  SchemaVersion,
+  SchemaVersionSummary,
+  VersionSuggestion,
+} from './apps.types';
 
-export interface AppsModuleDeps extends AppsServiceDeps {
+export interface AppsModuleDeps extends Omit<AppsServiceDeps, 'versions'> {
   /** PUBLIC_API_BASE: the origin of `publicUrl` (default: the request's origin). */
   publicApiBase?: string | undefined;
 }
@@ -54,6 +67,12 @@ export interface AppsModule {
 
 /** Composition root for the apps feature. */
 export function appsModule({ publicApiBase, ...deps }: AppsModuleDeps): AppsModule {
-  const service = createAppsService(deps);
-  return { apps: createAppsRouter(service, publicApiBase), publicContents: createPublicContentsRouter(service) };
+  const versions = createSchemaVersionsService({
+    repository: deps.repository,
+    fetchSchema: deps.fetchSchema,
+    ...(deps.now ? { now: deps.now } : {}),
+    ...(deps.generateId ? { generateId: deps.generateId } : {}),
+  });
+  const service = createAppsService({ ...deps, versions });
+  return { apps: createAppsRouter(service, versions, publicApiBase), publicContents: createPublicContentsRouter(service) };
 }

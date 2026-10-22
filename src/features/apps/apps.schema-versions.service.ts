@@ -1,0 +1,299 @@
+// Schema versions of apps (spec 017, contract §8.1): reading, checking, importing and saving versions. Saving never
+// activates a version, except an app's first.
+import { randomUUID } from 'node:crypto';
+import { CodedConflictError, NotFoundError, UnprocessableEntityError } from '@/shared/http/errors';
+import { checkDefinition, type DefinitionCheck } from './apps.compile';
+import { problem, type Definition, type Problem } from './apps.definition';
+import { importJsonSchema } from './apps.import';
+import type {
+  AppRecord,
+  AppSchemaVersionRecord,
+  AppsRepository,
+  NewSchemaVersion,
+  SchemaVersionSummaryRecord,
+} from './apps.repository';
+import { SchemaFetchError, schemaUrlOf, type SchemaFetcher } from './apps.schema-fetcher';
+import type { CheckResult, ImportResult, SchemaStatus, SchemaVersion, SchemaVersionSource, SchemaVersionSummary } from './apps.types';
+import type { ImportSchemaInput, SaveSchemaVersionInput } from './apps.validation';
+import { canonicalJson } from './apps.versioning';
+
+export interface SchemaVersionsServiceDeps {
+  repository: AppsRepository;
+  /** One-time fetch of `<app url>/content-schema.json` for an import from the app URL (contract v2 §4). */
+  fetchSchema: SchemaFetcher;
+  now?: () => Date;
+  generateId?: () => string;
+}
+
+/** A save's result: `created` false when the definition equals the latest version's (nothing saved, 200). */
+export interface SavedVersion {
+  created: boolean;
+  version: SchemaVersion;
+}
+
+/** Where a saved version comes from. */
+export interface VersionProvenance {
+  source: SchemaVersionSource;
+  sourceUrl: string | null;
+}
+
+/** What an app response needs about its schema (contract §8.2). */
+export interface SchemaState {
+  schemaRevision: number | null;
+  latestSchemaRevision: number | null;
+  schemaStatus: SchemaStatus;
+  /** Only when `needs-import`. */
+  schemaProblems?: Problem[];
+}
+
+export interface SchemaVersionsService {
+  /** The active version; 404 for an unknown app or one without a version. */
+  getActive: (appId: string) => Promise<SchemaVersion>;
+  /** Newest first; 404 for an unknown app. */
+  list: (appId: string) => Promise<SchemaVersionSummary[]>;
+  get: (appId: string, revision: number) => Promise<SchemaVersion>;
+  /** Checks a definition against the app's latest version; stores nothing, never 422. */
+  check: (appId: string, definition: Definition) => Promise<CheckResult>;
+  /** Imports a JSON Schema (uploaded, or fetched once from the app URL) and checks it; stores nothing. */
+  importSchema: (appId: string, input: ImportSchemaInput) => Promise<ImportResult>;
+  /** Saves a new version (contract §3.4 "Rules on save"); `by` = the caller's email. */
+  save: (appId: string, input: SaveSchemaVersionInput, by: string) => Promise<SavedVersion>;
+  /**
+   * Saves a checked definition as a version, with its provenance (the builder's save, the deprecated paths, the
+   * start-up import); throws the save's 409/422 errors.
+   */
+  saveDefinition: (
+    app: AppRecord,
+    definition: Definition,
+    baseRevision: number | null,
+    provenance: VersionProvenance,
+    by: string,
+    options?: { schemaFetchedAt?: Date | null; check?: DefinitionCheck },
+  ) => Promise<SavedVersion>;
+  /** The app's latest version, if any. */
+  latestOf: (appId: string) => Promise<AppSchemaVersionRecord | undefined>;
+  /** The schema fields of app responses, for one app. */
+  stateOf: (app: AppRecord) => Promise<SchemaState>;
+  /** The schema fields of app responses, for every app (one read). */
+  statesOf: (apps: readonly AppRecord[]) => Promise<Map<string, SchemaState>>;
+}
+
+const appNotFound = (id: string) => new NotFoundError(`App ${id} not found`);
+
+const toSummary = (row: SchemaVersionSummaryRecord): SchemaVersionSummary => ({
+  id: row.id,
+  appId: row.appId,
+  revision: row.revision,
+  schemaVersion: row.schemaVersion,
+  source: row.source as SchemaVersionSource,
+  sourceUrl: row.sourceUrl,
+  createdAt: row.createdAt.toISOString(),
+  createdBy: row.createdBy,
+  contentCount: row.contentCount,
+  missingContentCount: row.missingContentCount,
+  active: row.active,
+  latest: row.latest,
+});
+
+const toVersion = (record: AppSchemaVersionRecord, summary: SchemaVersionSummaryRecord): SchemaVersion => ({
+  ...toSummary(summary),
+  definition: record.definition,
+  compiled: record.compiled,
+  publicSchema: record.publicSchema,
+  warnings: record.warnings,
+  versionSuggestion: record.versionSuggestion,
+});
+
+const toCheckResult = (check: DefinitionCheck): CheckResult => ({
+  ok: check.ok,
+  errors: check.errors,
+  warnings: check.warnings,
+  compiled: check.compiled,
+  publicSchema: check.publicSchema,
+  versionSuggestion: check.versionSuggestion,
+});
+
+/** A definition without its version string never differs from itself by key order. */
+const sameDefinition = (a: Definition, b: Definition): boolean => canonicalJson(a) === canonicalJson(b);
+
+/** Why a stored legacy schema cannot become a version: the import's refusal or the check's errors. */
+export function legacyProblems(schema: Record<string, unknown>): Problem[] {
+  const imported = importJsonSchema(schema);
+  if (!imported.ok) return [problem('IMPORT_FAILED', 'error', `The stored schema cannot be imported: ${imported.reason}`)];
+  return checkDefinition(imported.definition).errors;
+}
+
+export function createSchemaVersionsService({
+  repository,
+  fetchSchema,
+  now = () => new Date(),
+  generateId = randomUUID,
+}: SchemaVersionsServiceDeps): SchemaVersionsService {
+  const findApp = async (id: string): Promise<AppRecord> => {
+    const row = await repository.findApp(id);
+    if (!row) throw appNotFound(id);
+    return row;
+  };
+
+  /** The version with its list fields (active, latest, counts). */
+  const withSummary = async (record: AppSchemaVersionRecord): Promise<SchemaVersion> => {
+    const summary = (await repository.listSchemaVersions(record.appId)).find((v) => v.id === record.id);
+    if (!summary) throw new NotFoundError(`Schema version ${record.id} not found`);
+    return toVersion(record, summary);
+  };
+
+  const latestOf = async (appId: string): Promise<AppSchemaVersionRecord | undefined> => {
+    const newest = (await repository.listSchemaVersions(appId))[0];
+    return newest === undefined ? undefined : repository.findSchemaVersionById(newest.id);
+  };
+
+  const saveDefinition: SchemaVersionsService['saveDefinition'] = async (app, definition, baseRevision, provenance, by, options = {}) => {
+    const latest = await latestOf(app.id);
+    // Rule 1: the latest version again is no new version.
+    if (latest && latest.schemaVersion === definition.schemaVersion && sameDefinition(latest.definition, definition)) {
+      return { created: false, version: await withSummary(latest) };
+    }
+    const check = options.check ?? checkDefinition(definition, latest?.definition ?? null);
+    if (!check.ok || !check.compiled || !check.publicSchema) {
+      throw new UnprocessableEntityError(
+        'SCHEMA_DEFINITION_INVALID',
+        `The definition has ${String(check.errors.length)} error${check.errors.length === 1 ? '' : 's'}`,
+        { errors: check.errors, warnings: check.warnings, versionSuggestion: check.versionSuggestion },
+      );
+    }
+    const row: NewSchemaVersion = {
+      id: generateId(),
+      appId: app.id,
+      schemaVersion: definition.schemaVersion,
+      definition,
+      compiled: check.compiled,
+      publicSchema: check.publicSchema,
+      warnings: check.warnings,
+      versionSuggestion: check.versionSuggestion,
+      source: provenance.source,
+      sourceUrl: provenance.sourceUrl,
+      createdAt: now(),
+      createdBy: by,
+    };
+    const write = await repository.insertSchemaVersion(row, baseRevision, {
+      activationId: generateId(),
+      ...(options.schemaFetchedAt === undefined ? {} : { schemaFetchedAt: options.schemaFetchedAt }),
+    });
+    switch (write.outcome) {
+      case 'inserted':
+        return { created: true, version: await withSummary(write.version) };
+      case 'not-found':
+        throw appNotFound(app.id);
+      case 'conflict':
+        throw new CodedConflictError(
+          'SCHEMA_REVISION_CONFLICT',
+          `The latest revision is ${write.latestRevision === null ? 'none' : String(write.latestRevision)}, not ${baseRevision === null ? 'none' : String(baseRevision)}: reload the latest version and save again`,
+          { latestRevision: write.latestRevision },
+        );
+      case 'version-taken':
+        throw new CodedConflictError('SCHEMA_VERSION_TAKEN', `Revision ${String(write.revision)} already has the schema version ${definition.schemaVersion}`, {
+          revision: write.revision,
+        });
+      case 'version-not-greater':
+        throw new CodedConflictError(
+          'SCHEMA_VERSION_NOT_GREATER',
+          `The schema version ${definition.schemaVersion} is not greater than the latest version ${write.latestSchemaVersion} (suggested: ${check.versionSuggestion.suggested})`,
+          { latestSchemaVersion: write.latestSchemaVersion, suggested: check.versionSuggestion.suggested },
+        );
+    }
+  };
+
+  const stateFrom = (app: AppRecord, heads: { activeRevision: number | null; latestRevision: number } | undefined): SchemaState => {
+    if (heads !== undefined) {
+      return { schemaRevision: heads.activeRevision, latestSchemaRevision: heads.latestRevision, schemaStatus: 'current' };
+    }
+    // Legacy: not imported yet. It needs an import when its stored schema cannot become a version.
+    const problems = legacyProblems(app.schema);
+    return problems.length === 0
+      ? { schemaRevision: null, latestSchemaRevision: null, schemaStatus: 'current' }
+      : { schemaRevision: null, latestSchemaRevision: null, schemaStatus: 'needs-import', schemaProblems: problems };
+  };
+
+  return {
+    getActive: async (appId) => {
+      const app = await findApp(appId);
+      const active = app.activeSchemaId === null ? undefined : await repository.findSchemaVersionById(app.activeSchemaId);
+      if (!active) throw new NotFoundError(`App ${appId} has no schema version yet`);
+      return withSummary(active);
+    },
+
+    list: async (appId) => {
+      await findApp(appId);
+      return (await repository.listSchemaVersions(appId)).map(toSummary);
+    },
+
+    get: async (appId, revision) => {
+      await findApp(appId);
+      const version = await repository.findSchemaVersion(appId, revision);
+      if (!version) throw new NotFoundError(`App ${appId} has no schema revision ${String(revision)}`);
+      return withSummary(version);
+    },
+
+    check: async (appId, definition) => {
+      await findApp(appId);
+      const latest = await latestOf(appId);
+      return toCheckResult(checkDefinition(definition, latest?.definition ?? null));
+    },
+
+    importSchema: async (appId, input) => {
+      const app = await findApp(appId);
+      let schema: Record<string, unknown>;
+      let provenance: VersionProvenance;
+      if (input.from === 'upload') {
+        schema = input.schema;
+        provenance = { source: 'import-upload', sourceUrl: null };
+      } else {
+        const schemaUrl = schemaUrlOf(app.url);
+        try {
+          schema = await fetchSchema(schemaUrl);
+        } catch (error: unknown) {
+          if (!(error instanceof SchemaFetchError)) throw error;
+          throw new UnprocessableEntityError('SCHEMA_FETCH_FAILED', `Could not fetch the app schema from ${schemaUrl}: ${error.reason}`);
+        }
+        provenance = { source: 'import-app-url', sourceUrl: schemaUrl };
+      }
+      const imported = importJsonSchema(schema);
+      if (!imported.ok) throw new UnprocessableEntityError('IMPORT_FAILED', `The schema cannot be imported: ${imported.reason}`);
+      const latest = await latestOf(appId);
+      const check = checkDefinition(imported.definition, latest?.definition ?? null);
+      return {
+        ...toCheckResult(check),
+        warnings: [...imported.warnings, ...check.warnings],
+        definition: imported.definition,
+        source: provenance.source === 'import-app-url' ? 'import-app-url' : 'import-upload',
+        sourceUrl: provenance.sourceUrl,
+      };
+    },
+
+    save: async (appId, { definition, baseRevision, importedFrom }, by) => {
+      const app = await findApp(appId);
+      const provenance: VersionProvenance =
+        importedFrom === undefined
+          ? { source: 'builder', sourceUrl: null }
+          : { source: importedFrom.source, sourceUrl: importedFrom.source === 'import-app-url' ? (importedFrom.sourceUrl ?? null) : null };
+      return saveDefinition(app, definition, baseRevision, provenance, by);
+    },
+
+    saveDefinition,
+    latestOf,
+
+    stateOf: async (app) => {
+      const versions = await repository.listSchemaVersions(app.id);
+      const latest = versions[0];
+      return stateFrom(
+        app,
+        latest === undefined ? undefined : { activeRevision: versions.find((v) => v.active)?.revision ?? null, latestRevision: latest.revision },
+      );
+    },
+
+    statesOf: async (apps) => {
+      const heads = await repository.listSchemaHeads();
+      return new Map(apps.map((app) => [app.id, stateFrom(app, heads.get(app.id))]));
+    },
+  };
+}

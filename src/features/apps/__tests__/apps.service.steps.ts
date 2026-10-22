@@ -5,6 +5,7 @@ import { featurePath } from '@test/support/test-app';
 import type { AppsRepository } from '../apps.repository';
 import { createMockAppsRepository } from '../apps.repository.mock';
 import { SchemaFetchError } from '../apps.schema-fetcher';
+import { createSchemaVersionsService } from '../apps.schema-versions.service';
 import { createAppsService, type AppsService } from '../apps.service';
 import type { App, AppContent } from '../apps.types';
 
@@ -39,6 +40,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     repository = createMockAppsRepository({ apps: [], contents: [], schemaVersions: [], activations: [] }, { languageExists: (code) => Promise.resolve(languages.includes(code)) });
     service = createAppsService({
       repository,
+      versions: createSchemaVersionsService({ repository, fetchSchema, now: () => clock }),
       fetchSchema,
       languageExists: (code) => Promise.resolve(code === 'en' || languages.includes(code)),
       now: () => clock,

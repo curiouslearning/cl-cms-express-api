@@ -156,7 +156,7 @@ with the other `[P]` tasks of its phase.
   - **Add / change**: `apps.repository.ts`, `.mock.ts`, `.postgres.ts` (transaction with the app row locked
     `FOR UPDATE`), `apps.fixtures.ts`, `seedApps`, the scenarios above.
 
-- [ ] T011 [US1] [US2] Schema endpoints: active schema, versions, save, check, import, with the version suggestion
+- [X] T011 [US1] [US2] Schema endpoints: active schema, versions, save, check, import, with the version suggestion
   against the latest.
   - **Red first**: `apps.api.feature` / `apps.service.feature`: `GET …/schema` → the **active** version (404 without a
     version); after saving revision 2 it is still revision 1; `GET …/schema/versions` (`active`, `latest`,

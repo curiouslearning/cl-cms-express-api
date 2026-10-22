@@ -7,7 +7,7 @@ import path from 'node:path';
 import { strToU8, zipSync } from 'fflate';
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
 import request, { type Response, type Test } from 'supertest';
-import { ftmEnglishStarterFixture, ftmSchemaFixture, ftmSchemaVersionFixture } from '@/features/apps';
+import { ftmDefinitionFixture, ftmEnglishStarterFixture, ftmSchemaFixture, ftmSchemaVersionFixture, type Definition } from '@/features/apps';
 import { fixtureZip, solidPng, type ContentItemRecord } from '@/features/content-items';
 import { hashToken, MCP_TOKEN_PREFIX, TOKEN_PERMISSIONS } from '@/features/mcp-tokens';
 import { SESSION_COOKIE } from '@/features/session';
@@ -1265,6 +1265,78 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
 
   when(/^I PATCH "([^"]*)" with the English starter fixture plus "([^"]*)" set to "([^"]*)"$/, async (url: string, key: string, value: string) => {
     await send('PATCH', url, JSON.stringify({ data: { ...starterDocument(), [key]: value } }));
+  });
+
+  // Schema builder (spec 017) -----------------------------------------------------------------------------------
+
+  type Node = Record<string, unknown>;
+  const fieldOf = (definition: Definition, name: string, key: string): Node => {
+    const owner = definition.definitions[name];
+    if (owner?.type !== 'object') throw new Error(`The FTM definition has no object definition "${name}"`);
+    const found = owner.fields.find((f) => f.key === key);
+    if (!found) throw new Error(`The FTM definition's "${name}" has no field "${key}"`);
+    return found;
+  };
+
+  /**
+   * The FTM 2.1.0 definition with a change: `the 3.0.0 change` (StoneText a grapheme reference, PromptAudio a sound
+   * reference, as the quickstart), `a new title`, `an optional field "<key>"`, or `no change`.
+   */
+  const ftmDefinitionWith = (change: string, version: string): Definition => {
+    const definition = ftmDefinitionFixture();
+    definition.schemaVersion = version;
+    if (change === 'the 3.0.0 change') {
+      fieldOf(definition, 'stone', 'StoneText')['node'] = { type: 'reference', title: 'Stone text', to: ['grapheme'] };
+      fieldOf(definition, 'prompt', 'PromptAudio')['node'] = { type: 'reference', title: 'Prompt recording', to: ['sound'] };
+    } else if (change === 'a new title') {
+      definition.root.title = 'Feed The Monster content (retitled)';
+    } else if (change.startsWith('an optional field ')) {
+      definition.root.fields.push({ key: change.slice('an optional field '.length).replaceAll('"', ''), required: false, node: { type: 'string' } });
+    } else if (change !== 'no change') {
+      throw new Error(`Unknown change "${change}"`);
+    }
+    return definition;
+  };
+
+  when(
+    /^I POST the FTM definition with (.+) at "([^"]*)" on (?:no base|base (\d+))( imported from an upload)? to "([^"]*)"$/,
+    async (change: string, version: string, base: string | undefined, imported: string | undefined, url: string) => {
+      const body: Record<string, unknown> = { definition: ftmDefinitionWith(change, version), baseRevision: base === undefined ? null : Number(base) };
+      if (imported !== undefined) body['importedFrom'] = { source: 'import-upload' };
+      await send('POST', url, JSON.stringify(body));
+    },
+  );
+
+  when(/^I check the FTM definition with (.+) at "([^"]*)" at "([^"]*)"$/, async (change: string, version: string, url: string) => {
+    await send('POST', url, JSON.stringify({ definition: ftmDefinitionWith(change, version) }));
+  });
+
+  when(/^I create the app "([^"]*)" at "([^"]*)" with the FTM definition with (.+) at "([^"]*)"$/, async (name: string, appUrl: string, change: string, version: string) => {
+    await send('POST', '/api/apps', JSON.stringify({ name, url: appUrl, definition: ftmDefinitionWith(change, version) }));
+  });
+
+  when(/^I import the FTM schema fixture by upload to "([^"]*)"$/, async (url: string) => {
+    await send('POST', url, JSON.stringify({ from: 'upload', schema: ftmSchemaFixture() }));
+  });
+
+  then(/^the response field "(.*)" should be exactly the FTM definition fixture$/, (path: string) => {
+    expect(JSON.stringify(field(path))).toBe(JSON.stringify(ftmDefinitionFixture()));
+  });
+
+  then(/^the response field "(.*)" should be a list whose "(.*)" values are "(.*)"$/, (path: string, key: string, values: string) => {
+    const items = field(path);
+    if (!Array.isArray(items)) throw new Error(`${path} is not a list: ${JSON.stringify(items)}`);
+    expect(items.map((item) => String((item as Record<string, unknown>)[key]))).toEqual(values === '' ? [] : values.split(', '));
+  });
+
+  then(/^the response list should have "(.*)" values "(.*)"$/, (key: string, values: string) => {
+    expect(list().map((item) => String((item as Record<string, unknown>)[key]))).toEqual(values === '' ? [] : values.split(', '));
+  });
+
+  then(/^the response field "(.*)" should contain an item with "(.*)" equal to (.+)$/, (path: string, key: string, json: string) => {
+    const items = field(path);
+    if (!Array.isArray(items)) throw new Error(`${path} is not a list: ${JSON.stringify(items)}`);
+    expect(items.some((item) => JSON.stringify((item as Record<string, unknown>)[key]) === JSON.stringify(JSON.parse(json)))).toBe(true);
   });
 
   then(/^the response field "(.*)" should be exactly the compiled schema of the FTM definition fixture$/, (path: string) => {

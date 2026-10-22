@@ -139,6 +139,16 @@ export function createMockAppsRepository(
       })();
       return Promise.resolve(write);
     },
+    listSchemaHeads: () => {
+      const heads = new Map<string, { activeRevision: number | null; latestRevision: number }>();
+      for (const v of versions) {
+        const head = heads.get(v.appId) ?? { activeRevision: null, latestRevision: 0 };
+        if (apps.get(v.appId)?.activeSchemaId === v.id) head.activeRevision = v.revision;
+        head.latestRevision = Math.max(head.latestRevision, v.revision);
+        heads.set(v.appId, head);
+      }
+      return Promise.resolve(heads);
+    },
     listActivations: (appId) =>
       Promise.resolve(
         activations

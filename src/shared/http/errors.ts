@@ -58,6 +58,13 @@ export class ConflictError extends AppError {
   }
 }
 
+/** A 409 whose code names the conflict (e.g. `SCHEMA_REVISION_CONFLICT`), with `details` the client acts on. */
+export class CodedConflictError extends AppError {
+  constructor(code: string, message: string, details?: unknown) {
+    super(409, code, message, details);
+  }
+}
+
 /**
  * 422: the request is well-formed, but what it refers to cannot be processed (a content document that does not match
  * its schema, a schema that cannot be fetched). The code names the reason.

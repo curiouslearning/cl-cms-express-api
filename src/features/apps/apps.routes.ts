@@ -1,20 +1,25 @@
 import { Router, type Request } from 'express';
 import { ADMIN_ROLES, currentUser, EDITOR_ROLES, requireRole } from '@/shared/auth/auth';
 import { publicBaseOf } from '@/shared/http/public-base';
+import type { SchemaVersionsService } from './apps.schema-versions.service';
 import type { AppsService } from './apps.service';
 import {
+  checkDefinitionSchema,
   contentListQuerySchema,
   contentParamsSchema,
   createAppSchema,
   createContentSchema,
   idParamsSchema,
+  importSchemaSchema,
   publicContentParamsSchema,
+  revisionParamsSchema,
+  saveSchemaVersionSchema,
   updateAppSchema,
   updateContentSchema,
 } from './apps.validation';
 
 /** Mounted at /api/apps (signed-in; JSON bodies up to 5 MB, parsed after authentication). */
-export function createAppsRouter(service: AppsService, publicApiBase?: string): Router {
+export function createAppsRouter(service: AppsService, versions: SchemaVersionsService, publicApiBase?: string): Router {
   const router = Router();
   const base = (req: Request): string => publicBaseOf(req, publicApiBase);
   const adminOnly = requireRole(ADMIN_ROLES);
@@ -45,6 +50,41 @@ export function createAppsRouter(service: AppsService, publicApiBase?: string): 
   router.delete('/:id', adminOnly, async (req, res) => {
     await service.deleteApp(idParamsSchema.parse(req.params).id);
     res.status(204).end();
+  });
+
+  // Schema versions (spec 017, contract §8.1) ----------------------------------------------------------------------
+
+  router.get('/:id/schema', async (req, res) => {
+    res.json(await versions.getActive(idParamsSchema.parse(req.params).id));
+  });
+
+  router.get('/:id/schema/versions', async (req, res) => {
+    res.json(await versions.list(idParamsSchema.parse(req.params).id));
+  });
+
+  router.get('/:id/schema/versions/:revision', async (req, res) => {
+    const { id, revision } = revisionParamsSchema.parse(req.params);
+    res.json(await versions.get(id, revision));
+  });
+
+  router.post('/:id/schema/versions', adminOnly, async (req, res) => {
+    const { id } = idParamsSchema.parse(req.params);
+    const saved = await versions.save(id, saveSchemaVersionSchema.parse(req.body), currentUser(req).email);
+    if (!saved.created) {
+      res.json(saved.version);
+      return;
+    }
+    res.status(201).location(`${req.baseUrl}/${id}/schema/versions/${String(saved.version.revision)}`).json(saved.version);
+  });
+
+  router.post('/:id/schema/check', adminOnly, async (req, res) => {
+    const { id } = idParamsSchema.parse(req.params);
+    res.json(await versions.check(id, checkDefinitionSchema.parse(req.body).definition));
+  });
+
+  router.post('/:id/schema/import', adminOnly, async (req, res) => {
+    const { id } = idParamsSchema.parse(req.params);
+    res.json(await versions.importSchema(id, importSchemaSchema.parse(req.body)));
   });
 
   // Contents ------------------------------------------------------------------------------------------------------

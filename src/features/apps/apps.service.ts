@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { ConflictError, NotFoundError, UnprocessableEntityError, ValidationError } from '@/shared/http/errors';
+import { checkDefinition } from './apps.compile';
 import { checkSchema, createValidatorCache, type ValidatorCache } from './apps.json-schema';
 import type {
   AppContentPatch,
@@ -10,11 +11,14 @@ import type {
   AppsRepository,
 } from './apps.repository';
 import { SchemaFetchError, schemaUrlOf, type SchemaFetcher } from './apps.schema-fetcher';
+import type { SchemaState, SchemaVersionsService } from './apps.schema-versions.service';
 import type { App, AppContent, AppContentSummary, AppSummary } from './apps.types';
 import type { CreateAppInput, CreateContentInput, UpdateAppInput, UpdateContentInput } from './apps.validation';
 
 export interface AppsServiceDeps {
   repository: AppsRepository;
+  /** Schema versions (spec 017): an app created with a definition saves it as its first version. */
+  versions: SchemaVersionsService;
   /** Loads `<app url>/content-schema.json` (contract v2 §4); stubbed in tests. */
   fetchSchema: SchemaFetcher;
   /** Supplied by the languages feature (wired in app.ts); the repository re-checks atomically with the write. */
@@ -28,7 +32,7 @@ export interface AppsServiceDeps {
 export interface AppsService {
   listApps: () => Promise<AppSummary[]>;
   getApp: (id: string) => Promise<App>;
-  /** `by` = the caller's email. Without `schema`, it is fetched from the app. */
+  /** `by` = the caller's email. With `definition`, it is saved as version 1; deprecated: `schema`, or fetched from the app. */
   createApp: (input: CreateAppInput, by: string) => Promise<App>;
   /** Fetches the app's schema again and stores it like a PATCH of `schema` (contents untouched). */
   reloadSchema: (id: string) => Promise<App>;
@@ -81,7 +85,7 @@ const toContent = (row: AppContentRecord, base: string): AppContent => ({
 const unknownLanguage = (code: string) =>
   new ValidationError(`Unknown language "${code}"`, [{ path: ['langCode'], message: `Unknown language "${code}"` }]);
 
-const toSummary = (row: AppRecord, contentCount: number): AppSummary => ({
+const toSummary = (row: AppRecord, contentCount: number, state: SchemaState): AppSummary => ({
   id: row.id,
   name: row.name,
   url: row.url,
@@ -89,14 +93,18 @@ const toSummary = (row: AppRecord, contentCount: number): AppSummary => ({
   contentCount,
   createdAt: row.createdAt.toISOString(),
   updatedAt: row.updatedAt.toISOString(),
+  schemaRevision: state.schemaRevision,
+  latestSchemaRevision: state.latestSchemaRevision,
+  schemaStatus: state.schemaStatus,
 });
 
-export const toApp = (row: AppRecord, contentCount: number): App => ({
-  ...toSummary(row, contentCount),
+export const toApp = (row: AppRecord, contentCount: number, state: SchemaState): App => ({
+  ...toSummary(row, contentCount, state),
   schema: row.schema,
   createdBy: row.createdBy,
   schemaUrl: schemaUrlOf(row.url),
   schemaFetchedAt: row.schemaFetchedAt?.toISOString() ?? null,
+  ...(state.schemaProblems === undefined ? {} : { schemaProblems: state.schemaProblems }),
 });
 
 /**
@@ -136,6 +144,7 @@ const contentNameTaken = (name: string, langCode: string) =>
 
 export function createAppsService({
   repository,
+  versions,
   fetchSchema,
   languageExists,
   validators = createValidatorCache(),
@@ -143,6 +152,7 @@ export function createAppsService({
   generateId = randomUUID,
 }: AppsServiceDeps): AppsService {
   const countOf = async (id: string): Promise<number> => (await repository.contentCounts()).get(id) ?? 0;
+  const appOf = async (row: AppRecord): Promise<App> => toApp(row, await countOf(row.id), await versions.stateOf(row));
 
   const findApp = async (id: string): Promise<AppRecord> => {
     const row = await repository.findApp(id);
@@ -171,12 +181,43 @@ export function createAppsService({
   return {
     listApps: async () => {
       const [apps, counts] = await Promise.all([repository.listApps(), repository.contentCounts()]);
-      return apps.map((row) => toSummary(row, counts.get(row.id) ?? 0));
+      const states = await versions.statesOf(apps);
+      return apps.flatMap((row) => {
+        const state = states.get(row.id);
+        return state === undefined ? [] : [toSummary(row, counts.get(row.id) ?? 0, state)];
+      });
     },
 
-    getApp: async (id) => toApp(await findApp(id), await countOf(id)),
+    getApp: async (id) => appOf(await findApp(id)),
 
-    createApp: async ({ name, url, schema: uploaded }, by) => {
+    createApp: async ({ name, url, schema: uploaded, definition }, by) => {
+      if (definition !== undefined) {
+        // Checked before the app exists, so an invalid definition creates nothing.
+        const check = checkDefinition(definition);
+        if (!check.ok || !check.compiled) {
+          throw new UnprocessableEntityError(
+            'SCHEMA_DEFINITION_INVALID',
+            `The definition has ${String(check.errors.length)} error${check.errors.length === 1 ? '' : 's'}`,
+            { errors: check.errors, warnings: check.warnings, versionSuggestion: check.versionSuggestion },
+          );
+        }
+        const at = now();
+        const row = await repository.insertApp({
+          id: generateId(),
+          name,
+          url,
+          schema: check.compiled,
+          schemaVersion: definition.schemaVersion,
+          schemaFetchedAt: null,
+          activeSchemaId: null,
+          createdAt: at,
+          updatedAt: at,
+          createdBy: by,
+        });
+        if (row === 'taken') throw nameTaken(name);
+        await versions.saveDefinition(row, definition, null, { source: 'builder', sourceUrl: null }, by, { check });
+        return appOf(await findApp(row.id));
+      }
       let schema: Record<string, unknown>;
       let schemaVersion: string;
       if (uploaded === undefined) {
@@ -201,7 +242,7 @@ export function createAppsService({
         createdBy: by,
       });
       if (row === 'taken') throw nameTaken(name);
-      return toApp(row, 0);
+      return appOf(row);
     },
 
     updateApp: async (id, { name, url, schema }) => {
@@ -218,7 +259,7 @@ export function createAppsService({
       const row = await repository.updateApp(id, patch);
       if (row === 'not-found') throw appNotFound(id);
       if (row === 'taken') throw nameTaken(name ?? '');
-      return toApp(row, await countOf(id));
+      return appOf(row);
     },
 
     reloadSchema: async (id) => {
@@ -227,7 +268,7 @@ export function createAppsService({
       const row = await repository.updateApp(id, { schema, schemaVersion, schemaFetchedAt: at, updatedAt: at });
       // Deleted meanwhile; a schema patch cannot take a name.
       if (typeof row !== 'object') throw appNotFound(id);
-      return toApp(row, await countOf(id));
+      return appOf(row);
     },
 
     deleteApp: async (id) => {

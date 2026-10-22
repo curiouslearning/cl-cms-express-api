@@ -80,6 +80,8 @@ export function validateWith(validate: ValidateFunction, data: unknown): Content
 /** What the cache needs to know about an app. */
 export interface SchemaOwner {
   id: string;
+  /** The active schema version (spec 017): part of the cache key. */
+  activeSchemaId?: string | null;
   schemaVersion: string;
   schema: Record<string, unknown>;
 }
@@ -96,8 +98,9 @@ export interface ValidatorCacheOptions {
 }
 
 /**
- * Compiled validators keyed by app id, schema version and a hash of the schema text: an admin may change a schema
- * without bumping its version, and each server instance has its own cache (research R2).
+ * Compiled validators keyed by app id, active schema version (spec 017), schema version and a hash of the schema
+ * text: an admin may change a schema without bumping its version, and each server instance has its own cache
+ * (research R2).
  */
 export function createValidatorCache({
   max = DEFAULT_VALIDATOR_CACHE_SIZE,
@@ -105,9 +108,9 @@ export function createValidatorCache({
 }: ValidatorCacheOptions = {}): ValidatorCache {
   const validators = new Map<string, ValidateFunction>();
 
-  const validatorFor = ({ id, schemaVersion, schema }: SchemaOwner): ValidateFunction => {
+  const validatorFor = ({ id, activeSchemaId, schemaVersion, schema }: SchemaOwner): ValidateFunction => {
     const hash = createHash('sha256').update(JSON.stringify(schema)).digest('hex');
-    const key = `${id}\u0000${schemaVersion}\u0000${hash}`;
+    const key = `${id}\u0000${activeSchemaId ?? ''}\u0000${schemaVersion}\u0000${hash}`;
     const cached = validators.get(key);
     if (cached) {
       // Most recently used last.

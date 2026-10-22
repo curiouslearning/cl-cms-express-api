@@ -195,6 +195,25 @@ export function createPostgresAppsRepository(
         }
         return { outcome: 'inserted', version, activated: first };
       }),
+    listSchemaHeads: async () => {
+      const rows = await db
+        .select({
+          appId: appSchemaVersionsTable.appId,
+          id: appSchemaVersionsTable.id,
+          revision: appSchemaVersionsTable.revision,
+          activeSchemaId: appsTable.activeSchemaId,
+        })
+        .from(appSchemaVersionsTable)
+        .innerJoin(appsTable, eq(appsTable.id, appSchemaVersionsTable.appId));
+      const heads = new Map<string, { activeRevision: number | null; latestRevision: number }>();
+      for (const row of rows) {
+        const head = heads.get(row.appId) ?? { activeRevision: null, latestRevision: 0 };
+        if (row.activeSchemaId === row.id) head.activeRevision = row.revision;
+        head.latestRevision = Math.max(head.latestRevision, row.revision);
+        heads.set(row.appId, head);
+      }
+      return heads;
+    },
     listActivations: async (appId): Promise<AppSchemaActivationRecord[]> =>
       db
         .select(activationColumns)

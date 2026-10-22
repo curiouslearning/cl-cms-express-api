@@ -1697,8 +1697,10 @@ paths:
     post:
       tags: [apps]
       operationId: createApp
-      summary: Register an app; its content schema is uploaded or fetched from the app
+      summary: Register an app with its first schema version (a definition); deprecated, a schema uploaded or fetched
       description: >-
+        Spec 017: `{ name, url, definition }` saves the definition as revision 1 (`source: builder`), active; errors are
+        422 `SCHEMA_DEFINITION_INVALID`. The bodies below without `definition` are deprecated.
         Bodies under /api/apps may be up to 5 MB and are parsed only after authentication. The schema must be a JSON
         object with a non-empty string `x-schema-version` that compiles with Ajv 8 (draft 2020-12, strict mode, no
         `format` support); otherwise 400 `VALIDATION_ERROR` with `details[0].path = ["schema"]`. Without `schema`, the
@@ -1719,6 +1721,7 @@ paths:
                 name: { type: string, minLength: 1, maxLength: 100, description: Trimmed; unique, case-sensitive. }
                 url: { type: string, format: uri, maxLength: 2048, description: 'Absolute http(s) URL without a username or password (400 otherwise); trimmed.' }
                 schema: { $ref: '#/components/schemas/AppSchemaDocument' }
+                definition: { $ref: '#/components/schemas/Definition' }
       responses:
         '201':
           description: Created.
@@ -1732,7 +1735,7 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '409': { $ref: '#/components/responses/Conflict' }
         '413': { $ref: '#/components/responses/PayloadTooLarge' }
-        '422': { $ref: '#/components/responses/SchemaFetchFailed' }
+        '422': { $ref: '#/components/responses/SchemaDefinitionInvalid' }
   /api/apps/{id}:
     parameters:
       - $ref: '#/components/parameters/Id'
@@ -1815,6 +1818,182 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/SchemaFetchFailed' }
+  /api/apps/{id}/schema:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [apps]
+      operationId: getActiveAppSchema
+      summary: The app's active schema version (spec 017)
+      description: >-
+        The version in use: what `app.schema` holds and what selects the content version the public URL serves. 404
+        for an unknown app or one with no version yet (legacy).
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: The active version.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SchemaVersion' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/apps/{id}/schema/versions:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [apps]
+      operationId: listAppSchemaVersions
+      summary: The app's schema versions, newest (highest revision) first
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: Versions.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/SchemaVersionSummary' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [apps]
+      operationId: saveAppSchemaVersion
+      summary: Save a definition as a new, immutable schema version (not active unless it is the app's first)
+      description: >-
+        Contract §3.4 "Rules on save": the latest version's definition and `schemaVersion` again → 200 with it, nothing
+        saved; `baseRevision` not the latest revision → 409 `SCHEMA_REVISION_CONFLICT` (`details.latestRevision`); a
+        `schemaVersion` used by an earlier version → 409 `SCHEMA_VERSION_TAKEN` (`details.revision`); not greater than
+        the latest version's → 409 `SCHEMA_VERSION_NOT_GREATER` (`details.latestSchemaVersion`, `details.suggested`);
+        errors → 422 `SCHEMA_DEFINITION_INVALID` (`details.errors`, `warnings`, `versionSuggestion`). A smaller bump
+        than suggested is saved with the warning `SCHEMA_VERSION_UNDERSTATES_CHANGE`. Saving never changes the active
+        version, except that an app's first version is activated with it.
+      x-roles: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [definition, baseRevision]
+              properties:
+                definition: { $ref: '#/components/schemas/Definition' }
+                baseRevision: { type: [integer, 'null'], minimum: 1, description: The latest revision the admin started from; null when the app has none. }
+                importedFrom:
+                  type: object
+                  additionalProperties: false
+                  required: [source]
+                  properties:
+                    source: { type: string, enum: [import-upload, import-app-url] }
+                    sourceUrl: { type: string, maxLength: 2048 }
+      responses:
+        '200':
+          description: The latest version, unchanged (the definition and schemaVersion equal it).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SchemaVersion' }
+        '201':
+          description: Saved.
+          headers:
+            Location: { $ref: '#/components/headers/Location' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SchemaVersion' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/SchemaVersionConflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '422': { $ref: '#/components/responses/SchemaDefinitionInvalid' }
+  /api/apps/{id}/schema/versions/{revision}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/Revision'
+    get:
+      tags: [apps]
+      operationId: getAppSchemaVersion
+      summary: One schema version with its definition, compiled schemas and warnings
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: The version.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SchemaVersion' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/apps/{id}/schema/check:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [apps]
+      operationId: checkAppSchemaDefinition
+      summary: Check a definition against the app's latest version without saving (never a 422)
+      x-roles: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [definition]
+              properties:
+                definition: { $ref: '#/components/schemas/Definition' }
+      responses:
+        '200':
+          description: The check; errors are in the body.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CheckResult' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+  /api/apps/{id}/schema/import:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [apps]
+      operationId: importAppSchema
+      summary: Convert a JSON Schema 2020-12 (uploaded, or fetched once from the app URL) into a definition; saves nothing
+      description: >-
+        `{ "from": "upload", "schema": {…} }` or `{ "from": "app-url" }` (a one-time fetch of `schemaUrl` with the
+        contract v2 §4 limits). 422 `IMPORT_FAILED` names why the schema cannot be imported; 422 `SCHEMA_FETCH_FAILED`
+        when the fetch fails. Save the result with `POST …/schema/versions` and `importedFrom`.
+      x-roles: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  additionalProperties: false
+                  required: [from, schema]
+                  properties:
+                    from: { type: string, enum: [upload] }
+                    schema: { type: object }
+                - type: object
+                  additionalProperties: false
+                  required: [from]
+                  properties:
+                    from: { type: string, enum: [app-url] }
+      responses:
+        '200':
+          description: The import, checked.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ImportResult' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '422': { $ref: '#/components/responses/ImportFailed' }
   /api/apps/{id}/contents:
     parameters:
       - $ref: '#/components/parameters/Id'
@@ -2017,6 +2196,12 @@ components:
       in: path
       required: true
       schema: { type: string, format: uuid }
+    Revision:
+      name: revision
+      in: path
+      required: true
+      description: A schema version's revision (an integer ≥ 1; 400 otherwise).
+      schema: { type: integer, minimum: 1 }
     EngineSlug:
       name: slug
       in: path
@@ -2144,6 +2329,27 @@ components:
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
+    SchemaDefinitionInvalid:
+      description: >-
+        `SCHEMA_DEFINITION_INVALID`: the definition has errors (contract §7.1). `details` is
+        `{ errors: [Problem], warnings: [Problem], versionSuggestion: VersionSuggestion }`. The deprecated create by
+        fetch answers `SCHEMA_FETCH_FAILED` when the fetch fails.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    SchemaVersionConflict:
+      description: >-
+        `SCHEMA_REVISION_CONFLICT` (`details.latestRevision`), `SCHEMA_VERSION_TAKEN` (`details.revision`) or
+        `SCHEMA_VERSION_NOT_GREATER` (`details.latestSchemaVersion`, `details.suggested`), contract §7.2; `CONFLICT` for
+        a taken app name.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    ImportFailed:
+      description: '`IMPORT_FAILED` (the message names the reason, contract §4) or `SCHEMA_FETCH_FAILED`.'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
     TooManyRequests:
       description: '`TOO_MANY_REQUESTS`: over the per-IP limit (see the info text). Carries `Retry-After`.'
       headers:
@@ -2172,15 +2378,21 @@ components:
       additionalProperties: true
     AppSummary:
       type: object
-      required: [id, name, url, schemaVersion, contentCount, createdAt, updatedAt]
+      required: [id, name, url, schemaVersion, contentCount, createdAt, updatedAt, schemaRevision, latestSchemaRevision, schemaStatus]
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
         url: { type: string }
-        schemaVersion: { type: string, description: 'The schema''s `x-schema-version`.' }
+        schemaVersion: { type: string, description: 'The active schema version''s `x-schema-version`.' }
         contentCount: { type: integer, minimum: 0 }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
+        schemaRevision: { type: [integer, 'null'], description: The active schema version's revision; null when the app has no version. }
+        latestSchemaRevision: { type: [integer, 'null'], description: The highest revision; null when the app has no version. }
+        schemaStatus:
+          type: string
+          enum: [current, needs-import]
+          description: '`needs-import` when the stored schema could not become a schema version (`schemaProblems` says why).'
     AppContentSummary:
       type: object
       required: [id, appId, name, langCode, schemaVersion, createdAt, updatedAt, publicUrl]
@@ -2226,6 +2438,97 @@ components:
               type: [string, 'null']
               format: date-time
               description: The last successful fetch of the schema from the app; null when it was uploaded.
+            schemaProblems:
+              type: array
+              items: { $ref: '#/components/schemas/Problem' }
+              description: Only when `schemaStatus` is `needs-import`.
+    Problem:
+      type: object
+      description: A definition error or warning (contract §7.1).
+      required: [code, severity, message]
+      properties:
+        code: { type: string }
+        severity: { type: string, enum: [error, warning, strong-warning] }
+        message: { type: string }
+        path: { type: string, description: 'Instance path template (`[]` any item, `{}` any other map key).' }
+        at: { type: string, description: JSON Pointer of the node in the definition. }
+        depth: { type: integer }
+    Change:
+      type: object
+      required: [code, path, message]
+      properties:
+        code: { type: string }
+        path: { type: string }
+        at: { type: string, description: JSON Pointer into the new definition; absent for removals. }
+        message: { type: string }
+    VersionSuggestion:
+      type: object
+      description: The suggested next schema version against the app's latest version (contract §3.4).
+      required: [latest, bump, suggested, breakingChanges, additiveChanges]
+      properties:
+        latest: { type: [string, 'null'] }
+        bump: { type: string, enum: [initial, none, patch, minor, major] }
+        suggested: { type: string }
+        breakingChanges: { type: array, items: { $ref: '#/components/schemas/Change' } }
+        additiveChanges: { type: array, items: { $ref: '#/components/schemas/Change' } }
+    Definition:
+      type: object
+      description: >-
+        A `cms-definition/1` document (contract §2): `{ format, schemaVersion, root, definitions? }`, `root` an object
+        or map node; nodes `string`, `integer`, `number`, `boolean`, `enum`, `object`, `map`, `array`, `reference`,
+        `union`, `ref` and `raw`. A wrong shape is a 400 with paths into the body.
+      required: [format, schemaVersion, root]
+      properties:
+        format: { type: string, enum: [cms-definition/1] }
+        schemaVersion: { type: string }
+        root: { type: object }
+        definitions: { type: object, additionalProperties: { type: object } }
+    SchemaVersionSummary:
+      type: object
+      required: [id, appId, revision, schemaVersion, source, sourceUrl, createdAt, createdBy, contentCount, missingContentCount, active, latest]
+      properties:
+        id: { type: string, format: uuid }
+        appId: { type: string, format: uuid }
+        revision: { type: integer, minimum: 1 }
+        schemaVersion: { type: string }
+        source: { type: string, enum: [builder, import-upload, import-app-url, legacy] }
+        sourceUrl: { type: [string, 'null'] }
+        createdAt: { type: string, format: date-time }
+        createdBy: { type: string, description: Email; `system` for the legacy import. }
+        contentCount: { type: integer, minimum: 0, description: Contents with a live content version for it. }
+        missingContentCount: { type: integer, minimum: 0, description: Contents without one (what blocks activating it). }
+        active: { type: boolean }
+        latest: { type: boolean }
+    SchemaVersion:
+      allOf:
+        - $ref: '#/components/schemas/SchemaVersionSummary'
+        - type: object
+          required: [definition, compiled, publicSchema, warnings, versionSuggestion]
+          properties:
+            definition: { $ref: '#/components/schemas/Definition' }
+            compiled: { type: object, description: The authoring schema (contract §5.1). }
+            publicSchema: { type: object, description: The public schema (contract §5.2). }
+            warnings: { type: array, items: { $ref: '#/components/schemas/Problem' } }
+            versionSuggestion: { $ref: '#/components/schemas/VersionSuggestion' }
+    CheckResult:
+      type: object
+      required: [ok, errors, warnings, compiled, publicSchema, versionSuggestion]
+      properties:
+        ok: { type: boolean }
+        errors: { type: array, items: { $ref: '#/components/schemas/Problem' } }
+        warnings: { type: array, items: { $ref: '#/components/schemas/Problem' } }
+        compiled: { type: [object, 'null'] }
+        publicSchema: { type: [object, 'null'] }
+        versionSuggestion: { $ref: '#/components/schemas/VersionSuggestion' }
+    ImportResult:
+      allOf:
+        - $ref: '#/components/schemas/CheckResult'
+        - type: object
+          required: [definition, source, sourceUrl]
+          properties:
+            definition: { $ref: '#/components/schemas/Definition' }
+            source: { type: string, enum: [import-upload, import-app-url] }
+            sourceUrl: { type: [string, 'null'] }
     MediaUpload:
       type: object
       required: [file]
