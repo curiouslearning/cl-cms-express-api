@@ -73,7 +73,7 @@ node dist/db.js rollback (--to <tag|none> | --steps <n>) [--deployment <name>] [
 |---|---|
 | `--to <tag>` | Roll back every applied migration newer than `<tag>`, newest first; `<tag>` stays applied. `none` rolls back all. Idempotent: when the head already is `<tag>`, nothing changes and the exit code is 0 |
 | `--steps <n>` | Roll back the newest `n` applied migrations (developer use; not idempotent; deploy scripts use `--to`) |
-| `--deployment <name>` | Required on a marked database, and must equal its marker; refused on an unmarked one. The deploy passes `"$CMS_DEPLOYMENT"` |
+| `--deployment <name>` | Required on a marked database, and must equal its marker; refused on an unmarked one. **[T014]** The deploy passes the marker read from the `deployment:` line of `status`, and only when that line equals `CMS_DEPLOYMENT`; it passes no flag when the line is `none` (see "Changed in T014") |
 | `--allow-data-loss` | Lets a down drop a guarded table that has rows or a guarded column that has values. Never pass it automatically |
 | `--dry-run` | Report the plan and what holds data; change nothing; same exit code as the real run would give |
 

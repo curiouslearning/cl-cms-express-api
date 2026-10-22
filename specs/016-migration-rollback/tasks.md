@@ -140,3 +140,7 @@ One commit per task; typecheck, lint, test:coverage, build and test:db pass befo
     whose lock wait times out fails, migrates nothing and closes its pool connection rather than returning it.
   - **Change**: `migrate.ts` takes `pg_advisory_lock` on one dedicated connection (checked out of a pool, or the given
     client), runs `migrate()` on a Drizzle instance over it and unlocks in `finally`; `research.md` R9 corrected.
+
+- [X] T017 [US4] [US5] Contract: the `--deployment` row of the flag table follows T014.
+  - **Change**: `contracts/rollback-cli.md` still said "the deploy passes `"$CMS_DEPLOYMENT"`"; it now says the deploy
+    passes the marker read from `status`'s `deployment:` line (equal to `CMS_DEPLOYMENT`), and no flag for `none`.
