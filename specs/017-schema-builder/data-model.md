@@ -32,6 +32,7 @@ pinned version's `x-schema-version`).
 | `compiled` | json | no | authoring schema (contract §5.1) |
 | `public_schema` | json | no | public schema (contract §5.2) |
 | `warnings` | json | no | the warnings at save time (contract §7), `[]` when none |
+| `version_suggestion` | json | no | the `VersionSuggestion` at save time (contract §3.4: bump, suggested, breaking and additive changes against the version it replaced) |
 | `source` | text | no | `builder` \| `import-upload` \| `import-app-url` \| `legacy` |
 | `source_url` | text | yes | the fetched URL for `import-app-url`; else null |
 | `created_at` | instant | no | |
@@ -46,8 +47,8 @@ Constraints: `unique (app_id, revision)` `app_schema_versions_app_revision_uniqu
 |---|---|---|---|
 | `content_id` | text | no | the content |
 | `path` | text | no | JSON Pointer of the reference in the authoring document (`/Levels/0/Puzzles/2/prompt/PromptText`) |
-| `ref_type` | text | no | `grapheme` \| `word` |
-| `target_id` | text | no | grapheme or word id |
+| `ref_type` | text | no | `grapheme` \| `word` \| `sound` |
+| `target_id` | text | no | grapheme, word or sound id |
 | `fingerprint` | text | no | SHA-256 hex of the canonical projection with an empty base (research R12) |
 
 Constraints: primary key `(content_id, path)`; index `app_content_references_target_idx` on `(ref_type, target_id)`
@@ -96,14 +97,14 @@ guards; `npm run test:db` (016 `rollback.db.feature`) proves up → down → up 
 |---|---|
 | `listSchemaVersions(appId)` | versions newest first, with the number of contents pinned to each |
 | `findSchemaVersion(appId, revision)` / `findSchemaVersionById(id)` | the version or `undefined` |
-| `insertSchemaVersion(row without revision, baseRevision: number \| null, legacyFetchedAt?)` | atomic: app exists (`not-found`), current revision = base (`conflict` + current revision), version string free (`version-taken`); assigns `revision`; sets `apps.current_schema_id`, `schema`, `schema_version`, `schema_fetched_at`, `updated_at` |
+| `insertSchemaVersion(row without revision, baseRevision: number \| null, legacyFetchedAt?)` | atomic: app exists (`not-found`), current revision = base (`conflict` + current revision), version string free (`version-taken` + its revision), greater than the current version's when there is one (`version-not-greater` + the current string); assigns `revision`; sets `apps.current_schema_id`, `schema`, `schema_version`, `schema_fetched_at`, `updated_at` |
 | `insertContent(row, references)` | as today plus the reference rows, atomically |
 | `updateContent(id, patch, references?)` | as today; `references`, when given, replace the content's rows atomically |
 | `deleteContent(id)` | also deletes its reference rows |
 | `deleteApp(id)` | also deletes its versions (still refused while it has contents) |
 | `listReferences(contentIds)` | the reference rows of these contents, by content then path |
-| `countReferences(type, targetIds)` | rows referencing any of these targets |
-| `findUsages(type, targetId)` | `{ appId, appName, contentId, contentName, langCode, paths[] }` by app name, content name, language |
+| `countReferences(targets: { type, id }[])` | distinct contents referencing any of these targets (grapheme delete: the grapheme and its sounds; sound delete: the sound and its grapheme) |
+| `findUsages(targets: { type, id }[])` | `{ appId, appName, contentId, contentName, langCode, references: [{ path, type, id }] }` by app name, content name, language; references by path |
 | `pinLegacyContents(appId, schemaId, schemaVersion)` | sets `schema_id` on the app's contents with null `schema_id` and that version string; returns the count |
 
 ## State rules

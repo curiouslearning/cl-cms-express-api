@@ -1,6 +1,7 @@
 # Schema builder and resolved references — cross-project contract
 
-Status: draft v4 of the app-management contract (2026-10-22). Extends v3
+Status: draft v4 of the app-management contract (2026-10-22; revised the same day with the user's answers to Q1–Q6:
+sound references, the version suggestion and breaking changes §3.4, `SCHEMA_VERSION_NOT_GREATER`). Extends v3
 (`specs/011-public-phonics-audio/contracts/app-management-contract.md`); where they differ, this document wins.
 Owner: orchestrator. Projects: `cl-cms-express-api/` (implements), `cl-cms-app/` (builder UI and content form),
 `ftm-cms/` (reads resolved documents, content-schema 3.0.0). Spec: `specs/017-schema-builder/spec.md`.
@@ -18,12 +19,15 @@ Roles: **admin** = `ADMIN_ROLES`; **editor** = `EDITOR_ROLES` (editors and admin
   schema** (the documents the app/game receives) (§5).
 - The CMS no longer fetches `<appUrl>/content-schema.json` by itself. A JSON Schema can be **imported** (upload, or a
   one-time fetch from the app URL on an admin's request) (§4). Old endpoints are deprecated, still working (§8.4).
-- Reference fields store `{ "type", "id" }` in the authoring document. On save the API checks them and stores a
-  **resolved document** where each reference is the full public grapheme/word object (§6). The public content endpoint
+- Reference fields store `{ "type", "id" }` in the authoring document (`type` = `grapheme`, `word` or `sound`). On save
+  the API checks them and stores a **resolved document** where each reference is the full public grapheme, word or
+  sound object (§6).
+- The admin sets the schema version; the CMS **suggests** it (major / minor / patch from the changes since the current
+  version) and lists the breaking changes (§3.4). Versions only go up. The public content endpoint
   serves the resolved document.
 - Guardrails: depth warnings, a stronger warning for nested lists of objects, depth > 8 refused (§3).
-- Contents show **schema outdated** and **references outdated**; editors can **re-resolve** (§9). Referenced
-  graphemes, sounds and words cannot be deleted (409) and have "where used" lists (§8.5).
+- Contents show **schema outdated** and **references outdated**; editors can **re-resolve** one content at a time (§9).
+  Referenced graphemes, sounds and words cannot be deleted (409) and have "where used" lists (§8.5).
 
 ## 2. Definition format (`cms-definition/1`)
 
@@ -41,7 +45,7 @@ Roles: **admin** = `ADMIN_ROLES`; **editor** = `EDITOR_ROLES` (editors and admin
 | Key | Type | Rules |
 |---|---|---|
 | `format` | `"cms-definition/1"` | required, exact |
-| `schemaVersion` | string | required; semantic version `MAJOR.MINOR.PATCH[-pre]` (`^(0\|[1-9]\d*)\.(0\|[1-9]\d*)\.(0\|[1-9]\d*)(-[0-9A-Za-z.-]+)?$`); compiles to top-level `x-schema-version`; unique per app (§8.1) |
+| `schemaVersion` | string | required; semantic version `MAJOR.MINOR.PATCH[-pre]` (`^(0\|[1-9]\d*)\.(0\|[1-9]\d*)\.(0\|[1-9]\d*)(-[0-9A-Za-z.-]+)?$`); compiles to top-level `x-schema-version`; set by the admin, suggested by the CMS (§3.4); unique per app and greater than the current version (§8.1) |
 | `root` | object node or map node | required; its `title`/`description` are the document's |
 | `definitions` | object, name → node | optional (default `{}`); names match `^[A-Za-z][A-Za-z0-9_]{0,63}$`; at most 200; order kept |
 
@@ -92,12 +96,14 @@ node (and may be required), every other key uses `values`. Example: FTM `OtherAu
 
 ### 2.8 `reference` (strict)
 
-`{ "type": "reference", "to": ["grapheme"] | ["word"] | ["grapheme", "word"] }`.
+`{ "type": "reference", "to": [Kind…] }`, `to` = 1–3 distinct kinds among `"grapheme"`, `"word"`, `"sound"`, in any
+combination (`["sound"]`, `["sound", "word"]`, …). A **sound** is one grapheme sound (a grapheme–phoneme
+correspondence with its recording).
 
-- The authoring document stores **`{ "type": "grapheme" | "word", "id": "<uuid>" }`**: exactly these two keys,
-  `type` one of `to`. Free text is invalid.
-- On save the target must exist and belong to the content's language (§6.4).
-- The resolved document holds the public object (§6.1, §6.2) instead.
+- The authoring document stores **`{ "type": "grapheme" | "word" | "sound", "id": "<uuid>" }`**: exactly these two
+  keys, `type` one of `to`, `id` the grapheme, word or sound id. Free text is invalid.
+- On save the target must exist and belong to the content's language; a sound's language is its grapheme's (§6.5).
+- The resolved document holds the public object (§6.1, §6.2, §6.3) instead.
 - A reference is a field value only: not a map key, enum value or union option. It is a leaf for depth (§3.1).
 
 ### 2.9 `union` (primitive)
@@ -152,8 +158,9 @@ references.
 }
 ```
 
-A 3.0.0 definition would turn `StoneText` into `{ "type": "reference", "to": ["grapheme"] }` and `PromptText` into
-`{ "type": "reference", "to": ["grapheme", "word"] }`.
+A 3.0.0 definition (designed by ftm-dev, §11) would turn `StoneText` into `{ "type": "reference", "to": ["grapheme"] }`,
+`PromptText` into `{ "type": "reference", "to": ["grapheme", "word"] }` and `PromptAudio` into
+`{ "type": "reference", "to": ["sound"] }` (or `["sound", "word"]` if Word levels keep the whole word's recording).
 
 ## 3. Guardrails
 
@@ -207,6 +214,94 @@ A `pattern` (in `string` nodes, union options and `raw` fragments, and every `pa
 
 Known residual risk (admin-only, accepted): polynomial backtracking from adjacent quantifiers (`\s*\s*$`) is not
 detected.
+
+### 3.4 Version suggestion and breaking changes
+
+The admin sets `schemaVersion`; the CMS **suggests** it. Check, import and save responses carry a `VersionSuggestion`
+computed by comparing the definition with the app's **current** version (the **old** definition). A saved version
+stores the suggestion it was saved with.
+
+```ts
+interface VersionSuggestion {
+  current: string | null;            // the current version's schemaVersion; null when the app has none
+  bump: 'initial' | 'none' | 'patch' | 'minor' | 'major';
+  suggested: string;                 // see "Suggested version"
+  breakingChanges: Change[];         // bump is major exactly when this is not empty
+  additiveChanges: Change[];
+}
+interface Change {
+  code: string;                      // tables below
+  path: string;                      // instance path template, as §3.2 ("" = the root)
+  at?: string;                       // JSON Pointer into the NEW definition (absent for removals)
+  message: string;                   // human-readable, names the old and new value where useful
+}
+```
+
+**How the definitions are compared.** Both definitions are expanded (every `ref` replaced by its definition at the
+place of use, as for depth), so renaming or reorganising named definitions is not a change by itself. Nodes are paired
+by instance path: object/map fields by `key`, array items by `[]`, map values by `{}`. Keys are compared exactly, so a
+**renamed field is a removed field plus an added field**. Changes are listed in pre-order of the new definition, then
+removals in pre-order of the old one.
+
+**Breaking** (existing content valid under the old version may be invalid under the new one) → `major`:
+
+| Code | Change |
+|---|---|
+| `FIELD_REMOVED` | a field (object field or map named field) of the old definition is gone (includes a rename). For an object this refuses documents that still have the key; for a map, the key's value now falls under `values` |
+| `FIELD_NOW_REQUIRED` | an optional field becomes required |
+| `REQUIRED_FIELD_ADDED` | a new field is required |
+| `TYPE_CHANGED` | the node type changes, except the widenings listed as additive (e.g. `string` → `integer`, `number` → `integer`, `union` → a primitive, `array` → `object`, `enum` → `string` unless every old value is a string and the new string has no constraint, any node → or from `reference`) |
+| `MAP_CLOSED` | `map` → `object` (other keys are no longer allowed) |
+| `CONSTRAINT_TIGHTENED` | `minLength`, `minimum`, `minItems` added or raised; `maxLength`, `maximum`, `maxItems` added or lowered (also inside union options) |
+| `PATTERN_CHANGED` | a `pattern` added or changed (regular expressions are not compared for inclusion) |
+| `ENUM_VALUE_REMOVED` | an enum value is gone |
+| `UNION_OPTION_REMOVED` | a union option type is gone |
+| `REFERENCE_KIND_REMOVED` | a kind is gone from a reference's `to` |
+| `RAW_CHANGED` | a `raw` fragment differs (canonical JSON), or a node becomes or stops being `raw` (fragments are not analysed) |
+
+**Additive** (everything valid before stays valid; new things become possible) → `minor` when there is no breaking
+change:
+
+| Code | Change |
+|---|---|
+| `OPTIONAL_FIELD_ADDED` | a new field that is not required |
+| `FIELD_NOW_OPTIONAL` | a required field becomes optional |
+| `TYPE_WIDENED` | `integer` → `number`; a primitive → a `union` with an option of that type whose constraints are not tighter; `enum` of strings → unconstrained `string`; `object` → `map` with the same fields |
+| `CONSTRAINT_LOOSENED` | a min removed or lowered, a max removed or raised, a pattern removed |
+| `ENUM_VALUE_ADDED` | a new enum value |
+| `UNION_OPTION_ADDED` | a new union option type |
+| `REFERENCE_KIND_ADDED` | a new kind in `to` |
+
+**Annotation-only** → `patch`: anything else that makes the definitions differ (canonical JSON, ignoring
+`schemaVersion`) without a breaking or additive change: `title`, `description`, `default`, `pickFrom`, field order,
+named definitions renamed, added or removed without changing any expanded node. Annotation changes are not listed.
+
+**Bump and suggested version**:
+
+| `bump` | When | `suggested` (from `current` = `X.Y.Z[-pre]`) |
+|---|---|---|
+| `initial` | the app has no current version (new app, `needs-import`) | `1.0.0` |
+| `none` | the definitions are equal (ignoring `schemaVersion`) | `current` |
+| `patch` | annotation-only | `X.Y.(Z+1)` |
+| `minor` | additive changes, no breaking change | `X.(Y+1).0` |
+| `major` | at least one breaking change | `(X+1).0.0` |
+
+A pre-release suffix of `current` is dropped. Breaking means "for content valid under the old version"; it does not
+look at the stored contents (a breaking change that no content hits still suggests `major`).
+
+**Rules on save** (in this order; A2, A11):
+
+1. Same definition and same `schemaVersion` as the current version → 200, nothing saved.
+2. `schemaVersion` equal to any earlier version's of the app → 409 `SCHEMA_VERSION_TAKEN`.
+3. An app with a current version: `schemaVersion` not greater than the current one by semantic-version precedence → 409
+   `SCHEMA_VERSION_NOT_GREATER` with `{ currentSchemaVersion, suggested }`. **Refused rather than allowed**
+   (assumption A11): games and caches compare versions to detect new content shapes.
+4. Greater than current, but the chosen version's own bump (`major` if `X` grew, `minor` if only `Y` grew, else
+   `patch`) is smaller than `bump` (for example `3.1.0` after `3.0.0` with a breaking change) → saved, with the warning
+   `SCHEMA_VERSION_UNDERSTATES_CHANGE` in the version's `warnings`; the check endpoint reports the same warning for the
+   definition's `schemaVersion` (assumption A11: the suggestion is a heuristic and the
+   admin may know no content is affected).
+5. An app without a current version accepts any valid `schemaVersion` (an import keeps its own, e.g. `2.1.0`).
 
 ## 4. Import (JSON Schema 2020-12 → definition)
 
@@ -285,7 +380,9 @@ empty. `x-cms-source` (from `pickFrom`) is a string when it has one value, else 
 }
 ```
 
-`x-cms-ref` is always an array (`["grapheme"]`, `["word"]` or `["grapheme","word"]`), matching `properties.type.enum`.
+`x-cms-ref` is always an array of the node's kinds in the canonical order `grapheme`, `word`, `sound` (for example
+`["grapheme"]`, `["sound"]`, `["word","sound"]`), and equals `properties.type.enum`. The `id` pattern is the same for
+every kind.
 
 **Keywords every validator of the authoring schema must register** (annotations, no validate function):
 `x-schema-version` (`schemaType: "string"`), `x-cms-source`, `x-cms-ref`.
@@ -295,10 +392,11 @@ empty. `x-cms-source` (from `pickFrom`) is a string when it has one value, else 
 Same as the authoring schema except:
 
 - no `x-cms-source` and no `x-cms-ref` anywhere (only `x-schema-version` is registered by the app's validators);
-- a `reference` compiles to `{ "$ref": "#/$defs/cms-grapheme" }`, `{ "$ref": "#/$defs/cms-word" }` or
-  `{ "anyOf": [ { "$ref": "#/$defs/cms-grapheme" }, { "$ref": "#/$defs/cms-word" } ] }`, with the node's
-  `title`/`description`;
-- `$defs` gains `cms-grapheme`, `cms-word` and `cms-sound` (only those used) describing §6. These are **open** objects
+- a `reference` with one kind compiles to `{ "$ref": "#/$defs/cms-<kind>" }`; with several, to
+  `{ "anyOf": [ { "$ref": "#/$defs/cms-grapheme" }, { "$ref": "#/$defs/cms-word" }, { "$ref": "#/$defs/cms-sound" } ] }`
+  (its kinds, canonical order); each with the node's `title`/`description`;
+- `$defs` gains, only as used: `cms-grapheme` (§6.1), `cms-word` (§6.2), `cms-sound` (§6.3, a referenced sound) and
+  `cms-grapheme-sound` (the sound inside a grapheme's `sounds` and a word's `segments`). These are **open** objects
   (no `additionalProperties: false`): the CMS may add keys later; readers ignore unknown keys. The `cms-` prefix is
   reserved (definition names cannot use it).
 
@@ -322,7 +420,8 @@ Same as the authoring schema except:
 }
 ```
 
-- `imageUrl`: absolute, `null` when the grapheme has no image. `sounds`: by the grapheme's sort order; `audioUrl`
+- `imageUrl`: absolute, `null` when the grapheme has no image. `sounds` (each a **grapheme sound**:
+  `{ id, phoneme, audioUrl }`, schema `cms-grapheme-sound`): by the grapheme's sort order; `audioUrl`
   absolute, `null` when the sound has no audio; `phoneme.ipa` may be `null`.
 - **Left out**: `notes` (editor-only), `languageCode` (the content's language), `createdAt`/`updatedAt` (audit),
   `hasImage`/`hasAudio` (same as a non-null URL), `sortOrder` (the array order), phoneme ids (internal).
@@ -346,10 +445,26 @@ Same as the authoring schema except:
 }
 ```
 
-`audioUrl` absolute or `null`; `segments` in word order (the segment's sound and the text of its grapheme). Left out
-as for graphemes.
+`audioUrl` absolute or `null`; `segments` in word order (the segment's grapheme `{ id, text }` and its grapheme sound,
+§6.1). Left out as for graphemes.
 
-### 6.3 URLs
+### 6.3 Public sound (a referenced sound)
+
+```json
+{
+  "type": "sound",
+  "id": "30000000-0000-4000-8000-000000000003",
+  "phoneme": { "label": "/k/", "ipa": "k" },
+  "audioUrl": "https://api.example.org/api/public/graphemes/10000000-0000-4000-8000-000000000003/sounds/30000000-0000-4000-8000-000000000003/audio",
+  "grapheme": { "id": "10000000-0000-4000-8000-000000000003", "text": "c" }
+}
+```
+
+The grapheme sound of §6.1 plus `type` and its `grapheme` (`{ id, text }`), so a consumer knows which grapheme it
+belongs to. `audioUrl` absolute or `null`. Left out: the grapheme's other sounds, image and notes; `sortOrder`;
+phoneme ids; timestamps. A change to the grapheme's text changes this projection (the reference becomes outdated).
+
+### 6.4 URLs
 
 Absolute, built with `PUBLIC_API_BASE` (else the saving request's origin) **at save time**, like `publicUrl`. Routes:
 `/api/public/graphemes/:graphemeId/sounds/:soundId/audio`, `/api/public/words/:wordId/audio` (v3) and, **new**,
@@ -357,19 +472,19 @@ Absolute, built with `PUBLIC_API_BASE` (else the saving request's origin) **at s
 with a strong `ETag` (304 on `If-None-Match`), `Content-Type` the stored image type, 404 JSON when the grapheme is
 unknown or has no image, 400 for a malformed id. Files are replaced in place (same URL).
 
-### 6.4 Resolution on save
+### 6.5 Resolution on save
 
 Applies to `POST /api/apps/:id/contents`, every `PATCH /api/apps/:id/contents/:contentId`, and re-resolve (§8.3):
 
 1. `data` is validated against the app's **current** authoring schema (re-resolve: the pinned one). Problems → 422
    `CONTENT_INVALID` (as v2).
 2. Each reference is checked: exists (`REFERENCE_NOT_FOUND`), belongs to the content's `langCode`
-   (`REFERENCE_WRONG_LANGUAGE`). Problems → 422 `CONTENT_INVALID`, `details` = `[{ "path", "message", "code" }]` with
+   (`REFERENCE_WRONG_LANGUAGE`; a sound through its grapheme). Problems → 422 `CONTENT_INVALID`, `details` = `[{ "path", "message", "code" }]` with
    the JSON Pointer of each reference (e.g. `/Levels/0/Puzzles/2/targetstones/0/StoneText`).
 3. Stored: `data` (authoring, unchanged), the pinned version, the reference list, and the resolved document (each
-   reference replaced by §6.1/§6.2).
+   reference replaced by §6.1, §6.2 or §6.3).
 
-### 6.5 Public content endpoint (changed)
+### 6.6 Public content endpoint (changed)
 
 `GET /api/public/contents/:contentId` — unchanged path, auth (none), CORS and `Cache-Control: no-store`. Body: the
 **resolved document** (the authoring document when it has no references, or when its snapshot is stale: §9). New
@@ -398,7 +513,7 @@ for problems not tied to an instance location (e.g. `SCHEMA_VERSION_INVALID`, `D
 | `DEFAULT_INVALID` | error | a default that does not satisfy its node |
 | `ENUM_INVALID` | error | empty, duplicate values, or over 500 |
 | `UNION_INVALID` | error | < 2 or > 4 options, duplicate option types |
-| `REFERENCE_TYPES_INVALID` | error | `to` empty or with duplicates |
+| `REFERENCE_TYPES_INVALID` | error | `to` empty, with duplicates, or with a kind other than `grapheme`, `word`, `sound` |
 | `PICK_FROM_INVALID` | error | `pickFrom` on a `ref` whose definition is not a string, or empty/duplicates |
 | `PATTERN_INVALID` / `PATTERN_UNSAFE` | error | §3.3 |
 | `RAW_INVALID` | error | a raw fragment that does not compile, or contains `x-cms-ref` |
@@ -410,6 +525,7 @@ for problems not tied to an instance location (e.g. `SCHEMA_VERSION_INVALID`, `D
 | `DEFINITION_UNUSED` | warning | a definition no field uses |
 | `IMPORTED_AS_RAW` | warning | import kept a fragment as-is (message lists the keywords) |
 | `IMPORT_DROPPED_ANNOTATION` | warning | import dropped an annotation |
+| `SCHEMA_VERSION_UNDERSTATES_CHANGE` | warning | `schemaVersion` is greater than the current one but a smaller bump than suggested (§3.4); no `path` |
 
 A definition whose **shape** is wrong (unknown `type`, missing `key`, wrong value types, unknown keys) is a 400
 `VALIDATION_ERROR` with Zod paths into the request body (`["definition","root","fields",3,"node","type"]`), before any
@@ -419,13 +535,14 @@ of the checks above.
 
 | Status | `code` | Where | `details` |
 |---|---|---|---|
-| 422 | `SCHEMA_DEFINITION_INVALID` | save a version; deprecated create/patch/reload | `{ "errors": [Problem], "warnings": [Problem] }` |
+| 422 | `SCHEMA_DEFINITION_INVALID` | save a version; deprecated create/patch/reload | `{ "errors": [Problem], "warnings": [Problem], "versionSuggestion": VersionSuggestion }` |
 | 409 | `SCHEMA_REVISION_CONFLICT` | save with a stale `baseRevision` | `{ "currentRevision": 4 }` |
-| 409 | `SCHEMA_VERSION_TAKEN` | `schemaVersion` used by an earlier, different version | `{ "revision": 2 }` |
+| 409 | `SCHEMA_VERSION_TAKEN` | `schemaVersion` used by an earlier version of the app | `{ "revision": 2 }` |
+| 409 | `SCHEMA_VERSION_NOT_GREATER` | `schemaVersion` not greater than the current version's (§3.4) | `{ "currentSchemaVersion": "3.0.0", "suggested": "4.0.0" }` |
 | 422 | `IMPORT_FAILED` | import refused (§4) | — |
 | 422 | `SCHEMA_FETCH_FAILED` | one-time fetch failed (as v2 §4) | — |
 | 422 | `CONTENT_INVALID` | content save / re-resolve | `[{ "path", "message", "code"? }]`; `code` = `REFERENCE_NOT_FOUND` \| `REFERENCE_WRONG_LANGUAGE` for reference problems |
-| 409 | `REFERENCED` | delete of a referenced grapheme, sound (its grapheme is referenced) or word | `{ "contentCount": 3 }` |
+| 409 | `REFERENCED` | delete of a grapheme (it or one of its sounds is referenced), a sound (it or its grapheme is referenced) or a word (it is referenced) | `{ "contentCount": 3 }` |
 | 404 | `NOT_FOUND` | schema of an app with no version; unknown revision | — |
 
 ## 8. Endpoints
@@ -437,7 +554,7 @@ of the checks above.
 | GET | `/api/apps/:id/schema` | signed-in | — | 200 current `SchemaVersion`; 404 app unknown or no version yet |
 | GET | `/api/apps/:id/schema/versions` | signed-in | — | 200 `[SchemaVersionSummary]`, newest first |
 | GET | `/api/apps/:id/schema/versions/:revision` | signed-in | `revision` integer ≥ 1 (400 otherwise) | 200 `SchemaVersion`; 404 |
-| POST | `/api/apps/:id/schema/versions` | admin | `{ "definition": Definition, "baseRevision": int \| null, "importedFrom"?: { "source": "import-upload" \| "import-app-url", "sourceUrl"?: string } }` | 201 `SchemaVersion` + `Location: /api/apps/:id/schema/versions/:revision`; 200 current `SchemaVersion` when the definition (canonical JSON) and `schemaVersion` equal the current version's (nothing saved); 400; 404 app; 409 `SCHEMA_REVISION_CONFLICT`, `SCHEMA_VERSION_TAKEN`; 422 `SCHEMA_DEFINITION_INVALID` |
+| POST | `/api/apps/:id/schema/versions` | admin | `{ "definition": Definition, "baseRevision": int \| null, "importedFrom"?: { "source": "import-upload" \| "import-app-url", "sourceUrl"?: string } }` | 201 `SchemaVersion` + `Location: /api/apps/:id/schema/versions/:revision`; 200 current `SchemaVersion` when the definition (canonical JSON) and `schemaVersion` equal the current version's (nothing saved); 400; 404 app; 409 `SCHEMA_REVISION_CONFLICT`, `SCHEMA_VERSION_TAKEN`, `SCHEMA_VERSION_NOT_GREATER`; 422 `SCHEMA_DEFINITION_INVALID` |
 | POST | `/api/apps/:id/schema/check` | admin | `{ "definition": Definition }` | 200 `CheckResult`; 400 shape; 404 app. Never 422: errors are in the body |
 | POST | `/api/apps/:id/schema/import` | admin | `{ "from": "upload", "schema": object }` or `{ "from": "app-url" }` | 200 `ImportResult`; 400; 404; 422 `IMPORT_FAILED`, `SCHEMA_FETCH_FAILED` |
 
@@ -454,11 +571,14 @@ interface SchemaVersion extends SchemaVersionSummary {
   compiled: object;              // §5.1 authoring schema
   publicSchema: object;          // §5.2
   warnings: Problem[];           // as computed at save time
+  versionSuggestion: VersionSuggestion;   // §3.4, as computed at save time (against the version it replaced)
 }
 interface CheckResult {
   ok: boolean;                   // no error
   errors: Problem[]; warnings: Problem[];
   compiled: object | null; publicSchema: object | null;   // null when ok is false
+  versionSuggestion: VersionSuggestion;   // §3.4, against the app's current version; computed even when ok is false
+                                          // (shape-valid definitions only)
 }
 interface ImportResult extends CheckResult {
   definition: Definition;        // possibly with raw nodes; may not be saveable (ok false)
@@ -466,8 +586,9 @@ interface ImportResult extends CheckResult {
 }
 ```
 
-`baseRevision` is the revision the admin started from (`null` when the app has none). `schemaVersion` must differ from
-every earlier version of the app with a different definition (assumption A2; open question Q4).
+`baseRevision` is the revision the admin started from (`null` when the app has none). `schemaVersion` rules: §3.4
+"Rules on save". The 422 `SCHEMA_DEFINITION_INVALID` details also carry `versionSuggestion`. The builder should
+pre-fill `schemaVersion` with `versionSuggestion.suggested` and show `breakingChanges`.
 
 ### 8.2 Apps (changed)
 
@@ -475,8 +596,8 @@ every earlier version of the app with a different definition (assumption A2; ope
 |---|---|---|
 | GET | `/api/apps`, `/api/apps/:id` | `AppSummary` adds `schemaRevision: number \| null`, `schemaStatus: "current" \| "needs-import"`. `App.schema` = the current version's authoring schema (§5.1) (legacy apps: the stored schema). `App` adds `schemaProblems: Problem[]` (only when `needs-import`). `schemaUrl`, `schemaFetchedAt`: deprecated |
 | POST | `/api/apps` | New body `{ name, url, definition }` → 201; saves revision 1 (`source: builder`); 422 `SCHEMA_DEFINITION_INVALID`. Deprecated bodies: `{ name, url, schema }` (import + save, `import-upload`) and `{ name, url }` (one-time fetch + import + save, `import-app-url`), both with the deprecation headers |
-| PATCH | `/api/apps/:id` | `{ name?, url? }` unchanged. `schema` deprecated: import + save as a new version on the current revision. `definition` is not accepted here (use §8.1) |
-| POST | `/api/apps/:id/schema/reload` | Deprecated: one-time fetch + import + save as a new version |
+| PATCH | `/api/apps/:id` | `{ name?, url? }` unchanged. `schema` deprecated: import + save as a new version on the current revision (the §3.4 save rules apply: 409 `SCHEMA_VERSION_TAKEN` / `SCHEMA_VERSION_NOT_GREATER`). `definition` is not accepted here (use §8.1) |
+| POST | `/api/apps/:id/schema/reload` | Deprecated: one-time fetch + import + save as a new version (same rules; an unchanged schema is a 200 no-op) |
 | DELETE | `/api/apps/:id` | Also deletes its versions (still 409 while it has contents) |
 
 Deprecation headers on each deprecated use: `Deprecation: @1792627200` (RFC 9745; 2026-10-22) and
@@ -489,13 +610,13 @@ They are removed in a later release.
 |---|---|---|
 | GET | `/api/apps/:id/contents` | `AppContentSummary` adds `schemaRevision: number \| null`, `schemaOutdated: boolean`, `referencesOutdated: boolean` |
 | GET | `/api/apps/:id/contents/:contentId` | `AppContent` adds `resolvedAt: string \| null`, `outdatedReferences: OutdatedReference[]` |
-| POST / PATCH | `/api/apps/:id/contents[/:contentId]` | Validation, references and storage per §6.4; 422 `CONTENT_INVALID` with reference codes |
-| POST | `/api/apps/:id/contents/:contentId/resolve` | **New** (editor). No body. Rebuilds the resolved document from the stored `data` and the current graphemes/words; keeps `data` and the pinned version; sets `updatedAt`/`updatedBy`/`resolvedAt`. 200 `AppContent`; 404; 422 `CONTENT_INVALID` |
+| POST / PATCH | `/api/apps/:id/contents[/:contentId]` | Validation, references and storage per §6.5; 422 `CONTENT_INVALID` with reference codes |
+| POST | `/api/apps/:id/contents/:contentId/resolve` | **New** (editor). No body. Rebuilds the resolved document from the stored `data` and the current graphemes, words and sounds; one content per call (a bulk action is a possible follow-up); keeps `data` and the pinned version; sets `updatedAt`/`updatedBy`/`resolvedAt`. 200 `AppContent`; 404; 422 `CONTENT_INVALID` |
 
 ```ts
 interface OutdatedReference {
   path: string;                                  // JSON Pointer in data
-  type: 'grapheme' | 'word'; id: string;
+  type: 'grapheme' | 'word' | 'sound'; id: string;
   reason: 'changed' | 'missing' | 'wrong-language' | 'snapshot-stale';
 }
 ```
@@ -504,25 +625,29 @@ interface OutdatedReference {
 
 ### 8.4 Public (changed / new)
 
-- `GET /api/public/contents/:contentId`: §6.5.
-- `GET /api/public/graphemes/:graphemeId/image`: new, §6.3.
+- `GET /api/public/contents/:contentId`: §6.6.
+- `GET /api/public/graphemes/:graphemeId/image`: new, §6.4.
 
 ### 8.5 Phonics (changed / new)
 
 | Method | Path | Role | Change |
 |---|---|---|---|
-| DELETE | `/api/graphemes/:id` | editor | 409 `REFERENCED` when content references the grapheme |
-| DELETE | `/api/graphemes/:id/sounds/:soundId` | editor | 409 `REFERENCED` when content references the sound's grapheme |
+| DELETE | `/api/graphemes/:id` | editor | 409 `REFERENCED` when content references the grapheme or any of its sounds |
+| DELETE | `/api/graphemes/:id/sounds/:soundId` | editor | 409 `REFERENCED` when content references the sound or its grapheme |
 | DELETE | `/api/words/:id` | editor | 409 `REFERENCED` when content references the word |
-| GET | `/api/graphemes/:id/usages` | signed-in | **New**. 200 `[Usage]`; 404 unknown grapheme |
+| GET | `/api/graphemes/:id/usages` | signed-in | **New**. 200 `[Usage]`: references to the grapheme and to its sounds; 404 unknown grapheme |
+| GET | `/api/graphemes/:id/sounds/:soundId/usages` | signed-in | **New**. 200 `[Usage]`: references to the sound and to its grapheme (what blocks deleting it); 404 unknown grapheme or sound, or a sound of another grapheme |
 | GET | `/api/words/:id/usages` | signed-in | **New**. 200 `[Usage]`; 404 unknown word |
 
 ```ts
-interface Usage { appId: string; appName: string; contentId: string; contentName: string; langCode: string; paths: string[] }
+interface Usage {
+  appId: string; appName: string; contentId: string; contentName: string; langCode: string;
+  references: { path: string; type: 'grapheme' | 'word' | 'sound'; id: string }[];   // by path
+}
 ```
 
-Ordered by app name, content name, language. Deleting a sound's audio or a grapheme's image stays allowed (assumption
-A9, open question Q2); such contents become `referencesOutdated` (`changed`).
+Ordered by app name, content name, language. Deleting a sound's or word's audio or a grapheme's image stays allowed
+(assumption A9, confirmed); such contents become `referencesOutdated` (`changed`).
 
 ## 9. Flags
 
@@ -538,32 +663,42 @@ an editor action: neither flag changes the public document by itself.
 
 - **Builder** (admin): edit the §2 tree (all node types except creating `raw`; `raw` shown read-only and deletable),
   named definitions, `schemaVersion`. Call `POST …/schema/check` for live errors and warnings (debounced) and show
-  them at `at`/`path`, `strong-warning` more prominently. Save with `POST …/schema/versions` and `baseRevision`;
-  handle 409 `SCHEMA_REVISION_CONFLICT` (reload and merge) and `SCHEMA_VERSION_TAKEN`.
+  them at `at`/`path`, `strong-warning` more prominently. Show `versionSuggestion`: pre-fill `schemaVersion` with
+  `suggested`, show the bump and list `breakingChanges` (and `additiveChanges`) at their paths before saving. Save
+  with `POST …/schema/versions` and `baseRevision`; handle 409 `SCHEMA_REVISION_CONFLICT` (reload and merge),
+  `SCHEMA_VERSION_TAKEN` and `SCHEMA_VERSION_NOT_GREATER` (offer `suggested`); show the
+  `SCHEMA_VERSION_UNDERSTATES_CHANGE` warning.
+- Reference node editor: `to` is any non-empty combination of grapheme, word and sound.
 - **Import**: upload a JSON Schema file or "fetch once from the app URL" → `POST …/schema/import` → open the result in
   the builder with its warnings; save it (pass `importedFrom`).
 - **Versions**: list, view (definition, compiled schemas, warnings, pinned content count).
 - **Content form**: render `app.schema` (the authoring schema) with rjsf as now; register `x-cms-ref` in the Ajv
   validator next to `x-schema-version` and `x-cms-source`. A node with `x-cms-ref` is **one picker** (not an object
-  form) writing `{ "type", "id" }`, offering the content language's graphemes and/or words, **no free text**; show the
-  chosen item's text. Nodes with `x-cms-source` keep today's free-text combobox.
+  form) writing `{ "type", "id" }`, offering the content language's items of its kinds, **no free text**: graphemes,
+  words, and sounds (one option per grapheme sound, labelled like `c — /k/`, playable when it has audio; ids from
+  `GET /api/graphemes?language=` → `sounds[].id`). Show the chosen item's label. Nodes with `x-cms-source` keep today's free-text combobox.
 - Show `CONTENT_INVALID` reference issues (`code`) on the matching fields.
 - Content list and page: badges for `schemaOutdated` and `referencesOutdated`; on the content page list
   `outdatedReferences` and offer **Re-resolve** (editor) → `POST …/resolve`.
-- Grapheme and word pages: "Used in" from the usages endpoints; on delete, handle 409 `REFERENCED` (show the count and
-  link to the usages).
+- Grapheme, sound and word pages: "Used in" from the usages endpoints (a grapheme's list includes its sounds'); on
+  delete, handle 409 `REFERENCED` (show the count and link to the usages). Deleting audio or images stays allowed.
 - App page: `schemaRevision`, `schemaStatus` (`needs-import` → prompt the admin to import), stop offering **Reload
   schema** and the create-by-fetch default (deprecated), keep `schemaUrl`/`schemaFetchedAt` display optional.
 
 ## 11. What ftm-cms does
 
-- Content-schema **3.0.0** is designed in the CMS builder (open question Q6). The game reads the **public schema** of the
-  app's current version (`GET /api/apps/:id/schema` → `publicSchema`, or a committed copy) instead of serving its own
-  `content-schema.json` to the CMS; its tests validate against it, registering only `x-schema-version`.
-- Where 2.1.0 had strings, 3.0.0 reference fields are objects (§6.1, §6.2): read `StoneText.text`, `PromptText.text`
-  (and `PromptText.type` to tell a grapheme from a word); audio from `sounds[].audioUrl` / `audioUrl` as the design
-  decides (open question Q1: which sound of a grapheme is the prompt's).
+- **ftm-dev designs content-schema 3.0.0** against this contract (as a JSON Schema 2020-12 file to import, or as a
+  `cms-definition/1` document); an admin then imports or builds it in the builder. The API needs nothing more for it.
+  Suggested shape: `StoneText` → reference `["grapheme"]`, `PromptText` → reference `["grapheme","word"]`,
+  `PromptAudio` → reference `["sound"]` (one recording: the grapheme sound the prompt plays). Word levels whose prompt
+  is a whole word may need the word's recording: `["sound","word"]` covers both; ftm-dev decides.
+- The game reads the **public schema** of the app's current version (`GET /api/apps/:id/schema` → `publicSchema`, or a
+  committed copy); its tests validate against it, registering only `x-schema-version`. It no longer needs to serve
+  `content-schema.json` to the CMS.
+- Where 2.1.0 had strings, 3.0.0 reference fields are objects (§6.1–§6.3): read `StoneText.text`; `PromptText.text`
+  (and `PromptText.type` to tell a grapheme from a word); `PromptAudio.audioUrl` (a sound; `PromptAudio.grapheme.text`
+  names its grapheme; `audioUrl` may be `null` when the sound has no recording yet, which the game must handle).
 - Ignore unknown keys in public objects (they are open).
 - Tell 2.x from 3.x documents by the `X-Content-Schema-Version` response header (or by shape), and keep 2.1.0 working
-  until every content has moved.
+  until every content has moved (each content moves when an editor re-saves it under 3.0.0).
 - Image URLs (`imageUrl`) follow the same CORS/caching rules as the audio URLs (v3 §5).

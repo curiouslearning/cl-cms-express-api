@@ -12,17 +12,27 @@ gets the same from the start-up import), `definition`
    no `IMPORTED_AS_RAW`, same definition.
 3. **Depth refusal**: `POST …/schema/check` with a definition nesting 9 containers → `ok: false`, `DEPTH_EXCEEDED`;
    the same with `POST …/schema/versions` → 422 `SCHEMA_DEFINITION_INVALID`.
-4. **New version with references**: save a 3.0.0 definition where `StoneText` is
-   `{ "type": "reference", "to": ["grapheme"] }` (`baseRevision: 1`) → 201, revision 2. The starter content now shows
-   `schemaOutdated: true`.
-5. **Author with references**: `PATCH` the starter content with `StoneText` values `{ "type": "grapheme", "id":
-   "10000000-0000-4000-8000-000000000001" }` → 200, `schemaRevision: 2`. `GET $API/api/public/contents/<id>` → each
-   stone's `StoneText` is a public grapheme object (contract §6.1) and the header `X-Content-Schema-Version: 3.0.0`.
-6. **Strictness**: `StoneText: "a"` → 422 `CONTENT_INVALID`; an id of another language → `REFERENCE_WRONG_LANGUAGE`.
-7. **Stale**: rename the phoneme of `a` (`PATCH /api/phonemes/<id>`) → the content shows `referencesOutdated: true`
+4. **Suggestion**: `POST …/schema/check` with the FTM definition where `StoneText` is
+   `{ "type": "reference", "to": ["grapheme"] }` and `PromptAudio` is `{ "type": "reference", "to": ["sound"] }` →
+   `versionSuggestion.bump: "major"`, `suggested: "3.0.0"`, `breakingChanges` with `TYPE_CHANGED` at
+   `/Levels/[]/Puzzles/[]/targetstones/[]/StoneText` and at `…/prompt/PromptAudio`. Changing only a title suggests
+   `2.1.1`; adding an optional field suggests `2.2.0`. Saving with `schemaVersion: "2.0.0"` → 409
+   `SCHEMA_VERSION_NOT_GREATER`; with `2.1.0` → 409 `SCHEMA_VERSION_TAKEN`; a check with `2.2.0` lists the warning
+   `SCHEMA_VERSION_UNDERSTATES_CHANGE` (a save with it would be accepted with that warning).
+5. **New version with references**: save it as `3.0.0` (`baseRevision: 1`) → 201, revision 2, `versionSuggestion` stored. The starter
+   content now shows `schemaOutdated: true`.
+6. **Author with references**: `PATCH` the starter content with `StoneText` values `{ "type": "grapheme", "id":
+   "10000000-0000-4000-8000-000000000001" }` and `PromptAudio` values `{ "type": "sound", "id":
+   "30000000-0000-4000-8000-000000000001" }` → 200, pinned to the new revision. `GET $API/api/public/contents/<id>` → each
+   stone's `StoneText` is a public grapheme object (contract §6.1), each `PromptAudio` a public sound with its grapheme
+   (§6.3), and the header `X-Content-Schema-Version: 3.0.0`.
+7. **Strictness**: `StoneText: "a"` → 422 `CONTENT_INVALID`; an id of another language → `REFERENCE_WRONG_LANGUAGE`.
+8. **Stale**: rename the phoneme of `a` (`PATCH /api/phonemes/<id>`) → the content shows `referencesOutdated: true`
    (`changed`); the public document is unchanged; `POST …/contents/<id>/resolve` → flag cleared, public document shows
    the new label.
-8. **Delete guard**: `DELETE /api/graphemes/<a>` → 409 `REFERENCED`; `GET /api/graphemes/<a>/usages` lists the content.
-9. **Deprecated**: `POST …/schema/reload` (app URL serving a schema) → 200, a new version (`import-app-url`), headers
+9. **Delete guard**: `DELETE /api/graphemes/<a>` → 409 `REFERENCED`; `DELETE /api/graphemes/<a>/sounds/<a's sound>` →
+   409; `GET /api/graphemes/<a>/usages` lists the content with grapheme and sound references; deleting the sound's
+   audio → 204 and the content shows `referencesOutdated` (`changed`).
+10. **Deprecated**: `POST …/schema/reload` (app URL serving a schema) → 200, a new version (`import-app-url`), headers
    `Deprecation` and `Link`.
-10. **Rollback rules**: `npm test` passes the 016 down check for `0014_schema_builder`; `npm run test:db` round-trips it.
+11. **Rollback rules**: `npm test` passes the 016 down check for `0014_schema_builder`; `npm run test:db` round-trips it.

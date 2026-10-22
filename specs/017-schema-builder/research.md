@@ -1,6 +1,8 @@
 # Research: CMS schema builder
 
-Decisions D1–D9 are the user's (spec). R1–R16 are the technical decisions that implement them.
+Decisions D1–D9 are the user's (spec). R1–R17 are the technical decisions that implement them. Revised 2026-10-22 with the
+user's answers to Q1–Q6 (spec, Clarifications session 2): sound references (R4, R11–R13), the version suggestion (R17),
+version rules (R10), legacy mode confirmed (R16).
 
 ## R1. Where the code lives
 
@@ -20,7 +22,7 @@ span two repositories); a shared library under `src/shared/` (rejected: constitu
 ## R2. The definition: a CMS-native tree, not JSON Schema
 
 **Decision**: a typed node tree (contract §2): `object`, `map`, `array`, `string`, `integer`, `number`, `boolean`,
-`enum`, `union`, `ref` (named definition), `reference` (grapheme/word), and `raw` (as-is fragment, import only). Object
+`enum`, `union`, `ref` (named definition), `reference` (grapheme, word, sound, any combination), and `raw` (as-is fragment, import only). Object
 fields are an ordered list of `{ key, required, node }`, so keys can be any string (spaces, any casing) and order is
 the form's order. Named definitions live in `definitions` and are used through `ref` nodes.
 
@@ -41,7 +43,8 @@ checkable).
   `x-cms-source` annotation. This is what `GET /api/apps/:id` returns as `schema`, so rjsf and the frontend's Ajv keep
   rendering and validating it; the frontend adds a widget for `x-cms-ref`.
 - **public schema**: describes the resolved documents the app (game) receives. Reference fields compile to `$ref`s to
-  the reserved definitions `cms-grapheme` / `cms-word` (both: `anyOf`). No `x-cms-*` keyword, so the game's validators
+  the reserved definitions `cms-grapheme` / `cms-word` / `cms-sound` (several kinds: `anyOf`; nested grapheme sounds
+  use `cms-grapheme-sound`). No `x-cms-*` keyword, so the game's validators
   need no keyword registration.
 
 Both are stored (not recompiled on read) so a version stays byte-stable if the compiler changes later (immutability).
@@ -57,7 +60,10 @@ hand-written "resolved" objects, which D7 forbids); compile on read (rejected: i
 
 ## R4. Reference encoding in authoring documents
 
-**Decision**: `{ "type": "grapheme" | "word", "id": "<uuid>" }`, exactly these two keys. The resolved public object
+**Decision**: `{ "type": "grapheme" | "word" | "sound", "id": "<uuid>" }`, exactly these two keys. A sound is one
+grapheme sound (Q1): the only way to name exactly one recording of a grapheme with several sounds, which FTM's
+`PromptAudio` needs. Its projection is the grapheme sound plus `type` and its grapheme `{ id, text }` (contract §6.3), so
+a consumer knows which grapheme it belongs to without a second lookup. The resolved public object
 starts with the same two keys (`type`, `id`) and adds the projection (contract §6), so a reader can treat both the same
 way by `type`/`id`.
 
@@ -164,14 +170,26 @@ second regex dialect that differs from what the frontend's Ajv runs); `safe-rege
 star-height heuristic, which is ~100 lines here); running validation in a worker with a timeout (heavy, and the
 pattern would still be stored).
 
-## R10. Versions, pinning and concurrency (A1, A2)
+## R10. Versions, pinning and concurrency (A1, A2, A11)
 
 **Decision**: `app_schema_versions` rows are insert-only. A save carries `baseRevision` (the revision the admin
 edited; `null` for an app with no version). The repository, atomically with the insert: checks the app exists, the
 current revision equals `baseRevision` (else `conflict`), the schema version string is not used by another version of
-the app (else `version-taken`), assigns `revision = current + 1`, and updates the app's `current_schema_id`, `schema`
-(compiled authoring schema), `schema_version` and `updated_at`. Saving a definition identical (canonical JSON) to the
-current version with the same schema version string returns the current version (200, no new row).
+the app (else `version-taken`), the string is greater than the current version's by semantic-version precedence when
+there is one (else `version-not-greater`), assigns `revision = current + 1`, and updates the app's
+`current_schema_id`, `schema` (compiled authoring schema), `schema_version` and `updated_at`. Saving a definition
+identical (canonical JSON) to the current version with the same schema version string returns the current version
+(200, no new row). The order of the checks is contract §3.4 "Rules on save"; the version checks are repeated in the
+repository so a concurrent save cannot slip past them.
+
+Not-greater is **refused** (A11) rather than allowed: games and caches compare versions to detect new content shapes;
+a history that goes down makes "schema outdated" and the game's version checks ambiguous. Alternatives: allow with a
+warning (rejected: an admin typo would publish a lower version permanently, versions are immutable); let the CMS
+assign versions (rejected by the user, Q4: the admin sets it).
+
+Semantic-version precedence is implemented in a few lines in `apps.versioning.ts` (semver 2.0.0 §11: numeric
+major/minor/patch, then a pre-release is lower than none, pre-release identifiers compared numerically or lexically);
+no dependency.
 
 A content save validates against the current version it read and stores that version's id (`schema_id`); a version
 saved meanwhile does not affect it (the content is then "schema outdated").
@@ -184,7 +202,7 @@ saved meanwhile does not affect it (the content is then "schema outdated").
    real keys and indexes). Only `reference` nodes produce them (raw fragments cannot contain references).
 2. Ask the phonics port `projectReferences(languageCode, refs, base)` for the projections: it lists the language's
    graphemes, sounds, phonemes and words once, and looks up only the ids that are missing to tell "does not exist" from
-   "another language".
+   "another language". A sound's language is its grapheme's.
 3. Any failure → 422 `CONTENT_INVALID` with one issue per path, `code` `REFERENCE_NOT_FOUND` or
    `REFERENCE_WRONG_LANGUAGE`.
 4. Build the resolved document: a deep copy of the authoring document with each reference replaced by its projection.
@@ -209,8 +227,9 @@ another language (`wrong-language`), or its fingerprint differs (`changed`). Com
 - `resolved_at ≠ updated_at` with references also counts as outdated (reason `snapshot-stale`, R15).
 
 Why fingerprints and not `updatedAt`: a grapheme's `updatedAt` does not change when its sounds, their audio or their
-phonemes change, yet the projection does; comparing the projection itself is exact and needs no change to phonics
-writes.
+phonemes change, yet the projection does; a sound's projection carries its grapheme's text, which the sound's own
+`updatedAt` does not track. Comparing the projection itself is exact and needs no change to phonics writes. Deleting a
+referenced item's audio or image (allowed, A9) shows up as `changed` (the URL becomes `null`).
 
 Alternatives: a dirty flag set by phonics on every write (a cross-feature write port on many phonics paths; misses
 phoneme renames unless every path calls it); `max(updatedAt)` over the grapheme, its sounds and phonemes (needs the
@@ -225,16 +244,19 @@ editor. Failures (a target now missing or in another language) → 422 like a sa
 **Decision**: `app_content_references` has an index on `(ref_type, target_id)`. Phonics gets two ports from apps:
 `countReferences(type, ids)` and `usagesOf(type, id)`.
 
-- Delete grapheme: refused (409 `REFERENCED`) when content references the grapheme. Delete sound: refused when content
-  references its grapheme (the sound is part of the grapheme's projection). Delete word: refused when content
-  references it. Phonemes are already protected by their sounds; a referenced word's segment sounds are already
-  protected by phonics' segment guard.
-- Usages: `GET /api/graphemes/:id/usages`, `GET /api/words/:id/usages` (signed-in) list
-  `{ appId, appName, contentId, contentName, langCode, paths[] }`.
+- Delete grapheme: refused (409 `REFERENCED`) when content references the grapheme or any of its sounds (deleting a
+  grapheme deletes its sounds). Delete sound: refused when content references the sound or its grapheme (the sound is
+  part of the grapheme's projection). Delete word: refused when content references it. Phonemes are already protected
+  by their sounds; a referenced word's segment sounds are already protected by phonics' segment guard.
+- Deleting audio or an image is not guarded (A9, confirmed by the user): the contents become outdated (`changed`).
+- Usages (signed-in): `GET /api/graphemes/:id/usages` (references to the grapheme and its sounds),
+  `GET /api/graphemes/:id/sounds/:soundId/usages` (references to the sound and its grapheme: what blocks its delete),
+  `GET /api/words/:id/usages`; each item `{ appId, appName, contentId, contentName, langCode, references[] }` with
+  `{ path, type, id }`, so a grapheme's list shows which hits are via a sound.
 
 Without foreign keys (constitution V), a delete and a concurrent content save can race (the save checked existence just
-before the delete). Accepted: the content then shows a `missing` reference; its public snapshot is unchanged. The guard
-check and the delete are one repository call in phonics, so two deletes cannot race each other.
+before the delete). Accepted: the content then shows a `missing` reference; its public snapshot is unchanged. The phonics
+delete itself stays one atomic repository call, so two deletes cannot race each other.
 
 ## R14. Retiring the old endpoints (D1, expand/contract)
 
@@ -284,6 +306,38 @@ snapshots; the current compiled schema survives in `apps.schema`.
 `schema` differs from its current version's compiled authoring schema (R15), import `apps.schema` and save it with
 provenance `legacy` (base = current revision). Then pin every content of that app whose `schema_id` is null and whose
 `schema_version` equals the imported version's string. Idempotent; each app is its own transaction; one app's failure
-is logged and does not stop the others or the start-up. An app that fails stays legacy: content saves validate against
-`apps.schema` as before, and `GET /api/apps/:id` reports `schemaStatus: "needs-import"` with `schemaProblems` (the
-import errors, recomputed on read).
+is logged and does not stop the others or the start-up (confirmed by the user, Q5: start-up never fails). An app that
+fails stays legacy: content saves validate against `apps.schema` as before, and `GET /api/apps/:id` reports
+`schemaStatus: "needs-import"` with `schemaProblems` (the import errors, recomputed on read). Failing includes the
+version rules: a stored schema written by the previous release whose `x-schema-version` is taken or not greater than the
+current version's (`SCHEMA_VERSION_TAKEN` / `SCHEMA_VERSION_NOT_GREATER` as problems), since the start-up import must not
+bend them. An admin resolves it by importing or saving a new version.
+
+## R17. Version suggestion and breaking changes (Q4)
+
+**Decision**: a pure function `suggestVersion(current, next)` in `apps.versioning.ts`, used by check, import, save and
+the deprecated paths, implementing contract §3.4:
+
+- Expand both definitions (refs inlined per use, as in R7; both are cycle-free once checked), then walk them in
+  parallel by instance path: object/map fields matched by `key`, `[]` for array items, `{}` for map values. Unmatched
+  old fields → `FIELD_REMOVED`; unmatched new fields → `REQUIRED_FIELD_ADDED` or `OPTIONAL_FIELD_ADDED`. Matched nodes of
+  different types → the widening table, else `TYPE_CHANGED` (or `MAP_CLOSED`, `RAW_CHANGED`). Matched nodes of the same
+  type → constraint, enum, union and reference-kind comparisons. Annotations are ignored by the walk; if the walk finds
+  nothing but the canonical definitions differ (ignoring `schemaVersion`), the bump is `patch`.
+- Patterns are compared as strings: any added or different pattern is breaking (regular-expression inclusion is
+  undecidable in general); a removed pattern is a loosening.
+- Raw fragments are compared as canonical JSON; any difference is breaking (not analysed).
+- The comparison is with the app's **current** version only (not with older versions), because contents are re-saved
+  against the current version.
+- Stored with each saved version (`app_schema_versions.version_suggestion`) so the history shows what changed and how
+  the admin versioned it.
+
+Why a static comparison and not "does stored content still validate": D9 contents are pinned and re-validated only on
+re-save; the suggestion must be computable in the builder's live check without reading every content (FTM documents
+are 0.7–2 MB each). Counting affected contents is a possible follow-up.
+
+Alternatives: diff the compiled JSON Schemas (loses the field identity and definition locations; `$ref` targets make
+paths ambiguous); treat every change as major (makes the suggestion useless).
+
+Warnings: `SCHEMA_VERSION_UNDERSTATES_CHANGE` when the chosen version bumps less than suggested (A11, allowed: the
+admin may know no content is affected).

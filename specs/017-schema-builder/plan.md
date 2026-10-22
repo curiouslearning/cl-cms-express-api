@@ -6,7 +6,7 @@
 
 **Gate**: implementation starts only after `016-migration-rollback` is merged (its down-file check, rollback command and
 round-trip test must exist, and constitution 1.4.0 must be committed). Rebase decisions belong to the orchestrator.
-Open questions Q1–Q6 (spec) are answered first; the tasks they touch are marked.
+Open questions Q1–Q6 were answered by the user (spec, Clarifications session 2) and are folded into every artifact.
 
 ## Summary
 
@@ -15,8 +15,10 @@ its compiled **authoring** JSON Schema (validation + rjsf form; `x-cms-ref` mark
 `x-cms-source` stays as the free-text picker hint) and its compiled **public** JSON Schema (resolved documents). An
 importer turns JSON Schema 2020-12 into a definition (as-is `raw` fragments for unmodelled constructs), proven on FTM
 2.1.0 to validate the same documents. Guardrails warn at depth ≥ 4 and on nested lists of objects and refuse depth > 8,
-cycles and unsafe patterns. Content saves validate against the current version, check references (exist, same
-language), pin the version, record references with fingerprints and store a resolved document that the public endpoint
+cycles and unsafe patterns. The CMS suggests the next schema version (major/minor/patch from a
+structural comparison with the current version, with the breaking changes listed); versions only go up. Content saves
+validate against the current version, check grapheme, word and sound references (exist, same language), pin the
+version, record references with fingerprints and store a resolved document that the public endpoint
 serves. Staleness is computed on read; editors re-resolve. Phonics deletes of referenced items are refused; usages are
 listed. The old fetch/reload paths keep working through import + versioning, marked deprecated. One expand migration
 with a guarded down (016 rules).
@@ -39,12 +41,12 @@ with a guarded down (016 rules).
 |---|---|---|
 | I Feature-driven | New code in `src/features/apps/` and `src/features/phonics/`; cross-feature needs (`projectReferences`, `countReferences`, `usagesOf`) are ports wired in `src/app.ts`; nothing imports another feature's internals | PASS |
 | II Strict types | Definition types inferred from the Zod schema (`z.infer`); records from `$inferSelect`; no `any` (JSON handled as `unknown` and narrowed) | PASS |
-| III BDD, test-first | Red first per task: `apps.definition`, `apps.pattern`, `apps.guardrails`, `apps.compile`, `apps.import`, `apps.references` service features; repository contract additions (mock + Postgres); `apps.api.feature` and `phonics.api.feature` scenarios; FTM round-trip corpus | PASS |
+| III BDD, test-first | Red first per task: `apps.definition`, `apps.pattern`, `apps.guardrails`, `apps.compile`, `apps.versioning`, `apps.import`, `apps.references` service features; repository contract additions (mock + Postgres); `apps.api.feature` and `phonics.api.feature` scenarios; FTM round-trip corpus | PASS |
 | IV Validated boundaries | Zod for every body/param (definition schema, import body, revision param); typed `AppError`s with the codes of contract §7; no internals in messages | PASS |
 | V Persistence | Repositories only; atomic version insert and content+references writes; no FKs; one generated migration `0014_schema_builder`, never edited after applying. **016 rules (1.4.0)**: ships with `drizzle/down/0014_schema_builder.sql` with a guard per dropped table/column, no `CASCADE`, checked by `npm test`, round-tripped by `npm run test:db`; **expand only** (new tables, nullable columns; nothing dropped/renamed/tightened); previous release keeps working (research R15); contract step (drop `schema_fetched_at`, remove deprecated endpoints) is a later release | PASS |
 | VI Green build | Every task keeps typecheck, lint, test:coverage (≥ 80%), build and test:db green | PASS |
 | VII Simplicity | No new dependency; deps injected (fetcher, clock, ids, ports); the old fetcher is reused for the one-time fetch | PASS |
-| VIII Task commits | 15 tasks (T001–T015), one commit each, each green (tasks.md) | PASS |
+| VIII Task commits | 16 tasks (T001–T016), one commit each, each green (tasks.md) | PASS |
 
 ## Migration rules applied (spec 016; constitution 1.4.0 pending commit on 016)
 
@@ -72,6 +74,7 @@ src/features/apps/
   apps.pattern.ts         pattern compile + ReDoS check                   (new)
   apps.guardrails.ts      depth, nested lists, cycles                     (new)
   apps.compile.ts         definition → authoring + public JSON Schema     (new)
+  apps.versioning.ts      semver precedence, version suggestion, changes  (new)
   apps.import.ts          JSON Schema → definition (raw, warnings)        (new)
   apps.references.ts      collect, resolve, fingerprint, staleness        (new)
   apps.json-schema.ts     registers x-cms-ref; compiles stored versions   (changed)
