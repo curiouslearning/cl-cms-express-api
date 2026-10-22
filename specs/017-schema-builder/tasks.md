@@ -144,8 +144,9 @@ with the other `[P]` tasks of its phase.
     revision), `version-not-greater` (with the **latest** string; also for a pre-release of the latest version, and when
     an older version is active and the string is greater than the active one but not the latest); a first version with
     any valid string; `versionSuggestion` stored and returned; two concurrent inserts on the same base: one wins, one
-    `conflict`; `listSchemaVersions` newest first with `contentCount`/`missingContentCount` (0 until T013 seeds content
-    versions: every content counts as missing) and `active`/`latest`; `findSchemaVersion(appId, revision)`;
+    `conflict`; `listSchemaVersions` newest first with `active`/`latest`, `contentCount` (contents with a live content version
+    for it: 0 for every version until T013 seeds content versions) and `missingContentCount` (all the app's contents until
+    then); `findSchemaVersion(appId, revision)`;
     `listActivations` newest first; `deleteApp` removes versions and activations. Seed: the FTM app has version 1
     (`legacy`, definition = `ftm-definition.json`, compiled = its compiled schema), active, with its activation by
     `system`. **Ports**: the seeded FTM app URL is `http://localhost:5720/` (ftm-cms 5720–5729; 8080 and 4200 are
@@ -206,7 +207,8 @@ with the other `[P]` tasks of its phase.
     `unsyncedContents` lists unversioned contents and contents whose `updatedAt` ≠ `syncedAt` (seeded as edited by the
     previous release); `sweepOrphans` removes versions and rows of deleted contents and versions/activations of deleted
     apps; `listSchemaVersions` counts now reflect live versions. Seed: the English starter content has a content version
-    for FTM revision 1 (no references, `resolved` null), synced.
+    for FTM revision 1 (no references, `resolved` null), synced. The T010/T011 scenarios that assert `contentCount` /
+    `missingContentCount` of the seeded FTM version are updated in this commit (1 / 0) so the task stays green.
   - **Add / change**: `apps.repository.ts`, `.mock.ts`, `.postgres.ts`, `apps.fixtures.ts`, `seedApps`.
 
 - [ ] T014 [US4] [US5] Content saves create content versions for a target schema version and resolve references; the

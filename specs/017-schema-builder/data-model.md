@@ -174,6 +174,8 @@ it). Dropping each table drops its constraints, indexes and identity sequence. N
 ## State rules
 
 - **Active version**: `apps.active_schema_id`; null means legacy (FR-016). **Latest version**: highest `revision`.
+- **`apps.schema`** = the active version's `compiled`, except for an app that is `needs-import` because the previous
+  release wrote an unimportable schema there: it keeps that schema until the next activation (spec FR-017).
 - **Live content version** of `(content, schema)`: its row with the highest `seq`. **Served**: the live one for the
   active version.
 - **Mirror source** (FR-017): the served version, else the content's newest live version (highest `seq` among live

@@ -469,7 +469,10 @@ counts the levels of what it refers to (D6).
   file (016 rules: every migration ships a down; the up → down → up round trip of `npm run test:db` covers it); nothing
   is dropped, renamed or tightened. The app's `schema` and `schemaVersion` columns keep holding the active version's
   compiled authoring schema, and each content's `data` and `schema_version` its served content version's document and
-  schema version (else its newest live version's), so the previous release keeps working.
+  schema version (else its newest live version's), so the previous release keeps working. One exception: while an app
+  is `needs-import` because the previous release wrote a schema that cannot be imported, `apps.schema` keeps that
+  schema (so the problem can be reported and re-tried) until an admin activates a version; this release validates and
+  serves from the active version meanwhile.
 - **FR-018**: Limits: a definition has at most 5,000 nodes and 200 named definitions; keys 1–200 characters; titles
   ≤ 200, descriptions ≤ 2,000 characters; at most 500 enum values; bodies within the existing 5 MB limit of `/api/apps`.
 - **FR-019** (D10, D12, D13): Activation (`POST /api/apps/:id/schema/versions/:revision/activate`, admin) makes a saved

@@ -1046,7 +1046,8 @@ They are removed in a later release.
 
 `schemaStatus` is `needs-import` when the app has no version and its stored schema cannot be imported, or when its stored
 `apps.schema` differs from its active version's compiled schema (written by the previous release) and cannot be
-imported as a new version; `schemaProblems` says why.
+imported as a new version; `schemaProblems` says why. In the second case `app.schema` keeps the schema the previous
+release wrote until an admin activates a version; contents are still validated and served from the active version.
 
 ### 8.3 Contents (changed) **[v5: app]**
 
