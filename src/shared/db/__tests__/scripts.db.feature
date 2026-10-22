@@ -171,3 +171,19 @@ Feature: Database scripts (npm run db:migrate, db:seed, db:reset, db:status, db:
       | marker | given | message                                                          |
       | test   | prod  | --deployment prod does not match the database's marker "test"   |
       |        | test  | the database is not marked as a deployment                      |
+
+  Scenario Outline: A usage error wins over a database nobody listens for: exit code 2, not 1 (spec 016 T020)
+    When I run "<command>" with the arguments "<args>" where nothing listens
+    Then it should fail with exit code <code> and "<message>"
+
+    Examples:
+      | command         | args                     | code | message                                                 |
+      | rollback        | --steps two              | 2    | --steps takes a positive whole number                   |
+      | rollback        |                          | 2    | give exactly one of --to and --steps                    |
+      | rollback        | --to 0011_apps --steps 1 | 2    | give exactly one of --to and --steps                    |
+      | drop-everything |                          | 2    | usage: db <migrate\|seed\|reset\|seed:ftm\|status\|rollback> |
+
+  Scenario: The same rollback with valid flags fails because nothing listens: exit code 1 (spec 016 T020)
+    When I run "rollback" with the arguments "--to 0011_apps" where nothing listens
+    Then it should fail with exit code 1 and the hint "cannot reach Postgres at 127.0.0.1:1"
+

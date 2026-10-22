@@ -150,3 +150,10 @@ One commit per task; typecheck, lint, test:coverage, build and test:db pass befo
   - **Change**: `contracts/rollback-cli.md` moves both change sections above "## Commands"; no wording changed.
 
 - [X] T019 Docs: `env.README.md` "Local Postgres" steps numbered 1, 3, 4 after T012 dropped a step; now 1, 2, 3.
+
+- [X] T020 [US2] Coverage gap: a usage error (exit 2) wins over a database nobody listens for.
+  - **Test**: `scripts.db.feature`, against `127.0.0.1:1`: `rollback --steps two`, `rollback` without a target,
+    `rollback --to … --steps 1` and an unknown command fail with exit code 2 and their usage message; the same rollback
+    with valid flags fails with exit code 1 and "cannot reach Postgres at 127.0.0.1:1" (the control). Green on first
+    run: the flags are parsed and the command looked up before the first query (the pool connects lazily), so this pins
+    existing behaviour; no code change.

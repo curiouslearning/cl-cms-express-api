@@ -5,7 +5,7 @@ import { sql } from 'drizzle-orm';
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
 import { createScratchDatabase, tableNames, type ScratchDatabase } from '@test/support/database';
 import { featurePath } from '@test/support/test-app';
-import { runDbCommand } from '../cli';
+import { describeFailure, runDbCommand } from '../cli';
 import { createDatabase, type DatabaseHandle } from '../client';
 import { deploymentOf, markDeployment } from '../deployment';
 import { exitCodeOf } from '../exit-codes';
@@ -17,6 +17,9 @@ const journalEntries = (): number =>
 
 /** How long the after-scenario clean-up (closing the pool, dropping the scratch database) may take. */
 const DROP_TIMEOUT_MS = 30_000;
+
+/** A local URL on a port where nothing listens (spec 016 T020). */
+const NOBODY_LISTENS = 'postgres://cms:cms@127.0.0.1:1/cms';
 
 const steps: StepDefinitions = ({ given, when, then, and }) => {
   let scratch: ScratchDatabase | undefined;
@@ -140,6 +143,16 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
       await run(command, { DATABASE_URL: url }, line.split(' ').filter((word) => word !== ''));
     },
   );
+
+  when(/^I run "([^"]*)" with the arguments "(.*?)" where nothing listens$/, async (command: string, line: string) => {
+    await run(command, { DATABASE_URL: NOBODY_LISTENS }, line.split(' ').filter((word) => word !== ''));
+  });
+
+  then(/^it should fail with exit code (\d+) and the hint "(.*)"$/, (code: string, text: string) => {
+    const described = describeFailure('rollback', thrown, { DATABASE_URL: NOBODY_LISTENS });
+    expect(described.exitCode).toBe(Number(code));
+    expect(described.line).toContain(text);
+  });
 
   and(/^the database is marked as "(.*)"$/, async (name: string) => {
     if (name !== '') await markDeployment(db(), name);
