@@ -203,7 +203,7 @@ other `[P]` tasks of its phase.
     §8.5), `[]` when unused, 404 unknown, 400 malformed; deleting a referenced sound's or word's audio and a referenced
     grapheme's image is allowed (A9).
     `phonics.service.feature`: the guard runs before the repository delete.
-  - **Add / change**: `phonics.service.ts` / `phonics.media.ts` (ports `countReferences`, `usagesOf`),
+  - **Add / change**: `phonics.service.ts` / `phonics.media.ts` (ports `countReferences(targets)`, `usagesOf(targets)`),
     `phonics.routes.ts`, `src/shared/http/errors.ts` (`ReferencedError`, 409 `REFERENCED`), `src/app.ts` (wire the
     apps ports into phonics), `docs/openapi.yaml`.
 

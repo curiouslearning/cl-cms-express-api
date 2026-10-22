@@ -426,7 +426,7 @@ Same as the authoring schema except:
 - **Left out**: `notes` (editor-only), `languageCode` (the content's language), `createdAt`/`updatedAt` (audit),
   `hasImage`/`hasAudio` (same as a non-null URL), `sortOrder` (the array order), phoneme ids (internal).
 - **Kept and why**: `id`s (stable keys to cache or de-duplicate across a document; they already appear in the public
-  URLs), `type` (tells either-fields apart; equals the authoring encoding's `type`).
+  URLs), `type` (tells the kinds of a multi-kind field apart; equals the authoring encoding's `type`).
 
 ### 6.2 Public word
 

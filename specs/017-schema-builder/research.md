@@ -67,10 +67,10 @@ a consumer knows which grapheme it belongs to without a second lookup. The resol
 starts with the same two keys (`type`, `id`) and adds the projection (contract §6), so a reader can treat both the same
 way by `type`/`id`.
 
-Why: explicit type for fields that accept either (ids are UUIDs from different tables; never infer the table from the
+Why: explicit type for fields that accept several kinds (ids are UUIDs from different tables; never infer the table from the
 id); closed shape is checked by Ajv before the CMS looks anything up.
 
-Alternatives: a bare UUID string (ambiguous for either-fields; indistinguishable from free text in a string field);
+Alternatives: a bare UUID string (ambiguous for multi-kind fields; indistinguishable from free text in a string field);
 `{ "grapheme": "<id>" }` (a key per type: harder to validate with `required`, and differs from the resolved shape);
 grapheme text instead of id (texts change; D7 says ids).
 
@@ -242,7 +242,7 @@ editor. Failures (a target now missing or in another language) → 422 like a sa
 ## R13. Delete guards and "where used" (D8)
 
 **Decision**: `app_content_references` has an index on `(ref_type, target_id)`. Phonics gets two ports from apps:
-`countReferences(type, ids)` and `usagesOf(type, id)`.
+`countReferences(targets)` and `usagesOf(targets)`, each over a list of `{ type, id }`.
 
 - Delete grapheme: refused (409 `REFERENCED`) when content references the grapheme or any of its sounds (deleting a
   grapheme deletes its sounds). Delete sound: refused when content references the sound or its grapheme (the sound is
