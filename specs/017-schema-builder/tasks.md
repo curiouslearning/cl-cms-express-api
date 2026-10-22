@@ -46,7 +46,7 @@ with the other `[P]` tasks of its phase.
 
 ## Phase 2: Definition, guardrails, compiler, import (pure modules)
 
-- [ ] T003 [US1] The definition format and its structural checks.
+- [X] T003 [US1] The definition format and its structural checks.
   - **Red first**: `apps.definition.service.feature`: every node type of contract §2 parses; unknown keys, unknown
     `type`, missing `key`, wrong value types → shape issues with paths; then the rule checks, one scenario per code:
     `KEY_DUPLICATE`, `KEY_INVALID` (empty, > 200, control character; spaces and any casing accepted),
