@@ -229,3 +229,40 @@ export async function resolveForAdoption(
   const resolved = complete && base !== undefined ? replaceAt(document, replacements) : null;
   return { ok: true, hasReferences: true, resolved, references };
 }
+
+/** Why a reference of a live content version no longer matches its snapshot (contract §9). */
+export type OutdatedReason = 'changed' | 'missing' | 'wrong-language' | 'snapshot-stale';
+
+/** A recorded reference row, as the staleness check needs it. */
+export interface RecordedReference {
+  path: string;
+  refType: string;
+  targetId: string;
+  fingerprint: string;
+}
+
+/**
+ * The outdated references of one live content version (contract §9, research R12), by path: a target that is gone
+ * (`missing`) or of another language than the content (`wrong-language`); else, every reference of a version whose
+ * snapshot is stale as a whole (`snapshotStale`: references without a snapshot, or the served version of a content
+ * with a pending previous-release edit) is `snapshot-stale`; else a projection whose fingerprint differs from the
+ * recorded one is `changed`. `projected` holds the current projections in the content's language (empty base, so a
+ * change of the public base flags nothing).
+ */
+export function outdatedReferencesOf(
+  rows: readonly RecordedReference[],
+  projected: ReadonlyMap<string, ProjectedReference>,
+  snapshotStale: boolean,
+): { path: string; type: ReferenceKind; id: string; reason: OutdatedReason }[] {
+  const out: { path: string; type: ReferenceKind; id: string; reason: OutdatedReason }[] = [];
+  for (const row of rows) {
+    if (!KINDS.includes(row.refType)) continue;
+    const answer = projected.get(referenceKeyOf({ type: row.refType, id: row.targetId }));
+    let reason: OutdatedReason | undefined;
+    if (answer === undefined || 'problem' in answer) reason = answer?.problem === 'wrong-language' ? 'wrong-language' : 'missing';
+    else if (snapshotStale) reason = 'snapshot-stale';
+    else if (fingerprintOf(answer.projection) !== row.fingerprint) reason = 'changed';
+    if (reason !== undefined) out.push({ path: row.path, type: row.refType as ReferenceKind, id: row.targetId, reason });
+  }
+  return out;
+}

@@ -317,7 +317,7 @@ with the other `[P]` tasks of its phase.
     exported), `src/app.ts` (`startCms` calls it with the phonics port and `PUBLIC_API_BASE`), `docs/openapi.yaml`
     (`deprecated: true` on the reload operation and on the `schema` request properties).
 
-- [ ] T019 [US5] Outdated flags per content version and re-resolve (per content; no bulk action, Q3).
+- [X] T019 [US5] Outdated flags per content version and re-resolve (per content; no bulk action, Q3).
   - **Red first**: `apps.api.feature`: the served version and each `versions[]` entry carry `referencesOutdated`; the
     detail (and `…/versions/:versionId` for a live version) carries `outdatedReferences` with `changed` (phoneme relabel,
     sound audio removed, word segments changed, grapheme text changed — which also flags references to its sounds —, a

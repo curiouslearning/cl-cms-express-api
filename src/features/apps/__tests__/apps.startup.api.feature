@@ -73,6 +73,16 @@ Feature: Start-up sync and the previous release's writes (spec 017, contract §8
       """
       { "publicStatus": "not-resolved", "resolvedAt": null, "version": { "source": "adopted", "hasReferences": true } }
       """
+    And the response field "outdatedReferences" should equal [ { "path": "/letter", "type": "grapheme", "id": "10000000-0000-4000-8000-000000000001", "reason": "snapshot-stale" } ]
+    When I POST "/api/apps/{{previousApp}}/contents/{{legacy}}/resolve" with:
+      """
+      {}
+      """
+    Then the response status should be 200
+    And the response field "publicStatus" should equal "served"
+    When I GET "/api/public/contents/{{legacy}}" without credentials
+    Then the response status should be 200
+    And the response field "letter.text" should equal "a"
 
   Scenario: With PUBLIC_API_BASE, adopted references are resolved with it
     Given the public API base is "https://api.example.org"

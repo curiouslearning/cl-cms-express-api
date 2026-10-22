@@ -2218,6 +2218,47 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /api/apps/{id}/contents/{contentId}/resolve:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/ContentId'
+    post:
+      tags: [apps]
+      operationId: resolveAppContent
+      summary: Re-resolve a content's live version for a revision (default the active one) as a new content version
+      description: >-
+        Contract §8.3.3: a new content version (`source: re-resolve`, `basedOnVersionId` = the re-resolved one) with
+        the same document, validated against the same schema version, its references resolved now; the content's
+        `updatedAt`/`updatedBy` change. A content the previous release wrote is adopted instead (`source: adopted`).
+        409 `CONTENT_VERSION_MISSING` when the content has no live version for the revision; 422 `CONTENT_INVALID` when
+        a target is now missing or of another language; 422 `SCHEMA_REVISION_UNKNOWN`. One content per call. An empty
+        body is allowed.
+      x-roles: [admin, user]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                schemaRevision: { type: integer, minimum: 1 }
+      responses:
+        '200':
+          description: The content, showing the new version.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AppContent' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: '`CONTENT_VERSION_MISSING` (`details.schemaRevision`).'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '422': { $ref: '#/components/responses/ContentInvalid' }
   /api/apps/{id}/contents/{contentId}/versions:
     parameters:
       - $ref: '#/components/parameters/Id'

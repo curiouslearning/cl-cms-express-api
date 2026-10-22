@@ -1511,6 +1511,24 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     },
   );
 
+  given(/^the previous release edited the content "([^"]*)" with:$/, async (contentId: string, json: string) => {
+    const current = await ctx.repositories.apps.findContent(fill(contentId));
+    if (!current) throw new Error(`No content ${contentId}`);
+    const written = await ctx.repositories.apps.updateContent(current.id, {
+      data: JSON.parse(fill(json)) as Record<string, unknown>,
+      updatedAt: new Date(Date.parse('2026-10-21T00:00:00.000Z') + 60_000 * (previousEdits += 1)),
+      updatedBy: 'editor@curiouslearning.org',
+      syncedAt: current.syncedAt,
+    });
+    if (typeof written !== 'object') throw new Error(`The content was not updated: ${written}`);
+  });
+
+  given(/^the grapheme "([^"]*)" is deleted behind the guard$/, async (id: string) => {
+    // As a delete racing a content save would leave it (research R13): the reference rows stay.
+    const deleted = await ctx.repositories.phonics.deleteGrapheme(fill(id));
+    if (typeof deleted !== 'object') throw new Error(`The grapheme was not deleted: ${deleted}`);
+  });
+
   when('the CMS starts again', async () => {
     await ctx.restart();
   });

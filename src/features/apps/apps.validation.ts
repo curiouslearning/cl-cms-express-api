@@ -90,7 +90,11 @@ export const contentVersionParamsSchema = z.object({ id: z.uuid(), contentId: z.
 /** Prepare a content version for a target revision from one of the content's versions (contract §8.3.2). */
 export const prepareContentVersionSchema = z.object({ schemaRevision, fromVersionId: z.uuid().optional() }).strict();
 
+/** Re-resolve (contract §8.3.3): the revision whose live version is re-resolved (default active); `{}` is allowed. */
+export const resolveContentSchema = z.object({ schemaRevision: schemaRevision.optional() }).strict();
+
 export type CreateContentInput = z.infer<typeof createContentSchema>;
+export type ResolveContentInput = z.infer<typeof resolveContentSchema>;
 export type PrepareContentVersionInput = z.infer<typeof prepareContentVersionSchema>;
 export type UpdateContentInput = z.infer<typeof updateContentSchema>;
 

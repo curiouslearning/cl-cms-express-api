@@ -14,6 +14,7 @@ import {
   idParamsSchema,
   importSchemaSchema,
   prepareContentVersionSchema,
+  resolveContentSchema,
   publicContentParamsSchema,
   revisionParamsSchema,
   saveSchemaVersionSchema,
@@ -151,6 +152,13 @@ export function createAppsRouter(service: AppsService, versions: SchemaVersionsS
   router.post('/:id/contents/:contentId/versions/prepare', editorOnly, async (req, res) => {
     const { id, contentId } = contentParamsSchema.parse(req.params);
     res.json(await service.prepareContentVersion(id, contentId, prepareContentVersionSchema.parse(req.body), base(req)));
+  });
+
+  router.post('/:id/contents/:contentId/resolve', editorOnly, async (req, res) => {
+    const { id, contentId } = contentParamsSchema.parse(req.params);
+    // An empty body (no JSON at all) is allowed.
+    const input = resolveContentSchema.parse(req.body ?? {});
+    res.json(await service.resolveContent(id, contentId, input, currentUser(req).email, base(req)));
   });
 
   router.get('/:id/contents/:contentId/versions/:versionId', async (req, res) => {
