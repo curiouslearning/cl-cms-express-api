@@ -1,4 +1,5 @@
 import { checkDefinition } from './apps.compile';
+import { mirrorSchemaOf } from './apps.mirror';
 import { definitionSchema, type Definition } from './apps.definition';
 import type {
   AppContentRecord,
@@ -71,8 +72,8 @@ export const appsFixtures = (): AppsSeed => {
     id: FTM_APP_ID,
     name: 'Feed The Monster',
     url: FTM_APP_URL,
-    // The active version's compiled authoring schema (spec 017, FR-017).
-    schema: structuredClone(version.compiled),
+    // The mirror of the active version's compiled authoring schema (spec 017, FR-017).
+    schema: mirrorSchemaOf(version.compiled),
     schemaVersion: FTM_SCHEMA_VERSION,
     // A copy of the schema file, not fetched from the app.
     schemaFetchedAt: null,

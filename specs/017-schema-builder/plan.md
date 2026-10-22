@@ -26,7 +26,7 @@ recorded with fingerprints, and a resolved snapshot. The newest per schema versi
 version is served by the public URL (the launch preview and the game). Editors prepare a version for a new schema by
 copying an existing one and validating it against the target. Staleness is computed per content version on read;
 editors re-resolve. Phonics deletes of items referenced by any live version are refused; usages are listed. The content
-row keeps a mirror of the served version and `apps.schema` the active compiled schema, so the previous release keeps
+row keeps a mirror of the served version and `apps.schema` the active compiled schema without `x-cms-ref` (T022), so the previous release keeps
 working; its writes are adopted as content versions. The old fetch/reload paths keep working through import +
 versioning, marked deprecated. One expand migration with a guarded down (016 rules). The standalone dev port moves to
 5713.

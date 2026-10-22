@@ -367,3 +367,21 @@ with the other `[P]` tasks of its phase.
     imported as a new **inactive** version with `apps.schema` back on revision 2's (research R15, R16, R21); repeat with an
     unchanged version string and confirm the app shows `needs-import` and start-up succeeds. Record the result in the
     commit body.
+
+## Phase 8: Follow-ups (decided after T021)
+
+- [X] T022 [US7] The previous release can compile `apps.schema` while a version with reference fields is active (SC-006).
+  - **Found by T021's SC-006 check**: the previous release's strict Ajv does not register `x-cms-ref`, so with a 3.0.0
+    version (reference fields) active its content writes answered 500 and its schema PATCH 400. Decision (coordinator):
+    `apps.schema` stores the mirror, the active version's compiled authoring schema without `x-cms-ref`; API responses
+    keep serving the full compiled schema. FR-017 (spec, plan, data-model, research) amended.
+  - **Red first**: `apps.repository.feature`: a first version and an activation store the mirror (no `x-cms-ref`, a
+    property named `x-cms-ref` kept, everything else equal). `apps.mirror.api.feature`: with 3.0.0 active the mirror has
+    no `x-cms-ref` and judges valid and invalid reference objects exactly as the compiled schema; `GET /api/apps/:id`
+    serves the compiled schema with `x-cms-ref`; the previous release's write of a content (validated against the
+    mirror with its keywords) and of its schema back at 3.1.0 are adopted and imported at the next start.
+  - **Add / change**: `apps.mirror.ts` (`mirrorSchemaOf`), both repositories (first version, activation), fixtures, the
+    service (`App.schema` from the active version), `schemaDiffers` (mirror or full compiled), the start-up sync
+    (restores the mirror; rewrites a full compiled schema stored by an earlier build). Re-run of SC-006 recorded in the
+    commit body.
+

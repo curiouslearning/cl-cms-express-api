@@ -5,6 +5,8 @@ import { randomUUID } from 'node:crypto';
 import { AppError } from '@/shared/http/errors';
 import type { Logger } from '@/shared/http/logging';
 import { importJsonSchema } from './apps.import';
+import { mirrorSchemaOf } from './apps.mirror';
+import { canonicalJson } from './apps.versioning';
 import { resolveForAdoption, type ProjectReferences } from './apps.references';
 import type { AppContentRecord, AppRecord, AppsRepository } from './apps.repository';
 import { SYSTEM_USER } from './apps.fixtures';
@@ -140,12 +142,20 @@ async function syncSchema(
     return repository.findApp(app.id);
   }
   const active = await repository.findSchemaVersionById(app.activeSchemaId);
-  if (!active || !schemaDiffers(app, active.compiled) || !imported.ok) return app;
+  if (!active) return app;
+  const mirror = mirrorSchemaOf(active.compiled);
+  if (!schemaDiffers(app, active.compiled)) {
+    // Written by an earlier build with the full compiled schema: the mirror the previous release can compile (T022).
+    if (canonicalJson(app.schema) === canonicalJson(mirror)) return app;
+    const rewritten = await repository.updateApp(app.id, { schema: mirror });
+    return typeof rewritten === 'object' ? rewritten : undefined;
+  }
+  if (!imported.ok) return app;
   // Written by the previous release: a new, inactive version (A17), then apps.schema back to the active one's.
   const latest = await versions.latestOf(app.id);
   if (!(await saved(versions, app, imported.definition, latest?.revision ?? null, {}))) return app;
   report.imported += 1;
-  const restored = await repository.updateApp(app.id, { schema: active.compiled, schemaVersion: active.schemaVersion });
+  const restored = await repository.updateApp(app.id, { schema: mirror, schemaVersion: active.schemaVersion });
   return typeof restored === 'object' ? restored : undefined;
 }
 

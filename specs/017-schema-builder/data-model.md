@@ -19,8 +19,8 @@ versions). The content row keeps the columns the previous release reads, as a **
 | `apps.active_schema_id` | new column, `text`, nullable | the active version; null = legacy (not imported yet) |
 | `app_contents.synced_at` | new column, `instant`, nullable | the `updated_at` this release wrote with the mirror; null = never written by this release |
 
-Unchanged and still written (the previous release reads them, R15): `apps.schema` (= the **active** version's compiled
-authoring schema), `apps.schema_version` (= its `x-schema-version`), `apps.schema_fetched_at` (deprecated; set by the
+Unchanged and still written (the previous release reads them, R15): `apps.schema` (= the **mirror** of the active version's compiled authoring schema: the compiled schema without its `x-cms-ref` annotations (T022), which the previous release's strict Ajv does not know; the `{ type, id }` reference objects keep the keywords that validate them; API
+responses serve the full compiled schema), `apps.schema_version` (= its `x-schema-version`), `apps.schema_fetched_at` (deprecated; set by the
 deprecated fetch paths, null otherwise), and on `app_contents` the **mirror**: `data` (the authoring document of the
 served content version, else of the newest live version) and `schema_version` (that version's `x-schema-version`),
 plus `name`, `lang_code`, `updated_at`, `updated_by` as today.
@@ -174,7 +174,7 @@ it). Dropping each table drops its constraints, indexes and identity sequence. N
 ## State rules
 
 - **Active version**: `apps.active_schema_id`; null means legacy (FR-016). **Latest version**: highest `revision`.
-- **`apps.schema`** = the active version's `compiled`, except for an app that is `needs-import` because the previous
+- **`apps.schema`** = the active version's `compiled` without `x-cms-ref` (the mirror, T022), except for an app that is `needs-import` because the previous
   release wrote an unimportable schema there: it keeps that schema until the next activation (spec FR-017).
 - **Live content version** of `(content, schema)`: its row with the highest `seq`. **Served**: the live one for the
   active version.

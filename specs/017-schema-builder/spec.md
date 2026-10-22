@@ -302,7 +302,8 @@ counts the levels of what it refers to (D6).
    creates a new version (so the CMS remains the owner) (D1). Like every save, the new version is active only when it
    is the app's first (D10, D14): a `PATCH` with `schema` or a reload no longer changes the schema in use.
 2. **Given** the previous API release runs against the migrated database (image rollback), **Then** it keeps working:
-   the app's `schema` and `schemaVersion` columns always hold the **active** version's compiled authoring schema, and
+   the app's `schema` and `schemaVersion` columns always hold the **active** version's compiled authoring schema
+   without its `x-cms-ref` annotations (the previous release cannot compile them; T022), and
    each content's `data` and `schema_version` columns hold the authoring document of its served content version (A16).
 3. A later release (not this one) removes the deprecated endpoints, the app-URL fetch and `schemaFetchedAt`.
 
@@ -455,7 +456,7 @@ counts the levels of what it refers to (D6).
   first).
 - **FR-016** (D1, D14, US2.6, A16, A17): At start-up, every app without a version is imported from its stored schema
   as version 1 (provenance `legacy`, by `system`) and that version becomes active (activation by `system`),
-  idempotently. An app whose stored schema differs from its active version's compiled schema (written by the previous
+  idempotently. An app whose stored schema differs from its active version's mirror (written by the previous
   release) gets that schema imported as a new version that is **not** activated, and `apps.schema`/`schemaVersion` are
   restored to the active version's (A17). Then every content written outside this release (no content version, or
   edited by the previous release since this release last wrote it) whose stored schema version string names a version
@@ -468,7 +469,9 @@ counts the levels of what it refers to (D6).
 - **FR-017** (expand/contract, 016): One expand migration adds the new tables and nullable columns, with a guarded down
   file (016 rules: every migration ships a down; the up → down → up round trip of `npm run test:db` covers it); nothing
   is dropped, renamed or tightened. The app's `schema` and `schemaVersion` columns keep holding the active version's
-  compiled authoring schema, and each content's `data` and `schema_version` its served content version's document and
+  compiled authoring schema without its `x-cms-ref` annotations (amended by T022: the previous release's strict Ajv
+  does not register `x-cms-ref`, so it could not compile a version with reference fields; the `{ type, id }` objects
+  are still validated by their own keywords; API responses serve the full compiled schema), and each content's `data` and `schema_version` its served content version's document and
   schema version (else its newest live version's), so the previous release keeps working. One exception: while an app
   is `needs-import` because the previous release wrote a schema that cannot be imported, `apps.schema` keeps that
   schema (so the problem can be reported and re-tried) until an admin activates a version; this release validates and

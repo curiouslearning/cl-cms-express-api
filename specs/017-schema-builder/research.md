@@ -338,7 +338,8 @@ Its down `drizzle/down/0014_schema_builder.sql` drops the two columns and the fo
 in data-model.md). The 016 round-trip test (up → down → up of every journal migration) covers it automatically.
 
 The previous release on the new schema **(session 4)**: it ignores the new tables and columns. It still reads
-`apps.schema` (kept equal to the **active** version's compiled authoring schema, R18) and `app_contents.data` (the
+`apps.schema` (kept equal to the **active** version's compiled authoring schema without its `x-cms-ref`
+annotations, R18, T022: the previous release's strict Ajv does not register that keyword) and `app_contents.data` (the
 mirror of the served content version, R21), so what it shows and validates matches what is in use. If it edits a
 content, it writes the mirror and `updated_at` but not `synced_at`; the new release detects it and adopts the edit as a
 content version (R21). A content it creates is unversioned until adopted. If it saves a schema through its

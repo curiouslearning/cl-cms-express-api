@@ -5,6 +5,7 @@ import type { Definition, Problem } from './apps.definition';
 import { importJsonSchema } from './apps.import';
 import { publicStatusOf, servedDocumentOf, servedVersionOf } from './apps.content-versions';
 import { createValidatorCache, type ValidatorCache } from './apps.json-schema';
+import { mirrorSchemaOf } from './apps.mirror';
 import {
   holdsReferences,
   outdatedReferencesOf,
@@ -172,7 +173,8 @@ const toSummary = (row: AppRecord, contentCount: number, state: SchemaState): Ap
 
 export const toApp = (row: AppRecord, contentCount: number, state: SchemaState): App => ({
   ...toSummary(row, contentCount, state),
-  schema: row.schema,
+  // The active version's full compiled schema; the stored mirror (or what the previous release wrote) otherwise.
+  schema: state.schema ?? row.schema,
   createdBy: row.createdBy,
   schemaUrl: schemaUrlOf(row.url),
   schemaFetchedAt: row.schemaFetchedAt?.toISOString() ?? null,
@@ -546,7 +548,7 @@ export function createAppsService({
         name,
         url,
         // Without a schema: nothing to validate against or import until a first version is saved.
-        schema: first?.check.compiled ?? {},
+        schema: first?.check.compiled ? mirrorSchemaOf(first.check.compiled) : {},
         schemaVersion: first?.definition.schemaVersion ?? '',
         schemaFetchedAt: null,
         activeSchemaId: null,

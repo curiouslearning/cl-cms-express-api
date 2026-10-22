@@ -151,5 +151,5 @@ On a deployed database the API adds rows at start-up (the admins of `CMS_DEPLOYM
 rolling back past `0002_users` or `0007_publishing` there always needs `--allow-data-loss`: in practice, never. The same
 holds for `0014_schema_builder`: the first start of spec 017 imports every app's schema as version 1 (the start-up sync),
 so `app_schema_versions` always has rows. Keep the schema forward instead: the previous release keeps working on it
-(it reads `apps.schema`, kept equal to the active version's compiled schema, and `app_contents.data`, kept equal to the
+(it reads `apps.schema`, kept equal to the active version's compiled schema without its `x-cms-ref` annotations, and `app_contents.data`, kept equal to the
 served content version), and its writes are adopted at the next start (spec 017, research R15, R21).

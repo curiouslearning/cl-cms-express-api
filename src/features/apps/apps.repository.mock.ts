@@ -22,6 +22,7 @@ import {
   type SchemaVersionWrite,
   type UsageRecord,
 } from './apps.repository';
+import { mirrorSchemaOf } from './apps.mirror';
 import { compareVersions } from './apps.versioning';
 
 const copy = <T>(value: T): T => structuredClone(value);
@@ -173,7 +174,7 @@ export function createMockAppsRepository(
         if (first) {
           Object.assign(app, {
             activeSchemaId: version.id,
-            schema: copy(version.compiled),
+            schema: mirrorSchemaOf(version.compiled),
             schemaVersion: version.schemaVersion,
             schemaFetchedAt,
             updatedAt: version.createdAt,
@@ -215,7 +216,7 @@ export function createMockAppsRepository(
         activatedAt: at,
         activatedBy: by,
       };
-      Object.assign(app, { activeSchemaId: schemaId, schema: copy(target.compiled), schemaVersion: target.schemaVersion, updatedAt: at });
+      Object.assign(app, { activeSchemaId: schemaId, schema: mirrorSchemaOf(target.compiled), schemaVersion: target.schemaVersion, updatedAt: at });
       for (const c of own) {
         const v = live.get(c.id);
         if (v) Object.assign(c, { data: copy(v.data), schemaVersion: v.schemaVersion, syncedAt: c.updatedAt });

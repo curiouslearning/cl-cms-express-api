@@ -1529,6 +1529,86 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     if (typeof deleted !== 'object') throw new Error(`The grapheme was not deleted: ${deleted}`);
   });
 
+  // The previous release's schema checks (016 head): strict Ajv 2020 knowing x-schema-version and x-cms-source only.
+  const previousReleaseValidator = (schema: Record<string, unknown>) => {
+    const ajv = new Ajv2020({ strict: true, allErrors: true });
+    ajv.addKeyword({ keyword: 'x-schema-version', schemaType: 'string' });
+    ajv.addKeyword({ keyword: 'x-cms-source' });
+    return ajv.compile(schema);
+  };
+  const storedSchemaOf = async (appId: string): Promise<Record<string, unknown>> => {
+    const app = await ctx.repositories.apps.findApp(fill(appId));
+    if (!app) throw new Error(`No app ${appId}`);
+    return app.schema;
+  };
+  /** The 3.0.0 starter, or a variant the 3.0.0 schema refuses. */
+  const starter300Variant = (variant: string): Record<string, unknown> => {
+    const doc = starterFor300();
+    const levels = doc['Levels'] as { Puzzles: { targetstones: Record<string, unknown>[] }[] }[];
+    const stone = levels[0]?.Puzzles[0]?.targetstones[0];
+    if (!stone) throw new Error('Unexpected starter shape');
+    if (variant === 'with StoneText "a"') stone['StoneText'] = 'a';
+    else if (variant === 'with a StoneText id "a"') stone['StoneText'] = { type: 'grapheme', id: 'a' };
+    else if (variant === 'with a StoneText of type "word"') stone['StoneText'] = { type: 'word', id: seededId('10000000', 'a') };
+    else if (variant !== '') throw new Error(`Unknown variant ${variant}`);
+    return doc;
+  };
+
+  then(/^the stored schema of the app "([^"]*)" should hold no "x-cms-ref"$/, async (appId: string) => {
+    expect(JSON.stringify(await storedSchemaOf(appId))).not.toContain('x-cms-ref');
+  });
+
+  then(/^the response field "([^"]*)" should be exactly the compiled schema of revision (\d+) of the app "([^"]*)"$/, async (path: string, revision: string, appId: string) => {
+    const version = await ctx.repositories.apps.findSchemaVersion(fill(appId), Number(revision));
+    expect(JSON.stringify(field(path))).toBe(JSON.stringify(version?.compiled));
+  });
+
+  then(
+    /^with the previous release's keywords the stored schema of the app "([^"]*)", like the compiled schema of its revision (\d+), should judge:$/,
+    async (appId: string, revision: string, rows: { document: string; valid: string }[]) => {
+      const mirror = previousReleaseValidator(await storedSchemaOf(appId));
+      const version = await ctx.repositories.apps.findSchemaVersion(fill(appId), Number(revision));
+      if (!version) throw new Error('No such revision');
+      const full = new Ajv2020({ strict: true, allErrors: true });
+      full.addKeyword({ keyword: 'x-schema-version', schemaType: 'string' });
+      full.addKeyword({ keyword: 'x-cms-source' });
+      full.addKeyword({ keyword: 'x-cms-ref' });
+      const compiled = full.compile(version.compiled);
+      for (const { document, valid } of rows) {
+        const doc = starter300Variant(document.replace(/^the 3\.0\.0 starter ?/, ''));
+        expect({ document, mirror: mirror(doc), compiled: compiled(doc) }).toEqual({ document, mirror: valid === 'yes', compiled: valid === 'yes' });
+      }
+    },
+  );
+
+  given(
+    /^the previous release, validating against the stored schema, edited the content "([^"]*)" with the 3\.0\.0 starter titled "([^"]*)"$/,
+    async (contentId: string, title: string) => {
+      const current = await ctx.repositories.apps.findContent(fill(contentId));
+      if (!current) throw new Error(`No content ${contentId}`);
+      const app = await ctx.repositories.apps.findApp(current.appId);
+      if (!app) throw new Error('No app');
+      const data = { ...starterFor300(), title };
+      expect(previousReleaseValidator(app.schema)(data)).toBe(true);
+      const written = await ctx.repositories.apps.updateContent(current.id, {
+        data,
+        schemaVersion: app.schemaVersion,
+        updatedAt: new Date(Date.parse('2026-10-21T00:00:00.000Z') + 60_000 * (previousEdits += 1)),
+        updatedBy: 'editor@curiouslearning.org',
+        syncedAt: current.syncedAt,
+      });
+      if (typeof written !== 'object') throw new Error(`The content was not updated: ${written}`);
+    },
+  );
+
+  given(/^the previous release PATCHed the stored schema of the app "([^"]*)" back at version "([^"]*)"$/, async (appId: string, version: string) => {
+    // What its PATCH does: the schema must compile with its keywords; it is stored as sent.
+    const schema = { ...(await storedSchemaOf(appId)), 'x-schema-version': version };
+    previousReleaseValidator(schema);
+    const written = await ctx.repositories.apps.updateApp(fill(appId), { schema, schemaVersion: version });
+    if (typeof written !== 'object') throw new Error(`The app was not updated: ${written}`);
+  });
+
   when('the CMS starts again', async () => {
     await ctx.restart();
   });

@@ -37,6 +37,7 @@ import {
   appSchemaVersionsTable,
   appsTable,
 } from './apps.schema';
+import { mirrorSchemaOf } from './apps.mirror';
 import { compareVersions } from './apps.versioning';
 
 const NOT_FOUND: NotFound = 'not-found';
@@ -280,7 +281,7 @@ export function createPostgresAppsRepository(
             .update(appsTable)
             .set({
               activeSchemaId: version.id,
-              schema: version.compiled,
+              schema: mirrorSchemaOf(version.compiled),
               schemaVersion: version.schemaVersion,
               schemaFetchedAt,
               updatedAt: version.createdAt,
@@ -314,7 +315,7 @@ export function createPostgresAppsRepository(
         if (blocking.length > 0) return { outcome: 'blocked', blocking };
         await tx
           .update(appsTable)
-          .set({ activeSchemaId: schemaId, schema: target.compiled, schemaVersion: target.schemaVersion, updatedAt: at })
+          .set({ activeSchemaId: schemaId, schema: mirrorSchemaOf(target.compiled), schemaVersion: target.schemaVersion, updatedAt: at })
           .where(eq(appsTable.id, appId));
         if (live.size > 0) {
           const sources = await tx

@@ -26,6 +26,7 @@ import type {
   SchemaVersionSummary,
 } from './apps.types';
 import type { ImportSchemaInput, SaveSchemaVersionInput } from './apps.validation';
+import { mirrorSchemaOf } from './apps.mirror';
 import { canonicalJson, compareVersions } from './apps.versioning';
 
 export interface SchemaVersionsServiceDeps {
@@ -55,6 +56,8 @@ export interface SchemaState {
   schemaStatus: SchemaStatus;
   /** Only when `needs-import`. */
   schemaProblems?: Problem[];
+  /** What `App.schema` shows: the active version's full compiled schema, unless `apps.schema` was rewritten. */
+  schema?: Record<string, unknown>;
 }
 
 export interface SchemaVersionsService {
@@ -155,7 +158,14 @@ export const schemaMissingProblem = (): Problem =>
   problem('SCHEMA_MISSING', 'error', 'The app has no schema yet: save a first version in the builder or import one');
 
 /** Whether `apps.schema` is not the active version's compiled schema (the previous release wrote it). */
-export const schemaDiffers = (app: AppRecord, compiled: Record<string, unknown>): boolean => canonicalJson(app.schema) !== canonicalJson(compiled);
+/**
+ * Whether `apps.schema` is not the active version's: neither its mirror (T022) nor its full compiled schema (written
+ * before the mirror dropped `x-cms-ref`). Otherwise the previous release wrote it.
+ */
+export const schemaDiffers = (app: AppRecord, compiled: Record<string, unknown>): boolean => {
+  const stored = canonicalJson(app.schema);
+  return stored !== canonicalJson(mirrorSchemaOf(compiled)) && stored !== canonicalJson(compiled);
+};
 
 /**
  * Why a schema written into `apps.schema` by the previous release cannot become a new version of an app that has
@@ -273,7 +283,8 @@ export function createSchemaVersionsService({
     }
     const state: SchemaState = { schemaRevision: heads.activeRevision, latestSchemaRevision: heads.latestRevision, schemaStatus: 'current' };
     const active = app.activeSchemaId === null ? undefined : await repository.findSchemaVersionById(app.activeSchemaId);
-    if (!active || !schemaDiffers(app, active.compiled)) return state;
+    if (!active) return state;
+    if (!schemaDiffers(app, active.compiled)) return { ...state, schema: active.compiled };
     return { ...state, ...needsImport(writtenSchemaProblems(app.schema, await repository.listSchemaVersions(app.id))) };
   };
 

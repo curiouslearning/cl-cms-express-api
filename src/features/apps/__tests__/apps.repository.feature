@@ -208,6 +208,14 @@ Feature: Apps repository contract
     And version 3 of "Zebra" should not be found
     And the versions of an unknown app should be empty
 
+  Scenario: apps.schema holds the mirror of the active version: its compiled schema without x-cms-ref (T022)
+    Given the app "Zebra"
+    When I save the version "1.0.0" of "Zebra" with a reference field on no base
+    Then the app "Zebra" should hold the mirror of version 1: no x-cms-ref, everything else equal
+    When I save the version "2.0.0" of "Zebra" with a reference field on base 1
+    And I activate revision 2 of "Zebra" by "admin@curiouslearning.org" at "2026-10-23T10:00:00.000Z"
+    Then the app "Zebra" should hold the mirror of version 2: no x-cms-ref, everything else equal
+
   Scenario: Deleting an app deletes its versions and activations
     Given the app "Zebra"
     And I save the version "1.0.0" of "Zebra" on no base, by "admin@curiouslearning.org" at "2026-10-22T10:00:00.000Z"

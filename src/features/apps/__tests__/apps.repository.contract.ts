@@ -697,6 +697,35 @@ export const appsRepositoryContract =
       },
     );
 
+    // The mirror (T022) -------------------------------------------------------------------------------------------
+
+    when(/^I save the version "([^"]*)" of "([^"]*)" with a reference field on (?:no base|base (\d+))$/, async (version: string, name: string, base: string | undefined) => {
+      const row = schemaVersionRow((await appNamed(name)).id, version, BY, AT);
+      // A compiled authoring schema with a reference field, and a property that happens to be named x-cms-ref.
+      row.compiled = {
+        'x-schema-version': version,
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          letter: { type: 'object', 'x-cms-ref': ['grapheme'], required: ['type', 'id'], additionalProperties: false, properties: { type: { enum: ['grapheme'] }, id: { type: 'string' } } },
+          'x-cms-ref': { type: 'string', default: 'kept' },
+        },
+      };
+      result = await repo.insertSchemaVersion(row, base === undefined ? null : Number(base), { activationId: randomUUID() });
+      expect((result as SchemaVersionWrite).outcome).toBe('inserted');
+    });
+
+    then(/^the app "([^"]*)" should hold the mirror of version (\d+): no x-cms-ref, everything else equal$/, async (name: string, revision: string) => {
+      const target = await appNamed(name);
+      const version = await repo.findSchemaVersion(target.id, Number(revision));
+      const stored = (await repo.findApp(target.id))?.schema;
+      const letter = { type: 'object', required: ['type', 'id'], additionalProperties: false, properties: { type: { enum: ['grapheme'] }, id: { type: 'string' } } };
+      expect(JSON.stringify(stored)).toBe(
+        JSON.stringify({ 'x-schema-version': version?.schemaVersion, type: 'object', additionalProperties: false, properties: { letter, 'x-cms-ref': { type: 'string', default: 'kept' } } }),
+      );
+      expect(JSON.stringify(version?.compiled)).toContain('"x-cms-ref":["grapheme"]');
+    });
+
     // Activation (spec 017) -------------------------------------------------------------------------------------
 
     const blockersOf = (rows: BlockingContentRecord[]): string[] => rows.map((b) => `${b.name} ${b.langCode} ${b.reason}`);
