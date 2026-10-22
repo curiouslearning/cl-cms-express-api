@@ -4,3 +4,6 @@ coverage/
 /data/
 .env
 reports/
+
+# graphify knowledge graph (local, rebuilt by post-commit hook)
+graphify-out/
