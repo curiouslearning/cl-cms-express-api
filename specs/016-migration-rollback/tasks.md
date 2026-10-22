@@ -81,7 +81,7 @@ One commit per task; typecheck, lint, test:coverage, build and test:db pass befo
   - **Change**: `migrate.ts` runs Drizzle's migrator on one dedicated connection holding the session-level advisory
     lock (released in `finally`).
 
-- [ ] T010 [US6] Contract fixes for devops (`contracts/rollback-cli.md`, marked "Changed in T010").
+- [X] T010 [US6] Contract fixes for devops (`contracts/rollback-cli.md`, marked "Changed in T010").
   - Migrate exit 1 can leave the schema forward (marking fails after migrating): run the idempotent
     `rollback --to "$prev_head"` on a migrate failure. Pass `--deployment` only when `CMS_DEPLOYMENT` is set.
     Re-running a deploy after a human-needed failure records the already-forward head as `prev_head`.
