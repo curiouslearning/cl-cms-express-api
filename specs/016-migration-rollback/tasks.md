@@ -118,3 +118,13 @@ One commit per task; typecheck, lint, test:coverage, build and test:db pass befo
     `--deployment <marker>`; anything else or `status` failing → run nothing, alert. The `deployment:` line (one line,
     `<marker>` as stored or `none`) and the order of the status lines are part of the contract; supersedes T010's
     "pass `--deployment` when `CMS_DEPLOYMENT` is set". `docs/migrations.md` follows.
+
+- [X] T015 [US4] [US5] `CMS_DEPLOYMENT` is a safe token.
+  - **Why**: the marker is printed on its own `deployment:` line and compared by the deploy script; a line break, odd
+    characters or the name `none` (status's word for unmarked) would break or fool it.
+  - **Red first**: `env.feature`: `none`, `Test`, `te st`, `1test`, `-test`, `test_1`, a line break, 33 characters are
+    refused naming `CMS_DEPLOYMENT`; `test`, `production`, `pr-7`, `a`, 32 characters load. `cli.service.feature`:
+    `migrate` refuses unsafe names before running any migration. `deployment.service.feature`: `markDeployment`
+    refuses them without touching the database; the rule name by name. `app-options.feature`: `Test` → `testing`.
+  - **Change**: `deploymentNameProblem` / `DEPLOYMENT_NAME` in `src/shared/db/deployment.ts`, used by `src/config/env.ts`
+    (start-up), `markDeployment` and `migrateCommand`; `env.README.md`; contract line **[T015]**.

@@ -57,8 +57,10 @@ deployment: test
 - `pending:` lists the tags `migrate` would apply, comma-separated, or `none`.
 - **[T014]** `deployment:` is stable for scripts too: exactly one line `deployment: <marker>` (the name in
   `cms_deployment.marker`, printed as stored) or `deployment: none` (unmarked, or no marker table). Read it with
-  `sed -n 's/^deployment: //p'`. A database marked with the name `none` reads as unmarked, so the script passes no
-  flag and the rollback refuses it (exit 5): name no deployment `none`.
+  `sed -n 's/^deployment: //p'`. **[T015]** `CMS_DEPLOYMENT` must be a safe token, `^[a-z][a-z0-9-]{0,31}$`, and never
+  `none`: the API refuses anything else at start-up (exit 1, naming `CMS_DEPLOYMENT`), `migrate` refuses it before
+  running any migration (exit 1, "nothing was migrated"), and nothing can mark a database with it. So the marker is
+  always one plain token, and `none` always means unmarked.
 - The lines `head:`, `applied:`, `pending:` and `deployment:` come in that order, after the `db:status: done (…)` line.
 
 ### `node dist/db.js rollback`

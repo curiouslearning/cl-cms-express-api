@@ -14,7 +14,7 @@ import {
 import type { ObjectStore } from '@/shared/storage/object-store';
 import { createConfiguredObjectStore, type ObjectStoreConfig } from '@/shared/storage/object-store-config';
 import { isCloudSqlDatabase, openDatabase, type CloudSqlConnector, type Database } from './client';
-import { deploymentOf as markedDeploymentOf, markDeployment } from './deployment';
+import { deploymentNameProblem, deploymentOf as markedDeploymentOf, markDeployment } from './deployment';
 import { DB_EXIT, DbCommandError, exitCodeOf, outcomeOf } from './exit-codes';
 import { assertLocalDatabase, describeDatabase, MIGRATIONS_ONLY } from './local';
 import { runMigrations } from './migrate';
@@ -65,7 +65,7 @@ export interface MigrateCommandDeps {
 
 /**
  * Applies pending migrations, then marks the database with CMS_DEPLOYMENT when it is set (spec 015 T004). Not
- * destructive, so not limited to local databases. A CMS_DEPLOYMENT with surrounding whitespace is refused before any
+ * destructive, so not limited to local databases. A CMS_DEPLOYMENT that is not a safe token (T015) is refused before any
  * migration runs, as the API refuses it at start-up (it is never trimmed: " test" must not quietly become "test").
  */
 export function migrateCommand({ migrate = runMigrations, mark = markDeployment }: MigrateCommandDeps = {}): DbCommand {
@@ -74,9 +74,9 @@ export function migrateCommand({ migrate = runMigrations, mark = markDeployment 
     objects: false,
     run: async ({ db, env }) => {
       const deployment = env['CMS_DEPLOYMENT'] ?? '';
-      if (deployment !== deployment.trim()) {
-        throw new Error(`CMS_DEPLOYMENT must not have surrounding whitespace (got "${deployment}"); nothing was migrated`);
-      }
+      // Checked before any migration runs: a name that cannot mark the database must not leave the schema forward.
+      const problem = deployment === '' ? undefined : deploymentNameProblem(deployment);
+      if (problem !== undefined) throw new Error(`${problem}; nothing was migrated`);
       await migrate(db);
       if (deployment === '') return undefined;
       await mark(db, deployment);

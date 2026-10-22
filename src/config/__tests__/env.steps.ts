@@ -371,6 +371,34 @@ defineFeature(feature, (test) => {
     });
   });
 
+  // Deployment name (spec 016 T015) ---------------------------------------------
+
+  const exactly = (key: string, value: string): void => {
+    // `\n` in the table stands for a line break (a marker that would add a line to `db status`).
+    source = { [key]: value.replace(/\\n/g, '\n') };
+  };
+
+  test('CMS_DEPLOYMENT must be a safe name, never "none" (spec 016 T015)', ({ given, when, then, and }) => {
+    given(/^the environment variable "(.*?)" is exactly "([\s\S]*)"$/, exactly);
+    when('the configuration is loaded', whenLoaded);
+    then(/^loading should fail with a message mentioning "(.*)"$/, (text: string) => {
+      expect(env).toBeUndefined();
+      expect(failure?.message).toContain(text);
+    });
+    and(/^the message should mention "(.*)"$/, (text: string) => {
+      expect(failure?.message).toContain(text);
+    });
+  });
+
+  test('Safe CMS_DEPLOYMENT names load as they are (spec 016 T015)', ({ given, when, then }) => {
+    given(/^the environment variable "(.*?)" is exactly "([\s\S]*)"$/, exactly);
+    when('the configuration is loaded', whenLoaded);
+    then(/^CMS_DEPLOYMENT should be "(.*)"$/, (value: string) => {
+      expect(failure).toBeUndefined();
+      expect(env?.CMS_DEPLOYMENT).toBe(value);
+    });
+  });
+
   // Password file (spec 015) -----------------------------------------------------
 
   let scratch: string | undefined;

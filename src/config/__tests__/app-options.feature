@@ -49,5 +49,5 @@ Feature: App options derived from the environment
       | test       | be     |
       | production | not be |
       | staging    | not be |
-      | Test       | not be |
+      | testing    | not be |
       |            | not be |

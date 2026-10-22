@@ -101,6 +101,20 @@ Feature: Db commands get a context (spec 009)
     And it should fail naming "surrounding whitespace"
     And the stubs should have run ""
 
+  Scenario Outline: Migrate refuses an unsafe CMS_DEPLOYMENT before migrating anything (spec 016 T015)
+    Given a migrate command with stubbed migrations and marking
+    When I run it with CMS_DEPLOYMENT "<value>"
+    Then it should fail naming "CMS_DEPLOYMENT"
+    And it should fail naming "nothing was migrated"
+    And the stubs should have run ""
+
+    Examples:
+      | value         |
+      | none          |
+      | Test          |
+      | test_1        |
+      | te st         |
+
   Scenario: Migrate refuses a CMS_DEPLOYMENT with a trailing space before migrating anything (spec 015 T012)
     Given a migrate command with stubbed migrations and marking
     When I run it with CMS_DEPLOYMENT "test "
