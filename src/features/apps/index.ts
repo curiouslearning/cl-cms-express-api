@@ -9,10 +9,19 @@ export type {
   AppContentRecord,
   AppContentSummaryRecord,
   AppRecord,
+  AppSchemaActivationRecord,
+  AppSchemaVersionRecord,
   AppsRepository,
   AppsSeed,
 } from './apps.repository';
-export { ftmEnglishStarterFixture, ftmSchemaFixture } from './apps.fixtures';
+export {
+  FTM_APP_ID,
+  FTM_APP_URL,
+  ftmDefinitionFixture,
+  ftmEnglishStarterFixture,
+  ftmSchemaFixture,
+  ftmSchemaVersionFixture,
+} from './apps.fixtures';
 export { createMockAppsRepository } from './apps.repository.mock';
 export {
   createHttpSchemaFetcher,

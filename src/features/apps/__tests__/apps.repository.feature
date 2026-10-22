@@ -8,7 +8,7 @@ Feature: Apps repository contract
 
   Scenario: The seed holds Feed The Monster and its English starter content, documents unchanged
     Then the app names should be "Feed The Monster"
-    And the app "Feed The Monster" should have the schema version "2.1.0" and exactly the FTM schema fixture
+    And the app "Feed The Monster" should have the schema version "2.1.0" and exactly the compiled schema of its version 1
     And the contents of "Feed The Monster" should be "English – starter levels (en)"
     And the content "English – starter levels" should be stamped "2.1.0"
     And the content "English – starter levels" should hold exactly the English starter fixture
@@ -132,3 +132,80 @@ Feature: Apps repository contract
     Then the content "Level pack" should have the sync time "2026-10-22T10:00:00.000Z"
     When I rename the content "Level pack" to "Level pack 2"
     Then the content "Level pack 2" should have the sync time "2026-10-22T10:00:00.000Z"
+
+  # ── Spec 017: schema versions (saving never activates, except an app's first version) ─────────────────────────
+
+  Scenario: The seed: Feed The Monster has version 1, the legacy import of its 2.1.0 schema, active since the seed
+    Then the app "Feed The Monster" should have 1 schema version
+    And its version 1 should be "2.1.0" from "legacy" by "system", holding the FTM definition fixture
+    And the app "Feed The Monster" should be on version 1, holding its compiled schema
+    And the activations of "Feed The Monster" should be "1 from none by system"
+
+  Scenario: An app's first version gets revision 1 and is activated with it, by its saver
+    Given the app "Zebra"
+    When I save the version "2.1.0" of "Zebra" on no base, by "admin@curiouslearning.org" at "2026-10-22T10:00:00.000Z"
+    Then the write should return revision 1, activated
+    And the app "Zebra" should be on version 1, holding its compiled schema
+    And the app "Zebra" should have been updated at "2026-10-22T10:00:00.000Z"
+    And the activations of "Zebra" should be "1 from none by admin@curiouslearning.org"
+
+  Scenario: A second version gets revision 2 and changes nothing else
+    Given the app "Zebra"
+    And I save the version "1.0.0" of "Zebra" on no base, by "admin@curiouslearning.org" at "2026-10-22T10:00:00.000Z"
+    When I save the version "2.0.0" of "Zebra" on base 1, by "other@curiouslearning.org" at "2026-10-22T11:00:00.000Z"
+    Then the write should return revision 2, not activated
+    And the app "Zebra" should be on version 1, holding its compiled schema
+    And the app "Zebra" should have been updated at "2026-10-22T10:00:00.000Z"
+    And the activations of "Zebra" should be "1 from none by admin@curiouslearning.org"
+    And the stored version 2 of "Zebra" should keep its version suggestion
+
+  Scenario: Saving is refused for an unknown app, a stale base, a taken string and a string not greater than the latest
+    Given the app "Zebra"
+    And I save the version "1.0.0" of "Zebra" on no base, by "admin@curiouslearning.org" at "2026-10-22T10:00:00.000Z"
+    And I save the version "3.0.0" of "Zebra" on base 1, by "admin@curiouslearning.org" at "2026-10-22T10:01:00.000Z"
+    When I save the version "4.0.0" of an unknown app on no base
+    Then the write should report "not-found"
+    When I save the version "4.0.0" of "Zebra" on base 1, by "admin@curiouslearning.org" at "2026-10-22T10:02:00.000Z"
+    Then the write should report a conflict with the latest revision 2
+    When I save the version "4.0.0" of "Zebra" on no base, by "admin@curiouslearning.org" at "2026-10-22T10:02:00.000Z"
+    Then the write should report a conflict with the latest revision 2
+    When I save the version "1.0.0" of "Zebra" on base 2, by "admin@curiouslearning.org" at "2026-10-22T10:02:00.000Z"
+    Then the write should report the version taken by revision 1
+    When I save the version "2.0.0" of "Zebra" on base 2, by "admin@curiouslearning.org" at "2026-10-22T10:02:00.000Z"
+    Then the write should report a version not greater than "3.0.0"
+    When I save the version "3.0.0-rc.1" of "Zebra" on base 2, by "admin@curiouslearning.org" at "2026-10-22T10:02:00.000Z"
+    Then the write should report a version not greater than "3.0.0"
+    And the app "Zebra" should have 2 schema versions
+
+  Scenario: A first version may use any valid version string
+    Given the app "Zebra"
+    When I save the version "0.0.1-alpha" of "Zebra" on no base, by "admin@curiouslearning.org" at "2026-10-22T10:00:00.000Z"
+    Then the write should return revision 1, activated
+
+  Scenario: Two saves on the same base at once: one wins, the other is a conflict
+    Given the app "Zebra"
+    And I save the version "1.0.0" of "Zebra" on no base, by "admin@curiouslearning.org" at "2026-10-22T10:00:00.000Z"
+    When two saves of "Zebra" on base 1 run at the same time, as "1.1.0" and "1.2.0"
+    Then one save should be revision 2 and the other a conflict with the latest revision 2
+    And the app "Zebra" should have 2 schema versions
+
+  Scenario: Versions are listed newest first, with active, latest and content counts; one is found by revision
+    Given the app "Zebra"
+    And I save the version "1.0.0" of "Zebra" on no base, by "admin@curiouslearning.org" at "2026-10-22T10:00:00.000Z"
+    And I save the version "2.0.0" of "Zebra" on base 1, by "admin@curiouslearning.org" at "2026-10-22T10:01:00.000Z"
+    And the content "Level pack" in "fr" for "Zebra"
+    Then the versions of "Zebra" should be:
+      | revision | schemaVersion | active | latest | contentCount | missingContentCount |
+      | 2        | 2.0.0         | false  | true   | 0            | 1                   |
+      | 1        | 1.0.0         | true   | false  | 0            | 1                   |
+    And no listed version should carry its documents
+    And version 2 of "Zebra" should be found with the string "2.0.0"
+    And version 3 of "Zebra" should not be found
+    And the versions of an unknown app should be empty
+
+  Scenario: Deleting an app deletes its versions and activations
+    Given the app "Zebra"
+    And I save the version "1.0.0" of "Zebra" on no base, by "admin@curiouslearning.org" at "2026-10-22T10:00:00.000Z"
+    When I delete the app "Zebra"
+    Then the write should return the app "Zebra"
+    And no schema version or activation of the deleted app should remain

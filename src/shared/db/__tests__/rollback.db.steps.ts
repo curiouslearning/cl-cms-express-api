@@ -315,6 +315,14 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     },
   );
 
+  and('the seeded schema versions and activations are removed', async () => {
+    // Spec 017: the seed holds Feed The Monster's version 1 (app_schema_versions, app_schema_activations and the
+    // apps.active_schema_id pointer), all guarded by the down of 0014_schema_builder.
+    await db().execute(sql`delete from app_schema_activations`);
+    await db().execute(sql`delete from app_schema_versions`);
+    await db().execute(sql`update apps set active_schema_id = null`);
+  });
+
   and(/^a session with the name "(.*)" is stored$/, async (name: string) => {
     await db().execute(sql`insert into sessions (id, email, created_at, name) values ('s1', 'ada@example.org', now(), ${name})`);
   });

@@ -7,7 +7,7 @@ import path from 'node:path';
 import { strToU8, zipSync } from 'fflate';
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
 import request, { type Response, type Test } from 'supertest';
-import { ftmEnglishStarterFixture, ftmSchemaFixture } from '@/features/apps';
+import { ftmEnglishStarterFixture, ftmSchemaFixture, ftmSchemaVersionFixture } from '@/features/apps';
 import { fixtureZip, solidPng, type ContentItemRecord } from '@/features/content-items';
 import { hashToken, MCP_TOKEN_PREFIX, TOKEN_PERMISSIONS } from '@/features/mcp-tokens';
 import { SESSION_COOKIE } from '@/features/session';
@@ -1265,6 +1265,11 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
 
   when(/^I PATCH "([^"]*)" with the English starter fixture plus "([^"]*)" set to "([^"]*)"$/, async (url: string, key: string, value: string) => {
     await send('PATCH', url, JSON.stringify({ data: { ...starterDocument(), [key]: value } }));
+  });
+
+  then(/^the response field "(.*)" should be exactly the compiled schema of the FTM definition fixture$/, (path: string) => {
+    // Same keys in the same order: the seeded app holds its version 1's compiled authoring schema (spec 017).
+    expect(JSON.stringify(field(path))).toBe(JSON.stringify(ftmSchemaVersionFixture().compiled));
   });
 
   then(/^the response field "(.*)" should be exactly the FTM schema fixture$/, (path: string) => {

@@ -139,7 +139,7 @@ Feature: Database scripts (npm run db:migrate, db:seed, db:reset, db:status, db:
 
   Scenario: Rollback through the db command, then migrate applies the migrations again (spec 016)
     Given the database is migrated and seeded
-    When I run "rollback" with the arguments "--to 0011_apps"
+    When I run "rollback" with the arguments "--to 0011_apps --allow-data-loss"
     Then the report should mention "rolled back 0014_schema_builder, 0013_session-profile, 0012_apps_schema_fetched_at; head is now 0011_apps"
     When I run "rollback" with the arguments "--to 0011_apps"
     Then the report should mention "nothing to roll back: head is already 0011_apps"
@@ -154,7 +154,7 @@ Feature: Database scripts (npm run db:migrate, db:seed, db:reset, db:status, db:
     When I run "status" with the arguments "" through a tunnel-shaped URL to it
     Then the report should mention "head: 0014_schema_builder"
     And the report should mention "deployment: test"
-    When I run "rollback" with the arguments "--to 0011_apps --deployment test" through a tunnel-shaped URL to it
+    When I run "rollback" with the arguments "--to 0011_apps --deployment test --allow-data-loss" through a tunnel-shaped URL to it
     Then the report should mention "head is now 0011_apps"
 
   Scenario Outline: The deployment confirmation on Postgres: another name, or a name for an unmarked database (spec 016 T011, US4.1, US4.3)

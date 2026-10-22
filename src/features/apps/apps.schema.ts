@@ -1,5 +1,7 @@
 import { boolean, index, integer, json, pgTable, primaryKey, text, unique } from 'drizzle-orm/pg-core';
 import { instant } from '@/shared/db/columns';
+import type { Definition, Problem } from './apps.definition';
+import type { VersionSuggestion } from './apps.versioning';
 
 // No foreign keys (spec 008): `app_contents.app_id` and `lang_code` are checked by the repository, atomically with the
 // write (spec 010, research R7). Documents are `json`, so they come back with their keys in the order they were sent.
@@ -68,15 +70,15 @@ export const appSchemaVersionsTable = pgTable(
     /** The definition's `schemaVersion` (`x-schema-version`). */
     schemaVersion: text('schema_version').notNull(),
     /** The definition (contract §2). */
-    definition: json('definition').$type<Record<string, unknown>>().notNull(),
+    definition: json('definition').$type<Definition>().notNull(),
     /** The authoring schema (contract §5.1). */
     compiled: json('compiled').$type<Record<string, unknown>>().notNull(),
     /** The public schema (contract §5.2). */
     publicSchema: json('public_schema').$type<Record<string, unknown>>().notNull(),
     /** The warnings at save time (contract §7). */
-    warnings: json('warnings').$type<Record<string, unknown>[]>().notNull(),
+    warnings: json('warnings').$type<Problem[]>().notNull(),
     /** The version suggestion at save time (contract §3.4). */
-    versionSuggestion: json('version_suggestion').$type<Record<string, unknown>>().notNull(),
+    versionSuggestion: json('version_suggestion').$type<VersionSuggestion>().notNull(),
     /** `builder` | `import-upload` | `import-app-url` | `legacy`. */
     source: text('source').notNull(),
     /** The fetched URL for `import-app-url`, else null. */

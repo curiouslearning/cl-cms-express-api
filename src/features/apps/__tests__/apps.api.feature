@@ -1,6 +1,7 @@
 Feature: Apps API (spec 010)
   Signed-in users read apps; admins register, change and delete them. The seed holds "Feed The Monster"
-  (40000000-0000-4000-8000-000000000001, http://localhost:8080/, schema 2.1.0) with one English content.
+  (40000000-0000-4000-8000-000000000001, http://localhost:5720/, schema 2.1.0: its version 1, active) with one English
+  content.
 
   # ── Apps: reading ─────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -9,7 +10,7 @@ Feature: Apps API (spec 010)
     When I GET "/api/apps"
     Then the response status should be 200
     And the response should be a list of 1 item
-    And the response field "0" should equal { "id": "40000000-0000-4000-8000-000000000001", "name": "Feed The Monster", "url": "http://localhost:8080/", "schemaVersion": "2.1.0", "contentCount": 1, "createdAt": "2026-10-13T00:00:00.000Z", "updatedAt": "2026-10-13T00:00:00.000Z" }
+    And the response field "0" should equal { "id": "40000000-0000-4000-8000-000000000001", "name": "Feed The Monster", "url": "http://localhost:5720/", "schemaVersion": "2.1.0", "contentCount": 1, "createdAt": "2026-10-13T00:00:00.000Z", "updatedAt": "2026-10-13T00:00:00.000Z" }
 
   Scenario: Apps are listed by name
     Given I am signed in as an admin
@@ -35,13 +36,13 @@ Feature: Apps API (spec 010)
     And the response should match:
       """
       {
-        "id": "40000000-0000-4000-8000-000000000001", "name": "Feed The Monster", "url": "http://localhost:8080/",
+        "id": "40000000-0000-4000-8000-000000000001", "name": "Feed The Monster", "url": "http://localhost:5720/",
         "schemaVersion": "2.1.0", "contentCount": 1, "createdBy": "admin@curiouslearning.org",
-        "schemaUrl": "http://localhost:8080/content-schema.json", "schemaFetchedAt": null,
+        "schemaUrl": "http://localhost:5720/content-schema.json", "schemaFetchedAt": null,
         "createdAt": "2026-10-13T00:00:00.000Z", "updatedAt": "2026-10-13T00:00:00.000Z"
       }
       """
-    And the response field "schema" should be exactly the FTM schema fixture
+    And the response field "schema" should be exactly the compiled schema of the FTM definition fixture
 
   Scenario: Reading an unknown app is 404, a malformed id 400
     Given I am signed in as a contributor
@@ -209,7 +210,7 @@ Feature: Apps API (spec 010)
     Then the response status should be 400
     And the response field "error.details.0.path.0" should equal "url"
     When I GET "/api/apps/40000000-0000-4000-8000-000000000001"
-    Then the response field "url" should equal "http://localhost:8080/"
+    Then the response field "url" should equal "http://localhost:5720/"
 
     Examples:
       | url                              |
@@ -410,10 +411,10 @@ Feature: Apps API (spec 010)
 
   Scenario: Reloading the schema stores the app's current schema and leaves its contents alone
     Given I am signed in as an admin
-    And "http://localhost:8080/content-schema.json" serves the FTM schema at version "2.2.0"
+    And "http://localhost:5720/content-schema.json" serves the FTM schema at version "2.2.0"
     When I POST "/api/apps/40000000-0000-4000-8000-000000000001/schema/reload"
     Then the response status should be 200
-    And the schema should have been fetched from "http://localhost:8080/content-schema.json"
+    And the schema should have been fetched from "http://localhost:5720/content-schema.json"
     And the response field "schemaVersion" should equal "2.2.0"
     And the response field "schema.x-schema-version" should equal "2.2.0"
     And the response field "schemaFetchedAt" should match "^\d{4}-\d{2}-\d{2}T"
@@ -426,12 +427,12 @@ Feature: Apps API (spec 010)
 
   Scenario: A failed reload changes nothing
     Given I am signed in as an admin
-    And fetching "http://localhost:8080/content-schema.json" fails with "no answer within 10 s"
+    And fetching "http://localhost:5720/content-schema.json" fails with "no answer within 10 s"
     When I POST "/api/apps/40000000-0000-4000-8000-000000000001/schema/reload"
     Then the response status should be 422
     And the error code should be "SCHEMA_FETCH_FAILED"
     And the error message should mention "no answer within 10 s"
-    Given "http://localhost:8080/content-schema.json" serves the schema:
+    Given "http://localhost:5720/content-schema.json" serves the schema:
       """
       { "x-schema-version": "3.0.0", "type": "nothing" }
       """
@@ -739,7 +740,7 @@ Feature: Apps API (spec 010)
 
   Scenario: Anyone fetches a content's document without credentials, from any origin
     Given I am not signed in
-    When I GET "/api/public/contents/50000000-0000-4000-8000-000000000001" from origin "http://localhost:8080"
+    When I GET "/api/public/contents/50000000-0000-4000-8000-000000000001" from origin "http://localhost:5720"
     Then the response status should be 200
     And the response body should be exactly the English starter fixture
     And the response header "Access-Control-Allow-Origin" should be "*"
@@ -775,12 +776,12 @@ Feature: Apps API (spec 010)
 
   Scenario: An unknown content is a 404 in the envelope, still readable from any origin
     Given I am not signed in
-    When I GET "/api/public/contents/50000000-0000-4000-8000-0000000000ff" from origin "http://localhost:8080"
+    When I GET "/api/public/contents/50000000-0000-4000-8000-0000000000ff" from origin "http://localhost:5720"
     Then the response status should be 404
     And the error code should be "NOT_FOUND"
     And the response header "Access-Control-Allow-Origin" should be "*"
     And the response header "Cache-Control" should be "no-store"
-    When I GET "/api/public/contents/not-a-uuid" from origin "http://localhost:8080"
+    When I GET "/api/public/contents/not-a-uuid" from origin "http://localhost:5720"
     Then the response status should be 400
     And the response header "Access-Control-Allow-Origin" should be "*"
 

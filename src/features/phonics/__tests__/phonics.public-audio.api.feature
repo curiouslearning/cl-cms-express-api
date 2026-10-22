@@ -7,7 +7,7 @@ Feature: Public phonics audio (spec 011, contract v3 §5)
   Scenario: Anyone fetches a sound's audio without credentials, from any origin
     Given I am signed in as an editor
     When I PUT a "audio/mpeg" file of 1000 bytes to "/api/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio"
-    And I GET the file "/api/public/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio" without credentials from origin "http://localhost:8080"
+    And I GET the file "/api/public/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio" without credentials from origin "http://localhost:5720"
     Then the response status should be 200
     And the response body should be the uploaded bytes
     And the response header "Content-Type" should be "audio/mpeg"
@@ -40,7 +40,7 @@ Feature: Public phonics audio (spec 011, contract v3 §5)
     When I PUT a "audio/mpeg" file of 1000 bytes to "/api/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio"
     And I GET the file "/api/public/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio" without credentials
     And I remember the response header "ETag" as "etag"
-    And I GET the file "/api/public/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio" without credentials from origin "http://localhost:8080" with the header "If-None-Match" set to "{{etag}}"
+    And I GET the file "/api/public/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio" without credentials from origin "http://localhost:5720" with the header "If-None-Match" set to "{{etag}}"
     Then the response status should be 304
     And the file body should be empty
     And the response header "ETag" should be the remembered "etag"
@@ -87,7 +87,7 @@ Feature: Public phonics audio (spec 011, contract v3 §5)
 
   Scenario Outline: Unknown ids, a sound of another grapheme and no audio are 404s, readable from any origin
     Given I am not signed in
-    When I GET "<path>" from origin "http://localhost:8080"
+    When I GET "<path>" from origin "http://localhost:5720"
     Then the response status should be 404
     And the error code should be "NOT_FOUND"
     And the response header "Access-Control-Allow-Origin" should be "*"
@@ -131,7 +131,7 @@ Feature: Public phonics audio (spec 011, contract v3 §5)
 
   Scenario Outline: A malformed id is a 400, readable from any origin
     Given I am not signed in
-    When I GET "<path>" from origin "http://localhost:8080"
+    When I GET "<path>" from origin "http://localhost:5720"
     Then the response status should be 400
     And the error code should be "VALIDATION_ERROR"
     And the response header "Access-Control-Allow-Origin" should be "*"
@@ -166,7 +166,7 @@ Feature: Public phonics audio (spec 011, contract v3 §5)
     Given the object store is the <driver> driver
     And I am signed in as an editor
     When I PUT a "audio/wav" file of 1500 bytes to "/api/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio"
-    And I GET the file "/api/public/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio" without credentials from origin "http://localhost:8080"
+    And I GET the file "/api/public/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio" without credentials from origin "http://localhost:5720"
     Then the response status should be 200
     And the response body should be the uploaded bytes
     And the response header "Content-Type" should be "audio/wav"

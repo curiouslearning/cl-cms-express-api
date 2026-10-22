@@ -1,7 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import type { StepDefinitions } from 'jest-cucumber';
-import { ftmEnglishStarterFixture, ftmSchemaFixture } from '../apps.fixtures';
-import type { AppContentRecord, AppContentSummaryRecord, AppRecord, AppsRepository } from '../apps.repository';
+import { ftmDefinitionFixture, ftmEnglishStarterFixture } from '../apps.fixtures';
+import type {
+  AppContentRecord,
+  AppContentSummaryRecord,
+  AppRecord,
+  AppsRepository,
+  NewSchemaVersion,
+  SchemaVersionWrite,
+} from '../apps.repository';
 
 export type AppsRepositoryFactory = () => Promise<AppsRepository>;
 
@@ -36,6 +43,22 @@ const content = (appId: string, name: string, langCode: string): AppContentRecor
 });
 
 const list = (text: string): string[] => (text === '' ? [] : text.split(', '));
+
+/** A schema version to save: a minimal definition and its stand-in compiled schemas, at `schemaVersion`. */
+const schemaVersionRow = (appId: string, schemaVersion: string, by: string, at: Date): NewSchemaVersion => ({
+  id: randomUUID(),
+  appId,
+  schemaVersion,
+  definition: { format: 'cms-definition/1', schemaVersion, root: { type: 'object', fields: [] }, definitions: {} },
+  compiled: { 'x-schema-version': schemaVersion, type: 'object', title: `compiled ${schemaVersion}` },
+  publicSchema: { 'x-schema-version': schemaVersion, type: 'object' },
+  warnings: [],
+  versionSuggestion: { latest: null, bump: 'initial', suggested: '1.0.0', breakingChanges: [], additiveChanges: [] },
+  source: 'builder',
+  sourceUrl: null,
+  createdAt: at,
+  createdBy: by,
+});
 const labelOf = (c: AppContentSummaryRecord): string => `${c.name} (${c.langCode})`;
 
 /** The contract every AppsRepository implementation must pass (apps.repository.feature). */
@@ -144,12 +167,13 @@ export const appsRepositoryContract =
     });
 
     then(
-      /^the app "([^"]*)" should have the schema version "([^"]*)" and exactly the FTM schema fixture$/,
+      /^the app "([^"]*)" should have the schema version "([^"]*)" and exactly the compiled schema of its version 1$/,
       async (name: string, version: string) => {
         const found = await repo.findApp((await appNamed(name)).id);
+        const v1 = await repo.findSchemaVersion((await appNamed(name)).id, 1);
         expect(found?.schemaVersion).toBe(version);
         // Same keys, same order, same values: what was stored is what comes back.
-        expect(JSON.stringify(found?.schema)).toBe(JSON.stringify(ftmSchemaFixture()));
+        expect(JSON.stringify(found?.schema)).toBe(JSON.stringify(v1?.compiled));
       },
     );
 
@@ -289,6 +313,140 @@ export const appsRepositoryContract =
 
     then(/^the content "([^"]*)" should have the sync time "([^"]*)"$/, async (name: string, at: string) => {
       expect((await repo.findContent((await contentNamed(name)).id))?.syncedAt?.toISOString()).toBe(at);
+    });
+
+    // Schema versions (spec 017) -----------------------------------------------------------------------------
+
+    const saveVersion = async (name: string, version: string, base: number | null, by: string, at: string): Promise<SchemaVersionWrite> =>
+      repo.insertSchemaVersion(schemaVersionRow((await appNamed(name)).id, version, by, new Date(at)), base, { activationId: randomUUID() });
+    const written = (): SchemaVersionWrite => result as SchemaVersionWrite;
+
+    given(
+      /^I save the version "([^"]*)" of "([^"]*)" on (?:no base|base (\d+)), by "([^"]*)" at "([^"]*)"$/,
+      async (version: string, name: string, base: string | undefined, by: string, at: string) => {
+        result = await saveVersion(name, version, base === undefined ? null : Number(base), by, at);
+      },
+    );
+
+    when(/^I save the version "([^"]*)" of an unknown app on no base$/, async (version: string) => {
+      result = (await repo.insertSchemaVersion(schemaVersionRow(randomUUID(), version, BY, AT), null, { activationId: randomUUID() })).outcome;
+    });
+
+    then(/^the write should return revision (\d+), (activated|not activated)$/, (revision: string, activated: string) => {
+      const write = written();
+      if (write.outcome !== 'inserted') throw new Error(`Expected an insert, got ${JSON.stringify(write)}`);
+      expect([write.version.revision, write.activated]).toEqual([Number(revision), activated === 'activated']);
+    });
+
+    then(/^the write should report a conflict with the latest revision (\d+)$/, (revision: string) => {
+      expect(written()).toEqual({ outcome: 'conflict', latestRevision: Number(revision) });
+    });
+
+    then(/^the write should report the version taken by revision (\d+)$/, (revision: string) => {
+      expect(written()).toEqual({ outcome: 'version-taken', revision: Number(revision) });
+    });
+
+    then(/^the write should report a version not greater than "([^"]*)"$/, (latest: string) => {
+      expect(written()).toEqual({ outcome: 'version-not-greater', latestSchemaVersion: latest });
+    });
+
+    then(/^the app "([^"]*)" should have (\d+) schema versions?$/, async (name: string, n: string) => {
+      expect(await repo.listSchemaVersions((await appNamed(name)).id)).toHaveLength(Number(n));
+    });
+
+    then(
+      /^its version 1 should be "([^"]*)" from "([^"]*)" by "([^"]*)", holding the FTM definition fixture$/,
+      async (version: string, source: string, by: string) => {
+        const v1 = await repo.findSchemaVersion((await appNamed('Feed The Monster')).id, 1);
+        expect([v1?.schemaVersion, v1?.source, v1?.createdBy]).toEqual([version, source, by]);
+        expect(JSON.stringify(v1?.definition)).toBe(JSON.stringify(ftmDefinitionFixture()));
+        expect(v1?.warnings.map((w) => w.code)).toContain('NESTED_OBJECT_LISTS');
+      },
+    );
+
+    then(/^the app "([^"]*)" should be on version (\d+), holding its compiled schema$/, async (name: string, revision: string) => {
+      const app = await repo.findApp((await appNamed(name)).id);
+      const version = await repo.findSchemaVersion((await appNamed(name)).id, Number(revision));
+      expect(app?.activeSchemaId).toBe(version?.id);
+      expect(JSON.stringify(app?.schema)).toBe(JSON.stringify(version?.compiled));
+      expect(app?.schemaVersion).toBe(version?.schemaVersion);
+    });
+
+    then(/^the app "([^"]*)" should have been updated at "([^"]*)"$/, async (name: string, at: string) => {
+      expect((await repo.findApp((await appNamed(name)).id))?.updatedAt.toISOString()).toBe(at);
+    });
+
+    then(/^the activations of "([^"]*)" should be "(.*)"$/, async (name: string, expected: string) => {
+      const app = await appNamed(name);
+      const versions = await repo.listSchemaVersions(app.id);
+      const revisionOf = (id: string | null): string => (id === null ? 'none' : String(versions.find((v) => v.id === id)?.revision));
+      const activations = await repo.listActivations(app.id);
+      expect(activations.map((a) => `${String(a.revision)} from ${revisionOf(a.previousSchemaId)} by ${a.activatedBy}`)).toEqual(list(expected));
+    });
+
+    then(/^the stored version (\d+) of "([^"]*)" should keep its version suggestion$/, async (revision: string, name: string) => {
+      const version = await repo.findSchemaVersion((await appNamed(name)).id, Number(revision));
+      expect(version?.versionSuggestion).toEqual({ latest: null, bump: 'initial', suggested: '1.0.0', breakingChanges: [], additiveChanges: [] });
+    });
+
+    when(
+      /^two saves of "([^"]*)" on base (\d+) run at the same time, as "([^"]*)" and "([^"]*)"$/,
+      async (name: string, base: string, a: string, b: string) => {
+        result = await Promise.all([
+          saveVersion(name, a, Number(base), BY, '2026-10-22T12:00:00.000Z'),
+          saveVersion(name, b, Number(base), BY, '2026-10-22T12:00:00.000Z'),
+        ]);
+      },
+    );
+
+    then(/^one save should be revision (\d+) and the other a conflict with the latest revision (\d+)$/, (revision: string, latest: string) => {
+      const writes = result as SchemaVersionWrite[];
+      const inserted = writes.flatMap((w) => (w.outcome === 'inserted' ? [w.version.revision] : []));
+      expect(inserted).toEqual([Number(revision)]);
+      expect(writes.filter((w) => w.outcome === 'conflict')).toEqual([{ outcome: 'conflict', latestRevision: Number(latest) }]);
+    });
+
+    then(/^the versions of "([^"]*)" should be:$/, async (name: string, rows: Record<string, string>[]) => {
+      const versions = await repo.listSchemaVersions((await appNamed(name)).id);
+      expect(
+        versions.map((v) => ({
+          revision: String(v.revision),
+          schemaVersion: v.schemaVersion,
+          active: String(v.active),
+          latest: String(v.latest),
+          contentCount: String(v.contentCount),
+          missingContentCount: String(v.missingContentCount),
+        })),
+      ).toEqual(rows);
+    });
+
+    then('no listed version should carry its documents', async () => {
+      for (const a of await repo.listApps()) {
+        for (const v of await repo.listSchemaVersions(a.id)) {
+          expect(Object.keys(v)).not.toEqual(expect.arrayContaining(['definition']));
+          expect(Object.keys(v).filter((k) => ['definition', 'compiled', 'publicSchema', 'warnings', 'versionSuggestion'].includes(k))).toEqual([]);
+        }
+      }
+    });
+
+    then(/^version (\d+) of "([^"]*)" should be found with the string "([^"]*)"$/, async (revision: string, name: string, version: string) => {
+      const found = await repo.findSchemaVersion((await appNamed(name)).id, Number(revision));
+      expect(found?.schemaVersion).toBe(version);
+      expect((await repo.findSchemaVersionById(found?.id ?? ''))?.revision).toBe(Number(revision));
+    });
+
+    then(/^version (\d+) of "([^"]*)" should not be found$/, async (revision: string, name: string) => {
+      expect(await repo.findSchemaVersion((await appNamed(name)).id, Number(revision))).toBeUndefined();
+    });
+
+    then('the versions of an unknown app should be empty', async () => {
+      expect(await repo.listSchemaVersions(randomUUID())).toEqual([]);
+    });
+
+    then('no schema version or activation of the deleted app should remain', async () => {
+      const deleted = returned();
+      expect(await repo.listSchemaVersions(deleted.id)).toEqual([]);
+      expect(await repo.listActivations(deleted.id)).toEqual([]);
     });
 
     // Races -------------------------------------------------------------------------------------------------------

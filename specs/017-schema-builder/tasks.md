@@ -135,7 +135,7 @@ with the other `[P]` tasks of its phase.
 
 ## Phase 3: Schema versions (US1, US2)
 
-- [ ] T010 [US1] Schema versions in the repository (saving never activates, except the first); the seed has FTM
+- [X] T010 [US1] Schema versions in the repository (saving never activates, except the first); the seed has FTM
   version 1, active.
   - **Red first**: `apps.repository.feature` (mock and Postgres): `insertSchemaVersion` assigns revision 1, 2, …; the
     **first** version also sets `activeSchemaId`, `schema`, `schemaVersion`, `updatedAt` and inserts an activation
