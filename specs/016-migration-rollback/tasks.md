@@ -86,7 +86,7 @@ One commit per task; typecheck, lint, test:coverage, build and test:db pass befo
     `rollback --to "$prev_head"` on a migrate failure. Pass `--deployment` only when `CMS_DEPLOYMENT` is set.
     Re-running a deploy after a human-needed failure records the already-forward head as `prev_head`.
 
-- [ ] T011 [US2] [US3] [US4] Coverage gaps.
+- [X] T011 [US2] [US3] [US4] Coverage gaps.
   - **Red first**: `rollback.db.feature`: a refused dry run (3); a missing down at rollback time (4); no `drizzle`
     schema (`--to <tag>` 2, `--to none` 0); a malformed down at rollback time (1, specified in the contract).
     `scripts.db.feature`: US4.1 (marked database, another name) and US4.3 (unmarked database with `--deployment`) on

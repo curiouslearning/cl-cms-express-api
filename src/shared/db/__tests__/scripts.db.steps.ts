@@ -8,6 +8,7 @@ import { featurePath } from '@test/support/test-app';
 import { runDbCommand } from '../cli';
 import { createDatabase, type DatabaseHandle } from '../client';
 import { deploymentOf, markDeployment } from '../deployment';
+import { exitCodeOf } from '../exit-codes';
 import { MIGRATIONS_FOLDER } from '../migrate';
 
 const journalEntries = (): number =>
@@ -41,12 +42,16 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     return inspect.db;
   };
 
+  let thrown: unknown;
+
   const run = async (command: string, source: NodeJS.ProcessEnv, args: readonly string[] = []): Promise<void> => {
     report = undefined;
     failure = undefined;
+    thrown = undefined;
     try {
       report = await runDbCommand(command, { source, args });
     } catch (error: unknown) {
+      thrown = error;
       failure = error instanceof Error ? error.message : String(error);
     }
   };
@@ -132,6 +137,15 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
       await run(command, { DATABASE_URL: url }, line.split(' ').filter((word) => word !== ''));
     },
   );
+
+  and(/^the database is marked as "(.*)"$/, async (name: string) => {
+    if (name !== '') await markDeployment(db(), name);
+  });
+
+  then(/^it should fail with exit code (\d+) and "(.*)"$/, (code: string, text: string) => {
+    expect(exitCodeOf(thrown)).toBe(Number(code));
+    expect(failure).toContain(text);
+  });
 
   then('it should not have failed', () => {
     expect(failure).toBeUndefined();

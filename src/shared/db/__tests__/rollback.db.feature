@@ -127,3 +127,36 @@ Feature: Rolling migrations back on Postgres (spec 016)
     When the other session releases the migrations lock
     And migrating finishes
     Then the status head should be "0013_session-profile"
+
+  Scenario: A dry run that would destroy data is refused like the real run (spec 016 T011)
+    Given the database is migrated
+    And a session with the name "Ada" is stored
+    When I roll back to "0012_apps_schema_fetched_at" as a dry run
+    Then it should be refused with exit code 3 and "column sessions.name (0013_session-profile)"
+    And the status head should be "0013_session-profile"
+
+  Scenario: A migration whose down file is missing at rollback time is refused (spec 016 T011)
+    Given a migrations folder with an extra migration "0014_probe" whose down works
+    And the down file of "0014_probe" is removed from that folder
+    And the database is migrated with that folder
+    And I remember the schema
+    When I roll back to "0013_session-profile" with that folder
+    Then it should be refused with exit code 4 and "0014_probe has no down file (drizzle/down/0014_probe.sql)"
+    And the schema should equal the remembered schema
+
+  Scenario: A malformed down file at rollback time fails, and nothing changes (spec 016 T011)
+    Given a migrations folder with an extra migration "0014_probe" whose down is "DROP TABLE \"probe_0014\";"
+    And the database is migrated with that folder
+    And I remember the schema
+    When I roll back to "0013_session-profile" with that folder
+    Then it should be refused with exit code 1 and "drizzle/down/0014_probe.sql is malformed"
+    And the refusal should mention "nothing was changed"
+    And the schema should equal the remembered schema
+
+  Scenario: A database without the drizzle schema has nothing applied: a tag is not applied (spec 016 T011)
+    When I roll back to "0011_apps"
+    Then it should be refused with exit code 2 and "--to 0011_apps is not applied (head is none)"
+
+  Scenario: A database without the drizzle schema rolled back to none has nothing to do (spec 016 T011)
+    When I roll back to "none"
+    Then the report should be "nothing to roll back: head is already none"

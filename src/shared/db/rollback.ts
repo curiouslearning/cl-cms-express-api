@@ -118,7 +118,13 @@ async function lockGuardedTables(db: Executor, downs: ReversibleDown[]): Promise
 /** The down of each step; refuses (4) a step without a down file or with an irreversible one, printing its steps. */
 function reversibleDowns(folder: string, tags: string[]): ReversibleDown[] {
   return tags.map((tag) => {
-    const down = readDown(folder, tag);
+    let down: ReturnType<typeof readDown>;
+    try {
+      down = readDown(folder, tag);
+    } catch (error: unknown) {
+      // npm test rejects a malformed down, so this is a hand-edited image: a failure (1), not a refusal.
+      throw new DbCommandError(`${error instanceof Error ? error.message : String(error)}; nothing was changed`, DB_EXIT.failed);
+    }
     if (!down) {
       throw new DbCommandError(
         `${tag} has no down file (drizzle/down/${tag}.sql), so it cannot be rolled back automatically; nothing was changed`,

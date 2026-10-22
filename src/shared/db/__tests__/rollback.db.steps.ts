@@ -335,6 +335,14 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     },
   );
 
+  given(/^a migrations folder with an extra migration "(.*)" whose down is "(.*)"$/, (tag: string, down: string) => {
+    folder = extendedFolder(tmp(), [probe(tag, down.replace(/\\"/g, '"'))]);
+  });
+
+  and(/^the down file of "(.*)" is removed from that folder$/, (tag: string) => {
+    rmSync(path.join(folder ?? '', DOWN_FOLDER, `${tag}.sql`));
+  });
+
   and('the database is migrated with that folder', async () => {
     await runMigrations(db(), folder);
   });

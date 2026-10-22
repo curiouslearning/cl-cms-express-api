@@ -157,3 +157,18 @@ Feature: Database scripts (npm run db:migrate, db:seed, db:reset, db:status, db:
     And the report should mention "deployment: test"
     When I run "rollback" with the arguments "--to 0011_apps --deployment test" through a tunnel-shaped URL to it
     Then the report should mention "head is now 0011_apps"
+
+  Scenario Outline: The deployment confirmation on Postgres: another name, or a name for an unmarked database (spec 016 T011, US4.1, US4.3)
+    Given the database is migrated and seeded
+    And the database is marked as "<marker>"
+    And I remember the contents of the database
+    When I run "rollback" with the arguments "--to 0011_apps --deployment <given>" through a tunnel-shaped URL to it
+    Then it should fail with exit code 5 and "<message>"
+    And the database should hold exactly the remembered contents
+    When I run "status" with the arguments "" through a tunnel-shaped URL to it
+    Then the report should mention "head: 0013_session-profile"
+
+    Examples:
+      | marker | given | message                                                          |
+      | test   | prod  | --deployment prod does not match the database's marker "test"   |
+      |        | test  | the database is not marked as a deployment                      |
