@@ -15,7 +15,7 @@ draft is kept as `chore/env-pipeline-circleci` (superseded, not to be merged).
       it)
 - [X] T003 `scripts/ci/request-test-deploy.sh`: clone cl-cms-infra-tofu and run its `propose-pin.sh api` (token from the
       repo secret `INFRA_REPO_TOKEN`, through an askpass helper)
-- [ ] T004 Workflows: `ci.yml` on push to `main` adds `publish-image` (Environment `test`, keyless,
+- [X] T004 Workflows: `ci.yml` on push to `main` adds `publish-image` (Environment `test`, keyless,
       `publish-image-once.sh`) → `request-test-deploy`; `dev.yml` fail-closed placeholder; `docs/deploy.md` and README
       describe the model
 
