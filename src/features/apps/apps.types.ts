@@ -169,6 +169,37 @@ export interface SchemaVersion extends SchemaVersionSummary {
   versionSuggestion: VersionSuggestion;
 }
 
+/** A content that blocks activating a schema version (contract §8.1a). */
+export interface BlockingContent {
+  contentId: string;
+  name: string;
+  langCode: string;
+  reason: 'missing-version' | 'previous-release-edit';
+}
+
+/** Whether a schema version can be activated (contract §8.1a). */
+export interface ActivationReadiness {
+  revision: number;
+  active: boolean;
+  /** `blocking` is empty. */
+  ready: boolean;
+  /** By name, language, id. */
+  blocking: BlockingContent[];
+}
+
+/** One activation of a schema version (contract §8.1a). */
+export interface SchemaActivation {
+  id: string;
+  appId: string;
+  revision: number;
+  schemaVersion: string;
+  /** null for the app's first activation. */
+  previousRevision: number | null;
+  activatedAt: string;
+  /** Email; `system` for the start-up import. */
+  activatedBy: string;
+}
+
 /** What `POST …/schema/check` answers (never a 422). */
 export interface CheckResult {
   ok: boolean;

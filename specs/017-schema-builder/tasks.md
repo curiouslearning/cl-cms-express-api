@@ -274,7 +274,7 @@ with the other `[P]` tasks of its phase.
     with no contents activates; `not-found` for an unknown app or version of another app.
   - **Add / change**: `apps.repository.ts`, `.mock.ts`, `.postgres.ts` (one transaction, app row `FOR UPDATE`).
 
-- [ ] T017 [US8] Activation endpoints; the public URL switches with the active version (SC-011, SC-012).
+- [X] T017 [US8] Activation endpoints; the public URL switches with the active version (SC-011, SC-012).
   - **Red first**: `apps.api.feature`: `POST …/schema/versions/2/activate` with the starter missing a version for 2 →
     409 `ACTIVATION_BLOCKED` with `details.blocking` = exactly the missing contents, nothing changes (public document,
     header, `GET …/schema`); `GET …/versions/2/readiness` → the same list, `ready: false`; after the starter gets a

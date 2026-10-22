@@ -7,13 +7,24 @@ import { problem, type Definition, type Problem } from './apps.definition';
 import { importJsonSchema } from './apps.import';
 import type {
   AppRecord,
+  BlockingContentRecord,
   AppSchemaVersionRecord,
   AppsRepository,
   NewSchemaVersion,
   SchemaVersionSummaryRecord,
 } from './apps.repository';
 import { SchemaFetchError, schemaUrlOf, type SchemaFetcher } from './apps.schema-fetcher';
-import type { CheckResult, ImportResult, SchemaStatus, SchemaVersion, SchemaVersionSource, SchemaVersionSummary } from './apps.types';
+import type {
+  ActivationReadiness,
+  BlockingContent,
+  CheckResult,
+  ImportResult,
+  SchemaActivation,
+  SchemaStatus,
+  SchemaVersion,
+  SchemaVersionSource,
+  SchemaVersionSummary,
+} from './apps.types';
 import type { ImportSchemaInput, SaveSchemaVersionInput } from './apps.validation';
 import { canonicalJson } from './apps.versioning';
 
@@ -70,6 +81,15 @@ export interface SchemaVersionsService {
     by: string,
     options?: { schemaFetchedAt?: Date | null; check?: DefinitionCheck },
   ) => Promise<SavedVersion>;
+  /**
+   * Activates a version (contract §8.1a): 200 the version (already active: nothing recorded); 409 ACTIVATION_BLOCKED
+   * listing every blocking content; 404 unknown app or revision. `by` = the admin's email.
+   */
+  activate: (appId: string, revision: number, by: string) => Promise<SchemaVersion>;
+  /** The contents that block activating a version (404 unknown app or revision). */
+  readiness: (appId: string, revision: number) => Promise<ActivationReadiness>;
+  /** The app's activations, newest first (404 unknown app). */
+  activations: (appId: string) => Promise<SchemaActivation[]>;
   /** The app's latest version, if any. */
   latestOf: (appId: string) => Promise<AppSchemaVersionRecord | undefined>;
   /** The schema fields of app responses, for one app. */
@@ -79,6 +99,9 @@ export interface SchemaVersionsService {
 }
 
 const appNotFound = (id: string) => new NotFoundError(`App ${id} not found`);
+const revisionNotFound = (appId: string, revision: number) => new NotFoundError(`App ${appId} has no schema revision ${String(revision)}`);
+
+const toBlocking = ({ contentId, name, langCode, reason }: BlockingContentRecord): BlockingContent => ({ contentId, name, langCode, reason });
 
 const toSummary = (row: SchemaVersionSummaryRecord): SchemaVersionSummary => ({
   id: row.id,
@@ -230,8 +253,51 @@ export function createSchemaVersionsService({
     get: async (appId, revision) => {
       await findApp(appId);
       const version = await repository.findSchemaVersion(appId, revision);
-      if (!version) throw new NotFoundError(`App ${appId} has no schema revision ${String(revision)}`);
+      if (!version) throw revisionNotFound(appId, revision);
       return withSummary(version);
+    },
+
+    activate: async (appId, revision, by) => {
+      await findApp(appId);
+      const version = await repository.findSchemaVersion(appId, revision);
+      if (!version) throw revisionNotFound(appId, revision);
+      const write = await repository.activateSchemaVersion(appId, version.id, { activationId: generateId(), by, at: now() });
+      switch (write.outcome) {
+        case 'not-found':
+          throw appNotFound(appId);
+        case 'blocked':
+          throw new CodedConflictError(
+            'ACTIVATION_BLOCKED',
+            `Revision ${String(revision)} cannot be activated: ${String(write.blocking.length)} content${write.blocking.length === 1 ? ' has' : 's have'} no version for it or an unadopted edit`,
+            { revision, blocking: write.blocking.map(toBlocking) },
+          );
+        case 'already-active':
+        case 'activated':
+          return withSummary(version);
+      }
+    },
+
+    readiness: async (appId, revision) => {
+      const app = await findApp(appId);
+      const version = await repository.findSchemaVersion(appId, revision);
+      if (!version) throw revisionNotFound(appId, revision);
+      const blocking = (await repository.readiness(appId, version.id)).map(toBlocking);
+      return { revision, active: app.activeSchemaId === version.id, ready: blocking.length === 0, blocking };
+    },
+
+    activations: async (appId) => {
+      await findApp(appId);
+      const versions = await repository.listSchemaVersions(appId);
+      const revisionOf = (id: string | null): number | null => (id === null ? null : (versions.find((v) => v.id === id)?.revision ?? null));
+      return (await repository.listActivations(appId)).map((a) => ({
+        id: a.id,
+        appId: a.appId,
+        revision: a.revision,
+        schemaVersion: versions.find((v) => v.id === a.schemaId)?.schemaVersion ?? '',
+        previousRevision: revisionOf(a.previousSchemaId),
+        activatedAt: a.activatedAt.toISOString(),
+        activatedBy: a.activatedBy,
+      }));
     },
 
     check: async (appId, definition) => {

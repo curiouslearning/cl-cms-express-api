@@ -83,6 +83,20 @@ export function createAppsRouter(service: AppsService, versions: SchemaVersionsS
     res.status(201).location(`${req.baseUrl}/${id}/schema/versions/${String(saved.version.revision)}`).json(saved.version);
   });
 
+  router.post('/:id/schema/versions/:revision/activate', adminOnly, async (req, res) => {
+    const { id, revision } = revisionParamsSchema.parse(req.params);
+    res.json(await versions.activate(id, revision, currentUser(req).email));
+  });
+
+  router.get('/:id/schema/versions/:revision/readiness', async (req, res) => {
+    const { id, revision } = revisionParamsSchema.parse(req.params);
+    res.json(await versions.readiness(id, revision));
+  });
+
+  router.get('/:id/schema/activations', async (req, res) => {
+    res.json(await versions.activations(idParamsSchema.parse(req.params).id));
+  });
+
   router.post('/:id/schema/check', adminOnly, async (req, res) => {
     const { id } = idParamsSchema.parse(req.params);
     res.json(await versions.check(id, checkDefinitionSchema.parse(req.body).definition));

@@ -1409,6 +1409,10 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     },
   );
 
+  when(/^I POST the English starter fixture as "([^"]*)" in "([^"]*)" for schema revision (\d+) to "([^"]*)"$/, async (name: string, lang: string, revision: string, url: string) => {
+    await send('POST', url, JSON.stringify({ name, langCode: lang, schemaRevision: Number(revision), data: starterDocument() }));
+  });
+
   when(/^I PATCH "([^"]*)" with the English starter fixture converted to the 3.0.0 change for schema revision (\d+)$/, async (url: string, revision: string) => {
     await send('PATCH', url, JSON.stringify({ schemaRevision: Number(revision), data: starterFor300() }));
   });
@@ -1428,6 +1432,25 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     const items = field(path);
     if (!Array.isArray(items) || items.length === 0) throw new Error(`Expected a non-empty list at ${path}`);
     for (const item of items) expect(String((item as Record<string, unknown>)[key])).toMatch(new RegExp(pattern));
+  });
+
+  /** Response bodies and fields remembered as exact JSON text. */
+  const rememberedJson = new Map<string, string>();
+
+  given(/^I remember the response body as "([^"]*)"$/, (name: string) => {
+    rememberedJson.set(name, last().text);
+  });
+
+  then(/^the response body should be exactly the remembered "([^"]*)"$/, (name: string) => {
+    expect(last().text).toBe(rememberedJson.get(name));
+  });
+
+  given(/^I remember the response field "([^"]*)" as the JSON "([^"]*)"$/, (path: string, name: string) => {
+    rememberedJson.set(name, JSON.stringify(field(path)));
+  });
+
+  then(/^the response field "([^"]*)" should be exactly the remembered JSON "([^"]*)"$/, (path: string, name: string) => {
+    expect(JSON.stringify(field(path))).toBe(rememberedJson.get(name));
   });
 
   then(/^the content "([^"]*)" should have (\d+) content versions?$/, async (id: string, count: string) => {

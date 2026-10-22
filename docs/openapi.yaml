@@ -1924,6 +1924,70 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /api/apps/{id}/schema/versions/{revision}/activate:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/Revision'
+    post:
+      tags: [apps]
+      operationId: activateAppSchemaVersion
+      summary: Activate a schema version (no body); every content's public document switches to it
+      description: >-
+        Contract §8.1a: refused (409 `ACTIVATION_BLOCKED`, `details: { revision, blocking: [BlockingContent] }`, nothing
+        changes) while a content has no live content version for it or an unadopted previous-release edit. Otherwise,
+        atomically: the active version, `apps.schema`/`schemaVersion` and every content's mirror move to it and an
+        activation is recorded; no content version is written. Already active: 200, nothing recorded.
+      x-roles: [admin]
+      responses:
+        '200':
+          description: The version, active.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SchemaVersion' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: '`ACTIVATION_BLOCKED`.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /api/apps/{id}/schema/versions/{revision}/readiness:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/Revision'
+    get:
+      tags: [apps]
+      operationId: getAppSchemaVersionReadiness
+      summary: The contents that block activating a schema version
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: The readiness.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ActivationReadiness' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/apps/{id}/schema/activations:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [apps]
+      operationId: listAppSchemaActivations
+      summary: The app's schema activations, newest first
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: The activations.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/SchemaActivation' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /api/apps/{id}/schema/check:
     parameters:
       - $ref: '#/components/parameters/Id'
@@ -2740,6 +2804,33 @@ components:
             publicSchema: { type: object, description: The public schema (contract §5.2). }
             warnings: { type: array, items: { $ref: '#/components/schemas/Problem' } }
             versionSuggestion: { $ref: '#/components/schemas/VersionSuggestion' }
+    BlockingContent:
+      type: object
+      required: [contentId, name, langCode, reason]
+      properties:
+        contentId: { type: string, format: uuid }
+        name: { type: string }
+        langCode: { type: string }
+        reason: { type: string, enum: [missing-version, previous-release-edit] }
+    ActivationReadiness:
+      type: object
+      required: [revision, active, ready, blocking]
+      properties:
+        revision: { type: integer }
+        active: { type: boolean }
+        ready: { type: boolean, description: '`blocking` is empty.' }
+        blocking: { type: array, items: { $ref: '#/components/schemas/BlockingContent' }, description: 'By name, language, id.' }
+    SchemaActivation:
+      type: object
+      required: [id, appId, revision, schemaVersion, previousRevision, activatedAt, activatedBy]
+      properties:
+        id: { type: string, format: uuid }
+        appId: { type: string, format: uuid }
+        revision: { type: integer }
+        schemaVersion: { type: string }
+        previousRevision: { type: [integer, 'null'], description: Null for the app's first activation. }
+        activatedAt: { type: string, format: date-time }
+        activatedBy: { type: string, description: 'Email; `system` for the start-up import.' }
     CheckResult:
       type: object
       required: [ok, errors, warnings, compiled, publicSchema, versionSuggestion]
