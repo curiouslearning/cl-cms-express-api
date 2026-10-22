@@ -108,7 +108,7 @@ with the other `[P]` tasks of its phase.
   - **Add**: `src/features/apps/apps.versioning.ts` (`compareVersions`, `suggestVersion`, `bumpOf`); `checkDefinition`
     takes the latest definition and returns `versionSuggestion`.
 
-- [ ] T008 [US2] Import JSON Schema 2020-12 into a definition; prove the FTM round trip.
+- [X] T008 [US2] Import JSON Schema 2020-12 into a definition; prove the FTM round trip.
   - **Red first**: `apps.import.service.feature`: each mapping row of contract §4 (one scenario per row, including
     `const`, map with named keys, union, `$ref` with `x-cms-source`, `x-cms-ref` back to `reference`); raw for each
     listed unmodelled keyword (smallest enclosing node, `IMPORTED_AS_RAW` naming the keywords); dropped annotations
