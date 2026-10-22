@@ -18,6 +18,9 @@ import {
   updateContentSchema,
 } from './apps.validation';
 
+/** The schema version of a served public document (contract §6.6), listed in `Access-Control-Expose-Headers`. */
+export const CONTENT_SCHEMA_VERSION_HEADER = 'X-Content-Schema-Version';
+
 /** Mounted at /api/apps (signed-in; JSON bodies up to 5 MB, parsed after authentication). */
 export function createAppsRouter(service: AppsService, versions: SchemaVersionsService, publicApiBase?: string): Router {
   const router = Router();
@@ -133,7 +136,10 @@ export function createPublicContentsRouter(service: AppsService): Router {
   });
 
   router.get('/:contentId', async (req, res) => {
-    res.json(await service.publicDocument(publicContentParamsSchema.parse(req.params).contentId));
+    const { document, schemaVersion } = await service.publicDocument(publicContentParamsSchema.parse(req.params).contentId);
+    // The served content version's schema version (contract §6.6); exposed to the game by CORS.
+    if (schemaVersion !== null) res.setHeader(CONTENT_SCHEMA_VERSION_HEADER, schemaVersion);
+    res.json(document);
   });
 
   return router;

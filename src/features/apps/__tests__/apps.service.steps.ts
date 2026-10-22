@@ -43,6 +43,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
       versions: createSchemaVersionsService({ repository, fetchSchema, now: () => clock }),
       fetchSchema,
       languageExists: (code) => Promise.resolve(code === 'en' || languages.includes(code)),
+      projectReferences: () => Promise.resolve(new Map()),
       now: () => clock,
       generateId: () => {
         const id = nextId;

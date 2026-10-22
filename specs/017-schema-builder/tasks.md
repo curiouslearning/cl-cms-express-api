@@ -211,7 +211,7 @@ with the other `[P]` tasks of its phase.
     `missingContentCount` of the seeded FTM version are updated in this commit (1 / 0) so the task stays green.
   - **Add / change**: `apps.repository.ts`, `.mock.ts`, `.postgres.ts`, `apps.fixtures.ts`, `seedApps`.
 
-- [ ] T014 [US4] [US5] Content saves create content versions for a target schema version and resolve references; the
+- [X] T014 [US4] [US5] Content saves create content versions for a target schema version and resolve references; the
   public endpoint serves the active version's content version.
   - **Red first**: `apps.references.service.feature`: collect references by walking definition + document (arrays,
     maps, refs, the three reference kinds and mixed `to`; paths as JSON Pointers with escaping); resolved document

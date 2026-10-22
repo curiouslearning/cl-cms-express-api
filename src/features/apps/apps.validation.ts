@@ -65,9 +65,24 @@ export const contentListQuerySchema = z.object({ lang: z.string().trim().min(1).
 const langCode = z.string().trim().min(1, 'Language code is required').max(64);
 const data = jsonObject('The content document');
 
-export const createContentSchema = z.object({ name, langCode, data }).strict();
-/** Every PATCH re-validates the resulting document against the app's current schema. */
-export const updateContentSchema = z.object({ name, langCode, data }).partial().strict();
+/** A target schema revision in a body (spec 017, contract §8.3): an integer ≥ 1; default the active one. */
+const schemaRevision = z.number().int().min(1);
+
+export const createContentSchema = z.object({ name, langCode, data, schemaRevision: schemaRevision.optional() }).strict();
+/**
+ * Contract §8.3 "PATCH rules": `data` writes a content version for the target (`schemaRevision`, default active); a
+ * language change without `data` writes one from the target's live version; a rename alone writes none.
+ * `schemaRevision` or `basedOnVersionId` without `data` and without a language change is refused (checked here when
+ * there is no `langCode` at all, by the service when it is unchanged).
+ */
+export const updateContentSchema = z
+  .object({ name, langCode, data, schemaRevision, basedOnVersionId: z.uuid() })
+  .partial()
+  .strict()
+  .refine((body) => body.data !== undefined || body.langCode !== undefined || (body.schemaRevision === undefined && body.basedOnVersionId === undefined), {
+    message: 'schemaRevision and basedOnVersionId need data (or a language change)',
+    path: ['data'],
+  });
 
 export type CreateContentInput = z.infer<typeof createContentSchema>;
 export type UpdateContentInput = z.infer<typeof updateContentSchema>;

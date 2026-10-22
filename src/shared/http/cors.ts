@@ -29,6 +29,12 @@ const EXPOSED_HEADERS = [
   'RateLimit-Reset',
 ].join(', ');
 
+/**
+ * Response headers any origin may read on the any-origin paths: the schema version of a public content document
+ * (spec 017, contract §6.6), which the game reads from its own origin.
+ */
+const ANY_ORIGIN_EXPOSED_HEADERS = 'X-Content-Schema-Version';
+
 const normalizeOrigin = (origin: string): string | undefined => {
   try {
     const url = new URL(origin);
@@ -67,6 +73,7 @@ export function createCors(options: CorsOptions): RequestHandler {
 
     if (isAnyOrigin(req.path)) {
       res.setHeader('Access-Control-Allow-Origin', '*');
+      res.setHeader('Access-Control-Expose-Headers', ANY_ORIGIN_EXPOSED_HEADERS);
       if (req.method === 'OPTIONS') {
         res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
         res.setHeader('Access-Control-Max-Age', maxAge);

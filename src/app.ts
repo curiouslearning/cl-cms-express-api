@@ -206,6 +206,7 @@ export function buildCms({
     repository: repos.apps,
     fetchSchema: schemaFetcher,
     languageExists: async (code) => (await repos.languages.findByCode(code)) !== undefined,
+    projectReferences: phonics.projectReferences,
     publicApiBase,
   });
   const users = usersModule({

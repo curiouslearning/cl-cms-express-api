@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { createServer, request as httpRequest, type IncomingHttpHeaders } from 'node:http';
 import { connect } from 'node:net';
@@ -7,6 +7,8 @@ import path from 'node:path';
 import { strToU8, zipSync } from 'fflate';
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
 import request, { type Response, type Test } from 'supertest';
+// The explicit `.js` lets Node's ES module loader find the file (ajv has no `exports` map).
+import Ajv2020 from 'ajv/dist/2020.js';
 import { ftmDefinitionFixture, ftmEnglishStarterFixture, ftmSchemaFixture, ftmSchemaVersionFixture, type Definition } from '@/features/apps';
 import { fixtureZip, solidPng, type ContentItemRecord } from '@/features/content-items';
 import { hashToken, MCP_TOKEN_PREFIX, TOKEN_PERMISSIONS } from '@/features/mcp-tokens';
@@ -107,7 +109,27 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     for (const [name, value] of Object.entries(headers)) req = req.set(name, value);
     response = await (body === undefined ? req : req.set('Content-Type', 'application/json').send(fill(body)));
     rememberCookie();
+    expectNoUnresolvedReference(method, fill(url));
   };
+
+  /**
+   * SC-010 (spec 017): no public content document ever holds an unresolved `{ type, id }` reference. Checked on every
+   * 200 from the public content endpoint in every scenario.
+   */
+  function expectNoUnresolvedReference(method: string, url: string): void {
+    if (method !== 'GET' || !url.toLowerCase().startsWith('/api/public/contents/') || response?.status !== 200) return;
+    const unresolved: unknown[] = [];
+    const scan = (value: unknown): void => {
+      if (Array.isArray(value)) value.forEach(scan);
+      else if (typeof value === 'object' && value !== null) {
+        const keys = Object.keys(value);
+        if (keys.length === 2 && keys.includes('type') && keys.includes('id')) unresolved.push(value);
+        Object.values(value).forEach(scan);
+      }
+    };
+    scan(response.body);
+    expect(unresolved).toEqual([]);
+  }
 
   const field = (path: string): unknown =>
     path.split('.').reduce<unknown>((value, key) => {
@@ -574,6 +596,7 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
 
   const anonymousGet = async (url: string): Promise<void> => {
     response = await request(ctx.app).get(fill(url));
+    expectNoUnresolvedReference('GET', fill(url));
   };
 
   const previewBase = (): string => {
@@ -1347,6 +1370,86 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
   then(/^the response field "(.*)" should be exactly the FTM schema fixture$/, (path: string) => {
     // Same keys in the same order: the stored schema comes back as it was sent.
     expect(JSON.stringify(field(path))).toBe(JSON.stringify(ftmSchemaFixture()));
+  });
+
+  // Content versions (spec 017) ---------------------------------------------------------------------------------
+
+  /** The seeded base phonics ids (phonics fixtures: `<prefix>-0000-4000-8000-0000000000NN`, NN = the letter's position). */
+  const seededId = (prefix: string, letter: string): string => {
+    const position = 'abcdefghijklmnopqrstuvwxyz'.indexOf(letter) + 1;
+    return `${prefix}-0000-4000-8000-${String(position === 0 ? 1 : position).padStart(12, '0')}`;
+  };
+
+  /**
+   * The English starter converted for "the 3.0.0 change": each StoneText becomes a reference to the seeded grapheme of
+   * its letter, each PromptAudio a reference to the seeded sound of its prompt's letter ("a" for anything else).
+   */
+  const starterFor300 = (): Record<string, unknown> => {
+    const document = starterDocument();
+    const letterOf = (value: unknown): string => (typeof value === 'string' && /^[a-z]$/.test(value) ? value : 'a');
+    const visit = (value: unknown): void => {
+      if (Array.isArray(value)) {
+        value.forEach(visit);
+        return;
+      }
+      if (typeof value !== 'object' || value === null) return;
+      const node = value as Record<string, unknown>;
+      if ('StoneText' in node) node['StoneText'] = { type: 'grapheme', id: seededId('10000000', letterOf(node['StoneText'])) };
+      if ('PromptAudio' in node) node['PromptAudio'] = { type: 'sound', id: seededId('30000000', letterOf(node['PromptText'])) };
+      Object.values(node).forEach(visit);
+    };
+    visit(document);
+    return document;
+  };
+
+  when(
+    /^I POST the English starter fixture converted to the 3.0.0 change as "([^"]*)" in "([^"]*)" for schema revision (\d+) to "([^"]*)"$/,
+    async (name: string, lang: string, revision: string, url: string) => {
+      await send('POST', url, JSON.stringify({ name, langCode: lang, schemaRevision: Number(revision), data: starterFor300() }));
+    },
+  );
+
+  when(/^I PATCH "([^"]*)" with the English starter fixture converted to the 3.0.0 change for schema revision (\d+)$/, async (url: string, revision: string) => {
+    await send('PATCH', url, JSON.stringify({ schemaRevision: Number(revision), data: starterFor300() }));
+  });
+
+  when(/^I PATCH "([^"]*)" with the English starter fixture titled "([^"]*)" for schema revision (\d+)$/, async (url: string, title: string, revision: string) => {
+    await send('PATCH', url, JSON.stringify({ schemaRevision: Number(revision), data: { ...starterDocument(), title } }));
+  });
+
+  then(/^the content "([^"]*)" should have (\d+) content versions?$/, async (id: string, count: string) => {
+    expect(await ctx.repositories.apps.listContentVersions(fill(id))).toHaveLength(Number(count));
+  });
+
+  given(/^the previous release created the content "([^"]*)" in "([^"]*)" of the app "([^"]*)" with:$/, async (name: string, lang: string, appId: string, json: string) => {
+    // Written without a content version, as the previous release does (contract §8.3.4).
+    const app = await ctx.repositories.apps.findApp(fill(appId));
+    if (!app) throw new Error(`No app ${appId}`);
+    const at = new Date('2026-10-20T00:00:00.000Z');
+    const row = await ctx.repositories.apps.insertContent({
+      id: randomUUID(),
+      appId: app.id,
+      name,
+      langCode: lang,
+      schemaVersion: app.schemaVersion,
+      data: JSON.parse(fill(json)) as Record<string, unknown>,
+      createdAt: at,
+      updatedAt: at,
+      createdBy: 'editor@curiouslearning.org',
+      updatedBy: 'editor@curiouslearning.org',
+      syncedAt: null,
+    });
+    if (typeof row !== 'object') throw new Error(`The content was not stored: ${row}`);
+    remembered['legacy'] = row.id;
+  });
+
+  then(/^the response should validate against the public schema of revision (\d+) of the app "([^"]*)"$/, async (revision: string, appId: string) => {
+    const version = await ctx.repositories.apps.findSchemaVersion(fill(appId), Number(revision));
+    if (!version) throw new Error(`No revision ${revision} of ${appId}`);
+    const ajv = new Ajv2020({ strict: true, allErrors: true });
+    ajv.addKeyword({ keyword: 'x-schema-version', schemaType: 'string' });
+    const validate = ajv.compile(version.publicSchema);
+    expect({ valid: validate(last().body), errors: validate.errors ?? [] }).toEqual({ valid: true, errors: [] });
   });
 };
 

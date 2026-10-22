@@ -562,7 +562,7 @@ Feature: Apps API (spec 010)
       """
     Then the response status should be 422
     And the error code should be "CONTENT_INVALID"
-    And the error message should mention "Content does not match the app schema 2.1.0"
+    And the error message should mention "Content does not match the schema version 2.1.0 (revision 1"
     And the error details should contain the path "/" with a message mentioning "must have required property 'RightToLeft'"
     And the error details should contain the path "/" with a message mentioning "additional property" and "colour"
     And the error details should contain the path "/title" with a message mentioning "must be string"
@@ -617,11 +617,7 @@ Feature: Apps API (spec 010)
     Then the response status should be 413
     And the error code should be "PAYLOAD_TOO_LARGE"
 
-  Scenario: Renaming a content re-validates it and re-stamps the app's current schema version
-    Given I am signed in as an admin
-    When I PATCH "/api/apps/40000000-0000-4000-8000-000000000001" with the FTM schema at version "2.2.0"
-    And I GET "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001"
-    Then the response field "schemaVersion" should equal "2.1.0"
+  Scenario: Renaming a content changes only the content: no content version, no re-validation (A18)
     Given I am signed in as an editor
     When I PATCH "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001" with:
       """
@@ -630,57 +626,22 @@ Feature: Apps API (spec 010)
     Then the response status should be 200
     And the response should match:
       """
-      { "name": "English – level pack 1", "schemaVersion": "2.2.0", "updatedBy": "editor@curiouslearning.org", "createdBy": "admin@curiouslearning.org" }
+      { "name": "English – level pack 1", "schemaVersion": "2.1.0", "updatedBy": "editor@curiouslearning.org", "createdBy": "admin@curiouslearning.org" }
       """
     And the response field "updatedAt" should match "^(?!2026-10-13T00:00:00.000Z)"
     And the response field "data" should be exactly the English starter fixture
 
-  Scenario: A content validated against an older schema with the same $id is re-validated against the new one
-    Given I am signed in as an admin
-    When I PATCH "/api/apps/40000000-0000-4000-8000-000000000001" with:
-      """
-      { "schema": { "$id": "https://ftm.example.org/schema.json", "x-schema-version": "5.0.0", "type": "object" } }
-      """
-    And I PATCH "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001" with:
-      """
-      { "data": { "anything": true } }
-      """
-    Then the response status should be 200
-    And the response field "schemaVersion" should equal "5.0.0"
-    When I PATCH "/api/apps/40000000-0000-4000-8000-000000000001" with:
-      """
-      { "schema": { "$id": "https://ftm.example.org/schema.json", "x-schema-version": "5.1.0", "type": "object", "required": ["title"], "properties": { "title": { "type": "string" } } } }
-      """
-    Then the response status should be 200
-    And the response field "schemaVersion" should equal "5.1.0"
-    When I PATCH "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001" with:
-      """
-      {}
-      """
-    Then the response status should be 422
-    And the error details should contain the path "/" with a message mentioning "title"
-
-  Scenario: A schema changed without a new version applies to the next content write
-    Given I am signed in as an admin
+  Scenario: An empty patch changes nothing
+    Given I am signed in as an editor
     When I PATCH "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001" with:
       """
       {}
       """
     Then the response status should be 200
-    When I PATCH "/api/apps/40000000-0000-4000-8000-000000000001" with the FTM schema still at version "2.1.0" but also requiring the string "studio"
-    Then the response status should be 200
-    And the response field "schemaVersion" should equal "2.1.0"
-    When I PATCH "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001" with:
+    And the response should match:
       """
-      {}
+      { "name": "English – starter levels", "updatedAt": "2026-10-13T00:00:00.000Z", "updatedBy": "admin@curiouslearning.org" }
       """
-    Then the response status should be 422
-    And the error code should be "CONTENT_INVALID"
-    And the error details should contain the path "/" with a message mentioning "studio"
-    When I PATCH "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001" with the English starter fixture plus "studio" set to "Curious Learning"
-    Then the response status should be 200
-    And the response field "data.studio" should equal "Curious Learning"
-    And the response field "schemaVersion" should equal "2.1.0"
 
   Scenario: Patching with an invalid document, a taken name or an unknown language fails
     Given I am signed in as an editor
