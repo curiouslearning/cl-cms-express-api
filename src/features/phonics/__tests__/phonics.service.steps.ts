@@ -22,11 +22,16 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   let ids: string[];
   let result: unknown;
   let thrown: unknown;
+  /** Targets the stand-in apps port says are referenced, and the repository deletes seen (guard order). */
+  let referencedIds: Set<string>;
+  let deletesSeen: string[];
+  const referenced = (targets: readonly ReferenceTarget[]): number => (targets.some((t) => referencedIds.has(t.id)) ? 2 : 0);
 
   const build = (): void => {
     service = createPhonicsService({
       repository,
       languageExists: (code) => Promise.resolve(LANGUAGES.has(code)),
+      references: { count: (targets) => Promise.resolve(referenced(targets)), usages: () => Promise.resolve([]) },
       now: () => clock,
       generateId: () => {
         const id = ids.shift();
@@ -37,6 +42,8 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   };
 
   beforeEach(() => {
+    referencedIds = new Set();
+    deletesSeen = [];
     repository = createMockPhonicsRepository();
     clock = new Date();
     ids = [];
@@ -282,6 +289,46 @@ const steps: StepDefinitions = ({ given, when, then }) => {
 
   then(/^the grapheme "(.*)" should have been updated at "(.*)"$/, async (text: string, iso: string) => {
     expect((await repository.findGrapheme(await graphemeId(text)))?.updatedAt.toISOString()).toBe(iso);
+  });
+  // Spec 017: the reference guard -----------------------------------------------------------------------------
+
+  given(/^the apps feature says the grapheme "(.*)" is referenced$/, async (text: string) => {
+    referencedIds.add(await graphemeId(text));
+  });
+
+  given('the repository deletes are recorded', () => {
+    const record =
+      <A extends unknown[], R>(name: string, fn: (...args: A) => Promise<R>) =>
+      (...args: A): Promise<R> => {
+        deletesSeen.push(name);
+        return fn(...args);
+      };
+    repository = {
+      ...repository,
+      deleteGrapheme: record('deleteGrapheme', repository.deleteGrapheme),
+      deleteSound: record('deleteSound', repository.deleteSound),
+      deleteWord: record('deleteWord', repository.deleteWord),
+    };
+    build();
+  });
+
+  when(/^I try to delete the grapheme "(.*)"$/, async (text: string) => {
+    const id = await graphemeId(text);
+    thrown = await captureError(() => service.deleteGrapheme(id));
+  });
+
+  when(/^I try to delete the sound of the grapheme "(.*)"$/, async (text: string) => {
+    const id = await graphemeId(text);
+    const [sound] = await repository.listSounds([id]);
+    thrown = await captureError(() => service.deleteSound(id, sound?.id ?? ''));
+  });
+
+  then('no repository delete should have been made', () => {
+    expect(deletesSeen).toEqual([]);
+  });
+
+  then(/^the grapheme "(.*)" should still exist$/, async (text: string) => {
+    expect(await repository.findGraphemeByText('en', text)).toBeDefined();
   });
 };
 

@@ -28,7 +28,8 @@ export { formatFtmReport, ftmSourceDir, seedFtm, type FtmSeedReport } from './ph
 export { createMockPhonicsRepository } from './phonics.repository.mock';
 export { countPhonicsRows, createPostgresPhonicsRepository, seedPhonics } from './phonics.repository.postgres';
 export { graphemeSoundsTable, graphemesTable, phonemesTable, wordSegmentsTable, wordsTable } from './phonics.schema';
-export type { Grapheme, Phoneme, PhonemeRef, SegmentSound, Sound, Word, WordSegment } from './phonics.types';
+export type { Grapheme, Phoneme, PhonemeRef, SegmentSound, Sound, Usage, Word, WordSegment } from './phonics.types';
+export type { ReferencePorts } from './phonics.service';
 export {
   referenceKey,
   type Projected,

@@ -47,6 +47,22 @@ export interface WordSegment {
   sound: SegmentSound;
 }
 
+/** One live content version that references a grapheme, sound or word (spec 017, contract §8.5). */
+export interface Usage {
+  appId: string;
+  appName: string;
+  contentId: string;
+  contentName: string;
+  langCode: string;
+  contentVersionId: string;
+  schemaRevision: number;
+  schemaVersion: string;
+  /** That schema version is the app's active one. */
+  active: boolean;
+  /** By path. */
+  references: { path: string; type: 'grapheme' | 'word' | 'sound'; id: string }[];
+}
+
 export interface Word {
   id: string;
   languageCode: string;

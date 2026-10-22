@@ -169,6 +169,22 @@ export interface SchemaVersion extends SchemaVersionSummary {
   versionSuggestion: VersionSuggestion;
 }
 
+/** One live content version that references a grapheme, sound or word (contract §8.5). */
+export interface Usage {
+  appId: string;
+  appName: string;
+  contentId: string;
+  contentName: string;
+  langCode: string;
+  contentVersionId: string;
+  schemaRevision: number;
+  schemaVersion: string;
+  /** That schema version is the app's active one. */
+  active: boolean;
+  /** By path. */
+  references: { path: string; type: 'grapheme' | 'word' | 'sound'; id: string }[];
+}
+
 /** A content that blocks activating a schema version (contract §8.1a). */
 export interface BlockingContent {
   contentId: string;

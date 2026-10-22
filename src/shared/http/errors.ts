@@ -66,6 +66,18 @@ export class CodedConflictError extends AppError {
 }
 
 /**
+ * 409 `REFERENCED` (spec 017, contract §7.2): the grapheme, sound or word is referenced by live content versions;
+ * `details.contentCount` = how many distinct contents.
+ */
+export class ReferencedError extends AppError {
+  constructor(what: string, contentCount: number) {
+    super(409, 'REFERENCED', `${what} is used by ${String(contentCount)} content${contentCount === 1 ? '' : 's'}; see its usages`, {
+      contentCount,
+    });
+  }
+}
+
+/**
  * 422: the request is well-formed, but what it refers to cannot be processed (a content document that does not match
  * its schema, a schema that cannot be fetched). The code names the reason.
  */

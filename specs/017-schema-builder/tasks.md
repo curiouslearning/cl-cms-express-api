@@ -336,7 +336,7 @@ with the other `[P]` tasks of its phase.
   - **Add / change**: `apps.references.ts` (staleness per language pass, live versions only), `apps.service.ts`,
     `apps.routes.ts`, `apps.types.ts`, `docs/openapi.yaml`.
 
-- [ ] T020 [US6] Delete guards and usages over live content versions (audio and image deletes stay allowed, Q2).
+- [X] T020 [US6] Delete guards and usages over live content versions (audio and image deletes stay allowed, Q2).
   - **Red first**: `phonics.api.feature`: deleting a referenced grapheme, a grapheme whose sound is referenced, a
     referenced sound, a sound of a referenced grapheme, or a referenced word → 409 `REFERENCED` with `contentCount`
     (distinct contents), nothing deleted — also when the only reference is in a live version of a **non-active** schema

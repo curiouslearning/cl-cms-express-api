@@ -1316,7 +1316,7 @@ paths:
     delete:
       tags: [phonics]
       operationId: deleteGrapheme
-      summary: Delete a grapheme, its sounds and their files (409 while a word uses one of its sounds)
+      summary: Delete a grapheme, its sounds and their files (409 while a word uses one of its sounds, or a content references it or one of its sounds)
       x-roles: [admin, user]
       responses:
         '204': { description: Deleted. }
@@ -1324,7 +1324,11 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/Conflict' }
+        '409':
+          description: '`CONFLICT` (see the summary) or `REFERENCED` (spec 017): a live content version references it; `details.contentCount` = distinct contents.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
   /api/graphemes/{id}/sounds:
     parameters:
       - $ref: '#/components/parameters/Id'
@@ -1389,7 +1393,7 @@ paths:
     delete:
       tags: [phonics]
       operationId: deleteGraphemeSound
-      summary: Delete a sound and its audio (409 while a word uses it)
+      summary: Delete a sound and its audio (409 while a word uses it, or a content references it or its grapheme)
       x-roles: [admin, user]
       responses:
         '204': { description: Deleted. }
@@ -1397,7 +1401,11 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/Conflict' }
+        '409':
+          description: '`CONFLICT` (see the summary) or `REFERENCED` (spec 017): a live content version references it; `details.contentCount` = distinct contents.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
 
   /api/words:
     get:
@@ -1497,7 +1505,7 @@ paths:
     delete:
       tags: [phonics]
       operationId: deleteWord
-      summary: Delete a word, its segments and its audio
+      summary: Delete a word, its segments and its audio (409 while a content references it)
       x-roles: [admin, user]
       responses:
         '204': { description: Deleted. }
@@ -1505,7 +1513,64 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: '`CONFLICT` (see the summary) or `REFERENCED` (spec 017): a live content version references it; `details.contentCount` = distinct contents.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
 
+  /api/graphemes/{id}/usages:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [phonics]
+      operationId: listGraphemeUsages
+      summary: 'Where a grapheme is used (spec 017): references to it and to its sounds, one usage per live content version'
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: The usages, by app name, content name, language, schema revision.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Usage' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/graphemes/{id}/sounds/{soundId}/usages:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/SoundId'
+    get:
+      tags: [phonics]
+      operationId: listGraphemeSoundUsages
+      summary: 'Where a sound is used (spec 017): references to it and to its grapheme (what blocks deleting it); 404 for a sound of another grapheme'
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: The usages, by app name, content name, language, schema revision.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Usage' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/words/{id}/usages:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [phonics]
+      operationId: listWordUsages
+      summary: Where a word is used (spec 017), one usage per live content version
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: The usages, by app name, content name, language, schema revision.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Usage' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /api/graphemes/{id}/image:
     parameters:
       - $ref: '#/components/parameters/Id'
@@ -2864,6 +2929,30 @@ components:
             publicSchema: { type: object, description: The public schema (contract §5.2). }
             warnings: { type: array, items: { $ref: '#/components/schemas/Problem' } }
             versionSuggestion: { $ref: '#/components/schemas/VersionSuggestion' }
+    Usage:
+      type: object
+      description: One live content version (of any schema version, active or not) that references the item (contract §8.5).
+      required: [appId, appName, contentId, contentName, langCode, contentVersionId, schemaRevision, schemaVersion, active, references]
+      properties:
+        appId: { type: string, format: uuid }
+        appName: { type: string }
+        contentId: { type: string, format: uuid }
+        contentName: { type: string }
+        langCode: { type: string }
+        contentVersionId: { type: string, format: uuid }
+        schemaRevision: { type: integer }
+        schemaVersion: { type: string }
+        active: { type: boolean, description: That schema version is the app's active one. }
+        references:
+          type: array
+          description: By path.
+          items:
+            type: object
+            required: [path, type, id]
+            properties:
+              path: { type: string }
+              type: { type: string, enum: [grapheme, word, sound] }
+              id: { type: string, format: uuid }
     BlockingContent:
       type: object
       required: [contentId, name, langCode, reason]

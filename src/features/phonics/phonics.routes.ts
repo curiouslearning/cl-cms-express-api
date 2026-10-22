@@ -126,6 +126,15 @@ export function createGraphemesRouter(
     sendFile(res, await media.graphemeImage(idParamsSchema.parse(req.params).id));
   });
 
+  router.get('/:id/usages', async (req, res) => {
+    res.json(await service.graphemeUsages(idParamsSchema.parse(req.params).id));
+  });
+
+  router.get('/:id/sounds/:soundId/usages', async (req, res) => {
+    const { id, soundId } = soundParamsSchema.parse(req.params);
+    res.json(await service.soundUsages(id, soundId));
+  });
+
   router.delete('/:id/image', editorOnly, async (req, res) => {
     await media.deleteGraphemeImage(idParamsSchema.parse(req.params).id);
     res.status(204).end();
@@ -199,6 +208,10 @@ export function createWordsRouter(
   router.delete('/:id', editorOnly, async (req, res) => {
     await media.deleteWord(idParamsSchema.parse(req.params).id);
     res.status(204).end();
+  });
+
+  router.get('/:id/usages', async (req, res) => {
+    res.json(await service.wordUsages(idParamsSchema.parse(req.params).id));
   });
 
   router.put('/:id/audio', editorOnly, async (req, res) => {

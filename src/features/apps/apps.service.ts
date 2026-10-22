@@ -27,6 +27,7 @@ import type {
   ContentVersionItem,
   ContentVersionPatch,
   NewReference,
+  UsageRecord,
 } from './apps.repository';
 import { SchemaFetchError, schemaUrlOf, type SchemaFetcher } from './apps.schema-fetcher';
 import { isSchemaless, type SchemaState, type SchemaVersionsService, type VersionProvenance } from './apps.schema-versions.service';
@@ -41,6 +42,7 @@ import type {
   LiveContentVersion,
   OutdatedReference,
   PreparedContentVersion,
+  Usage,
 } from './apps.types';
 import type {
   CreateAppInput,
@@ -132,6 +134,20 @@ export interface PublicDocument {
   document: Record<string, unknown>;
   schemaVersion: string | null;
 }
+
+/** A usage record as the contract's `Usage` (contract §8.5). */
+export const toUsage = (u: UsageRecord): Usage => ({
+  appId: u.appId,
+  appName: u.appName,
+  contentId: u.contentId,
+  contentName: u.contentName,
+  langCode: u.langCode,
+  contentVersionId: u.contentVersionId,
+  schemaRevision: u.schemaRevision,
+  schemaVersion: u.schemaVersion,
+  active: u.active,
+  references: u.references.map((r) => ({ path: r.path, type: r.type as Usage['references'][number]['type'], id: r.id })),
+});
 
 /** Where contents are served without credentials (mounted by app.ts). */
 export const PUBLIC_CONTENTS_PATH = '/api/public/contents';
