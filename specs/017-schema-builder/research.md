@@ -114,7 +114,7 @@ for cycle detection.
   `prefixItems`, `additionalProperties` (schema) or `patternProperties` is a container; `anyOf`/`oneOf`/`allOf`
   branches and local `$ref`s are followed without adding a level.
 - `NESTING_DEEP` (severity `warning`): one per container at depth ≥ 4.
-- `NESTED_OBJECT_LISTS` (severity `strong`): one per array whose items are an object or map (through refs) and that
+- `NESTED_OBJECT_LISTS` (severity `strong-warning`): one per array whose items are an object or map (through refs) and that
   has an ancestor array whose items are an object or map.
 - `DEPTH_EXCEEDED` (error): one per container at depth ≥ 9 (D6: "> 8"); `DEFINITION_CYCLE` (error) when a definition
   is reached again while expanding itself (the depth would be unbounded).

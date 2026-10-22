@@ -150,7 +150,8 @@ other `[P]` tasks of its phase.
     through CORS; free text in a reference field → 422 `CONTENT_INVALID`; unknown id → `REFERENCE_NOT_FOUND` at its
     path; another language's id → `REFERENCE_WRONG_LANGUAGE`; a language change re-checks; a document without
     references stores `resolved` null and the public endpoint serves `data`; a content whose `resolvedAt ≠ updatedAt`
-    (seeded) serves `data`; the content is pinned to the version it was validated with.
+    (seeded) serves `data`; a legacy content not pinned to a version has no `X-Content-Schema-Version`; the content is
+    pinned to the version it was validated with.
   - **Add / change**: `src/features/apps/apps.references.ts`; `apps.service.ts` (ports `projectReferences`),
     `apps.routes.ts` (header), `src/app.ts` (wire the phonics port), `src/shared/http/cors.ts` (expose the header),
     `docs/openapi.yaml`.
@@ -182,3 +183,7 @@ other `[P]` tasks of its phase.
   - **Change**: README (schema builder, deprecations), `docs/` pages that describe app schemas, a pointer from
     `specs/011-public-phonics-audio/contracts/app-management-contract.md` to the v4 contract; run every step of
     `quickstart.md` against `npm run dev` and the Postgres stack and record the result in the commit body.
+  - **SC-006 check**: run the previous release (the merged 016 head, `DATA_SOURCE=postgres`) against a database migrated
+    to 0014 and used by this release (versions, references, a resolved content): list/get apps and contents, edit a
+    content, `PATCH` a schema; then start this release again and confirm the content shows `snapshot-stale` and the
+    patched schema was imported as a new version (research R15). Record the result in the commit body.
