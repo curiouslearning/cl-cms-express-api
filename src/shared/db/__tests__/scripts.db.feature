@@ -123,7 +123,6 @@ Feature: Database scripts (npm run db:migrate, db:seed, db:reset, db:status, db:
     And the object store directory should be empty
 
   Scenario: Concurrent marks (migrate and the API's start-up at once) all succeed and leave one row (spec 015 T013)
-    Given an empty local database
     When 8 clients mark the database as the deployment "test" at the same time
     Then every mark should have succeeded
     And the database should be marked as the deployment "test"

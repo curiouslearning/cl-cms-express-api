@@ -96,9 +96,21 @@ One commit per task; typecheck, lint, test:coverage, build and test:db pass befo
   - **Change**: constitution (Principle V, Technology Stack; 1.5.0 MINOR), CLAUDE.md, README, `env.README.md` where they
     say "native, no Docker".
 
-- [ ] T013 `test:db` flake (beforeEach timeout) and leaked `cms_test_*_scratch` databases.
-  - **Change**: investigate; make the scratch databases' teardown robust (the global teardown drops every
-    `cms_test_*` database of this run's prefix); fix the timeout's cause if one is found, otherwise report.
+- [X] T013 `test:db` flake (beforeEach timeout) and leaked `cms_test_*_scratch` databases.
+  - **Leak, found and fixed**: every passing run left one `cms_test_<hex>_scratch` database. The spec 015 T013 scenario
+    "Concurrent marks …" repeated `Given an empty local database` after its Background, and the step replaced the first
+    scratch database without dropping it (10 leftovers after 10 runs). The duplicate step is gone; the step now drops
+    a previous scratch database before creating another (`scripts.db.steps.ts`, `rollback.db.steps.ts`); scratch
+    databases are named `<run database>_<hex>_scratch`, and the global teardown drops every database with this run's
+    prefix (also one a timed-out scenario left), never another run's. Verified: 0 leftovers after a run; a foreign
+    `cms_test_*_scratch` and a look-alike prefix (`cms_test_abcd_…` vs `cms_test_abc_`) are kept.
+  - **Timeout, not reproduced**: 5 sequential runs of `content-items.uploads.api` (slowest scenario 270 ms) and three
+    full `test:db` runs at once plus the unit suite on the same Postgres (each 235–238 s instead of about 75 s; the
+    uploads suite 16.6–17.1 s for 47 scenarios) all passed. Every request in the uploads steps is awaited (the parallel
+    ones with `Promise.all`), so no scenario leaves work holding locks when the next `beforeEach` truncates; this
+    matches spec 015 T014. The hook (`resetTestDatabase`: truncate every table, seed, `startCms`) is the heaviest step of
+    each scenario, so a saturated host pushes it past Jest's 5 s first. No timeout was raised (a blanket timeout would
+    hide a real hang); if it recurs, keep the whole log (`●` block and the suite's duration).
 
 - [X] T014 [US4] [US5] Contract: decide `--deployment` from `status`, as devops implemented it.
   - **Change**: `contracts/rollback-cli.md` ("Changed in T014", **[T014]** markers): before every rollback the script

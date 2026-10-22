@@ -74,6 +74,9 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   };
 
   given('an empty local database', async () => {
+    // A second "empty local database" in one scenario replaces the first: drop it, never leak it (spec 016 T013).
+    await inspect?.close();
+    await scratch?.drop();
     scratch = await createScratchDatabase();
     inspect = createDatabase({ url: scratch.url, poolMax: 2, idleMs: 1_000, connectTimeoutMs: 5_000 });
     remembered = '';
