@@ -109,9 +109,9 @@ port of your block and point `DATABASE_URL` at it:
 
 1. **Start Postgres 16** as above (`POSTGRES_USER=cms` makes `cms` the owner, with the rights `npm run test:db` needs to
    create and drop its throwaway database).
-3. **Create the schema and load the mock data**: `npm run db:migrate && npm run db:seed`. Both can be run again
+2. **Create the schema and load the mock data**: `npm run db:migrate && npm run db:seed`. Both can be run again
    safely: they change nothing the second time.
-4. `npm run dev`. `GET /health/ready` lists `"database": "ok"`.
+3. `npm run dev`. `GET /health/ready` lists `"database": "ok"`.
 
 `npm run db:reset` returns the database to the freshly seeded state (it drops and recreates the schema, then migrates
 and seeds) and removes the local phonics files (`graphemes/`, `words/` under `OBJECT_STORE_DIR`; never a GCS

@@ -133,7 +133,12 @@ So that "previous image on the new schema" always works (and the schema rollback
 ## R9. Locking
 
 The rollback transaction takes `pg_advisory_xact_lock(hashtext('cms.migrations'))` first, so two rollbacks serialise and
-the second plans from the committed state. `migrate` takes the same lock (T009): `runMigrations` wraps Drizzle's
-migrator in a transaction that takes the lock first (Drizzle's own transaction becomes a savepoint), so a migrate and a
-rollback started together run one after the other. The rollback also locks its guarded tables before checking them
+the second plans from the committed state. `migrate` takes the same key (T009, corrected in T016): `runMigrations`
+checks out one dedicated connection, takes `pg_advisory_lock(hashtext('cms.migrations'))` at session level there, runs
+Drizzle's migrator on that connection (Drizzle's own single transaction, so a failing migration rolls back every
+migration of the run) and unlocks in `finally` (a connection that cannot unlock is destroyed, never returned to the
+pool). Session and transaction advisory locks on one key conflict, so a migrate and a rollback started together run
+one after the other. No transaction wraps the migrator: T009 first wrapped it in `db.transaction`, and Drizzle's
+`dialect.migrate` then sent a second `BEGIN` on that connection (not a savepoint), so Postgres warned "there is already
+a transaction in progress" and, at the outer `COMMIT`, "there is no transaction in progress" on every migrate. The rollback also locks its guarded tables before checking them
 (T008).

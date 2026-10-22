@@ -2,6 +2,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSyn
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { sql } from 'drizzle-orm';
+import { drizzle } from 'drizzle-orm/node-postgres';
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
 import pg from 'pg';
 import { createScratchDatabase, eventually, type ScratchDatabase } from '@test/support/database';
@@ -439,6 +440,104 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
 
   and('migrating finishes', async () => {
     expect(await pending).toBeUndefined();
+  });
+
+  // T016: migrate on its own connections, recording every notice Postgres sends them.
+  let notices: string[] = [];
+  let migrateOutcomes: unknown[] = [];
+
+  when('two migrates run at the same time', async () => {
+    notices = [];
+    const pools = [0, 1].map(() => {
+      const pool = new pg.Pool({ connectionString: scratch?.url ?? '', max: 1 });
+      pool.on('connect', (client) => {
+        client.on('notice', (notice) => notices.push(notice.message ?? ''));
+      });
+      return pool;
+    });
+    try {
+      migrateOutcomes = await Promise.all(
+        pools.map((pool) =>
+          runMigrations(drizzle({ client: pool })).then(
+            () => undefined,
+            (error: unknown) => error,
+          ),
+        ),
+      );
+    } finally {
+      await Promise.all(pools.map((pool) => pool.end()));
+    }
+  });
+
+  then('both migrates should succeed', () => {
+    expect(migrateOutcomes).toEqual([undefined, undefined]);
+  });
+
+  and('Postgres should not have warned about a transaction', () => {
+    expect(notices.filter((message) => message.includes('transaction'))).toEqual([]);
+  });
+
+  and('the migrations lock should be free', async () => {
+    const result = await db().execute<{ n: number }>(
+      sql`select count(*)::int as n from pg_locks
+        where locktype = 'advisory' and database = (select oid from pg_database where datname = current_database())`,
+    );
+    expect(result.rows[0]?.n).toBe(0);
+  });
+
+  and(
+    /^a migrations folder with an extra migration "(.*)" that works and "(.*)" whose up fails$/,
+    (working: string, failing: string) => {
+      const failingUp = probe(failing, workingDown(failing));
+      folder = extendedFolder(tmp(), [
+        probe(working, workingDown(working)),
+        { ...failingUp, up: `${failingUp.up}\n--> statement-breakpoint\nSELECT 1 / 0;` },
+      ]);
+    },
+  );
+
+  when('I migrate with that folder', async () => {
+    failure = undefined;
+    try {
+      await runMigrations(db(), folder);
+    } catch (error: unknown) {
+      failure = error;
+    }
+  });
+
+  when('I migrate over a single client connection', async () => {
+    const client = new pg.Client({ connectionString: scratch?.url ?? '' });
+    await client.connect();
+    try {
+      await runMigrations(drizzle({ client }));
+    } finally {
+      await client.end();
+    }
+  });
+
+  let poolSize = -1;
+  when('I migrate with a lock timeout', async () => {
+    const pool = new pg.Pool({ connectionString: scratch?.url ?? '', max: 1, options: '-c lock_timeout=200' });
+    failure = undefined;
+    try {
+      await runMigrations(drizzle({ client: pool }));
+    } catch (error: unknown) {
+      failure = error;
+    } finally {
+      poolSize = pool.totalCount;
+      await pool.end();
+    }
+  });
+
+  and('the migrate pool should hold no connection', () => {
+    expect(poolSize).toBe(0);
+  });
+
+  then(/^migrating should have failed with "(.*)"$/, (text: string) => {
+    expect(failure).toBeInstanceOf(Error);
+    const error = failure as Error & { cause?: unknown };
+    const messages = [error.message, error.cause instanceof Error ? error.cause.message : ''];
+    expect(messages.join('\n')).toContain(text);
   });
 
   then(/^one should report "(.*)" and the other "(.*)"$/, (first: string, second: string) => {

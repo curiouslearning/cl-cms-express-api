@@ -128,3 +128,32 @@ One commit per task; typecheck, lint, test:coverage, build and test:db pass befo
     refuses them without touching the database; the rule name by name. `app-options.feature`: `Test` → `testing`.
   - **Change**: `deploymentNameProblem` / `DEPLOYMENT_NAME` in `src/shared/db/deployment.ts`, used by `src/config/env.ts`
     (start-up), `markDeployment` and `migrateCommand`; `env.README.md`; contract line **[T015]**.
+
+- [X] T016 [US2] `migrate` holds the lock at session level, with no nested transaction.
+  - **Why**: T009 wrapped Drizzle's migrator in `db.transaction` and claimed Drizzle's transaction became a savepoint; it
+    sent a second `BEGIN` instead (warnings "there is already a transaction in progress" / "there is no transaction in
+    progress" on every migrate), and the code did not match the T009 text.
+  - **Red first**: `rollback.db.feature`: two migrates at once both succeed, record every migration once, leave the
+    migrations lock free and draw no transaction warning from Postgres (red: four warnings); a failing migration
+    (`0015_probe`, after a working `0014_probe`) fails the run, leaves the schema and 14 tracking rows as before, and
+    frees the lock; migrating over a single `pg.Client` (the `test:db` global setup) works and frees the lock; a migrate
+    whose lock wait times out fails, migrates nothing and closes its pool connection rather than returning it.
+  - **Change**: `migrate.ts` takes `pg_advisory_lock` on one dedicated connection (checked out of a pool, or the given
+    client), runs `migrate()` on a Drizzle instance over it and unlocks in `finally`; `research.md` R9 corrected.
+
+- [X] T017 [US4] [US5] Contract: the `--deployment` row of the flag table follows T014.
+  - **Change**: `contracts/rollback-cli.md` still said "the deploy passes `"$CMS_DEPLOYMENT"`"; it now says the deploy
+    passes the marker read from `status`'s `deployment:` line (equal to `CMS_DEPLOYMENT`), and no flag for `none`.
+
+- [X] T018 Contract layout: the "Changed in T014" and "Changed in T010" sections sat under "## Commands" and split it
+  from its "Same environment as the `migrate` service" paragraph.
+  - **Change**: `contracts/rollback-cli.md` moves both change sections above "## Commands"; no wording changed.
+
+- [X] T019 Docs: `env.README.md` "Local Postgres" steps numbered 1, 3, 4 after T012 dropped a step; now 1, 2, 3.
+
+- [X] T020 [US2] Coverage gap: a usage error (exit 2) wins over a database nobody listens for.
+  - **Test**: `scripts.db.feature`, against `127.0.0.1:1`: `rollback --steps two`, `rollback` without a target,
+    `rollback --to … --steps 1` and an unknown command fail with exit code 2 and their usage message; the same rollback
+    with valid flags fails with exit code 1 and "cannot reach Postgres at 127.0.0.1:1" (the control). Green on first
+    run: the flags are parsed and the command looked up before the first query (the pool connects lazily), so this pins
+    existing behaviour; no code change.

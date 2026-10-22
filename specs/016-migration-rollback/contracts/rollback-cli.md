@@ -3,8 +3,6 @@
 Spec 016. Everything below is what the API image guarantees; wiring it into `deploy-vm.sh` and the compose file is
 devops'. It extends `specs/015-vm-ready/contracts/vm-stack.md` (the `migrate` service is unchanged).
 
-## Commands (in the image, working directory `/app`)
-
 ## Changed in T014: how the script decides `--deployment` (supersedes T010 item 2)
 
 Marked **[T014]** below, matching what devops implemented in `deploy-vm.sh`. Before every rollback the script reads the
@@ -36,6 +34,8 @@ Marked **[T010]** below. Against the first version of this contract (commit `696
 5. `migrate` and `rollback` take the same advisory lock: one started while the other runs waits for it (T009).
 6. A malformed down file met at rollback time is exit 1 (`failed`, nothing changed); `npm test` rejects such files, so
    it means a hand-edited image (T011).
+
+## Commands (in the image, working directory `/app`)
 
 Same environment as the `migrate` service (`DATABASE_URL`, `DATABASE_PASSWORD_FILE` with its secret, `CMS_DEPLOYMENT`).
 
@@ -73,7 +73,7 @@ node dist/db.js rollback (--to <tag|none> | --steps <n>) [--deployment <name>] [
 |---|---|
 | `--to <tag>` | Roll back every applied migration newer than `<tag>`, newest first; `<tag>` stays applied. `none` rolls back all. Idempotent: when the head already is `<tag>`, nothing changes and the exit code is 0 |
 | `--steps <n>` | Roll back the newest `n` applied migrations (developer use; not idempotent; deploy scripts use `--to`) |
-| `--deployment <name>` | Required on a marked database, and must equal its marker; refused on an unmarked one. The deploy passes `"$CMS_DEPLOYMENT"` |
+| `--deployment <name>` | Required on a marked database, and must equal its marker; refused on an unmarked one. **[T014]** The deploy passes the marker read from the `deployment:` line of `status`, and only when that line equals `CMS_DEPLOYMENT`; it passes no flag when the line is `none` (see "Changed in T014") |
 | `--allow-data-loss` | Lets a down drop a guarded table that has rows or a guarded column that has values. Never pass it automatically |
 | `--dry-run` | Report the plan and what holds data; change nothing; same exit code as the real run would give |
 
