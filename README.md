@@ -152,7 +152,7 @@ drizzle/                   # generated SQL migrations (committed)
 scripts/db.ts              # entry for db:migrate | db:seed | db:reset | db:seed:ftm
 docs/openapi.yaml          # the API contract (checked by a test)
 docs/deploy.md             # CI/CD and Cloud Run: jobs, contexts, IAM, releases
-.github/, scripts/ci/      # GitHub Actions workflows and their scripts (.circleci/: retired, inert)
+.github/, scripts/ci/      # GitHub Actions workflows and their scripts
 deploy/                    # Cloud Run runtime settings per environment
 .specify/                  # Spec Kit (constitution, templates, scripts)
 ```

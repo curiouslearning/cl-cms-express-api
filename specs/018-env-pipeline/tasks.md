@@ -19,7 +19,7 @@ draft is kept as `chore/env-pipeline-circleci` (superseded, not to be merged).
       `publish-image-once.sh`) → `request-test-deploy`; `dev.yml` fail-closed placeholder; `docs/deploy.md` and README
       describe the model
 
-- [ ] T005 Retire CircleCI: delete `pipeline.service.feature` + `.steps.ts` and `.circleci/config.yml`; replace them
+- [X] T005 Retire CircleCI: delete `pipeline.service.feature` + `.steps.ts` and `.circleci/config.yml`; replace them
       with `workflows.service.feature` on `.github/workflows/ci.yml` (`publish-image`, `request-test-deploy`) and
       `dev.yml` (fail-closed placeholder); drop the remaining CircleCI mentions (follow-up 1)
 - [ ] T006 Retire the Cloud Run scripts `gcp-auth.sh`, `deploy-cloud-run.sh`, `smoke-test.sh`, `mark-tested.sh`,

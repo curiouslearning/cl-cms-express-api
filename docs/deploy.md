@@ -17,8 +17,7 @@ and prod are placeholders that fail closed.
 - Migrations run on the VM inside the deploy (`stack.sh release`: migrate with the new image before the switch, roll
   back the schema with it on failure). See "Migrations from the image" and "Schema rollback" below.
 - **Retired, still in the tree only because product tests read them** (removed by express-api-dev,
-  specs/018-env-pipeline/tasks.md, follow-up): `.circleci/config.yml` (both workflows `when: false`), the Cloud Run
-  scripts `gcp-auth.sh`, `deploy-cloud-run.sh`, `smoke-test.sh`, `mark-tested.sh`, `promote-image.sh`,
+  specs/018-env-pipeline/tasks.md, T006-T007): the Cloud Run scripts `gcp-auth.sh`, `deploy-cloud-run.sh`, `smoke-test.sh`, `mark-tested.sh`, `promote-image.sh`,
   `install-crane.sh`, `check-deploy-env.sh`, and `deploy/{test,prod}.env.yaml`. None of them runs.
 
 ## Runtime settings: `deploy/<env>.env.yaml`
