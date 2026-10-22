@@ -16,6 +16,7 @@ import {
 import { analyseDepth } from './apps.guardrails';
 import { CMS_REF_KEYWORD, CMS_SOURCE_KEYWORD, compileSchema, SCHEMA_VERSION_KEYWORD } from './apps.json-schema';
 import { checkPattern } from './apps.pattern';
+import { suggestVersion, understatesChange, type VersionSuggestion } from './apps.versioning';
 
 export const JSON_SCHEMA_2020 = 'https://json-schema.org/draft/2020-12/schema';
 /** The id pattern of every reference kind (contract §5.1, §5.3). */
@@ -491,21 +492,28 @@ function rawProblems(definition: Definition, defs: unknown, compile: (schema: Js
   return out;
 }
 
-/** What a check answers (contract §8.1 `CheckResult`, without the version suggestion). */
+/** What a check answers (contract §8.1 `CheckResult`). */
 export interface DefinitionCheck {
   ok: boolean;
   errors: Problem[];
   warnings: Problem[];
   compiled: JsonObject | null;
   publicSchema: JsonObject | null;
+  /** Against the app's latest version (contract §3.4); computed even when `ok` is false. */
+  versionSuggestion: VersionSuggestion;
 }
 
 /**
  * Every check of a definition: structure, patterns, depth, then (when those leave nothing that stops compiling)
- * defaults, raw fragments and the compile of both schemas (`COMPILE_FAILED` as a safety net). Errors come before
- * warnings; the schemas are null unless `ok`.
+ * defaults, raw fragments and the compile of both schemas (`COMPILE_FAILED` as a safety net); and the version
+ * suggestion against `latest`, the app's latest version (null when it has none), with the
+ * `SCHEMA_VERSION_UNDERSTATES_CHANGE` warning. Errors come before warnings; the schemas are null unless `ok`.
  */
-export function checkDefinition(definition: Definition, compile: (schema: JsonObject) => ValidateFunction = compileSchema): DefinitionCheck {
+export function checkDefinition(
+  definition: Definition,
+  latest: Definition | null = null,
+  compile: (schema: JsonObject) => ValidateFunction = compileSchema,
+): DefinitionCheck {
   const found = [...checkStructure(definition), ...patternProblems(definition), ...analyseDepth(definition)];
   const blocking = found.some((p) => p.severity === 'error' && p.code !== 'DEPTH_EXCEEDED' && p.code !== 'DEFINITION_CYCLE' && p.code !== 'TOO_LARGE');
   let schemas: CompiledSchemas | undefined;
@@ -525,7 +533,17 @@ export function checkDefinition(definition: Definition, compile: (schema: JsonOb
       }
     }
   }
+  const versionSuggestion = suggestVersion(latest, definition);
+  const understated = understatesChange(versionSuggestion, definition.schemaVersion);
+  if (understated) found.push(understated);
   const { errors, warnings } = errorsFirst(found);
   const ok = errors.length === 0 && schemas !== undefined;
-  return { ok, errors, warnings, compiled: ok ? (schemas?.compiled ?? null) : null, publicSchema: ok ? (schemas?.publicSchema ?? null) : null };
+  return {
+    ok,
+    errors,
+    warnings,
+    compiled: ok ? (schemas?.compiled ?? null) : null,
+    publicSchema: ok ? (schemas?.publicSchema ?? null) : null,
+    versionSuggestion,
+  };
 }

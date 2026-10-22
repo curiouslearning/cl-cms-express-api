@@ -89,7 +89,7 @@ with the other `[P]` tasks of its phase.
   - **Add**: `src/features/apps/apps.compile.ts` (`compileDefinition`, `checkDefinition`, the pinned `CMS_PUBLIC_DEFS`);
     `x-cms-ref` in `apps.json-schema.ts`; `__tests__/fixtures/cms-public-defs.json`.
 
-- [ ] T007 [US1] Semantic-version precedence and the version suggestion against the latest version (Q4, A13).
+- [X] T007 [US1] Semantic-version precedence and the version suggestion against the latest version (Q4, A13).
   - **Red first**: `apps.versioning.service.feature`: precedence (`1.10.0` > `1.9.0`, `2.0.0` > `2.0.0-rc.1`,
     `2.0.0-rc.10` > `2.0.0-rc.9`, `2.0.0-alpha` < `2.0.0-beta`); `suggestVersion(latest, next)` per contract §3.4: one
     scenario per breaking code (`FIELD_REMOVED` incl. a rename, `FIELD_NOW_REQUIRED`, `REQUIRED_FIELD_ADDED`,
