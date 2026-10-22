@@ -15,8 +15,8 @@ export type AppContentSummaryRecord = Omit<AppContentRecord, 'data'>;
 export type AppSchemaVersionRecord = typeof appSchemaVersionsTable.$inferSelect;
 export type AppSchemaActivationRecord = Omit<typeof appSchemaActivationsTable.$inferSelect, 'seq'>;
 export type AppContentVersionRecord = Omit<typeof appContentVersionsTable.$inferSelect, 'seq'>;
-/** A content version without its documents, for lists. */
-export type AppContentVersionSummaryRecord = Omit<AppContentVersionRecord, 'data' | 'resolved'>;
+/** A content version without its documents, for lists; `hasSnapshot` = it has a resolved document. */
+export type AppContentVersionSummaryRecord = Omit<AppContentVersionRecord, 'data' | 'resolved'> & { hasSnapshot: boolean };
 export type AppContentReferenceRecord = typeof appContentReferencesTable.$inferSelect;
 
 /** The whole seed (or any seed) of the apps tables. */
@@ -161,7 +161,10 @@ export const byUsage = (a: UsageRecord, b: UsageRecord): number =>
 export const byCodeUnits = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 /** Drops the documents of a content version. */
-export const contentVersionSummaryOf = ({ data: _d, resolved: _r, ...summary }: AppContentVersionRecord): AppContentVersionSummaryRecord => summary;
+export const contentVersionSummaryOf = ({ data: _d, resolved, ...summary }: AppContentVersionRecord): AppContentVersionSummaryRecord => ({
+  ...summary,
+  hasSnapshot: resolved !== null,
+});
 
 /** Newest first: highest revision first. */
 export const byRevisionDesc = (a: { revision: number }, b: { revision: number }): number => b.revision - a.revision;

@@ -313,3 +313,202 @@ Feature: Content versions and resolved references through the API (spec 017, con
     When I send a preflight request for GET "/api/public/contents/50000000-0000-4000-8000-000000000001" from origin "http://localhost:5720"
     Then the response status should be 204
     And the response header "Access-Control-Expose-Headers" should contain "X-Content-Schema-Version"
+
+  # ── Content shapes (contract §8.3) ───────────────────────────────────────────────────────────────────────────
+
+  Scenario: Lists and details show the served version, the live version per revision and the flags
+    When I GET "/api/apps/40000000-0000-4000-8000-000000000001/contents"
+    Then the response should be a list of 1 item
+    And the response list should contain an item matching:
+      """
+      { "id": "50000000-0000-4000-8000-000000000001", "appId": "40000000-0000-4000-8000-000000000001", "name": "English – starter levels", "langCode": "en", "schemaVersion": "2.1.0", "createdAt": "2026-10-13T00:00:00.000Z", "updatedAt": "2026-10-13T00:00:00.000Z", "schemaRevision": 1, "versions": [ { "id": "70000000-0000-4000-8000-000000000001", "schemaRevision": 1, "schemaVersion": "2.1.0", "createdAt": "2026-10-13T00:00:00.000Z", "createdBy": "admin@curiouslearning.org", "active": true, "schemaOutdated": false, "referencesOutdated": false } ], "schemaOutdated": false, "referencesOutdated": false, "previousReleaseEdit": false, "publicStatus": "served" }
+      """
+    And the response field "0.publicUrl" should match "/api/public/contents/50000000-0000-4000-8000-000000000001$"
+    When I PATCH "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001" with the English starter fixture converted to the 3.0.0 change for schema revision 2
+    Then the response status should be 200
+    And the response should match:
+      """
+      { "schemaVersion": "2.1.0", "schemaRevision": 1, "schemaOutdated": false, "publicStatus": "served", "outdatedReferences": [],
+        "version": { "contentId": "50000000-0000-4000-8000-000000000001", "schemaRevision": 2, "schemaVersion": "3.0.0", "source": "editor", "basedOnVersionId": null, "live": true, "served": false, "schemaOutdated": true, "hasReferences": true, "createdBy": "editor@curiouslearning.org" } }
+      """
+    And the response field "version.resolvedAt" should be the same as the response field "version.createdAt"
+    And the response field "resolvedAt" should be the same as the response field "version.createdAt"
+    And the response field "data.Levels.0.Puzzles.0.targetstones.0.StoneText" should equal { "type": "grapheme", "id": "10000000-0000-4000-8000-000000000001" }
+    And the response field "versions" should be a list whose "schemaRevision" values are "1, 2"
+    And the response field "versions" should be a list whose "active" values are "true, false"
+    And the response field "versions" should be a list whose "schemaOutdated" values are "false, true"
+    When I GET "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001"
+    Then the response field "version.schemaRevision" should equal 1
+    And the response field "data" should be exactly the English starter fixture
+    When I GET "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001?schemaRevision=2"
+    Then the response status should be 200
+    And the response field "version.schemaRevision" should equal 2
+    And the response field "schemaRevision" should equal 1
+    And the response field "data.Levels.0.Puzzles.0.prompt.PromptAudio.type" should equal "sound"
+
+  Scenario: A detail for a revision the content has no version for is 404; a malformed revision 400
+    When I GET "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001?schemaRevision=2"
+    Then the response status should be 404
+    And the error code should be "NOT_FOUND"
+    When I GET "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001?schemaRevision=7"
+    Then the response status should be 404
+    When I GET "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001?schemaRevision=0"
+    Then the response status should be 400
+    When I GET "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001?schemaRevision=x"
+    Then the response status should be 400
+
+  Scenario: The public status names each case of contract §6.6
+    When I POST the English starter fixture converted to the 3.0.0 change as "Ahead" in "en" for schema revision 2 to "/api/apps/40000000-0000-4000-8000-000000000001/contents"
+    Then the response should match:
+      """
+      { "schemaRevision": null, "schemaOutdated": true, "publicStatus": "missing-version", "schemaVersion": "3.0.0", "version": { "schemaRevision": 2, "served": false } }
+      """
+    Given the previous release created the content "Legacy" in "en" of the app "40000000-0000-4000-8000-000000000001" with:
+      """
+      { "title": "Stored as written" }
+      """
+    When I GET "/api/apps/40000000-0000-4000-8000-000000000001/contents/{{legacy}}"
+    Then the response should match:
+      """
+      { "schemaRevision": null, "versions": [], "schemaOutdated": true, "publicStatus": "legacy", "version": null, "resolvedAt": null, "data": { "title": "Stored as written" } }
+      """
+    Given the previous release created the content "Legacy refs" in "en" of the app "{{refs}}" with:
+      """
+      { "title": "t", "letter": { "type": "grapheme", "id": "10000000-0000-4000-8000-000000000001" } }
+      """
+    When I GET "/api/apps/{{refs}}/contents"
+    Then the response list should contain an item matching:
+      """
+      { "name": "Legacy refs", "publicStatus": "not-resolved", "schemaOutdated": true, "versions": [] }
+      """
+    When I GET "/api/apps/40000000-0000-4000-8000-000000000001/contents"
+    Then the response list should contain an item matching:
+      """
+      { "name": "English – starter levels", "publicStatus": "served" }
+      """
+
+  # ── Content-version endpoints (contract §8.3) ────────────────────────────────────────────────────────────────
+
+  Scenario: Listing a content's versions, newest first, and reading one with its document
+    When I PATCH "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001" with the English starter fixture titled "One"
+    And I remember the response field "version.id" as "one"
+    And I PATCH "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001" with the English starter fixture converted to the 3.0.0 change for schema revision 2
+    And I GET "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001/versions"
+    Then the response status should be 200
+    And the response should be a list of 3 items
+    And the response list should have "schemaRevision" values "2, 1, 1"
+    And the response list should have "live" values "true, true, false"
+    And the response list should have "served" values "false, true, false"
+    And the response list should have "schemaOutdated" values "true, false, false"
+    And the response list should have "source" values "editor, editor, adopted"
+    And the response field "2.id" should equal "70000000-0000-4000-8000-000000000001"
+    And the response field "1.id" should equal "{{one}}"
+    And the response field "0.data" should be absent
+    When I GET "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001/versions/70000000-0000-4000-8000-000000000001"
+    Then the response status should be 200
+    And the response should match:
+      """
+      { "id": "70000000-0000-4000-8000-000000000001", "schemaRevision": 1, "live": false, "served": false, "referencesOutdated": false, "outdatedReferences": [], "hasReferences": false, "resolvedAt": null }
+      """
+    And the response field "data" should be exactly the English starter fixture
+
+  Scenario: A version of another content, an unknown or a malformed version id is not found
+    When I POST the English starter fixture as "Other" in "fr" to "/api/apps/40000000-0000-4000-8000-000000000001/contents"
+    And I remember the response field "version.id" as "otherVersion"
+    And I GET "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001/versions/{{otherVersion}}"
+    Then the response status should be 404
+    When I GET "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001/versions/70000000-0000-4000-8000-0000000000ff"
+    Then the response status should be 404
+    When I GET "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001/versions/nope"
+    Then the response status should be 400
+    When I GET "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-0000000000ff/versions"
+    Then the response status should be 404
+
+  # ── Prepare: copy, then validate (contract §8.3.2) ───────────────────────────────────────────────────────────
+
+  Scenario: Preparing a version for revision 2 copies the served version verbatim and lists every problem; nothing is stored
+    When I POST "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001/versions/prepare" with:
+      """
+      { "schemaRevision": 2 }
+      """
+    Then the response status should be 200
+    And the response should match:
+      """
+      { "schemaRevision": 2, "schemaVersion": "3.0.0", "basedOnVersionId": "70000000-0000-4000-8000-000000000001", "ok": false }
+      """
+    And the response field "data" should be exactly the English starter fixture
+    And the response field "issues" should be a list of 68 items
+    And every item of the response field "issues" should have a "path" matching "/(StoneText|PromptAudio)$"
+    And the content "50000000-0000-4000-8000-000000000001" should have 1 content version
+    When I PATCH "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001" with the English starter fixture converted to the 3.0.0 change for schema revision 2 based on "70000000-0000-4000-8000-000000000001"
+    Then the response status should be 200
+    And the response field "version.basedOnVersionId" should equal "70000000-0000-4000-8000-000000000001"
+    When I POST "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001/versions/prepare" with:
+      """
+      { "schemaRevision": 2 }
+      """
+    Then the response should match:
+      """
+      { "basedOnVersionId": "70000000-0000-4000-8000-000000000001", "ok": false }
+      """
+
+  Scenario: Preparing from a superseded version copies it; a copy that fits the target is ok
+    When I PATCH "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001" with the English starter fixture titled "One"
+    And I PATCH "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001" with the English starter fixture titled "Two"
+    And I POST "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001/versions/prepare" with:
+      """
+      { "schemaRevision": 1, "fromVersionId": "70000000-0000-4000-8000-000000000001" }
+      """
+    Then the response status should be 200
+    And the response should match:
+      """
+      { "schemaRevision": 1, "basedOnVersionId": "70000000-0000-4000-8000-000000000001", "ok": true, "issues": [] }
+      """
+    And the response field "data" should be exactly the English starter fixture
+
+  Scenario: Preparing for an unversioned content copies its stored document
+    Given the previous release created the content "Legacy" in "en" of the app "40000000-0000-4000-8000-000000000001" with:
+      """
+      { "title": "Stored as written" }
+      """
+    When I POST "/api/apps/40000000-0000-4000-8000-000000000001/contents/{{legacy}}/versions/prepare" with:
+      """
+      { "schemaRevision": 1 }
+      """
+    Then the response status should be 200
+    And the response should match:
+      """
+      { "basedOnVersionId": null, "data": { "title": "Stored as written" }, "ok": false }
+      """
+
+  Scenario: Prepare refuses an unknown revision or another content's version; contributors cannot prepare
+    When I POST "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001/versions/prepare" with:
+      """
+      { "schemaRevision": 9 }
+      """
+    Then the response status should be 422
+    And the error code should be "SCHEMA_REVISION_UNKNOWN"
+    When I POST the English starter fixture as "Other" in "fr" to "/api/apps/40000000-0000-4000-8000-000000000001/contents"
+    And I remember the response field "version.id" as "otherVersion"
+    And I POST "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001/versions/prepare" with:
+      """
+      { "schemaRevision": 2, "fromVersionId": "{{otherVersion}}" }
+      """
+    Then the response status should be 422
+    And the error code should be "CONTENT_VERSION_UNKNOWN"
+    When I PATCH "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001" with the English starter fixture converted to the 3.0.0 change for schema revision 2 based on "{{otherVersion}}"
+    Then the response status should be 422
+    And the error code should be "CONTENT_VERSION_UNKNOWN"
+    When I POST "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001/versions/prepare" with:
+      """
+      { "schemaRevision": 0 }
+      """
+    Then the response status should be 400
+    Given I am signed in as a contributor
+    When I POST "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001/versions/prepare" with:
+      """
+      { "schemaRevision": 2 }
+      """
+    Then the response status should be 403
+    When I GET "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001/versions"
+    Then the response status should be 200

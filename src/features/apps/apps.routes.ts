@@ -5,12 +5,15 @@ import type { SchemaVersionsService } from './apps.schema-versions.service';
 import type { AppsService } from './apps.service';
 import {
   checkDefinitionSchema,
+  contentDetailQuerySchema,
   contentListQuerySchema,
   contentParamsSchema,
+  contentVersionParamsSchema,
   createAppSchema,
   createContentSchema,
   idParamsSchema,
   importSchemaSchema,
+  prepareContentVersionSchema,
   publicContentParamsSchema,
   revisionParamsSchema,
   saveSchemaVersionSchema,
@@ -105,7 +108,23 @@ export function createAppsRouter(service: AppsService, versions: SchemaVersionsS
 
   router.get('/:id/contents/:contentId', async (req, res) => {
     const { id, contentId } = contentParamsSchema.parse(req.params);
-    res.json(await service.getContent(id, contentId, base(req)));
+    const { schemaRevision } = contentDetailQuerySchema.parse(req.query);
+    res.json(await service.getContent(id, contentId, base(req), schemaRevision));
+  });
+
+  router.get('/:id/contents/:contentId/versions', async (req, res) => {
+    const { id, contentId } = contentParamsSchema.parse(req.params);
+    res.json(await service.listContentVersions(id, contentId));
+  });
+
+  router.post('/:id/contents/:contentId/versions/prepare', editorOnly, async (req, res) => {
+    const { id, contentId } = contentParamsSchema.parse(req.params);
+    res.json(await service.prepareContentVersion(id, contentId, prepareContentVersionSchema.parse(req.body), base(req)));
+  });
+
+  router.get('/:id/contents/:contentId/versions/:versionId', async (req, res) => {
+    const { id, contentId, versionId } = contentVersionParamsSchema.parse(req.params);
+    res.json(await service.getContentVersion(id, contentId, versionId));
   });
 
   router.patch('/:id/contents/:contentId', editorOnly, async (req, res) => {

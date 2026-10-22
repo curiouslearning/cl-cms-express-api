@@ -241,7 +241,7 @@ with the other `[P]` tasks of its phase.
     `Access-Control-Expose-Headers`; required, not optional), `src/shared/http/errors.ts` (409 `CONTENT_NOT_RESOLVED`,
     409 `CONTENT_VERSION_MISSING`, 422 `SCHEMA_REVISION_UNKNOWN`, 422 `CONTENT_VERSION_UNKNOWN`), `docs/openapi.yaml`.
 
-- [ ] T015 [US4] [US9] Content-version endpoints, content shapes and prepare (copy, then validate).
+- [X] T015 [US4] [US9] Content-version endpoints, content shapes and prepare (copy, then validate).
   - **Red first**: `apps.api.feature`: list and detail carry `schemaVersion`/`schemaRevision` of the served version,
     `versions` (one per revision, ascending, with `active`, `schemaOutdated`), `schemaOutdated` (no live version for
     the **active** revision; unversioned included), `previousReleaseEdit`, `publicStatus` for each §6.6 case;

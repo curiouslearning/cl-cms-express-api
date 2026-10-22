@@ -70,11 +70,11 @@ const issueOf = ({ instancePath, keyword, params, message }: ErrorObject): Conte
   };
 };
 
-/** Runs a compiled validator; problems are listed in Ajv's order, at most MAX_CONTENT_ISSUES. */
-export function validateWith(validate: ValidateFunction, data: unknown): ContentCheck {
+/** Runs a compiled validator; problems are listed in Ajv's order, at most `max` (default MAX_CONTENT_ISSUES). */
+export function validateWith(validate: ValidateFunction, data: unknown, max = MAX_CONTENT_ISSUES): ContentCheck {
   if (validate(data)) return { valid: true };
   const errors = validate.errors ?? [];
-  return { valid: false, total: errors.length, issues: errors.slice(0, MAX_CONTENT_ISSUES).map(issueOf) };
+  return { valid: false, total: errors.length, issues: errors.slice(0, max).map(issueOf) };
 }
 
 /** What the cache needs to know about an app. */
@@ -87,8 +87,11 @@ export interface SchemaOwner {
 }
 
 export interface ValidatorCache {
-  /** Validates a document against the app's current schema. Throws if a stored schema no longer compiles. */
-  validate: (app: SchemaOwner, data: unknown) => ContentCheck;
+  /**
+   * Validates a document against the app's current schema, listing at most `max` problems (default
+   * MAX_CONTENT_ISSUES). Throws if a stored schema no longer compiles.
+   */
+  validate: (app: SchemaOwner, data: unknown, max?: number) => ContentCheck;
 }
 
 export interface ValidatorCacheOptions {
@@ -136,5 +139,5 @@ export function createValidatorCache({
     return compiled;
   };
 
-  return { validate: (app, data) => validateWith(validatorFor(app), data) };
+  return { validate: (app, data, max) => validateWith(validatorFor(app), data, max) };
 }

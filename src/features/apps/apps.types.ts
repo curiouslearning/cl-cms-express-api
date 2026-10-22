@@ -24,25 +24,108 @@ export interface AppSummary {
   schemaStatus: SchemaStatus;
 }
 
+/** What the public content endpoint answers for a content (contract §6.6, §8.3). */
+export type PublicStatus = 'served' | 'legacy' | 'not-resolved' | 'missing-version';
+
+/** A content's live version for one schema revision (contract §8.3). */
+export interface LiveContentVersion {
+  id: string;
+  schemaRevision: number;
+  schemaVersion: string;
+  createdAt: string;
+  createdBy: string;
+  /** Its schema version is the active one (it is the served version). */
+  active: boolean;
+  /** Its schema version is not the active one. */
+  schemaOutdated: boolean;
+  referencesOutdated: boolean;
+}
+
+/** A reference whose snapshot no longer matches its target (contract §9). */
+export interface OutdatedReference {
+  path: string;
+  type: 'grapheme' | 'word' | 'sound';
+  id: string;
+  reason: 'changed' | 'missing' | 'wrong-language' | 'snapshot-stale';
+}
+
 /** A content in a list (no document). */
 export interface AppContentSummary {
   id: string;
   appId: string;
   name: string;
   langCode: string;
-  /** The app's schemaVersion when the document was last validated. */
+  /** The served version's schema version, else the stored document's (legacy). */
   schemaVersion: string;
   createdAt: string;
   updatedAt: string;
   /** Absolute URL of the document on the public, credential-free endpoint (what the launched app fetches). */
   publicUrl: string;
+  /** The served version's revision; null when the content is not served from a version. */
+  schemaRevision: number | null;
+  /** One per revision the content has a live version for, by revision ascending; [] when unversioned. */
+  versions: LiveContentVersion[];
+  /** No live version for the active schema version (unversioned included). */
+  schemaOutdated: boolean;
+  /** The served version's flag (false when there is none). */
+  referencesOutdated: boolean;
+  /** The previous release wrote the content after this release last did (contract §8.3.4). */
+  previousReleaseEdit: boolean;
+  publicStatus: PublicStatus;
 }
 
-/** One content with its document. */
+/** A content version in a list (contract §8.3). */
+export interface ContentVersionSummary {
+  id: string;
+  contentId: string;
+  schemaRevision: number;
+  schemaVersion: string;
+  source: 'editor' | 're-resolve' | 'adopted';
+  basedOnVersionId: string | null;
+  createdAt: string;
+  createdBy: string;
+  /** The newest of its content for its schema version. */
+  live: boolean;
+  /** Live and its schema version is active. */
+  served: boolean;
+  /** Its schema version is not the active one. */
+  schemaOutdated: boolean;
+  hasReferences: boolean;
+  /** Its createdAt when it has a snapshot; null otherwise. */
+  resolvedAt: string | null;
+}
+
+/** One content version with its authoring document. */
+export interface ContentVersion extends ContentVersionSummary {
+  data: Record<string, unknown>;
+  /** Computed for live versions; false for superseded ones. */
+  referencesOutdated: boolean;
+  /** [] for superseded ones. */
+  outdatedReferences: OutdatedReference[];
+}
+
+/** One content with the document of the version it shows (contract §8.3 GET detail). */
 export interface AppContent extends AppContentSummary {
   data: Record<string, unknown>;
+  /** The shown version; null for an unversioned content. */
+  version: ContentVersionSummary | null;
+  /** The shown version's createdAt when it has a snapshot. */
+  resolvedAt: string | null;
+  /** The shown version's. */
+  outdatedReferences: OutdatedReference[];
   createdBy: string;
   updatedBy: string;
+}
+
+/** A copy of a content version's document checked against a target schema revision; nothing is stored. */
+export interface PreparedContentVersion {
+  schemaRevision: number;
+  schemaVersion: string;
+  /** The source version; null when copied from a stored document. */
+  basedOnVersionId: string | null;
+  data: Record<string, unknown>;
+  ok: boolean;
+  issues: { path: string; message: string; code?: string }[];
 }
 
 /** One app with its schema. */

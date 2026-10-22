@@ -2064,8 +2064,18 @@ paths:
     get:
       tags: [apps]
       operationId: getAppContent
-      summary: One content of the app, with its document
+      summary: One content of the app, with the document of the version it shows
+      description: >-
+        Contract §8.3: without `schemaRevision`, the served version, else the newest live version of any revision, else
+        (unversioned) the stored document with `version: null`. With `schemaRevision`, the content's live version for
+        that revision (404 when it has none).
       x-roles: [admin, user, contributor]
+      parameters:
+        - name: schemaRevision
+          in: query
+          required: false
+          description: Show the live version for this revision (integer ≥ 1; 400 otherwise).
+          schema: { type: integer, minimum: 1 }
       responses:
         '200':
           description: The content.
@@ -2124,6 +2134,83 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/apps/{id}/contents/{contentId}/versions:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/ContentId'
+    get:
+      tags: [apps]
+      operationId: listAppContentVersions
+      summary: Every content version of a content (live and superseded), newest first
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: The content versions, without their documents.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/ContentVersionSummary' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/apps/{id}/contents/{contentId}/versions/prepare:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/ContentId'
+    post:
+      tags: [apps]
+      operationId: prepareAppContentVersion
+      summary: Copy a content version's document and check it against a target revision; nothing is stored
+      description: >-
+        Contract §8.3.2: the source is `fromVersionId` (any version of this content), else the served version, else the
+        newest live version, else the stored document (unversioned, or an unadopted previous-release edit;
+        `basedOnVersionId` null). The copy is verbatim and is checked as a save would check it (every problem listed in
+        `issues`); save it with `PATCH …/contents/{contentId}` `{ schemaRevision, data, basedOnVersionId }`.
+      x-roles: [admin, user]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [schemaRevision]
+              properties:
+                schemaRevision: { type: integer, minimum: 1 }
+                fromVersionId: { type: string, format: uuid }
+      responses:
+        '200':
+          description: The copy and its problems against the target.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PreparedContentVersion' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ContentInvalid' }
+  /api/apps/{id}/contents/{contentId}/versions/{versionId}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/ContentId'
+      - name: versionId
+        in: path
+        required: true
+        description: A content version id (UUID; 400 when malformed).
+        schema: { type: string, format: uuid }
+    get:
+      tags: [apps]
+      operationId: getAppContentVersion
+      summary: One content version with its authoring document
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: The content version.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ContentVersion' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
   /api/public/contents/{contentId}:
     parameters:
@@ -2455,13 +2542,13 @@ components:
           description: '`needs-import` when the stored schema could not become a schema version (`schemaProblems` says why).'
     AppContentSummary:
       type: object
-      required: [id, appId, name, langCode, schemaVersion, createdAt, updatedAt, publicUrl]
+      required: [id, appId, name, langCode, schemaVersion, createdAt, updatedAt, publicUrl, schemaRevision, versions, schemaOutdated, referencesOutdated, previousReleaseEdit, publicStatus]
       properties:
         id: { type: string, format: uuid }
         appId: { type: string, format: uuid }
         name: { type: string }
         langCode: { type: string }
-        schemaVersion: { type: string, description: The app's schemaVersion when the document was last validated. }
+        schemaVersion: { type: string, description: 'The served version''s schema version, else the stored document''s (legacy).' }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
         publicUrl:
@@ -2471,13 +2558,96 @@ components:
             Absolute URL of the document on the public endpoint: `<PUBLIC_API_BASE or the request's origin>` +
             `/api/public/contents/{id}`. Launch URL: `app.url` + (`&` if it has a query, else `?`) + `content=` +
             `encodeURIComponent(publicUrl)`.
+        schemaRevision: { type: [integer, 'null'], description: The served version's revision; null when not served from a version. }
+        versions:
+          type: array
+          description: One live version per revision, by revision ascending; empty when unversioned.
+          items: { $ref: '#/components/schemas/LiveContentVersion' }
+        schemaOutdated: { type: boolean, description: No live version for the active schema version (unversioned included). }
+        referencesOutdated: { type: boolean, description: The served version's flag (false when there is none). }
+        previousReleaseEdit: { type: boolean, description: The previous release wrote the content after this release last did. }
+        publicStatus:
+          type: string
+          enum: [served, legacy, not-resolved, missing-version]
+          description: 'What the public endpoint answers: 200 from a version, 200 stored document, 409 `CONTENT_NOT_RESOLVED`, 409 `CONTENT_VERSION_MISSING`.'
+    LiveContentVersion:
+      type: object
+      required: [id, schemaRevision, schemaVersion, createdAt, createdBy, active, schemaOutdated, referencesOutdated]
+      properties:
+        id: { type: string, format: uuid }
+        schemaRevision: { type: integer }
+        schemaVersion: { type: string }
+        createdAt: { type: string, format: date-time }
+        createdBy: { type: string }
+        active: { type: boolean, description: Its schema version is the active one (it is served). }
+        schemaOutdated: { type: boolean }
+        referencesOutdated: { type: boolean }
+    ContentVersionSummary:
+      type: object
+      required: [id, contentId, schemaRevision, schemaVersion, source, basedOnVersionId, createdAt, createdBy, live, served, schemaOutdated, hasReferences, resolvedAt]
+      properties:
+        id: { type: string, format: uuid }
+        contentId: { type: string, format: uuid }
+        schemaRevision: { type: integer }
+        schemaVersion: { type: string }
+        source: { type: string, enum: [editor, re-resolve, adopted] }
+        basedOnVersionId: { type: [string, 'null'], format: uuid }
+        createdAt: { type: string, format: date-time }
+        createdBy: { type: string }
+        live: { type: boolean, description: The newest for its schema version. }
+        served: { type: boolean, description: Live and its schema version is active. }
+        schemaOutdated: { type: boolean, description: Its schema version is not the active one. }
+        hasReferences: { type: boolean }
+        resolvedAt: { type: [string, 'null'], format: date-time, description: Its createdAt when it has a snapshot. }
+    ContentVersion:
+      allOf:
+        - $ref: '#/components/schemas/ContentVersionSummary'
+        - type: object
+          required: [data, referencesOutdated, outdatedReferences]
+          properties:
+            data: { type: object, description: The authoring document. }
+            referencesOutdated: { type: boolean, description: Computed for live versions; false for superseded ones. }
+            outdatedReferences: { type: array, items: { $ref: '#/components/schemas/OutdatedReference' } }
+    OutdatedReference:
+      type: object
+      required: [path, type, id, reason]
+      properties:
+        path: { type: string }
+        type: { type: string, enum: [grapheme, word, sound] }
+        id: { type: string, format: uuid }
+        reason: { type: string, enum: [changed, missing, wrong-language, snapshot-stale] }
+    PreparedContentVersion:
+      type: object
+      required: [schemaRevision, schemaVersion, basedOnVersionId, data, ok, issues]
+      properties:
+        schemaRevision: { type: integer }
+        schemaVersion: { type: string }
+        basedOnVersionId: { type: [string, 'null'], format: uuid }
+        data: { type: object, description: A verbatim copy of the source's authoring document. }
+        ok: { type: boolean }
+        issues:
+          type: array
+          items:
+            type: object
+            required: [path, message]
+            properties:
+              path: { type: string }
+              message: { type: string }
+              code: { type: string }
     AppContent:
       allOf:
         - $ref: '#/components/schemas/AppContentSummary'
         - type: object
-          required: [data, createdBy, updatedBy]
+          required: [data, version, resolvedAt, outdatedReferences, createdBy, updatedBy]
           properties:
-            data: { type: object, description: The content document, keys in the order they were sent. }
+            data: { type: object, description: The shown version's authoring document (the stored document when unversioned). }
+            version:
+              description: The shown version; null for an unversioned content.
+              oneOf:
+                - $ref: '#/components/schemas/ContentVersionSummary'
+                - type: 'null'
+            resolvedAt: { type: [string, 'null'], format: date-time }
+            outdatedReferences: { type: array, items: { $ref: '#/components/schemas/OutdatedReference' } }
             createdBy: { type: string, format: email }
             updatedBy: { type: string, format: email }
     App:

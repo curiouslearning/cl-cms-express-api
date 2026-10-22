@@ -9,17 +9,34 @@ import type {
   AppContentRecord,
   AppContentSummaryRecord,
   AppContentVersionRecord,
+  AppContentVersionSummaryRecord,
   AppPatch,
   AppRecord,
   AppSchemaVersionRecord,
   AppsRepository,
+  ContentVersionItem,
   ContentVersionPatch,
   NewReference,
 } from './apps.repository';
 import { SchemaFetchError, schemaUrlOf, type SchemaFetcher } from './apps.schema-fetcher';
 import type { SchemaState, SchemaVersionsService } from './apps.schema-versions.service';
-import type { App, AppContent, AppContentSummary, AppSummary } from './apps.types';
-import type { CreateAppInput, CreateContentInput, UpdateAppInput, UpdateContentInput } from './apps.validation';
+import type {
+  App,
+  AppContent,
+  AppContentSummary,
+  AppSummary,
+  ContentVersion,
+  ContentVersionSummary,
+  LiveContentVersion,
+  PreparedContentVersion,
+} from './apps.types';
+import type {
+  CreateAppInput,
+  CreateContentInput,
+  PrepareContentVersionInput,
+  UpdateAppInput,
+  UpdateContentInput,
+} from './apps.validation';
 
 export interface AppsServiceDeps {
   repository: AppsRepository;
@@ -50,8 +67,22 @@ export interface AppsService {
   // `base` = the public API origin (PUBLIC_API_BASE or the request's) for `publicUrl`.
   /** 404 when the app does not exist. */
   listContents: (appId: string, langCode: string | undefined, base: string) => Promise<AppContentSummary[]>;
-  /** 404 unless the content belongs to the app. */
-  getContent: (appId: string, contentId: string, base: string) => Promise<AppContent>;
+  /**
+   * 404 unless the content belongs to the app. Shows the live version for `schemaRevision` (404 when it has none),
+   * else the served version, else the newest live one, else the stored document (contract §8.3).
+   */
+  getContent: (appId: string, contentId: string, base: string, schemaRevision?: number) => Promise<AppContent>;
+  /** Every content version, newest first. */
+  listContentVersions: (appId: string, contentId: string) => Promise<ContentVersionSummary[]>;
+  /** One content version with its document (404 unless it is a version of the content). */
+  getContentVersion: (appId: string, contentId: string, versionId: string) => Promise<ContentVersion>;
+  /** Copies a version's document and checks it against a target revision; stores nothing (contract §8.3.2). */
+  prepareContentVersion: (
+    appId: string,
+    contentId: string,
+    input: PrepareContentVersionInput,
+    base: string,
+  ) => Promise<PreparedContentVersion>;
   /** `by` = the caller's email. */
   createContent: (appId: string, input: CreateContentInput, by: string, base: string) => Promise<AppContent>;
   /**
@@ -80,24 +111,6 @@ export interface PublicDocument {
 export const PUBLIC_CONTENTS_PATH = '/api/public/contents';
 
 export const publicUrlOf = (base: string, contentId: string): string => `${base}${PUBLIC_CONTENTS_PATH}/${contentId}`;
-
-const toContentSummary = (row: AppContentSummaryRecord, base: string): AppContentSummary => ({
-  id: row.id,
-  appId: row.appId,
-  name: row.name,
-  langCode: row.langCode,
-  schemaVersion: row.schemaVersion,
-  createdAt: row.createdAt.toISOString(),
-  updatedAt: row.updatedAt.toISOString(),
-  publicUrl: publicUrlOf(base, row.id),
-});
-
-const toContent = (row: AppContentRecord, base: string): AppContent => ({
-  ...toContentSummary(row, base),
-  data: row.data,
-  createdBy: row.createdBy,
-  updatedBy: row.updatedBy,
-});
 
 const unknownLanguage = (code: string) =>
   new ValidationError(`Unknown language "${code}"`, [{ path: ['langCode'], message: `Unknown language "${code}"` }]);
@@ -292,6 +305,118 @@ export function createAppsService({
     return row;
   };
 
+  /** An app's schema versions by id: their revision and version string. */
+  type Revisions = Map<string, { revision: number; schemaVersion: string }>;
+  const revisionsOf = async (appId: string): Promise<Revisions> =>
+    new Map((await repository.listSchemaVersions(appId)).map((v) => [v.id, { revision: v.revision, schemaVersion: v.schemaVersion }]));
+  const revisionIn = (revisions: Revisions, schemaId: string): number => revisions.get(schemaId)?.revision ?? 0;
+
+  /** The previous release wrote the content after this release last did (contract §8.3.4). */
+  const previousReleaseEditOf = (row: AppContentSummaryRecord): boolean =>
+    row.syncedAt !== null && row.syncedAt.getTime() !== row.updatedAt.getTime();
+
+  /** Whether an unversioned stored document holds values at the active version's reference fields. */
+  const storedHoldsReferences = async (app: AppRecord, data: Record<string, unknown>): Promise<boolean> => {
+    if (app.activeSchemaId === null) return false;
+    const active = await repository.findSchemaVersionById(app.activeSchemaId);
+    return active !== undefined && holdsReferences(active.definition, data);
+  };
+
+  const versionSummaryView = (
+    app: AppRecord,
+    revisions: Revisions,
+    v: AppContentVersionSummaryRecord,
+    live: boolean,
+  ): ContentVersionSummary => ({
+    id: v.id,
+    contentId: v.contentId,
+    schemaRevision: revisionIn(revisions, v.schemaId),
+    schemaVersion: v.schemaVersion,
+    source: v.source as ContentVersionSummary['source'],
+    basedOnVersionId: v.basedOnVersionId,
+    createdAt: v.createdAt.toISOString(),
+    createdBy: v.createdBy,
+    live,
+    served: live && v.schemaId === app.activeSchemaId,
+    schemaOutdated: v.schemaId !== app.activeSchemaId,
+    hasReferences: v.hasReferences,
+    resolvedAt: v.hasSnapshot ? v.createdAt.toISOString() : null,
+  });
+
+  const summaryView = (
+    app: AppRecord,
+    revisions: Revisions,
+    row: AppContentSummaryRecord,
+    live: readonly AppContentVersionSummaryRecord[],
+    holds: boolean,
+    base: string,
+  ): AppContentSummary => {
+    const served = servedVersionOf(live, app.activeSchemaId);
+    const versions: LiveContentVersion[] = live
+      .map((v) => ({
+        id: v.id,
+        schemaRevision: revisionIn(revisions, v.schemaId),
+        schemaVersion: v.schemaVersion,
+        createdAt: v.createdAt.toISOString(),
+        createdBy: v.createdBy,
+        active: v.schemaId === app.activeSchemaId,
+        schemaOutdated: v.schemaId !== app.activeSchemaId,
+        referencesOutdated: false,
+      }))
+      .sort((a, b) => a.schemaRevision - b.schemaRevision);
+    return {
+      id: row.id,
+      appId: row.appId,
+      name: row.name,
+      langCode: row.langCode,
+      schemaVersion: served?.schemaVersion ?? row.schemaVersion,
+      createdAt: row.createdAt.toISOString(),
+      updatedAt: row.updatedAt.toISOString(),
+      publicUrl: publicUrlOf(base, row.id),
+      schemaRevision: served ? revisionIn(revisions, served.schemaId) : null,
+      versions,
+      schemaOutdated: served === undefined,
+      referencesOutdated: false,
+      previousReleaseEdit: previousReleaseEditOf(row),
+      publicStatus: publicStatusOf({
+        versioned: live.length > 0,
+        served: served && { hasReferences: served.hasReferences, resolved: served.hasSnapshot },
+        storedHoldsReferences: holds,
+      }),
+    };
+  };
+
+  /** A content's live versions (newest first). */
+  const liveOf = async (contentId: string): Promise<AppContentVersionSummaryRecord[]> =>
+    (await repository.liveContentVersions([contentId])).get(contentId) ?? [];
+
+  /** A content with the document of `shown` (a version of it), else the stored document (unversioned). */
+  const contentView = async (app: AppRecord, row: AppContentRecord, base: string, shown: ContentVersionItem | undefined): Promise<AppContent> => {
+    const [revisions, live] = await Promise.all([revisionsOf(app.id), liveOf(row.id)]);
+    const holds = live.length === 0 && (await storedHoldsReferences(app, row.data));
+    const version = shown && versionSummaryView(app, revisions, { ...shown, hasSnapshot: shown.resolved !== null }, shown.live);
+    return {
+      ...summaryView(app, revisions, row, live, holds, base),
+      data: shown?.data ?? row.data,
+      version: version ?? null,
+      resolvedAt: version?.resolvedAt ?? null,
+      outdatedReferences: [],
+      createdBy: row.createdBy,
+      updatedBy: row.updatedBy,
+    };
+  };
+
+  /** The detail without a revision: the served version, else the newest live one, else the stored document. */
+  const defaultShown = async (app: AppRecord, contentId: string): Promise<ContentVersionItem | undefined> => {
+    const live = await liveOf(contentId);
+    const shown = servedVersionOf(live, app.activeSchemaId) ?? live[0];
+    return shown && repository.findContentVersion(contentId, shown.id);
+  };
+
+  /** The content after a write that stored `versionId`. */
+  const shownAfterWrite = async (app: AppRecord, row: AppContentRecord, versionId: string, base: string): Promise<AppContent> =>
+    contentView(app, row, base, await repository.findContentVersion(row.id, versionId));
+
   return {
     listApps: async () => {
       const [apps, counts] = await Promise.all([repository.listApps(), repository.contentCounts()]);
@@ -392,11 +517,88 @@ export function createAppsService({
     },
 
     listContents: async (appId, langCode, base) => {
-      await findApp(appId);
-      return (await repository.listContents(appId, langCode)).map((row) => toContentSummary(row, base));
+      const app = await findApp(appId);
+      const rows = await repository.listContents(appId, langCode);
+      const [revisions, live] = await Promise.all([revisionsOf(appId), repository.liveContentVersions(rows.map((r) => r.id))]);
+      return Promise.all(
+        rows.map(async (row) => {
+          const own = live.get(row.id) ?? [];
+          // Only a legacy (unversioned) content needs its document: does it hold references? (contract §6.6)
+          const stored = own.length === 0 && app.activeSchemaId !== null ? await repository.findContent(row.id) : undefined;
+          const holds = stored !== undefined && (await storedHoldsReferences(app, stored.data));
+          return summaryView(app, revisions, row, own, holds, base);
+        }),
+      );
     },
 
-    getContent: async (appId, contentId, base) => toContent(await findContent(appId, contentId), base),
+    getContent: async (appId, contentId, base, schemaRevision) => {
+      const row = await findContent(appId, contentId);
+      const app = await findApp(appId);
+      if (schemaRevision === undefined) return contentView(app, row, base, await defaultShown(app, contentId));
+      const version = await repository.findSchemaVersion(appId, schemaRevision);
+      const live = version && (await repository.liveContentVersion(contentId, version.id));
+      if (!live) throw new NotFoundError(`Content ${contentId} has no version for schema revision ${String(schemaRevision)}`);
+      return contentView(app, row, base, await repository.findContentVersion(contentId, live.id));
+    },
+
+    listContentVersions: async (appId, contentId) => {
+      await findContent(appId, contentId);
+      const app = await findApp(appId);
+      const revisions = await revisionsOf(appId);
+      return (await repository.listContentVersions(contentId)).map((v) => versionSummaryView(app, revisions, v, v.live));
+    },
+
+    getContentVersion: async (appId, contentId, versionId) => {
+      await findContent(appId, contentId);
+      const app = await findApp(appId);
+      const found = await repository.findContentVersion(contentId, versionId);
+      if (!found) throw new NotFoundError(`Content ${contentId} has no version ${versionId}`);
+      const { data, resolved, live, ...rest } = found;
+      return {
+        ...versionSummaryView(app, await revisionsOf(appId), { ...rest, hasSnapshot: resolved !== null }, live),
+        data,
+        referencesOutdated: false,
+        outdatedReferences: [],
+      };
+    },
+
+    prepareContentVersion: async (appId, contentId, { schemaRevision, fromVersionId }, base) => {
+      const row = await findContent(appId, contentId);
+      const app = await findApp(appId);
+      const target = await targetOf(app, schemaRevision);
+      if (!target) throw revisionUnknown(appId, schemaRevision);
+      let source: { id: string | null; data: Record<string, unknown> };
+      if (fromVersionId !== undefined) {
+        const from = await repository.findContentVersion(contentId, fromVersionId);
+        if (!from) throw contentVersionUnknown(fromVersionId);
+        source = from;
+      } else {
+        const shown = previousReleaseEditOf(row) ? undefined : await defaultShown(app, contentId);
+        // Unversioned, or an unadopted previous-release edit: the stored document (contract §8.3.2).
+        source = shown ?? { id: null, data: row.data };
+      }
+      const data = structuredClone(source.data);
+      // As a save would check it (contract §6.5 steps 1–2), every problem listed; nothing is stored.
+      const checked = validators.validate(
+        { id: target.appId, activeSchemaId: target.id, schemaVersion: target.schemaVersion, schema: target.compiled },
+        data,
+        Number.POSITIVE_INFINITY,
+      );
+      let issues: PreparedContentVersion['issues'];
+      if (!checked.valid) issues = checked.issues;
+      else {
+        const resolution = await resolveReferences(target.definition, data, row.langCode, base, projectReferences);
+        issues = resolution.ok ? [] : resolution.issues;
+      }
+      return {
+        schemaRevision: target.revision,
+        schemaVersion: target.schemaVersion,
+        basedOnVersionId: source.id,
+        data,
+        ok: issues.length === 0,
+        issues,
+      };
+    },
 
     createContent: async (appId, { name, langCode, data, schemaRevision }, by, base) => {
       const app = await findApp(appId);
@@ -428,7 +630,7 @@ export function createAppsService({
       if (inserted === 'no-app') throw appNotFound(appId);
       if (inserted === 'no-language') throw unknownLanguage(langCode);
       if (inserted === 'taken') throw contentNameTaken(name, langCode);
-      return toContent(inserted, base);
+      return first ? shownAfterWrite(app, inserted, first.version.id, base) : contentView(app, inserted, base, undefined);
     },
 
     updateContent: async (appId, contentId, { name, langCode, data, schemaRevision, basedOnVersionId }, by, base) => {
@@ -452,7 +654,7 @@ export function createAppsService({
         if (name !== undefined) patch.name = name;
         if (langCode !== undefined) patch.langCode = langCode;
         if (data !== undefined) patch.data = data;
-        return toContent(written(await repository.updateContent(contentId, patch), current, name, langCode), base);
+        return contentView(app, written(await repository.updateContent(contentId, patch), current, name, langCode), base, undefined);
       }
 
       const patch: ContentVersionPatch = { updatedAt: at, updatedBy: by };
@@ -461,8 +663,9 @@ export function createAppsService({
 
       if (data === undefined && !languageChanged) {
         // A rename creates no content version (A18); an empty patch changes nothing.
-        if (name === undefined && langCode === undefined) return toContent(current, base);
-        return toContent(written(await repository.updateContent(contentId, patch), current, name, langCode), base);
+        const renamed =
+          name === undefined && langCode === undefined ? current : written(await repository.updateContent(contentId, patch), current, name, langCode);
+        return contentView(app, renamed, base, await defaultShown(app, contentId));
       }
 
       const target = await targetOf(app, schemaRevision);
@@ -489,7 +692,8 @@ export function createAppsService({
         at,
         by,
       );
-      return toContent(written(await repository.insertContentVersion(contentId, version, references, patch), current, name, langCode), base);
+      const stored = written(await repository.insertContentVersion(contentId, version, references, patch), current, name, langCode);
+      return shownAfterWrite(app, stored, version.id, base);
     },
 
     deleteContent: async (appId, contentId) => {

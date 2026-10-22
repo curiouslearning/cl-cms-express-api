@@ -84,7 +84,14 @@ export const updateContentSchema = z
     path: ['data'],
   });
 
+/** `?schemaRevision=` on a content detail: the live version for that revision (contract §8.3); others are ignored. */
+export const contentDetailQuerySchema = z.object({ schemaRevision: z.coerce.number().int().min(1).optional() });
+export const contentVersionParamsSchema = z.object({ id: z.uuid(), contentId: z.uuid(), versionId: z.uuid() });
+/** Prepare a content version for a target revision from one of the content's versions (contract §8.3.2). */
+export const prepareContentVersionSchema = z.object({ schemaRevision, fromVersionId: z.uuid().optional() }).strict();
+
 export type CreateContentInput = z.infer<typeof createContentSchema>;
+export type PrepareContentVersionInput = z.infer<typeof prepareContentVersionSchema>;
 export type UpdateContentInput = z.infer<typeof updateContentSchema>;
 
 // Schema versions (spec 017, contract §8.1) -----------------------------------------------------------------------

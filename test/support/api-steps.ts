@@ -1417,6 +1417,19 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     await send('PATCH', url, JSON.stringify({ schemaRevision: Number(revision), data: { ...starterDocument(), title } }));
   });
 
+  when(
+    /^I PATCH "([^"]*)" with the English starter fixture converted to the 3.0.0 change for schema revision (\d+) based on "([^"]*)"$/,
+    async (url: string, revision: string, versionId: string) => {
+      await send('PATCH', url, JSON.stringify({ schemaRevision: Number(revision), data: starterFor300(), basedOnVersionId: fill(versionId) }));
+    },
+  );
+
+  then(/^every item of the response field "([^"]*)" should have a "([^"]*)" matching "(.*)"$/, (path: string, key: string, pattern: string) => {
+    const items = field(path);
+    if (!Array.isArray(items) || items.length === 0) throw new Error(`Expected a non-empty list at ${path}`);
+    for (const item of items) expect(String((item as Record<string, unknown>)[key])).toMatch(new RegExp(pattern));
+  });
+
   then(/^the content "([^"]*)" should have (\d+) content versions?$/, async (id: string, count: string) => {
     expect(await ctx.repositories.apps.listContentVersions(fill(id))).toHaveLength(Number(count));
   });

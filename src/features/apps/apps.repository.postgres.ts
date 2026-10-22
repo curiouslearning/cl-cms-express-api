@@ -58,8 +58,12 @@ async function orTaken<T>(write: () => Promise<T>): Promise<T | Taken> {
 const { data: _data, ...summaryColumns } = getTableColumns(appContentsTable);
 /** Every activation column except the insertion order. */
 const { seq: _seq, ...activationColumns } = getTableColumns(appSchemaActivationsTable);
-/** A content version's columns without its documents (with `seq`, for ordering). */
-const { data: _cvData, resolved: _cvResolved, ...versionSummaryColumns } = getTableColumns(appContentVersionsTable);
+/** A content version's columns without its documents (with `seq`, for ordering), and whether it has a snapshot. */
+const { data: _cvData, resolved: _cvResolved, ...versionColumns } = getTableColumns(appContentVersionsTable);
+const versionSummaryColumns = {
+  ...versionColumns,
+  hasSnapshot: sql<boolean>`${appContentVersionsTable.resolved} is not null`.mapWith(Boolean),
+};
 
 type Tx = Parameters<Parameters<Database['transaction']>[0]>[0];
 
