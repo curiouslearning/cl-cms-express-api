@@ -45,7 +45,7 @@ One commit per task; typecheck, lint, test:coverage, build and test:db pass befo
     `package.json` (`db:rollback`, `db:status`). Verified with the built `node dist/db.js status|rollback` on a scratch
     database.
 
-- [ ] T005 [US6] Document the practice, the runbook and the dev workflow.
+- [X] T005 [US6] Document the practice, the runbook and the dev workflow.
   - **Add / change**: `docs/migrations.md` (down format, dev workflow, expand/contract, per-migration table, runbook:
     roll back versus fix forward, backup fallback, the deploy contract), `docs/deploy.md` (link), `README.md` (scripts),
     `CLAUDE.md` (commands; every migration ships with a down and the round-trip test), constitution 1.4.0 (Principle V:

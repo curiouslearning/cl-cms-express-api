@@ -27,6 +27,12 @@ Follow `.specify/memory/constitution.md`; it overrides anything here.
   local database to the seeded state (seed and reset refuse a non-local `DATABASE_URL`)
 - `npm run db:generate -- --name <change>` — generate a migration from the schema code; commit it under `drizzle/`.
   Never edit an applied migration; never `drizzle-kit push`.
+- Every migration ships, in the same task commit, with its down `drizzle/down/<tag>.sql` (guards for what it drops, or
+  an `-- irreversible:` note with manual steps); `npm test` fails without it, and `npm run test:db` round-trips it
+  (up → down → up). Migrations are expand/contract: the previous image must keep working on the new schema. See
+  `docs/migrations.md`.
+- `npm run db:status` / `npm run db:rollback -- --to <tag>` — the schema's head; roll back with the downs (refuses to
+  destroy data without `--allow-data-loss`, and a marked database without `--deployment <name>`).
 
 Data: `DATA_SOURCE=postgres` (local `.env`) runs every repository on PostgreSQL 16 installed natively (Laragon;
 no Docker), `DATABASE_URL=postgres://cms:cms@localhost:5432/cms`; setup in `env.README.md` ("Local Postgres").

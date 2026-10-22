@@ -49,7 +49,9 @@ is annotated in `.env.example`; where to get each value (local and production) i
 | `npm run db:seed`      | Load the fixtures (local database only; idempotent) |
 | `npm run db:reset`     | Drop and recreate the schema, migrate, seed, remove the local phonics files (local database only) |
 | `npm run db:seed:ftm`  | Load the Feed the Monster English tiles, words and audio (`FTM_SOURCE_DIR`; local database only; idempotent) |
-| `npm run db:generate`  | Generate a migration from the schema code (`-- --name <change>`) |
+| `npm run db:status`    | The schema's head, applied and pending migrations, deployment marker |
+| `npm run db:rollback`  | Roll migrations back with their downs (`-- --to <tag>` or `-- --steps <n>`; [`docs/migrations.md`](docs/migrations.md)) |
+| `npm run db:generate`  | Generate a migration from the schema code (`-- --name <change>`); write its down in `drizzle/down/` |
 | `npm run typecheck`    | `tsc --noEmit` with strict settings             |
 | `npm run lint`         | ESLint (typescript-eslint strictTypeChecked)    |
 | `npm run build`        | Typecheck + Vite SSR build → `dist/server.js` and the db CLI `dist/db.js` (`node dist/db.js migrate`) |
