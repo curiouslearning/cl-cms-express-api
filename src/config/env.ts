@@ -36,7 +36,7 @@ const enabledFlag = z
   .default('true')
   .transform((value) => value === 'true' || value === '1');
 
-/** The AUTH_PROVIDER values the configuration accepts (scripts/ci/check-deploy-env.sh must know each one). */
+/** The AUTH_PROVIDER values the configuration accepts. */
 export const CONFIG_AUTH_PROVIDERS = ['mock', 'firebase'] as const;
 
 const envShape = z.object({

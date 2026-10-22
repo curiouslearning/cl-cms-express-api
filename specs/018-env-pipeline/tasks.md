@@ -25,7 +25,7 @@ draft is kept as `chore/env-pipeline-circleci` (superseded, not to be merged).
 - [X] T006 Retire the Cloud Run scripts `gcp-auth.sh`, `deploy-cloud-run.sh`, `smoke-test.sh`, `mark-tested.sh`,
       `promote-image.sh`, `install-crane.sh` and their scenarios; `publish-image.sh` and `publish-image-once.sh` read
       `GITHUB_SHA`, `GITHUB_SERVER_URL` and `GITHUB_REPOSITORY` (script, scenarios and `ci.yml` together) (follow-up 2)
-- [ ] T007 Retire the Cloud Run env files: delete `deploy-env.service.feature` + `.steps.ts`,
+- [X] T007 Retire the Cloud Run env files: delete `deploy-env.service.feature` + `.steps.ts`,
       `scripts/ci/check-deploy-env.sh` and `deploy/{test,prod}.env.yaml`; `src/config/env.ts` and the docs stop naming
       them (follow-up 3)
 

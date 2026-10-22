@@ -151,9 +151,9 @@ test/support/              # test app factory, shared Gherkin API steps, the tes
 drizzle/                   # generated SQL migrations (committed)
 scripts/db.ts              # entry for db:migrate | db:seed | db:reset | db:seed:ftm
 docs/openapi.yaml          # the API contract (checked by a test)
-docs/deploy.md             # CI/CD and Cloud Run: jobs, contexts, IAM, releases
+docs/deploy.md             # CI/CD: the GitHub Actions jobs, the test VM, migrations
 .github/, scripts/ci/      # GitHub Actions workflows and their scripts
-deploy/                    # Cloud Run runtime settings per environment
+deploy/                    # the API settings for the test VM (test-vm.env.example)
 .specify/                  # Spec Kit (constitution, templates, scripts)
 ```
 
