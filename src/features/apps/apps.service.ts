@@ -543,21 +543,28 @@ export function createAppsService({
         first = { ...importChecked(uploaded, null), provenance: { source: 'import-upload', sourceUrl: null } };
       }
       const at = now();
-      const row = await repository.insertApp({
-        id: generateId(),
-        name,
-        url,
-        // Without a schema: nothing to validate against or import until a first version is saved.
-        schema: first?.check.compiled ? mirrorSchemaOf(first.check.compiled) : {},
-        schemaVersion: first?.definition.schemaVersion ?? '',
-        schemaFetchedAt: null,
-        activeSchemaId: null,
-        createdAt: at,
-        updatedAt: at,
-        createdBy: by,
-      });
+      const id = generateId();
+      const row = await repository.insertApp(
+        {
+          id,
+          name,
+          url,
+          // Without a schema: nothing to validate against or import until a first version is saved.
+          schema: first?.check.compiled ? mirrorSchemaOf(first.check.compiled) : {},
+          schemaVersion: first?.definition.schemaVersion ?? '',
+          schemaFetchedAt: null,
+          activeSchemaId: null,
+          createdAt: at,
+          updatedAt: at,
+          createdBy: by,
+        },
+        // Stored with the app, atomically: a new app never lacks the first version it was created with.
+        first && {
+          version: versions.firstVersionRow(id, first.definition, first.check, first.provenance, by),
+          activationId: generateId(),
+        },
+      );
       if (row === 'taken') throw nameTaken(name);
-      if (first) await versions.saveDefinition(row, first.definition, null, first.provenance, by, { check: first.check });
       return appOf(await findApp(row.id));
     },
 

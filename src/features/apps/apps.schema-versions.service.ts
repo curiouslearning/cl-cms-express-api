@@ -93,6 +93,11 @@ export interface SchemaVersionsService {
   readiness: (appId: string, revision: number) => Promise<ActivationReadiness>;
   /** The app's activations, newest first (404 unknown app). */
   activations: (appId: string) => Promise<SchemaActivation[]>;
+  /**
+   * The row of a new app's first version from a checked definition (`check.ok`), for the atomic insert of the app
+   * with it (`AppsRepository.insertApp`).
+   */
+  firstVersionRow: (appId: string, definition: Definition, check: DefinitionCheck, provenance: VersionProvenance, by: string) => NewSchemaVersion;
   /** The app's latest version, if any. */
   latestOf: (appId: string) => Promise<AppSchemaVersionRecord | undefined>;
   /** The schema fields of app responses, for one app. */
@@ -213,6 +218,32 @@ export function createSchemaVersionsService({
     return newest === undefined ? undefined : repository.findSchemaVersionById(newest.id);
   };
 
+  const versionRow = (
+    appId: string,
+    definition: Definition,
+    check: DefinitionCheck & { compiled: Record<string, unknown>; publicSchema: Record<string, unknown> },
+    provenance: VersionProvenance,
+    by: string,
+  ): NewSchemaVersion => ({
+    id: generateId(),
+    appId,
+    schemaVersion: definition.schemaVersion,
+    definition,
+    compiled: check.compiled,
+    publicSchema: check.publicSchema,
+    warnings: check.warnings,
+    versionSuggestion: check.versionSuggestion,
+    source: provenance.source,
+    sourceUrl: provenance.sourceUrl,
+    createdAt: now(),
+    createdBy: by,
+  });
+
+  const firstVersionRow: SchemaVersionsService['firstVersionRow'] = (appId, definition, check, provenance, by) => {
+    if (!check.ok || !check.compiled || !check.publicSchema) throw new Error('A first version needs a checked definition');
+    return versionRow(appId, definition, { ...check, compiled: check.compiled, publicSchema: check.publicSchema }, provenance, by);
+  };
+
   const saveDefinition: SchemaVersionsService['saveDefinition'] = async (app, definition, baseRevision, provenance, by, options = {}) => {
     const latest = await latestOf(app.id);
     // Rule 1: the latest version again is no new version.
@@ -227,20 +258,7 @@ export function createSchemaVersionsService({
         { errors: check.errors, warnings: check.warnings, versionSuggestion: check.versionSuggestion },
       );
     }
-    const row: NewSchemaVersion = {
-      id: generateId(),
-      appId: app.id,
-      schemaVersion: definition.schemaVersion,
-      definition,
-      compiled: check.compiled,
-      publicSchema: check.publicSchema,
-      warnings: check.warnings,
-      versionSuggestion: check.versionSuggestion,
-      source: provenance.source,
-      sourceUrl: provenance.sourceUrl,
-      createdAt: now(),
-      createdBy: by,
-    };
+    const row = versionRow(app.id, definition, { ...check, compiled: check.compiled, publicSchema: check.publicSchema }, provenance, by);
     const write = await repository.insertSchemaVersion(row, baseRevision, {
       activationId: generateId(),
       ...(options.schemaFetchedAt === undefined ? {} : { schemaFetchedAt: options.schemaFetchedAt }),
@@ -397,6 +415,7 @@ export function createSchemaVersionsService({
     },
 
     saveDefinition,
+    firstVersionRow,
     latestOf,
 
     stateOf: async (app) => {

@@ -23,6 +23,8 @@ import {
   type AppsRepository,
   type AppsSeed,
   type InUse,
+  type InsertSchemaVersionOptions,
+  type NewSchemaVersion,
   type NoApp,
   type NoLanguage,
   type NotFound,
@@ -149,6 +151,60 @@ async function blockingFor(tx: Queries, appId: string, schemaId: string): Promis
   return { blocking: blockingContentsOf(contents, new Set(live.keys())), live };
 }
 
+/**
+ * Inserts a schema version inside the caller's transaction (contract §3.4 "Rules on save", checked with the app row
+ * locked); the app's first version is also activated.
+ */
+async function writeSchemaVersion(
+  tx: Tx,
+  row: NewSchemaVersion,
+  baseRevision: number | null,
+  { activationId, schemaFetchedAt = null }: InsertSchemaVersionOptions,
+): Promise<SchemaVersionWrite> {
+  // The app row lock serialises saves (and activations) of one app.
+  const [app] = await tx.select({ id: appsTable.id }).from(appsTable).where(eq(appsTable.id, row.appId)).for('update');
+  if (!app) return { outcome: 'not-found' };
+  const own = await tx
+    .select({ revision: appSchemaVersionsTable.revision, schemaVersion: appSchemaVersionsTable.schemaVersion })
+    .from(appSchemaVersionsTable)
+    .where(eq(appSchemaVersionsTable.appId, row.appId));
+  const latest = own.reduce<(typeof own)[number] | undefined>((a, v) => (a === undefined || v.revision > a.revision ? v : a), undefined);
+  if ((latest?.revision ?? null) !== baseRevision) return { outcome: 'conflict', latestRevision: latest?.revision ?? null };
+  const taken = own.find((v) => v.schemaVersion === row.schemaVersion);
+  if (taken) return { outcome: 'version-taken', revision: taken.revision };
+  if (latest && compareVersions(row.schemaVersion, latest.schemaVersion) <= 0) {
+    return { outcome: 'version-not-greater', latestSchemaVersion: latest.schemaVersion };
+  }
+  const [version] = await tx
+    .insert(appSchemaVersionsTable)
+    .values({ ...row, revision: (latest?.revision ?? 0) + 1 })
+    .returning();
+  if (!version) throw new Error('The schema version insert returned no row');
+  const first = latest === undefined;
+  if (first) {
+    await tx
+      .update(appsTable)
+      .set({
+        activeSchemaId: version.id,
+        schema: mirrorSchemaOf(version.compiled),
+        schemaVersion: version.schemaVersion,
+        schemaFetchedAt,
+        updatedAt: version.createdAt,
+      })
+      .where(eq(appsTable.id, row.appId));
+    await tx.insert(appSchemaActivationsTable).values({
+      id: activationId,
+      appId: version.appId,
+      schemaId: version.id,
+      revision: version.revision,
+      previousSchemaId: null,
+      activatedAt: version.createdAt,
+      activatedBy: version.createdBy,
+    });
+  }
+  return { outcome: 'inserted', version, activated: first };
+}
+
 export interface PostgresAppsOptions {
   /**
    * Locks the language row FOR SHARE inside the write's transaction and says whether it exists (the languages
@@ -187,7 +243,17 @@ export function createPostgresAppsRepository(
         ).map((row) => [row.appId, row.n]),
       ),
     findApp,
-    insertApp: async (row) => (await db.insert(appsTable).values(row).onConflictDoNothing().returning())[0] ?? TAKEN,
+    insertApp: (row, first) =>
+      orTaken(() =>
+        db.transaction(async (tx): Promise<AppRecord | Taken> => {
+          const [inserted] = await tx.insert(appsTable).values(row).onConflictDoNothing().returning();
+          if (!inserted || !first) return inserted ?? TAKEN;
+          const write = await writeSchemaVersion(tx, { ...first.version, appId: row.id }, null, first);
+          // Cannot happen for a new app; throwing rolls the app back with it.
+          if (write.outcome !== 'inserted') throw new Error(`The first schema version was refused: ${write.outcome}`);
+          return (await tx.select().from(appsTable).where(eq(appsTable.id, row.id)))[0] ?? inserted;
+        }),
+      ),
     updateApp: async (id, patch) =>
       Object.keys(patch).length === 0
         ? ((await findApp(id)) ?? NOT_FOUND)
@@ -254,51 +320,7 @@ export function createPostgresAppsRepository(
           .where(and(eq(appSchemaVersionsTable.appId, appId), eq(appSchemaVersionsTable.revision, revision)))
       )[0],
     findSchemaVersionById: async (id) => (await db.select().from(appSchemaVersionsTable).where(eq(appSchemaVersionsTable.id, id)))[0],
-    insertSchemaVersion: (row, baseRevision, { activationId, schemaFetchedAt = null }) =>
-      db.transaction(async (tx): Promise<SchemaVersionWrite> => {
-        // The app row lock serialises saves (and activations) of one app.
-        const [app] = await tx.select({ id: appsTable.id }).from(appsTable).where(eq(appsTable.id, row.appId)).for('update');
-        if (!app) return { outcome: 'not-found' };
-        const own = await tx
-          .select({ revision: appSchemaVersionsTable.revision, schemaVersion: appSchemaVersionsTable.schemaVersion })
-          .from(appSchemaVersionsTable)
-          .where(eq(appSchemaVersionsTable.appId, row.appId));
-        const latest = own.reduce<(typeof own)[number] | undefined>((a, v) => (a === undefined || v.revision > a.revision ? v : a), undefined);
-        if ((latest?.revision ?? null) !== baseRevision) return { outcome: 'conflict', latestRevision: latest?.revision ?? null };
-        const taken = own.find((v) => v.schemaVersion === row.schemaVersion);
-        if (taken) return { outcome: 'version-taken', revision: taken.revision };
-        if (latest && compareVersions(row.schemaVersion, latest.schemaVersion) <= 0) {
-          return { outcome: 'version-not-greater', latestSchemaVersion: latest.schemaVersion };
-        }
-        const [version] = await tx
-          .insert(appSchemaVersionsTable)
-          .values({ ...row, revision: (latest?.revision ?? 0) + 1 })
-          .returning();
-        if (!version) throw new Error('The schema version insert returned no row');
-        const first = latest === undefined;
-        if (first) {
-          await tx
-            .update(appsTable)
-            .set({
-              activeSchemaId: version.id,
-              schema: mirrorSchemaOf(version.compiled),
-              schemaVersion: version.schemaVersion,
-              schemaFetchedAt,
-              updatedAt: version.createdAt,
-            })
-            .where(eq(appsTable.id, row.appId));
-          await tx.insert(appSchemaActivationsTable).values({
-            id: activationId,
-            appId: version.appId,
-            schemaId: version.id,
-            revision: version.revision,
-            previousSchemaId: null,
-            activatedAt: version.createdAt,
-            activatedBy: version.createdBy,
-          });
-        }
-        return { outcome: 'inserted', version, activated: first };
-      }),
+    insertSchemaVersion: (row, baseRevision, options) => db.transaction((tx) => writeSchemaVersion(tx, row, baseRevision, options)),
     readiness: async (appId, schemaId) => (await blockingFor(db, appId, schemaId)).blocking,
     activateSchemaVersion: (appId, schemaId, { activationId, by, at }) =>
       db.transaction(async (tx): Promise<ActivationWrite> => {

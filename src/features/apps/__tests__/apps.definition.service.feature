@@ -65,9 +65,23 @@ Feature: Schema definitions: the format and its structural checks (spec 017, con
       | { "format": "cms-definition/1", "schemaVersion": "1.0.0", "root": { "type": "object", "fields": [{ "key": "a", "node": { "type": "ref", "definition": "x", "default": "y" } }] } }                         | root.fields.0.node                |
       | { "format": "cms-definition/1", "schemaVersion": "1.0.0", "root": { "type": "object", "fields": [{ "key": "a", "node": { "type": "union", "options": [{ "type": "object" }, { "type": "string" }] } }] } } | root.fields.0.node.options.0.type |
       | { "format": "cms-definition/1", "schemaVersion": "1.0.0", "root": { "type": "object", "fields": [{ "key": "a", "node": { "type": "string", "title": "" } }] } }                                            | root.fields.0.node.title          |
+      | { "format": "cms-definition/1", "schemaVersion": "1.0.0", "root": { "type": "object", "fields": [{ "key": "a", "node": { "type": "string", "title": "{{201 characters}}" } }] } } | root.fields.0.node.title |
+      | { "format": "cms-definition/1", "schemaVersion": "1.0.0", "root": { "type": "object", "fields": [{ "key": "a", "node": { "type": "string", "description": "{{2001 characters}}" } }] } } | root.fields.0.node.description |
+      | { "format": "cms-definition/1", "schemaVersion": "1.0.0", "root": { "type": "object", "title": "{{201 characters}}", "fields": [] } } | root.title |
+      | { "format": "cms-definition/1", "schemaVersion": "1.0.0", "root": { "type": "object", "description": "{{2001 characters}}", "fields": [] } } | root.description |
+      | { "format": "cms-definition/1", "schemaVersion": "1.0.0", "root": { "type": "object", "fields": [] }, "definitions": { "x": { "type": "integer", "title": "{{201 characters}}" } } } | definitions.x.title |
+      | { "format": "cms-definition/1", "schemaVersion": "1.0.0", "root": { "type": "object", "fields": [] }, "definitions": { "x": { "type": "ref", "definition": "y", "description": "{{2001 characters}}" } } } | definitions.x.description |
       | { "format": "cms-definition/1", "schemaVersion": "1.0.0", "root": { "type": "object", "fields": [{ "key": "a", "node": { "type": "array", "items": { "type": "string" }, "minItems": -1 } }] } }           | root.fields.0.node.minItems       |
       | { "format": "cms-definition/1", "schemaVersion": "1.0.0", "root": { "type": "object", "fields": [{ "key": "a", "node": { "type": "string", "pickFrom": ["image"] } }] } }                                  | root.fields.0.node.pickFrom.0     |
       | { "format": "cms-definition/1", "schemaVersion": "1.0.0", "root": { "type": "object", "fields": [] }, "definitions": { "x": { "type": "raw" } } }                                                          | definitions.x.schema              |
+
+  Scenario: Titles up to 200 characters and descriptions up to 2,000 are accepted (FR-018)
+    Given the definition:
+      """
+      { "format": "cms-definition/1", "schemaVersion": "1.0.0", "root": { "type": "object", "title": "{{200 characters}}", "description": "{{2000 characters}}", "fields": [{ "key": "a", "node": { "type": "string", "title": "{{200 characters}}", "description": "{{2000 characters}}" } }] } }
+      """
+    When I parse the definition
+    Then it should parse
 
   # ── Rules (one scenario per code) ──────────────────────────────────────────────────────────────────────────────
 

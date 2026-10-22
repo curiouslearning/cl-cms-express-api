@@ -697,6 +697,23 @@ export const appsRepositoryContract =
       },
     );
 
+    // An app with its first version (T024) ---------------------------------------------------------------------
+
+    let firstVersionOf = new Map<string, NewSchemaVersion>();
+
+    when(/^I insert the app "([^"]*)" with its first version "([^"]*)"$/, async (name: string, version: string) => {
+      const row = app(name);
+      const first = schemaVersionRow(row.id, version, BY, AT);
+      result = await repo.insertApp(row, { version: first, activationId: randomUUID() });
+      if (typeof result === 'object') firstVersionOf = new Map([...firstVersionOf, [name, first]]);
+    });
+
+    when(/^I insert the app "([^"]*)" with the first version of "([^"]*)" again$/, async (name: string, other: string) => {
+      const first = firstVersionOf.get(other);
+      if (!first) throw new Error(`No first version of ${other}`);
+      result = await repo.insertApp(app(name), { version: { ...first, schemaVersion: '9.0.0' }, activationId: randomUUID() });
+    });
+
     // The mirror (T022) -------------------------------------------------------------------------------------------
 
     when(/^I save the version "([^"]*)" of "([^"]*)" with a reference field on (?:no base|base (\d+))$/, async (version: string, name: string, base: string | undefined) => {

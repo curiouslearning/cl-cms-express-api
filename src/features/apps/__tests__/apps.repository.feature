@@ -216,6 +216,19 @@ Feature: Apps repository contract
     And I activate revision 2 of "Zebra" by "admin@curiouslearning.org" at "2026-10-23T10:00:00.000Z"
     Then the app "Zebra" should hold the mirror of version 2: no x-cms-ref, everything else equal
 
+  Scenario: An app inserted with its first version stores both atomically; a refused one stores neither
+    When I insert the app "Zebra" with its first version "1.0.0"
+    Then the write should return the app "Zebra"
+    And the app "Zebra" should be on version 1, holding its compiled schema
+    And the activations of "Zebra" should be "1 from none by editor@curiouslearning.org"
+    When I insert the app "Yak" with the first version of "Zebra" again
+    Then the write should report "taken"
+    And the app names should be "Feed The Monster, Zebra"
+    And the app "Zebra" should have 1 schema version
+    When I insert the app "Zebra" with its first version "2.0.0"
+    Then the write should report "taken"
+    And the app "Zebra" should have 1 schema version
+
   Scenario: Deleting an app deletes its versions and activations
     Given the app "Zebra"
     And I save the version "1.0.0" of "Zebra" on no base, by "admin@curiouslearning.org" at "2026-10-22T10:00:00.000Z"

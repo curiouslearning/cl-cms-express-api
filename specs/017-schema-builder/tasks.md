@@ -393,3 +393,13 @@ with the other `[P]` tasks of its phase.
     with an empty fingerprint when unresolvable), §9 (order of outdated reasons), §10 (what cl-cms-app offers). Spec US7
     and FR-015, research R14, the T018 text updated. Documentation only: no code change.
 
+- [X] T024 [US1] QA coverage gaps: FR-018 title and description limits; an app and its first version stored atomically.
+  - **Red first**: `apps.definition.service.feature`: a title over 200 characters and a description over 2,000 are shape
+    errors at their paths (field node, root, named definition); 200 and 2,000 are accepted (these passed at once: no
+    bug). `apps.repository.feature` (mock and Postgres): an app inserted with its first version has it active with its
+    activation; a first version that cannot be stored (its id taken) stores neither the app nor the version; a taken
+    name stores no version.
+  - **Change**: `AppsRepository.insertApp(row, first?)` inserts the app and its first version in one transaction
+    (Postgres: `writeSchemaVersion` shared with `insertSchemaVersion`; mock: one tick); `createApp` (definition or
+    deprecated schema) uses it, so a new app can no longer be left without the version it was created with.
+

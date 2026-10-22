@@ -112,10 +112,14 @@ export function createMockAppsRepository(
       return Promise.resolve(counts);
     },
     findApp: (id) => Promise.resolve(copy(apps.get(id))),
-    insertApp: (row: AppRecord) => {
+    insertApp: (row: AppRecord, first) => {
       if (apps.has(row.id) || appNameTaken(row.name)) return Promise.resolve('taken');
+      // A version id in use is refused like Postgres's primary key: neither the app nor the version is stored.
+      if (first && versions.some((v) => v.id === first.version.id)) return Promise.resolve('taken');
       apps.set(row.id, copy(row));
-      return Promise.resolve(copy(row));
+      // In the same tick (the mock's insertSchemaVersion writes synchronously): nothing runs in between.
+      if (first) void repository.insertSchemaVersion({ ...first.version, appId: row.id }, null, first);
+      return Promise.resolve(copy(apps.get(row.id) ?? row));
     },
     updateApp: (id, patch) => {
       const row = apps.get(id);

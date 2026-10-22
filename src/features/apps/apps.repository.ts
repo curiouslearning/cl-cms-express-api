@@ -131,6 +131,11 @@ export interface SchemaHeads {
 /** A schema version to insert: the repository assigns its revision. */
 export type NewSchemaVersion = Omit<AppSchemaVersionRecord, 'revision'>;
 
+/** An app's first schema version, inserted with the app. */
+export interface FirstSchemaVersion extends InsertSchemaVersionOptions {
+  version: NewSchemaVersion;
+}
+
 export interface InsertSchemaVersionOptions {
   /** The id of the activation recorded when this is the app's first version. */
   activationId: string;
@@ -241,7 +246,11 @@ export interface AppsRepository {
   /** Number of contents per app id (apps without contents are absent). */
   contentCounts: () => Promise<Map<string, number>>;
   findApp: (id: string) => Promise<AppRecord | undefined>;
-  insertApp: (row: AppRecord) => Promise<AppRecord | Taken>;
+  /**
+   * With `first`, the app and its first schema version (revision 1, activated as `insertSchemaVersion` does) are
+   * stored atomically: a refused version (its id taken) stores neither, so a new app never lacks its first version.
+   */
+  insertApp: (row: AppRecord, first?: FirstSchemaVersion) => Promise<AppRecord | Taken>;
   /** An empty patch returns the app unchanged. */
   updateApp: (id: string, patch: AppPatch) => Promise<AppRecord | NotFound | Taken>;
   /** Refused while the app has contents; also deletes its schema versions and activations. */
