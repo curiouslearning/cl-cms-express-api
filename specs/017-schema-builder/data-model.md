@@ -115,4 +115,6 @@ guards; `npm run test:db` (016 `rollback.db.feature`) proves up → down → up 
 - **References outdated** (content): the snapshot is not current while references exist (`snapshot-stale`), or any
   reference row's target is `missing`, in another language (`wrong-language`), or has a different fingerprint
   (`changed`).
-- **Public document**: `resolved` when not null and current; else `data`.
+- **Public document** (contract §6.6): `resolved` when not null (current or stale); else `data` when the content has no
+  references; else none (409 `CONTENT_NOT_RESOLVED`). "Has references": reference rows exist, or `data` has a value at a
+  `reference` node of the pinned version (unpinned: the app's current one).

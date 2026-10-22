@@ -1,7 +1,9 @@
 # Schema builder and resolved references — cross-project contract
 
 Status: draft v4 of the app-management contract (2026-10-22; revised the same day with the user's answers to Q1–Q6:
-sound references, the version suggestion and breaking changes §3.4, `SCHEMA_VERSION_NOT_GREATER`). Extends v3
+sound references, the version suggestion and breaking changes §3.4, `SCHEMA_VERSION_NOT_GREATER`; revised again after
+ftm-cms built 3.0.0: the public `cms-*` definitions are pinned byte for byte in §5.3, the key order of compiled
+schemas is fixed in §5.1, and the public endpoint never serves unresolved references §6.6). Extends v3
 (`specs/011-public-phonics-audio/contracts/app-management-contract.md`); where they differ, this document wins.
 Owner: orchestrator. Projects: `cl-cms-express-api/` (implements), `cl-cms-app/` (builder UI and content form),
 `ftm-cms/` (reads resolved documents, content-schema 3.0.0). Spec: `specs/017-schema-builder/spec.md`.
@@ -361,8 +363,15 @@ Top level: `$schema` (2020-12), the root's `title`/`description`, `x-schema-vers
 | `reference` | see below |
 | `raw` | the fragment verbatim |
 
-Every node adds its `title`/`description`. `required` lists the required fields in field order and is omitted when
-empty. `x-cms-source` (from `pickFrom`) is a string when it has one value, else an array (same as v3).
+**Key order** (fixed, so compiled schemas can be compared byte for byte): every node starts with `title`, then
+`description` (each only when set), then its keywords in the order of the table above (`type` first where present;
+`default` after the constraints; `x-cms-source` last; a `ref` is `title`, `description`, `$ref`, `x-cms-source`). A
+`reference` is `title`, `description`, `type`, `x-cms-ref`, `required`, `additionalProperties`, `properties`, with
+`properties.type` = `{ "enum": [...] }` and `properties.id` = `{ "type": "string", "pattern": <UUID> }`. The document
+is `$schema`, `title`, `description`, `x-schema-version`, the root's keywords, `$defs`. For comparisons the schema is
+serialized as `JSON.stringify(schema, null, 2) + "\n"` (UTF-8, LF; non-ASCII characters not escaped).
+
+`required` lists the required fields in field order and is omitted when empty. `x-cms-source` (from `pickFrom`) is a string when it has one value, else an array (same as v3).
 
 **Reference** (authoring):
 
@@ -395,10 +404,303 @@ Same as the authoring schema except:
 - a `reference` with one kind compiles to `{ "$ref": "#/$defs/cms-<kind>" }`; with several, to
   `{ "anyOf": [ { "$ref": "#/$defs/cms-grapheme" }, { "$ref": "#/$defs/cms-word" }, { "$ref": "#/$defs/cms-sound" } ] }`
   (its kinds, canonical order); each with the node's `title`/`description`;
-- `$defs` gains, only as used: `cms-grapheme` (§6.1), `cms-word` (§6.2), `cms-sound` (§6.3, a referenced sound) and
-  `cms-grapheme-sound` (the sound inside a grapheme's `sounds` and a word's `segments`). These are **open** objects
-  (no `additionalProperties: false`): the CMS may add keys later; readers ignore unknown keys. The `cms-` prefix is
-  reserved (definition names cannot use it).
+- `$defs` gains the reserved definitions of §5.3, **appended after the app's own definitions**, in the order
+  `cms-grapheme`, `cms-word`, `cms-sound`, `cms-grapheme-sound`, each only when used: a kind's definition when a
+  reference field allows that kind, and `cms-grapheme-sound` when `cms-grapheme` or `cms-word` is included (`cms-sound`
+  does not use it). When the app has no definitions, `$defs` holds only these. The `cms-` prefix is reserved
+  (definition names cannot use it).
+
+### 5.3 The reserved public definitions (exact JSON)
+
+These are pinned: the API compiler emits exactly this JSON (serialized as in §5.1) and ftm-cms's
+`scripts/content-schema-public.js` (`CMS_DEFS`) emits the same; both projects test it byte for byte. Choices:
+
+- every key of a projection is **required** (always present; a missing value is `null`, never an absent key);
+- `audioUrl`, `imageUrl` and `phoneme.ipa` are `string | null` (`anyOf` string, null);
+- ids use the UUID pattern;
+- every object, including the nested ones (phoneme, `{ id, text }`, segments), is **open** (no
+  `additionalProperties`): the CMS may add keys later; readers ignore unknown keys. Adding a key is therefore not a
+  breaking change for readers; removing or renaming one, or making a value nullable, is, and needs a new contract
+  version.
+
+```json
+{
+  "cms-grapheme": {
+    "title": "Grapheme",
+    "description": "A grapheme picked in the CMS, resolved when the content was saved: its text, image and sounds. Open: the CMS may add keys; readers ignore unknown keys.",
+    "type": "object",
+    "required": [
+      "type",
+      "id",
+      "text",
+      "imageUrl",
+      "sounds"
+    ],
+    "properties": {
+      "type": {
+        "title": "Kind",
+        "enum": [
+          "grapheme"
+        ]
+      },
+      "id": {
+        "title": "Grapheme id",
+        "type": "string",
+        "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+      },
+      "text": {
+        "title": "Text",
+        "description": "The letter or letter group, e.g. \"a\" or \"sh\".",
+        "type": "string",
+        "minLength": 1
+      },
+      "imageUrl": {
+        "title": "Image URL",
+        "description": "Absolute URL of the grapheme image, or null when it has none.",
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "sounds": {
+        "title": "Sounds",
+        "description": "The grapheme's sounds, in the grapheme's sort order.",
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/cms-grapheme-sound"
+        }
+      }
+    }
+  },
+  "cms-word": {
+    "title": "Word",
+    "description": "A word picked in the CMS, resolved when the content was saved: its text, recording and segments. Open: the CMS may add keys; readers ignore unknown keys.",
+    "type": "object",
+    "required": [
+      "type",
+      "id",
+      "text",
+      "audioUrl",
+      "segments"
+    ],
+    "properties": {
+      "type": {
+        "title": "Kind",
+        "enum": [
+          "word"
+        ]
+      },
+      "id": {
+        "title": "Word id",
+        "type": "string",
+        "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+      },
+      "text": {
+        "title": "Text",
+        "description": "The word, e.g. \"cat\".",
+        "type": "string",
+        "minLength": 1
+      },
+      "audioUrl": {
+        "title": "Recording URL",
+        "description": "Absolute URL of the recording (a CMS public audio link), or null when there is no recording yet. The game plays nothing for null.",
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "segments": {
+        "title": "Segments",
+        "description": "The graphemes of the word in word order, each with the grapheme sound it makes in this word.",
+        "type": "array",
+        "items": {
+          "title": "Segment",
+          "type": "object",
+          "required": [
+            "grapheme",
+            "sound"
+          ],
+          "properties": {
+            "grapheme": {
+              "title": "Grapheme",
+              "description": "The grapheme of this segment.",
+              "type": "object",
+              "required": [
+                "id",
+                "text"
+              ],
+              "properties": {
+                "id": {
+                  "title": "Grapheme id",
+                  "type": "string",
+                  "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+                },
+                "text": {
+                  "title": "Grapheme text",
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "sound": {
+              "$ref": "#/$defs/cms-grapheme-sound"
+            }
+          }
+        }
+      }
+    }
+  },
+  "cms-sound": {
+    "title": "Sound",
+    "description": "One sound of a grapheme (a grapheme-phoneme correspondence) picked in the CMS, with its recording and its grapheme. Open: the CMS may add keys; readers ignore unknown keys.",
+    "type": "object",
+    "required": [
+      "type",
+      "id",
+      "phoneme",
+      "audioUrl",
+      "grapheme"
+    ],
+    "properties": {
+      "type": {
+        "title": "Kind",
+        "enum": [
+          "sound"
+        ]
+      },
+      "id": {
+        "title": "Sound id",
+        "type": "string",
+        "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+      },
+      "phoneme": {
+        "title": "Phoneme",
+        "description": "The phoneme of the sound: its display label (for example \"/k/\") and its IPA symbol, or null.",
+        "type": "object",
+        "required": [
+          "label",
+          "ipa"
+        ],
+        "properties": {
+          "label": {
+            "title": "Phoneme label",
+            "type": "string"
+          },
+          "ipa": {
+            "title": "IPA",
+            "description": "IPA symbol of the phoneme, or null when not set.",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "audioUrl": {
+        "title": "Recording URL",
+        "description": "Absolute URL of the recording (a CMS public audio link), or null when there is no recording yet. The game plays nothing for null.",
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "grapheme": {
+        "title": "Grapheme",
+        "description": "The grapheme this sound belongs to.",
+        "type": "object",
+        "required": [
+          "id",
+          "text"
+        ],
+        "properties": {
+          "id": {
+            "title": "Grapheme id",
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+          },
+          "text": {
+            "title": "Grapheme text",
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    }
+  },
+  "cms-grapheme-sound": {
+    "title": "Grapheme sound",
+    "description": "A sound inside a grapheme (sounds) or a word (segments): its phoneme and recording. Open: the CMS may add keys; readers ignore unknown keys.",
+    "type": "object",
+    "required": [
+      "id",
+      "phoneme",
+      "audioUrl"
+    ],
+    "properties": {
+      "id": {
+        "title": "Sound id",
+        "type": "string",
+        "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+      },
+      "phoneme": {
+        "title": "Phoneme",
+        "description": "The phoneme of the sound: its display label (for example \"/k/\") and its IPA symbol, or null.",
+        "type": "object",
+        "required": [
+          "label",
+          "ipa"
+        ],
+        "properties": {
+          "label": {
+            "title": "Phoneme label",
+            "type": "string"
+          },
+          "ipa": {
+            "title": "IPA",
+            "description": "IPA symbol of the phoneme, or null when not set.",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "audioUrl": {
+        "title": "Recording URL",
+        "description": "Absolute URL of the recording (a CMS public audio link), or null when there is no recording yet. The game plays nothing for null.",
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    }
+  }
+}
+```
 
 ## 6. Resolved documents and public projections
 
@@ -423,6 +725,7 @@ Same as the authoring schema except:
 - `imageUrl`: absolute, `null` when the grapheme has no image. `sounds` (each a **grapheme sound**:
   `{ id, phoneme, audioUrl }`, schema `cms-grapheme-sound`): by the grapheme's sort order; `audioUrl`
   absolute, `null` when the sound has no audio; `phoneme.ipa` may be `null`.
+- Every key above is always present (schema §5.3: all required).
 - **Left out**: `notes` (editor-only), `languageCode` (the content's language), `createdAt`/`updatedAt` (audit),
   `hasImage`/`hasAudio` (same as a non-null URL), `sortOrder` (the array order), phoneme ids (internal).
 - **Kept and why**: `id`s (stable keys to cache or de-duplicate across a document; they already appear in the public
@@ -486,10 +789,24 @@ Applies to `POST /api/apps/:id/contents`, every `PATCH /api/apps/:id/contents/:c
 
 ### 6.6 Public content endpoint (changed)
 
-`GET /api/public/contents/:contentId` — unchanged path, auth (none), CORS and `Cache-Control: no-store`. Body: the
-**resolved document** (the authoring document when it has no references, or when its snapshot is stale: §9). New
-header `X-Content-Schema-Version: <x-schema-version of the pinned version>` (exposed to scripts through
-`Access-Control-Expose-Headers`). Absent for legacy contents not pinned to a version.
+`GET /api/public/contents/:contentId` — unchanged path, auth (none), CORS and `Cache-Control: no-store`. **The public
+endpoint never serves an unresolved reference** (`{ type, id }`). What it serves:
+
+| The content… | Response |
+|---|---|
+| has a resolved snapshot (`resolved` not null), current **or stale** | 200, the snapshot. A stale snapshot (§9 `snapshot-stale`, `changed`, …) is still served: published content changes only on an editor action, and the flags tell editors |
+| has no references and no snapshot | 200, the authoring document `data` (it contains no `{ type, id }`) |
+| has references but no snapshot at all | **409 `CONTENT_NOT_RESOLVED`**: `{ "error": { "code": "CONTENT_NOT_RESOLVED", "message": "Content <id> has references that were never resolved; an editor must re-resolve it" } }`. Only possible when the previous release (no resolution) created the content, or added references to one that had none, during a rollback window. Same CORS and `Cache-Control: no-store` as every response of this endpoint |
+| does not exist | 404 (unchanged) |
+
+"Has references" = the content has reference rows, or its authoring document holds a value at a `reference` field of
+its version (the pinned one; for a content the previous release created, unpinned, the app's current one). 409 rather
+than 503: the state is permanent until an editor acts, not a transient outage, so a retry does not help.
+
+Header `X-Content-Schema-Version: <x-schema-version of the version the served document belongs to>` on 200 responses
+(the pinned version; absent for legacy contents not pinned to a version). It **must** be listed in
+`Access-Control-Expose-Headers` (with `*` origin): without it the header is invisible to the game's cross-origin
+`fetch` (ftm-cms's CORS-enforced e2e test proves it).
 
 ## 7. Problems, warnings and error codes
 
@@ -542,6 +859,7 @@ of the checks above.
 | 422 | `IMPORT_FAILED` | import refused (§4) | — |
 | 422 | `SCHEMA_FETCH_FAILED` | one-time fetch failed (as v2 §4) | — |
 | 422 | `CONTENT_INVALID` | content save / re-resolve | `[{ "path", "message", "code"? }]`; `code` = `REFERENCE_NOT_FOUND` \| `REFERENCE_WRONG_LANGUAGE` for reference problems |
+| 409 | `CONTENT_NOT_RESOLVED` | public content endpoint: the content has references but no resolved snapshot (§6.6) | — |
 | 409 | `REFERENCED` | delete of a grapheme (it or one of its sounds is referenced), a sound (it or its grapheme is referenced) or a word (it is referenced) | `{ "contentCount": 3 }` |
 | 404 | `NOT_FOUND` | schema of an app with no version; unknown revision | — |
 
@@ -657,7 +975,9 @@ Ordered by app name, content name, language. Deleting a sound's or word's audio 
 | `referencesOutdated` | a reference's current projection differs from the snapshot (`changed`), its target is gone (`missing`) or in another language (`wrong-language`), or the snapshot is older than the content's last edit (`snapshot-stale`, e.g. edited by the previous release) | re-resolve (§8.3) or a re-save |
 
 Comparisons ignore the URL base (a `PUBLIC_API_BASE` change flags nothing). Published content never changes without
-an editor action: neither flag changes the public document by itself.
+an editor action: neither flag changes the public document by itself; a stale snapshot keeps being served (§6.6).
+A content that has references but no snapshot at all is `referencesOutdated`, every reference with reason
+`snapshot-stale`; its public endpoint answers 409 `CONTENT_NOT_RESOLVED` until an editor re-resolves or re-saves it.
 
 ## 10. What cl-cms-app does
 
@@ -698,7 +1018,11 @@ an editor action: neither flag changes the public document by itself.
 - Where 2.1.0 had strings, 3.0.0 reference fields are objects (§6.1–§6.3): read `StoneText.text`; `PromptText.text`
   (and `PromptText.type` to tell a grapheme from a word); `PromptAudio.audioUrl` (a sound; `PromptAudio.grapheme.text`
   names its grapheme; `audioUrl` may be `null` when the sound has no recording yet, which the game must handle).
-- Ignore unknown keys in public objects (they are open).
+- Ignore unknown keys in public objects (they are open). The `cms-*` definitions in the generated public schema must
+  equal §5.3 byte for byte (`CMS_DEFS` in `scripts/content-schema-public.js`); the API tests the same JSON.
+- A 409 `CONTENT_NOT_RESOLVED` from the public content endpoint is a content error like a 404 (the game's error
+  screen); the game never receives `{ type, id }` references.
+- Read `X-Content-Schema-Version` from the cross-origin response: the API exposes it (`Access-Control-Expose-Headers`).
 - Tell 2.x from 3.x documents by the `X-Content-Schema-Version` response header (or by shape), and keep 2.1.0 working
   until every content has moved (each content moves when an editor re-saves it under 3.0.0).
 - Image URLs (`imageUrl`) follow the same CORS/caching rules as the audio URLs (v3 §5).

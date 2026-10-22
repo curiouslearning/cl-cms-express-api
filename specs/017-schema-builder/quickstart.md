@@ -35,4 +35,10 @@ gets the same from the start-up import), `definition`
    audio → 204 and the content shows `referencesOutdated` (`changed`).
 10. **Deprecated**: `POST …/schema/reload` (app URL serving a schema) → 200, a new version (`import-app-url`), headers
    `Deprecation` and `Link`.
-11. **Rollback rules**: `npm test` passes the 016 down check for `0014_schema_builder`; `npm run test:db` round-trips it.
+11. **Never unresolved**: rename the phoneme of `a` again without re-resolving → the public document is still the old
+    snapshot; a content seeded with references and no snapshot → `GET /api/public/contents/<id>` 409
+    `CONTENT_NOT_RESOLVED`, with CORS; `curl -si -H 'Origin: http://localhost:5720'` on a 200 shows
+    `Access-Control-Expose-Headers` containing `X-Content-Schema-Version`.
+12. **Pinned definitions**: the version saved in step 5 (grapheme and sound references) has `publicSchema.$defs` ending
+    with `cms-grapheme`, `cms-sound`, `cms-grapheme-sound` (contract §5.2 order; no `cms-word`), each equal to §5.3.
+13. **Rollback rules**: `npm test` passes the 016 down check for `0014_schema_builder`; `npm run test:db` round-trips it.

@@ -49,6 +49,21 @@ checkable).
 
 Both are stored (not recompiled on read) so a version stays byte-stable if the compiler changes later (immutability).
 
+**The reserved public definitions are pinned** (contract §5.3), adopting what ftm-cms generated when it built 3.0.0
+(`scripts/content-schema-public.js`, `CMS_DEFS`, branch `ftm-cms-schema-3` @ `fbf20024`): every projection key
+required (the API always writes every key, `null` when there is no value), nested objects open, nullable URLs and IPA
+as `anyOf` string/null, UUID-patterned ids, appended after the app's definitions in a fixed order. Nothing in the
+contract argued against any of these choices: §6 already promised every key (nullable values, never absent keys) and
+open objects. Pinning them, plus a fixed key order and serialization (contract §5.1), lets each project test the other's
+output byte for byte: the API keeps copies of ftm-cms's 3.0.0 authoring schema and its generated public schema as test
+fixtures and compares `compile(import(authoring))` with the public file. The pinned JSON lives once in the code
+(`apps.compile.ts`) and once in the contract; a test compares the code's JSON with a fixture extracted from the
+contract.
+
+Alternatives: let each project derive the definitions from the prose of §6 (rejected: ftm-cms found the prose
+under-determined: required vs optional, nullable encoding, order); semantic (key-order-insensitive) comparison only
+(rejected: byte equality is what ftm-cms's own drift test checks, so the API should match it exactly).
+
 Why a new keyword instead of reusing `x-cms-source` for strict references: `x-cms-source` means "a free-text string
 with suggestions" (contract v3 §5) and the current frontend renders it as a free-text combobox over a string value. A
 strict reference has a different value shape (an object) and different rules (must exist, no free text). Reusing the
@@ -210,9 +225,23 @@ saved meanwhile does not affect it (the content is then "schema outdated").
    when there are no references, `resolved_at` = `updated_at` = the save instant) and its reference rows (replacing the
    previous set) with each projection's fingerprint.
 
-The public endpoint serves `resolved` when it is not null **and** `resolved_at = updated_at`; otherwise `data`
-(no references, or the previous release edited the content: R15). It adds `X-Content-Schema-Version: <x-schema-version
-of the pinned version>` (exposed through CORS) so the game can tell 2.x from 3.x documents without guessing.
+The public endpoint **never serves an unresolved reference** (contract §6.6):
+
+- `resolved` not null → serve it, **even when stale** (`resolved_at ≠ updated_at`, or fingerprints changed). Published
+  content changes only on an editor action (D8); the flags tell editors.
+- `resolved` null and the content has no references → serve `data`.
+- `resolved` null and the content has references → 409 `CONTENT_NOT_RESOLVED`. "Has references": reference rows exist,
+  or the authoring document has a value at a `reference` node of its version (pinned; unpinned → the app's current
+  version). The second test catches contents the previous release created or edited (it writes no reference rows).
+
+Why 409 and not 503: the state lasts until an editor re-resolves; `503` invites retries that cannot succeed, and
+monitoring would read it as an outage. Why not serve `data` (the earlier rule): its `{ type, id }` objects break the game
+(ftm-cms shows its error screen), so serving them is worse than a clear error. Why not resolve on the fly: that would
+change published content without an editor action.
+
+200 responses add `X-Content-Schema-Version: <x-schema-version of the pinned version>`, listed in
+`Access-Control-Expose-Headers` (required: ftm-cms's CORS-enforced e2e test shows a cross-origin `fetch` cannot read it
+otherwise), so the game can tell 2.x from 3.x documents without guessing.
 
 URLs in projections are absolute with the public base at save time (A7), like `publicUrl`.
 
@@ -289,7 +318,8 @@ in data-model.md). The 016 round-trip test covers it automatically.
 The previous release on the new schema: it ignores the new tables and columns. It still reads `apps.schema` (kept equal
 to the current compiled authoring schema, R10) and `app_contents.data` (the authoring document). If it edits a content,
 it writes `data` and `updated_at` but not `resolved`/`resolved_at`; the new release detects `resolved_at ≠ updated_at`,
-serves `data` on the public endpoint (what the previous release served) and flags the content until re-resolved. If it
+keeps serving the last snapshot publicly and flags the content (`snapshot-stale`) until re-resolved. A content the
+previous release created with references has no snapshot: 409 `CONTENT_NOT_RESOLVED` until re-resolved (R11). If it
 saves a schema through its `PATCH`/reload, it writes `apps.schema` without a version; the start-up import (R16) treats
 an app whose `schema` differs from its current version's compiled schema as needing a legacy import and creates a new
 version from it.
