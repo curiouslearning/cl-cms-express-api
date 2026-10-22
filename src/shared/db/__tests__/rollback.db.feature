@@ -128,6 +128,36 @@ Feature: Rolling migrations back on Postgres (spec 016)
     And migrating finishes
     Then the status head should be "0013_session-profile"
 
+  Scenario: Two migrates at once run one after the other, without a nested transaction (spec 016 T016)
+    When two migrates run at the same time
+    Then both migrates should succeed
+    And every migration should be recorded once
+    And the status head should be "0013_session-profile"
+    And Postgres should not have warned about a transaction
+    And the migrations lock should be free
+
+  Scenario: A failing migration undoes every migration of its run and frees the lock (spec 016 T016)
+    Given the database is migrated
+    And I remember the schema
+    And a migrations folder with an extra migration "0014_probe" that works and "0015_probe" whose up fails
+    When I migrate with that folder
+    Then migrating should have failed with "division by zero"
+    And the schema should equal the remembered schema
+    And the tracking table should hold 14 rows
+    And the migrations lock should be free
+
+  Scenario: Migrate over a single client connection, as the test:db global setup does (spec 016 T016)
+    When I migrate over a single client connection
+    Then the status head should be "0013_session-profile"
+    And the migrations lock should be free
+
+  Scenario: A migrate that cannot get the migrations lock fails, migrates nothing and closes its connection (spec 016 T016)
+    Given another session holds the migrations lock
+    When I migrate with a lock timeout
+    Then migrating should have failed with "lock timeout"
+    And no table should exist yet
+    And the migrate pool should hold no connection
+
   Scenario: A dry run that would destroy data is refused like the real run (spec 016 T011)
     Given the database is migrated
     And a session with the name "Ada" is stored

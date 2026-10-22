@@ -128,3 +128,15 @@ One commit per task; typecheck, lint, test:coverage, build and test:db pass befo
     refuses them without touching the database; the rule name by name. `app-options.feature`: `Test` → `testing`.
   - **Change**: `deploymentNameProblem` / `DEPLOYMENT_NAME` in `src/shared/db/deployment.ts`, used by `src/config/env.ts`
     (start-up), `markDeployment` and `migrateCommand`; `env.README.md`; contract line **[T015]**.
+
+- [X] T016 [US2] `migrate` holds the lock at session level, with no nested transaction.
+  - **Why**: T009 wrapped Drizzle's migrator in `db.transaction` and claimed Drizzle's transaction became a savepoint; it
+    sent a second `BEGIN` instead (warnings "there is already a transaction in progress" / "there is no transaction in
+    progress" on every migrate), and the code did not match the T009 text.
+  - **Red first**: `rollback.db.feature`: two migrates at once both succeed, record every migration once, leave the
+    migrations lock free and draw no transaction warning from Postgres (red: four warnings); a failing migration
+    (`0015_probe`, after a working `0014_probe`) fails the run, leaves the schema and 14 tracking rows as before, and
+    frees the lock; migrating over a single `pg.Client` (the `test:db` global setup) works and frees the lock; a migrate
+    whose lock wait times out fails, migrates nothing and closes its pool connection rather than returning it.
+  - **Change**: `migrate.ts` takes `pg_advisory_lock` on one dedicated connection (checked out of a pool, or the given
+    client), runs `migrate()` on a Drizzle instance over it and unlocks in `finally`; `research.md` R9 corrected.
