@@ -17,8 +17,8 @@ and prod are placeholders that fail closed.
 - Migrations run on the VM inside the deploy (`stack.sh release`: migrate with the new image before the switch, roll
   back the schema with it on failure). See "Migrations from the image" and "Schema rollback" below.
 - **Retired, still in the tree only because product tests read them** (removed by express-api-dev,
-  specs/018-env-pipeline/tasks.md, T006-T007): the Cloud Run scripts `gcp-auth.sh`, `deploy-cloud-run.sh`, `smoke-test.sh`, `mark-tested.sh`, `promote-image.sh`,
-  `install-crane.sh`, `check-deploy-env.sh`, and `deploy/{test,prod}.env.yaml`. None of them runs.
+  specs/018-env-pipeline/tasks.md, T007): `scripts/ci/check-deploy-env.sh` and `deploy/{test,prod}.env.yaml`. Neither
+  runs.
 
 ## Runtime settings: `deploy/<env>.env.yaml`
 
@@ -113,17 +113,6 @@ recognise is refused, never read as "off".
    `promote-image` fails at its first step. **This is intended**: prod stays inert until it is switched to
    `AUTH_PROVIDER: "firebase"` with its `FIREBASE_*` settings (spec 012; env.README.md, "Auth modes").
 3. `NODE_ENV` must be `production` (in development mode the API allows mock sign-in without `ALLOW_MOCK_AUTH`).
-
-The deploy also reads the service's IAM policy: before deploying (existing service), before moving traffic and after.
-A `private` service whose `roles/run.invoker` includes `allUsers` or `allAuthenticatedUsers` fails the job, and so does
-a `public` service without `allUsers`. gcloud only *warns* when it cannot change the policy (the deployer has
-`roles/run.developer`, which cannot), so these checks are what guarantee the result. Because the first one runs before
-anything is deployed, and the new revision gets no traffic until the later ones pass, a revision never serves with
-the wrong access. When the policy is wrong, a project owner fixes the binding (the error prints the command) and
-re-runs the job.
-
-Developers who want the private test API: `gcloud run services proxy cl-cms-api --region=us-central1 --port=3000`
-(needs `roles/run.invoker`), then run the web app locally against `localhost:3000`.
 
 ## Checking changes locally
 

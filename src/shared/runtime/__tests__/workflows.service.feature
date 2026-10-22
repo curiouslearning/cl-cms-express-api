@@ -12,6 +12,8 @@ Feature: GitHub Actions workflows
       | contents   | read   |
       | id-token   | write  |
     And the job "publish-image" should run "bash scripts/ci/publish-image-once.sh" after the step using "google-github-actions/auth"
+    And the job "publish-image" should not set any "CIRCLE_" variable
+    And the job "publish-image" should not set any "GITHUB_" variable
 
   Scenario: request-test-deploy proposes the published image to cl-cms-infra-tofu, one run at a time
     Given the workflow "ci.yml"

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds and publishes the API image for $CIRCLE_SHA1 only once (spec 014, research R2): when $AR_REPO/api:$CIRCLE_SHA1
+# Builds and publishes the API image for $GITHUB_SHA only once (spec 014, research R2): when $AR_REPO/api:$GITHUB_SHA
 # is already in the registry (an earlier attempt of this release's test deploy pushed it), writes that image's
 # reference by digest to <workspace-dir>/image-ref and builds nothing; otherwise runs publish-image.sh. Either way the
 # deploy uses one digest per commit. Run the auth action and setup-gcloud first.
@@ -11,9 +11,9 @@ script_dir=$(dirname "${BASH_SOURCE[0]}")
 
 [[ $# -eq 1 ]] || die 'usage: publish-image-once.sh <workspace-dir>'
 workspace=$1
-require_env AR_REPO CIRCLE_SHA1
-[[ $CIRCLE_SHA1 =~ ^[0-9a-f]{40}$ ]] || die "CIRCLE_SHA1 is not a commit hash: $CIRCLE_SHA1"
-image="$AR_REPO/api:$CIRCLE_SHA1"
+require_env AR_REPO GITHUB_SHA
+[[ $GITHUB_SHA =~ ^[0-9a-f]{40}$ ]] || die "GITHUB_SHA is not a commit hash: $GITHUB_SHA"
+image="$AR_REPO/api:$GITHUB_SHA"
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT

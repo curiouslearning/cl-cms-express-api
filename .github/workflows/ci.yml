@@ -146,10 +146,8 @@ jobs:
     outputs:
       image-ref: ${{ steps.publish.outputs.image-ref }}
     env:
+      # publish-image.sh also reads GITHUB_SHA, GITHUB_SERVER_URL and GITHUB_REPOSITORY, which GitHub Actions sets.
       AR_REPO: ${{ vars.AR_REPO }}
-      # publish-image.sh's input names (pinned by deploy-scripts.service.feature; renamed in specs/018 follow-up 2).
-      CIRCLE_SHA1: ${{ github.sha }}
-      CIRCLE_REPOSITORY_URL: ${{ github.server_url }}/${{ github.repository }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
