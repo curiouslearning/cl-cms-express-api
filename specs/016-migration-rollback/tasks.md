@@ -68,7 +68,7 @@ One commit per task; typecheck, lint, test:coverage, build and test:db pass befo
   - **Change**: `migrations.ts` strips comments and string literals and masks quoted identifiers before matching;
     guards accept quoted identifiers (`-- guard: table "my table"`).
 
-- [ ] T008 [US3] Lock the guarded tables before checking them.
+- [X] T008 [US3] Lock the guarded tables before checking them.
   - **Why**: a write between the guard check and the drop could slip data past the guard.
   - **Red first**: `rollback.db.feature`: while a rollback holds its locks (paused after the guard check), an insert
     into a guarded table waits until the rollback commits, then fails because the table is gone.

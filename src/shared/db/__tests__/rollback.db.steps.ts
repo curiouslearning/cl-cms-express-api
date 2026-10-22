@@ -3,7 +3,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { sql } from 'drizzle-orm';
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
-import { createScratchDatabase, type ScratchDatabase } from '@test/support/database';
+import pg from 'pg';
+import { createScratchDatabase, eventually, type ScratchDatabase } from '@test/support/database';
 import { featurePath } from '@test/support/test-app';
 import { createDatabase, type Database, type DatabaseHandle } from '../client';
 import { DbCommandError, exitCodeOf } from '../exit-codes';
@@ -117,7 +118,16 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   let mismatches: { down: string[]; up: string[]; rows: string[]; walked: number } = { down: [], up: [], rows: [], walked: 0 };
   let concurrent: string[] = [];
 
+  // T008: a second session with an open transaction, and a rollback started but not awaited.
+  let other: pg.Client | undefined;
+  let pending: Promise<unknown> | undefined;
+
   afterEach(async () => {
+    // Before the scratch database is dropped (WITH (FORCE) would cut this session off).
+    await pending;
+    await other?.end();
+    other = undefined;
+    pending = undefined;
     if (root) rmSync(root, { recursive: true, force: true });
     root = undefined;
     folder = undefined;
@@ -338,6 +348,49 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     } finally {
       await Promise.all(clients.map((client) => client.close()));
     }
+  });
+
+
+  and(/^another session has stored, but not committed, a session with the name "(.*)"$/, async (name: string) => {
+    const client = new pg.Client({ connectionString: scratch?.url ?? '' });
+    client.on('error', () => undefined);
+    await client.connect();
+    other = client;
+    await client.query('begin');
+    await client.query(`insert into sessions (id, email, created_at, name) values ('s1', 'ada@example.org', now(), $1)`, [name]);
+  });
+
+  when(/^I start a rollback to "(.*)"$/, (to: string) => {
+    pending = rollbackMigrations(db(), { target: { to } }).then(
+      (result) => result,
+      (error: unknown) => error,
+    );
+  });
+
+  and("the rollback waits for the other session's lock", async () => {
+    await eventually(async () => {
+      const result = await db().execute<{ n: number }>(
+        sql`select count(*)::int as n from pg_stat_activity
+          where datname = current_database() and wait_event_type = 'Lock' and pid <> pg_backend_pid()`,
+      );
+      expect(result.rows[0]?.n).toBe(1);
+    }, { timeoutMs: 10_000 });
+  });
+
+  and('the other session commits', async () => {
+    await other?.query('commit');
+  });
+
+  then(/^the rollback should be refused with exit code (\d+) and "(.*)"$/, async (code: string, text: string) => {
+    const outcome = await pending;
+    expect(outcome).toBeInstanceOf(DbCommandError);
+    expect(exitCodeOf(outcome)).toBe(Number(code));
+    expect((outcome as Error).message).toContain(text);
+  });
+
+  and(/^the session "(.*)" should still be named "(.*)"$/, async (id: string, name: string) => {
+    const result = await db().execute<{ name: string | null }>(sql`select name from sessions where id = ${id}`);
+    expect(result.rows[0]?.name).toBe(name);
   });
 
   then(/^one should report "(.*)" and the other "(.*)"$/, (first: string, second: string) => {

@@ -100,6 +100,23 @@ async function holdsData(db: Executor, guard: DownGuard): Promise<boolean> {
   return result.rows[0]?.found === true;
 }
 
+/**
+ * Takes ACCESS EXCLUSIVE locks, in name order, on every guarded table that exists, for the rest of the transaction: a
+ * transaction writing to one is waited for (its rows are then seen by the guard check), and no write lands between
+ * the check and the drop. Materialized views cannot be locked (Postgres refuses) and change only by REFRESH; views
+ * hold no rows.
+ */
+async function lockGuardedTables(db: Executor, downs: ReversibleDown[]): Promise<void> {
+  const names = [...new Set(downs.flatMap((down) => down.guards.map((guard) => guard.table)))].sort();
+  for (const name of names) {
+    const exists = await db.execute<{ found: boolean }>(
+      sql`select exists (select 1 from pg_class
+        where relnamespace = 'public'::regnamespace and relname = ${name} and relkind in ('r', 'p')) as found`,
+    );
+    if (exists.rows[0]?.found === true) await db.execute(sql`lock table ${sql.identifier(name)} in access exclusive mode`);
+  }
+}
+
 /** The down of each step; refuses (4) a step without a down file or with an irreversible one, printing its steps. */
 function reversibleDowns(folder: string, tags: string[]): ReversibleDown[] {
   return tags.map((tag) => {
@@ -138,6 +155,8 @@ export async function rollbackMigrations(db: Database, options: RollbackOptions)
       folder,
       plan.steps.map((step) => step.tag),
     );
+    // Lock what the guards name before looking at it: a write between the check and the drop would slip past the guard.
+    await lockGuardedTables(tx, downs);
     const holdingData: string[] = [];
     for (const down of downs) {
       for (const guard of down.guards) {

@@ -109,3 +109,12 @@ Feature: Rolling migrations back on Postgres (spec 016)
     When two rollbacks to "0011_apps" run at the same time
     Then one should report "rolled back 0013_session-profile, 0012_apps_schema_fetched_at" and the other "nothing to roll back"
     And the status head should be "0011_apps"
+
+  Scenario: A write in flight on a guarded table is waited for, then seen by the guard (spec 016 T008)
+    Given the database is migrated
+    And another session has stored, but not committed, a session with the name "Ada"
+    When I start a rollback to "0012_apps_schema_fetched_at"
+    And the rollback waits for the other session's lock
+    And the other session commits
+    Then the rollback should be refused with exit code 3 and "column sessions.name (0013_session-profile)"
+    And the session "s1" should still be named "Ada"
