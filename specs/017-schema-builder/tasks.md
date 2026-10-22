@@ -72,7 +72,7 @@ with the other `[P]` tasks of its phase.
     without a level, local `$ref`); problems in pre-order with `path` (`[]`, `{}`, `~0`/`~1` escaping) and `at`.
   - **Add**: `src/features/apps/apps.guardrails.ts` (`analyseDepth(definition) → Problem[]`).
 
-- [ ] T006 [US1] Compile a definition to the authoring and public schemas; one `checkDefinition`.
+- [X] T006 [US1] Compile a definition to the authoring and public schemas; one `checkDefinition`.
   - **Red first**: `apps.compile.service.feature`: each node compiles as contract §5.1 (exact JSON per node type,
     key order, `required` order, `x-cms-source` string vs array, reference object with `x-cms-ref` in canonical kind
     order for each of the seven kind combinations); public schema per §5.2 (no `x-cms-*`; `cms-grapheme`, `cms-word`,

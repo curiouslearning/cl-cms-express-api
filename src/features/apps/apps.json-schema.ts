@@ -11,6 +11,11 @@ export const SCHEMA_VERSION_KEYWORD = 'x-schema-version';
  * "audio" or a list of them). Registered without a validate function: it never affects validation, any value is fine.
  */
 export const CMS_SOURCE_KEYWORD = 'x-cms-source';
+/**
+ * Marks a strict reference field in an authoring schema (spec 017, contract §5.1): the kinds it allows. Registered
+ * without a validate function, like `x-cms-source`: the reference's shape is validated by its own keywords.
+ */
+export const CMS_REF_KEYWORD = 'x-cms-ref';
 /** At most this many problems are listed for an invalid document; the total is kept. */
 export const MAX_CONTENT_ISSUES = 50;
 /** Default number of compiled validators kept in memory. */
@@ -39,6 +44,7 @@ export function compileSchema(schema: Record<string, unknown>): ValidateFunction
   const ajv = new Ajv2020({ strict: true, allErrors: true });
   ajv.addKeyword({ keyword: SCHEMA_VERSION_KEYWORD, schemaType: 'string' });
   ajv.addKeyword({ keyword: CMS_SOURCE_KEYWORD });
+  ajv.addKeyword({ keyword: CMS_REF_KEYWORD });
   return ajv.compile(schema);
 }
 

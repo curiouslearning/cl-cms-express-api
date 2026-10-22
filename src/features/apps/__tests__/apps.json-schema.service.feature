@@ -16,6 +16,13 @@ Feature: App schemas and content validation
     When I validate the English starter fixture against the FTM schema fixture
     Then the document should be valid
 
+  Scenario: The x-cms-ref annotation (spec 017, contract §5.1) compiles in strict mode and never affects validation
+    Given the annotated schema {"x-schema-version":"3.0.0","type":"object","properties":{"Stone":{"type":"string","x-cms-ref":["grapheme"]},"Any":{"x-cms-ref":"anything at all"}}}
+    When I check the annotated schema
+    Then the schema should be accepted with the version "3.0.0"
+    When I validate the document {"Stone":"free text","Any":42} against the annotated schema
+    Then the document should be valid
+
   Scenario: The x-cms-source annotation (contract v3 §5) compiles in strict mode and never affects validation
     Given the annotated schema {"x-schema-version":"2.1.0","type":"object","required":["StoneText","PromptText","PromptAudio"],"additionalProperties":false,"properties":{"StoneText":{"type":"string","x-cms-source":"grapheme"},"PromptText":{"type":"string","x-cms-source":["grapheme","word"]},"PromptAudio":{"$ref":"#/$defs/audio","x-cms-source":"audio"},"Other":{"type":"string","x-cms-source":"something-new"}},"$defs":{"audio":{"type":"string","minLength":1}}}
     When I check the annotated schema
