@@ -27,20 +27,34 @@ Feature: Rolling migrations back on Postgres (spec 016)
   Scenario: Rolling back to a tag, twice: the second run changes nothing
     Given the database is migrated
     When I roll back to "0011_apps"
-    Then the report should be "rolled back 0013_session-profile, 0012_apps_schema_fetched_at; head is now 0011_apps"
+    Then the report should be "rolled back 0014_schema_builder, 0013_session-profile, 0012_apps_schema_fetched_at; head is now 0011_apps"
     And the status head should be "0011_apps"
     And I remember the schema
     When I roll back to "0011_apps"
     Then the report should be "nothing to roll back: head is already 0011_apps"
     And the schema should equal the remembered schema
     When I migrate
-    Then the status head should be "0013_session-profile"
+    Then the status head should be "0014_schema_builder"
     And every migration should be recorded once
 
-  Scenario: Guarded objects that hold no data need no flag (a seeded database rolled back to 0011)
+  Scenario: Guarded objects that hold no data need no flag (a seeded database without its spec 017 rows, rolled back to 0011)
     Given the database is migrated and seeded
+    And the seeded schema versions and activations are removed
     When I roll back to "0011_apps"
     Then the status head should be "0011_apps"
+
+  Scenario: A seeded database rolls back past 0014 only with data loss allowed (spec 017, research R15)
+    Given the database is migrated and seeded
+    When I roll back to "0013_session-profile"
+    Then it should be refused with exit code 3 and "column apps.active_schema_id (0014_schema_builder)"
+    And the refusal should mention "table app_schema_versions (0014_schema_builder)"
+    And the refusal should mention "table app_schema_activations (0014_schema_builder)"
+    And the refusal should mention "table app_content_versions (0014_schema_builder)"
+    And the refusal should mention "column app_contents.synced_at (0014_schema_builder)"
+    And the status head should be "0014_schema_builder"
+    When I roll back to "0013_session-profile" allowing data loss
+    Then the report should mention "data was dropped from column apps.active_schema_id (0014_schema_builder)"
+    And the status head should be "0013_session-profile"
 
   Scenario: A guarded column holding data refuses the rollback, and nothing changes
     Given the database is migrated
@@ -50,7 +64,7 @@ Feature: Rolling migrations back on Postgres (spec 016)
     Then it should be refused with exit code 3 and "column sessions.name (0013_session-profile)"
     And the refusal should mention "--allow-data-loss"
     And the schema should equal the remembered schema
-    And the status head should be "0013_session-profile"
+    And the status head should be "0014_schema_builder"
 
   Scenario: The same rollback with data loss allowed runs and says what held data
     Given the database is migrated
@@ -68,46 +82,46 @@ Feature: Rolling migrations back on Postgres (spec 016)
     Given the database is migrated
     And I remember the schema
     When I roll back to "0011_apps" as a dry run
-    Then the report should be "dry run: would roll back 0013_session-profile, 0012_apps_schema_fetched_at; head would be 0011_apps"
+    Then the report should be "dry run: would roll back 0014_schema_builder, 0013_session-profile, 0012_apps_schema_fetched_at; head would be 0011_apps"
     And the schema should equal the remembered schema
-    And the status head should be "0013_session-profile"
+    And the status head should be "0014_schema_builder"
 
   Scenario: An irreversible migration is never rolled back, and its manual steps are printed
-    Given a migrations folder with an extra migration "0014_probe" whose down is irreversible
+    Given a migrations folder with an extra migration "0015_probe" whose down is irreversible
     And the database is migrated with that folder
     And I remember the schema
-    When I roll back to "0013_session-profile" with that folder
-    Then it should be refused with exit code 4 and "0014_probe is irreversible (the up cannot be undone)"
+    When I roll back to "0014_schema_builder" with that folder
+    Then it should be refused with exit code 4 and "0015_probe is irreversible (the up cannot be undone)"
     And the refusal should mention "by hand: 1. drop the probe table by hand; 2. delete its tracking row"
     And the refusal should be one line
     And its details should list "  1. drop the probe table by hand"
     And the schema should equal the remembered schema
 
   Scenario: A failing down statement undoes every step of the rollback
-    Given a migrations folder with extra migrations "0014_probe" whose down fails and "0015_probe" whose down works
+    Given a migrations folder with extra migrations "0015_probe" whose down fails and "0016_probe" whose down works
     And the database is migrated with that folder
     And I remember the schema
-    When I roll back to "0013_session-profile" with that folder
-    Then it should be refused with exit code 1 and "rolling back 0014_probe failed, so nothing was changed"
+    When I roll back to "0014_schema_builder" with that folder
+    Then it should be refused with exit code 1 and "rolling back 0015_probe failed, so nothing was changed"
     And the schema should equal the remembered schema
-    And the tracking table should hold 16 rows
+    And the tracking table should hold 17 rows
 
   Scenario: A database migrated by a newer image is refused, and its status head is unknown
-    Given a migrations folder with an extra migration "0014_probe" whose down works
+    Given a migrations folder with an extra migration "0015_probe" whose down works
     And the database is migrated with that folder
-    When I roll back to "0013_session-profile"
+    When I roll back to "0014_schema_builder"
     Then it should be refused with exit code 6 and "migrated by a newer image"
     And the status head should be "unknown"
 
   Scenario: The status of an empty and of a migrated database
-    Then the status should be head "none", 0 applied of 14, pending "0000_engines … 0013_session-profile"
+    Then the status should be head "none", 0 applied of 15, pending "0000_engines … 0014_schema_builder"
     When I migrate
-    Then the status should be head "0013_session-profile", 14 applied of 14, pending ""
+    Then the status should be head "0014_schema_builder", 15 applied of 15, pending ""
 
   Scenario: Two rollbacks at once: one rolls back, the other finds nothing to do
     Given the database is migrated
     When two rollbacks to "0011_apps" run at the same time
-    Then one should report "rolled back 0013_session-profile, 0012_apps_schema_fetched_at" and the other "nothing to roll back"
+    Then one should report "rolled back 0014_schema_builder, 0013_session-profile, 0012_apps_schema_fetched_at" and the other "nothing to roll back"
     And the status head should be "0011_apps"
 
   Scenario: A write in flight on a guarded table is waited for, then seen by the guard (spec 016 T008)
@@ -126,29 +140,29 @@ Feature: Rolling migrations back on Postgres (spec 016)
     Then no table should exist yet
     When the other session releases the migrations lock
     And migrating finishes
-    Then the status head should be "0013_session-profile"
+    Then the status head should be "0014_schema_builder"
 
   Scenario: Two migrates at once run one after the other, without a nested transaction (spec 016 T016)
     When two migrates run at the same time
     Then both migrates should succeed
     And every migration should be recorded once
-    And the status head should be "0013_session-profile"
+    And the status head should be "0014_schema_builder"
     And Postgres should not have warned about a transaction
     And the migrations lock should be free
 
   Scenario: A failing migration undoes every migration of its run and frees the lock (spec 016 T016)
     Given the database is migrated
     And I remember the schema
-    And a migrations folder with an extra migration "0014_probe" that works and "0015_probe" whose up fails
+    And a migrations folder with an extra migration "0015_probe" that works and "0016_probe" whose up fails
     When I migrate with that folder
     Then migrating should have failed with "division by zero"
     And the schema should equal the remembered schema
-    And the tracking table should hold 14 rows
+    And the tracking table should hold 15 rows
     And the migrations lock should be free
 
   Scenario: Migrate over a single client connection, as the test:db global setup does (spec 016 T016)
     When I migrate over a single client connection
-    Then the status head should be "0013_session-profile"
+    Then the status head should be "0014_schema_builder"
     And the migrations lock should be free
 
   Scenario: A migrate that cannot get the migrations lock fails, migrates nothing and closes its connection (spec 016 T016)
@@ -163,23 +177,23 @@ Feature: Rolling migrations back on Postgres (spec 016)
     And a session with the name "Ada" is stored
     When I roll back to "0012_apps_schema_fetched_at" as a dry run
     Then it should be refused with exit code 3 and "column sessions.name (0013_session-profile)"
-    And the status head should be "0013_session-profile"
+    And the status head should be "0014_schema_builder"
 
   Scenario: A migration whose down file is missing at rollback time is refused (spec 016 T011)
-    Given a migrations folder with an extra migration "0014_probe" whose down works
-    And the down file of "0014_probe" is removed from that folder
+    Given a migrations folder with an extra migration "0015_probe" whose down works
+    And the down file of "0015_probe" is removed from that folder
     And the database is migrated with that folder
     And I remember the schema
-    When I roll back to "0013_session-profile" with that folder
-    Then it should be refused with exit code 4 and "0014_probe has no down file (drizzle/down/0014_probe.sql)"
+    When I roll back to "0014_schema_builder" with that folder
+    Then it should be refused with exit code 4 and "0015_probe has no down file (drizzle/down/0015_probe.sql)"
     And the schema should equal the remembered schema
 
   Scenario: A malformed down file at rollback time fails, and nothing changes (spec 016 T011)
-    Given a migrations folder with an extra migration "0014_probe" whose down is "DROP TABLE \"probe_0014\";"
+    Given a migrations folder with an extra migration "0015_probe" whose down is "DROP TABLE \"probe_0015\";"
     And the database is migrated with that folder
     And I remember the schema
-    When I roll back to "0013_session-profile" with that folder
-    Then it should be refused with exit code 1 and "drizzle/down/0014_probe.sql is malformed"
+    When I roll back to "0014_schema_builder" with that folder
+    Then it should be refused with exit code 1 and "drizzle/down/0015_probe.sql is malformed"
     And the refusal should mention "nothing was changed"
     And the schema should equal the remembered schema
 

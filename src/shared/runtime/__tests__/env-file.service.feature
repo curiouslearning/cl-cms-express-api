@@ -15,7 +15,7 @@ Feature: Loading an env file
   Scenario: A missing file changes nothing
     When a missing env file is loaded into an empty environment
     Then the environment should be empty
-    And the loaded configuration should use port 3000
+    And the loaded configuration should use port 5713
 
   Scenario: Comments and lines that do not parse are ignored
     Given an env file containing "# a comment|LOG_LEVEL=warn|this line is not an assignment"

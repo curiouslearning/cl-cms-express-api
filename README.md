@@ -13,7 +13,7 @@ npm run db:seed           # load the mock fixtures; running it again changes not
 npm run dev
 ```
 
-The server listens on `PORT` (default 3000; locally the standalone API uses host port 5713, `PORT=5713`). Development
+The server listens on `PORT` (default 5713, the standalone API's local port; the image sets `PORT=3000`). Development
 runs in WSL with Docker: PostgreSQL 16 is a `postgres:16` container and the gates run in `node:22-bookworm-slim`
 containers, as described in [`env.README.md`](env.README.md#local-postgres). To run without any database, set `DATA_SOURCE=mock`: every
 repository is then an in-memory mock seeded from the fixtures (what `npm test` and CI use; data is lost on restart).
@@ -84,10 +84,44 @@ is re-checked on every request.
 | Manifests | `/api/manifests[/{id}]`, `POST /api/manifests/validation` | writes: editor; all-development is protected |
 | Publishing | `GET /api/publishing[/changes]`, `POST /api/publishing/{rebuild,publish}-requests` | requests: editor, 202 |
 | Tokens | `/api/mcp-tokens[/{id}]` | session only; `?scope=all` for admins |
-| Phonics | `/api/graphemes[/{id}[/image|/sounds[/{soundId}[/audio]]]]`, `/api/phonemes[/{id}]`, `/api/words[/{id}[/audio]]` | `?language=` on lists; writes and file `PUT`/`DELETE`: editor (spec 009) |
+| Phonics | `/api/graphemes[/{id}[/image|/usages|/sounds[/{soundId}[/audio|/usages]]]]`, `/api/phonemes[/{id}]`, `/api/words[/{id}[/audio|/usages]]` | `?language=` on lists; writes and file `PUT`/`DELETE`: editor (spec 009); referenced items cannot be deleted (409 `REFERENCED`, spec 017) |
+| Apps | `/api/apps[/{id}[/schema[/versions[/{revision}[/activate|/readiness]]|/activations|/check|/import]|/contents[/{contentId}[/versions[/prepare|/{versionId}]|/resolve]]]]` | apps and schemas: admin; contents: editor (specs 010, 017) |
+| Public | `/api/public/contents/{id}`, `/api/public/graphemes/{id}/image`, `…/sounds/{soundId}/audio`, `/api/public/words/{id}/audio` | no credential, any origin |
 
 Collections are JSON arrays, and absent values are `null`. Creates return `201` with `Location`, deletes `204`,
 and background work `202`. Errors use `{ "error": { "code", "message", "details?" } }`.
+
+### Apps, schema versions and content versions (spec 017)
+
+The CMS owns each app's content schema. An admin designs it in the schema builder as a **definition** (contract
+`specs/017-schema-builder/contracts/schema-builder-contract.md` §2), checked live (`POST …/schema/check`: errors,
+depth warnings, the suggested next version and the breaking changes against the latest version) and saved as an
+immutable, numbered **schema version** (`POST …/schema/versions`), compiled to an authoring and a public JSON Schema.
+Creating an app never fetches anything: `POST /api/apps` takes `{ name, url, definition }` (revision 1, active) or
+`{ name, url }` (no schema yet: `schemaStatus: needs-import` until an admin saves or imports a first version). A JSON
+Schema can be imported (`POST …/schema/import`, an upload or a one-time fetch of `<app url>/content-schema.json` on
+an admin's request); import never saves.
+
+- **Activation.** Each app has exactly one **active** version (`GET …/schema`, `app.schema`). Saving never activates
+  (except an app's first version). An admin activates a version (`POST …/schema/versions/{revision}/activate`),
+  refused with 409 `ACTIVATION_BLOCKED` while a content has no content version for it (`GET …/readiness` lists them),
+  and may switch back to an older one; every activation is recorded (`GET …/schema/activations`).
+- **Content versions.** Every write of a content document stores an immutable content version for a target schema
+  version (`schemaRevision`, default the active one), validated against it, with its grapheme, word and sound
+  references (`{ type, id }`) checked in the content's language and resolved into a snapshot. The newest per schema
+  version is live; the live one for the active version is served by `GET /api/public/contents/{id}` (the game and
+  the CMS launch preview), with `X-Content-Schema-Version`; it never serves an unresolved reference (409
+  `CONTENT_NOT_RESOLVED` / `CONTENT_VERSION_MISSING`). Editors prepare a version for another schema version by copying
+  one (`POST …/versions/prepare`), see outdated references per live version, and re-resolve one content at a time
+  (`POST …/resolve`). Referenced graphemes, sounds and words cannot be deleted; their usages are listed.
+- **Deprecated** (still working, answering `Deprecation` and `Link` headers): `POST /api/apps` with `schema`,
+  `PATCH /api/apps/{id}` with `schema` and `POST …/schema/reload` import the schema and save it as a version; after an
+  app's first version they never activate anything.
+- **Start-up sync.** At start-up the API sweeps orphaned rows, imports and activates the stored schema of each app
+  without a version (`source: legacy`, by `system`), imports a schema the previous release wrote as a new, inactive
+  version, and adopts the contents the previous release wrote as content versions (their references resolved with
+  `PUBLIC_API_BASE`). It is idempotent and never fails the start-up; an app that cannot be imported shows
+  `schemaStatus: needs-import` with `schemaProblems`.
 
 ### Data sources and mock data
 

@@ -12,16 +12,17 @@ Feature: Apps service rules
     And the app should have the schema version "3.0.0" and no schema fetch time
     And no schema should have been fetched
 
-  Scenario: Creating an app without a schema fetches it and records the fetch time from the clock
+  Scenario: Creating an app without a schema fetches nothing: the app has no schema yet
     Given "https://garden.example.org/content-schema.json" serves a schema at version "4.0.0"
     When "admin@curiouslearning.org" creates the app "Word Garden" without a schema
-    Then the app should have the schema version "4.0.0"
-    And the app should have the schema fetch time "2026-11-01T10:00:00.000Z"
-    And the schema should have been fetched from "https://garden.example.org/content-schema.json"
+    Then the app should have no schema version and the status "needs-import"
+    And the app should have the schema version "" and no schema fetch time
+    And no schema should have been fetched
 
   Scenario: A fetcher failure that is not a fetch problem is not turned into a 422
-    Given the fetcher breaks with "boom"
-    When "admin@curiouslearning.org" tries to create the app "Word Garden" without a schema
+    Given the app "Fetched" whose schema was fetched at "2026-10-30T00:00:00.000Z"
+    And the fetcher breaks with "boom"
+    When an admin tries to reload the schema of the app "Fetched"
     Then the error "boom" should be passed on
 
   Scenario: Reloading uses the clock

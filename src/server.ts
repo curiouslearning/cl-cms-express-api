@@ -48,7 +48,7 @@ const app = createApp({
 
 try {
   // CMS_DEPLOYMENT=test also adds the M23 test admins to the allowlist.
-  await startCms({ repositories, ...startOptionsFromEnv(env) });
+  await startCms({ repositories, ...startOptionsFromEnv(env), publicApiBase: env.PUBLIC_API_BASE, logger });
   // Seed and reset refuse a marked database, however they reach it (spec 015 T004).
   if (database) await markDatabaseDeployment({ db: database.db, deployment: env.CMS_DEPLOYMENT, logger });
 } catch (error: unknown) {

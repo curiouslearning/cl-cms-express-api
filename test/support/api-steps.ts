@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { createServer, request as httpRequest, type IncomingHttpHeaders } from 'node:http';
 import { connect } from 'node:net';
@@ -7,7 +7,9 @@ import path from 'node:path';
 import { strToU8, zipSync } from 'fflate';
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
 import request, { type Response, type Test } from 'supertest';
-import { ftmEnglishStarterFixture, ftmSchemaFixture } from '@/features/apps';
+// The explicit `.js` lets Node's ES module loader find the file (ajv has no `exports` map).
+import Ajv2020 from 'ajv/dist/2020.js';
+import { ftmDefinitionFixture, ftmEnglishStarterFixture, ftmSchemaFixture, ftmSchemaVersionFixture, type Definition } from '@/features/apps';
 import { fixtureZip, solidPng, type ContentItemRecord } from '@/features/content-items';
 import { hashToken, MCP_TOKEN_PREFIX, TOKEN_PERMISSIONS } from '@/features/mcp-tokens';
 import { SESSION_COOKIE } from '@/features/session';
@@ -107,7 +109,27 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     for (const [name, value] of Object.entries(headers)) req = req.set(name, value);
     response = await (body === undefined ? req : req.set('Content-Type', 'application/json').send(fill(body)));
     rememberCookie();
+    expectNoUnresolvedReference(method, fill(url));
   };
+
+  /**
+   * SC-010 (spec 017): no public content document ever holds an unresolved `{ type, id }` reference. Checked on every
+   * 200 from the public content endpoint in every scenario.
+   */
+  function expectNoUnresolvedReference(method: string, url: string): void {
+    if (method !== 'GET' || !url.toLowerCase().startsWith('/api/public/contents/') || response?.status !== 200) return;
+    const unresolved: unknown[] = [];
+    const scan = (value: unknown): void => {
+      if (Array.isArray(value)) value.forEach(scan);
+      else if (typeof value === 'object' && value !== null) {
+        const keys = Object.keys(value);
+        if (keys.length === 2 && keys.includes('type') && keys.includes('id')) unresolved.push(value);
+        Object.values(value).forEach(scan);
+      }
+    };
+    scan(response.body);
+    expect(unresolved).toEqual([]);
+  }
 
   const field = (path: string): unknown =>
     path.split('.').reduce<unknown>((value, key) => {
@@ -574,6 +596,7 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
 
   const anonymousGet = async (url: string): Promise<void> => {
     response = await request(ctx.app).get(fill(url));
+    expectNoUnresolvedReference('GET', fill(url));
   };
 
   const previewBase = (): string => {
@@ -1267,9 +1290,364 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     await send('PATCH', url, JSON.stringify({ data: { ...starterDocument(), [key]: value } }));
   });
 
+  // Schema builder (spec 017) -----------------------------------------------------------------------------------
+
+  type Node = Record<string, unknown>;
+  const fieldOf = (definition: Definition, name: string, key: string): Node => {
+    const owner = definition.definitions[name];
+    if (owner?.type !== 'object') throw new Error(`The FTM definition has no object definition "${name}"`);
+    const found = owner.fields.find((f) => f.key === key);
+    if (!found) throw new Error(`The FTM definition's "${name}" has no field "${key}"`);
+    return found;
+  };
+
+  /**
+   * The FTM 2.1.0 definition with a change: `the 3.0.0 change` (StoneText a grapheme reference, PromptAudio a sound
+   * reference, as the quickstart), `a new title`, `an optional field "<key>"`, or `no change`.
+   */
+  const ftmDefinitionWith = (change: string, version: string): Definition => {
+    const definition = ftmDefinitionFixture();
+    definition.schemaVersion = version;
+    if (change === 'the 3.0.0 change') {
+      fieldOf(definition, 'stone', 'StoneText')['node'] = { type: 'reference', title: 'Stone text', to: ['grapheme'] };
+      fieldOf(definition, 'prompt', 'PromptAudio')['node'] = { type: 'reference', title: 'Prompt recording', to: ['sound'] };
+    } else if (change === 'a new title') {
+      definition.root.title = 'Feed The Monster content (retitled)';
+    } else if (change.startsWith('an optional field ')) {
+      definition.root.fields.push({ key: change.slice('an optional field '.length).replaceAll('"', ''), required: false, node: { type: 'string' } });
+    } else if (change !== 'no change') {
+      throw new Error(`Unknown change "${change}"`);
+    }
+    return definition;
+  };
+
+  when(
+    /^I POST the FTM definition with (.+) at "([^"]*)" on (?:no base|base (\d+))( imported from an upload)? to "([^"]*)"$/,
+    async (change: string, version: string, base: string | undefined, imported: string | undefined, url: string) => {
+      const body: Record<string, unknown> = { definition: ftmDefinitionWith(change, version), baseRevision: base === undefined ? null : Number(base) };
+      if (imported !== undefined) body['importedFrom'] = { source: 'import-upload' };
+      await send('POST', url, JSON.stringify(body));
+    },
+  );
+
+  when(/^I check the FTM definition with (.+) at "([^"]*)" at "([^"]*)"$/, async (change: string, version: string, url: string) => {
+    await send('POST', url, JSON.stringify({ definition: ftmDefinitionWith(change, version) }));
+  });
+
+  when(/^I create the app "([^"]*)" at "([^"]*)" with the FTM definition with (.+) at "([^"]*)"$/, async (name: string, appUrl: string, change: string, version: string) => {
+    await send('POST', '/api/apps', JSON.stringify({ name, url: appUrl, definition: ftmDefinitionWith(change, version) }));
+  });
+
+  when(/^I import the FTM schema fixture by upload to "([^"]*)"$/, async (url: string) => {
+    await send('POST', url, JSON.stringify({ from: 'upload', schema: ftmSchemaFixture() }));
+  });
+
+  then(/^the response field "(.*)" should be exactly the FTM definition fixture$/, (path: string) => {
+    expect(JSON.stringify(field(path))).toBe(JSON.stringify(ftmDefinitionFixture()));
+  });
+
+  then(/^the response field "(.*)" should be a list whose "(.*)" values are "(.*)"$/, (path: string, key: string, values: string) => {
+    const items = field(path);
+    if (!Array.isArray(items)) throw new Error(`${path} is not a list: ${JSON.stringify(items)}`);
+    expect(items.map((item) => String((item as Record<string, unknown>)[key]))).toEqual(values === '' ? [] : values.split(', '));
+  });
+
+  then(/^the response list should have "(.*)" values "(.*)"$/, (key: string, values: string) => {
+    expect(list().map((item) => String((item as Record<string, unknown>)[key]))).toEqual(values === '' ? [] : values.split(', '));
+  });
+
+  then(/^the response field "(.*)" should contain an item with "(.*)" equal to (.+)$/, (path: string, key: string, json: string) => {
+    const items = field(path);
+    if (!Array.isArray(items)) throw new Error(`${path} is not a list: ${JSON.stringify(items)}`);
+    expect(items.some((item) => JSON.stringify((item as Record<string, unknown>)[key]) === JSON.stringify(JSON.parse(json)))).toBe(true);
+  });
+
+  then(/^the response field "(.*)" should be exactly the compiled schema of the FTM definition fixture$/, (path: string) => {
+    // Same keys in the same order: the seeded app holds its version 1's compiled authoring schema (spec 017).
+    expect(JSON.stringify(field(path))).toBe(JSON.stringify(ftmSchemaVersionFixture().compiled));
+  });
+
   then(/^the response field "(.*)" should be exactly the FTM schema fixture$/, (path: string) => {
     // Same keys in the same order: the stored schema comes back as it was sent.
     expect(JSON.stringify(field(path))).toBe(JSON.stringify(ftmSchemaFixture()));
+  });
+
+  // Content versions (spec 017) ---------------------------------------------------------------------------------
+
+  /** The seeded base phonics ids (phonics fixtures: `<prefix>-0000-4000-8000-0000000000NN`, NN = the letter's position). */
+  const seededId = (prefix: string, letter: string): string => {
+    const position = 'abcdefghijklmnopqrstuvwxyz'.indexOf(letter) + 1;
+    return `${prefix}-0000-4000-8000-${String(position === 0 ? 1 : position).padStart(12, '0')}`;
+  };
+
+  /**
+   * The English starter converted for "the 3.0.0 change": each StoneText becomes a reference to the seeded grapheme of
+   * its letter, each PromptAudio a reference to the seeded sound of its prompt's letter ("a" for anything else).
+   */
+  const starterFor300 = (): Record<string, unknown> => {
+    const document = starterDocument();
+    const letterOf = (value: unknown): string => (typeof value === 'string' && /^[a-z]$/.test(value) ? value : 'a');
+    const visit = (value: unknown): void => {
+      if (Array.isArray(value)) {
+        value.forEach(visit);
+        return;
+      }
+      if (typeof value !== 'object' || value === null) return;
+      const node = value as Record<string, unknown>;
+      if ('StoneText' in node) node['StoneText'] = { type: 'grapheme', id: seededId('10000000', letterOf(node['StoneText'])) };
+      if ('PromptAudio' in node) node['PromptAudio'] = { type: 'sound', id: seededId('30000000', letterOf(node['PromptText'])) };
+      Object.values(node).forEach(visit);
+    };
+    visit(document);
+    return document;
+  };
+
+  when(
+    /^I POST the English starter fixture converted to the 3.0.0 change as "([^"]*)" in "([^"]*)" for schema revision (\d+) to "([^"]*)"$/,
+    async (name: string, lang: string, revision: string, url: string) => {
+      await send('POST', url, JSON.stringify({ name, langCode: lang, schemaRevision: Number(revision), data: starterFor300() }));
+    },
+  );
+
+  when(/^I POST the English starter fixture as "([^"]*)" in "([^"]*)" for schema revision (\d+) to "([^"]*)"$/, async (name: string, lang: string, revision: string, url: string) => {
+    await send('POST', url, JSON.stringify({ name, langCode: lang, schemaRevision: Number(revision), data: starterDocument() }));
+  });
+
+  when(/^I PATCH "([^"]*)" with the English starter fixture converted to the 3.0.0 change for schema revision (\d+)$/, async (url: string, revision: string) => {
+    await send('PATCH', url, JSON.stringify({ schemaRevision: Number(revision), data: starterFor300() }));
+  });
+
+  when(/^I PATCH "([^"]*)" with the English starter fixture titled "([^"]*)" for schema revision (\d+)$/, async (url: string, title: string, revision: string) => {
+    await send('PATCH', url, JSON.stringify({ schemaRevision: Number(revision), data: { ...starterDocument(), title } }));
+  });
+
+  when(
+    /^I PATCH "([^"]*)" with the English starter fixture converted to the 3.0.0 change for schema revision (\d+) based on "([^"]*)"$/,
+    async (url: string, revision: string, versionId: string) => {
+      await send('PATCH', url, JSON.stringify({ schemaRevision: Number(revision), data: starterFor300(), basedOnVersionId: fill(versionId) }));
+    },
+  );
+
+  then(/^every item of the response field "([^"]*)" should have a "([^"]*)" matching "(.*)"$/, (path: string, key: string, pattern: string) => {
+    const items = field(path);
+    if (!Array.isArray(items) || items.length === 0) throw new Error(`Expected a non-empty list at ${path}`);
+    for (const item of items) expect(String((item as Record<string, unknown>)[key])).toMatch(new RegExp(pattern));
+  });
+
+  /** Response bodies and fields remembered as exact JSON text. */
+  const rememberedJson = new Map<string, string>();
+
+  given(/^I remember the response body as "([^"]*)"$/, (name: string) => {
+    rememberedJson.set(name, last().text);
+  });
+
+  then(/^the response body should be exactly the remembered "([^"]*)"$/, (name: string) => {
+    expect(last().text).toBe(rememberedJson.get(name));
+  });
+
+  given(/^I remember the response field "([^"]*)" as the JSON "([^"]*)"$/, (path: string, name: string) => {
+    rememberedJson.set(name, JSON.stringify(field(path)));
+  });
+
+  then(/^the response field "([^"]*)" should be exactly the remembered JSON "([^"]*)"$/, (path: string, name: string) => {
+    expect(JSON.stringify(field(path))).toBe(rememberedJson.get(name));
+  });
+
+  // The previous release (spec 017, contract §8.3.4): it writes apps and contents without this release's bookkeeping.
+  let previousEdits = 0;
+
+  given(/^the previous release registered the app "([^"]*)" at "([^"]*)" with the schema:$/, async (name: string, url: string, json: string) => {
+    const schema = JSON.parse(fill(json)) as Record<string, unknown>;
+    const at = new Date('2026-10-20T00:00:00.000Z');
+    const row = await ctx.repositories.apps.insertApp({
+      id: randomUUID(),
+      name,
+      url,
+      schema,
+      schemaVersion: String(schema['x-schema-version']),
+      schemaFetchedAt: null,
+      activeSchemaId: null,
+      createdAt: at,
+      updatedAt: at,
+      createdBy: 'admin@curiouslearning.org',
+    });
+    if (typeof row !== 'object') throw new Error(`The app was not stored: ${row}`);
+    remembered['previousApp'] = row.id;
+  });
+
+  given(/^the previous release wrote the FTM schema at version "([^"]*)" into the app "([^"]*)"$/, async (version: string, appId: string) => {
+    const written = await ctx.repositories.apps.updateApp(fill(appId), { schema: { ...ftmSchemaFixture(), 'x-schema-version': version }, schemaVersion: version });
+    if (typeof written !== 'object') throw new Error(`The app was not updated: ${written}`);
+  });
+
+  given(/^the previous release edited the content "([^"]*)" with the English starter fixture titled "([^"]*)"(?: stamped "([^"]*)")?$/, async (contentId: string, title: string, stamp: string | undefined) => {
+    // It writes the mirror, its stamp and updatedAt, never syncedAt.
+    const current = await ctx.repositories.apps.findContent(fill(contentId));
+    if (!current) throw new Error(`No content ${contentId}`);
+    const app = await ctx.repositories.apps.findApp(current.appId);
+    const written = await ctx.repositories.apps.updateContent(current.id, {
+      data: { ...starterDocument(), title },
+      schemaVersion: stamp ?? app?.schemaVersion ?? current.schemaVersion,
+      // A later time for every edit, so each one differs from the sync time this release recorded.
+      updatedAt: new Date(Date.parse('2026-10-21T00:00:00.000Z') + 60_000 * (previousEdits += 1)),
+      updatedBy: 'editor@curiouslearning.org',
+      syncedAt: current.syncedAt,
+    });
+    if (typeof written !== 'object') throw new Error(`The content was not updated: ${written}`);
+  });
+
+  given(
+    /^the previous release wrote the FTM schema still at version "([^"]*)" but also requiring the string "([^"]*)" into the app "([^"]*)"$/,
+    async (version: string, property: string, appId: string) => {
+      const schema = ftmSchemaFixture();
+      const properties = schema['properties'];
+      const required = schema['required'];
+      if (typeof properties !== 'object' || properties === null || !Array.isArray(required)) throw new Error('Unexpected FTM schema fixture');
+      schema['x-schema-version'] = version;
+      schema['properties'] = { ...properties, [property]: { type: 'string' } };
+      schema['required'] = [...(required as unknown[]), property];
+      const written = await ctx.repositories.apps.updateApp(fill(appId), { schema, schemaVersion: version });
+      if (typeof written !== 'object') throw new Error(`The app was not updated: ${written}`);
+    },
+  );
+
+  given(/^the previous release edited the content "([^"]*)" with:$/, async (contentId: string, json: string) => {
+    const current = await ctx.repositories.apps.findContent(fill(contentId));
+    if (!current) throw new Error(`No content ${contentId}`);
+    const written = await ctx.repositories.apps.updateContent(current.id, {
+      data: JSON.parse(fill(json)) as Record<string, unknown>,
+      updatedAt: new Date(Date.parse('2026-10-21T00:00:00.000Z') + 60_000 * (previousEdits += 1)),
+      updatedBy: 'editor@curiouslearning.org',
+      syncedAt: current.syncedAt,
+    });
+    if (typeof written !== 'object') throw new Error(`The content was not updated: ${written}`);
+  });
+
+  given(/^the grapheme "([^"]*)" is deleted behind the guard$/, async (id: string) => {
+    // As a delete racing a content save would leave it (research R13): the reference rows stay.
+    const deleted = await ctx.repositories.phonics.deleteGrapheme(fill(id));
+    if (typeof deleted !== 'object') throw new Error(`The grapheme was not deleted: ${deleted}`);
+  });
+
+  // The previous release's schema checks (016 head): strict Ajv 2020 knowing x-schema-version and x-cms-source only.
+  const previousReleaseValidator = (schema: Record<string, unknown>) => {
+    const ajv = new Ajv2020({ strict: true, allErrors: true });
+    ajv.addKeyword({ keyword: 'x-schema-version', schemaType: 'string' });
+    ajv.addKeyword({ keyword: 'x-cms-source' });
+    return ajv.compile(schema);
+  };
+  const storedSchemaOf = async (appId: string): Promise<Record<string, unknown>> => {
+    const app = await ctx.repositories.apps.findApp(fill(appId));
+    if (!app) throw new Error(`No app ${appId}`);
+    return app.schema;
+  };
+  /** The 3.0.0 starter, or a variant the 3.0.0 schema refuses. */
+  const starter300Variant = (variant: string): Record<string, unknown> => {
+    const doc = starterFor300();
+    const levels = doc['Levels'] as { Puzzles: { targetstones: Record<string, unknown>[] }[] }[];
+    const stone = levels[0]?.Puzzles[0]?.targetstones[0];
+    if (!stone) throw new Error('Unexpected starter shape');
+    if (variant === 'with StoneText "a"') stone['StoneText'] = 'a';
+    else if (variant === 'with a StoneText id "a"') stone['StoneText'] = { type: 'grapheme', id: 'a' };
+    else if (variant === 'with a StoneText of type "word"') stone['StoneText'] = { type: 'word', id: seededId('10000000', 'a') };
+    else if (variant !== '') throw new Error(`Unknown variant ${variant}`);
+    return doc;
+  };
+
+  then(/^the stored schema of the app "([^"]*)" should hold no "x-cms-ref"$/, async (appId: string) => {
+    expect(JSON.stringify(await storedSchemaOf(appId))).not.toContain('x-cms-ref');
+  });
+
+  then(/^the response field "([^"]*)" should be exactly the compiled schema of revision (\d+) of the app "([^"]*)"$/, async (path: string, revision: string, appId: string) => {
+    const version = await ctx.repositories.apps.findSchemaVersion(fill(appId), Number(revision));
+    expect(JSON.stringify(field(path))).toBe(JSON.stringify(version?.compiled));
+  });
+
+  then(
+    /^with the previous release's keywords the stored schema of the app "([^"]*)", like the compiled schema of its revision (\d+), should judge:$/,
+    async (appId: string, revision: string, rows: { document: string; valid: string }[]) => {
+      const mirror = previousReleaseValidator(await storedSchemaOf(appId));
+      const version = await ctx.repositories.apps.findSchemaVersion(fill(appId), Number(revision));
+      if (!version) throw new Error('No such revision');
+      const full = new Ajv2020({ strict: true, allErrors: true });
+      full.addKeyword({ keyword: 'x-schema-version', schemaType: 'string' });
+      full.addKeyword({ keyword: 'x-cms-source' });
+      full.addKeyword({ keyword: 'x-cms-ref' });
+      const compiled = full.compile(version.compiled);
+      for (const { document, valid } of rows) {
+        const doc = starter300Variant(document.replace(/^the 3\.0\.0 starter ?/, ''));
+        expect({ document, mirror: mirror(doc), compiled: compiled(doc) }).toEqual({ document, mirror: valid === 'yes', compiled: valid === 'yes' });
+      }
+    },
+  );
+
+  given(
+    /^the previous release, validating against the stored schema, edited the content "([^"]*)" with the 3\.0\.0 starter titled "([^"]*)"$/,
+    async (contentId: string, title: string) => {
+      const current = await ctx.repositories.apps.findContent(fill(contentId));
+      if (!current) throw new Error(`No content ${contentId}`);
+      const app = await ctx.repositories.apps.findApp(current.appId);
+      if (!app) throw new Error('No app');
+      const data = { ...starterFor300(), title };
+      expect(previousReleaseValidator(app.schema)(data)).toBe(true);
+      const written = await ctx.repositories.apps.updateContent(current.id, {
+        data,
+        schemaVersion: app.schemaVersion,
+        updatedAt: new Date(Date.parse('2026-10-21T00:00:00.000Z') + 60_000 * (previousEdits += 1)),
+        updatedBy: 'editor@curiouslearning.org',
+        syncedAt: current.syncedAt,
+      });
+      if (typeof written !== 'object') throw new Error(`The content was not updated: ${written}`);
+    },
+  );
+
+  given(/^the previous release PATCHed the stored schema of the app "([^"]*)" back at version "([^"]*)"$/, async (appId: string, version: string) => {
+    // What its PATCH does: the schema must compile with its keywords; it is stored as sent.
+    const schema = { ...(await storedSchemaOf(appId)), 'x-schema-version': version };
+    previousReleaseValidator(schema);
+    const written = await ctx.repositories.apps.updateApp(fill(appId), { schema, schemaVersion: version });
+    if (typeof written !== 'object') throw new Error(`The app was not updated: ${written}`);
+  });
+
+  when('the CMS starts again', async () => {
+    await ctx.restart();
+  });
+
+  then(/^the content "([^"]*)" should have (\d+) content versions?$/, async (id: string, count: string) => {
+    expect(await ctx.repositories.apps.listContentVersions(fill(id))).toHaveLength(Number(count));
+  });
+
+  given(/^the previous release created the content "([^"]*)" in "([^"]*)" of the app "([^"]*)"(?: stamped "([^"]*)")? with:$/, async (name: string, lang: string, appId: string, stamp: string | undefined, json: string) => {
+    // Written without a content version, as the previous release does (contract §8.3.4).
+    const app = await ctx.repositories.apps.findApp(fill(appId));
+    if (!app) throw new Error(`No app ${appId}`);
+    const at = new Date('2026-10-20T00:00:00.000Z');
+    const row = await ctx.repositories.apps.insertContent({
+      id: randomUUID(),
+      appId: app.id,
+      name,
+      langCode: lang,
+      schemaVersion: stamp ?? app.schemaVersion,
+      data: JSON.parse(fill(json)) as Record<string, unknown>,
+      createdAt: at,
+      updatedAt: at,
+      createdBy: 'editor@curiouslearning.org',
+      updatedBy: 'editor@curiouslearning.org',
+      syncedAt: null,
+    });
+    if (typeof row !== 'object') throw new Error(`The content was not stored: ${row}`);
+    // The previous release knows nothing of the sync time.
+    await ctx.repositories.apps.updateContent(row.id, { syncedAt: null });
+    remembered['legacy'] = row.id;
+  });
+
+  then(/^the response should validate against the public schema of revision (\d+) of the app "([^"]*)"$/, async (revision: string, appId: string) => {
+    const version = await ctx.repositories.apps.findSchemaVersion(fill(appId), Number(revision));
+    if (!version) throw new Error(`No revision ${revision} of ${appId}`);
+    const ajv = new Ajv2020({ strict: true, allErrors: true });
+    ajv.addKeyword({ keyword: 'x-schema-version', schemaType: 'string' });
+    const validate = ajv.compile(version.publicSchema);
+    expect({ valid: validate(last().body), errors: validate.errors ?? [] }).toEqual({ valid: true, errors: [] });
   });
 };
 

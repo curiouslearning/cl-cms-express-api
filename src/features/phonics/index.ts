@@ -10,6 +10,7 @@ import {
   createWordsRouter,
   type MediaLimits,
 } from './phonics.routes';
+import { projectReferences, type Projected, type ReferenceTarget } from './phonics.projection';
 import { createPhonicsService, type PhonicsServiceDeps } from './phonics.service';
 
 export type {
@@ -27,7 +28,25 @@ export { formatFtmReport, ftmSourceDir, seedFtm, type FtmSeedReport } from './ph
 export { createMockPhonicsRepository } from './phonics.repository.mock';
 export { countPhonicsRows, createPostgresPhonicsRepository, seedPhonics } from './phonics.repository.postgres';
 export { graphemeSoundsTable, graphemesTable, phonemesTable, wordSegmentsTable, wordsTable } from './phonics.schema';
-export type { Grapheme, Phoneme, PhonemeRef, SegmentSound, Sound, Word, WordSegment } from './phonics.types';
+export type { Grapheme, Phoneme, PhonemeRef, SegmentSound, Sound, Usage, Word, WordSegment } from './phonics.types';
+export type { ReferencePorts } from './phonics.service';
+export {
+  referenceKey,
+  type Projected,
+  type PublicGrapheme,
+  type PublicGraphemeSound,
+  type PublicProjection,
+  type PublicSound,
+  type PublicWord,
+  type ReferenceTarget,
+  type ReferenceType,
+} from './phonics.projection';
+
+/** The public projections of references (spec 017), for the apps feature's start-up sync (wired in app.ts). */
+export const phonicsReferenceProjector =
+  (repository: PhonicsServiceDeps['repository']) =>
+  (languageCode: string, refs: readonly ReferenceTarget[], base: string): Promise<Map<string, Projected>> =>
+    projectReferences(repository, languageCode, refs, base);
 
 export interface PhonicsModuleDeps extends PhonicsServiceDeps {
   /** Where grapheme images and sound/word audio are stored. */
@@ -48,6 +67,8 @@ export interface PhonicsModule {
   publicWordAudio: Router;
   /** Graphemes + phonemes + words of a language, for the languages feature's delete guard. */
   countForLanguage: (languageCode: string) => Promise<number>;
+  /** The public projections of references in a language (spec 017), for the apps feature. */
+  projectReferences: (languageCode: string, refs: readonly ReferenceTarget[], base: string) => Promise<Map<string, Projected>>;
 }
 
 /** Composition root for the phonics feature. */
@@ -62,5 +83,6 @@ export function phonicsModule({ objects, mediaLimits = {}, publicApiBase, ...dep
     publicGraphemeAudio: createPublicGraphemeAudioRouter(media),
     publicWordAudio: createPublicWordAudioRouter(media),
     countForLanguage: service.countForLanguage,
+    projectReferences: (languageCode, refs, base) => projectReferences(deps.repository, languageCode, refs, base),
   };
 }

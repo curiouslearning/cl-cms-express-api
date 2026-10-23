@@ -1,0 +1,276 @@
+{
+  "cms-grapheme": {
+    "title": "Grapheme",
+    "description": "A grapheme picked in the CMS, resolved when the content was saved: its text, image and sounds. Open: the CMS may add keys; readers ignore unknown keys.",
+    "type": "object",
+    "required": [
+      "type",
+      "id",
+      "text",
+      "imageUrl",
+      "sounds"
+    ],
+    "properties": {
+      "type": {
+        "title": "Kind",
+        "enum": [
+          "grapheme"
+        ]
+      },
+      "id": {
+        "title": "Grapheme id",
+        "type": "string",
+        "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+      },
+      "text": {
+        "title": "Text",
+        "description": "The letter or letter group, e.g. \"a\" or \"sh\".",
+        "type": "string",
+        "minLength": 1
+      },
+      "imageUrl": {
+        "title": "Image URL",
+        "description": "Absolute URL of the grapheme image, or null when it has none.",
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "sounds": {
+        "title": "Sounds",
+        "description": "The grapheme's sounds, in the grapheme's sort order.",
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/cms-grapheme-sound"
+        }
+      }
+    }
+  },
+  "cms-word": {
+    "title": "Word",
+    "description": "A word picked in the CMS, resolved when the content was saved: its text, recording and segments. Open: the CMS may add keys; readers ignore unknown keys.",
+    "type": "object",
+    "required": [
+      "type",
+      "id",
+      "text",
+      "audioUrl",
+      "segments"
+    ],
+    "properties": {
+      "type": {
+        "title": "Kind",
+        "enum": [
+          "word"
+        ]
+      },
+      "id": {
+        "title": "Word id",
+        "type": "string",
+        "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+      },
+      "text": {
+        "title": "Text",
+        "description": "The word, e.g. \"cat\".",
+        "type": "string",
+        "minLength": 1
+      },
+      "audioUrl": {
+        "title": "Recording URL",
+        "description": "Absolute URL of the recording (a CMS public audio link), or null when there is no recording yet. The game plays nothing for null.",
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "segments": {
+        "title": "Segments",
+        "description": "The graphemes of the word in word order, each with the grapheme sound it makes in this word.",
+        "type": "array",
+        "items": {
+          "title": "Segment",
+          "type": "object",
+          "required": [
+            "grapheme",
+            "sound"
+          ],
+          "properties": {
+            "grapheme": {
+              "title": "Grapheme",
+              "description": "The grapheme of this segment.",
+              "type": "object",
+              "required": [
+                "id",
+                "text"
+              ],
+              "properties": {
+                "id": {
+                  "title": "Grapheme id",
+                  "type": "string",
+                  "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+                },
+                "text": {
+                  "title": "Grapheme text",
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "sound": {
+              "$ref": "#/$defs/cms-grapheme-sound"
+            }
+          }
+        }
+      }
+    }
+  },
+  "cms-sound": {
+    "title": "Sound",
+    "description": "One sound of a grapheme (a grapheme-phoneme correspondence) picked in the CMS, with its recording and its grapheme. Open: the CMS may add keys; readers ignore unknown keys.",
+    "type": "object",
+    "required": [
+      "type",
+      "id",
+      "phoneme",
+      "audioUrl",
+      "grapheme"
+    ],
+    "properties": {
+      "type": {
+        "title": "Kind",
+        "enum": [
+          "sound"
+        ]
+      },
+      "id": {
+        "title": "Sound id",
+        "type": "string",
+        "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+      },
+      "phoneme": {
+        "title": "Phoneme",
+        "description": "The phoneme of the sound: its display label (for example \"/k/\") and its IPA symbol, or null.",
+        "type": "object",
+        "required": [
+          "label",
+          "ipa"
+        ],
+        "properties": {
+          "label": {
+            "title": "Phoneme label",
+            "type": "string"
+          },
+          "ipa": {
+            "title": "IPA",
+            "description": "IPA symbol of the phoneme, or null when not set.",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "audioUrl": {
+        "title": "Recording URL",
+        "description": "Absolute URL of the recording (a CMS public audio link), or null when there is no recording yet. The game plays nothing for null.",
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "grapheme": {
+        "title": "Grapheme",
+        "description": "The grapheme this sound belongs to.",
+        "type": "object",
+        "required": [
+          "id",
+          "text"
+        ],
+        "properties": {
+          "id": {
+            "title": "Grapheme id",
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+          },
+          "text": {
+            "title": "Grapheme text",
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    }
+  },
+  "cms-grapheme-sound": {
+    "title": "Grapheme sound",
+    "description": "A sound inside a grapheme (sounds) or a word (segments): its phoneme and recording. Open: the CMS may add keys; readers ignore unknown keys.",
+    "type": "object",
+    "required": [
+      "id",
+      "phoneme",
+      "audioUrl"
+    ],
+    "properties": {
+      "id": {
+        "title": "Sound id",
+        "type": "string",
+        "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+      },
+      "phoneme": {
+        "title": "Phoneme",
+        "description": "The phoneme of the sound: its display label (for example \"/k/\") and its IPA symbol, or null.",
+        "type": "object",
+        "required": [
+          "label",
+          "ipa"
+        ],
+        "properties": {
+          "label": {
+            "title": "Phoneme label",
+            "type": "string"
+          },
+          "ipa": {
+            "title": "IPA",
+            "description": "IPA symbol of the phoneme, or null when not set.",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "audioUrl": {
+        "title": "Recording URL",
+        "description": "Absolute URL of the recording (a CMS public audio link), or null when there is no recording yet. The game plays nothing for null.",
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    }
+  }
+}

@@ -14,7 +14,7 @@ import { DOWN_FOLDER, readJournal, type JournalEntry } from '../migrations';
 import { formatRollback, migrationStatus, rollbackMigrations, type RollbackOptions } from '../rollback';
 import { seedDatabase } from '../seed';
 
-// Walking 14 migrations up, down and up again on a fresh database takes a few seconds.
+// Walking every migration up, down and up again on a fresh database takes a few seconds.
 jest.setTimeout(120_000);
 
 /** How long the after-scenario clean-up (closing the pool, dropping the scratch database) may take. */
@@ -314,6 +314,18 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
       });
     },
   );
+
+  and('the seeded schema versions and activations are removed', async () => {
+    // Spec 017: the seed holds Feed The Monster's version 1 (app_schema_versions, app_schema_activations and the
+    // apps.active_schema_id pointer) and the starter's content version (app_content_versions, app_contents.synced_at),
+    // all guarded by the down of 0014_schema_builder.
+    await db().execute(sql`delete from app_content_references`);
+    await db().execute(sql`delete from app_content_versions`);
+    await db().execute(sql`update app_contents set synced_at = null`);
+    await db().execute(sql`delete from app_schema_activations`);
+    await db().execute(sql`delete from app_schema_versions`);
+    await db().execute(sql`update apps set active_schema_id = null`);
+  });
 
   and(/^a session with the name "(.*)" is stored$/, async (name: string) => {
     await db().execute(sql`insert into sessions (id, email, created_at, name) values ('s1', 'ada@example.org', now(), ${name})`);

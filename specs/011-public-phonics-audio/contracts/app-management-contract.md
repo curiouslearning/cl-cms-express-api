@@ -1,5 +1,9 @@
 # App management — cross-project contract
 
+> **Superseded in part by v5**: `specs/017-schema-builder/contracts/schema-builder-contract.md` (schema versions,
+> activation, content versions, resolved references; the CMS no longer fetches `content-schema.json` by itself).
+> Where they differ, v5 wins. The text below is kept as written for spec 011.
+
 Status: draft v3 (2026-10-14; v2 added schema discovery, schema reload and the schema-driven content form — §4; v3 adds CMS grapheme/word pickers and public phonics audio — §5). Owner: orchestrator. Projects: `ftm-cms/` (FTM fork), `cl-cms-express-api/`, `cl-cms-app/`.
 
 ## Goal

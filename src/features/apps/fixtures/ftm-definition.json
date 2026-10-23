@@ -1,0 +1,423 @@
+{
+  "format": "cms-definition/1",
+  "schemaVersion": "2.1.0",
+  "root": {
+    "type": "object",
+    "title": "Feed The Monster content document",
+    "description": "The level content for one language of Feed The Monster: game title, feedback texts and audios, and the list of levels with their puzzles. The game loads this document from the URL in the `content` launch parameter. It has the same shape as the historical lang/<language>/ftm_<language>.json files.",
+    "fields": [
+      {
+        "key": "title",
+        "required": true,
+        "node": {
+          "type": "string",
+          "title": "Game title",
+          "description": "Game title shown on the start screen, in the content's language (for example \"Feed the Monster\"). Titles longer than 20 characters are shown in a smaller font.",
+          "minLength": 1
+        }
+      },
+      {
+        "key": "RightToLeft",
+        "required": true,
+        "node": {
+          "type": "boolean",
+          "title": "Right-to-left script",
+          "description": "Set to true for right-to-left scripts (Arabic, Farsi, Pashto, Urdu, ...). Controls the writing direction of the prompt text. Leave false for left-to-right scripts.",
+          "default": false
+        }
+      },
+      {
+        "key": "FeedbackTexts",
+        "required": true,
+        "node": {
+          "type": "array",
+          "title": "Praise words",
+          "description": "Praise words shown after a correct answer, in order: \"Fantastic!\", \"Great!\", \"Amazing!\" (translated). The game uses at most the first three. Should line up one-to-one with FeedbackAudios.",
+          "items": {
+            "type": "string",
+            "title": "Praise word",
+            "description": "One translated praise word.",
+            "minLength": 1
+          },
+          "minItems": 1,
+          "maxItems": 3
+        }
+      },
+      {
+        "key": "FeedbackAudios",
+        "required": true,
+        "node": {
+          "type": "array",
+          "title": "Praise recordings",
+          "description": "Recordings of the praise words, in the same order as FeedbackTexts (fantastic, great, amazing). The game uses at most the first three.",
+          "items": {
+            "type": "ref",
+            "definition": "audioUrl"
+          },
+          "minItems": 1,
+          "maxItems": 3
+        }
+      },
+      {
+        "key": "OtherAudios",
+        "required": true,
+        "node": {
+          "type": "map",
+          "title": "Other voice-over recordings",
+          "description": "Extra voice-over clips, keyed by the English phrase they say. The game recognises \"Select your player\", \"Watch me grow\" and \"Are you sure\". Every value is an audio URL.",
+          "values": {
+            "type": "ref",
+            "definition": "audioUrl"
+          },
+          "fields": [
+            {
+              "key": "Select your player",
+              "required": false,
+              "node": {
+                "type": "ref",
+                "title": "\"Select your player\" recording",
+                "description": "Recording of \"Select your player\".",
+                "definition": "audioUrl"
+              }
+            },
+            {
+              "key": "Watch me grow",
+              "required": false,
+              "node": {
+                "type": "ref",
+                "title": "\"Watch me grow\" recording",
+                "description": "Recording of \"Watch me grow\".",
+                "definition": "audioUrl"
+              }
+            },
+            {
+              "key": "Are you sure",
+              "required": false,
+              "node": {
+                "type": "ref",
+                "title": "\"Are you sure?\" recording",
+                "description": "Recording of \"Are you sure?\" (exit confirmation).",
+                "definition": "audioUrl"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "key": "majversion",
+        "required": true,
+        "node": {
+          "type": "integer",
+          "title": "Content major version",
+          "description": "Major version of this content. Together with minversion it forms the content version (majversion.minversion) that the game uses to detect new content and refresh its offline cache. Increase it (or minversion) whenever you publish a change.",
+          "minimum": 0
+        }
+      },
+      {
+        "key": "minversion",
+        "required": true,
+        "node": {
+          "type": "integer",
+          "title": "Content minor version",
+          "description": "Minor version of this content. See majversion.",
+          "minimum": 0
+        }
+      },
+      {
+        "key": "langname",
+        "required": false,
+        "node": {
+          "type": "string",
+          "title": "Language name",
+          "description": "Display name of the language, usually upper case (for example \"ENGLISH\"). When the launch URL has no cr_lang parameter, the game uses it lowercased (\"english\") as the language for fonts, analytics and saved progress; without either, it uses english. Recommended.",
+          "minLength": 1
+        }
+      },
+      {
+        "key": "version",
+        "required": false,
+        "node": {
+          "type": "union",
+          "title": "Legacy version",
+          "description": "Legacy single version string, shown in debug builds only when majversion/minversion are missing. Not needed for new content.",
+          "options": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        }
+      },
+      {
+        "key": "aboutCompany",
+        "required": false,
+        "node": {
+          "type": "string",
+          "title": "About text (legacy)",
+          "description": "Optional legacy \"about\" text. The game stores it but does not display it today."
+        }
+      },
+      {
+        "key": "descriptionText",
+        "required": false,
+        "node": {
+          "type": "string",
+          "title": "Description text (legacy)",
+          "description": "Optional legacy description text. The game stores it but does not display it today."
+        }
+      },
+      {
+        "key": "Levels",
+        "required": true,
+        "node": {
+          "type": "array",
+          "title": "Levels",
+          "description": "The levels in play order. The first level is level 0. The level selection map shows them in this order.",
+          "items": {
+            "type": "ref",
+            "definition": "level"
+          },
+          "minItems": 1
+        }
+      }
+    ]
+  },
+  "definitions": {
+    "audioUrl": {
+      "type": "string",
+      "title": "Audio URL",
+      "description": "Absolute http(s) URL of a recording, for example https://feedthemonster.curiouscontent.org/lang/english/audios/a.mp3 or a CMS public audio link. Other hosts must allow cross-origin requests (Access-Control-Allow-Origin). MP3 or WAV plays everywhere; OGG and WebM play only where the browser can decode them (Chromium-based browsers, Android WebView and Firefox do; Safari and iOS vary by version). (Some older content has a leading space before the URL; it is tolerated but should be avoided.)",
+      "pattern": "^\\s*https?://\\S+$"
+    },
+    "level": {
+      "type": "object",
+      "title": "Level",
+      "description": "One level: its settings (LevelMeta) and its puzzles.",
+      "fields": [
+        {
+          "key": "LevelMeta",
+          "required": true,
+          "node": {
+            "type": "ref",
+            "title": "Level settings",
+            "definition": "levelMeta"
+          }
+        },
+        {
+          "key": "Puzzles",
+          "required": true,
+          "node": {
+            "type": "array",
+            "title": "Puzzles",
+            "description": "The puzzles (segments) of the level, played in order. A level is usually 4 or 5 puzzles.",
+            "items": {
+              "type": "ref",
+              "definition": "puzzle"
+            },
+            "minItems": 1
+          }
+        }
+      ]
+    },
+    "levelMeta": {
+      "type": "object",
+      "title": "Level settings",
+      "description": "Settings for a level.",
+      "fields": [
+        {
+          "key": "LevelNumber",
+          "required": true,
+          "node": {
+            "type": "integer",
+            "title": "Level number",
+            "description": "Zero-based level number. Should match the level's position in Levels. Used for progress, scoring, tutorials and the background season (it changes every 10 levels).",
+            "minimum": 0
+          }
+        },
+        {
+          "key": "PromptType",
+          "required": true,
+          "node": {
+            "type": "enum",
+            "title": "Prompt type",
+            "description": "How the prompt is given. \"Visible\": the letter or word is shown on screen (and can be played). \"Hidden\": only an audio play button is shown, so the child must listen (sound puzzles).",
+            "values": [
+              "Visible",
+              "Hidden"
+            ],
+            "default": "Visible"
+          }
+        },
+        {
+          "key": "LevelType",
+          "required": true,
+          "node": {
+            "type": "enum",
+            "title": "Level type",
+            "description": "The kind of puzzle. \"LetterOnly\": feed the monster the single letter in the prompt. \"LetterInWord\": the prompt is a word and the child feeds its target letter (usually the first). \"Word\": the child spells the whole word, one stone per letter, in order.",
+            "values": [
+              "LetterOnly",
+              "LetterInWord",
+              "Word"
+            ],
+            "default": "LetterOnly"
+          }
+        },
+        {
+          "key": "csvType",
+          "required": false,
+          "node": {
+            "type": "enum",
+            "title": "Authoring template",
+            "description": "Name of the authoring template the level came from: match (LetterOnly, visible), matchSound (LetterOnly, hidden), matchfirst (LetterInWord), spell (Word, visible), spellSound (Word, hidden). Informational; the game does not read it.",
+            "values": [
+              "match",
+              "matchSound",
+              "matchfirst",
+              "spell",
+              "spellSound"
+            ]
+          }
+        },
+        {
+          "key": "PromptFadeout",
+          "required": false,
+          "node": {
+            "type": "union",
+            "title": "Prompt fade-out (legacy)",
+            "description": "Legacy prompt fade-out setting from the authoring sheets (0, or a small number of seconds). Informational; the game does not read it. Older content stores it as a text number such as \"4\".",
+            "options": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+$"
+              }
+            ]
+          }
+        },
+        {
+          "key": "LetterGroup",
+          "required": false,
+          "node": {
+            "type": "integer",
+            "title": "Letter group",
+            "description": "Letter group (phonics set) this level belongs to, from the curriculum. Informational; the game does not read it.",
+            "minimum": 0
+          }
+        }
+      ]
+    },
+    "puzzle": {
+      "type": "object",
+      "title": "Puzzle",
+      "description": "One puzzle (segment) of a level: what the child hears or sees, the correct stone(s) and the other stones on screen.",
+      "fields": [
+        {
+          "key": "SegmentNumber",
+          "required": true,
+          "node": {
+            "type": "integer",
+            "title": "Puzzle number",
+            "description": "Zero-based position of the puzzle in the level. Segment 0 of a level is the one where the tutorial hand can appear.",
+            "minimum": 0
+          }
+        },
+        {
+          "key": "prompt",
+          "required": true,
+          "node": {
+            "type": "ref",
+            "title": "Prompt",
+            "definition": "prompt"
+          }
+        },
+        {
+          "key": "targetstones",
+          "required": true,
+          "node": {
+            "type": "array",
+            "title": "Target stones",
+            "description": "The correct stone(s). LetterOnly and LetterInWord levels have one target stone. Word levels have one stone per letter (or letter group) of the word, in spelling order.",
+            "items": {
+              "type": "ref",
+              "definition": "stone"
+            },
+            "minItems": 1
+          }
+        },
+        {
+          "key": "foilstones",
+          "required": true,
+          "node": {
+            "type": "array",
+            "title": "Distractor stones",
+            "description": "Distractor stones shown together with the target stone(s). The list may also contain a target letter: the game removes one copy of each target, keeps at most 8 stones in total (dropping distractors from the start of the list) and always adds the targets.",
+            "items": {
+              "type": "ref",
+              "definition": "stone"
+            },
+            "minItems": 1
+          }
+        }
+      ]
+    },
+    "prompt": {
+      "type": "object",
+      "title": "Prompt",
+      "description": "What the child is asked to find.",
+      "fields": [
+        {
+          "key": "PromptText",
+          "required": true,
+          "node": {
+            "type": "string",
+            "title": "Prompt text",
+            "description": "The letter or word of the prompt. Shown on screen when PromptType is Visible. For LetterInWord levels this is the whole word.",
+            "minLength": 1,
+            "pickFrom": [
+              "grapheme",
+              "word"
+            ]
+          }
+        },
+        {
+          "key": "PromptAudio",
+          "required": true,
+          "node": {
+            "type": "ref",
+            "title": "Prompt recording",
+            "description": "Recording played for the prompt: the letter sound for LetterOnly and LetterInWord levels, the whole word for Word levels.",
+            "definition": "audioUrl",
+            "pickFrom": [
+              "audio"
+            ]
+          }
+        }
+      ]
+    },
+    "stone": {
+      "type": "object",
+      "title": "Stone",
+      "description": "A stone the child can drag to the monster.",
+      "fields": [
+        {
+          "key": "StoneText",
+          "required": true,
+          "node": {
+            "type": "string",
+            "title": "Stone text",
+            "description": "The letter (or letter group, e.g. \"sh\") printed on the stone.",
+            "minLength": 1,
+            "pickFrom": [
+              "grapheme"
+            ]
+          }
+        }
+      ]
+    }
+  }
+}
