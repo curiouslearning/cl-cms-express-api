@@ -12,10 +12,18 @@ export type Role = (typeof ROLES)[number];
 /** How the caller proved who they are. Session-only routes refuse `bearer`. */
 export type Credential = 'session' | 'bearer';
 
+/** What the identity provider says about a signed-in user (spec 012); unknown values are null. */
+export interface UserProfile {
+  name: string | null;
+  picture: string | null;
+}
+
 export interface CurrentUser {
   email: string;
   role: Role;
   credential: Credential;
+  /** Set by the session strategy; bearer tokens and the test header have none. */
+  profile?: UserProfile;
 }
 
 /** Roles allowed to change CMS content (everything except uploads is editor-only). */

@@ -2,7 +2,9 @@ import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber'
 import { captureError, expectErrorNamed } from '@test/support/service-steps';
 import { featurePath } from '@test/support/test-app';
 import { ROLES, type Role } from '@/shared/auth/auth';
+import { UnauthorizedError } from '@/shared/http/errors';
 import { createMockSessionsRepository } from '../session.repository.mock';
+import type { SessionsRepository } from '../session.repository';
 import { createSessionService, type AllowlistedUser, type SessionService } from '../session.service';
 
 const asRole = (value: string): Role => {
@@ -17,14 +19,16 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   let sessionId: string | undefined;
   let previousId: string | undefined;
   let error: unknown;
+  let repository: SessionsRepository;
 
   beforeEach(() => {
+    repository = createMockSessionsRepository();
     allowlist = new Map();
     sessionId = undefined;
     previousId = undefined;
     error = undefined;
     service = createSessionService({
-      repository: createMockSessionsRepository(),
+      repository,
       provider: 'mock',
       findAllowlisted: (email) => Promise.resolve(allowlist.get(email)),
       listAllowlisted: () => Promise.resolve([...allowlist.values()]),
@@ -77,7 +81,28 @@ const steps: StepDefinitions = ({ given, when, then }) => {
 
   then(/^the session should resolve to "(.*)" with role "(.*)"$/, async (email: string, role: string) => {
     expect(error).toBeUndefined();
-    expect(await resolve(sessionId)).toEqual({ email, role, credential: 'session' });
+    expect(await resolve(sessionId)).toEqual({ email, role, credential: 'session', profile: { name: null, picture: null } });
+  });
+
+  given(
+    /^a stored session for "(.*)" named "(.*)" with the picture "(.*)"$/,
+    async (email: string, name: string, picture: string) => {
+      sessionId = 'stored-session';
+      await repository.insert({ id: sessionId, email, createdAt: new Date('2026-10-02T08:00:00.000Z'), name, picture });
+    },
+  );
+
+  const whoAmIForSession = async () => service.whoAmI(await resolve(sessionId)).user;
+
+  then(
+    /^who-am-I for that session should report "(.*)" named "(.*)" with the picture "(.*)"$/,
+    async (email: string, name: string, picture: string) => {
+      expect(await whoAmIForSession()).toMatchObject({ email, name, picture });
+    },
+  );
+
+  then(/^who-am-I for that session should report "(.*)" with no name and no picture$/, async (email: string) => {
+    expect(await whoAmIForSession()).toMatchObject({ email, name: null, picture: null });
   });
 
   then(/^the session id should be at least (\d+) characters of base64url$/, (length: string) => {
@@ -92,7 +117,54 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     expect(await resolve(sessionId)).toBeNull();
   });
 
-  then(/^a (\w+) should be raised$/, (name: string) => {
+  const firebaseConfig = { apiKey: 'key', authDomain: 'cms-test.firebaseapp.com', projectId: 'cms-test', tenantId: null };
+
+  given(
+    /^Firebase sign-in, whose verifier accepts the token "(.*)" as "(.*)" named "(.*)"$/,
+    (accepted: string, email: string, name: string) => {
+      service = createSessionService({
+        repository,
+        provider: 'firebase',
+        findAllowlisted: (candidate) => Promise.resolve(allowlist.get(candidate)),
+        listAllowlisted: () => Promise.resolve([...allowlist.values()]),
+        firebase: {
+          config: firebaseConfig,
+          verifyIdToken: (token) =>
+            token === accepted
+              ? Promise.resolve({ uid: 'uid-1', email, name, picture: 'https://example.org/amy.png' })
+              : Promise.reject(new UnauthorizedError('Invalid ID token: forged')),
+        },
+      });
+    },
+  );
+
+  when(/^the token "(.*)" signs in( with the previous session)?$/, async (token: string, withPrevious?: string) => {
+    error = await captureError(async () => {
+      sessionId = (await service.signInWithIdToken(token, withPrevious ? previousId : undefined)).sessionId;
+    });
+  });
+
+  then(/^an anonymous caller should be reported as signed out with the Firebase config of project "(.*)"$/, (projectId: string) => {
+    expect(service.whoAmI(null)).toEqual({
+      authenticated: false,
+      provider: 'firebase',
+      user: null,
+      firebase: { ...firebaseConfig, projectId },
+    });
+  });
+
+  then('creating a Firebase sign-in service without settings should fail', () => {
+    expect(() =>
+      createSessionService({
+        repository,
+        provider: 'firebase',
+        findAllowlisted: () => Promise.resolve(undefined),
+        listAllowlisted: () => Promise.resolve([]),
+      }),
+    ).toThrow(/Firebase settings/);
+  });
+
+  then(/^an? (\w+) should be raised$/, (name: string) => {
     expectErrorNamed(error, name);
   });
 

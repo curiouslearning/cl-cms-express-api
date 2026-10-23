@@ -18,6 +18,7 @@ Feature: Destructive database tools only touch a local database
       | url                                                                 |
       | postgres://cms:secret@10.0.0.5:5432/cms                             |
       | postgres://cms:secret@db.example.org:5432/cms                       |
+      | postgres://cms@postgres:5432/cms                                    |
       | postgres://cms:secret@localhost/cms?host=/cloudsql/proj:region:inst |
       | postgres:///cms                                                     |
       | mysql://cms:cms@localhost:3306/cms                                  |

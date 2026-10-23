@@ -25,6 +25,10 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     expect(JSON.stringify(redact({ outer: { list: [secret] } }))).not.toContain(secret);
   });
 
+  then(/^redacting a record whose field "(.*)" holds "(.*)" should show "(.*)"$/, (field: string, value: string, shown: string) => {
+    expect(redact({ nested: { [field]: value } })).toEqual({ nested: { [field]: shown } });
+  });
+
   then(/^redacting the request path "(.*)" should give "(.*)"$/, (raw: string, output: string) => {
     expect(redactPath(raw)).toBe(output);
   });

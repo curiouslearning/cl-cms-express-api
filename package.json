@@ -15,15 +15,19 @@
     "db:migrate": "tsx --tsconfig tsconfig.json scripts/db.ts migrate",
     "db:seed": "tsx --tsconfig tsconfig.json scripts/db.ts seed",
     "db:reset": "tsx --tsconfig tsconfig.json scripts/db.ts reset",
-    "db:seed:ftm": "tsx --tsconfig tsconfig.json scripts/db.ts seed:ftm"
+    "db:seed:ftm": "tsx --tsconfig tsconfig.json scripts/db.ts seed:ftm",
+    "db:status": "tsx --tsconfig tsconfig.json scripts/db.ts status",
+    "db:rollback": "tsx --tsconfig tsconfig.json scripts/db.ts rollback"
   },
   "dependencies": {
+    "@google-cloud/cloud-sql-connector": "1.12.0",
     "@google-cloud/storage": "8.3.0",
     "ajv": "^8.20.0",
     "busboy": "^1.6.0",
     "drizzle-orm": "0.45.3",
     "express": "^5.2.1",
     "fflate": "^0.8.3",
+    "jsonwebtoken": "9.0.3",
     "pg": "8.23.0",
     "zod": "^4.6.5"
   },
@@ -32,6 +36,7 @@
     "@types/busboy": "^1.5.4",
     "@types/express": "^5.0.6",
     "@types/jest": "^30.0.0",
+    "@types/jsonwebtoken": "9.0.10",
     "@types/node": "^22.20.4",
     "@types/pg": "8.23.1",
     "@types/supertest": "^7.2.1",

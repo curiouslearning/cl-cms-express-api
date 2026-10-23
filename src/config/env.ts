@@ -1,6 +1,9 @@
+import { readFileSync } from 'node:fs';
 import { z } from 'zod';
+import type { FirebaseWebConfig } from '@/features/session';
 import { DATA_SOURCES } from '@/shared/data/repositories';
-import type { DatabaseConfig } from '@/shared/db/client';
+import { CLOUD_SQL_IP_TYPES, type DatabaseConfig } from '@/shared/db/client';
+import { deploymentNameProblem } from '@/shared/db/deployment';
 import { LOG_LEVELS, type Logger } from '@/shared/http/logging';
 import { OBJECT_STORE_DRIVERS, type ObjectStoreConfig } from '@/shared/storage/object-store-config';
 
@@ -34,11 +37,11 @@ const enabledFlag = z
   .transform((value) => value === 'true' || value === '1');
 
 /** The AUTH_PROVIDER values the configuration accepts (scripts/ci/check-deploy-env.sh must know each one). */
-export const CONFIG_AUTH_PROVIDERS = ['mock'] as const;
+export const CONFIG_AUTH_PROVIDERS = ['mock', 'firebase'] as const;
 
 const envShape = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
-  PORT: z.coerce.number().int().positive().default(3000),
+  PORT: z.coerce.number().int().positive().default(5713),
   /** Directory of the local object store (ZIPs, icons, phonics files); used when OBJECT_STORE_DRIVER=local. */
   OBJECT_STORE_DIR: z.string().min(1).default('data/objects'),
   /** Where files live: `local` (OBJECT_STORE_DIR) or `gcs` (the GCS_CMS_BUCKET bucket, Application Default Credentials). */
@@ -65,9 +68,24 @@ const envShape = z.object({
     .refine((value) => value === undefined || isHttpUrl(value), 'must be an absolute http(s) URL, e.g. https://cms-api.example.org'),
   /** Express `trust proxy` hop count (1 behind a single load balancer such as Cloud Run). */
   TRUST_PROXY: z.coerce.number().int().min(0).default(0),
+  /** `mock` (development) or `firebase` (Google sign-in through Firebase Authentication, spec 012). */
   AUTH_PROVIDER: z.enum(CONFIG_AUTH_PROVIDERS).default('mock'),
-  /** Mock auth trusts a request header, so production must opt in explicitly. */
+  /** Mock sign-in needs no proof of identity, so production must opt in explicitly. Ignored by `firebase`. */
   ALLOW_MOCK_AUTH: booleanFlag,
+  /**
+   * Which deployment this is (`test`, `production`, …); empty means unset. A safe token (spec 016 T015:
+   * `^[a-z][a-z0-9-]{0,31}$`, never `none`), since it marks the database and `db status` prints it. `test` adds the
+   * test admins to the allowlist at start-up (MIGRATION.md M23).
+   */
+  CMS_DEPLOYMENT: z
+    .string()
+    .optional()
+    // Never trimmed: " test" must not quietly become "test" (the deploy check compares the exact value).
+    .superRefine((value, ctx) => {
+      const problem = value === undefined || value === '' ? undefined : deploymentNameProblem(value);
+      if (problem !== undefined) ctx.addIssue({ code: 'custom', message: problem });
+    })
+    .transform((value) => (value === '' ? undefined : value)),
   /** debug | info | warn | error | silent. */
   LOG_LEVEL: z.enum(LOG_LEVELS).default('info'),
   /** Per-IP rate limiting (fixed one-minute windows). */
@@ -82,14 +100,8 @@ const envShape = z.object({
 
 const REQUIRED_FOR_POSTGRES = 'required when DATA_SOURCE=postgres, and by the db:* scripts';
 
-/** Read only when DATA_SOURCE=postgres (spec 008); in mock mode they are ignored, even when invalid. */
-const databaseShape = z.object({
-  /** postgres://user:password@host:port/database. A secret outside local development. */
-  DATABASE_URL: z
-    .string({ error: REQUIRED_FOR_POSTGRES })
-    .trim()
-    .min(1, { error: REQUIRED_FOR_POSTGRES, abort: true })
-    .regex(/^postgres(ql)?:\/\//, 'must be a postgres:// or postgresql:// URL'),
+/** Pool settings, for either way of connecting. */
+const poolShape = z.object({
   /** Most connections the pool opens (per instance). */
   PG_POOL_MAX: z.coerce.number().int().positive().default(8),
   /** How long an idle connection is kept, in ms. */
@@ -98,17 +110,172 @@ const databaseShape = z.object({
   PG_POOL_CONNECT_TIMEOUT_MS: z.coerce.number().int().positive().default(10_000),
 });
 
-const toDatabaseConfig = (parsed: z.infer<typeof databaseShape>): DatabaseConfig => ({
-  url: parsed.DATABASE_URL,
-  poolMax: parsed.PG_POOL_MAX,
-  idleMs: parsed.PG_POOL_IDLE_MS,
-  connectTimeoutMs: parsed.PG_POOL_CONNECT_TIMEOUT_MS,
+/** Read only when DATA_SOURCE=postgres (spec 008) without CLOUD_SQL_CONNECTION_NAME; ignored in mock mode. */
+const databaseShape = poolShape.extend({
+  /** postgres://user:password@host:port/database. A secret outside local development. */
+  DATABASE_URL: z
+    .string({ error: REQUIRED_FOR_POSTGRES })
+    .trim()
+    .min(1, { error: REQUIRED_FOR_POSTGRES, abort: true })
+    .regex(/^postgres(ql)?:\/\//, 'must be a postgres:// or postgresql:// URL'),
+  /**
+   * A file holding only the database password (a compose secret such as /run/secrets/postgres_password; spec 015), so
+   * the password is in neither DATABASE_URL nor the environment. Empty means unset.
+   */
+  DATABASE_PASSWORD_FILE: z.string().trim().optional(),
 });
+
+const REQUIRED_FOR_CLOUD_SQL = 'required when CLOUD_SQL_CONNECTION_NAME is set';
+const requiredForCloudSql = () =>
+  z
+    .string({ error: REQUIRED_FOR_CLOUD_SQL })
+    .trim()
+    .min(1, { error: REQUIRED_FOR_CLOUD_SQL, abort: true });
+
+/**
+ * Read when DATA_SOURCE=postgres and CLOUD_SQL_CONNECTION_NAME is set (spec 013): Cloud SQL through Google's connector,
+ * with IAM database authentication as the runtime service account. No password and no DATABASE_URL.
+ */
+const cloudSqlShape = poolShape.extend({
+  /** The instance: project:region:instance. */
+  CLOUD_SQL_CONNECTION_NAME: z
+    .string()
+    .trim()
+    .regex(
+      /^[a-z0-9][a-z0-9.:-]*:[a-z0-9-]+:[a-z0-9-]+$/,
+      'must be project:region:instance, e.g. cl-cms-test:us-central1:cl-cms-test-pg',
+    ),
+  /** The Cloud SQL IAM user: the service account email without ".gserviceaccount.com". */
+  DB_IAM_USER: requiredForCloudSql().refine(
+    (value) => !value.endsWith('.gserviceaccount.com'),
+    'drop ".gserviceaccount.com": Cloud SQL names a service account user like cl-cms-api-runtime@cl-cms-test.iam',
+  ),
+  /** The database on the instance. */
+  DB_NAME: requiredForCloudSql().regex(/^[A-Za-z0-9_-]+$/, 'must be a database name (letters, digits, _ and -)'),
+  /** Which address of the instance the connector uses. */
+  CLOUD_SQL_IP_TYPE: z.enum(CLOUD_SQL_IP_TYPES).default('PUBLIC'),
+  /** One way to connect: a DATABASE_URL next to the connector settings is a mistake. */
+  DATABASE_URL: z
+    .string()
+    .trim()
+    .optional()
+    .refine(
+      (value) => value === undefined || value === '',
+      'must be empty when CLOUD_SQL_CONNECTION_NAME is set (one way to connect: the connector or the URL)',
+    ),
+  /** The connector authenticates with IAM: there is no password. */
+  DATABASE_PASSWORD_FILE: z
+    .string()
+    .trim()
+    .optional()
+    .refine((value) => value === undefined || value === '', 'must be empty with Cloud SQL (the connector uses IAM, no password)'),
+});
+
+const databaseIssue = (variable: 'DATABASE_URL' | 'DATABASE_PASSWORD_FILE', message: string): z.ZodError =>
+  new z.ZodError([{ code: 'custom', path: [variable], message, input: undefined }]);
+const passwordFileIssue = (message: string): z.ZodError => databaseIssue('DATABASE_PASSWORD_FILE', message);
+
+/**
+ * DATABASE_URL with the password from DATABASE_PASSWORD_FILE, when that is set (one trailing newline dropped). The
+ * messages never quote the file's content.
+ */
+const withPasswordFile = (url: string, file: string | undefined): { url: string } | { error: z.ZodError } => {
+  if (file === undefined || file === '') return { url };
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    // The URL is not quoted: it may be a secret elsewhere.
+    return { error: databaseIssue('DATABASE_URL', 'is not a valid URL, so DATABASE_PASSWORD_FILE cannot add its password') };
+  }
+  if (parsed.password !== '') {
+    return { error: passwordFileIssue('must be unset when DATABASE_URL has a password (keep the password in one place)') };
+  }
+  let password: string;
+  try {
+    password = readFileSync(file, 'utf8').replace(/\r?\n$/, '');
+  } catch {
+    return { error: passwordFileIssue(`cannot be read (${file})`) };
+  }
+  if (password === '') return { error: passwordFileIssue(`is empty (${file})`) };
+  parsed.password = encodeURIComponent(password);
+  return { url: parsed.toString() };
+};
+
+type DatabaseParse = { success: true; data: DatabaseConfig; error?: undefined } | { success: false; error: z.ZodError };
+
+/** The database settings: the connector when CLOUD_SQL_CONNECTION_NAME is set, else DATABASE_URL. */
+const parseDatabase = (source: NodeJS.ProcessEnv): DatabaseParse => {
+  const pool = (parsed: z.infer<typeof poolShape>) => ({
+    poolMax: parsed.PG_POOL_MAX,
+    idleMs: parsed.PG_POOL_IDLE_MS,
+    connectTimeoutMs: parsed.PG_POOL_CONNECT_TIMEOUT_MS,
+  });
+  if ((source['CLOUD_SQL_CONNECTION_NAME'] ?? '').trim() !== '') {
+    const parsed = cloudSqlShape.safeParse(source);
+    if (!parsed.success) return { success: false, error: parsed.error };
+    const { CLOUD_SQL_CONNECTION_NAME, DB_IAM_USER, DB_NAME, CLOUD_SQL_IP_TYPE } = parsed.data;
+    return {
+      success: true,
+      data: {
+        cloudSql: { instanceConnectionName: CLOUD_SQL_CONNECTION_NAME, user: DB_IAM_USER, database: DB_NAME, ipType: CLOUD_SQL_IP_TYPE },
+        ...pool(parsed.data),
+      },
+    };
+  }
+  const parsed = databaseShape.safeParse(source);
+  if (!parsed.success) return { success: false, error: parsed.error };
+  const target = withPasswordFile(parsed.data.DATABASE_URL, parsed.data.DATABASE_PASSWORD_FILE);
+  if ('error' in target) return { success: false, error: target.error };
+  const file = parsed.data.DATABASE_PASSWORD_FILE;
+  return {
+    success: true,
+    data: { url: target.url, ...(file === undefined || file === '' ? {} : { passwordFile: file }), ...pool(parsed.data) },
+  };
+};
+const REQUIRED_FOR_FIREBASE = 'required when AUTH_PROVIDER=firebase';
+const requiredForFirebase = () =>
+  z
+    .string({ error: REQUIRED_FOR_FIREBASE })
+    .trim()
+    .min(1, { error: REQUIRED_FOR_FIREBASE, abort: true });
+
+/** Read only when AUTH_PROVIDER=firebase (spec 012). Public web values, not secrets. */
+const firebaseShape = z.object({
+  /** The Firebase / Identity Platform project that signs ID tokens (their `aud`). */
+  FIREBASE_PROJECT_ID: requiredForFirebase().regex(
+    /^[a-z][a-z0-9-]{4,28}[a-z0-9]$/,
+    'must be a Firebase project id (6-30 lower-case letters, digits or hyphens), e.g. cl-cms-test',
+  ),
+  /** The project's web API key (public: the SPA embeds it). */
+  FIREBASE_WEB_API_KEY: requiredForFirebase().regex(/^[A-Za-z0-9_-]+$/, 'must be the web API key (letters, digits, - and _)'),
+  /** Where the Firebase sign-in helper is served, e.g. <project>.firebaseapp.com or a custom domain. */
+  FIREBASE_AUTH_DOMAIN: requiredForFirebase().regex(
+    /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/i,
+    'must be a host name such as cl-cms-test.firebaseapp.com (no https://, no path)',
+  ),
+  /** Identity Platform tenant of the CMS in a shared (common) auth project. Empty = a dedicated project. */
+  FIREBASE_TENANT_ID: z
+    .string()
+    .trim()
+    .optional()
+    .transform((value) => (value === undefined || value === '' ? null : value))
+    .refine((value) => value === null || /^[A-Za-z0-9-]{1,128}$/.test(value), 'must be a tenant id such as cms-a1b2c'),
+});
+
+const toFirebaseConfig = (parsed: z.infer<typeof firebaseShape>): FirebaseWebConfig => ({
+  apiKey: parsed.FIREBASE_WEB_API_KEY,
+  authDomain: parsed.FIREBASE_AUTH_DOMAIN,
+  projectId: parsed.FIREBASE_PROJECT_ID,
+  tenantId: parsed.FIREBASE_TENANT_ID,
+});
+
 
 /** Every variable the server reads: the schemas' keys plus ENV_FILE (read before the schema, in server.ts). */
 export const ENV_KEYS: readonly string[] = [
   ...Object.keys(envShape.shape),
-  ...Object.keys(databaseShape.shape),
+  ...new Set([...Object.keys(databaseShape.shape), ...Object.keys(cloudSqlShape.shape)]),
+  ...Object.keys(firebaseShape.shape),
   'ENV_FILE',
 ];
 
@@ -120,8 +287,8 @@ const needsBucket = (env: { OBJECT_STORE_DRIVER: string; GCS_CMS_BUCKET?: string
 
 const envSchema = envShape
   .refine(needsBucket, gcsNeedsBucket())
-  // Mock is the only provider today; once a real one exists, apply this only when AUTH_PROVIDER is mock.
-  .refine((env) => env.NODE_ENV !== 'production' || env.ALLOW_MOCK_AUTH, {
+  // Only mock sign-in needs the opt-in: Firebase proves identity on its own.
+  .refine((env) => env.NODE_ENV !== 'production' || env.AUTH_PROVIDER !== 'mock' || env.ALLOW_MOCK_AUTH, {
     path: ['AUTH_PROVIDER'],
     message: 'Mock auth is disabled in production; set ALLOW_MOCK_AUTH=true to override',
   });
@@ -129,6 +296,8 @@ const envSchema = envShape
 export type Env = z.infer<typeof envSchema> & {
   /** The Postgres connection settings; null unless DATA_SOURCE=postgres. */
   database: DatabaseConfig | null;
+  /** The Firebase web settings; null unless AUTH_PROVIDER=firebase. */
+  firebase: FirebaseWebConfig | null;
 };
 
 const invalid = (errors: z.ZodError[]): Error =>
@@ -136,10 +305,15 @@ const invalid = (errors: z.ZodError[]): Error =>
 
 export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   const result = envSchema.safeParse(source);
-  const database = source['DATA_SOURCE'] === 'postgres' ? databaseShape.safeParse(source) : undefined;
-  const errors = [result.error, database?.error].filter((error) => error !== undefined);
-  if (!result.success || (database && !database.success)) throw invalid(errors);
-  return { ...result.data, database: database ? toDatabaseConfig(database.data) : null };
+  const database = source['DATA_SOURCE'] === 'postgres' ? parseDatabase(source) : undefined;
+  const firebase = source['AUTH_PROVIDER'] === 'firebase' ? firebaseShape.safeParse(source) : undefined;
+  const errors = [result.error, database?.error, firebase?.error].filter((error) => error !== undefined);
+  if (!result.success || (database && !database.success) || (firebase && !firebase.success)) throw invalid(errors);
+  return {
+    ...result.data,
+    database: database?.success ? database.data : null,
+    firebase: firebase ? toFirebaseConfig(firebase.data) : null,
+  };
 }
 
 export interface ServerEnvOptions {
@@ -164,11 +338,12 @@ export function loadEnvOrExit(source: NodeJS.ProcessEnv, { logger, exit }: Serve
 
 /**
  * The database settings alone, whatever DATA_SOURCE says: the db scripts (migrate, seed, reset) always need them.
+ * A DATABASE_URL, or the Cloud SQL connector settings (spec 013).
  */
 export function loadDatabaseConfig(source: NodeJS.ProcessEnv = process.env): DatabaseConfig {
-  const database = databaseShape.safeParse(source);
+  const database = parseDatabase(source);
   if (!database.success) throw invalid([database.error]);
-  return toDatabaseConfig(database.data);
+  return database.data;
 }
 
 const objectStoreShape = envShape.pick({ OBJECT_STORE_DIR: true, OBJECT_STORE_DRIVER: true, GCS_CMS_BUCKET: true }).refine(

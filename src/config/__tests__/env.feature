@@ -4,7 +4,7 @@ Feature: Environment configuration
   Scenario: Defaults are applied when variables are absent
     Given an empty environment
     When the configuration is loaded
-    Then the port should be 3000
+    Then the port should be 5713
     And the environment should be "development"
 
   Scenario: An invalid port is rejected
@@ -112,6 +112,7 @@ Feature: Environment configuration
       | LOG_LEVEL   | loud         | LOG_LEVEL       |
       | NODE_ENV    | production   | ALLOW_MOCK_AUTH |
       | DATA_SOURCE | sqlite       | DATA_SOURCE     |
+      | AUTH_PROVIDER | firebase   | FIREBASE_PROJECT_ID |
 
   Scenario: The server starts on a valid configuration without logging or exiting
     Given an empty environment
@@ -156,3 +157,198 @@ Feature: Environment configuration
       | cms-api.example.org    |
       | /api                   |
       | ftp://cms.example.org  |
+
+  Scenario Outline: Firebase auth reads its web settings, with an optional tenant (spec 012)
+    Given the environment:
+      | name                 | value                       |
+      | AUTH_PROVIDER        | firebase                    |
+      | FIREBASE_PROJECT_ID  | cl-cms-test                 |
+      | FIREBASE_WEB_API_KEY | AIzaTest_key-123            |
+      | FIREBASE_AUTH_DOMAIN | cl-cms-test.firebaseapp.com |
+      | FIREBASE_TENANT_ID   | <tenant>                    |
+    When the configuration is loaded
+    Then the Firebase settings should be project "cl-cms-test", API key "AIzaTest_key-123", auth domain "cl-cms-test.firebaseapp.com" and tenant "<read>"
+
+    Examples:
+      | tenant       | read      |
+      |              |           |
+      | cms-abc12    | cms-abc12 |
+      |  cms-abc12   | cms-abc12 |
+
+  Scenario Outline: A missing or invalid Firebase setting stops Firebase auth, naming the variable (spec 012)
+    Given the environment:
+      | name                 | value                       |
+      | AUTH_PROVIDER        | firebase                    |
+      | FIREBASE_PROJECT_ID  | cl-cms-test                 |
+      | FIREBASE_WEB_API_KEY | AIzaTest_key-123            |
+      | FIREBASE_AUTH_DOMAIN | cl-cms-test.firebaseapp.com |
+      | <name>               | <value>                     |
+    When the configuration is loaded
+    Then loading should fail with a message mentioning "<name>" and "<reason>"
+
+    Examples:
+      | name                 | value                               | reason                               |
+      | FIREBASE_PROJECT_ID  |                                     | required when AUTH_PROVIDER=firebase |
+      | FIREBASE_WEB_API_KEY |                                     | required when AUTH_PROVIDER=firebase |
+      | FIREBASE_AUTH_DOMAIN |                                     | required when AUTH_PROVIDER=firebase |
+      | FIREBASE_PROJECT_ID  | CL CMS                              | must be a Firebase project id        |
+      | FIREBASE_WEB_API_KEY | key with spaces                     | must be the web API key              |
+      | FIREBASE_AUTH_DOMAIN | https://cl-cms-test.firebaseapp.com | must be a host name                  |
+      | FIREBASE_TENANT_ID   | cms tenant                          | must be a tenant id                  |
+
+  Scenario: Firebase auth without its settings at all names the first missing one (spec 012)
+    Given the environment variable "AUTH_PROVIDER" is set to "firebase"
+    When the configuration is loaded
+    Then loading should fail with a message mentioning "FIREBASE_PROJECT_ID"
+
+  Scenario: Firebase auth in production needs no ALLOW_MOCK_AUTH (spec 012)
+    Given the environment:
+      | name                 | value                       |
+      | AUTH_PROVIDER        | firebase                    |
+      | FIREBASE_PROJECT_ID  | cl-cms-test                 |
+      | FIREBASE_WEB_API_KEY | AIzaTest_key-123            |
+      | FIREBASE_AUTH_DOMAIN | cl-cms-test.firebaseapp.com |
+      | NODE_ENV             | production                  |
+    When the configuration is loaded
+    Then the environment should be "production"
+
+  Scenario: Mock auth does not read the Firebase settings (spec 012)
+    Given the environment:
+      | name                 | value        |
+      | AUTH_PROVIDER        | mock         |
+      | FIREBASE_PROJECT_ID  | NOT VALID    |
+      | FIREBASE_AUTH_DOMAIN | https://x/y  |
+    When the configuration is loaded
+    Then there should be no Firebase settings
+
+  Scenario: Postgres mode reaches Cloud SQL through the connector as the IAM user (spec 013)
+    Given the environment:
+      | name                      | value                                  |
+      | DATA_SOURCE               | postgres                               |
+      | CLOUD_SQL_CONNECTION_NAME | cl-cms-test:us-central1:cl-cms-test-pg |
+      | DB_IAM_USER               | cl-cms-api-runtime@cl-cms-test.iam     |
+      | DB_NAME                   | cms                                    |
+    When the configuration is loaded
+    Then the database settings should be the Cloud SQL instance "cl-cms-test:us-central1:cl-cms-test-pg" as "cl-cms-api-runtime@cl-cms-test.iam" on "cms" over "PUBLIC" with a pool of 8
+
+  Scenario: The connector's IP type and the pool can be set (spec 013)
+    Given the environment:
+      | name                      | value                                  |
+      | DATA_SOURCE               | postgres                               |
+      | CLOUD_SQL_CONNECTION_NAME | cl-cms-test:us-central1:cl-cms-test-pg |
+      | DB_IAM_USER               | cl-cms-api-runtime@cl-cms-test.iam     |
+      | DB_NAME                   | cms                                    |
+      | CLOUD_SQL_IP_TYPE         | PRIVATE                                |
+      | PG_POOL_MAX               | 4                                      |
+      | DATABASE_URL              |                                        |
+    When the configuration is loaded
+    Then the database settings should be the Cloud SQL instance "cl-cms-test:us-central1:cl-cms-test-pg" as "cl-cms-api-runtime@cl-cms-test.iam" on "cms" over "PRIVATE" with a pool of 4
+
+  Scenario Outline: A missing or invalid Cloud SQL setting stops Postgres mode, naming the variable (spec 013)
+    Given the environment:
+      | name                      | value                                  |
+      | DATA_SOURCE               | postgres                               |
+      | CLOUD_SQL_CONNECTION_NAME | cl-cms-test:us-central1:cl-cms-test-pg |
+      | DB_IAM_USER               | cl-cms-api-runtime@cl-cms-test.iam     |
+      | DB_NAME                   | cms                                    |
+      | <name>                    | <value>                                |
+    When the configuration is loaded
+    Then loading should fail with a message mentioning "<name>" and "<reason>"
+
+    Examples:
+      | name                      | value                                               | reason                                         |
+      | DB_IAM_USER               |                                                     | required when CLOUD_SQL_CONNECTION_NAME is set |
+      | DB_NAME                   |                                                     | required when CLOUD_SQL_CONNECTION_NAME is set |
+      | DB_IAM_USER               | cl-cms-api-runtime@cl-cms-test.iam.gserviceaccount.com | drop ".gserviceaccount.com"                 |
+      | DB_NAME                   | cms; drop                                           | letters, digits                                |
+      | CLOUD_SQL_CONNECTION_NAME | cl-cms-test-pg                                      | project:region:instance                        |
+      | CLOUD_SQL_IP_TYPE         | public                                              | CLOUD_SQL_IP_TYPE                              |
+      | DATABASE_URL              | postgres://cms:cms@localhost:5432/cms               | one way to connect                             |
+
+  Scenario: Mock mode does not read the Cloud SQL settings (spec 013)
+    Given the environment:
+      | name                      | value     |
+      | DATA_SOURCE               | mock      |
+      | CLOUD_SQL_CONNECTION_NAME | not valid |
+      | DB_IAM_USER               |           |
+    When the configuration is loaded
+    Then there should be no database settings
+
+  Scenario Outline: CMS_DEPLOYMENT with surrounding whitespace stops start-up (QA 012)
+    Given the environment variable "CMS_DEPLOYMENT" is set to "<value>"
+    When the configuration is loaded
+    Then loading should fail with a message mentioning "CMS_DEPLOYMENT"
+
+    Examples:
+      | value  |
+      |  test  |
+
+  Scenario Outline: CMS_DEPLOYMENT must be a safe name, never "none" (spec 016 T015)
+    Given the environment variable "CMS_DEPLOYMENT" is exactly "<value>"
+    When the configuration is loaded
+    Then loading should fail with a message mentioning "CMS_DEPLOYMENT"
+    And the message should mention "<reason>"
+
+    Examples:
+      | value                             | reason                                   |
+      | none                              | must not be "none"                       |
+      | Test                              | a lower-case letter, then up to 31       |
+      | te st                             | a lower-case letter, then up to 31       |
+      | 1test                             | a lower-case letter, then up to 31       |
+      | -test                             | a lower-case letter, then up to 31       |
+      | test_1                            | a lower-case letter, then up to 31       |
+      | test\nhead: x                     | a lower-case letter, then up to 31       |
+      | abcdefghijklmnopqrstuvwxyz0123456 | a lower-case letter, then up to 31       |
+
+  Scenario Outline: Safe CMS_DEPLOYMENT names load as they are (spec 016 T015)
+    Given the environment variable "CMS_DEPLOYMENT" is exactly "<value>"
+    When the configuration is loaded
+    Then CMS_DEPLOYMENT should be "<value>"
+
+    Examples:
+      | value                            |
+      | test                             |
+      | production                       |
+      | pr-7                             |
+      | a                                |
+      | abcdefghijklmnopqrstuvwxyz012345 |
+
+  Scenario Outline: The database password can come from a file, so it never sits in the environment (spec 015)
+    Given a password file holding "<content>"
+    And the environment with DATABASE_URL "postgres://cms@postgres:5432/cms" and DATABASE_PASSWORD_FILE naming that file
+    When the configuration is loaded
+    Then the database URL should carry the password "<password>" for user "cms" on "postgres:5432/cms"
+    And the database scripts should read the same password
+
+    Examples:
+      | content              | password         |
+      | s3cret               | s3cret           |
+      | s3cret<LF>           | s3cret           |
+      | s3cret<CRLF>         | s3cret           |
+      | p@ss:w/rd%#?&= x     | p@ss:w/rd%#?&= x |
+
+  Scenario Outline: An unusable password file stops start-up, naming the variable, never the password (spec 015)
+    Given a password file holding "<content>"
+    And the environment with DATABASE_URL "<url>" and DATABASE_PASSWORD_FILE <file>
+    When the configuration is loaded
+    Then loading should fail with a message mentioning "DATABASE_PASSWORD_FILE" and "<reason>"
+    And the message should not contain "hunter2"
+
+    Examples:
+      | content | url                                   | file               | reason                         |
+      | hunter2 | postgres://cms@postgres:5432/cms      | naming a missing file | cannot be read              |
+      |         | postgres://cms@postgres:5432/cms      | naming that file   | is empty                       |
+      | hunter2 | postgres://cms:other@postgres:5432/cms | naming that file  | DATABASE_URL has a password    |
+
+  Scenario: A malformed DATABASE_URL next to the password file is refused naming DATABASE_URL (spec 015 T009)
+    Given a password file holding "hunter2"
+    And the environment with DATABASE_URL "postgres://cms@ho st:5432/cms" and DATABASE_PASSWORD_FILE naming that file
+    When the configuration is loaded
+    Then loading should fail with a message mentioning "DATABASE_URL" and "is not a valid URL"
+    And the message should not contain "hunter2"
+
+  Scenario: The password file does not go with the Cloud SQL connector (spec 015)
+    Given a password file holding "hunter2"
+    And the Cloud SQL settings with DATABASE_PASSWORD_FILE naming that file
+    When the configuration is loaded
+    Then loading should fail with a message mentioning "DATABASE_PASSWORD_FILE" and "Cloud SQL"

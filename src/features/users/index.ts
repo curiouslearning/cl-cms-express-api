@@ -8,6 +8,7 @@ export type { UserRecord, UsersRepository } from './users.repository';
 export { createMockUsersRepository } from './users.repository.mock';
 export { createPostgresUsersRepository, seedUsers } from './users.repository.postgres';
 export { usersTable } from './users.schema';
+export { ensureTestAllowlist, TEST_ENVIRONMENT_ADMINS } from './users.test-seed';
 export type { User } from './users.types';
 
 /** Composition root for the users feature (the allowlist). */

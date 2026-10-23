@@ -7,4 +7,8 @@ export const sessionsTable = pgTable('sessions', {
   id: text('id').primaryKey(),
   email: text('email').notNull(),
   createdAt: instant('created_at').notNull(),
+  /** The signed-in user's display name, from the identity provider (spec 012); null for mock sign-in. */
+  name: text('name'),
+  /** The signed-in user's picture URL, from the identity provider (spec 012); null for mock sign-in. */
+  picture: text('picture'),
 });

@@ -1,20 +1,41 @@
-import { Router, type Request } from 'express';
+import { Router, type Request, type Response } from 'express';
 import { ADMIN_ROLES, currentUser, EDITOR_ROLES, requireRole } from '@/shared/auth/auth';
 import { publicBaseOf } from '@/shared/http/public-base';
+import type { SchemaVersionsService } from './apps.schema-versions.service';
 import type { AppsService } from './apps.service';
 import {
+  checkDefinitionSchema,
+  contentDetailQuerySchema,
   contentListQuerySchema,
   contentParamsSchema,
+  contentVersionParamsSchema,
   createAppSchema,
   createContentSchema,
   idParamsSchema,
+  importSchemaSchema,
+  prepareContentVersionSchema,
+  resolveContentSchema,
   publicContentParamsSchema,
+  revisionParamsSchema,
+  saveSchemaVersionSchema,
   updateAppSchema,
   updateContentSchema,
 } from './apps.validation';
 
+/** The schema version of a served public document (contract §6.6), listed in `Access-Control-Expose-Headers`. */
+export const CONTENT_SCHEMA_VERSION_HEADER = 'X-Content-Schema-Version';
+
+/** RFC 9745 `Deprecation` of the old schema paths (contract §8.2): 2026-10-22T00:00:00Z. */
+export const SCHEMA_PATHS_DEPRECATED_AT = '@1792627200';
+
+/** Marks a deprecated use (contract §8.2): `Deprecation` and the successor, the app's schema versions. */
+function deprecated(res: Response, appPath: string): void {
+  res.setHeader('Deprecation', SCHEMA_PATHS_DEPRECATED_AT);
+  res.setHeader('Link', `<${appPath}/schema/versions>; rel="successor-version"`);
+}
+
 /** Mounted at /api/apps (signed-in; JSON bodies up to 5 MB, parsed after authentication). */
-export function createAppsRouter(service: AppsService, publicApiBase?: string): Router {
+export function createAppsRouter(service: AppsService, versions: SchemaVersionsService, publicApiBase?: string): Router {
   const router = Router();
   const base = (req: Request): string => publicBaseOf(req, publicApiBase);
   const adminOnly = requireRole(ADMIN_ROLES);
@@ -25,7 +46,9 @@ export function createAppsRouter(service: AppsService, publicApiBase?: string): 
   });
 
   router.post('/', adminOnly, async (req, res) => {
-    const created = await service.createApp(createAppSchema.parse(req.body), currentUser(req).email);
+    const input = createAppSchema.parse(req.body);
+    const created = await service.createApp(input, currentUser(req).email);
+    if (input.schema !== undefined) deprecated(res, `${req.baseUrl}/${created.id}`);
     res.status(201).location(`${req.baseUrl}/${created.id}`).json(created);
   });
 
@@ -35,16 +58,71 @@ export function createAppsRouter(service: AppsService, publicApiBase?: string): 
 
   router.patch('/:id', adminOnly, async (req, res) => {
     const { id } = idParamsSchema.parse(req.params);
-    res.json(await service.updateApp(id, updateAppSchema.parse(req.body)));
+    const input = updateAppSchema.parse(req.body);
+    const updated = await service.updateApp(id, input, currentUser(req).email);
+    if (input.schema !== undefined) deprecated(res, `${req.baseUrl}/${id}`);
+    res.json(updated);
   });
 
   router.post('/:id/schema/reload', adminOnly, async (req, res) => {
-    res.json(await service.reloadSchema(idParamsSchema.parse(req.params).id));
+    const { id } = idParamsSchema.parse(req.params);
+    const reloaded = await service.reloadSchema(id, currentUser(req).email);
+    deprecated(res, `${req.baseUrl}/${id}`);
+    res.json(reloaded);
   });
 
   router.delete('/:id', adminOnly, async (req, res) => {
     await service.deleteApp(idParamsSchema.parse(req.params).id);
     res.status(204).end();
+  });
+
+  // Schema versions (spec 017, contract §8.1) ----------------------------------------------------------------------
+
+  router.get('/:id/schema', async (req, res) => {
+    res.json(await versions.getActive(idParamsSchema.parse(req.params).id));
+  });
+
+  router.get('/:id/schema/versions', async (req, res) => {
+    res.json(await versions.list(idParamsSchema.parse(req.params).id));
+  });
+
+  router.get('/:id/schema/versions/:revision', async (req, res) => {
+    const { id, revision } = revisionParamsSchema.parse(req.params);
+    res.json(await versions.get(id, revision));
+  });
+
+  router.post('/:id/schema/versions', adminOnly, async (req, res) => {
+    const { id } = idParamsSchema.parse(req.params);
+    const saved = await versions.save(id, saveSchemaVersionSchema.parse(req.body), currentUser(req).email);
+    if (!saved.created) {
+      res.json(saved.version);
+      return;
+    }
+    res.status(201).location(`${req.baseUrl}/${id}/schema/versions/${String(saved.version.revision)}`).json(saved.version);
+  });
+
+  router.post('/:id/schema/versions/:revision/activate', adminOnly, async (req, res) => {
+    const { id, revision } = revisionParamsSchema.parse(req.params);
+    res.json(await versions.activate(id, revision, currentUser(req).email));
+  });
+
+  router.get('/:id/schema/versions/:revision/readiness', async (req, res) => {
+    const { id, revision } = revisionParamsSchema.parse(req.params);
+    res.json(await versions.readiness(id, revision));
+  });
+
+  router.get('/:id/schema/activations', async (req, res) => {
+    res.json(await versions.activations(idParamsSchema.parse(req.params).id));
+  });
+
+  router.post('/:id/schema/check', adminOnly, async (req, res) => {
+    const { id } = idParamsSchema.parse(req.params);
+    res.json(await versions.check(id, checkDefinitionSchema.parse(req.body).definition));
+  });
+
+  router.post('/:id/schema/import', adminOnly, async (req, res) => {
+    const { id } = idParamsSchema.parse(req.params);
+    res.json(await versions.importSchema(id, importSchemaSchema.parse(req.body)));
   });
 
   // Contents ------------------------------------------------------------------------------------------------------
@@ -62,7 +140,30 @@ export function createAppsRouter(service: AppsService, publicApiBase?: string): 
 
   router.get('/:id/contents/:contentId', async (req, res) => {
     const { id, contentId } = contentParamsSchema.parse(req.params);
-    res.json(await service.getContent(id, contentId, base(req)));
+    const { schemaRevision } = contentDetailQuerySchema.parse(req.query);
+    res.json(await service.getContent(id, contentId, base(req), schemaRevision));
+  });
+
+  router.get('/:id/contents/:contentId/versions', async (req, res) => {
+    const { id, contentId } = contentParamsSchema.parse(req.params);
+    res.json(await service.listContentVersions(id, contentId));
+  });
+
+  router.post('/:id/contents/:contentId/versions/prepare', editorOnly, async (req, res) => {
+    const { id, contentId } = contentParamsSchema.parse(req.params);
+    res.json(await service.prepareContentVersion(id, contentId, prepareContentVersionSchema.parse(req.body), base(req)));
+  });
+
+  router.post('/:id/contents/:contentId/resolve', editorOnly, async (req, res) => {
+    const { id, contentId } = contentParamsSchema.parse(req.params);
+    // An empty body (no JSON at all) is allowed.
+    const input = resolveContentSchema.parse(req.body ?? {});
+    res.json(await service.resolveContent(id, contentId, input, currentUser(req).email, base(req)));
+  });
+
+  router.get('/:id/contents/:contentId/versions/:versionId', async (req, res) => {
+    const { id, contentId, versionId } = contentVersionParamsSchema.parse(req.params);
+    res.json(await service.getContentVersion(id, contentId, versionId));
   });
 
   router.patch('/:id/contents/:contentId', editorOnly, async (req, res) => {
@@ -93,7 +194,10 @@ export function createPublicContentsRouter(service: AppsService): Router {
   });
 
   router.get('/:contentId', async (req, res) => {
-    res.json(await service.publicDocument(publicContentParamsSchema.parse(req.params).contentId));
+    const { document, schemaVersion } = await service.publicDocument(publicContentParamsSchema.parse(req.params).contentId);
+    // The served content version's schema version (contract §6.6); exposed to the game by CORS.
+    if (schemaVersion !== null) res.setHeader(CONTENT_SCHEMA_VERSION_HEADER, schemaVersion);
+    res.json(document);
   });
 
   return router;

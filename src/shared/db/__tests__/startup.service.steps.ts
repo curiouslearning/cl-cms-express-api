@@ -1,8 +1,19 @@
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
 import { featurePath } from '@test/support/test-app';
-import { describeDatabaseError } from '../startup';
+import { describeDatabaseError, markDatabaseDeployment } from '../startup';
 
 const URL = 'postgres://cms:s3cret@db.example.org:6543/cms';
+const CLOUD_SQL = {
+  poolMax: 8,
+  idleMs: 30_000,
+  connectTimeoutMs: 10_000,
+  cloudSql: {
+    instanceConnectionName: 'cl-cms-test:us-central1:cl-cms-test-pg',
+    user: 'cl-cms-api-runtime@cl-cms-test.iam',
+    database: 'cms',
+    ipType: 'PUBLIC' as const,
+  },
+};
 
 const coded = (code: string, message: string): Error => Object.assign(new Error(message), { code });
 
@@ -13,13 +24,70 @@ const steps: StepDefinitions = ({ when, then, and }) => {
     explanation = describeDatabaseError(coded(code, message), URL);
   });
 
+  when(/^the start-up on Cloud SQL fails with the error code "(.*)" and the message "(.*)"$/, (code: string, message: string) => {
+    explanation = describeDatabaseError(coded(code, message), CLOUD_SQL);
+  });
+
+  when(
+    /^the start-up with the password from the file "(.*)" fails with the error code "(.*)" and the message "(.*)"$/,
+    (file: string, code: string, message: string) => {
+      explanation = describeDatabaseError(coded(code, message), { url: URL, passwordFile: file });
+    },
+  );
+
   when(/^the start-up fails with a query error wrapping the code "(.*)"$/, (code: string) => {
     const wrapped = new Error('Failed query: select ... from "manifests"', { cause: coded(code, 'relation missing') });
     explanation = describeDatabaseError(wrapped, URL);
   });
 
+  // As pg-pool throws it (the client's own error as its cause, no code), wrapped by drizzle's query error.
+  const timedOut = (message: string): Error =>
+    new Error('Failed query: select 1', {
+      cause: new Error(message, { cause: new Error('Connection terminated unexpectedly') }),
+    });
+
+  when(/^the start-up fails with a query error wrapping the message "(.*)"$/, (message: string) => {
+    explanation = describeDatabaseError(timedOut(message), URL);
+  });
+
+  when(/^the start-up on Cloud SQL fails with the message "(.*)"$/, (message: string) => {
+    explanation = describeDatabaseError(timedOut(message), CLOUD_SQL);
+  });
+
   when(/^the start-up fails with the value "(.*)"$/, (value: string) => {
     explanation = describeDatabaseError(value, URL);
+  });
+
+  let marked: string[] = [];
+  let warnings: string[] = [];
+
+  when(
+    /^the server prepares its database with CMS_DEPLOYMENT "(.*)" and marking (succeeds|fails)$/,
+    async (deployment: string, outcome: string) => {
+      marked = [];
+      warnings = [];
+      await markDatabaseDeployment({
+        db: {} as never,
+        deployment: deployment === '' ? undefined : deployment,
+        logger: {
+          warn: (message: string) => {
+            warnings.push(message);
+          },
+        },
+        mark: (_db, name) => {
+          marked.push(name);
+          return outcome === 'fails' ? Promise.reject(new Error('permission denied for database cms')) : Promise.resolve();
+        },
+      });
+    },
+  );
+
+  then(/^the database should (have been marked "(.*)"|not have been marked)$/, (_phrase: string, name: string | undefined) => {
+    expect(marked).toEqual(name === undefined ? [] : [name]);
+  });
+
+  and(/^(\d+) warning "(.*)" should have been logged$/, (count: string, message: string) => {
+    expect(warnings.filter((warning) => warning === message)).toHaveLength(Number(count));
   });
 
   then(/^the explanation should contain "(.*)"$/, (text: string) => {

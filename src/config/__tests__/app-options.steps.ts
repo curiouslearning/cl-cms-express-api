@@ -1,14 +1,37 @@
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
 import { featurePath } from '@test/support/test-app';
-import { appOptionsFromEnv, type ServerAppOptions } from '../app-options';
+import { appOptionsFromEnv, startOptionsFromEnv, type ServerAppOptions, type ServerStartOptions } from '../app-options';
 import { loadEnv } from '../env';
 
 const steps: StepDefinitions = ({ given, when, then }) => {
   let source: NodeJS.ProcessEnv = {};
   let options: ServerAppOptions;
+  let start: ServerStartOptions;
+
+  when("the server's start-up options are derived", () => {
+    start = startOptionsFromEnv(loadEnv(source));
+  });
+
+  then(/^the test admins should (be|not be) seeded$/, (seeded: string) => {
+    expect(start.seedTestAllowlist).toBe(seeded === 'be');
+  });
 
   given(/^the environment "(.*)=(.*)" and "(.*)=(.*)"$/, (k1: string, v1: string, k2: string, v2: string) => {
     source = { [k1]: v1, [k2]: v2 };
+  });
+
+  given('the environment:', (table: { name: string; value: string }[]) => {
+    source = Object.fromEntries(table.map(({ name, value }) => [name, value]));
+  });
+
+  then(/^the app should use Firebase auth for project "(.*)" with the tenant "(.*)"$/, (projectId: string, tenantId: string) => {
+    expect(options.authProvider).toBe('firebase');
+    expect(options.firebase?.config).toMatchObject({ projectId, tenantId });
+  });
+
+  then('the app should use mock auth without Firebase settings', () => {
+    expect(options.authProvider).toBe('mock');
+    expect(options.firebase).toBeUndefined();
   });
 
   when("the server's app options are derived", () => {

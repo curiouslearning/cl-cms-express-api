@@ -22,3 +22,28 @@ Feature: Graceful shutdown
     When "SIGTERM" is received
     And "SIGINT" is received
     Then the process should exit with 1
+
+  Scenario: The database closes after the server and before the exit (spec 013)
+    Given the database closes only when told
+    When "SIGTERM" is received
+    And the in-flight requests finish
+    Then the database should be closing
+    And the process should not have exited yet
+    When the database finishes closing
+    Then the process should exit with 0
+    And the shutdown timer should be cleared
+    And the server should have closed before the database
+
+  Scenario: A database that fails to close makes the exit code 1 (spec 013)
+    Given the database closes only when told
+    When "SIGTERM" is received
+    And the in-flight requests finish
+    And the database fails to close
+    Then the process should exit with 1
+
+  Scenario: A database that never closes is cut by the shutdown timeout (spec 013)
+    Given the database closes only when told
+    When "SIGTERM" is received
+    And the in-flight requests finish
+    And 10000 ms pass
+    Then the process should exit with 1

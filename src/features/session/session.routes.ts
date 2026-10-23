@@ -3,14 +3,15 @@ import { headersOf, type AuthProvider } from '@/shared/auth/auth';
 import { readCookie } from '@/shared/http/cookies';
 import type { SessionService } from './session.service';
 import { SESSION_COOKIE } from './session.strategy';
-import { signInSchema } from './session.validation';
+import type { AuthProviderName } from './session.types';
+import { firebaseSignInSchema, signInSchema } from './session.validation';
 
 export interface SessionRoutesOptions {
   service: SessionService;
   /** Resolves the caller without requiring one (who-am-I never answers 401). */
   auth: AuthProvider;
-  /** Mount the dev-only sign-in (AUTH_PROVIDER=mock). */
-  mockSignIn: boolean;
+  /** Which sign-in POST / offers: mock (email or role, 201) or firebase (idToken, 200). */
+  provider: AuthProviderName;
   /** Add `Secure` to the cookie (production). */
   secureCookies: boolean;
 }
@@ -26,19 +27,24 @@ export function createMeRouter({ service, auth }: Pick<SessionRoutesOptions, 'se
   return router;
 }
 
-/** Mounted at /api/session. Public: sign-in (mock only) and sign-out. */
-export function createSessionRouter({ service, mockSignIn, secureCookies }: Omit<SessionRoutesOptions, 'auth'>): Router {
+/** Mounted at /api/session. Public: sign-in (mock or Firebase) and sign-out. */
+export function createSessionRouter({ service, provider, secureCookies }: Omit<SessionRoutesOptions, 'auth'>): Router {
   const router = Router();
   const cookieOptions: CookieOptions = { httpOnly: true, sameSite: 'lax', path: '/', secure: secureCookies };
 
-  if (mockSignIn) {
-    router.post('/', async (req, res) => {
-      const input = signInSchema.parse(req.body);
-      const { sessionId, session } = await service.signIn(input, cookieFrom(req));
+  router.post('/', async (req, res) => {
+    if (provider === 'firebase') {
+      const { idToken } = firebaseSignInSchema.parse(req.body);
+      const { sessionId, session } = await service.signInWithIdToken(idToken, cookieFrom(req));
       res.cookie(SESSION_COOKIE, sessionId, cookieOptions);
-      res.status(201).location('/api/me').json(session);
-    });
-  }
+      res.status(200).json(session);
+      return;
+    }
+    const input = signInSchema.parse(req.body);
+    const { sessionId, session } = await service.signIn(input, cookieFrom(req));
+    res.cookie(SESSION_COOKIE, sessionId, cookieOptions);
+    res.status(201).location('/api/me').json(session);
+  });
 
   router.delete('/', async (req, res) => {
     await service.signOut(cookieFrom(req));

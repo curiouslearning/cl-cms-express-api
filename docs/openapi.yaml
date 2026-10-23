@@ -6,8 +6,8 @@ info:
   description: |
     Normative contract for the CMS backend. Spec: `specs/002-cms-api-contract/`.
 
-    **Credentials.** A request is *signed in* with either a session cookie (`cl_cms_session`, from
-    `POST /api/session` while mock auth is on) or a personal access token sent as `Authorization: Bearer crmcp_…`.
+    **Credentials.** A request is *signed in* with either a session cookie (`__session`, from
+    `POST /api/session`, mock or Firebase sign-in) or a personal access token sent as `Authorization: Bearer crmcp_…`.
     A bearer `edit` token acts as role `user` and an `upload` token as `contributor`, never above the owner's current
     role. Operations whose `security` lists only `cookieAuth` are **session only**: a bearer credential gets 403.
     The allowlist and role are re-checked on every request.
@@ -20,6 +20,8 @@ info:
     background work 202. Every error uses the `Error` envelope. JSON bodies are limited to 100 kB.
 
     **Uploads and previews.** `POST /api/content-items` takes multipart uploads (optional `Idempotency-Key` header).
+    Session-dependent `/api` responses carry `Cache-Control: private, no-store` (routes with their own policy, and
+    the public any-origin paths, keep theirs).
     Previews are 30-minute capability URLs under `/api/previews/{token}/`, served in a CSP sandbox without the session.
 
     **Rate limits** (per client IP, fixed one-minute windows): every `/api/*` call except previews is limited to 300
@@ -130,10 +132,19 @@ paths:
     post:
       tags: [session]
       operationId: signIn
-      summary: Mock sign-in (only mounted when AUTH_PROVIDER=mock)
+      summary: Sign in (mock or Firebase, by AUTH_PROVIDER)
       description: |
-        Signs in as an allowlisted email, or as the first allowlisted user (ordered by email) holding a role.
-        Any previous session sent in the cookie is invalidated. 404 when the server is not using mock auth.
+        **AUTH_PROVIDER=mock** (development only): `{email}` signs in as that allowlisted email, `{role}` as the first
+        allowlisted user (ordered by email) holding the role. Answers 201.
+
+        **AUTH_PROVIDER=firebase** (spec 012): `{idToken}` is a Firebase ID token from a Google sign-in with the
+        Firebase JS SDK (initialised from `firebase` in `GET /api/me`). The API checks Google's signature, issuer and
+        audience (`FIREBASE_PROJECT_ID`), expiry, issue and auth times (60 s tolerance), a verified email, the
+        `google.com` sign-in provider and the tenant (`FIREBASE_TENANT_ID`, or none), then the allowlist
+        (case-insensitive). Answers 200 with the token's name and picture.
+
+        A body of the other provider's shape is a 400. Either way the session cookie is set and any previous session
+        sent in the cookie is invalidated. Shares the strict sign-in rate limit.
       security: []
       x-roles: []
       requestBody:
@@ -142,18 +153,36 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/SignInRequest' }
       responses:
-        '201':
-          description: Signed in.
+        '200':
+          description: Signed in with a Firebase ID token (AUTH_PROVIDER=firebase).
           headers:
             Set-Cookie:
-              description: '`cl_cms_session=<id>; Path=/; HttpOnly; SameSite=Lax` (plus `Secure` in production).'
+              description: '`__session=<id>; Path=/; HttpOnly; SameSite=Lax` (plus `Secure` in production). Named `__session`: the only cookie Firebase Hosting forwards to Cloud Run.'
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Session' }
+        '201':
+          description: Signed in with mock auth (AUTH_PROVIDER=mock).
+          headers:
+            Set-Cookie:
+              description: '`__session=<id>; Path=/; HttpOnly; SameSite=Lax` (plus `Secure` in production). Named `__session`: the only cookie Firebase Hosting forwards to Cloud Run.'
               schema: { type: string }
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Session' }
         '400': { $ref: '#/components/responses/BadRequest' }
+        '401':
+          description: '`UNAUTHENTICATED`: the Firebase ID token was rejected (invalid, expired, other project or tenant, unverified email, not a Google sign-in).'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
         '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
+        '503':
+          description: '`SERVICE_UNAVAILABLE`: Google''s public signing keys could not be fetched; retry later.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
     delete:
       tags: [session]
       operationId: signOut
@@ -1287,7 +1316,7 @@ paths:
     delete:
       tags: [phonics]
       operationId: deleteGrapheme
-      summary: Delete a grapheme, its sounds and their files (409 while a word uses one of its sounds)
+      summary: Delete a grapheme, its sounds and their files (409 while a word uses one of its sounds, or a content references it or one of its sounds)
       x-roles: [admin, user]
       responses:
         '204': { description: Deleted. }
@@ -1295,7 +1324,11 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/Conflict' }
+        '409':
+          description: '`CONFLICT` (see the summary) or `REFERENCED` (spec 017): a live content version references it; `details.contentCount` = distinct contents.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
   /api/graphemes/{id}/sounds:
     parameters:
       - $ref: '#/components/parameters/Id'
@@ -1360,7 +1393,7 @@ paths:
     delete:
       tags: [phonics]
       operationId: deleteGraphemeSound
-      summary: Delete a sound and its audio (409 while a word uses it)
+      summary: Delete a sound and its audio (409 while a word uses it, or a content references it or its grapheme)
       x-roles: [admin, user]
       responses:
         '204': { description: Deleted. }
@@ -1368,7 +1401,11 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/Conflict' }
+        '409':
+          description: '`CONFLICT` (see the summary) or `REFERENCED` (spec 017): a live content version references it; `details.contentCount` = distinct contents.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
 
   /api/words:
     get:
@@ -1468,7 +1505,7 @@ paths:
     delete:
       tags: [phonics]
       operationId: deleteWord
-      summary: Delete a word, its segments and its audio
+      summary: Delete a word, its segments and its audio (409 while a content references it)
       x-roles: [admin, user]
       responses:
         '204': { description: Deleted. }
@@ -1476,7 +1513,64 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: '`CONFLICT` (see the summary) or `REFERENCED` (spec 017): a live content version references it; `details.contentCount` = distinct contents.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
 
+  /api/graphemes/{id}/usages:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [phonics]
+      operationId: listGraphemeUsages
+      summary: 'Where a grapheme is used (spec 017): references to it and to its sounds, one usage per live content version'
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: The usages, by app name, content name, language, schema revision.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Usage' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/graphemes/{id}/sounds/{soundId}/usages:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/SoundId'
+    get:
+      tags: [phonics]
+      operationId: listGraphemeSoundUsages
+      summary: 'Where a sound is used (spec 017): references to it and to its grapheme (what blocks deleting it); 404 for a sound of another grapheme'
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: The usages, by app name, content name, language, schema revision.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Usage' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/words/{id}/usages:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [phonics]
+      operationId: listWordUsages
+      summary: Where a word is used (spec 017), one usage per live content version
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: The usages, by app name, content name, language, schema revision.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Usage' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /api/graphemes/{id}/image:
     parameters:
       - $ref: '#/components/parameters/Id'
@@ -1668,15 +1762,17 @@ paths:
     post:
       tags: [apps]
       operationId: createApp
-      summary: Register an app; its content schema is uploaded or fetched from the app
+      summary: Register an app, with its first schema version (a definition) or without a schema
       description: >-
-        Bodies under /api/apps may be up to 5 MB and are parsed only after authentication. The schema must be a JSON
-        object with a non-empty string `x-schema-version` that compiles with Ajv 8 (draft 2020-12, strict mode, no
-        `format` support); otherwise 400 `VALIDATION_ERROR` with `details[0].path = ["schema"]`. Without `schema`, the
-        API checks the name (409), then fetches `schemaUrl` (contract v2 §4: GET without credentials, 10 s, 5 MB, at
-        most 3 http(s) redirects, a 2xx JSON object) and sets `schemaFetchedAt`; any fetch problem is 422
-        `SCHEMA_FETCH_FAILED`. Known MVP risks: an admin can make the API fetch any http(s) URL (SSRF), and an admin
-        schema with a catastrophic `pattern` can stall content validation (ReDoS).
+        Spec 017: the CMS owns the app's schema; creating an app never fetches anything. `{ name, url, definition }`
+        saves the definition as revision 1 (`source: builder`), active; errors are 422 `SCHEMA_DEFINITION_INVALID`.
+        `{ name, url }` registers the app without a schema (`schemaVersion` "", `schemaRevision` null,
+        `schemaStatus: needs-import` with the problem `SCHEMA_MISSING`; content writes are 422
+        `SCHEMA_REVISION_UNKNOWN`) until an admin saves a first version (`POST …/schema/versions`, which activates it)
+        or imports one (`POST …/schema/import`, upload or a one-time fetch from the app URL). Deprecated:
+        `{ name, url, schema }` imports the schema (422 `IMPORT_FAILED` or `SCHEMA_DEFINITION_INVALID`) and saves it as
+        revision 1 (`source: import-upload`), active, answering `Deprecation` and `Link` headers. Bodies under /api/apps
+        may be up to 5 MB and are parsed only after authentication.
       x-roles: [admin]
       requestBody:
         required: true
@@ -1689,7 +1785,11 @@ paths:
               properties:
                 name: { type: string, minLength: 1, maxLength: 100, description: Trimmed; unique, case-sensitive. }
                 url: { type: string, format: uri, maxLength: 2048, description: 'Absolute http(s) URL without a username or password (400 otherwise); trimmed.' }
-                schema: { $ref: '#/components/schemas/AppSchemaDocument' }
+                schema:
+                  allOf: [{ $ref: '#/components/schemas/AppSchemaDocument' }]
+                  deprecated: true
+                  description: 'Deprecated: a JSON Schema imported as revision 1.'
+                definition: { $ref: '#/components/schemas/Definition' }
       responses:
         '201':
           description: Created.
@@ -1703,7 +1803,7 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '409': { $ref: '#/components/responses/Conflict' }
         '413': { $ref: '#/components/responses/PayloadTooLarge' }
-        '422': { $ref: '#/components/responses/SchemaFetchFailed' }
+        '422': { $ref: '#/components/responses/SchemaDefinitionInvalid' }
   /api/apps/{id}:
     parameters:
       - $ref: '#/components/parameters/Id'
@@ -1724,10 +1824,12 @@ paths:
     patch:
       tags: [apps]
       operationId: updateApp
-      summary: Change an app's name, URL or schema
+      summary: Change an app's name or URL; deprecated, upload a schema as a new version
       description: >-
-        A new schema sets `schemaVersion` from its `x-schema-version` and `schemaFetchedAt` to null; existing contents
-        are not re-validated and keep their own `schemaVersion`. An empty body returns the app unchanged.
+        An empty body returns the app unchanged. Deprecated `schema` (contract §8.2): imported (422 `IMPORT_FAILED` or
+        `SCHEMA_DEFINITION_INVALID`) and saved as a new version on the latest revision (`source: import-upload`; 409
+        `SCHEMA_VERSION_TAKEN` / `SCHEMA_VERSION_NOT_GREATER`), not activated unless it is the app's first; an unchanged
+        schema saves nothing. Such answers carry `Deprecation` and `Link` headers; use `POST …/schema/versions`.
       x-roles: [admin]
       requestBody:
         required: true
@@ -1739,7 +1841,10 @@ paths:
               properties:
                 name: { type: string, minLength: 1, maxLength: 100 }
                 url: { type: string, format: uri, maxLength: 2048, description: 'Absolute http(s) URL without a username or password; does not re-fetch the schema.' }
-                schema: { $ref: '#/components/schemas/AppSchemaDocument' }
+                schema:
+                  allOf: [{ $ref: '#/components/schemas/AppSchemaDocument' }]
+                  deprecated: true
+                  description: 'Deprecated: a JSON Schema imported as a new, inactive version.'
       responses:
         '200':
           description: The updated app.
@@ -1750,7 +1855,8 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/Conflict' }
+        '409': { $ref: '#/components/responses/SchemaVersionConflict' }
+        '422': { $ref: '#/components/responses/SchemaDefinitionInvalid' }
         '413': { $ref: '#/components/responses/PayloadTooLarge' }
     delete:
       tags: [apps]
@@ -1770,14 +1876,23 @@ paths:
     post:
       tags: [apps]
       operationId: reloadAppSchema
-      summary: Fetch the app's schema again from its schemaUrl and store it
+      deprecated: true
+      summary: 'Deprecated: fetch the app''s schema once and save it as a new schema version (not activated)'
       description: >-
-        Fetches `schemaUrl` like a create without `schema`, checks the result like an uploaded schema, and stores it
-        like a PATCH of `schema` (contents are not re-validated), with `schemaFetchedAt` set. A failure changes nothing.
+        Spec 017 (contract §8.2): fetches `schemaUrl` once (GET without credentials, 10 s, 5 MB, at most 3 http(s)
+        redirects, a 2xx JSON object; 422 `SCHEMA_FETCH_FAILED` otherwise), imports it (422 `IMPORT_FAILED` or
+        `SCHEMA_DEFINITION_INVALID`) and saves it as a new version on the latest revision (`source: import-app-url`;
+        409 `SCHEMA_VERSION_TAKEN` / `SCHEMA_VERSION_NOT_GREATER`). It is not activated, unless it is the app's first
+        version (then `schemaFetchedAt` is set). An unchanged schema saves nothing. Answers carry
+        `Deprecation: @1792627200` and `Link: </api/apps/{id}/schema/versions>; rel="successor-version"`; use
+        `POST …/schema/import` with `{ "from": "app-url" }` and `POST …/schema/versions`.
       x-roles: [admin]
       responses:
         '200':
-          description: The app with its new schema.
+          description: The app.
+          headers:
+            Deprecation: { schema: { type: string, enum: ['@1792627200'] } }
+            Link: { schema: { type: string } }
           content:
             application/json:
               schema: { $ref: '#/components/schemas/App' }
@@ -1785,7 +1900,248 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/SchemaVersionConflict' }
         '422': { $ref: '#/components/responses/SchemaFetchFailed' }
+  /api/apps/{id}/schema:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [apps]
+      operationId: getActiveAppSchema
+      summary: The app's active schema version (spec 017)
+      description: >-
+        The version in use: what `app.schema` holds and what selects the content version the public URL serves. 404
+        for an unknown app or one with no version yet (legacy).
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: The active version.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SchemaVersion' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/apps/{id}/schema/versions:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [apps]
+      operationId: listAppSchemaVersions
+      summary: The app's schema versions, newest (highest revision) first
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: Versions.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/SchemaVersionSummary' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [apps]
+      operationId: saveAppSchemaVersion
+      summary: Save a definition as a new, immutable schema version (not active unless it is the app's first)
+      description: >-
+        Contract §3.4 "Rules on save": the latest version's definition and `schemaVersion` again → 200 with it, nothing
+        saved; `baseRevision` not the latest revision → 409 `SCHEMA_REVISION_CONFLICT` (`details.latestRevision`); a
+        `schemaVersion` used by an earlier version → 409 `SCHEMA_VERSION_TAKEN` (`details.revision`); not greater than
+        the latest version's → 409 `SCHEMA_VERSION_NOT_GREATER` (`details.latestSchemaVersion`, `details.suggested`);
+        errors → 422 `SCHEMA_DEFINITION_INVALID` (`details.errors`, `warnings`, `versionSuggestion`). A smaller bump
+        than suggested is saved with the warning `SCHEMA_VERSION_UNDERSTATES_CHANGE`. Saving never changes the active
+        version, except that an app's first version is activated with it.
+      x-roles: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [definition, baseRevision]
+              properties:
+                definition: { $ref: '#/components/schemas/Definition' }
+                baseRevision: { type: [integer, 'null'], minimum: 1, description: The latest revision the admin started from; null when the app has none. }
+                importedFrom:
+                  type: object
+                  additionalProperties: false
+                  required: [source]
+                  properties:
+                    source: { type: string, enum: [import-upload, import-app-url] }
+                    sourceUrl: { type: string, maxLength: 2048 }
+      responses:
+        '200':
+          description: The latest version, unchanged (the definition and schemaVersion equal it).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SchemaVersion' }
+        '201':
+          description: Saved.
+          headers:
+            Location: { $ref: '#/components/headers/Location' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SchemaVersion' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/SchemaVersionConflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '422': { $ref: '#/components/responses/SchemaDefinitionInvalid' }
+  /api/apps/{id}/schema/versions/{revision}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/Revision'
+    get:
+      tags: [apps]
+      operationId: getAppSchemaVersion
+      summary: One schema version with its definition, compiled schemas and warnings
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: The version.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SchemaVersion' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/apps/{id}/schema/versions/{revision}/activate:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/Revision'
+    post:
+      tags: [apps]
+      operationId: activateAppSchemaVersion
+      summary: Activate a schema version (no body); every content's public document switches to it
+      description: >-
+        Contract §8.1a: refused (409 `ACTIVATION_BLOCKED`, `details: { revision, blocking: [BlockingContent] }`, nothing
+        changes) while a content has no live content version for it or an unadopted previous-release edit. Otherwise,
+        atomically: the active version, `apps.schema`/`schemaVersion` and every content's mirror move to it and an
+        activation is recorded; no content version is written. Already active: 200, nothing recorded.
+      x-roles: [admin]
+      responses:
+        '200':
+          description: The version, active.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SchemaVersion' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: '`ACTIVATION_BLOCKED`.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /api/apps/{id}/schema/versions/{revision}/readiness:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/Revision'
+    get:
+      tags: [apps]
+      operationId: getAppSchemaVersionReadiness
+      summary: The contents that block activating a schema version
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: The readiness.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ActivationReadiness' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/apps/{id}/schema/activations:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [apps]
+      operationId: listAppSchemaActivations
+      summary: The app's schema activations, newest first
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: The activations.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/SchemaActivation' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/apps/{id}/schema/check:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [apps]
+      operationId: checkAppSchemaDefinition
+      summary: Check a definition against the app's latest version without saving (never a 422)
+      x-roles: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [definition]
+              properties:
+                definition: { $ref: '#/components/schemas/Definition' }
+      responses:
+        '200':
+          description: The check; errors are in the body.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CheckResult' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+  /api/apps/{id}/schema/import:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [apps]
+      operationId: importAppSchema
+      summary: Convert a JSON Schema 2020-12 (uploaded, or fetched once from the app URL) into a definition; saves nothing
+      description: >-
+        `{ "from": "upload", "schema": {…} }` or `{ "from": "app-url" }` (a one-time fetch of `schemaUrl` with the
+        contract v2 §4 limits). 422 `IMPORT_FAILED` names why the schema cannot be imported; 422 `SCHEMA_FETCH_FAILED`
+        when the fetch fails. Save the result with `POST …/schema/versions` and `importedFrom`.
+      x-roles: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  additionalProperties: false
+                  required: [from, schema]
+                  properties:
+                    from: { type: string, enum: [upload] }
+                    schema: { type: object }
+                - type: object
+                  additionalProperties: false
+                  required: [from]
+                  properties:
+                    from: { type: string, enum: [app-url] }
+      responses:
+        '200':
+          description: The import, checked.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ImportResult' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '422': { $ref: '#/components/responses/ImportFailed' }
   /api/apps/{id}/contents:
     parameters:
       - $ref: '#/components/parameters/Id'
@@ -1812,7 +2168,14 @@ paths:
     post:
       tags: [apps]
       operationId: createAppContent
-      summary: Create a content whose document matches the app's current schema
+      summary: Create a content and its first content version for a target schema version (default the active one)
+      description: >-
+        Spec 017 (contract §6.5, §8.3): `data` is validated against the target schema version's authoring schema
+        (`schemaRevision`, default the active one; 422 `SCHEMA_REVISION_UNKNOWN` when the app has no such revision), its
+        references (`{ type, id }` at `reference` fields) must exist and belong to `langCode` (422 `CONTENT_INVALID`
+        with `code` `REFERENCE_NOT_FOUND` / `REFERENCE_WRONG_LANGUAGE` per path); the content version stores the
+        document, its references and the resolved document. An app without any schema version (legacy) validates
+        against its stored schema and stores no content version.
       x-roles: [admin, user]
       requestBody:
         required: true
@@ -1826,9 +2189,10 @@ paths:
                 name: { type: string, minLength: 1, maxLength: 100, description: Trimmed; unique per app and language. }
                 langCode: { type: string, minLength: 1, maxLength: 64, description: An existing language (400 otherwise). }
                 data: { type: object, description: The content document (a JSON object). }
+                schemaRevision: { type: integer, minimum: 1, description: The target schema revision (default the active one). }
       responses:
         '201':
-          description: Created, stamped with the app's schemaVersion.
+          description: Created, with its first content version.
           headers:
             Location: { $ref: '#/components/headers/Location' }
           content:
@@ -1848,8 +2212,18 @@ paths:
     get:
       tags: [apps]
       operationId: getAppContent
-      summary: One content of the app, with its document
+      summary: One content of the app, with the document of the version it shows
+      description: >-
+        Contract §8.3: without `schemaRevision`, the served version, else the newest live version of any revision, else
+        (unversioned) the stored document with `version: null`. With `schemaRevision`, the content's live version for
+        that revision (404 when it has none).
       x-roles: [admin, user, contributor]
+      parameters:
+        - name: schemaRevision
+          in: query
+          required: false
+          description: Show the live version for this revision (integer ≥ 1; 400 otherwise).
+          schema: { type: integer, minimum: 1 }
       responses:
         '200':
           description: The content.
@@ -1862,10 +2236,15 @@ paths:
     patch:
       tags: [apps]
       operationId: updateAppContent
-      summary: Change a content; the resulting document is re-validated and stamped with the app's current version
+      summary: Change a content; a new document writes a content version for a target schema version
       description: >-
-        Every PATCH, even an empty one or one without `data`, validates the resulting document against the app's
-        current schema (422 otherwise) and sets `schemaVersion` to the app's.
+        Contract §8.3 "PATCH rules": `data` writes a new content version for the target (`schemaRevision`, default the
+        active one), validated and resolved as on create; `basedOnVersionId` records where the editor started (any
+        version of this content, else 422 `CONTENT_VERSION_UNKNOWN`). A language change without `data` writes a
+        version from the target's live version, its references re-checked in the new language (409
+        `CONTENT_VERSION_MISSING` when the content has no live version for the target). A rename alone writes no
+        content version; an empty body changes nothing. `schemaRevision` or `basedOnVersionId` without `data` and
+        without a language change is 400.
       x-roles: [admin, user]
       requestBody:
         required: true
@@ -1878,6 +2257,8 @@ paths:
                 name: { type: string, minLength: 1, maxLength: 100 }
                 langCode: { type: string, minLength: 1, maxLength: 64 }
                 data: { type: object }
+                schemaRevision: { type: integer, minimum: 1, description: The target schema revision (default the active one); needs `data` or a language change. }
+                basedOnVersionId: { type: string, format: uuid, description: The content version the editor started from; needs `data` or a language change. }
       responses:
         '200':
           description: The updated content.
@@ -1902,17 +2283,140 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /api/apps/{id}/contents/{contentId}/resolve:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/ContentId'
+    post:
+      tags: [apps]
+      operationId: resolveAppContent
+      summary: Re-resolve a content's live version for a revision (default the active one) as a new content version
+      description: >-
+        Contract §8.3.3: a new content version (`source: re-resolve`, `basedOnVersionId` = the re-resolved one) with
+        the same document, validated against the same schema version, its references resolved now; the content's
+        `updatedAt`/`updatedBy` change. A content the previous release wrote is adopted instead (`source: adopted`).
+        409 `CONTENT_VERSION_MISSING` when the content has no live version for the revision; 422 `CONTENT_INVALID` when
+        a target is now missing or of another language; 422 `SCHEMA_REVISION_UNKNOWN`. One content per call. An empty
+        body is allowed.
+      x-roles: [admin, user]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                schemaRevision: { type: integer, minimum: 1 }
+      responses:
+        '200':
+          description: The content, showing the new version.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AppContent' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: '`CONTENT_VERSION_MISSING` (`details.schemaRevision`).'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '422': { $ref: '#/components/responses/ContentInvalid' }
+  /api/apps/{id}/contents/{contentId}/versions:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/ContentId'
+    get:
+      tags: [apps]
+      operationId: listAppContentVersions
+      summary: Every content version of a content (live and superseded), newest first
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: The content versions, without their documents.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/ContentVersionSummary' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/apps/{id}/contents/{contentId}/versions/prepare:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/ContentId'
+    post:
+      tags: [apps]
+      operationId: prepareAppContentVersion
+      summary: Copy a content version's document and check it against a target revision; nothing is stored
+      description: >-
+        Contract §8.3.2: the source is `fromVersionId` (any version of this content), else the served version, else the
+        newest live version, else the stored document (unversioned, or an unadopted previous-release edit;
+        `basedOnVersionId` null). The copy is verbatim and is checked as a save would check it (every problem listed in
+        `issues`); save it with `PATCH …/contents/{contentId}` `{ schemaRevision, data, basedOnVersionId }`.
+      x-roles: [admin, user]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [schemaRevision]
+              properties:
+                schemaRevision: { type: integer, minimum: 1 }
+                fromVersionId: { type: string, format: uuid }
+      responses:
+        '200':
+          description: The copy and its problems against the target.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PreparedContentVersion' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ContentInvalid' }
+  /api/apps/{id}/contents/{contentId}/versions/{versionId}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/ContentId'
+      - name: versionId
+        in: path
+        required: true
+        description: A content version id (UUID; 400 when malformed).
+        schema: { type: string, format: uuid }
+    get:
+      tags: [apps]
+      operationId: getAppContentVersion
+      summary: One content version with its authoring document
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: The content version.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ContentVersion' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /api/public/contents/{contentId}:
     parameters:
       - $ref: '#/components/parameters/PublicContentId'
     get:
       tags: [apps]
       operationId: getPublicContent
-      summary: A content's document, for the launched app (no credential, any origin)
+      summary: A content's document, for the launched app and the CMS launch preview (no credential, any origin)
       description: >-
-        Returns exactly the stored document. Every response (errors and preflights included) carries
-        `Access-Control-Allow-Origin: *` and never `Access-Control-Allow-Credentials`; responses carry
-        `Cache-Control: no-store`. Rate limited like the rest of /api. Known MVP risk: anyone holding a content id can
+        Spec 017 (contract §6.6): the content's served content version (its live version for the app's active schema
+        version): its resolved snapshot when it has one (also when stale), else its authoring document when it holds no
+        reference; 409 `CONTENT_NOT_RESOLVED` when it holds references without a snapshot; 409
+        `CONTENT_VERSION_MISSING` when the content has versions but none for the active schema version. A content
+        without any version is served as stored unless it holds values at the active version's reference fields (409
+        `CONTENT_NOT_RESOLVED`). Never an unresolved `{ type, id }` reference. Every response (errors and preflights
+        included) carries `Access-Control-Allow-Origin: *`, `Access-Control-Expose-Headers: X-Content-Schema-Version`
+        and never `Access-Control-Allow-Credentials`; responses carry `Cache-Control: no-store`. Rate limited like the rest of /api. Known MVP risk: anyone holding a content id can
         read it (ids are random UUIDs).
       security: []
       x-roles: []
@@ -1921,10 +2425,47 @@ paths:
           description: The content document.
           headers:
             Access-Control-Allow-Origin: { schema: { type: string, enum: ['*'] } }
+            Access-Control-Expose-Headers: { schema: { type: string, enum: [X-Content-Schema-Version] } }
             Cache-Control: { schema: { type: string, enum: [no-store] } }
+            X-Content-Schema-Version:
+              description: The served content version's schema version; absent for a content without any version.
+              schema: { type: string }
           content:
             application/json:
               schema: { type: object }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: '`CONTENT_NOT_RESOLVED` or `CONTENT_VERSION_MISSING` (contract §6.6); same CORS and caching headers.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/public/graphemes/{graphemeId}/image:
+    parameters:
+      - $ref: '#/components/parameters/PublicGraphemeId'
+    get:
+      tags: [phonics]
+      operationId: getPublicGraphemeImage
+      summary: A grapheme's image, for games (no credential, any origin; spec 017)
+      description: >-
+        The stored image bytes with the stored content type (contract §6.4); a resolved grapheme's `imageUrl` points
+        here. Same treatment as the public audio: `Access-Control-Allow-Origin: *` on every response, `Cache-Control:
+        no-cache`, a strong `ETag` with 304 on `If-None-Match`. 404 when the grapheme is unknown or has no image.
+      security: []
+      x-roles: []
+      responses:
+        '200':
+          description: The image, with its stored content type.
+          headers:
+            Access-Control-Allow-Origin: { schema: { type: string, enum: ['*'] } }
+            Cache-Control: { schema: { type: string, enum: [no-cache] } }
+            ETag: { description: 'Strong: `"<base64url SHA-256 of the bytes>"`.', schema: { type: string } }
+          content:
+            image/png: { schema: { type: string, format: binary } }
+            image/jpeg: { schema: { type: string, format: binary } }
+            image/webp: { schema: { type: string, format: binary } }
+        '304': { $ref: '#/components/responses/PublicAudioNotModified' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '404': { $ref: '#/components/responses/NotFound' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
@@ -1975,8 +2516,8 @@ components:
     cookieAuth:
       type: apiKey
       in: cookie
-      name: cl_cms_session
-      description: Session cookie (httpOnly, SameSite=Lax). Issued by `POST /api/session` in mock mode.
+      name: __session
+      description: Session cookie (httpOnly, SameSite=Lax). Issued by `POST /api/session` (mock or Firebase sign-in).
     bearerAuth:
       type: http
       scheme: bearer
@@ -1988,6 +2529,12 @@ components:
       in: path
       required: true
       schema: { type: string, format: uuid }
+    Revision:
+      name: revision
+      in: path
+      required: true
+      description: A schema version's revision (an integer ≥ 1; 400 otherwise).
+      schema: { type: integer, minimum: 1 }
     EngineSlug:
       name: slug
       in: path
@@ -2101,9 +2648,12 @@ components:
           schema: { $ref: '#/components/schemas/Error' }
     ContentInvalid:
       description: >-
-        `CONTENT_INVALID`: the document does not match the app's current schema. `details` lists at most 50 problems as
-        `{ path, message }`, `path` being the JSON Pointer of the offending value (`/` for the document root); the
-        message gives the total, e.g. "Content does not match the app schema 2.0.0 (3 problems)".
+        `CONTENT_INVALID`: the document does not match the target schema version (spec 017), or its references do not
+        resolve. `details` lists at most 50 problems as `{ path, message, code? }`, `path` being the JSON Pointer of the
+        offending value (`/` for the document root), `code` `REFERENCE_NOT_FOUND` or `REFERENCE_WRONG_LANGUAGE` for a
+        reference; the message gives the total, e.g. "Content does not match the schema version 2.0.0 (revision 1, 3
+        problems)". `SCHEMA_REVISION_UNKNOWN` (`details.schemaRevision`) and `CONTENT_VERSION_UNKNOWN`
+        (`details.contentVersionId`) are 422 too.
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
@@ -2112,6 +2662,27 @@ components:
         `SCHEMA_FETCH_FAILED`: the app's schema could not be fetched from `schemaUrl` (network error, timeout, non-2xx,
         over 5 MB, too many or non-http(s) redirects, not JSON, not an object). The message names the URL and the
         reason; no `details`.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    SchemaDefinitionInvalid:
+      description: >-
+        `SCHEMA_DEFINITION_INVALID`: the definition has errors (contract §7.1). `details` is
+        `{ errors: [Problem], warnings: [Problem], versionSuggestion: VersionSuggestion }`. The deprecated paths with a
+        schema answer `IMPORT_FAILED` when it cannot be imported; creating an app never fetches.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    SchemaVersionConflict:
+      description: >-
+        `SCHEMA_REVISION_CONFLICT` (`details.latestRevision`), `SCHEMA_VERSION_TAKEN` (`details.revision`) or
+        `SCHEMA_VERSION_NOT_GREATER` (`details.latestSchemaVersion`, `details.suggested`), contract §7.2; `CONFLICT` for
+        a taken app name.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    ImportFailed:
+      description: '`IMPORT_FAILED` (the message names the reason, contract §4) or `SCHEMA_FETCH_FAILED`.'
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
@@ -2143,24 +2714,30 @@ components:
       additionalProperties: true
     AppSummary:
       type: object
-      required: [id, name, url, schemaVersion, contentCount, createdAt, updatedAt]
+      required: [id, name, url, schemaVersion, contentCount, createdAt, updatedAt, schemaRevision, latestSchemaRevision, schemaStatus]
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
         url: { type: string }
-        schemaVersion: { type: string, description: 'The schema''s `x-schema-version`.' }
+        schemaVersion: { type: string, description: 'The active schema version''s `x-schema-version`.' }
         contentCount: { type: integer, minimum: 0 }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
+        schemaRevision: { type: [integer, 'null'], description: The active schema version's revision; null when the app has no version. }
+        latestSchemaRevision: { type: [integer, 'null'], description: The highest revision; null when the app has no version. }
+        schemaStatus:
+          type: string
+          enum: [current, needs-import]
+          description: '`needs-import` when the stored schema could not become a schema version (`schemaProblems` says why).'
     AppContentSummary:
       type: object
-      required: [id, appId, name, langCode, schemaVersion, createdAt, updatedAt, publicUrl]
+      required: [id, appId, name, langCode, schemaVersion, createdAt, updatedAt, publicUrl, schemaRevision, versions, schemaOutdated, referencesOutdated, previousReleaseEdit, publicStatus]
       properties:
         id: { type: string, format: uuid }
         appId: { type: string, format: uuid }
         name: { type: string }
         langCode: { type: string }
-        schemaVersion: { type: string, description: The app's schemaVersion when the document was last validated. }
+        schemaVersion: { type: string, description: 'The served version''s schema version, else the stored document''s (legacy).' }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
         publicUrl:
@@ -2170,13 +2747,96 @@ components:
             Absolute URL of the document on the public endpoint: `<PUBLIC_API_BASE or the request's origin>` +
             `/api/public/contents/{id}`. Launch URL: `app.url` + (`&` if it has a query, else `?`) + `content=` +
             `encodeURIComponent(publicUrl)`.
+        schemaRevision: { type: [integer, 'null'], description: The served version's revision; null when not served from a version. }
+        versions:
+          type: array
+          description: One live version per revision, by revision ascending; empty when unversioned.
+          items: { $ref: '#/components/schemas/LiveContentVersion' }
+        schemaOutdated: { type: boolean, description: No live version for the active schema version (unversioned included). }
+        referencesOutdated: { type: boolean, description: The served version's flag (false when there is none). }
+        previousReleaseEdit: { type: boolean, description: The previous release wrote the content after this release last did. }
+        publicStatus:
+          type: string
+          enum: [served, legacy, not-resolved, missing-version]
+          description: 'What the public endpoint answers: 200 from a version, 200 stored document, 409 `CONTENT_NOT_RESOLVED`, 409 `CONTENT_VERSION_MISSING`.'
+    LiveContentVersion:
+      type: object
+      required: [id, schemaRevision, schemaVersion, createdAt, createdBy, active, schemaOutdated, referencesOutdated]
+      properties:
+        id: { type: string, format: uuid }
+        schemaRevision: { type: integer }
+        schemaVersion: { type: string }
+        createdAt: { type: string, format: date-time }
+        createdBy: { type: string }
+        active: { type: boolean, description: Its schema version is the active one (it is served). }
+        schemaOutdated: { type: boolean }
+        referencesOutdated: { type: boolean }
+    ContentVersionSummary:
+      type: object
+      required: [id, contentId, schemaRevision, schemaVersion, source, basedOnVersionId, createdAt, createdBy, live, served, schemaOutdated, hasReferences, resolvedAt]
+      properties:
+        id: { type: string, format: uuid }
+        contentId: { type: string, format: uuid }
+        schemaRevision: { type: integer }
+        schemaVersion: { type: string }
+        source: { type: string, enum: [editor, re-resolve, adopted] }
+        basedOnVersionId: { type: [string, 'null'], format: uuid }
+        createdAt: { type: string, format: date-time }
+        createdBy: { type: string }
+        live: { type: boolean, description: The newest for its schema version. }
+        served: { type: boolean, description: Live and its schema version is active. }
+        schemaOutdated: { type: boolean, description: Its schema version is not the active one. }
+        hasReferences: { type: boolean }
+        resolvedAt: { type: [string, 'null'], format: date-time, description: Its createdAt when it has a snapshot. }
+    ContentVersion:
+      allOf:
+        - $ref: '#/components/schemas/ContentVersionSummary'
+        - type: object
+          required: [data, referencesOutdated, outdatedReferences]
+          properties:
+            data: { type: object, description: The authoring document. }
+            referencesOutdated: { type: boolean, description: Computed for live versions; false for superseded ones. }
+            outdatedReferences: { type: array, items: { $ref: '#/components/schemas/OutdatedReference' } }
+    OutdatedReference:
+      type: object
+      required: [path, type, id, reason]
+      properties:
+        path: { type: string }
+        type: { type: string, enum: [grapheme, word, sound] }
+        id: { type: string, format: uuid }
+        reason: { type: string, enum: [changed, missing, wrong-language, snapshot-stale] }
+    PreparedContentVersion:
+      type: object
+      required: [schemaRevision, schemaVersion, basedOnVersionId, data, ok, issues]
+      properties:
+        schemaRevision: { type: integer }
+        schemaVersion: { type: string }
+        basedOnVersionId: { type: [string, 'null'], format: uuid }
+        data: { type: object, description: A verbatim copy of the source's authoring document. }
+        ok: { type: boolean }
+        issues:
+          type: array
+          items:
+            type: object
+            required: [path, message]
+            properties:
+              path: { type: string }
+              message: { type: string }
+              code: { type: string }
     AppContent:
       allOf:
         - $ref: '#/components/schemas/AppContentSummary'
         - type: object
-          required: [data, createdBy, updatedBy]
+          required: [data, version, resolvedAt, outdatedReferences, createdBy, updatedBy]
           properties:
-            data: { type: object, description: The content document, keys in the order they were sent. }
+            data: { type: object, description: The shown version's authoring document (the stored document when unversioned). }
+            version:
+              description: The shown version; null for an unversioned content.
+              oneOf:
+                - $ref: '#/components/schemas/ContentVersionSummary'
+                - type: 'null'
+            resolvedAt: { type: [string, 'null'], format: date-time }
+            outdatedReferences: { type: array, items: { $ref: '#/components/schemas/OutdatedReference' } }
             createdBy: { type: string, format: email }
             updatedBy: { type: string, format: email }
     App:
@@ -2197,6 +2857,148 @@ components:
               type: [string, 'null']
               format: date-time
               description: The last successful fetch of the schema from the app; null when it was uploaded.
+            schemaProblems:
+              type: array
+              items: { $ref: '#/components/schemas/Problem' }
+              description: Only when `schemaStatus` is `needs-import`.
+    Problem:
+      type: object
+      description: A definition error or warning (contract §7.1).
+      required: [code, severity, message]
+      properties:
+        code: { type: string }
+        severity: { type: string, enum: [error, warning, strong-warning] }
+        message: { type: string }
+        path: { type: string, description: 'Instance path template (`[]` any item, `{}` any other map key).' }
+        at: { type: string, description: JSON Pointer of the node in the definition. }
+        depth: { type: integer }
+    Change:
+      type: object
+      required: [code, path, message]
+      properties:
+        code: { type: string }
+        path: { type: string }
+        at: { type: string, description: JSON Pointer into the new definition; absent for removals. }
+        message: { type: string }
+    VersionSuggestion:
+      type: object
+      description: The suggested next schema version against the app's latest version (contract §3.4).
+      required: [latest, bump, suggested, breakingChanges, additiveChanges]
+      properties:
+        latest: { type: [string, 'null'] }
+        bump: { type: string, enum: [initial, none, patch, minor, major] }
+        suggested: { type: string }
+        breakingChanges: { type: array, items: { $ref: '#/components/schemas/Change' } }
+        additiveChanges: { type: array, items: { $ref: '#/components/schemas/Change' } }
+    Definition:
+      type: object
+      description: >-
+        A `cms-definition/1` document (contract §2): `{ format, schemaVersion, root, definitions? }`, `root` an object
+        or map node; nodes `string`, `integer`, `number`, `boolean`, `enum`, `object`, `map`, `array`, `reference`,
+        `union`, `ref` and `raw`. A wrong shape is a 400 with paths into the body.
+      required: [format, schemaVersion, root]
+      properties:
+        format: { type: string, enum: [cms-definition/1] }
+        schemaVersion: { type: string }
+        root: { type: object }
+        definitions: { type: object, additionalProperties: { type: object } }
+    SchemaVersionSummary:
+      type: object
+      required: [id, appId, revision, schemaVersion, source, sourceUrl, createdAt, createdBy, contentCount, missingContentCount, active, latest]
+      properties:
+        id: { type: string, format: uuid }
+        appId: { type: string, format: uuid }
+        revision: { type: integer, minimum: 1 }
+        schemaVersion: { type: string }
+        source: { type: string, enum: [builder, import-upload, import-app-url, legacy] }
+        sourceUrl: { type: [string, 'null'] }
+        createdAt: { type: string, format: date-time }
+        createdBy: { type: string, description: Email; `system` for the legacy import. }
+        contentCount: { type: integer, minimum: 0, description: Contents with a live content version for it. }
+        missingContentCount: { type: integer, minimum: 0, description: Contents without one (what blocks activating it). }
+        active: { type: boolean }
+        latest: { type: boolean }
+    SchemaVersion:
+      allOf:
+        - $ref: '#/components/schemas/SchemaVersionSummary'
+        - type: object
+          required: [definition, compiled, publicSchema, warnings, versionSuggestion]
+          properties:
+            definition: { $ref: '#/components/schemas/Definition' }
+            compiled: { type: object, description: The authoring schema (contract §5.1). }
+            publicSchema: { type: object, description: The public schema (contract §5.2). }
+            warnings: { type: array, items: { $ref: '#/components/schemas/Problem' } }
+            versionSuggestion: { $ref: '#/components/schemas/VersionSuggestion' }
+    Usage:
+      type: object
+      description: One live content version (of any schema version, active or not) that references the item (contract §8.5).
+      required: [appId, appName, contentId, contentName, langCode, contentVersionId, schemaRevision, schemaVersion, active, references]
+      properties:
+        appId: { type: string, format: uuid }
+        appName: { type: string }
+        contentId: { type: string, format: uuid }
+        contentName: { type: string }
+        langCode: { type: string }
+        contentVersionId: { type: string, format: uuid }
+        schemaRevision: { type: integer }
+        schemaVersion: { type: string }
+        active: { type: boolean, description: That schema version is the app's active one. }
+        references:
+          type: array
+          description: By path.
+          items:
+            type: object
+            required: [path, type, id]
+            properties:
+              path: { type: string }
+              type: { type: string, enum: [grapheme, word, sound] }
+              id: { type: string, format: uuid }
+    BlockingContent:
+      type: object
+      required: [contentId, name, langCode, reason]
+      properties:
+        contentId: { type: string, format: uuid }
+        name: { type: string }
+        langCode: { type: string }
+        reason: { type: string, enum: [missing-version, previous-release-edit] }
+    ActivationReadiness:
+      type: object
+      required: [revision, active, ready, blocking]
+      properties:
+        revision: { type: integer }
+        active: { type: boolean }
+        ready: { type: boolean, description: '`blocking` is empty.' }
+        blocking: { type: array, items: { $ref: '#/components/schemas/BlockingContent' }, description: 'By name, language, id.' }
+    SchemaActivation:
+      type: object
+      required: [id, appId, revision, schemaVersion, previousRevision, activatedAt, activatedBy]
+      properties:
+        id: { type: string, format: uuid }
+        appId: { type: string, format: uuid }
+        revision: { type: integer }
+        schemaVersion: { type: string }
+        previousRevision: { type: [integer, 'null'], description: Null for the app's first activation. }
+        activatedAt: { type: string, format: date-time }
+        activatedBy: { type: string, description: 'Email; `system` for the start-up import.' }
+    CheckResult:
+      type: object
+      required: [ok, errors, warnings, compiled, publicSchema, versionSuggestion]
+      properties:
+        ok: { type: boolean }
+        errors: { type: array, items: { $ref: '#/components/schemas/Problem' } }
+        warnings: { type: array, items: { $ref: '#/components/schemas/Problem' } }
+        compiled: { type: [object, 'null'] }
+        publicSchema: { type: [object, 'null'] }
+        versionSuggestion: { $ref: '#/components/schemas/VersionSuggestion' }
+    ImportResult:
+      allOf:
+        - $ref: '#/components/schemas/CheckResult'
+        - type: object
+          required: [definition, source, sourceUrl]
+          properties:
+            definition: { $ref: '#/components/schemas/Definition' }
+            source: { type: string, enum: [import-upload, import-app-url] }
+            sourceUrl: { type: [string, 'null'] }
     MediaUpload:
       type: object
       required: [file]
@@ -2332,18 +3134,33 @@ components:
       required: [authenticated, provider, user]
       properties:
         authenticated: { type: boolean }
-        provider: { type: string, enum: [mock, google] }
+        provider: { type: string, enum: [mock, firebase] }
         user:
           oneOf:
             - type: 'null'
             - $ref: '#/components/schemas/SessionUser'
+        firebase:
+          $ref: '#/components/schemas/FirebaseWebConfig'
+    FirebaseWebConfig:
+      type: object
+      description: >-
+        Present only when `provider` is `firebase` (signed in or not): the public values the SPA passes to the
+        Firebase JS SDK, so the deployment chooses the auth project without rebuilding the SPA. Not secrets.
+      required: [apiKey, authDomain, projectId, tenantId]
+      properties:
+        apiKey: { type: string }
+        authDomain: { type: string }
+        projectId: { type: string }
+        tenantId:
+          type: [string, 'null']
+          description: The CMS tenant in a shared Identity Platform project; null in a dedicated project.
     SessionUser:
       type: object
       required: [email, name, picture, role, permissions]
       properties:
         email: { type: string, format: email }
-        name: { type: [string, 'null'] }
-        picture: { type: [string, 'null'] }
+        name: { type: [string, 'null'], description: From the Firebase ID token; null for mock sign-in. }
+        picture: { type: [string, 'null'], description: From the Firebase ID token; null for mock sign-in. }
         role: { $ref: '#/components/schemas/Role' }
         permissions:
           type: object
@@ -2353,8 +3170,13 @@ components:
             canEdit: { type: boolean }
             canManageUsers: { type: boolean }
     SignInRequest:
-      description: Exactly one of `email` or `role`.
+      description: 'Mock: exactly one of `email` or `role`. Firebase: exactly `idToken`.'
       oneOf:
+        - type: object
+          additionalProperties: false
+          required: [idToken]
+          properties:
+            idToken: { type: string, minLength: 1, maxLength: 16384, description: Firebase ID token (AUTH_PROVIDER=firebase). }
         - type: object
           additionalProperties: false
           required: [email]

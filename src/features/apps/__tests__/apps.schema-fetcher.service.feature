@@ -8,16 +8,16 @@ Feature: Fetching an app's schema from the app
     Then the schema URL of "<app url>" should be "<schema url>"
 
     Examples:
-      | app url                       | schema url                                         |
-      | http://localhost:8080/        | http://localhost:8080/content-schema.json          |
-      | http://localhost:8080         | http://localhost:8080/content-schema.json          |
-      | https://x.org/ftm?x=1         | https://x.org/ftm/content-schema.json              |
-      | https://x.org/ftm/#levels     | https://x.org/ftm/content-schema.json              |
-      | https://x.org/games/ftm/?a=b#c | https://x.org/games/ftm/content-schema.json       |
-      | http://localhost:8080/index.html?x=1#y | http://localhost:8080/content-schema.json  |
-      | https://x.org/a/b.html        | https://x.org/a/content-schema.json                |
-      | https://x.org/v1.2/           | https://x.org/v1.2/content-schema.json             |
-      | https://x.org/ftm.v2          | https://x.org/content-schema.json                  |
+      | app url                                | schema url                                  |
+      | http://localhost:5720/                 | http://localhost:5720/content-schema.json   |
+      | http://localhost:5720                  | http://localhost:5720/content-schema.json   |
+      | https://x.org/ftm?x=1                  | https://x.org/ftm/content-schema.json       |
+      | https://x.org/ftm/#levels              | https://x.org/ftm/content-schema.json       |
+      | https://x.org/games/ftm/?a=b#c         | https://x.org/games/ftm/content-schema.json |
+      | http://localhost:5720/index.html?x=1#y | http://localhost:5720/content-schema.json   |
+      | https://x.org/a/b.html                 | https://x.org/a/content-schema.json         |
+      | https://x.org/v1.2/                    | https://x.org/v1.2/content-schema.json      |
+      | https://x.org/ftm.v2                   | https://x.org/content-schema.json           |
 
   Scenario: A JSON object is returned, fetched with a credential-free GET
     Given "https://games.test/content-schema.json" answers 200 with the body {"x-schema-version":"1.0.0","type":"object"}
@@ -50,10 +50,10 @@ Feature: Fetching an app's schema from the app
     Then the fetch should fail with "<reason>"
 
     Examples:
-      | location              | reason                         |
-      | ftp://files.test/s    | redirect to a non-http(s) URL  |
-      | file:///etc/passwd    | redirect to a non-http(s) URL  |
-      | http://[bad           | redirect to an invalid URL     |
+      | location           | reason                        |
+      | ftp://files.test/s | redirect to a non-http(s) URL |
+      | file:///etc/passwd | redirect to a non-http(s) URL |
+      | http://[bad        | redirect to an invalid URL    |
 
   Scenario: A redirect without a Location header is refused
     Given "https://a.test/s.json" redirects with 302 and no Location
@@ -66,10 +66,10 @@ Feature: Fetching an app's schema from the app
     And 0 requests should have been made
 
     Examples:
-      | url                       | reason                 |
-      | ftp://games.test/s        | not an http(s) URL     |
-      | not a url                 | not an http(s) URL     |
-      | http://u:pw@games.test/s  | a URL with credentials |
+      | url                      | reason                 |
+      | ftp://games.test/s       | not an http(s) URL     |
+      | not a url                | not an http(s) URL     |
+      | http://u:pw@games.test/s | a URL with credentials |
 
   Scenario Outline: Answers that are not a usable schema document fail
     Given "https://a.test/s.json" answers <status> with the body <body>
@@ -77,14 +77,14 @@ Feature: Fetching an app's schema from the app
     Then the fetch should fail with "<reason>"
 
     Examples:
-      | status | body              | reason                          |
-      | 404    | {"error":"gone"}  | HTTP 404                        |
-      | 500    | oops              | HTTP 500                        |
-      | 304    |                   | HTTP 304                        |
-      | 200    | <html></html>     | the response is not valid JSON  |
-      | 200    | [1,2]             | the response is not a JSON object |
-      | 200    | null              | the response is not a JSON object |
-      | 200    | "text"            | the response is not a JSON object |
+      | status | body             | reason                            |
+      | 404    | {"error":"gone"} | HTTP 404                          |
+      | 500    | oops             | HTTP 500                          |
+      | 304    |                  | HTTP 304                          |
+      | 200    | <html></html>    | the response is not valid JSON    |
+      | 200    | [1,2]            | the response is not a JSON object |
+      | 200    | null             | the response is not a JSON object |
+      | 200    | "text"           | the response is not a JSON object |
 
   Scenario: A declared size over the cap fails before the body is read
     Given "https://a.test/s.json" answers 200 declaring 5242881 bytes
@@ -114,8 +114,8 @@ Feature: Fetching an app's schema from the app
     Then the fetch should fail with "the request failed (fetch failed: connect ECONNREFUSED)"
 
   Scenario: A refused connection to a dual-stack host names the first attempt
-    Given "http://localhost:8080/content-schema.json" fails with refused connections to "::1:8080" and "127.0.0.1:8080"
-    When I fetch the schema from "http://localhost:8080/content-schema.json"
+    Given "http://localhost:5720/content-schema.json" fails with refused connections to "::1:8080" and "127.0.0.1:8080"
+    When I fetch the schema from "http://localhost:5720/content-schema.json"
     Then the fetch should fail with "the request failed (fetch failed: connect ECONNREFUSED ::1:8080)"
 
   Scenario: A cause without a message is named by its code
@@ -131,10 +131,10 @@ Feature: Fetching an app's schema from the app
     And the requested URLs should be "https://a.test/s.json"
 
     Examples:
-      | location                          |
-      | http://u:secret@127.0.0.1/        |
-      | https://secret@b.test/s.json      |
-      | //u:secret@b.test/s.json          |
+      | location                     |
+      | http://u:secret@127.0.0.1/   |
+      | https://secret@b.test/s.json |
+      | //u:secret@b.test/s.json     |
 
   Scenario: A network error that quotes a URL with credentials is reported without them
     Given "https://a.test/s.json" fails with a network error "Request cannot be constructed from a URL that includes credentials: http://u:secret@127.0.0.1/x"

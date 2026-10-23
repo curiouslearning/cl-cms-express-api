@@ -60,6 +60,7 @@ export const languageReferencesContract =
       updatedAt: at,
       createdBy: 'editor@curiouslearning.org',
       updatedBy: 'editor@curiouslearning.org',
+      syncedAt: null,
     });
 
     given('the repositories of the data source, freshly seeded', async () => {

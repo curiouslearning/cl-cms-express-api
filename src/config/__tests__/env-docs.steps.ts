@@ -46,9 +46,20 @@ const steps: StepDefinitions = ({ given, then }) => {
     expect(exampleLines).toContain(`${key}=${value}`);
   });
 
-  then(/^no line of "(.*)" or "(.*)" should tell to run Postgres in Docker$/, (first: string, second: string) => {
+  then(/^"(.*)" should mention "(.*)" and "(.*)"$/, (file: string, first: string, second: string) => {
+    expect(read(file)).toContain(first);
+    expect(read(file)).toContain(second);
+  });
+
+  then(/^no line of "(.*)" or "(.*)" should tell to install Postgres natively$/, (first: string, second: string) => {
     const lines = [...read(first).split('\n'), ...read(second).split('\n')];
-    expect(lines.filter((line) => /docker[ -](run|compose)|postgres:\d/i.test(line))).toEqual([]);
+    expect(lines.filter((line) => /installed natively|quick add → postgresql|initdb -d/i.test(line))).toEqual([]);
+  });
+
+  then(/^every host port published in "(.*)" or "(.*)" should be bound to 127\.0\.0\.1$/, (first: string, second: string) => {
+    const published = [...`${read(first)}\n${read(second)}`.matchAll(/(?:^|\s)-p\s+(\S+)/g)].map((m) => m[1] ?? '');
+    expect(published.length).toBeGreaterThan(0);
+    expect(published.filter((port) => !port.startsWith('127.0.0.1:'))).toEqual([]);
   });
 
   then('the repository should have no Docker Compose file', () => {

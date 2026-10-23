@@ -28,8 +28,41 @@ const steps: StepDefinitions = ({ given, then }) => {
     expect(runtime()).toMatch(/npm ci --omit=dev/);
   });
 
-  then(/^the runtime stage should copy "(.*)" from the build stage and nothing else from the repository$/, (dir: string) => {
+  given(/^the server entry "(.*)"$/, (file: string) => {
+    text = readFileSync(path.join(root, file), 'utf8');
+  });
+
+  then(/^it should pass "(.*)" to createShutdown$/, (option: string) => {
+    const call = /createShutdown\(\{([\s\S]*?)\n\}\);/.exec(text);
+    expect(call?.[1]).toContain(option);
+  });
+
+  then(/^it should call "(.*)"$/, (call: string) => {
+    expect(text).toContain(call);
+  });
+
+  given("the repository's Vite config", () => {
+    text = readFileSync(path.join(root, 'vite.config.ts'), 'utf8');
+  });
+
+  then(/^the build stage should copy "(.*)" and "(.*)" from the repository$/, (file: string, dir: string) => {
+    const build = text.slice(0, text.lastIndexOf('\nFROM '));
+    expect(build).toMatch(new RegExp(`^COPY ${file} \\./${file}$`, 'm'));
+    expect(build).toMatch(new RegExp(`^COPY ${dir} \\./${dir}$`, 'm'));
+  });
+
+  then(
+    /^it should build the entries "(.*)" from "(.*)" and "(.*)" from "(.*)"$/,
+    (first: string, firstFile: string, second: string, secondFile: string) => {
+      expect(text).toContain(`${first}: '${firstFile}'`);
+      expect(text).toContain(`${second}: '${secondFile}'`);
+      expect(text).toContain("entryFileNames: '[name].js'");
+    },
+  );
+
+  then(/^the runtime stage should copy "(.*)" and "(.*)" from the build stage and nothing else from the repository$/, (dir: string, other: string) => {
     expect(runtime()).toMatch(new RegExp(`COPY --from=build /app/${dir} `));
+    expect(runtime()).toMatch(new RegExp(`COPY --from=build /app/${other} `));
     const fromRepository = runtime()
       .split('\n')
       .filter((line) => line.startsWith('COPY ') && !line.startsWith('COPY --from=build '))

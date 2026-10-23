@@ -85,3 +85,22 @@ Feature: Log redaction and levels
 
   Scenario: A logged request id is kept as sent, while other fields still hide token shapes
     Then a logger writing the request id "0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331" and the note "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789" should keep the id and hide the note
+
+  Scenario Outline: Firebase ID tokens (JWTs) are redacted, even when every segment is short
+    Then redacting "<input>" should give "<output>"
+
+    Examples:
+      | input                                                            | output                          |
+      | eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ4In0.c2ln                        | [redacted-jwt]                  |
+      | idToken=eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ4In0.c2ln-_x end         | idToken=[redacted-jwt] end      |
+      | unsigned eyJhbGciOiJub25lIn0.eyJzdWIiOiJ4In0. token              | unsigned [redacted-jwt] token   |
+      | version 1.2.3 of eyes.json                                       | version 1.2.3 of eyes.json      |
+
+  Scenario Outline: A field named idToken is hidden whole, whatever it holds
+    Then redacting a record whose field "<field>" holds "<value>" should show "<shown>"
+
+    Examples:
+      | field   | value              | shown          |
+      | idToken | not-even-a-jwt     | [redacted]     |
+      | idToken |                    | [redacted]     |
+      | note    | not-even-a-jwt     | not-even-a-jwt |

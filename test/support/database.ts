@@ -4,7 +4,7 @@ import { PgTable } from 'drizzle-orm/pg-core';
 import { createDatabase, type DatabaseHandle } from '@/shared/db/client';
 import * as schema from '@/shared/db/schema';
 import { seedDatabase } from '@/shared/db/seed';
-import { TEST_DATABASE_ENV, TEST_DATABASE_PREFIX } from './database-env';
+import { scratchDatabasePrefix, TEST_DATABASE_ENV } from './database-env';
 
 let handle: DatabaseHandle | undefined;
 
@@ -46,7 +46,8 @@ export interface ScratchDatabase {
 export async function createScratchDatabase(): Promise<ScratchDatabase> {
   const adminUrl = process.env['DATABASE_URL'];
   if (!adminUrl) throw new Error('No DATABASE_URL: run these scenarios with `npm run test:db`');
-  const name = `${TEST_DATABASE_PREFIX}${randomBytes(6).toString('hex')}_scratch`;
+  const runDatabase = new URL(testDatabaseUrl()).pathname.slice(1);
+  const name = `${scratchDatabasePrefix(runDatabase)}${randomBytes(6).toString('hex')}_scratch`;
   const run = async (statement: SQL): Promise<void> => {
     const admin = createDatabase({ url: adminUrl, poolMax: 1, idleMs: 1_000, connectTimeoutMs: 5_000 });
     try {

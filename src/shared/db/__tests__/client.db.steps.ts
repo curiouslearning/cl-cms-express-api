@@ -5,7 +5,8 @@ import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber'
 import request, { type Response } from 'supertest';
 import { eventually, testDatabase, testDatabaseUrl } from '@test/support/database';
 import { createTestContext, featurePath } from '@test/support/test-app';
-import { createDatabase, type DatabaseHandle } from '../client';
+import { createFakeCloudSqlConnector, type FakeCloudSqlConnector } from '@test/support/fake-cloud-sql-connector';
+import { createDatabase, isCloudSqlDatabase, openDatabase, type DatabaseHandle } from '../client';
 
 const config = (url: string) => ({ url, poolMax: 2, idleMs: 30_000, connectTimeoutMs: 2_000 });
 
@@ -46,6 +47,95 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     const url = new URL(testDatabaseUrl());
     url.searchParams.set('application_name', applicationName);
     open(url.toString());
+  });
+
+  let fake: FakeCloudSqlConnector | undefined;
+  let whoAmI: { user: string; db: string } | undefined;
+
+  let slowQuery: Promise<unknown> | undefined;
+
+  afterEach(async () => {
+    await slowQuery;
+    slowQuery = undefined;
+  });
+
+  const throughFakeConnector = async (failFirst: boolean, connectTimeoutMs = 5_000): Promise<void> => {
+    const url = new URL(testDatabaseUrl());
+    fake = createFakeCloudSqlConnector({
+      target: { host: url.hostname, port: Number(url.port || '5432') },
+      password: decodeURIComponent(url.password),
+      failFirst,
+    });
+    client = await openDatabase(
+      {
+        poolMax: 1,
+        idleMs: 1_000,
+        connectTimeoutMs,
+        cloudSql: {
+          instanceConnectionName: 'cl-cms-test:local:test-pg',
+          user: decodeURIComponent(url.username),
+          database: url.pathname.slice(1),
+          ipType: 'PUBLIC',
+        },
+      },
+      { createConnector: fake.createConnector, logger: { warn: (message: string) => warnings.push(message) } },
+    );
+  };
+
+  given('a database client for the test database through a fake Cloud SQL connector', () => throughFakeConnector(false));
+
+  given('a database client for the test database through a fake Cloud SQL connector whose first socket fails', () =>
+    throughFakeConnector(true),
+  );
+
+  given('a database client for the test database through a fake Cloud SQL connector with a pool of 1', () =>
+    throughFakeConnector(false, 300),
+  );
+
+  and("a slow query holds the pool's only connection", async () => {
+    if (!client) throw new Error('No client');
+    await client.ping();
+    // Not awaited: it keeps the one connection busy while the next query waits for it.
+    slowQuery = client.db.execute(sql`select pg_sleep(1)`).catch(() => undefined);
+    await eventually(() => {
+      expect(fake?.streams()).toBe(1);
+    });
+  });
+
+  then(/^the ping should fail with "(.*)"$/, (message: string) => {
+    expect(pingError).toBeInstanceOf(Error);
+    // Drizzle wraps the driver's error ("Failed query: …") and keeps it as the cause.
+    const error = pingError as Error & { cause?: unknown };
+    const reasons = [error.message, error.cause instanceof Error ? error.cause.message : ''];
+    expect(reasons.join('\n')).toContain(message);
+  });
+
+  then(/^the client should not have logged "(.*)"$/, (message: string) => {
+    expect(warnings).not.toContain(message);
+  });
+
+  then(/^the fake connector should have handed out (\d+) sockets$/, (count: string) => {
+    expect(fake?.streams()).toBe(Number(count));
+  });
+
+  then('the test database should not be detected as Cloud SQL', async () => {
+    expect(await isCloudSqlDatabase(testDatabase().db)).toBe(false);
+  });
+
+  when('I ask the database who I am', async () => {
+    if (!client) throw new Error('No client');
+    const result = await client.db.execute<{ user: string; db: string }>(sql`select current_user as user, current_database() as db`);
+    whoAmI = result.rows[0];
+  });
+
+  then("it should answer the test database's user and database name", () => {
+    const url = new URL(testDatabaseUrl());
+    expect(whoAmI).toEqual({ user: decodeURIComponent(url.username), db: url.pathname.slice(1) });
+    expect(fake?.requests).toEqual([{ instanceConnectionName: 'cl-cms-test:local:test-pg', authType: 'IAM', ipType: 'PUBLIC' }]);
+  });
+
+  then('the fake connector should be closed', () => {
+    expect(fake?.closed()).toBe(true);
   });
 
   given('a database client for a closed port', () => {

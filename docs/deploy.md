@@ -1,9 +1,55 @@
 # Deploying cl-cms-api (CircleCI → Google Cloud Run)
 
+> **Moving to GitHub Actions (spec 014).** The section "GitHub Actions" below describes the new pipeline. The CircleCI
+> pipeline stays until the first green GitHub deploy, then a later task retires it.
+
 The pipeline is `.circleci/config.yml`. Its shell lives in `scripts/ci/`, and the runtime settings of each environment
 in `deploy/<env>.env.yaml`. Design notes: `specs/007-circleci/` (spec, research, contract). The GCP and CircleCI setup
 steps for the user are in the workspace plan `cms.md`, section 7. This page is the reference for what the pipeline
 expects from that setup.
+
+## GitHub Actions (spec 014)
+
+Workflows: [.github/workflows](../.github/workflows). Design: [specs/014-github-actions](../specs/014-github-actions/spec.md);
+GitHub settings: [contracts/github-settings.md](../specs/014-github-actions/contracts/github-settings.md); infra:
+[contracts/infra-contract.md](../specs/014-github-actions/contracts/infra-contract.md). The scripts below keep their
+names and behaviour; the workflows set `CIRCLE_SHA1`/`CIRCLE_TAG` explicitly until CircleCI is retired.
+
+| Environment | Trigger | Gate | Image |
+|---|---|---|---|
+| (none) | every PR into `develop` or `main` | required checks `gates`, `test-db`, `ci-scripts`, `workflows` | built, not pushed |
+| `development` | push to `develop` | CI green + repository variable `DEVELOPMENT_DEPLOY_ENABLED=true` (else skipped) | built and pushed per push |
+| `test` | a release is created (release PR merged): `release.yml` starts **Deploy release** on the tag | `check` + the `test` reviewer; `v*` tags only | built **once** per release (`publish-image-once.sh`), by digest |
+| `production` | **by hand**: Deploy release on the tag, environment `production`, version typed again | `check` (newest test deployment succeeded) + `production` reviewers, no self-review; `v*` tags; `tested-<sha>` | the tested digest copied by crane (`promote-image.sh`), never rebuilt |
+
+A deploy job, in order: `check-deploy-env.sh deploy/<env>.env.yaml <env> public` (before any login; mock sign-in on a
+public service is refused, so test deploys wait for runbook F2's env file), `npm ci`, keyless login as the deployer
+(`google-github-actions/auth`), image (above), **migrations** when the env file names Cloud SQL (`migrate-db.sh`: `npm
+run db:migrate` through the connector, logged in a second time as the runtime account, which owns the tables; never a
+seed or reset), `cloud-run-traffic.sh before`, `deploy-cloud-run.sh <env> public <max>`, `smoke-test.sh public`
+(`/health/ready` on the Cloud Run URL; `/health` isn't behind the Hosting rewrite), `mark-tested.sh` (test), and on
+any failure after the deploy `cloud-run-traffic.sh rollback` (traffic back to the previous revision, only if this
+run's revision still serves). Test also attaches `cl-cms-api-image.txt` (the image by digest) to the release.
+
+Migrations run before the new revision gets traffic and are not undone by a rollback (Drizzle has no down migrations),
+so each migration must work with the previous release's code too (expand first, remove later).
+
+**Releasing**: merge `develop` into `main` (reviewed PR, merge commit); release-please keeps a release PR with the next
+version; merging it creates `vX.Y.Z`, a GitHub Release with generated notes, a Deploy release run for test waiting for
+its reviewer, and a `main` → `develop` PR (merge it). **Promoting**: Actions → Deploy release → "Use workflow from":
+Tags → `vX.Y.Z`; environment `production`; version `vX.Y.Z`; another person approves. **Rolling back**: automatic on a
+failed smoke test; by hand, Deploy release for the earlier tag (production deploys an older approved release, as
+`deploy-cloud-run.sh` always did), or `gcloud run services update-traffic`.
+
+**Environment variables** (Settings → Environments → each): `GCP_WORKLOAD_IDENTITY_PROVIDER`,
+`GCP_DEPLOYER_SERVICE_ACCOUNT`, `GOOGLE_PROJECT_ID`, `GOOGLE_COMPUTE_REGION`, `AR_REPO`, `CLOUD_RUN_SERVICE`,
+`RUNTIME_SERVICE_ACCOUNT`, `CLOUD_RUN_MAX_INSTANCES` (test `2`, production `3`), and `SOURCE_AR_REPO` (production).
+None is secret.
+
+**Checked offline**: `bash -n` and `shellcheck -x -P SCRIPTDIR scripts/ci/*.sh`, actionlint, zizmor, the Gherkin suite.
+**Only a real run proves**: the new WIF provider and its condition, the second (runtime) login and the connector with
+its credentials file, `docker build`/push on the runner, `gh workflow run` on a tag, the deployment-status check,
+`cloud-run-traffic.sh` against real gcloud output, release-please's PR, tag and release.
 
 ## At a glance
 
@@ -70,20 +116,87 @@ to 24 failures = 2 minutes), liveness on `/health/live` (every 30 s, 3 s timeout
 - New settings (database, buckets, Google sign-in, `CMS_DEPLOYMENT`, …) are added by the task that makes the API read
   them. The target values are in cms.md §7.13.
 
+### Single VM (test, spec 015): the current test target
+
+The test CMS runs on one Compute Engine VM with Docker Compose (Caddy, the SPA, this API, Postgres 16, uploads
+in GCS). The API's settings for it are `deploy/test-vm.env.example` (`KEY=value`, for `env_file:`; a test keeps it
+loadable), and what the compose file can rely on (port 3000, user `node`, `/health/live` and `/health/ready`, SIGTERM,
+the password file, the migrate command) is `specs/015-vm-ready/contracts/vm-stack.md`. `scripts/ci/check-deploy-env.sh`
+is for the Cloud Run env files and is not run by that stack.
+
+### Migrations from the image (spec 015)
+
+The image carries the migrations (`/app/drizzle`) and a built db CLI: `node dist/db.js migrate`, for example
+`docker compose run --rm api node dist/db.js migrate` on the VM stack (devops runs it as the `migrate` service). It
+needs only the database settings of the service. Deployed databases get **migrations only**: `seed`, `reset` and
+`seed:ftm` are refused on any database that is not on the machine (such as the `postgres` service), on a database marked
+as a deployment (`db:migrate` and start-up mark it when `CMS_DEPLOYMENT` is set, so an SSH tunnel to the VM cannot reset
+it either), and on Cloud SQL.
+
+### Schema rollback (spec 016)
+
+Every migration has a down (`drizzle/down/<tag>.sql`), and the image carries them. `node dist/db.js status` prints the
+schema's `head:`; `node dist/db.js rollback --to <tag> --deployment <name>` rolls the schema back in one transaction,
+refusing (before any change, with its own exit code) a step that would destroy data without `--allow-data-loss`, an
+irreversible step, a missing or wrong `--deployment` on a marked database, and a database migrated by a newer image.
+Run it with the image that applied the migrations (the new one). When to roll back versus fix forward, the
+expand/contract practice and the runbook: [`docs/migrations.md`](migrations.md); what `deploy-vm.sh` runs and the exit
+codes: `specs/016-migration-rollback/contracts/rollback-cli.md`.
+
+### Database on the VM (spec 015)
+
+The `postgres` container (Postgres 16, data on the VM's persistent disk) is reached at `postgres:5432` inside the
+compose network: `DATABASE_URL=postgres://cms@postgres:5432/cms` with the password from `DATABASE_PASSWORD_FILE` (a
+compose secret written from Secret Manager). One API container with `PG_POOL_MAX=5`, plus one connection for a
+migration, against the container's `max_connections` (devops sets 30; the Postgres default is 100).
+
+### Database on Cloud SQL (spec 013): parked option
+
+Not used by the current test target; kept for a Cloud Run deployment. With `DATA_SOURCE: "postgres"` a Cloud Run
+service reaches Cloud SQL through the Cloud SQL connector:
+`CLOUD_SQL_CONNECTION_NAME`, `DB_IAM_USER` (service account email without `.gserviceaccount.com`) and `DB_NAME` in
+the env file, IAM database authentication as the runtime service account. No `DATABASE_URL` secret is mounted (the
+API refuses one next to `CLOUD_SQL_CONNECTION_NAME`).
+
+**Connections (Cloud SQL).** A shared `db-f1-micro` instance, whose default `max_connections` is 25 (Cloud SQL sets
+it from memory: "tiny (~0.5 GB)" → 25), of which Postgres reserves 3 for superusers and Cloud SQL's own agents use a
+few. The API's share, with `PG_POOL_MAX: "3"` in `deploy/test.env.yaml`:
+
+| | connections |
+|---|---|
+| per instance (`PG_POOL_MAX`) | 3 |
+| × up to 2 instances (`--max-instances 2`) | 6 |
+| × 2 revisions while a `--no-traffic` deploy overlaps the old one | 12 |
+| + 1 for `db:migrate` (pool of 1) | 13 |
+
+**CPU throttling (Cloud Run).** By default Cloud Run throttles the CPU outside requests, so the connector's background refresh
+of its ephemeral certificate (hourly) can run late, and the first connection after an idle spell can fail. The API
+retries a failed Cloud SQL connection once (logged as `database connection failed, retrying once`), which covers
+this. A full pool (every connection busy past `PG_POOL_CONNECT_TIMEOUT_MS`) is not retried: it is logged as
+`database pool exhausted` and the query fails with pg-pool's `timeout exceeded when trying to connect`. `--no-cpu-throttling` (instance-based billing) removes the cause but bills the instance for its whole life,
+not only during requests; not worth it for test traffic.
+
+That leaves about 9 for the other apps on the instance. Raise `PG_POOL_MAX` only together with the instance tier
+or after checking `SELECT count(*) FROM pg_stat_activity` under load.
+
 ### Safety rules (`scripts/ci/check-deploy-env.sh`)
 
 Run before every deploy and before a prod promotion, before any GCP login. It fails closed: a value it does not
 recognise is refused, never read as "off".
 
-- `AUTH_PROVIDER`: missing or exactly `mock` → mock sign-in **on**; exactly `google` → off; anything else (`Mock`,
+- `AUTH_PROVIDER`: missing or exactly `mock` → mock sign-in **on**; exactly `firebase` → off; anything else (`Mock`,
   ` mock`, `""`, …) → refused.
 - `ALLOW_MOCK_AUTH`: missing, `false` or `0` → off; `true` or `1` → **on**; anything else (`TRUE`, `yes`, …) → refused.
+- `CMS_DEPLOYMENT` in a **prod** deploy: exactly `production`, or no line; anything else (`test`, ` test`, `TEST`,
+  `""`, …) → refused, because `test` makes the API add the test admins to the allowlist (MIGRATION.md M23). The API
+  itself refuses a value with surrounding whitespace.
 - Keys: only the variables the API reads (an allowlist in the script, kept equal to `src/config/env.ts` by a test);
   `PORT` and any `K_*` are refused.
 
 1. Mock sign-in on → the service must be deployed `private`. Anything else fails.
 2. Mock sign-in on → any `prod` deploy fails. Today `deploy/prod.env.yaml` has `AUTH_PROVIDER: "mock"`, so
-   `promote-image` fails at its first step. **This is intended**: prod stays inert until Google sign-in (B-LATER-2).
+   `promote-image` fails at its first step. **This is intended**: prod stays inert until it is switched to
+   `AUTH_PROVIDER: "firebase"` with its `FIREBASE_*` settings (spec 012; env.README.md, "Auth modes").
 3. `NODE_ENV` must be `production` (in development mode the API allows mock sign-in without `ALLOW_MOCK_AUTH`).
 
 The deploy also reads the service's IAM policy: before deploying (existing service), before moving traffic and after.

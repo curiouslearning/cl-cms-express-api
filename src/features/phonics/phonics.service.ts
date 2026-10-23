@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { ConflictError, NotFoundError, ValidationError } from '@/shared/http/errors';
+import { ConflictError, NotFoundError, ReferencedError, ValidationError } from '@/shared/http/errors';
+import type { ReferenceTarget } from './phonics.projection';
 import type {
   GraphemePatch,
   GraphemeRecord,
@@ -11,7 +12,7 @@ import type {
   WordPatch,
   WordRecord,
 } from './phonics.repository';
-import type { Grapheme, Phoneme, PhonemeRef, SegmentSound, Sound, Word, WordSegment } from './phonics.types';
+import type { Grapheme, Phoneme, PhonemeRef, SegmentSound, Sound, Usage, Word, WordSegment } from './phonics.types';
 import type {
   CreateGraphemeInput,
   CreatePhonemeInput,
@@ -23,10 +24,20 @@ import type {
   UpdateWordInput,
 } from './phonics.validation';
 
+/** References to phonics items from content versions (spec 017): the apps feature's ports, wired in app.ts. */
+export interface ReferencePorts {
+  /** Distinct contents whose live versions (of any schema version) reference any of the targets. */
+  count: (targets: readonly ReferenceTarget[]) => Promise<number>;
+  /** One usage per live content version referencing any of the targets. */
+  usages: (targets: readonly ReferenceTarget[]) => Promise<Usage[]>;
+}
+
 export interface PhonicsServiceDeps {
   repository: PhonicsRepository;
   /** Supplied by the languages feature (wired in app.ts). */
   languageExists: (code: string) => Promise<boolean>;
+  /** Supplied by the apps feature (wired in app.ts): deletes of referenced items are refused (409 REFERENCED). */
+  references: ReferencePorts;
   now?: () => Date;
   generateId?: () => string;
 }
@@ -57,6 +68,13 @@ export interface PhonicsService {
   updateWord: (id: string, input: UpdateWordInput, base: string) => Promise<Word>;
   /** Returns what was deleted, so its audio can be removed. */
   deleteWord: (id: string) => Promise<WordRecord>;
+
+  /** References to the grapheme and to its sounds (404 unknown grapheme). */
+  graphemeUsages: (id: string) => Promise<Usage[]>;
+  /** References to the sound and to its grapheme: what blocks deleting it (404 unknown, or another grapheme's). */
+  soundUsages: (graphemeId: string, soundId: string) => Promise<Usage[]>;
+  /** References to the word (404 unknown word). */
+  wordUsages: (id: string) => Promise<Usage[]>;
 
   /** Graphemes + phonemes + words of a language (the language delete guard). */
   countForLanguage: (languageCode: string) => Promise<number>;
@@ -102,9 +120,25 @@ export type PhonemeLookup = (id: string) => Promise<PhonemeRecord>;
 export function createPhonicsService({
   repository,
   languageExists,
+  references,
   now = () => new Date(),
   generateId = randomUUID,
 }: PhonicsServiceDeps): PhonicsService {
+  /** The grapheme and its sounds. */
+  const graphemeTargets = async (grapheme: GraphemeRecord): Promise<ReferenceTarget[]> => [
+    { type: 'grapheme', id: grapheme.id },
+    ...(await repository.listSounds([grapheme.id])).map((sound): ReferenceTarget => ({ type: 'sound', id: sound.id })),
+  ];
+  const soundTargets = (graphemeId: string, soundId: string): ReferenceTarget[] => [
+    { type: 'sound', id: soundId },
+    { type: 'grapheme', id: graphemeId },
+  ];
+  /** 409 REFERENCED when live content versions reference any target; checked before the repository delete. */
+  const guard = async (what: string, targets: readonly ReferenceTarget[]): Promise<void> => {
+    const contentCount = await references.count(targets);
+    if (contentCount > 0) throw new ReferencedError(what, contentCount);
+  };
+
   const requireLanguage = async (code: string): Promise<void> => {
     if (!(await languageExists(code))) throw invalid(['languageCode'], `Unknown language "${code}"`);
   };
@@ -300,6 +334,8 @@ export function createPhonicsService({
     },
 
     deleteGrapheme: async (id) => {
+      // Deleting a grapheme deletes its sounds: a reference to either blocks it (contract §8.5).
+      await guard('This grapheme', await graphemeTargets(await requireGrapheme(id)));
       const outcome = await repository.deleteGrapheme(id);
       if (outcome === 'not-found') throw graphemeNotFound(id);
       if (outcome === 'in-use') throw new ConflictError('A sound of this grapheme is used in a word; change the word first');
@@ -348,6 +384,8 @@ export function createPhonicsService({
 
     deleteSound: async (graphemeId, soundId) => {
       await requireSound(graphemeId, soundId);
+      // A sound's projection carries its grapheme: a reference to either blocks it (contract §8.5).
+      await guard('This sound', soundTargets(graphemeId, soundId));
       const outcome = await repository.deleteSound(soundId);
       if (outcome === 'not-found') throw soundNotFound(soundId);
       if (outcome === 'in-use') throw new ConflictError('This sound is used in a word; change the word first');
@@ -394,10 +432,18 @@ export function createPhonicsService({
     },
 
     deleteWord: async (id) => {
+      await guard('This word', [{ type: 'word', id: (await requireWord(id)).id }]);
       const outcome = await repository.deleteWord(id);
       if (outcome === 'not-found') throw wordNotFound(id);
       return outcome;
     },
+
+    graphemeUsages: async (id) => references.usages(await graphemeTargets(await requireGrapheme(id))),
+    soundUsages: async (graphemeId, soundId) => {
+      await requireSound(graphemeId, soundId);
+      return references.usages(soundTargets(graphemeId, soundId));
+    },
+    wordUsages: async (id) => references.usages([{ type: 'word', id: (await requireWord(id)).id }]),
 
     countForLanguage: (languageCode) => repository.countByLanguage(languageCode),
   };

@@ -8,7 +8,7 @@ Feature: Apps repository contract
 
   Scenario: The seed holds Feed The Monster and its English starter content, documents unchanged
     Then the app names should be "Feed The Monster"
-    And the app "Feed The Monster" should have the schema version "2.1.0" and exactly the FTM schema fixture
+    And the app "Feed The Monster" should have the schema version "2.1.0" and exactly the compiled schema of its version 1
     And the contents of "Feed The Monster" should be "English – starter levels (en)"
     And the content "English – starter levels" should be stamped "2.1.0"
     And the content "English – starter levels" should hold exactly the English starter fixture
@@ -114,3 +114,307 @@ Feature: Apps repository contract
   Scenario: Deletes racing with content inserts never leave a content without its app
     When an app is deleted while a content is inserted for it, 10 times
     Then no round should have both deleted the app and kept the content
+
+  # ── Spec 017: the active schema version and the mirror sync time (migration 0014) ──────────────────────────────
+
+  Scenario: A new app has no active schema version
+    When I insert the app "Zebra"
+    Then the app "Zebra" should have no active schema version
+    When I rename the app "Zebra" to "Yak"
+    Then the app "Yak" should have no active schema version
+
+  Scenario: Every write of this release records its sync time; a write that sets it explicitly keeps that
+    When I insert the content "Level pack" in "fr" for "Feed The Monster"
+    Then the content "Level pack" should have the sync time "2026-10-20T00:00:00.000Z"
+    When I replace the document of the content "Level pack" in "fr" stamped "0.9.0"
+    Then the content "Level pack" should have the sync time "2026-10-21T00:00:00.000Z"
+    When I mark the content "Level pack" as synced at "2026-10-22T10:00:00.000Z"
+    Then the content "Level pack" should have the sync time "2026-10-22T10:00:00.000Z"
+    When I rename the content "Level pack" to "Level pack 2"
+    Then the content "Level pack 2" should have the sync time "2026-10-21T00:00:00.000Z"
+
+  # ── Spec 017: schema versions (saving never activates, except an app's first version) ─────────────────────────
+
+  Scenario: The seed: Feed The Monster has version 1, the legacy import of its 2.1.0 schema, active since the seed
+    Then the app "Feed The Monster" should have 1 schema version
+    And its version 1 should be "2.1.0" from "legacy" by "system", holding the FTM definition fixture
+    And the app "Feed The Monster" should be on version 1, holding its compiled schema
+    And the activations of "Feed The Monster" should be "1 from none by system"
+
+  Scenario: An app's first version gets revision 1 and is activated with it, by its saver
+    Given the app "Zebra"
+    When I save the version "2.1.0" of "Zebra" on no base, by "admin@curiouslearning.org" at "2026-10-22T10:00:00.000Z"
+    Then the write should return revision 1, activated
+    And the app "Zebra" should be on version 1, holding its compiled schema
+    And the app "Zebra" should have been updated at "2026-10-22T10:00:00.000Z"
+    And the activations of "Zebra" should be "1 from none by admin@curiouslearning.org"
+
+  Scenario: A second version gets revision 2 and changes nothing else
+    Given the app "Zebra"
+    And I save the version "1.0.0" of "Zebra" on no base, by "admin@curiouslearning.org" at "2026-10-22T10:00:00.000Z"
+    When I save the version "2.0.0" of "Zebra" on base 1, by "other@curiouslearning.org" at "2026-10-22T11:00:00.000Z"
+    Then the write should return revision 2, not activated
+    And the app "Zebra" should be on version 1, holding its compiled schema
+    And the app "Zebra" should have been updated at "2026-10-22T10:00:00.000Z"
+    And the activations of "Zebra" should be "1 from none by admin@curiouslearning.org"
+    And the stored version 2 of "Zebra" should keep its version suggestion
+
+  Scenario: Saving is refused for an unknown app, a stale base, a taken string and a string not greater than the latest
+    Given the app "Zebra"
+    And I save the version "1.0.0" of "Zebra" on no base, by "admin@curiouslearning.org" at "2026-10-22T10:00:00.000Z"
+    And I save the version "3.0.0" of "Zebra" on base 1, by "admin@curiouslearning.org" at "2026-10-22T10:01:00.000Z"
+    When I save the version "4.0.0" of an unknown app on no base
+    Then the write should report "not-found"
+    When I save the version "4.0.0" of "Zebra" on base 1, by "admin@curiouslearning.org" at "2026-10-22T10:02:00.000Z"
+    Then the write should report a conflict with the latest revision 2
+    When I save the version "4.0.0" of "Zebra" on no base, by "admin@curiouslearning.org" at "2026-10-22T10:02:00.000Z"
+    Then the write should report a conflict with the latest revision 2
+    When I save the version "1.0.0" of "Zebra" on base 2, by "admin@curiouslearning.org" at "2026-10-22T10:02:00.000Z"
+    Then the write should report the version taken by revision 1
+    When I save the version "2.0.0" of "Zebra" on base 2, by "admin@curiouslearning.org" at "2026-10-22T10:02:00.000Z"
+    Then the write should report a version not greater than "3.0.0"
+    When I save the version "3.0.0-rc.1" of "Zebra" on base 2, by "admin@curiouslearning.org" at "2026-10-22T10:02:00.000Z"
+    Then the write should report a version not greater than "3.0.0"
+    And the app "Zebra" should have 2 schema versions
+
+  Scenario: A first version may use any valid version string
+    Given the app "Zebra"
+    When I save the version "0.0.1-alpha" of "Zebra" on no base, by "admin@curiouslearning.org" at "2026-10-22T10:00:00.000Z"
+    Then the write should return revision 1, activated
+
+  Scenario: Two saves on the same base at once: one wins, the other is a conflict
+    Given the app "Zebra"
+    And I save the version "1.0.0" of "Zebra" on no base, by "admin@curiouslearning.org" at "2026-10-22T10:00:00.000Z"
+    When two saves of "Zebra" on base 1 run at the same time, as "1.1.0" and "1.2.0"
+    Then one save should be revision 2 and the other a conflict with the latest revision 2
+    And the app "Zebra" should have 2 schema versions
+
+  Scenario: Versions are listed newest first, with active, latest and content counts; one is found by revision
+    Given the app "Zebra"
+    And I save the version "1.0.0" of "Zebra" on no base, by "admin@curiouslearning.org" at "2026-10-22T10:00:00.000Z"
+    And I save the version "2.0.0" of "Zebra" on base 1, by "admin@curiouslearning.org" at "2026-10-22T10:01:00.000Z"
+    And the content "Level pack" in "fr" for "Zebra"
+    Then the versions of "Zebra" should be:
+      | revision | schemaVersion | active | latest | contentCount | missingContentCount |
+      | 2        | 2.0.0         | false  | true   | 0            | 1                   |
+      | 1        | 1.0.0         | true   | false  | 0            | 1                   |
+    When I save a content version of "Level pack" for revision 2 of "Zebra"
+    Then the versions of "Zebra" should be:
+      | revision | schemaVersion | active | latest | contentCount | missingContentCount |
+      | 2        | 2.0.0         | false  | true   | 1            | 0                   |
+      | 1        | 1.0.0         | true   | false  | 0            | 1                   |
+    And no listed version should carry its documents
+    And version 2 of "Zebra" should be found with the string "2.0.0"
+    And version 3 of "Zebra" should not be found
+    And the versions of an unknown app should be empty
+
+  Scenario: apps.schema holds the mirror of the active version: its compiled schema without x-cms-ref (T022)
+    Given the app "Zebra"
+    When I save the version "1.0.0" of "Zebra" with a reference field on no base
+    Then the app "Zebra" should hold the mirror of version 1: no x-cms-ref, everything else equal
+    When I save the version "2.0.0" of "Zebra" with a reference field on base 1
+    And I activate revision 2 of "Zebra" by "admin@curiouslearning.org" at "2026-10-23T10:00:00.000Z"
+    Then the app "Zebra" should hold the mirror of version 2: no x-cms-ref, everything else equal
+
+  Scenario: An app inserted with its first version stores both atomically; a refused one stores neither
+    When I insert the app "Zebra" with its first version "1.0.0"
+    Then the write should return the app "Zebra"
+    And the app "Zebra" should be on version 1, holding its compiled schema
+    And the activations of "Zebra" should be "1 from none by editor@curiouslearning.org"
+    When I insert the app "Yak" with the first version of "Zebra" again
+    Then the write should report "taken"
+    And the app names should be "Feed The Monster, Zebra"
+    And the app "Zebra" should have 1 schema version
+    When I insert the app "Zebra" with its first version "2.0.0"
+    Then the write should report "taken"
+    And the app "Zebra" should have 1 schema version
+
+  Scenario: Deleting an app deletes its versions and activations
+    Given the app "Zebra"
+    And I save the version "1.0.0" of "Zebra" on no base, by "admin@curiouslearning.org" at "2026-10-22T10:00:00.000Z"
+    When I delete the app "Zebra"
+    Then the write should return the app "Zebra"
+    And no schema version or activation of the deleted app should remain
+
+  # ── Spec 017: content versions, references and the mirror ─────────────────────────────────────────────────────
+  # "Zebra" gets version 1 (active) and 2 below; a content version "vN" is saved by these steps with a document
+  # {"title": "vN"} and the references listed.
+
+  Scenario: The seed: the English starter has a content version for revision 1, without references, and is synced
+    Then the content "English – starter levels" should have 1 content version, for revision 1, live, without references
+    And the content "English – starter levels" should be synced
+    And the versions of "Feed The Monster" should be:
+      | revision | schemaVersion | active | latest | contentCount | missingContentCount |
+      | 1        | 2.1.0         | true   | true   | 1            | 0                   |
+
+  Scenario: A content inserted with its first version stores both and its references; a refused insert stores none
+    Given the app "Zebra" with the versions "1.0.0" and "2.0.0"
+    When I insert the content "Pack" in "fr" for "Zebra" with the version "v1" for revision 1 referencing "grapheme g1 at /a, sound s1 at /b"
+    Then the write should return the content "Pack"
+    And the content "Pack" should mirror "v1" stamped "1.0.0"
+    And the content "Pack" should be synced
+    And the live versions of "Pack" should be "v1 for 1"
+    And the references of the live versions of "Pack" should be "v1 /a grapheme g1, v1 /b sound s1"
+    When I insert the content "Pack" in "fr" for "Zebra" with the version "v2" for revision 1 referencing "word w1 at /c"
+    Then the write should report "taken"
+    And no content version "v2" should exist
+
+  Scenario: A newer version for the same schema version is live and replaces its references; other schema versions keep theirs
+    Given the app "Zebra" with the versions "1.0.0" and "2.0.0"
+    And the content "Pack" in "fr" for "Zebra" with the version "v1" for revision 1 referencing "grapheme g1 at /a"
+    When I save the version "v2" of "Pack" for revision 2 referencing "grapheme g2 at /a"
+    And I save the version "v3" of "Pack" for revision 1 referencing "sound s1 at /x"
+    Then the live versions of "Pack" should be "v3 for 1, v2 for 2"
+    And the versions of "Pack" should be "v3 live, v2 live, v1 superseded"
+    And the references of the live versions of "Pack" should be "v3 /x sound s1, v2 /a grapheme g2"
+    And the content "Pack" should mirror "v3" stamped "1.0.0"
+
+  Scenario: Two versions saved in the same millisecond keep their order: the second is live
+    Given the app "Zebra" with the versions "1.0.0" and "2.0.0"
+    And the content "Pack" in "fr" for "Zebra" with the version "v1" for revision 1 referencing ""
+    When I save the versions "v2" and "v3" of "Pack" for revision 1 at the same instant
+    Then the live versions of "Pack" should be "v3 for 1"
+
+  Scenario: The mirror holds the served version, else the newest live one
+    Given the app "Zebra" with the versions "1.0.0" and "2.0.0"
+    And the content "Pack" in "fr" for "Zebra" with the version "v1" for revision 1 referencing ""
+    When I save the version "v2" of "Pack" for revision 2 referencing ""
+    Then the content "Pack" should mirror "v1" stamped "1.0.0"
+    When I insert the content "Future" in "fr" for "Zebra" with the version "f1" for revision 2 referencing ""
+    And I save the version "f2" of "Future" for revision 2 referencing ""
+    Then the content "Future" should mirror "f2" stamped "2.0.0"
+
+  Scenario: Saving a version moves the content to another language, renames it, and checks both
+    Given the app "Zebra" with the versions "1.0.0" and "2.0.0"
+    And the content "Pack" in "fr" for "Zebra" with the version "v1" for revision 1 referencing ""
+    And the content "Other" in "es" for "Zebra"
+    When I save the version "v2" of "Pack" for revision 1 moving it to "es"
+    Then the write should return the content "Pack" in "es"
+    When I save the version "v3" of "Pack" for revision 1 moving it to "xx"
+    Then the write should report "no-language"
+    When I save the version "v4" of "Pack" for revision 1 renaming it "Other"
+    Then the write should report "taken"
+    When I save the version "v5" of an unknown content for revision 1
+    Then the write should report "not-found"
+    And the live versions of "Pack" should be "v2 for 1"
+
+  Scenario: A rename creates no version and records the sync time; a delete removes the versions and references
+    Given the app "Zebra" with the versions "1.0.0" and "2.0.0"
+    And the content "Pack" in "fr" for "Zebra" with the version "v1" for revision 1 referencing "grapheme g1 at /a"
+    When I rename the content "Pack" to "Renamed"
+    Then the content "Renamed" should be synced
+    And the live versions of "Renamed" should be "v1 for 1"
+    When I delete the content "Renamed"
+    Then no content version "v1" should exist
+    And 0 contents should reference "grapheme g1"
+
+  Scenario: Reading versions: newest first with live, one by id (not of another content), live ones per content
+    Given the app "Zebra" with the versions "1.0.0" and "2.0.0"
+    And the content "Pack" in "fr" for "Zebra" with the version "v1" for revision 1 referencing ""
+    And the content "Other" in "es" for "Zebra" with the version "o1" for revision 1 referencing ""
+    When I save the version "v2" of "Pack" for revision 1 referencing ""
+    Then the version "v1" of "Pack" should be found, superseded, with its document
+    And the version "v2" of "Pack" should be found, live, with its document
+    And the version "o1" of "Pack" should not be found
+    And the live version of "Pack" for revision 1 should be "v2"
+    And the live version of "Pack" for revision 2 should be none
+
+  Scenario: Reference counts and usages: distinct contents over live versions of every schema version, not superseded ones
+    Given the app "Zebra" with the versions "1.0.0" and "2.0.0"
+    And the content "Pack" in "fr" for "Zebra" with the version "v1" for revision 1 referencing "grapheme g1 at /a, sound s1 at /b"
+    And the content "Alpha" in "es" for "Zebra" with the version "a1" for revision 2 referencing "grapheme g1 at /z"
+    Then 2 contents should reference "grapheme g1"
+    And 2 contents should reference "grapheme g1, sound s1"
+    And 1 content should reference "sound s1"
+    And the usages of "grapheme g1, sound s1" should be:
+      | content | language | version | revision | schemaVersion | active | references                  |
+      | Alpha   | es       | a1      | 2        | 2.0.0         | false  | /z grapheme g1              |
+      | Pack    | fr       | v1      | 1        | 1.0.0         | true   | /a grapheme g1, /b sound s1 |
+    When I save the version "v2" of "Pack" for revision 1 referencing "word w1 at /a"
+    Then 1 content should reference "grapheme g1"
+    And 0 contents should reference "sound s1"
+    And the usages of "word w1" should be:
+      | content | language | version | revision | schemaVersion | active | references |
+      | Pack    | fr       | v2      | 1        | 1.0.0         | true   | /a word w1 |
+
+  Scenario: Unsynced contents: unversioned ones and ones the previous release edited since this release wrote them
+    Given the app "Zebra" with the versions "1.0.0" and "2.0.0"
+    And the content "Pack" in "fr" for "Zebra" with the version "v1" for revision 1 referencing ""
+    And the content "Plain" in "es" for "Zebra"
+    And the previous release created the content "Legacy" in "sw" for "Zebra"
+    And the previous release edited the content "Pack" at "2026-10-23T00:00:00.000Z"
+    Then the unsynced contents of "Zebra" should be "Legacy, Pack"
+    And the unsynced contents should include "Legacy, Pack" and not "English – starter levels, Plain"
+
+  # ── Spec 017: activation and readiness (contract §8.1a) ───────────────────────────────────────────────────────
+
+  Scenario: Readiness lists contents without a live version for the target and contents with a previous-release edit
+    Given the app "Zebra" with the versions "1.0.0" and "2.0.0"
+    And the content "Pack" in "fr" for "Zebra" with the version "v1" for revision 1 referencing ""
+    And the content "Alpha" in "es" for "Zebra" with the version "a1" for revision 1 referencing ""
+    And the previous release created the content "Legacy" in "sw" for "Zebra"
+    When I save the version "a2" of "Alpha" for revision 2 referencing ""
+    Then the readiness of revision 2 of "Zebra" should be "Legacy sw missing-version, Pack fr missing-version"
+    And the readiness of revision 1 of "Zebra" should be "Legacy sw missing-version"
+    When the previous release edited the content "Alpha" at "2026-10-23T00:00:00.000Z"
+    Then the readiness of revision 2 of "Zebra" should be "Alpha es previous-release-edit, Legacy sw missing-version, Pack fr missing-version"
+
+  Scenario: Activating an already active version writes nothing; a blocked one writes nothing and lists every blocker
+    Given the app "Zebra" with the versions "1.0.0" and "2.0.0"
+    And the content "Pack" in "fr" for "Zebra" with the version "v1" for revision 1 referencing ""
+    And the content "Alpha" in "es" for "Zebra" with the version "a1" for revision 1 referencing ""
+    When I activate revision 1 of "Zebra" by "admin@curiouslearning.org" at "2026-10-23T10:00:00.000Z"
+    Then the activation should report "already-active"
+    When I activate revision 2 of "Zebra" by "admin@curiouslearning.org" at "2026-10-23T10:00:00.000Z"
+    Then the activation should be blocked by "Alpha es missing-version, Pack fr missing-version"
+    And the app "Zebra" should be on version 1, holding its compiled schema
+    And the activations of "Zebra" should be "1 from none by editor@curiouslearning.org"
+
+  Scenario: Activation moves the pointer, the app schema and every mirror, records itself, and changes no content version
+    Given the app "Zebra" with the versions "1.0.0" and "2.0.0"
+    And the content "Pack" in "fr" for "Zebra" with the version "v1" for revision 1 referencing ""
+    And the content "Alpha" in "es" for "Zebra" with the version "a1" for revision 1 referencing ""
+    When I save the version "v2" of "Pack" for revision 2 referencing ""
+    And I save the version "a2" of "Alpha" for revision 2 referencing ""
+    And I note every content version and content of "Zebra"
+    Then the content "Pack" should mirror "v1" stamped "1.0.0"
+    When I activate revision 2 of "Zebra" by "admin@curiouslearning.org" at "2026-10-23T10:00:00.000Z"
+    Then the activation should be revision 2 from revision 1 by "admin@curiouslearning.org" at "2026-10-23T10:00:00.000Z"
+    And the app "Zebra" should be on version 2, holding its compiled schema
+    And the app "Zebra" should have been updated at "2026-10-23T10:00:00.000Z"
+    And the content "Pack" should mirror "v2" stamped "2.0.0"
+    And the content "Alpha" should mirror "a2" stamped "2.0.0"
+    And the content "Pack" should be synced
+    And every content version of "Zebra" should be as noted, and every content's update time too
+    And the activations of "Zebra" should be "2 from 1 by admin@curiouslearning.org, 1 from none by editor@curiouslearning.org"
+    When I activate revision 1 of "Zebra" by "admin@curiouslearning.org" at "2026-10-23T11:00:00.000Z"
+    Then the activation should be revision 1 from revision 2 by "admin@curiouslearning.org" at "2026-10-23T11:00:00.000Z"
+    And every mirror of "Zebra" should be as noted
+    And the app "Zebra" should be on version 1, holding its compiled schema
+
+  Scenario: A content written for another revision after readiness blocks the activation; an app without contents activates
+    Given the app "Zebra" with the versions "1.0.0" and "2.0.0"
+    Then the readiness of revision 2 of "Zebra" should be ""
+    When I insert the content "Late" in "fr" for "Zebra" with the version "l1" for revision 1 referencing ""
+    And I activate revision 2 of "Zebra" by "admin@curiouslearning.org" at "2026-10-23T10:00:00.000Z"
+    Then the activation should be blocked by "Late fr missing-version"
+    When I delete the content "Late"
+    And I activate revision 2 of "Zebra" by "admin@curiouslearning.org" at "2026-10-23T10:00:00.000Z"
+    Then the activation should be revision 2 from revision 1 by "admin@curiouslearning.org" at "2026-10-23T10:00:00.000Z"
+
+  Scenario: Activating an unknown app, or a version of another app, is not found
+    Given the app "Zebra" with the versions "1.0.0" and "2.0.0"
+    When I activate revision 1 of "Feed The Monster" as a version of "Zebra"
+    Then the activation should report "not-found"
+    When I activate a version of an unknown app
+    Then the activation should report "not-found"
+
+  Scenario: The sweep removes versions and references of deleted contents, and versions and activations of deleted apps
+    Given the app "Zebra" with the versions "1.0.0" and "2.0.0"
+    And the content "Pack" in "fr" for "Zebra" with the version "v1" for revision 1 referencing "grapheme g1 at /a"
+    When the previous release deletes the content "Pack" and the app "Zebra"
+    And I sweep the orphans
+    Then the sweep should have removed 1 content version, 1 reference, 2 schema versions and 1 activation
+    And 0 contents should reference "grapheme g1"
+    When I sweep the orphans
+    Then the sweep should have removed 0 content versions, 0 references, 0 schema versions and 0 activations

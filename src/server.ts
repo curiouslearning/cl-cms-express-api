@@ -1,10 +1,10 @@
 import { createApp, startCms } from '@/app';
-import { appOptionsFromEnv } from '@/config/app-options';
+import { appOptionsFromEnv, startOptionsFromEnv } from '@/config/app-options';
 import { loadEnvOrExit, objectStoreConfigOf } from '@/config/env';
 import { contentItemBlobs } from '@/features/content-items';
 import { createRepositories } from '@/shared/data/repositories';
-import { createDatabase } from '@/shared/db/client';
-import { describeDatabaseError } from '@/shared/db/startup';
+import { closeDatabase, openDatabase, type DatabaseHandle } from '@/shared/db/client';
+import { describeDatabaseError, markDatabaseDeployment } from '@/shared/db/startup';
 import { createLogger } from '@/shared/http/logging';
 import { loadEnvFile } from '@/shared/runtime/env-file';
 import { createShutdown } from '@/shared/runtime/shutdown';
@@ -18,8 +18,17 @@ const env = loadEnvOrExit(process.env, {
   exit: (code) => process.exit(code),
 });
 const logger = createLogger({ level: env.LOG_LEVEL });
-// DATA_SOURCE=postgres: one pool for the process. Nothing connects until the first query.
-const database = env.database ? createDatabase(env.database, { logger }) : null;
+// DATA_SOURCE=postgres: one pool for the process, by DATABASE_URL or through the Cloud SQL connector (spec 013). The
+// connector loads the instance's metadata here; a pool connects at the first query.
+let database: DatabaseHandle | null = null;
+if (env.database) {
+  try {
+    database = await openDatabase(env.database, { logger });
+  } catch (error: unknown) {
+    logger.error('start-up failed', { err: describeDatabaseError(error, env.database) });
+    process.exit(1);
+  }
+}
 const repositories = createRepositories(env.DATA_SOURCE, {
   db: database?.db,
   // Files live on disk in development (uploads survive restarts; seeds are written once) or in the GCS bucket.
@@ -38,11 +47,14 @@ const app = createApp({
 });
 
 try {
-  await startCms({ repositories });
+  // CMS_DEPLOYMENT=test also adds the M23 test admins to the allowlist.
+  await startCms({ repositories, ...startOptionsFromEnv(env), publicApiBase: env.PUBLIC_API_BASE, logger });
+  // Seed and reset refuse a marked database, however they reach it (spec 015 T004).
+  if (database) await markDatabaseDeployment({ db: database.db, deployment: env.CMS_DEPLOYMENT, logger });
 } catch (error: unknown) {
   // Without its data the server cannot serve: say why in one line (no stack trace, no password) and stop.
   if (!env.database) throw error;
-  logger.error('start-up failed', { err: describeDatabaseError(error, env.database.url) });
+  logger.error('start-up failed', { err: describeDatabaseError(error, env.database) });
   await database?.close();
   process.exit(1);
 }
@@ -64,6 +76,8 @@ const onSignal = createShutdown({
   timeoutMs: env.SHUTDOWN_TIMEOUT_MS,
   exit: (code) => process.exit(code),
   logger,
+  // The pool and the Cloud SQL connector (spec 013), after in-flight requests finished.
+  close: closeDatabase(database),
 });
 
 process.on('SIGINT', onSignal);

@@ -1,18 +1,17 @@
-// Entry for `npm run db:migrate`, `db:seed`, `db:reset` (spec 008) and `db:seed:ftm` (spec 009). The work is in src/shared/db/cli.ts.
-import { runDbCommand } from '@/shared/db/cli';
-import { describeDatabaseError } from '@/shared/db/startup';
+// Entry for `npm run db:migrate`, `db:seed`, `db:reset` (spec 008), `db:seed:ftm` (spec 009), `db:status` and
+// `db:rollback` (spec 016). The work is in src/shared/db/cli.ts; exit codes in src/shared/db/exit-codes.ts.
+import { describeFailure, runDbCommand } from '@/shared/db/cli';
 import { loadEnvFile } from '@/shared/runtime/env-file';
 
 loadEnvFile(process.env['ENV_FILE'] ?? '.env');
-const command = process.argv[2] ?? '';
+const [command = '', ...args] = process.argv.slice(2);
 
 try {
-  console.log(await runDbCommand(command, { source: process.env }));
+  console.log(await runDbCommand(command, { source: process.env, args }));
 } catch (error: unknown) {
-  // A database error gets the same one-line hint as the server's start-up; anything else keeps its message.
-  const url = process.env['DATABASE_URL'];
-  const hasCode = typeof error === 'object' && error !== null && ('code' in error || 'cause' in error);
-  const message = url && hasCode ? describeDatabaseError(error, url) : error instanceof Error ? error.message : String(error);
-  console.error(`db:${command}: failed: ${message}`);
-  process.exitCode = 1;
+  // One line, never a password: a refusal (2–6) keeps its reason, a database error gets the start-up hint.
+  const failure = describeFailure(command, error, process.env);
+  if (failure.stdout !== undefined) console.log(failure.stdout);
+  console.error(failure.line);
+  process.exitCode = failure.exitCode;
 }

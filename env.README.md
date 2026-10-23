@@ -18,13 +18,18 @@ A test (`src/config/__tests__/env-docs.feature`) fails if this file, `.env.examp
 | Variable | Required | Default | Secret | Local development | Production / where to get it |
 |---|---|---|---|---|---|
 | `NODE_ENV` | no | `development` | no | leave `development` | `production` (set in the Docker image) |
-| `PORT` | no | `3000` | no | `3000` (the SPA's Vite proxy points here, D4) | Cloud Run injects it; don't set it by hand |
+| `PORT` | no | `5713` | no | `5713` (the SPA's Vite dev server on 5712 proxies here) | containers listen on `3000` (the image sets it); Cloud Run injects its own; don't set it by hand |
 | `ENV_FILE` | no | `.env` | no | leave unset (commented out in `.env.example`: it is read before the file) | unset; Cloud Run passes real env vars |
 | `TRUST_PROXY` | yes behind a proxy | `0` | no | `0` | **`1` behind Cloud Run** (the Docker image sets it). Otherwise every client shares one rate-limit bucket and logs show the proxy's IP |
 | `SHUTDOWN_TIMEOUT_MS` | no | `10000` | no | default | keep below Cloud Run's termination grace (10 s by default; up to 25 000 if raised) |
 | `DATA_SOURCE` | no | `mock` | no | `postgres` (local database, below); `mock` needs no database | `mock` until the production database is set up (`postgres` needs `DATABASE_URL`) |
-| `DATABASE_URL` | when `DATA_SOURCE=postgres` | (none) | yes, outside local development | `postgres://cms:cms@localhost:5432/cms` (below). Read only in postgres mode; the `db:*` scripts always read it | Secret Manager `cms-database-url`; never in `deploy/*.env.yaml` (the deploy check refuses it) |
-| `PG_POOL_MAX` | no | `8` | no | default | per instance; small Cloud SQL tiers allow only a few dozen connections in total |
+| `DATABASE_URL` | when `DATA_SOURCE=postgres` without `CLOUD_SQL_CONNECTION_NAME` | (none) | yes, outside local development | `postgres://cms:cms@localhost:5432/cms` (below). Read only in postgres mode; the `db:*` scripts read it (or the Cloud SQL settings) | not needed where the Cloud SQL connector is used; otherwise Secret Manager, never in `deploy/*.env.yaml` (the deploy check refuses it). Must be empty when `CLOUD_SQL_CONNECTION_NAME` is set |
+| `DATABASE_PASSWORD_FILE` | no | (empty) | no (the file's content is) | leave empty | a file with only the password (a compose secret file, e.g. `/run/secrets/postgres_password`); `DATABASE_URL` must then have no password. Keeps the password out of the environment and the container's settings, and needs no URL-encoding (spec 015) |
+| `CLOUD_SQL_CONNECTION_NAME` | for Cloud SQL (spec 013) | (empty: use `DATABASE_URL`) | no | leave empty | `project:region:instance` (GCP console → Cloud SQL → instance → "Connection name"). The API connects through Google's Cloud SQL connector with IAM database authentication as its runtime service account: no password. Needs `roles/cloudsql.client` and `roles/cloudsql.instanceUser` and a Cloud SQL IAM user for the service account (infra) |
+| `DB_IAM_USER` | when `CLOUD_SQL_CONNECTION_NAME` is set | (none) | no | leave empty | the runtime service account email **without** `.gserviceaccount.com`, e.g. `cl-cms-api-runtime@cl-cms-test.iam` (infra output `cloud_run_env`) |
+| `DB_NAME` | when `CLOUD_SQL_CONNECTION_NAME` is set | (none) | no | leave empty | the database, e.g. `cms` |
+| `CLOUD_SQL_IP_TYPE` | no | `PUBLIC` | no | default | `PUBLIC` (instance public IP; no authorized networks needed with the connector), `PRIVATE` (VPC) or `PSC` |
+| `PG_POOL_MAX` | no | `8` | no | default | per instance; `3` on the shared test instance (db-f1-micro: 25 connections in all; the arithmetic is in `docs/deploy.md`, "Database") |
 | `PG_POOL_IDLE_MS` | no | `30000` | no | default | default |
 | `PG_POOL_CONNECT_TIMEOUT_MS` | no | `10000` | no | default | default |
 | `OBJECT_STORE_DIR` | no | `data/objects` | no | default; delete the folder to reseed (`db:reset` also clears its phonics files) | a writable path (the image creates `data/objects`) while `OBJECT_STORE_DRIVER=local` |
@@ -35,33 +40,147 @@ A test (`src/config/__tests__/env-docs.feature`) fails if this file, `.env.examp
 | `RATE_LIMIT_ENABLED` | no | `true` | no | `true` (`false` only for load tests) | `true` |
 | `RATE_LIMIT_MAX` | no | `300` | no | default | tune from traffic; counters are per instance |
 | `RATE_LIMIT_AUTH_MAX` | no | `10` | no | default | default |
-| `AUTH_PROVIDER` | no | `mock` | no | `mock` | `mock` until B-LATER-2 adds Google OAuth |
-| `ALLOW_MOCK_AUTH` | to run the production image today | `false` | no | not needed (`development`) | `true` **only** for a staging/demo container; never for real users |
+| `AUTH_PROVIDER` | no | `mock` | no | `mock` | `firebase` for real users (Google accounts through Firebase Authentication, spec 012); see "Auth modes" below |
+| `ALLOW_MOCK_AUTH` | to run the production image with mock auth | `false` | no | not needed (`development`) | `true` **only** for a staging/demo container on mock auth; never for real users. Ignored by `firebase` |
+| `FIREBASE_PROJECT_ID` | when `AUTH_PROVIDER=firebase` | (none) | no | leave empty (mock auth) | the Firebase / Identity Platform project that signs the ID tokens: Firebase console → Project settings → Project ID |
+| `FIREBASE_WEB_API_KEY` | when `AUTH_PROVIDER=firebase` | (none) | no (public, sent to the SPA) | leave empty | Firebase console → Project settings → General → Web API key |
+| `FIREBASE_AUTH_DOMAIN` | when `AUTH_PROVIDER=firebase` | (none) | no | leave empty | `<project>.firebaseapp.com` (or a custom auth domain); host name only |
+| `FIREBASE_TENANT_ID` | for a common (shared) auth project | (empty: no tenant) | no | leave empty | Identity Platform → Tenants → the CMS tenant's ID; empty for a dedicated project |
+| `CMS_DEPLOYMENT` | no | (empty) | no | leave empty. When set: a lower-case letter, then up to 31 lower-case letters, digits or `-` (`^[a-z][a-z0-9-]{0,31}$`), never `none`; anything else stops start-up and `db:migrate` (spec 016 T015) | `test` in the test environment (adds the M23 test admins `miguelc@codev.com` and `miguelc@curiouslearning.org` to the allowlist at start-up, if absent), `production` in prod (the deploy check refuses `test` there) |
 | `LOG_LEVEL` | no | `info` | no | `info` (or `debug`) | `info`; Cloud Logging parses the JSON lines |
 
 Test accounts (mock sign-in, any role): `admin@curiouslearning.org` (admin), `editor@curiouslearning.org` (user),
 `contributor@curiouslearning.org` (contributor).
 
+### Auth modes (spec 012)
+
+Firebase only proves who the user is (a Google account: gmail.com or Google Workspace). Who may sign in, and with
+which role, is still the CMS allowlist (`/api/users`). The API keeps its own `__session` cookie either way (the only cookie name Firebase Hosting forwards to Cloud Run). The SPA
+reads the Firebase settings from `GET /api/me`, so switching modes needs no SPA rebuild.
+
+| Mode | Settings | Firebase setup |
+|---|---|---|
+| **Mock** (development, tests) | `AUTH_PROVIDER=mock` | none |
+| **Dedicated** project | `AUTH_PROVIDER=firebase`, `FIREBASE_PROJECT_ID=<cms test project>`, `FIREBASE_WEB_API_KEY=…`, `FIREBASE_AUTH_DOMAIN=<cms test project>.firebaseapp.com`, no `FIREBASE_TENANT_ID` | Authentication → Sign-in method → Google enabled; the SPA's origin in Authorized domains |
+| **Common** (shared) project | `AUTH_PROVIDER=firebase`, `FIREBASE_PROJECT_ID=<shared auth project>`, its `FIREBASE_WEB_API_KEY` and `FIREBASE_AUTH_DOMAIN`, `FIREBASE_TENANT_ID=<cms tenant>` | Identity Platform with multi-tenancy; a tenant for the CMS with Google enabled; the SPA's origin in Authorized domains |
+
+Example (dedicated):
+
+```
+AUTH_PROVIDER=firebase
+FIREBASE_PROJECT_ID=cl-cms-test
+FIREBASE_WEB_API_KEY=AIzaSyExample-not-real
+FIREBASE_AUTH_DOMAIN=cl-cms-test.firebaseapp.com
+```
+
+Example (common): the same with the shared project's values plus `FIREBASE_TENANT_ID=cms-a1b2c`.
+
+- The API checks every ID token against Google's public keys (fetched from googleapis.com and cached for their
+  max-age; Cloud Run needs outbound internet), the project, the tenant, expiry (60 s clock tolerance), a verified email
+  and the `google.com` provider. No service-account key is involved.
+- Sessions are rows in the `sessions` table with `DATA_SOURCE=postgres`, so any Cloud Run instance accepts them. With
+  `DATA_SOURCE=mock` they live in one instance's memory: run a single instance, or users are signed out at random.
+
 ### Local Postgres
 
-Local development runs on PostgreSQL 16 installed natively; no Docker is needed or used.
+Development runs in WSL (Ubuntu 24.04) with Docker: PostgreSQL 16 runs as a `postgres:16` container and the quality
+gates run in `node:22-bookworm-slim` containers with the repository mounted (no Node or Postgres installed on the
+host). The earlier native install (Laragon on Windows, `localhost:5432`) is no longer used.
 
-1. **Install and start Postgres 16** on `localhost:5432`:
-   - **Laragon** (Windows): Menu → Tools → Quick add → PostgreSQL, then Menu → PostgreSQL → Start. The binaries
-     (`psql`, `pg_ctl`) are under `<laragon>\bin\postgresql\pgsql-16.*\bin`, which may not be on `PATH`.
-   - **Portable binaries** (any OS): the EDB binaries ZIP; run `initdb -D <dir> -U postgres`, then
-     `pg_ctl -D <dir> start`. No installer needed.
-2. **Create the role and database** once, as the superuser:
-   `psql -U postgres -c "CREATE ROLE cms LOGIN PASSWORD 'cms' CREATEDB" -c "CREATE DATABASE cms OWNER cms"`.
-   `CREATEDB` lets `npm run test:db` create (and drop) its throwaway test database.
-3. **Create the schema and load the mock data**: `npm run db:migrate && npm run db:seed`. Both can be run again
+- **The local CMS stack** (cl-cms-infra-tofu `local-up.sh`) serves the whole CMS at `http://localhost:5710` with its
+  Postgres on `127.0.0.1:5711`. It belongs to the stack: don't seed, reset or roll it back from here.
+- **The standalone API** (`npm run dev`, or the image) uses host port **5713**: the `PORT` default for `npm run dev`
+  and `npm start`, or `docker run -p 127.0.0.1:5713:3000 …` for the image (inside containers the API listens on 3000).
+  The frontend's dev server is 5712 and proxies `/api` to 5713. Bind host ports to `127.0.0.1`.
+- **Gates and `test:db`** use a throwaway Postgres reached over its container's network, with no host port:
+
+  ```sh
+  docker run -d --name cl-cms-gates-pg -e POSTGRES_USER=cms -e POSTGRES_PASSWORD=cms -e POSTGRES_DB=cms postgres:16
+  docker run --rm --network container:cl-cms-gates-pg -v "$PWD":/app -w /app \
+    -e DATABASE_URL=postgres://cms:cms@localhost:5432/cms node:22-bookworm-slim \
+    bash -c 'npm ci && npm run typecheck && npm run lint && npm run test:coverage && npm run build && npm run test:db'
+  docker rm -f cl-cms-gates-pg
+  ```
+
+  `node_modules` must be Linux-built (`npm ci` in the container, as above, or once in WSL). Inside the container the
+  database is `localhost`, so the local-only commands (`db:seed`, `db:reset`) and `test:db` accept it.
+
+For a development database of your own, run the same `postgres:16` container with `-p 127.0.0.1:<port>:5432` on a free
+port of your block and point `DATABASE_URL` at it:
+
+1. **Start Postgres 16** as above (`POSTGRES_USER=cms` makes `cms` the owner, with the rights `npm run test:db` needs to
+   create and drop its throwaway database).
+2. **Create the schema and load the mock data**: `npm run db:migrate && npm run db:seed`. Both can be run again
    safely: they change nothing the second time.
-4. `npm run dev`. `GET /health/ready` lists `"database": "ok"`.
+3. `npm run dev`. `GET /health/ready` lists `"database": "ok"`.
 
 `npm run db:reset` returns the database to the freshly seeded state (it drops and recreates the schema, then migrates
 and seeds) and removes the local phonics files (`graphemes/`, `words/` under `OBJECT_STORE_DIR`; never a GCS
 bucket). `db:seed` and `db:reset` refuse any `DATABASE_URL` that is not on this machine. The driver is the
 pure-JavaScript `pg`, so no C++ build tools are needed.
+
+### Migrating a deployed database
+
+**On the VM (the current test target, spec 015)**: the stack runs the image's CLI, `node dist/db.js migrate`, as a
+one-off container with the api's settings (devops: `stack.sh migrate`; see `docs/deploy.md`). Nothing to install on
+your machine, no tunnel. Deployed databases get migrations only; the API adds the test admins itself at start-up.
+
+**On Cloud SQL (spec 013, parked option)**: a Cloud SQL instance with IAM database authentication only accepts the Cloud SQL connector with IAM database authentication. Run
+`npm run db:migrate` from a machine whose Google account may impersonate the runtime service account
+(`roles/iam.serviceAccountTokenCreator` on it), either way below.
+
+**Your `.env` stays as it is.** The real environment chooses how to connect: setting `CLOUD_SQL_CONNECTION_NAME` in
+the shell makes the `.env` file's `DATABASE_URL` yield, and setting `DATABASE_URL` in the shell makes the file's Cloud
+SQL settings yield (spec 013 T006). This matters on Windows: PowerShell cannot hide a file value with an empty one,
+because `$env:DATABASE_URL = ""` deletes the variable and the file's value would load.
+
+**Credentials without touching your own ADC.** `gcloud auth application-default login --impersonate-service-account`
+overwrites your Application Default Credentials, which OpenTofu also uses. Keep the impersonated credentials in a
+separate gcloud config directory and point only this command at them:
+
+PowerShell:
+
+```powershell
+$env:CLOUDSDK_CONFIG = "$HOME\.config\gcloud-cl-cms-migrate"     # a separate gcloud config: your own is untouched
+gcloud auth application-default login --impersonate-service-account=<runtime SA email>
+$env:GOOGLE_APPLICATION_CREDENTIALS = "$env:CLOUDSDK_CONFIG\application_default_credentials.json"
+$env:CLOUD_SQL_CONNECTION_NAME = "<project:region:instance>"
+$env:DB_IAM_USER = "<runtime SA email without .gserviceaccount.com>"
+$env:DB_NAME = "cms"
+npm run db:migrate
+Remove-Item Env:CLOUDSDK_CONFIG, Env:GOOGLE_APPLICATION_CREDENTIALS, Env:CLOUD_SQL_CONNECTION_NAME, Env:DB_IAM_USER, Env:DB_NAME
+```
+
+bash:
+
+```bash
+export CLOUDSDK_CONFIG=~/.config/gcloud-cl-cms-migrate
+gcloud auth application-default login --impersonate-service-account=<runtime SA email>
+GOOGLE_APPLICATION_CREDENTIALS=$CLOUDSDK_CONFIG/application_default_credentials.json \
+CLOUD_SQL_CONNECTION_NAME=<project:region:instance> DB_IAM_USER=<SA email without .gserviceaccount.com> DB_NAME=cms \
+  npm run db:migrate
+unset CLOUDSDK_CONFIG
+```
+
+If your ADC was already overwritten by an impersonating login, restore it with `gcloud auth application-default login`
+(no flags) in a shell without `CLOUDSDK_CONFIG`.
+
+1. **Through the connector** (the API's own path): the commands above.
+2. **Through the Cloud SQL Auth Proxy**: `cloud-sql-proxy --auto-iam-authn --impersonate-service-account=<runtime SA
+   email> --port 5434 <project:region:instance>` (the proxy impersonates from your own ADC without changing it), then
+   in another shell `DATABASE_URL=postgresql://<SA email without .gserviceaccount.com, @ as %40>@127.0.0.1:5434/cms?sslmode=disable
+   npm run db:migrate` (PowerShell: `$env:DATABASE_URL = "postgresql://…"`; the `.env` file's Cloud SQL settings, if
+   any, yield to it).
+
+Deployed and shared databases get **migrations only**: `db:migrate`, plus the test admins the API itself adds at
+start-up under `CMS_DEPLOYMENT=test`. `db:seed`, `db:reset` and `db:seed:ftm` refuse any Cloud SQL target, three ways:
+the Cloud SQL settings (connector) are refused outright; a `DATABASE_URL` whose user looks like a Cloud SQL IAM user
+(contains `@` or ends in `.iam`) is refused before connecting; and after connecting, before any write, a database that
+has the role `cloudsqlsuperuser` (every Cloud SQL instance has it) is refused, whatever the host, port or user, so a
+proxy on `127.0.0.1` cannot slip through. On any other deployed database (the VM's Postgres container), `db:migrate`
+and the API's start-up write `CMS_DEPLOYMENT` into a one-row table `cms_deployment.marker`, and the three commands
+refuse a database that has it, so an SSH tunnel (`127.0.0.1:5433` → the VM) cannot slip through either. To seed a
+local copy of a deployed database on purpose, drop that schema first: `drop schema cms_deployment cascade`.
 
 ### Feed the Monster content (optional)
 
@@ -81,8 +200,7 @@ never written anywhere in this repository.
 
 | Variable | Backend | Secret | Where to get it |
 |---|---|---|---|
-| `CLOUD_SQL_CONNECTION_NAME` | Cloud SQL connector | no | GCP console → Cloud SQL → instance → "Connection name" (`project:region:instance`) |
-| `GOOGLE_CLIENT_ID` | Google OAuth sign-in (B-LATER-2, M3) | no | GCP console → APIs & Services → Credentials → OAuth 2.0 Client (web). Redirect URI = `<API origin>/api/session/google/callback` (final path set by B-LATER-2) |
+| `GOOGLE_CLIENT_ID` | Google OAuth sign-in (B-LATER-2, M3); **superseded by Firebase sign-in (spec 012)** | no | GCP console → APIs & Services → Credentials → OAuth 2.0 Client (web). Redirect URI = `<API origin>/api/session/google/callback` (final path set by B-LATER-2) |
 | `GOOGLE_CLIENT_SECRET` | Google OAuth | yes | same OAuth client; Secret Manager `cms-google-client-secret` |
 | `SESSION_SECRET` | signed/stored sessions | yes | 32+ random bytes (`openssl rand -base64 48`); Secret Manager `cms-session-secret` |
 | `PUBLIC_OBJECT_STORE_DIR` | local stand-in for the PUBLIC bucket | no | a local directory; POC dev-only |
@@ -95,7 +213,6 @@ never written anywhere in this repository.
 | `CLOUDFLARE_ZONE_ID` | CDN purge (B-LATER-4) | yes (POC) | Cloudflare dashboard → domain → Overview → Zone ID; Secret Manager `cms-cloudflare-zone-id` |
 | `CLOUDFLARE_CACHE_PURGE_TOKEN` | CDN purge | yes | Cloudflare API token with "Cache Purge" on the zone; Secret Manager `cms-cloudflare-cache-purge-token` |
 | `CMS_BUCKET_BASE_URL` | public URL of the CMS bucket (`DeliveryStatus.baseUrl`) | no | GCS public/CDN URL of `GCS_CMS_BUCKET` |
-| `CMS_DEPLOYMENT` | deployment name in logs and status | no | e.g. `staging`, `production` |
 | `GCP_PROJECT_ID` | GCP project | no | `crparent-cms` (POC) |
 | `GCP_REGION` | Cloud Run / Cloud SQL region | no | the region of the service |
 

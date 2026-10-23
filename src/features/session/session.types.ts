@@ -1,6 +1,6 @@
 import type { Role } from '@/shared/auth/auth';
 
-export const AUTH_PROVIDERS = ['mock', 'google'] as const;
+export const AUTH_PROVIDERS = ['mock', 'firebase'] as const;
 /** Which sign-in the server offers; the SPA shows a role picker for `mock`. */
 export type AuthProviderName = (typeof AUTH_PROVIDERS)[number];
 
@@ -13,9 +13,23 @@ export interface SessionUser {
   permissions: { canUpload: boolean; canEdit: boolean; canManageUsers: boolean };
 }
 
+/**
+ * Public Firebase web settings the SPA passes to the Firebase JS SDK (spec 012), so one SPA build works with any auth
+ * project. Not secrets.
+ */
+export interface FirebaseWebConfig {
+  apiKey: string;
+  authDomain: string;
+  projectId: string;
+  /** Identity Platform tenant of the CMS in a shared auth project; null in a dedicated project. */
+  tenantId: string | null;
+}
+
 /** Answer to "who am I". */
 export interface Session {
   authenticated: boolean;
   provider: AuthProviderName;
   user: SessionUser | null;
+  /** Present only when `provider` is `firebase`, signed in or not. */
+  firebase?: FirebaseWebConfig;
 }

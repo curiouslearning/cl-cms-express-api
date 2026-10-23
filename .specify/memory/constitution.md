@@ -1,6 +1,38 @@
 <!--
 Sync Impact Report
 ==================
+Version change: 1.4.0 → 1.5.0 (MINOR, spec 016 T012, on the user's instruction for this feature)
+Bump rationale: MINOR. Guidance is materially changed: local development no longer runs Postgres natively without
+  Docker; it runs in WSL, with Postgres 16 and the quality gates in Docker containers. No principle is removed or
+  redefined; `npm test` and CI still need no database and no Docker.
+Modified principles:
+  - V. Typed Persistence via ORM: local development runs in WSL with Postgres and the gates in containers.
+Added sections: none
+Removed sections: none
+Other changes: Technology Stack table, Data row.
+Templates requiring updates:
+  - .specify/templates/*.md ✅ no change needed
+  - README.md, CLAUDE.md, env.README.md ✅ updated by spec 016 T012
+Follow-up TODOs: none
+
+Previous change: 1.4.0 (record kept as written)
+Version change: 1.3.0 → 1.4.0 (MINOR, spec 016 T005: reversible migrations, on the user's instruction for this feature)
+Bump rationale: MINOR. Principle V gains rules: every migration ships with a down (or an irreversible note with
+  manual steps) and a Postgres round-trip test, and migrations follow expand/contract so the previous image runs on
+  the new schema. No principle is removed or redefined; the existing migrations already comply (spec 016 T001).
+Modified principles:
+  - V. Typed Persistence via ORM: downs in `drizzle/down/<tag>.sql`, guarded drops, `db:rollback`; expand/contract.
+Added sections: none
+Removed sections: none
+Templates requiring updates:
+  - .specify/templates/plan-template.md ✅ no change needed (reads gates from this file at runtime)
+  - .specify/templates/spec-template.md ✅ no change needed
+  - .specify/templates/tasks-template.md ✅ no change needed
+  - .specify/templates/checklist-template.md ✅ no change needed
+  - README.md, CLAUDE.md, docs/migrations.md, docs/deploy.md ✅ updated by spec 016 T005
+Follow-up TODOs: none
+
+Previous change: 1.3.0 (record kept as written)
 Version change: 1.2.1 → 1.3.0 (MINOR, spec 008 T016: Postgres is now a real data source; B-LATER-1, local part)
 Bump rationale: MINOR. Guidance is materially expanded: Principle V now describes Drizzle on Postgres as in use
   (no longer "arrives with B-LATER-1"), and Principle III adds repository contract scenarios and the database test
@@ -172,7 +204,9 @@ keeps security-sensitive details server-side.
 - Real persistence uses **Drizzle ORM** on Postgres through the pure-JavaScript `pg` driver. Each
   feature declares its tables in `<feature>.schema.ts`, exported from its `index.ts` and re-exported
   by one shared schema module (`src/shared/db/schema.ts`) for the client and `drizzle-kit`. Local
-  development runs Postgres natively; no workflow depends on Docker.
+  development runs in WSL: Postgres 16 runs as a `postgres:16` container and the quality gates run in
+  `node:22-bookworm-slim` containers (a throwaway `postgres:16` for `npm run test:db`); `npm test` and CI run on
+  the mocks and need neither a database nor Docker.
 - Dependencies that need a native (C++) build at install time are not allowed: `npm ci` must
   succeed without build tools (enforced by `src/shared/runtime/__tests__/install.service.feature`).
 - Schema changes MUST ship as generated, committed migrations (`npm run db:generate` runs
@@ -180,6 +214,14 @@ keeps security-sensitive details server-side.
   migration and pushing the schema without a migration (`drizzle-kit push`) are forbidden.
   `db:seed` loads the fixtures idempotently and `db:reset` rebuilds a local database; both refuse a
   non-local database.
+- Every migration MUST ship, in the same commit, with its down `drizzle/down/<tag>.sql`: SQL that returns the
+  schema to the previous migration's, with a `-- guard:` for every table or column it destroys, or an
+  `-- irreversible:` note with manual steps when no automatic down exists. `npm test` fails when a down is missing
+  or malformed, and `npm run test:db` proves up → down → up for every migration. `db:rollback` applies downs and
+  never destroys guarded data without `--allow-data-loss` (docs/migrations.md).
+- Migrations follow expand/contract: a release only adds what the previous image can ignore (tables, nullable or
+  defaulted columns, indexes); removing or tightening happens in a later release, once no running image uses it.
+  Renames are never done in one step.
 - Database access happens only in repositories, which return ORM-inferred row types; services
   map rows to public API types.
 - Raw SQL is allowed only via Drizzle's `sql` template (parameterised), never string
@@ -240,7 +282,7 @@ reviewer check work task by task, and lets any single task be rolled back withou
 | Language       | TypeScript (strict, see Principle II)                          |
 | HTTP framework | Express 5 (native async error propagation)                     |
 | Validation     | Zod 4                                                          |
-| Data           | PostgreSQL 16 via Drizzle ORM + drizzle-kit on `pg` (`DATA_SOURCE=postgres`; native local install, no Docker); in-memory mocks (`DATA_SOURCE=mock`) for tests and CI |
+| Data           | PostgreSQL 16 via Drizzle ORM + drizzle-kit on `pg` (`DATA_SOURCE=postgres`; locally a `postgres:16` container in WSL); in-memory mocks (`DATA_SOURCE=mock`) for tests and CI |
 | Build          | Vite (SSR build, dependencies externalised) → `dist/server.js` |
 | Tests          | Jest + ts-jest + jest-cucumber (Gherkin) + supertest           |
 | Lint           | ESLint + typescript-eslint `strictTypeChecked`                 |
@@ -297,4 +339,4 @@ Before merge, all of the following MUST succeed locally and in CI:
   violations block merge.
 - Runtime development guidance for agents lives in `CLAUDE.md`.
 
-**Version**: 1.3.0 | **Ratified**: 2026-09-30 | **Last Amended**: 2026-10-13
+**Version**: 1.5.0 | **Ratified**: 2026-09-30 | **Last Amended**: 2026-10-22

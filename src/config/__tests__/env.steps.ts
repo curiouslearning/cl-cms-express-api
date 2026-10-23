@@ -1,6 +1,9 @@
 import { defineFeature, loadFeature } from 'jest-cucumber';
 import { featurePath } from '@test/support/test-app';
-import { loadEnv, loadEnvOrExit, type Env } from '../env';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { loadDatabaseConfig, loadEnv, loadEnvOrExit, type Env } from '../env';
 
 const feature = loadFeature(featurePath(__dirname, 'env.feature'));
 
@@ -218,7 +221,7 @@ defineFeature(feature, (test) => {
       then('nothing should be logged and the server should not exit', () => {
         expect(lines).toHaveLength(0);
         expect(exitCode).toBeUndefined();
-        expect(env?.PORT).toBe(3000);
+        expect(env?.PORT).toBe(5713);
       });
     });
   });
@@ -266,4 +269,215 @@ defineFeature(feature, (test) => {
       });
     });
   }
+
+  // Firebase auth (spec 012) ---------------------------------------------------
+
+  test('Firebase auth reads its web settings, with an optional tenant (spec 012)', ({ given, when, then }) => {
+    givenEnvironment(given);
+    when('the configuration is loaded', whenLoaded);
+    then(
+      /^the Firebase settings should be project "(.*)", API key "(.*)", auth domain "(.*)" and tenant "(.*)"$/,
+      (projectId: string, apiKey: string, authDomain: string, tenant: string) => {
+        expect(failure).toBeUndefined();
+        expect(env?.firebase).toEqual({ projectId, apiKey, authDomain, tenantId: tenant === '' ? null : tenant });
+      },
+    );
+  });
+
+  test('A missing or invalid Firebase setting stops Firebase auth, naming the variable (spec 012)', ({ given, when, then }) => {
+    givenEnvironment(given);
+    when('the configuration is loaded', whenLoaded);
+    failsMentioning(then);
+  });
+
+  test('Firebase auth without its settings at all names the first missing one (spec 012)', ({ given, when, then }) => {
+    givenVariable(given);
+    when('the configuration is loaded', whenLoaded);
+    then(/^loading should fail with a message mentioning "(.*)"$/, (text: string) => {
+      expect(failure?.message).toContain(text);
+    });
+  });
+
+  test('Firebase auth in production needs no ALLOW_MOCK_AUTH (spec 012)', ({ given, when, then }) => {
+    givenEnvironment(given);
+    when('the configuration is loaded', whenLoaded);
+    then(/^the environment should be "(.*)"$/, (nodeEnv: string) => {
+      expect(failure).toBeUndefined();
+      expect(env?.NODE_ENV).toBe(nodeEnv);
+    });
+  });
+
+  test('Mock auth does not read the Firebase settings (spec 012)', ({ given, when, then }) => {
+    givenEnvironment(given);
+    when('the configuration is loaded', whenLoaded);
+    then('there should be no Firebase settings', () => {
+      expect(failure).toBeUndefined();
+      expect(env?.firebase).toBeNull();
+    });
+  });
+
+  // Cloud SQL connector (spec 013) ---------------------------------------------
+
+  const cloudSqlSettings = (then: (m: RegExp, fn: (...args: string[]) => void) => void): void => {
+    then(
+      /^the database settings should be the Cloud SQL instance "(.*)" as "(.*)" on "(.*)" over "(.*)" with a pool of (\d+)$/,
+      (instanceConnectionName, user, database, ipType, poolMax) => {
+        expect(failure).toBeUndefined();
+        expect(env?.database).toEqual({
+          cloudSql: { instanceConnectionName, user, database, ipType },
+          poolMax: Number(poolMax),
+          idleMs: 30_000,
+          connectTimeoutMs: 10_000,
+        });
+      },
+    );
+  };
+
+  for (const title of [
+    'Postgres mode reaches Cloud SQL through the connector as the IAM user (spec 013)',
+    "The connector's IP type and the pool can be set (spec 013)",
+  ]) {
+    test(title, ({ given, when, then }) => {
+      givenEnvironment(given);
+      when('the configuration is loaded', whenLoaded);
+      cloudSqlSettings(then);
+    });
+  }
+
+  test('A missing or invalid Cloud SQL setting stops Postgres mode, naming the variable (spec 013)', ({ given, when, then }) => {
+    givenEnvironment(given);
+    when('the configuration is loaded', whenLoaded);
+    failsMentioning(then);
+  });
+
+  test('Mock mode does not read the Cloud SQL settings (spec 013)', ({ given, when, then }) => {
+    givenEnvironment(given);
+    when('the configuration is loaded', whenLoaded);
+    then('there should be no database settings', () => {
+      expect(failure).toBeUndefined();
+      expect(env?.database).toBeNull();
+    });
+  });
+
+  test('CMS_DEPLOYMENT with surrounding whitespace stops start-up (QA 012)', ({ given, when, then }) => {
+    given(/^the environment variable "(.*)" is set to "(.*)"$/, (key: string, value: string) => {
+      // Gherkin trims table cells, so the padding is added here: the value is " test ".
+      source = { [key]: ` ${value} ` };
+    });
+    when('the configuration is loaded', whenLoaded);
+    then(/^loading should fail with a message mentioning "(.*)"$/, (text: string) => {
+      expect(env).toBeUndefined();
+      expect(failure?.message).toContain(text);
+    });
+  });
+
+  // Deployment name (spec 016 T015) ---------------------------------------------
+
+  const exactly = (key: string, value: string): void => {
+    // `\n` in the table stands for a line break (a marker that would add a line to `db status`).
+    source = { [key]: value.replace(/\\n/g, '\n') };
+  };
+
+  test('CMS_DEPLOYMENT must be a safe name, never "none" (spec 016 T015)', ({ given, when, then, and }) => {
+    given(/^the environment variable "(.*?)" is exactly "([\s\S]*)"$/, exactly);
+    when('the configuration is loaded', whenLoaded);
+    then(/^loading should fail with a message mentioning "(.*)"$/, (text: string) => {
+      expect(env).toBeUndefined();
+      expect(failure?.message).toContain(text);
+    });
+    and(/^the message should mention "(.*)"$/, (text: string) => {
+      expect(failure?.message).toContain(text);
+    });
+  });
+
+  test('Safe CMS_DEPLOYMENT names load as they are (spec 016 T015)', ({ given, when, then }) => {
+    given(/^the environment variable "(.*?)" is exactly "([\s\S]*)"$/, exactly);
+    when('the configuration is loaded', whenLoaded);
+    then(/^CMS_DEPLOYMENT should be "(.*)"$/, (value: string) => {
+      expect(failure).toBeUndefined();
+      expect(env?.CMS_DEPLOYMENT).toBe(value);
+    });
+  });
+
+  // Password file (spec 015) -----------------------------------------------------
+
+  let scratch: string | undefined;
+  let passwordFile = '';
+
+  afterEach(() => {
+    if (scratch) rmSync(scratch, { recursive: true, force: true });
+    scratch = undefined;
+  });
+
+  const givenPasswordFile = (given: (m: RegExp, fn: (content: string) => void) => void): void => {
+    given(/^a password file holding "(.*)"$/, (content: string) => {
+      scratch = mkdtempSync(path.join(tmpdir(), 'cl-pw-'));
+      passwordFile = path.join(scratch, 'postgres_password');
+      writeFileSync(passwordFile, content.replace('<CRLF>', '\r\n').replace('<LF>', '\n'));
+    });
+  };
+
+  const givenUrlAndFile = (and: (m: RegExp, fn: (url: string, which: string) => void) => void): void => {
+    and(/^the environment with DATABASE_URL "(.*)" and DATABASE_PASSWORD_FILE (naming that file|naming a missing file)$/, (url, which) => {
+      source = {
+        DATA_SOURCE: 'postgres',
+        DATABASE_URL: url,
+        DATABASE_PASSWORD_FILE: which === 'naming that file' ? passwordFile : path.join(scratch ?? tmpdir(), 'missing'),
+      };
+    });
+  };
+
+  test('The database password can come from a file, so it never sits in the environment (spec 015)', ({ given, and, when, then }) => {
+    givenPasswordFile(given);
+    givenUrlAndFile(and);
+    when('the configuration is loaded', whenLoaded);
+    then(/^the database URL should carry the password "(.*)" for user "(.*)" on "(.*)"$/, (password: string, user: string, target: string) => {
+      expect(failure).toBeUndefined();
+      const database = env?.database;
+      if (!database || !('url' in database)) throw new Error('Expected a URL database');
+      const url = new URL(database.url);
+      expect(decodeURIComponent(url.password)).toBe(password);
+      expect(decodeURIComponent(url.username)).toBe(user);
+      expect(`${url.host}${url.pathname}`).toBe(target);
+    });
+    and('the database scripts should read the same password', () => {
+      const scripts = loadDatabaseConfig(source);
+      expect(scripts).toEqual(env?.database);
+    });
+  });
+
+  test('An unusable password file stops start-up, naming the variable, never the password (spec 015)', ({ given, and, when, then }) => {
+    givenPasswordFile(given);
+    givenUrlAndFile(and);
+    when('the configuration is loaded', whenLoaded);
+    failsMentioning(then);
+    and(/^the message should not contain "(.*)"$/, (secret: string) => {
+      expect(failure?.message).not.toContain(secret);
+    });
+  });
+
+  test('A malformed DATABASE_URL next to the password file is refused naming DATABASE_URL (spec 015 T009)', ({ given, and, when, then }) => {
+    givenPasswordFile(given);
+    givenUrlAndFile(and);
+    when('the configuration is loaded', whenLoaded);
+    failsMentioning(then);
+    and(/^the message should not contain "(.*)"$/, (secret: string) => {
+      expect(failure?.message).not.toContain(secret);
+    });
+  });
+
+  test('The password file does not go with the Cloud SQL connector (spec 015)', ({ given, and, when, then }) => {
+    givenPasswordFile(given);
+    and('the Cloud SQL settings with DATABASE_PASSWORD_FILE naming that file', () => {
+      source = {
+        DATA_SOURCE: 'postgres',
+        CLOUD_SQL_CONNECTION_NAME: 'p:r:i',
+        DB_IAM_USER: 'sa@p.iam',
+        DB_NAME: 'cms',
+        DATABASE_PASSWORD_FILE: passwordFile,
+      };
+    });
+    when('the configuration is loaded', whenLoaded);
+    failsMentioning(then);
+  });
 });

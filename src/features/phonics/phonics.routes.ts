@@ -14,6 +14,7 @@ import {
   createWordSchema,
   idParamsSchema,
   languageQuerySchema,
+  publicGraphemeImageParamsSchema,
   publicSoundAudioParamsSchema,
   publicWordAudioParamsSchema,
   soundParamsSchema,
@@ -125,6 +126,15 @@ export function createGraphemesRouter(
     sendFile(res, await media.graphemeImage(idParamsSchema.parse(req.params).id));
   });
 
+  router.get('/:id/usages', async (req, res) => {
+    res.json(await service.graphemeUsages(idParamsSchema.parse(req.params).id));
+  });
+
+  router.get('/:id/sounds/:soundId/usages', async (req, res) => {
+    const { id, soundId } = soundParamsSchema.parse(req.params);
+    res.json(await service.soundUsages(id, soundId));
+  });
+
   router.delete('/:id/image', editorOnly, async (req, res) => {
     await media.deleteGraphemeImage(idParamsSchema.parse(req.params).id);
     res.status(204).end();
@@ -200,6 +210,10 @@ export function createWordsRouter(
     res.status(204).end();
   });
 
+  router.get('/:id/usages', async (req, res) => {
+    res.json(await service.wordUsages(idParamsSchema.parse(req.params).id));
+  });
+
   router.put('/:id/audio', editorOnly, async (req, res) => {
     const { id } = idParamsSchema.parse(req.params);
     res.json(await withFile(req, limits, (file) => media.putWordAudio(id, file, base(req))));
@@ -236,6 +250,10 @@ export function createPublicGraphemeAudioRouter(media: PhonicsMedia): Router {
   router.get('/:graphemeId/sounds/:soundId/audio', async (req, res) => {
     const { graphemeId, soundId } = publicSoundAudioParamsSchema.parse(req.params);
     sendPublicFile(res, await media.soundAudio(graphemeId, soundId));
+  });
+  // Spec 017 (contract §6.4): the image of a grapheme picked into a content, the same way.
+  router.get('/:graphemeId/image', async (req, res) => {
+    sendPublicFile(res, await media.graphemeImage(publicGraphemeImageParamsSchema.parse(req.params).graphemeId));
   });
   return router;
 }

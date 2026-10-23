@@ -4,8 +4,18 @@ import type { Env } from './env';
 /** The createApp options the server entry derives from the environment (everything except wiring). */
 export type ServerAppOptions = Pick<
   AppDeps,
-  'authProvider' | 'testIdentity' | 'secureCookies' | 'cors' | 'trustProxy' | 'hsts' | 'rateLimits' | 'publicApiBase'
+  'authProvider' | 'firebase' | 'testIdentity' | 'secureCookies' | 'cors' | 'trustProxy' | 'hsts' | 'rateLimits' | 'publicApiBase'
 >;
+
+/** What `startCms` does before serving, from the environment. */
+export interface ServerStartOptions {
+  /** CMS_DEPLOYMENT=test (exactly): add the M23 test admins to the allowlist. */
+  seedTestAllowlist: boolean;
+}
+
+export const startOptionsFromEnv = (env: Pick<Env, 'CMS_DEPLOYMENT'>): ServerStartOptions => ({
+  seedTestAllowlist: env.CMS_DEPLOYMENT === 'test',
+});
 
 /**
  * Pure mapping from the validated environment to app options. The `X-Mock-User` test identity is never enabled
@@ -16,6 +26,8 @@ export function appOptionsFromEnv(env: Env): ServerAppOptions {
   const isProduction = env.NODE_ENV === 'production';
   return {
     authProvider: env.AUTH_PROVIDER,
+    // Google's live signing keys and the real clock (createGoogleKeyStore defaults).
+    firebase: env.firebase ? { config: env.firebase } : undefined,
     testIdentity: undefined,
     secureCookies: isProduction,
     cors: { allowedOrigins: env.CORS_ORIGINS, allowLocalhost: !isProduction },

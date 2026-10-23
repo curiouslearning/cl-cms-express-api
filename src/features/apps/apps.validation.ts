@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { definitionSchema } from './apps.definition';
 
 /** Ids are UUIDs; a malformed one is a 400, never a lookup. */
 export const idParamsSchema = z.object({ id: z.uuid() });
@@ -39,8 +40,17 @@ export const jsonObject = (what: string) =>
 
 const schema = jsonObject('The schema');
 
-/** Without `schema`, the API fetches it from the app (contract v2 §4). */
-export const createAppSchema = z.object({ name, url, schema: schema.optional() }).strict();
+/**
+ * `definition`: the app's first schema version (spec 017). Deprecated: `schema` (imported), or neither (fetched from
+ * the app, contract v2 §4).
+ */
+export const createAppSchema = z
+  .object({ name, url, schema: schema.optional(), definition: definitionSchema.optional() })
+  .strict()
+  .refine((body) => body.schema === undefined || body.definition === undefined, {
+    message: 'Send either a definition or a schema, not both',
+    path: ['definition'],
+  });
 export const updateAppSchema = z.object({ name, url, schema }).partial().strict();
 
 export type CreateAppInput = z.infer<typeof createAppSchema>;
@@ -55,9 +65,58 @@ export const contentListQuerySchema = z.object({ lang: z.string().trim().min(1).
 const langCode = z.string().trim().min(1, 'Language code is required').max(64);
 const data = jsonObject('The content document');
 
-export const createContentSchema = z.object({ name, langCode, data }).strict();
-/** Every PATCH re-validates the resulting document against the app's current schema. */
-export const updateContentSchema = z.object({ name, langCode, data }).partial().strict();
+/** A target schema revision in a body (spec 017, contract §8.3): an integer ≥ 1; default the active one. */
+const schemaRevision = z.number().int().min(1);
+
+export const createContentSchema = z.object({ name, langCode, data, schemaRevision: schemaRevision.optional() }).strict();
+/**
+ * Contract §8.3 "PATCH rules": `data` writes a content version for the target (`schemaRevision`, default active); a
+ * language change without `data` writes one from the target's live version; a rename alone writes none.
+ * `schemaRevision` or `basedOnVersionId` without `data` and without a language change is refused (checked here when
+ * there is no `langCode` at all, by the service when it is unchanged).
+ */
+export const updateContentSchema = z
+  .object({ name, langCode, data, schemaRevision, basedOnVersionId: z.uuid() })
+  .partial()
+  .strict()
+  .refine((body) => body.data !== undefined || body.langCode !== undefined || (body.schemaRevision === undefined && body.basedOnVersionId === undefined), {
+    message: 'schemaRevision and basedOnVersionId need data (or a language change)',
+    path: ['data'],
+  });
+
+/** `?schemaRevision=` on a content detail: the live version for that revision (contract §8.3); others are ignored. */
+export const contentDetailQuerySchema = z.object({ schemaRevision: z.coerce.number().int().min(1).optional() });
+export const contentVersionParamsSchema = z.object({ id: z.uuid(), contentId: z.uuid(), versionId: z.uuid() });
+/** Prepare a content version for a target revision from one of the content's versions (contract §8.3.2). */
+export const prepareContentVersionSchema = z.object({ schemaRevision, fromVersionId: z.uuid().optional() }).strict();
+
+/** Re-resolve (contract §8.3.3): the revision whose live version is re-resolved (default active); `{}` is allowed. */
+export const resolveContentSchema = z.object({ schemaRevision: schemaRevision.optional() }).strict();
 
 export type CreateContentInput = z.infer<typeof createContentSchema>;
+export type ResolveContentInput = z.infer<typeof resolveContentSchema>;
+export type PrepareContentVersionInput = z.infer<typeof prepareContentVersionSchema>;
 export type UpdateContentInput = z.infer<typeof updateContentSchema>;
+
+// Schema versions (spec 017, contract §8.1) -----------------------------------------------------------------------
+
+/** A revision in a path: an integer ≥ 1 (400 otherwise). */
+export const revisionParamsSchema = z.object({ id: z.uuid(), revision: z.coerce.number().int().min(1) });
+
+const importedFrom = z
+  .object({ source: z.enum(['import-upload', 'import-app-url']), sourceUrl: z.string().trim().max(2048).optional() })
+  .strict();
+
+export const saveSchemaVersionSchema = z
+  .object({ definition: definitionSchema, baseRevision: z.number().int().min(1).nullable(), importedFrom: importedFrom.optional() })
+  .strict();
+
+export const checkDefinitionSchema = z.object({ definition: definitionSchema }).strict();
+
+export const importSchemaSchema = z.discriminatedUnion('from', [
+  z.object({ from: z.literal('upload'), schema: jsonObject('The schema') }).strict(),
+  z.object({ from: z.literal('app-url') }).strict(),
+]);
+
+export type SaveSchemaVersionInput = z.infer<typeof saveSchemaVersionSchema>;
+export type ImportSchemaInput = z.infer<typeof importSchemaSchema>;

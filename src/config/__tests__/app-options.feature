@@ -22,3 +22,32 @@ Feature: App options derived from the environment
     Given the environment "PUBLIC_API_BASE=https://cms-api.example.org/" and "NODE_ENV=development"
     When the server's app options are derived
     Then the app's public API base should be "https://cms-api.example.org"
+
+  Scenario: The Firebase settings reach the app (spec 012)
+    Given the environment:
+      | name                 | value                       |
+      | AUTH_PROVIDER        | firebase                    |
+      | FIREBASE_PROJECT_ID  | cl-cms-test                 |
+      | FIREBASE_WEB_API_KEY | AIzaTest_key-123            |
+      | FIREBASE_AUTH_DOMAIN | cl-cms-test.firebaseapp.com |
+      | FIREBASE_TENANT_ID   | cms-abc12                   |
+    When the server's app options are derived
+    Then the app should use Firebase auth for project "cl-cms-test" with the tenant "cms-abc12"
+
+  Scenario: Mock auth gets no Firebase settings (spec 012)
+    Given the environment "AUTH_PROVIDER=mock" and "NODE_ENV=development"
+    When the server's app options are derived
+    Then the app should use mock auth without Firebase settings
+
+  Scenario Outline: Only the test deployment seeds the test admins at start-up (MIGRATION.md M23)
+    Given the environment "CMS_DEPLOYMENT=<deployment>" and "NODE_ENV=development"
+    When the server's start-up options are derived
+    Then the test admins should <seeded> seeded
+
+    Examples:
+      | deployment | seeded |
+      | test       | be     |
+      | production | not be |
+      | staging    | not be |
+      | testing    | not be |
+      |            | not be |

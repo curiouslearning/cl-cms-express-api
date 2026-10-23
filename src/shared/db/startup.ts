@@ -1,4 +1,6 @@
-import { describeDatabaseUrl } from './local';
+import type { Database } from './client';
+import { markDeployment } from './deployment';
+import { describeDatabase, type DatabaseTarget } from './local';
 
 const NETWORK_CODES = new Set(['ECONNREFUSED', 'ENOTFOUND', 'ETIMEDOUT', 'EHOSTUNREACH', 'ECONNRESET']);
 
@@ -22,14 +24,34 @@ const findCode = (error: unknown): { code: string; message: string } | undefined
   return undefined;
 };
 
+/** pg-pool's connect timeouts: a full pool that freed nothing in time, or a new connection that did not finish in time. */
+const TIMEOUT_MESSAGES = new Set(['timeout exceeded when trying to connect', 'Connection terminated due to connection timeout']);
+
+/** The first connect-timeout message along the error and its causes (these errors carry no `code`). */
+const findTimeout = (error: unknown): string | undefined => {
+  let current: unknown = error;
+  for (let depth = 0; typeof current === 'object' && current !== null && depth < 5; depth += 1) {
+    const { message, cause } = current as ErrorLike;
+    if (typeof message === 'string' && TIMEOUT_MESSAGES.has(message)) return message;
+    current = cause;
+  }
+  return undefined;
+};
+
 /**
  * One line that says what went wrong with the database at start-up and what to do, without the password.
  * The server logs it and exits instead of printing a stack trace.
  */
-export function describeDatabaseError(error: unknown, url: string): string {
+export function describeDatabaseError(error: unknown, database: DatabaseTarget | string): string {
   const found = findCode(error);
-  const target = describeDatabaseUrl(url);
-  const hostPort = target.replace(/^database .* on /, '');
+  const target = describeDatabase(database);
+  const cloudSql = typeof database !== 'string' && 'cloudSql' in database ? database.cloudSql : undefined;
+  const passwordFile = typeof database !== 'string' && 'url' in database ? database.passwordFile : undefined;
+  const hostPort = cloudSql ? `Cloud SQL instance ${cloudSql.instanceConnectionName}` : target.replace(/^database .* on /, '');
+  const timeout = findTimeout(error);
+  if (timeout !== undefined) {
+    return `${cloudSql ? hostPort : `Postgres at ${hostPort}`} did not answer within PG_POOL_CONNECT_TIMEOUT_MS; is it running and reachable, or is the pool (PG_POOL_MAX) busy? (${timeout})`;
+  }
   switch (found?.code) {
     case '42P01':
       return `the database schema is missing; run "npm run db:migrate" (${target}: ${found.message})`;
@@ -37,11 +59,49 @@ export function describeDatabaseError(error: unknown, url: string): string {
       return `${found.message}; create it (env.README.md, "Local Postgres")`;
     case '28P01':
     case '28000':
+      if (cloudSql) {
+        return `Cloud SQL refused the IAM user ${cloudSql.user} on ${target} (${found.message}); is it a Cloud SQL IAM user with access to the database?`;
+      }
+      if (passwordFile !== undefined) {
+        return `Postgres refused the user in DATABASE_URL with the password in DATABASE_PASSWORD_FILE (${passwordFile}) for ${target} (${found.message})`;
+      }
       return `Postgres refused the credentials in DATABASE_URL for ${target} (${found.message})`;
     default:
       if (found && NETWORK_CODES.has(found.code)) {
-        return `cannot reach Postgres at ${hostPort} (${found.code}); is it running? Check DATABASE_URL`;
+        return cloudSql
+          ? `cannot reach ${hostPort} (${found.code}); check CLOUD_SQL_CONNECTION_NAME and CLOUD_SQL_IP_TYPE`
+          : `cannot reach Postgres at ${hostPort} (${found.code}); is it running? Check DATABASE_URL`;
       }
       return `database error: ${error instanceof Error ? error.message : String(error)}`;
+  }
+}
+
+export interface MarkDeploymentOptions {
+  db: Database;
+  /** CMS_DEPLOYMENT; unset = local development, nothing is marked. */
+  deployment: string | undefined;
+  logger: { warn: (message: string, fields?: Record<string, unknown>) => void };
+  mark?: (db: Database, deployment: string) => Promise<void>;
+}
+
+/**
+ * Start-up: marks the database with CMS_DEPLOYMENT (spec 015 T004), so the db scripts refuse to seed or reset it
+ * however they reach it. A failure (e.g. a role that may not create the marker's schema) is a warning: serving goes
+ * on, and `db:migrate` marks it too.
+ */
+export async function markDatabaseDeployment({
+  db,
+  deployment,
+  logger,
+  mark = markDeployment,
+}: MarkDeploymentOptions): Promise<void> {
+  if (deployment === undefined || deployment === '') return;
+  try {
+    await mark(db, deployment);
+  } catch (error: unknown) {
+    logger.warn('could not mark the database with its deployment', {
+      deployment,
+      err: error instanceof Error ? error.message : String(error),
+    });
   }
 }

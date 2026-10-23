@@ -5,8 +5,10 @@ import { sql } from 'drizzle-orm';
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
 import { createScratchDatabase, tableNames, type ScratchDatabase } from '@test/support/database';
 import { featurePath } from '@test/support/test-app';
-import { runDbCommand } from '../cli';
+import { describeFailure, runDbCommand } from '../cli';
 import { createDatabase, type DatabaseHandle } from '../client';
+import { deploymentOf, markDeployment } from '../deployment';
+import { exitCodeOf } from '../exit-codes';
 import { MIGRATIONS_FOLDER } from '../migrate';
 
 const journalEntries = (): number =>
@@ -15,6 +17,9 @@ const journalEntries = (): number =>
 
 /** How long the after-scenario clean-up (closing the pool, dropping the scratch database) may take. */
 const DROP_TIMEOUT_MS = 30_000;
+
+/** A local URL on a port where nothing listens (spec 016 T020). */
+const NOBODY_LISTENS = 'postgres://cms:cms@127.0.0.1:1/cms';
 
 const steps: StepDefinitions = ({ given, when, then, and }) => {
   let scratch: ScratchDatabase | undefined;
@@ -40,12 +45,16 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     return inspect.db;
   };
 
-  const run = async (command: string, source: NodeJS.ProcessEnv): Promise<void> => {
+  let thrown: unknown;
+
+  const run = async (command: string, source: NodeJS.ProcessEnv, args: readonly string[] = []): Promise<void> => {
     report = undefined;
     failure = undefined;
+    thrown = undefined;
     try {
-      report = await runDbCommand(command, { source });
+      report = await runDbCommand(command, { source, args });
     } catch (error: unknown) {
+      thrown = error;
       failure = error instanceof Error ? error.message : String(error);
     }
   };
@@ -68,9 +77,94 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   };
 
   given('an empty local database', async () => {
+    // A second "empty local database" in one scenario replaces the first: drop it, never leak it (spec 016 T013).
+    await inspect?.close();
+    await scratch?.drop();
     scratch = await createScratchDatabase();
     inspect = createDatabase({ url: scratch.url, poolMax: 2, idleMs: 1_000, connectTimeoutMs: 5_000 });
     remembered = '';
+  });
+
+  /** The scratch database as an SSH tunnel would show it: 127.0.0.1 instead of localhost. */
+  const tunnelShaped = (): string => {
+    const url = new URL(scratch?.url ?? '');
+    url.hostname = '127.0.0.1';
+    return url.toString();
+  };
+
+  when(/^I run "([^"]*)" with CMS_DEPLOYMENT "(.*)"$/, async (command: string, deployment: string) => {
+    await run(command, { DATABASE_URL: scratch?.url, CMS_DEPLOYMENT: deployment });
+    expect(failure).toBeUndefined();
+  });
+
+  then(/^the database should be marked as the deployment "(.*)"$/, async (name: string) => {
+    expect(await deploymentOf(db())).toBe(name);
+  });
+
+  and(/^the database is marked as the deployment "(.*)"$/, async (name: string) => {
+    await markDeployment(db(), name);
+  });
+
+  let markFailures: string[] = [];
+
+  when(/^(\d+) clients mark the database as the deployment "(.*)" at the same time$/, async (count: string, name: string) => {
+    // One pool each, like the migrate container and the API: separate sessions racing on the same DDL.
+    const clients = Array.from({ length: Number(count) }, () =>
+      createDatabase({ url: scratch?.url ?? '', poolMax: 1, idleMs: 1_000, connectTimeoutMs: 5_000 }),
+    );
+    try {
+      await Promise.all(clients.map((client) => client.ping()));
+      const results = await Promise.allSettled(clients.map((client) => markDeployment(client.db, name)));
+      markFailures = results.flatMap((result) =>
+        result.status === 'rejected' ? [result.reason instanceof Error ? `${result.reason.message} ${String(result.reason.cause)}` : String(result.reason)] : [],
+      );
+    } finally {
+      await Promise.all(clients.map((client) => client.close()));
+    }
+  });
+
+  then('every mark should have succeeded', () => {
+    expect(markFailures).toEqual([]);
+  });
+
+  and(/^the marker table should hold (\d+) rows?$/, async (count: string) => {
+    const result = await db().execute<{ n: number }>(sql`select count(*)::int as n from cms_deployment.marker`);
+    expect(result.rows[0]?.n).toBe(Number(count));
+  });
+
+  when(/^I run "([^"]*)" through a tunnel-shaped URL to it$/, async (command: string) => {
+    await run(command, { DATABASE_URL: tunnelShaped() });
+  });
+
+  when(
+    /^I run "([^"]*)" with the arguments "(.*?)"( through a tunnel-shaped URL to it)?$/,
+    async (command: string, line: string, tunnel: string | undefined) => {
+      const url = tunnel ? tunnelShaped() : scratch?.url;
+      await run(command, { DATABASE_URL: url }, line.split(' ').filter((word) => word !== ''));
+    },
+  );
+
+  when(/^I run "([^"]*)" with the arguments "(.*?)" where nothing listens$/, async (command: string, line: string) => {
+    await run(command, { DATABASE_URL: NOBODY_LISTENS }, line.split(' ').filter((word) => word !== ''));
+  });
+
+  then(/^it should fail with exit code (\d+) and the hint "(.*)"$/, (code: string, text: string) => {
+    const described = describeFailure('rollback', thrown, { DATABASE_URL: NOBODY_LISTENS });
+    expect(described.exitCode).toBe(Number(code));
+    expect(described.line).toContain(text);
+  });
+
+  and(/^the database is marked as "(.*)"$/, async (name: string) => {
+    if (name !== '') await markDeployment(db(), name);
+  });
+
+  then(/^it should fail with exit code (\d+) and "(.*)"$/, (code: string, text: string) => {
+    expect(exitCodeOf(thrown)).toBe(Number(code));
+    expect(failure).toContain(text);
+  });
+
+  then('it should not have failed', () => {
+    expect(failure).toBeUndefined();
   });
 
   when(/^I run "([^"]*)"$/, async (command: string) => {
@@ -111,6 +205,10 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
       word_segments: 0,
       apps: 1,
       app_contents: 1,
+      app_schema_versions: 1,
+      app_schema_activations: 1,
+      app_content_versions: 1,
+      app_content_references: 0,
     });
   });
 
@@ -212,6 +310,17 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   when(/^I run "(.*)" with the FTM fixture folder and that object store directory$/, async (command: string) => {
     await run(command, { DATABASE_URL: scratch?.url, OBJECT_STORE_DIR: objectsDir, FTM_SOURCE_DIR: FTM_FIXTURE });
     expect(failure).toBeUndefined();
+  });
+
+  when(
+    /^I run "(.*)" with the FTM fixture folder and that object store directory through a tunnel-shaped URL$/,
+    async (command: string) => {
+      await run(command, { DATABASE_URL: tunnelShaped(), OBJECT_STORE_DIR: objectsDir, FTM_SOURCE_DIR: FTM_FIXTURE });
+    },
+  );
+
+  then('the object store directory should be empty', () => {
+    expect(readdirSync(objectsDir ?? '')).toEqual([]);
   });
 
   when(/^I run "(.*)" with the FTM source folder "(.*)"$/, async (command: string, dir: string) => {

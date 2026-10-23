@@ -7,6 +7,8 @@ COPY package.json package-lock.json ./
 RUN npm ci
 COPY tsconfig.json vite.config.ts ./
 COPY src ./src
+COPY scripts/db.ts ./scripts/db.ts
+COPY drizzle ./drizzle
 RUN npm run build
 
 FROM node:22-bookworm-slim AS runtime
@@ -18,11 +20,14 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 COPY --from=build /app/dist ./dist
+# Migrations for the one-off `node dist/db.js migrate` (resolved from the working directory /app).
+COPY --from=build /app/drizzle ./drizzle
 # Writable location for the local mock object store.
 RUN mkdir -p data/objects && chown -R node:node data
 USER node
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
   CMD ["node", "-e", "fetch('http://127.0.0.1:'+(process.env.PORT||3000)+'/health/live').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
-# Mock auth (the only provider today) must be allowed explicitly in production: -e ALLOW_MOCK_AUTH=true.
+# Mock auth must be allowed explicitly in production (-e ALLOW_MOCK_AUTH=true); Firebase auth needs nothing.
+# Migrations: run the same image with `node dist/db.js migrate`.
 CMD ["node", "dist/server.js"]

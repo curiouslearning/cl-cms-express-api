@@ -7,7 +7,7 @@ Feature: Public phonics audio (spec 011, contract v3 §5)
   Scenario: Anyone fetches a sound's audio without credentials, from any origin
     Given I am signed in as an editor
     When I PUT a "audio/mpeg" file of 1000 bytes to "/api/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio"
-    And I GET the file "/api/public/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio" without credentials from origin "http://localhost:8080"
+    And I GET the file "/api/public/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio" without credentials from origin "http://localhost:5720"
     Then the response status should be 200
     And the response body should be the uploaded bytes
     And the response header "Content-Type" should be "audio/mpeg"
@@ -40,7 +40,7 @@ Feature: Public phonics audio (spec 011, contract v3 §5)
     When I PUT a "audio/mpeg" file of 1000 bytes to "/api/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio"
     And I GET the file "/api/public/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio" without credentials
     And I remember the response header "ETag" as "etag"
-    And I GET the file "/api/public/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio" without credentials from origin "http://localhost:8080" with the header "If-None-Match" set to "{{etag}}"
+    And I GET the file "/api/public/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio" without credentials from origin "http://localhost:5720" with the header "If-None-Match" set to "{{etag}}"
     Then the response status should be 304
     And the file body should be empty
     And the response header "ETag" should be the remembered "etag"
@@ -87,7 +87,7 @@ Feature: Public phonics audio (spec 011, contract v3 §5)
 
   Scenario Outline: Unknown ids, a sound of another grapheme and no audio are 404s, readable from any origin
     Given I am not signed in
-    When I GET "<path>" from origin "http://localhost:8080"
+    When I GET "<path>" from origin "http://localhost:5720"
     Then the response status should be 404
     And the error code should be "NOT_FOUND"
     And the response header "Access-Control-Allow-Origin" should be "*"
@@ -131,7 +131,7 @@ Feature: Public phonics audio (spec 011, contract v3 §5)
 
   Scenario Outline: A malformed id is a 400, readable from any origin
     Given I am not signed in
-    When I GET "<path>" from origin "http://localhost:8080"
+    When I GET "<path>" from origin "http://localhost:5720"
     Then the response status should be 400
     And the error code should be "VALIDATION_ERROR"
     And the response header "Access-Control-Allow-Origin" should be "*"
@@ -166,7 +166,7 @@ Feature: Public phonics audio (spec 011, contract v3 §5)
     Given the object store is the <driver> driver
     And I am signed in as an editor
     When I PUT a "audio/wav" file of 1500 bytes to "/api/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio"
-    And I GET the file "/api/public/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio" without credentials from origin "http://localhost:8080"
+    And I GET the file "/api/public/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio" without credentials from origin "http://localhost:5720"
     Then the response status should be 200
     And the response body should be the uploaded bytes
     And the response header "Content-Type" should be "audio/wav"
@@ -368,3 +368,32 @@ Feature: Public phonics audio (spec 011, contract v3 §5)
       | X-Forwarded-Proto | https               |
       | X-Forwarded-Host  | evil.example.org    |
     Then the response field "sounds.0.publicAudioUrl" should match "^http://127\.0\.0\.1:\d+/api/public/graphemes/"
+
+  # ── The public grapheme image (spec 017, contract §6.4) ─────────────────────────────────────────────────────────
+
+  Scenario: Anyone fetches a grapheme's image without credentials, from any origin, revalidated by ETag
+    Given I am signed in as an editor
+    When I PUT a "image/png" file of 1500 bytes to "/api/graphemes/10000000-0000-4000-8000-000000000001/image"
+    And I GET the file "/api/public/graphemes/10000000-0000-4000-8000-000000000001/image" without credentials from origin "http://localhost:5720"
+    Then the response status should be 200
+    And the response body should be the uploaded bytes
+    And the response header "Content-Type" should be "image/png"
+    And the response header "Access-Control-Allow-Origin" should be "*"
+    And the response header "Access-Control-Allow-Credentials" should be absent
+    And the response header "Cache-Control" should be "no-cache"
+    And the response header "ETag" should be the SHA-256 of the uploaded bytes
+    And I remember the response header "ETag" as "etag"
+    When I GET the file "/api/public/graphemes/10000000-0000-4000-8000-000000000001/image" without credentials with the header "If-None-Match" set to "{{etag}}"
+    Then the response status should be 304
+    And the file body should be empty
+
+  Scenario: An unknown grapheme or one without an image is a 404 for any origin; a malformed id 400
+    When I GET "/api/public/graphemes/10000000-0000-4000-8000-000000000002/image" from origin "http://localhost:5720"
+    Then the response status should be 404
+    And the error code should be "NOT_FOUND"
+    And the response header "Access-Control-Allow-Origin" should be "*"
+    And the response header "Cache-Control" should be "no-cache"
+    When I GET "/api/public/graphemes/10000000-0000-4000-8000-0000000000ff/image" from origin "http://localhost:5720"
+    Then the response status should be 404
+    When I GET "/api/public/graphemes/not-a-uuid/image" from origin "http://localhost:5720"
+    Then the response status should be 400

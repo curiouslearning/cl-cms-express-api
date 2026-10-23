@@ -5,13 +5,14 @@ import type { Express } from 'express';
 import request from 'supertest';
 import { createApp, startCms, type RateLimits } from '@/app';
 import { SchemaFetchError, type SchemaFetcher } from '@/features/apps';
-import type { AuthProviderName } from '@/features/session';
+import { createGoogleKeyStore, type AuthProviderName } from '@/features/session';
 import { MOCK_USER_HEADER, MOCK_USERS } from '@/features/users';
 import { createMockRepositories, createRepositories, type Repositories } from '@/shared/data/repositories';
 import { createLogger, type LogLevel } from '@/shared/http/logging';
 import { createGcsObjectStore } from '@/shared/storage/gcs-object-store';
 import { createLocalObjectStore, type ObjectStore } from '@/shared/storage/object-store';
 import { hasTestDatabase, resetTestDatabase, testDatabase } from './database';
+import { createFakeKeyServer, FIREBASE_TEST_NOW, TEST_FIREBASE, type FakeKeyServer } from './firebase-tokens';
 import { fakeGcsBucket } from './fake-gcs-bucket';
 
 export const TEST_ALLOWED_ORIGIN = 'https://cms.example.org';
@@ -50,12 +51,16 @@ export interface TestContext {
   repositories: Repositories;
   /** Start-up reconciliation; await it before the first request. */
   ready: Promise<void>;
+  /** Runs the start-up work again on the same data, as a restart of the server would (spec 017 start-up sync). */
+  restart: () => Promise<void>;
   /** Every JSON log line the app wrote (nothing reaches stdout in tests). */
   logs: string[];
   /** Puts the app into the draining state (readiness → 503), as a shutdown would. */
   drain: () => void;
   /** Removes what the context created on disk (the local object store's directory). */
   dispose: () => void;
+  /** Google's key document as the Firebase verifier sees it (authProvider `firebase` only). */
+  firebaseKeys: FakeKeyServer;
 }
 
 /**
@@ -80,6 +85,12 @@ export interface TestContextOptions {
   objectStore?: TestObjectStore;
   /** Express `trust proxy` hop count (TRUST_PROXY; default 0). */
   trustProxy?: number;
+  /** FIREBASE_TENANT_ID under authProvider `firebase` (default: none). */
+  firebaseTenantId?: string | null;
+  /** Mark the session cookie `Secure`, as production does (default: off). */
+  secureCookies?: boolean;
+  /** CMS_DEPLOYMENT=test: start-up adds the M23 test admins (default: off). */
+  seedTestAllowlist?: boolean;
 }
 
 /**
@@ -97,7 +108,19 @@ export function createTestContext({
   publicApiBase,
   objectStore = 'memory',
   trustProxy = 0,
+  firebaseTenantId = null,
+  secureCookies = false,
+  seedTestAllowlist = false,
 }: TestContextOptions = {}): TestContext {
+  const firebaseKeys = createFakeKeyServer();
+  const firebase =
+    authProvider === 'firebase'
+      ? {
+          config: { ...TEST_FIREBASE, tenantId: firebaseTenantId },
+          keys: createGoogleKeyStore({ fetch: firebaseKeys.fetch, now: () => FIREBASE_TEST_NOW.getTime() }),
+          now: () => FIREBASE_TEST_NOW,
+        }
+      : undefined;
   const logs: string[] = [];
   let draining = false;
   const onPostgres = hasTestDatabase();
@@ -111,13 +134,16 @@ export function createTestContext({
         ? createGcsObjectStore(fakeGcsBucket(new Map(), {}))
         : base.objects;
   const repositories: Repositories = { ...base, objects };
+  const logger = createLogger({ level: logLevel, write: (line) => logs.push(line) });
+  const start = (): Promise<void> => startCms({ repositories, seedTestAllowlist, publicApiBase, logger });
   const app = createApp({
     repositories,
     authProvider,
+    firebase,
     testIdentity: testIdentityHeader ? { defaultEmail: null } : undefined,
-    secureCookies: false,
+    secureCookies,
     uploadLimits,
-    logger: createLogger({ level: logLevel, write: (line) => logs.push(line) }),
+    logger,
     readiness: { isDraining: () => draining, checks: readinessChecks },
     rateLimits,
     cors: { allowedOrigins: [TEST_ALLOWED_ORIGIN], allowLocalhost: false },
@@ -129,8 +155,10 @@ export function createTestContext({
     app,
     schemas,
     repositories,
-    ready: (onPostgres ? resetTestDatabase() : Promise.resolve()).then(() => startCms({ repositories })),
+    ready: (onPostgres ? resetTestDatabase() : Promise.resolve()).then(start),
+    restart: start,
     logs,
+    firebaseKeys,
     drain: () => {
       draining = true;
     },

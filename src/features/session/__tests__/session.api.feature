@@ -27,6 +27,17 @@ Feature: Session API
       """
     And the response body should not contain the session id
 
+  Scenario: The session cookie is named __session, the only cookie Firebase Hosting forwards (runbook F1)
+    When I sign in with:
+      """
+      { "email": "editor@curiouslearning.org" }
+      """
+    Then the response header "Set-Cookie" should match "^__session=[A-Za-z0-9_-]{43,};"
+    When I GET "/api/me" with the session cookie named "__session"
+    Then the response field "authenticated" should equal true
+    When I GET "/api/me" with the session cookie named "cl_cms_session"
+    Then the response field "authenticated" should equal false
+
   Scenario: Signing in with a role picks the first allowlisted user holding it
     When I sign in with:
       """
@@ -117,15 +128,16 @@ Feature: Session API
     When I GET "/api/me"
     Then the response field "user.role" should equal "contributor"
 
-  Scenario: Mock sign-in does not exist without mock authentication
+  Scenario: Mock sign-in is refused without mock authentication (spec 012: Firebase takes an ID token instead)
     Given the server does not use mock authentication
     When I sign in with:
       """
       { "email": "admin@curiouslearning.org" }
       """
-    Then the response status should be 404
+    Then the response status should be 400
+    And no session cookie should be set
     When I GET "/api/me"
-    Then the response field "provider" should equal "google"
+    Then the response field "provider" should equal "firebase"
 
   Scenario: Outside the test environment the X-Mock-User header is ignored
     Given the server does not honour the test identity header

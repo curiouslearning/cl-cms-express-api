@@ -1,16 +1,16 @@
 import express, { type Express, type RequestHandler, type Router } from 'express';
-import { appsModule, createHttpSchemaFetcher, PUBLIC_CONTENTS_PATH, type SchemaFetcher } from '@/features/apps';
+import { appsModule, createHttpSchemaFetcher, PUBLIC_CONTENTS_PATH, startUpSync, type SchemaFetcher } from '@/features/apps';
 import { contentItemsModule, type UploadLimits } from '@/features/content-items';
 import { enginesModule } from '@/features/engines';
 import { healthModule } from '@/features/health';
 import { languagesModule } from '@/features/languages';
 import { manifestsModule } from '@/features/manifests';
 import { createBearerStrategy, mcpTokensModule } from '@/features/mcp-tokens';
-import { phonicsModule, PUBLIC_GRAPHEME_AUDIO_PATH, PUBLIC_WORD_AUDIO_PATH } from '@/features/phonics';
+import { phonicsModule, phonicsReferenceProjector, PUBLIC_GRAPHEME_AUDIO_PATH, PUBLIC_WORD_AUDIO_PATH } from '@/features/phonics';
 import { previewsModule } from '@/features/previews';
 import { publishingModule } from '@/features/publishing';
-import { sessionModule, type AuthProviderName } from '@/features/session';
-import { createTestHeaderStrategy, usersModule } from '@/features/users';
+import { sessionModule, type AuthProviderName, type FirebaseAuthOptions } from '@/features/session';
+import { createTestHeaderStrategy, ensureTestAllowlist, usersModule } from '@/features/users';
 import { createAuthProvider, requireAuth, requireSession, type AuthProvider, type AuthStrategy } from '@/shared/auth/auth';
 import type { Repositories } from '@/shared/data/repositories';
 import { createCors, type CorsOptions } from '@/shared/http/cors';
@@ -21,8 +21,10 @@ import { securityHeaders } from '@/shared/http/security-headers';
 
 export interface AppDeps {
   repositories: Repositories;
-  /** Which sign-in the server offers; `mock` mounts the dev-only POST /api/session. */
+  /** Which sign-in POST /api/session offers: `mock` (dev only) or `firebase` (Google through Firebase, spec 012). */
   authProvider: AuthProviderName;
+  /** Required when `authProvider` is `firebase`: the public web config (and, in tests, local keys and a clock). */
+  firebase?: FirebaseAuthOptions | undefined;
   /** Honour the `X-Mock-User` test header (tests only). */
   testIdentity?: { defaultEmail: string | null } | undefined;
   /** Mark the session cookie `Secure` (production behind HTTPS). */
@@ -122,6 +124,7 @@ export type CmsDeps = Pick<
   AppDeps,
   | 'repositories'
   | 'authProvider'
+  | 'firebase'
   | 'testIdentity'
   | 'secureCookies'
   | 'uploadLimits'
@@ -141,6 +144,7 @@ export interface Cms {
 export function buildCms({
   repositories: repos,
   authProvider,
+  firebase,
   testIdentity,
   secureCookies = false,
   uploadLimits,
@@ -156,6 +160,7 @@ export function buildCms({
     findAllowlisted,
     listAllowlisted: () => repos.users.findAll(),
     secureCookies,
+    firebase,
   });
   // Order matters: a bearer header decides on its own, so session-only routes can refuse it.
   const strategies: AuthStrategy[] = [
@@ -196,11 +201,14 @@ export function buildCms({
     objects: repos.objects,
     mediaLimits: { media: uploadLimits?.media, tempRoot: uploadLimits?.tempRoot },
     publicApiBase,
+    // The apps feature is built below with phonics' projector; these ports are only called once both exist.
+    references: { count: (targets) => apps.references.count(targets), usages: (targets) => apps.references.usages(targets) },
   });
   const apps = appsModule({
     repository: repos.apps,
     fetchSchema: schemaFetcher,
     languageExists: async (code) => (await repos.languages.findByCode(code)) !== undefined,
+    projectReferences: phonics.projectReferences,
     publicApiBase,
   });
   const users = usersModule({
@@ -305,15 +313,29 @@ const guardsFor = (access: Access, auth: AuthProvider): RequestHandler[] => {
 
 /**
  * Start-up work that must finish before serving: the protected all-development manifest exists
- * and lists exactly the tiles with something in development (FR-025).
+ * and lists exactly the tiles with something in development (FR-025); the apps' start-up sync (spec 017: orphan
+ * sweep, legacy schema import and activation, adoption of the previous release's writes; it never fails the
+ * start-up); and, in the test deployment only (`seedTestAllowlist`), the M23 test admins are on the allowlist.
  */
-export async function startCms({ repositories: repos }: Pick<AppDeps, 'repositories'>): Promise<void> {
+export async function startCms({
+  repositories: repos,
+  seedTestAllowlist = false,
+  publicApiBase,
+  logger = createLogger(),
+}: Pick<AppDeps, 'repositories' | 'publicApiBase' | 'logger'> & { seedTestAllowlist?: boolean }): Promise<void> {
+  if (seedTestAllowlist) await ensureTestAllowlist(repos.users);
   await manifestsModule({
     repository: repos.manifests,
     engines: repos.engines,
     languages: repos.languages,
     contentItems: repos.contentItems,
   }).reconcileAllDevelopment();
+  await startUpSync({
+    repository: repos.apps,
+    projectReferences: phonicsReferenceProjector(repos.phonics),
+    publicApiBase,
+    logger,
+  });
 }
 
 export function createApp(deps: AppDeps): Express {
@@ -333,16 +355,22 @@ export function createApp(deps: AppDeps): Express {
   app.set('trust proxy', trustProxy);
   app.use(securityHeaders({ hsts }));
   const cached = mounts.flatMap(({ path, cacheControl }) => (cacheControl === undefined ? [] : [{ path, cacheControl }]));
+  const anyOriginPaths = mounts.filter((mount) => mount.anyOrigin === true).map((mount) => mount.path);
   app.use((req, res, next) => {
     const mount = cached.find(({ path }) => isUnder(req.path, path));
     if (mount) res.setHeader('Cache-Control', mount.cacheControl);
+    // Everything else under /api may depend on the session: no shared cache (CDN, Firebase Hosting) may keep it.
+    // Routes that set their own header (downloads, previews) replace this default.
+    else if (isUnder(req.path, '/api') && !anyOriginPaths.some((path) => isUnder(req.path, path))) {
+      res.setHeader('Cache-Control', 'private, no-store');
+    }
     next();
   });
   app.use(
     createCors({
       ...cors,
       allowTestHeader: deps.testIdentity !== undefined,
-      anyOriginPaths: mounts.filter((mount) => mount.anyOrigin === true).map((mount) => mount.path),
+      anyOriginPaths,
     }),
   );
   // Mounts with their own limit parse their bodies after their guards (see Mount.jsonLimit). Routing ignores case,

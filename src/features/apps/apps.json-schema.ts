@@ -11,6 +11,11 @@ export const SCHEMA_VERSION_KEYWORD = 'x-schema-version';
  * "audio" or a list of them). Registered without a validate function: it never affects validation, any value is fine.
  */
 export const CMS_SOURCE_KEYWORD = 'x-cms-source';
+/**
+ * Marks a strict reference field in an authoring schema (spec 017, contract §5.1): the kinds it allows. Registered
+ * without a validate function, like `x-cms-source`: the reference's shape is validated by its own keywords.
+ */
+export const CMS_REF_KEYWORD = 'x-cms-ref';
 /** At most this many problems are listed for an invalid document; the total is kept. */
 export const MAX_CONTENT_ISSUES = 50;
 /** Default number of compiled validators kept in memory. */
@@ -39,6 +44,7 @@ export function compileSchema(schema: Record<string, unknown>): ValidateFunction
   const ajv = new Ajv2020({ strict: true, allErrors: true });
   ajv.addKeyword({ keyword: SCHEMA_VERSION_KEYWORD, schemaType: 'string' });
   ajv.addKeyword({ keyword: CMS_SOURCE_KEYWORD });
+  ajv.addKeyword({ keyword: CMS_REF_KEYWORD });
   return ajv.compile(schema);
 }
 
@@ -64,23 +70,28 @@ const issueOf = ({ instancePath, keyword, params, message }: ErrorObject): Conte
   };
 };
 
-/** Runs a compiled validator; problems are listed in Ajv's order, at most MAX_CONTENT_ISSUES. */
-export function validateWith(validate: ValidateFunction, data: unknown): ContentCheck {
+/** Runs a compiled validator; problems are listed in Ajv's order, at most `max` (default MAX_CONTENT_ISSUES). */
+export function validateWith(validate: ValidateFunction, data: unknown, max = MAX_CONTENT_ISSUES): ContentCheck {
   if (validate(data)) return { valid: true };
   const errors = validate.errors ?? [];
-  return { valid: false, total: errors.length, issues: errors.slice(0, MAX_CONTENT_ISSUES).map(issueOf) };
+  return { valid: false, total: errors.length, issues: errors.slice(0, max).map(issueOf) };
 }
 
 /** What the cache needs to know about an app. */
 export interface SchemaOwner {
   id: string;
+  /** The active schema version (spec 017): part of the cache key. */
+  activeSchemaId?: string | null;
   schemaVersion: string;
   schema: Record<string, unknown>;
 }
 
 export interface ValidatorCache {
-  /** Validates a document against the app's current schema. Throws if a stored schema no longer compiles. */
-  validate: (app: SchemaOwner, data: unknown) => ContentCheck;
+  /**
+   * Validates a document against the app's current schema, listing at most `max` problems (default
+   * MAX_CONTENT_ISSUES). Throws if a stored schema no longer compiles.
+   */
+  validate: (app: SchemaOwner, data: unknown, max?: number) => ContentCheck;
 }
 
 export interface ValidatorCacheOptions {
@@ -90,8 +101,9 @@ export interface ValidatorCacheOptions {
 }
 
 /**
- * Compiled validators keyed by app id, schema version and a hash of the schema text: an admin may change a schema
- * without bumping its version, and each server instance has its own cache (research R2).
+ * Compiled validators keyed by app id, active schema version (spec 017), schema version and a hash of the schema
+ * text: an admin may change a schema without bumping its version, and each server instance has its own cache
+ * (research R2).
  */
 export function createValidatorCache({
   max = DEFAULT_VALIDATOR_CACHE_SIZE,
@@ -99,9 +111,9 @@ export function createValidatorCache({
 }: ValidatorCacheOptions = {}): ValidatorCache {
   const validators = new Map<string, ValidateFunction>();
 
-  const validatorFor = ({ id, schemaVersion, schema }: SchemaOwner): ValidateFunction => {
+  const validatorFor = ({ id, activeSchemaId, schemaVersion, schema }: SchemaOwner): ValidateFunction => {
     const hash = createHash('sha256').update(JSON.stringify(schema)).digest('hex');
-    const key = `${id}\u0000${schemaVersion}\u0000${hash}`;
+    const key = `${id}\u0000${activeSchemaId ?? ''}\u0000${schemaVersion}\u0000${hash}`;
     const cached = validators.get(key);
     if (cached) {
       // Most recently used last.
@@ -127,5 +139,5 @@ export function createValidatorCache({
     return compiled;
   };
 
-  return { validate: (app, data) => validateWith(validatorFor(app), data) };
+  return { validate: (app, data, max) => validateWith(validatorFor(app), data, max) };
 }
