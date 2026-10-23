@@ -37,6 +37,12 @@ draft is kept as `chore/env-pipeline-circleci` (superseded, not to be merged).
 - [X] T010 `ci.yml` follows cl-cms-infra-tofu 004 T009/T013: `publish-image` logs in as the publisher
       (`GCP_PUBLISHER_SERVICE_ACCOUNT`, registry writer only); `request-test-deploy` checks out with `fetch-depth: 0` and
       passes `GITHUB_TOKEN`, so `propose-pin.sh` can refuse a commit that is not main's tip or is older than the pin
+- [X] T011 After merging `origin/main` (the squash merges of PR #1 and #2, which carry 017-schema-builder), remove
+      again what the merge brought back of T002 and T005-T007: `.circleci/config.yml`, `deploy.yml`, `develop.yml`,
+      `release.yml`, the release-please config and manifest, `deploy/{test,prod}.env.yaml`, the Cloud Run scripts
+      (`check-deploy-env.sh`, `check-release.sh`, `cloud-run-traffic.sh`, `deploy-cloud-run.sh`, `gcp-auth.sh`,
+      `install-crane.sh`, `mark-tested.sh`, `migrate-db.sh`, `promote-image.sh`, `smoke-test.sh`) and
+      `pipeline.service.feature` / `deploy-env.service.feature` with their steps
 
 **Follow-up for express-api-dev** (done: follow-up 1 in T005, 2 in T006, 3 in T007; the retired CircleCI and Cloud Run
 pieces below are gone, not inert):
