@@ -35,9 +35,9 @@ is annotated in `.env.example`; where to get each value (local and production) i
 - **Container**: `docker build -t cl-cms-api .` then `docker run -p 127.0.0.1:5713:3000 -e ALLOW_MOCK_AUTH=true cl-cms-api`.
   The image is multi-stage on `node:22-bookworm-slim` and runs as `node`, with a `HEALTHCHECK` on `/health/live`.
   Mock auth must be allowed explicitly because the image runs with `NODE_ENV=production`.
-- **CI/CD**: CircleCI (`.circleci/config.yml`) runs the gates on every branch, deploys `main` to the test Cloud Run
-  service, and releases `vX.Y.Z` tags to prod after an approval. Jobs, CircleCI contexts, GCP roles and the release
-  steps: [`docs/deploy.md`](docs/deploy.md). Runtime settings per environment are in `deploy/<env>.env.yaml`.
+- **CI/CD**: GitHub Actions (`.github/workflows/`) runs the gates on every pull request into `main`. A push to `main`
+  publishes the image and asks cl-cms-infra-tofu to pin it for the test VM, whose merge deploys it. Dev and prod are
+  placeholders. How it fits: [`docs/deploy.md`](docs/deploy.md) and cl-cms-infra-tofu `docs/ENV-PIPELINE.md`.
 
 | Script                 | Purpose                                         |
 | ---------------------- | ----------------------------------------------- |
@@ -185,9 +185,9 @@ test/support/              # test app factory, shared Gherkin API steps, the tes
 drizzle/                   # generated SQL migrations (committed)
 scripts/db.ts              # entry for db:migrate | db:seed | db:reset | db:seed:ftm
 docs/openapi.yaml          # the API contract (checked by a test)
-docs/deploy.md             # CI/CD and Cloud Run: jobs, contexts, IAM, releases
-.circleci/, scripts/ci/    # CircleCI pipeline and its scripts
-deploy/                    # Cloud Run runtime settings per environment
+docs/deploy.md             # CI/CD: the GitHub Actions jobs, the test VM, migrations
+.github/, scripts/ci/      # GitHub Actions workflows and their scripts
+deploy/                    # the API settings for the test VM (test-vm.env.example)
 .specify/                  # Spec Kit (constitution, templates, scripts)
 ```
 

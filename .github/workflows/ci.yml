@@ -1,26 +1,29 @@
-# Pull-request checks for cl-cms-express-api (spec 014 US1). The four jobs are the required status checks on develop and
-# main (contracts/github-settings.md §2). develop.yml and release.yml run the same jobs through workflow_call.
-# Shell lives in scripts/ci/; this file only wires it. How it all fits: docs/deploy.md.
+# Checks for cl-cms-express-api (spec 014 US1; specs/018-env-pipeline). The four check jobs are the required status
+# checks on main. On a push to main (a merged PR) two more jobs follow: publish-image builds the image once and pushes
+# api:<sha> (Environment test, keyless), and request-test-deploy opens the pin pull request on cl-cms-infra-tofu whose
+# merge deploys test. Nothing here deploys, and only test is ever built for. Shell lives in scripts/ci/; this file only wires it. How it all fits: docs/deploy.md and cl-cms-infra-tofu
+# docs/ENV-PIPELINE.md.
 name: CI
 
 on:
   pull_request:
-    branches: [develop, main]
-  workflow_call:
+    branches: [main]
+  push:
+    branches: [main]
 
 permissions: {}
 
 concurrency:
-  # A newer push to the same PR replaces the older run; runs called from develop.yml/release.yml are never cancelled.
+  # A newer push to the same PR replaces the older run; runs on main are never cancelled.
   group: ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  NODE_VERSION: '22.23.3' # as cimg/node:22.23.3 on CircleCI; package.json engines: node >=22
+  NODE_VERSION: '22.23.3' # package.json engines: node >=22
 
 jobs:
   gates:
-    # As CircleCI's gates (.circleci/config.yml:41-79): lint, typecheck, tests with coverage, build, image build.
+    # The project's own gates: lint, typecheck, tests with coverage, build, image build.
     name: gates
     runs-on: ubuntu-24.04
     timeout-minutes: 25
@@ -128,3 +131,64 @@ jobs:
         run: actionlint -color
       - name: zizmor (workflow security)
         run: zizmor --offline --min-severity=low .github
+
+  publish-image:
+    name: publish-image
+    needs: [gates, test-db, ci-scripts, workflows]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write # the OIDC token for Workload Identity Federation (modules/ci-deployer: main only)
+    environment:
+      name: test
+    outputs:
+      image-ref: ${{ steps.publish.outputs.image-ref }}
+    env:
+      # publish-image.sh also reads GITHUB_SHA, GITHUB_SERVER_URL and GITHUB_REPOSITORY, which GitHub Actions sets.
+      AR_REPO: ${{ vars.AR_REPO }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Log in to Google Cloud (OIDC, Workload Identity Federation)
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_PUBLISHER_SERVICE_ACCOUNT }} # registry writer only (cl-cms-infra-tofu modules/ci-deployer)
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+      - name: Build and push api:<sha> once, record its digest
+        id: publish
+        run: |
+          bash scripts/ci/publish-image-once.sh "$RUNNER_TEMP/image"
+          echo "image-ref=$(cat "$RUNNER_TEMP/image/image-ref")" >> "$GITHUB_OUTPUT"
+
+  request-test-deploy:
+    name: request-test-deploy
+    needs: [publish-image]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    concurrency:
+      # One at a time, never cancelled: an older run must not replace a newer pin pull request midway.
+      group: pin-test
+      cancel-in-progress: false
+    env:
+      INFRA_REPO: ${{ vars.INFRA_REPO }}
+      INFRA_REPO_TOKEN: ${{ secrets.INFRA_REPO_TOKEN }}
+      # propose-pin.sh asks GitHub for main's tip with it, and refuses a run that is no longer the tip.
+      GITHUB_TOKEN: ${{ github.token }}
+      IMAGE_REF: ${{ needs.publish-image.outputs.image-ref }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # propose-pin.sh refuses a commit older than the one already pinned (needs the history)
+      - name: Propose the image as test's new api pin (a pull request on cl-cms-infra-tofu)
+        run: |
+          mkdir -p "$RUNNER_TEMP/image"
+          printf '%s\n' "$IMAGE_REF" > "$RUNNER_TEMP/image/image-ref"
+          bash scripts/ci/request-test-deploy.sh "$RUNNER_TEMP/image"

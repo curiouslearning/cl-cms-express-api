@@ -1,0 +1,19 @@
+# PLACEHOLDER: the dev environment does not exist (cl-cms-infra-tofu docs/ENV-PIPELINE.md, section 8). This workflow
+# builds, pushes, logs in to and deploys nothing: it fails closed with that pointer.
+name: Deploy dev (placeholder)
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  placeholder:
+    name: deploy-dev
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: The dev environment is a placeholder
+        run: |
+          echo "::error::The dev environment is not provisioned; nothing was built or deployed. See cl-cms-infra-tofu docs/ENV-PIPELINE.md, section 8."
+          exit 1

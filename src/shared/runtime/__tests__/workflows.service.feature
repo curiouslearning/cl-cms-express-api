@@ -1,0 +1,38 @@
+Feature: GitHub Actions workflows
+  `.github/workflows/*.yml` is checked statically: GitHub is not reachable from the test run. actionlint and zizmor
+  check the syntax and security in CI (the `workflows` job). Only test is ever built for; dev and prod are placeholders.
+
+  Scenario: publish-image runs only on a push to main, after every check, in the test Environment, keyless
+    Given the workflow "ci.yml"
+    Then the job "publish-image" should need "gates", "test-db", "ci-scripts" and "workflows"
+    And the job "publish-image" should run only on a push to "main"
+    And the job "publish-image" should run in the Environment "test"
+    And the job "publish-image" should have the permissions
+      | permission | access |
+      | contents   | read   |
+      | id-token   | write  |
+    And the job "publish-image" should run "bash scripts/ci/publish-image-once.sh" after the step using "google-github-actions/auth"
+    And the job "publish-image" should not set any "CIRCLE_" variable
+    And the job "publish-image" should not set any "GITHUB_" variable
+
+  Scenario: request-test-deploy proposes the published image to cl-cms-infra-tofu, one run at a time
+    Given the workflow "ci.yml"
+    Then the job "request-test-deploy" should need "publish-image"
+    And the job "request-test-deploy" should run only on a push to "main"
+    And the job "request-test-deploy" should have the permissions
+      | permission | access |
+      | contents   | read   |
+    And the job "request-test-deploy" should run "bash scripts/ci/request-test-deploy.sh"
+    And the job "request-test-deploy" should be in the concurrency group "pin-test", never cancelled
+    And the job "request-test-deploy" should not use an Environment
+
+  Scenario: dev.yml is a placeholder that fails closed
+    Given the workflow "dev.yml"
+    Then it should only run by hand
+    And it should grant no permissions
+    And every job should only run steps that print an error and "exit 1"
+
+  Scenario: No workflow logs in to GCP or publishes outside publish-image
+    Given every workflow
+    Then only the job "publish-image" in "ci.yml" should use "google-github-actions/auth"
+    And only the job "publish-image" in "ci.yml" should ask for "id-token: write"
