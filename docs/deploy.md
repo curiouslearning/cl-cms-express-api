@@ -9,7 +9,7 @@ and prod are placeholders that fail closed.
 | When | Workflow / jobs | Environment, secrets |
 |---|---|---|
 | Pull request into `main` | `ci.yml`: `gates` (lint, typecheck, `test:coverage`, build, image build), `test-db` (Postgres 16), `ci-scripts`, `workflows` (actionlint, zizmor). The four required checks | none |
-| Push to `main` | `ci.yml` (the same checks) → `publish-image` (`scripts/ci/publish-image-once.sh` → `publish-image.sh`: `api:<sha>`, built once per commit, digest recorded) → `request-test-deploy` (`scripts/ci/request-test-deploy.sh`: a pin pull request on cl-cms-infra-tofu; its merge deploys test with migrations and rollback, and tags the image `tested-<sha>`) | `publish-image`: Environment `test` (keyless WIF, `GCP_WORKLOAD_IDENTITY_PROVIDER`, `GCP_SERVICE_ACCOUNT`, `AR_REPO`). `request-test-deploy`: repo variable `INFRA_REPO`, repo secret `INFRA_REPO_TOKEN` |
+| Push to `main` | `ci.yml` (the same checks) → `publish-image` (`scripts/ci/publish-image-once.sh` → `publish-image.sh`: `api:<sha>`, built once per commit, digest recorded) → `request-test-deploy` (`scripts/ci/request-test-deploy.sh`: a pin pull request on cl-cms-infra-tofu; its merge deploys test with migrations and rollback, and tags the image `tested-<sha>`) | `publish-image`: Environment `test` (keyless WIF, `GCP_WORKLOAD_IDENTITY_PROVIDER`, `GCP_PUBLISHER_SERVICE_ACCOUNT` (the registry-writer-only publisher), `AR_REPO`). `request-test-deploy`: repo variable `INFRA_REPO`, repo secret `INFRA_REPO_TOKEN` |
 | By hand | `dev.yml`: placeholder, fails closed | none |
 
 - The image is built once per commit on `main`, by Docker on the runner, and pinned by digest. It is never rebuilt
