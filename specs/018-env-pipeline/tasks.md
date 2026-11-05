@@ -59,3 +59,4 @@ pieces below are gone, not inert):
 3. `src/shared/runtime/__tests__/deploy-env.service.feature` + `.steps.ts`: delete with `scripts/ci/check-deploy-env.sh`
    and `deploy/{test,prod}.env.yaml` (Cloud Run env files); keep `deploy/test-vm.env.example` and its loadability test.
    `src/config/env.ts:39`'s comment then stops naming `check-deploy-env.sh`.
+- [X] T012 `docs/deploy.md` names the publisher variable as `ci.yml` reads it (`GCP_PUBLISHER_SERVICE_ACCOUNT`, not `GCP_SERVICE_ACCOUNT`)
