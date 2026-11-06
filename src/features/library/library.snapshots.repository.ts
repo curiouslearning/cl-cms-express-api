@@ -1,0 +1,162 @@
+import { and, count, desc, eq, isNull, sql } from 'drizzle-orm';
+import { atomic, type DbTx, type MockUnit } from '@/shared/data/asset-registry';
+import { snapshotDigest } from '@/shared/data/fingerprint';
+import type { Database } from '@/shared/db/client';
+import {
+  byTypeThenKey,
+  newestFirst,
+  type LibraryAssetRecord,
+  type NoLanguage,
+  type SnapshotCreated,
+  type SnapshotItemRecord,
+  type SnapshotRecord,
+  type SnapshotRepository,
+} from './library.repository';
+import { libraryAssetsTable, librarySnapshotItemsTable, librarySnapshotsTable } from './library.schema';
+
+/** The day and number a new snapshot takes, and its id (`<language>-<YYYY-MM-DD>.<n>`). */
+const idOf = (languageCode: string, day: string, n: number): string => `${languageCode}-${day}.${String(n)}`;
+
+/** The items of a snapshot: a copy of each live registry row, by type then key. */
+const itemsFor = (snapshotId: string, rows: readonly LibraryAssetRecord[]): SnapshotItemRecord[] =>
+  rows
+    .map((row) => ({
+      snapshotId,
+      assetId: row.id,
+      assetType: row.assetType,
+      key: row.key,
+      text: row.text,
+      contentFingerprint: row.contentFingerprint,
+      audioFingerprint: row.audioFingerprint,
+    }))
+    .sort(byTypeThenKey);
+
+const digestOf = (rows: readonly LibraryAssetRecord[]): string =>
+  snapshotDigest(rows.map((row) => ({ assetId: row.id, contentFingerprint: row.contentFingerprint, audioFingerprint: row.audioFingerprint })));
+
+export interface PostgresSnapshotsOptions {
+  /** Locks the language row FOR SHARE in the transaction and says whether it exists. */
+  lockLanguage: (tx: DbTx, code: string) => Promise<boolean>;
+  /** Runs after the snapshot row is written and before its items are (tests inject a failure to prove the rollback). */
+  beforeSnapshotItems: () => Promise<void>;
+}
+
+/** Rows per insert statement (a few thousand assets stay far below the parameter limit). */
+const CHUNK = 1000;
+
+export function createPostgresSnapshots(db: Database, { lockLanguage, beforeSnapshotItems }: PostgresSnapshotsOptions): SnapshotRepository {
+  const itemsOf = async (tx: Pick<Database, 'select'>, snapshotId: string): Promise<SnapshotItemRecord[]> =>
+    (await tx.select().from(librarySnapshotItemsTable).where(eq(librarySnapshotItemsTable.snapshotId, snapshotId))).sort(byTypeThenKey);
+  const latestIn = async (tx: Pick<Database, 'select'>, languageCode: string): Promise<SnapshotRecord | undefined> =>
+    (
+      await tx
+        .select()
+        .from(librarySnapshotsTable)
+        .where(eq(librarySnapshotsTable.languageCode, languageCode))
+        .orderBy(desc(librarySnapshotsTable.day), desc(librarySnapshotsTable.n))
+        .limit(1)
+    )[0];
+
+  return {
+    create: (languageCode, at, createdBy) =>
+      db.transaction(async (tx): Promise<SnapshotCreated | NoLanguage> => {
+        // Two creates for one language run one after the other; an asset write that commits meanwhile is wholly in or out.
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`library-snapshot:${languageCode}`}))`);
+        if (!(await lockLanguage(tx, languageCode))) return 'no-language';
+        const rows = await tx
+          .select()
+          .from(libraryAssetsTable)
+          .where(and(eq(libraryAssetsTable.languageCode, languageCode), isNull(libraryAssetsTable.retiredAt)));
+        const digest = digestOf(rows);
+        const latest = await latestIn(tx, languageCode);
+        if (latest?.digest === digest) return { snapshot: latest, items: await itemsOf(tx, latest.id), unchanged: true };
+
+        const day = at.toISOString().slice(0, 10);
+        const [highest] = await tx
+          .select({ n: librarySnapshotsTable.n })
+          .from(librarySnapshotsTable)
+          .where(and(eq(librarySnapshotsTable.languageCode, languageCode), eq(librarySnapshotsTable.day, day)))
+          .orderBy(desc(librarySnapshotsTable.n))
+          .limit(1);
+        const n = (highest?.n ?? 0) + 1;
+        const id = idOf(languageCode, day, n);
+        const [snapshot] = await tx
+          .insert(librarySnapshotsTable)
+          .values({ id, languageCode, day, n, digest, assetCount: rows.length, createdAt: at, createdBy })
+          .returning();
+        if (!snapshot) throw new Error('The snapshot was not stored');
+        await beforeSnapshotItems();
+        const items = itemsFor(id, rows);
+        for (let i = 0; i < items.length; i += CHUNK) await tx.insert(librarySnapshotItemsTable).values(items.slice(i, i + CHUNK));
+        return { snapshot, items, unchanged: false };
+      }),
+    latest: (languageCode) => latestIn(db, languageCode),
+    list: async (languageCode, limit, offset) => {
+      const where = eq(librarySnapshotsTable.languageCode, languageCode);
+      const [total] = await db.select({ n: count() }).from(librarySnapshotsTable).where(where);
+      const items = await db
+        .select()
+        .from(librarySnapshotsTable)
+        .where(where)
+        .orderBy(desc(librarySnapshotsTable.day), desc(librarySnapshotsTable.n))
+        .limit(limit)
+        .offset(offset);
+      return { items, total: total?.n ?? 0 };
+    },
+    get: async (id) => {
+      const [snapshot] = await db.select().from(librarySnapshotsTable).where(eq(librarySnapshotsTable.id, id));
+      return snapshot ? { snapshot, items: await itemsOf(db, id) } : undefined;
+    },
+    count: async (languageCode) =>
+      (await db.select({ n: count() }).from(librarySnapshotsTable).where(eq(librarySnapshotsTable.languageCode, languageCode)))[0]?.n ?? 0,
+  };
+}
+
+export interface MockSnapshotsOptions {
+  /** The live registry rows of a language (the mock registry's). */
+  liveRows: (languageCode: string) => LibraryAssetRecord[];
+  languageExists: (code: string) => Promise<boolean>;
+  lockLanguage: <T>(code: string, run: () => Promise<T>) => Promise<T>;
+  beforeSnapshotItems: () => Promise<void>;
+}
+
+export function createMockSnapshots({ liveRows, languageExists, lockLanguage, beforeSnapshotItems }: MockSnapshotsOptions): SnapshotRepository {
+  const snapshots = new Map<string, SnapshotRecord>();
+  const items = new Map<string, SnapshotItemRecord[]>();
+  const copy = <T>(value: T): T => structuredClone(value);
+  const inLanguage = (languageCode: string): SnapshotRecord[] => [...snapshots.values()].filter((s) => s.languageCode === languageCode).sort(newestFirst);
+
+  return {
+    create: (languageCode, at, createdBy) =>
+      lockLanguage(languageCode, () =>
+        atomic(async (unit: MockUnit): Promise<SnapshotCreated | NoLanguage> => {
+          if (!(await languageExists(languageCode))) return 'no-language';
+          const rows = liveRows(languageCode);
+          const digest = digestOf(rows);
+          const latest = inLanguage(languageCode)[0];
+          if (latest?.digest === digest) return { snapshot: copy(latest), items: copy(items.get(latest.id) ?? []), unchanged: true };
+          const day = at.toISOString().slice(0, 10);
+          const n = Math.max(0, ...inLanguage(languageCode).filter((s) => s.day === day).map((s) => s.n)) + 1;
+          const id = idOf(languageCode, day, n);
+          const snapshot: SnapshotRecord = { id, languageCode, day, n, digest, assetCount: rows.length, createdAt: at, createdBy };
+          snapshots.set(id, snapshot);
+          unit.undo.push(() => snapshots.delete(id));
+          await beforeSnapshotItems();
+          const stored = itemsFor(id, rows);
+          items.set(id, stored);
+          unit.undo.push(() => items.delete(id));
+          return { snapshot: copy(snapshot), items: copy(stored), unchanged: false };
+        }),
+      ),
+    latest: (languageCode) => Promise.resolve(copy(inLanguage(languageCode)[0])),
+    list: (languageCode, limit, offset) => {
+      const all = inLanguage(languageCode);
+      return Promise.resolve({ items: copy(all.slice(offset, offset + limit)), total: all.length });
+    },
+    get: (id) => {
+      const snapshot = snapshots.get(id);
+      return Promise.resolve(snapshot ? { snapshot: copy(snapshot), items: copy(items.get(id) ?? []) } : undefined);
+    },
+    count: (languageCode) => Promise.resolve(inLanguage(languageCode).length),
+  };
+}

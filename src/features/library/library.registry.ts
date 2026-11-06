@@ -18,6 +18,7 @@ import {
   type TextAssetRepository,
 } from './library.repository';
 import { libraryAssetsTable, sentencesTable, syllablesTable } from './library.schema';
+import { createMockSnapshots, createPostgresSnapshots } from './library.snapshots.repository';
 import { createMockTextAssets } from './library.textassets.mock';
 
 /** Postgres: the registry writer for the transaction of the asset's own write. */
@@ -88,6 +89,8 @@ export interface PostgresLibraryOptions {
   lockLanguage?: (tx: DbTx, code: string) => Promise<boolean>;
   /** Counts contents whose live versions reference any target, inside the delete's transaction (apps' `countReferencesIn`). */
   countReferences?: (tx: DbTx, targets: readonly { type: string; id: string }[]) => Promise<number>;
+  /** Runs after a snapshot row is written and before its items (tests inject a failure to prove the rollback). */
+  beforeSnapshotItems?: () => Promise<void>;
 }
 
 /** Rows the library owns in a language, inside the caller's transaction (the language delete guard). */
@@ -99,7 +102,12 @@ export async function countLibraryRows(tx: Pick<Database, 'select'>, languageCod
 
 export function createPostgresLibraryRepository(
   db: Database,
-  { registry = noRegistry<DbTx>(), lockLanguage = () => Promise.resolve(true), countReferences = () => Promise.resolve(0) }: PostgresLibraryOptions = {},
+  {
+    registry = noRegistry<DbTx>(),
+    lockLanguage = () => Promise.resolve(true),
+    countReferences = () => Promise.resolve(0),
+    beforeSnapshotItems = () => Promise.resolve(),
+  }: PostgresLibraryOptions = {},
 ): LibraryRepository {
   const findSyllable = async (id: string) => (await db.select().from(syllablesTable).where(eq(syllablesTable.id, id)))[0];
 
@@ -191,6 +199,7 @@ export function createPostgresLibraryRepository(
       (await db.select().from(libraryAssetsTable).where(eq(libraryAssetsTable.languageCode, languageCode))).sort(byKey),
     syllables,
     sentences,
+    snapshots: createPostgresSnapshots(db, { lockLanguage, beforeSnapshotItems }),
   };
 }
 
@@ -210,6 +219,8 @@ export interface MockLibraryOptions {
   countReferences?: (targets: readonly { type: string; id: string }[]) => Promise<number>;
   /** Wraps the writer the library's own writes call (tests inject failures to prove rollback). */
   wrapWriter?: (writer: AssetRegistryWriter<MockUnit>) => AssetRegistryWriter<MockUnit>;
+  /** Runs after a snapshot row is written and before its items (tests inject a failure to prove the rollback). */
+  beforeSnapshotItems?: () => Promise<void>;
 }
 
 export function createMockRegistry({
@@ -217,6 +228,7 @@ export function createMockRegistry({
   lockLanguage = (_code, run) => run(),
   countReferences = () => Promise.resolve(0),
   wrapWriter = (inner) => inner,
+  beforeSnapshotItems = () => Promise.resolve(),
 }: MockLibraryOptions = {}): MockRegistry {
   const rows = new Map<string, LibraryAssetRecord>();
   const keyTaken = (languageCode: string, key: string): boolean =>
@@ -288,6 +300,12 @@ export function createMockRegistry({
       Promise.resolve(copy([...rows.values()].filter((row) => row.languageCode === languageCode)).sort(byKey)),
     syllables,
     sentences,
+    snapshots: createMockSnapshots({
+      liveRows: (languageCode) => [...rows.values()].filter((row) => row.languageCode === languageCode && row.retiredAt === null).map((row) => structuredClone(row)),
+      languageExists,
+      lockLanguage,
+      beforeSnapshotItems,
+    }),
   };
 
   return { writer, repository, atomically: atomic };

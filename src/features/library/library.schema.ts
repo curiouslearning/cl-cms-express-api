@@ -1,4 +1,4 @@
-import { index, pgTable, text, unique } from 'drizzle-orm/pg-core';
+import { index, integer, pgTable, primaryKey, text, unique } from 'drizzle-orm/pg-core';
 import { instant } from '@/shared/db/columns';
 
 // No foreign keys (spec 008). The row's `id` is the id of the asset's own row (graphemes.id, words.id, ...).
@@ -60,4 +60,42 @@ export const sentencesTable = pgTable(
     updatedAt: instant('updated_at').notNull(),
   },
   (table) => [unique('sentences_language_text_unique').on(table.languageCode, table.text)],
+);
+
+/** One snapshot of a language's library (spec 019): immutable, id `<language>-<YYYY-MM-DD>.<n>`. */
+export const librarySnapshotsTable = pgTable(
+  'library_snapshots',
+  {
+    id: text('id').primaryKey(),
+    languageCode: text('language_code').notNull(),
+    /** The UTC day of the injected clock, `YYYY-MM-DD`. */
+    day: text('day').notNull(),
+    /** 1-based per language and day. */
+    n: integer('n').notNull(),
+    /** SHA-256 over the items' sorted (asset id, content fingerprint, audio fingerprint). */
+    digest: text('digest').notNull(),
+    assetCount: integer('asset_count').notNull(),
+    createdAt: instant('created_at').notNull(),
+    /** The creator's email. */
+    createdBy: text('created_by').notNull(),
+  },
+  (table) => [
+    unique('library_snapshots_language_day_n_unique').on(table.languageCode, table.day, table.n),
+    index('library_snapshots_language_created_idx').on(table.languageCode, table.createdAt),
+  ],
+);
+
+/** A copy of one registry row at the moment of a snapshot; a deleted asset stays readable here. */
+export const librarySnapshotItemsTable = pgTable(
+  'library_snapshot_items',
+  {
+    snapshotId: text('snapshot_id').notNull(),
+    assetId: text('asset_id').notNull(),
+    assetType: text('asset_type').notNull(),
+    key: text('key').notNull(),
+    text: text('text').notNull(),
+    contentFingerprint: text('content_fingerprint').notNull(),
+    audioFingerprint: text('audio_fingerprint'),
+  },
+  (table) => [primaryKey({ columns: [table.snapshotId, table.assetId] }), index('library_snapshot_items_asset_idx').on(table.assetId)],
 );

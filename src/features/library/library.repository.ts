@@ -1,4 +1,4 @@
-import type { libraryAssetsTable, sentencesTable, syllablesTable } from './library.schema';
+import type { libraryAssetsTable, librarySnapshotItemsTable, librarySnapshotsTable, sentencesTable, syllablesTable } from './library.schema';
 
 /** A stored registry row (constitution II). */
 export type LibraryAssetRecord = typeof libraryAssetsTable.$inferSelect;
@@ -7,6 +7,34 @@ export type LibraryAssetRecord = typeof libraryAssetsTable.$inferSelect;
 export type SyllableRecord = typeof syllablesTable.$inferSelect;
 /** A stored sentence. */
 export type SentenceRecord = typeof sentencesTable.$inferSelect;
+
+/** A stored snapshot and one of its items (constitution II). */
+export type SnapshotRecord = typeof librarySnapshotsTable.$inferSelect;
+export type SnapshotItemRecord = typeof librarySnapshotItemsTable.$inferSelect;
+
+/** The result of `create`: the snapshot with its items, and whether the library was identical to the latest one. */
+export interface SnapshotCreated {
+  snapshot: SnapshotRecord;
+  items: SnapshotItemRecord[];
+  unchanged: boolean;
+}
+
+/**
+ * Snapshots (spec 019, research R8): immutable, no update or delete method. `create` is one transaction over the
+ * language's live registry rows (serialised per language by an advisory lock on Postgres, the keyed lock on the mock).
+ */
+export interface SnapshotRepository {
+  /** Reads the live registry rows, returns the latest snapshot when nothing differs, otherwise stores a new one. */
+  create: (languageCode: string, at: Date, createdBy: string) => Promise<SnapshotCreated | NoLanguage>;
+  /** The newest snapshot of a language (highest day, then number). */
+  latest: (languageCode: string) => Promise<SnapshotRecord | undefined>;
+  /** Newest first. */
+  list: (languageCode: string, limit: number, offset: number) => Promise<{ items: SnapshotRecord[]; total: number }>;
+  /** A snapshot with its items, by type then key. */
+  get: (id: string) => Promise<{ snapshot: SnapshotRecord; items: SnapshotItemRecord[] } | undefined>;
+  /** Snapshots of a language (the language delete guard). */
+  count: (languageCode: string) => Promise<number>;
+}
 
 /** Write outcomes (returned, never thrown): the text is in use in the language, the language is gone, the row is gone. */
 export type Taken = 'taken';
@@ -56,6 +84,17 @@ export interface LibraryRepository {
   syllables: TextAssetRepository<SyllableRecord>;
   /** The language library's own sentences (spec 019). */
   sentences: TextAssetRepository<SentenceRecord>;
+  /** The language's immutable snapshots (spec 019). */
+  snapshots: SnapshotRepository;
 }
 
 export const byKey = (a: LibraryAssetRecord, b: LibraryAssetRecord): number => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
+
+const byCodeUnits = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
+/** Snapshot items by type, then key (code units). */
+export const byTypeThenKey = (a: { assetType: string; key: string }, b: { assetType: string; key: string }): number =>
+  byCodeUnits(a.assetType, b.assetType) || byCodeUnits(a.key, b.key);
+
+/** Newest first: highest day, then highest number. */
+export const newestFirst = (a: { day: string; n: number }, b: { day: string; n: number }): number => byCodeUnits(b.day, a.day) || b.n - a.n;

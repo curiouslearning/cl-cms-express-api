@@ -146,7 +146,7 @@ There is no backfill and no reconcile anywhere (research RD1); syllable composit
 
 ## Phase 6: Snapshots (US4, P2)
 
-- [ ] T014 [US4] Snapshot tables and transactional repository (migration 0020, FR-016, R8).
+- [X] T014 [US4] Snapshot tables and transactional repository (migration 0020, FR-016, R8).
   - **Red first**: `library.repository.feature` (mock and Postgres): `createSnapshot(language, now, createdBy)` runs one
     transaction: reads the language's live registry rows, computes the digest, returns the latest with `unchanged: true`
     when equal, else inserts the snapshot and items with `n` = max + 1; two concurrent creates on Postgres (two
