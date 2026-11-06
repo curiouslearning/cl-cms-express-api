@@ -43,7 +43,7 @@ There is no backfill and no reconcile anywhere (research RD1); syllable composit
     `0016_phonics_fingerprints.sql` + down with three guards), media layer passes `{size, checksum}` through to the
     fingerprint formula (`phonics.media.ts`), repository patches, mock/Postgres.
 
-- [ ] T004 [US1] Registry table, writer port, key rules (migration 0017, FR-003, FR-004, FR-005 part, R3).
+- [X] T004 [US1] Registry table, writer port, key rules (migration 0017, FR-003, FR-004, FR-005 part, R3).
   - **Red first**: `library.keys.feature` (pure): slug rule, empty slug hash, 60-code-point cut, `-2`/`-3`, "A" and "a"
     give `a` and `a-2`. `library.repository.feature` (mock and Postgres): `register` assigns unique keys per language and
     is idempotent on id (the first key stays), a racing register for the same text takes the next suffix and neither

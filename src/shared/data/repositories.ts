@@ -23,6 +23,11 @@ import {
   type LanguagesRepository,
 } from '@/features/languages';
 import {
+  createMockRegistry,
+  createPostgresLibraryRepository,
+  type LibraryRepository,
+} from '@/features/library';
+import {
   createMockManifestsRepository,
   createPostgresManifestsRepository,
   type ManifestsRepository,
@@ -73,6 +78,8 @@ export interface Repositories {
   phonics: PhonicsRepository;
   /** Apps and their contents (spec 010). */
   apps: AppsRepository;
+  /** The library's asset registry, read side (spec 019). */
+  library: LibraryRepository;
   /** Blob storage (ZIPs, icons). Not a repository, but swapped the same way. */
   objects: ObjectStore;
 }
@@ -116,6 +123,7 @@ export const createMockRepositories = (): Repositories => {
     previews: createMockPreviewsRepository(),
     phonics,
     apps,
+    library: createMockRegistry().repository,
     objects: createMemoryObjectStore(contentItemBlobs()),
   };
 };
@@ -139,6 +147,7 @@ export const createPostgresRepositories = (db: Database): Repositories => ({
   phonics: createPostgresPhonicsRepository(db, { lockLanguage: lockLanguageForShare }),
   // App content writes lock their language row FOR SHARE, like phonics creates (spec 010).
   apps: createPostgresAppsRepository(db, { lockLanguage: lockLanguageForShare }),
+  library: createPostgresLibraryRepository(db),
   objects: createMemoryObjectStore(contentItemBlobs()),
 });
 
