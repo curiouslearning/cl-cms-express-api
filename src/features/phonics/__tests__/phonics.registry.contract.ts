@@ -202,6 +202,25 @@ export const phonicsRegistryContract =
       for (const row of rows.values()) if (row.retiredAt === null) expect(assetIds.has(row.id)).toBe(true);
     });
 
+    let raceFailures: string[] = [];
+    when(/^two sounds of the grapheme "([^"]*)" get new audio at the same moment, (\d+) rounds in a row$/, async (_text: string, rounds: string) => {
+      const second: SoundRecord = { id: randomUUID(), graphemeId: BASE_GRAPHEME, phonemeId: OTHER_PHONEME, audioKey: null, audioType: null, audioFingerprint: null, sortOrder: 1, createdAt: nextTime(), updatedAt: nextTime() };
+      await rig.repo.insertSound(second);
+      raceFailures = [];
+      for (let round = 0; round < Number(rounds); round += 1) {
+        const audio = (sound: string) => ({ audioKey: `graphemes/g/sounds/${sound}/audio.mp3`, audioType: 'audio/mpeg', audioFingerprint: `fp-${sound}-${String(round)}`, updatedAt: nextTime() });
+        await Promise.all([rig.repo.updateSound(BASE_SOUND, audio('a')), rig.repo.updateSound(second.id, audio('b'))]);
+        const grapheme = await rig.repo.findGrapheme(BASE_GRAPHEME);
+        const sounds = await rig.repo.listSounds([BASE_GRAPHEME]);
+        const row = (await rig.library.listAssets('en')).find((r) => r.id === BASE_GRAPHEME);
+        const expected = graphemeFacts(grapheme as NonNullable<typeof grapheme>, sounds);
+        if (row === undefined || row.audioFingerprint !== expected.audioFingerprint || row.contentFingerprint !== expected.contentFingerprint) raceFailures.push(`round ${String(round)}`);
+      }
+    });
+    then(/^after every round the registry audio fingerprint of "([^"]*)" equals the one recomputed from its sounds$/, () => {
+      expect(raceFailures).toEqual([]);
+    });
+
     then(/^the registry row of the word "([^"]*)" is retired$/, async (text: string) => {
       const row = (await rig.library.listAssets('en')).find((r) => r.assetType === 'word' && r.text === text);
       expect(row?.retiredAt).not.toBeNull();

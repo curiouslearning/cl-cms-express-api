@@ -189,6 +189,52 @@ There is no backfill and no reconcile anywhere (research RD1); syllable composit
   - **Add**: `.normalize('NFC')` before trimming and length checks in the phonics and library Zod schemas (text, label,
     ipa, gloss, tags) and for the `q` and `tag` list filters (the matched text is normalised too).
 
+- [X] T018 [Fix] Grapheme registry race.
+  - **Why**: a data review found two concurrent audio updates on sibling sounds could leave the grapheme's registry
+    audio fingerprint stale, because the facts were recomputed from rows read without the grapheme lock.
+  - **Red first**: phonics registry scenario (mock and Postgres): two concurrent audio updates on two sounds of one
+    grapheme, 25 rounds; the registry fingerprints equal those recomputed from the committed sounds.
+  - **Add**: `syncGrapheme` locks the grapheme `FOR UPDATE` before reading its sounds; `insertSound`, `updateSound` and
+    `updateGrapheme` take the grapheme lock before the sound lock. Lock order everywhere: grapheme, sounds, registry.
+    The mock is serialised by the keyed language lock.
+
+- [ ] T019 [Fix] Seed registration is transactional.
+  - **Why**: a data review found the seed inserted rows and registered them in separate steps, from the seed literal.
+  - **Red first**: `registry.db.feature`: a hand-edited seed row registers with its stored text; a failing registry
+    leaves no seeded row behind; a re-run changes and duplicates nothing.
+  - **Add**: `seedPhonics` and `seedLibrary` insert and register in one transaction, from the rows read back.
+
+- [ ] T020 [Fix] Snapshot hardening.
+  - **Why**: a data review found snapshots were append-only only by convention and the day could go backwards.
+  - **Red first**: UPDATE or DELETE on a snapshot or item row fails on Postgres; a midnight-crossing create sorts as
+    latest.
+  - **Add**: migration 0020 edited in place (unreleased): `BEFORE UPDATE OR DELETE` triggers raising an exception, the
+    unused `library_snapshots_language_created_idx` dropped, down file and drizzle meta updated; the service reads
+    `now()` inside the transaction after the advisory lock and guards `day >= max(day)` of the language.
+
+- [ ] T021 [Fix] Audio content check.
+  - **Why**: an upload's declared type was trusted without looking at its bytes.
+  - **Red first**: each type accepted with a real header, a mismatch answers 415, on the library and phonics audio uploads.
+  - **Add**: shared magic-byte check in `src/shared/http/media-types.ts` (mp3, wav, ogg, webm), used by the library media
+    layer and the phonics word and sound audio uploads; fixtures use real headers.
+
+- [ ] T022 [Fix] Snapshot `createdBy` privacy.
+  - **Why**: a security review found snapshot responses exposed editors' emails to contributors.
+  - **Red first**: contributors read `createdBy: null`, editors the email, on list and detail.
+  - **Add**: `createdBy: string | null` in service, types, contract and OpenAPI.
+
+- [ ] T023 [Fix] Cleanups.
+  - **Why**: review nits: NFC notes, host-locale sort order, silent content skips, duplicated Postgres text-asset
+    repositories, repeated grouping in the phonics source, conditional `/usages` route.
+  - **Add**: NFC on grapheme notes; one shared `Intl.Collator('und')` comparator; a warn log (no text) when
+    `adoptContent` skips on `referencesGone`; `createPostgresTextAssets` factory; Maps built once per build in the
+    phonics library source; `/usages` registered unconditionally.
+
+- [ ] T024 [Fix] Docs.
+  - **Why**: contract, OpenAPI and `env.README.md` drifted from the behaviour above.
+  - **Add**: language delete 409 includes snapshots, `GET /snapshots/{id}` loses its 400, Word `updatedAt` covers gloss and
+    tags, `createdBy` nullable, phoneme registry rows carry no audio fingerprint, an "Upgrading an existing database" section.
+
 ## Dependencies
 
 T001 -> T003 (checksums) and T015; T002 independent; T003 -> T004 -> T005 -> T006 -> T007 -> T008; T009 -> T010; T009 ->

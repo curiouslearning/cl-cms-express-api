@@ -45,6 +45,10 @@ Feature: Phonics writes keep the asset registry in step (spec 019)
     And I rename the phoneme "c" to "see"
     Then every live asset of "en" has a live registry row with matching text and fingerprints
 
+  Scenario: Concurrent audio updates on sibling sounds leave the registry equal to the committed sounds
+    When two sounds of the grapheme "c" get new audio at the same moment, 25 rounds in a row
+    Then after every round the registry audio fingerprint of "c" equals the one recomputed from its sounds
+
   Scenario: Deleting retires the registry row and keeps the key
     When I create a word "cat" in "en"
     And I delete the word "cat"

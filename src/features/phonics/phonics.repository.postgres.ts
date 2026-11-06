@@ -135,9 +135,13 @@ export function createPostgresPhonicsRepository(
 
   const findWord = async (id: string) => (await db.select().from(wordsTable).where(eq(wordsTable.id, id)))[0];
 
-  /** Registers or touches an asset's registry row from its current rows, inside the write's transaction. */
+  /**
+   * Registers or touches an asset's registry row from its current rows, inside the write's transaction. The grapheme
+   * row is locked `FOR UPDATE` before its sounds are read, so two writes to sibling sounds recompute one after the
+   * other and the registry ends with the facts of the committed rows. Lock order everywhere: grapheme, sounds, registry.
+   */
   const syncGrapheme = async (tx: DbTx, id: string, at: Date, mode: 'register' | 'touch'): Promise<void> => {
-    const [grapheme] = await tx.select().from(graphemesTable).where(eq(graphemesTable.id, id));
+    const grapheme = await lockGrapheme(tx, id, 'update');
     if (!grapheme) return;
     const facts = graphemeFacts(grapheme, await tx.select().from(graphemeSoundsTable).where(eq(graphemeSoundsTable.graphemeId, id)));
     if (mode === 'register') await registry.register(tx, { id, languageCode: grapheme.languageCode, type: 'grapheme', ...facts, at });
@@ -183,6 +187,7 @@ export function createPostgresPhonicsRepository(
         ? ((await findGrapheme(id)) ?? NOT_FOUND)
         : orTaken(() =>
             db.transaction(async (tx): Promise<GraphemeRecord | NotFound> => {
+              if (!(await lockGrapheme(tx, id, 'update'))) return NOT_FOUND;
               const updated = (await tx.update(graphemesTable).set(patch).where(eq(graphemesTable.id, id)).returning())[0];
               if (!updated) return NOT_FOUND;
               await syncGrapheme(tx, id, patch.updatedAt ?? new Date(), 'touch');
@@ -265,7 +270,8 @@ export function createPostgresPhonicsRepository(
     findSound,
     insertSound: (row) =>
       db.transaction(async (tx): Promise<SoundRecord | Taken | Missing> => {
-        if (!(await lockGrapheme(tx, row.graphemeId, 'share')) || !(await lockPhoneme(tx, row.phonemeId, 'share'))) {
+        // The grapheme lock is `update` (not `share`): syncGrapheme needs it, and upgrading a share lock deadlocks.
+        if (!(await lockGrapheme(tx, row.graphemeId, 'update')) || !(await lockPhoneme(tx, row.phonemeId, 'share'))) {
           return MISSING;
         }
         const inserted = (await tx.insert(graphemeSoundsTable).values(row).onConflictDoNothing().returning())[0];
@@ -278,6 +284,10 @@ export function createPostgresPhonicsRepository(
         ? ((await findSound(id)) ?? NOT_FOUND)
         : orTaken(() =>
             db.transaction(async (tx): Promise<SoundRecord | NotFound | Missing> => {
+              // Lock order as in deleteSound: the grapheme, then the sound.
+              const [probe] = await tx.select({ graphemeId: graphemeSoundsTable.graphemeId }).from(graphemeSoundsTable).where(eq(graphemeSoundsTable.id, id));
+              if (!probe) return NOT_FOUND;
+              await lockGrapheme(tx, probe.graphemeId, 'update');
               if ((await lockSounds(tx, [id], 'update')).length === 0) return NOT_FOUND;
               if (patch.phonemeId !== undefined && !(await lockPhoneme(tx, patch.phonemeId, 'share'))) return MISSING;
               const updated = single(
