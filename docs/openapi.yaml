@@ -1468,6 +1468,24 @@ paths:
               schema: { $ref: '#/components/schemas/LibraryPage' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/library/assets/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [library]
+      operationId: getLibraryAsset
+      summary: One asset with its type-specific part and where it is used
+      description: The id is the asset's own id, so it also works with `/api/words/{id}` and the other phonics routes. `usedBy` is empty until the "used by" feature (spec 019 T013).
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: The asset.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LibraryAssetDetail' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /api/words:
     get:
       tags: [phonics]
@@ -3123,6 +3141,92 @@ components:
               appName: { type: string }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time, description: 'Changes with text, gloss, tags, segments, sounds or audio.' }
+    LibrarySoundView:
+      type: object
+      required: [id, graphemeId, graphemeText, phoneme, hasAudio, audioUrl, sortOrder]
+      properties:
+        id: { type: string, format: uuid }
+        graphemeId: { type: string, format: uuid }
+        graphemeText: { type: string }
+        phoneme:
+          type: object
+          required: [id, label, ipa]
+          properties:
+            id: { type: string, format: uuid }
+            label: { type: string }
+            ipa: { type: [string, 'null'] }
+        hasAudio: { type: boolean }
+        audioUrl: { type: [string, 'null'], description: 'Relative path `/api/graphemes/{graphemeId}/sounds/{id}/audio` when the sound has audio.' }
+        sortOrder: { type: integer, minimum: 0 }
+    LibraryAssetDetailPart:
+      description: Discriminated by `type`.
+      oneOf:
+        - type: object
+          required: [type, notes, hasImage, sounds]
+          properties:
+            type: { type: string, enum: [grapheme] }
+            notes: { type: string }
+            hasImage: { type: boolean }
+            sounds: { type: array, items: { $ref: '#/components/schemas/LibrarySoundView' }, description: By sort order. }
+        - type: object
+          required: [type, ipa, sounds]
+          properties:
+            type: { type: string, enum: [phoneme] }
+            ipa: { type: [string, 'null'] }
+            sounds: { type: array, items: { $ref: '#/components/schemas/LibrarySoundView' }, description: The sounds that use this phoneme. }
+        - type: object
+          required: [type]
+          properties:
+            type: { type: string, enum: [syllable] }
+        - type: object
+          required: [type, segments]
+          properties:
+            type: { type: string, enum: [word] }
+            segments:
+              type: array
+              items:
+                type: object
+                required: [position, sound]
+                properties:
+                  position: { type: integer, minimum: 0 }
+                  sound: { $ref: '#/components/schemas/LibrarySoundView' }
+        - type: object
+          required: [type]
+          properties:
+            type: { type: string, enum: [sentence] }
+    LibraryUsedByApp:
+      type: object
+      required: [appId, appName, contents]
+      properties:
+        appId: { type: string, format: uuid }
+        appName: { type: string }
+        contents:
+          type: array
+          items:
+            type: object
+            required: [contentId, contentName, langCode, active, references]
+            properties:
+              contentId: { type: string, format: uuid }
+              contentName: { type: string }
+              langCode: { type: string }
+              active: { type: boolean, description: Some live version is on the app's active schema version. }
+              references:
+                type: array
+                items:
+                  type: object
+                  required: [path, type, id]
+                  properties:
+                    path: { type: string, description: JSON Pointer. }
+                    type: { type: string }
+                    id: { type: string }
+    LibraryAssetDetail:
+      allOf:
+        - $ref: '#/components/schemas/LibraryAssetSummary'
+        - type: object
+          required: [detail, usedBy]
+          properties:
+            detail: { $ref: '#/components/schemas/LibraryAssetDetailPart' }
+            usedBy: { type: array, items: { $ref: '#/components/schemas/LibraryUsedByApp' }, description: By app name, then content name; empty when unused. }
     LibraryCounts:
       type: object
       required: [total, missingAudio]

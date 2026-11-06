@@ -96,7 +96,7 @@ There is no backfill and no reconcile anywhere (research RD1); syllable composit
     validation, routes (`GET /summary`, `GET /assets`), mount `/api/library` in `app.ts`, openapi tag `library`.
     `usedByApps` is `[]`, `latestSnapshotId` null, `usedBy` not yet accepted (T013, T015).
 
-- [ ] T008 [US1] Asset detail (FR-009 without usedBy).
+- [X] T008 [US1] Asset detail (FR-009 without usedBy).
   - **Red first**: detail of a grapheme (notes, image flag, sounds with audio paths), phoneme (sounds using it), word
     (ordered segments), syllable and sentence (no segments); 404 unknown/retired, 400 malformed; same id as
     `/api/words/{id}`.

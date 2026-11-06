@@ -37,3 +37,45 @@ export interface LibraryPage {
   limit: number;
   offset: number;
 }
+
+/** A sound of a grapheme or word segment, with its phoneme and where its audio is. */
+export interface SoundView {
+  id: string;
+  graphemeId: string;
+  graphemeText: string;
+  phoneme: { id: string; label: string; ipa: string | null };
+  hasAudio: boolean;
+  audioUrl: string | null;
+  sortOrder: number;
+}
+
+export interface SegmentView {
+  position: number;
+  sound: SoundView;
+}
+
+export interface UsedByContent {
+  contentId: string;
+  contentName: string;
+  langCode: string;
+  active: boolean;
+  references: { path: string; type: string; id: string }[];
+}
+
+export interface UsedByApp {
+  appId: string;
+  appName: string;
+  contents: UsedByContent[];
+}
+
+export type LibraryAssetDetailPart =
+  | { type: 'grapheme'; notes: string; hasImage: boolean; sounds: SoundView[] }
+  | { type: 'phoneme'; ipa: string | null; sounds: SoundView[] }
+  | { type: 'syllable' }
+  | { type: 'word'; segments: SegmentView[] }
+  | { type: 'sentence' };
+
+export interface LibraryAssetDetail extends LibraryAssetSummary {
+  detail: LibraryAssetDetailPart;
+  usedBy: UsedByApp[];
+}

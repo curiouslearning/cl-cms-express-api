@@ -1,7 +1,8 @@
+import { NotFoundError } from '@/shared/http/errors';
 import { ASSET_TYPES, type AssetType } from '@/shared/data/asset-registry';
 import type { LibraryAssetRecord, LibraryRepository } from './library.repository';
 import type { AssetSource, SourceItem } from './library.source';
-import type { LibraryAssetSummary, LibraryCounts, LibraryPage, LibrarySummary } from './library.types';
+import type { LibraryAssetDetail, LibraryAssetSummary, LibraryCounts, LibraryPage, LibrarySummary } from './library.types';
 import type { ListQuery } from './library.validation';
 
 export interface LibraryReadDeps {
@@ -16,6 +17,8 @@ export interface LibraryReadDeps {
 export interface LibraryReadService {
   summary: (languageCode: string) => Promise<LibrarySummary>;
   list: (query: ListQuery) => Promise<LibraryPage>;
+  /** One live asset with its type-specific part (404 for an unknown or retired id). */
+  detail: (id: string) => Promise<LibraryAssetDetail>;
 }
 
 /** Locale-aware text order, then id (the order every phonics list uses). */
@@ -77,6 +80,18 @@ export function createLibraryReadService({ registry, sources, latestSnapshotId =
         .map((item) => summaryOf(item, rows))
         .sort(sort === 'updatedAt' ? byUpdated : byText);
       return { items: matches.slice(offset, offset + limit), total: matches.length, limit, offset };
+    },
+
+    detail: async (id) => {
+      const row = await registry.findAsset(id);
+      if (!row || row.retiredAt !== null) throw new NotFoundError(`Library asset "${id}" not found`);
+      let item: SourceItem | undefined;
+      for (const source of sources) {
+        item = await source.find(id);
+        if (item) break;
+      }
+      if (!item) throw new Error(`Library asset ${id} has a live registry row but no asset; reset and re-seed the database`);
+      return { ...summaryOf(item, new Map([[id, row]])), detail: item.detail, usedBy: [] };
     },
   };
 }

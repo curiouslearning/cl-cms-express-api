@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import type { LibraryReadService } from './library.read.service';
-import { listQuerySchema, summaryQuerySchema } from './library.validation';
+import { idParamsSchema, listQuerySchema, summaryQuerySchema } from './library.validation';
 
 /** Mounted at /api/library: the unified read API (spec 019). Reads need a signed-in user, nothing more. */
 export function createLibraryRouter(read: LibraryReadService): Router {
@@ -12,6 +12,10 @@ export function createLibraryRouter(read: LibraryReadService): Router {
 
   router.get('/assets', async (req, res) => {
     res.json(await read.list(listQuerySchema.parse(req.query)));
+  });
+
+  router.get('/assets/:id', async (req, res) => {
+    res.json(await read.detail(idParamsSchema.parse(req.params).id));
   });
 
   return router;
