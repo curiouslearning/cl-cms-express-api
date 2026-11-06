@@ -172,6 +172,9 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
+    environment:
+      # INFRA_REPO_TOKEN is an Environment secret of `test` (main only), so no other branch's workflow can read it.
+      name: test
     concurrency:
       # One at a time, never cancelled: an older run must not replace a newer pin pull request midway.
       group: pin-test
