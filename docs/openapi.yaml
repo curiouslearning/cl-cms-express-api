@@ -1450,6 +1450,13 @@ paths:
         - name: audio
           in: query
           schema: { type: string, enum: [missing, linked] }
+        - name: usedBy
+          in: query
+          description: '`any` (used by some app), `none`, or an app id. An id that is not an existing app is `400 VALIDATION_ERROR` on `usedBy`.'
+          schema:
+            oneOf:
+              - { type: string, enum: [any, none] }
+              - { type: string, format: uuid }
         - name: sort
           in: query
           description: '`text` (default; locale-aware, then id) or `updatedAt` (newest first).'
@@ -1475,7 +1482,7 @@ paths:
       tags: [library]
       operationId: getLibraryAsset
       summary: One asset with its type-specific part and where it is used
-      description: The id is the asset's own id, so it also works with `/api/words/{id}` and the other phonics routes. `usedBy` is empty until the "used by" feature (spec 019 T013).
+      description: The id is the asset's own id, so it also works with `/api/words/{id}` and the other phonics routes. `usedBy` groups the apps, contents and reference paths that use the asset (a phoneme through its sounds).
       x-roles: [admin, user, contributor]
       responses:
         '200':
@@ -1483,6 +1490,23 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/LibraryAssetDetail' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/library/assets/{id}/usages:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [library]
+      operationId: listLibraryAssetUsages
+      summary: Where an asset is used, exactly as the asset's own `.../usages` route lists it (any asset type)
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: The usages, by app name, content name, language, schema revision.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Usage' } }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }

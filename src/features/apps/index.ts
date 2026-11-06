@@ -72,6 +72,10 @@ export interface AppsModule {
   references: {
     count: (targets: readonly { type: string; id: string }[]) => Promise<number>;
     usages: (targets: readonly { type: string; id: string }[]) => Promise<Usage[]>;
+    /** Distinct (reference kind, target id, app) of every live reference (spec 019, the library's "used by"). */
+    targetApps: () => Promise<{ refType: string; targetId: string; appId: string; appName: string }[]>;
+    /** Whether an app exists (spec 019). */
+    appExists: (id: string) => Promise<boolean>;
   };
   /** Mounted at PUBLIC_CONTENTS_PATH: public, any origin. */
   publicContents: Router;
@@ -92,6 +96,8 @@ export function appsModule({ publicApiBase, ...deps }: AppsModuleDeps): AppsModu
     references: {
       count: (targets) => deps.repository.countReferences(targets),
       usages: async (targets) => (await deps.repository.findUsages(targets)).map(toUsage),
+      targetApps: () => deps.repository.targetApps(),
+      appExists: (id) => deps.repository.appExists(id),
     },
   };
 }

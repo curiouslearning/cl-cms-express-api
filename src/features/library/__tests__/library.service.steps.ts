@@ -52,7 +52,11 @@ const steps: StepDefinitions = ({ given, when, then }) => {
       list: (code) => Promise.resolve(items.filter((item) => item.asset.languageCode === code)),
       find: (id) => Promise.resolve(items.find((item) => item.asset.id === id)),
     };
-    service = createLibraryReadService({ registry: registry.repository, sources: [source] });
+    service = createLibraryReadService({
+      registry: registry.repository,
+      sources: [source],
+      references: { usages: () => Promise.resolve([]), targetApps: () => Promise.resolve([]), appExists: () => Promise.resolve(true) },
+    });
   });
 
   given(/^the registry row of "(.*)" is retired$/, async (id: string) => {

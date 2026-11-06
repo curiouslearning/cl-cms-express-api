@@ -211,7 +211,11 @@ export function buildCms({
     objects: repos.objects,
     mediaLimits: { media: uploadLimits?.media, tempRoot: uploadLimits?.tempRoot },
     // The apps feature is built next; the port is only called once it exists.
-    references: { usages: (targets) => apps.references.usages(targets) },
+    references: {
+      usages: (targets) => apps.references.usages(targets),
+      targetApps: () => apps.references.targetApps(),
+      appExists: (id) => apps.references.appExists(id),
+    },
     sources: [{ types: ['grapheme', 'phoneme', 'word'], ...phonics.librarySource }],
   });
   const apps = appsModule({

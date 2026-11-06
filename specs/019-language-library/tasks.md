@@ -135,7 +135,7 @@ There is no backfill and no reconcile anywhere (research RD1); syllable composit
 
 ## Phase 5: Used by (US3, P2)
 
-- [ ] T013 [US3] "Used by": apps ports, list filter, detail, usages endpoint (FR-009, FR-010, R6, G9).
+- [X] T013 [US3] "Used by": apps ports, list filter, detail, usages endpoint (FR-009, FR-010, R6, G9).
   - **Red first**: `apps.repository.feature`: `targetApps()` returns distinct `(refType, targetId, appId, appName)` of
     live references only; `appExists(id)`. `library.read.api.feature` with a seeded FTM content referencing a word and a
     grapheme: items carry `usedByApps`; `usedBy=<appId>|any|none` return exact sets; `usedBy=<uuid of no app>` is 400 and a

@@ -1,11 +1,32 @@
-import { NotFoundError } from '@/shared/http/errors';
+import { NotFoundError, ValidationError } from '@/shared/http/errors';
 import { ASSET_TYPES, type AssetType } from '@/shared/data/asset-registry';
 import type { LibraryAssetRecord, LibraryRepository } from './library.repository';
-import type { AssetSource, SourceItem } from './library.source';
-import type { LibraryAssetDetail, LibraryAssetSummary, LibraryCounts, LibraryPage, LibrarySummary } from './library.types';
+import type { AssetSource, SourceItem, SourceTarget } from './library.source';
+import type { LibraryAssetDetail, LibraryAssetSummary, LibraryCounts, LibraryPage, LibrarySummary, UsedByApp } from './library.types';
 import type { ListQuery } from './library.validation';
 
+/** One live content version that references an asset (the fields the library groups; apps' `Usage` has more). */
+export interface UsageLike {
+  appId: string;
+  appName: string;
+  contentId: string;
+  contentName: string;
+  langCode: string;
+  active: boolean;
+  references: { path: string; type: string; id: string }[];
+}
+
+/** What the library asks the apps feature (wired in app.ts). */
+export interface LibraryReferences {
+  /** One usage per live content version referencing any of the targets. */
+  usages: (targets: readonly SourceTarget[]) => Promise<UsageLike[]>;
+  /** Distinct (kind, target, app) of every live reference, in one query. */
+  targetApps: () => Promise<{ refType: string; targetId: string; appId: string; appName: string }[]>;
+  appExists: (id: string) => Promise<boolean>;
+}
+
 export interface LibraryReadDeps {
+  references: LibraryReferences;
   /** The registry, read side. */
   registry: LibraryRepository;
   /** Who owns each asset type (phonics, the library's own syllables and sentences). */
@@ -17,6 +38,8 @@ export interface LibraryReadDeps {
 export interface LibraryReadService {
   summary: (languageCode: string) => Promise<LibrarySummary>;
   list: (query: ListQuery) => Promise<LibraryPage>;
+  /** Usages of a live asset (404 otherwise), exactly as the asset's own route lists them. */
+  usages: (id: string) => Promise<UsageLike[]>;
   /** One live asset with its type-specific part (404 for an unknown or retired id). */
   detail: (id: string) => Promise<LibraryAssetDetail>;
 }
@@ -26,7 +49,40 @@ const byText = (a: LibraryAssetSummary, b: LibraryAssetSummary): number => a.tex
 const byUpdated = (a: LibraryAssetSummary, b: LibraryAssetSummary): number =>
   b.updatedAt.localeCompare(a.updatedAt) || byText(a, b);
 
-export function createLibraryReadService({ registry, sources, latestSnapshotId = () => Promise.resolve(null) }: LibraryReadDeps): LibraryReadService {
+const byName = (a: { name: string; id: string }, b: { name: string; id: string }): number => a.name.localeCompare(b.name) || a.id.localeCompare(b.id);
+const byCodeUnits = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
+/** Usages grouped by app, then content, then reference (by app name, content name, path). */
+function groupUsages(usages: readonly UsageLike[]): UsedByApp[] {
+  const apps = new Map<string, { appId: string; appName: string; contents: Map<string, UsedByApp['contents'][number]> }>();
+  for (const usage of usages) {
+    const app = apps.get(usage.appId) ?? { appId: usage.appId, appName: usage.appName, contents: new Map<string, UsedByApp['contents'][number]>() };
+    const content: UsedByApp['contents'][number] = app.contents.get(usage.contentId) ?? {
+      contentId: usage.contentId,
+      contentName: usage.contentName,
+      langCode: usage.langCode,
+      active: false,
+      references: [],
+    };
+    content.active = content.active || usage.active;
+    for (const ref of usage.references) {
+      if (!content.references.some((r) => r.path === ref.path && r.type === ref.type && r.id === ref.id)) content.references.push({ ...ref });
+    }
+    app.contents.set(usage.contentId, content);
+    apps.set(usage.appId, app);
+  }
+  return [...apps.values()]
+    .sort((a, b) => byName({ name: a.appName, id: a.appId }, { name: b.appName, id: b.appId }))
+    .map((app) => ({
+      appId: app.appId,
+      appName: app.appName,
+      contents: [...app.contents.values()]
+        .sort((a, b) => byName({ name: a.contentName, id: a.contentId }, { name: b.contentName, id: b.contentId }))
+        .map((content) => ({ ...content, references: content.references.sort((a, b) => byCodeUnits(a.path, b.path)) })),
+    }));
+}
+
+export function createLibraryReadService({ registry, sources, references, latestSnapshotId = () => Promise.resolve(null) }: LibraryReadDeps): LibraryReadService {
   /** Every asset of one type, as the sources report it, in no particular order. */
   const itemsOf = async (languageCode: string, type: AssetType): Promise<SourceItem[]> => {
     const lists = await Promise.all(sources.filter((source) => source.types.includes(type)).map((source) => source.list(languageCode)));
@@ -37,7 +93,27 @@ export function createLibraryReadService({ registry, sources, latestSnapshotId =
   const liveRows = async (languageCode: string): Promise<Map<string, LibraryAssetRecord>> =>
     new Map((await registry.listAssets(languageCode)).filter((row) => row.retiredAt === null).map((row) => [row.id, row]));
 
-  const summaryOf = ({ asset }: SourceItem, rows: Map<string, LibraryAssetRecord>): LibraryAssetSummary => {
+  /** `kind:target` -> the apps whose live content references it (one query). */
+  type AppIndex = Map<string, Map<string, string>>;
+  const appIndex = async (): Promise<AppIndex> => {
+    const index: AppIndex = new Map();
+    for (const row of await references.targetApps()) {
+      const key = `${row.refType}:${row.targetId}`;
+      const apps = index.get(key) ?? new Map<string, string>();
+      apps.set(row.appId, row.appName);
+      index.set(key, apps);
+    }
+    return index;
+  };
+  const appsUsing = (index: AppIndex, targets: readonly SourceTarget[]): { appId: string; appName: string }[] => {
+    const apps = new Map<string, string>();
+    for (const target of targets) for (const [appId, appName] of index.get(`${target.type}:${target.id}`) ?? []) apps.set(appId, appName);
+    return [...apps]
+      .map(([appId, appName]) => ({ appId, appName }))
+      .sort((a, b) => byName({ name: a.appName, id: a.appId }, { name: b.appName, id: b.appId }));
+  };
+
+  const summaryOf = ({ asset }: SourceItem, rows: Map<string, LibraryAssetRecord>, usedByApps: { appId: string; appName: string }[]): LibraryAssetSummary => {
     const row = rows.get(asset.id);
     // An asset without a registry row is a defect (written outside the transactional path): fail loudly, never hide it.
     if (!row) throw new Error(`Library asset ${asset.id} (${asset.type}) has no live registry row; reset and re-seed the database`);
@@ -54,10 +130,23 @@ export function createLibraryReadService({ registry, sources, latestSnapshotId =
       audioUrl: asset.audioUrl,
       soundsWithAudio: asset.soundsWithAudio,
       soundsTotal: asset.soundsTotal,
-      usedByApps: [],
+      usedByApps,
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),
     };
+  };
+
+  /** A live asset's registry row and source item (404 for an unknown or retired id). */
+  const liveItem = async (id: string): Promise<{ row: LibraryAssetRecord; item: SourceItem }> => {
+    const row = await registry.findAsset(id);
+    if (!row || row.retiredAt !== null) throw new NotFoundError(`Library asset "${id}" not found`);
+    let item: SourceItem | undefined;
+    for (const source of sources) {
+      item = await source.find(id);
+      if (item) break;
+    }
+    if (!item) throw new Error(`Library asset ${id} has a live registry row but no asset; reset and re-seed the database`);
+    return { row, item };
   };
 
   return {
@@ -70,28 +159,33 @@ export function createLibraryReadService({ registry, sources, latestSnapshotId =
       return { languageCode, counts, latestSnapshotId: await latestSnapshotId(languageCode) };
     },
 
-    list: async ({ language, type, q, tag, audio, sort, limit, offset }) => {
+    list: async ({ language, type, q, tag, audio, usedBy, sort, limit, offset }) => {
+      if (usedBy !== undefined && usedBy !== 'any' && usedBy !== 'none' && !(await references.appExists(usedBy))) {
+        throw new ValidationError(`Unknown app "${usedBy}"`, [{ path: ['usedBy'], message: `Unknown app "${usedBy}"` }]);
+      }
       const rows = await liveRows(language);
+      const index = await appIndex();
       const needle = q?.toLowerCase();
       const matches = (await itemsOf(language, type))
         .filter(({ asset }) => needle === undefined || needle === '' || asset.text.toLowerCase().includes(needle))
         .filter(({ asset }) => type !== 'word' || tag === undefined || tag === '' || asset.tags.includes(tag))
         .filter(({ asset }) => audio === undefined || asset.audioState === audio)
-        .map((item) => summaryOf(item, rows))
+        .map((item) => summaryOf(item, rows, appsUsing(index, item.asset.targets)))
+        .filter((summary) => usedBy === undefined || (usedBy === 'any' ? summary.usedByApps.length > 0 : usedBy === 'none' ? summary.usedByApps.length === 0 : summary.usedByApps.some((app) => app.appId === usedBy)))
         .sort(sort === 'updatedAt' ? byUpdated : byText);
       return { items: matches.slice(offset, offset + limit), total: matches.length, limit, offset };
     },
 
     detail: async (id) => {
-      const row = await registry.findAsset(id);
-      if (!row || row.retiredAt !== null) throw new NotFoundError(`Library asset "${id}" not found`);
-      let item: SourceItem | undefined;
-      for (const source of sources) {
-        item = await source.find(id);
-        if (item) break;
-      }
-      if (!item) throw new Error(`Library asset ${id} has a live registry row but no asset; reset and re-seed the database`);
-      return { ...summaryOf(item, new Map([[id, row]])), detail: item.detail, usedBy: [] };
+      const { row, item } = await liveItem(id);
+      const usages = await references.usages(item.asset.targets);
+      return {
+        ...summaryOf(item, new Map([[id, row]]), appsUsing(await appIndex(), item.asset.targets)),
+        detail: item.detail,
+        usedBy: groupUsages(usages),
+      };
     },
+
+    usages: async (id) => references.usages((await liveItem(id)).item.asset.targets),
   };
 }

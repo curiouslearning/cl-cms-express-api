@@ -61,6 +61,14 @@ export interface ContentVersionItem extends AppContentVersionRecord {
   live: boolean;
 }
 
+/** A live reference target and the app whose content holds it. */
+export interface TargetAppRecord {
+  refType: string;
+  targetId: string;
+  appId: string;
+  appName: string;
+}
+
 export interface ReferenceTargetRecord {
   type: string;
   id: string;
@@ -340,6 +348,10 @@ export interface AppsRepository {
   listReferences: (contentVersionIds: readonly string[]) => Promise<AppContentReferenceRecord[]>;
   /** Distinct existing contents with a live version referencing any of the targets (every schema version). */
   countReferences: (targets: readonly ReferenceTargetRecord[]) => Promise<number>;
+  /** Distinct (reference kind, target id, app) of every live reference, in one query (spec 019: the library's "used by"). */
+  targetApps: () => Promise<TargetAppRecord[]>;
+  /** Whether an app exists (spec 019: an unknown app in a library filter is a 400). */
+  appExists: (id: string) => Promise<boolean>;
   /** One usage per live content version referencing any of the targets, by app, content, language, revision. */
   findUsages: (targets: readonly ReferenceTargetRecord[]) => Promise<UsageRecord[]>;
   /** Contents this release did not write last (`syncedAt` null or not `updatedAt`), optionally of one app, by id. */

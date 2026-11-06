@@ -21,6 +21,7 @@ import {
   type ReferenceTargetRecord,
   type ReferencesGone,
   type SchemaVersionWrite,
+  type TargetAppRecord,
   type UsageRecord,
 } from './apps.repository';
 import { mirrorSchemaOf } from './apps.mirror';
@@ -356,6 +357,17 @@ export function createMockAppsRepository(
       ),
     countReferences: (targets) =>
       Promise.resolve(new Set(references.filter(matches(targets)).filter((r) => contents.has(r.contentId)).map((r) => r.contentId)).size),
+    targetApps: () => {
+      const seen = new Map<string, TargetAppRecord>();
+      for (const r of references) {
+        const content = contents.get(r.contentId);
+        const app = content ? apps.get(content.appId) : undefined;
+        if (!content || !app) continue;
+        seen.set(`${r.refType}\u0000${r.targetId}\u0000${app.id}`, { refType: r.refType, targetId: r.targetId, appId: app.id, appName: app.name });
+      }
+      return Promise.resolve([...seen.values()]);
+    },
+    appExists: (id) => Promise.resolve(apps.has(id)),
     findUsages: (targets) => {
       const byVersion = new Map<string, AppContentReferenceRecord[]>();
       for (const r of references.filter(matches(targets))) byVersion.set(r.contentVersionId, [...(byVersion.get(r.contentVersionId) ?? []), r]);

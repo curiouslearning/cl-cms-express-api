@@ -554,6 +554,18 @@ export function createPostgresAppsRepository(
       );
     },
     countReferences: (targets) => countReferencesIn(db, targets),
+    targetApps: async () =>
+      db
+        .selectDistinct({
+          refType: appContentReferencesTable.refType,
+          targetId: appContentReferencesTable.targetId,
+          appId: appsTable.id,
+          appName: appsTable.name,
+        })
+        .from(appContentReferencesTable)
+        .innerJoin(appContentsTable, eq(appContentsTable.id, appContentReferencesTable.contentId))
+        .innerJoin(appsTable, eq(appsTable.id, appContentsTable.appId)),
+    appExists: async (id) => (await findApp(id)) !== undefined,
     findUsages: async (targets) => {
       if (targets.length === 0) return [];
       const rows = await db

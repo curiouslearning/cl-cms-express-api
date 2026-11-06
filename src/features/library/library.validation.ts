@@ -15,6 +15,8 @@ export const listQuerySchema = z.object({
   q: z.string().trim().max(100).optional(),
   tag: z.string().trim().max(40).optional(),
   audio: z.enum(['missing', 'linked']).optional(),
+  /** `any`, `none` or an app id (an id that is not an app is a 400, checked by the service). */
+  usedBy: z.union([z.enum(['any', 'none']), z.uuid()]).optional(),
   sort: z.enum(['text', 'updatedAt']).default('text'),
   limit: z.coerce.number().int().min(1).max(200).default(50),
   offset: z.coerce.number().int().min(0).default(0),

@@ -1,7 +1,7 @@
 // The language library (spec 019, CLT-121): the asset registry with stable keys, syllables, sentences, the unified
 // read API and snapshots.
 import type { Router } from 'express';
-import { createLibraryReadService } from './library.read.service';
+import { createLibraryReadService, type LibraryReferences } from './library.read.service';
 import { createLibraryRouter } from './library.routes';
 import { createSentenceSchema, createSyllableSchema, updateSentenceSchema, updateSyllableSchema } from './library.validation';
 import { createSentencesService, createSyllablesService, type LibraryServiceDeps } from './library.service';
@@ -26,18 +26,13 @@ export { LIBRARY_OBJECT_PREFIXES } from './library.media';
 export type { AssetSource, SourceItem } from './library.source';
 export type { LibraryAssetSummary, LibraryPage, LibrarySummary } from './library.types';
 
-/** One live content version that references an asset (apps' `Usage`; the library passes it through). */
-export interface UsagePorts {
-  usages: (targets: readonly { type: string; id: string }[]) => Promise<unknown[]>;
-}
-
 export interface LibraryModuleDeps extends LibraryServiceDeps {
   /** Where the audio files are stored. */
   objects: ObjectStore;
   /** Upload limit per file (default 5 MB) and where uploads stream to. */
   mediaLimits?: { media?: number | undefined; tempRoot?: string | undefined } | undefined;
   /** Supplied by the apps feature (wired in app.ts): where an asset is used. */
-  references: UsagePorts;
+  references: LibraryReferences;
   /** The other features' assets; phonics supplies graphemes, phonemes and words (wired in src/app.ts). */
   sources: readonly AssetSource[];
 }
@@ -74,7 +69,7 @@ export function libraryModule({ sources, objects, mediaLimits = {}, references, 
     ...(deps.now ? { now: deps.now } : {}),
   });
   const limits: MediaLimits = { media: mediaLimits.media ?? DEFAULT_MEDIA_LIMIT, tempRoot: mediaLimits.tempRoot };
-  const read = createLibraryReadService({ registry: deps.repository, sources: [...sources, ...libraryOwnSources(deps.repository)] });
+  const read = createLibraryReadService({ registry: deps.repository, references, sources: [...sources, ...libraryOwnSources(deps.repository)] });
   return {
     library: createLibraryRouter(read),
     syllables: createTextAssetRouter({
