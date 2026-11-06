@@ -32,7 +32,7 @@ A test (`src/config/__tests__/env-docs.feature`) fails if this file, `.env.examp
 | `PG_POOL_MAX` | no | `8` | no | default | per instance; `3` on the shared test instance (db-f1-micro: 25 connections in all; the arithmetic is in `docs/deploy.md`, "Database") |
 | `PG_POOL_IDLE_MS` | no | `30000` | no | default | default |
 | `PG_POOL_CONNECT_TIMEOUT_MS` | no | `10000` | no | default | default |
-| `OBJECT_STORE_DIR` | no | `data/objects` | no | default; delete the folder to reseed (`db:reset` also clears its phonics files) | a writable path (the image creates `data/objects`) while `OBJECT_STORE_DRIVER=local` |
+| `OBJECT_STORE_DIR` | no | `data/objects` | no | default; delete the folder to reseed (`db:reset` also clears its phonics and library files) | a writable path (the image creates `data/objects`) while `OBJECT_STORE_DRIVER=local` |
 | `OBJECT_STORE_DRIVER` | no | `local` | no | `local` (files under `OBJECT_STORE_DIR`) | `gcs` once the environment has its bucket (spec 009): files in `GCS_CMS_BUCKET` |
 | `GCS_CMS_BUCKET` | when `OBJECT_STORE_DRIVER=gcs` | (none) | no | leave empty | the CMS bucket name; the Cloud Run service account needs `roles/storage.objectAdmin` on it. Credentials are Application Default Credentials (the service account); never a key file |
 | `CORS_ORIGINS` | only for a cross-origin SPA | (empty) | no | empty (same origin via the dev proxy, D4) | depends on M1: empty for same-origin hosting, else the SPA origin(s), comma-separated |
@@ -115,9 +115,20 @@ port of your block and point `DATABASE_URL` at it:
 3. `npm run dev`. `GET /health/ready` lists `"database": "ok"`.
 
 `npm run db:reset` returns the database to the freshly seeded state (it drops and recreates the schema, then migrates
-and seeds) and removes the local phonics files (`graphemes/`, `words/` under `OBJECT_STORE_DIR`; never a GCS
-bucket). `db:seed` and `db:reset` refuse any `DATABASE_URL` that is not on this machine. The driver is the
+and seeds) and removes the local phonics and library files (`graphemes/`, `words/`, `syllables/`, `sentences/` under
+`OBJECT_STORE_DIR`; never a GCS bucket). `db:seed` and `db:reset` refuse any `DATABASE_URL` that is not on this machine. The driver is the
 pure-JavaScript `pg`, so no C++ build tools are needed.
+
+**The language library (spec 019, CLT-121) needs a reset and re-seed once.** Every asset (grapheme, phoneme, word,
+syllable, sentence) has a registry row (`library_assets`, with its stable key) that is written in the same transaction
+as the asset; the migrations create the tables empty and nothing backfills rows for assets that already exist. So
+after migrating 0015 to 0020 an existing database must be reset and re-seeded: locally `npm run db:reset`; in the
+`test` environment, reset and re-seed the database after the migrations (the only deployed environment). Until then a
+library read (`GET /api/library/*`) of an asset written before the migrations answers 500 naming the asset, instead of
+hiding it. An API image older than this feature that is still running during a rolling deploy writes assets without
+registry rows (accepted test-only risk). Endpoints: `/api/library/summary`, `/api/library/assets`,
+`/api/library/assets/{id}` (and `.../usages`), `/api/library/snapshots`, `/api/syllables`, `/api/sentences`
+(see `docs/openapi.yaml`).
 
 ### Migrating a deployed database
 

@@ -170,7 +170,7 @@ There is no backfill and no reconcile anywhere (research RD1); syllable composit
 
 ## Phase 7: Polish
 
-- [ ] T016 [Polish] End-to-end scenario, docs sweep, gates.
+- [X] T016 [Polish] End-to-end scenario, docs sweep, gates.
   - **Red first**: `library.api.feature` end to end (quickstart steps 2 to 8 on mocks); `db:seed` twice is idempotent
     for the registry, syllables, sentences; `db:reset` clears the library object prefixes; the openapi contract test
     covers every library, syllable, sentence and snapshot operation; a db scenario: after the whole seed, every asset

@@ -9,3 +9,6 @@
 - [x] Phonics routes backward compatible (FR-006); migrations expand-only with downs (FR-020).
 - [x] Success criteria are measurable and technology-agnostic where possible.
 - [x] Review decisions RD1-RD5 applied (transactional registry, snapshot rules, composition dropped, frontend contract G1-G9).
+- [x] Implementation (tasks T001-T016): every task is one commit with its scenarios; the contract test lists every
+  library, syllable, sentence and snapshot operation; the registry invariant holds after the seed
+  (`src/shared/db/__tests__/registry.db.feature`).
