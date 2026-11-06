@@ -14,6 +14,8 @@ export const graphemesTable = pgTable(
     notes: text('notes').notNull().default(''),
     imageKey: text('image_key'),
     imageType: text('image_type'),
+    /** Fingerprint of the stored image (spec 019), written with `image_key`. */
+    imageFingerprint: text('image_fingerprint'),
     createdAt: instant('created_at').notNull(),
     updatedAt: instant('updated_at').notNull(),
   },
@@ -43,6 +45,8 @@ export const graphemeSoundsTable = pgTable(
     phonemeId: text('phoneme_id').notNull(),
     audioKey: text('audio_key'),
     audioType: text('audio_type'),
+    /** Fingerprint of the stored audio (spec 019), written with `audio_key`. */
+    audioFingerprint: text('audio_fingerprint'),
     sortOrder: integer('sort_order').notNull(),
     createdAt: instant('created_at').notNull(),
     updatedAt: instant('updated_at').notNull(),
@@ -67,6 +71,8 @@ export const wordsTable = pgTable(
     tags: json('tags').$type<string[]>(),
     audioKey: text('audio_key'),
     audioType: text('audio_type'),
+    /** Fingerprint of the stored audio (spec 019), written with `audio_key`. */
+    audioFingerprint: text('audio_fingerprint'),
     createdAt: instant('created_at').notNull(),
     updatedAt: instant('updated_at').notNull(),
   },

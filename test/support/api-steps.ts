@@ -527,6 +527,33 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     expect(await ctx.repositories.objects.exists(fill(key))).toBe(!not);
   });
 
+  /** The stored file fingerprint (spec 019 R8) of a word's audio, a sound's audio or a grapheme's image, by id. */
+  const storedFingerprint = async (kind: string, id: string): Promise<string | null | undefined> => {
+    if (kind === 'word') return (await ctx.repositories.phonics.findWord(fill(id)))?.audioFingerprint;
+    if (kind === 'sound') return (await ctx.repositories.phonics.findSound(fill(id)))?.audioFingerprint;
+    return (await ctx.repositories.phonics.findGrapheme(fill(id)))?.imageFingerprint;
+  };
+
+  then(/^the stored fingerprint of the (word|sound|grapheme) "([^"]*)" should be (none|set)$/, async (kind: string, id: string, state: string) => {
+    const value = await storedFingerprint(kind, id);
+    if (state === 'none') expect(value).toBeNull();
+    else expect(value).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  when(/^I remember the stored fingerprint of the (word|sound|grapheme) "([^"]*)" as "([^"]*)"$/, async (kind: string, id: string, name: string) => {
+    remembered[name] = (await storedFingerprint(kind, id)) ?? '';
+  });
+
+  then(
+    /^the stored fingerprint of the (word|sound|grapheme) "([^"]*)" should (not )?equal the remembered "([^"]*)"$/,
+    async (kind: string, id: string, not: string | undefined, name: string) => {
+      const value = (await storedFingerprint(kind, id)) ?? '';
+      expect(value).not.toBe('');
+      if (not) expect(value).not.toBe(remembered[name]);
+      else expect(value).toBe(remembered[name]);
+    },
+  );
+
   when(/^the stored object "([^"]*)" disappears$/, async (key: string) => {
     await ctx.repositories.objects.delete(fill(key));
   });

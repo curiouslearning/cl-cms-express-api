@@ -236,7 +236,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   given(/^the word "(.*)" already exists without segments$/, async (value: string) => {
     const at = new Date('2026-10-14T00:00:00.000Z');
     await repository.insertWord(
-      { id: '77777777-0000-4000-8000-000000000001', languageCode: 'en', text: value, gloss: null, tags: null, audioKey: null, audioType: null, createdAt: at, updatedAt: at },
+      { id: '77777777-0000-4000-8000-000000000001', languageCode: 'en', text: value, gloss: null, tags: null, audioKey: null, audioType: null, audioFingerprint: null, createdAt: at, updatedAt: at },
       [],
     );
   });

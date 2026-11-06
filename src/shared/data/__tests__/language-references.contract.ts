@@ -26,6 +26,7 @@ export const languageReferencesContract =
       notes: '',
       imageKey: null,
       imageType: null,
+      imageFingerprint: null,
       createdAt: at,
       updatedAt: at,
     });
@@ -45,6 +46,7 @@ export const languageReferencesContract =
       tags: null,
       audioKey: null,
       audioType: null,
+      audioFingerprint: null,
       createdAt: at,
       updatedAt: at,
     });

@@ -16,6 +16,7 @@ const grapheme = (languageCode: string, text: string): GraphemeRecord => ({
   notes: '',
   imageKey: null,
   imageType: null,
+  imageFingerprint: null,
   createdAt: nextTime(),
   updatedAt: nextTime(),
 });
@@ -35,6 +36,7 @@ const sound = (graphemeId: string, phonemeId: string, sortOrder: number): SoundR
   phonemeId,
   audioKey: null,
   audioType: null,
+  audioFingerprint: null,
   sortOrder,
   createdAt: nextTime(),
   updatedAt: nextTime(),
@@ -48,6 +50,7 @@ const word = (languageCode: string, text: string): WordRecord => ({
   tags: null,
   audioKey: null,
   audioType: null,
+  audioFingerprint: null,
   createdAt: nextTime(),
   updatedAt: nextTime(),
 });
@@ -381,6 +384,52 @@ export const phonicsRepositoryContract =
       async (text: string, languageCode: string, gloss: string, tags: string) => {
         const row = await wordNamed(text, languageCode);
         expect({ gloss: row.gloss ?? '', tags: row.tags }).toEqual({ gloss, tags: tags === '' ? null : list(tags) });
+      },
+    );
+
+    // Fingerprints (spec 019 T003): written in the same statement as the key, cleared with it.
+    when(
+      /^I attach the file "([^"]*)" with the fingerprint "([^"]*)" to the (word|sound|grapheme image) "([^"]*)" in "([^"]*)"$/,
+      async (key: string, fingerprint: string, kind: string, name: string, languageCode: string) => {
+        const at = nextTime();
+        if (kind === 'word') {
+          result = await repo.updateWord((await wordNamed(name, languageCode)).id, { audioKey: key, audioType: 'audio/mpeg', audioFingerprint: fingerprint, updatedAt: at });
+        } else if (kind === 'sound') {
+          result = await repo.updateSound((await soundNamed(name, name, languageCode)).id, { audioKey: key, audioType: 'audio/mpeg', audioFingerprint: fingerprint, updatedAt: at });
+        } else {
+          result = await repo.updateGrapheme((await graphemeNamed(name, languageCode)).id, { imageKey: key, imageType: 'image/png', imageFingerprint: fingerprint, updatedAt: at });
+        }
+      },
+    );
+
+    when(
+      /^I clear the file of the (word|sound|grapheme image) "([^"]*)" in "([^"]*)"$/,
+      async (kind: string, name: string, languageCode: string) => {
+        const at = nextTime();
+        if (kind === 'word') {
+          result = await repo.updateWord((await wordNamed(name, languageCode)).id, { audioKey: null, audioType: null, audioFingerprint: null, updatedAt: at });
+        } else if (kind === 'sound') {
+          result = await repo.updateSound((await soundNamed(name, name, languageCode)).id, { audioKey: null, audioType: null, audioFingerprint: null, updatedAt: at });
+        } else {
+          result = await repo.updateGrapheme((await graphemeNamed(name, languageCode)).id, { imageKey: null, imageType: null, imageFingerprint: null, updatedAt: at });
+        }
+      },
+    );
+
+    then(
+      /^the (word|sound|grapheme image) "([^"]*)" in "([^"]*)" should have the key "([^"]*)" and the fingerprint "([^"]*)"$/,
+      async (kind: string, name: string, languageCode: string, key: string, fingerprint: string) => {
+        const row =
+          kind === 'word'
+            ? await wordNamed(name, languageCode)
+            : kind === 'sound'
+              ? await soundNamed(name, name, languageCode)
+              : await graphemeNamed(name, languageCode);
+        const stored =
+          'imageKey' in row
+            ? { key: row.imageKey, fingerprint: row.imageFingerprint }
+            : { key: row.audioKey, fingerprint: row.audioFingerprint };
+        expect(stored).toEqual({ key: key === '' ? null : key, fingerprint: fingerprint === '' ? null : fingerprint });
       },
     );
 

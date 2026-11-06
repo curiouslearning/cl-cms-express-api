@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
+import { fileFingerprint } from '@/shared/data/fingerprint';
 import type { ObjectStore } from '@/shared/storage/object-store';
 import { soundAudioKey, wordAudioKey } from './phonics.media';
 import type { GraphemeRecord, PhonemeRecord, PhonicsRepository, SoundRecord, WordRecord } from './phonics.repository';
@@ -157,6 +158,7 @@ export async function seedFtm({
       notes: '',
       imageKey: null,
       imageType: null,
+      imageFingerprint: null,
       createdAt: at,
       updatedAt: at,
     });
@@ -193,6 +195,7 @@ export async function seedFtm({
       phonemeId: p.id,
       audioKey: null,
       audioType: null,
+      audioFingerprint: null,
       sortOrder: existing.reduce((max, s) => Math.max(max, s.sortOrder + 1), 0),
       createdAt: at,
       updatedAt: at,
@@ -212,8 +215,9 @@ export async function seedFtm({
     const bytes = audio(`${tile}.mp3`);
     if (!bytes) continue;
     const key = soundAudioKey(g.id, s.id, 'mp3');
-    await objects.putBytes(key, bytes, AUDIO_TYPE);
-    await repository.updateSound(s.id, { audioKey: key, audioType: AUDIO_TYPE, updatedAt: now() });
+    const stored = await objects.putBytes(key, bytes, AUDIO_TYPE);
+    const audioFingerprint = fileFingerprint('audio', { key, contentType: AUDIO_TYPE, ...stored });
+    await repository.updateSound(s.id, { audioKey: key, audioType: AUDIO_TYPE, audioFingerprint, updatedAt: now() });
     report.soundAudioAttached += 1;
   }
 
@@ -235,6 +239,7 @@ export async function seedFtm({
           tags: null,
           audioKey: null,
           audioType: null,
+          audioFingerprint: null,
           createdAt: at,
           updatedAt: at,
         },
@@ -248,8 +253,9 @@ export async function seedFtm({
     const bytes = audio(entry.audio);
     if (!bytes) continue;
     const key = wordAudioKey(row.id, 'mp3');
-    await objects.putBytes(key, bytes, AUDIO_TYPE);
-    await repository.updateWord(row.id, { audioKey: key, audioType: AUDIO_TYPE, updatedAt: now() });
+    const stored = await objects.putBytes(key, bytes, AUDIO_TYPE);
+    const audioFingerprint = fileFingerprint('audio', { key, contentType: AUDIO_TYPE, ...stored });
+    await repository.updateWord(row.id, { audioKey: key, audioType: AUDIO_TYPE, audioFingerprint, updatedAt: now() });
     report.wordAudioAttached += 1;
   }
   return report;

@@ -318,6 +318,7 @@ export function createPhonicsService({
         notes: input.notes,
         imageKey: null,
         imageType: null,
+        imageFingerprint: null,
         createdAt: at,
         updatedAt: at,
       });
@@ -358,6 +359,7 @@ export function createPhonicsService({
         phonemeId: phoneme.id,
         audioKey: null,
         audioType: null,
+        audioFingerprint: null,
         sortOrder: existing.reduce((max, sound) => Math.max(max, sound.sortOrder + 1), 0),
         createdAt: at,
         updatedAt: at,
@@ -412,6 +414,7 @@ export function createPhonicsService({
           tags: normalizeTags(input.tags),
           audioKey: null,
           audioType: null,
+          audioFingerprint: null,
           createdAt: at,
           updatedAt: at,
         },

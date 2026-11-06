@@ -34,7 +34,7 @@ There is no backfill and no reconcile anywhere (research RD1); syllable composit
   - **Add**: `words.gloss`, `words.tags`, generated `0015_words_gloss_tags.sql` + down (guards for both columns),
     records/patches, fixtures, mock and Postgres repositories, Zod schemas, `Word` type and presentation, openapi.
 
-- [ ] T003 [Foundation] Stored fingerprints on phonics rows (migration 0016, R8, data-model Fingerprints).
+- [X] T003 [Foundation] Stored fingerprints on phonics rows (migration 0016, R8, data-model Fingerprints).
   - **Red first**: `phonics.api.feature` + repository contract: uploading word audio, sound audio and a grapheme image
     stores `audio_fingerprint` / `image_fingerprint` with the key in the same statement; removing the file clears
     both; replacing changes the fingerprint when size or checksum change and keeps it when identical; fixtures without

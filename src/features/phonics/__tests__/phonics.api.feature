@@ -891,6 +891,34 @@ Feature: Phonics API (contract v1: graphemes, phonemes, sounds and words)
     And the object store should hold "graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio.wav"
     And the object store should not hold "graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio.mp3"
 
+  Scenario: Uploading, replacing and removing a file stores or clears its fingerprint with the key (spec 019)
+    Given I am signed in as an editor
+    Then the stored fingerprint of the grapheme "10000000-0000-4000-8000-000000000001" should be none
+    And the stored fingerprint of the sound "30000000-0000-4000-8000-000000000001" should be none
+    When I PUT a "image/png" file of 300 bytes to "/api/graphemes/10000000-0000-4000-8000-000000000001/image"
+    Then the stored fingerprint of the grapheme "10000000-0000-4000-8000-000000000001" should be set
+    When I PUT a "audio/mpeg" file of 1000 bytes to "/api/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio"
+    Then the stored fingerprint of the sound "30000000-0000-4000-8000-000000000001" should be set
+    When I remember the stored fingerprint of the sound "30000000-0000-4000-8000-000000000001" as "first"
+    And I PUT a "audio/mpeg" file of 1000 bytes to "/api/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio"
+    Then the stored fingerprint of the sound "30000000-0000-4000-8000-000000000001" should equal the remembered "first"
+    When I PUT a "audio/mpeg" file of 1200 bytes to "/api/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio"
+    Then the stored fingerprint of the sound "30000000-0000-4000-8000-000000000001" should not equal the remembered "first"
+    When I DELETE "/api/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio"
+    Then the stored fingerprint of the sound "30000000-0000-4000-8000-000000000001" should be none
+    When I DELETE "/api/graphemes/10000000-0000-4000-8000-000000000001/image"
+    Then the stored fingerprint of the grapheme "10000000-0000-4000-8000-000000000001" should be none
+    When I POST "/api/words" with:
+      """
+      { "languageCode": "en", "text": "ab", "segments": [] }
+      """
+    And I remember the response field "id" as "word"
+    Then the stored fingerprint of the word "{{word}}" should be none
+    When I PUT a "audio/ogg" file of 500 bytes to "/api/words/{{word}}/audio"
+    Then the stored fingerprint of the word "{{word}}" should be set
+    When I DELETE "/api/words/{{word}}/audio"
+    Then the stored fingerprint of the word "{{word}}" should be none
+
   Scenario: Uploading, serving and removing a word's audio
     Given I am signed in as an editor
     When I POST "/api/words" with:
