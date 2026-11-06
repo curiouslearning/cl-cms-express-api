@@ -42,6 +42,18 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     };
   });
 
+  given('the seeded apps repository where every adoption finds its referenced assets gone', async () => {
+    const base = createMockAppsRepository();
+    warnings = [];
+    const starter = await base.findContent(FTM_ENGLISH_STARTER_ID);
+    repository = {
+      ...base,
+      // The starter content as the previous release left it: not yet adopted.
+      unsyncedContents: () => Promise.resolve(starter ? [starter] : []),
+      insertContentVersion: () => Promise.resolve({ referencesGone: [{ path: 'a.b', refType: 'word', targetId: 'secret-target' }] }),
+    };
+  });
+
   when('the start-up sync runs', async () => {
     report = await startUpSync({
       repository,
@@ -56,6 +68,19 @@ const steps: StepDefinitions = ({ given, when, then }) => {
 
   then(/^the report should name "(.*)" as failed and count (\d+) imported apps$/, (name: string, n: string) => {
     expect([report.failedApps, report.imported]).toEqual([[name], Number(n)]);
+  });
+
+  then(/^the report should count (\d+) adopted contents$/, (n: string) => {
+    expect(report.adopted).toBe(Number(n));
+  });
+
+  then('a warning should name the skipped content and the number of gone references but none of its data', () => {
+    const skipped = warnings.filter((w) => w.msg === 'start-up sync: a content was skipped, its referenced assets are gone');
+    expect(skipped.length).toBeGreaterThan(0);
+    for (const warning of skipped) {
+      expect(Object.keys(warning.fields ?? {}).sort()).toEqual(['appId', 'contentId', 'gone']);
+      expect(warning.fields?.['gone']).toBe(1);
+    }
   });
 
   then(/^the app "(.*)" should have an active version$/, async (name: string) => {

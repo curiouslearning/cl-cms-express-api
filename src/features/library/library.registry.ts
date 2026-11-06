@@ -1,25 +1,19 @@
 import { and, count, eq, isNull } from 'drizzle-orm';
 import { atomic, noRegistry, type AssetRegistryWriter, type DbTx, type MockUnit } from '@/shared/data/asset-registry';
 import type { Database } from '@/shared/db/client';
-import { isUniqueViolation } from '@/shared/db/rows';
 import { sentenceFacts, syllableFacts } from './library.facts';
 import { baseKeyOf, candidateKey } from './library.keys';
 import {
   byKey,
-  byTextThenId,
   type LibraryAssetRecord,
   type LibraryRepository,
-  type NoLanguage,
-  type NotFound,
-  type Referenced,
   type SentenceRecord,
   type SyllableRecord,
-  type Taken,
-  type TextAssetRepository,
 } from './library.repository';
 import { libraryAssetsTable, librarySnapshotsTable, sentencesTable, syllablesTable } from './library.schema';
 import { createMockSnapshots, createPostgresSnapshots } from './library.snapshots.repository';
 import { createMockTextAssets } from './library.textassets.mock';
+import { createPostgresTextAssets } from './library.textassets.postgres';
 
 /** Postgres: the registry writer for the transaction of the asset's own write. */
 export function createPostgresRegistryWriter(): AssetRegistryWriter<DbTx> {
@@ -110,89 +104,9 @@ export function createPostgresLibraryRepository(
     beforeSnapshotItems = () => Promise.resolve(),
   }: PostgresLibraryOptions = {},
 ): LibraryRepository {
-  const findSyllable = async (id: string) => (await db.select().from(syllablesTable).where(eq(syllablesTable.id, id)))[0];
-
-  const syllables: TextAssetRepository<SyllableRecord> = {
-    list: async (languageCode) =>
-      (await db.select().from(syllablesTable).where(eq(syllablesTable.languageCode, languageCode))).sort(byTextThenId),
-    find: findSyllable,
-    insert: (row) =>
-      db.transaction(async (tx): Promise<SyllableRecord | Taken | NoLanguage> => {
-        if (!(await lockLanguage(tx, row.languageCode))) return 'no-language';
-        const [inserted] = await tx.insert(syllablesTable).values(row).onConflictDoNothing().returning();
-        if (!inserted) return 'taken';
-        await registry.register(tx, { id: inserted.id, languageCode: inserted.languageCode, type: 'syllable', ...syllableFacts(inserted), at: inserted.createdAt });
-        return inserted;
-      }),
-    update: async (id, patch) => {
-      if (Object.keys(patch).length === 0) return (await findSyllable(id)) ?? 'not-found';
-      try {
-        return await db.transaction(async (tx): Promise<SyllableRecord | NotFound> => {
-          const [updated] = await tx.update(syllablesTable).set(patch).where(eq(syllablesTable.id, id)).returning();
-          if (!updated) return 'not-found';
-          await registry.touch(tx, id, { ...syllableFacts(updated), at: patch.updatedAt ?? new Date() });
-          return updated;
-        });
-      } catch (error: unknown) {
-        if (isUniqueViolation(error)) return 'taken';
-        throw error;
-      }
-    },
-    delete: (id) =>
-      db.transaction(async (tx): Promise<SyllableRecord | NotFound | Referenced> => {
-        const [row] = await tx.select().from(syllablesTable).where(eq(syllablesTable.id, id)).for('update');
-        if (!row) return 'not-found';
-        const referenced = await countReferences(tx, [{ type: 'syllable', id }]);
-        if (referenced > 0) return { referenced };
-        await tx.delete(syllablesTable).where(eq(syllablesTable.id, id));
-        await registry.retire(tx, id, new Date());
-        return row;
-      }),
-    count: async (languageCode) =>
-      (await db.select({ n: count() }).from(syllablesTable).where(eq(syllablesTable.languageCode, languageCode)))[0]?.n ?? 0,
-  };
-
-  const findSentence = async (id: string) => (await db.select().from(sentencesTable).where(eq(sentencesTable.id, id)))[0];
-
-  const sentences: TextAssetRepository<SentenceRecord> = {
-    list: async (languageCode) =>
-      (await db.select().from(sentencesTable).where(eq(sentencesTable.languageCode, languageCode))).sort(byTextThenId),
-    find: findSentence,
-    insert: (row) =>
-      db.transaction(async (tx): Promise<SentenceRecord | Taken | NoLanguage> => {
-        if (!(await lockLanguage(tx, row.languageCode))) return 'no-language';
-        const [inserted] = await tx.insert(sentencesTable).values(row).onConflictDoNothing().returning();
-        if (!inserted) return 'taken';
-        await registry.register(tx, { id: inserted.id, languageCode: inserted.languageCode, type: 'sentence', ...sentenceFacts(inserted), at: inserted.createdAt });
-        return inserted;
-      }),
-    update: async (id, patch) => {
-      if (Object.keys(patch).length === 0) return (await findSentence(id)) ?? 'not-found';
-      try {
-        return await db.transaction(async (tx): Promise<SentenceRecord | NotFound> => {
-          const [updated] = await tx.update(sentencesTable).set(patch).where(eq(sentencesTable.id, id)).returning();
-          if (!updated) return 'not-found';
-          await registry.touch(tx, id, { ...sentenceFacts(updated), at: patch.updatedAt ?? new Date() });
-          return updated;
-        });
-      } catch (error: unknown) {
-        if (isUniqueViolation(error)) return 'taken';
-        throw error;
-      }
-    },
-    delete: (id) =>
-      db.transaction(async (tx): Promise<SentenceRecord | NotFound | Referenced> => {
-        const [row] = await tx.select().from(sentencesTable).where(eq(sentencesTable.id, id)).for('update');
-        if (!row) return 'not-found';
-        const referenced = await countReferences(tx, [{ type: 'sentence', id }]);
-        if (referenced > 0) return { referenced };
-        await tx.delete(sentencesTable).where(eq(sentencesTable.id, id));
-        await registry.retire(tx, id, new Date());
-        return row;
-      }),
-    count: async (languageCode) =>
-      (await db.select({ n: count() }).from(sentencesTable).where(eq(sentencesTable.languageCode, languageCode)))[0]?.n ?? 0,
-  };
+  const textAssetDeps = { db, registry, lockLanguage, countReferences };
+  const syllables = createPostgresTextAssets<SyllableRecord>(syllablesTable, 'syllable', syllableFacts, textAssetDeps);
+  const sentences = createPostgresTextAssets<SentenceRecord>(sentencesTable, 'sentence', sentenceFacts, textAssetDeps);
 
   return {
     findAsset: async (id) => (await db.select().from(libraryAssetsTable).where(eq(libraryAssetsTable.id, id)))[0],

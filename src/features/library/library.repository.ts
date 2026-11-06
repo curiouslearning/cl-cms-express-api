@@ -1,3 +1,4 @@
+import { compareText } from '@/shared/data/collation';
 import type { libraryAssetsTable, librarySnapshotItemsTable, librarySnapshotsTable, sentencesTable, syllablesTable } from './library.schema';
 
 /** A stored registry row (constitution II). */
@@ -75,7 +76,7 @@ export interface TextAssetRepository<R extends { id: string; languageCode: strin
 
 /** List order of text assets: locale-aware text, then id. */
 export const byTextThenId = (a: { id: string; text: string }, b: { id: string; text: string }): number =>
-  a.text.localeCompare(b.text) || a.id.localeCompare(b.id);
+  compareText(a.text, b.text) || compareText(a.id, b.id);
 
 /**
  * Read side of the registry (the write side is the `AssetRegistryWriter` port in `src/shared/data/asset-registry.ts`,

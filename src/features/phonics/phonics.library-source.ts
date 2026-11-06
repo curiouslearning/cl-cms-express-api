@@ -85,7 +85,22 @@ export function phonicsLibrarySource(repository: PhonicsRepository): PhonicsLibr
         sortOrder: sound.sortOrder,
       };
     };
-    const soundsOf = (graphemeId: string): SoundRecord[] => data.sounds.filter((s) => s.graphemeId === graphemeId).sort(bySortOrder);
+    // Grouped once per build (not filtered per asset): a language's lists stay linear in their size.
+    const group = <T, K>(rows: readonly T[], keyOf: (row: T) => K, order: (a: T, b: T) => number): Map<K, T[]> => {
+      const groups = new Map<K, T[]>();
+      for (const row of rows) {
+        const key = keyOf(row);
+        const members = groups.get(key);
+        if (members) members.push(row);
+        else groups.set(key, [row]);
+      }
+      for (const rowsOfKey of groups.values()) rowsOfKey.sort(order);
+      return groups;
+    };
+    const soundsByGrapheme = group(data.sounds, (s) => s.graphemeId, bySortOrder);
+    const soundsByPhoneme = group(data.sounds, (s) => s.phonemeId, bySortOrder);
+    const segmentsByWord = group(data.segments, (s) => s.wordId, (a, b) => a.position - b.position);
+    const soundsOf = (graphemeId: string): SoundRecord[] => soundsByGrapheme.get(graphemeId) ?? [];
     const items: LibrarySourceItem[] = [];
 
     for (const grapheme of data.graphemes) {
@@ -111,7 +126,7 @@ export function phonicsLibrarySource(repository: PhonicsRepository): PhonicsLibr
     }
 
     for (const phoneme of data.phonemes) {
-      const using = data.sounds.filter((s) => s.phonemeId === phoneme.id).sort(bySortOrder);
+      const using = soundsByPhoneme.get(phoneme.id) ?? [];
       items.push({
         asset: {
           id: phoneme.id,
@@ -131,8 +146,7 @@ export function phonicsLibrarySource(repository: PhonicsRepository): PhonicsLibr
       });
     }
 
-    const segmentsOf = (wordId: string): WordSegmentRecord[] =>
-      data.segments.filter((s) => s.wordId === wordId).sort((a, b) => a.position - b.position);
+    const segmentsOf = (wordId: string): WordSegmentRecord[] => segmentsByWord.get(wordId) ?? [];
     for (const word of data.words) {
       const own = segmentsOf(word.id);
       const sounds = own.map((segment) => soundById.get(segment.soundId));

@@ -6,11 +6,10 @@ import type { TextAssetMedia } from './library.media';
 import type { TextAssetService } from './library.service';
 import { idParamsSchema, languageQuerySchema } from './library.validation';
 
-/** Audio, usages and the delete that also removes the audio file: absent while a kind has no audio yet. */
+/** Audio and the delete that also removes the audio file: absent while a kind has no audio yet. */
 export interface TextAssetAudio<V, R> {
   media: TextAssetMedia<V, R>;
   limits: MediaLimits;
-  usages: (id: string) => Promise<unknown[]>;
 }
 
 export interface TextAssetRouterDeps<V, C, U, R> {
@@ -18,10 +17,12 @@ export interface TextAssetRouterDeps<V, C, U, R> {
   createSchema: ZodType<C>;
   updateSchema: ZodType<U>;
   audio?: TextAssetAudio<V, R>;
+  /** Where the asset is used (the apps feature's references): every kind lists its usages. */
+  usages: (id: string) => Promise<unknown[]>;
 }
 
 /** Mounted at /api/syllables and /api/sentences: reads need a signed-in user, writes an editor. */
-export function createTextAssetRouter<V, C, U, R>({ service, createSchema, updateSchema, audio }: TextAssetRouterDeps<V, C, U, R>): Router {
+export function createTextAssetRouter<V, C, U, R>({ service, createSchema, updateSchema, audio, usages }: TextAssetRouterDeps<V, C, U, R>): Router {
   const router = Router();
   const editorOnly = requireRole(EDITOR_ROLES);
 
@@ -50,14 +51,14 @@ export function createTextAssetRouter<V, C, U, R>({ service, createSchema, updat
     res.status(204).end();
   });
 
-  if (audio) {
-    const { media, limits, usages } = audio;
+  router.get('/:id/usages', async (req, res) => {
+    const { id } = idParamsSchema.parse(req.params);
+    await service.get(id);
+    res.json(await usages(id));
+  });
 
-    router.get('/:id/usages', async (req, res) => {
-      const { id } = idParamsSchema.parse(req.params);
-      await service.get(id);
-      res.json(await usages(id));
-    });
+  if (audio) {
+    const { media, limits } = audio;
 
     router.put('/:id/audio', editorOnly, async (req, res) => {
       const { id } = idParamsSchema.parse(req.params);

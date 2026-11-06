@@ -21,6 +21,8 @@ export interface AdoptionDeps {
   projectReferences: ProjectReferences;
   now?: () => Date;
   generateId?: () => string;
+  /** Where a skipped content is reported (ids and counts only, never its data). */
+  logger?: Pick<Logger, 'warn'>;
 }
 
 /**
@@ -30,7 +32,7 @@ export interface AdoptionDeps {
  * the content as stored after it, or undefined when the stored string names no version of the app.
  */
 export async function adoptContent(
-  { repository, projectReferences, now = () => new Date(), generateId = randomUUID }: AdoptionDeps,
+  { repository, projectReferences, now = () => new Date(), generateId = randomUUID, logger }: AdoptionDeps,
   app: AppRecord,
   row: AppContentRecord,
   base: string | undefined,
@@ -58,7 +60,16 @@ export async function adoptContent(
     resolution.references,
     { updatedAt: row.updatedAt, updatedBy: row.updatedBy },
   );
-  if (typeof written !== 'object' || 'referencesGone' in written) return undefined;
+  if (typeof written === 'object' && 'referencesGone' in written) {
+    // The content stays unsynced and is tried again at the next start; say so, without its text.
+    logger?.warn('start-up sync: a content was skipped, its referenced assets are gone', {
+      appId: row.appId,
+      contentId: row.id,
+      gone: written.referencesGone.length,
+    });
+    return undefined;
+  }
+  if (typeof written !== 'object') return undefined;
   // Adopted for a version that is not served while another one is: the mirror goes back to the served version.
   if (app.activeSchemaId !== null && target.id !== app.activeSchemaId) {
     const served = await repository.liveContentVersion(row.id, app.activeSchemaId);

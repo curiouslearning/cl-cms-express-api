@@ -67,6 +67,13 @@ Feature: Syllable repository (spec 019)
     And the syllables of "sw" should be "ba"
     And the syllable "ba" in "sw" should have the live registry key "sw.syllable.ba"
 
+  Scenario: Syllables are listed in the shared collation order, whatever the host locale
+    Given the syllable "B" in "sw"
+    And the syllable "b" in "sw"
+    And the syllable "ä" in "sw"
+    And the syllable "a" in "sw"
+    Then the syllables of "sw" should be "a, ä, b, B"
+
   Scenario: Syllables are counted per language
     Given the syllable "ba" in "sw"
     And the syllable "bu" in "sw"

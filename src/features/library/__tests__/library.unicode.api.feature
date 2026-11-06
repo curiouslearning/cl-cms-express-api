@@ -50,6 +50,21 @@ Feature: Unicode normalisation of user text (spec 019 T017)
       """
     Then the response status should be 409
 
+  Scenario: A grapheme's notes are stored NFC, on create and on update
+    When I POST "/api/graphemes" with:
+      """
+      { "languageCode": "en", "text": "xyz", "notes": "café" }
+      """
+    Then the response status should be 201
+    And the response field "notes" should equal "café"
+    And I remember the response field "id" as "q"
+    When I PATCH "/api/graphemes/{{q}}" with:
+      """
+      { "notes": "thé" }
+      """
+    Then the response status should be 200
+    And the response field "notes" should equal "thé"
+
   Scenario: A phoneme's label and IPA are stored NFC and its duplicate is a 409
     When I POST "/api/phonemes" with:
       """

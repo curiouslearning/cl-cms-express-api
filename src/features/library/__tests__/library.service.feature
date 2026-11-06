@@ -43,3 +43,7 @@ Feature: Library read service (spec 019)
   Scenario: Keys come from the registry
     When I list the "word" assets
     Then the key of "w1" should be "en.word.apple"
+
+  Scenario: The summary asks each source once, not once per asset type
+    When I read the summary
+    Then every source should have been listed exactly once

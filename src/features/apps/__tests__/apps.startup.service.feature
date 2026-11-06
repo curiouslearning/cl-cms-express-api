@@ -14,3 +14,9 @@ Feature: Start-up sync rules (spec 017, research R16)
     Then the report should name "Broken" as failed and count 2 imported apps
     And the app "Fine" should have an active version
     And a warning should have been logged for "Broken"
+
+  Scenario: Content whose referenced assets are gone is skipped and the skip is logged without its content
+    Given the seeded apps repository where every adoption finds its referenced assets gone
+    When the start-up sync runs
+    Then the report should count 0 adopted contents
+    And a warning should name the skipped content and the number of gone references but none of its data

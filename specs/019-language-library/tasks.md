@@ -223,7 +223,7 @@ There is no backfill and no reconcile anywhere (research RD1); syllable composit
   - **Red first**: contributors read `createdBy: null`, editors the email, on list and detail.
   - **Add**: `createdBy: string | null` in service, types, contract and OpenAPI.
 
-- [ ] T023 [Fix] Cleanups.
+- [X] T023 [Fix] Cleanups.
   - **Why**: review nits: NFC notes, host-locale sort order, silent content skips, duplicated Postgres text-asset
     repositories, repeated grouping in the phonics source, conditional `/usages` route.
   - **Add**: NFC on grapheme notes; one shared `Intl.Collator('und')` comparator; a warn log (no text) when

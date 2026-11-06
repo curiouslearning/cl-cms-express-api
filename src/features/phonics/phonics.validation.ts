@@ -34,7 +34,7 @@ export const publicWordAudioParamsSchema = z.object({ wordId: z.uuid() });
 export const publicGraphemeImageParamsSchema = z.object({ graphemeId: z.uuid() });
 
 const text = z.string().normalize('NFC').trim().min(1, 'Text is required').max(100);
-const notes = z.string().trim().max(1000);
+const notes = z.string().normalize('NFC').trim().max(1000);
 
 export const createGraphemeSchema = z.object({ languageCode, text, notes: notes.default('') }).strict();
 /** The language is immutable. */

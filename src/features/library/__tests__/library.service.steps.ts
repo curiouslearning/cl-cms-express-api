@@ -12,6 +12,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   let page: LibraryPage;
   let summary: Awaited<ReturnType<LibraryReadService['summary']>>;
   let thrown: unknown;
+  let listCalls = 0;
   let registry: ReturnType<typeof createMockRegistry>;
   const idOf = new Map<string, string>();
 
@@ -49,7 +50,10 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     }
     const source: AssetSource = {
       types: ['word', 'sentence'],
-      list: (code) => Promise.resolve(items.filter((item) => item.asset.languageCode === code)),
+      list: (code) => {
+        listCalls += 1;
+        return Promise.resolve(items.filter((item) => item.asset.languageCode === code));
+      },
       find: (id) => Promise.resolve(items.find((item) => item.asset.id === id)),
     };
     service = createLibraryReadService({
@@ -81,7 +85,12 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   when(/^I try to list the "(.*)" assets$/, async (type: string) => {
     thrown = await captureError(() => list(type));
   });
+  then('every source should have been listed exactly once', () => {
+    expect(listCalls).toBe(1);
+  });
+
   when('I read the summary', async () => {
+    listCalls = 0;
     summary = await service.summary('en');
   });
 

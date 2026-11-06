@@ -1,5 +1,6 @@
 import { NotFoundError, ValidationError } from '@/shared/http/errors';
 import { ASSET_TYPES, type AssetType } from '@/shared/data/asset-registry';
+import { compareText } from '@/shared/data/collation';
 import type { LibraryAssetRecord, LibraryRepository } from './library.repository';
 import type { AssetSource, SourceItem, SourceTarget } from './library.source';
 import type { LibraryAssetDetail, LibraryAssetSummary, LibraryCounts, LibraryPage, LibrarySummary, UsedByApp } from './library.types';
@@ -44,12 +45,12 @@ export interface LibraryReadService {
   detail: (id: string) => Promise<LibraryAssetDetail>;
 }
 
-/** Locale-aware text order, then id (the order every phonics list uses). */
-const byText = (a: LibraryAssetSummary, b: LibraryAssetSummary): number => a.text.localeCompare(b.text) || a.id.localeCompare(b.id);
+/** The shared collation order of the text (not the host's locale), then id. */
+const byText = (a: LibraryAssetSummary, b: LibraryAssetSummary): number => compareText(a.text, b.text) || compareText(a.id, b.id);
 const byUpdated = (a: LibraryAssetSummary, b: LibraryAssetSummary): number =>
   b.updatedAt.localeCompare(a.updatedAt) || byText(a, b);
 
-const byName = (a: { name: string; id: string }, b: { name: string; id: string }): number => a.name.localeCompare(b.name) || a.id.localeCompare(b.id);
+const byName = (a: { name: string; id: string }, b: { name: string; id: string }): number => compareText(a.name, b.name) || compareText(a.id, b.id);
 const byCodeUnits = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 /** Usages grouped by app, then content, then reference (by app name, content name, path). */
@@ -152,8 +153,10 @@ export function createLibraryReadService({ registry, sources, references, latest
   return {
     summary: async (languageCode) => {
       const counts = {} as Record<AssetType, LibraryCounts>;
+      // Each source is built once, then counted by type.
+      const all = (await Promise.all(sources.map((source) => source.list(languageCode)))).flat();
       for (const type of ASSET_TYPES) {
-        const items = await itemsOf(languageCode, type);
+        const items = all.filter((item) => item.asset.type === type);
         counts[type] = { total: items.length, missingAudio: items.filter((item) => item.asset.audioState === 'missing').length };
       }
       return { languageCode, counts, latestSnapshotId: await latestSnapshotId(languageCode) };
