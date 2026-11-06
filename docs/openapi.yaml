@@ -482,6 +482,10 @@ paths:
       tags: [languages]
       operationId: deleteLanguage
       summary: Delete a language with no language packs (schedules a rebuild)
+      description: |
+        `409` while the language still has language packs, graphemes, phonemes, words, syllables, sentences or
+        **snapshots**. Library snapshots are immutable and cannot be removed, so a language with any snapshot cannot be
+        deleted until language retirement (CLT-122) exists.
       x-roles: [admin, user]
       responses:
         '204': { description: Deleted. }
@@ -1590,6 +1594,10 @@ paths:
       tags: [library]
       operationId: getLibrarySnapshot
       summary: A snapshot with its items (by type, then key)
+      description: |
+        An unknown or malformed snapshot id is a `404` (ids are not UUIDs, so there is no id validation error). The
+        `400` is only the one every route with a path parameter has for a malformed percent-escape in the path
+        (`%E0`, `%ZZ`).
       x-roles: [admin, user, contributor]
       responses:
         '200':
@@ -3633,7 +3641,7 @@ components:
         key: { type: string }
         text: { type: string }
         contentFingerprint: { type: string, description: SHA-256 hex. }
-        audioFingerprint: { type: [string, 'null'], description: 'SHA-256 hex taken from stored metadata; null without audio.' }
+        audioFingerprint: { type: [string, 'null'], description: 'SHA-256 hex taken from stored metadata; null without audio. Always null for a phoneme: its registry row carries no audio fingerprint, because sound audio is captured on the grapheme row.' }
     LibrarySnapshotDetail:
       allOf:
         - $ref: '#/components/schemas/LibrarySnapshot'
@@ -3834,7 +3842,7 @@ components:
           description: By position (0…n-1).
           items: { $ref: '#/components/schemas/WordSegment' }
         createdAt: { type: string, format: date-time }
-        updatedAt: { type: string, format: date-time, description: Changes with the text, segments or audio. }
+        updatedAt: { type: string, format: date-time, description: 'Changes with the text, gloss, tags, segments or audio.' }
     Sound:
       type: object
       description: One grapheme making one phoneme (a grapheme–phoneme correspondence); holds the audio.

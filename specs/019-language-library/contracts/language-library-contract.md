@@ -111,17 +111,20 @@ interface LibrarySnapshot {
 }
 interface SnapshotItem { assetId: string; type: AssetType; key: string; text: string;
   contentFingerprint: string; audioFingerprint: string | null }   // SHA-256 hex
+// audioFingerprint is null without audio, and always null for a phoneme: a phoneme's registry row carries no audio
+// fingerprint, because sound audio is captured on the grapheme's row (its audio fingerprint covers all its sounds).
 interface LibrarySnapshotDetail extends LibrarySnapshot { items: SnapshotItem[] }   // by type, then key
 ```
 
 | Operation | Roles | Success | Errors |
 |---|---|---|---|
 | `POST /api/library/snapshots` body `{ "languageCode": string }` | editor | `201` + `Location: /api/library/snapshots/{id}` + `LibrarySnapshotDetail & { unchanged: false }` (new); `200` + the latest snapshot `& { unchanged: true }` when the library is identical to it (nothing is created) | 400 `VALIDATION_ERROR` (blank or unknown `languageCode`), 403 |
-| `GET /api/library/snapshots/{id}` | signed-in | 200 `LibrarySnapshotDetail` | 404 (also a malformed id: 404, since ids are not UUIDs) |
+| `GET /api/library/snapshots/{id}` | signed-in | 200 `LibrarySnapshotDetail` | 404 (also a malformed id: 404, since ids are not UUIDs; the only 400 is the generic one for a malformed percent-escape in the path) |
 | `GET /api/library/snapshots/latest?language={code}` | signed-in | 200 `LibrarySnapshotDetail` | 400 missing `language`, 404 none yet |
 | `GET /api/library/snapshots?language={code}&limit&offset` | signed-in | 200 `{ items: LibrarySnapshot[], total, limit, offset }`, newest first | 400 |
 
-Snapshots are immutable: there is no update or delete. Creating is one database transaction over stored fingerprints
+Snapshots are immutable: there is no update or delete, and the database refuses an UPDATE or DELETE of a snapshot row.
+`createdBy` is the creator's email for editors (admin, user) and `null` for contributors. Creating is one database transaction over stored fingerprints
 (no audio is read), so it is fast regardless of the audio size. `unchanged` is only on the POST answer; a CLT-138 build
 can call POST every time and store the returned `id` either way.
 
@@ -168,6 +171,14 @@ resolved-content projections is unchanged: `gloss` and `tags` are **not** in the
 Existing phonics 409 and 400 behaviour is unchanged.
 
 ## 7. Errors
+
+**Language delete** (`DELETE /api/languages/{code}`, existing route): the `409` also covers the library: a language that
+still has syllables, sentences or **snapshots** is refused. Snapshots are immutable and cannot be removed, so a language
+with any snapshot cannot be deleted until language retirement (CLT-122) exists.
+
+**Audio uploads** (`PUT .../audio` of words, syllables, sentences and grapheme sounds): besides the declared type, the
+file's first bytes must match it (mp3: `ID3` or an MPEG frame sync; wav: `RIFF....WAVE`; ogg: `OggS`; webm: EBML
+`1A 45 DF A3`); a mismatch is `415 UNSUPPORTED_MEDIA_TYPE` with a message naming the declared type.
 
 `400 VALIDATION_ERROR` (params, query incl. an unknown `usedBy` app, body; `details[].path` names the field), `401`, `403 FORBIDDEN`,
 `404 NOT_FOUND`, `409 CONFLICT` (text taken), `409 REFERENCED` (delete of a referenced asset), `413 PAYLOAD_TOO_LARGE`,

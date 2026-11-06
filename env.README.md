@@ -130,6 +130,33 @@ registry rows (accepted test-only risk). Endpoints: `/api/library/summary`, `/ap
 `/api/library/assets/{id}` (and `.../usages`), `/api/library/snapshots`, `/api/syllables`, `/api/sentences`
 (see `docs/openapi.yaml`).
 
+### Upgrading an existing database
+
+**After migrations 0015 to 0020 (the language library, spec 019, CLT-121) an existing database must be reset and
+re-seeded.** The migrations create the new tables (the registry `library_assets`, syllables, sentences, snapshots) empty,
+and there is **no backfill**: a grapheme, phoneme or word written before the migration has no registry row, and a
+library read (`GET /api/library/*`) of it answers 500 naming the asset. `npm run db:seed` alone does not fix that: it
+registers only the seed's own rows, never rows that were made by hand. Migration 0020 was also edited before release, so a
+database that already applied the earlier 0020 must be reset too.
+
+- **Local development** (a database you can throw away; `db:reset` refuses a non-local `DATABASE_URL`). From the
+  repository, with your Postgres container running and `DATABASE_URL` pointing at it:
+
+  ```sh
+  npm run db:reset      # drops the schema, migrates (0000 to 0020), seeds, and clears the local library object files
+  npm run db:status     # head: 0020_library_snapshots
+  ```
+
+  Without a host Node, run the same inside the gates container (see "Local Postgres" above), for example
+  `docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp --network container:<your-postgres-container> -v "$PWD":/app -w /app -e DATABASE_URL=postgres://cms:cms@localhost:5432/cms node:22-bookworm-slim bash -c 'npm ci && npm run db:reset'`.
+  Hand-made rows are lost by design; re-create them afterwards.
+- **The test VM** (the only deployed environment): the operator resets and re-seeds the database during the deploy,
+  after the image's migrations ran (`stack.sh migrate`) and before the API is used. The orchestrator owns that runbook
+  (`docs/deploy.md` and cl-cms-infra-tofu); this repository's `db:reset` refuses a non-local database, so it is not run
+  against the VM from here.
+- Until the reset, an API image older than this feature that is still running during a rolling deploy writes assets
+  without registry rows (accepted test-only risk).
+
 ### Migrating a deployed database
 
 **On the VM (the current test target, spec 015)**: the stack runs the image's CLI, `node dist/db.js migrate`, as a

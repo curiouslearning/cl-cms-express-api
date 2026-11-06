@@ -230,9 +230,9 @@ There is no backfill and no reconcile anywhere (research RD1); syllable composit
     `adoptContent` skips on `referencesGone`; `createPostgresTextAssets` factory; Maps built once per build in the
     phonics library source; `/usages` registered unconditionally.
 
-- [ ] T024 [Fix] Docs.
+- [X] T024 [Fix] Docs.
   - **Why**: contract, OpenAPI and `env.README.md` drifted from the behaviour above.
-  - **Add**: language delete 409 includes snapshots, `GET /snapshots/{id}` loses its 400, Word `updatedAt` covers gloss and
+  - **Add**: language delete 409 includes snapshots, `GET /snapshots/{id}` keeps only the generic malformed-escape 400 (the contract test requires a 400 on every path-parameter operation; ids are not validated, so an unknown or malformed id is 404), Word `updatedAt` covers gloss and
     tags, `createdBy` nullable, phoneme registry rows carry no audio fingerprint, an "Upgrading an existing database" section.
 
 ## Dependencies
