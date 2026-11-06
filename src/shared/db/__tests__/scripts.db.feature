@@ -55,14 +55,16 @@ Feature: Database scripts (npm run db:migrate, db:seed, db:reset, db:status, db:
     When I run "drop-everything"
     Then it should fail with "usage: db <migrate|seed|reset|seed:ftm|status|rollback>"
 
-  Scenario: Reset also removes the local phonics files and keeps every other file (spec 009)
+  Scenario: Reset also removes the local phonics and library files and keeps every other file (spec 009, spec 019)
     Given the database is migrated and seeded
-    And a local object store directory holding "graphemes/g1/image.png", "words/w1/audio.mp3" and "content/keep.zip"
+    And a local object store directory holding "graphemes/g1/image.png", "words/w1/audio.mp3", "syllables/s1/audio.mp3", "sentences/t1/audio.ogg" and "content/keep.zip"
     When I run "reset" with that object store directory
     Then the object store directory should not hold "graphemes/g1/image.png"
     And the object store directory should not hold "words/w1/audio.mp3"
+    And the object store directory should not hold "syllables/s1/audio.mp3"
+    And the object store directory should not hold "sentences/t1/audio.ogg"
     And the object store directory should hold "content/keep.zip"
-    And the report should mention "removed the phonics files"
+    And the report should mention "removed the phonics and library files"
 
   Scenario: Reset never touches a GCS bucket (spec 009)
     Given the database is migrated and seeded

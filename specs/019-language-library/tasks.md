@@ -117,7 +117,7 @@ There is no backfill and no reconcile anywhere (research RD1); syllable composit
     languages `deleteDependents` factory option, `src/shared/http/media-types.ts` (helpers moved out of phonics, behaviour
     unchanged), `seedLibrary(db, registry)`, openapi.
 
-- [ ] T010 [US2] Syllable audio, usages, atomic referenced-delete (FR-012, FR-014).
+- [X] T010 [US2] Syllable audio, usages, atomic referenced-delete (FR-012, FR-014).
   - **Red first**: `PUT .../audio` (200 `hasAudio`, stores `audio_fingerprint` with the key), replace in place, `GET`
     bytes + type + `Cache-Control: private, no-cache`, `DELETE` 204 idempotent, 404/415/400/413, deleting the syllable
     removes the object; library `audio=linked` lists it at once; `GET /:id/usages` is `[]`; delete is 409 `REFERENCED`

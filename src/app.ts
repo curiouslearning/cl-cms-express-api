@@ -208,6 +208,10 @@ export function buildCms({
   const library = libraryModule({
     repository: repos.library,
     languageExists: async (code) => (await repos.languages.findByCode(code)) !== undefined,
+    objects: repos.objects,
+    mediaLimits: { media: uploadLimits?.media, tempRoot: uploadLimits?.tempRoot },
+    // The apps feature is built next; the port is only called once it exists.
+    references: { usages: (targets) => apps.references.usages(targets) },
     sources: [{ types: ['grapheme', 'phoneme', 'word'], ...phonics.librarySource }],
   });
   const apps = appsModule({
