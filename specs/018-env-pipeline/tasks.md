@@ -61,3 +61,4 @@ pieces below are gone, not inert):
    `src/config/env.ts:39`'s comment then stops naming `check-deploy-env.sh`.
 - [X] T012 `docs/deploy.md` names the publisher variable as `ci.yml` reads it (`GCP_PUBLISHER_SERVICE_ACCOUNT`, not `GCP_SERVICE_ACCOUNT`)
 - [X] T013 `request-test-deploy` runs in Environment `test`, so `INFRA_REPO_TOKEN` is an Environment secret of `test` (main only), not a repo secret; `docs/deploy.md` updated
+- [X] T014 The workflows scenario asserts `request-test-deploy` runs in Environment `test` (it said "should not use an Environment", contradicting T013); the "not use an Environment" step is removed

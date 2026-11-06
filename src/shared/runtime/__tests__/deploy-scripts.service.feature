@@ -3,7 +3,7 @@ Feature: CI scripts that publish the image and request its test deploy
   arguments, so no network or GCP project is needed. The stub `git clone` makes a fake cl-cms-infra-tofu checkout
   whose `scripts/ci/propose-pin.sh` records its arguments too. The variables GitHub Actions sets (`GITHUB_SHA`,
   `GITHUB_SERVER_URL`, `GITHUB_REPOSITORY`), the test Environment's `AR_REPO` and the repository's `INFRA_REPO` and
-  `INFRA_REPO_TOKEN` are set per scenario.
+  the test Environment's `INFRA_REPO_TOKEN` are set per scenario.
 
   Scenario: Every CI script is valid bash, stops on errors and never traces commands
     Given the scripts in "scripts/ci"

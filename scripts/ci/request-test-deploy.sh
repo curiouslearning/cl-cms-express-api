@@ -2,7 +2,7 @@
 # After publish-image on main: asks cl-cms-infra-tofu to deploy this image to test. Clones that repository's main and
 # runs ITS scripts/ci/propose-pin.sh, which opens (or updates) the pull request "chore(stack): pin api <sha> for test";
 # it auto-merges once the infra checks pass, and that merge is what deploys test (cl-cms-infra-tofu
-# docs/ENV-PIPELINE.md). Needs the repository variable INFRA_REPO (owner/name) and the repository secret INFRA_REPO_TOKEN,
+# docs/ENV-PIPELINE.md). Needs the repository variable INFRA_REPO (owner/name) and the test Environment secret INFRA_REPO_TOKEN,
 # which git reads through an askpass helper (never on a command line, never printed). GITHUB_SHA is the commit main
 # built (set by GitHub Actions).
 #

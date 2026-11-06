@@ -19,7 +19,7 @@ const TEST_VARIABLES: Record<string, string> = {
 const IMAGE = `us-central1-docker.pkg.dev/cl-cms-test/cl-cms/api@${DIGEST}`;
 const INFRA_TOKEN = 'fake-infra-repo-token';
 
-/** What the request-test-deploy job has: the repository's INFRA_REPO and INFRA_REPO_TOKEN, and GitHub's variables. */
+/** What the request-test-deploy job has: the repository's INFRA_REPO, the test Environment's INFRA_REPO_TOKEN, and GitHub's variables. */
 const PIN_REQUEST_VARIABLES: Record<string, string> = {
   INFRA_REPO: 'curiouslearning/cl-cms-infra-tofu',
   INFRA_REPO_TOKEN: INFRA_TOKEN,
