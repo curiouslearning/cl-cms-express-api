@@ -236,8 +236,9 @@ export function registerLibraryCommand({ status = migrationStatus, deploymentOf 
   return {
     local: false,
     objects: false,
-    run: ({ db, args }) =>
+    run: ({ db, args, env }) =>
       runRegisterLibrary(db, args, {
+        describeError: (error) => describeDatabaseError(error, loadDatabaseConfig(env)),
         confirm: async (database, given) => {
           confirmDeployment(await deploymentOf(database), given);
         },

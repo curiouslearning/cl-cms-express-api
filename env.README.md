@@ -161,14 +161,20 @@ node dist/db.js register-library [--dry-run] [--language <code>] [--deployment <
   `--language`); `5` `--deployment` missing, not the marker, or given for an unmarked database; `6` the database has a
   migration this image does not know; `7` the schema is not at head (migrations are pending). `2`, `5`, `6` and `7` change nothing.
 
-The test VM (the only deployed environment): after the image's migrations ran (`stack.sh migrate`), run it once, `--dry-run`
-first, as the stack's one-off `migrate` container. `CMS_DEPLOYMENT` is set in the stack env, so add `--deployment test`
-when the database is marked (use the name the status line prints):
+The test VM (the only deployed environment): **back up the database first (step 0)**, then after the image's migrations ran
+(`stack.sh migrate`) run it once, `--dry-run` first, as the stack's one-off `migrate` container. The database is marked
+(`CMS_DEPLOYMENT` is set in the stack env), so both commands carry `--deployment test`; use the marker `node dist/db.js
+status` prints if it differs:
 
 ```sh
-cd /mnt/data/stack && sudo docker compose --project-directory . -f compose.yaml --env-file versions.env --env-file /run/cl-cms/stack.env --profile migrate run --rm --no-deps -T migrate node dist/db.js register-library --dry-run
-cd /mnt/data/stack && sudo docker compose --project-directory . -f compose.yaml --env-file versions.env --env-file /run/cl-cms/stack.env --profile migrate run --rm --no-deps -T migrate node dist/db.js register-library
+cd /mnt/data/stack && sudo docker compose --project-directory . -f compose.yaml --env-file versions.env --env-file /run/cl-cms/stack.env --profile migrate run --rm --no-deps -T migrate node dist/db.js register-library --dry-run --deployment test
+cd /mnt/data/stack && sudo docker compose --project-directory . -f compose.yaml --env-file versions.env --env-file /run/cl-cms/stack.env --profile migrate run --rm --no-deps -T migrate node dist/db.js register-library --deployment test
 ```
+
+Expected on the test database: `en` 26 graphemes, 26 phonemes and 8 words registered, exit 0, and the last lines
+`invariant OK: every live asset has exactly one live registry row`; a second run registers 0. The invariant is checked in
+one `REPEATABLE READ READ ONLY` snapshot. An exit 1 from the invariant check after a concurrent write by an older API
+image means "rerun". A failure names the ids (up to 10) and never prints SQL or parameters.
 
 Local development (a database you can throw away) can still start over with `npm run db:reset`
 (`db:reset` and `db:seed` stay local-only), for example inside the gates container (see "Local Postgres" above):

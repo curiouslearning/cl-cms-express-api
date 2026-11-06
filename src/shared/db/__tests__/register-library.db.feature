@@ -14,7 +14,7 @@ Feature: db register-library catches existing rows up with the library registry 
     And the report should mention "es grapheme: 2 would be registered, 0 already"
     And the report should mention "es word: 2 would be registered, 0 already"
     And the registry should hold 0 rows
-    And apps and contents should be unchanged
+    And every table but the registry should be unchanged
 
   Scenario: A real run registers every live asset exactly once, with the app's keys and fingerprints
     When I run register-library with the arguments ""
@@ -27,7 +27,9 @@ Feature: db register-library catches existing rows up with the library registry 
     And the "en" registry rows should equal the ones the app wrote
     And the "es" word keys should be "es.word.cat" and "es.word.cat-2"
     And the "es" grapheme with a legacy audio file should carry the legacy fingerprint
-    And apps and contents should be unchanged
+    And the "es" word "Cat" with a legacy audio file should carry the legacy fingerprint
+    And the report should mention "invariant OK: every live asset has exactly one live registry row"
+    And every table but the registry should be unchanged
 
   Scenario: A second run registers nothing and changes nothing
     When I run register-library with the arguments ""
@@ -35,14 +37,18 @@ Feature: db register-library catches existing rows up with the library registry 
     And I run register-library with the arguments ""
     Then it should not have failed
     And the report should mention "es word: 0 registered, 2 already"
+    And the report should mention "invariant OK: every live asset has exactly one live registry row"
     And the registry should be as remembered
 
   Scenario: An existing registry row is never updated
     Given the "es" word "cat" already has a registry row with another text
-    When I run register-library with the arguments "--language es"
+    When I remember the registry row of the "es" word "cat"
+    And I run register-library with the arguments "--language es"
     Then it should not have failed
     And the report should mention "es word: 1 registered, 1 already"
     And the "es" word "cat" row should still have that other text
+    And that registry row should be as remembered
+    And every table but the registry should be unchanged
 
   Scenario: One language only
     When I run register-library with the arguments "--language es"
@@ -82,4 +88,26 @@ Feature: db register-library catches existing rows up with the library registry 
     Given the registry cannot take the "es" sentence
     When I run register-library with the arguments ""
     Then it should fail with exit code 1 naming "es was left untouched"
+    And the failure should name "registry refuses es sentence" and show no SQL
     And the registry should hold 0 rows of "es"
+    And every table but the registry should be unchanged
+
+  Scenario: A failing language rolls back alone; the languages before it stay registered and a rerun completes it
+    Given the registry cannot take the "es" sentence
+    When I run register-library with the arguments ""
+    Then it should fail with exit code 1 naming "es was left untouched"
+    And the registry should hold 0 rows of "es"
+    And the "en" registry rows should equal the ones the app wrote
+    When the registry can take the "es" sentence again
+    And I run register-library with the arguments ""
+    Then it should not have failed
+    And the report should mention "en grapheme: 0 registered, 26 already"
+    And the report should mention "es sentence: 1 registered, 0 already"
+    And every asset row should have exactly one live registry row
+    And the "en" registry rows should equal the ones the app wrote
+
+  Scenario: An id that has a retired registry row fails with the ids named, and the language stays untouched
+    Given the "es" word "cat" has a retired registry row
+    When I run register-library with the arguments "--language es"
+    Then it should fail with exit code 1 naming "es-w1"
+    And the registry should hold 1 rows of "es"

@@ -101,13 +101,19 @@ async function languagesWithAssets(db: Executor): Promise<string[]> {
   return result.rows.map((row) => row.language_code);
 }
 
+const MAX_IDS_SHOWN = 10;
+
 /** What one language reports: per type, how many rows were (or would be) registered and how many already had a row. */
 export interface LanguageReport {
   language: string;
   types: { type: AssetType; registered: number; already: number }[];
 }
 
-/** The registry entries for one type, from the rows as stored (facts exactly as the app computes them). */
+/**
+ * The registry entries for one type, from the rows as stored (facts exactly as the app computes them).
+ * Known limit: `inArray` binds one parameter per id. A language's rows per type are far below Postgres' 65535-parameter
+ * limit (tens to thousands), so the ids are not chunked.
+ */
 async function entriesOf(tx: DbTx, spec: (typeof TYPES)[number], ids: string[]): Promise<RegistryEntry[]> {
   if (ids.length === 0) return [];
   const entry = (row: { id: string; languageCode: string; createdAt: Date }, facts: { text: string; contentFingerprint: string; audioFingerprint: string | null }): RegistryEntry =>
@@ -160,27 +166,39 @@ export async function registerLanguage(db: Database, language: string, dryRun: b
     await lockLanguageForShare(tx, language);
     const types: LanguageReport['types'] = [];
     for (const spec of TYPES) {
-      const ids = await missingIds(tx, spec, language);
-      for (const entry of await entriesOf(tx, spec, ids)) await registry.register(tx, entry);
+      const entries = await entriesOf(tx, spec, await missingIds(tx, spec, language));
+      for (const entry of entries) await registry.register(tx, entry);
       const left = await missingIds(tx, spec, language);
-      if (left.length > 0) throw new Error(`${language} ${spec.type}: ${String(left.length)} row(s) still have no live registry row after registering`);
-      types.push({ type: spec.type, registered: ids.length, already: (await totalOf(tx, spec.table, language)) - ids.length });
+      if (left.length > 0) {
+        const shown = left.slice(0, MAX_IDS_SHOWN).join(', ');
+        const more = left.length > MAX_IDS_SHOWN ? `, and ${String(left.length - MAX_IDS_SHOWN)} more` : '';
+        throw new Error(`${language} ${spec.type}: ${String(left.length)} row(s) still have no live registry row after registering (ids: ${shown}${more}); a retired registry row with the same id keeps it from being registered`);
+      }
+      types.push({ type: spec.type, registered: entries.length, already: (await totalOf(tx, spec.table, language)) - entries.length });
     }
     return { language, types };
   });
 }
 
-/** The invariant "every live asset has exactly one live registry row" (ids are unique), per type; returns the violations. */
-export async function libraryInvariantViolations(db: Executor, language?: string): Promise<string[]> {
-  const languages = language !== undefined ? [language] : await languagesWithAssets(db);
-  const problems: string[] = [];
-  for (const code of languages) {
-    for (const spec of TYPES) {
-      const missing = (await missingIds(db, spec, code)).length;
-      if (missing > 0) problems.push(`${code} ${spec.type}: ${String(missing)} without a live registry row`);
-    }
-  }
-  return problems;
+/**
+ * The invariant "every live asset has exactly one live registry row" (ids are unique), per type; returns the violations.
+ * Every read happens in one REPEATABLE READ READ ONLY transaction, so the answer is one consistent snapshot.
+ */
+export async function libraryInvariantViolations(db: Database, language?: string): Promise<string[]> {
+  return db.transaction(
+    async (tx) => {
+      const languages = language !== undefined ? [language] : await languagesWithAssets(tx);
+      const problems: string[] = [];
+      for (const code of languages) {
+        for (const spec of TYPES) {
+          const missing = (await missingIds(tx, spec, code)).length;
+          if (missing > 0) problems.push(`${code} ${spec.type}: ${String(missing)} without a live registry row`);
+        }
+      }
+      return problems;
+    },
+    { isolationLevel: 'repeatable read', accessMode: 'read only' },
+  );
 }
 
 /** `en grapheme: 26 registered, 0 already` (a dry run says `would register`). */
@@ -195,10 +213,21 @@ export interface RegisterLibraryDeps {
   assertAtHead: (db: Database) => Promise<void>;
   /** The deployment marker (null when unmarked) and the `--deployment` check (the command wires confirmDeployment). */
   confirm: (db: Database, given: string | undefined) => Promise<void>;
+  /** One safe line for a failure (the command wires describeDatabaseError): no SQL or parameters. */
+  describeError: (error: unknown) => string;
+}
+
+/** The innermost error of a cause chain: drizzle wraps the driver error in a query error whose message carries the SQL and its parameters. */
+function rootCause(error: unknown): unknown {
+  let current = error;
+  for (let depth = 0; depth < 5 && typeof current === 'object' && current !== null && 'cause' in current && current.cause != null; depth += 1) {
+    current = current.cause;
+  }
+  return current;
 }
 
 /** Runs the command: the lines it prints, or a DbCommandError (the lines in its details). */
-export async function runRegisterLibrary(db: Database, args: readonly string[], { assertAtHead, confirm }: RegisterLibraryDeps): Promise<string> {
+export async function runRegisterLibrary(db: Database, args: readonly string[], { assertAtHead, confirm, describeError }: RegisterLibraryDeps): Promise<string> {
   const flags = parseRegisterLibraryArgs(args);
   await confirm(db, flags.deployment);
   await assertAtHead(db);
@@ -215,7 +244,7 @@ export async function runRegisterLibrary(db: Database, args: readonly string[], 
       report = await registerLanguage(db, language, flags.dryRun);
     } catch (error: unknown) {
       throw new DbCommandError(
-        `${language} was left untouched: ${error instanceof Error ? error.message : String(error)}`,
+        `${language} was left untouched: ${describeError(rootCause(error))}`,
         DB_EXIT.failed,
         lines.length > 0 ? lines.join('\n') : undefined,
       );
@@ -224,10 +253,20 @@ export async function runRegisterLibrary(db: Database, args: readonly string[], 
     lines.push(...formatLanguageReport(report, flags.dryRun));
   }
   if (!flags.dryRun) {
-    const problems = await libraryInvariantViolations(db, flags.language);
-    if (problems.length > 0) {
-      throw new DbCommandError(`the invariant "every live asset has exactly one live registry row" does not hold: ${problems.join('; ')}`, DB_EXIT.failed, lines.join('\n'));
+    let problems: string[];
+    try {
+      problems = await libraryInvariantViolations(db, flags.language);
+    } catch (error: unknown) {
+      throw new DbCommandError(`the invariant check failed: ${describeError(rootCause(error))}`, DB_EXIT.failed, lines.join('\n'));
     }
+    if (problems.length > 0) {
+      throw new DbCommandError(
+        `the invariant "every live asset has exactly one live registry row" does not hold: ${problems.join('; ')}; rerun the command (an older API image may have written rows meanwhile)`,
+        DB_EXIT.failed,
+        lines.join('\n'),
+      );
+    }
+    lines.push('invariant OK: every live asset has exactly one live registry row');
   }
   lines.push(`${flags.dryRun ? 'would register' : 'registered'} ${String(registered)} row(s) in ${String(languages.length)} language(s)`);
   return lines.join('\n');

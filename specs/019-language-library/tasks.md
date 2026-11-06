@@ -240,6 +240,11 @@ There is no backfill and no reconcile anywhere (research RD1); syllable composit
   - **Red first**: `register-library.db.feature` (dry run writes nothing; a real run registers every asset once with the key rules and the app's own fingerprints, a legacy file gets the legacy fingerprint, apps and contents untouched; second run 0; an existing row is never updated; deployment mismatch exit 5; schema not at head exit 7; a registry failure leaves the language untouched) and `register-library.service.feature` (argument parsing).
   - **Add**: `src/shared/db/register-library.ts` and the `register-library` command (`--dry-run`, `--language`, `--deployment`; exit codes 0, 1, 2, 5, 6, new 7 = schema not at head), through `createPostgresRegistryWriter` and the phonics/library facts, one transaction per language, invariant re-check; `env.README.md`, `docs/deploy.md`, quickstart and research updated. The db CLI always works on `DATABASE_URL`, so there is no mock mode to make a no-op.
 
+- [X] T026 [Fix] `db register-library` review fixes.
+  - **Why**: review of T025: the invariant check ran outside one snapshot, `registered` counted ids not entries, a failed post-check named no ids, failure output used the raw error message (SQL and params), and the tests and runbook were thin.
+  - **Red first**: the db feature compares all phonics, language and app tables, the whole pre-existing registry row, a multi-language partial failure with a rerun, a retired-row failure naming the ids, no SQL in the failure, and a word with an audio key but no fingerprint.
+  - **Add**: invariant in one `REPEATABLE READ READ ONLY` transaction and an `invariant OK` line; counts from the registered entries; the failure names up to 10 ids and a count; failures go through `describeDatabaseError`; docs (`--deployment test`, back up first, expected result on the test database, rerun after an invariant exit 1). Known limit: `inArray` is not chunked.
+
 ## Dependencies
 
 T001 -> T003 (checksums) and T015; T002 independent; T003 -> T004 -> T005 -> T006 -> T007 -> T008; T009 -> T010; T009 ->

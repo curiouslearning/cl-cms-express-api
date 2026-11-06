@@ -30,7 +30,8 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   let report = '';
   let failure: string | undefined;
   let thrown: unknown;
-  let appsBefore = '';
+  let before = '';
+  let rememberedRow = '';
   let enRegistry: string[] = [];
   let remembered = '';
 
@@ -48,10 +49,13 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   const rows = async <T extends Record<string, unknown>>(query: ReturnType<typeof sql>): Promise<T[]> => (await db().execute(query)).rows as T[];
   const count = async (query: ReturnType<typeof sql>): Promise<number> => (await rows<{ n: number }>(query))[0]?.n ?? -1;
 
-  /** apps, contents and their versions, as stored. */
+  /** Everything the command must leave alone: the phonics and library asset tables, languages and the apps tables, as stored. */
   const appsDump = async (): Promise<string> => {
     const parts: string[] = [];
-    for (const table of ['apps', 'app_contents', 'app_content_versions', 'app_schema_versions']) {
+    for (const table of [
+      'graphemes', 'grapheme_sounds', 'phonemes', 'words', 'word_segments', 'languages', 'syllables', 'sentences',
+      'apps', 'app_contents', 'app_content_versions', 'app_schema_versions',
+    ]) {
       parts.push((await rows<{ row: string }>(sql`select to_jsonb(t)::text as row from ${sql.identifier(table)} t order by 1`)).map((r) => r.row).join('\n'));
     }
     return parts.join('\n--\n');
@@ -88,7 +92,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     // "Cat" and "cat" slug to the same key: the older one keeps it, the other gets -2.
     await db().execute(sql`insert into words (id, language_code, text, gloss, tags, audio_key, audio_type, audio_fingerprint, created_at, updated_at) values
       ('es-w1', 'es', 'cat', 'a pet', '["animal"]'::json, null, null, null, ${at}, ${at}),
-      ('es-w2', 'es', 'Cat', null, null, null, null, null, '2026-01-02T03:04:06.000Z'::timestamptz, '2026-01-02T03:04:06.000Z'::timestamptz)`);
+      ('es-w2', 'es', 'Cat', null, null, 'words/es-w2/audio.mp3', 'audio/mpeg', null, '2026-01-02T03:04:06.000Z'::timestamptz, '2026-01-02T03:04:06.000Z'::timestamptz)`);
     await db().execute(sql`insert into word_segments (word_id, position, sound_id) values ('es-w1', 0, 'es-s1'), ('es-w1', 1, 'es-s2'), ('es-w2', 0, 'es-s1')`);
     await db().execute(sql`insert into syllables (id, language_code, text, created_at, updated_at) values ('es-y1', 'es', 'ca', ${at}, ${at})`);
     await db().execute(sql`insert into sentences (id, language_code, text, gloss, created_at, updated_at) values ('es-t1', 'es', 'The cat.', 'x', ${at}, ${at})`);
@@ -96,7 +100,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
       values ('app-1', 'Game', 'https://example.test', '{}'::json, '1', ${at}, ${at}, 'a@b.c')`);
     await db().execute(sql`insert into app_contents (id, app_id, name, lang_code, schema_version, data, created_at, updated_at, created_by, updated_by)
       values ('content-1', 'app-1', 'Level 1', 'es', '1', '{"word":"es-w1","grapheme":"es-g2"}'::json, ${at}, ${at}, 'a@b.c', 'a@b.c')`);
-    appsBefore = await appsDump();
+    before = await appsDump();
   });
 
   given(/^the database is marked as "(.*)"$/, async (name: string) => {
@@ -110,6 +114,12 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   given(/^the "es" word "cat" already has a registry row with another text$/, async () => {
     await db().execute(sql`insert into library_assets (id, language_code, asset_type, key, text, content_fingerprint, audio_fingerprint, created_at, updated_at, retired_at)
       values ('es-w1', 'es', 'word', 'es.word.cat', 'other text', 'fp-x', null, ${AT}::timestamptz, ${AT}::timestamptz, null)`);
+  });
+
+  given(/^the "es" word "cat" has a retired registry row$/, async () => {
+    await db().execute(sql`insert into library_assets (id, language_code, asset_type, key, text, content_fingerprint, audio_fingerprint, created_at, updated_at, retired_at)
+      values ('es-w1', 'es', 'word', 'es.word.cat', 'cat', 'fp-x', null, ${AT}::timestamptz, ${AT}::timestamptz, ${AT}::timestamptz)`);
+    before = await appsDump();
   });
 
   given(/^the registry cannot take the "es" sentence$/, async () => {
@@ -132,6 +142,15 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     }
   });
 
+  when(/^the registry can take the "es" sentence again$/, async () => {
+    await db().execute(sql`drop trigger refuse_es_sentence on library_assets`);
+  });
+
+  when(/^I remember the registry row of the "es" word "cat"$/, async () => {
+    rememberedRow = (await rows<{ row: string }>(sql`select to_jsonb(t)::text as row from library_assets t where id = 'es-w1'`))[0]?.row ?? '';
+    expect(rememberedRow).not.toBe('');
+  });
+
   when('I remember the registry', async () => {
     remembered = await registryDump();
   });
@@ -143,6 +162,15 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   then(/^it should fail with exit code (\d+) naming "(.*)"$/, (code: string, text: string) => {
     expect(exitCodeOf(thrown)).toBe(Number(code));
     expect(failure).toContain(text);
+  });
+
+  then('that registry row should be as remembered', async () => {
+    expect((await rows<{ row: string }>(sql`select to_jsonb(t)::text as row from library_assets t where id = 'es-w1'`))[0]?.row).toBe(rememberedRow);
+  });
+
+  then(/^the failure should name "(.*)" and show no SQL$/, (text: string) => {
+    expect(failure).toContain(text);
+    expect(failure).not.toMatch(/Failed query|insert into|params:/i);
   });
 
   then(/^the report should mention "(.*)"$/, (text: string) => {
@@ -166,8 +194,8 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     expect(await registryDump()).toBe(remembered);
   });
 
-  then('apps and contents should be unchanged', async () => {
-    expect(await appsDump()).toBe(appsBefore);
+  then('every table but the registry should be unchanged', async () => {
+    expect(await appsDump()).toBe(before);
   });
 
   then('every asset row should have exactly one live registry row', async () => {
@@ -198,6 +226,11 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     const [row] = await rows<{ audio_fingerprint: string | null; key: string }>(sql`select audio_fingerprint, key from library_assets where id = 'es-g2'`);
     expect(row?.key).toBe('es.grapheme.sh');
     expect(row?.audio_fingerprint).toBe(graphemeAudioFingerprint([legacyFileFingerprint('graphemes/es-g2/audio.mp3', 'audio/mpeg', new Date(AT))]));
+  });
+
+  then(/^the "es" word "Cat" with a legacy audio file should carry the legacy fingerprint$/, async () => {
+    const [row] = await rows<{ audio_fingerprint: string | null }>(sql`select audio_fingerprint from library_assets where id = 'es-w2'`);
+    expect(row?.audio_fingerprint).toBe(legacyFileFingerprint('words/es-w2/audio.mp3', 'audio/mpeg', new Date('2026-01-02T03:04:06.000Z')));
   });
 
   then(/^the "es" word "cat" row should still have that other text$/, async () => {
