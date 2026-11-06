@@ -95,3 +95,39 @@ export interface Syllable {
 export interface Sentence extends Syllable {
   gloss: string | null;
 }
+
+/** A snapshot of a language's library (contract §3): immutable, with per-type counts. */
+export interface LibrarySnapshot {
+  /** `<languageCode>-<YYYY-MM-DD>.<n>`, UTC day, n from 1. */
+  id: string;
+  languageCode: string;
+  day: string;
+  n: number;
+  /** SHA-256 hex of the items' fingerprints; an equal digest means an identical library. */
+  digest: string;
+  assetCount: number;
+  counts: Record<AssetType, number>;
+  createdAt: string;
+  createdBy: string;
+}
+
+export interface SnapshotItem {
+  assetId: string;
+  type: AssetType;
+  key: string;
+  text: string;
+  contentFingerprint: string;
+  audioFingerprint: string | null;
+}
+
+export interface LibrarySnapshotDetail extends LibrarySnapshot {
+  /** By type, then key. */
+  items: SnapshotItem[];
+}
+
+export interface LibrarySnapshotPage {
+  items: LibrarySnapshot[];
+  total: number;
+  limit: number;
+  offset: number;
+}

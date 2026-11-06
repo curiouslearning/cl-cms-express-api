@@ -3,6 +3,7 @@
 import type { Router } from 'express';
 import { createLibraryReadService, type LibraryReferences } from './library.read.service';
 import { createLibraryRouter } from './library.routes';
+import { createSnapshotsService } from './library.snapshots.service';
 import { createSentenceSchema, createSyllableSchema, updateSentenceSchema, updateSyllableSchema } from './library.validation';
 import { createSentencesService, createSyllablesService, type LibraryServiceDeps } from './library.service';
 import { createTextAssetMedia } from './library.media';
@@ -69,9 +70,14 @@ export function libraryModule({ sources, objects, mediaLimits = {}, references, 
     ...(deps.now ? { now: deps.now } : {}),
   });
   const limits: MediaLimits = { media: mediaLimits.media ?? DEFAULT_MEDIA_LIMIT, tempRoot: mediaLimits.tempRoot };
-  const read = createLibraryReadService({ registry: deps.repository, references, sources: [...sources, ...libraryOwnSources(deps.repository)] });
+  const snapshots = createSnapshotsService(deps);
+  const read = createLibraryReadService({
+    latestSnapshotId: snapshots.latestId,
+    registry: deps.repository,
+    references,
+    sources: [...sources, ...libraryOwnSources(deps.repository)] });
   return {
-    library: createLibraryRouter(read),
+    library: createLibraryRouter(read, snapshots),
     syllables: createTextAssetRouter({
       service: syllables,
       createSchema: createSyllableSchema,

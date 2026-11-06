@@ -156,7 +156,7 @@ There is no backfill and no reconcile anywhere (research RD1); syllable composit
   - **Add**: `librarySnapshotsTable`, `librarySnapshotItemsTable`, generated `0020_library_snapshots.sql` + down
     (guards for both), repository (advisory xact lock + language `FOR SHARE`; mock under the keyed lock), schema export.
 
-- [ ] T015 [US4] Snapshot service and endpoints (FR-016 to FR-018, G5).
+- [X] T015 [US4] Snapshot service and endpoints (FR-016 to FR-018, G5).
   - **Red first**: `library.snapshots.api.feature`: create 201 `<lang>-<today>.1`, `unchanged: false`, one item per asset
     of every type, content fingerprint present, audio fingerprint null without audio and the stored fingerprint with it
     (no object read: the fake store counts `get` calls = 0); repeat 200 `unchanged: true` with the same id; editing

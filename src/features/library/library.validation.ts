@@ -53,3 +53,14 @@ export const updateSentenceSchema = z.object({ text: sentenceText, gloss }).part
 
 export type CreateSentenceInput = z.infer<typeof createSentenceSchema>;
 export type UpdateSentenceInput = z.infer<typeof updateSentenceSchema>;
+
+export const createSnapshotSchema = z.object({ languageCode }).strict();
+
+/** `?language=` and the page: `limit` 1-200 (default 50), `offset` >= 0. */
+export const snapshotListQuerySchema = z.object({
+  language,
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+  offset: z.coerce.number().int().min(0).default(0),
+});
+
+export type CreateSnapshotInput = z.infer<typeof createSnapshotSchema>;

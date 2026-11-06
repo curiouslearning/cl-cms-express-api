@@ -1510,6 +1510,96 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /api/library/snapshots:
+    get:
+      tags: [library]
+      operationId: listLibrarySnapshots
+      summary: A language's snapshots, newest first (without their items)
+      x-roles: [admin, user, contributor]
+      parameters:
+        - $ref: '#/components/parameters/LanguageQuery'
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+        - name: offset
+          in: query
+          schema: { type: integer, minimum: 0, default: 0 }
+      responses:
+        '200':
+          description: The page.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LibrarySnapshotPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [library]
+      operationId: createLibrarySnapshot
+      summary: Freeze the language's library (one transaction over stored fingerprints; no audio is read)
+      description: >-
+        `201` with the new snapshot (`unchanged: false`) and a `Location`; `200` with the latest snapshot and
+        `unchanged: true` when the library is identical to it (nothing is created). The id is
+        `<languageCode>-<YYYY-MM-DD>.<n>` (UTC day, `n` from 1). Snapshots are immutable.
+      x-roles: [admin, user]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateLibrarySnapshot' }
+      responses:
+        '200':
+          description: The library is identical to the latest snapshot, which is returned.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LibrarySnapshotCreated' }
+        '201':
+          description: A new snapshot.
+          headers:
+            Location: { description: The snapshot's URL., schema: { type: string } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LibrarySnapshotCreated' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/library/snapshots/latest:
+    get:
+      tags: [library]
+      operationId: getLatestLibrarySnapshot
+      summary: The newest snapshot of a language, with its items
+      x-roles: [admin, user, contributor]
+      parameters:
+        - $ref: '#/components/parameters/LanguageQuery'
+      responses:
+        '200':
+          description: The snapshot.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LibrarySnapshotDetail' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/library/snapshots/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: '`<languageCode>-<YYYY-MM-DD>.<n>`. Not a UUID: an unknown or malformed id is a 404.'
+        schema: { type: string }
+    get:
+      tags: [library]
+      operationId: getLibrarySnapshot
+      summary: A snapshot with its items (by type, then key)
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: The snapshot.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LibrarySnapshotDetail' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /api/syllables:
     get:
       tags: [library]
@@ -3513,6 +3603,65 @@ components:
       properties:
         text: { type: string, minLength: 1, maxLength: 500, description: Trimmed. }
         gloss: { type: [string, 'null'], maxLength: 500, description: 'Trimmed; empty or null clears it.' }
+    LibrarySnapshot:
+      type: object
+      required: [id, languageCode, day, n, digest, assetCount, counts, createdAt, createdBy]
+      properties:
+        id: { type: string, description: '`<languageCode>-<YYYY-MM-DD>.<n>`.' }
+        languageCode: { type: string }
+        day: { type: string, description: 'The UTC day, `YYYY-MM-DD`.' }
+        n: { type: integer, minimum: 1, description: '1-based per language and day.' }
+        digest: { type: string, description: "SHA-256 hex of the items' fingerprints; an equal digest means an identical library." }
+        assetCount: { type: integer, minimum: 0 }
+        counts:
+          type: object
+          required: [grapheme, phoneme, syllable, word, sentence]
+          properties:
+            grapheme: { type: integer }
+            phoneme: { type: integer }
+            syllable: { type: integer }
+            word: { type: integer }
+            sentence: { type: integer }
+        createdAt: { type: string, format: date-time }
+        createdBy: { type: string, description: The creator's email. }
+    LibrarySnapshotItem:
+      type: object
+      required: [assetId, type, key, text, contentFingerprint, audioFingerprint]
+      properties:
+        assetId: { type: string, format: uuid }
+        type: { $ref: '#/components/schemas/LibraryAssetType' }
+        key: { type: string }
+        text: { type: string }
+        contentFingerprint: { type: string, description: SHA-256 hex. }
+        audioFingerprint: { type: [string, 'null'], description: 'SHA-256 hex taken from stored metadata; null without audio.' }
+    LibrarySnapshotDetail:
+      allOf:
+        - $ref: '#/components/schemas/LibrarySnapshot'
+        - type: object
+          required: [items]
+          properties:
+            items: { type: array, items: { $ref: '#/components/schemas/LibrarySnapshotItem' }, description: 'By type, then key.' }
+    LibrarySnapshotCreated:
+      allOf:
+        - $ref: '#/components/schemas/LibrarySnapshotDetail'
+        - type: object
+          required: [unchanged]
+          properties:
+            unchanged: { type: boolean, description: 'True when the library was identical to the latest snapshot (nothing was created).' }
+    LibrarySnapshotPage:
+      type: object
+      required: [items, total, limit, offset]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/LibrarySnapshot' } }
+        total: { type: integer, minimum: 0 }
+        limit: { type: integer }
+        offset: { type: integer }
+    CreateLibrarySnapshot:
+      type: object
+      additionalProperties: false
+      required: [languageCode]
+      properties:
+        languageCode: { type: string, minLength: 1, maxLength: 64 }
     LibraryAssetType:
       type: string
       enum: [grapheme, phoneme, syllable, word, sentence]
@@ -3529,7 +3678,7 @@ components:
         pronunciation:
           type: [string, 'null']
           description: 'Word: its segments'' phoneme IPA (label when none) joined by single spaces, null without segments; phoneme: its IPA or null; others null.'
-        tags: { type: array, items: { type: string }, description: Words; empty otherwise. }
+        tags: { type: array, items: { type: string }, description: 'Words; empty otherwise.' }
         audioState: { type: string, enum: [linked, missing] }
         audioUrl:
           type: [string, 'null']
@@ -3631,7 +3780,7 @@ components:
           required: [detail, usedBy]
           properties:
             detail: { $ref: '#/components/schemas/LibraryAssetDetailPart' }
-            usedBy: { type: array, items: { $ref: '#/components/schemas/LibraryUsedByApp' }, description: By app name, then content name; empty when unused. }
+            usedBy: { type: array, items: { $ref: '#/components/schemas/LibraryUsedByApp' }, description: 'By app name, then content name; empty when unused.' }
     LibraryCounts:
       type: object
       required: [total, missingAudio]

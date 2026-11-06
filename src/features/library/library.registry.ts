@@ -17,7 +17,7 @@ import {
   type Taken,
   type TextAssetRepository,
 } from './library.repository';
-import { libraryAssetsTable, sentencesTable, syllablesTable } from './library.schema';
+import { libraryAssetsTable, librarySnapshotsTable, sentencesTable, syllablesTable } from './library.schema';
 import { createMockSnapshots, createPostgresSnapshots } from './library.snapshots.repository';
 import { createMockTextAssets } from './library.textassets.mock';
 
@@ -97,7 +97,8 @@ export interface PostgresLibraryOptions {
 export async function countLibraryRows(tx: Pick<Database, 'select'>, languageCode: string): Promise<number> {
   const [syllables] = await tx.select({ n: count() }).from(syllablesTable).where(eq(syllablesTable.languageCode, languageCode));
   const [sentences] = await tx.select({ n: count() }).from(sentencesTable).where(eq(sentencesTable.languageCode, languageCode));
-  return (syllables?.n ?? 0) + (sentences?.n ?? 0);
+  const [snapshots] = await tx.select({ n: count() }).from(librarySnapshotsTable).where(eq(librarySnapshotsTable.languageCode, languageCode));
+  return (syllables?.n ?? 0) + (sentences?.n ?? 0) + (snapshots?.n ?? 0);
 }
 
 export function createPostgresLibraryRepository(

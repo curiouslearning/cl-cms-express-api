@@ -1,4 +1,4 @@
-import { and, count, desc, eq, isNull, sql } from 'drizzle-orm';
+import { and, count, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { atomic, type DbTx, type MockUnit } from '@/shared/data/asset-registry';
 import { snapshotDigest } from '@/shared/data/fingerprint';
 import type { Database } from '@/shared/db/client';
@@ -107,6 +107,17 @@ export function createPostgresSnapshots(db: Database, { lockLanguage, beforeSnap
       const [snapshot] = await db.select().from(librarySnapshotsTable).where(eq(librarySnapshotsTable.id, id));
       return snapshot ? { snapshot, items: await itemsOf(db, id) } : undefined;
     },
+    counts: async (snapshotIds) => {
+      const out = new Map<string, Record<string, number>>();
+      if (snapshotIds.length === 0) return out;
+      const rows = await db
+        .select({ snapshotId: librarySnapshotItemsTable.snapshotId, assetType: librarySnapshotItemsTable.assetType, n: count() })
+        .from(librarySnapshotItemsTable)
+        .where(inArray(librarySnapshotItemsTable.snapshotId, [...snapshotIds]))
+        .groupBy(librarySnapshotItemsTable.snapshotId, librarySnapshotItemsTable.assetType);
+      for (const row of rows) out.set(row.snapshotId, { ...(out.get(row.snapshotId) ?? {}), [row.assetType]: row.n });
+      return out;
+    },
     count: async (languageCode) =>
       (await db.select({ n: count() }).from(librarySnapshotsTable).where(eq(librarySnapshotsTable.languageCode, languageCode)))[0]?.n ?? 0,
   };
@@ -156,6 +167,15 @@ export function createMockSnapshots({ liveRows, languageExists, lockLanguage, be
     get: (id) => {
       const snapshot = snapshots.get(id);
       return Promise.resolve(snapshot ? { snapshot: copy(snapshot), items: copy(items.get(id) ?? []) } : undefined);
+    },
+    counts: (snapshotIds) => {
+      const out = new Map<string, Record<string, number>>();
+      for (const id of snapshotIds) {
+        const byType: Record<string, number> = {};
+        for (const item of items.get(id) ?? []) byType[item.assetType] = (byType[item.assetType] ?? 0) + 1;
+        out.set(id, byType);
+      }
+      return Promise.resolve(out);
     },
     count: (languageCode) => Promise.resolve(inLanguage(languageCode).length),
   };

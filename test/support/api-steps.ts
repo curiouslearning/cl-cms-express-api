@@ -526,6 +526,22 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     expect(Buffer.compare(last().body as Buffer, lastMedia)).toBe(0);
   });
 
+  /** Reads of the object store since "the object store counts its reads" (snapshots must never read audio, spec 019 R8). */
+  let objectReads = 0;
+  given('the object store counts its reads', () => {
+    objectReads = 0;
+    const store = ctx.repositories.objects;
+    const read = store.get.bind(store);
+    store.get = (key) => {
+      objectReads += 1;
+      return read(key);
+    };
+  });
+
+  then(/^the object store should have been read (\d+) times$/, (n: string) => {
+    expect(objectReads).toBe(Number(n));
+  });
+
   then(/^the object store should (not )?hold "([^"]*)"$/, async (not: string | undefined, key: string) => {
     expect(await ctx.repositories.objects.exists(fill(key))).toBe(!not);
   });

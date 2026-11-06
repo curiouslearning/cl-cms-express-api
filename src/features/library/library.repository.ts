@@ -32,6 +32,8 @@ export interface SnapshotRepository {
   list: (languageCode: string, limit: number, offset: number) => Promise<{ items: SnapshotRecord[]; total: number }>;
   /** A snapshot with its items, by type then key. */
   get: (id: string) => Promise<{ snapshot: SnapshotRecord; items: SnapshotItemRecord[] } | undefined>;
+  /** Per snapshot, its item count by asset type (for lists, which carry no items). */
+  counts: (snapshotIds: readonly string[]) => Promise<Map<string, Record<string, number>>>;
   /** Snapshots of a language (the language delete guard). */
   count: (languageCode: string) => Promise<number>;
 }
