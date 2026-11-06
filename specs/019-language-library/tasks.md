@@ -124,7 +124,7 @@ There is no backfill and no reconcile anywhere (research RD1); syllable composit
     through the tx-scoped counter with asset and registry row intact.
   - **Add**: `library.media.ts` (syllable part), routes, `LIBRARY_OBJECT_PREFIXES` (`syllables`) used by `db:reset`.
 
-- [ ] T011 [US2] Sentences: table, repository, CRUD without audio (migration 0019).
+- [X] T011 [US2] Sentences: table, repository, CRUD without audio (migration 0019).
   - **Red first**: as T009 plus `gloss` round-trip (`null`, `""` clears, over 500 is 400), text up to 500, key slug cut
     at 60 code points, a sentence and a syllable with the same text coexist.
   - **Add**: `sentencesTable`, `0019_sentences.sql` + down, repository, `/api/sentences`, language count, `seedLibrary`,

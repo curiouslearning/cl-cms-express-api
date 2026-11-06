@@ -2,13 +2,13 @@ import { autoBindSteps, loadFeature } from 'jest-cucumber';
 import { resetTestDatabase, testDatabase } from '@test/support/database';
 import { featurePath } from '@test/support/test-app';
 import { createPostgresLibraryRepository, createPostgresRegistryWriter } from '../library.registry';
-import { failingRegistry, syllablesContract, type SyllableRig } from './library.syllables.repository.contract';
+import { failingRegistry, textAssetContract, type SyllableRig } from './library.textassets.repository.contract';
 
 // The same contract on Postgres (npm run test:db): real transactions undo the syllable when the registry fails.
 autoBindSteps(
   [loadFeature(featurePath(__dirname, 'library.syllables.repository.feature'))],
   [
-    syllablesContract(async () => {
+    textAssetContract('syllable', async () => {
       await resetTestDatabase();
       const failAfter: SyllableRig['failAfter'] = { call: null };
       const referenced = new Set<string>();

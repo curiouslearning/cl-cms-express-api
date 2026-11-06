@@ -1,10 +1,12 @@
-import type { libraryAssetsTable, syllablesTable } from './library.schema';
+import type { libraryAssetsTable, sentencesTable, syllablesTable } from './library.schema';
 
 /** A stored registry row (constitution II). */
 export type LibraryAssetRecord = typeof libraryAssetsTable.$inferSelect;
 
 /** A stored syllable (constitution II). */
 export type SyllableRecord = typeof syllablesTable.$inferSelect;
+/** A stored sentence. */
+export type SentenceRecord = typeof sentencesTable.$inferSelect;
 
 /** Write outcomes (returned, never thrown): the text is in use in the language, the language is gone, the row is gone. */
 export type Taken = 'taken';
@@ -52,6 +54,8 @@ export interface LibraryRepository {
   listAssets: (languageCode: string) => Promise<LibraryAssetRecord[]>;
   /** The language library's own syllables (spec 019). */
   syllables: TextAssetRepository<SyllableRecord>;
+  /** The language library's own sentences (spec 019). */
+  sentences: TextAssetRepository<SentenceRecord>;
 }
 
 export const byKey = (a: LibraryAssetRecord, b: LibraryAssetRecord): number => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);

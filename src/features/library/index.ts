@@ -3,14 +3,15 @@
 import type { Router } from 'express';
 import { createLibraryReadService } from './library.read.service';
 import { createLibraryRouter } from './library.routes';
-import { createSyllablesService, type LibraryServiceDeps } from './library.service';
-import { createLibraryMedia } from './library.media';
-import { createSyllablesRouter } from './library.syllables.routes';
+import { createSentenceSchema, createSyllableSchema, updateSentenceSchema, updateSyllableSchema } from './library.validation';
+import { createSentencesService, createSyllablesService, type LibraryServiceDeps } from './library.service';
+import { createTextAssetMedia } from './library.media';
+import { createTextAssetRouter } from './library.textassets.routes';
 import { libraryOwnSources } from './library.sources';
 import type { AssetSource } from './library.source';
 import { DEFAULT_MEDIA_LIMIT, type MediaLimits } from '@/shared/http/media-types';
 import type { ObjectStore } from '@/shared/storage/object-store';
-export { libraryAssetsTable, syllablesTable } from './library.schema';
+export { libraryAssetsTable, sentencesTable, syllablesTable } from './library.schema';
 export {
   createMockRegistry,
   createPostgresLibraryRepository,
@@ -46,6 +47,8 @@ export interface LibraryModule {
   library: Router;
   /** Mounted at /api/syllables. */
   syllables: Router;
+  /** Mounted at /api/sentences. */
+  sentences: Router;
   /** Rows the library owns in a language, for the languages feature's delete guard. */
   countForLanguage: (languageCode: string) => Promise<number>;
 }
@@ -53,12 +56,26 @@ export interface LibraryModule {
 /** Composition root for the library feature. */
 export function libraryModule({ sources, objects, mediaLimits = {}, references, ...deps }: LibraryModuleDeps): LibraryModule {
   const syllables = createSyllablesService(deps);
-  const media = createLibraryMedia({ repository: deps.repository, objects, syllables, ...(deps.now ? { now: deps.now } : {}) });
+  const sentences = createSentencesService(deps);
+  const syllableMedia = createTextAssetMedia({
+    prefix: 'syllables',
+    label: 'Syllable',
+    store: deps.repository.syllables,
+    service: syllables,
+    objects,
+    ...(deps.now ? { now: deps.now } : {}),
+  });
   const limits: MediaLimits = { media: mediaLimits.media ?? DEFAULT_MEDIA_LIMIT, tempRoot: mediaLimits.tempRoot };
   const read = createLibraryReadService({ registry: deps.repository, sources: [...sources, ...libraryOwnSources(deps.repository)] });
   return {
     library: createLibraryRouter(read),
-    syllables: createSyllablesRouter(syllables, media, limits, (id) => references.usages([{ type: 'syllable', id }])),
-    countForLanguage: (languageCode) => deps.repository.syllables.count(languageCode),
+    syllables: createTextAssetRouter({
+      service: syllables,
+      createSchema: createSyllableSchema,
+      updateSchema: updateSyllableSchema,
+      audio: { media: syllableMedia, limits, usages: (id) => references.usages([{ type: 'syllable', id }]) },
+    }),
+    sentences: createTextAssetRouter({ service: sentences, createSchema: createSentenceSchema, updateSchema: updateSentenceSchema }),
+    countForLanguage: async (languageCode) => (await deps.repository.syllables.count(languageCode)) + (await deps.repository.sentences.count(languageCode)),
   };
 }

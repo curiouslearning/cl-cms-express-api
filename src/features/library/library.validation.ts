@@ -34,3 +34,20 @@ export const languageQuerySchema = z.object({ language });
 
 export type CreateSyllableInput = z.infer<typeof createSyllableSchema>;
 export type UpdateSyllableInput = z.infer<typeof updateSyllableSchema>;
+
+/** A sentence's text: trimmed, 1-500 characters. */
+const sentenceText = z.string().trim().min(1, 'Text is required').max(500);
+/** Trimmed, at most 500 characters; empty or null means "no gloss". */
+const gloss = z
+  .string()
+  .trim()
+  .max(500)
+  .nullable()
+  .transform((value) => (value === '' ? null : value));
+
+export const createSentenceSchema = z.object({ languageCode, text: sentenceText, gloss: gloss.optional() }).strict();
+/** The language is immutable. */
+export const updateSentenceSchema = z.object({ text: sentenceText, gloss }).partial().strict();
+
+export type CreateSentenceInput = z.infer<typeof createSentenceSchema>;
+export type UpdateSentenceInput = z.infer<typeof updateSentenceSchema>;

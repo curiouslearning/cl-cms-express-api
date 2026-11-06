@@ -134,6 +134,13 @@
       "when": 1793951992307,
       "tag": "0018_syllables",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1793953158115,
+      "tag": "0019_sentences",
+      "breakpoints": true
     }
   ]
 }

@@ -43,3 +43,21 @@ export const syllablesTable = pgTable(
   },
   (table) => [unique('syllables_language_text_unique').on(table.languageCode, table.text)],
 );
+
+/** A sentence of a language: text, an optional gloss (translation or meaning) and optional audio (spec 019). */
+export const sentencesTable = pgTable(
+  'sentences',
+  {
+    id: text('id').primaryKey(),
+    languageCode: text('language_code').notNull(),
+    text: text('text').notNull(),
+    gloss: text('gloss'),
+    /** Object key `sentences/<id>/audio.<ext>` and the stored content type; both null without audio. */
+    audioKey: text('audio_key'),
+    audioType: text('audio_type'),
+    audioFingerprint: text('audio_fingerprint'),
+    createdAt: instant('created_at').notNull(),
+    updatedAt: instant('updated_at').notNull(),
+  },
+  (table) => [unique('sentences_language_text_unique').on(table.languageCode, table.text)],
+);

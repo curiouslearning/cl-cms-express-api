@@ -110,7 +110,7 @@ export const createMockRepositories = (): Repositories => {
   const languages = createMockLanguagesRepository(undefined, {
     // Phonics rows, app contents and the library's own rows refer to languages (specs 009, 010 and 019).
     countReferences: async (code) =>
-      (await phonics.countByLanguage(code)) + (await apps.countByLanguage(code)) + (await registry.repository.syllables.count(code)),
+      (await phonics.countByLanguage(code)) + (await apps.countByLanguage(code)) + (await registry.repository.syllables.count(code)) + (await registry.repository.sentences.count(code)),
     // Once nothing refers to the language, its registry rows (all retired) go with it, so a later language of the same
     // code starts with free keys.
     deleteDependents: (code) => registry.atomically((unit) => registry.writer.deleteByLanguage(unit, code)),

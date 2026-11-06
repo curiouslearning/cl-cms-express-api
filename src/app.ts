@@ -297,6 +297,7 @@ export function buildCms({
     { path: '/api/words', access: 'signed-in', router: phonics.words },
     { path: '/api/library', access: 'signed-in', router: library.library },
     { path: '/api/syllables', access: 'signed-in', router: library.syllables },
+    { path: '/api/sentences', access: 'signed-in', router: library.sentences },
     { path: '/api/mcp-tokens', access: 'session', router: mcpTokensModule({ repository: repos.mcpTokens }) },
     { path: '/api/apps', access: 'signed-in', router: apps.apps, jsonLimit: APPS_JSON_LIMIT },
     // Public: launched apps fetch their content from their own origin, without the CMS session (spec 010).

@@ -90,3 +90,8 @@ export interface Syllable {
   createdAt: string;
   updatedAt: string;
 }
+
+/** A sentence: text, an optional gloss and optional audio (contract §5). */
+export interface Sentence extends Syllable {
+  gloss: string | null;
+}

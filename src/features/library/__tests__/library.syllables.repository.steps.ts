@@ -1,13 +1,13 @@
 import { autoBindSteps, loadFeature } from 'jest-cucumber';
 import { featurePath } from '@test/support/test-app';
 import { createMockRegistry } from '../library.registry';
-import { failingRegistry, syllablesContract, type SyllableRig } from './library.syllables.repository.contract';
+import { failingRegistry, textAssetContract, type SyllableRig } from './library.textassets.repository.contract';
 
 // The syllable contract on the in-memory repository (default suite).
 autoBindSteps(
   [loadFeature(featurePath(__dirname, 'library.syllables.repository.feature'))],
   [
-    syllablesContract(() => {
+    textAssetContract('syllable', () => {
       const failAfter: SyllableRig['failAfter'] = { call: null };
       const referenced = new Set<string>();
       const registry = createMockRegistry({

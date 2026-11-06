@@ -1,5 +1,5 @@
-import { legacyFileFingerprint, syllableContentFingerprint } from '@/shared/data/fingerprint';
-import type { SyllableRecord } from './library.repository';
+import { legacyFileFingerprint, sentenceContentFingerprint, syllableContentFingerprint } from '@/shared/data/fingerprint';
+import type { SentenceRecord, SyllableRecord } from './library.repository';
 
 /** What the registry stores for an asset, derived from its own row (spec 019 data-model "Fingerprints"). */
 export interface RegistryFacts {
@@ -15,5 +15,11 @@ const fileFingerprintOf = (row: { audioKey: string | null; audioType: string | n
 export const syllableFacts = (row: SyllableRecord): RegistryFacts => ({
   text: row.text,
   contentFingerprint: syllableContentFingerprint({ text: row.text }),
+  audioFingerprint: fileFingerprintOf(row),
+});
+
+export const sentenceFacts = (row: SentenceRecord): RegistryFacts => ({
+  text: row.text,
+  contentFingerprint: sentenceContentFingerprint({ text: row.text, gloss: row.gloss }),
   audioFingerprint: fileFingerprintOf(row),
 });

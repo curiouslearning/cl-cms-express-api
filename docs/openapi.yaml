@@ -1578,6 +1578,98 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+  /api/sentences:
+    get:
+      tags: [library]
+      operationId: listSentences
+      summary: A language's sentences, sorted by text (an unknown language has none)
+      x-roles: [admin, user, contributor]
+      parameters:
+        - $ref: '#/components/parameters/LanguageQuery'
+      responses:
+        '200':
+          description: Sentences.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Sentence' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [library]
+      operationId: createSentence
+      summary: Create a sentence (text unique in the language, case-sensitive)
+      x-roles: [admin, user]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateSentence' }
+      responses:
+        '201':
+          description: The sentence, with its stable key.
+          headers:
+            Location: { description: The sentence's URL., schema: { type: string } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Sentence' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/sentences/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [library]
+      operationId: getSentence
+      summary: One sentence
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: The sentence.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Sentence' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [library]
+      operationId: updateSentence
+      summary: Change a sentence's text or gloss (the language is immutable; the key never changes)
+      x-roles: [admin, user]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateSentence' }
+      responses:
+        '200':
+          description: The sentence.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Sentence' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    delete:
+      tags: [library]
+      operationId: deleteSentence
+      summary: Delete a sentence (409 REFERENCED while a live content references it)
+      x-roles: [admin, user]
+      responses:
+        '204': { description: Deleted. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: '`REFERENCED`: a live content version references it; `details.contentCount` = distinct contents.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
   /api/syllables/{id}/usages:
     parameters:
       - $ref: '#/components/parameters/Id'
@@ -3297,6 +3389,33 @@ components:
       additionalProperties: false
       properties:
         text: { type: string, minLength: 1, maxLength: 100, description: Trimmed. }
+    Sentence:
+      type: object
+      description: A unit of a language with text, an optional gloss and optional audio.
+      required: [id, key, languageCode, text, gloss, hasAudio, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        key: { type: string, description: 'Stable, e.g. `sw.sentence.ninakula`; never changes when the text is edited.' }
+        languageCode: { type: string }
+        text: { type: string }
+        gloss: { type: [string, 'null'], description: The translation or meaning; null when none. }
+        hasAudio: { type: boolean }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    CreateSentence:
+      type: object
+      additionalProperties: false
+      required: [languageCode, text]
+      properties:
+        languageCode: { type: string, minLength: 1, maxLength: 64 }
+        text: { type: string, minLength: 1, maxLength: 500, description: Trimmed. }
+        gloss: { type: [string, 'null'], maxLength: 500, description: 'Trimmed; empty or null stores no gloss.' }
+    UpdateSentence:
+      type: object
+      additionalProperties: false
+      properties:
+        text: { type: string, minLength: 1, maxLength: 500, description: Trimmed. }
+        gloss: { type: [string, 'null'], maxLength: 500, description: 'Trimmed; empty or null clears it.' }
     LibraryAssetType:
       type: string
       enum: [grapheme, phoneme, syllable, word, sentence]

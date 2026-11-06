@@ -211,6 +211,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
       app_content_references: 0,
       library_assets: 52,
       syllables: 0,
+      sentences: 0,
     });
   });
 
