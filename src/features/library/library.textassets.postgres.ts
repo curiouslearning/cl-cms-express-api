@@ -1,0 +1,79 @@
+import { count, eq } from 'drizzle-orm';
+import type { AssetType, AssetRegistryWriter, DbTx } from '@/shared/data/asset-registry';
+import type { Database } from '@/shared/db/client';
+import { isUniqueViolation } from '@/shared/db/rows';
+import type { RegistryFacts } from './library.facts';
+import { byTextThenId, type NoLanguage, type NotFound, type Referenced, type Taken, type TextAssetRepository } from './library.repository';
+import type { sentencesTable, syllablesTable } from './library.schema';
+
+/** The row shape every text asset shares (syllable and sentence). */
+interface TextRow {
+  id: string;
+  languageCode: string;
+  text: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface PostgresTextAssetsDeps {
+  db: Database;
+  /** The registry writer, called inside the transaction of every write. */
+  registry: AssetRegistryWriter<DbTx>;
+  /** Locks the language row FOR SHARE in the insert's transaction and says whether it exists. */
+  lockLanguage: (tx: DbTx, code: string) => Promise<boolean>;
+  /** Counts the live content references to the targets, inside the delete's transaction. */
+  countReferences: (tx: DbTx, targets: readonly { type: string; id: string }[]) => Promise<number>;
+}
+
+/**
+ * One Postgres text asset repository (syllables, sentences), mirroring `createMockTextAssets`: every write and its
+ * registry row commit in one transaction; a delete locks its row `FOR UPDATE` before counting references.
+ * `table` is `syllablesTable` or `sentencesTable` (typed as the syllable table: the columns used here are shared).
+ */
+export function createPostgresTextAssets<R extends TextRow>(
+  table: typeof syllablesTable | typeof sentencesTable,
+  type: AssetType,
+  facts: (row: R) => RegistryFacts,
+  { db, registry, lockLanguage, countReferences }: PostgresTextAssetsDeps,
+): TextAssetRepository<R> {
+  const t = table as typeof syllablesTable;
+  const find = async (id: string): Promise<R | undefined> => (await db.select().from(t).where(eq(t.id, id)))[0] as unknown as R | undefined;
+
+  return {
+    list: async (languageCode) => ((await db.select().from(t).where(eq(t.languageCode, languageCode))) as unknown as R[]).sort(byTextThenId),
+    find,
+    insert: (row) =>
+      db.transaction(async (tx): Promise<R | Taken | NoLanguage> => {
+        if (!(await lockLanguage(tx, row.languageCode))) return 'no-language';
+        const [inserted] = (await tx.insert(t).values(row as typeof t.$inferInsert).onConflictDoNothing().returning()) as unknown as R[];
+        if (!inserted) return 'taken';
+        await registry.register(tx, { id: inserted.id, languageCode: inserted.languageCode, type, ...facts(inserted), at: inserted.createdAt });
+        return inserted;
+      }),
+    update: async (id, patch) => {
+      if (Object.keys(patch).length === 0) return (await find(id)) ?? 'not-found';
+      try {
+        return await db.transaction(async (tx): Promise<R | NotFound> => {
+          const [updated] = (await tx.update(t).set(patch as Partial<typeof t.$inferInsert>).where(eq(t.id, id)).returning()) as unknown as R[];
+          if (!updated) return 'not-found';
+          await registry.touch(tx, id, { ...facts(updated), at: (patch as { updatedAt?: Date }).updatedAt ?? new Date() });
+          return updated;
+        });
+      } catch (error: unknown) {
+        if (isUniqueViolation(error)) return 'taken';
+        throw error;
+      }
+    },
+    delete: (id) =>
+      db.transaction(async (tx): Promise<R | NotFound | Referenced> => {
+        const [row] = (await tx.select().from(t).where(eq(t.id, id)).for('update')) as unknown as R[];
+        if (!row) return 'not-found';
+        const referenced = await countReferences(tx, [{ type, id }]);
+        if (referenced > 0) return { referenced };
+        await tx.delete(t).where(eq(t.id, id));
+        await registry.retire(tx, id, new Date());
+        return row;
+      }),
+    count: async (languageCode) => (await db.select({ n: count() }).from(t).where(eq(t.languageCode, languageCode)))[0]?.n ?? 0,
+  };
+}

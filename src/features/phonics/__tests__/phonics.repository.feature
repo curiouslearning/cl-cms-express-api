@@ -141,6 +141,31 @@ Feature: Phonics repository contract
     And the "en" word texts should be "cat, dad, hmm"
     And "en" should count 55 phonics items
 
+  Scenario: A word stores its gloss and tags; an empty tag list is stored as none (spec 019)
+    When I insert the word "kitabu" in "en" with the gloss "book" and the tags "noun, school"
+    Then the word "kitabu" in "en" should have the gloss "book" and the tags "noun, school"
+    When I update the word "kitabu" in "en" with the gloss "a book" and the tags "noun"
+    Then the word "kitabu" in "en" should have the gloss "a book" and the tags "noun"
+    When I update the word "kitabu" in "en" with the gloss "" and the tags ""
+    Then the word "kitabu" in "en" should have the gloss "" and the tags ""
+    When I insert the word "plain" in "en" with the sounds ""
+    Then the word "plain" in "en" should have the gloss "" and the tags ""
+
+  Scenario: A file's fingerprint is written with its key and cleared with it (spec 019)
+    Given the word "cat" in "en" with the sounds "c, a, t"
+    When I attach the file "words/w/audio.mp3" with the fingerprint "fp-word" to the word "cat" in "en"
+    Then the word "cat" in "en" should have the key "words/w/audio.mp3" and the fingerprint "fp-word"
+    When I clear the file of the word "cat" in "en"
+    Then the word "cat" in "en" should have the key "" and the fingerprint ""
+    When I attach the file "s/audio.mp3" with the fingerprint "fp-sound" to the sound "c" in "en"
+    Then the sound "c" in "en" should have the key "s/audio.mp3" and the fingerprint "fp-sound"
+    When I clear the file of the sound "c" in "en"
+    Then the sound "c" in "en" should have the key "" and the fingerprint ""
+    When I attach the file "g/image.png" with the fingerprint "fp-image" to the grapheme image "c" in "en"
+    Then the grapheme image "c" in "en" should have the key "g/image.png" and the fingerprint "fp-image"
+    When I clear the file of the grapheme image "c" in "en"
+    Then the grapheme image "c" in "en" should have the key "" and the fingerprint ""
+
   Scenario: Words are unique per language, case-sensitively
     Given the word "cat" in "en" with the sounds "c, a, t"
     When I insert the word "cat" in "en" with the sounds "c, a, t"

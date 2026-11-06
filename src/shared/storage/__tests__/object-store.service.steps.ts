@@ -14,6 +14,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   let seed: ObjectSeed;
   let tempFile: string;
   let storedSize: number | undefined;
+  let storedChecksum: string | undefined;
   let refused: unknown;
 
   beforeEach(() => {
@@ -45,14 +46,18 @@ const steps: StepDefinitions = ({ given, when, then }) => {
 
   when(/^I store the bytes "(.*)" as "(.*)" with type "(.*)"$/, async (content: string, key: string, type: string) => {
     try {
-      storedSize = (await store.putBytes(key, bytes(content), type)).size;
+      const put = await store.putBytes(key, bytes(content), type);
+      storedSize = put.size;
+      storedChecksum = put.checksum;
     } catch (error: unknown) {
       refused = error;
     }
   });
 
   when(/^I store the temporary file as "(.*)" with type "(.*)"$/, async (key: string, type: string) => {
-    storedSize = (await store.putFile(key, tempFile, type)).size;
+    const put = await store.putFile(key, tempFile, type);
+    storedSize = put.size;
+    storedChecksum = put.checksum;
   });
 
   when(/^I delete "(.*)" twice$/, async (key: string) => {
@@ -83,6 +88,10 @@ const steps: StepDefinitions = ({ given, when, then }) => {
 
   then(/^the stored size should be (\d+)$/, (size: string) => {
     expect(storedSize).toBe(Number(size));
+  });
+
+  then(/^the stored checksum should be "(.*)"$/, (checksum: string) => {
+    expect(storedChecksum).toBe(checksum);
   });
 
   then('the store should refuse the key', () => {

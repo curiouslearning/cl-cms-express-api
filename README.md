@@ -51,6 +51,7 @@ is annotated in `.env.example`; where to get each value (local and production) i
 | `npm run db:seed:ftm`  | Load the Feed the Monster English tiles, words and audio (`FTM_SOURCE_DIR`; local database only; idempotent) |
 | `npm run db:status`    | The schema's head, applied and pending migrations, deployment marker |
 | `npm run db:rollback`  | Roll migrations back with their downs (`-- --to <tag>` or `-- --steps <n>`; [`docs/migrations.md`](docs/migrations.md)) |
+| `npm run db:register-library` | One-off catch-up for a deployed database: register existing phonics rows with the library registry (`-- --dry-run` first; [`env.README.md`](env.README.md)) |
 | `npm run db:generate`  | Generate a migration from the schema code (`-- --name <change>`); write its down in `drizzle/down/` |
 | `npm run typecheck`    | `tsc --noEmit` with strict settings             |
 | `npm run lint`         | ESLint (typescript-eslint strictTypeChecked)    |

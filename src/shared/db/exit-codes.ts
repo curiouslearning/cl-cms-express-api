@@ -17,6 +17,8 @@ export const DB_EXIT = {
   deployment: 5,
   /** The database has a migration this image does not know (a newer image applied it). */
   unknownMigration: 6,
+  /** The schema is not at this image's head (a migration is pending), so the command cannot run yet. */
+  notAtHead: 7,
 } as const;
 
 export type DbExitCode = (typeof DB_EXIT)[keyof typeof DB_EXIT];

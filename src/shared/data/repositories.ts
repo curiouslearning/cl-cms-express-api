@@ -2,6 +2,7 @@
 // port; contains no business logic.
 import {
   countAppContentRows,
+  countReferencesIn,
   createMockAppsRepository,
   createPostgresAppsRepository,
   type AppsRepository,
@@ -23,6 +24,13 @@ import {
   type LanguagesRepository,
 } from '@/features/languages';
 import {
+  createMockRegistry,
+  createPostgresLibraryRepository,
+  countLibraryRows,
+  createPostgresRegistryWriter,
+  type LibraryRepository,
+} from '@/features/library';
+import {
   createMockManifestsRepository,
   createPostgresManifestsRepository,
   type ManifestsRepository,
@@ -36,7 +44,10 @@ import {
   countPhonicsRows,
   createMockPhonicsRepository,
   createPostgresPhonicsRepository,
+  lockReferenceTargets,
+  mockReferenceLocker,
   type PhonicsRepository,
+  type ReferenceTargetKey,
 } from '@/features/phonics';
 import {
   createMockPreviewsRepository,
@@ -58,6 +69,10 @@ import type { Database } from '@/shared/db/client';
 import { createMemoryObjectStore, type ObjectStore } from '@/shared/storage/object-store';
 import { createKeyedLock } from './keyed-lock';
 
+/** The reference kinds a content can hold (the apps feature types them as plain strings). */
+const isReferenceKind = (target: { type: string; id: string }): target is ReferenceTargetKey =>
+  target.type === 'grapheme' || target.type === 'word' || target.type === 'sound';
+
 export interface Repositories {
   engines: EnginesRepository;
   languages: LanguagesRepository;
@@ -73,6 +88,8 @@ export interface Repositories {
   phonics: PhonicsRepository;
   /** Apps and their contents (spec 010). */
   apps: AppsRepository;
+  /** The library's asset registry, read side (spec 019). */
+  library: LibraryRepository;
   /** Blob storage (ZIPs, icons). Not a repository, but swapped the same way. */
   objects: ObjectStore;
 }
@@ -91,15 +108,29 @@ export type DataSource = (typeof DATA_SOURCES)[number];
 export const createMockRepositories = (): Repositories => {
   const lockLanguage = createKeyedLock();
   const languages = createMockLanguagesRepository(undefined, {
-    // Phonics rows and app contents refer to languages (specs 009 and 010).
-    countReferences: async (code) => (await phonics.countByLanguage(code)) + (await apps.countByLanguage(code)),
+    // Phonics rows, app contents and the library's own rows refer to languages (specs 009, 010 and 019).
+    countReferences: async (code) =>
+      (await phonics.countByLanguage(code)) + (await apps.countByLanguage(code)) + (await registry.repository.syllables.count(code)) + (await registry.repository.sentences.count(code)) +
+      (await registry.repository.snapshots.count(code)),
+    // Once nothing refers to the language, its registry rows (all retired) go with it, so a later language of the same
+    // code starts with free keys.
+    deleteDependents: (code) => registry.atomically((unit) => registry.writer.deleteByLanguage(unit, code)),
     lockLanguage,
   });
+  const registry = createMockRegistry({
+    languageExists: async (code) => (await languages.findByCode(code)) !== undefined,
+    lockLanguage,
+    countReferences: (targets) => apps.countReferences(targets),
+  });
   const phonics = createMockPhonicsRepository(undefined, {
+    registry: registry.writer,
+    // Deletes count references inside their own unit (spec 019 R6a); apps is built next and only called later.
+    countReferences: (targets) => apps.countReferences(targets),
     languageExists: async (code) => (await languages.findByCode(code)) !== undefined,
     lockLanguage,
   });
   const apps = createMockAppsRepository(undefined, {
+    lockReferenceTargets: (targets) => mockReferenceLocker(phonics)(targets.filter(isReferenceKind)),
     languageExists: async (code) => (await languages.findByCode(code)) !== undefined,
     lockLanguage,
   });
@@ -116,6 +147,7 @@ export const createMockRepositories = (): Repositories => {
     previews: createMockPreviewsRepository(),
     phonics,
     apps,
+    library: registry.repository,
     objects: createMemoryObjectStore(contentItemBlobs()),
   };
 };
@@ -126,7 +158,9 @@ export const createPostgresRepositories = (db: Database): Repositories => ({
   // Language deletes and phonics or app content writes lock the language row, so neither can orphan the other
   // (specs 009 and 010).
   languages: createPostgresLanguagesRepository(db, {
-    countReferences: async (tx, code) => (await countPhonicsRows(tx, code)) + (await countAppContentRows(tx, code)),
+    countReferences: async (tx, code) =>
+      (await countPhonicsRows(tx, code)) + (await countAppContentRows(tx, code)) + (await countLibraryRows(tx, code)),
+    deleteDependents: (tx, code) => createPostgresRegistryWriter().deleteByLanguage(tx, code),
   }),
   contentItems: createPostgresContentItemsRepository(db),
   uploadClaims: createPostgresUploadClaimsRepository(db),
@@ -136,9 +170,22 @@ export const createPostgresRepositories = (db: Database): Repositories => ({
   publishing: createPostgresPublishingRepository(db),
   sessions: createPostgresSessionsRepository(db),
   previews: createPostgresPreviewsRepository(db),
-  phonics: createPostgresPhonicsRepository(db, { lockLanguage: lockLanguageForShare }),
+  // Deletes count references in their own transaction (spec 019 R6a); content saves lock the referenced rows.
+  phonics: createPostgresPhonicsRepository(db, {
+    lockLanguage: lockLanguageForShare,
+    registry: createPostgresRegistryWriter(),
+    countReferences: countReferencesIn,
+  }),
   // App content writes lock their language row FOR SHARE, like phonics creates (spec 010).
-  apps: createPostgresAppsRepository(db, { lockLanguage: lockLanguageForShare }),
+  apps: createPostgresAppsRepository(db, {
+    lockLanguage: lockLanguageForShare,
+    lockReferenceTargets: (tx, targets) => lockReferenceTargets(tx, targets.filter(isReferenceKind)),
+  }),
+  library: createPostgresLibraryRepository(db, {
+    registry: createPostgresRegistryWriter(),
+    lockLanguage: lockLanguageForShare,
+    countReferences: countReferencesIn,
+  }),
   objects: createMemoryObjectStore(contentItemBlobs()),
 });
 

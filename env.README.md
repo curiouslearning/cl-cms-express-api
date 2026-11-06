@@ -32,7 +32,7 @@ A test (`src/config/__tests__/env-docs.feature`) fails if this file, `.env.examp
 | `PG_POOL_MAX` | no | `8` | no | default | per instance; `3` on the shared test instance (db-f1-micro: 25 connections in all; the arithmetic is in `docs/deploy.md`, "Database") |
 | `PG_POOL_IDLE_MS` | no | `30000` | no | default | default |
 | `PG_POOL_CONNECT_TIMEOUT_MS` | no | `10000` | no | default | default |
-| `OBJECT_STORE_DIR` | no | `data/objects` | no | default; delete the folder to reseed (`db:reset` also clears its phonics files) | a writable path (the image creates `data/objects`) while `OBJECT_STORE_DRIVER=local` |
+| `OBJECT_STORE_DIR` | no | `data/objects` | no | default; delete the folder to reseed (`db:reset` also clears its phonics and library files) | a writable path (the image creates `data/objects`) while `OBJECT_STORE_DRIVER=local` |
 | `OBJECT_STORE_DRIVER` | no | `local` | no | `local` (files under `OBJECT_STORE_DIR`) | `gcs` once the environment has its bucket (spec 009): files in `GCS_CMS_BUCKET` |
 | `GCS_CMS_BUCKET` | when `OBJECT_STORE_DRIVER=gcs` | (none) | no | leave empty | the CMS bucket name; the Cloud Run service account needs `roles/storage.objectAdmin` on it. Credentials are Application Default Credentials (the service account); never a key file |
 | `CORS_ORIGINS` | only for a cross-origin SPA | (empty) | no | empty (same origin via the dev proxy, D4) | depends on M1: empty for same-origin hosting, else the SPA origin(s), comma-separated |
@@ -115,9 +115,74 @@ port of your block and point `DATABASE_URL` at it:
 3. `npm run dev`. `GET /health/ready` lists `"database": "ok"`.
 
 `npm run db:reset` returns the database to the freshly seeded state (it drops and recreates the schema, then migrates
-and seeds) and removes the local phonics files (`graphemes/`, `words/` under `OBJECT_STORE_DIR`; never a GCS
-bucket). `db:seed` and `db:reset` refuse any `DATABASE_URL` that is not on this machine. The driver is the
+and seeds) and removes the local phonics and library files (`graphemes/`, `words/`, `syllables/`, `sentences/` under
+`OBJECT_STORE_DIR`; never a GCS bucket). `db:seed` and `db:reset` refuse any `DATABASE_URL` that is not on this machine. The driver is the
 pure-JavaScript `pg`, so no C++ build tools are needed.
+
+**The language library (spec 019, CLT-121) needs `register-library` once on a database that already holds assets.** Every
+asset (grapheme, phoneme, word, syllable, sentence) has a registry row (`library_assets`, with its stable key) that is
+written in the same transaction as the asset; the migrations create the tables empty and do not backfill rows for assets
+that already exist. After migrating 0015 to 0020 such a database runs `node dist/db.js register-library` once (see
+"Upgrading an existing database"); locally `npm run db:reset` also works. Until then a library read
+(`GET /api/library/*`) of an asset written before the migrations answers 500 naming the asset, instead of hiding it,
+and `touch`/`retire` of it fails with "has no live registry row". An API image older than this feature that is still
+running during a rolling deploy writes assets without registry rows (accepted test-only risk; `register-library` catches
+them up). Endpoints: `/api/library/summary`, `/api/library/assets`,
+`/api/library/assets/{id}` (and `.../usages`), `/api/library/snapshots`, `/api/syllables`, `/api/sentences`
+(see `docs/openapi.yaml`).
+
+### Upgrading an existing database
+
+**After migrations 0015 to 0020 (the language library, spec 019, CLT-121) the phonics rows an existing database already
+holds have no registry row.** The migrations create the new tables (the registry `library_assets`, syllables, sentences,
+snapshots) empty, and a grapheme, phoneme or word written before them has no registry row, so a library read
+(`GET /api/library/*`) of it answers 500 naming the asset, and a later edit or delete of it fails with "has no live
+registry row". `npm run db:seed` does not fix that (it registers only the seed's own rows), and `db:reset` and `db:seed`
+refuse a non-local database. The fix for a deployed database is the one-off catch-up command (spec 019 T025). It keeps
+every language, app, content and file as it is.
+
+```
+node dist/db.js register-library [--dry-run] [--language <code>] [--deployment <name>]
+```
+
+- It registers every grapheme, phoneme, word (and, defensively, syllable and sentence) that has no live registry row,
+  through the same writer the API uses: same keys (`en.grapheme.a`, `en.word.cat-2`, ...), same facts and fingerprints,
+  computed from the stored row (a stored file without a fingerprint gets the documented legacy one). One transaction
+  per language: a language is fully registered or untouched. It never updates, retires or deletes a registry row and
+  never touches apps, contents or files. A second run registers 0 rows and exits 0.
+- `--dry-run` prints what it would register per language and type and writes nothing. A real run prints one line per
+  language and type (`en grapheme: 26 registered, 0 already`), then re-checks that every asset has exactly one live
+  registry row (exit 1 if not). `--language <code>` limits it to one language (unknown code: exit 2).
+- It runs on a deployed database (it is not local-only). A database marked as a deployment needs `--deployment <name>`
+  with its marker, and an unmarked one refuses it, as `rollback` does. The schema must be at head: run `migrate` first.
+- It always works on `DATABASE_URL` (or Cloud SQL), whatever `DATA_SOURCE` says; the mock has no registry to catch up.
+- Exit codes: `0` done (or dry run); `1` failed (database error, or the invariant does not hold; a failing language is
+  rolled back, languages before it stay registered, and a second run continues); `2` usage (bad flag, unknown
+  `--language`); `5` `--deployment` missing, not the marker, or given for an unmarked database; `6` the database has a
+  migration this image does not know; `7` the schema is not at head (migrations are pending). `2`, `5`, `6` and `7` change nothing.
+
+The test VM (the only deployed environment): **back up the database first (step 0)**, then after the image's migrations ran
+(`stack.sh migrate`) run it once, `--dry-run` first, as the stack's one-off `migrate` container. The database is marked
+(`CMS_DEPLOYMENT` is set in the stack env), so both commands carry `--deployment test`; use the marker `node dist/db.js
+status` prints if it differs:
+
+```sh
+cd /mnt/data/stack && sudo docker compose --project-directory . -f compose.yaml --env-file versions.env --env-file /run/cl-cms/stack.env --profile migrate run --rm --no-deps -T migrate node dist/db.js register-library --dry-run --deployment test
+cd /mnt/data/stack && sudo docker compose --project-directory . -f compose.yaml --env-file versions.env --env-file /run/cl-cms/stack.env --profile migrate run --rm --no-deps -T migrate node dist/db.js register-library --deployment test
+```
+
+Expected on the test database: `en` 26 graphemes, 26 phonemes and 8 words registered, exit 0, and the last lines
+`invariant OK: every live asset has exactly one live registry row`; a second run registers 0. The invariant is checked in
+one `REPEATABLE READ READ ONLY` snapshot. An exit 1 from the invariant check after a concurrent write by an older API
+image means "rerun". A failure names the ids (up to 10) and never prints SQL or parameters.
+
+Local development (a database you can throw away) can still start over with `npm run db:reset`
+(`db:reset` and `db:seed` stay local-only), for example inside the gates container (see "Local Postgres" above):
+`docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp --network container:<your-postgres-container> -v "$PWD":/app -w /app -e DATABASE_URL=postgres://cms:cms@localhost:5432/cms node:22-bookworm-slim bash -c 'npm ci && npm run db:reset'`.
+Migration 0020 was edited before release, so a database that already applied the earlier 0020 must be reset (local) or
+rolled back to 0019 and migrated again.
+An API image older than this feature that is still running during a rolling deploy writes assets without registry rows
+(accepted test-only risk); `register-library` catches them up.
 
 ### Migrating a deployed database
 

@@ -504,6 +504,86 @@ Feature: Phonics API (contract v1: graphemes, phonemes, sounds and words)
     Then the response status should be 201
     And the response field "segments" should be a list of 0 items
 
+  Scenario: A word has a gloss and tags (spec 019)
+    Given I am signed in as an editor
+    When I POST "/api/words" with:
+      """
+      { "languageCode": "en", "text": "cat", "gloss": " a small pet ", "tags": [" noun ", "animal"], "segments": [] }
+      """
+    Then the response status should be 201
+    And the response should match:
+      """
+      { "text": "cat", "gloss": "a small pet", "tags": ["noun", "animal"] }
+      """
+    And I remember the response field "id" as "word"
+    When I GET "/api/words?language=en"
+    Then the response field "0.gloss" should equal "a small pet"
+    And the response field "0.tags" should equal ["noun", "animal"]
+    When I GET "/api/words/{{word}}"
+    Then the response field "tags" should equal ["noun", "animal"]
+    When I PATCH "/api/words/{{word}}" with:
+      """
+      { "tags": ["verb"] }
+      """
+    Then the response field "tags" should equal ["verb"]
+    And the response field "gloss" should equal "a small pet"
+    When I PATCH "/api/words/{{word}}" with:
+      """
+      { "gloss": "" }
+      """
+    Then the response field "gloss" should equal null
+    And the response field "tags" should equal ["verb"]
+    When I PATCH "/api/words/{{word}}" with:
+      """
+      { "tags": [] }
+      """
+    Then the response field "tags" should equal []
+    When I PUT a "audio/ogg" file of 100 bytes to "/api/words/{{word}}/audio"
+    Then the response status should be 200
+    And the response field "tags" should equal []
+    And the response field "gloss" should equal null
+
+  Scenario: A word without a gloss or tags reads null and an empty list
+    Given I am signed in as an editor
+    When I POST "/api/words" with:
+      """
+      { "languageCode": "en", "text": "dog", "segments": [] }
+      """
+    Then the response status should be 201
+    And the response should match:
+      """
+      { "gloss": null, "tags": [] }
+      """
+
+  Scenario Outline: Rejecting an invalid gloss or tags
+    Given I am signed in as an editor
+    When I POST "/api/words" with:
+      """
+      { "languageCode": "en", "text": "x", "segments": [], <extra> }
+      """
+    Then the response status should be 400
+
+    Examples:
+      | extra |
+      | "gloss": "{{pad 1 kB}}" |
+      | "tags": [" "] |
+      | "tags": ["a", "a"] |
+      | "tags": ["{{pad 1 kB}}"] |
+      | "tags": "noun" |
+
+  Scenario: More than 20 tags are refused
+    Given I am signed in as an editor
+    When I POST "/api/words" with:
+      """
+      { "languageCode": "en", "text": "x", "segments": [], "tags": ["1","2","3","4","5","6","7","8","9","10","11","12","13","14","15","16","17","18","19","20","21"] }
+      """
+    Then the response status should be 400
+    When I POST "/api/words" with:
+      """
+      { "languageCode": "en", "text": "x", "segments": [], "tags": ["1","2","3","4","5","6","7","8","9","10","11","12","13","14","15","16","17","18","19","20"] }
+      """
+    Then the response status should be 201
+
   Scenario: Words are listed by text
     Given I am signed in as an editor
     When I POST "/api/words" with:
@@ -803,6 +883,20 @@ Feature: Phonics API (contract v1: graphemes, phonemes, sounds and words)
       | image/png  |
       | text/plain |
 
+  Scenario Outline: Audio whose bytes do not match its declared type is refused with 415
+    Given I am signed in as an editor
+    When I PUT a "<declared>" file with "<actual>" content to "<url>"
+    Then the response status should be 415
+    And the error code should be "UNSUPPORTED_MEDIA_TYPE"
+    And the error message should mention "<declared>"
+
+    Examples:
+      | declared   | actual     | url                                                                                                                  |
+      | audio/mpeg | audio/wav  | /api/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio                |
+      | audio/wav  | audio/ogg  | /api/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio                |
+      | audio/ogg  | audio/webm | /api/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio                |
+      | audio/webm | audio/mpeg | /api/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio                |
+
   Scenario: Replacing an MP3 with a WAV deletes the MP3
     Given I am signed in as an editor
     When I PUT a "audio/mpeg" file to "/api/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio"
@@ -810,6 +904,46 @@ Feature: Phonics API (contract v1: graphemes, phonemes, sounds and words)
     Then the response status should be 200
     And the object store should hold "graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio.wav"
     And the object store should not hold "graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio.mp3"
+
+  Scenario: Uploading, replacing and removing a file stores or clears its fingerprint with the key (spec 019)
+    Given I am signed in as an editor
+    Then the stored fingerprint of the grapheme "10000000-0000-4000-8000-000000000001" should be none
+    And the stored fingerprint of the sound "30000000-0000-4000-8000-000000000001" should be none
+    When I PUT a "image/png" file of 300 bytes to "/api/graphemes/10000000-0000-4000-8000-000000000001/image"
+    Then the stored fingerprint of the grapheme "10000000-0000-4000-8000-000000000001" should be set
+    When I PUT a "audio/mpeg" file of 1000 bytes to "/api/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio"
+    Then the stored fingerprint of the sound "30000000-0000-4000-8000-000000000001" should be set
+    When I remember the stored fingerprint of the sound "30000000-0000-4000-8000-000000000001" as "first"
+    And I PUT a "audio/mpeg" file of 1000 bytes to "/api/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio"
+    Then the stored fingerprint of the sound "30000000-0000-4000-8000-000000000001" should equal the remembered "first"
+    When I PUT a "audio/mpeg" file of 1200 bytes to "/api/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio"
+    Then the stored fingerprint of the sound "30000000-0000-4000-8000-000000000001" should not equal the remembered "first"
+    When I DELETE "/api/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio"
+    Then the stored fingerprint of the sound "30000000-0000-4000-8000-000000000001" should be none
+    When I DELETE "/api/graphemes/10000000-0000-4000-8000-000000000001/image"
+    Then the stored fingerprint of the grapheme "10000000-0000-4000-8000-000000000001" should be none
+    When I POST "/api/words" with:
+      """
+      { "languageCode": "en", "text": "ab", "segments": [] }
+      """
+    And I remember the response field "id" as "word"
+    Then the stored fingerprint of the word "{{word}}" should be none
+    When I PUT a "audio/ogg" file of 500 bytes to "/api/words/{{word}}/audio"
+    Then the stored fingerprint of the word "{{word}}" should be set
+    When I DELETE "/api/words/{{word}}/audio"
+    Then the stored fingerprint of the word "{{word}}" should be none
+
+  Scenario: A word's audio whose bytes do not match its declared type is refused with 415
+    Given I am signed in as an editor
+    When I POST "/api/words" with:
+      """
+      { "languageCode": "en", "text": "at", "segments": ["30000000-0000-4000-8000-000000000001", "30000000-0000-4000-8000-000000000020"] }
+      """
+    And I remember the response field "id" as "word"
+    And I PUT a "audio/ogg" file with "audio/mpeg" content to "/api/words/{{word}}/audio"
+    Then the response status should be 415
+    And the error code should be "UNSUPPORTED_MEDIA_TYPE"
+    And the error message should mention "audio/ogg"
 
   Scenario: Uploading, serving and removing a word's audio
     Given I am signed in as an editor

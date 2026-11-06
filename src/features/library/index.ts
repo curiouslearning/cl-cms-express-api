@@ -1,0 +1,98 @@
+// The language library (spec 019, CLT-121): the asset registry with stable keys, syllables, sentences, the unified
+// read API and snapshots.
+import type { Router } from 'express';
+import { createLibraryReadService, type LibraryReferences } from './library.read.service';
+import { createLibraryRouter } from './library.routes';
+import { createSnapshotsService } from './library.snapshots.service';
+import { createSentenceSchema, createSyllableSchema, updateSentenceSchema, updateSyllableSchema } from './library.validation';
+import { createSentencesService, createSyllablesService, type LibraryServiceDeps } from './library.service';
+import { createTextAssetMedia } from './library.media';
+import { createTextAssetRouter } from './library.textassets.routes';
+import { libraryOwnSources } from './library.sources';
+import type { AssetSource } from './library.source';
+import { DEFAULT_MEDIA_LIMIT, type MediaLimits } from '@/shared/http/media-types';
+import type { ObjectStore } from '@/shared/storage/object-store';
+export { libraryAssetsTable, librarySnapshotItemsTable, librarySnapshotsTable, sentencesTable, syllablesTable } from './library.schema';
+export {
+  createMockRegistry,
+  createPostgresLibraryRepository,
+  createPostgresRegistryWriter,
+  countLibraryRows,
+  type MockRegistry,
+} from './library.registry';
+export type { LibraryAssetRecord, LibraryRepository, SentenceRecord, SyllableRecord } from './library.repository';
+export { baseKeyOf, slugOf } from './library.keys';
+export { seedLibrary } from './library.seed';
+export { sentenceFacts, syllableFacts } from './library.facts';
+export { LIBRARY_OBJECT_PREFIXES } from './library.media';
+export type { AssetSource, SourceItem } from './library.source';
+export type { LibraryAssetSummary, LibraryPage, LibrarySummary } from './library.types';
+
+export interface LibraryModuleDeps extends LibraryServiceDeps {
+  /** Where the audio files are stored. */
+  objects: ObjectStore;
+  /** Upload limit per file (default 5 MB) and where uploads stream to. */
+  mediaLimits?: { media?: number | undefined; tempRoot?: string | undefined } | undefined;
+  /** Supplied by the apps feature (wired in app.ts): where an asset is used. */
+  references: LibraryReferences;
+  /** The other features' assets; phonics supplies graphemes, phonemes and words (wired in src/app.ts). */
+  sources: readonly AssetSource[];
+}
+
+export interface LibraryModule {
+  /** Mounted at /api/library. */
+  library: Router;
+  /** Mounted at /api/syllables. */
+  syllables: Router;
+  /** Mounted at /api/sentences. */
+  sentences: Router;
+  /** Rows the library owns in a language, for the languages feature's delete guard. */
+  countForLanguage: (languageCode: string) => Promise<number>;
+}
+
+/** Composition root for the library feature. */
+export function libraryModule({ sources, objects, mediaLimits = {}, references, ...deps }: LibraryModuleDeps): LibraryModule {
+  const syllables = createSyllablesService(deps);
+  const sentences = createSentencesService(deps);
+  const syllableMedia = createTextAssetMedia({
+    prefix: 'syllables',
+    label: 'Syllable',
+    store: deps.repository.syllables,
+    service: syllables,
+    objects,
+    ...(deps.now ? { now: deps.now } : {}),
+  });
+  const sentenceMedia = createTextAssetMedia({
+    prefix: 'sentences',
+    label: 'Sentence',
+    store: deps.repository.sentences,
+    service: sentences,
+    objects,
+    ...(deps.now ? { now: deps.now } : {}),
+  });
+  const limits: MediaLimits = { media: mediaLimits.media ?? DEFAULT_MEDIA_LIMIT, tempRoot: mediaLimits.tempRoot };
+  const snapshots = createSnapshotsService(deps);
+  const read = createLibraryReadService({
+    latestSnapshotId: snapshots.latestId,
+    registry: deps.repository,
+    references,
+    sources: [...sources, ...libraryOwnSources(deps.repository)] });
+  return {
+    library: createLibraryRouter(read, snapshots),
+    syllables: createTextAssetRouter({
+      service: syllables,
+      createSchema: createSyllableSchema,
+      updateSchema: updateSyllableSchema,
+      audio: { media: syllableMedia, limits },
+      usages: (id) => references.usages([{ type: 'syllable', id }]),
+    }),
+    sentences: createTextAssetRouter({
+      service: sentences,
+      createSchema: createSentenceSchema,
+      updateSchema: updateSentenceSchema,
+      audio: { media: sentenceMedia, limits },
+      usages: (id) => references.usages([{ type: 'sentence', id }]),
+    }),
+    countForLanguage: async (languageCode) => (await deps.repository.syllables.count(languageCode)) + (await deps.repository.sentences.count(languageCode)),
+  };
+}

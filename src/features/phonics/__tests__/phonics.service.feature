@@ -137,13 +137,10 @@ Feature: Phonics service
     When I project the references [{"type":"grapheme","id":"10000000-0000-4000-8000-000000000001"},{"type":"grapheme","id":"10000000-0000-4000-8000-000000000002"},{"type":"sound","id":"30000000-0000-4000-8000-000000000003"},{"type":"word","id":"aaaaaaaa-0000-4000-8000-000000000001"},{"type":"grapheme","id":"10000000-0000-4000-8000-000000000001"}] in "en" with the base ""
     Then each list of "en" should have been read once and nothing looked up one by one
 
-  Scenario: The reference guard runs before the repository delete (spec 017, contract §8.5)
+  Scenario: The repository's atomic reference guard maps to REFERENCED (spec 017, contract §8.5; spec 019 R6a)
     Given the apps feature says the grapheme "c" is referenced
-    And the repository deletes are recorded
     When I try to delete the grapheme "c"
     Then a "ReferencedError" should be raised
-    And no repository delete should have been made
     And the grapheme "c" should still exist
     When I try to delete the sound of the grapheme "c"
     Then a "ReferencedError" should be raised
-    And no repository delete should have been made

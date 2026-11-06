@@ -1,0 +1,150 @@
+import { randomUUID } from 'node:crypto';
+import type { StepDefinitions } from 'jest-cucumber';
+import type { AssetRegistryWriter } from '@/shared/data/asset-registry';
+import type { LibraryAssetRecord, LibraryRepository } from '../library.repository';
+
+/** The registry writer bound to one unit of work (a Postgres transaction or a mock unit). */
+export type BoundRegistry = {
+  [K in keyof AssetRegistryWriter<never>]: AssetRegistryWriter<never>[K] extends (tx: never, ...args: infer A) => infer R
+    ? (...args: A) => R
+    : never;
+};
+
+export interface RegistryHarness {
+  /** Runs `work` in one all-or-nothing unit; a throw undoes everything the unit did. */
+  run: <T>(work: (registry: BoundRegistry) => Promise<T>) => Promise<T>;
+  repository: LibraryRepository;
+}
+
+const AT = Date.parse('2026-11-06T00:00:00.000Z');
+let tick = 0;
+const nextTime = (): Date => new Date(AT + (tick += 1) * 1000);
+
+/** The contract every registry implementation must pass (library.repository.feature). */
+export const registryContract =
+  (factory: () => Promise<RegistryHarness>): StepDefinitions =>
+  ({ when, then }) => {
+    let harness: RegistryHarness;
+    const ids = new Map<string, string>();
+    let failed = false;
+    let racing: string[] = [];
+    let before: LibraryAssetRecord[] = [];
+
+    const idOf = (name: string): string => {
+      let id = ids.get(name);
+      if (!id) {
+        id = randomUUID();
+        ids.set(name, id);
+      }
+      return id;
+    };
+    const rowOf = async (name: string): Promise<LibraryAssetRecord> => {
+      const row = await harness.repository.findAsset(idOf(name));
+      if (!row) throw new Error(`No registry row "${name}"`);
+      return row;
+    };
+    const attempt = async (work: () => Promise<unknown>): Promise<void> => {
+      failed = false;
+      try {
+        await work();
+      } catch {
+        failed = true;
+      }
+    };
+    const entry = (id: string, languageCode: string, text: string) => ({
+      id,
+      languageCode,
+      type: 'word' as const,
+      text,
+      contentFingerprint: 'c1',
+      audioFingerprint: null,
+      at: nextTime(),
+    });
+
+    const register = async (text: string, languageCode: string, name: string): Promise<void> => {
+      await harness.run((registry) => registry.register(entry(idOf(name), languageCode, text)));
+    };
+
+    beforeEach(async () => {
+      harness = await factory();
+      ids.clear();
+      failed = false;
+      racing = [];
+    });
+
+    when(/^I register the word "([^"]*)" in "([^"]*)" as "([^"]*)"$/, register);
+    when(/^I register the word "([^"]*)" in "([^"]*)" as "([^"]*)" again$/, register);
+
+    when(/^I register the words "([^"]*)" and "([^"]*)" in "([^"]*)" at the same time$/, async (a: string, b: string, languageCode: string) => {
+      racing = [randomUUID(), randomUUID()];
+      await Promise.all([
+        harness.run((registry) => registry.register(entry(racing[0] ?? '', languageCode, a))),
+        harness.run((registry) => registry.register(entry(racing[1] ?? '', languageCode, b))),
+      ]);
+    });
+
+    when(
+      /^I touch "([^"]*)" with the text "([^"]*)" and the fingerprints "([^"]*)" and "([^"]*)"$/,
+      async (name: string, text: string, content: string, audio: string) => {
+        await attempt(() => harness.run((registry) => registry.touch(idOf(name), { text, contentFingerprint: content, audioFingerprint: audio, at: nextTime() })));
+      },
+    );
+    when('I touch an unknown asset', async () => {
+      await attempt(() => harness.run((registry) => registry.touch(randomUUID(), { contentFingerprint: 'c', audioFingerprint: null, at: nextTime() })));
+    });
+    when(/^I retire "([^"]*)"$/, async (name: string) => {
+      await attempt(() => harness.run((registry) => registry.retire(idOf(name), nextTime())));
+    });
+    when('I retire an unknown asset', async () => {
+      await attempt(() => harness.run((registry) => registry.retire(randomUUID(), nextTime())));
+    });
+    when(/^I delete the registry rows of "([^"]*)"$/, async (languageCode: string) => {
+      await harness.run((registry) => registry.deleteByLanguage(languageCode));
+    });
+
+    when(/^a unit does "([^"]*)" and then fails$/, async (work: string) => {
+      before = [...(await harness.repository.listAssets('sw'))];
+      await attempt(() =>
+        harness.run(async (registry) => {
+          if (work === 'register a new word') await registry.register(entry(randomUUID(), 'sw', 'ngoma'));
+          else if (work === 'touch the book') await registry.touch(idOf('book'), { text: 'changed', contentFingerprint: 'c9', audioFingerprint: 'a9', at: nextTime() });
+          else if (work === 'retire the book') await registry.retire(idOf('book'), nextTime());
+          else if (work === 'delete the Swahili registry rows') await registry.deleteByLanguage('sw');
+          else throw new Error(`Unknown work ${work}`);
+          throw new Error('the unit fails after its registry write');
+        }),
+      );
+    });
+
+    then(/^the registry key of "([^"]*)" should be "([^"]*)"$/, async (name: string, key: string) => {
+      expect((await rowOf(name)).key).toBe(key);
+    });
+    then(/^the registry text of "([^"]*)" should be "([^"]*)"$/, async (name: string, text: string) => {
+      expect((await rowOf(name)).text).toBe(text);
+    });
+    then(/^the registry fingerprints of "([^"]*)" should be "([^"]*)" and "([^"]*)"$/, async (name: string, content: string, audio: string) => {
+      const row = await rowOf(name);
+      expect([row.contentFingerprint, row.audioFingerprint]).toEqual([content, audio]);
+    });
+    then(/^the registry row "([^"]*)" should have been updated after it was created$/, async (name: string) => {
+      const row = await rowOf(name);
+      expect(row.updatedAt.getTime()).toBeGreaterThan(row.createdAt.getTime());
+    });
+    then(/^the registry row "([^"]*)" should be retired$/, async (name: string) => {
+      expect((await rowOf(name)).retiredAt).not.toBeNull();
+    });
+    then(/^the registry should hold (\d+) rows? for "([^"]*)"$/, async (count: string, languageCode: string) => {
+      expect(await harness.repository.listAssets(languageCode)).toHaveLength(Number(count));
+    });
+    then(/^the two racing keys should be "([^"]*)" and "([^"]*)"$/, async (first: string, second: string) => {
+      const keys = await Promise.all(racing.map(async (id) => (await harness.repository.findAsset(id))?.key));
+      expect(keys.sort()).toEqual([first, second].sort());
+    });
+    then('the unit should have failed', () => {
+      expect(failed).toBe(true);
+    });
+    then('the registry should be as it was before the unit', async () => {
+      expect(failed).toBe(true);
+      expect(await harness.repository.listAssets('sw')).toEqual(before);
+    });
+  };

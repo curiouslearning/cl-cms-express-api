@@ -16,10 +16,10 @@ export interface PhonicsSeed {
   segments: WordSegmentRecord[];
 }
 
-export type GraphemePatch = Partial<Pick<GraphemeRecord, 'text' | 'notes' | 'imageKey' | 'imageType' | 'updatedAt'>>;
+export type GraphemePatch = Partial<Pick<GraphemeRecord, 'text' | 'notes' | 'imageKey' | 'imageType' | 'imageFingerprint' | 'updatedAt'>>;
 export type PhonemePatch = Partial<Pick<PhonemeRecord, 'label' | 'ipa' | 'updatedAt'>>;
-export type SoundPatch = Partial<Pick<SoundRecord, 'phonemeId' | 'sortOrder' | 'audioKey' | 'audioType' | 'updatedAt'>>;
-export type WordPatch = Partial<Pick<WordRecord, 'text' | 'audioKey' | 'audioType' | 'updatedAt'>>;
+export type SoundPatch = Partial<Pick<SoundRecord, 'phonemeId' | 'sortOrder' | 'audioKey' | 'audioType' | 'audioFingerprint' | 'updatedAt'>>;
+export type WordPatch = Partial<Pick<WordRecord, 'text' | 'gloss' | 'tags' | 'audioKey' | 'audioType' | 'audioFingerprint' | 'updatedAt'>>;
 
 /**
  * Write outcomes (research R3): `taken` = a unique key (text, label, grapheme+phoneme) is in use; `missing` = a row
@@ -30,6 +30,23 @@ export type Taken = 'taken';
 export type Missing = 'missing';
 export type InUse = 'in-use';
 export type NotFound = 'not-found';
+/** The reference kinds a content can hold (spec 017); the apps feature counts them, deletes ask. */
+export interface ReferenceTargetKey {
+  type: 'grapheme' | 'word' | 'sound';
+  id: string;
+}
+
+/**
+ * A delete is refused because live content references the row (spec 019 R6a): the count is taken inside the delete's
+ * transaction, after the row is locked, so a content save cannot add a reference in between.
+ */
+export interface Referenced {
+  referenced: number;
+}
+/** A word's tags as stored: an empty list is stored as null. */
+export const normalizeTags = (tags: readonly string[] | null | undefined): string[] | null =>
+  tags === null || tags === undefined || tags.length === 0 ? null : [...tags];
+
 /** The language of a new grapheme, phoneme or word does not exist (checked atomically with the insert). */
 export type NoLanguage = 'no-language';
 
@@ -59,8 +76,8 @@ export interface PhonicsRepository {
   insertGrapheme: (row: GraphemeRecord) => Promise<GraphemeRecord | Taken | NoLanguage>;
   /** An empty patch returns the grapheme unchanged. */
   updateGrapheme: (id: string, patch: GraphemePatch) => Promise<GraphemeRecord | NotFound | Taken>;
-  /** Deletes the grapheme and its sounds, unless a word segment uses one of them. */
-  deleteGrapheme: (id: string) => Promise<{ grapheme: GraphemeRecord; sounds: SoundRecord[] } | NotFound | InUse>;
+  /** Deletes the grapheme and its sounds, unless content references either (`referenced`) or a word segment uses a sound. */
+  deleteGrapheme: (id: string) => Promise<{ grapheme: GraphemeRecord; sounds: SoundRecord[] } | NotFound | InUse | Referenced>;
 
   /** A language's phonemes, by label. */
   listPhonemes: (languageCode: string) => Promise<PhonemeRecord[]>;
@@ -78,8 +95,8 @@ export interface PhonicsRepository {
   insertSound: (row: SoundRecord) => Promise<SoundRecord | Taken | Missing>;
   /** `missing` when a new phonemeId is gone; `taken` when the grapheme already has that phoneme. */
   updateSound: (id: string, patch: SoundPatch) => Promise<SoundRecord | NotFound | Taken | Missing>;
-  /** Refused while a word segment uses the sound. */
-  deleteSound: (id: string) => Promise<SoundRecord | NotFound | InUse>;
+  /** Refused while content references the sound or its grapheme (`referenced`) or a word segment uses the sound. */
+  deleteSound: (id: string) => Promise<SoundRecord | NotFound | InUse | Referenced>;
 
   /** A language's words, by text. */
   listWords: (languageCode: string) => Promise<WordRecord[]>;
@@ -91,8 +108,8 @@ export interface PhonicsRepository {
   insertWord: (row: WordRecord, soundIds: readonly string[]) => Promise<WordRecord | Taken | Missing | NoLanguage>;
   /** `soundIds`, when given, replace every segment. Checks in order: not-found, missing, taken. */
   updateWord: (id: string, patch: WordPatch, soundIds?: readonly string[]) => Promise<WordRecord | NotFound | Taken | Missing>;
-  /** Deletes the word and its segments. */
-  deleteWord: (id: string) => Promise<WordRecord | NotFound>;
+  /** Deletes the word and its segments, unless content references it (`referenced`). */
+  deleteWord: (id: string) => Promise<WordRecord | NotFound | Referenced>;
 
   /** Graphemes + phonemes + words of a language (the language delete guard). */
   countByLanguage: (languageCode: string) => Promise<number>;

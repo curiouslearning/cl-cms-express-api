@@ -34,7 +34,8 @@ export interface ParsedMultipart {
   cleanup: () => Promise<void>;
 }
 
-const HEAD_BYTES = 8;
+/** Enough for every magic number checked: a WAV header needs 12. */
+const HEAD_BYTES = 12;
 
 /**
  * Parses `multipart/form-data`, streaming each file to a temporary file so an upload is never held in

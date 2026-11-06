@@ -3,6 +3,7 @@ import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { z } from 'zod';
 import { loadDatabaseConfig, loadObjectStoreConfig } from '@/config/env';
+import { createPostgresRegistryWriter, LIBRARY_OBJECT_PREFIXES } from '@/features/library';
 import { createPostgresLanguagesRepository, lockLanguageForShare } from '@/features/languages';
 import {
   createPostgresPhonicsRepository,
@@ -21,6 +22,7 @@ import { runMigrations } from './migrate';
 import { resetDatabase } from './reset';
 import { formatRollback, migrationStatus, rollbackMigrations, type MigrationStatus } from './rollback';
 import { NO_MIGRATION, type RollbackTarget } from './rollback-plan';
+import { REGISTER_LIBRARY_USAGE, runRegisterLibrary } from './register-library';
 import { seedDatabase } from './seed';
 import { describeDatabaseError } from './startup';
 
@@ -54,8 +56,9 @@ const done = async (work: Promise<void>): Promise<undefined> => {
  */
 export function clearLocalPhonicsFiles(config: ObjectStoreConfig): string {
   if (config.driver === 'gcs') return `object store: the GCS bucket ${config.bucket} left as it is (db:reset never touches a bucket)`;
-  for (const prefix of PHONICS_OBJECT_PREFIXES) rmSync(path.resolve(config.dir, prefix), { recursive: true, force: true });
-  return `object store: removed the phonics files (${PHONICS_OBJECT_PREFIXES.map((p) => `${p}/`).join(', ')}) under ${config.dir}`;
+  const prefixes = [...PHONICS_OBJECT_PREFIXES, ...LIBRARY_OBJECT_PREFIXES];
+  for (const prefix of prefixes) rmSync(path.resolve(config.dir, prefix), { recursive: true, force: true });
+  return `object store: removed the phonics and library files (${prefixes.map((p) => `${p}/`).join(', ')}) under ${config.dir}`;
 }
 
 export interface MigrateCommandDeps {
@@ -219,6 +222,42 @@ export function rollbackCommand({ rollback = rollbackMigrations, deploymentOf = 
   };
 }
 
+export interface RegisterLibraryCommandDeps {
+  status?: (db: Database) => Promise<MigrationStatus>;
+  deploymentOf?: DeploymentOf;
+}
+
+/**
+ * Registers the phonics rows that have no live `library_assets` row (spec 019 T025): the one-off catch-up for a
+ * deployed database, so not local-only. Refuses (before any write) a wrong deployment (5) and a schema that is not at
+ * this image's head (7). Not for the mock data source: the db commands always work on DATABASE_URL.
+ */
+export function registerLibraryCommand({ status = migrationStatus, deploymentOf = markedDeploymentOf }: RegisterLibraryCommandDeps = {}): DbCommand {
+  return {
+    local: false,
+    objects: false,
+    run: ({ db, args, env }) =>
+      runRegisterLibrary(db, args, {
+        describeError: (error) => describeDatabaseError(error, loadDatabaseConfig(env)),
+        confirm: async (database, given) => {
+          confirmDeployment(await deploymentOf(database), given);
+        },
+        assertAtHead: async (database) => {
+          const current = await status(database);
+          if (current.head === 'unknown') {
+            throw new DbCommandError('the database has a migration this image does not know (a newer image applied it); use that image', DB_EXIT.unknownMigration);
+          }
+          if (current.pending.length > 0 || current.head === 'none') {
+            throw new DbCommandError(
+              `the schema is not at head (head: ${current.head}; pending: ${current.pending.join(', ') || 'all'}); run migrate first; ${REGISTER_LIBRARY_USAGE}`,
+              DB_EXIT.notAtHead,
+            );
+          }
+        },
+      }),
+  };
+}
+
 /** The named commands of `npm run db:<command>`. */
 export const DB_COMMANDS: Record<string, DbCommand> = {
   migrate: migrateCommand(),
@@ -245,7 +284,7 @@ export const DB_COMMANDS: Record<string, DbCommand> = {
     run: async ({ db, objects, env }) => {
       const languages = createPostgresLanguagesRepository(db);
       const report = await seedFtm({
-        repository: createPostgresPhonicsRepository(db, { lockLanguage: lockLanguageForShare }),
+        repository: createPostgresPhonicsRepository(db, { lockLanguage: lockLanguageForShare, registry: createPostgresRegistryWriter() }),
         objects,
         languageExists: async (code) => (await languages.findByCode(code)) !== undefined,
         sourceDir: ftmSourceDir(env),
@@ -257,6 +296,8 @@ export const DB_COMMANDS: Record<string, DbCommand> = {
   status: statusCommand(),
   /** Rolls migrations back with their downs (spec 016; contracts/rollback-cli.md). */
   rollback: rollbackCommand(),
+  /** Registers existing phonics rows that predate the library registry (spec 019 T025); idempotent. */
+  'register-library': registerLibraryCommand(),
 };
 
 /** Stands in for the object store of a command that did not ask for one. */

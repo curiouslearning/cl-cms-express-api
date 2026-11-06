@@ -35,6 +35,33 @@ needs only the database settings of the service. Deployed databases get **migrat
 as a deployment (`db:migrate` and start-up mark it when `CMS_DEPLOYMENT` is set, so an SSH tunnel to the VM cannot reset
 it either), and on Cloud SQL.
 
+### Catch up the language library once (spec 019 T025)
+
+After migrations 0015 to 0020 are applied to a database that already holds phonics rows, run the catch-up once. It gives
+those rows their `library_assets` registry rows and keeps everything else (languages, apps, contents, files). Use the
+image that applied the migrations, `--dry-run` first.
+
+0. **Back up the database first** (a dump or a disk snapshot of the VM's Postgres), so there is a way back.
+1. Read the deployment marker: `node dist/db.js status` prints it (the test VM's is `test`). The database is marked, so
+   both commands need `--deployment <marker>`.
+2. On the VM, as the stack's one-off `migrate` container, dry run first, then the real run:
+
+```sh
+cd /mnt/data/stack && sudo docker compose --project-directory . -f compose.yaml --env-file versions.env --env-file /run/cl-cms/stack.env --profile migrate run --rm --no-deps -T migrate node dist/db.js register-library --dry-run --deployment test
+cd /mnt/data/stack && sudo docker compose --project-directory . -f compose.yaml --env-file versions.env --env-file /run/cl-cms/stack.env --profile migrate run --rm --no-deps -T migrate node dist/db.js register-library --deployment test
+```
+
+Use the marker `status` prints in place of `test` if it differs. Add `--language <code>` for one language only. The dry
+run lists `en grapheme: 26 would be registered, 0 already` per language and type and writes nothing; the real run prints
+`... registered, ... already`, re-checks in one snapshot that every asset has one live registry row and prints
+`invariant OK: every live asset has exactly one live registry row`.
+
+**Expected result on the test database**: `en` with 26 graphemes, 26 phonemes and 8 words registered, exit 0 and the
+`invariant OK` line. A second run registers 0 rows. If the invariant check exits 1 after an API image older than this
+feature wrote an asset meanwhile, it means "rerun" the command. Exit codes: 0 done, 1 failed (a failing language is
+rolled back), 2 usage, 5 deployment mismatch, 6 unknown migration, 7 schema not at head. `db:reset` and `db:seed` stay
+local-only. Details: `env.README.md` ("Upgrading an existing database").
+
 ### Schema rollback (spec 016)
 
 Every migration has a down (`drizzle/down/<tag>.sql`), and the image carries them. `node dist/db.js status` prints the

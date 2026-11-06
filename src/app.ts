@@ -6,6 +6,7 @@ import { healthModule } from '@/features/health';
 import { languagesModule } from '@/features/languages';
 import { manifestsModule } from '@/features/manifests';
 import { createBearerStrategy, mcpTokensModule } from '@/features/mcp-tokens';
+import { libraryModule } from '@/features/library';
 import { phonicsModule, phonicsReferenceProjector, PUBLIC_GRAPHEME_AUDIO_PATH, PUBLIC_WORD_AUDIO_PATH } from '@/features/phonics';
 import { previewsModule } from '@/features/previews';
 import { publishingModule } from '@/features/publishing';
@@ -202,7 +203,20 @@ export function buildCms({
     mediaLimits: { media: uploadLimits?.media, tempRoot: uploadLimits?.tempRoot },
     publicApiBase,
     // The apps feature is built below with phonics' projector; these ports are only called once both exist.
-    references: { count: (targets) => apps.references.count(targets), usages: (targets) => apps.references.usages(targets) },
+    references: { usages: (targets) => apps.references.usages(targets) },
+  });
+  const library = libraryModule({
+    repository: repos.library,
+    languageExists: async (code) => (await repos.languages.findByCode(code)) !== undefined,
+    objects: repos.objects,
+    mediaLimits: { media: uploadLimits?.media, tempRoot: uploadLimits?.tempRoot },
+    // The apps feature is built next; the port is only called once it exists.
+    references: {
+      usages: (targets) => apps.references.usages(targets),
+      targetApps: () => apps.references.targetApps(),
+      appExists: (id) => apps.references.appExists(id),
+    },
+    sources: [{ types: ['grapheme', 'phoneme', 'word'], ...phonics.librarySource }],
   });
   const apps = appsModule({
     repository: repos.apps,
@@ -243,6 +257,7 @@ export function buildCms({
         repository: repos.languages,
         listLangContent: () => repos.contentItems.findAll({ kind: 'lang' }),
         countPhonics: phonics.countForLanguage,
+        countLibrary: library.countForLanguage,
         countAppContents: (code) => repos.apps.countByLanguage(code),
         onChange,
       }),
@@ -284,6 +299,9 @@ export function buildCms({
     { path: '/api/graphemes', access: 'signed-in', router: phonics.graphemes },
     { path: '/api/phonemes', access: 'signed-in', router: phonics.phonemes },
     { path: '/api/words', access: 'signed-in', router: phonics.words },
+    { path: '/api/library', access: 'signed-in', router: library.library },
+    { path: '/api/syllables', access: 'signed-in', router: library.syllables },
+    { path: '/api/sentences', access: 'signed-in', router: library.sentences },
     { path: '/api/mcp-tokens', access: 'session', router: mcpTokensModule({ repository: repos.mcpTokens }) },
     { path: '/api/apps', access: 'signed-in', router: apps.apps, jsonLimit: APPS_JSON_LIMIT },
     // Public: launched apps fetch their content from their own origin, without the CMS session (spec 010).

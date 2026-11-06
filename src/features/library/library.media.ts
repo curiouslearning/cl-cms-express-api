@@ -1,0 +1,101 @@
+import { fileFingerprint } from '@/shared/data/fingerprint';
+import { BadRequestError, NotFoundError, UnsupportedMediaTypeError } from '@/shared/http/errors';
+import { acceptedTypes, checkAudioContent, mediaType, type MediaType } from '@/shared/http/media-types';
+import type { UploadedFile } from '@/shared/http/multipart';
+import type { ObjectStore, StoredObject } from '@/shared/storage/object-store';
+import type { TextAssetPatch, TextAssetRepository } from './library.repository';
+import type { TextAssetService } from './library.service';
+
+/** Top-level key prefixes of every library file (db:reset clears them from a local store). */
+export const LIBRARY_OBJECT_PREFIXES = ['syllables', 'sentences'] as const;
+
+type AudioRow = { id: string; audioKey: string | null; audioType: string | null };
+
+export interface TextAssetMediaDeps<R extends AudioRow, V> {
+  /** `syllables` or `sentences`: the key prefix `<prefix>/<id>/audio.<ext>`. */
+  prefix: (typeof LIBRARY_OBJECT_PREFIXES)[number];
+  /** `Syllable`, `Sentence`: for messages. */
+  label: string;
+  store: TextAssetRepository<R & { languageCode: string; text: string }>;
+  service: TextAssetService<V, never, never, R>;
+  objects: ObjectStore;
+  now?: () => Date;
+}
+
+/** Uploads, downloads and removal of one kind's audio files, and the delete that removes the file too. */
+export interface TextAssetMedia<V, R> {
+  putAudio: (id: string, file: UploadedFile) => Promise<V>;
+  audio: (id: string) => Promise<StoredObject>;
+  deleteAudio: (id: string) => Promise<void>;
+  /** Deletes the asset (refused while referenced), then its audio object. */
+  deleteAsset: (id: string) => Promise<R>;
+}
+
+export function createTextAssetMedia<R extends AudioRow, V>({
+  prefix,
+  label,
+  store,
+  service,
+  objects,
+  now = () => new Date(),
+}: TextAssetMediaDeps<R, V>): TextAssetMedia<V, R> {
+  const accept = (file: UploadedFile): MediaType => {
+    const type = mediaType('audio', file.mimeType);
+    if (!type) throw new UnsupportedMediaTypeError(`"${file.mimeType}" is not an accepted audio type (${acceptedTypes('audio')})`);
+    if (file.size === 0) throw new BadRequestError('The uploaded file is empty');
+    checkAudioContent(type, file.head);
+    return type;
+  };
+
+  /** Best effort: an object left behind is harmless and never served (no row points to it). */
+  const discard = async (keys: (string | null)[]): Promise<void> => {
+    await Promise.allSettled(keys.flatMap((key) => (key === null ? [] : [objects.delete(key)])));
+  };
+
+  const notFound = (id: string): NotFoundError => new NotFoundError(`${label} "${id}" not found`);
+  const requireRow = async (id: string) => {
+    const row = await store.find(id);
+    if (!row) throw notFound(id);
+    return row;
+  };
+  const patch = (value: Record<string, unknown>): TextAssetPatch<R & { languageCode: string; text: string }> =>
+    value as TextAssetPatch<R & { languageCode: string; text: string }>;
+
+  return {
+    putAudio: async (id, file) => {
+      const type = accept(file);
+      const row = await requireRow(id);
+      const key = `${prefix}/${id}/audio.${type.extension}`;
+      const { size, checksum } = await objects.putFile(key, file.path, type.contentType);
+      // The fingerprint comes from the object store's metadata (never from reading the file back) and is written with the key.
+      const fingerprint = fileFingerprint('audio', { key, contentType: type.contentType, size, checksum });
+      const updated = await store.update(id, patch({ audioKey: key, audioType: type.contentType, audioFingerprint: fingerprint, updatedAt: now() }));
+      if (typeof updated === 'string') {
+        await discard([key]);
+        throw notFound(id);
+      }
+      if (row.audioKey !== key) await discard([row.audioKey]);
+      return service.get(id);
+    },
+
+    audio: async (id) => {
+      const row = await requireRow(id);
+      const object = row.audioKey === null ? undefined : await objects.get(row.audioKey);
+      if (!object) throw new NotFoundError(`No audio for this ${label.toLowerCase()}`);
+      return { bytes: object.bytes, contentType: row.audioType ?? object.contentType };
+    },
+
+    deleteAudio: async (id) => {
+      const row = await requireRow(id);
+      if (row.audioKey === null) return;
+      await store.update(id, patch({ audioKey: null, audioType: null, audioFingerprint: null, updatedAt: now() }));
+      await discard([row.audioKey]);
+    },
+
+    deleteAsset: async (id) => {
+      const row = await service.delete(id);
+      await discard([row.audioKey]);
+      return row;
+    },
+  };
+}

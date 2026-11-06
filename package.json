@@ -17,7 +17,8 @@
     "db:reset": "tsx --tsconfig tsconfig.json scripts/db.ts reset",
     "db:seed:ftm": "tsx --tsconfig tsconfig.json scripts/db.ts seed:ftm",
     "db:status": "tsx --tsconfig tsconfig.json scripts/db.ts status",
-    "db:rollback": "tsx --tsconfig tsconfig.json scripts/db.ts rollback"
+    "db:rollback": "tsx --tsconfig tsconfig.json scripts/db.ts rollback",
+    "db:register-library": "tsx --tsconfig tsconfig.json scripts/db.ts register-library"
   },
   "dependencies": {
     "@google-cloud/cloud-sql-connector": "1.12.0",

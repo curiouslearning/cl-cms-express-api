@@ -26,6 +26,7 @@ export const languageReferencesContract =
       notes: '',
       imageKey: null,
       imageType: null,
+      imageFingerprint: null,
       createdAt: at,
       updatedAt: at,
     });
@@ -41,8 +42,11 @@ export const languageReferencesContract =
       id: randomUUID(),
       languageCode,
       text,
+      gloss: null,
+      tags: null,
       audioKey: null,
       audioType: null,
+      audioFingerprint: null,
       createdAt: at,
       updatedAt: at,
     });
@@ -119,7 +123,7 @@ export const languageReferencesContract =
             languageLeft: (await repos.languages.findByCode(code)) !== undefined,
             rowsLeft: await repos.apps.countByLanguage(code),
           });
-          if (typeof created === 'object') await repos.apps.deleteContent(created.id);
+          if (typeof created === 'object' && 'id' in created) await repos.apps.deleteContent(created.id);
         }
       },
     );

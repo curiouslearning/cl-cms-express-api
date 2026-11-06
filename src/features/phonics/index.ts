@@ -10,6 +10,7 @@ import {
   createWordsRouter,
   type MediaLimits,
 } from './phonics.routes';
+import { phonicsLibrarySource, type PhonicsLibrarySource } from './phonics.library-source';
 import { projectReferences, type Projected, type ReferenceTarget } from './phonics.projection';
 import { createPhonicsService, type PhonicsServiceDeps } from './phonics.service';
 
@@ -22,11 +23,15 @@ export type {
   WordRecord,
   WordSegmentRecord,
 } from './phonics.repository';
+export type { PhonicsLibrarySource } from './phonics.library-source';
 export { PHONICS_OBJECT_PREFIXES } from './phonics.media';
 export { PUBLIC_GRAPHEME_AUDIO_PATH, PUBLIC_WORD_AUDIO_PATH } from './phonics.service';
 export { formatFtmReport, ftmSourceDir, seedFtm, type FtmSeedReport } from './phonics.seed-ftm';
-export { createMockPhonicsRepository } from './phonics.repository.mock';
-export { countPhonicsRows, createPostgresPhonicsRepository, seedPhonics } from './phonics.repository.postgres';
+export { createMockPhonicsRepository, mockDeleteGraphemeBehindGuard } from './phonics.repository.mock';
+export { phonicsFixtures } from './phonics.fixtures';
+export { graphemeFacts, phonemeFacts, wordFacts } from './phonics.registry';
+export { countPhonicsRows, createPostgresPhonicsRepository, lockReferenceTargets, seedPhonics } from './phonics.repository.postgres';
+export type { ReferenceTargetKey } from './phonics.repository';
 export { graphemeSoundsTable, graphemesTable, phonemesTable, wordSegmentsTable, wordsTable } from './phonics.schema';
 export type { Grapheme, Phoneme, PhonemeRef, SegmentSound, Sound, Usage, Word, WordSegment } from './phonics.types';
 export type { ReferencePorts } from './phonics.service';
@@ -47,6 +52,22 @@ export const phonicsReferenceProjector =
   (repository: PhonicsServiceDeps['repository']) =>
   (languageCode: string, refs: readonly ReferenceTarget[], base: string): Promise<Map<string, Projected>> =>
     projectReferences(repository, languageCode, refs, base);
+
+/**
+ * The mock counterpart of `lockReferenceTargets`: which referenced rows still exist (the in-memory repositories
+ * serialise through the shared keyed lock instead of row locks).
+ */
+export const mockReferenceLocker =
+  (repository: PhonicsServiceDeps['repository']) =>
+  async (targets: readonly ReferenceTarget[]): Promise<Set<string>> => {
+    const found = new Set<string>();
+    for (const { type, id } of targets) {
+      const row =
+        type === 'grapheme' ? await repository.findGrapheme(id) : type === 'word' ? await repository.findWord(id) : await repository.findSound(id);
+      if (row) found.add(`${type}:${id}`);
+    }
+    return found;
+  };
 
 export interface PhonicsModuleDeps extends PhonicsServiceDeps {
   /** Where grapheme images and sound/word audio are stored. */
@@ -69,6 +90,8 @@ export interface PhonicsModule {
   countForLanguage: (languageCode: string) => Promise<number>;
   /** The public projections of references in a language (spec 017), for the apps feature. */
   projectReferences: (languageCode: string, refs: readonly ReferenceTarget[], base: string) => Promise<Map<string, Projected>>;
+  /** Graphemes, phonemes and words as library assets (spec 019), for the library feature (wired in app.ts). */
+  librarySource: PhonicsLibrarySource;
 }
 
 /** Composition root for the phonics feature. */
@@ -84,5 +107,6 @@ export function phonicsModule({ objects, mediaLimits = {}, publicApiBase, ...dep
     publicWordAudio: createPublicWordAudioRouter(media),
     countForLanguage: service.countForLanguage,
     projectReferences: (languageCode, refs, base) => projectReferences(deps.repository, languageCode, refs, base),
+    librarySource: phonicsLibrarySource(deps.repository),
   };
 }

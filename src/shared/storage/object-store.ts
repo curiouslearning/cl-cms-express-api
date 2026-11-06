@@ -1,5 +1,17 @@
+import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+
+/**
+ * What a put reports: the size and a checksum of the stored bytes, `<algorithm>:<hex>` (`sha256:` for the memory and
+ * local drivers, `md5:` for GCS, taken from the upload response, never from reading the object back).
+ */
+export interface PutResult {
+  size: number;
+  checksum: string;
+}
+
+export const sha256Checksum = (bytes: Uint8Array): string => `sha256:${createHash('sha256').update(bytes).digest('hex')}`;
 
 export interface StoredObject {
   bytes: Uint8Array;
@@ -15,8 +27,8 @@ export type ObjectSeed = Record<string, StoredObject>;
  */
 export interface ObjectStore {
   /** Moves (or copies) a temporary file into the store, so uploads are never held in memory whole. */
-  putFile: (key: string, filePath: string, contentType: string) => Promise<{ size: number }>;
-  putBytes: (key: string, bytes: Uint8Array, contentType: string) => Promise<{ size: number }>;
+  putFile: (key: string, filePath: string, contentType: string) => Promise<PutResult>;
+  putBytes: (key: string, bytes: Uint8Array, contentType: string) => Promise<PutResult>;
   get: (key: string) => Promise<StoredObject | undefined>;
   /** Idempotent. */
   delete: (key: string) => Promise<void>;
@@ -37,10 +49,10 @@ export function createMemoryObjectStore(seed: ObjectSeed = {}): ObjectStore {
     Object.entries(seed).map(([key, object]) => [key, { bytes: object.bytes.slice(), contentType: object.contentType }]),
   );
 
-  const putBytes = (key: string, bytes: Uint8Array, contentType: string): Promise<{ size: number }> => {
+  const putBytes = (key: string, bytes: Uint8Array, contentType: string): Promise<PutResult> => {
     assertObjectKey(key);
     objects.set(key, { bytes: bytes.slice(), contentType });
-    return Promise.resolve({ size: bytes.byteLength });
+    return Promise.resolve({ size: bytes.byteLength, checksum: sha256Checksum(bytes) });
   };
 
   return {
@@ -107,14 +119,14 @@ export function createLocalObjectStore(dir: string, seed: ObjectSeed = {}): Obje
         copyFileSync(filePath, file);
       }
       writeType(file, contentType);
-      return Promise.resolve({ size: statSync(file).size });
+      return Promise.resolve({ size: statSync(file).size, checksum: sha256Checksum(readFileSync(file)) });
     },
     putBytes: (key, bytes, contentType) => {
       const file = fileFor(key);
       mkdirSync(path.dirname(file), { recursive: true });
       writeFileSync(file, bytes);
       writeType(file, contentType);
-      return Promise.resolve({ size: bytes.byteLength });
+      return Promise.resolve({ size: bytes.byteLength, checksum: sha256Checksum(bytes) });
     },
     get: (key) => {
       const file = fileFor(key);

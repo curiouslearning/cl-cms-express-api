@@ -1,42 +1,13 @@
 import { BadRequestError, NotFoundError, UnsupportedMediaTypeError } from '@/shared/http/errors';
 import type { UploadedFile } from '@/shared/http/multipart';
+import { fileFingerprint } from '@/shared/data/fingerprint';
+import { acceptedTypes, checkAudioContent, DEFAULT_MEDIA_LIMIT, mediaType, type MediaKind, type MediaType } from '@/shared/http/media-types';
 import type { ObjectStore, StoredObject } from '@/shared/storage/object-store';
 import type { PhonicsRepository } from './phonics.repository';
 import type { PhonicsService } from './phonics.service';
 import type { Grapheme, Sound, Word } from './phonics.types';
 
-/** Every phonics file is at most 5 MB (contract v1). */
-export const DEFAULT_MEDIA_LIMIT = 5 * 1024 * 1024;
-
-export type MediaKind = 'image' | 'audio';
-
-/** Accepted content types and the lower-case extension each is stored under. */
-const EXTENSIONS: Record<MediaKind, Record<string, string>> = {
-  image: { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' },
-  audio: { 'audio/mpeg': 'mp3', 'audio/wav': 'wav', 'audio/ogg': 'ogg', 'audio/webm': 'webm' },
-};
-
-/** Other names for accepted audio types: WAV and MP3 spellings, and how browsers label `.webm` files. */
-const AUDIO_ALIASES: Record<string, string> = {
-  'audio/mp3': 'audio/mpeg',
-  'audio/x-wav': 'audio/wav',
-  'audio/wave': 'audio/wav',
-  'audio/vnd.wave': 'audio/wav',
-  'video/webm': 'audio/webm',
-};
-
-export interface MediaType {
-  contentType: string;
-  extension: string;
-}
-
-/** The stored type of a declared part type (parameters such as `;codecs=opus` ignored), or undefined if refused. */
-export function mediaType(kind: MediaKind, declared: string): MediaType | undefined {
-  const base = (declared.split(';')[0] ?? '').trim().toLowerCase();
-  const contentType = kind === 'audio' ? (AUDIO_ALIASES[base] ?? base) : base;
-  const extension = EXTENSIONS[kind][contentType];
-  return extension === undefined ? undefined : { contentType, extension };
-}
+export { DEFAULT_MEDIA_LIMIT, mediaType, type MediaKind, type MediaType };
 
 /** Top-level key prefixes of every phonics file (db:reset clears them from a local store). */
 export const PHONICS_OBJECT_PREFIXES = ['graphemes', 'words'] as const;
@@ -70,13 +41,12 @@ export interface PhonicsMedia {
   deleteWord: (wordId: string) => Promise<void>;
 }
 
-const ACCEPTED = (kind: MediaKind): string => Object.keys(EXTENSIONS[kind]).join(', ');
-
 export function createPhonicsMedia({ repository, objects, service, now = () => new Date() }: PhonicsMediaDeps): PhonicsMedia {
   const accept = (kind: MediaKind, file: UploadedFile): MediaType => {
     const type = mediaType(kind, file.mimeType);
-    if (!type) throw new UnsupportedMediaTypeError(`"${file.mimeType}" is not an accepted ${kind} type (${ACCEPTED(kind)})`);
+    if (!type) throw new UnsupportedMediaTypeError(`"${file.mimeType}" is not an accepted ${kind} type (${acceptedTypes(kind)})`);
     if (file.size === 0) throw new BadRequestError('The uploaded file is empty');
+    if (kind === 'audio') checkAudioContent(type, file.head);
     return type;
   };
 
@@ -91,11 +61,13 @@ export function createPhonicsMedia({ repository, objects, service, now = () => n
     file: UploadedFile,
     type: MediaType,
     previous: string | null,
-    link: () => Promise<boolean>,
+    kind: MediaKind,
+    link: (fingerprint: string) => Promise<boolean>,
     notFound: () => NotFoundError,
   ): Promise<void> => {
-    await objects.putFile(key, file.path, type.contentType);
-    if (!(await link())) {
+    const { size, checksum } = await objects.putFile(key, file.path, type.contentType);
+    // The fingerprint comes from the object store's metadata (never from reading the file back) and is written with the key.
+    if (!(await link(fileFingerprint(kind, { key, contentType: type.contentType, size, checksum })))) {
       await discard([key]);
       throw notFound();
     }
@@ -133,8 +105,8 @@ export function createPhonicsMedia({ repository, objects, service, now = () => n
       const type = accept('image', file);
       const grapheme = await requireGrapheme(graphemeId);
       const key = graphemeImageKey(graphemeId, type.extension);
-      await replace(key, file, type, grapheme.imageKey, async () => {
-        const row = await repository.updateGrapheme(graphemeId, { imageKey: key, imageType: type.contentType, updatedAt: now() });
+      await replace(key, file, type, grapheme.imageKey, 'image', async (fingerprint) => {
+        const row = await repository.updateGrapheme(graphemeId, { imageKey: key, imageType: type.contentType, imageFingerprint: fingerprint, updatedAt: now() });
         return typeof row !== 'string';
       }, graphemeNotFound(graphemeId));
       return service.getGrapheme(graphemeId, base);
@@ -148,7 +120,7 @@ export function createPhonicsMedia({ repository, objects, service, now = () => n
     deleteGraphemeImage: async (graphemeId) => {
       const grapheme = await requireGrapheme(graphemeId);
       if (grapheme.imageKey === null) return;
-      await repository.updateGrapheme(graphemeId, { imageKey: null, imageType: null, updatedAt: now() });
+      await repository.updateGrapheme(graphemeId, { imageKey: null, imageType: null, imageFingerprint: null, updatedAt: now() });
       await discard([grapheme.imageKey]);
     },
 
@@ -156,8 +128,8 @@ export function createPhonicsMedia({ repository, objects, service, now = () => n
       const type = accept('audio', file);
       const sound = await requireSound(graphemeId, soundId);
       const key = soundAudioKey(graphemeId, soundId, type.extension);
-      await replace(key, file, type, sound.audioKey, async () => {
-        const row = await repository.updateSound(soundId, { audioKey: key, audioType: type.contentType, updatedAt: now() });
+      await replace(key, file, type, sound.audioKey, 'audio', async (fingerprint) => {
+        const row = await repository.updateSound(soundId, { audioKey: key, audioType: type.contentType, audioFingerprint: fingerprint, updatedAt: now() });
         return typeof row !== 'string';
       }, soundNotFound(soundId));
       return service.getSound(graphemeId, soundId, base);
@@ -171,7 +143,7 @@ export function createPhonicsMedia({ repository, objects, service, now = () => n
     deleteSoundAudio: async (graphemeId, soundId) => {
       const sound = await requireSound(graphemeId, soundId);
       if (sound.audioKey === null) return;
-      await repository.updateSound(soundId, { audioKey: null, audioType: null, updatedAt: now() });
+      await repository.updateSound(soundId, { audioKey: null, audioType: null, audioFingerprint: null, updatedAt: now() });
       await discard([sound.audioKey]);
     },
 
@@ -179,8 +151,8 @@ export function createPhonicsMedia({ repository, objects, service, now = () => n
       const type = accept('audio', file);
       const word = await requireWord(wordId);
       const key = wordAudioKey(wordId, type.extension);
-      await replace(key, file, type, word.audioKey, async () => {
-        const row = await repository.updateWord(wordId, { audioKey: key, audioType: type.contentType, updatedAt: now() });
+      await replace(key, file, type, word.audioKey, 'audio', async (fingerprint) => {
+        const row = await repository.updateWord(wordId, { audioKey: key, audioType: type.contentType, audioFingerprint: fingerprint, updatedAt: now() });
         return typeof row !== 'string';
       }, wordNotFound(wordId));
       return service.getWord(wordId, base);
@@ -194,7 +166,7 @@ export function createPhonicsMedia({ repository, objects, service, now = () => n
     deleteWordAudio: async (wordId) => {
       const word = await requireWord(wordId);
       if (word.audioKey === null) return;
-      await repository.updateWord(wordId, { audioKey: null, audioType: null, updatedAt: now() });
+      await repository.updateWord(wordId, { audioKey: null, audioType: null, audioFingerprint: null, updatedAt: now() });
       await discard([word.audioKey]);
     },
 

@@ -19,7 +19,9 @@ import {
   type AppsSeed,
   type NewReference,
   type ReferenceTargetRecord,
+  type ReferencesGone,
   type SchemaVersionWrite,
+  type TargetAppRecord,
   type UsageRecord,
 } from './apps.repository';
 import { mirrorSchemaOf } from './apps.mirror';
@@ -50,6 +52,8 @@ export interface MockAppsOptions {
   languageExists?: (code: string) => Promise<boolean>;
   /** Serialises work per language with the languages mock (the mock's stand-in for row locks). */
   lockLanguage?: <T>(code: string, run: () => Promise<T>) => Promise<T>;
+  /** Which referenced phonics rows still exist, as keys `type:id` (phonics' `mockReferenceLocker`). Default: all. */
+  lockReferenceTargets?: (targets: readonly ReferenceTargetRecord[]) => Promise<Set<string>>;
 }
 
 /**
@@ -58,7 +62,7 @@ export interface MockAppsOptions {
  */
 export function createMockAppsRepository(
   seed: AppsSeed = appsFixtures(),
-  { languageExists = () => Promise.resolve(true), lockLanguage = (_code, run) => run() }: MockAppsOptions = {},
+  { languageExists = () => Promise.resolve(true), lockLanguage = (_code, run) => run(), lockReferenceTargets }: MockAppsOptions = {},
 ): AppsRepository {
   const data = copy(seed);
   const apps = new Map(data.apps.map((row) => [row.id, row]));
@@ -100,6 +104,13 @@ export function createMockAppsRepository(
       row.data = copy(version.data);
       row.schemaVersion = version.schemaVersion;
     }
+  };
+  /** The references whose targets no longer exist (the mock's stand-in for locking them), checked under the language lock. */
+  const goneReferences = async (refs: readonly NewReference[]): Promise<ReferencesGone | undefined> => {
+    if (!lockReferenceTargets || refs.length === 0) return undefined;
+    const found = await lockReferenceTargets(refs.map((r) => ({ type: r.refType, id: r.targetId })));
+    const gone = refs.filter((r) => !found.has(`${r.refType}:${r.targetId}`));
+    return gone.length === 0 ? undefined : { referencesGone: gone.map((r) => ({ path: r.path, refType: r.refType, targetId: r.targetId })) };
   };
   const matches = (targets: readonly ReferenceTargetRecord[]) => (r: AppContentReferenceRecord): boolean =>
     targets.some((t) => t.type === r.refType && t.id === r.targetId);
@@ -261,6 +272,8 @@ export function createMockAppsRepository(
         // Same order as Postgres: the app first, then the language.
         if (!apps.has(row.appId)) return 'no-app';
         if (!hasLanguage) return 'no-language';
+        const gone = first && (await goneReferences(first.references));
+        if (gone) return gone;
         if (contents.has(row.id) || contentKeyTaken(row)) return 'taken';
         const stored = { ...copy(row), syncedAt: row.updatedAt };
         contents.set(row.id, stored);
@@ -295,12 +308,14 @@ export function createMockAppsRepository(
 
     insertContentVersion: (contentId, version, refs, patch) => {
       const current = contents.get(contentId);
-      const write = async (): Promise<AppContentRecord | 'not-found' | 'no-language' | 'taken'> => {
+      const write = async (): Promise<AppContentRecord | 'not-found' | 'no-language' | 'taken' | ReferencesGone> => {
         const row = contents.get(contentId);
         if (!row) return 'not-found';
         if (patch.langCode !== undefined && patch.langCode !== row.langCode && !(await languageExists(patch.langCode))) {
           return 'no-language';
         }
+        const gone = await goneReferences(refs);
+        if (gone) return gone;
         if (contentKeyTaken({ ...row, ...patch }, contentId)) return 'taken';
         Object.assign(row, copy(patch), { syncedAt: patch.updatedAt });
         storeVersion(row, version, refs);
@@ -342,6 +357,17 @@ export function createMockAppsRepository(
       ),
     countReferences: (targets) =>
       Promise.resolve(new Set(references.filter(matches(targets)).filter((r) => contents.has(r.contentId)).map((r) => r.contentId)).size),
+    targetApps: () => {
+      const seen = new Map<string, TargetAppRecord>();
+      for (const r of references) {
+        const content = contents.get(r.contentId);
+        const app = content ? apps.get(content.appId) : undefined;
+        if (!content || !app) continue;
+        seen.set(`${r.refType}\u0000${r.targetId}\u0000${app.id}`, { refType: r.refType, targetId: r.targetId, appId: app.id, appName: app.name });
+      }
+      return Promise.resolve([...seen.values()]);
+    },
+    appExists: (id) => Promise.resolve(apps.has(id)),
     findUsages: (targets) => {
       const byVersion = new Map<string, AppContentReferenceRecord[]>();
       for (const r of references.filter(matches(targets))) byVersion.set(r.contentVersionId, [...(byVersion.get(r.contentVersionId) ?? []), r]);

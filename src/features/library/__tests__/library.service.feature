@@ -1,0 +1,49 @@
+Feature: Library read service (spec 019)
+  The read service joins the sources' assets with the registry's keys, filters, sorts and pages them in memory, and
+  fails loudly for an asset that has no live registry row. It never writes.
+
+  Background:
+    Given a library with these registered assets in "en":
+      | id | type | text   | gloss | tags        | audio   | updated              |
+      | w1 | word | apple  | fruit | noun, food  | linked  | 2026-11-01T00:00:00Z |
+      | w2 | word | Apple  |       |             | missing | 2026-11-03T00:00:00Z |
+      | w3 | word | banana |       | noun        | missing | 2026-11-02T00:00:00Z |
+      | s1 | sentence | I eat |    |             | missing | 2026-11-02T12:00:00Z |
+
+  Scenario: The text order is locale-aware, then by id
+    When I list the "word" assets
+    Then the texts should be "apple, Apple, banana"
+
+  Scenario: Newest first by update time
+    When I list the "word" assets sorted by "updatedAt"
+    Then the texts should be "Apple, banana, apple"
+
+  Scenario: Search is a case-insensitive contains and the tag filter is exact
+    When I list the "word" assets matching "APP"
+    Then the texts should be "apple, Apple"
+    When I list the "word" assets with the tag "food"
+    Then the texts should be "apple"
+
+  Scenario: A page and the total of all matches
+    When I list the "word" assets with limit 2 and offset 1
+    Then the texts should be "Apple, banana"
+    And the total should be 3
+
+  Scenario: Summary counts per type with missing audio
+    When I read the summary
+    Then the count of "word" should be 3 with 2 missing audio
+    And the count of "sentence" should be 1 with 1 missing audio
+    And the count of "syllable" should be 0 with 0 missing audio
+
+  Scenario: An asset without a live registry row makes the list fail loudly
+    Given the registry row of "w3" is retired
+    When I try to list the "word" assets
+    Then the read should fail mentioning "w3"
+
+  Scenario: Keys come from the registry
+    When I list the "word" assets
+    Then the key of "w1" should be "en.word.apple"
+
+  Scenario: The summary asks each source once, not once per asset type
+    When I read the summary
+    Then every source should have been listed exactly once

@@ -32,6 +32,14 @@ export interface AppsSeed {
 /** A reference of a content version, as the service records it (the repository adds the version, content and schema). */
 export type NewReference = Pick<AppContentReferenceRecord, 'path' | 'refType' | 'targetId' | 'fingerprint'>;
 
+/**
+ * A content write is refused because a referenced phonics item is gone (spec 019 R6a): the repository locks the
+ * referenced rows in the write's transaction and finds them missing. The service reports each as REFERENCE_NOT_FOUND.
+ */
+export interface ReferencesGone {
+  referencesGone: { path: string; refType: string; targetId: string }[];
+}
+
 /** The first content version of a new content, with its references. */
 export interface FirstContentVersion {
   version: AppContentVersionRecord;
@@ -51,6 +59,14 @@ export interface ContentVersionListItem extends AppContentVersionSummaryRecord {
 /** One content version with its documents. */
 export interface ContentVersionItem extends AppContentVersionRecord {
   live: boolean;
+}
+
+/** A live reference target and the app whose content holds it. */
+export interface TargetAppRecord {
+  refType: string;
+  targetId: string;
+  appId: string;
+  appName: string;
 }
 
 export interface ReferenceTargetRecord {
@@ -294,7 +310,10 @@ export interface AppsRepository {
    * versioned app), also stores the content's first content version and its references, the mirror (`data`,
    * `schemaVersion`) from that version. `syncedAt` is set to `updatedAt` (this release wrote the row).
    */
-  insertContent: (row: AppContentRecord, first?: FirstContentVersion) => Promise<AppContentRecord | NoApp | NoLanguage | Taken>;
+  insertContent: (
+    row: AppContentRecord,
+    first?: FirstContentVersion,
+  ) => Promise<AppContentRecord | NoApp | NoLanguage | Taken | ReferencesGone>;
   /**
    * A changed `langCode` must name an existing language. An empty patch returns the content unchanged; any other
    * patch also sets `syncedAt` to the resulting `updatedAt`, unless it sets `syncedAt` itself.
@@ -317,7 +336,7 @@ export interface AppsRepository {
     version: AppContentVersionRecord,
     references: NewReference[],
     patch: ContentVersionPatch,
-  ) => Promise<AppContentRecord | NotFound | NoLanguage | Taken>;
+  ) => Promise<AppContentRecord | NotFound | NoLanguage | Taken | ReferencesGone>;
   /** Every version of a content, newest first. */
   listContentVersions: (contentId: string) => Promise<ContentVersionListItem[]>;
   findContentVersion: (contentId: string, versionId: string) => Promise<ContentVersionItem | undefined>;
@@ -329,6 +348,10 @@ export interface AppsRepository {
   listReferences: (contentVersionIds: readonly string[]) => Promise<AppContentReferenceRecord[]>;
   /** Distinct existing contents with a live version referencing any of the targets (every schema version). */
   countReferences: (targets: readonly ReferenceTargetRecord[]) => Promise<number>;
+  /** Distinct (reference kind, target id, app) of every live reference, in one query (spec 019: the library's "used by"). */
+  targetApps: () => Promise<TargetAppRecord[]>;
+  /** Whether an app exists (spec 019: an unknown app in a library filter is a 400). */
+  appExists: (id: string) => Promise<boolean>;
   /** One usage per live content version referencing any of the targets, by app, content, language, revision. */
   findUsages: (targets: readonly ReferenceTargetRecord[]) => Promise<UsageRecord[]>;
   /** Contents this release did not write last (`syncedAt` null or not `updatedAt`), optionally of one app, by id. */

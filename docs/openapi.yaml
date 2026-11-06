@@ -55,6 +55,8 @@ tags:
     description: Graphemes, phonemes, sounds and words per language (spec 009, contract v1).
   - name: apps
     description: Apps (games), their content schemas and their per-language contents (spec 010).
+  - name: library
+    description: 'The per-language asset library (spec 019): counts, filtered lists and detail over graphemes, phonemes, syllables, words and sentences, and snapshots.'
 
 paths:
   /health:
@@ -480,6 +482,10 @@ paths:
       tags: [languages]
       operationId: deleteLanguage
       summary: Delete a language with no language packs (schedules a rebuild)
+      description: |
+        `409` while the language still has language packs, graphemes, phonemes, words, syllables, sentences or
+        **snapshots**. Library snapshots are immutable and cannot be removed, so a language with any snapshot cannot be
+        deleted until language retirement (CLT-122) exists.
       x-roles: [admin, user]
       responses:
         '204': { description: Deleted. }
@@ -1407,6 +1413,531 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
 
+  /api/library/summary:
+    get:
+      tags: [library]
+      operationId: getLibrarySummary
+      summary: Counts per asset type (with assets missing audio) and the latest snapshot id of a language
+      description: An unknown language has zero of everything. Read-only; reflects every write at once.
+      x-roles: [admin, user, contributor]
+      parameters:
+        - $ref: '#/components/parameters/LanguageQuery'
+      responses:
+        '200':
+          description: The summary.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LibrarySummary' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/library/assets:
+    get:
+      tags: [library]
+      operationId: listLibraryAssets
+      summary: A language's assets of one type, filtered, sorted and paged
+      description: Unknown query parameters are ignored; invalid values are 400.
+      x-roles: [admin, user, contributor]
+      parameters:
+        - $ref: '#/components/parameters/LanguageQuery'
+        - name: type
+          in: query
+          required: true
+          schema: { $ref: '#/components/schemas/LibraryAssetType' }
+        - name: q
+          in: query
+          description: Case-insensitive "text contains" (at most 100 characters).
+          schema: { type: string, maxLength: 100 }
+        - name: tag
+          in: query
+          description: Words only (ignored for other types); an exact tag.
+          schema: { type: string, maxLength: 40 }
+        - name: audio
+          in: query
+          schema: { type: string, enum: [missing, linked] }
+        - name: usedBy
+          in: query
+          description: '`any` (used by some app), `none`, or an app id. An id that is not an existing app is `400 VALIDATION_ERROR` on `usedBy`.'
+          schema:
+            oneOf:
+              - { type: string, enum: [any, none] }
+              - { type: string, format: uuid }
+        - name: sort
+          in: query
+          description: '`text` (default; locale-aware, then id) or `updatedAt` (newest first).'
+          schema: { type: string, enum: [text, updatedAt], default: text }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+        - name: offset
+          in: query
+          schema: { type: integer, minimum: 0, default: 0 }
+      responses:
+        '200':
+          description: The page; `total` counts every match ignoring paging.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LibraryPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/library/assets/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [library]
+      operationId: getLibraryAsset
+      summary: One asset with its type-specific part and where it is used
+      description: The id is the asset's own id, so it also works with `/api/words/{id}` and the other phonics routes. `usedBy` groups the apps, contents and reference paths that use the asset (a phoneme through its sounds).
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: The asset.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LibraryAssetDetail' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/library/assets/{id}/usages:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [library]
+      operationId: listLibraryAssetUsages
+      summary: Where an asset is used, exactly as the asset's own `.../usages` route lists it (any asset type)
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: The usages, by app name, content name, language, schema revision.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Usage' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/library/snapshots:
+    get:
+      tags: [library]
+      operationId: listLibrarySnapshots
+      summary: A language's snapshots, newest first (without their items)
+      x-roles: [admin, user, contributor]
+      parameters:
+        - $ref: '#/components/parameters/LanguageQuery'
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+        - name: offset
+          in: query
+          schema: { type: integer, minimum: 0, default: 0 }
+      responses:
+        '200':
+          description: The page.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LibrarySnapshotPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [library]
+      operationId: createLibrarySnapshot
+      summary: Freeze the language's library (one transaction over stored fingerprints; no audio is read)
+      description: >-
+        `201` with the new snapshot (`unchanged: false`) and a `Location`; `200` with the latest snapshot and
+        `unchanged: true` when the library is identical to it (nothing is created). The id is
+        `<languageCode>-<YYYY-MM-DD>.<n>` (UTC day, `n` from 1). Snapshots are immutable.
+      x-roles: [admin, user]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateLibrarySnapshot' }
+      responses:
+        '200':
+          description: The library is identical to the latest snapshot, which is returned.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LibrarySnapshotCreated' }
+        '201':
+          description: A new snapshot.
+          headers:
+            Location: { description: The snapshot's URL., schema: { type: string } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LibrarySnapshotCreated' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/library/snapshots/latest:
+    get:
+      tags: [library]
+      operationId: getLatestLibrarySnapshot
+      summary: The newest snapshot of a language, with its items
+      x-roles: [admin, user, contributor]
+      parameters:
+        - $ref: '#/components/parameters/LanguageQuery'
+      responses:
+        '200':
+          description: The snapshot.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LibrarySnapshotDetail' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/library/snapshots/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: '`<languageCode>-<YYYY-MM-DD>.<n>`. Not a UUID: an unknown or malformed id is a 404.'
+        schema: { type: string }
+    get:
+      tags: [library]
+      operationId: getLibrarySnapshot
+      summary: A snapshot with its items (by type, then key)
+      description: |
+        An unknown or malformed snapshot id is a `404` (ids are not UUIDs, so there is no id validation error). The
+        `400` is only the one every route with a path parameter has for a malformed percent-escape in the path
+        (`%E0`, `%ZZ`).
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: The snapshot.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LibrarySnapshotDetail' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/syllables:
+    get:
+      tags: [library]
+      operationId: listSyllables
+      summary: A language's syllables, sorted by text (an unknown language has none)
+      x-roles: [admin, user, contributor]
+      parameters:
+        - $ref: '#/components/parameters/LanguageQuery'
+      responses:
+        '200':
+          description: Syllables.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Syllable' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [library]
+      operationId: createSyllable
+      summary: Create a syllable (text unique in the language, case-sensitive)
+      x-roles: [admin, user]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateSyllable' }
+      responses:
+        '201':
+          description: The syllable, with its stable key.
+          headers:
+            Location: { description: The syllable's URL., schema: { type: string } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Syllable' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/syllables/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [library]
+      operationId: getSyllable
+      summary: One syllable
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: The syllable.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Syllable' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [library]
+      operationId: updateSyllable
+      summary: Change a syllable's text (the language is immutable; the key never changes)
+      x-roles: [admin, user]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateSyllable' }
+      responses:
+        '200':
+          description: The syllable.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Syllable' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    delete:
+      tags: [library]
+      operationId: deleteSyllable
+      summary: Delete a syllable (409 REFERENCED while a live content references it)
+      x-roles: [admin, user]
+      responses:
+        '204': { description: Deleted. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: '`REFERENCED`: a live content version references it; `details.contentCount` = distinct contents.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /api/sentences:
+    get:
+      tags: [library]
+      operationId: listSentences
+      summary: A language's sentences, sorted by text (an unknown language has none)
+      x-roles: [admin, user, contributor]
+      parameters:
+        - $ref: '#/components/parameters/LanguageQuery'
+      responses:
+        '200':
+          description: Sentences.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Sentence' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [library]
+      operationId: createSentence
+      summary: Create a sentence (text unique in the language, case-sensitive)
+      x-roles: [admin, user]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateSentence' }
+      responses:
+        '201':
+          description: The sentence, with its stable key.
+          headers:
+            Location: { description: The sentence's URL., schema: { type: string } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Sentence' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/sentences/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [library]
+      operationId: getSentence
+      summary: One sentence
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: The sentence.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Sentence' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [library]
+      operationId: updateSentence
+      summary: Change a sentence's text or gloss (the language is immutable; the key never changes)
+      x-roles: [admin, user]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateSentence' }
+      responses:
+        '200':
+          description: The sentence.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Sentence' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    delete:
+      tags: [library]
+      operationId: deleteSentence
+      summary: Delete a sentence (409 REFERENCED while a live content references it)
+      x-roles: [admin, user]
+      responses:
+        '204': { description: Deleted. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: '`REFERENCED`: a live content version references it; `details.contentCount` = distinct contents.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /api/syllables/{id}/usages:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [library]
+      operationId: listSyllableUsages
+      summary: Where a syllable is used, one usage per live content version (empty until a game can reference syllables)
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: The usages.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Usage' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/syllables/{id}/audio:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    put:
+      tags: [library]
+      operationId: putSyllableAudio
+      summary: Upload or replace the syllable's audio (same types and limit as word audio)
+      x-roles: [admin, user]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { $ref: '#/components/schemas/MediaUpload' }
+            encoding:
+              file: { contentType: 'audio/mpeg, audio/wav, audio/ogg, audio/webm' }
+      responses:
+        '200':
+          description: The syllable (`hasAudio` true, `updatedAt` changed).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Syllable' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+    get:
+      tags: [library]
+      operationId: getSyllableAudio
+      summary: The audio bytes
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: The audio, with its stored content type.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/PrivateNoCache' }
+          content:
+            audio/mpeg: { schema: { type: string, format: binary } }
+            audio/wav: { schema: { type: string, format: binary } }
+            audio/ogg: { schema: { type: string, format: binary } }
+            audio/webm: { schema: { type: string, format: binary } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [library]
+      operationId: deleteSyllableAudio
+      summary: Remove the syllable's audio (idempotent)
+      x-roles: [admin, user]
+      responses:
+        '204': { description: Removed, or there was none. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/sentences/{id}/usages:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [library]
+      operationId: listSentenceUsages
+      summary: Where a sentence is used, one usage per live content version (empty until a game can reference sentences)
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: The usages.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Usage' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/sentences/{id}/audio:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    put:
+      tags: [library]
+      operationId: putSentenceAudio
+      summary: Upload or replace the sentence's audio (same types and limit as word audio)
+      x-roles: [admin, user]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { $ref: '#/components/schemas/MediaUpload' }
+            encoding:
+              file: { contentType: 'audio/mpeg, audio/wav, audio/ogg, audio/webm' }
+      responses:
+        '200':
+          description: The sentence (`hasAudio` true, `updatedAt` changed).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Sentence' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+    get:
+      tags: [library]
+      operationId: getSentenceAudio
+      summary: The audio bytes
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: The audio, with its stored content type.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/PrivateNoCache' }
+          content:
+            audio/mpeg: { schema: { type: string, format: binary } }
+            audio/wav: { schema: { type: string, format: binary } }
+            audio/ogg: { schema: { type: string, format: binary } }
+            audio/webm: { schema: { type: string, format: binary } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [library]
+      operationId: deleteSentenceAudio
+      summary: Remove the sentence's audio (idempotent)
+      x-roles: [admin, user]
+      responses:
+        '204': { description: Removed, or there was none. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /api/words:
     get:
       tags: [phonics]
@@ -1444,6 +1975,12 @@ paths:
                   maxItems: 100
                   description: Sound ids in order; each a sound of a grapheme of the language (400 otherwise). May repeat; may be empty.
                   items: { type: string, format: uuid }
+                gloss: { type: [string, 'null'], maxLength: 500, description: Trimmed; empty or null means none. }
+                tags:
+                  type: array
+                  maxItems: 20
+                  description: Trimmed, 1-40 characters each, no duplicates, order kept (400 otherwise). On a change it replaces the whole list.
+                  items: { type: string, minLength: 1, maxLength: 40 }
       responses:
         '201':
           description: Created.
@@ -1475,7 +2012,7 @@ paths:
     patch:
       tags: [phonics]
       operationId: updateWord
-      summary: Change the text and/or replace every segment (the language is immutable)
+      summary: Change the text, gloss, tags and/or replace every segment (the language is immutable)
       x-roles: [admin, user]
       requestBody:
         required: true
@@ -1491,6 +2028,12 @@ paths:
                   maxItems: 100
                   description: Replaces the whole list.
                   items: { type: string, format: uuid }
+                gloss: { type: [string, 'null'], maxLength: 500, description: Trimmed; empty or null means none. }
+                tags:
+                  type: array
+                  maxItems: 20
+                  description: Trimmed, 1-40 characters each, no duplicates, order kept (400 otherwise). On a change it replaces the whole list.
+                  items: { type: string, minLength: 1, maxLength: 40 }
       responses:
         '200':
           description: The updated word.
@@ -3017,13 +3560,276 @@ components:
       properties:
         position: { type: integer, minimum: 0 }
         sound: { $ref: '#/components/schemas/SegmentSound' }
+    Syllable:
+      type: object
+      description: A unit of a language with text and optional audio; no composition.
+      required: [id, key, languageCode, text, hasAudio, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        key: { type: string, description: 'Stable, e.g. `sw.syllable.ba`; never changes when the text is edited.' }
+        languageCode: { type: string }
+        text: { type: string }
+        hasAudio: { type: boolean }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    CreateSyllable:
+      type: object
+      additionalProperties: false
+      required: [languageCode, text]
+      properties:
+        languageCode: { type: string, minLength: 1, maxLength: 64 }
+        text: { type: string, minLength: 1, maxLength: 100, description: Trimmed. }
+    UpdateSyllable:
+      type: object
+      additionalProperties: false
+      properties:
+        text: { type: string, minLength: 1, maxLength: 100, description: Trimmed. }
+    Sentence:
+      type: object
+      description: A unit of a language with text, an optional gloss and optional audio.
+      required: [id, key, languageCode, text, gloss, hasAudio, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        key: { type: string, description: 'Stable, e.g. `sw.sentence.ninakula`; never changes when the text is edited.' }
+        languageCode: { type: string }
+        text: { type: string }
+        gloss: { type: [string, 'null'], description: The translation or meaning; null when none. }
+        hasAudio: { type: boolean }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    CreateSentence:
+      type: object
+      additionalProperties: false
+      required: [languageCode, text]
+      properties:
+        languageCode: { type: string, minLength: 1, maxLength: 64 }
+        text: { type: string, minLength: 1, maxLength: 500, description: Trimmed. }
+        gloss: { type: [string, 'null'], maxLength: 500, description: 'Trimmed; empty or null stores no gloss.' }
+    UpdateSentence:
+      type: object
+      additionalProperties: false
+      properties:
+        text: { type: string, minLength: 1, maxLength: 500, description: Trimmed. }
+        gloss: { type: [string, 'null'], maxLength: 500, description: 'Trimmed; empty or null clears it.' }
+    LibrarySnapshot:
+      type: object
+      required: [id, languageCode, day, n, digest, assetCount, counts, createdAt, createdBy]
+      properties:
+        id: { type: string, description: '`<languageCode>-<YYYY-MM-DD>.<n>`.' }
+        languageCode: { type: string }
+        day: { type: string, description: 'The UTC day, `YYYY-MM-DD`.' }
+        n: { type: integer, minimum: 1, description: '1-based per language and day.' }
+        digest: { type: string, description: "SHA-256 hex of the items' fingerprints; an equal digest means an identical library." }
+        assetCount: { type: integer, minimum: 0 }
+        counts:
+          type: object
+          required: [grapheme, phoneme, syllable, word, sentence]
+          properties:
+            grapheme: { type: integer }
+            phoneme: { type: integer }
+            syllable: { type: integer }
+            word: { type: integer }
+            sentence: { type: integer }
+        createdAt: { type: string, format: date-time }
+        createdBy: { type: [string, 'null'], description: "The creator's email for editors (admin, user); null for contributors." }
+    LibrarySnapshotItem:
+      type: object
+      required: [assetId, type, key, text, contentFingerprint, audioFingerprint]
+      properties:
+        assetId: { type: string, format: uuid }
+        type: { $ref: '#/components/schemas/LibraryAssetType' }
+        key: { type: string }
+        text: { type: string }
+        contentFingerprint: { type: string, description: SHA-256 hex. }
+        audioFingerprint: { type: [string, 'null'], description: 'SHA-256 hex taken from stored metadata; null without audio. Always null for a phoneme: its registry row carries no audio fingerprint, because sound audio is captured on the grapheme row.' }
+    LibrarySnapshotDetail:
+      allOf:
+        - $ref: '#/components/schemas/LibrarySnapshot'
+        - type: object
+          required: [items]
+          properties:
+            items: { type: array, items: { $ref: '#/components/schemas/LibrarySnapshotItem' }, description: 'By type, then key.' }
+    LibrarySnapshotCreated:
+      allOf:
+        - $ref: '#/components/schemas/LibrarySnapshotDetail'
+        - type: object
+          required: [unchanged]
+          properties:
+            unchanged: { type: boolean, description: 'True when the library was identical to the latest snapshot (nothing was created).' }
+    LibrarySnapshotPage:
+      type: object
+      required: [items, total, limit, offset]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/LibrarySnapshot' } }
+        total: { type: integer, minimum: 0 }
+        limit: { type: integer }
+        offset: { type: integer }
+    CreateLibrarySnapshot:
+      type: object
+      additionalProperties: false
+      required: [languageCode]
+      properties:
+        languageCode: { type: string, minLength: 1, maxLength: 64 }
+    LibraryAssetType:
+      type: string
+      enum: [grapheme, phoneme, syllable, word, sentence]
+    LibraryAssetSummary:
+      type: object
+      required: [id, key, type, languageCode, text, gloss, pronunciation, tags, audioState, audioUrl, soundsWithAudio, soundsTotal, usedByApps, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid, description: The registry id, which is the asset's own id. }
+        key: { type: string, description: 'Stable identifier such as `sw.word.kitabu`; never changes when the text is edited.' }
+        type: { $ref: '#/components/schemas/LibraryAssetType' }
+        languageCode: { type: string }
+        text: { type: string, description: 'Grapheme text, phoneme label, or the syllable, word or sentence text.' }
+        gloss: { type: [string, 'null'], description: Words and sentences; null otherwise. }
+        pronunciation:
+          type: [string, 'null']
+          description: 'Word: its segments'' phoneme IPA (label when none) joined by single spaces, null without segments; phoneme: its IPA or null; others null.'
+        tags: { type: array, items: { type: string }, description: 'Words; empty otherwise.' }
+        audioState: { type: string, enum: [linked, missing] }
+        audioUrl:
+          type: [string, 'null']
+          description: Stable relative path of the audio (authenticated by the session); null when missing and for graphemes and phonemes (their audio lives on their sounds).
+        soundsWithAudio: { type: [integer, 'null'], description: Graphemes only. }
+        soundsTotal: { type: [integer, 'null'], description: Graphemes only. }
+        usedByApps:
+          type: array
+          items:
+            type: object
+            required: [appId, appName]
+            properties:
+              appId: { type: string, format: uuid }
+              appName: { type: string }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time, description: 'Changes with text, gloss, tags, segments, sounds or audio.' }
+    LibrarySoundView:
+      type: object
+      required: [id, graphemeId, graphemeText, phoneme, hasAudio, audioUrl, sortOrder]
+      properties:
+        id: { type: string, format: uuid }
+        graphemeId: { type: string, format: uuid }
+        graphemeText: { type: string }
+        phoneme:
+          type: object
+          required: [id, label, ipa]
+          properties:
+            id: { type: string, format: uuid }
+            label: { type: string }
+            ipa: { type: [string, 'null'] }
+        hasAudio: { type: boolean }
+        audioUrl: { type: [string, 'null'], description: 'Relative path `/api/graphemes/{graphemeId}/sounds/{id}/audio` when the sound has audio.' }
+        sortOrder: { type: integer, minimum: 0 }
+    LibraryAssetDetailPart:
+      description: Discriminated by `type`.
+      oneOf:
+        - type: object
+          required: [type, notes, hasImage, sounds]
+          properties:
+            type: { type: string, enum: [grapheme] }
+            notes: { type: string }
+            hasImage: { type: boolean }
+            sounds: { type: array, items: { $ref: '#/components/schemas/LibrarySoundView' }, description: By sort order. }
+        - type: object
+          required: [type, ipa, sounds]
+          properties:
+            type: { type: string, enum: [phoneme] }
+            ipa: { type: [string, 'null'] }
+            sounds: { type: array, items: { $ref: '#/components/schemas/LibrarySoundView' }, description: The sounds that use this phoneme. }
+        - type: object
+          required: [type]
+          properties:
+            type: { type: string, enum: [syllable] }
+        - type: object
+          required: [type, segments]
+          properties:
+            type: { type: string, enum: [word] }
+            segments:
+              type: array
+              items:
+                type: object
+                required: [position, sound]
+                properties:
+                  position: { type: integer, minimum: 0 }
+                  sound: { $ref: '#/components/schemas/LibrarySoundView' }
+        - type: object
+          required: [type]
+          properties:
+            type: { type: string, enum: [sentence] }
+    LibraryUsedByApp:
+      type: object
+      required: [appId, appName, contents]
+      properties:
+        appId: { type: string, format: uuid }
+        appName: { type: string }
+        contents:
+          type: array
+          items:
+            type: object
+            required: [contentId, contentName, langCode, active, references]
+            properties:
+              contentId: { type: string, format: uuid }
+              contentName: { type: string }
+              langCode: { type: string }
+              active: { type: boolean, description: Some live version is on the app's active schema version. }
+              references:
+                type: array
+                items:
+                  type: object
+                  required: [path, type, id]
+                  properties:
+                    path: { type: string, description: JSON Pointer. }
+                    type: { type: string }
+                    id: { type: string }
+    LibraryAssetDetail:
+      allOf:
+        - $ref: '#/components/schemas/LibraryAssetSummary'
+        - type: object
+          required: [detail, usedBy]
+          properties:
+            detail: { $ref: '#/components/schemas/LibraryAssetDetailPart' }
+            usedBy: { type: array, items: { $ref: '#/components/schemas/LibraryUsedByApp' }, description: 'By app name, then content name; empty when unused.' }
+    LibraryCounts:
+      type: object
+      required: [total, missingAudio]
+      properties:
+        total: { type: integer, minimum: 0 }
+        missingAudio: { type: integer, minimum: 0 }
+    LibrarySummary:
+      type: object
+      required: [languageCode, counts, latestSnapshotId]
+      properties:
+        languageCode: { type: string }
+        counts:
+          type: object
+          required: [grapheme, phoneme, syllable, word, sentence]
+          properties:
+            grapheme: { $ref: '#/components/schemas/LibraryCounts' }
+            phoneme: { $ref: '#/components/schemas/LibraryCounts' }
+            syllable: { $ref: '#/components/schemas/LibraryCounts' }
+            word: { $ref: '#/components/schemas/LibraryCounts' }
+            sentence: { $ref: '#/components/schemas/LibraryCounts' }
+        latestSnapshotId: { type: [string, 'null'], description: Null before the first snapshot. }
+    LibraryPage:
+      type: object
+      required: [items, total, limit, offset]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/LibraryAssetSummary' } }
+        total: { type: integer, minimum: 0 }
+        limit: { type: integer }
+        offset: { type: integer }
     Word:
       type: object
-      required: [id, languageCode, text, hasAudio, publicAudioUrl, segments, createdAt, updatedAt]
+      required: [id, languageCode, text, gloss, tags, hasAudio, publicAudioUrl, segments, createdAt, updatedAt]
       properties:
         id: { type: string, format: uuid }
         languageCode: { type: string }
         text: { type: string }
+        gloss: { type: [string, 'null'], description: The word's meaning (spec 019); null when none. }
+        tags:
+          type: array
+          description: Free-form labels (spec 019); empty when none.
+          items: { type: string }
         hasAudio: { type: boolean }
         publicAudioUrl:
           type: [string, 'null']
@@ -3036,7 +3842,7 @@ components:
           description: By position (0…n-1).
           items: { $ref: '#/components/schemas/WordSegment' }
         createdAt: { type: string, format: date-time }
-        updatedAt: { type: string, format: date-time, description: Changes with the text, segments or audio. }
+        updatedAt: { type: string, format: date-time, description: 'Changes with the text, gloss, tags, segments or audio.' }
     Sound:
       type: object
       description: One grapheme making one phoneme (a grapheme–phoneme correspondence); holds the audio.

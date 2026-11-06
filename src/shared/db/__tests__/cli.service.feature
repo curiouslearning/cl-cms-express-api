@@ -123,7 +123,7 @@ Feature: Db commands get a context (spec 009)
 
   Scenario: An unknown command is a usage error, exit code 2 (spec 016)
     When I run the unknown command "drop-everything" against the real command map
-    Then it should fail with exit code 2 naming "usage: db <migrate|seed|reset|seed:ftm|status|rollback>"
+    Then it should fail with exit code 2 naming "usage: db <migrate|seed|reset|seed:ftm|status|rollback|register-library>"
 
   Scenario Outline: Wrong rollback flags are a usage error, exit code 2, before anything runs (spec 016)
     Given a rollback command with a stubbed rollback on a database marked as ""

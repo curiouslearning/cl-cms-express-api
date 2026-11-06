@@ -12,7 +12,7 @@ export function single<T>(rows: T[], what: string): T {
  * Seeding: inserts the rows whose key is not taken yet and leaves existing rows as they are, so running it twice
  * changes nothing. An empty list sends no statement (drizzle refuses `values([])`).
  */
-export async function insertMissing<T extends PgTable>(db: Database, table: T, rows: PgInsertValue<T>[]): Promise<void> {
+export async function insertMissing<T extends PgTable>(db: Pick<Database, 'insert'>, table: T, rows: PgInsertValue<T>[]): Promise<void> {
   if (rows.length === 0) return;
   await db.insert(table).values(rows).onConflictDoNothing();
 }
