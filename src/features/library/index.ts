@@ -20,9 +20,10 @@ export {
   countLibraryRows,
   type MockRegistry,
 } from './library.registry';
-export type { LibraryAssetRecord, LibraryRepository, SyllableRecord } from './library.repository';
+export type { LibraryAssetRecord, LibraryRepository, SentenceRecord, SyllableRecord } from './library.repository';
 export { baseKeyOf, slugOf } from './library.keys';
 export { seedLibrary } from './library.seed';
+export { sentenceFacts, syllableFacts } from './library.facts';
 export { LIBRARY_OBJECT_PREFIXES } from './library.media';
 export type { AssetSource, SourceItem } from './library.source';
 export type { LibraryAssetSummary, LibraryPage, LibrarySummary } from './library.types';

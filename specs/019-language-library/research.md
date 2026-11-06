@@ -24,8 +24,8 @@ language should be refused; that goes through the `languageExists` port wired in
 - **RD1 Everything transactional; no backfill, no reconcile.** Every create, update or delete of a grapheme, phoneme,
   word, syllable or sentence writes or retires its `library_assets` row in the same database transaction (R3). The mock
   is equally all-or-nothing, proved by a rollback-on-failure contract scenario. Migration 0017 creates the table only;
-  the seed registers rows through the same path; existing databases are reset and re-seeded (the only deployed
-  environment is `test`). The rolling-deploy gap (the old image writes no registry rows) is an accepted test-only risk.
+  the seed registers rows through the same path; existing databases are caught up by `db register-library` (T025; the product owner chose this over a reset;
+  the only deployed environment is `test`). The rolling-deploy gap (the old image writes no registry rows) is an accepted test-only risk.
   Delete guards (referenced, in-use, language-has-content) are atomic (R6a).
 - **RD2 Snapshots**: one transaction (read, then insert) (R8); audio fingerprint from storage metadata, no downloads;
   dedupe yes (unchanged returns 200 with the latest); the POST body gains `unchanged: boolean`.

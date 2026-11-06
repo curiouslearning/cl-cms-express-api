@@ -35,6 +35,24 @@ needs only the database settings of the service. Deployed databases get **migrat
 as a deployment (`db:migrate` and start-up mark it when `CMS_DEPLOYMENT` is set, so an SSH tunnel to the VM cannot reset
 it either), and on Cloud SQL.
 
+### Catch up the language library once (spec 019 T025)
+
+After migrations 0015 to 0020 are applied to a database that already holds phonics rows, run the catch-up once. It gives
+those rows their `library_assets` registry rows and keeps everything else (languages, apps, contents, files). Use the
+image that applied the migrations, `--dry-run` first. On the VM, as the stack's one-off `migrate` container:
+
+```sh
+cd /mnt/data/stack && sudo docker compose --project-directory . -f compose.yaml --env-file versions.env --env-file /run/cl-cms/stack.env --profile migrate run --rm --no-deps -T migrate node dist/db.js register-library --dry-run
+cd /mnt/data/stack && sudo docker compose --project-directory . -f compose.yaml --env-file versions.env --env-file /run/cl-cms/stack.env --profile migrate run --rm --no-deps -T migrate node dist/db.js register-library
+```
+
+Add `--deployment <name>` when the database is marked (the same confirmation as `rollback`), `--language <code>` for
+one language only. The dry run lists `en grapheme: 26 would be registered, 0 already` per language and type and writes
+nothing; the real run prints `... registered, ... already` and re-checks that every asset has one live registry row. A
+second run registers 0 rows. Exit codes: 0 done, 1 failed (a failing language is rolled back), 2 usage, 5 deployment
+mismatch, 6 unknown migration, 7 schema not at head. `db:reset` and `db:seed` stay local-only. Details: `env.README.md`
+("Upgrading an existing database").
+
 ### Schema rollback (spec 016)
 
 Every migration has a down (`drizzle/down/<tag>.sql`), and the image carries them. `node dist/db.js status` prints the

@@ -1,10 +1,11 @@
 # Quickstart: Language library
 
-0. **Existing databases must be reset and re-seeded.** There is no backfill: registry rows are written in the same
-   transaction as each asset, and the seed registers rows the same way. Locally: `npm run db:reset` (clears the library
-   object prefixes too). In the `test` environment: reset and re-seed after the migrations 0015-0020 are applied.
-   Accepted test-only risk: an API image older than this feature, still running during a rolling deploy, writes assets
-   without registry rows; a library read of such an asset fails loudly (500) until the database is reset and re-seeded.
+0. **Existing databases are caught up, not reset (T025).** Registry rows are written in the same transaction as each
+   asset, and the seed registers rows the same way; nothing backfills assets that already exist. After the migrations
+   0015-0020, run `node dist/db.js register-library --dry-run`, then `node dist/db.js register-library`, once (the VM
+   command is in `docs/deploy.md`). Locally `npm run db:reset` still works. Accepted test-only risk: an API image older
+   than this feature, still running during a rolling deploy, writes assets without registry rows; `register-library`
+   catches them up, and until then a library read of such an asset fails loudly (500).
 1. `DATA_SOURCE=mock npm run dev` (or Postgres per `env.README.md`), sign in as an editor.
 2. Create a word: `POST /api/words {"languageCode":"en","text":"book","segments":[],"gloss":"a set of pages","tags":["noun"]}`.
 3. `GET /api/library/summary?language=en` shows `word.total` +1 at once and `latestSnapshotId: null`.

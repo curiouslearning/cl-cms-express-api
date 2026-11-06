@@ -235,6 +235,11 @@ There is no backfill and no reconcile anywhere (research RD1); syllable composit
   - **Add**: language delete 409 includes snapshots, `GET /snapshots/{id}` keeps only the generic malformed-escape 400 (the contract test requires a 400 on every path-parameter operation; ids are not validated, so an unknown or malformed id is 404), Word `updatedAt` covers gloss and
     tags, `createdBy` nullable, phoneme registry rows carry no audio fingerprint, an "Upgrading an existing database" section.
 
+- [X] T025 [Fix] `db register-library`, a one-off catch-up for deployed databases.
+  - **Why**: the product owner decided the test server's existing data (English with 26 graphemes and 26 phonemes, 8 hand-made words, 2 apps and 3 contents) is fixed after the release by registering the existing rows, not by a reset; `db:reset` and `db:seed` refuse non-local databases, and without registry rows library reads and `touch`/`retire` fail with "has no live registry row".
+  - **Red first**: `register-library.db.feature` (dry run writes nothing; a real run registers every asset once with the key rules and the app's own fingerprints, a legacy file gets the legacy fingerprint, apps and contents untouched; second run 0; an existing row is never updated; deployment mismatch exit 5; schema not at head exit 7; a registry failure leaves the language untouched) and `register-library.service.feature` (argument parsing).
+  - **Add**: `src/shared/db/register-library.ts` and the `register-library` command (`--dry-run`, `--language`, `--deployment`; exit codes 0, 1, 2, 5, 6, new 7 = schema not at head), through `createPostgresRegistryWriter` and the phonics/library facts, one transaction per language, invariant re-check; `env.README.md`, `docs/deploy.md`, quickstart and research updated. The db CLI always works on `DATABASE_URL`, so there is no mock mode to make a no-op.
+
 ## Dependencies
 
 T001 -> T003 (checksums) and T015; T002 independent; T003 -> T004 -> T005 -> T006 -> T007 -> T008; T009 -> T010; T009 ->

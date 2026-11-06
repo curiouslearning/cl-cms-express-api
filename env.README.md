@@ -119,43 +119,64 @@ and seeds) and removes the local phonics and library files (`graphemes/`, `words
 `OBJECT_STORE_DIR`; never a GCS bucket). `db:seed` and `db:reset` refuse any `DATABASE_URL` that is not on this machine. The driver is the
 pure-JavaScript `pg`, so no C++ build tools are needed.
 
-**The language library (spec 019, CLT-121) needs a reset and re-seed once.** Every asset (grapheme, phoneme, word,
-syllable, sentence) has a registry row (`library_assets`, with its stable key) that is written in the same transaction
-as the asset; the migrations create the tables empty and nothing backfills rows for assets that already exist. So
-after migrating 0015 to 0020 an existing database must be reset and re-seeded: locally `npm run db:reset`; in the
-`test` environment, reset and re-seed the database after the migrations (the only deployed environment). Until then a
-library read (`GET /api/library/*`) of an asset written before the migrations answers 500 naming the asset, instead of
-hiding it. An API image older than this feature that is still running during a rolling deploy writes assets without
-registry rows (accepted test-only risk). Endpoints: `/api/library/summary`, `/api/library/assets`,
+**The language library (spec 019, CLT-121) needs `register-library` once on a database that already holds assets.** Every
+asset (grapheme, phoneme, word, syllable, sentence) has a registry row (`library_assets`, with its stable key) that is
+written in the same transaction as the asset; the migrations create the tables empty and do not backfill rows for assets
+that already exist. After migrating 0015 to 0020 such a database runs `node dist/db.js register-library` once (see
+"Upgrading an existing database"); locally `npm run db:reset` also works. Until then a library read
+(`GET /api/library/*`) of an asset written before the migrations answers 500 naming the asset, instead of hiding it,
+and `touch`/`retire` of it fails with "has no live registry row". An API image older than this feature that is still
+running during a rolling deploy writes assets without registry rows (accepted test-only risk; `register-library` catches
+them up). Endpoints: `/api/library/summary`, `/api/library/assets`,
 `/api/library/assets/{id}` (and `.../usages`), `/api/library/snapshots`, `/api/syllables`, `/api/sentences`
 (see `docs/openapi.yaml`).
 
 ### Upgrading an existing database
 
-**After migrations 0015 to 0020 (the language library, spec 019, CLT-121) an existing database must be reset and
-re-seeded.** The migrations create the new tables (the registry `library_assets`, syllables, sentences, snapshots) empty,
-and there is **no backfill**: a grapheme, phoneme or word written before the migration has no registry row, and a
-library read (`GET /api/library/*`) of it answers 500 naming the asset. `npm run db:seed` alone does not fix that: it
-registers only the seed's own rows, never rows that were made by hand. Migration 0020 was also edited before release, so a
-database that already applied the earlier 0020 must be reset too.
+**After migrations 0015 to 0020 (the language library, spec 019, CLT-121) the phonics rows an existing database already
+holds have no registry row.** The migrations create the new tables (the registry `library_assets`, syllables, sentences,
+snapshots) empty, and a grapheme, phoneme or word written before them has no registry row, so a library read
+(`GET /api/library/*`) of it answers 500 naming the asset, and a later edit or delete of it fails with "has no live
+registry row". `npm run db:seed` does not fix that (it registers only the seed's own rows), and `db:reset` and `db:seed`
+refuse a non-local database. The fix for a deployed database is the one-off catch-up command (spec 019 T025). It keeps
+every language, app, content and file as it is.
 
-- **Local development** (a database you can throw away; `db:reset` refuses a non-local `DATABASE_URL`). From the
-  repository, with your Postgres container running and `DATABASE_URL` pointing at it:
+```
+node dist/db.js register-library [--dry-run] [--language <code>] [--deployment <name>]
+```
 
-  ```sh
-  npm run db:reset      # drops the schema, migrates (0000 to 0020), seeds, and clears the local library object files
-  npm run db:status     # head: 0020_library_snapshots
-  ```
+- It registers every grapheme, phoneme, word (and, defensively, syllable and sentence) that has no live registry row,
+  through the same writer the API uses: same keys (`en.grapheme.a`, `en.word.cat-2`, ...), same facts and fingerprints,
+  computed from the stored row (a stored file without a fingerprint gets the documented legacy one). One transaction
+  per language: a language is fully registered or untouched. It never updates, retires or deletes a registry row and
+  never touches apps, contents or files. A second run registers 0 rows and exits 0.
+- `--dry-run` prints what it would register per language and type and writes nothing. A real run prints one line per
+  language and type (`en grapheme: 26 registered, 0 already`), then re-checks that every asset has exactly one live
+  registry row (exit 1 if not). `--language <code>` limits it to one language (unknown code: exit 2).
+- It runs on a deployed database (it is not local-only). A database marked as a deployment needs `--deployment <name>`
+  with its marker, and an unmarked one refuses it, as `rollback` does. The schema must be at head: run `migrate` first.
+- It always works on `DATABASE_URL` (or Cloud SQL), whatever `DATA_SOURCE` says; the mock has no registry to catch up.
+- Exit codes: `0` done (or dry run); `1` failed (database error, or the invariant does not hold; a failing language is
+  rolled back, languages before it stay registered, and a second run continues); `2` usage (bad flag, unknown
+  `--language`); `5` `--deployment` missing, not the marker, or given for an unmarked database; `6` the database has a
+  migration this image does not know; `7` the schema is not at head (migrations are pending). `2`, `5`, `6` and `7` change nothing.
 
-  Without a host Node, run the same inside the gates container (see "Local Postgres" above), for example
-  `docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp --network container:<your-postgres-container> -v "$PWD":/app -w /app -e DATABASE_URL=postgres://cms:cms@localhost:5432/cms node:22-bookworm-slim bash -c 'npm ci && npm run db:reset'`.
-  Hand-made rows are lost by design; re-create them afterwards.
-- **The test VM** (the only deployed environment): the operator resets and re-seeds the database during the deploy,
-  after the image's migrations ran (`stack.sh migrate`) and before the API is used. The orchestrator owns that runbook
-  (`docs/deploy.md` and cl-cms-infra-tofu); this repository's `db:reset` refuses a non-local database, so it is not run
-  against the VM from here.
-- Until the reset, an API image older than this feature that is still running during a rolling deploy writes assets
-  without registry rows (accepted test-only risk).
+The test VM (the only deployed environment): after the image's migrations ran (`stack.sh migrate`), run it once, `--dry-run`
+first, as the stack's one-off `migrate` container. `CMS_DEPLOYMENT` is set in the stack env, so add `--deployment test`
+when the database is marked (use the name the status line prints):
+
+```sh
+cd /mnt/data/stack && sudo docker compose --project-directory . -f compose.yaml --env-file versions.env --env-file /run/cl-cms/stack.env --profile migrate run --rm --no-deps -T migrate node dist/db.js register-library --dry-run
+cd /mnt/data/stack && sudo docker compose --project-directory . -f compose.yaml --env-file versions.env --env-file /run/cl-cms/stack.env --profile migrate run --rm --no-deps -T migrate node dist/db.js register-library
+```
+
+Local development (a database you can throw away) can still start over with `npm run db:reset`
+(`db:reset` and `db:seed` stay local-only), for example inside the gates container (see "Local Postgres" above):
+`docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp --network container:<your-postgres-container> -v "$PWD":/app -w /app -e DATABASE_URL=postgres://cms:cms@localhost:5432/cms node:22-bookworm-slim bash -c 'npm ci && npm run db:reset'`.
+Migration 0020 was edited before release, so a database that already applied the earlier 0020 must be reset (local) or
+rolled back to 0019 and migrated again.
+An API image older than this feature that is still running during a rolling deploy writes assets without registry rows
+(accepted test-only risk); `register-library` catches them up.
 
 ### Migrating a deployed database
 

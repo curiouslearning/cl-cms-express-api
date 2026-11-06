@@ -22,6 +22,7 @@ import { runMigrations } from './migrate';
 import { resetDatabase } from './reset';
 import { formatRollback, migrationStatus, rollbackMigrations, type MigrationStatus } from './rollback';
 import { NO_MIGRATION, type RollbackTarget } from './rollback-plan';
+import { REGISTER_LIBRARY_USAGE, runRegisterLibrary } from './register-library';
 import { seedDatabase } from './seed';
 import { describeDatabaseError } from './startup';
 
@@ -221,6 +222,41 @@ export function rollbackCommand({ rollback = rollbackMigrations, deploymentOf = 
   };
 }
 
+export interface RegisterLibraryCommandDeps {
+  status?: (db: Database) => Promise<MigrationStatus>;
+  deploymentOf?: DeploymentOf;
+}
+
+/**
+ * Registers the phonics rows that have no live `library_assets` row (spec 019 T025): the one-off catch-up for a
+ * deployed database, so not local-only. Refuses (before any write) a wrong deployment (5) and a schema that is not at
+ * this image's head (7). Not for the mock data source: the db commands always work on DATABASE_URL.
+ */
+export function registerLibraryCommand({ status = migrationStatus, deploymentOf = markedDeploymentOf }: RegisterLibraryCommandDeps = {}): DbCommand {
+  return {
+    local: false,
+    objects: false,
+    run: ({ db, args }) =>
+      runRegisterLibrary(db, args, {
+        confirm: async (database, given) => {
+          confirmDeployment(await deploymentOf(database), given);
+        },
+        assertAtHead: async (database) => {
+          const current = await status(database);
+          if (current.head === 'unknown') {
+            throw new DbCommandError('the database has a migration this image does not know (a newer image applied it); use that image', DB_EXIT.unknownMigration);
+          }
+          if (current.pending.length > 0 || current.head === 'none') {
+            throw new DbCommandError(
+              `the schema is not at head (head: ${current.head}; pending: ${current.pending.join(', ') || 'all'}); run migrate first; ${REGISTER_LIBRARY_USAGE}`,
+              DB_EXIT.notAtHead,
+            );
+          }
+        },
+      }),
+  };
+}
+
 /** The named commands of `npm run db:<command>`. */
 export const DB_COMMANDS: Record<string, DbCommand> = {
   migrate: migrateCommand(),
@@ -259,6 +295,8 @@ export const DB_COMMANDS: Record<string, DbCommand> = {
   status: statusCommand(),
   /** Rolls migrations back with their downs (spec 016; contracts/rollback-cli.md). */
   rollback: rollbackCommand(),
+  /** Registers existing phonics rows that predate the library registry (spec 019 T025); idempotent. */
+  'register-library': registerLibraryCommand(),
 };
 
 /** Stands in for the object store of a command that did not ask for one. */
