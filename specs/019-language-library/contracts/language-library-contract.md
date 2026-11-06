@@ -17,10 +17,13 @@ interface LibraryAssetSummary {
   languageCode: string;
   text: string;             // grapheme text, phoneme label, syllable/word/sentence text
   gloss: string | null;     // words and sentences; null otherwise
+  pronunciation: string | null; // word: its segments' phoneme IPA (label if no IPA) joined by single spaces, e.g.
+                            // "k i t a b u", null with no segments; phoneme: its IPA or null; others: null
   tags: string[];           // words; [] otherwise
   audioState: 'linked' | 'missing';
-  audioUrl: string | null;  // signed-in GET path of the audio ("/api/words/{id}/audio"); null when missing,
-                            // and for grapheme and phoneme (audio lives on their sounds, see detail)
+  audioUrl: string | null;  // stable relative GET path of the audio ("/api/words/{id}/audio"), authenticated by the
+                            // cookie session (section 8); null when missing, and for grapheme and phoneme (audio
+                            // lives on their sounds, see detail)
   soundsWithAudio: number | null; // graphemes only
   soundsTotal: number | null;     // graphemes only
   usedByApps: { appId: string; appName: string }[]; // by app name
@@ -36,8 +39,7 @@ has audio; phoneme `linked` iff >= 1 sound using it has audio.
 
 ### GET /api/library/summary?language={code}
 
-`language` required (400 if missing/blank). Unknown language: all zeros (as phonics lists do). Registers missing
-registry rows (reconcile) as a side effect.
+`language` required (400 if missing/blank). Unknown language: all zeros (as phonics lists do). Read-only.
 
 200:
 ```json
@@ -59,7 +61,7 @@ registry rows (reconcile) as a side effect.
 
 Query: `language` (required), `type` (required, an `AssetType`), `q` (optional, case-insensitive "text contains",
 max 100), `tag` (optional, words only, exact tag; ignored for other types), `audio` (`missing` | `linked`),
-`usedBy` (`any` | `none` | an app id UUID), `sort` (`text` default, locale-aware then id | `updatedAt` newest first),
+`usedBy` (`any` | `none` | an app id; an id that is not an existing app is `400 VALIDATION_ERROR` on `usedBy`), `sort` (`text` default, locale-aware then id | `updatedAt` newest first),
 `limit` (1-200, default 50), `offset` (>= 0, default 0). Unknown parameters are ignored; invalid values 400.
 
 200: `{ "items": LibraryAssetSummary[], "total": number, "limit": number, "offset": number }` where `total` counts
@@ -78,7 +80,7 @@ interface LibraryAssetDetail extends LibraryAssetSummary {
   detail:
     | { type: 'grapheme'; notes: string; hasImage: boolean; sounds: SoundView[] }   // sounds by sortOrder
     | { type: 'phoneme';  ipa: string | null; sounds: SoundView[] }                // sounds that use this phoneme
-    | { type: 'syllable'; segments: SegmentView[] }                                // [] when no composition
+    | { type: 'syllable' }
     | { type: 'word';     segments: SegmentView[] }
     | { type: 'sentence' };
   usedBy: {
@@ -113,36 +115,36 @@ interface LibrarySnapshotDetail extends LibrarySnapshot { items: SnapshotItem[] 
 
 | Operation | Roles | Success | Errors |
 |---|---|---|---|
-| `POST /api/library/snapshots` body `{ "languageCode": string }` | editor | `201` + `Location: /api/library/snapshots/{id}` + `LibrarySnapshotDetail` (new); `200` + the latest `LibrarySnapshotDetail` when nothing changed since it | 400 `VALIDATION_ERROR` (blank or unknown `languageCode`), 403 |
+| `POST /api/library/snapshots` body `{ "languageCode": string }` | editor | `201` + `Location: /api/library/snapshots/{id}` + `LibrarySnapshotDetail & { unchanged: false }` (new); `200` + the latest snapshot `& { unchanged: true }` when the library is identical to it (nothing is created) | 400 `VALIDATION_ERROR` (blank or unknown `languageCode`), 403 |
 | `GET /api/library/snapshots/{id}` | signed-in | 200 `LibrarySnapshotDetail` | 404 (also a malformed id: 404, since ids are not UUIDs) |
 | `GET /api/library/snapshots/latest?language={code}` | signed-in | 200 `LibrarySnapshotDetail` | 400 missing `language`, 404 none yet |
 | `GET /api/library/snapshots?language={code}&limit&offset` | signed-in | 200 `{ items: LibrarySnapshot[], total, limit, offset }`, newest first | 400 |
 
-Snapshots are immutable: there is no update or delete. Creating takes time proportional to the number of audio files
-(they are hashed); clients should expect up to a few seconds for a large language.
+Snapshots are immutable: there is no update or delete. Creating is one database transaction over stored fingerprints
+(no audio is read), so it is fast regardless of the audio size. `unchanged` is only on the POST answer; a CLT-138 build
+can call POST every time and store the returned `id` either way.
 
 ## 4. Syllables: `/api/syllables`
 
 ```ts
 interface Syllable { id: string; key: string; languageCode: string; text: string;
   hasAudio: boolean;
-  segments: { position: number; sound: SegmentSound }[];   // SegmentSound as in /api/words (spec 009 contract); [] when none
   createdAt: string; updatedAt: string }
 ```
 
 | Operation | Roles | Request | Success | Errors |
 |---|---|---|---|---|
 | `GET /api/syllables?language=` | signed-in | | 200 `Syllable[]` by text | 400 missing language |
-| `POST /api/syllables` | editor | `{ languageCode, text (1-100, trimmed), segments?: uuid[] (sound ids, max 100, default []) }` | 201 + `Location` + `Syllable` | 400 (unknown language, a segment not a sound of the language, with `segments.<i>` path), 409 text taken in this language |
+| `POST /api/syllables` | editor | `{ languageCode, text (1-100, trimmed) }` | 201 + `Location` + `Syllable` | 400 (unknown language, blank text), 409 text taken in this language |
 | `GET /api/syllables/{id}` | signed-in | | 200 | 404 |
-| `PATCH /api/syllables/{id}` | editor | `{ text?, segments? }` (language immutable; `segments` replaces the list) | 200 | 400, 404, 409 |
+| `PATCH /api/syllables/{id}` | editor | `{ text? }` (language immutable) | 200 | 400, 404, 409 |
 | `DELETE /api/syllables/{id}` | editor | | 204 (also removes the audio file) | 404, 409 `REFERENCED` (a live content references it) |
 | `GET /api/syllables/{id}/usages` | signed-in | | 200 `Usage[]` | 404 |
 | `PUT /api/syllables/{id}/audio` | editor | multipart, field `file`; `audio/mpeg`, `audio/wav`, `audio/ogg`, `audio/webm` (aliases as for words); <= 5 MB | 200 `Syllable` | 400 empty/missing file, 404, 413, 415 |
 | `GET /api/syllables/{id}/audio` | signed-in | | 200 bytes, stored `Content-Type`, `Cache-Control: private, no-cache` | 404 no audio |
 | `DELETE /api/syllables/{id}/audio` | editor | | 204 (also when none) | 404 |
 
-`segments` ships in phase T013; until then the field is absent from the request and `[]` in the response.
+A syllable is text plus optional audio; it has no composition (not built until asked).
 
 ## 5. Sentences: `/api/sentences`
 
@@ -152,7 +154,7 @@ interface Sentence { id: string; key: string; languageCode: string; text: string
 ```
 
 Same operations, roles and errors as syllables, with `POST` body `{ languageCode, text (1-500), gloss?: string | null
-(<= 500) }`, `PATCH` body `{ text?, gloss? }` (`gloss: null` or `""` clears), and no `segments`.
+(<= 500) }`, `PATCH` body `{ text?, gloss? }` (`gloss: null` or `""` clears).
 
 ## 6. Changed existing routes (additive)
 
@@ -166,7 +168,7 @@ Existing phonics 409 and 400 behaviour is unchanged.
 
 ## 7. Errors
 
-`400 VALIDATION_ERROR` (params, query, body; `details[].path` names the field), `401`, `403 FORBIDDEN`,
+`400 VALIDATION_ERROR` (params, query incl. an unknown `usedBy` app, body; `details[].path` names the field), `401`, `403 FORBIDDEN`,
 `404 NOT_FOUND`, `409 CONFLICT` (text taken), `409 REFERENCED` (delete of a referenced asset), `413 PAYLOAD_TOO_LARGE`,
 `415 UNSUPPORTED_MEDIA_TYPE`. Rate limits as everywhere (429).
 
@@ -179,3 +181,14 @@ Existing phonics 409 and 400 behaviour is unchanged.
 - Upload/record: `PUT /api/words|syllables|sentences/{id}/audio` or `PUT /api/graphemes/{g}/sounds/{s}/audio`
   (multipart `file`); the library lists reflect the change on the next read.
 - A key is for display and references; use `id` for every API call.
+- **Freshness (G4)**: every write (asset create/edit/delete, audio put/delete, sound changes) and its library bookkeeping
+  commit in one transaction, so the next `summary`, `assets` or `assets/{id}` read reflects it immediately; no refresh
+  delay, no eventual consistency. Counts and lists never lag the phonics/syllable/sentence routes.
+- **Audio auth (G2)**: `audioUrl` is a stable path (not signed, not expiring). The session cookie (`HttpOnly;
+  SameSite=Lax`) authenticates it. With the app and API on the same site, `<audio src={audioUrl}>` works. If the test
+  environment serves them on different sites (separate `*.run.app` hosts), a Lax cookie is not sent on `<audio src>`:
+  use `fetch(audioUrl, { credentials: 'include' })` (the app origin must be in the API's CORS allow-list) and play a
+  blob URL. Words and grapheme sounds additionally have credential-free `publicAudioUrl`s from the phonics routes.
+- **Phoneme delete (G8)**: `DELETE /api/phonemes/{id}` is 409 while any sound uses the phoneme, and a sound that a
+  content references cannot be deleted (409 `REFERENCED`), so a phoneme whose sound is referenced cannot be deleted.
+  The library `usedBy` of a phoneme lists exactly those references.

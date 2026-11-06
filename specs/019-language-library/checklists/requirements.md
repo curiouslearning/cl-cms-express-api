@@ -5,6 +5,7 @@
   a separate frontend spec), used by (FR-009, FR-010), snapshot id (FR-016, FR-017), openapi (FR-019).
 - [x] Decisions D1-D7 recorded in research.md; ticket dependency on CLT-122 noted in spec Assumptions.
 - [x] User stories are prioritised and independently testable; acceptance scenarios are Given/When/Then.
-- [x] No `[NEEDS CLARIFICATION]` markers: open product questions Q1-Q8 carry a recommended default in research.md.
+- [x] No `[NEEDS CLARIFICATION]` markers: open product questions Q2, Q4-Q6, Q8-Q9 carry a recommended default in research.md.
 - [x] Phonics routes backward compatible (FR-006); migrations expand-only with downs (FR-020).
 - [x] Success criteria are measurable and technology-agnostic where possible.
+- [x] Review decisions RD1-RD5 applied (transactional registry, snapshot rules, composition dropped, frontend contract G1-G9).

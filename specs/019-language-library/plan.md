@@ -10,10 +10,7 @@
 
 A new feature module `src/features/library/` adds syllables, sentences, a registry of every library asset (shared
 id with the asset's own row, stable human key), a unified read API (counts, filtered and paged lists, detail with
-"used by"), and immutable repository snapshots. Phonics keeps words, graphemes and phonemes, gains `gloss`/`tags` on
-words, a read-only `phonicsLibrarySource`, an optional `assetEvents` hook and (T013) a `soundInUse` guard dep.
-Apps' `references` port gains `targetApps()`. All wiring is in `src/app.ts`; mock and Postgres repositories pass one
-contract; six expand-only migrations (0015-0020) each ship with a down.
+"used by"), and immutable repository snapshots. Phonics keeps words, graphemes and phonemes and gains `gloss`/`tags`, stored audio/image fingerprints and a read-only `phonicsLibrarySource`. **Every asset write and its registry row commit in one transaction** (no backfill, no reconcile): phonics repositories call a transaction-scoped registry writer port (shared interface, library implementation, wired in `repositories.ts`), and the mocks are equally all-or-nothing. Delete guards are atomic through tx-scoped apps/phonics ports. Snapshots are one transaction over the registry's stored fingerprints (audio fingerprints come from object-store checksum metadata). Apps' `references` port gains `targetApps()`, `appExists()` and a tx-scoped `countIn`. Mock and Postgres repositories pass one contract; six expand-only migrations (0015-0020) each ship with a down.
 
 ## Technical Context
 
@@ -35,20 +32,21 @@ contract; six expand-only migrations (0015-0020) each ship with a down.
 |---|---|---|
 | I. Feature-driven | New `src/features/library/` with the layout of CLAUDE.md "Adding a feature"; no import of another feature's internals: phonics, apps and languages are reached through their `index.ts` exports and ports wired in `app.ts` | PASS |
 | II. Strict types | Row types from the tables (`$inferSelect`), `LibraryAssetRecord` etc. in `library.repository.ts`; request types from Zod; discriminated unions for detail; no `any` | PASS |
-| III. BDD test-first | Per task: `*.api.feature`, `*.service.feature`, `*.repository.feature` (+ mock/db steps), Red first; registry backfill covered by a db scenario | PASS |
+| III. BDD test-first | Per task: `*.api.feature`, `*.service.feature`, `*.repository.feature` (+ mock/db steps), Red first; rollback-on-failure scenarios prove atomicity on both implementations | PASS |
 | IV. Validated boundaries | Params, query (`limit`, `offset`, enums, UUID), bodies, multipart parsed with Zod/`parseMultipart`; errors are `AppError`s | PASS |
 | V. Typed persistence | Drizzle tables in `library.schema.ts`; migrations generated, committed, with downs and guards; expand-only; no FKs; raw SQL only as Drizzle `sql` (backfill is migration SQL) | PASS |
 | VI. Green build | typecheck, lint, test:coverage, test:db, build at each task commit | PASS |
 | VII. Simplicity | No new dependency; in-memory filtering at library scale; no SQL view; no scheduler | PASS |
-| VIII. Atomic commits | 14 tasks, one commit each, each green on its own (phases ordered so no task needs a later one) | PASS |
+| VIII. Atomic commits | 16 tasks, one commit each, each green on its own (phases ordered so no task needs a later one) | PASS |
 
 ### Complexity Tracking
 
 | Item | Why | Simpler alternative rejected |
 |---|---|---|
 | In-memory filter/sort/page per request (R4) | identical behaviour on mock and Postgres; bounded size | SQL pagination: two implementations of the same filter logic |
-| Reads that reconcile the registry (R3) | rolling-deploy window and failed hooks must not hide assets | none: eager-only can lose a row |
-| Hashing audio at snapshot time (R8) | true content fingerprint | store a hash on every audio write: touches phonics media and leaves old rows empty |
+| Registry writer port and `MockUnit` (R3) | one transaction across features without importing internals; mocks equally atomic | a cross-repository transaction (no mock equivalent) or eventual consistency (rejected by review) |
+| Fingerprint columns on phonics tables and checksum from the object store (R8) | snapshots read stored metadata, never files | hashing files at snapshot time |
+| Tx-scoped reference guard ports between apps and phonics (R6a) | atomic delete-vs-reference | check-then-act in the service (rejected by review) |
 | Moving media-type helpers to `src/shared/http/` (R11) | the library needs them; features cannot import phonics internals | duplicating the extension table |
 
 ## Project Structure
@@ -57,61 +55,66 @@ contract; six expand-only migrations (0015-0020) each ship with a down.
 specs/019-language-library/        spec.md plan.md research.md data-model.md quickstart.md tasks.md
   contracts/language-library-contract.md, checklists/requirements.md
 
+src/shared/data/asset-registry.ts  (new) AssetType, RegistryEntry, AssetRegistryWriter<Tx>, MockUnit + atomic() helper
+src/shared/data/fingerprint.ts     (new) canonicalJson, sha256, content/audio/image fingerprint formulas (pure)
+src/shared/storage/*               ObjectStore putFile/putBytes return { size, checksum } (memory, local, GCS drivers)
+src/shared/http/media-types.ts     (new, T009) mediaType, extensions, DEFAULT_MEDIA_LIMIT, withFile/sendFile helpers
+
 src/features/library/              (new)
   index.ts                         libraryModule(deps): { library, syllables, sentences, countForLanguage }; exports
-                                   tables, mock repo factory, seed, types, LIBRARY_OBJECT_PREFIXES
-  library.keys.ts                  slug + key generation (the rule of data-model.md), pure
-  library.fingerprint.ts           canonical JSON, SHA-256 helpers, snapshot digest, pure
-  library.repository.ts            LibraryRepository port + records + comparators (registry, syllables, segments,
-                                   sentences, snapshots), outcome types (taken, missing, in-use, not-found, no-language)
-  library.repository.mock.ts / .fixtures.ts / .repository.postgres.ts / library.schema.ts
-  library.source.ts                the AssetSource port types (SourceAsset) and the merge of phonics + own assets
-  library.service.ts               syllables and sentences rules, reconcile
-  library.read.service.ts          summary, list (filters, paging), detail, usedBy grouping
-  library.snapshots.service.ts     create (dedupe, fingerprints, ids), get, latest, list
-  library.media.ts                 syllable/sentence audio put/get/delete, delete with file removal
-  library.routes.ts                createLibraryRouter, createSyllablesRouter, createSentencesRouter
-  library.validation.ts, library.types.ts
+                                   tables, registry writers (postgres + mock), mock repo factory, seed, types,
+                                   LIBRARY_OBJECT_PREFIXES
+  library.keys.ts                  slug + key generation, pure
+  library.repository.ts            LibraryRepository port + records + outcomes (registry, syllables, sentences, snapshots)
+  library.repository.mock.ts / .fixtures.ts / .repository.postgres.ts / library.schema.ts / library.registry.ts
+  library.source.ts                SourceAsset port types and the merge of phonics + own assets
+  library.service.ts               syllable and sentence rules
+  library.read.service.ts          summary, list (filters, paging), detail, usedBy grouping, pronunciation passthrough
+  library.snapshots.service.ts     create (one transaction, dedupe, ids), get, latest, list
+  library.media.ts                 syllable/sentence audio put/get/delete
+  library.routes.ts, library.validation.ts, library.types.ts
   __tests__/                       library.api.feature, library.read.api.feature, library.snapshots.api.feature,
-                                   library.syllables.api.feature, library.sentences.api.feature,
-                                   library.service.feature, library.repository.feature + contract/steps/db.steps,
-                                   library.keys.feature, library.registry.backfill.db.steps (db only)
+                                   library.syllables.api.feature, library.sentences.api.feature, library.service.feature,
+                                   library.repository.feature + contract/steps/db.steps, library.keys.feature
 
-src/features/phonics/              (changed)  schema (words.gloss, tags), repository mock/postgres, fixtures, types,
-                                   validation, service (gloss/tags, assetEvents, soundInUse), routes unchanged,
-                                   new phonics.library-source.ts + index.ts exports; media imports shared media types
-src/features/apps/                 (changed)  references.targetApps in index.ts, repository port + mock + postgres
-src/features/languages/            no change (ports only)
-src/shared/http/media-types.ts     (new) mediaType, extensions, DEFAULT_MEDIA_LIMIT, withFile helpers moved from phonics.media
-src/shared/data/repositories.ts    register `library`; Postgres language delete guard counts library rows
-src/shared/db/schema.ts, seed.ts, cli.ts   library tables, seedLibrary, LIBRARY_OBJECT_PREFIXES for db:reset
-src/app.ts                         build libraryModule; ports: phonicsLibrarySource, apps.references.targetApps/usages/count,
-                                   languageExists; assetEvents for phonics; mounts /api/library, /api/syllables, /api/sentences;
-                                   languages countLibrary
+src/features/phonics/              (changed)  schema (words.gloss/tags, audio/image fingerprint columns), repositories
+                                   (registry writer calls inside every write transaction, atomic delete guard
+                                   outcome `referenced`), fixtures, types, validation, service (gloss/tags; no
+                                   check-then-act), media (stores fingerprints), phonics.library-source.ts,
+                                   `lockReferenceTargets` export, index exports
+src/features/apps/                 (changed)  references.targetApps / appExists / tx-scoped countIn; the repository that
+                                   stores references calls lockReferenceTargets in its transaction
+src/features/languages/            language delete transaction also deletes the language's registry rows (factory option)
+src/shared/data/repositories.ts    register `library`; builds the registry writer and passes it, `countIn` and
+                                   `lockReferenceTargets` as factory options; shared keyed lock for mocks; language guard count
+src/shared/db/schema.ts, seed.ts, cli.ts   library tables, seedPhonics/seedLibrary(db, registry), LIBRARY_OBJECT_PREFIXES
+src/app.ts                         libraryModule; ports phonicsLibrarySource, apps.references, languageExists; mounts
+                                   /api/library, /api/syllables, /api/sentences
 drizzle/0015..0020 + drizzle/down/*, drizzle/meta/_journal.json (generated)
-docs/openapi.yaml                  every operation; tag `library`; Word schema gains gloss/tags
-docs/migrations.md                 one note: registry rollback and benign data loss
-env.README.md                      note the new endpoints and prefixes (if it lists them)
+docs/openapi.yaml                  every operation; tag `library`; Word gains gloss/tags
+env.README.md                      reset and re-seed note; new endpoints
 ```
 
-## Wiring (ports, all in `src/app.ts`)
+## Wiring (ports)
 
-- `phonicsModule({ ..., assetEvents: { created, deleted }, soundInUse })` where `assetEvents` calls
-  `library.registerAsset` / `retireAsset` and `soundInUse` calls the library's `soundUsedBySyllable` (T013).
-- `libraryModule({ repository, objects, languageExists, phonicsSource: phonicsLibrarySource(repos.phonics, ...),
-  references: { count, usages, targetApps } from apps, soundLookup: phonics.languageSounds (T013), now, generateId,
-  mediaLimits, publicApiBase? })`.
-- Circularity as with phonics/apps today: the library is built after phonics and apps; phonics' hooks are lazy
-  closures (`(e) => library.registerAsset(e)`), only called once all exist.
-- Language delete guard: the languages service `countPhonics` becomes `countPhonics + library.countForLanguage`; the
-  Postgres tx count adds `countLibraryRows(tx, code)` (syllables + sentences + snapshots; registry rows follow their
-  assets and do not count on their own).
+- `repositories.ts` builds one registry writer (Postgres: Drizzle-transaction-scoped; mock: shared in-memory registry with
+  `MockUnit` undo) and passes it to the phonics and library repositories as a factory option; phonics sees only the
+  `AssetRegistryWriter` interface from `src/shared/data/asset-registry.ts`.
+- Tx-scoped guard ports (same factory-option pattern the languages repository already uses): apps `countIn(tx, targets)`
+  into phonics; phonics `lockReferenceTargets(tx, refs)` into apps.
+- `libraryModule({ repository, objects, languageExists, phonicsSource, references: { usages, targetApps, appExists, count },
+  now, generateId, mediaLimits })` is built after phonics and apps (lazy closures where they are mutually needed, as
+  phonics/apps already do).
+- Language delete guard: `countPhonics + library.countForLanguage` (graphemes, phonemes, words, syllables, sentences,
+  snapshots); the Postgres language transaction also deletes the language's registry rows through the writer.
 
 ## Risks
 
-- Reads that write (reconcile): idempotent and bounded; covered by scenarios for retry on a key unique-violation.
-- Snapshot time with large audio sets (tens of MB read): sequential-with-concurrency-8 reads; documented in the contract.
-- Rolling deploy: the previous image creates words with no registry row; reconcile on the first library read fixes it.
-- Syllable composition guard is check-then-act (R7).
-- Breaking exact-shape phonics scenarios: updated in T001 with `gloss: null`, `tags: []`.
+- Cross-feature atomicity relies on the factory-option ports: every repository write path must call the registry
+  writer; the rollback-on-failure scenarios and a "no live asset without a registry row" db scenario guard it.
+- Content saves now lock referenced phonics rows `FOR SHARE`; lock order is language row, then asset rows by sorted id.
+- Rolling deploy: an old image writes no registry rows (accepted, `test` only; reset and re-seed).
+- Object-store files cannot join a database transaction: store, link in the transaction, delete the replaced file; a
+  failure leaves an unreferenced orphan object.
+- Breaking exact-shape phonics scenarios: updated in T002 with `gloss: null`, `tags: []`.
 - The CLT-122 dependency: none in code, see spec Assumptions.
