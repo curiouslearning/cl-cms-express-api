@@ -24,7 +24,7 @@ Feature: GitHub Actions workflows
       | contents   | read   |
     And the job "request-test-deploy" should run "bash scripts/ci/request-test-deploy.sh"
     And the job "request-test-deploy" should be in the concurrency group "pin-test", never cancelled
-    And the job "request-test-deploy" should not use an Environment
+    And the job "request-test-deploy" should run in the Environment "test"
 
   Scenario: dev.yml is a placeholder that fails closed
     Given the workflow "dev.yml"

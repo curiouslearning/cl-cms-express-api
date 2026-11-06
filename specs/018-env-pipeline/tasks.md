@@ -14,7 +14,7 @@ draft is kept as `chore/env-pipeline-circleci` (superseded, not to be merged).
       Dependabot targets `main`; the CircleCI workflows switched off (`when: false`; the file stays, product tests read
       it)
 - [X] T003 `scripts/ci/request-test-deploy.sh`: clone cl-cms-infra-tofu and run its `propose-pin.sh api` (token from the
-      repo secret `INFRA_REPO_TOKEN`, through an askpass helper)
+      Environment secret `INFRA_REPO_TOKEN` of `test`, through an askpass helper)
 - [X] T004 Workflows: `ci.yml` on push to `main` adds `publish-image` (Environment `test`, keyless,
       `publish-image-once.sh`) → `request-test-deploy`; `dev.yml` fail-closed placeholder; `docs/deploy.md` and README
       describe the model
@@ -60,3 +60,5 @@ pieces below are gone, not inert):
    and `deploy/{test,prod}.env.yaml` (Cloud Run env files); keep `deploy/test-vm.env.example` and its loadability test.
    `src/config/env.ts:39`'s comment then stops naming `check-deploy-env.sh`.
 - [X] T012 `docs/deploy.md` names the publisher variable as `ci.yml` reads it (`GCP_PUBLISHER_SERVICE_ACCOUNT`, not `GCP_SERVICE_ACCOUNT`)
+- [X] T013 `request-test-deploy` runs in Environment `test`, so `INFRA_REPO_TOKEN` is an Environment secret of `test` (main only), not a repo secret; `docs/deploy.md` updated
+- [X] T014 The workflows scenario asserts `request-test-deploy` runs in Environment `test` (it said "should not use an Environment", contradicting T013); the "not use an Environment" step is removed

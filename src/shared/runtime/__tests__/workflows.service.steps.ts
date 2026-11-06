@@ -69,10 +69,6 @@ const steps: StepDefinitions = ({ given, then, and }) => {
     expect(typeof value === 'string' ? value : value?.name).toBe(environment);
   });
 
-  and(/^the job "(.*)" should not use an Environment$/, (name: string) => {
-    expect(job(name).environment).toBeUndefined();
-  });
-
   and(/^the job "(.*)" should have the permissions$/, (name: string, table: { permission: string; access: string }[]) => {
     expect(job(name).permissions).toEqual(Object.fromEntries(table.map((row) => [row.permission, row.access])));
   });
