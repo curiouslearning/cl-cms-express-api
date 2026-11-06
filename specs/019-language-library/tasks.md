@@ -130,7 +130,7 @@ There is no backfill and no reconcile anywhere (research RD1); syllable composit
   - **Add**: `sentencesTable`, `0019_sentences.sql` + down, repository, `/api/sentences`, language count, `seedLibrary`,
     openapi.
 
-- [ ] T012 [US2] Sentence audio, usages, atomic referenced-delete.
+- [X] T012 [US2] Sentence audio, usages, atomic referenced-delete.
   - **Red first**: as T010 for sentences. **Add**: sentence part of `library.media.ts`, routes, prefix `sentences`, openapi.
 
 ## Phase 5: Used by (US3, P2)

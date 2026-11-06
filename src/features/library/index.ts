@@ -65,6 +65,14 @@ export function libraryModule({ sources, objects, mediaLimits = {}, references, 
     objects,
     ...(deps.now ? { now: deps.now } : {}),
   });
+  const sentenceMedia = createTextAssetMedia({
+    prefix: 'sentences',
+    label: 'Sentence',
+    store: deps.repository.sentences,
+    service: sentences,
+    objects,
+    ...(deps.now ? { now: deps.now } : {}),
+  });
   const limits: MediaLimits = { media: mediaLimits.media ?? DEFAULT_MEDIA_LIMIT, tempRoot: mediaLimits.tempRoot };
   const read = createLibraryReadService({ registry: deps.repository, sources: [...sources, ...libraryOwnSources(deps.repository)] });
   return {
@@ -75,7 +83,12 @@ export function libraryModule({ sources, objects, mediaLimits = {}, references, 
       updateSchema: updateSyllableSchema,
       audio: { media: syllableMedia, limits, usages: (id) => references.usages([{ type: 'syllable', id }]) },
     }),
-    sentences: createTextAssetRouter({ service: sentences, createSchema: createSentenceSchema, updateSchema: updateSentenceSchema }),
+    sentences: createTextAssetRouter({
+      service: sentences,
+      createSchema: createSentenceSchema,
+      updateSchema: updateSentenceSchema,
+      audio: { media: sentenceMedia, limits, usages: (id) => references.usages([{ type: 'sentence', id }]) },
+    }),
     countForLanguage: async (languageCode) => (await deps.repository.syllables.count(languageCode)) + (await deps.repository.sentences.count(languageCode)),
   };
 }
