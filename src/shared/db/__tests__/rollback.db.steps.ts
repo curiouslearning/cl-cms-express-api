@@ -325,6 +325,8 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     await db().execute(sql`delete from app_schema_activations`);
     await db().execute(sql`delete from app_schema_versions`);
     await db().execute(sql`update apps set active_schema_id = null`);
+    // Spec 019: the seed also registers every phonics asset (library_assets, guarded by the down of 0017).
+    await db().execute(sql`delete from library_assets`);
   });
 
   and(/^a session with the name "(.*)" is stored$/, async (name: string) => {

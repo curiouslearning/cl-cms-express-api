@@ -53,7 +53,7 @@ Feature: Rolling migrations back on Postgres (spec 016)
     And the refusal should mention "column app_contents.synced_at (0014_schema_builder)"
     And the status head should be "0017_library_registry"
     When I roll back to "0013_session-profile" allowing data loss
-    Then the report should mention "data was dropped from column apps.active_schema_id (0014_schema_builder)"
+    Then the report should mention "data was dropped from table library_assets (0017_library_registry), column apps.active_schema_id (0014_schema_builder)"
     And the status head should be "0013_session-profile"
 
   Scenario: A guarded column holding data refuses the rollback, and nothing changes

@@ -1,4 +1,5 @@
 import { and, count, eq, inArray } from 'drizzle-orm';
+import { noRegistry, type AssetRegistryWriter, type DbTx } from '@/shared/data/asset-registry';
 import type { Database } from '@/shared/db/client';
 import { insertMissing, isUniqueViolation, single } from '@/shared/db/rows';
 import { phonicsFixtures } from './phonics.fixtures';
@@ -20,6 +21,7 @@ import {
   type Taken,
   type WordRecord,
 } from './phonics.repository';
+import { graphemeFacts, phonemeFacts, wordFacts } from './phonics.registry';
 import { graphemeSoundsTable, graphemesTable, phonemesTable, wordSegmentsTable, wordsTable } from './phonics.schema';
 
 const NOT_FOUND: NotFound = 'not-found';
@@ -81,6 +83,11 @@ const insertSegments = async (tx: Queries, wordId: string, soundIds: readonly st
 
 export interface PostgresPhonicsOptions {
   /**
+   * The asset registry writer (spec 019), called inside the transaction of every asset write so the asset and its
+   * registry row commit together. Default: none (a repository used on its own).
+   */
+  registry?: AssetRegistryWriter<DbTx>;
+  /**
    * Locks the language row FOR SHARE inside the insert's transaction and says whether it exists (the languages
    * feature's `lockLanguageForShare`, wired in src/shared/data/repositories.ts). Default: every language exists.
    */
@@ -112,7 +119,7 @@ export async function countPhonicsRows(tx: Pick<Database, 'select'>, languageCod
  */
 export function createPostgresPhonicsRepository(
   db: Database,
-  { lockLanguage = () => Promise.resolve(true) }: PostgresPhonicsOptions = {},
+  { lockLanguage = () => Promise.resolve(true), registry = noRegistry<DbTx>() }: PostgresPhonicsOptions = {},
 ): PhonicsRepository {
   const findGrapheme = async (id: string) => (await db.select().from(graphemesTable).where(eq(graphemesTable.id, id)))[0];
   const findPhoneme = async (id: string) => (await db.select().from(phonemesTable).where(eq(phonemesTable.id, id)))[0];
@@ -121,6 +128,29 @@ export function createPostgresPhonicsRepository(
 
   const findWord = async (id: string) => (await db.select().from(wordsTable).where(eq(wordsTable.id, id)))[0];
 
+  /** Registers or touches an asset's registry row from its current rows, inside the write's transaction. */
+  const syncGrapheme = async (tx: DbTx, id: string, at: Date, mode: 'register' | 'touch'): Promise<void> => {
+    const [grapheme] = await tx.select().from(graphemesTable).where(eq(graphemesTable.id, id));
+    if (!grapheme) return;
+    const facts = graphemeFacts(grapheme, await tx.select().from(graphemeSoundsTable).where(eq(graphemeSoundsTable.graphemeId, id)));
+    if (mode === 'register') await registry.register(tx, { id, languageCode: grapheme.languageCode, type: 'grapheme', ...facts, at });
+    else await registry.touch(tx, id, { ...facts, at });
+  };
+  const syncPhoneme = async (tx: DbTx, id: string, at: Date, mode: 'register' | 'touch'): Promise<void> => {
+    const [phoneme] = await tx.select().from(phonemesTable).where(eq(phonemesTable.id, id));
+    if (!phoneme) return;
+    const facts = phonemeFacts(phoneme);
+    if (mode === 'register') await registry.register(tx, { id, languageCode: phoneme.languageCode, type: 'phoneme', ...facts, at });
+    else await registry.touch(tx, id, { ...facts, at });
+  };
+  const syncWord = async (tx: DbTx, id: string, at: Date, mode: 'register' | 'touch'): Promise<void> => {
+    const [word] = await tx.select().from(wordsTable).where(eq(wordsTable.id, id));
+    if (!word) return;
+    const segments = (await tx.select().from(wordSegmentsTable).where(eq(wordSegmentsTable.wordId, id))).sort(byPosition);
+    const facts = wordFacts(word, segments.map((segment) => segment.soundId));
+    if (mode === 'register') await registry.register(tx, { id, languageCode: word.languageCode, type: 'word', ...facts, at });
+    else await registry.touch(tx, id, { ...facts, at });
+  };
 
   return {
     listGraphemes: async (languageCode) =>
@@ -136,12 +166,22 @@ export function createPostgresPhonicsRepository(
     insertGrapheme: (row) =>
       db.transaction(async (tx): Promise<GraphemeRecord | Taken | NoLanguage> => {
         if (!(await lockLanguage(tx, row.languageCode))) return NO_LANGUAGE;
-        return (await tx.insert(graphemesTable).values(row).onConflictDoNothing().returning())[0] ?? TAKEN;
+        const inserted = (await tx.insert(graphemesTable).values(row).onConflictDoNothing().returning())[0];
+        if (!inserted) return TAKEN;
+        await syncGrapheme(tx, inserted.id, inserted.createdAt, 'register');
+        return inserted;
       }),
     updateGrapheme: async (id, patch) =>
       Object.keys(patch).length === 0
         ? ((await findGrapheme(id)) ?? NOT_FOUND)
-        : orTaken(async () => (await db.update(graphemesTable).set(patch).where(eq(graphemesTable.id, id)).returning())[0] ?? NOT_FOUND),
+        : orTaken(() =>
+            db.transaction(async (tx): Promise<GraphemeRecord | NotFound> => {
+              const updated = (await tx.update(graphemesTable).set(patch).where(eq(graphemesTable.id, id)).returning())[0];
+              if (!updated) return NOT_FOUND;
+              await syncGrapheme(tx, id, patch.updatedAt ?? new Date(), 'touch');
+              return updated;
+            }),
+          ),
     deleteGrapheme: (id) =>
       db.transaction(async (tx): Promise<{ grapheme: GraphemeRecord; sounds: SoundRecord[] } | NotFound | InUse> => {
         const grapheme = await lockGrapheme(tx, id, 'update');
@@ -156,6 +196,7 @@ export function createPostgresPhonicsRepository(
         if (await segmentUses(tx, sounds.map((sound) => sound.id))) return IN_USE;
         await tx.delete(graphemeSoundsTable).where(eq(graphemeSoundsTable.graphemeId, id));
         await tx.delete(graphemesTable).where(eq(graphemesTable.id, id));
+        await registry.retire(tx, id, new Date());
         return { grapheme, sounds: sounds.sort(bySortOrder) };
       }),
 
@@ -172,12 +213,22 @@ export function createPostgresPhonicsRepository(
     insertPhoneme: (row) =>
       db.transaction(async (tx): Promise<PhonemeRecord | Taken | NoLanguage> => {
         if (!(await lockLanguage(tx, row.languageCode))) return NO_LANGUAGE;
-        return (await tx.insert(phonemesTable).values(row).onConflictDoNothing().returning())[0] ?? TAKEN;
+        const inserted = (await tx.insert(phonemesTable).values(row).onConflictDoNothing().returning())[0];
+        if (!inserted) return TAKEN;
+        await syncPhoneme(tx, inserted.id, inserted.createdAt, 'register');
+        return inserted;
       }),
     updatePhoneme: async (id, patch) =>
       Object.keys(patch).length === 0
         ? ((await findPhoneme(id)) ?? NOT_FOUND)
-        : orTaken(async () => (await db.update(phonemesTable).set(patch).where(eq(phonemesTable.id, id)).returning())[0] ?? NOT_FOUND),
+        : orTaken(() =>
+            db.transaction(async (tx): Promise<PhonemeRecord | NotFound> => {
+              const updated = (await tx.update(phonemesTable).set(patch).where(eq(phonemesTable.id, id)).returning())[0];
+              if (!updated) return NOT_FOUND;
+              await syncPhoneme(tx, id, patch.updatedAt ?? new Date(), 'touch');
+              return updated;
+            }),
+          ),
     deletePhoneme: (id) =>
       db.transaction(async (tx): Promise<PhonemeRecord | NotFound | InUse> => {
         const phoneme = await lockPhoneme(tx, id, 'update');
@@ -189,6 +240,7 @@ export function createPostgresPhonicsRepository(
           .limit(1);
         if (used.length > 0) return IN_USE;
         await tx.delete(phonemesTable).where(eq(phonemesTable.id, id));
+        await registry.retire(tx, id, new Date());
         return phoneme;
       }),
 
@@ -204,7 +256,10 @@ export function createPostgresPhonicsRepository(
         if (!(await lockGrapheme(tx, row.graphemeId, 'share')) || !(await lockPhoneme(tx, row.phonemeId, 'share'))) {
           return MISSING;
         }
-        return (await tx.insert(graphemeSoundsTable).values(row).onConflictDoNothing().returning())[0] ?? TAKEN;
+        const inserted = (await tx.insert(graphemeSoundsTable).values(row).onConflictDoNothing().returning())[0];
+        if (!inserted) return TAKEN;
+        await syncGrapheme(tx, inserted.graphemeId, inserted.createdAt, 'touch');
+        return inserted;
       }),
     updateSound: async (id, patch) =>
       Object.keys(patch).length === 0
@@ -213,10 +268,12 @@ export function createPostgresPhonicsRepository(
             db.transaction(async (tx): Promise<SoundRecord | NotFound | Missing> => {
               if ((await lockSounds(tx, [id], 'update')).length === 0) return NOT_FOUND;
               if (patch.phonemeId !== undefined && !(await lockPhoneme(tx, patch.phonemeId, 'share'))) return MISSING;
-              return single(
+              const updated = single(
                 await tx.update(graphemeSoundsTable).set(patch).where(eq(graphemeSoundsTable.id, id)).returning(),
                 'sound',
               );
+              await syncGrapheme(tx, updated.graphemeId, patch.updatedAt ?? new Date(), 'touch');
+              return updated;
             }),
           ),
     deleteSound: (id) =>
@@ -225,6 +282,7 @@ export function createPostgresPhonicsRepository(
         if (!sound) return NOT_FOUND;
         if (await segmentUses(tx, [id])) return IN_USE;
         await tx.delete(graphemeSoundsTable).where(eq(graphemeSoundsTable.id, id));
+        await syncGrapheme(tx, sound.graphemeId, new Date(), 'touch');
         return sound;
       }),
 
@@ -244,6 +302,7 @@ export function createPostgresPhonicsRepository(
         const [word] = await tx.insert(wordsTable).values({ ...row, tags: normalizeTags(row.tags) }).onConflictDoNothing().returning();
         if (!word) return TAKEN;
         await insertSegments(tx, word.id, soundIds);
+        await syncWord(tx, word.id, word.createdAt, 'register');
         return word;
       }),
     updateWord: (id, patch, soundIds) =>
@@ -261,6 +320,7 @@ export function createPostgresPhonicsRepository(
             await tx.delete(wordSegmentsTable).where(eq(wordSegmentsTable.wordId, id));
             await insertSegments(tx, id, soundIds);
           }
+          if (Object.keys(patch).length > 0 || soundIds) await syncWord(tx, id, patch.updatedAt ?? new Date(), 'touch');
           return word;
         }),
       ),
@@ -269,6 +329,7 @@ export function createPostgresPhonicsRepository(
         const [word] = await tx.delete(wordsTable).where(eq(wordsTable.id, id)).returning();
         if (!word) return NOT_FOUND;
         await tx.delete(wordSegmentsTable).where(eq(wordSegmentsTable.wordId, id));
+        await registry.retire(tx, id, new Date());
         return word;
       }),
 
@@ -280,7 +341,11 @@ export function createPostgresPhonicsRepository(
  * Loads the base seed; existing rows are left as they are. A seed sound is added only when its grapheme and phoneme
  * are the seed's own rows (a developer may have created the same text or label by hand under another id).
  */
-export async function seedPhonics(db: Database, seed: PhonicsSeed = phonicsFixtures()): Promise<void> {
+export async function seedPhonics(
+  db: Database,
+  registry: AssetRegistryWriter<DbTx> = noRegistry<DbTx>(),
+  seed: PhonicsSeed = phonicsFixtures(),
+): Promise<void> {
   await insertMissing(db, graphemesTable, seed.graphemes);
   await insertMissing(db, phonemesTable, seed.phonemes);
   const existing = async (table: typeof graphemesTable | typeof phonemesTable, ids: string[]): Promise<Set<string>> =>
@@ -294,4 +359,23 @@ export async function seedPhonics(db: Database, seed: PhonicsSeed = phonicsFixtu
   );
   await insertMissing(db, wordsTable, seed.words);
   await insertMissing(db, wordSegmentsTable, seed.segments);
+  // Register every seeded asset (idempotent on id, so a second run changes nothing), in one transaction.
+  await db.transaction(async (tx) => {
+    const register = async (
+      id: string,
+      languageCode: string,
+      type: 'grapheme' | 'phoneme' | 'word',
+      facts: ReturnType<typeof phonemeFacts>,
+      at: Date,
+    ): Promise<void> => registry.register(tx, { id, languageCode, type, ...facts, at });
+    for (const grapheme of seed.graphemes) {
+      const sounds = seed.sounds.filter((sound) => sound.graphemeId === grapheme.id);
+      await register(grapheme.id, grapheme.languageCode, 'grapheme', graphemeFacts(grapheme, sounds), grapheme.createdAt);
+    }
+    for (const phoneme of seed.phonemes) await register(phoneme.id, phoneme.languageCode, 'phoneme', phonemeFacts(phoneme), phoneme.createdAt);
+    for (const word of seed.words) {
+      const ids = seed.segments.filter((segment) => segment.wordId === word.id).sort(byPosition).map((segment) => segment.soundId);
+      await register(word.id, word.languageCode, 'word', wordFacts(word, ids), word.createdAt);
+    }
+  });
 }

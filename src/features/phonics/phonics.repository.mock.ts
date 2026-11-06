@@ -1,4 +1,6 @@
+import { atomic, noRegistry, type AssetRegistryWriter, type MockUnit } from '@/shared/data/asset-registry';
 import { phonicsFixtures } from './phonics.fixtures';
+import { graphemeFacts, phonemeFacts, wordFacts } from './phonics.registry';
 import {
   byLabel,
   byPosition,
@@ -21,11 +23,13 @@ export interface MockPhonicsOptions {
   languageExists?: (code: string) => Promise<boolean>;
   /** Serialises work per language with the languages mock (the mock's stand-in for row locks). */
   lockLanguage?: <T>(code: string, run: () => Promise<T>) => Promise<T>;
+  /** The asset registry writer (spec 019); every write is all-or-nothing with it. Default: none. */
+  registry?: AssetRegistryWriter<MockUnit>;
 }
 
 export function createMockPhonicsRepository(
   seed: PhonicsSeed = phonicsFixtures(),
-  { languageExists = () => Promise.resolve(true), lockLanguage = (_code, run) => run() }: MockPhonicsOptions = {},
+  { languageExists = () => Promise.resolve(true), lockLanguage = (_code, run) => run(), registry = noRegistry<MockUnit>() }: MockPhonicsOptions = {},
 ): PhonicsRepository {
   const data = copy(seed);
   const graphemes = new Map(data.graphemes.map((row) => [row.id, row]));
@@ -51,6 +55,66 @@ export function createMockPhonicsRepository(
   };
   const soundUsed = (soundId: string): boolean => segments.some((segment) => segment.soundId === soundId);
 
+  /** Runs a write all-or-nothing: if it (or its registry write) throws, the collections go back as they were. */
+  const write = <T>(run: (unit: MockUnit) => Promise<T>): Promise<T> =>
+    atomic((unit) => {
+      const saved = {
+        graphemes: structuredClone([...graphemes]),
+        phonemes: structuredClone([...phonemes]),
+        sounds: structuredClone([...sounds]),
+        words: structuredClone([...words]),
+        segments: structuredClone(segments),
+      };
+      unit.undo.push(() => {
+        for (const [map, entries] of [
+          [graphemes, saved.graphemes],
+          [phonemes, saved.phonemes],
+          [sounds, saved.sounds],
+          [words, saved.words],
+        ] as const) {
+          map.clear();
+          for (const [id, row] of entries as [string, never][]) map.set(id, row);
+        }
+        segments = saved.segments;
+      });
+      return run(unit);
+    });
+
+  const sync = async (
+    unit: MockUnit,
+    kind: 'grapheme' | 'phoneme' | 'word',
+    id: string,
+    at: Date,
+    mode: 'register' | 'touch',
+  ): Promise<void> => {
+    let facts: { text: string; contentFingerprint: string; audioFingerprint: string | null };
+    let languageCode: string;
+    if (kind === 'grapheme') {
+      const row = graphemes.get(id);
+      if (!row) return;
+      languageCode = row.languageCode;
+      facts = graphemeFacts(row, [...sounds.values()].filter((s) => s.graphemeId === id));
+    } else if (kind === 'phoneme') {
+      const row = phonemes.get(id);
+      if (!row) return;
+      languageCode = row.languageCode;
+      facts = phonemeFacts(row);
+    } else {
+      const row = words.get(id);
+      if (!row) return;
+      languageCode = row.languageCode;
+      facts = wordFacts(row, segments.filter((s) => s.wordId === id).sort(byPosition).map((s) => s.soundId));
+    }
+    if (mode === 'register') await registry.register(unit, { id, languageCode, type: kind, ...facts, at });
+    else await registry.touch(unit, id, { ...facts, at });
+  };
+
+  // The base seed's assets are registered when the repository is built (the registry writes are immediate).
+  const seedUnit: MockUnit = { undo: [] };
+  for (const row of graphemes.values()) void sync(seedUnit, 'grapheme', row.id, row.createdAt, 'register');
+  for (const row of phonemes.values()) void sync(seedUnit, 'phoneme', row.id, row.createdAt, 'register');
+  for (const row of words.values()) void sync(seedUnit, 'word', row.id, row.createdAt, 'register');
+
   const languageRows = <T extends { languageCode: string }>(rows: Map<string, T>, languageCode: string): T[] =>
     [...rows.values()].filter((row) => row.languageCode === languageCode);
 
@@ -60,83 +124,103 @@ export function createMockPhonicsRepository(
     findGraphemeByText: (languageCode, text) =>
       Promise.resolve(copy(languageRows(graphemes, languageCode).find((g) => g.text === text))),
     insertGrapheme: (row) =>
-      lockLanguage(row.languageCode, async () => {
-        if (!(await languageExists(row.languageCode))) return 'no-language';
-        if (graphemes.has(row.id) || graphemeTextTaken(row.languageCode, row.text)) return 'taken';
-        graphemes.set(row.id, copy(row));
+      lockLanguage(row.languageCode, () =>
+        write(async (unit) => {
+          if (!(await languageExists(row.languageCode))) return 'no-language';
+          if (graphemes.has(row.id) || graphemeTextTaken(row.languageCode, row.text)) return 'taken';
+          graphemes.set(row.id, copy(row));
+          await sync(unit, 'grapheme', row.id, row.createdAt, 'register');
+          return copy(row);
+        }),
+      ),
+    updateGrapheme: (id, patch) =>
+      write(async (unit) => {
+        const row = graphemes.get(id);
+        if (!row) return 'not-found';
+        if (patch.text !== undefined && graphemeTextTaken(row.languageCode, patch.text, id)) return 'taken';
+        Object.assign(row, copy(patch));
+        if (Object.keys(patch).length > 0) await sync(unit, 'grapheme', id, patch.updatedAt ?? new Date(), 'touch');
         return copy(row);
       }),
-    updateGrapheme: (id, patch) => {
-      const row = graphemes.get(id);
-      if (!row) return Promise.resolve('not-found');
-      if (patch.text !== undefined && graphemeTextTaken(row.languageCode, patch.text, id)) return Promise.resolve('taken');
-      Object.assign(row, copy(patch));
-      return Promise.resolve(copy(row));
-    },
-    deleteGrapheme: (id) => {
-      const grapheme = graphemes.get(id);
-      if (!grapheme) return Promise.resolve('not-found');
-      const own = [...sounds.values()].filter((s) => s.graphemeId === id);
-      if (own.some((s) => soundUsed(s.id))) return Promise.resolve('in-use');
-      for (const sound of own) sounds.delete(sound.id);
-      graphemes.delete(id);
-      return Promise.resolve({ grapheme: copy(grapheme), sounds: copy(own).sort(bySortOrder) });
-    },
+    deleteGrapheme: (id) =>
+      write(async (unit) => {
+        const grapheme = graphemes.get(id);
+        if (!grapheme) return 'not-found';
+        const own = [...sounds.values()].filter((s) => s.graphemeId === id);
+        if (own.some((s) => soundUsed(s.id))) return 'in-use';
+        for (const sound of own) sounds.delete(sound.id);
+        graphemes.delete(id);
+        await registry.retire(unit, id, new Date());
+        return { grapheme: copy(grapheme), sounds: copy(own).sort(bySortOrder) };
+      }),
 
     listPhonemes: (languageCode) => Promise.resolve(copy(languageRows(phonemes, languageCode)).sort(byLabel)),
     findPhoneme: (id) => Promise.resolve(copy(phonemes.get(id))),
     findPhonemeByLabel: (languageCode, label) =>
       Promise.resolve(copy(languageRows(phonemes, languageCode).find((p) => p.label === label))),
     insertPhoneme: (row) =>
-      lockLanguage(row.languageCode, async () => {
-        if (!(await languageExists(row.languageCode))) return 'no-language';
-        if (phonemes.has(row.id) || phonemeLabelTaken(row.languageCode, row.label)) return 'taken';
-        phonemes.set(row.id, copy(row));
+      lockLanguage(row.languageCode, () =>
+        write(async (unit) => {
+          if (!(await languageExists(row.languageCode))) return 'no-language';
+          if (phonemes.has(row.id) || phonemeLabelTaken(row.languageCode, row.label)) return 'taken';
+          phonemes.set(row.id, copy(row));
+          await sync(unit, 'phoneme', row.id, row.createdAt, 'register');
+          return copy(row);
+        }),
+      ),
+    updatePhoneme: (id, patch) =>
+      write(async (unit) => {
+        const row = phonemes.get(id);
+        if (!row) return 'not-found';
+        if (patch.label !== undefined && phonemeLabelTaken(row.languageCode, patch.label, id)) return 'taken';
+        Object.assign(row, copy(patch));
+        if (Object.keys(patch).length > 0) await sync(unit, 'phoneme', id, patch.updatedAt ?? new Date(), 'touch');
         return copy(row);
       }),
-    updatePhoneme: (id, patch) => {
-      const row = phonemes.get(id);
-      if (!row) return Promise.resolve('not-found');
-      if (patch.label !== undefined && phonemeLabelTaken(row.languageCode, patch.label, id)) return Promise.resolve('taken');
-      Object.assign(row, copy(patch));
-      return Promise.resolve(copy(row));
-    },
-    deletePhoneme: (id) => {
-      const row = phonemes.get(id);
-      if (!row) return Promise.resolve('not-found');
-      if ([...sounds.values()].some((s) => s.phonemeId === id)) return Promise.resolve('in-use');
-      phonemes.delete(id);
-      return Promise.resolve(copy(row));
-    },
+    deletePhoneme: (id) =>
+      write(async (unit) => {
+        const row = phonemes.get(id);
+        if (!row) return 'not-found';
+        if ([...sounds.values()].some((s) => s.phonemeId === id)) return 'in-use';
+        phonemes.delete(id);
+        await registry.retire(unit, id, new Date());
+        return copy(row);
+      }),
 
     listSounds: (graphemeIds) => {
       const wanted = new Set(graphemeIds);
       return Promise.resolve(copy([...sounds.values()].filter((s) => wanted.has(s.graphemeId))).sort(bySortOrder));
     },
     findSound: (id) => Promise.resolve(copy(sounds.get(id))),
-    insertSound: (row: SoundRecord) => {
-      if (!graphemes.has(row.graphemeId) || !phonemes.has(row.phonemeId)) return Promise.resolve('missing');
-      if (sounds.has(row.id) || soundPairTaken(row.graphemeId, row.phonemeId)) return Promise.resolve('taken');
-      sounds.set(row.id, copy(row));
-      return Promise.resolve(copy(row));
-    },
-    updateSound: (id, patch) => {
-      const row = sounds.get(id);
-      if (!row) return Promise.resolve('not-found');
-      if (patch.phonemeId !== undefined) {
-        if (!phonemes.has(patch.phonemeId)) return Promise.resolve('missing');
-        if (soundPairTaken(row.graphemeId, patch.phonemeId, id)) return Promise.resolve('taken');
-      }
-      Object.assign(row, copy(patch));
-      return Promise.resolve(copy(row));
-    },
-    deleteSound: (id) => {
-      const row = sounds.get(id);
-      if (!row) return Promise.resolve('not-found');
-      if (soundUsed(id)) return Promise.resolve('in-use');
-      sounds.delete(id);
-      return Promise.resolve(copy(row));
-    },
+    insertSound: (row: SoundRecord) =>
+      write(async (unit) => {
+        if (!graphemes.has(row.graphemeId) || !phonemes.has(row.phonemeId)) return 'missing';
+        if (sounds.has(row.id) || soundPairTaken(row.graphemeId, row.phonemeId)) return 'taken';
+        sounds.set(row.id, copy(row));
+        await sync(unit, 'grapheme', row.graphemeId, row.createdAt, 'touch');
+        return copy(row);
+      }),
+    updateSound: (id, patch) =>
+      write(async (unit) => {
+        const row = sounds.get(id);
+        if (!row) return 'not-found';
+        if (patch.phonemeId !== undefined) {
+          if (!phonemes.has(patch.phonemeId)) return 'missing';
+          if (soundPairTaken(row.graphemeId, patch.phonemeId, id)) return 'taken';
+        }
+        Object.assign(row, copy(patch));
+        if (Object.keys(patch).length > 0) await sync(unit, 'grapheme', row.graphemeId, patch.updatedAt ?? new Date(), 'touch');
+        return copy(row);
+      }),
+    deleteSound: (id) =>
+      write(async (unit) => {
+        const row = sounds.get(id);
+        if (!row) return 'not-found';
+        if (soundUsed(id)) return 'in-use';
+        sounds.delete(id);
+        await sync(unit, 'grapheme', row.graphemeId, new Date(), 'touch');
+        return copy(row);
+      }),
 
     listWords: (languageCode) => Promise.resolve(copy(languageRows(words, languageCode)).sort(byText)),
     findWord: (id) => Promise.resolve(copy(words.get(id))),
@@ -147,32 +231,39 @@ export function createMockPhonicsRepository(
       return Promise.resolve(copy(segments.filter((segment) => wanted.has(segment.wordId))).sort(byPosition));
     },
     insertWord: (row, soundIds) =>
-      lockLanguage(row.languageCode, async () => {
-        if (!(await languageExists(row.languageCode))) return 'no-language';
-        if (!allSoundsExist(soundIds)) return 'missing';
-        if (words.has(row.id) || wordTextTaken(row.languageCode, row.text)) return 'taken';
-        const stored = { ...copy(row), tags: normalizeTags(row.tags) };
-        words.set(row.id, stored);
-        setSegments(row.id, soundIds);
-        return copy(stored);
+      lockLanguage(row.languageCode, () =>
+        write(async (unit) => {
+          if (!(await languageExists(row.languageCode))) return 'no-language';
+          if (!allSoundsExist(soundIds)) return 'missing';
+          if (words.has(row.id) || wordTextTaken(row.languageCode, row.text)) return 'taken';
+          const stored = { ...copy(row), tags: normalizeTags(row.tags) };
+          words.set(row.id, stored);
+          setSegments(row.id, soundIds);
+          await sync(unit, 'word', row.id, row.createdAt, 'register');
+          return copy(stored);
+        }),
+      ),
+    updateWord: (id, patch, soundIds) =>
+      write(async (unit) => {
+        const row = words.get(id);
+        if (!row) return 'not-found';
+        if (soundIds && !allSoundsExist(soundIds)) return 'missing';
+        if (patch.text !== undefined && wordTextTaken(row.languageCode, patch.text, id)) return 'taken';
+        Object.assign(row, copy(patch));
+        if (patch.tags !== undefined) row.tags = normalizeTags(patch.tags);
+        if (soundIds) setSegments(id, soundIds);
+        if (Object.keys(patch).length > 0 || soundIds) await sync(unit, 'word', id, patch.updatedAt ?? new Date(), 'touch');
+        return copy(row);
       }),
-    updateWord: (id, patch, soundIds) => {
-      const row = words.get(id);
-      if (!row) return Promise.resolve('not-found');
-      if (soundIds && !allSoundsExist(soundIds)) return Promise.resolve('missing');
-      if (patch.text !== undefined && wordTextTaken(row.languageCode, patch.text, id)) return Promise.resolve('taken');
-      Object.assign(row, copy(patch));
-      if (patch.tags !== undefined) row.tags = normalizeTags(patch.tags);
-      if (soundIds) setSegments(id, soundIds);
-      return Promise.resolve(copy(row));
-    },
-    deleteWord: (id) => {
-      const row = words.get(id);
-      if (!row) return Promise.resolve('not-found');
-      words.delete(id);
-      setSegments(id, []);
-      return Promise.resolve(copy(row));
-    },
+    deleteWord: (id) =>
+      write(async (unit) => {
+        const row = words.get(id);
+        if (!row) return 'not-found';
+        words.delete(id);
+        setSegments(id, []);
+        await registry.retire(unit, id, new Date());
+        return copy(row);
+      }),
 
     countByLanguage: (languageCode) =>
       Promise.resolve(

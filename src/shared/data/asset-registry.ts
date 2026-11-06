@@ -58,3 +58,11 @@ export async function atomic<T>(run: (unit: MockUnit) => Promise<T>): Promise<T>
     throw error;
   }
 }
+
+/** A writer that does nothing, for a repository built without a registry (unit tests of one feature). */
+export const noRegistry = <Tx>(): AssetRegistryWriter<Tx> => ({
+  register: () => Promise.resolve(),
+  touch: () => Promise.resolve(),
+  retire: () => Promise.resolve(),
+  deleteByLanguage: () => Promise.resolve(),
+});

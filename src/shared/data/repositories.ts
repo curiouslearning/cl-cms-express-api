@@ -25,6 +25,7 @@ import {
 import {
   createMockRegistry,
   createPostgresLibraryRepository,
+  createPostgresRegistryWriter,
   type LibraryRepository,
 } from '@/features/library';
 import {
@@ -102,7 +103,9 @@ export const createMockRepositories = (): Repositories => {
     countReferences: async (code) => (await phonics.countByLanguage(code)) + (await apps.countByLanguage(code)),
     lockLanguage,
   });
+  const registry = createMockRegistry();
   const phonics = createMockPhonicsRepository(undefined, {
+    registry: registry.writer,
     languageExists: async (code) => (await languages.findByCode(code)) !== undefined,
     lockLanguage,
   });
@@ -123,7 +126,7 @@ export const createMockRepositories = (): Repositories => {
     previews: createMockPreviewsRepository(),
     phonics,
     apps,
-    library: createMockRegistry().repository,
+    library: registry.repository,
     objects: createMemoryObjectStore(contentItemBlobs()),
   };
 };
@@ -144,7 +147,7 @@ export const createPostgresRepositories = (db: Database): Repositories => ({
   publishing: createPostgresPublishingRepository(db),
   sessions: createPostgresSessionsRepository(db),
   previews: createPostgresPreviewsRepository(db),
-  phonics: createPostgresPhonicsRepository(db, { lockLanguage: lockLanguageForShare }),
+  phonics: createPostgresPhonicsRepository(db, { lockLanguage: lockLanguageForShare, registry: createPostgresRegistryWriter() }),
   // App content writes lock their language row FOR SHARE, like phonics creates (spec 010).
   apps: createPostgresAppsRepository(db, { lockLanguage: lockLanguageForShare }),
   library: createPostgresLibraryRepository(db),

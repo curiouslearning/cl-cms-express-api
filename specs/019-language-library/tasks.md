@@ -57,7 +57,7 @@ There is no backfill and no reconcile anywhere (research RD1); syllable composit
 
 ## Phase 2: Transactional registration and atomic guards (US1)
 
-- [ ] T005 [US1] Phonics writes register in the same transaction; seed registers through it (FR-004, FR-005, R3).
+- [X] T005 [US1] Phonics writes register in the same transaction; seed registers through it (FR-004, FR-005, R3).
   - **Red first**: `phonics.repository.feature` (mock and Postgres), with a registry wrapper that performs the real write
     then throws (`failAfter: register | touch | retire`): create, update, delete of grapheme, phoneme and word, and
     sound insert/update/delete and audio/image link (touching the grapheme), word segment changes (touching the word),

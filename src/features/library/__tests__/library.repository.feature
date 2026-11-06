@@ -50,10 +50,10 @@ Feature: Asset registry repository (spec 019)
 
   Scenario: Deleting a language's rows leaves other languages alone
     Given I register the word "a" in "sw" as "swahili"
-    And I register the word "a" in "en" as "english"
+    And I register the word "a" in "zz" as "other"
     When I delete the registry rows of "sw"
     Then the registry should hold 0 rows for "sw"
-    And the registry should hold 1 row for "en"
+    And the registry should hold 1 row for "zz"
     When I register the word "a" in "sw" as "fresh"
     Then the registry key of "fresh" should be "sw.word.a"
 

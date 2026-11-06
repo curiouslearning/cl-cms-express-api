@@ -3,6 +3,7 @@ import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { z } from 'zod';
 import { loadDatabaseConfig, loadObjectStoreConfig } from '@/config/env';
+import { createPostgresRegistryWriter } from '@/features/library';
 import { createPostgresLanguagesRepository, lockLanguageForShare } from '@/features/languages';
 import {
   createPostgresPhonicsRepository,
@@ -245,7 +246,7 @@ export const DB_COMMANDS: Record<string, DbCommand> = {
     run: async ({ db, objects, env }) => {
       const languages = createPostgresLanguagesRepository(db);
       const report = await seedFtm({
-        repository: createPostgresPhonicsRepository(db, { lockLanguage: lockLanguageForShare }),
+        repository: createPostgresPhonicsRepository(db, { lockLanguage: lockLanguageForShare, registry: createPostgresRegistryWriter() }),
         objects,
         languageExists: async (code) => (await languages.findByCode(code)) !== undefined,
         sourceDir: ftmSourceDir(env),
