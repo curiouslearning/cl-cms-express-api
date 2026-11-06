@@ -58,7 +58,7 @@ export async function adoptContent(
     resolution.references,
     { updatedAt: row.updatedAt, updatedBy: row.updatedBy },
   );
-  if (typeof written !== 'object') return undefined;
+  if (typeof written !== 'object' || 'referencesGone' in written) return undefined;
   // Adopted for a version that is not served while another one is: the mirror goes back to the served version.
   if (app.activeSchemaId !== null && target.id !== app.activeSchemaId) {
     const served = await repository.liveContentVersion(row.id, app.activeSchemaId);

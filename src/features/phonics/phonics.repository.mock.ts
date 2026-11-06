@@ -2,6 +2,7 @@ import { atomic, noRegistry, type AssetRegistryWriter, type MockUnit } from '@/s
 import { phonicsFixtures } from './phonics.fixtures';
 import { graphemeFacts, phonemeFacts, wordFacts } from './phonics.registry';
 import {
+  type ReferenceTargetKey,
   byLabel,
   byPosition,
   bySortOrder,
@@ -25,12 +26,26 @@ export interface MockPhonicsOptions {
   lockLanguage?: <T>(code: string, run: () => Promise<T>) => Promise<T>;
   /** The asset registry writer (spec 019); every write is all-or-nothing with it. Default: none. */
   registry?: AssetRegistryWriter<MockUnit>;
+  /** Counts the contents whose live versions reference any target (the apps feature's port). Default: none. */
+  countReferences?: (targets: readonly ReferenceTargetKey[]) => Promise<number>;
+}
+
+const unguarded = new WeakMap<PhonicsRepository, (graphemeId: string) => ReturnType<PhonicsRepository['deleteGrapheme']>>();
+
+/** Deletes a grapheme without the reference guard, on a mock repository (tests of the outdated-reference flags). */
+export function mockDeleteGraphemeBehindGuard(repository: PhonicsRepository, graphemeId: string): ReturnType<PhonicsRepository['deleteGrapheme']> {
+  const run = unguarded.get(repository);
+  if (!run) throw new Error('Not a mock phonics repository');
+  return run(graphemeId);
 }
 
 export function createMockPhonicsRepository(
   seed: PhonicsSeed = phonicsFixtures(),
-  { languageExists = () => Promise.resolve(true), lockLanguage = (_code, run) => run(), registry = noRegistry<MockUnit>() }: MockPhonicsOptions = {},
+  { languageExists = () => Promise.resolve(true), lockLanguage = (_code, run) => run(), registry = noRegistry<MockUnit>(), countReferences = () => Promise.resolve(0) }: MockPhonicsOptions = {},
 ): PhonicsRepository {
+  /** Off only while a test deletes "behind the guard" (what a delete racing a content save would have left). */
+  let guardOn = true;
+  const count = (targets: readonly ReferenceTargetKey[]): Promise<number> => (guardOn ? countReferences(targets) : Promise.resolve(0));
   const data = copy(seed);
   const graphemes = new Map(data.graphemes.map((row) => [row.id, row]));
   const phonemes = new Map(data.phonemes.map((row) => [row.id, row]));
@@ -115,10 +130,14 @@ export function createMockPhonicsRepository(
   for (const row of phonemes.values()) void sync(seedUnit, 'phoneme', row.id, row.createdAt, 'register');
   for (const row of words.values()) void sync(seedUnit, 'word', row.id, row.createdAt, 'register');
 
+  /** Serialises with content saves of the language (they hold the same lock), as row locks do on Postgres. */
+  const underLanguageLock = <T>(code: string | undefined, run: () => Promise<T>): Promise<T> =>
+    code === undefined ? run() : lockLanguage(code, run);
+
   const languageRows = <T extends { languageCode: string }>(rows: Map<string, T>, languageCode: string): T[] =>
     [...rows.values()].filter((row) => row.languageCode === languageCode);
 
-  return {
+  const repository: PhonicsRepository = {
     listGraphemes: (languageCode) => Promise.resolve(copy(languageRows(graphemes, languageCode)).sort(byText)),
     findGrapheme: (id) => Promise.resolve(copy(graphemes.get(id))),
     findGraphemeByText: (languageCode, text) =>
@@ -143,16 +162,18 @@ export function createMockPhonicsRepository(
         return copy(row);
       }),
     deleteGrapheme: (id) =>
-      write(async (unit) => {
+      underLanguageLock(graphemes.get(id)?.languageCode, () => write(async (unit) => {
         const grapheme = graphemes.get(id);
         if (!grapheme) return 'not-found';
         const own = [...sounds.values()].filter((s) => s.graphemeId === id);
+        const referenced = await count([{ type: 'grapheme', id }, ...own.map((s): ReferenceTargetKey => ({ type: 'sound', id: s.id }))]);
+        if (referenced > 0) return { referenced };
         if (own.some((s) => soundUsed(s.id))) return 'in-use';
         for (const sound of own) sounds.delete(sound.id);
         graphemes.delete(id);
         await registry.retire(unit, id, new Date());
         return { grapheme: copy(grapheme), sounds: copy(own).sort(bySortOrder) };
-      }),
+      })),
 
     listPhonemes: (languageCode) => Promise.resolve(copy(languageRows(phonemes, languageCode)).sort(byLabel)),
     findPhoneme: (id) => Promise.resolve(copy(phonemes.get(id))),
@@ -213,14 +234,16 @@ export function createMockPhonicsRepository(
         return copy(row);
       }),
     deleteSound: (id) =>
-      write(async (unit) => {
+      underLanguageLock(graphemes.get(sounds.get(id)?.graphemeId ?? '')?.languageCode, () => write(async (unit) => {
         const row = sounds.get(id);
         if (!row) return 'not-found';
+        const referenced = await count([{ type: 'sound', id }, { type: 'grapheme', id: row.graphemeId }]);
+        if (referenced > 0) return { referenced };
         if (soundUsed(id)) return 'in-use';
         sounds.delete(id);
         await sync(unit, 'grapheme', row.graphemeId, new Date(), 'touch');
         return copy(row);
-      }),
+      })),
 
     listWords: (languageCode) => Promise.resolve(copy(languageRows(words, languageCode)).sort(byText)),
     findWord: (id) => Promise.resolve(copy(words.get(id))),
@@ -256,14 +279,16 @@ export function createMockPhonicsRepository(
         return copy(row);
       }),
     deleteWord: (id) =>
-      write(async (unit) => {
+      underLanguageLock(words.get(id)?.languageCode, () => write(async (unit) => {
         const row = words.get(id);
         if (!row) return 'not-found';
+        const referenced = await count([{ type: 'word', id }]);
+        if (referenced > 0) return { referenced };
         words.delete(id);
         setSegments(id, []);
         await registry.retire(unit, id, new Date());
         return copy(row);
-      }),
+      })),
 
     countByLanguage: (languageCode) =>
       Promise.resolve(
@@ -272,4 +297,13 @@ export function createMockPhonicsRepository(
           languageRows(words, languageCode).length,
       ),
   };
+  unguarded.set(repository, async (graphemeId) => {
+    guardOn = false;
+    try {
+      return await repository.deleteGrapheme(graphemeId);
+    } finally {
+      guardOn = true;
+    }
+  });
+  return repository;
 }

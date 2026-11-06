@@ -14,6 +14,8 @@ import {
   type Missing,
   type NoLanguage,
   type NotFound,
+  type Referenced,
+  type ReferenceTargetKey,
   type PhonemeRecord,
   type PhonicsRepository,
   type PhonicsSeed,
@@ -83,6 +85,11 @@ const insertSegments = async (tx: Queries, wordId: string, soundIds: readonly st
 
 export interface PostgresPhonicsOptions {
   /**
+   * Counts the contents whose live versions reference any target, inside the delete's transaction (the apps feature's
+   * `countReferencesIn`, wired in src/shared/data/repositories.ts). Default: nothing is referenced.
+   */
+  countReferences?: (tx: DbTx, targets: readonly ReferenceTargetKey[]) => Promise<number>;
+  /**
    * The asset registry writer (spec 019), called inside the transaction of every asset write so the asset and its
    * registry row commit together. Default: none (a repository used on its own).
    */
@@ -119,7 +126,7 @@ export async function countPhonicsRows(tx: Pick<Database, 'select'>, languageCod
  */
 export function createPostgresPhonicsRepository(
   db: Database,
-  { lockLanguage = () => Promise.resolve(true), registry = noRegistry<DbTx>() }: PostgresPhonicsOptions = {},
+  { lockLanguage = () => Promise.resolve(true), registry = noRegistry<DbTx>(), countReferences = () => Promise.resolve(0) }: PostgresPhonicsOptions = {},
 ): PhonicsRepository {
   const findGrapheme = async (id: string) => (await db.select().from(graphemesTable).where(eq(graphemesTable.id, id)))[0];
   const findPhoneme = async (id: string) => (await db.select().from(phonemesTable).where(eq(phonemesTable.id, id)))[0];
@@ -183,7 +190,7 @@ export function createPostgresPhonicsRepository(
             }),
           ),
     deleteGrapheme: (id) =>
-      db.transaction(async (tx): Promise<{ grapheme: GraphemeRecord; sounds: SoundRecord[] } | NotFound | InUse> => {
+      db.transaction(async (tx): Promise<{ grapheme: GraphemeRecord; sounds: SoundRecord[] } | NotFound | InUse | Referenced> => {
         const grapheme = await lockGrapheme(tx, id, 'update');
         if (!grapheme) return NOT_FOUND;
         // New sounds of this grapheme wait for the grapheme lock, so these are all of them.
@@ -193,6 +200,11 @@ export function createPostgresPhonicsRepository(
           .where(eq(graphemeSoundsTable.graphemeId, id))
           .orderBy(graphemeSoundsTable.id)
           .for('update');
+        const referenced = await countReferences(tx, [
+          { type: 'grapheme', id },
+          ...sounds.map((sound): ReferenceTargetKey => ({ type: 'sound', id: sound.id })),
+        ]);
+        if (referenced > 0) return { referenced };
         if (await segmentUses(tx, sounds.map((sound) => sound.id))) return IN_USE;
         await tx.delete(graphemeSoundsTable).where(eq(graphemeSoundsTable.graphemeId, id));
         await tx.delete(graphemesTable).where(eq(graphemesTable.id, id));
@@ -277,9 +289,18 @@ export function createPostgresPhonicsRepository(
             }),
           ),
     deleteSound: (id) =>
-      db.transaction(async (tx): Promise<SoundRecord | NotFound | InUse> => {
+      db.transaction(async (tx): Promise<SoundRecord | NotFound | InUse | Referenced> => {
+        // Lock order as in deleteGrapheme: the grapheme, then its sounds.
+        const [probe] = await tx.select({ graphemeId: graphemeSoundsTable.graphemeId }).from(graphemeSoundsTable).where(eq(graphemeSoundsTable.id, id));
+        if (!probe) return NOT_FOUND;
+        await lockGrapheme(tx, probe.graphemeId, 'update');
         const [sound] = await lockSounds(tx, [id], 'update');
         if (!sound) return NOT_FOUND;
+        const referenced = await countReferences(tx, [
+          { type: 'sound', id },
+          { type: 'grapheme', id: sound.graphemeId },
+        ]);
+        if (referenced > 0) return { referenced };
         if (await segmentUses(tx, [id])) return IN_USE;
         await tx.delete(graphemeSoundsTable).where(eq(graphemeSoundsTable.id, id));
         await syncGrapheme(tx, sound.graphemeId, new Date(), 'touch');
@@ -325,7 +346,11 @@ export function createPostgresPhonicsRepository(
         }),
       ),
     deleteWord: (id) =>
-      db.transaction(async (tx): Promise<WordRecord | NotFound> => {
+      db.transaction(async (tx): Promise<WordRecord | NotFound | Referenced> => {
+        const [locked] = await tx.select().from(wordsTable).where(eq(wordsTable.id, id)).for('update');
+        if (!locked) return NOT_FOUND;
+        const referenced = await countReferences(tx, [{ type: 'word', id }]);
+        if (referenced > 0) return { referenced };
         const [word] = await tx.delete(wordsTable).where(eq(wordsTable.id, id)).returning();
         if (!word) return NOT_FOUND;
         await tx.delete(wordSegmentsTable).where(eq(wordSegmentsTable.wordId, id));
@@ -335,6 +360,29 @@ export function createPostgresPhonicsRepository(
 
     countByLanguage: (languageCode) => countPhonicsRows(db, languageCode),
   };
+}
+
+/**
+ * Locks the referenced rows `FOR SHARE` (ids sorted) inside the caller's transaction and returns the keys
+ * (`type:id`) of those that exist. The apps repository calls it before storing a content version's references, so a
+ * delete (which locks the row `FOR UPDATE`) and the save cannot both succeed (spec 019 R6a).
+ */
+export async function lockReferenceTargets(tx: Queries, targets: readonly ReferenceTargetKey[]): Promise<Set<string>> {
+  const found = new Set<string>();
+  const ids = (type: ReferenceTargetKey['type']): string[] => [...new Set(targets.filter((t) => t.type === type).map((t) => t.id))].sort();
+  const wordIds = ids('word');
+  const graphemeIds = ids('grapheme');
+  const soundIds = ids('sound');
+  if (graphemeIds.length > 0) {
+    for (const row of await tx.select({ id: graphemesTable.id }).from(graphemesTable).where(inArray(graphemesTable.id, graphemeIds)).orderBy(graphemesTable.id).for('share')) found.add(`grapheme:${row.id}`);
+  }
+  if (soundIds.length > 0) {
+    for (const row of await lockSounds(tx, soundIds, 'share')) found.add(`sound:${row.id}`);
+  }
+  if (wordIds.length > 0) {
+    for (const row of await tx.select({ id: wordsTable.id }).from(wordsTable).where(inArray(wordsTable.id, wordIds)).orderBy(wordsTable.id).for('share')) found.add(`word:${row.id}`);
+  }
+  return found;
 }
 
 /**

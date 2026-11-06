@@ -6,10 +6,12 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { strToU8, zipSync } from 'fflate';
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
+import { sql } from 'drizzle-orm';
 import request, { type Response, type Test } from 'supertest';
 // The explicit `.js` lets Node's ES module loader find the file (ajv has no `exports` map).
 import Ajv2020 from 'ajv/dist/2020.js';
 import { ftmDefinitionFixture, ftmEnglishStarterFixture, ftmSchemaFixture, ftmSchemaVersionFixture, type Definition } from '@/features/apps';
+import { mockDeleteGraphemeBehindGuard } from '@/features/phonics';
 import { fixtureZip, solidPng, type ContentItemRecord } from '@/features/content-items';
 import { hashToken, MCP_TOKEN_PREFIX, TOKEN_PERMISSIONS } from '@/features/mcp-tokens';
 import { SESSION_COOKIE } from '@/features/session';
@@ -18,6 +20,7 @@ import { MOCK_USER_HEADER, MOCK_USERS } from '@/features/users';
 import { ROLES } from '@/shared/auth/auth';
 import type { ErrorBody } from '@/shared/http/error-handler';
 import { LOG_LEVELS } from '@/shared/http/logging';
+import { hasTestDatabase, testDatabase } from './database';
 import { decodeEverything, encodedPath } from './encoding';
 import { createTestContext, featurePath, roleFromPhrase, type TestContext, type TestObjectStore } from './test-app';
 
@@ -1551,9 +1554,17 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
   });
 
   given(/^the grapheme "([^"]*)" is deleted behind the guard$/, async (id: string) => {
-    // As a delete racing a content save would leave it (research R13): the reference rows stay.
-    const deleted = await ctx.repositories.phonics.deleteGrapheme(fill(id));
-    if (typeof deleted !== 'object') throw new Error(`The grapheme was not deleted: ${deleted}`);
+    // As a delete racing a content save would have left it before the atomic guard (research R13): the reference rows
+    // stay. The guard now refuses the repository's delete, so the row goes behind it.
+    const graphemeId = fill(id);
+    if (hasTestDatabase()) {
+      const { db } = testDatabase();
+      await db.execute(sql`delete from grapheme_sounds where grapheme_id = ${graphemeId}`);
+      await db.execute(sql`delete from graphemes where id = ${graphemeId}`);
+      return;
+    }
+    const deleted = await mockDeleteGraphemeBehindGuard(ctx.repositories.phonics, graphemeId);
+    if (typeof deleted !== 'object') throw new Error(`The grapheme was not deleted: ${JSON.stringify(deleted)}`);
   });
 
   // The previous release's schema checks (016 head): strict Ajv 2020 knowing x-schema-version and x-cms-source only.
@@ -1662,7 +1673,7 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
       updatedBy: 'editor@curiouslearning.org',
       syncedAt: null,
     });
-    if (typeof row !== 'object') throw new Error(`The content was not stored: ${row}`);
+    if (typeof row !== 'object' || 'referencesGone' in row) throw new Error(`The content was not stored: ${JSON.stringify(row)}`);
     // The previous release knows nothing of the sync time.
     await ctx.repositories.apps.updateContent(row.id, { syncedAt: null });
     remembered['legacy'] = row.id;

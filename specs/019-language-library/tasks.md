@@ -70,7 +70,7 @@ There is no backfill and no reconcile anywhere (research RD1); syllable composit
     `createMockPhonicsRepository`, `seedPhonics(db, registry)`, wiring in `repositories.ts` and `seed.ts`, mock fixtures
     registered at creation.
 
-- [ ] T006 [US1] Atomic reference guard for deletes (FR-014, R6a, R6b).
+- [X] T006 [US1] Atomic reference guard for deletes (FR-014, R6a, R6b).
   - **Red first**: `phonics.repository.feature`: `deleteWord`/`deleteGrapheme` return outcome `{ referenced: n }` when the
     tx-scoped counter reports references, leaving the asset and registry row intact; `apps.repository.feature`: storing a
     content version with references locks the targets and fails with the `REFERENCE_NOT_FOUND` issue when a target is

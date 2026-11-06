@@ -33,7 +33,7 @@ export {
   schemaUrlOf,
   type SchemaFetcher,
 } from './apps.schema-fetcher';
-export { countAppContentRows, createPostgresAppsRepository, seedApps } from './apps.repository.postgres';
+export { countAppContentRows, countReferencesIn, createPostgresAppsRepository, seedApps } from './apps.repository.postgres';
 export {
   appContentReferencesTable,
   appContentsTable,

@@ -202,7 +202,7 @@ export function buildCms({
     mediaLimits: { media: uploadLimits?.media, tempRoot: uploadLimits?.tempRoot },
     publicApiBase,
     // The apps feature is built below with phonics' projector; these ports are only called once both exist.
-    references: { count: (targets) => apps.references.count(targets), usages: (targets) => apps.references.usages(targets) },
+    references: { usages: (targets) => apps.references.usages(targets) },
   });
   const apps = appsModule({
     repository: repos.apps,

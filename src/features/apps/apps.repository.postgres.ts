@@ -16,6 +16,7 @@ import {
   type AppContentVersionSummaryRecord,
   type NewReference,
   type ReferenceTargetRecord,
+  type ReferencesGone,
   type UsageRecord,
   type AppContentRecord,
   type AppRecord,
@@ -207,6 +208,12 @@ async function writeSchemaVersion(
 
 export interface PostgresAppsOptions {
   /**
+   * Locks the referenced phonics rows FOR SHARE inside the write's transaction and returns the keys (`type:id`) of
+   * those that exist (phonics' `lockReferenceTargets`, wired in src/shared/data/repositories.ts), so a delete of a
+   * referenced item and the save that references it cannot both succeed (spec 019 R6a). Default: every target exists.
+   */
+  lockReferenceTargets?: (tx: Tx, targets: readonly ReferenceTargetRecord[]) => Promise<Set<string>>;
+  /**
    * Locks the language row FOR SHARE inside the write's transaction and says whether it exists (the languages
    * feature's `lockLanguageForShare`, wired in src/shared/data/repositories.ts). Default: every language exists.
    */
@@ -221,6 +228,29 @@ export async function countAppContentRows(tx: Queries, langCode: string): Promis
   return (await tx.select({ n: count() }).from(appContentsTable).where(eq(appContentsTable.langCode, langCode)))[0]?.n ?? 0;
 }
 
+/** Distinct contents with a live version referencing any target, inside the caller's transaction (spec 019 R6a). */
+export async function countReferencesIn(tx: Queries, targets: readonly ReferenceTargetRecord[]): Promise<number> {
+  if (targets.length === 0) return 0;
+  const [row] = await tx
+    .select({ n: countDistinct(appContentReferencesTable.contentId) })
+    .from(appContentReferencesTable)
+    .innerJoin(appContentsTable, eq(appContentsTable.id, appContentReferencesTable.contentId))
+    .where(targetFilter(targets));
+  return row?.n ?? 0;
+}
+
+/** The references whose targets no longer exist (locks the others), in the caller's transaction. */
+async function goneReferences(
+  tx: Tx,
+  lock: PostgresAppsOptions['lockReferenceTargets'],
+  references: readonly NewReference[],
+): Promise<ReferencesGone | undefined> {
+  if (!lock || references.length === 0) return undefined;
+  const found = await lock(tx, references.map((r) => ({ type: r.refType, id: r.targetId })));
+  const gone = references.filter((r) => !found.has(`${r.refType}:${r.targetId}`));
+  return gone.length === 0 ? undefined : { referencesGone: gone.map((r) => ({ path: r.path, refType: r.refType, targetId: r.targetId })) };
+}
+
 /**
  * Postgres implementation of AppsRepository; behaves like the mock (apps.repository.feature). A content write locks
  * its app row and its language row FOR SHARE; an app delete locks the app row FOR UPDATE before counting contents,
@@ -228,7 +258,7 @@ export async function countAppContentRows(tx: Queries, langCode: string): Promis
  */
 export function createPostgresAppsRepository(
   db: Database,
-  { lockLanguage = () => Promise.resolve(true) }: PostgresAppsOptions = {},
+  { lockLanguage = () => Promise.resolve(true), lockReferenceTargets }: PostgresAppsOptions = {},
 ): AppsRepository {
   const findApp = async (id: string) => (await db.select().from(appsTable).where(eq(appsTable.id, id)))[0];
   const findContent = async (id: string) =>
@@ -405,10 +435,12 @@ export function createPostgresAppsRepository(
       ).sort(byContentName),
     findContent,
     insertContent: (row, first) =>
-      db.transaction(async (tx): Promise<AppContentRecord | NoApp | NoLanguage | Taken> => {
+      db.transaction(async (tx): Promise<AppContentRecord | NoApp | NoLanguage | Taken | ReferencesGone> => {
         const app = await tx.select({ id: appsTable.id }).from(appsTable).where(eq(appsTable.id, row.appId)).for('share');
         if (app.length === 0) return NO_APP;
         if (!(await lockLanguage(tx, row.langCode))) return NO_LANGUAGE;
+        const gone = first && (await goneReferences(tx, lockReferenceTargets, first.references));
+        if (gone) return gone;
         const [inserted] = await tx.insert(appContentsTable).values({ ...row, syncedAt: row.updatedAt }).onConflictDoNothing().returning();
         if (!inserted) return TAKEN;
         if (!first) return inserted;
@@ -444,7 +476,7 @@ export function createPostgresAppsRepository(
 
     insertContentVersion: (contentId, version, references, patch) =>
       orTaken(() =>
-        db.transaction(async (tx): Promise<AppContentRecord | NotFound | NoLanguage> => {
+        db.transaction(async (tx): Promise<AppContentRecord | NotFound | NoLanguage | ReferencesGone> => {
           const [current] = await tx.select().from(appContentsTable).where(eq(appContentsTable.id, contentId)).for('update');
           if (!current) return NOT_FOUND;
           // An activation of the app waits for this write, and this write for it (the app row).
@@ -452,6 +484,8 @@ export function createPostgresAppsRepository(
           if (patch.langCode !== undefined && patch.langCode !== current.langCode && !(await lockLanguage(tx, patch.langCode))) {
             return NO_LANGUAGE;
           }
+          const gone = await goneReferences(tx, lockReferenceTargets, references);
+          if (gone) return gone;
           const mirror = await storeVersion(tx, current, version, references);
           return (
             (
@@ -519,15 +553,7 @@ export function createPostgresAppsRepository(
         (a, b) => (order.get(a.contentVersionId) ?? 0) - (order.get(b.contentVersionId) ?? 0) || byCodeUnits(a.path, b.path),
       );
     },
-    countReferences: async (targets) => {
-      if (targets.length === 0) return 0;
-      const [row] = await db
-        .select({ n: countDistinct(appContentReferencesTable.contentId) })
-        .from(appContentReferencesTable)
-        .innerJoin(appContentsTable, eq(appContentsTable.id, appContentReferencesTable.contentId))
-        .where(targetFilter(targets));
-      return row?.n ?? 0;
-    },
+    countReferences: (targets) => countReferencesIn(db, targets),
     findUsages: async (targets) => {
       if (targets.length === 0) return [];
       const rows = await db

@@ -28,6 +28,7 @@ import type {
   ContentVersionItem,
   ContentVersionPatch,
   NewReference,
+  ReferencesGone,
   UsageRecord,
 } from './apps.repository';
 import { SchemaFetchError, schemaUrlOf, type SchemaFetcher } from './apps.schema-fetcher';
@@ -339,13 +340,22 @@ export function createAppsService({
     if (versionId !== undefined && !(await repository.findContentVersion(contentId, versionId))) throw contentVersionUnknown(versionId);
   };
 
+  /** 422 CONTENT_INVALID: a referenced item was deleted while the save ran (the repository found it gone under lock). */
+  const referencesGone = ({ referencesGone: gone }: ReferencesGone): UnprocessableEntityError =>
+    new UnprocessableEntityError(
+      'CONTENT_INVALID',
+      `Content has ${plural(gone.length, 'reference problem')}`,
+      gone.map((r) => ({ path: r.path, message: `There is no ${r.refType} ${r.targetId}`, code: 'REFERENCE_NOT_FOUND' })),
+    );
+
   /** The repository's outcome of a content write, as the content or the matching error. */
   const written = (
-    row: AppContentRecord | 'not-found' | 'no-language' | 'taken',
+    row: AppContentRecord | 'not-found' | 'no-language' | 'taken' | ReferencesGone,
     current: AppContentRecord,
     name: string | undefined,
     langCode: string | undefined,
   ): AppContentRecord => {
+    if (typeof row === 'object' && 'referencesGone' in row) throw referencesGone(row);
     if (row === 'not-found') throw contentNotFound(current.id);
     if (row === 'no-language') throw unknownLanguage(langCode ?? current.langCode);
     if (row === 'taken') throw contentNameTaken(name ?? current.name, langCode ?? current.langCode);
@@ -747,6 +757,7 @@ export function createAppsService({
       if (inserted === 'no-app') throw appNotFound(appId);
       if (inserted === 'no-language') throw unknownLanguage(langCode);
       if (inserted === 'taken') throw contentNameTaken(name, langCode);
+      if ('referencesGone' in inserted) throw referencesGone(inserted);
       return first ? shownAfterWrite(app, inserted, first.version.id, base) : contentView(app, inserted, base, undefined);
     },
 

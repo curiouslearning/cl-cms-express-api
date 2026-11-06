@@ -123,7 +123,7 @@ export const languageReferencesContract =
             languageLeft: (await repos.languages.findByCode(code)) !== undefined,
             rowsLeft: await repos.apps.countByLanguage(code),
           });
-          if (typeof created === 'object') await repos.apps.deleteContent(created.id);
+          if (typeof created === 'object' && 'id' in created) await repos.apps.deleteContent(created.id);
         }
       },
     );
