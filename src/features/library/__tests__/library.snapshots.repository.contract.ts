@@ -66,11 +66,11 @@ export const snapshotsContract =
     });
 
     when(/^I create a snapshot of "([^"]*)" at "([^"]*)" by "([^"]*)"$/, async (language: string, at: string, by: string) => {
-      result = await rig.repo.snapshots.create(language, new Date(at), by);
+      result = await rig.repo.snapshots.create(language, () => new Date(at), by);
     });
     when(/^I try to create a snapshot of "([^"]*)" at "([^"]*)" by "([^"]*)"$/, async (language: string, at: string, by: string) => {
       try {
-        result = await rig.repo.snapshots.create(language, new Date(at), by);
+        result = await rig.repo.snapshots.create(language, () => new Date(at), by);
       } catch {
         failed = true;
       }
@@ -83,13 +83,13 @@ export const snapshotsContract =
     });
     when(/^two snapshots of "([^"]*)" are created at the same time$/, async (language: string) => {
       pair = await Promise.all([
-        rig.repo.snapshots.create(language, new Date('2026-11-06T09:00:00Z'), 'a@example.org'),
-        rig.repo.snapshots.create(language, new Date('2026-11-06T09:00:00Z'), 'b@example.org'),
+        rig.repo.snapshots.create(language, () => new Date('2026-11-06T09:00:00Z'), 'a@example.org'),
+        rig.repo.snapshots.create(language, () => new Date('2026-11-06T09:00:00Z'), 'b@example.org'),
       ]);
     });
     when(/^a snapshot of "([^"]*)" is created while a syllable "([^"]*)" is added$/, async (language: string, text: string) => {
       const [snapshot] = await Promise.all([
-        rig.repo.snapshots.create(language, new Date('2026-11-06T09:00:00Z'), 'a@example.org'),
+        rig.repo.snapshots.create(language, () => new Date('2026-11-06T09:00:00Z'), 'a@example.org'),
         rig.repo.syllables.insert(base(language, text)),
       ]);
       raced = snapshot;

@@ -59,7 +59,7 @@ export function createSnapshotsService({ repository, languageExists, now = () =>
   return {
     create: async (languageCode, createdBy) => {
       if (!(await languageExists(languageCode))) throw unknownLanguage(languageCode);
-      const result = await store.create(languageCode, now(), createdBy);
+      const result = await store.create(languageCode, now, createdBy);
       if (result === 'no-language') throw unknownLanguage(languageCode);
       return { snapshot: detail(result.snapshot, result.items), created: !result.unchanged };
     },

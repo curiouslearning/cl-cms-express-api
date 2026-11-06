@@ -21,5 +21,14 @@ CREATE TABLE "library_snapshots" (
 	CONSTRAINT "library_snapshots_language_day_n_unique" UNIQUE("language_code","day","n")
 );
 --> statement-breakpoint
-CREATE INDEX "library_snapshot_items_asset_idx" ON "library_snapshot_items" USING btree ("asset_id");--> statement-breakpoint
-CREATE INDEX "library_snapshots_language_created_idx" ON "library_snapshots" USING btree ("language_code","created_at");
+CREATE INDEX "library_snapshot_items_asset_idx" ON "library_snapshot_items" USING btree ("asset_id");
+--> statement-breakpoint
+CREATE FUNCTION "library_snapshots_immutable"() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+	RAISE EXCEPTION 'library snapshots are immutable (% on %)', TG_OP, TG_TABLE_NAME;
+END;
+$$;
+--> statement-breakpoint
+CREATE TRIGGER "library_snapshots_immutable" BEFORE UPDATE OR DELETE ON "library_snapshots" FOR EACH ROW EXECUTE FUNCTION "library_snapshots_immutable"();
+--> statement-breakpoint
+CREATE TRIGGER "library_snapshot_items_immutable" BEFORE UPDATE OR DELETE ON "library_snapshot_items" FOR EACH ROW EXECUTE FUNCTION "library_snapshots_immutable"();

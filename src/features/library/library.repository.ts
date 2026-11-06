@@ -24,8 +24,12 @@ export interface SnapshotCreated {
  * language's live registry rows (serialised per language by an advisory lock on Postgres, the keyed lock on the mock).
  */
 export interface SnapshotRepository {
-  /** Reads the live registry rows, returns the latest snapshot when nothing differs, otherwise stores a new one. */
-  create: (languageCode: string, at: Date, createdBy: string) => Promise<SnapshotCreated | NoLanguage>;
+  /**
+   * Reads the live registry rows, returns the latest snapshot when nothing differs, otherwise stores a new one.
+   * `now` is read inside the transaction, after the language's lock, so the day and the order of two creates agree; the
+   * day is never earlier than the day of the language's latest snapshot.
+   */
+  create: (languageCode: string, now: () => Date, createdBy: string) => Promise<SnapshotCreated | NoLanguage>;
   /** The newest snapshot of a language (highest day, then number). */
   latest: (languageCode: string) => Promise<SnapshotRecord | undefined>;
   /** Newest first. */

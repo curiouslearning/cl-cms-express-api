@@ -81,7 +81,6 @@ export const librarySnapshotsTable = pgTable(
   },
   (table) => [
     unique('library_snapshots_language_day_n_unique').on(table.languageCode, table.day, table.n),
-    index('library_snapshots_language_created_idx').on(table.languageCode, table.createdAt),
   ],
 );
 

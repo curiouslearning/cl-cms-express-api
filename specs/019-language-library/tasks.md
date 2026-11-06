@@ -204,7 +204,7 @@ There is no backfill and no reconcile anywhere (research RD1); syllable composit
     leaves no seeded row behind; a re-run changes and duplicates nothing.
   - **Add**: `seedPhonics` and `seedLibrary` insert and register in one transaction, from the rows read back.
 
-- [ ] T020 [Fix] Snapshot hardening.
+- [X] T020 [Fix] Snapshot hardening.
   - **Why**: a data review found snapshots were append-only only by convention and the day could go backwards.
   - **Red first**: UPDATE or DELETE on a snapshot or item row fails on Postgres; a midnight-crossing create sorts as
     latest.

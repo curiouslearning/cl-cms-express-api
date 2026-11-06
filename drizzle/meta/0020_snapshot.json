@@ -1511,29 +1511,7 @@
           "notNull": true
         }
       },
-      "indexes": {
-        "library_snapshots_language_created_idx": {
-          "name": "library_snapshots_language_created_idx",
-          "columns": [
-            {
-              "expression": "language_code",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
+      "indexes": {},
       "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {

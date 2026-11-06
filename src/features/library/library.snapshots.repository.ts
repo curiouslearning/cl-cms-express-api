@@ -17,6 +17,12 @@ import { libraryAssetsTable, librarySnapshotItemsTable, librarySnapshotsTable } 
 /** The day and number a new snapshot takes, and its id (`<language>-<YYYY-MM-DD>.<n>`). */
 const idOf = (languageCode: string, day: string, n: number): string => `${languageCode}-${day}.${String(n)}`;
 
+/** The UTC day of `at`, never earlier than the day of the language's latest snapshot (a clock step back keeps the order). */
+const dayOf = (at: Date, latest: SnapshotRecord | undefined): string => {
+  const day = at.toISOString().slice(0, 10);
+  return latest && latest.day > day ? latest.day : day;
+};
+
 /** The items of a snapshot: a copy of each live registry row, by type then key. */
 const itemsFor = (snapshotId: string, rows: readonly LibraryAssetRecord[]): SnapshotItemRecord[] =>
   rows
@@ -58,11 +64,12 @@ export function createPostgresSnapshots(db: Database, { lockLanguage, beforeSnap
     )[0];
 
   return {
-    create: (languageCode, at, createdBy) =>
+    create: (languageCode, now, createdBy) =>
       db.transaction(async (tx): Promise<SnapshotCreated | NoLanguage> => {
         // Two creates for one language run one after the other; an asset write that commits meanwhile is wholly in or out.
         await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`library-snapshot:${languageCode}`}))`);
         if (!(await lockLanguage(tx, languageCode))) return 'no-language';
+        const at = now();
         const rows = await tx
           .select()
           .from(libraryAssetsTable)
@@ -71,14 +78,8 @@ export function createPostgresSnapshots(db: Database, { lockLanguage, beforeSnap
         const latest = await latestIn(tx, languageCode);
         if (latest?.digest === digest) return { snapshot: latest, items: await itemsOf(tx, latest.id), unchanged: true };
 
-        const day = at.toISOString().slice(0, 10);
-        const [highest] = await tx
-          .select({ n: librarySnapshotsTable.n })
-          .from(librarySnapshotsTable)
-          .where(and(eq(librarySnapshotsTable.languageCode, languageCode), eq(librarySnapshotsTable.day, day)))
-          .orderBy(desc(librarySnapshotsTable.n))
-          .limit(1);
-        const n = (highest?.n ?? 0) + 1;
+        const day = dayOf(at, latest);
+        const n = latest?.day === day ? latest.n + 1 : 1;
         const id = idOf(languageCode, day, n);
         const [snapshot] = await tx
           .insert(librarySnapshotsTable)
@@ -138,16 +139,17 @@ export function createMockSnapshots({ liveRows, languageExists, lockLanguage, be
   const inLanguage = (languageCode: string): SnapshotRecord[] => [...snapshots.values()].filter((s) => s.languageCode === languageCode).sort(newestFirst);
 
   return {
-    create: (languageCode, at, createdBy) =>
+    create: (languageCode, now, createdBy) =>
       lockLanguage(languageCode, () =>
         atomic(async (unit: MockUnit): Promise<SnapshotCreated | NoLanguage> => {
           if (!(await languageExists(languageCode))) return 'no-language';
+          const at = now();
           const rows = liveRows(languageCode);
           const digest = digestOf(rows);
           const latest = inLanguage(languageCode)[0];
           if (latest?.digest === digest) return { snapshot: copy(latest), items: copy(items.get(latest.id) ?? []), unchanged: true };
-          const day = at.toISOString().slice(0, 10);
-          const n = Math.max(0, ...inLanguage(languageCode).filter((s) => s.day === day).map((s) => s.n)) + 1;
+          const day = dayOf(at, latest);
+          const n = latest?.day === day ? latest.n + 1 : 1;
           const id = idOf(languageCode, day, n);
           const snapshot: SnapshotRecord = { id, languageCode, day, n, digest, assetCount: rows.length, createdAt: at, createdBy };
           snapshots.set(id, snapshot);

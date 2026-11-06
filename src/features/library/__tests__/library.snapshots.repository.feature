@@ -37,6 +37,13 @@ Feature: Snapshot repository (spec 019, research R8)
     And I create a snapshot of "sw" at "2026-11-07T00:01:00Z" by "ed@example.org"
     Then the snapshot id should be "sw-2026-11-07.1" and it should be new
 
+  Scenario: A clock that reads an earlier day than the latest snapshot still sorts as the latest
+    When I create a snapshot of "sw" at "2026-11-07T00:01:00Z" by "ed@example.org"
+    And I rename the syllable "ba" to "be"
+    And I create a snapshot of "sw" at "2026-11-06T23:59:59Z" by "ed@example.org"
+    Then the snapshot id should be "sw-2026-11-07.2" and it should be new
+    And the latest snapshot of "sw" should be "sw-2026-11-07.2"
+
   Scenario: A deleted asset is left out of later snapshots and stays in earlier ones
     When I create a snapshot of "sw" at "2026-11-06T09:00:00Z" by "ed@example.org"
     And I delete the syllable "bu"
