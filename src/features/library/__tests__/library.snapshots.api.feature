@@ -216,6 +216,25 @@ Feature: Library snapshots (spec 019, contract §3)
       """
     Then the response status should be 403
 
+  Scenario: A contributor never sees who created a snapshot; an editor does
+    When I POST "/api/library/snapshots" with:
+      """
+      { "languageCode": "haitian-creole" }
+      """
+    And I remember the response field "id" as "first"
+    Then the response field "createdBy" should match "@"
+    When I GET "/api/library/snapshots/{{first}}"
+    Then the response field "createdBy" should match "@"
+    When I GET "/api/library/snapshots?language=haitian-creole"
+    Then the response field "items.0.createdBy" should match "@"
+    Given I am signed in as a contributor
+    When I GET "/api/library/snapshots/{{first}}"
+    Then the response field "createdBy" should equal null
+    When I GET "/api/library/snapshots/latest?language=haitian-creole"
+    Then the response field "createdBy" should equal null
+    When I GET "/api/library/snapshots?language=haitian-creole"
+    Then the response field "items.0.createdBy" should equal null
+
   Scenario: A language with snapshots cannot be deleted
     When I POST "/api/library/snapshots" with:
       """

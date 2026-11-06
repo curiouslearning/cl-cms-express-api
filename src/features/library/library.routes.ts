@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { currentUser, EDITOR_ROLES, requireRole } from '@/shared/auth/auth';
+import { currentUser, EDITOR_ROLES, hasRole, requireRole } from '@/shared/auth/auth';
 import type { LibraryReadService } from './library.read.service';
 import type { SnapshotsService } from './library.snapshots.service';
 import { createSnapshotSchema, idParamsSchema, listQuerySchema, snapshotListQuerySchema, summaryQuerySchema } from './library.validation';
@@ -35,16 +35,16 @@ export function createLibraryRouter(read: LibraryReadService, snapshots: Snapsho
   });
 
   router.get('/snapshots/latest', async (req, res) => {
-    res.json(await snapshots.latest(summaryQuerySchema.parse(req.query).language));
+    res.json(await snapshots.latest(summaryQuerySchema.parse(req.query).language, hasRole(currentUser(req), EDITOR_ROLES)));
   });
 
   router.get('/snapshots/:id', async (req, res) => {
-    res.json(await snapshots.get(req.params.id));
+    res.json(await snapshots.get(req.params.id, hasRole(currentUser(req), EDITOR_ROLES)));
   });
 
   router.get('/snapshots', async (req, res) => {
     const { language, limit, offset } = snapshotListQuerySchema.parse(req.query);
-    res.json(await snapshots.list(language, limit, offset));
+    res.json(await snapshots.list(language, limit, offset, hasRole(currentUser(req), EDITOR_ROLES)));
   });
 
   return router;

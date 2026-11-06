@@ -44,3 +44,10 @@ Feature: Snapshot service (spec 019)
     Given the clock reads "2026-11-06T09:00:00Z"
     When I create a snapshot by "ed@example.org"
     Then the first listed snapshot should count 1 syllable and 0 words
+
+  Scenario: The creator is shown only when the reader may see it
+    When I create a snapshot by "ed@example.org"
+    Then reading the snapshot "pt-BR-2026-11-06.1" with the author hidden should give no creator
+    And reading the latest snapshot of "pt-BR" with the author hidden should give no creator
+    And listing the snapshots of "pt-BR" with the author hidden should give no creator
+    And reading the snapshot "pt-BR-2026-11-06.1" with the author shown should give "ed@example.org"

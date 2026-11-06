@@ -3623,7 +3623,7 @@ components:
             word: { type: integer }
             sentence: { type: integer }
         createdAt: { type: string, format: date-time }
-        createdBy: { type: string, description: The creator's email. }
+        createdBy: { type: [string, 'null'], description: "The creator's email for editors (admin, user); null for contributors." }
     LibrarySnapshotItem:
       type: object
       required: [assetId, type, key, text, contentFingerprint, audioFingerprint]

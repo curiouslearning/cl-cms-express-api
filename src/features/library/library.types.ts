@@ -108,7 +108,8 @@ export interface LibrarySnapshot {
   assetCount: number;
   counts: Record<AssetType, number>;
   createdAt: string;
-  createdBy: string;
+  /** The creator's email for editors; null for contributors. */
+  createdBy: string | null;
 }
 
 export interface SnapshotItem {

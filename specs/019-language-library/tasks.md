@@ -218,7 +218,7 @@ There is no backfill and no reconcile anywhere (research RD1); syllable composit
   - **Add**: shared magic-byte check in `src/shared/http/media-types.ts` (mp3, wav, ogg, webm), used by the library media
     layer and the phonics word and sound audio uploads; fixtures use real headers.
 
-- [ ] T022 [Fix] Snapshot `createdBy` privacy.
+- [X] T022 [Fix] Snapshot `createdBy` privacy.
   - **Why**: a security review found snapshot responses exposed editors' emails to contributors.
   - **Red first**: contributors read `createdBy: null`, editors the email, on list and detail.
   - **Add**: `createdBy: string | null` in service, types, contract and OpenAPI.

@@ -36,10 +36,10 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     thrown = await captureError(() => snapshots.create(code, 'ed@example.org'));
   });
   when(/^I try to get the snapshot "(.*)"$/, async (id: string) => {
-    thrown = await captureError(() => snapshots.get(id));
+    thrown = await captureError(() => snapshots.get(id, true));
   });
   when(/^I try to get the latest snapshot of "(.*)"$/, async (code: string) => {
-    thrown = await captureError(() => snapshots.latest(code));
+    thrown = await captureError(() => snapshots.latest(code, true));
   });
   when('I remember the digest', () => {
     remembered = snapshot?.digest ?? '';
@@ -55,10 +55,10 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     expect(snapshot?.day).toBe(day);
   });
   then(/^getting "(.*)" should give the same snapshot$/, async (id: string) => {
-    expect(await snapshots.get(id)).toEqual(snapshot);
+    expect(await snapshots.get(id, true)).toEqual(snapshot);
   });
   then(/^the latest snapshot of "(.*)" should be "(.*)"$/, async (code: string, id: string) => {
-    expect((await snapshots.latest(code)).id).toBe(id);
+    expect((await snapshots.latest(code, true)).id).toBe(id);
   });
   then(/^the latest snapshot id of "(.*)" should be (none|"(.*)")$/, async (code: string, expected: string) => {
     expect(await snapshots.latestId(code)).toBe(expected === 'none' ? null : expected.replaceAll('"', ''));
@@ -71,9 +71,19 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     expectErrorNamed(thrown, name);
   });
   then(/^the first listed snapshot should count (\d+) syllables? and (\d+) words$/, async (syllableCount: string, wordCount: string) => {
-    const page = await snapshots.list('pt-BR', 50, 0);
+    const page = await snapshots.list('pt-BR', 50, 0, true);
     expect(page.items[0]?.counts).toMatchObject({ syllable: Number(syllableCount), word: Number(wordCount) });
     expect(page.items[0]).not.toHaveProperty('items');
+  });
+
+  then(/^reading the snapshot "(.*)" with the author (hidden|shown) should give (no creator|"(.*)")$/, async (id: string, mode: string, expected: string) => {
+    expect((await snapshots.get(id, mode === 'shown')).createdBy).toBe(expected === 'no creator' ? null : expected.replaceAll('"', ''));
+  });
+  then(/^reading the latest snapshot of "(.*)" with the author hidden should give no creator$/, async (code: string) => {
+    expect((await snapshots.latest(code, false)).createdBy).toBeNull();
+  });
+  then(/^listing the snapshots of "(.*)" with the author hidden should give no creator$/, async (code: string) => {
+    expect((await snapshots.list(code, 50, 0, false)).items.map((s) => s.createdBy)).toEqual([null]);
   });
 };
 

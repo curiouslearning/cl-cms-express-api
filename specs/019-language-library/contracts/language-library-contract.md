@@ -106,7 +106,8 @@ interface LibrarySnapshot {
   digest: string;        // SHA-256 hex of the items' fingerprints; equal digest = identical library
   assetCount: number;
   counts: Record<AssetType, number>;
-  createdAt: string; createdBy: string;   // the creator's email
+  createdAt: string;
+  createdBy: string | null;   // the creator's email for editors; null for contributors (T022)
 }
 interface SnapshotItem { assetId: string; type: AssetType; key: string; text: string;
   contentFingerprint: string; audioFingerprint: string | null }   // SHA-256 hex
