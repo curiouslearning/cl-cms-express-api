@@ -28,6 +28,7 @@ export { PHONICS_OBJECT_PREFIXES } from './phonics.media';
 export { PUBLIC_GRAPHEME_AUDIO_PATH, PUBLIC_WORD_AUDIO_PATH } from './phonics.service';
 export { formatFtmReport, ftmSourceDir, seedFtm, type FtmSeedReport } from './phonics.seed-ftm';
 export { createMockPhonicsRepository, mockDeleteGraphemeBehindGuard } from './phonics.repository.mock';
+export { phonicsFixtures } from './phonics.fixtures';
 export { countPhonicsRows, createPostgresPhonicsRepository, lockReferenceTargets, seedPhonics } from './phonics.repository.postgres';
 export type { ReferenceTargetKey } from './phonics.repository';
 export { graphemeSoundsTable, graphemesTable, phonemesTable, wordSegmentsTable, wordsTable } from './phonics.schema';

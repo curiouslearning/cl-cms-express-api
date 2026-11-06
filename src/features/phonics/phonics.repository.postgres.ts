@@ -23,7 +23,7 @@ import {
   type Taken,
   type WordRecord,
 } from './phonics.repository';
-import { graphemeFacts, phonemeFacts, wordFacts } from './phonics.registry';
+import { graphemeFacts, phonemeFacts, wordFacts, type RegistryFacts } from './phonics.registry';
 import { graphemeSoundsTable, graphemesTable, phonemesTable, wordSegmentsTable, wordsTable } from './phonics.schema';
 
 const NOT_FOUND: NotFound = 'not-found';
@@ -404,35 +404,43 @@ export async function seedPhonics(
   registry: AssetRegistryWriter<DbTx> = noRegistry<DbTx>(),
   seed: PhonicsSeed = phonicsFixtures(),
 ): Promise<void> {
-  await insertMissing(db, graphemesTable, seed.graphemes);
-  await insertMissing(db, phonemesTable, seed.phonemes);
-  const existing = async (table: typeof graphemesTable | typeof phonemesTable, ids: string[]): Promise<Set<string>> =>
-    new Set(ids.length === 0 ? [] : (await db.select({ id: table.id }).from(table).where(inArray(table.id, ids))).map((r) => r.id));
-  const graphemeIds = await existing(graphemesTable, seed.graphemes.map((g) => g.id));
-  const phonemeIds = await existing(phonemesTable, seed.phonemes.map((p) => p.id));
-  await insertMissing(
-    db,
-    graphemeSoundsTable,
-    seed.sounds.filter((s) => graphemeIds.has(s.graphemeId) && phonemeIds.has(s.phonemeId)),
-  );
-  await insertMissing(db, wordsTable, seed.words);
-  await insertMissing(db, wordSegmentsTable, seed.segments);
-  // Register every seeded asset (idempotent on id, so a second run changes nothing), in one transaction.
+  // The rows and their registry rows commit together; the registry is fed from the rows as stored (a row that
+  // already existed under a seed id keeps its own text), never from the seed literal.
   await db.transaction(async (tx) => {
-    const register = async (
-      id: string,
-      languageCode: string,
-      type: 'grapheme' | 'phoneme' | 'word',
-      facts: ReturnType<typeof phonemeFacts>,
-      at: Date,
-    ): Promise<void> => registry.register(tx, { id, languageCode, type, ...facts, at });
-    for (const grapheme of seed.graphemes) {
-      const sounds = seed.sounds.filter((sound) => sound.graphemeId === grapheme.id);
-      await register(grapheme.id, grapheme.languageCode, 'grapheme', graphemeFacts(grapheme, sounds), grapheme.createdAt);
+    await insertMissing(tx, graphemesTable, seed.graphemes);
+    await insertMissing(tx, phonemesTable, seed.phonemes);
+    const existing = async (table: typeof graphemesTable | typeof phonemesTable, ids: string[]): Promise<Set<string>> =>
+      new Set(ids.length === 0 ? [] : (await tx.select({ id: table.id }).from(table).where(inArray(table.id, ids))).map((r) => r.id));
+    const graphemeIds = await existing(graphemesTable, seed.graphemes.map((g) => g.id));
+    const phonemeIds = await existing(phonemesTable, seed.phonemes.map((p) => p.id));
+    await insertMissing(
+      tx,
+      graphemeSoundsTable,
+      seed.sounds.filter((s) => graphemeIds.has(s.graphemeId) && phonemeIds.has(s.phonemeId)),
+    );
+    await insertMissing(tx, wordsTable, seed.words);
+    await insertMissing(tx, wordSegmentsTable, seed.segments);
+    // Idempotent on id, so a second run changes nothing.
+    const register = async (id: string, languageCode: string, type: 'grapheme' | 'phoneme' | 'word', facts: RegistryFacts, at: Date): Promise<void> =>
+      registry.register(tx, { id, languageCode, type, ...facts, at });
+    const rowsOf = async <T extends { id: string }>(table: typeof graphemesTable | typeof phonemesTable | typeof wordsTable, ids: string[]): Promise<T[]> =>
+      (ids.length === 0 ? [] : await tx.select().from(table).where(inArray(table.id, ids))) as unknown as T[];
+    const graphemes = await rowsOf<GraphemeRecord>(graphemesTable, seed.graphemes.map((g) => g.id));
+    const sounds =
+      graphemes.length === 0
+        ? []
+        : await tx.select().from(graphemeSoundsTable).where(inArray(graphemeSoundsTable.graphemeId, graphemes.map((g) => g.id)));
+    for (const grapheme of graphemes) {
+      await register(grapheme.id, grapheme.languageCode, 'grapheme', graphemeFacts(grapheme, sounds.filter((s) => s.graphemeId === grapheme.id)), grapheme.createdAt);
     }
-    for (const phoneme of seed.phonemes) await register(phoneme.id, phoneme.languageCode, 'phoneme', phonemeFacts(phoneme), phoneme.createdAt);
-    for (const word of seed.words) {
-      const ids = seed.segments.filter((segment) => segment.wordId === word.id).sort(byPosition).map((segment) => segment.soundId);
+    for (const phoneme of await rowsOf<PhonemeRecord>(phonemesTable, seed.phonemes.map((p) => p.id))) {
+      await register(phoneme.id, phoneme.languageCode, 'phoneme', phonemeFacts(phoneme), phoneme.createdAt);
+    }
+    const words = await rowsOf<WordRecord>(wordsTable, seed.words.map((w) => w.id));
+    const segments =
+      words.length === 0 ? [] : await tx.select().from(wordSegmentsTable).where(inArray(wordSegmentsTable.wordId, words.map((w) => w.id)));
+    for (const word of words) {
+      const ids = segments.filter((segment) => segment.wordId === word.id).sort(byPosition).map((segment) => segment.soundId);
       await register(word.id, word.languageCode, 'word', wordFacts(word, ids), word.createdAt);
     }
   });

@@ -9,3 +9,16 @@ Feature: The library registry matches the asset tables (spec 019 invariant)
     When the seed runs again
     Then every asset row should have exactly one live registry row, and the reverse
     And the registry should still hold 52 rows
+
+  Scenario: The seed registers the stored row, not the seed literal
+    Given the test database is migrated and seeded
+    And a seed grapheme was edited by hand and lost its registry row
+    When the seed runs again
+    Then the registry text of that grapheme is the stored text
+    And the seed registered it exactly once
+
+  Scenario: A seed whose registration fails inserts nothing
+    Given the test database is migrated and seeded
+    When a seed with a new grapheme runs against a registry that fails
+    Then the seed should have failed
+    And the new grapheme should not exist

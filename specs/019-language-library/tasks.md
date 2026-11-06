@@ -198,7 +198,7 @@ There is no backfill and no reconcile anywhere (research RD1); syllable composit
     `updateGrapheme` take the grapheme lock before the sound lock. Lock order everywhere: grapheme, sounds, registry.
     The mock is serialised by the keyed language lock.
 
-- [ ] T019 [Fix] Seed registration is transactional.
+- [X] T019 [Fix] Seed registration is transactional.
   - **Why**: a data review found the seed inserted rows and registered them in separate steps, from the seed literal.
   - **Red first**: `registry.db.feature`: a hand-edited seed row registers with its stored text; a failing registry
     leaves no seeded row behind; a re-run changes and duplicates nothing.
