@@ -24,6 +24,21 @@ Feature: Object store
       | in-memory |
       | local     |
 
+  Scenario Outline: A put reports a SHA-256 checksum of the stored bytes (spec 019)
+    Given a <kind> object store
+    And a temporary file containing "hello"
+    When I store the bytes "hello" as "words/w1/audio.mp3" with type "audio/mpeg"
+    Then the stored checksum should be "sha256:2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"
+    When I store the bytes "hello!" as "words/w1/audio.mp3" with type "audio/mpeg"
+    Then the stored checksum should be "sha256:ce06092fb948d9ffac7d1a376e404b26b7575bcc11ee05a4615fef4fec3a308b"
+    When I store the temporary file as "words/w2/audio.mp3" with type "audio/mpeg"
+    Then the stored checksum should be "sha256:2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"
+
+    Examples:
+      | kind      |
+      | in-memory |
+      | local     |
+
   Scenario Outline: Deleting is idempotent
     Given a <kind> object store
     When I store the bytes "x" as "icons/a.png" with type "image/png"

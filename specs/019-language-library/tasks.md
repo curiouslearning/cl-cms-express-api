@@ -16,7 +16,7 @@ There is no backfill and no reconcile anywhere (research RD1); syllable composit
 
 ## Phase 1: Foundation
 
-- [ ] T001 [Foundation] Object-store checksums and shared fingerprint helpers (no migration, R8).
+- [X] T001 [Foundation] Object-store checksums and shared fingerprint helpers (no migration, R8).
   - **Red first**: `object-store` scenarios for the memory, local and GCS (fake bucket) drivers: `putFile`/`putBytes`
     return `{ size, checksum }`; memory/local `sha256:<hex>` of the stored bytes, GCS `md5:<hex>` from the upload
     response metadata with no extra read (the fake bucket counts reads); a replaced identical file gives the same

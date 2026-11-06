@@ -9,12 +9,20 @@ Feature: Object store drivers (spec 009)
     When I put the bytes "hello" as "words/w1/audio.mp3" with the type "audio/mpeg"
     Then the put should report 5 bytes
     And reading "words/w1/audio.mp3" should give "hello" typed "audio/mpeg"
-    And the bucket should hold "words/w1/audio.mp3" saved in one request
+    And the bucket should hold "words/w1/audio.mp3" uploaded as one non-resumable stream
 
   Scenario: A file is streamed into the bucket
     When I put a temporary file holding "a file body" as "graphemes/g1/image.png" with the type "image/png"
     Then the put should report 11 bytes
     And reading "graphemes/g1/image.png" should give "a file body" typed "image/png"
+
+  Scenario: A put reports the MD5 of the upload response without reading the object back (spec 019)
+    When I put the bytes "hello" as "words/w1/audio.mp3" with the type "audio/mpeg"
+    Then the put should report the checksum "md5:5d41402abc4b2a76b9719d911017c592"
+    And no object should have been downloaded
+    When I put a temporary file holding "hello" as "words/w2/audio.mp3" with the type "audio/mpeg"
+    Then the put should report the checksum "md5:5d41402abc4b2a76b9719d911017c592"
+    And no object should have been downloaded
 
   Scenario: A missing object reads as absent
     Then reading "words/none/audio.mp3" should give nothing

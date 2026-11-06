@@ -21,7 +21,8 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   let objects: Map<string, FakeObject>;
   let failures: { readCode?: number };
   let store: ObjectStore;
-  let put: { size: number } | undefined;
+  let put: { size: number; checksum: string } | undefined;
+  let reads: { downloads: number };
   let scratch: string | undefined;
 
   afterEach(() => {
@@ -37,12 +38,13 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   given('a GCS object store over a fake bucket', () => {
     objects = new Map();
     failures = {};
-    store = createGcsObjectStore(fakeBucket(objects, failures));
+    reads = { downloads: 0 };
+    store = createGcsObjectStore(fakeBucket(objects, failures, reads));
     put = undefined;
   });
 
   given(/^the bucket holds "(.*)" with no content type$/, (key: string) => {
-    objects.set(key, { bytes: Buffer.from('raw'), contentType: undefined, via: 'save' });
+    objects.set(key, { bytes: Buffer.from('raw'), contentType: undefined, via: 'stream' });
   });
 
   given(/^the bucket fails reads with code (\d+)$/, (code: string) => {
@@ -64,7 +66,15 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   });
 
   then(/^the put should report (\d+) bytes$/, (size: string) => {
-    expect(put).toEqual({ size: Number(size) });
+    expect(put?.size).toBe(Number(size));
+  });
+
+  then(/^the put should report the checksum "(.*)"$/, (checksum: string) => {
+    expect(put?.checksum).toBe(checksum);
+  });
+
+  then('no object should have been downloaded', () => {
+    expect(reads.downloads).toBe(0);
   });
 
   then(/^reading "(.*)" should give "(.*)" typed "(.*)"$/, async (key: string, text: string, type: string) => {
@@ -80,8 +90,8 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     await expect(store.get(key)).rejects.toThrow('denied');
   });
 
-  then(/^the bucket should hold "(.*)" saved in one request$/, (key: string) => {
-    expect(objects.get(key)?.via).toBe('save');
+  then(/^the bucket should hold "(.*)" uploaded as one non-resumable stream$/, (key: string) => {
+    expect(objects.get(key)?.via).toBe('stream');
   });
 
   then(/^"(.*)" should (not )?exist$/, async (key: string, not: string | undefined) => {
