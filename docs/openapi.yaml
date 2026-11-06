@@ -55,6 +55,8 @@ tags:
     description: Graphemes, phonemes, sounds and words per language (spec 009, contract v1).
   - name: apps
     description: Apps (games), their content schemas and their per-language contents (spec 010).
+  - name: library
+    description: 'The per-language asset library (spec 019): counts, filtered lists and detail over graphemes, phonemes, syllables, words and sentences, and snapshots.'
 
 paths:
   /health:
@@ -1407,6 +1409,65 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
 
+  /api/library/summary:
+    get:
+      tags: [library]
+      operationId: getLibrarySummary
+      summary: Counts per asset type (with assets missing audio) and the latest snapshot id of a language
+      description: An unknown language has zero of everything. Read-only; reflects every write at once.
+      x-roles: [admin, user, contributor]
+      parameters:
+        - $ref: '#/components/parameters/LanguageQuery'
+      responses:
+        '200':
+          description: The summary.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LibrarySummary' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/library/assets:
+    get:
+      tags: [library]
+      operationId: listLibraryAssets
+      summary: A language's assets of one type, filtered, sorted and paged
+      description: Unknown query parameters are ignored; invalid values are 400.
+      x-roles: [admin, user, contributor]
+      parameters:
+        - $ref: '#/components/parameters/LanguageQuery'
+        - name: type
+          in: query
+          required: true
+          schema: { $ref: '#/components/schemas/LibraryAssetType' }
+        - name: q
+          in: query
+          description: Case-insensitive "text contains" (at most 100 characters).
+          schema: { type: string, maxLength: 100 }
+        - name: tag
+          in: query
+          description: Words only (ignored for other types); an exact tag.
+          schema: { type: string, maxLength: 40 }
+        - name: audio
+          in: query
+          schema: { type: string, enum: [missing, linked] }
+        - name: sort
+          in: query
+          description: '`text` (default; locale-aware, then id) or `updatedAt` (newest first).'
+          schema: { type: string, enum: [text, updatedAt], default: text }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+        - name: offset
+          in: query
+          schema: { type: integer, minimum: 0, default: 0 }
+      responses:
+        '200':
+          description: The page; `total` counts every match ignoring paging.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LibraryPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
   /api/words:
     get:
       tags: [phonics]
@@ -3029,6 +3090,68 @@ components:
       properties:
         position: { type: integer, minimum: 0 }
         sound: { $ref: '#/components/schemas/SegmentSound' }
+    LibraryAssetType:
+      type: string
+      enum: [grapheme, phoneme, syllable, word, sentence]
+    LibraryAssetSummary:
+      type: object
+      required: [id, key, type, languageCode, text, gloss, pronunciation, tags, audioState, audioUrl, soundsWithAudio, soundsTotal, usedByApps, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid, description: The registry id, which is the asset's own id. }
+        key: { type: string, description: 'Stable identifier such as `sw.word.kitabu`; never changes when the text is edited.' }
+        type: { $ref: '#/components/schemas/LibraryAssetType' }
+        languageCode: { type: string }
+        text: { type: string, description: 'Grapheme text, phoneme label, or the syllable, word or sentence text.' }
+        gloss: { type: [string, 'null'], description: Words and sentences; null otherwise. }
+        pronunciation:
+          type: [string, 'null']
+          description: 'Word: its segments'' phoneme IPA (label when none) joined by single spaces, null without segments; phoneme: its IPA or null; others null.'
+        tags: { type: array, items: { type: string }, description: Words; empty otherwise. }
+        audioState: { type: string, enum: [linked, missing] }
+        audioUrl:
+          type: [string, 'null']
+          description: Stable relative path of the audio (authenticated by the session); null when missing and for graphemes and phonemes (their audio lives on their sounds).
+        soundsWithAudio: { type: [integer, 'null'], description: Graphemes only. }
+        soundsTotal: { type: [integer, 'null'], description: Graphemes only. }
+        usedByApps:
+          type: array
+          items:
+            type: object
+            required: [appId, appName]
+            properties:
+              appId: { type: string, format: uuid }
+              appName: { type: string }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time, description: 'Changes with text, gloss, tags, segments, sounds or audio.' }
+    LibraryCounts:
+      type: object
+      required: [total, missingAudio]
+      properties:
+        total: { type: integer, minimum: 0 }
+        missingAudio: { type: integer, minimum: 0 }
+    LibrarySummary:
+      type: object
+      required: [languageCode, counts, latestSnapshotId]
+      properties:
+        languageCode: { type: string }
+        counts:
+          type: object
+          required: [grapheme, phoneme, syllable, word, sentence]
+          properties:
+            grapheme: { $ref: '#/components/schemas/LibraryCounts' }
+            phoneme: { $ref: '#/components/schemas/LibraryCounts' }
+            syllable: { $ref: '#/components/schemas/LibraryCounts' }
+            word: { $ref: '#/components/schemas/LibraryCounts' }
+            sentence: { $ref: '#/components/schemas/LibraryCounts' }
+        latestSnapshotId: { type: [string, 'null'], description: Null before the first snapshot. }
+    LibraryPage:
+      type: object
+      required: [items, total, limit, offset]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/LibraryAssetSummary' } }
+        total: { type: integer, minimum: 0 }
+        limit: { type: integer }
+        offset: { type: integer }
     Word:
       type: object
       required: [id, languageCode, text, gloss, tags, hasAudio, publicAudioUrl, segments, createdAt, updatedAt]

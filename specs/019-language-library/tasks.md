@@ -84,7 +84,7 @@ There is no backfill and no reconcile anywhere (research RD1); syllable composit
 
 ## Phase 3: Browse the library (US1, P1)
 
-- [ ] T007 [US1] Library summary and asset list (FR-007, FR-008, FR-011, FR-022, FR-023, R4, R5, R7, R10).
+- [X] T007 [US1] Library summary and asset list (FR-007, FR-008, FR-011, FR-022, FR-023, R4, R5, R7, R10).
   - **Red first**: `library.read.api.feature`: counts per type with `missingAudio`; `type`, `audio`, `q`, `tag`, `sort`,
     `limit`/`offset`, `total`; grapheme/phoneme audio rules; keys present; **a word created through `/api/words` is in
     the very next summary and list** (G4); `pronunciation` for a word with and without IPA/segments and for a phoneme
