@@ -26,3 +26,20 @@ export const libraryAssetsTable = pgTable(
     index('library_assets_language_type_idx').on(table.languageCode, table.assetType),
   ],
 );
+
+/** A syllable of a language: text and an optional audio file (spec 019; no composition). Its id is its registry id. */
+export const syllablesTable = pgTable(
+  'syllables',
+  {
+    id: text('id').primaryKey(),
+    languageCode: text('language_code').notNull(),
+    text: text('text').notNull(),
+    /** Object key `syllables/<id>/audio.<ext>` and the stored content type; both null without audio. */
+    audioKey: text('audio_key'),
+    audioType: text('audio_type'),
+    audioFingerprint: text('audio_fingerprint'),
+    createdAt: instant('created_at').notNull(),
+    updatedAt: instant('updated_at').notNull(),
+  },
+  (table) => [unique('syllables_language_text_unique').on(table.languageCode, table.text)],
+);

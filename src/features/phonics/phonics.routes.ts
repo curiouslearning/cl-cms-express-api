@@ -1,9 +1,8 @@
 import { createHash } from 'node:crypto';
 import { Router, type Request, type Response } from 'express';
 import { EDITOR_ROLES, requireRole } from '@/shared/auth/auth';
-import { BadRequestError } from '@/shared/http/errors';
 import { publicBaseOf } from '@/shared/http/public-base';
-import { parseMultipart, type UploadedFile } from '@/shared/http/multipart';
+import { asBuffer, sendFile, withFile, type MediaLimits } from '@/shared/http/media-types';
 import type { StoredObject } from '@/shared/storage/object-store';
 import type { PhonicsMedia } from './phonics.media';
 import type { PhonicsService } from './phonics.service';
@@ -24,36 +23,7 @@ import {
   updateWordSchema,
 } from './phonics.validation';
 
-export interface MediaLimits {
-  /** Bytes per file (default 5 MB). */
-  media: number;
-  /** Where uploads stream to before they are stored (default: the OS temp directory). */
-  tempRoot?: string | undefined;
-}
-
-/** Reads the multipart body's single `file` part, hands it to `use`, and always removes the temporary file. */
-async function withFile<T>(req: Request, limits: MediaLimits, use: (file: UploadedFile) => Promise<T>): Promise<T> {
-  const parsed = await parseMultipart(req, {
-    files: { file: limits.media },
-    ...(limits.tempRoot ? { tempRoot: limits.tempRoot } : {}),
-  });
-  try {
-    const file = parsed.files['file'];
-    if (!file) throw new BadRequestError('Attach the file as the multipart field "file"');
-    return await use(file);
-  } finally {
-    await parsed.cleanup();
-  }
-}
-
-/** A Buffer view of the stored bytes (no copy). */
-const asBuffer = (bytes: Uint8Array): Buffer => Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-
-/** Files are only for signed-in users and change in place, so browsers revalidate every time. */
-function sendFile(res: Response, file: StoredObject): void {
-  res.setHeader('Cache-Control', 'private, no-cache');
-  res.type(file.contentType).send(asBuffer(file.bytes));
-}
+export type { MediaLimits };
 
 /** Mounted at /api/phonemes. */
 export function createPhonemesRouter(service: PhonicsService): Router {

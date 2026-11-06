@@ -1,9 +1,22 @@
-import { and, eq, isNull } from 'drizzle-orm';
-import { atomic, type AssetRegistryWriter, type DbTx, type MockUnit } from '@/shared/data/asset-registry';
+import { and, count, eq, isNull } from 'drizzle-orm';
+import { atomic, noRegistry, type AssetRegistryWriter, type DbTx, type MockUnit } from '@/shared/data/asset-registry';
 import type { Database } from '@/shared/db/client';
+import { isUniqueViolation } from '@/shared/db/rows';
+import { syllableFacts } from './library.facts';
 import { baseKeyOf, candidateKey } from './library.keys';
-import { byKey, type LibraryAssetRecord, type LibraryRepository } from './library.repository';
-import { libraryAssetsTable } from './library.schema';
+import {
+  byKey,
+  byTextThenId,
+  type LibraryAssetRecord,
+  type LibraryRepository,
+  type NoLanguage,
+  type NotFound,
+  type Referenced,
+  type SyllableRecord,
+  type Taken,
+  type TextAssetRepository,
+} from './library.repository';
+import { libraryAssetsTable, syllablesTable } from './library.schema';
 
 /** Postgres: the registry writer for the transaction of the asset's own write. */
 export function createPostgresRegistryWriter(): AssetRegistryWriter<DbTx> {
@@ -65,11 +78,73 @@ export function createPostgresRegistryWriter(): AssetRegistryWriter<DbTx> {
   };
 }
 
-export function createPostgresLibraryRepository(db: Database): LibraryRepository {
+/** What the library's own writes need from other features (wired in src/shared/data/repositories.ts). */
+export interface PostgresLibraryOptions {
+  /** The registry writer, called inside every asset write's transaction. Default: none. */
+  registry?: AssetRegistryWriter<DbTx>;
+  /** Locks the language row FOR SHARE in the write's transaction and says whether it exists. Default: every language exists. */
+  lockLanguage?: (tx: DbTx, code: string) => Promise<boolean>;
+  /** Counts contents whose live versions reference any target, inside the delete's transaction (apps' `countReferencesIn`). */
+  countReferences?: (tx: DbTx, targets: readonly { type: string; id: string }[]) => Promise<number>;
+}
+
+/** Rows the library owns in a language, inside the caller's transaction (the language delete guard). */
+export async function countLibraryRows(tx: Pick<Database, 'select'>, languageCode: string): Promise<number> {
+  const [syllables] = await tx.select({ n: count() }).from(syllablesTable).where(eq(syllablesTable.languageCode, languageCode));
+  return syllables?.n ?? 0;
+}
+
+export function createPostgresLibraryRepository(
+  db: Database,
+  { registry = noRegistry<DbTx>(), lockLanguage = () => Promise.resolve(true), countReferences = () => Promise.resolve(0) }: PostgresLibraryOptions = {},
+): LibraryRepository {
+  const findSyllable = async (id: string) => (await db.select().from(syllablesTable).where(eq(syllablesTable.id, id)))[0];
+
+  const syllables: TextAssetRepository<SyllableRecord> = {
+    list: async (languageCode) =>
+      (await db.select().from(syllablesTable).where(eq(syllablesTable.languageCode, languageCode))).sort(byTextThenId),
+    find: findSyllable,
+    insert: (row) =>
+      db.transaction(async (tx): Promise<SyllableRecord | Taken | NoLanguage> => {
+        if (!(await lockLanguage(tx, row.languageCode))) return 'no-language';
+        const [inserted] = await tx.insert(syllablesTable).values(row).onConflictDoNothing().returning();
+        if (!inserted) return 'taken';
+        await registry.register(tx, { id: inserted.id, languageCode: inserted.languageCode, type: 'syllable', ...syllableFacts(inserted), at: inserted.createdAt });
+        return inserted;
+      }),
+    update: async (id, patch) => {
+      if (Object.keys(patch).length === 0) return (await findSyllable(id)) ?? 'not-found';
+      try {
+        return await db.transaction(async (tx): Promise<SyllableRecord | NotFound> => {
+          const [updated] = await tx.update(syllablesTable).set(patch).where(eq(syllablesTable.id, id)).returning();
+          if (!updated) return 'not-found';
+          await registry.touch(tx, id, { ...syllableFacts(updated), at: patch.updatedAt ?? new Date() });
+          return updated;
+        });
+      } catch (error: unknown) {
+        if (isUniqueViolation(error)) return 'taken';
+        throw error;
+      }
+    },
+    delete: (id) =>
+      db.transaction(async (tx): Promise<SyllableRecord | NotFound | Referenced> => {
+        const [row] = await tx.select().from(syllablesTable).where(eq(syllablesTable.id, id)).for('update');
+        if (!row) return 'not-found';
+        const referenced = await countReferences(tx, [{ type: 'syllable', id }]);
+        if (referenced > 0) return { referenced };
+        await tx.delete(syllablesTable).where(eq(syllablesTable.id, id));
+        await registry.retire(tx, id, new Date());
+        return row;
+      }),
+    count: async (languageCode) =>
+      (await db.select({ n: count() }).from(syllablesTable).where(eq(syllablesTable.languageCode, languageCode)))[0]?.n ?? 0,
+  };
+
   return {
     findAsset: async (id) => (await db.select().from(libraryAssetsTable).where(eq(libraryAssetsTable.id, id)))[0],
     listAssets: async (languageCode) =>
       (await db.select().from(libraryAssetsTable).where(eq(libraryAssetsTable.languageCode, languageCode))).sort(byKey),
+    syllables,
   };
 }
 
@@ -81,8 +156,24 @@ export interface MockRegistry {
   atomically: typeof atomic;
 }
 
-export function createMockRegistry(): MockRegistry {
+/** What the in-memory library's own writes need from other features (wired in src/shared/data/repositories.ts). */
+export interface MockLibraryOptions {
+  languageExists?: (code: string) => Promise<boolean>;
+  /** Serialises work per language with the other mocks (the mock's stand-in for row locks). */
+  lockLanguage?: <T>(code: string, run: () => Promise<T>) => Promise<T>;
+  countReferences?: (targets: readonly { type: string; id: string }[]) => Promise<number>;
+  /** Wraps the writer the library's own writes call (tests inject failures to prove rollback). */
+  wrapWriter?: (writer: AssetRegistryWriter<MockUnit>) => AssetRegistryWriter<MockUnit>;
+}
+
+export function createMockRegistry({
+  languageExists = () => Promise.resolve(true),
+  lockLanguage = (_code, run) => run(),
+  countReferences = () => Promise.resolve(0),
+  wrapWriter = (inner) => inner,
+}: MockLibraryOptions = {}): MockRegistry {
   const rows = new Map<string, LibraryAssetRecord>();
+  const syllableRows = new Map<string, SyllableRecord>();
   const keyTaken = (languageCode: string, key: string): boolean =>
     [...rows.values()].some((row) => row.languageCode === languageCode && row.key === key);
 
@@ -140,10 +231,67 @@ export function createMockRegistry(): MockRegistry {
     },
   };
 
+  const registryWriter = wrapWriter(writer);
+  const copy = <T>(value: T): T => structuredClone(value);
+  const syllableTaken = (languageCode: string, text: string, exceptId?: string): boolean =>
+    [...syllableRows.values()].some((row) => row.languageCode === languageCode && row.text === text && row.id !== exceptId);
+
+  /** All-or-nothing, as a Postgres transaction: the syllable map and the registry roll back together. */
+  const write = <T>(run: (unit: MockUnit) => Promise<T>): Promise<T> =>
+    atomic((unit) => {
+      const saved = copy([...syllableRows]);
+      unit.undo.push(() => {
+        syllableRows.clear();
+        for (const [id, row] of saved) syllableRows.set(id, row);
+      });
+      return run(unit);
+    });
+
+  const syllables: TextAssetRepository<SyllableRecord> = {
+    list: (languageCode) => Promise.resolve(copy([...syllableRows.values()].filter((r) => r.languageCode === languageCode)).sort(byTextThenId)),
+    find: (id) => Promise.resolve(copy(syllableRows.get(id))),
+    insert: (row) =>
+      lockLanguage(row.languageCode, () =>
+        write(async (unit) => {
+          if (!(await languageExists(row.languageCode))) return 'no-language';
+          if (syllableRows.has(row.id) || syllableTaken(row.languageCode, row.text)) return 'taken';
+          syllableRows.set(row.id, copy(row));
+          await registryWriter.register(unit, { id: row.id, languageCode: row.languageCode, type: 'syllable', ...syllableFacts(row), at: row.createdAt });
+          return copy(row);
+        }),
+      ),
+    update: (id, patch) =>
+      write(async (unit) => {
+        const row = syllableRows.get(id);
+        if (!row) return 'not-found';
+        if (Object.keys(patch).length === 0) return copy(row);
+        if (patch.text !== undefined && syllableTaken(row.languageCode, patch.text, id)) return 'taken';
+        Object.assign(row, copy(patch));
+        await registryWriter.touch(unit, id, { ...syllableFacts(row), at: patch.updatedAt ?? new Date() });
+        return copy(row);
+      }),
+    delete: (id) => {
+      const language = syllableRows.get(id)?.languageCode;
+      const run = (): Promise<SyllableRecord | NotFound | Referenced> =>
+        write(async (unit) => {
+          const row = syllableRows.get(id);
+          if (!row) return 'not-found';
+          const referenced = await countReferences([{ type: 'syllable', id }]);
+          if (referenced > 0) return { referenced };
+          syllableRows.delete(id);
+          await registryWriter.retire(unit, id, new Date());
+          return copy(row);
+        });
+      return language === undefined ? run() : lockLanguage(language, run);
+    },
+    count: (languageCode) => Promise.resolve([...syllableRows.values()].filter((r) => r.languageCode === languageCode).length),
+  };
+
   const repository: LibraryRepository = {
-    findAsset: (id) => Promise.resolve(structuredClone(rows.get(id))),
+    findAsset: (id) => Promise.resolve(copy(rows.get(id))),
     listAssets: (languageCode) =>
-      Promise.resolve(structuredClone([...rows.values()].filter((row) => row.languageCode === languageCode)).sort(byKey)),
+      Promise.resolve(copy([...rows.values()].filter((row) => row.languageCode === languageCode)).sort(byKey)),
+    syllables,
   };
 
   return { writer, repository, atomically: atomic };

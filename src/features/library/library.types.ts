@@ -79,3 +79,14 @@ export interface LibraryAssetDetail extends LibraryAssetSummary {
   detail: LibraryAssetDetailPart;
   usedBy: UsedByApp[];
 }
+
+/** A syllable: text and optional audio, no composition (contract §4). */
+export interface Syllable {
+  id: string;
+  key: string;
+  languageCode: string;
+  text: string;
+  hasAudio: boolean;
+  createdAt: string;
+  updatedAt: string;
+}

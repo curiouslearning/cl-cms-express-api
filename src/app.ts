@@ -207,6 +207,7 @@ export function buildCms({
   });
   const library = libraryModule({
     repository: repos.library,
+    languageExists: async (code) => (await repos.languages.findByCode(code)) !== undefined,
     sources: [{ types: ['grapheme', 'phoneme', 'word'], ...phonics.librarySource }],
   });
   const apps = appsModule({
@@ -248,6 +249,7 @@ export function buildCms({
         repository: repos.languages,
         listLangContent: () => repos.contentItems.findAll({ kind: 'lang' }),
         countPhonics: phonics.countForLanguage,
+        countLibrary: library.countForLanguage,
         countAppContents: (code) => repos.apps.countByLanguage(code),
         onChange,
       }),
@@ -290,6 +292,7 @@ export function buildCms({
     { path: '/api/phonemes', access: 'signed-in', router: phonics.phonemes },
     { path: '/api/words', access: 'signed-in', router: phonics.words },
     { path: '/api/library', access: 'signed-in', router: library.library },
+    { path: '/api/syllables', access: 'signed-in', router: library.syllables },
     { path: '/api/mcp-tokens', access: 'session', router: mcpTokensModule({ repository: repos.mcpTokens }) },
     { path: '/api/apps', access: 'signed-in', router: apps.apps, jsonLimit: APPS_JSON_LIMIT },
     // Public: launched apps fetch their content from their own origin, without the CMS session (spec 010).

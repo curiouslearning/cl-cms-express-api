@@ -1,43 +1,13 @@
 import { BadRequestError, NotFoundError, UnsupportedMediaTypeError } from '@/shared/http/errors';
 import type { UploadedFile } from '@/shared/http/multipart';
 import { fileFingerprint } from '@/shared/data/fingerprint';
+import { acceptedTypes, DEFAULT_MEDIA_LIMIT, mediaType, type MediaKind, type MediaType } from '@/shared/http/media-types';
 import type { ObjectStore, StoredObject } from '@/shared/storage/object-store';
 import type { PhonicsRepository } from './phonics.repository';
 import type { PhonicsService } from './phonics.service';
 import type { Grapheme, Sound, Word } from './phonics.types';
 
-/** Every phonics file is at most 5 MB (contract v1). */
-export const DEFAULT_MEDIA_LIMIT = 5 * 1024 * 1024;
-
-export type MediaKind = 'image' | 'audio';
-
-/** Accepted content types and the lower-case extension each is stored under. */
-const EXTENSIONS: Record<MediaKind, Record<string, string>> = {
-  image: { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' },
-  audio: { 'audio/mpeg': 'mp3', 'audio/wav': 'wav', 'audio/ogg': 'ogg', 'audio/webm': 'webm' },
-};
-
-/** Other names for accepted audio types: WAV and MP3 spellings, and how browsers label `.webm` files. */
-const AUDIO_ALIASES: Record<string, string> = {
-  'audio/mp3': 'audio/mpeg',
-  'audio/x-wav': 'audio/wav',
-  'audio/wave': 'audio/wav',
-  'audio/vnd.wave': 'audio/wav',
-  'video/webm': 'audio/webm',
-};
-
-export interface MediaType {
-  contentType: string;
-  extension: string;
-}
-
-/** The stored type of a declared part type (parameters such as `;codecs=opus` ignored), or undefined if refused. */
-export function mediaType(kind: MediaKind, declared: string): MediaType | undefined {
-  const base = (declared.split(';')[0] ?? '').trim().toLowerCase();
-  const contentType = kind === 'audio' ? (AUDIO_ALIASES[base] ?? base) : base;
-  const extension = EXTENSIONS[kind][contentType];
-  return extension === undefined ? undefined : { contentType, extension };
-}
+export { DEFAULT_MEDIA_LIMIT, mediaType, type MediaKind, type MediaType };
 
 /** Top-level key prefixes of every phonics file (db:reset clears them from a local store). */
 export const PHONICS_OBJECT_PREFIXES = ['graphemes', 'words'] as const;
@@ -71,12 +41,10 @@ export interface PhonicsMedia {
   deleteWord: (wordId: string) => Promise<void>;
 }
 
-const ACCEPTED = (kind: MediaKind): string => Object.keys(EXTENSIONS[kind]).join(', ');
-
 export function createPhonicsMedia({ repository, objects, service, now = () => new Date() }: PhonicsMediaDeps): PhonicsMedia {
   const accept = (kind: MediaKind, file: UploadedFile): MediaType => {
     const type = mediaType(kind, file.mimeType);
-    if (!type) throw new UnsupportedMediaTypeError(`"${file.mimeType}" is not an accepted ${kind} type (${ACCEPTED(kind)})`);
+    if (!type) throw new UnsupportedMediaTypeError(`"${file.mimeType}" is not an accepted ${kind} type (${acceptedTypes(kind)})`);
     if (file.size === 0) throw new BadRequestError('The uploaded file is empty');
     return type;
   };

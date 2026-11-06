@@ -1,4 +1,5 @@
 import { eq } from 'drizzle-orm';
+import type { DbTx } from '@/shared/data/asset-registry';
 import type { Database } from '@/shared/db/client';
 import { insertMissing } from '@/shared/db/rows';
 import { languagesFixtures } from './languages.fixtures';
@@ -14,6 +15,11 @@ export interface PostgresLanguagesOptions {
    * is locked FOR UPDATE (wired in src/shared/data/repositories.ts; spec 009).
    */
   countReferences?: (tx: LanguageQueries, code: string) => Promise<number>;
+  /**
+   * Removes rows that exist only for the language, inside the delete's transaction once nothing refers to it any
+   * more (the library's registry rows, spec 019; wired in src/shared/data/repositories.ts).
+   */
+  deleteDependents?: (tx: DbTx, code: string) => Promise<void>;
 }
 
 /**
@@ -29,7 +35,7 @@ export async function lockLanguageForShare(tx: LanguageQueries, code: string): P
 /** Postgres implementation of LanguagesRepository; behaves like the mock (languages.repository.feature). */
 export function createPostgresLanguagesRepository(
   db: Database,
-  { countReferences = () => Promise.resolve(0) }: PostgresLanguagesOptions = {},
+  { countReferences = () => Promise.resolve(0), deleteDependents = () => Promise.resolve() }: PostgresLanguagesOptions = {},
 ): LanguagesRepository {
   const findByCode = async (code: string) =>
     (await db.select().from(languagesTable).where(eq(languagesTable.code, code)))[0];
@@ -52,6 +58,7 @@ export function createPostgresLanguagesRepository(
         if (locked.length === 0) return false;
         if ((await countReferences(tx, code)) > 0) return 'in-use';
         await tx.delete(languagesTable).where(eq(languagesTable.code, code));
+        await deleteDependents(tx, code);
         return true;
       }),
   };

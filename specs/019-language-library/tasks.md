@@ -105,7 +105,7 @@ There is no backfill and no reconcile anywhere (research RD1); syllable composit
 
 ## Phase 4: Syllables and sentences (US2, P1)
 
-- [ ] T009 [US2] Syllables: table, repository, CRUD without audio (migration 0018, FR-001, FR-005, FR-012 part, FR-013, FR-015, FR-021).
+- [X] T009 [US2] Syllables: table, repository, CRUD without audio (migration 0018, FR-001, FR-005, FR-012 part, FR-013, FR-015, FR-021).
   - **Red first**: `library.repository.feature` (mock and Postgres): insert writes the registry row in the same
     transaction (a registry failure after the insert rolls both back; `taken` leaves no row), `no-language`, update
     touches the registry row, delete retires it; `library.syllables.api.feature`: create 201 + `Location` + key, list by

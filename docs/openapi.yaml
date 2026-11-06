@@ -1486,6 +1486,98 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /api/syllables:
+    get:
+      tags: [library]
+      operationId: listSyllables
+      summary: A language's syllables, sorted by text (an unknown language has none)
+      x-roles: [admin, user, contributor]
+      parameters:
+        - $ref: '#/components/parameters/LanguageQuery'
+      responses:
+        '200':
+          description: Syllables.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Syllable' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [library]
+      operationId: createSyllable
+      summary: Create a syllable (text unique in the language, case-sensitive)
+      x-roles: [admin, user]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateSyllable' }
+      responses:
+        '201':
+          description: The syllable, with its stable key.
+          headers:
+            Location: { description: The syllable's URL., schema: { type: string } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Syllable' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/syllables/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [library]
+      operationId: getSyllable
+      summary: One syllable
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: The syllable.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Syllable' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [library]
+      operationId: updateSyllable
+      summary: Change a syllable's text (the language is immutable; the key never changes)
+      x-roles: [admin, user]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateSyllable' }
+      responses:
+        '200':
+          description: The syllable.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Syllable' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    delete:
+      tags: [library]
+      operationId: deleteSyllable
+      summary: Delete a syllable (409 REFERENCED while a live content references it)
+      x-roles: [admin, user]
+      responses:
+        '204': { description: Deleted. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: '`REFERENCED`: a live content version references it; `details.contentCount` = distinct contents.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
   /api/words:
     get:
       tags: [phonics]
@@ -3108,6 +3200,30 @@ components:
       properties:
         position: { type: integer, minimum: 0 }
         sound: { $ref: '#/components/schemas/SegmentSound' }
+    Syllable:
+      type: object
+      description: A unit of a language with text and optional audio; no composition.
+      required: [id, key, languageCode, text, hasAudio, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        key: { type: string, description: 'Stable, e.g. `sw.syllable.ba`; never changes when the text is edited.' }
+        languageCode: { type: string }
+        text: { type: string }
+        hasAudio: { type: boolean }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    CreateSyllable:
+      type: object
+      additionalProperties: false
+      required: [languageCode, text]
+      properties:
+        languageCode: { type: string, minLength: 1, maxLength: 64 }
+        text: { type: string, minLength: 1, maxLength: 100, description: Trimmed. }
+    UpdateSyllable:
+      type: object
+      additionalProperties: false
+      properties:
+        text: { type: string, minLength: 1, maxLength: 100, description: Trimmed. }
     LibraryAssetType:
       type: string
       enum: [grapheme, phoneme, syllable, word, sentence]

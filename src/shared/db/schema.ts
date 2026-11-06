@@ -10,7 +10,7 @@ export { publishingStateTable } from '@/features/publishing';
 export { sessionsTable } from '@/features/session';
 export { previewsTable } from '@/features/previews';
 export { graphemesTable, phonemesTable, graphemeSoundsTable, wordsTable, wordSegmentsTable } from '@/features/phonics';
-export { libraryAssetsTable } from '@/features/library';
+export { libraryAssetsTable, syllablesTable } from '@/features/library';
 export {
   appsTable,
   appContentsTable,

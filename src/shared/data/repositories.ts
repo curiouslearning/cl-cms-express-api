@@ -26,6 +26,7 @@ import {
 import {
   createMockRegistry,
   createPostgresLibraryRepository,
+  countLibraryRows,
   createPostgresRegistryWriter,
   type LibraryRepository,
 } from '@/features/library';
@@ -107,11 +108,19 @@ export type DataSource = (typeof DATA_SOURCES)[number];
 export const createMockRepositories = (): Repositories => {
   const lockLanguage = createKeyedLock();
   const languages = createMockLanguagesRepository(undefined, {
-    // Phonics rows and app contents refer to languages (specs 009 and 010).
-    countReferences: async (code) => (await phonics.countByLanguage(code)) + (await apps.countByLanguage(code)),
+    // Phonics rows, app contents and the library's own rows refer to languages (specs 009, 010 and 019).
+    countReferences: async (code) =>
+      (await phonics.countByLanguage(code)) + (await apps.countByLanguage(code)) + (await registry.repository.syllables.count(code)),
+    // Once nothing refers to the language, its registry rows (all retired) go with it, so a later language of the same
+    // code starts with free keys.
+    deleteDependents: (code) => registry.atomically((unit) => registry.writer.deleteByLanguage(unit, code)),
     lockLanguage,
   });
-  const registry = createMockRegistry();
+  const registry = createMockRegistry({
+    languageExists: async (code) => (await languages.findByCode(code)) !== undefined,
+    lockLanguage,
+    countReferences: (targets) => apps.countReferences(targets),
+  });
   const phonics = createMockPhonicsRepository(undefined, {
     registry: registry.writer,
     // Deletes count references inside their own unit (spec 019 R6a); apps is built next and only called later.
@@ -148,7 +157,9 @@ export const createPostgresRepositories = (db: Database): Repositories => ({
   // Language deletes and phonics or app content writes lock the language row, so neither can orphan the other
   // (specs 009 and 010).
   languages: createPostgresLanguagesRepository(db, {
-    countReferences: async (tx, code) => (await countPhonicsRows(tx, code)) + (await countAppContentRows(tx, code)),
+    countReferences: async (tx, code) =>
+      (await countPhonicsRows(tx, code)) + (await countAppContentRows(tx, code)) + (await countLibraryRows(tx, code)),
+    deleteDependents: (tx, code) => createPostgresRegistryWriter().deleteByLanguage(tx, code),
   }),
   contentItems: createPostgresContentItemsRepository(db),
   uploadClaims: createPostgresUploadClaimsRepository(db),
@@ -169,7 +180,11 @@ export const createPostgresRepositories = (db: Database): Repositories => ({
     lockLanguage: lockLanguageForShare,
     lockReferenceTargets: (tx, targets) => lockReferenceTargets(tx, targets.filter(isReferenceKind)),
   }),
-  library: createPostgresLibraryRepository(db),
+  library: createPostgresLibraryRepository(db, {
+    registry: createPostgresRegistryWriter(),
+    lockLanguage: lockLanguageForShare,
+    countReferences: countReferencesIn,
+  }),
   objects: createMemoryObjectStore(contentItemBlobs()),
 });
 

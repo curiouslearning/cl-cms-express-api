@@ -21,3 +21,16 @@ export const listQuerySchema = z.object({
 });
 
 export type ListQuery = z.infer<typeof listQuerySchema>;
+
+const languageCode = z.string().trim().min(1, 'Language code is required').max(64);
+
+/** A syllable's text: trimmed, 1-100 characters. */
+const syllableText = z.string().trim().min(1, 'Text is required').max(100);
+
+export const createSyllableSchema = z.object({ languageCode, text: syllableText }).strict();
+/** The language is immutable. */
+export const updateSyllableSchema = z.object({ text: syllableText }).partial().strict();
+export const languageQuerySchema = z.object({ language });
+
+export type CreateSyllableInput = z.infer<typeof createSyllableSchema>;
+export type UpdateSyllableInput = z.infer<typeof updateSyllableSchema>;
