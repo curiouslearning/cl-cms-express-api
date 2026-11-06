@@ -1,0 +1,10 @@
+# Requirements checklist: Language library
+
+- [x] Every CLT-121 acceptance criterion maps to a spec requirement or is listed out of scope: syllable/sentence model
+  (FR-001, FR-012), per-language keying (FR-001, FR-003), library UI supported by the API (FR-007 to FR-011; the UI is
+  a separate frontend spec), used by (FR-009, FR-010), snapshot id (FR-016, FR-017), openapi (FR-019).
+- [x] Decisions D1-D7 recorded in research.md; ticket dependency on CLT-122 noted in spec Assumptions.
+- [x] User stories are prioritised and independently testable; acceptance scenarios are Given/When/Then.
+- [x] No `[NEEDS CLARIFICATION]` markers: open product questions Q1-Q8 carry a recommended default in research.md.
+- [x] Phonics routes backward compatible (FR-006); migrations expand-only with downs (FR-020).
+- [x] Success criteria are measurable and technology-agnostic where possible.
