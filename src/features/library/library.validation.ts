@@ -12,8 +12,8 @@ export const summaryQuerySchema = z.object({ language });
 export const listQuerySchema = z.object({
   language,
   type: z.enum(ASSET_TYPES),
-  q: z.string().trim().max(100).optional(),
-  tag: z.string().trim().max(40).optional(),
+  q: z.string().normalize('NFC').trim().max(100).optional(),
+  tag: z.string().normalize('NFC').trim().max(40).optional(),
   audio: z.enum(['missing', 'linked']).optional(),
   /** `any`, `none` or an app id (an id that is not an app is a 400, checked by the service). */
   usedBy: z.union([z.enum(['any', 'none']), z.uuid()]).optional(),
@@ -27,7 +27,7 @@ export type ListQuery = z.infer<typeof listQuerySchema>;
 const languageCode = z.string().trim().min(1, 'Language code is required').max(64);
 
 /** A syllable's text: trimmed, 1-100 characters. */
-const syllableText = z.string().trim().min(1, 'Text is required').max(100);
+const syllableText = z.string().normalize('NFC').trim().min(1, 'Text is required').max(100);
 
 export const createSyllableSchema = z.object({ languageCode, text: syllableText }).strict();
 /** The language is immutable. */
@@ -38,10 +38,11 @@ export type CreateSyllableInput = z.infer<typeof createSyllableSchema>;
 export type UpdateSyllableInput = z.infer<typeof updateSyllableSchema>;
 
 /** A sentence's text: trimmed, 1-500 characters. */
-const sentenceText = z.string().trim().min(1, 'Text is required').max(500);
+const sentenceText = z.string().normalize('NFC').trim().min(1, 'Text is required').max(500);
 /** Trimmed, at most 500 characters; empty or null means "no gloss". */
 const gloss = z
   .string()
+  .normalize('NFC')
   .trim()
   .max(500)
   .nullable()

@@ -179,6 +179,16 @@ There is no backfill and no reconcile anywhere (research RD1); syllable composit
     `env.README.md` reset and re-seed note, check off the requirements checklist, final coverage and `test:db` run in
     the commit body.
 
+## Phase 8: Fix from content review
+
+- [X] T017 [Fix] Unicode NFC normalisation of user text on the server.
+  - **Why**: a content review found that "é" typed as U+00E9 and as e + U+0301 counted as two distinct texts or tags.
+  - **Red first**: `library.unicode.api.feature`: decomposed input is stored and returned NFC (word, grapheme, phoneme
+    label and IPA, syllable, sentence text, gloss, tags); composed vs decomposed duplicates are rejected (409 text
+    taken, 400 duplicate tags), also through PATCH; a decomposed `q` and `tag` match composed text and tags.
+  - **Add**: `.normalize('NFC')` before trimming and length checks in the phonics and library Zod schemas (text, label,
+    ipa, gloss, tags) and for the `q` and `tag` list filters (the matched text is normalised too).
+
 ## Dependencies
 
 T001 -> T003 (checksums) and T015; T002 independent; T003 -> T004 -> T005 -> T006 -> T007 -> T008; T009 -> T010; T009 ->

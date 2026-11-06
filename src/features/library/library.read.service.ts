@@ -165,10 +165,10 @@ export function createLibraryReadService({ registry, sources, references, latest
       }
       const rows = await liveRows(language);
       const index = await appIndex();
-      const needle = q?.toLowerCase();
+      const needle = q?.normalize('NFC').toLowerCase();
       const matches = (await itemsOf(language, type))
-        .filter(({ asset }) => needle === undefined || needle === '' || asset.text.toLowerCase().includes(needle))
-        .filter(({ asset }) => type !== 'word' || tag === undefined || tag === '' || asset.tags.includes(tag))
+        .filter(({ asset }) => needle === undefined || needle === '' || asset.text.normalize('NFC').toLowerCase().includes(needle))
+        .filter(({ asset }) => type !== 'word' || tag === undefined || tag === '' || asset.tags.some((t) => t.normalize('NFC') === tag))
         .filter(({ asset }) => audio === undefined || asset.audioState === audio)
         .map((item) => summaryOf(item, rows, appsUsing(index, item.asset.targets)))
         .filter((summary) => usedBy === undefined || (usedBy === 'any' ? summary.usedByApps.length > 0 : usedBy === 'none' ? summary.usedByApps.length === 0 : summary.usedByApps.some((app) => app.appId === usedBy)))
