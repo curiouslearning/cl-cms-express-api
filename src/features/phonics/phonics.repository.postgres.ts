@@ -7,6 +7,7 @@ import {
   byPosition,
   bySortOrder,
   byText,
+  normalizeTags,
   type GraphemeRecord,
   type InUse,
   type Missing,
@@ -240,7 +241,7 @@ export function createPostgresPhonicsRepository(
       db.transaction(async (tx): Promise<WordRecord | Taken | Missing | NoLanguage> => {
         if (!(await lockLanguage(tx, row.languageCode))) return NO_LANGUAGE;
         if (!(await soundsExist(tx, soundIds))) return MISSING;
-        const [word] = await tx.insert(wordsTable).values(row).onConflictDoNothing().returning();
+        const [word] = await tx.insert(wordsTable).values({ ...row, tags: normalizeTags(row.tags) }).onConflictDoNothing().returning();
         if (!word) return TAKEN;
         await insertSegments(tx, word.id, soundIds);
         return word;
@@ -251,10 +252,11 @@ export function createPostgresPhonicsRepository(
           const [current] = await tx.select().from(wordsTable).where(eq(wordsTable.id, id)).for('update');
           if (!current) return NOT_FOUND;
           if (soundIds && !(await soundsExist(tx, soundIds))) return MISSING;
+          const stored = patch.tags === undefined ? patch : { ...patch, tags: normalizeTags(patch.tags) };
           const word =
             Object.keys(patch).length === 0
               ? current
-              : single(await tx.update(wordsTable).set(patch).where(eq(wordsTable.id, id)).returning(), 'word');
+              : single(await tx.update(wordsTable).set(stored).where(eq(wordsTable.id, id)).returning(), 'word');
           if (soundIds) {
             await tx.delete(wordSegmentsTable).where(eq(wordSegmentsTable.wordId, id));
             await insertSegments(tx, id, soundIds);

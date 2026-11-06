@@ -1,4 +1,4 @@
-import { index, integer, pgTable, primaryKey, text, unique } from 'drizzle-orm/pg-core';
+import { index, integer, json, pgTable, primaryKey, text, unique } from 'drizzle-orm/pg-core';
 import { instant } from '@/shared/db/columns';
 
 // No foreign keys (spec 008): the phonics service enforces every reference, and the repository makes each write
@@ -61,6 +61,10 @@ export const wordsTable = pgTable(
     id: text('id').primaryKey(),
     languageCode: text('language_code').notNull(),
     text: text('text').notNull(),
+    /** Meaning of the word (trimmed, at most 500 characters). */
+    gloss: text('gloss'),
+    /** Free-form labels; the service stores null for an empty list. */
+    tags: json('tags').$type<string[]>(),
     audioKey: text('audio_key'),
     audioType: text('audio_type'),
     createdAt: instant('created_at').notNull(),

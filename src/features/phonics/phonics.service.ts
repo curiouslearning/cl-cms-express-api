@@ -1,16 +1,17 @@
 import { randomUUID } from 'node:crypto';
 import { ConflictError, NotFoundError, ReferencedError, ValidationError } from '@/shared/http/errors';
 import type { ReferenceTarget } from './phonics.projection';
-import type {
-  GraphemePatch,
-  GraphemeRecord,
-  PhonemePatch,
-  PhonemeRecord,
-  PhonicsRepository,
-  SoundPatch,
-  SoundRecord,
-  WordPatch,
-  WordRecord,
+import {
+  normalizeTags,
+  type GraphemePatch,
+  type GraphemeRecord,
+  type PhonemePatch,
+  type PhonemeRecord,
+  type PhonicsRepository,
+  type SoundPatch,
+  type SoundRecord,
+  type WordPatch,
+  type WordRecord,
 } from './phonics.repository';
 import type { Grapheme, Phoneme, PhonemeRef, SegmentSound, Sound, Usage, Word, WordSegment } from './phonics.types';
 import type {
@@ -243,6 +244,8 @@ export function createPhonicsService({
       id: row.id,
       languageCode: row.languageCode,
       text: row.text,
+      gloss: row.gloss,
+      tags: row.tags ?? [],
       hasAudio: row.audioKey !== null,
       publicAudioUrl: row.audioKey === null ? null : wordAudioUrlOf(base, row.id),
       segments: segments.get(row.id) ?? [],
@@ -405,6 +408,8 @@ export function createPhonicsService({
           id: generateId(),
           languageCode: input.languageCode,
           text: input.text,
+          gloss: input.gloss ?? null,
+          tags: normalizeTags(input.tags),
           audioKey: null,
           audioType: null,
           createdAt: at,
@@ -423,7 +428,10 @@ export function createPhonicsService({
       if (input.segments) await checkSegments(word.languageCode, input.segments, base);
       const patch: WordPatch = {};
       if (input.text !== undefined) patch.text = input.text;
-      const changed = input.text !== undefined || input.segments !== undefined;
+      if (input.gloss !== undefined) patch.gloss = input.gloss;
+      if (input.tags !== undefined) patch.tags = normalizeTags(input.tags);
+      const changed =
+        input.text !== undefined || input.segments !== undefined || input.gloss !== undefined || input.tags !== undefined;
       const row = await repository.updateWord(id, changed ? { ...patch, updatedAt: now() } : patch, input.segments);
       if (row === 'not-found') throw wordNotFound(id);
       if (row === 'taken') throw new ConflictError(`Word "${input.text ?? ''}" already exists in this language`);

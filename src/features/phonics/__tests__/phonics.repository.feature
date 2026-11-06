@@ -141,6 +141,16 @@ Feature: Phonics repository contract
     And the "en" word texts should be "cat, dad, hmm"
     And "en" should count 55 phonics items
 
+  Scenario: A word stores its gloss and tags; an empty tag list is stored as none (spec 019)
+    When I insert the word "kitabu" in "en" with the gloss "book" and the tags "noun, school"
+    Then the word "kitabu" in "en" should have the gloss "book" and the tags "noun, school"
+    When I update the word "kitabu" in "en" with the gloss "a book" and the tags "noun"
+    Then the word "kitabu" in "en" should have the gloss "a book" and the tags "noun"
+    When I update the word "kitabu" in "en" with the gloss "" and the tags ""
+    Then the word "kitabu" in "en" should have the gloss "" and the tags ""
+    When I insert the word "plain" in "en" with the sounds ""
+    Then the word "plain" in "en" should have the gloss "" and the tags ""
+
   Scenario: Words are unique per language, case-sensitively
     Given the word "cat" in "en" with the sounds "c, a, t"
     When I insert the word "cat" in "en" with the sounds "c, a, t"

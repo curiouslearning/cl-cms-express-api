@@ -41,6 +41,8 @@ export const languageReferencesContract =
       id: randomUUID(),
       languageCode,
       text,
+      gloss: null,
+      tags: null,
       audioKey: null,
       audioType: null,
       createdAt: at,

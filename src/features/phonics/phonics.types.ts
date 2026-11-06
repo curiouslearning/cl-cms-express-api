@@ -67,6 +67,10 @@ export interface Word {
   id: string;
   languageCode: string;
   text: string;
+  /** The word's meaning (spec 019); null when none. */
+  gloss: string | null;
+  /** Free-form labels (spec 019); an empty list when none. */
+  tags: string[];
   hasAudio: boolean;
   /** Absolute link to the audio on the public endpoint (spec 011); null exactly when `hasAudio` is false. */
   publicAudioUrl: string | null;

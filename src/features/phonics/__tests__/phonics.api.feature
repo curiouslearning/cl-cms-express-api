@@ -504,6 +504,86 @@ Feature: Phonics API (contract v1: graphemes, phonemes, sounds and words)
     Then the response status should be 201
     And the response field "segments" should be a list of 0 items
 
+  Scenario: A word has a gloss and tags (spec 019)
+    Given I am signed in as an editor
+    When I POST "/api/words" with:
+      """
+      { "languageCode": "en", "text": "cat", "gloss": " a small pet ", "tags": [" noun ", "animal"], "segments": [] }
+      """
+    Then the response status should be 201
+    And the response should match:
+      """
+      { "text": "cat", "gloss": "a small pet", "tags": ["noun", "animal"] }
+      """
+    And I remember the response field "id" as "word"
+    When I GET "/api/words?language=en"
+    Then the response field "0.gloss" should equal "a small pet"
+    And the response field "0.tags" should equal ["noun", "animal"]
+    When I GET "/api/words/{{word}}"
+    Then the response field "tags" should equal ["noun", "animal"]
+    When I PATCH "/api/words/{{word}}" with:
+      """
+      { "tags": ["verb"] }
+      """
+    Then the response field "tags" should equal ["verb"]
+    And the response field "gloss" should equal "a small pet"
+    When I PATCH "/api/words/{{word}}" with:
+      """
+      { "gloss": "" }
+      """
+    Then the response field "gloss" should equal null
+    And the response field "tags" should equal ["verb"]
+    When I PATCH "/api/words/{{word}}" with:
+      """
+      { "tags": [] }
+      """
+    Then the response field "tags" should equal []
+    When I PUT a "audio/ogg" file of 100 bytes to "/api/words/{{word}}/audio"
+    Then the response status should be 200
+    And the response field "tags" should equal []
+    And the response field "gloss" should equal null
+
+  Scenario: A word without a gloss or tags reads null and an empty list
+    Given I am signed in as an editor
+    When I POST "/api/words" with:
+      """
+      { "languageCode": "en", "text": "dog", "segments": [] }
+      """
+    Then the response status should be 201
+    And the response should match:
+      """
+      { "gloss": null, "tags": [] }
+      """
+
+  Scenario Outline: Rejecting an invalid gloss or tags
+    Given I am signed in as an editor
+    When I POST "/api/words" with:
+      """
+      { "languageCode": "en", "text": "x", "segments": [], <extra> }
+      """
+    Then the response status should be 400
+
+    Examples:
+      | extra |
+      | "gloss": "{{pad 1 kB}}" |
+      | "tags": [" "] |
+      | "tags": ["a", "a"] |
+      | "tags": ["{{pad 1 kB}}"] |
+      | "tags": "noun" |
+
+  Scenario: More than 20 tags are refused
+    Given I am signed in as an editor
+    When I POST "/api/words" with:
+      """
+      { "languageCode": "en", "text": "x", "segments": [], "tags": ["1","2","3","4","5","6","7","8","9","10","11","12","13","14","15","16","17","18","19","20","21"] }
+      """
+    Then the response status should be 400
+    When I POST "/api/words" with:
+      """
+      { "languageCode": "en", "text": "x", "segments": [], "tags": ["1","2","3","4","5","6","7","8","9","10","11","12","13","14","15","16","17","18","19","20"] }
+      """
+    Then the response status should be 201
+
   Scenario: Words are listed by text
     Given I am signed in as an editor
     When I POST "/api/words" with:

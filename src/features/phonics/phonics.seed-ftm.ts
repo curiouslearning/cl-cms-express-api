@@ -231,6 +231,8 @@ export async function seedFtm({
           id: nameUuid(`word:${LANGUAGE}:${entry.text}`),
           languageCode: LANGUAGE,
           text: entry.text,
+          gloss: null,
+          tags: null,
           audioKey: null,
           audioType: null,
           createdAt: at,

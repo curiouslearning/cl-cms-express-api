@@ -19,7 +19,7 @@ export interface PhonicsSeed {
 export type GraphemePatch = Partial<Pick<GraphemeRecord, 'text' | 'notes' | 'imageKey' | 'imageType' | 'updatedAt'>>;
 export type PhonemePatch = Partial<Pick<PhonemeRecord, 'label' | 'ipa' | 'updatedAt'>>;
 export type SoundPatch = Partial<Pick<SoundRecord, 'phonemeId' | 'sortOrder' | 'audioKey' | 'audioType' | 'updatedAt'>>;
-export type WordPatch = Partial<Pick<WordRecord, 'text' | 'audioKey' | 'audioType' | 'updatedAt'>>;
+export type WordPatch = Partial<Pick<WordRecord, 'text' | 'gloss' | 'tags' | 'audioKey' | 'audioType' | 'updatedAt'>>;
 
 /**
  * Write outcomes (research R3): `taken` = a unique key (text, label, grapheme+phoneme) is in use; `missing` = a row
@@ -30,6 +30,10 @@ export type Taken = 'taken';
 export type Missing = 'missing';
 export type InUse = 'in-use';
 export type NotFound = 'not-found';
+/** A word's tags as stored: an empty list is stored as null. */
+export const normalizeTags = (tags: readonly string[] | null | undefined): string[] | null =>
+  tags === null || tags === undefined || tags.length === 0 ? null : [...tags];
+
 /** The language of a new grapheme, phoneme or word does not exist (checked atomically with the insert). */
 export type NoLanguage = 'no-language';
 

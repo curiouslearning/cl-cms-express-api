@@ -1444,6 +1444,12 @@ paths:
                   maxItems: 100
                   description: Sound ids in order; each a sound of a grapheme of the language (400 otherwise). May repeat; may be empty.
                   items: { type: string, format: uuid }
+                gloss: { type: [string, 'null'], maxLength: 500, description: Trimmed; empty or null means none. }
+                tags:
+                  type: array
+                  maxItems: 20
+                  description: Trimmed, 1-40 characters each, no duplicates, order kept (400 otherwise). On a change it replaces the whole list.
+                  items: { type: string, minLength: 1, maxLength: 40 }
       responses:
         '201':
           description: Created.
@@ -1475,7 +1481,7 @@ paths:
     patch:
       tags: [phonics]
       operationId: updateWord
-      summary: Change the text and/or replace every segment (the language is immutable)
+      summary: Change the text, gloss, tags and/or replace every segment (the language is immutable)
       x-roles: [admin, user]
       requestBody:
         required: true
@@ -1491,6 +1497,12 @@ paths:
                   maxItems: 100
                   description: Replaces the whole list.
                   items: { type: string, format: uuid }
+                gloss: { type: [string, 'null'], maxLength: 500, description: Trimmed; empty or null means none. }
+                tags:
+                  type: array
+                  maxItems: 20
+                  description: Trimmed, 1-40 characters each, no duplicates, order kept (400 otherwise). On a change it replaces the whole list.
+                  items: { type: string, minLength: 1, maxLength: 40 }
       responses:
         '200':
           description: The updated word.
@@ -3019,11 +3031,16 @@ components:
         sound: { $ref: '#/components/schemas/SegmentSound' }
     Word:
       type: object
-      required: [id, languageCode, text, hasAudio, publicAudioUrl, segments, createdAt, updatedAt]
+      required: [id, languageCode, text, gloss, tags, hasAudio, publicAudioUrl, segments, createdAt, updatedAt]
       properties:
         id: { type: string, format: uuid }
         languageCode: { type: string }
         text: { type: string }
+        gloss: { type: [string, 'null'], description: The word's meaning (spec 019); null when none. }
+        tags:
+          type: array
+          description: Free-form labels (spec 019); empty when none.
+          items: { type: string }
         hasAudio: { type: boolean }
         publicAudioUrl:
           type: [string, 'null']

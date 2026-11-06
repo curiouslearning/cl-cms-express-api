@@ -4,6 +4,7 @@ import {
   byPosition,
   bySortOrder,
   byText,
+  normalizeTags,
   type PhonicsRepository,
   type PhonicsSeed,
   type SoundRecord,
@@ -150,9 +151,10 @@ export function createMockPhonicsRepository(
         if (!(await languageExists(row.languageCode))) return 'no-language';
         if (!allSoundsExist(soundIds)) return 'missing';
         if (words.has(row.id) || wordTextTaken(row.languageCode, row.text)) return 'taken';
-        words.set(row.id, copy(row));
+        const stored = { ...copy(row), tags: normalizeTags(row.tags) };
+        words.set(row.id, stored);
         setSegments(row.id, soundIds);
-        return copy(row);
+        return copy(stored);
       }),
     updateWord: (id, patch, soundIds) => {
       const row = words.get(id);
@@ -160,6 +162,7 @@ export function createMockPhonicsRepository(
       if (soundIds && !allSoundsExist(soundIds)) return Promise.resolve('missing');
       if (patch.text !== undefined && wordTextTaken(row.languageCode, patch.text, id)) return Promise.resolve('taken');
       Object.assign(row, copy(patch));
+      if (patch.tags !== undefined) row.tags = normalizeTags(patch.tags);
       if (soundIds) setSegments(id, soundIds);
       return Promise.resolve(copy(row));
     },

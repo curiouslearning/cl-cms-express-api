@@ -25,7 +25,7 @@ There is no backfill and no reconcile anywhere (research RD1); syllable composit
   - **Add**: `ObjectStore` return type, the three drivers and every caller (callers ignore the new field),
     `src/shared/data/fingerprint.ts`.
 
-- [ ] T002 [US2] Words gain `gloss` and `tags` (migration 0015, FR-002, FR-006).
+- [X] T002 [US2] Words gain `gloss` and `tags` (migration 0015, FR-002, FR-006).
   - **Red first**: `phonics.api.feature`: a word created with `gloss` and `tags` reads them back on list, get, post,
     patch and audio upload; omitted gives `null` / `[]`; `PATCH tags` replaces the list; `gloss: ""` clears to null; bad
     tags (over 20, over 40 characters, blank, duplicate) and a gloss over 500 are 400; existing exact-shape scenarios

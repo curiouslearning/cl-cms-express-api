@@ -44,6 +44,8 @@ const word = (languageCode: string, text: string): WordRecord => ({
   id: randomUUID(),
   languageCode,
   text,
+  gloss: null,
+  tags: null,
   audioKey: null,
   audioType: null,
   createdAt: nextTime(),
@@ -359,6 +361,28 @@ export const phonicsRepositoryContract =
     when(/^I rename an unknown word to "([^"]*)"$/, async (to: string) => {
       result = await repo.updateWord(randomUUID(), { text: to });
     });
+
+    when(
+      /^I insert the word "([^"]*)" in "([^"]*)" with the gloss "([^"]*)" and the tags "([^"]*)"$/,
+      async (text: string, languageCode: string, gloss: string, tags: string) => {
+        result = await repo.insertWord({ ...word(languageCode, text), gloss, tags: list(tags) }, []);
+      },
+    );
+
+    when(
+      /^I update the word "([^"]*)" in "([^"]*)" with the gloss "([^"]*)" and the tags "([^"]*)"$/,
+      async (text: string, languageCode: string, gloss: string, tags: string) => {
+        result = await repo.updateWord((await wordNamed(text, languageCode)).id, { gloss: gloss === '' ? null : gloss, tags: list(tags) });
+      },
+    );
+
+    then(
+      /^the word "([^"]*)" in "([^"]*)" should have the gloss "([^"]*)" and the tags "([^"]*)"$/,
+      async (text: string, languageCode: string, gloss: string, tags: string) => {
+        const row = await wordNamed(text, languageCode);
+        expect({ gloss: row.gloss ?? '', tags: row.tags }).toEqual({ gloss, tags: tags === '' ? null : list(tags) });
+      },
+    );
 
     when(/^I delete the word "([^"]*)" in "([^"]*)"$/, async (text: string, languageCode: string) => {
       result = await repo.deleteWord((await wordNamed(text, languageCode)).id);
