@@ -98,3 +98,27 @@ Feature: Syllable audio and usages (spec 019, contract §4)
     And the response should be a list of 0 items
     When I GET "/api/syllables/10000000-0000-4000-8000-0000000000ff/usages"
     Then the response status should be 404
+
+  Scenario Outline: Audio whose bytes do not match its declared type is refused with 415 and stores nothing
+    When I PUT a "<declared>" file with "<actual>" content to "/api/syllables/{{ba}}/audio"
+    Then the response status should be 415
+    And the error code should be "UNSUPPORTED_MEDIA_TYPE"
+    And the object store should not hold "syllables/{{ba}}/audio.<ext>"
+
+    Examples:
+      | declared   | actual     | ext  |
+      | audio/mpeg | audio/wav  | mp3  |
+      | audio/wav  | audio/ogg  | wav  |
+      | audio/ogg  | audio/webm | ogg  |
+      | audio/webm | audio/mpeg | webm |
+
+  Scenario Outline: Each audio type is accepted with its real header
+    When I PUT a "<declared>" file to "/api/syllables/{{ba}}/audio"
+    Then the response status should be 200
+
+    Examples:
+      | declared   |
+      | audio/mpeg |
+      | audio/wav  |
+      | audio/ogg  |
+      | audio/webm |

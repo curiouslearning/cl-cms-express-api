@@ -140,7 +140,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     scratch ??= mkdtempSync(path.join(tmpdir(), 'cl-media-'));
     const file = path.join(scratch, `upload-${String(Date.now())}-${mimeType.replace('/', '-')}`);
     writeFileSync(file, 'bytes');
-    return { field: 'file', path: file, size: 5, originalName: 'f', mimeType, head: new Uint8Array(0) };
+    return { field: 'file', path: file, size: 5, originalName: 'f', mimeType, head: new Uint8Array([0x49, 0x44, 0x33, 4, 0, 0, 0, 0, 0, 0, 0, 0]) };
   };
 
   const media = () =>

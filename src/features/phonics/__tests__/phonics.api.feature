@@ -883,6 +883,20 @@ Feature: Phonics API (contract v1: graphemes, phonemes, sounds and words)
       | image/png  |
       | text/plain |
 
+  Scenario Outline: Audio whose bytes do not match its declared type is refused with 415
+    Given I am signed in as an editor
+    When I PUT a "<declared>" file with "<actual>" content to "<url>"
+    Then the response status should be 415
+    And the error code should be "UNSUPPORTED_MEDIA_TYPE"
+    And the error message should mention "<declared>"
+
+    Examples:
+      | declared   | actual     | url                                                                                                                  |
+      | audio/mpeg | audio/wav  | /api/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio                |
+      | audio/wav  | audio/ogg  | /api/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio                |
+      | audio/ogg  | audio/webm | /api/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio                |
+      | audio/webm | audio/mpeg | /api/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio                |
+
   Scenario: Replacing an MP3 with a WAV deletes the MP3
     Given I am signed in as an editor
     When I PUT a "audio/mpeg" file to "/api/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio"
@@ -918,6 +932,18 @@ Feature: Phonics API (contract v1: graphemes, phonemes, sounds and words)
     Then the stored fingerprint of the word "{{word}}" should be set
     When I DELETE "/api/words/{{word}}/audio"
     Then the stored fingerprint of the word "{{word}}" should be none
+
+  Scenario: A word's audio whose bytes do not match its declared type is refused with 415
+    Given I am signed in as an editor
+    When I POST "/api/words" with:
+      """
+      { "languageCode": "en", "text": "at", "segments": ["30000000-0000-4000-8000-000000000001", "30000000-0000-4000-8000-000000000020"] }
+      """
+    And I remember the response field "id" as "word"
+    And I PUT a "audio/ogg" file with "audio/mpeg" content to "/api/words/{{word}}/audio"
+    Then the response status should be 415
+    And the error code should be "UNSUPPORTED_MEDIA_TYPE"
+    And the error message should mention "audio/ogg"
 
   Scenario: Uploading, serving and removing a word's audio
     Given I am signed in as an editor

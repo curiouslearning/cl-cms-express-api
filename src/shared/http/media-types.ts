@@ -2,7 +2,7 @@
 // the per-file limit, and the multipart and download helpers of their routes.
 import type { Request, Response } from 'express';
 import type { StoredObject } from '@/shared/storage/object-store';
-import { BadRequestError } from './errors';
+import { BadRequestError, UnsupportedMediaTypeError } from './errors';
 import { parseMultipart, type UploadedFile } from './multipart';
 
 /** Every media file is at most 5 MB (phonics contract v1). */
@@ -36,6 +36,30 @@ export function mediaType(kind: MediaKind, declared: string): MediaType | undefi
   const contentType = kind === 'audio' ? (AUDIO_ALIASES[base] ?? base) : base;
   const extension = EXTENSIONS[kind][contentType];
   return extension === undefined ? undefined : { contentType, extension };
+}
+
+const startsWith = (head: Uint8Array, offset: number, text: string): boolean =>
+  Array.from(text).every((char, i) => head[offset + i] === char.charCodeAt(0));
+
+/** Does the file's first bytes (at least 12 are read) look like the audio type? */
+const AUDIO_SIGNATURES: Record<string, (head: Uint8Array) => boolean> = {
+  // ID3 tag, or an MPEG frame sync (11 set bits: 0xFF then 0xE0..0xFF).
+  'audio/mpeg': (head) => startsWith(head, 0, 'ID3') || (head[0] === 0xff && ((head[1] ?? 0) & 0xe0) === 0xe0),
+  'audio/wav': (head) => startsWith(head, 0, 'RIFF') && startsWith(head, 8, 'WAVE'),
+  'audio/ogg': (head) => startsWith(head, 0, 'OggS'),
+  // EBML header (Matroska and WebM).
+  'audio/webm': (head) => head[0] === 0x1a && head[1] === 0x45 && head[2] === 0xdf && head[3] === 0xa3,
+};
+
+/**
+ * Refuses (415) an audio file whose first bytes do not match its declared type, so a renamed or mislabelled file is
+ * never stored. `type` comes from `mediaType('audio', ...)`; `head` is `UploadedFile.head`.
+ */
+export function checkAudioContent(type: MediaType, head: Uint8Array): void {
+  const matches = AUDIO_SIGNATURES[type.contentType];
+  if (matches === undefined || !matches(head)) {
+    throw new UnsupportedMediaTypeError(`The file's content is not ${type.contentType}: its first bytes do not match that format`);
+  }
 }
 
 /** The accepted content types of a kind, for messages. */

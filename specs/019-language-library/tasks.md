@@ -212,7 +212,7 @@ There is no backfill and no reconcile anywhere (research RD1); syllable composit
     unused `library_snapshots_language_created_idx` dropped, down file and drizzle meta updated; the service reads
     `now()` inside the transaction after the advisory lock and guards `day >= max(day)` of the language.
 
-- [ ] T021 [Fix] Audio content check.
+- [X] T021 [Fix] Audio content check.
   - **Why**: an upload's declared type was trusted without looking at its bytes.
   - **Red first**: each type accepted with a real header, a mismatch answers 415, on the library and phonics audio uploads.
   - **Add**: shared magic-byte check in `src/shared/http/media-types.ts` (mp3, wav, ogg, webm), used by the library media

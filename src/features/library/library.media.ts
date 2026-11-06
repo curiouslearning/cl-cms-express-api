@@ -1,6 +1,6 @@
 import { fileFingerprint } from '@/shared/data/fingerprint';
 import { BadRequestError, NotFoundError, UnsupportedMediaTypeError } from '@/shared/http/errors';
-import { acceptedTypes, mediaType, type MediaType } from '@/shared/http/media-types';
+import { acceptedTypes, checkAudioContent, mediaType, type MediaType } from '@/shared/http/media-types';
 import type { UploadedFile } from '@/shared/http/multipart';
 import type { ObjectStore, StoredObject } from '@/shared/storage/object-store';
 import type { TextAssetPatch, TextAssetRepository } from './library.repository';
@@ -43,6 +43,7 @@ export function createTextAssetMedia<R extends AudioRow, V>({
     const type = mediaType('audio', file.mimeType);
     if (!type) throw new UnsupportedMediaTypeError(`"${file.mimeType}" is not an accepted audio type (${acceptedTypes('audio')})`);
     if (file.size === 0) throw new BadRequestError('The uploaded file is empty');
+    checkAudioContent(type, file.head);
     return type;
   };
 
