@@ -7,6 +7,7 @@ import { createSnapshotsService } from './library.snapshots.service';
 import { createSentenceSchema, createSyllableSchema, updateSentenceSchema, updateSyllableSchema } from './library.validation';
 import { createSentencesService, createSyllablesService, type LibraryServiceDeps } from './library.service';
 import { createTextAssetMedia } from './library.media';
+import { createTemplateSentences, type TemplateSentences } from './library.template';
 import { createTextAssetRouter } from './library.textassets.routes';
 import { libraryOwnSources } from './library.sources';
 import type { AssetSource } from './library.source';
@@ -26,6 +27,7 @@ export { seedLibrary } from './library.seed';
 export { sentenceFacts, syllableFacts } from './library.facts';
 export { LIBRARY_OBJECT_PREFIXES } from './library.media';
 export type { AssetSource, SourceItem } from './library.source';
+export type { TemplateSentence, TemplateSentences } from './library.template';
 export type { LibraryAssetSummary, LibraryPage, LibrarySummary } from './library.types';
 
 export interface LibraryModuleDeps extends LibraryServiceDeps {
@@ -53,6 +55,8 @@ export interface LibraryModule {
    * query; a language with no rows is absent (it reads as zeros). `languageCodes` limits it to those languages.
    */
   liveCounts: (languageCodes?: readonly string[]) => Promise<Map<string, LiveLibraryCounts>>;
+  /** Sentences as the "seed a language from a template" workflow reads and writes them (spec 020; wired in app.ts). */
+  templateSentences: TemplateSentences;
 }
 
 /** Graphemes, phonemes, words and sentences of a language library (syllables are not part of the completeness counts). */
@@ -106,6 +110,7 @@ export function libraryModule({ sources, objects, mediaLimits = {}, references, 
       audio: { media: sentenceMedia, limits },
       usages: (id) => references.usages([{ type: 'sentence', id }]),
     }),
+    templateSentences: createTemplateSentences(sentences),
     liveCounts: async (languageCodes) => {
       const live = await deps.repository.countLive(languageCodes);
       return new Map(

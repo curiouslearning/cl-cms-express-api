@@ -92,7 +92,7 @@ in the same commit (T002). `docs/openapi.yaml` is updated in the task that adds 
 
 ## Phase 4: Seeding (US4)
 
-- [ ] T009 [US4] Template ports on phonics and library, and the `SeedLanguageFromTemplate` workflow class (D5, D5a, D6).
+- [X] T009 [US4] Template ports on phonics and library, and the `SeedLanguageFromTemplate` workflow class (D5, D5a, D6).
   - **Red first**: phonics `templateWords` and library `templateSentences` service features: `list(code)` returns only live rows with
     text and tags; `create` writes a word with `text` and `gloss` = text, tags + `template`, no segments, no audio, and its registry row (visible
     to `countLive`); a sentence with `text` and `gloss` = text, no audio, with its registry row; a duplicate text is reported as skipped (not an
