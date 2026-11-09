@@ -234,6 +234,49 @@ REST builds `publicAudioUrl` from `publicBaseOf(req, publicApiBase)`. The HTTP l
 adapter passes `ctx.publicBase` where REST passes `base`. Registry-level tests set it explicitly. A result URL is never
 relative.
 
+## R17. Segment storage: input-only, not morph columns (A1)
+
+**Decision (user, 2026-11-09)**: word segments stay stored as `word_segments.sound_id`. Polymorphism lives only in the
+input, through the R15 resolver. Storage uses only what Drizzle models natively: plain typed columns, indexes,
+`check()` constraints and explicit joins. We do not use Laravel-style morph columns (`<prefix>_model` +
+`<prefix>_model_id`) or hand-built morph relations. The project-wide rule of no database foreign keys (009 FR-009) still
+holds: reference rules such as "a sound cannot be deleted while a word uses it" live in atomic repository outcomes
+(`'in-use'`, `'missing'`) and behave the same on the mock and on Postgres.
+
+**Where the uniform CRUD comes from.** Every asset type follows one code path because each type registers its
+reference forms in the resolver (FR-013a). That is an application-layer feature and works with any storage, so morph
+columns would not add it. All they add is that a new target type needs no migration.
+
+| | Input-only (chosen) | Exclusive arc (fallback) | Morph columns (rejected) |
+|---|---|---|---|
+| Migration now | none | one column + CHECK | column pair + backfill of `sound_id` rows |
+| Migration per new target type | none, if it resolves to a sound | column + index + CHECK update | none |
+| Reference rules (in-use, missing, cascade) in mock + Postgres | one typed column, one index lookup | one branch per column | a `(model, id)` branch per target type, in both repositories |
+| Database guarantee of a single target | n/a | CHECK `num_nonnulls(...) = 1` | none; a stray type string is accepted |
+| Reads | one join | LEFT JOIN per column | one query per type, or UNION / CASE |
+| Can store an unresolved grapheme | no | yes | yes |
+| Ambiguity left to readers (`apps.compile`, FTM export, UI) | none | grapheme rows only | every kind |
+| Drizzle typing and support | native | native | hand-built; the id column's target is untyped |
+
+**Morph columns, pros**: no migration when a target type is added; one table shape; generic eager loading (one
+`whereIn` per type). They suit open-ended "attach to anything" data.
+
+**Morph columns, cons here**: without foreign keys, integrity already depends on repository rules. Morph columns make
+each of those rules branch on a type string, in the mock and in Postgres, and the database can no longer reject a bad
+type the way a CHECK rejects a bad arc. Reads get multi-way joins with no Drizzle support, and Drizzle cannot type
+which table the id belongs to. The type string becomes stored API that is hard to rename. They also weaken the rule
+that a segment is a sound, which is what the game plays: every reader must handle every kind, and a grapheme with
+several sounds stays ambiguous until someone resolves it.
+
+**If storage ever has to hold segments that are not sounds**: use an exclusive arc. Nullable `sound_id` and
+`grapheme_id`, each indexed, and `check('word_segments_one_target', sql\`num_nonnulls(sound_id, grapheme_id) = 1\`)`
+(CHECK constraints are already used, for example in `0007_publishing`). The repositories enforce the reference rules
+per column, as they do for `sound_id` today. This needs a separate ticket with a real use case (for example, a
+grapheme whose phoneme is not yet known when the word is entered).
+
+**Batching**: whatever the storage, resolution runs on write and is batched: one query per reference form per batch,
+never one per segment.
+
 ## Alternatives considered
 
 - **Tools in `src/features/mcp/`**: rejected by the ticket (design rule 1); MCP core would import every feature.
@@ -249,3 +292,5 @@ relative.
 - **Rate limit keyed by token id**: a user could multiply their budget by minting tokens; keyed by owner (R13).
 - **Mounting at `/mcp`**: unreachable through the VM Caddy; rejected (R12).
 - **Calling REST routes from handlers**: rejected by design rule 2; also loses typed results.
+- **Morph columns for word segments (`segment_model` + `segment_model_id`)**: every reference rule branches on a type
+  string, there's no CHECK guarantee and no Drizzle support; rejected (R17). The exclusive arc is the fallback if non-sound segments are ever stored.

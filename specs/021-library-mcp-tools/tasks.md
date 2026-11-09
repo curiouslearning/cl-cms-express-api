@@ -16,7 +16,7 @@ scenarios in the same commit (the contract scenario fails otherwise). No migrati
 
 ## Phase 1: Registry contract and wiring
 
-- [ ] T001 [US6] Registry core: types, `register`, `listTools`, schema generation.
+- [x] T001 [US6] Registry core: types, `register`, `listTools`, schema generation.
   - **Red first**: `mcp.registry.service.feature` (fakes only): registering a tool with a bad name (`Foo`, `a.b`,
     65 chars), a duplicate name, a write tool with `readOnlyHint: true`, a name starting `*_delete_*` without
     `destructiveHint`, or a schema `z.toJSONSchema` cannot convert, fails with a message naming the tool;
