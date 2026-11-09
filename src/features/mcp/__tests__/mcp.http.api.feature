@@ -15,7 +15,7 @@ Feature: POST /api/mcp speaks stateless MCP over HTTP
     And an "edit" token owned by an "admin"
     When I POST the JSON-RPC {"jsonrpc":"2.0","id":2,"method":"tools/list"} to "/api/mcp"
     Then the response status is 200
-    And the response body "result.tools.0.name" equals "probe_echo"
+    And the listed probe tools are "probe_echo"
     When I POST the JSON-RPC {"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"probe_echo","arguments":{"text":"hi"}}} to "/api/mcp"
     Then the response status is 200
     And the response body "result.structuredContent.echoed.text" equals "hi"
@@ -92,7 +92,7 @@ Feature: POST /api/mcp speaks stateless MCP over HTTP
     And a probe tool "probe_write" that requires "edit" and echoes its input
     And an "edit" token owned by an "admin"
     When I POST the JSON-RPC {"jsonrpc":"2.0","id":1,"method":"tools/list"} to "/api/mcp"
-    Then the response body "result.tools" has 2 items
+    Then the listing has 2 probe tools
     When I POST the JSON-RPC {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"probe_write","arguments":{"text":"x"}}} to "/api/mcp"
     Then the response status is 200
     And the tool call succeeded
@@ -103,8 +103,8 @@ Feature: POST /api/mcp speaks stateless MCP over HTTP
     And a probe tool "probe_write" that requires "edit" and echoes its input
     And an "upload" token owned by an "admin"
     When I POST the JSON-RPC {"jsonrpc":"2.0","id":1,"method":"tools/list"} to "/api/mcp"
-    Then the response body "result.tools" has 1 items
-    And the response body "result.tools.0.name" equals "probe_read"
+    Then the listing has 1 probe tool
+    And the listed probe tools are "probe_read"
     When I POST the JSON-RPC {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"probe_write","arguments":{}}} to "/api/mcp"
     Then the response body "result.isError" equals true
     And the tool error code is "FORBIDDEN"

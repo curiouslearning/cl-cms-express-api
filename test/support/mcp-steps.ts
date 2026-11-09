@@ -1,7 +1,9 @@
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
 import { type ListedTool, type TokenPermission, type ToolContext, type ToolResult } from '@/features/mcp';
 import { mintToken, registerProbeTool, type TokenOwner } from './mcp-token-fixture';
-import { createTestContext, featurePath, type TestContext } from './test-app';
+import request from 'supertest';
+import { MOCK_USER_HEADER, MOCK_USERS } from '@/features/users';
+import { as, createTestContext, featurePath, type TestContext } from './test-app';
 
 /** Reads `a.b.0.c` out of a JSON value. */
 const pick = (value: unknown, dotted: string): unknown =>
@@ -19,6 +21,10 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
   let ownerEmail: string;
   let result: ToolResult | undefined;
   let listed: ListedTool[] | undefined;
+  let rest: { status: number; body: unknown } | undefined;
+  const remembered = new Map<string, string>();
+  /** `{{name}}` in a JSON text becomes a remembered value (an id from a REST call or an earlier tool result). */
+  const fill = (text: string): string => text.replace(/\{\{([^}]+)\}\}/g, (_m, name: string) => remembered.get(name) ?? `{{${name}}}`);
 
   beforeEach(async () => {
     ctx = createTestContext();
@@ -27,6 +33,8 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
     tool = null;
     result = undefined;
     listed = undefined;
+    rest = undefined;
+    remembered.clear();
   });
 
   afterEach(() => {
@@ -59,7 +67,60 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
 
   when(/^I call the tool "(.*)" with (.*)$/, async (name: string, json: string) => {
     const c = await authenticate();
-    result = c ? await ctx.mcp.callTool(c, name, JSON.parse(json)) : undefined;
+    result = c ? await ctx.mcp.callTool(c, name, JSON.parse(fill(json))) : undefined;
+  });
+
+  // Data set up (or compared against) through the REST API, as an admin: the tools must agree with it.
+  given(/^an admin sends (POST|PATCH) "(.*)" with (.*)$/, async (method: string, url: string, json: string) => {
+    const agent = as(ctx.app, 'admin');
+    const call = (method === 'POST' ? agent.post : agent.patch)(fill(url));
+    const response = await call.send(JSON.parse(fill(json)) as object);
+    rest = { status: response.status, body: response.body as unknown };
+    expect(response.status).toBeLessThan(300);
+  });
+
+  given(/^an admin uploads an MPEG audio file to "(.*)"$/, async (url: string) => {
+    const bytes = Buffer.from([0x49, 0x44, 0x33, 0x04, 0, 0, 0, 0, 0, 0, 0, 0, ...Array.from({ length: 52 }, (_, i) => i)]);
+    const response = await request(ctx.app).put(fill(url)).set(MOCK_USER_HEADER, MOCK_USERS.admin).attach('file', bytes, { filename: 'a.mp3', contentType: 'audio/mpeg' });
+    expect(response.status).toBeLessThan(300);
+  });
+
+  given(/^I remember the REST response field "(.*)" as "(.*)"$/, (dotted: string, name: string) => {
+    remembered.set(name, String(pick(rest?.body, dotted)));
+  });
+
+  given(/^I remember the result field "(.*)" as "(.*)"$/, (dotted: string, name: string) => {
+    remembered.set(name, String(pick((result as { structuredContent?: unknown } | undefined)?.structuredContent, dotted)));
+  });
+
+  then(/^the result equals the REST response of GET "(.*)"$/, async (url: string) => {
+    const response = await as(ctx.app, 'admin').get(fill(url));
+    expect(response.status).toBe(200);
+    expect((result as { structuredContent?: unknown } | undefined)?.structuredContent).toEqual(response.body);
+  });
+
+  then(/^the result "(.*)" matches the REST response of GET "(.*)"$/, async (dotted: string, url: string) => {
+    const response = await as(ctx.app, 'admin').get(fill(url));
+    expect(response.status).toBe(200);
+    expect(pick((result as { structuredContent?: unknown } | undefined)?.structuredContent, dotted)).toEqual(response.body);
+  });
+
+  then(/^the result "(.*)" is an? (string|number|boolean|null)$/, (dotted: string, kind: string) => {
+    const value = pick((result as { structuredContent?: unknown } | undefined)?.structuredContent, dotted);
+    expect(value === null ? 'null' : typeof value).toBe(kind);
+  });
+
+  then(/^the result "(.*)" starts with "(.*)"$/, (dotted: string, prefix: string) => {
+    const value = pick((result as { structuredContent?: unknown } | undefined)?.structuredContent, dotted);
+    expect(String(value).startsWith(fill(prefix))).toBe(true);
+  });
+
+  then(/^the error details should include "(.*)"$/, (text: string) => {
+    expect(JSON.stringify((result as { details?: unknown } | undefined)?.details)).toContain(fill(text));
+  });
+
+  then(/^the error message should include "(.*)"$/, (text: string) => {
+    expect((result as { message?: string } | undefined)?.message).toContain(fill(text));
   });
 
   then('the token should authenticate to nothing', async () => {
@@ -67,7 +128,19 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
   });
 
   then(/^the listed tool names should be "(.*)"$/, (names: string) => {
-    expect((listed ?? []).map((t) => t.name).sort().join(',')).toBe(names);
+    expect((listed ?? []).map((t) => t.name).filter((n) => n.startsWith('probe_')).sort().join(',')).toBe(names);
+  });
+
+  then(/^the listed tools should include "(.*)"$/, (names: string) => {
+    expect((listed ?? []).map((t) => t.name)).toEqual(expect.arrayContaining(names.split(',')));
+  });
+
+  then(/^the listed tools should not include "(.*)"$/, (names: string) => {
+    expect((listed ?? []).map((t) => t.name)).not.toEqual(expect.arrayContaining(names.split(',')));
+  });
+
+  then(/^the listed tool "(.*)" should be annotated read-only$/, (name: string) => {
+    expect((listed ?? []).find((t) => t.name === name)?.annotations.readOnlyHint).toBe(true);
   });
 
   then(/^the result is an error "(.*)"$/, (code: string) => {
@@ -80,7 +153,7 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
   });
 
   then(/^the result "(.*)" equals (.*)$/, (dotted: string, json: string) => {
-    expect(pick((result as { structuredContent?: unknown } | undefined)?.structuredContent, dotted)).toEqual(JSON.parse(json));
+    expect(pick((result as { structuredContent?: unknown } | undefined)?.structuredContent, dotted)).toEqual(JSON.parse(fill(json)));
   });
 
   then(/^the result "(.*)" has (\d+) items?$/, (dotted: string, count: string) => {

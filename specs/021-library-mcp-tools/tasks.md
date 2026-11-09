@@ -142,7 +142,7 @@ scenarios in the same commit (the contract scenario fails otherwise). No migrati
   - **Add**: `findAssetByKey` on `LibraryRepository` (mock, Postgres), `services` on both module return types and their
     index exports. No behaviour change.
 
-- [ ] T015 [US1] `libraryTools` skeleton, asset id/key resolver, summary/list/get/usages tools.
+- [x] T015 [US1] `libraryTools` skeleton, asset id/key resolver, summary/list/get/usages tools.
   - **Red first**: `library.read.mcp.feature` (`@tool:` tags) for `library_get_summary`, `library_list_assets`,
     `library_get_asset`, `library_get_asset_usages`: results equal the REST responses for the same data (summary
     counts, filters, `limit` 200 cap and 201 is VALIDATION, paging, `usedBy`), `id` and `key` give the same asset,

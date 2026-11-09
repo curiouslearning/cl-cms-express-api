@@ -7,13 +7,14 @@ import { languagesModule } from '@/features/languages';
 import { manifestsModule } from '@/features/manifests';
 import { createMcpRegistry, mcpRouter, setMcpContext, type McpConfig, type McpRegistry } from '@/features/mcp';
 import { createBearerStrategy, createTokenPrincipalResolver, mcpTokensModule } from '@/features/mcp-tokens';
-import { libraryModule } from '@/features/library';
+import { libraryModule, libraryTools } from '@/features/library';
 import { phonicsModule, phonicsReferenceProjector, PUBLIC_GRAPHEME_AUDIO_PATH, PUBLIC_WORD_AUDIO_PATH } from '@/features/phonics';
 import { previewsModule } from '@/features/previews';
 import { publishingModule } from '@/features/publishing';
 import { sessionModule, type AuthProviderName, type FirebaseAuthOptions } from '@/features/session';
 import { createTestHeaderStrategy, ensureTestAllowlist, usersModule } from '@/features/users';
 import { createAuthProvider, headersOf, requireAuth, requireSession, type AuthProvider, type AuthStrategy } from '@/shared/auth/auth';
+import type { AssetType } from '@/shared/data/asset-registry';
 import type { Repositories } from '@/shared/data/repositories';
 import { createCors, type CorsOptions } from '@/shared/http/cors';
 import { errorHandler, notFoundHandler } from '@/shared/http/error-handler';
@@ -239,6 +240,16 @@ export function buildCms({
     },
     sources: [{ types: ['grapheme', 'phoneme', 'word'], ...phonics.librarySource }],
   });
+  mcp.register(
+    libraryTools({
+      library: library.services,
+      languageExists: async (code) => (await repos.languages.findByCode(code)) !== undefined,
+      findAssetByKey: async (key) => {
+        const row = await repos.library.findAssetByKey(key);
+        return row ? { id: row.id, key: row.key, type: row.assetType as AssetType, languageCode: row.languageCode } : undefined;
+      },
+    }),
+  );
   const apps = appsModule({
     repository: repos.apps,
     fetchSchema: schemaFetcher,

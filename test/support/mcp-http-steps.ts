@@ -195,6 +195,18 @@ export const mcpHttpSteps: StepDefinitions = ({ given, when, then }) => {
     expect(Array.isArray(value) ? value.length : -1).toBe(Number(count));
   });
 
+  /** The probe tools of the listing (the feature tools registered by the real app are not part of these scenarios). */
+  const probeNames = (): string[] => {
+    const tools = pick(last().body, 'result.tools');
+    return (Array.isArray(tools) ? (tools as { name: string }[]) : []).map((t) => t.name).filter((n) => n.startsWith('probe_'));
+  };
+  then(/^the listing has (\d+) probe tools?$/, (count: string) => {
+    expect(probeNames()).toHaveLength(Number(count));
+  });
+  then(/^the listed probe tools are "(.*)"$/, (names: string) => {
+    expect(probeNames().sort().join(',')).toBe(names);
+  });
+
   then('the tool call succeeded', () => {
     expect(last().status).toBe(200);
     const body = last().body as { result?: { isError?: boolean }; error?: unknown };

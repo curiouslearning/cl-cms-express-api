@@ -21,6 +21,8 @@ export {
   type MockRegistry,
 } from './library.registry';
 export type { LibraryAssetRecord, LibraryRepository, SentenceRecord, SyllableRecord } from './library.repository';
+export { libraryTools } from './mcp/library.tools';
+export type { LibraryToolDeps, RegistryAsset } from './mcp/library.tool-support';
 export { baseKeyOf, slugOf } from './library.keys';
 export { seedLibrary } from './library.seed';
 export { sentenceFacts, syllableFacts } from './library.facts';

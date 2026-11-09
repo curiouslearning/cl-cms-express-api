@@ -134,4 +134,43 @@ rest of the languages module (CLT-156). The persistent audit log is CLT-145; MCP
 
 ## Tools
 
-No tools are registered yet.
+Every asset is named by `id` (a UUID) or by `key` (for example `sw.word.kitabu`): give exactly one. The language
+parameter is `language`. Audio URLs in results are absolute.
+
+### Library: reads
+
+Read tools answer what the REST library API answers for the same data. An `upload` token can call them.
+
+### `library_get_summary`
+
+- **Requires**: `read`
+- **Annotations**: readOnly=true, destructive=false, idempotent=true
+
+Input `{ language }`. Counts per asset type (grapheme, phoneme, syllable, word, sentence) with how many lack audio, and
+`latestSnapshotId`. Same as `GET /api/library/summary`. An unknown language is `VALIDATION`.
+
+### `library_list_assets`
+
+- **Requires**: `read`
+- **Annotations**: readOnly=true, destructive=false, idempotent=true
+
+Input `{ language, type, q?, tag?, audio? (missing|linked), usedBy? (any|none|<app id>), sort? (text|updatedAt), limit?
+(1-200, default 50), offset? }`. Returns `{ items, total, limit, offset }` as `GET /api/library/assets`; `audioUrl` is
+absolute. A `limit` over 200 is `VALIDATION`.
+
+### `library_get_asset`
+
+- **Requires**: `read`
+- **Annotations**: readOnly=true, destructive=false, idempotent=true
+
+Input `{ id }` or `{ key }`. One asset with its type-specific `detail` (a grapheme's sounds and notes, a word's
+segments, a phoneme's sounds) and `usedBy`, as `GET /api/library/assets/{id}`. Neither or both of `id` and `key` is
+`VALIDATION`; an unknown asset is `NOT_FOUND`.
+
+### `library_get_asset_usages`
+
+- **Requires**: `read`
+- **Annotations**: readOnly=true, destructive=false, idempotent=true
+
+Input `{ id }` or `{ key }`. Returns `{ usages }`: the live app contents that reference the asset (the array
+`GET /api/library/assets/{id}/usages` returns). An empty list means nothing uses it.
