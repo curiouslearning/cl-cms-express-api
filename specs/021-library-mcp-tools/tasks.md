@@ -35,7 +35,7 @@ scenarios in the same commit (the contract scenario fails otherwise). No migrati
     no input, no email, no `crmcp_` token.
   - **Add**: `callTool`, `mcp.errors.ts`, the next-step hint table.
 
-- [ ] T003 [US5] Token principal resolver (D7).
+- [x] T003 [US5] Token principal resolver (D7).
   - **Red first**: `mcp-tokens` scenarios: `createTokenPrincipalResolver` returns `{ tokenId, permission, user }` for a
     valid token; `null` for no header, a non-Bearer header, a wrong prefix, an unknown token, and an owner who is off
     the allowlist; the role is `lowerRole(owner, TOKEN_ROLE[permission])` (edit token of an admin: `user`; edit token

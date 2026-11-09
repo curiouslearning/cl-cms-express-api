@@ -1,0 +1,34 @@
+Feature: A bearer header resolves to a token principal
+
+  Background:
+    Given the allowlist has "admin@example.org" as "admin", "ed@example.org" as "user" and "con@example.org" as "contributor"
+
+  Scenario Outline: A valid token gives its id, permission and a role capped by both the token and its owner
+    Given "<owner>" owns an "<permission>" token
+    When the principal is resolved from that token as a Bearer header
+    Then the principal should have that token's id, permission "<permission>" and role "<role>"
+
+    Examples:
+      | owner             | permission | role        |
+      | admin@example.org | edit       | user        |
+      | admin@example.org | upload     | contributor |
+      | ed@example.org    | edit       | user        |
+      | con@example.org   | edit       | contributor |
+      | con@example.org   | upload     | contributor |
+
+  Scenario Outline: Anything that is not a valid token of an allowlisted owner resolves to nothing
+    Given "admin@example.org" owns an "edit" token
+    When the principal is resolved from <header>
+    Then there should be no principal
+
+    Examples:
+      | header                          |
+      | no Authorization header         |
+      | a Basic header                  |
+      | a Bearer header without prefix  |
+      | a Bearer header for an unknown crmcp_ token |
+
+  Scenario: An owner who is off the allowlist resolves to nothing
+    Given "gone@example.org" owns an "edit" token
+    When the principal is resolved from that token as a Bearer header
+    Then there should be no principal

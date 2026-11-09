@@ -95,6 +95,8 @@ export interface McpRegistry {
   register: (module: ToolModule) => void;
   /** Only the tools `ctx` may call. */
   listTools: (ctx: ToolContext) => ListedTool[];
+  /** A bearer header to a context for `callTool`/`listTools`, or null to refuse (no token, bad token, owner off the allowlist). */
+  authenticate: (headers: RequestHeaders, options: { publicBase: string }) => Promise<ToolContext | null>;
   /** Re-checks permission, validates the input, runs the handler and maps what it throws; logs every write call. */
   callTool: (ctx: ToolContext, name: string, input: unknown) => Promise<ToolResult>;
   /** Every registered tool, for the contract test and the catalogue. */
@@ -143,7 +145,7 @@ function compile(tool: RegisteredTool): Entry {
   return { tool, listed: { name, title, description, inputSchema, outputSchema, annotations } };
 }
 
-export function createMcpRegistry({ logger }: McpRegistryDeps): McpRegistry {
+export function createMcpRegistry({ resolvePrincipal, logger }: McpRegistryDeps): McpRegistry {
   const entries = new Map<string, Entry>();
 
   /** One `mcp tool write` line per `requires: edit` call, failure included. Never the input, the email or a token. */
@@ -181,6 +183,12 @@ export function createMcpRegistry({ logger }: McpRegistryDeps): McpRegistry {
     },
     listTools: (ctx) => [...entries.values()].filter(({ tool }) => mayCall(ctx, tool.requires)).map(({ listed }) => listed),
     tools: () => [...entries.values()].map(({ tool }) => tool),
+    authenticate: async (headers, { publicBase }) => {
+      const principal = await resolvePrincipal(headers);
+      if (!principal) return null;
+      const { user, tokenId, permission } = principal;
+      return { user, role: user.role, tokenId, permission, publicBase, ownerKey: user.email.toLowerCase(), touched: () => undefined };
+    },
     callTool: async (ctx, name, input) => {
       const entry = entries.get(name);
       if (!entry) {

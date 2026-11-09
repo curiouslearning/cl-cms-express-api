@@ -1,0 +1,87 @@
+import { defineFeature, loadFeature } from 'jest-cucumber';
+import { featurePath } from '@test/support/test-app';
+import type { Role } from '@/shared/auth/auth';
+import { createTokenPrincipalResolver, type TokenPrincipal } from '../mcp-tokens.principal';
+import { createMockMcpTokensRepository } from '../mcp-tokens.repository.mock';
+import { hashToken } from '../mcp-tokens.service';
+import type { TokenPermission } from '../mcp-tokens.types';
+
+const feature = loadFeature(featurePath(__dirname, 'mcp-tokens.principal.feature'));
+
+defineFeature(feature, (test) => {
+  let allowlist: Map<string, Role>;
+  let repository: ReturnType<typeof createMockMcpTokensRepository>;
+  let raw = '';
+  let tokenId = '';
+  let principal: TokenPrincipal | null;
+
+  const resolve = async (authorization?: string) => {
+    const resolver = createTokenPrincipalResolver({
+      repository,
+      findAllowlisted: (email) => Promise.resolve(allowlist.has(email) ? { email, role: allowlist.get(email) as Role } : undefined),
+    });
+    principal = await resolver({ get: (name) => (name.toLowerCase() === 'authorization' ? authorization : undefined) });
+  };
+
+  const background = ({ given }: { given: (m: RegExp, f: (...a: string[]) => void) => void }) => {
+    given(/^the allowlist has (.*)$/, (list: string) => {
+      allowlist = new Map([...list.matchAll(/"([^"]+)" as "([^"]+)"/g)].map((m): [string, Role] => [m[1] ?? '', m[2] as Role]));
+      repository = createMockMcpTokensRepository([]);
+    });
+  };
+
+  const owns = ({ given }: { given: (m: RegExp, f: (...a: string[]) => void | Promise<void>) => void }) => {
+    given(/^"(.*)" owns an? "(upload|edit)" token$/, async (owner: string, permission: string) => {
+      raw = 'crmcp_0123456789abcdef0123456789abcdef';
+      tokenId = `tok-${owner}-${permission}`;
+      await repository.insert({
+        id: tokenId,
+        ownerEmail: owner,
+        name: 'test',
+        permission: permission as TokenPermission,
+        tokenHash: hashToken(raw),
+        last4: raw.slice(-4),
+        createdAt: new Date('2026-01-01T00:00:00Z'),
+      });
+    });
+  };
+
+  test('A valid token gives its id, permission and a role capped by both the token and its owner', (steps) => {
+    background(steps);
+    owns(steps);
+    steps.when(/^the principal is resolved from that token as a Bearer header$/, () => resolve(`Bearer ${raw}`));
+    steps.then(/^the principal should have that token's id, permission "(.*)" and role "(.*)"$/, (permission: string, role: string) => {
+      expect(principal).toEqual({
+        tokenId,
+        permission,
+        user: expect.objectContaining({ role, credential: 'bearer' }) as unknown,
+      });
+    });
+  });
+
+  test('Anything that is not a valid token of an allowlisted owner resolves to nothing', (steps) => {
+    background(steps);
+    owns(steps);
+    steps.when(/^the principal is resolved from (.*)$/, (header: string) => {
+      const headers: Record<string, string | undefined> = {
+        'no Authorization header': undefined,
+        'a Basic header': 'Basic YTpi',
+        'a Bearer header without prefix': 'Bearer abcdef',
+        'a Bearer header for an unknown crmcp_ token': 'Bearer crmcp_unknown',
+      };
+      return resolve(headers[header]);
+    });
+    steps.then('there should be no principal', () => {
+      expect(principal).toBeNull();
+    });
+  });
+
+  test('An owner who is off the allowlist resolves to nothing', (steps) => {
+    background(steps);
+    owns(steps);
+    steps.when(/^the principal is resolved from that token as a Bearer header$/, () => resolve(`Bearer ${raw}`));
+    steps.then('there should be no principal', () => {
+      expect(principal).toBeNull();
+    });
+  });
+});

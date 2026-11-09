@@ -1,0 +1,39 @@
+import { defineFeature, loadFeature } from 'jest-cucumber';
+import { featurePath } from '@test/support/test-app';
+import { createMcpRegistry, type PrincipalResolver, type ToolContext } from '../index';
+import { capturingLogger } from './mcp.test-support';
+
+const feature = loadFeature(featurePath(__dirname, 'mcp.authenticate.service.feature'));
+
+defineFeature(feature, (test) => {
+  let resolvePrincipal: PrincipalResolver;
+  let ctx: ToolContext | null;
+
+  const authenticate = async (publicBase: string) => {
+    const registry = createMcpRegistry({ resolvePrincipal, logger: capturingLogger().logger });
+    ctx = await registry.authenticate({ get: () => 'Bearer crmcp_x' }, { publicBase });
+  };
+
+  test('A principal becomes a context carrying the public base and the lowercased owner key', ({ given, when, then }) => {
+    given(/^a resolver that answers an "(upload|edit)" token "(.*)" owned by "(.*)"$/, (permission: 'upload' | 'edit', tokenId: string, email: string) => {
+      resolvePrincipal = () => Promise.resolve({ tokenId, permission, user: { email, role: 'user', credential: 'bearer' } });
+    });
+    when(/^I authenticate with the public base "(.*)"$/, authenticate);
+    then(
+      /^the context should have token id "(.*)", permission "(.*)", publicBase "(.*)" and owner key "(.*)"$/,
+      (tokenId: string, permission: string, publicBase: string, ownerKey: string) => {
+        expect(ctx).toMatchObject({ tokenId, permission, publicBase, ownerKey, role: 'user' });
+      },
+    );
+  });
+
+  test('A resolver that answers nothing refuses the request', ({ given, when, then }) => {
+    given('a resolver that answers nothing', () => {
+      resolvePrincipal = () => Promise.resolve(null);
+    });
+    when(/^I authenticate with the public base "(.*)"$/, authenticate);
+    then('there should be no context', () => {
+      expect(ctx).toBeNull();
+    });
+  });
+});
