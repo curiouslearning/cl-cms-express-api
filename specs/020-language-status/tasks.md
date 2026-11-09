@@ -16,7 +16,7 @@ in the same commit (T002). `docs/openapi.yaml` is updated in the task that adds 
 
 ## Phase 1: Foundation
 
-- [ ] T001 [US1] Reusable state machine, typed error, metadata, `describe()`, router and `statusColumn` (no migration; FR-003, FR-003a, FR-003b, SC-005).
+- [X] T001 [US1] Reusable state machine, typed error, metadata, `describe()`, router and `statusColumn` (no migration; FR-003, FR-003a, FR-003b, SC-005).
   - **Red first**: `src/shared/state-machine/__tests__/state-machine.feature` with an invented non-language machine (for
     example `order`: placed, shipped, cancelled): `can` true/false per pair, `next` lists allowed targets in declared order,
     `assertTransition` passes for an allowed move and throws `InvalidTransitionError` (409, code `INVALID_TRANSITION`, message
