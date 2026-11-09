@@ -1,7 +1,6 @@
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
-import { z } from 'zod';
-import { defineTool, type ListedTool, type TokenPermission, type ToolContext, type ToolResult } from '@/features/mcp';
-import { mintToken, type TokenOwner } from './mcp-token-fixture';
+import { type ListedTool, type TokenPermission, type ToolContext, type ToolResult } from '@/features/mcp';
+import { mintToken, registerProbeTool, type TokenOwner } from './mcp-token-fixture';
 import { createTestContext, featurePath, type TestContext } from './test-app';
 
 /** Reads `a.b.0.c` out of a JSON value. */
@@ -50,23 +49,7 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
   });
 
   given(/^a probe tool "(.*)" that requires "(read|upload|edit)" and echoes its input$/, (name: string, requires: 'read' | 'upload' | 'edit') => {
-    ctx.mcp.register({
-      tools: [
-        defineTool<{ text?: string | undefined }, { echoed: unknown; owner: string }>({
-          name,
-          title: name,
-          description: `Probe tool ${name}`,
-          inputSchema: z.object({ text: z.string().optional() }).strict(),
-          outputSchema: z.object({ echoed: z.unknown(), owner: z.string() }),
-          annotations:
-            requires === 'read'
-              ? { readOnlyHint: true, destructiveHint: false, idempotentHint: true }
-              : { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
-          requires,
-          handler: (c, input) => Promise.resolve({ echoed: input, owner: c.ownerKey }),
-        }),
-      ],
-    });
+    registerProbeTool(ctx, name, requires);
   });
 
   when(/^I list the tools$/, async () => {

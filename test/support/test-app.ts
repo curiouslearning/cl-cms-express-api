@@ -4,7 +4,7 @@ import path from 'node:path';
 import type { Express } from 'express';
 import request from 'supertest';
 import { createAppWithCms, startCms, type Mount, type RateLimits } from '@/app';
-import type { McpRegistry } from '@/features/mcp';
+import type { McpConfig, McpRegistry } from '@/features/mcp';
 import { SchemaFetchError, type SchemaFetcher } from '@/features/apps';
 import { createGoogleKeyStore, type AuthProviderName } from '@/features/session';
 import { MOCK_USER_HEADER, MOCK_USERS } from '@/features/users';
@@ -96,6 +96,8 @@ export interface TestContextOptions {
   seedTestAllowlist?: boolean;
   /** Routers mounted next to the real ones, e.g. a probe behind the `token` guard. */
   extraMounts?: Mount[];
+  /** MCP_ENABLED and the MCP limits (default: on, 120 and 30). */
+  mcp?: McpConfig;
 }
 
 /**
@@ -117,6 +119,7 @@ export function createTestContext({
   secureCookies = false,
   seedTestAllowlist = false,
   extraMounts = [],
+  mcp,
 }: TestContextOptions = {}): TestContext {
   const firebaseKeys = createFakeKeyServer();
   const firebase =
@@ -156,6 +159,7 @@ export function createTestContext({
     schemaFetcher: schemas.fetcher,
     publicApiBase,
     trustProxy,
+    ...(mcp ? { mcp } : {}),
   }, { extraMounts });
   return {
     app,

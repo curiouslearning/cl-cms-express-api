@@ -4,7 +4,7 @@ import request, { type Response } from 'supertest';
 import type { Mount } from '@/app';
 import { mcpContextOf, type TokenPermission } from '@/features/mcp';
 import { MOCK_USERS } from '@/features/users';
-import { mintToken, type TokenOwner } from './mcp-token-fixture';
+import { mintToken, registerProbeTool, type TokenOwner } from './mcp-token-fixture';
 import { createTestContext, featurePath, type TestContext, type TestContextOptions } from './test-app';
 
 const pick = (value: unknown, dotted: string): unknown =>
@@ -28,6 +28,7 @@ export const mcpHttpSteps: StepDefinitions = ({ given, when, then }) => {
   let authorization: string | null;
   let ownerEmail: string | undefined;
   let cookie: string | null;
+  let accept: string | null;
   let response: Response | undefined;
 
   const rebuild = async (extra: TestContextOptions): Promise<void> => {
@@ -44,6 +45,7 @@ export const mcpHttpSteps: StepDefinitions = ({ given, when, then }) => {
     authorization = null;
     ownerEmail = undefined;
     cookie = null;
+    accept = 'application/json, text/event-stream';
     response = undefined;
   });
 
@@ -60,6 +62,7 @@ export const mcpHttpSteps: StepDefinitions = ({ given, when, then }) => {
     let req = request(ctx.app)[method](url);
     if (authorization !== null) req = req.set('Authorization', authorization);
     if (cookie !== null) req = req.set('Cookie', cookie);
+    if (accept !== null) req = req.set('Accept', accept);
     if (body !== undefined) req = req.set('Content-Type', 'application/json').send(body);
     response = await req;
   };
@@ -91,6 +94,30 @@ export const mcpHttpSteps: StepDefinitions = ({ given, when, then }) => {
     expect(cookie).not.toBeNull();
   });
 
+  given('the MCP endpoint is turned off', async () => {
+    await rebuild({ mcp: { enabled: false, rateMax: 120, writeRateMax: 30 } });
+  });
+
+  given(/^a probe tool "(.*)" that requires "(read|upload|edit)" and echoes its input$/, (name: string, requires: 'read' | 'upload' | 'edit') => {
+    registerProbeTool(ctx, name, requires);
+  });
+
+  given(/^the Accept header is "(.*)"$/, (value: string) => {
+    accept = value;
+  });
+
+  given('there is no Accept header', () => {
+    accept = null;
+  });
+
+  when(/^I POST the JSON-RPC (\{.*\}) to "(.*)"$/, async (json: string, url: string) => {
+    await send('post', url, json);
+  });
+
+  when(/^I POST the JSON array (\[.*\]) to "(.*)"$/, async (json: string, url: string) => {
+    await send('post', url, json);
+  });
+
   when(/^I (GET|POST|DELETE) "(.*)"$/, async (method: string, url: string) => {
     await send(method.toLowerCase() as 'get' | 'post' | 'delete', url, method === 'POST' ? '{}' : undefined);
   });
@@ -109,6 +136,10 @@ export const mcpHttpSteps: StepDefinitions = ({ given, when, then }) => {
 
   then(/^the response header "(.*)" is "(.*)"$/, (name: string, value: string) => {
     expect(last().headers[name.toLowerCase()]).toBe(value.replace(/\\"/g, '"'));
+  });
+
+  then(/^the response should have no header "(.*)"$/, (name: string) => {
+    expect(last().headers[name.toLowerCase()]).toBeUndefined();
   });
 
   then(/^the response body "(.*)" equals (.*)$/, (dotted: string, json: string) => {

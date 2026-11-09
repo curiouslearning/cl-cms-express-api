@@ -91,7 +91,7 @@ scenarios in the same commit (the contract scenario fails otherwise). No migrati
   - **Add**: `src/features/mcp/mcp.server.ts` (low-level `Server`, `ListToolsRequestSchema` and `CallToolRequestSchema`
     handlers, result mapping). Proves the SDK works with Express 5 and zod 4.
 
-- [ ] T009 [US7] The `/api/mcp` mount: transport, body limit, `MCP_ENABLED`.
+- [x] T009 [US7] The `/api/mcp` mount: transport, body limit, `MCP_ENABLED`.
   - **Red first**: `mcp.http.api.feature`: a valid token POSTs `initialize`, `tools/list` and `tools/call` and gets 200
     JSON-RPC results (a notification gets 202), stateless (no session id header, two requests are independent); `GET`
     and `DELETE` with a token are 405 with `Allow: POST` while no token is 401 first; an array body is 400 with

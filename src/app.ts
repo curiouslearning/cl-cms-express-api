@@ -5,7 +5,7 @@ import { enginesModule } from '@/features/engines';
 import { healthModule } from '@/features/health';
 import { languagesModule } from '@/features/languages';
 import { manifestsModule } from '@/features/manifests';
-import { createMcpRegistry, setMcpContext, type McpConfig, type McpRegistry } from '@/features/mcp';
+import { createMcpRegistry, mcpRouter, setMcpContext, type McpConfig, type McpRegistry } from '@/features/mcp';
 import { createBearerStrategy, createTokenPrincipalResolver, mcpTokensModule } from '@/features/mcp-tokens';
 import { libraryModule } from '@/features/library';
 import { phonicsModule, phonicsReferenceProjector, PUBLIC_GRAPHEME_AUDIO_PATH, PUBLIC_WORD_AUDIO_PATH } from '@/features/phonics';
@@ -18,7 +18,7 @@ import type { Repositories } from '@/shared/data/repositories';
 import { createCors, type CorsOptions } from '@/shared/http/cors';
 import { errorHandler, notFoundHandler } from '@/shared/http/error-handler';
 import { createLogger, errorFields, requestLogger, type Logger } from '@/shared/http/logging';
-import { UnauthorizedError } from '@/shared/http/errors';
+import { NotFoundError, UnauthorizedError } from '@/shared/http/errors';
 import { publicBaseOf } from '@/shared/http/public-base';
 import { createRateLimiter } from '@/shared/http/rate-limit';
 import { securityHeaders } from '@/shared/http/security-headers';
@@ -70,6 +70,11 @@ export interface RateLimits {
   now?: () => number;
 }
 
+/** The `/api/mcp` mount's body limit: tool inputs are small, but a batch of audio-less assets is not tiny. */
+export const MCP_JSON_LIMIT = '8mb';
+
+const DEFAULT_MCP_CONFIG: McpConfig = { enabled: true, rateMax: 120, writeRateMax: 30 };
+
 const DEFAULT_RATE_LIMITS: RateLimits = { enabled: true, max: 300, authMax: 10 };
 
 /** Mounts the limiters before the resources. Previews are exempt: a game loads many assets through its capability URL. */
@@ -113,6 +118,8 @@ export interface Mount {
    * errors carry it too.
    */
   cacheControl?: string;
+  /** false: the mount stays (and stays documented) but answers 404 to every method, before any guard. */
+  enabled?: boolean;
 }
 
 /** Whether `path` is `prefix` or under it; routing ignores case, so this does too. */
@@ -139,6 +146,7 @@ export type CmsDeps = Pick<
   | 'readiness'
   | 'schemaFetcher'
   | 'publicApiBase'
+  | 'mcp'
 >;
 
 export interface Cms {
@@ -161,6 +169,7 @@ export function buildCms({
   readiness = { isDraining: () => false },
   schemaFetcher = createHttpSchemaFetcher(),
   publicApiBase,
+  mcp: mcpConfig = DEFAULT_MCP_CONFIG,
 }: CmsDeps): Cms {
   const findAllowlisted = (email: string) => repos.users.findByEmail(email);
   const session = sessionModule({
@@ -315,6 +324,8 @@ export function buildCms({
     { path: '/api/syllables', access: 'signed-in', router: library.syllables },
     { path: '/api/sentences', access: 'signed-in', router: library.sentences },
     { path: '/api/mcp-tokens', access: 'session', router: mcpTokensModule({ repository: repos.mcpTokens }) },
+    // MCP clients (spec 021): token only, behind its own body limit, stateless JSON-RPC.
+    { path: '/api/mcp', access: 'token', router: mcpRouter({ registry: mcp }), jsonLimit: MCP_JSON_LIMIT, enabled: mcpConfig.enabled },
     { path: '/api/apps', access: 'signed-in', router: apps.apps, jsonLimit: APPS_JSON_LIMIT },
     // Public: launched apps fetch their content from their own origin, without the CMS session (spec 010).
     { path: PUBLIC_CONTENTS_PATH, access: 'public', router: apps.publicContents, anyOrigin: true },
@@ -442,7 +453,13 @@ export function createAppWithCms(deps: AppDeps, extra: { extraMounts?: Mount[] }
   });
   mountRateLimits(app, deps.rateLimits ?? DEFAULT_RATE_LIMITS);
 
-  for (const { path, access, router, jsonLimit } of mounts) {
+  for (const { path, access, router, jsonLimit, enabled = true } of mounts) {
+    if (!enabled) {
+      app.use(path, (req, _res, next) => {
+        next(new NotFoundError(`Route ${req.method} ${req.baseUrl}${req.path} not found`));
+      });
+      continue;
+    }
     const bodyParser = jsonLimit === undefined ? [] : [express.json({ limit: jsonLimit })];
     app.use(path, ...guardsFor(access, auth, mcp, deps.publicApiBase), ...bodyParser, router);
   }

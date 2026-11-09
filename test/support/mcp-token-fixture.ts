@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import type { TokenPermission } from '@/features/mcp';
+import { z } from 'zod';
+import { defineTool, type Requires, type TokenPermission } from '@/features/mcp';
 import { hashToken, MCP_TOKEN_PREFIX } from '@/features/mcp-tokens';
 import { MOCK_USERS } from '@/features/users';
 import type { TestContext } from './test-app';
@@ -29,4 +30,25 @@ export async function mintToken(
     createdAt: new Date('2026-10-01T00:00:00.000Z'),
   });
   return { raw, ownerEmail };
+}
+
+/** Registers a probe tool `name` that echoes its input and the owner's key; annotations fit `requires`. */
+export function registerProbeTool(ctx: Pick<TestContext, 'mcp'>, name: string, requires: Requires): void {
+  ctx.mcp.register({
+    tools: [
+      defineTool<{ text?: string | undefined }, { echoed: unknown; owner: string }>({
+        name,
+        title: name,
+        description: `Probe tool ${name}`,
+        inputSchema: z.object({ text: z.string().optional() }).strict(),
+        outputSchema: z.object({ echoed: z.unknown(), owner: z.string() }),
+        annotations:
+          requires === 'read'
+            ? { readOnlyHint: true, destructiveHint: false, idempotentHint: true }
+            : { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+        requires,
+        handler: (c, input) => Promise.resolve({ echoed: input, owner: c.ownerKey }),
+      }),
+    ],
+  });
 }
