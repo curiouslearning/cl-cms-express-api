@@ -52,7 +52,7 @@ scenarios in the same commit (the contract scenario fails otherwise). No migrati
     token's owner is removed; When I call the tool "x" with <json>; When I list the tools; Then the result is /is
     an error "CODE"; Then the result "path" equals / has N items), registered with `autoBindSteps` like `api-steps.ts`.
 
-- [ ] T005 [US6] Catalogue and contract scenario.
+- [x] T005 [US6] Catalogue and contract scenario.
   - **Red first**: `mcp.contract.feature`: for every registered tool a `### \`name\`` entry in `docs/mcp-tools.md`
     with matching `requires` and annotations, and a `@tool:<name>` scenario in some `*.mcp.feature` file; every
     catalogue entry has a registered tool; fixture-based scenarios prove it fails for a tool without an entry and
