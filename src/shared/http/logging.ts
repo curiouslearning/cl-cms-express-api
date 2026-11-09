@@ -120,13 +120,21 @@ const isDatabaseError = (error: Error): boolean => {
   return error.name === 'DrizzleQueryError' || error.name === 'DatabaseError' || typeof fields.severity === 'string' || typeof fields.routine === 'string';
 };
 
+/** A stack without its message lines: from the first `    at ` frame on (nothing when there is none). */
+const framesOf = (stack: string): string => {
+  const first = stack.search(/^\s+at /m);
+  return first < 0 ? '' : stack.slice(first);
+};
+
 /** Errors become `{ name, message }` (a database error: `{ name, code }`, never its message); the stack only at debug level. */
 export const errorFields = (error: unknown, withStack: boolean): LogFields => {
   if (!(error instanceof Error)) return { err: { message: String(error) } };
   const stack = withStack && error.stack ? { stack: error.stack } : {};
   if (isDatabaseError(error)) {
+    // The stack's first line(s) repeat the message, which is never logged for these errors: keep the frames only.
+    const frames = withStack && error.stack ? { stack: framesOf(error.stack) } : {};
     const code = (error as Error & { code?: unknown }).code ?? (error.cause as { code?: unknown } | undefined)?.code;
-    return { err: { name: error.name, ...(typeof code === 'string' ? { code } : {}), ...stack } };
+    return { err: { name: error.name, ...(typeof code === 'string' ? { code } : {}), ...frames } };
   }
   return { err: { name: error.name, message: error.message, ...stack } };
 };

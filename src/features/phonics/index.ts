@@ -34,6 +34,7 @@ export { createMockPhonicsRepository, mockDeleteGraphemeBehindGuard } from './ph
 export { phonicsFixtures } from './phonics.fixtures';
 export { graphemeFacts, phonemeFacts, wordFacts } from './phonics.registry';
 export { countPhonicsRows, createPostgresPhonicsRepository, lockReferenceTargets, seedPhonics } from './phonics.repository.postgres';
+export { normalizeTags } from './phonics.repository';
 export type { ReferenceTargetKey } from './phonics.repository';
 export { graphemeSoundsTable, graphemesTable, phonemesTable, wordSegmentsTable, wordsTable } from './phonics.schema';
 export type { Grapheme, Phoneme, PhonemeRef, SegmentSound, Sound, Usage, Word, WordSegment } from './phonics.types';

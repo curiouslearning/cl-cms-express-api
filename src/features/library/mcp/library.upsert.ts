@@ -145,19 +145,22 @@ export async function planUpsert(
     const patch: Record<string, unknown> = {};
     for (const [name, value] of Object.entries(fields)) {
       if (item[name] === undefined || name === adapter.keyField) continue;
-      if (!sameJson(current.fields[name], value)) {
+      const normalize = (v: unknown): unknown => adapter.normalizeField ? adapter.normalizeField(name, v) : v;
+      if (!sameJson(normalize(current.fields[name]), normalize(value))) {
         before[name] = current.fields[name];
         after[name] = value;
         patch[name] = value;
       }
     }
     let references: readonly string[] = [];
+    let referencesChanged = false;
     if (refs && item[refs.field] !== undefined) {
       if (refs.mode === 'replace') {
         if (!sameJson(current.references, ids)) {
           before[refs.field] = current.references;
           after[refs.field] = ids;
           references = ids;
+          referencesChanged = true;
         }
       } else {
         const known = new Set(current.references);
@@ -175,7 +178,7 @@ export async function planUpsert(
       unchanged += 1;
       continue;
     }
-    updates.push({ index, id: current.id, key: row?.key ?? '', fields: patch, references });
+    updates.push({ index, id: current.id, key: row?.key ?? '', fields: patch, references, ...(referencesChanged ? { referencesChanged } : {}) });
     changed.push({ index, key: row?.key ?? key, before, after });
   }
 

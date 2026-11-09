@@ -18,6 +18,8 @@ export interface PlannedWrite {
   fields: Record<string, unknown>;
   /** The resolved reference ids to set (replace mode: all of them) or add (add mode: only the new ones). */
   references: readonly string[];
+  /** For a change in `replace` mode: the reference list changes (it may become empty, which `references` alone cannot say). */
+  referencesChanged?: boolean;
 }
 
 /** What the registry stores for a written asset. */
@@ -42,6 +44,8 @@ export interface UpsertAdapter {
   readonly keyField: string;
   /** The item's fields as they would be stored (defaults applied for a new asset), key included. */
   fieldsOf: (item: Record<string, unknown>) => Record<string, unknown>;
+  /** A field's value as the service stores it, applied to both sides before they are compared (default: as it is). */
+  normalizeField?: (name: string, value: unknown) => unknown;
   /** The item field holding references to other assets, when the type has one. */
   readonly references?: {
     /** The field name in the item and in `before`/`after` (`segments`, `sounds`). */

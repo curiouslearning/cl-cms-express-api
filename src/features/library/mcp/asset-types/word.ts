@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { phonicsFields } from '@/features/phonics';
+import { normalizeTags, phonicsFields } from '@/features/phonics';
 import { invalidField, type LibraryToolDeps } from '../library.tool-support';
 import { referenceErrors, type ReferenceResolver } from '../library.references';
 import { defineAdapter } from './adapter';
@@ -72,6 +72,8 @@ export const wordAdapter = ({ phonics, upsert: batch }: Pick<LibraryToolDeps, 'p
       itemFields: { text, segments, gloss: gloss.optional(), tags: tags.optional() },
       keyField: 'text',
       references: { field: 'segments', slot: 'word.segment', mode: 'replace' },
+      // Tags are stored as null when empty: both sides are compared as the service stores them.
+      normalizeField: (name, value) => (name === 'tags' ? normalizeTags(value as string[] | null | undefined) : value),
       fieldsOf: (item) => ({ text: item['text'], gloss: item['gloss'] ?? null, tags: item['tags'] ?? [] }),
       existing: async (language) =>
         new Map(
@@ -91,7 +93,7 @@ export const wordAdapter = ({ phonics, upsert: batch }: Pick<LibraryToolDeps, 'p
         return ids;
       },
       writeDependents: (unit, creates, updates) =>
-        batch.phonics.setWordSegments(unit, [...creates, ...updates.filter((u) => u.references.length > 0)].map((w) => ({ wordId: w.id, soundIds: w.references }))),
+        batch.phonics.setWordSegments(unit, [...creates, ...updates.filter((u) => u.referencesChanged === true)].map((w) => ({ wordId: w.id, soundIds: w.references }))),
       registryFacts: (unit, ids) => batch.phonics.registryFacts(unit, ids),
     },
     audio: {

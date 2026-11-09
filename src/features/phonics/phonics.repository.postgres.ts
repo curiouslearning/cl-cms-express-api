@@ -435,6 +435,8 @@ export function createPostgresPhonicsRepository(
     updateGraphemes: (updates, handle) => updateEach(asTransaction(handle), graphemesTable, updates, (patch) => patch),
     insertGraphemeSounds: async (rows, handle) => {
       const tx = asTransaction(handle);
+      // Existing graphemes (an upsert adding sounds) are written under the per-language lock of `UnitOfWork.run({ language })`,
+      // which serialises upserts of one language, and their rows are locked FOR UPDATE here and in `lockAssets`.
       // Lock order: graphemes (sorted), then phonemes (sorted): the unit never waits on a lock it holds the other half of.
       const graphemeIds = await lockedIds(tx, graphemesTable, rows.map((r) => r.graphemeId), 'update');
       const phonemeIds = await lockedIds(tx, phonemesTable, rows.map((r) => r.phonemeId), 'share');

@@ -324,7 +324,7 @@ for a phoneme; exact, case-sensitive, NFC) and created, changed or left alone. I
 |---|---|
 | phoneme | `{ label, ipa? }` |
 | grapheme | `{ text, notes?, sounds?: (phoneme label or id)[] }`: sounds are added, never removed |
-| word | `{ text, segments, gloss?, tags? }`: segments in any form `library_create_asset` accepts |
+| word | `{ text, segments, gloss?, tags? }`: segments in any form `library_create_asset` accepts; `segments: []` removes all of the word's segments (as `PATCH /api/words/{id}` allows) |
 | syllable | `{ text }` |
 | sentence | `{ text, gloss? }` |
 

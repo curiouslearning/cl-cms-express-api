@@ -94,6 +94,29 @@ Feature: library_upsert_assets apply (spec 021, T026)
     Then the result "unchanged" equals false
 
   @tool:library_upsert_assets
+  Scenario: A word changed to no segments has its segments removed, as REST allows
+    Given an "edit" token owned by a "user"
+    And I apply the upsert {"language":"en","type":"word","items":[{"text":"cat","segments":["c","a","t"]}]}
+    When I apply the upsert {"language":"en","type":"word","items":[{"text":"cat","segments":[]}]}
+    Then the result "changed" has 1 items
+    When I call the tool "library_get_asset" with {"key":"en.word.cat"}
+    Then the result "detail.segments" has 0 items
+    When I apply the upsert {"language":"en","type":"word","items":[{"text":"cat","segments":[]}]}
+    Then the result "unchanged" equals 1
+
+  @tool:library_upsert_assets
+  Scenario: Applying the same import twice finds nothing to change, whatever the tags
+    Given an "edit" token owned by a "user"
+    And I apply the upsert {"language":"en","type":"word","items":[{"text":"cat","segments":["c","a","t"],"tags":[]},{"text":"act","segments":["a","c","t"]},{"text":"cab","segments":["c","a","b"],"tags":["x"]}]}
+    When I apply the upsert {"language":"en","type":"word","items":[{"text":"cat","segments":["c","a","t"],"tags":[]},{"text":"act","segments":["a","c","t"]},{"text":"cab","segments":["c","a","b"],"tags":["x"]}]}
+    Then the result "changed" has 0 items
+    And the result "unchanged" equals 3
+    When I apply the upsert {"language":"en","type":"word","items":[{"text":"cab","segments":["c","a","b"],"tags":[]}]}
+    Then the result "changed" has 1 items
+    When I apply the upsert {"language":"en","type":"word","items":[{"text":"cab","segments":["c","a","b"],"tags":[]}]}
+    Then the result "unchanged" equals 1
+
+  @tool:library_upsert_assets
   Scenario: A plan with any conflict is CONFLICT listing them, and nothing is written
     Given an "edit" token owned by a "user"
     When I apply the upsert {"language":"en","type":"word","items":[{"text":"cat","segments":["c","a","t"]},{"text":"zed","segments":["c","zz"]}]}
