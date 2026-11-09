@@ -44,3 +44,7 @@ Feature: The tool catalogue and the scenarios cover every registered tool
     Then the catalogue should have the headings "Connect a client" and "Add a tool module"
     And its Claude Code snippet should name "/api/mcp" and "crmcp_"
     And its Claude Desktop snippet should name "/api/mcp" and "crmcp_"
+
+  Scenario: The catalogue documents examples, adding an asset type and the upsert workflow
+    Then the catalogue should have the headings "Examples" and "Add an asset type"
+    And the catalogue should have the headings "The upsert workflow" and "Permission matrix"

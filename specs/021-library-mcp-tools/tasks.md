@@ -263,7 +263,7 @@ scenarios in the same commit (the contract scenario fails otherwise). No migrati
     non-`read` tool is charged to the write bucket and every `read` tool is not (outline over `registry.tools()`).
   - **Add**: scenarios and steps only (plus any fix they expose).
 
-- [ ] T028 [Polish] Catalogue completeness, docs, final gates.
+- [x] T028 [Polish] Catalogue completeness, docs, final gates.
   - **Verify**: `docs/mcp-tools.md` reads as a whole (every tool, an example per tool family, the "Connect a client",
     "Add a tool module" and adding-an-asset-type guides); the contract scenario is green; `npm run typecheck`, `npm run lint`,
     `npm run test:coverage`, `npm run test:db`, `npm run build` pass; migrations are unchanged and `docs/openapi.yaml`

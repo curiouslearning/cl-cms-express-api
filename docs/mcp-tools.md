@@ -362,3 +362,50 @@ steps in order. Reading the class is reading the whole operation; each step name
 
 No repository writes a registry entry or another model as a side effect, and there are no database triggers: a
 repository's batch write touches its own table only. A failure in any step rolls back every write of the earlier steps.
+
+## Examples
+
+One call per tool family, as the arguments of `tools/call`.
+
+**Reads** (any token): `library_get_summary { "language": "sw" }`, then
+`library_list_assets { "language": "sw", "type": "word", "audio": "missing", "limit": 20 }` to find words without audio,
+then `library_get_asset { "key": "sw.word.kitabu" }`.
+
+**Create, update, delete**: `library_create_asset { "type": "word", "language": "sw", "text": "kitabu", "segments":
+["k","i","t","a","b","u"], "gloss": "book" }`, then `library_update_asset { "key": "sw.word.kitabu", "tags": ["noun"] }`.
+`library_delete_asset { "key": "sw.word.kitabu" }` is refused with `REFERENCED` while an app content uses it.
+
+**Grapheme sounds**: `library_add_grapheme_sound { "key": "sw.grapheme.sh", "phoneme": "ʃ" }`.
+
+**Audio and images** (base64, at most 5 MB decoded): `library_set_audio { "key": "sw.word.kitabu", "mimeType":
+"audio/mpeg", "dataBase64": "SUQzBAAA..." }`; for a grapheme add `"soundId"`. `library_set_image { "key":
+"sw.grapheme.sh", "mimeType": "image/png", "dataBase64": "iVBORw0K..." }`.
+
+**Bulk import with a dry run**: `library_upsert_assets { "language": "sw", "type": "word", "items": [ { "text":
+"kitabu", "segments": ["k","i","t","a","b","u"] } ] }` returns the plan and its `planHash`; send the same call with
+`"dryRun": false, "expectedPlanHash": "<planHash>"` to apply it.
+
+**Snapshots**: `library_create_snapshot { "language": "sw" }` returns the latest snapshot unchanged (`unchanged: true`)
+when nothing changed since it.
+
+## Add an asset type
+
+A new library asset type is one `AssetTypeAdapter` (`src/features/library/mcp/asset-types/<type>.ts`, built with
+`defineAdapter`); the tools do not change, and neither does the tool list:
+
+1. **Fields.** `createFields`, `updateFields` and `viewFields` (Zod). `library_create_asset`, `library_update_asset` and
+   `library_delete_asset` build their `type` union and their descriptions from the registered adapters.
+2. **Calls.** `create`, `update` and `remove` call the owning feature's service layer (the adapter's deps are ports
+   wired in `src/app.ts`; the library never imports another feature).
+3. **Media (optional).** An `audio` and/or `image` member (`set`, `remove`) makes `library_set_audio` and
+   `library_set_image` accept the type.
+4. **Bulk import (optional).** An `upsert` member (`UpsertAdapter`): the item fields and natural key, how an item is
+   compared with `existing` assets, `writeAssets` (and `writeDependents`) for the type's own tables through narrow batch
+   writes that take the unit's handle, and `registryFacts`. The `UpsertAssetsWorkflow` does the rest; no repository
+   writes registry entries.
+5. **References (optional).** A new way to name another asset inside an item is one entry in `library.references.ts`
+   (a reference form under a slot): no new tool and no schema change.
+6. **Register.** Add the adapter to the list in `libraryTools`, or pass it as `extraAdapters` in a test.
+7. **Scenarios.** `library.adapters.service.feature` registers a made-up type and proves the three generic tools accept
+   it with the tool list unchanged.
+
