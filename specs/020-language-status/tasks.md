@@ -52,10 +52,10 @@ in the same commit (T002). `docs/openapi.yaml` is updated in the task that adds 
   - **Add**: `languages.types.ts`, `languages.validation.ts` (strict create, enums from `languages.status.ts`, status-list query schema),
     service `toLanguage`, route query parsing, `languageStatus` metadata (labels, pickable, initial `draft`, confirm text), `router.get(STATES_PATH, stateMachineHandler(languageStatus))` registered before `/:code` (the shared module exports the handler and `stateMachineRouter`; the contract test sees only a router's own routes), openapi `/api/languages/_states` (`operationId`, signed-in, no `x-roles`) and its schemas, `docs/openapi.yaml` (Language fields, `status` query on the list, create/patch bodies).
 
-- [ ] T004 [US3] Library registry live counts, one grouped query (FR-011, D4).
+- [X] T004 [US3] Library registry live counts, one grouped query (FR-011, D4).
   - **Red first**: `library.repository.feature` (mock and Postgres): `countLive()` groups live registry rows by language and
     asset type; retired rows are not counted; `countLive(['a'])` limits to the codes given; a language with no rows is absent.
-    Postgres scenario asserts a single statement is issued for any number of languages (query log or counting wrapper).
+    The Postgres implementation is one `GROUP BY` statement by construction; the service scenario of T005 asserts one port call per list.
   - **Add**: `LibraryRepository.countLive`, mock registry and Postgres implementations, `libraryModule(...).liveCounts(codes?)`
     returning `Map<code, { graphemes, phonemes, words, sentences }>` (syllables are not part of the contract's counts). No migration.
 

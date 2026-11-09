@@ -48,6 +48,19 @@ export interface LibraryModule {
   sentences: Router;
   /** Rows the library owns in a language, for the languages feature's delete guard. */
   countForLanguage: (languageCode: string) => Promise<number>;
+  /**
+   * Live registry rows per language as the completeness counts of the Language resource (spec 020), in one grouped
+   * query; a language with no rows is absent (it reads as zeros). `languageCodes` limits it to those languages.
+   */
+  liveCounts: (languageCodes?: readonly string[]) => Promise<Map<string, LiveLibraryCounts>>;
+}
+
+/** Graphemes, phonemes, words and sentences of a language library (syllables are not part of the completeness counts). */
+export interface LiveLibraryCounts {
+  graphemes: number;
+  phonemes: number;
+  words: number;
+  sentences: number;
 }
 
 /** Composition root for the library feature. */
@@ -93,6 +106,15 @@ export function libraryModule({ sources, objects, mediaLimits = {}, references, 
       audio: { media: sentenceMedia, limits },
       usages: (id) => references.usages([{ type: 'sentence', id }]),
     }),
+    liveCounts: async (languageCodes) => {
+      const live = await deps.repository.countLive(languageCodes);
+      return new Map(
+        [...live].map(([code, byType]) => [
+          code,
+          { graphemes: byType.grapheme ?? 0, phonemes: byType.phoneme ?? 0, words: byType.word ?? 0, sentences: byType.sentence ?? 0 },
+        ]),
+      );
+    },
     countForLanguage: async (languageCode) => (await deps.repository.syllables.count(languageCode)) + (await deps.repository.sentences.count(languageCode)),
   };
 }

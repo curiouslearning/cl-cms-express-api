@@ -37,6 +37,23 @@ Feature: Asset registry repository (spec 019)
     And I touch "book" with the text "x" and the fingerprints "c" and "a"
     Then the unit should have failed
 
+  Scenario: Live counts group the registry by language and asset type, and leave out retired rows
+    When I register the grapheme "a" in "zu" as "g1"
+    And I register the grapheme "b" in "zu" as "g2"
+    And I register the phoneme "a" in "zu" as "p1"
+    And I register the word "kitabu" in "zu" as "w1"
+    And I register the word "nyumba" in "zu" as "w2"
+    And I register the sentence "Habari" in "zu" as "s1"
+    And I register the word "cat" in "xh" as "w3"
+    And I register the syllable "ki" in "zu" as "y1"
+    And I retire "w2"
+    And I count the live assets of "xh,zu"
+    Then the live counts should be "xh:word=1 zu:grapheme=2+phoneme=1+sentence=1+syllable=1+word=1"
+    When I count the live assets of "xh"
+    Then the live counts should be "xh:word=1"
+    When I count the live assets of "zz"
+    Then the live counts should be ""
+
   Scenario: A retired row keeps its key reserved
     Given I register the word "kitabu" in "sw" as "book"
     When I retire "book"

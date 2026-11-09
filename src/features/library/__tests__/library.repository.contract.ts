@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { StepDefinitions } from 'jest-cucumber';
-import type { AssetRegistryWriter } from '@/shared/data/asset-registry';
+import type { AssetRegistryWriter, AssetType } from '@/shared/data/asset-registry';
 import type { LibraryAssetRecord, LibraryRepository } from '../library.repository';
 
 /** The registry writer bound to one unit of work (a Postgres transaction or a mock unit). */
@@ -27,6 +27,7 @@ export const registryContract =
     let harness: RegistryHarness;
     const ids = new Map<string, string>();
     let failed = false;
+    let live = new Map<string, Partial<Record<AssetType, number>>>();
     let racing: string[] = [];
     let before: LibraryAssetRecord[] = [];
 
@@ -51,10 +52,10 @@ export const registryContract =
         failed = true;
       }
     };
-    const entry = (id: string, languageCode: string, text: string) => ({
+    const entry = (id: string, languageCode: string, text: string, type: AssetType = 'word') => ({
       id,
       languageCode,
-      type: 'word' as const,
+      type,
       text,
       contentFingerprint: 'c1',
       audioFingerprint: null,
@@ -74,6 +75,22 @@ export const registryContract =
 
     when(/^I register the word "([^"]*)" in "([^"]*)" as "([^"]*)"$/, register);
     when(/^I register the word "([^"]*)" in "([^"]*)" as "([^"]*)" again$/, register);
+    when(
+      /^I register the (grapheme|phoneme|syllable|sentence) "([^"]*)" in "([^"]*)" as "([^"]*)"$/,
+      async (type: string, text: string, languageCode: string, name: string) => {
+        await harness.run((registry) => registry.register(entry(idOf(name), languageCode, text, type as AssetType)));
+      },
+    );
+    when(/^I count the live assets( of "([^"]*)")?$/, async (_all: string | undefined, codes: string | undefined) => {
+      live = await harness.repository.countLive(codes === undefined ? undefined : codes.split(','));
+    });
+    then(/^the live counts should be "([^"]*)"$/, (expected: string) => {
+      const text = [...live.entries()]
+        .sort(([a], [b]) => (a < b ? -1 : 1))
+        .map(([code, byType]) => `${code}:${Object.entries(byType).sort().map(([type, n]) => `${type}=${String(n)}`).join('+')}`)
+        .join(' ');
+      expect(text).toBe(expected);
+    });
 
     when(/^I register the words "([^"]*)" and "([^"]*)" in "([^"]*)" at the same time$/, async (a: string, b: string, languageCode: string) => {
       racing = [randomUUID(), randomUUID()];
