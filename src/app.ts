@@ -5,7 +5,7 @@ import { enginesModule } from '@/features/engines';
 import { healthModule } from '@/features/health';
 import { languagesModule } from '@/features/languages';
 import { manifestsModule } from '@/features/manifests';
-import { createMcpRegistry, type McpConfig, type McpRegistry } from '@/features/mcp';
+import { createMcpRegistry, setMcpContext, type McpConfig, type McpRegistry } from '@/features/mcp';
 import { createBearerStrategy, createTokenPrincipalResolver, mcpTokensModule } from '@/features/mcp-tokens';
 import { libraryModule } from '@/features/library';
 import { phonicsModule, phonicsReferenceProjector, PUBLIC_GRAPHEME_AUDIO_PATH, PUBLIC_WORD_AUDIO_PATH } from '@/features/phonics';
@@ -13,11 +13,13 @@ import { previewsModule } from '@/features/previews';
 import { publishingModule } from '@/features/publishing';
 import { sessionModule, type AuthProviderName, type FirebaseAuthOptions } from '@/features/session';
 import { createTestHeaderStrategy, ensureTestAllowlist, usersModule } from '@/features/users';
-import { createAuthProvider, requireAuth, requireSession, type AuthProvider, type AuthStrategy } from '@/shared/auth/auth';
+import { createAuthProvider, headersOf, requireAuth, requireSession, type AuthProvider, type AuthStrategy } from '@/shared/auth/auth';
 import type { Repositories } from '@/shared/data/repositories';
 import { createCors, type CorsOptions } from '@/shared/http/cors';
 import { errorHandler, notFoundHandler } from '@/shared/http/error-handler';
 import { createLogger, errorFields, requestLogger, type Logger } from '@/shared/http/logging';
+import { UnauthorizedError } from '@/shared/http/errors';
+import { publicBaseOf } from '@/shared/http/public-base';
 import { createRateLimiter } from '@/shared/http/rate-limit';
 import { securityHeaders } from '@/shared/http/security-headers';
 
@@ -89,9 +91,10 @@ function mountRateLimits(app: Express, { enabled, max, authMax, windowMs = 60_00
 
 /**
  * `public` = no credential; `signed-in` = a session or a bearer token;
- * `session` = a signed-in session only (token and user management).
+ * `session` = a signed-in session only (token and user management); `token` = an MCP token only (a session cookie or
+ * test header does not count), with the caller's tool context left in `res.locals` (spec 021).
  */
-export type Access = 'public' | 'signed-in' | 'session';
+export type Access = 'public' | 'signed-in' | 'session' | 'token';
 
 /** One resource mounted on the app. The contract test compares this table with docs/openapi.yaml. */
 export interface Mount {
@@ -332,8 +335,23 @@ export function buildCms({
   return { mounts, auth, mcp };
 }
 
-const guardsFor = (access: Access, auth: AuthProvider): RequestHandler[] => {
+/** The challenge a refused MCP request carries (RFC 6750). */
+export const MCP_WWW_AUTHENTICATE = 'Bearer realm="cl-cms-mcp"';
+
+/** `access: 'token'`: only a valid MCP token passes; the tool context goes to `res.locals` for the router. */
+const requireToken = (mcp: McpRegistry, publicApiBase: string | undefined): RequestHandler => async (req, res, next) => {
+  const ctx = await mcp.authenticate(headersOf(req), { publicBase: publicBaseOf(req, publicApiBase) });
+  if (!ctx) {
+    res.setHeader('WWW-Authenticate', MCP_WWW_AUTHENTICATE);
+    throw new UnauthorizedError();
+  }
+  setMcpContext(res, ctx);
+  next();
+};
+
+const guardsFor = (access: Access, auth: AuthProvider, mcp: McpRegistry, publicApiBase: string | undefined): RequestHandler[] => {
   if (access === 'public') return [];
+  if (access === 'token') return [requireToken(mcp, publicApiBase)];
   const signedIn = requireAuth(auth);
   return access === 'session' ? [signedIn, requireSession()] : [signedIn];
 };
@@ -370,11 +388,13 @@ export function createApp(deps: AppDeps): Express {
 }
 
 /** `createApp`, also returning the composition (`cms.mcp` for tests that call tools without HTTP). */
-export function createAppWithCms(deps: AppDeps): { app: Express; cms: Cms } {
+export function createAppWithCms(deps: AppDeps, extra: { extraMounts?: Mount[] } = {}): { app: Express; cms: Cms } {
   const { cors, trustProxy = 0, hsts = false } = deps;
   const logger = deps.logger ?? createLogger();
   const cms = buildCms({ ...deps, logger });
-  const { mounts, auth } = cms;
+  const { auth, mcp } = cms;
+  // Extra mounts are for tests (a probe router behind a guard); `cms.mounts` stays what the server serves.
+  const mounts = [...cms.mounts, ...(extra.extraMounts ?? [])];
   const app = express();
 
   app.disable('x-powered-by');
@@ -424,7 +444,7 @@ export function createAppWithCms(deps: AppDeps): { app: Express; cms: Cms } {
 
   for (const { path, access, router, jsonLimit } of mounts) {
     const bodyParser = jsonLimit === undefined ? [] : [express.json({ limit: jsonLimit })];
-    app.use(path, ...guardsFor(access, auth), ...bodyParser, router);
+    app.use(path, ...guardsFor(access, auth, mcp, deps.publicApiBase), ...bodyParser, router);
   }
 
   app.use(notFoundHandler);

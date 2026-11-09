@@ -90,6 +90,7 @@ const accessOf = (security: SecurityRequirement[]): Access | 'unknown' => {
   if (schemes.length === 0) return 'public';
   if (schemes.join(',') === 'bearerAuth,cookieAuth') return 'signed-in';
   if (schemes.join(',') === 'cookieAuth') return 'session';
+  if (schemes.join(',') === 'bearerAuth') return 'token';
   return 'unknown';
 };
 

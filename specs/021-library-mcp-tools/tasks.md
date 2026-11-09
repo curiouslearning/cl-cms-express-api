@@ -72,7 +72,7 @@ scenarios in the same commit (the contract scenario fails otherwise). No migrati
     stop and report on a high finding), the three variables in `src/config/env.ts`, `app-options.ts`, `env.README.md`
     and `.env.example`. No behaviour yet.
 
-- [ ] T007 [US7] `'token'` access and the guard.
+- [x] T007 [US7] `'token'` access and the guard.
   - **Red first**: `mcp.guard.api.feature` over a test app with a probe router mounted `access: 'token'`: no header,
     malformed, unknown, removed-owner and only-a-session-cookie requests are 401 in the standard envelope with
     `WWW-Authenticate: Bearer realm="cl-cms-mcp"`; a valid token reaches the router with the ctx in `res.locals`; a

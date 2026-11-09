@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { Express } from 'express';
 import request from 'supertest';
-import { createAppWithCms, startCms, type RateLimits } from '@/app';
+import { createAppWithCms, startCms, type Mount, type RateLimits } from '@/app';
 import type { McpRegistry } from '@/features/mcp';
 import { SchemaFetchError, type SchemaFetcher } from '@/features/apps';
 import { createGoogleKeyStore, type AuthProviderName } from '@/features/session';
@@ -94,6 +94,8 @@ export interface TestContextOptions {
   secureCookies?: boolean;
   /** CMS_DEPLOYMENT=test: start-up adds the M23 test admins (default: off). */
   seedTestAllowlist?: boolean;
+  /** Routers mounted next to the real ones, e.g. a probe behind the `token` guard. */
+  extraMounts?: Mount[];
 }
 
 /**
@@ -114,6 +116,7 @@ export function createTestContext({
   firebaseTenantId = null,
   secureCookies = false,
   seedTestAllowlist = false,
+  extraMounts = [],
 }: TestContextOptions = {}): TestContext {
   const firebaseKeys = createFakeKeyServer();
   const firebase =
@@ -153,7 +156,7 @@ export function createTestContext({
     schemaFetcher: schemas.fetcher,
     publicApiBase,
     trustProxy,
-  });
+  }, { extraMounts });
   return {
     app,
     mcp: cms.mcp,

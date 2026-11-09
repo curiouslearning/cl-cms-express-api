@@ -1,13 +1,8 @@
-import { randomUUID } from 'node:crypto';
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
 import { z } from 'zod';
 import { defineTool, type ListedTool, type TokenPermission, type ToolContext, type ToolResult } from '@/features/mcp';
-import { hashToken, MCP_TOKEN_PREFIX } from '@/features/mcp-tokens';
-import { MOCK_USERS } from '@/features/users';
+import { mintToken, type TokenOwner } from './mcp-token-fixture';
 import { createTestContext, featurePath, type TestContext } from './test-app';
-
-const OWNERS = { admin: MOCK_USERS.admin, user: MOCK_USERS.editor, contributor: MOCK_USERS.contributor } as const;
-type Owner = keyof typeof OWNERS;
 
 /** Reads `a.b.0.c` out of a JSON value. */
 const pick = (value: unknown, dotted: string): unknown =>
@@ -25,7 +20,6 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
   let ownerEmail: string;
   let result: ToolResult | undefined;
   let listed: ListedTool[] | undefined;
-  let serial = 0;
 
   beforeEach(async () => {
     ctx = createTestContext();
@@ -45,20 +39,10 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
     return tool;
   };
 
-  given(/^an? "(upload|edit)" token owned by an? "(admin|user|contributor)"$/, async (permission: TokenPermission, owner: Owner) => {
-    serial += 1;
-    const raw = `${MCP_TOKEN_PREFIX}${String(serial).padStart(48, 'b')}`;
-    ownerEmail = OWNERS[owner];
-    await ctx.repositories.mcpTokens.insert({
-      id: randomUUID(),
-      ownerEmail,
-      name: `mcp test token ${String(serial)}`,
-      permission,
-      tokenHash: hashToken(raw),
-      last4: raw.slice(-4),
-      createdAt: new Date('2026-10-01T00:00:00.000Z'),
-    });
-    headers = `Bearer ${raw}`;
+  given(/^an? "(upload|edit)" token owned by an? "(admin|user|contributor)"$/, async (permission: TokenPermission, owner: TokenOwner) => {
+    const minted = await mintToken(ctx, permission, owner);
+    ownerEmail = minted.ownerEmail;
+    headers = `Bearer ${minted.raw}`;
   });
 
   given(/^the token's owner is removed$/, async () => {

@@ -17,3 +17,4 @@ export type {
 export { TOOL_ERROR_CODES, type ToolError, type ToolErrorCode } from './mcp.errors';
 export type { JsonSchema } from './mcp.schema';
 export type { McpConfig } from './mcp.config';
+export { mcpContextOf, setMcpContext } from './mcp.locals';
