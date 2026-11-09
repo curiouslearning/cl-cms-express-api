@@ -62,7 +62,7 @@ scenarios in the same commit (the contract scenario fails otherwise). No migrati
 
 ## Phase 2: MCP server (D9-D15)
 
-- [ ] T006 [US7] SDK dependency and MCP config.
+- [x] T006 [US7] SDK dependency and MCP config.
   - **Red first**: `config` scenarios: `MCP_ENABLED` defaults to true in development and test, is false when set so, and
     **fails validation when unset in production**; `MCP_RATE_MAX` (default 120) and `MCP_WRITE_RATE_MAX` (default 30)
     are positive integers and a bad value fails with a message naming it; `env-docs.feature` finds all three in

@@ -28,7 +28,11 @@ Feature: Environment configuration
     Then loading should fail with a message mentioning "ALLOW_MOCK_AUTH"
 
   Scenario: Mock auth in production requires an explicit opt-in
-    Given the environment variables "NODE_ENV=production" and "ALLOW_MOCK_AUTH=true"
+    Given the environment:
+      | name            | value      |
+      | NODE_ENV        | production |
+      | ALLOW_MOCK_AUTH | true       |
+      | MCP_ENABLED     | true       |
     When the configuration is loaded
     Then the environment should be "production"
 
@@ -209,6 +213,7 @@ Feature: Environment configuration
       | FIREBASE_WEB_API_KEY | AIzaTest_key-123            |
       | FIREBASE_AUTH_DOMAIN | cl-cms-test.firebaseapp.com |
       | NODE_ENV             | production                  |
+      | MCP_ENABLED          | true                        |
     When the configuration is loaded
     Then the environment should be "production"
 
@@ -352,3 +357,43 @@ Feature: Environment configuration
     And the Cloud SQL settings with DATABASE_PASSWORD_FILE naming that file
     When the configuration is loaded
     Then loading should fail with a message mentioning "DATABASE_PASSWORD_FILE" and "Cloud SQL"
+
+  Scenario: The MCP endpoint is on by default outside production, with default rate limits (spec 021 FR-035)
+    Given the environment variable "NODE_ENV" is set to "development"
+    When the configuration is loaded
+    Then MCP should be enabled with rate limits 120 and 30
+
+  Scenario: MCP can be turned off
+    Given the environment variable "MCP_ENABLED" is set to "false"
+    When the configuration is loaded
+    Then MCP should be disabled
+
+  Scenario: MCP_ENABLED is required in production (spec 021 FR-035)
+    Given the environment variables "NODE_ENV=production" and "ALLOW_MOCK_AUTH=true"
+    When the configuration is loaded
+    Then loading should fail with a message mentioning "MCP_ENABLED"
+
+  Scenario: Production with MCP_ENABLED set loads
+    Given the environment:
+      | name           | value |
+      | NODE_ENV       | production |
+      | ALLOW_MOCK_AUTH | true |
+      | MCP_ENABLED    | true |
+      | MCP_RATE_MAX   | 50   |
+      | MCP_WRITE_RATE_MAX | 5 |
+    When the configuration is loaded
+    Then MCP should be enabled with rate limits 50 and 5
+
+  Scenario Outline: A bad MCP setting is refused naming the variable
+    Given the environment variable "<name>" is set to "<value>"
+    When the configuration is loaded
+    Then loading should fail with a message mentioning "<name>"
+
+    Examples:
+      | name               | value |
+      | MCP_ENABLED        | maybe |
+      | MCP_RATE_MAX       | 0     |
+      | MCP_RATE_MAX       | -3    |
+      | MCP_RATE_MAX       | many  |
+      | MCP_WRITE_RATE_MAX | 0     |
+      | MCP_WRITE_RATE_MAX | 1.5   |

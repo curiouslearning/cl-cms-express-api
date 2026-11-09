@@ -82,8 +82,8 @@ defineFeature(feature, (test) => {
   });
 
   test('Mock auth in production requires an explicit opt-in', ({ given, when, then }) => {
-    given(/^the environment variables "(.*)=(.*)" and "(.*)=(.*)"$/, (k1: string, v1: string, k2: string, v2: string) => {
-      source = { [k1]: v1, [k2]: v2 };
+    given('the environment:', (table: { name: string; value: string }[]) => {
+      source = Object.fromEntries(table.map(({ name, value }) => [name, value]));
     });
     when('the configuration is loaded', whenLoaded);
     then(/^the environment should be "(.*)"$/, (nodeEnv: string) => {
@@ -479,5 +479,56 @@ defineFeature(feature, (test) => {
     });
     when('the configuration is loaded', whenLoaded);
     failsMentioning(then);
+  });
+
+  // MCP endpoint (spec 021) ----------------------------------------------------
+
+  const mcpSettings = (then: (m: RegExp, fn: (a: string, b: string) => void) => void): void => {
+    then(/^MCP should be enabled with rate limits (\d+) and (\d+)$/, (rate: string, write: string) => {
+      expect(failure).toBeUndefined();
+      expect([env?.MCP_ENABLED, env?.MCP_RATE_MAX, env?.MCP_WRITE_RATE_MAX]).toEqual([true, Number(rate), Number(write)]);
+    });
+  };
+
+  test('The MCP endpoint is on by default outside production, with default rate limits (spec 021 FR-035)', ({ given, when, then }) => {
+    givenVariable(given);
+    when('the configuration is loaded', whenLoaded);
+    mcpSettings(then);
+  });
+
+  test('MCP can be turned off', ({ given, when, then }) => {
+    givenVariable(given);
+    when('the configuration is loaded', whenLoaded);
+    then('MCP should be disabled', () => {
+      expect(failure).toBeUndefined();
+      expect(env?.MCP_ENABLED).toBe(false);
+    });
+  });
+
+  const failsNaming = (then: (m: RegExp, fn: (a: string) => void) => void): void => {
+    then(/^loading should fail with a message mentioning "(.*)"$/, (text: string) => {
+      expect(env).toBeUndefined();
+      expect(failure?.message).toContain(text);
+    });
+  };
+
+  test('MCP_ENABLED is required in production (spec 021 FR-035)', ({ given, when, then }) => {
+    given(/^the environment variables "(.*)=(.*)" and "(.*)=(.*)"$/, (k1: string, v1: string, k2: string, v2: string) => {
+      source = { [k1]: v1, [k2]: v2 };
+    });
+    when('the configuration is loaded', whenLoaded);
+    failsNaming(then);
+  });
+
+  test('Production with MCP_ENABLED set loads', ({ given, when, then }) => {
+    givenEnvironment(given);
+    when('the configuration is loaded', whenLoaded);
+    mcpSettings(then);
+  });
+
+  test('A bad MCP setting is refused naming the variable', ({ given, when, then }) => {
+    givenVariable(given);
+    when('the configuration is loaded', whenLoaded);
+    failsNaming(then);
   });
 });

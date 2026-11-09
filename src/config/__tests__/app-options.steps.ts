@@ -16,8 +16,12 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     expect(start.seedTestAllowlist).toBe(seeded === 'be');
   });
 
-  given(/^the environment "(.*)=(.*)" and "(.*)=(.*)"$/, (k1: string, v1: string, k2: string, v2: string) => {
+  given(/^the environment "([^"=]*)=([^"]*)" and "([^"=]*)=([^"]*)"$/, (k1: string, v1: string, k2: string, v2: string) => {
     source = { [k1]: v1, [k2]: v2 };
+  });
+
+  given(/^the environment "([^"=]*)=([^"]*)", "([^"=]*)=([^"]*)" and "([^"=]*)=([^"]*)"$/, (k1: string, v1: string, k2: string, v2: string, k3: string, v3: string) => {
+    source = { [k1]: v1, [k2]: v2, [k3]: v3 };
   });
 
   given('the environment:', (table: { name: string; value: string }[]) => {
@@ -49,6 +53,10 @@ const steps: StepDefinitions = ({ given, when, then }) => {
 
   then(/^the app's public API base should be "(.*)"$/, (base: string) => {
     expect(options.publicApiBase).toBe(base);
+  });
+
+  then(/^the app's MCP settings should be enabled (true|false), rate (\d+) and write rate (\d+)$/, (enabled: string, rate: string, write: string) => {
+    expect(options.mcp).toEqual({ enabled: enabled === 'true', rateMax: Number(rate), writeRateMax: Number(write) });
   });
 
   then('localhost origins should not be allowed', () => {

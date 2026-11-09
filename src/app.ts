@@ -5,7 +5,7 @@ import { enginesModule } from '@/features/engines';
 import { healthModule } from '@/features/health';
 import { languagesModule } from '@/features/languages';
 import { manifestsModule } from '@/features/manifests';
-import { createMcpRegistry, type McpRegistry } from '@/features/mcp';
+import { createMcpRegistry, type McpConfig, type McpRegistry } from '@/features/mcp';
 import { createBearerStrategy, createTokenPrincipalResolver, mcpTokensModule } from '@/features/mcp-tokens';
 import { libraryModule } from '@/features/library';
 import { phonicsModule, phonicsReferenceProjector, PUBLIC_GRAPHEME_AUDIO_PATH, PUBLIC_WORD_AUDIO_PATH } from '@/features/phonics';
@@ -54,6 +54,8 @@ export interface AppDeps {
   schemaFetcher?: SchemaFetcher | undefined;
   /** PUBLIC_API_BASE: the origin of public content and audio URLs (default: the request's origin). */
   publicApiBase?: string | undefined;
+  /** MCP_ENABLED and the MCP rate limits (spec 021); the defaults are on, 120 and 30. Read by the `/api/mcp` mount. */
+  mcp?: McpConfig;
 }
 
 export interface RateLimits {

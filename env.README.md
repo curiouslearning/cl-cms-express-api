@@ -40,6 +40,9 @@ A test (`src/config/__tests__/env-docs.feature`) fails if this file, `.env.examp
 | `RATE_LIMIT_ENABLED` | no | `true` | no | `true` (`false` only for load tests) | `true` |
 | `RATE_LIMIT_MAX` | no | `300` | no | default | tune from traffic; counters are per instance |
 | `RATE_LIMIT_AUTH_MAX` | no | `10` | no | default | default |
+| `MCP_ENABLED` | **yes in production** | `true` outside production (startup fails in production when unset) | no | default (`true`) | `true` to serve the MCP endpoint `POST /api/mcp` (spec 021); `false` keeps the mount but answers 404 to every method. The Docker image sets `NODE_ENV=production`, so every deployment must set it |
+| `MCP_RATE_MAX` | no | `120` | no | default | MCP requests per token owner per minute, on every `POST /api/mcp`; counters are per instance |
+| `MCP_WRITE_RATE_MAX` | no | `30` | no | default | MCP write tool calls (`tools/call` of a tool that is not read-only) per token owner per minute |
 | `AUTH_PROVIDER` | no | `mock` | no | `mock` | `firebase` for real users (Google accounts through Firebase Authentication, spec 012); see "Auth modes" below |
 | `ALLOW_MOCK_AUTH` | to run the production image with mock auth | `false` | no | not needed (`development`) | `true` **only** for a staging/demo container on mock auth; never for real users. Ignored by `firebase` |
 | `FIREBASE_PROJECT_ID` | when `AUTH_PROVIDER=firebase` | (none) | no | leave empty (mock auth) | the Firebase / Identity Platform project that signs the ID tokens: Firebase console → Project settings → Project ID |

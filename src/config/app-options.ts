@@ -4,7 +4,7 @@ import type { Env } from './env';
 /** The createApp options the server entry derives from the environment (everything except wiring). */
 export type ServerAppOptions = Pick<
   AppDeps,
-  'authProvider' | 'firebase' | 'testIdentity' | 'secureCookies' | 'cors' | 'trustProxy' | 'hsts' | 'rateLimits' | 'publicApiBase'
+  'authProvider' | 'firebase' | 'testIdentity' | 'secureCookies' | 'cors' | 'trustProxy' | 'hsts' | 'rateLimits' | 'publicApiBase' | 'mcp'
 >;
 
 /** What `startCms` does before serving, from the environment. */
@@ -35,5 +35,6 @@ export function appOptionsFromEnv(env: Env): ServerAppOptions {
     hsts: isProduction,
     rateLimits: { enabled: env.RATE_LIMIT_ENABLED, max: env.RATE_LIMIT_MAX, authMax: env.RATE_LIMIT_AUTH_MAX },
     publicApiBase: env.PUBLIC_API_BASE,
+    mcp: { enabled: env.MCP_ENABLED, rateMax: env.MCP_RATE_MAX, writeRateMax: env.MCP_WRITE_RATE_MAX },
   };
 }
