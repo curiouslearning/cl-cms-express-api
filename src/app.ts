@@ -5,7 +5,8 @@ import { enginesModule } from '@/features/engines';
 import { healthModule } from '@/features/health';
 import { languagesModule } from '@/features/languages';
 import { manifestsModule } from '@/features/manifests';
-import { createBearerStrategy, mcpTokensModule } from '@/features/mcp-tokens';
+import { createMcpRegistry, type McpRegistry } from '@/features/mcp';
+import { createBearerStrategy, createTokenPrincipalResolver, mcpTokensModule } from '@/features/mcp-tokens';
 import { libraryModule } from '@/features/library';
 import { phonicsModule, phonicsReferenceProjector, PUBLIC_GRAPHEME_AUDIO_PATH, PUBLIC_WORD_AUDIO_PATH } from '@/features/phonics';
 import { previewsModule } from '@/features/previews';
@@ -139,6 +140,8 @@ export interface Cms {
   mounts: Mount[];
   /** Resolves callers from their credentials, in strategy order. */
   auth: AuthProvider;
+  /** The MCP tool registry; feature modules register their tools on it. */
+  mcp: McpRegistry;
 }
 
 /** Composition root: builds every feature, the auth provider, and wires cross-feature ports. */
@@ -170,6 +173,10 @@ export function buildCms({
     session.strategy,
   ];
   const auth = createAuthProvider(strategies);
+  const mcp = createMcpRegistry({
+    resolvePrincipal: createTokenPrincipalResolver({ repository: repos.mcpTokens, findAllowlisted }),
+    logger,
+  });
   const sessionRouters = session.routers(auth);
 
   const publishing = publishingModule({
@@ -320,7 +327,7 @@ export function buildCms({
     // Public: the unguessable token is the capability, and sandboxed previews cannot send the session.
     { path: '/api/previews', access: 'public', router: previews.router },
   ];
-  return { mounts, auth };
+  return { mounts, auth, mcp };
 }
 
 const guardsFor = (access: Access, auth: AuthProvider): RequestHandler[] => {
@@ -357,9 +364,15 @@ export async function startCms({
 }
 
 export function createApp(deps: AppDeps): Express {
+  return createAppWithCms(deps).app;
+}
+
+/** `createApp`, also returning the composition (`cms.mcp` for tests that call tools without HTTP). */
+export function createAppWithCms(deps: AppDeps): { app: Express; cms: Cms } {
   const { cors, trustProxy = 0, hsts = false } = deps;
   const logger = deps.logger ?? createLogger();
-  const { mounts, auth } = buildCms({ ...deps, logger });
+  const cms = buildCms({ ...deps, logger });
+  const { mounts, auth } = cms;
   const app = express();
 
   app.disable('x-powered-by');
@@ -415,5 +428,5 @@ export function createApp(deps: AppDeps): Express {
   app.use(notFoundHandler);
   app.use(errorHandler);
 
-  return app;
+  return { app, cms };
 }

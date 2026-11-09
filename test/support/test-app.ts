@@ -3,7 +3,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { Express } from 'express';
 import request from 'supertest';
-import { createApp, startCms, type RateLimits } from '@/app';
+import { createAppWithCms, startCms, type RateLimits } from '@/app';
+import type { McpRegistry } from '@/features/mcp';
 import { SchemaFetchError, type SchemaFetcher } from '@/features/apps';
 import { createGoogleKeyStore, type AuthProviderName } from '@/features/session';
 import { MOCK_USER_HEADER, MOCK_USERS } from '@/features/users';
@@ -46,6 +47,8 @@ export function createStubSchemaServer(): StubSchemaServer {
 
 export interface TestContext {
   app: Express;
+  /** The MCP tool registry of this app (register probe tools, call tools without HTTP). */
+  mcp: McpRegistry;
   /** What the apps "serve" at their schema URLs. */
   schemas: StubSchemaServer;
   repositories: Repositories;
@@ -136,7 +139,7 @@ export function createTestContext({
   const repositories: Repositories = { ...base, objects };
   const logger = createLogger({ level: logLevel, write: (line) => logs.push(line) });
   const start = (): Promise<void> => startCms({ repositories, seedTestAllowlist, publicApiBase, logger });
-  const app = createApp({
+  const { app, cms } = createAppWithCms({
     repositories,
     authProvider,
     firebase,
@@ -153,6 +156,7 @@ export function createTestContext({
   });
   return {
     app,
+    mcp: cms.mcp,
     schemas,
     repositories,
     ready: (onPostgres ? resetTestDatabase() : Promise.resolve()).then(start),

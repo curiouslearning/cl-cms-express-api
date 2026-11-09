@@ -43,7 +43,7 @@ scenarios in the same commit (the contract scenario fails otherwise). No migrati
     `registry.authenticate(headers, { publicBase })` (fake resolver) returns a ctx carrying `publicBase` and `ownerKey` (owner email, lowercased) or `null`.
   - **Add**: `mcp-tokens.principal.ts`, `createBearerStrategy` rebuilt on it, index export, `authenticate` in the registry.
 
-- [ ] T004 [US6] Wire the registry in `buildCms` and give scenarios a way to call tools.
+- [x] T004 [US6] Wire the registry in `buildCms` and give scenarios a way to call tools.
   - **Red first**: an API-level scenario `mcp.wiring.mcp.feature`: an app built by `createTestContext` exposes
     `mcp`; registering a probe tool in a test module is visible to `listTools` for a real minted token (created
     through `repos.mcpTokens`) and runs through `callTool`; a token for a removed user authenticates to nothing.
