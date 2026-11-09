@@ -78,6 +78,61 @@ Feature: Languages API
       }
       """
 
+  Scenario: Completeness counts follow the live library rows
+    Given I am signed in as an editor
+    When I GET "/api/languages/haitian-creole"
+    Then the response should match:
+      """
+      { "counts": { "graphemes": 0, "phonemes": 0, "words": 0, "sentences": 0 } }
+      """
+    When I POST "/api/graphemes" with:
+      """
+      { "languageCode": "haitian-creole", "text": "ch" }
+      """
+    And I POST "/api/phonemes" with:
+      """
+      { "languageCode": "haitian-creole", "label": "ch" }
+      """
+    And I POST "/api/words" with:
+      """
+      { "languageCode": "haitian-creole", "text": "chat", "segments": [] }
+      """
+    And I POST "/api/sentences" with:
+      """
+      { "languageCode": "haitian-creole", "text": "Mwen renmen chat." }
+      """
+    And I remember the response field "id" as "first"
+    And I POST "/api/sentences" with:
+      """
+      { "languageCode": "haitian-creole", "text": "Chat la dòmi." }
+      """
+    And I GET "/api/languages/haitian-creole"
+    Then the response should match:
+      """
+      { "counts": { "graphemes": 1, "phonemes": 1, "words": 1, "sentences": 2 } }
+      """
+    When I DELETE "/api/sentences/{{first}}"
+    And I GET "/api/languages"
+    Then the response list should contain an item matching:
+      """
+      { "code": "haitian-creole", "counts": { "graphemes": 1, "phonemes": 1, "words": 1, "sentences": 1 } }
+      """
+    And the response list should contain an item matching:
+      """
+      { "code": "sw", "counts": { "graphemes": 0, "phonemes": 0, "words": 0, "sentences": 0 } }
+      """
+
+  Scenario: A created language has zero counts
+    Given I am signed in as an editor
+    When I POST "/api/languages" with:
+      """
+      { "code": "de", "displayName": "German" }
+      """
+    Then the response should match:
+      """
+      { "counts": { "graphemes": 0, "phonemes": 0, "words": 0, "sentences": 0 } }
+      """
+
   Scenario: Fetching one language
     Given I am signed in as a contributor
     When I GET "/api/languages/es"

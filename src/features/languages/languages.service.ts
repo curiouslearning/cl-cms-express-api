@@ -1,7 +1,7 @@
 import { ConflictError, NotFoundError } from '@/shared/http/errors';
 import type { LanguagePatch, LanguageRecord, LanguagesRepository } from './languages.repository';
 import { languageStatus, type LanguageStatus } from './languages.status';
-import type { LangContentRef, Language } from './languages.types';
+import type { LangContentRef, Language, LanguageCounts } from './languages.types';
 import type { CreateLanguageInput, UpdateLanguageInput } from './languages.validation';
 
 export interface LanguagesService {
@@ -22,10 +22,17 @@ export interface LanguagesServiceDeps {
   countAppContents?: (code: string) => Promise<number>;
   /** The language library's own rows in a language (spec 019: syllables, sentences, snapshots; wired in app.ts). */
   countLibrary?: (code: string) => Promise<number>;
+  /**
+   * Live library registry rows per language (graphemes, phonemes, words, sentences), in one grouped query; a language
+   * without rows is absent. `codes` limits it. Supplied by the library feature (wired in app.ts; default: none).
+   */
+  liveCounts?: (codes?: readonly string[]) => Promise<Map<string, LanguageCounts>>;
   /** Called after a successful editorial change, e.g. to schedule a rebuild. */
   onChange?: (reason: string) => Promise<void>;
   now?: () => Date;
 }
+
+const ZERO_COUNTS: LanguageCounts = { graphemes: 0, phonemes: 0, words: 0, sentences: 0 };
 
 type GameCounts = Map<string, { production: number; development: number }>;
 
@@ -48,7 +55,7 @@ export function countGames(items: LangContentRef[]): GameCounts {
   return counts;
 }
 
-const toLanguage = (row: LanguageRecord, counts: GameCounts): Language => ({
+const toLanguage = (row: LanguageRecord, counts: GameCounts, library: ReadonlyMap<string, LanguageCounts>): Language => ({
   code: row.code,
   tagId: row.tagId,
   displayName: row.displayName,
@@ -62,6 +69,7 @@ const toLanguage = (row: LanguageRecord, counts: GameCounts): Language => ({
   allowedTransitions: languageStatus.next(row.status),
   script: row.script,
   direction: row.direction,
+  counts: library.get(row.code) ?? { ...ZERO_COUNTS },
 });
 
 export function createLanguagesService({
@@ -70,6 +78,7 @@ export function createLanguagesService({
   countPhonics = () => Promise.resolve(0),
   countAppContents = () => Promise.resolve(0),
   countLibrary = () => Promise.resolve(0),
+  liveCounts = () => Promise.resolve(new Map()),
   onChange = () => Promise.resolve(),
   now = () => new Date(),
 }: LanguagesServiceDeps): LanguagesService {
@@ -78,13 +87,16 @@ export function createLanguagesService({
   const get = async (code: string): Promise<Language> => {
     const row = await repository.findByCode(code);
     if (!row) throw new NotFoundError(`Language "${code}" not found`);
-    return toLanguage(row, await counts());
+    const [games, library] = await Promise.all([counts(), liveCounts([code])]);
+    return toLanguage(row, games, library);
   };
 
   return {
     list: async (statuses) => {
-      const [rows, gameCounts] = await Promise.all([repository.findAll(), counts()]);
-      return rows.filter((row) => statuses === undefined || statuses.includes(row.status)).map((row) => toLanguage(row, gameCounts));
+      const [rows, gameCounts, library] = await Promise.all([repository.findAll(), counts(), liveCounts()]);
+      return rows
+        .filter((row) => statuses === undefined || statuses.includes(row.status))
+        .map((row) => toLanguage(row, gameCounts, library));
     },
 
     get,
@@ -105,7 +117,7 @@ export function createLanguagesService({
       });
       if (!row) throw new ConflictError(`Language code "${input.code}" already exists`);
       await onChange('language created');
-      return toLanguage(row, new Map());
+      return toLanguage(row, new Map(), new Map());
     },
 
     update: async (code, input) => {

@@ -59,7 +59,7 @@ in the same commit (T002). `docs/openapi.yaml` is updated in the task that adds 
   - **Add**: `LibraryRepository.countLive`, mock registry and Postgres implementations, `libraryModule(...).liveCounts(codes?)`
     returning `Map<code, { graphemes, phonemes, words, sentences }>` (syllables are not part of the contract's counts). No migration.
 
-- [ ] T005 [US3] Counts on the Language resource, wired in `src/app.ts` (FR-004, FR-011).
+- [X] T005 [US3] Counts on the Language resource, wired in `src/app.ts` (FR-004, FR-011).
   - **Red first**: `languages.service.feature` with a fake `liveCounts` port: list calls it once for all languages (call
     recorded), get and create/update/status results carry the counts, missing codes read 0, a create returns zeros;
     `languages.api.feature`: words and sentences created in a language appear in `counts` on list and get, a retired

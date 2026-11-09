@@ -25,6 +25,17 @@ Feature: Languages service
     When I list the languages with the status "retired"
     Then the listed language codes should be ""
 
+  Scenario: The list asks the library for every language's counts in one call
+    Given the library holds 4 words and 2 sentences in "es"
+    When I list the languages
+    Then the library should have been asked once
+    And "es" should show 4 words and 2 sentences and "fr" should show 0 words
+
+  Scenario: One language asks for its own counts only
+    Given the library holds 4 words and 2 sentences in "es"
+    When I get the language "es"
+    Then the library should have been asked once for "es"
+
   Scenario: A language with any content cannot be deleted
     Given these language packs exist:
       | engineSlug | bookSlug | langCode | status      |

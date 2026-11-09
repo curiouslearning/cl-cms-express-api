@@ -258,6 +258,7 @@ export function buildCms({
         listLangContent: () => repos.contentItems.findAll({ kind: 'lang' }),
         countPhonics: phonics.countForLanguage,
         countLibrary: library.countForLanguage,
+        liveCounts: library.liveCounts,
         countAppContents: (code) => repos.apps.countByLanguage(code),
         onChange,
       }),

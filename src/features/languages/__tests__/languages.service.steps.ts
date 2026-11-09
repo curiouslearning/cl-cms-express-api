@@ -4,7 +4,7 @@ import { featurePath } from '@test/support/test-app';
 import { createMockLanguagesRepository } from '../languages.repository.mock';
 import { countGames, createLanguagesService } from '../languages.service';
 import type { LanguageStatus } from '../languages.status';
-import type { LangContentRef, Language } from '../languages.types';
+import type { LangContentRef, Language, LanguageCounts } from '../languages.types';
 
 const feature = loadFeature(featurePath(__dirname, 'languages.service.feature'));
 
@@ -17,6 +17,8 @@ defineFeature(feature, (test) => {
   let thrown: unknown;
   let phonics: Record<string, number>;
   let appContents: Record<string, number>;
+  let libraryCounts: Map<string, LanguageCounts>;
+  let libraryCalls: (string[] | undefined)[];
 
   const service = () =>
     createLanguagesService({
@@ -24,8 +26,18 @@ defineFeature(feature, (test) => {
       listLangContent: () => Promise.resolve(packs),
       countPhonics: (code) => Promise.resolve(phonics[code] ?? 0),
       countAppContents: (code) => Promise.resolve(appContents[code] ?? 0),
+      liveCounts: (codes) => {
+        libraryCalls.push(codes ? [...codes] : undefined);
+        return Promise.resolve(new Map([...libraryCounts].filter(([code]) => codes === undefined || codes.includes(code))));
+      },
       now: () => clock,
     });
+
+  const givenLibrary = (given: (pattern: RegExp, fn: (words: string, sentences: string, code: string) => void) => void): void => {
+    given(/^the library holds (\d+) words and (\d+) sentences in "(.*)"$/, (words: string, sentences: string, code: string) => {
+      libraryCounts.set(code, { graphemes: 0, phonemes: 0, words: Number(words), sentences: Number(sentences) });
+    });
+  };
 
   const givenPacks = (given: (text: string, fn: (table: LangContentRef[]) => void) => void): void => {
     given('these language packs exist:', (table: LangContentRef[]) => {
@@ -39,6 +51,8 @@ defineFeature(feature, (test) => {
     thrown = undefined;
     phonics = {};
     appContents = {};
+    libraryCounts = new Map();
+    libraryCalls = [];
   });
 
   test('A game counts as production when any of its language packs is in production', ({ given, when, then, and }) => {
@@ -84,6 +98,31 @@ defineFeature(feature, (test) => {
     });
     then(/^the listed language codes should be "(.*)"$/, (codes: string) => {
       expect(listed.map((l) => l.code).join(',')).toBe(codes);
+    });
+  });
+
+  test("The list asks the library for every language's counts in one call", ({ given, when, then, and }) => {
+    givenLibrary(given);
+    when('I list the languages', async () => {
+      listed = await service().list();
+    });
+    then('the library should have been asked once', () => {
+      expect(libraryCalls).toEqual([undefined]);
+    });
+    and(/^"(.*)" should show (\d+) words and (\d+) sentences and "(.*)" should show 0 words$/, (code: string, words: string, sentences: string, other: string) => {
+      expect(listed.find((l) => l.code === code)?.counts).toEqual({ graphemes: 0, phonemes: 0, words: Number(words), sentences: Number(sentences) });
+      expect(listed.find((l) => l.code === other)?.counts.words).toBe(0);
+    });
+  });
+
+  test('One language asks for its own counts only', ({ given, when, then }) => {
+    givenLibrary(given);
+    when(/^I get the language "(.*)"$/, async (code: string) => {
+      created = await service().get(code);
+    });
+    then(/^the library should have been asked once for "(.*)"$/, (code: string) => {
+      expect(libraryCalls).toEqual([[code]]);
+      expect(created.counts.words).toBe(4);
     });
   });
 

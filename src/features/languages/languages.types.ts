@@ -1,6 +1,15 @@
 import type { LanguageDirection, LanguageScript, LanguageStatus } from './languages.status';
 
 /** A content language. `code` is immutable and matches the lang ZIP filename suffix. */
+/** Completeness counts: the live rows of the language library registry (spec 020). */
+export interface LanguageCounts {
+  graphemes: number;
+  phonemes: number;
+  words: number;
+  sentences: number;
+}
+
+/** A content language. `code` is immutable and matches the lang ZIP filename suffix. */
 export interface Language {
   code: string;
   /** Value devices see as the manifest `language` field. */
@@ -19,6 +28,7 @@ export interface Language {
   allowedTransitions: LanguageStatus[];
   script: LanguageScript;
   direction: LanguageDirection;
+  counts: LanguageCounts;
 }
 
 /** A lang-tier content item reference, used to count games and guard deletion. */

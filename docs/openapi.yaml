@@ -4069,7 +4069,7 @@ components:
     Language:
       type: object
       required: [code, tagId, displayName, displayNameNative, languageInEnglishName, description, createdAt,
-                 gamesInProduction, gamesInDevelopment, status, allowedTransitions, script, direction]
+                 gamesInProduction, gamesInDevelopment, status, allowedTransitions, script, direction, counts]
       properties:
         code: { $ref: '#/components/schemas/LanguageCode' }
         tagId: { type: string, description: Value devices see as the manifest `language` field. }
@@ -4087,6 +4087,15 @@ components:
           items: { $ref: '#/components/schemas/LanguageStatus' }
         script: { $ref: '#/components/schemas/LanguageScript' }
         direction: { $ref: '#/components/schemas/LanguageDirection' }
+        counts:
+          type: object
+          description: Completeness counts from the language library's live registry rows (retired rows are not counted).
+          required: [graphemes, phonemes, words, sentences]
+          properties:
+            graphemes: { type: integer, minimum: 0 }
+            phonemes: { type: integer, minimum: 0 }
+            words: { type: integer, minimum: 0 }
+            sentences: { type: integer, minimum: 0 }
 
     LanguageStatus:
       type: string
