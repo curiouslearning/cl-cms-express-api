@@ -250,6 +250,7 @@ export function buildCms({
         ...phonics.services.phonics,
         removeGrapheme: phonics.services.media.deleteGrapheme,
         removeWord: phonics.services.media.deleteWord,
+        removeSound: phonics.services.media.deleteSound,
       },
       languageExists: async (code) => (await repos.languages.findByCode(code)) !== undefined,
       findAssetByKey: async (key) => registryAsset(await repos.library.findAssetByKey(key)),

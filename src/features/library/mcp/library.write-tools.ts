@@ -1,16 +1,9 @@
 import { z } from 'zod';
 import { defineTool, type RegisteredTool } from '@/features/mcp';
-import { AppError, NotFoundError, ReferencedError } from '@/shared/http/errors';
+import { NotFoundError } from '@/shared/http/errors';
 import type { AssetTypeAdapter } from './asset-types/adapter';
 import { languageField, refShape, ONE_OF_MESSAGE, exactlyOne, type AssetRef } from './library.tool-schemas';
-import { invalidField, parseOrInvalid, requireLanguage, resolveAssetId, type LibraryToolDeps, type RegistryAsset } from './library.tool-support';
-
-/** 409 `REFERENCED` that carries the usages as well as the count (a REST client gets them from the usages route). */
-class ReferencedWithUsages extends AppError {
-  constructor(message: string, contentCount: unknown, usages: unknown) {
-    super(409, 'REFERENCED', message, { contentCount, usages });
-  }
-}
+import { invalidField, parseOrInvalid, requireLanguage, resolveAssetId, withUsagesOnReferenced, type LibraryToolDeps, type RegistryAsset } from './library.tool-support';
 
 const WRITE = { readOnlyHint: false, destructiveHint: false } as const;
 
@@ -113,15 +106,7 @@ export function writeTools(deps: LibraryToolDeps, adapters: readonly AssetTypeAd
       handler: async (ctx, input) => {
         const id = await resolveAssetId(deps, input);
         const row = await registryRow(id);
-        try {
-          await adapterOf(row).remove(ctx, id);
-        } catch (error: unknown) {
-          if (error instanceof ReferencedError) {
-            const usages = await deps.library.read.usages(id).catch(() => []);
-            throw new ReferencedWithUsages(error.message, (error.details as { contentCount?: unknown } | undefined)?.contentCount, usages);
-          }
-          throw error;
-        }
+        await withUsagesOnReferenced(deps, id, () => adapterOf(row).remove(ctx, id));
         ctx.touched([id]);
         return { deleted: true as const, id, key: row.key };
       },

@@ -230,6 +230,32 @@ Input `{ id }` or `{ key }`. Returns `{ deleted: true, id, key }`. The asset's f
 reserved. An asset that app contents use is `REFERENCED`, with `details.contentCount` and `details.usages`; one that
 another asset still uses (a phoneme under a sound, a grapheme whose sound a word uses) is `CONFLICT`, as on REST.
 
+### `library_add_grapheme_sound`
+
+- **Requires**: `edit`
+- **Annotations**: readOnly=false, destructive=false, idempotent=false
+
+Input `{ id }` or `{ key }` (a grapheme), and `phoneme` (a label or an id of a phoneme of the grapheme's language).
+Adds the sound after the grapheme's existing ones and returns it. A phoneme the grapheme already has is `CONFLICT`; an
+unknown phoneme, or a reference that is not a grapheme, is `VALIDATION`.
+
+### `library_update_grapheme_sound`
+
+- **Requires**: `edit`
+- **Annotations**: readOnly=false, destructive=false, idempotent=true
+
+Input `{ id }` or `{ key }` (a grapheme), `soundId`, and `phoneme?` (label or id) and/or `sortOrder?`. Returns the
+sound. A phoneme the grapheme already has is `CONFLICT`; a sound of another grapheme is `NOT_FOUND`.
+
+### `library_remove_grapheme_sound`
+
+- **Requires**: `edit`
+- **Annotations**: readOnly=false, destructive=true, idempotent=false
+
+Input `{ id }` or `{ key }` (a grapheme) and `soundId`. Returns `{ removed: true }` and removes the sound's audio file
+too. Refused with `REFERENCED` (count and `usages`) while an app content uses the sound, and with `CONFLICT` while a
+word segment uses it (change the word first), as on REST.
+
 ### Languages
 
 ### `languages_list`

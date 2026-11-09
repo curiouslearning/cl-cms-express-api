@@ -15,6 +15,7 @@ import { sentenceAdapter } from './asset-types/sentence';
 import { syllableAdapter } from './asset-types/syllable';
 import { wordAdapter } from './asset-types/word';
 import { createLibraryReferenceResolver } from './library.references';
+import { soundTools } from './library.sound-tools';
 import { snapshotTools } from './library.snapshot-tools';
 import { writeTools } from './library.write-tools';
 import { absoluteUrl, requireLanguage, resolveAssetId, type LibraryToolDeps } from './library.tool-support';
@@ -104,6 +105,7 @@ export function libraryTools(deps: LibraryToolDeps): ToolModule {
         handler: async (_ctx, input) => ({ usages: await read.usages(await resolveAssetId(deps, input)) }),
       }),
       ...snapshotTools(deps),
+      ...soundTools(deps, resolver),
       ...writeTools(deps, [phonemeAdapter(deps), graphemeAdapter(deps), wordAdapter(deps, resolver), syllableAdapter(deps), sentenceAdapter(deps), ...(deps.extraAdapters ?? [])]),
     ],
   };

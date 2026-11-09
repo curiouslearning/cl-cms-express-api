@@ -1,4 +1,4 @@
-import { NotFoundError, ValidationError } from '@/shared/http/errors';
+import { AppError, NotFoundError, ReferencedError, ValidationError } from '@/shared/http/errors';
 import type { ZodType } from 'zod';
 import type { AssetType } from '@/shared/data/asset-registry';
 import type { LibraryReadService } from '../library.read.service';
@@ -64,6 +64,10 @@ export interface PhonicsToolPort {
   createWord: (input: { languageCode: string; text: string; segments: string[]; gloss?: string | null; tags?: string[] }, base: string) => Promise<WordView>;
   updateWord: (id: string, input: { text?: string; segments?: string[]; gloss?: string | null; tags?: string[] }, base: string) => Promise<WordView>;
   removeWord: (id: string) => Promise<void>;
+  addSound: (graphemeId: string, input: { phonemeId: string }, base: string) => Promise<SoundView>;
+  updateSound: (graphemeId: string, soundId: string, input: { phonemeId?: string; sortOrder?: number }, base: string) => Promise<SoundView>;
+  /** Removes the sound and its audio file (refused while content references it or a word segment uses it). */
+  removeSound: (graphemeId: string, soundId: string) => Promise<void>;
   createPhoneme: (input: { languageCode: string; label: string; ipa?: string | null }) => Promise<PhonemeView>;
   updatePhoneme: (id: string, input: { label?: string; ipa?: string | null }) => Promise<PhonemeView>;
   deletePhoneme: (id: string) => Promise<void>;
@@ -120,4 +124,22 @@ export function parseOrInvalid<T>(schema: ZodType<T>, value: unknown): T {
   if (parsed.success) return parsed.data;
   const issues = parsed.error.issues.map(({ path, message }) => ({ path: path.filter((p): p is string | number => typeof p !== 'symbol'), message }));
   throw new ValidationError(issues.map((issue) => `${issue.path.join('.') || 'input'}: ${issue.message}`).join('; '), issues);
+}
+
+/** 409 `REFERENCED` that carries the usages as well as the count (a REST client gets them from the usages route). */
+class ReferencedWithUsages extends AppError {
+  constructor(message: string, contentCount: unknown, usages: unknown) {
+    super(409, 'REFERENCED', message, { contentCount, usages });
+  }
+}
+
+/** Runs a delete; a refusal because app contents use the asset names those usages (of `assetId`, which stays) in its details. */
+export async function withUsagesOnReferenced<T>(deps: Pick<LibraryToolDeps, 'library'>, assetId: string, run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (error: unknown) {
+    if (!(error instanceof ReferencedError)) throw error;
+    const usages = await deps.library.read.usages(assetId).catch(() => []);
+    throw new ReferencedWithUsages(error.message, (error.details as { contentCount?: unknown } | undefined)?.contentCount, usages);
+  }
 }

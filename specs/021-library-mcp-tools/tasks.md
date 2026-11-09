@@ -187,7 +187,7 @@ scenarios in the same commit (the contract scenario fails otherwise). No migrati
     with one resolver entry: no new tool, column or schema change (A1); storage stays `word_segments.sound_id`.
   - **Add**: `asset-types/grapheme.ts`, `asset-types/word.ts`, and their reference-form entries in `library.references.ts`.
 
-- [ ] T020 [US2] Grapheme sound tools.
+- [x] T020 [US2] Grapheme sound tools.
   - **Red first**: `library.sounds.mcp.feature`: `library_add_grapheme_sound` (phoneme by id or label; duplicate pair is
     CONFLICT; unknown phoneme VALIDATION), `library_update_grapheme_sound` (phoneme, sortOrder), 
     `library_remove_grapheme_sound` (blocked while a word segment or content uses it: CONFLICT / REFERENCED as REST).
