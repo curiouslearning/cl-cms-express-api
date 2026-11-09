@@ -193,7 +193,7 @@ scenarios in the same commit (the contract scenario fails otherwise). No migrati
     `library_remove_grapheme_sound` (blocked while a word segment or content uses it: CONFLICT / REFERENCED as REST).
   - **Add**: the three tools, catalogue entries.
 
-- [ ] T021 [US2] `library_create_snapshot`.
+- [x] T021 [US2] `library_create_snapshot`.
   - **Red first**: `library.snapshots.write.mcp.feature`: creates a snapshot (`unchanged: false`); a second call with no
     change returns the latest with `unchanged: true`; unknown language VALIDATION; an `upload` token is FORBIDDEN.
   - **Add**: the tool, catalogue entry.

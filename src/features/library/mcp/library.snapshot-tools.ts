@@ -2,6 +2,8 @@ import { defineTool, type RegisteredTool } from '@/features/mcp';
 import { EDITOR_ROLES } from '@/shared/auth/auth';
 import { NotFoundError } from '@/shared/http/errors';
 import {
+  createSnapshotInputSchema,
+  createSnapshotOutputSchema,
   getSnapshotInputSchema,
   pageInputSchema,
   snapshotDetailSchema,
@@ -11,7 +13,7 @@ import { requireLanguage, type LibraryToolDeps } from './library.tool-support';
 
 const READ = { readOnlyHint: true, destructiveHint: false, idempotentHint: true } as const;
 
-/** The snapshot tools: reads here, `library_create_snapshot` (T021) beside them. */
+/** The snapshot tools: the two reads and `library_create_snapshot`. */
 export function snapshotTools(deps: LibraryToolDeps): RegisteredTool[] {
   const { snapshots } = deps.library;
   return [
@@ -44,6 +46,22 @@ export function snapshotTools(deps: LibraryToolDeps): RegisteredTool[] {
         if (input.language === undefined) throw new NotFoundError('No snapshot named');
         await requireLanguage(deps, input.language);
         return snapshots.latest(input.language, showAuthor);
+      },
+    }),
+    defineTool({
+      name: 'library_create_snapshot',
+      title: 'Create a library snapshot',
+      description:
+        'Freezes the current library of a language as an immutable snapshot and returns it with all its items. If nothing changed since the latest snapshot, no new one is made: the latest is returned with unchanged: true.',
+      inputSchema: createSnapshotInputSchema,
+      outputSchema: createSnapshotOutputSchema,
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+      requires: 'edit',
+      handler: async (ctx, input) => {
+        await requireLanguage(deps, input.language);
+        const { snapshot, created } = await snapshots.create(input.language, ctx.user.email);
+        if (created) ctx.touched([snapshot.id]);
+        return { ...snapshot, unchanged: !created };
       },
     }),
   ];

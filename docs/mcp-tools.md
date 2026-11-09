@@ -256,6 +256,15 @@ Input `{ id }` or `{ key }` (a grapheme) and `soundId`. Returns `{ removed: true
 too. Refused with `REFERENCED` (count and `usages`) while an app content uses the sound, and with `CONFLICT` while a
 word segment uses it (change the word first), as on REST.
 
+### `library_create_snapshot`
+
+- **Requires**: `edit`
+- **Annotations**: readOnly=false, destructive=false, idempotent=true
+
+Input `{ language }`. Freezes the language's library as an immutable snapshot and returns it with its items and
+`unchanged: false`. When nothing changed since the latest snapshot, nothing is stored: the latest is returned with
+`unchanged: true`. `createdBy` is the token owner's email. The snapshot id is the affected id in the write log.
+
 ### Languages
 
 ### `languages_list`
