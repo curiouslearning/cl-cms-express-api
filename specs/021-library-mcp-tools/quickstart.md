@@ -11,7 +11,7 @@ cd "$CL_WORKSPACE/cl-cms-express-api" && docker run --rm -u "$(id -u):$(id -g)" 
 
 ## Connect a client to a local API
 
-Start the API (mock data), mint an `edit` token on the tokens page or through `POST /api/mcp-tokens`, then:
+Start the API (mock data), mint an `edit` token on the "MCP & developer tools" page (`/tokens`) or through `POST /api/mcp-tokens`, then:
 
 ```sh
 curl -s http://localhost:8080/api/mcp \

@@ -399,7 +399,7 @@ token and bad credentials; read the status codes and headers below.
 - Tools for other features: manifests, gameplay data, game library, review, publish request, and the rest of the
   languages module (CLT-156); each gets its own ticket, blocked by CLT-155.
 - MCP resources (CLT-131 adds a resources handler to this server later), SSE, stateful sessions, a shared (multi-instance)
-  rate-limit store, any infra or devops change, any frontend (including a tool list on the tokens page).
+  rate-limit store, any infra or devops change, any frontend (including a tool list on the "MCP & developer tools" page at `/tokens`).
 - Publishing, `request_publish` (CLT-145), review actions (CLT-126), audio versions (CLT-123), UI text (CLT-124),
   gameplay data and manifests, any frontend.
 - Upload URLs for large files (D4); `library_set_audio` for `upload` tokens (D3; CLT-125 may revisit).
