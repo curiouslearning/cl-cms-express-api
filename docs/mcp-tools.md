@@ -58,7 +58,7 @@ The endpoint is `POST /api/mcp` on the API's public origin (for example `https:/
 `http://localhost:5713/api/mcp` for the standalone dev API). It speaks MCP over Streamable HTTP, statelessly, and
 answers plain JSON. Only an MCP token works: a session cookie does not.
 
-**Get a token.** Sign in to the CMS, open the tokens page and create a token (or `POST /api/mcp-tokens` with a session).
+**Get a token.** Sign in to the CMS, open the **MCP & developer tools** page (`/tokens`) and create a token (or `POST /api/mcp-tokens` with a session).
 An `edit` token can call every tool its owner's role allows; an `upload` token sees the read tools only. The raw
 `crmcp_...` value is shown once; keep it out of chat logs and repositories.
 
