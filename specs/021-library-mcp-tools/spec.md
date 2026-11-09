@@ -387,7 +387,7 @@ token and bad credentials; read the status codes and headers below.
   `languageCode`.
 - **A3** (changed): Audio and image URLs in results are **always absolute**: `PUBLIC_API_BASE` when set, otherwise the
   `/api/mcp` request origin (`publicBaseOf`, the same rule as REST). Never relative.
-- **A4**: Text input is normalised exactly as REST does (NFC, trim) by reusing its schemas.
+- **A4**: Text input is normalised exactly as REST does (NFC, trim) by reusing its schemas: the field schemas are exported (`phonicsFields` from the phonics index, `libraryFields` from `library.validation.ts`) and the adapters add only descriptions, so a REST limit change reaches the tools. The library tools import the phonics index for these schemas only (one way, no cycle); services still arrive as ports. A key given to a tool is NFC and trimmed, with its type and slug lower-cased.
 - **A5**: Tool results are the REST representations (phonics `Grapheme`/`Word`, library `LibraryAssetDetail`,
   snapshots), not new shapes.
 - **A6** (confirmed): `INTERNAL` is added to the five ticket codes so an unexpected failure is still a well-formed tool error.

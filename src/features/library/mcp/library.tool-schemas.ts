@@ -2,15 +2,32 @@ import { z } from 'zod';
 import { ASSET_TYPES } from '@/shared/data/asset-registry';
 import { listQuerySchema } from '../library.validation';
 
-const language = z.string().trim().min(1, 'Language is required').max(64).describe('Language code, for example "sw". List the languages with languages_list.');
+const language = z.string().trim().min(1, 'Language is required').max(64).describe('Language code, for example "sw". Case-sensitive: use the code exactly as languages_list gives it.');
 
 /** `language` as every tool takes it (the REST layer's `languageCode`/`language`). */
 export const languageField = { language };
 
+/**
+ * A key as stored: `<language>.<type>.<slug>`, the type and slug lower-case (slugs are lower-cased when the asset is
+ * created) and NFC. The language code keeps its case: language codes are case-sensitive.
+ */
+export function normalizeKey(value: string): string {
+  const key = value.normalize('NFC').trim();
+  const [language, ...rest] = key.split('.');
+  return rest.length === 0 ? key : [language, ...rest.map((part) => part.toLowerCase())].join('.');
+}
+
 /** The two ways to name an asset; exactly one must be given. */
 export const refShape = {
   id: z.uuid().optional().describe('The asset id (a UUID). Give either id or key.'),
-  key: z.string().trim().min(1).max(200).optional().describe('The stable key, for example "sw.word.kitabu". Give either id or key.'),
+  key: z
+    .string()
+    .trim()
+    .min(1)
+    .max(200)
+    .transform(normalizeKey)
+    .optional()
+    .describe('The stable key, for example "sw.word.kitabu" (language, type, slug; the language is case-sensitive, the rest is matched in lower case). Give either id or key.'),
 };
 export const exactlyOne = (value: { id?: string | undefined; key?: string | undefined }): boolean => (value.id === undefined) !== (value.key === undefined);
 export const ONE_OF_MESSAGE = 'Give exactly one of "id" or "key"';

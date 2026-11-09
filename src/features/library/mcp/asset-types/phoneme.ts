@@ -1,16 +1,10 @@
 import { z } from 'zod';
+import { phonicsFields } from '@/features/phonics';
 import type { LibraryToolDeps } from '../library.tool-support';
 import { defineAdapter } from './adapter';
 
-const label = z.string().normalize('NFC').trim().min(1, 'Label is required').max(100).describe('The phoneme label, for example "sh" or "/k/". Unique in the language.');
-const ipa = z
-  .string()
-  .normalize('NFC')
-  .trim()
-  .max(100)
-  .nullable()
-  .transform((value) => (value === '' ? null : value))
-  .describe('IPA transcription; null or empty for none.');
+const label = phonicsFields.phonemeLabel.describe('The phoneme label, for example "sh" or "/k/". Unique in the language.');
+const ipa = phonicsFields.ipa.describe('IPA transcription; null or empty for none.');
 
 /** A phoneme: a sound of the language, named by its label. */
 export const phonemeAdapter = ({ phonics, upsert: batch }: Pick<LibraryToolDeps, 'phonics' | 'upsert'>) =>

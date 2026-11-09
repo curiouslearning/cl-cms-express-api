@@ -40,3 +40,27 @@ Feature: Asset type adapters behind the generic write tools (spec 021, T018, SC-
   Scenario: Every write is reported to the write log
     When an edit token calls "library_create_asset" with {"type":"rune","language":"en","glyph":"ᚠ"}
     Then the write log should list the asset "fake-1"
+
+  Scenario: A failed usages lookup is not reported as no usages
+    Given the made-up adapter refuses deletes because 2 contents use the asset, listed by the usages service
+    And the usages service fails
+    When an edit token calls "library_create_asset" with {"type":"rune","language":"en","glyph":"ᚠ"}
+    And an edit token calls "library_delete_asset" with {"key":"en.rune.fake-1"}
+    Then the call should fail with "REFERENCED"
+    And the failure details should include the count 2 and no usages
+    And a "usages lookup failed" warning should have been logged
+
+  Scenario: A long list of usages is capped at 50 and flagged
+    Given the made-up adapter refuses deletes because 2 contents use the asset, listed by the usages service
+    And the usages service lists 80 usages
+    When an edit token calls "library_create_asset" with {"type":"rune","language":"en","glyph":"ᚠ"}
+    And an edit token calls "library_delete_asset" with {"key":"en.rune.fake-1"}
+    Then the call should fail with "REFERENCED"
+    And the failure details should list 50 usages and be marked truncated
+
+  Scenario: Two adapters may declare the same update field only when it is the same kind of value
+    When the library tools are built with a made-up adapter whose update field "text" is a number
+    Then building them should fail naming the field "text"
+    When the library tools are built with the built-in adapters
+    Then the update schema of "library_update_asset" should describe the per-type limits of "text"
+

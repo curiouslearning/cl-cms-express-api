@@ -7,6 +7,7 @@ import type { ReferenceResolver } from './library.references';
 import { MAX_UPSERT_ITEMS, planUpsert, type PlannerDeps, type UpsertPlan } from './library.upsert';
 import { UpsertAssetsWorkflow } from './library.upsert.workflow';
 import { invalidField, requireLanguage, type LibraryToolDeps } from './library.tool-support';
+import { MATCHING_NOTES } from './library.write-tools';
 
 const resultSchema = z.object({
   dryRun: z.boolean().describe('true when nothing was written.'),
@@ -58,8 +59,7 @@ export function upsertTools(deps: LibraryToolDeps, adapters: readonly AssetTypeA
         `Imports up to ${String(MAX_UPSERT_ITEMS)} assets of ONE type (${types.join(', ')}) into a language, matching each item to an existing asset by its natural key (text; label for a phoneme) and creating or updating it. ` +
         'By default it is a dry run: nothing is written, and the result lists what would be created, changed (before and after) and left unchanged, any conflicts, and a planHash. ' +
         'Review it, then call again with dryRun false (and expectedPlanHash set to that planHash) to apply it: all or nothing, so any conflict, or a library that changed in between, refuses the apply (CONFLICT) and writes nothing. It never deletes. ' +
-        `Import order: ${IMPORT_ORDER}. Items of ${types.join(', ')}: ${itemShapes}. Matching by text is exact (case-sensitive, NFC). A grapheme's sounds are added, never removed. ` +
-        'A grapheme with several sounds needs the { grapheme, phoneme } form in word segments.',
+        `Import order: ${IMPORT_ORDER}. Items of ${types.join(', ')}: ${itemShapes}. A grapheme's sounds are added, never removed. ${MATCHING_NOTES}`,
       inputSchema: z
         .object({
           ...languageField,

@@ -1,9 +1,10 @@
 import { z } from 'zod';
+import { libraryFields } from '../../library.validation';
 import { syllableFacts } from '../../library.facts';
 import { invalidField, type LibraryToolDeps } from '../library.tool-support';
 import { defineAdapter } from './adapter';
 
-const text = z.string().normalize('NFC').trim().min(1, 'Text is required').max(100).describe('The syllable, 1 to 100 characters. Unique in the language.');
+const text = libraryFields.syllableText.describe('The syllable, 1 to 100 characters. Unique in the language.');
 
 const view = {
   id: z.string(),

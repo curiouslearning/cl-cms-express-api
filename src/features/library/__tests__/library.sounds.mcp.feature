@@ -35,8 +35,9 @@ Feature: Grapheme sound tools (spec 021, T020)
     When I call the tool "library_add_grapheme_sound" with {"key":"en.grapheme.s"}
     Then the result is an error "VALIDATION"
     When I call the tool "library_add_grapheme_sound" with {"key":"en.phoneme.s","phoneme":"ʃ"}
-    Then the result is an error "VALIDATION"
-    And the error message should include "grapheme"
+    Then the result is an error "NOT_FOUND"
+    And the error message should include "Grapheme"
+    And the error message should include "en.phoneme.s"
     When I call the tool "library_add_grapheme_sound" with {"key":"en.grapheme.nothing","phoneme":"ʃ"}
     Then the result is an error "NOT_FOUND"
     When I call the tool "library_add_grapheme_sound" with {"phoneme":"ʃ"}
@@ -108,3 +109,35 @@ Feature: Grapheme sound tools (spec 021, T020)
     Then the listed tools should not include "library_add_grapheme_sound"
     When I call the tool "library_remove_grapheme_sound" with {"key":"en.grapheme.s","soundId":"30000000-0000-4000-8000-000000000019"}
     Then the result is an error "FORBIDDEN"
+
+  @tool:library_add_grapheme_sound
+  Scenario Outline: A phoneme given decomposed or padded is matched by its normalised label
+    Given I call the tool "library_create_asset" with {"type":"phoneme","language":"en","label":"<label>"}
+    When I call the tool "library_add_grapheme_sound" with {"key":"en.grapheme.s","phoneme":"<sent>"}
+    Then the result "phoneme.label" equals "<label>"
+
+    Examples:
+      | label | sent                |
+      | é     | e\u0301             |
+      | ɑ̃     | \u0251\u0303        |
+      | t͡ʃ    | t\u0361\u0283      |
+
+  @tool:library_add_grapheme_sound
+  Scenario: A phoneme of another language is refused
+    Given I call the tool "library_create_asset" with {"type":"phoneme","language":"sw","label":"kk"}
+    And I remember the result field "id" as "swphoneme"
+    When I call the tool "library_add_grapheme_sound" with {"key":"en.grapheme.s","phoneme":"kk"}
+    Then the result is an error "VALIDATION"
+    When I call the tool "library_add_grapheme_sound" with {"key":"en.grapheme.s","phoneme":"{{swphoneme}}"}
+    Then the result is an error "VALIDATION"
+
+  @tool:library_add_grapheme_sound
+  Scenario: A sound is described the same way by the read and the write tools
+    When I call the tool "library_add_grapheme_sound" with {"key":"en.grapheme.s","phoneme":"ʃ"}
+    Then the result "graphemeText" equals "s"
+    And the result "audioUrl" equals null
+    And the result "hasAudio" equals false
+    When I call the tool "library_get_asset" with {"key":"en.grapheme.s"}
+    Then the result "detail.sounds.1.graphemeText" equals "s"
+    And the result "detail.sounds.1.audioUrl" equals null
+

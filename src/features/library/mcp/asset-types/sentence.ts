@@ -1,17 +1,11 @@
 import { z } from 'zod';
+import { libraryFields } from '../../library.validation';
 import { sentenceFacts } from '../../library.facts';
 import { invalidField, type LibraryToolDeps } from '../library.tool-support';
 import { defineAdapter } from './adapter';
 
-const text = z.string().normalize('NFC').trim().min(1, 'Text is required').max(500).describe('The sentence, 1 to 500 characters. Unique in the language.');
-const gloss = z
-  .string()
-  .normalize('NFC')
-  .trim()
-  .max(500)
-  .nullable()
-  .transform((value) => (value === '' ? null : value))
-  .describe('A translation or meaning; null or empty for none.');
+const text = libraryFields.sentenceText.describe('The sentence, 1 to 500 characters. Unique in the language.');
+const gloss = libraryFields.gloss.describe('A translation or meaning; null or empty for none.');
 
 const view = {
   id: z.string(),

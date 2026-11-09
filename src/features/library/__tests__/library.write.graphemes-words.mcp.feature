@@ -148,3 +148,78 @@ Feature: Grapheme and word tools, with word segment reference forms (spec 021, T
     And I call the tool "library_create_asset" with {"type":"word","language":"en","text":"long","segments":["a","a","a","a","a","a","a","a","a","a","a","a","a","a","a","a","a","a","a","a","a","a","a","a","a","a","a","a","a","a","a","a","a","a","a","a","a","a","a","a","a","a","a","a","a","a","a","a","a","a","a","a","a","a","a","a","a","a","a","a"]}
     Then I remember the phonics repository call count as "long"
     And the phonics repository call counts "short" and "long" should be equal
+
+  @tool:library_create_asset
+  Scenario Outline: A phoneme in the pair form matches after NFC normalisation and trimming
+    Given an "edit" token owned by a "user"
+    And I call the tool "library_create_asset" with {"type":"phoneme","language":"en","label":"<label>"}
+    And I remember the result field "id" as "other"
+    And I call the tool "library_create_asset" with {"type":"grapheme","language":"en","text":"zz"}
+    And I call the tool "library_add_grapheme_sound" with {"key":"en.grapheme.zz","phoneme":"e"}
+    And I call the tool "library_add_grapheme_sound" with {"key":"en.grapheme.zz","phoneme":"{{other}}"}
+    When I call the tool "library_create_asset" with {"type":"word","language":"en","text":"zzz","segments":[{"grapheme":"zz","phoneme":"<sent>"}]}
+    Then the result is not an error
+    And the result "segments.0.sound.phoneme.label" equals "<label>"
+
+    Examples:
+      | label | sent                |
+      | é     | e\u0301             |
+      | ɑ̃     |  \u0251\u0303      |
+      | t͡ʃ    | t\u0361\u0283 \u0020 |
+
+  @tool:library_create_asset
+  Scenario: Every unresolved segment is reported in one VALIDATION
+    Given an "edit" token owned by a "user"
+    When I call the tool "library_create_asset" with {"type":"word","language":"en","text":"cat","segments":["c","zz","a","qq"]}
+    Then the result is an error "VALIDATION"
+    And the error details should include "segments.1: "
+    And the error details should include "segments.3: "
+    And the error message should include "segments.1"
+    And the error message should include "segments.3"
+
+  @tool:library_create_asset
+  Scenario: A sound or grapheme that exists only in another language is VALIDATION naming the segment
+    Given an "edit" token owned by a "user"
+    And I call the tool "library_create_asset" with {"type":"phoneme","language":"sw","label":"kk"}
+    And I call the tool "library_create_asset" with {"type":"grapheme","language":"sw","text":"kk"}
+    And I call the tool "library_add_grapheme_sound" with {"key":"sw.grapheme.kk","phoneme":"kk"}
+    And I remember the result field "id" as "swsound"
+    When I call the tool "library_create_asset" with {"type":"word","language":"en","text":"bad","segments":["{{swsound}}"]}
+    Then the result is an error "VALIDATION"
+    And the error message should include "segments.0"
+    When I call the tool "library_create_asset" with {"type":"word","language":"en","text":"bad","segments":["kk"]}
+    Then the result is an error "VALIDATION"
+    And the error message should include "segments.0"
+    When I call the tool "library_create_asset" with {"type":"word","language":"sw","text":"ok","segments":["kk"]}
+    Then the result is not an error
+
+  @tool:library_create_asset
+  Scenario: Pair forms resolve in a bounded number of repository calls, however many segments
+    Given an "edit" token owned by a "user"
+    And I call the tool "library_create_asset" with {"type":"grapheme","language":"en","text":"ph"}
+    And I call the tool "library_add_grapheme_sound" with {"key":"en.grapheme.ph","phoneme":"f"}
+    And I call the tool "library_add_grapheme_sound" with {"key":"en.grapheme.ph","phoneme":"p"}
+    When I start counting the phonics repository calls
+    And I call the tool "library_create_asset" with {"type":"word","language":"en","text":"two","segments":[{"grapheme":"ph","phoneme":"f"},{"grapheme":"a","phoneme":"a"}]}
+    Then I remember the phonics repository call count as "short"
+    When I start counting the phonics repository calls
+    And I call the tool "library_create_asset" with {"type":"word","language":"en","text":"many","segments":[{"grapheme":"ph","phoneme":"f"},{"grapheme":"a","phoneme":"a"},{"grapheme":"ph","phoneme":"p"},{"grapheme":"b","phoneme":"b"},{"grapheme":"ph","phoneme":"f"},{"grapheme":"c","phoneme":"c"},{"grapheme":"ph","phoneme":"p"},{"grapheme":"d","phoneme":"d"},{"grapheme":"ph","phoneme":"f"},{"grapheme":"e","phoneme":"e"}]}
+    Then I remember the phonics repository call count as "many"
+    And the phonics repository call counts "short" and "many" should be equal
+
+  @tool:library_create_asset
+  Scenario: The create tool tells the model about reading order, exact matching, language and key forms
+    Given an "edit" token owned by a "user"
+    When I list the tools
+    Then the listed tool "library_create_asset" description should include "reading order"
+    And the listed tool "library_create_asset" description should include "right-to-left"
+    And the listed tool "library_create_asset" description should include "U+200E"
+    And the listed tool "library_create_asset" description should include "ZWNJ"
+    And the listed tool "library_create_asset" description should include "case-sensitive"
+    And the listed tool "library_create_asset" description should include "languages_list"
+    And the listed tool "library_create_asset" description should include "with several sounds needs the"
+    And the listed tool "library_create_asset" description should include "grapheme.c-2"
+    And the listed tool "library_upsert_assets" description should include "phonemes, then graphemes"
+    And the listed tool "library_upsert_assets" description should include "reading order"
+    And the listed tool "library_upsert_assets" description should include "case-sensitive"
+

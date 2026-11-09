@@ -1,18 +1,11 @@
 import { z } from 'zod';
+import { phonicsFields } from '@/features/phonics';
 import { invalidField, type LibraryToolDeps } from '../library.tool-support';
 import { defineAdapter } from './adapter';
+import { toolSoundSchema, toToolGrapheme } from './sounds';
 
-const text = z.string().normalize('NFC').trim().min(1, 'Text is required').max(100).describe('The grapheme, for example "c" or "sh". Unique in the language.');
-const notes = z.string().normalize('NFC').trim().max(1000).describe('Free notes, up to 1000 characters.');
-
-export const phonicsSoundSchema = z.object({
-  id: z.string(),
-  graphemeId: z.string(),
-  phoneme: z.object({ id: z.string(), label: z.string(), ipa: z.string().nullable() }),
-  hasAudio: z.boolean(),
-  publicAudioUrl: z.string().nullable(),
-  sortOrder: z.number(),
-});
+const text = phonicsFields.graphemeText.describe('The grapheme, for example "c" or "sh". Unique in the language.');
+const notes = phonicsFields.graphemeNotes.describe('Free notes, up to 1000 characters.');
 
 const requireSoundId = (soundId: string | undefined): string => {
   if (soundId === undefined) throw invalidField('soundId', 'Audio belongs to a sound of the grapheme: give "soundId" (library_get_asset lists detail.sounds[].id)');
@@ -31,16 +24,16 @@ export const graphemeAdapter = ({ phonics, upsert: batch }: Pick<LibraryToolDeps
       text: z.string(),
       notes: z.string(),
       hasImage: z.boolean(),
-      sounds: z.array(phonicsSoundSchema),
+      sounds: z.array(toolSoundSchema),
       createdAt: z.string(),
       updatedAt: z.string(),
     },
     create: async (ctx, language, input) => {
       const created = await phonics.createGrapheme({ languageCode: language, text: input.text, notes: input.notes }, ctx.publicBase);
-      return { id: created.id, view: created };
+      return { id: created.id, view: toToolGrapheme(created) };
     },
-    update: (ctx, { id }, input) =>
-      phonics.updateGrapheme(id, { ...(input.text === undefined ? {} : { text: input.text }), ...(input.notes === undefined ? {} : { notes: input.notes }) }, ctx.publicBase),
+    update: async (ctx, { id }, input) =>
+      toToolGrapheme(await phonics.updateGrapheme(id, { ...(input.text === undefined ? {} : { text: input.text }), ...(input.notes === undefined ? {} : { notes: input.notes }) }, ctx.publicBase)),
     remove: (_ctx, id) => phonics.removeGrapheme(id),
     upsert: {
       itemFields: {

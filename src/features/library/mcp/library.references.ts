@@ -5,7 +5,8 @@ import { ValidationError } from '@/shared/http/errors';
  * The reference resolver (spec 021, A1): inside an item, one asset names another in whichever form is convenient (a
  * word's segment as a grapheme text, a sound id or `{ grapheme, phoneme }`), and the resolver turns it into the id the
  * storage keeps (a word segment still stores a sound id). Each asset type registers the forms it accepts under a
- * slot (`word.segment`, `grapheme.sound`, `syllable.asset`, `sentence.asset`); a new form is one `register` call, no
+ * slot (`word.segment`, `grapheme.sound`; `syllable.asset` and `sentence.asset` are reserved for assets that will name
+ * them, and no tool uses them yet); a new form is one `register` call, no
  * new tool and no new column.
  *
  * Batched: `resolveAll` collects every reference, works out which lookup kinds the batch needs, fetches each kind
@@ -124,10 +125,12 @@ const pairOf = (value: unknown): { grapheme: string; phoneme?: string } | undefi
 /** The sound a grapheme stands for: its only sound, or the one with `phoneme` (a label or a phoneme id). */
 function soundOfGrapheme(grapheme: GraphemeLookup, phoneme?: string): Resolution {
   if (phoneme !== undefined) {
-    const found = grapheme.sounds.find((sound) => sound.phoneme.id === phoneme || sound.phoneme.label === phoneme);
+    // A label is stored NFC and trimmed, so it is compared normalised; an id is compared as sent.
+    const label = phoneme.normalize('NFC').trim();
+    const found = grapheme.sounds.find((sound) => sound.phoneme.id === phoneme || sound.phoneme.label === label);
     return found
       ? { kind: 'resolved', id: found.id }
-      : { kind: 'unresolved', reason: `Grapheme "${grapheme.text}" has no sound for the phoneme "${phoneme}" (its phonemes: ${grapheme.sounds.map((s) => s.phoneme.label).join(', ') || 'none'})` };
+      : { kind: 'unresolved', reason: `Grapheme "${grapheme.text}" has no sound for the phoneme "${label}" (its phonemes: ${grapheme.sounds.map((s) => s.phoneme.label).join(', ') || 'none'})` };
   }
   const [only, ...more] = grapheme.sounds;
   if (!only) return { kind: 'unresolved', reason: `Grapheme "${grapheme.text}" has no sounds; add a sound to it first` };
@@ -261,12 +264,25 @@ export function createLibraryReferenceResolver(sources: LookupSources): Referenc
   return resolver;
 }
 
-/** A VALIDATION error for a reference that did not resolve, naming where it was (`path`, for example `['segments', 2]`). */
-export function referenceError(path: (string | number)[], resolution: Exclude<Resolution, { kind: 'resolved' }>): ValidationError {
+type Unresolved = Exclude<Resolution, { kind: 'resolved' }>;
+
+/** The issue for one reference that did not resolve, naming where it was (`path`, for example `['segments', 2]`). */
+function referenceIssue(path: (string | number)[], resolution: Unresolved): { path: (string | number)[]; message: string } {
   const where = path.map(String).join('.');
   const message =
     resolution.kind === 'ambiguous'
       ? `${where} matches several sounds (phonemes: ${resolution.candidates.join(', ')}); name one with { "grapheme": "...", "phoneme": "..." }`
       : `${where}: ${resolution.reason}`;
-  return new ValidationError(message, [{ path, message }]);
+  return { path, message };
+}
+
+/** A VALIDATION error for a reference that did not resolve. */
+export function referenceError(path: (string | number)[], resolution: Unresolved): ValidationError {
+  return referenceErrors([{ path, resolution }]);
+}
+
+/** One VALIDATION error for every reference that did not resolve, so a client fixes them all in one round. */
+export function referenceErrors(failures: readonly { path: (string | number)[]; resolution: Unresolved }[]): ValidationError {
+  const issues = failures.map(({ path, resolution }) => referenceIssue(path, resolution));
+  return new ValidationError(issues.map((issue) => issue.message).join('; '), issues);
 }

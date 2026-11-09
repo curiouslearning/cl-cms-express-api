@@ -31,6 +31,8 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   let listed: string[];
   let result: ToolResult | undefined;
   let logLines: Record<string, unknown>[];
+  let usagesMode: 'one' | 'fail' | 'many';
+  let buildError: unknown;
 
   const rune = (): AssetTypeAdapter =>
     defineAdapter({
@@ -54,17 +56,16 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     });
 
   const registryWith = (extra: AssetTypeAdapter[]): McpRegistry => {
-    const registry = createMcpRegistry({
-      resolvePrincipal: () => Promise.resolve(null),
-      logger: createLogger({ level: 'debug', write: (line) => logLines.push(JSON.parse(line) as Record<string, unknown>) }),
-    });
+    const logger = createLogger({ level: 'debug', write: (line) => logLines.push(JSON.parse(line) as Record<string, unknown>) });
+    const registry = createMcpRegistry({ resolvePrincipal: () => Promise.resolve(null), logger });
     const deps: LibraryToolDeps = {
       library: stub({
         read: {
-          usages: () =>
-            Promise.resolve([
-              { appId: 'a1', appName: 'Game', contentId: 'c1', contentName: 'Level 1', langCode: 'en', active: true, references: [{ path: 'x', type: 'word', id: 'w1' }] },
-            ]),
+          usages: () => {
+            if (usagesMode === 'fail') return Promise.reject(new Error('the usages service is down'));
+            const usage = (n: number) => ({ appId: 'a1', appName: 'Game', contentId: `c${String(n)}`, contentName: n === 1 ? 'Level 1' : `Level ${String(n)}`, langCode: 'en', active: true, references: [{ path: 'x', type: 'word', id: 'w1' }] });
+            return Promise.resolve(usagesMode === 'many' ? Array.from({ length: 80 }, (_v, i) => usage(i + 1)) : [usage(1)]);
+          },
         },
         syllableMedia: {},
         sentenceMedia: {},
@@ -76,6 +77,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
       findAssetByKey: (key) => Promise.resolve([...store.values()].find((row) => row.key === key)),
       findAssetById: (id) => Promise.resolve(store.get(id)),
       extraAdapters: extra,
+      logger,
     };
     registry.register(libraryTools(deps));
     return registry;
@@ -88,6 +90,8 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     malformed = false;
     result = undefined;
     logLines = [];
+    usagesMode = 'one';
+    buildError = undefined;
   });
 
   given(/^the library tools with the built-in adapters and one made-up adapter for the type "rune"$/, () => {
@@ -97,10 +101,35 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   given(/^the made-up adapter refuses deletes because 2 contents use the asset, listed by the usages service$/, () => {
     refuseDelete = true;
   });
+  given('the usages service fails', () => {
+    usagesMode = 'fail';
+  });
+  given(/^the usages service lists (\d+) usages$/, () => {
+    usagesMode = 'many';
+  });
   given('the made-up adapter returns a view without its glyph', () => {
     malformed = true;
   });
 
+  when(/^the library tools are built with a made-up adapter whose update field "(.*)" is a number$/, (field: string) => {
+    const odd = defineAdapter({
+      type: 'odd',
+      createFields: { n: z.number() },
+      updateFields: { [field]: z.number().optional() },
+      viewFields: { id: z.string() },
+      create: () => Promise.resolve({ id: 'x', view: { id: 'x' } }),
+      update: () => Promise.resolve({ id: 'x' }),
+      remove: () => Promise.resolve(),
+    });
+    try {
+      registryWith([odd]);
+    } catch (error: unknown) {
+      buildError = error;
+    }
+  });
+  when('the library tools are built with the built-in adapters', () => {
+    withoutRune = registryWith([]);
+  });
   when('the tools are listed for an edit token', () => {
     listed = withRune.listTools(ctx()).map((t) => t.name);
   });
@@ -128,6 +157,28 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   });
   then(/^the field "(.*)" should equal "(.*)"$/, (field: string, value: string) => {
     expect(content()[field]).toBe(value);
+  });
+  then(/^building them should fail naming the field "(.*)"$/, (field: string) => {
+    expect(String((buildError as Error | undefined)?.message)).toContain(`"${field}"`);
+  });
+  then(/^the update schema of "(.*)" should describe the per-type limits of "(.*)"$/, (tool: string, field: string) => {
+    const schema = withoutRune.listTools(ctx()).find((t) => t.name === tool)?.inputSchema as { properties?: Record<string, { description?: string }> };
+    expect(schema.properties?.[field]?.description).toMatch(/max \d+ characters/);
+    expect(schema.properties?.[field]?.description).toMatch(/\d+ for /);
+  });
+  then(/^the failure details should include the count (\d+) and no usages$/, (count: string) => {
+    const details = (result as { details?: Record<string, unknown> }).details ?? {};
+    expect(details['contentCount']).toBe(Number(count));
+    expect(details).not.toHaveProperty('usages');
+  });
+  then(/^a "(.*)" warning should have been logged$/, (message: string) => {
+    expect(logLines.filter((l) => l['level'] === 'warn' && l['msg'] === message)).toHaveLength(1);
+    expect(JSON.stringify(logLines)).not.toContain('the usages service is down');
+  });
+  then(/^the failure details should list (\d+) usages and be marked truncated$/, (count: string) => {
+    const details = (result as { details?: { usages?: unknown[]; truncated?: boolean } }).details;
+    expect(details?.usages).toHaveLength(Number(count));
+    expect(details?.truncated).toBe(true);
   });
   then(/^the call should fail with "(.*)"$/, (code: string) => {
     expect(result).toMatchObject({ isError: true, code });

@@ -7,6 +7,12 @@ import { invalidField, parseOrInvalid, requireLanguage, resolveAssetId, withUsag
 
 const WRITE = { readOnlyHint: false, destructiveHint: false } as const;
 
+/** What a model needs to know to write text, segments and keys the way the library stores them. */
+export const MATCHING_NOTES =
+  'Text matching is exact: case-sensitive and NFC, so "C" and "c" are different graphemes (their keys are like en.grapheme.c and en.grapheme.c-2). "language" is case-sensitive: call languages_list for the codes. ' +
+  'A word\'s "segments" are in logical reading order, first sound first, and are never reversed for right-to-left scripts (Arabic, Urdu, Hebrew); leave out direction marks (U+200E, U+200F) and zero-width spaces; ZWNJ and ZWJ change meaning and are kept. ' +
+  'A grapheme with several sounds needs the { "grapheme": "th", "phoneme": "ð" } form in a segment.';
+
 const isOptional = (schema: z.ZodType): boolean => schema.safeParse(undefined).success;
 
 /** "phoneme: label, ipa?" for each adapter: what the tool description tells the model about the fields. */
@@ -16,6 +22,55 @@ const fieldsOf = (adapters: readonly AssetTypeAdapter[], pick: (a: AssetTypeAdap
     .join('; ');
 
 type Loose = Record<string, unknown>;
+
+type JsonSchema = Record<string, unknown>;
+
+const unitOf = (json: JsonSchema): string => (json['maxLength'] !== undefined ? 'characters' : json['maxItems'] !== undefined ? 'items' : '');
+const limitOf = (json: JsonSchema): number | undefined => (json['maxLength'] ?? json['maxItems'] ?? json['maximum']) as number | undefined;
+
+/**
+ * The update fields of every adapter in one object: `library_update_asset` takes the asset's type from the registry, so
+ * its schema is the union of all the adapters' fields, and each adapter checks its own. Two adapters may declare a
+ * field of the same name only when it holds the same kind of value (registration fails otherwise, naming the field);
+ * when their limits differ, the schema takes the widest and its description lists each type's limit, so the model is
+ * told ("max 100 characters for word, phoneme; 500 for sentence") rather than silently given one of them.
+ */
+export function mergeUpdateFields(adapters: readonly AssetTypeAdapter[]): z.ZodRawShape {
+  const byName = new Map<string, { type: string; schema: z.ZodType; json: JsonSchema }[]>();
+  for (const adapter of adapters) {
+    for (const [name, schema] of Object.entries(adapter.updateFields)) {
+      const json = z.toJSONSchema(schema as z.ZodType, { io: 'input', unrepresentable: 'any' }) as JsonSchema;
+      byName.set(name, [...(byName.get(name) ?? []), { type: adapter.type, schema: schema as z.ZodType, json }]);
+    }
+  }
+  const merged: Record<string, z.ZodType> = {};
+  for (const [name, entries] of byName) {
+    const kinds = new Set(entries.map((entry) => JSON.stringify(entry.json['type'] ?? entry.json['anyOf'] ?? entry.json['enum'] ?? null)));
+    if (kinds.size > 1) {
+      throw new Error(`The asset type adapters ${entries.map((e) => e.type).join(', ')} declare the update field "${name}" with different kinds of value; rename one of them or give them the same kind`);
+    }
+    const limits = new Map<string, { limit: number | undefined; unit: string; types: string[] }>();
+    for (const { type, json } of entries) {
+      const { description: _d, title: _t, ...shape } = json;
+      const key = JSON.stringify(shape);
+      limits.set(key, { limit: limitOf(json), unit: unitOf(json), types: [...(limits.get(key)?.types ?? []), type] });
+    }
+    const first = entries[0];
+    if (!first) continue;
+    if (limits.size === 1) {
+      merged[name] = first.schema;
+      continue;
+    }
+    const groups = [...limits.values()].sort((a, b) => (b.limit ?? 0) - (a.limit ?? 0));
+    const widest = entries.find((entry) => limitOf(entry.json) === groups[0]?.limit) ?? first;
+    const detail = groups
+      .map((group, n) => (n === 0 ? `max ${String(group.limit ?? '')} ${group.unit}`.trim() : String(group.limit ?? '')) + ` for ${group.types.join(', ')}`)
+      .join('; ');
+    // The widest group reads "max 500 characters for sentence"; the others "100 for word, phoneme".
+    merged[name] = widest.schema.describe(`${(typeof first.json['description'] === 'string' ? first.json['description'] : name)} Limits by type: ${detail}.`);
+  }
+  return merged;
+}
 
 /** `library_create_asset`, `library_update_asset`, `library_delete_asset`: generic over the adapters' asset types. */
 export function writeTools(deps: LibraryToolDeps, adapters: readonly AssetTypeAdapter[]): RegisteredTool[] {
@@ -38,7 +93,7 @@ export function writeTools(deps: LibraryToolDeps, adapters: readonly AssetTypeAd
 
   // The type of an asset is not an input of update and delete: it comes from the registry, so every field of every
   // type is accepted here and the asset's own adapter checks the ones that apply to it.
-  const mergedUpdateFields: z.ZodRawShape = Object.assign({}, ...adapters.map((a) => a.updateFields)) as z.ZodRawShape;
+  const mergedUpdateFields = mergeUpdateFields(adapters);
   const updateInput = z
     .object({ ...refShape, ...mergedUpdateFields })
     .strict()
@@ -60,7 +115,7 @@ export function writeTools(deps: LibraryToolDeps, adapters: readonly AssetTypeAd
     defineTool({
       name: 'library_create_asset',
       title: 'Create a library asset',
-      description: `Creates one asset in a language library and returns it with its stable key. Set "type" (${types}) and "language"; the other fields depend on the type. Create fields: ${fieldsOf(adapters, (a) => a.createFields)}. A duplicate text or label in the language is a CONFLICT.`,
+      description: `Creates one asset in a language library and returns it with its stable key. Set "type" (${types}) and "language"; the other fields depend on the type. Create fields: ${fieldsOf(adapters, (a) => a.createFields)}. A duplicate text or label in the language is a CONFLICT. ${MATCHING_NOTES}`,
       inputSchema: createInput,
       outputSchema: viewOutput,
       annotations: { ...WRITE, idempotentHint: false },

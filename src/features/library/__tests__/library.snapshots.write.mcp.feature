@@ -52,4 +52,4 @@ Feature: library_create_snapshot (spec 021, T021)
     Given an "edit" token owned by a "user"
     When I call the tool "library_create_snapshot" with {"language":"en"}
     And I remember the result field "id" as "snap"
-    Then the app should have logged 1 "mcp tool write" lines touching "{{snap}}"
+    Then the app should have logged 1 "mcp tool write" line with the snapshot id "{{snap}}" and no asset ids

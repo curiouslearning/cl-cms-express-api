@@ -36,6 +36,7 @@ export type { ReferenceTargetKey } from './phonics.repository';
 export { graphemeSoundsTable, graphemesTable, phonemesTable, wordSegmentsTable, wordsTable } from './phonics.schema';
 export type { Grapheme, Phoneme, PhonemeRef, SegmentSound, Sound, Usage, Word, WordSegment } from './phonics.types';
 export type { PhonicsBatchWriter } from './phonics.batch';
+export { phonicsFields } from './phonics.validation';
 export type { PhonicsService, ReferencePorts } from './phonics.service';
 export {
   referenceKey,

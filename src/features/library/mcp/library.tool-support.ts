@@ -4,6 +4,7 @@ import path from 'node:path';
 import { AppError, BadRequestError, NotFoundError, PayloadTooLargeError, ReferencedError, UnsupportedMediaTypeError, ValidationError } from '@/shared/http/errors';
 import { acceptedTypes, DEFAULT_MEDIA_LIMIT, mediaType, type MediaKind } from '@/shared/http/media-types';
 import type { ZodType } from 'zod';
+import type { Logger } from '@/shared/http/logging';
 import type { UploadedFile } from '@/shared/http/multipart';
 import type { LibraryAssetDetail, LibraryAssetSummary } from '../library.types';
 import type { AssetRegistryWriter, AssetType } from '@/shared/data/asset-registry';
@@ -99,6 +100,7 @@ export interface PhonicsToolPort {
   /** `base` is the origin of the audio URLs in the answer. */
   listGraphemes: (language: string, base: string) => Promise<GraphemeView[]>;
   listPhonemes: (language: string) => Promise<PhonemeView[]>;
+  getGrapheme: (id: string, base: string) => Promise<GraphemeView>;
   listWords: (language: string, base: string) => Promise<WordView[]>;
   createGrapheme: (input: { languageCode: string; text: string; notes: string }, base: string) => Promise<GraphemeView>;
   updateGrapheme: (id: string, input: { text?: string; notes?: string }, base: string) => Promise<GraphemeView>;
@@ -156,6 +158,8 @@ export interface LibraryToolDeps {
   listAssets: (language: string) => Promise<RegistryRow[]>;
   /** What a bulk write needs: the unit of work, the registry writer and the narrow batch writers (src/app.ts wires them). */
   upsert: UpsertDeps;
+  /** For warnings the tools log (a usages lookup that failed). */
+  logger?: Logger;
   /** Adapters for further asset types, next to the built-in ones (a new type is one adapter; tests use it too). */
   extraAdapters?: readonly AssetTypeAdapter[];
   /** Further reference forms for the resolver (a new form is one entry; tests use it too). */
@@ -189,21 +193,39 @@ export function parseOrInvalid<T>(schema: ZodType<T>, value: unknown): T {
   throw new ValidationError(issues.map((issue) => `${issue.path.join('.') || 'input'}: ${issue.message}`).join('; '), issues);
 }
 
+/** At most this many usages go into the details of a REFERENCED answer; `truncated` says there were more. */
+export const MAX_USAGES_IN_DETAILS = 50;
+
 /** 409 `REFERENCED` that carries the usages as well as the count (a REST client gets them from the usages route). */
 class ReferencedWithUsages extends AppError {
-  constructor(message: string, contentCount: unknown, usages: unknown) {
-    super(409, 'REFERENCED', message, { contentCount, usages });
+  constructor(message: string, details: { contentCount: unknown; usages?: readonly unknown[] }) {
+    const { usages } = details;
+    super(409, 'REFERENCED', message, {
+      contentCount: details.contentCount,
+      // A lookup that failed leaves `usages` out: "no usages" would be a false answer.
+      ...(usages === undefined ? {} : { usages: usages.slice(0, MAX_USAGES_IN_DETAILS), ...(usages.length > MAX_USAGES_IN_DETAILS ? { truncated: true } : {}) }),
+    });
   }
 }
 
-/** Runs a delete; a refusal because app contents use the asset names those usages (of `assetId`, which stays) in its details. */
-export async function withUsagesOnReferenced<T>(deps: Pick<LibraryToolDeps, 'library'>, assetId: string, run: () => Promise<T>): Promise<T> {
+/**
+ * Runs a delete; a refusal because app contents use the asset names those usages (of `assetId`, which stays) in its
+ * details, at most 50 of them. When the usages cannot be read, the count stays and the list is left out (a warning is
+ * logged, never the cause: it can carry data).
+ */
+export async function withUsagesOnReferenced<T>(deps: Pick<LibraryToolDeps, 'library' | 'logger'>, assetId: string, run: () => Promise<T>): Promise<T> {
   try {
     return await run();
   } catch (error: unknown) {
     if (!(error instanceof ReferencedError)) throw error;
-    const usages = await deps.library.read.usages(assetId).catch(() => []);
-    throw new ReferencedWithUsages(error.message, (error.details as { contentCount?: unknown } | undefined)?.contentCount, usages);
+    const contentCount = (error.details as { contentCount?: unknown } | undefined)?.contentCount;
+    let usages: readonly unknown[] | undefined;
+    try {
+      usages = await deps.library.read.usages(assetId);
+    } catch {
+      deps.logger?.warn('usages lookup failed', { assetId });
+    }
+    throw new ReferencedWithUsages(error.message, { contentCount, ...(usages === undefined ? {} : { usages }) });
   }
 }
 

@@ -60,7 +60,7 @@ export function snapshotTools(deps: LibraryToolDeps): RegisteredTool[] {
       handler: async (ctx, input) => {
         await requireLanguage(deps, input.language);
         const { snapshot, created } = await snapshots.create(input.language, ctx.user.email);
-        if (created) ctx.touched([snapshot.id]);
+        if (created) ctx.touched([snapshot.id], 'snapshotId');
         return { ...snapshot, unchanged: !created };
       },
     }),

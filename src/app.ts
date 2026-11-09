@@ -264,6 +264,7 @@ export function buildCms({
         removeGraphemeImage: phonics.services.media.deleteGraphemeImage,
       },
       mediaLimits: { media: uploadLimits?.media, tempRoot: uploadLimits?.tempRoot },
+      logger,
       listAssets: async (language) =>
         (await repos.library.listAssets(language))
           .filter((row) => row.retiredAt === null)

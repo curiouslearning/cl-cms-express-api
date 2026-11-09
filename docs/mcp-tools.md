@@ -14,7 +14,8 @@ tool's definition, or when no scenario carries the tool's `@tool:<name>` tag.
 - **Output** is `structuredContent`; URLs inside are absolute.
 - **Annotations**: a `read` tool sets `readOnlyHint`; a delete tool (name `<domain>_delete[_<noun>]`) sets
   `destructiveHint`; a tool that is safe to repeat sets `idempotentHint`.
-- **Writes** are logged once per call as `mcp tool write` with the tool, the token id, the affected asset ids and
+- **Writes** are logged once per call as `mcp tool write` with the tool, the token id, the affected asset ids (a
+  snapshot's id is logged as `snapshotId`) and
   whether it succeeded. Inputs, emails and tokens are never logged.
 
 ## Error codes
@@ -26,7 +27,7 @@ A failing call answers `{ isError: true, code, message, details? }`; the message
 | `VALIDATION` | The input is wrong; `details` lists each Zod issue with its path. |
 | `NOT_FOUND` | No such tool, or no such asset. |
 | `CONFLICT` | The state does not allow it (a duplicate, a changed library, a plan with conflicts). |
-| `REFERENCED` | The asset is still used; `details` has the usages. |
+| `REFERENCED` | The asset is still used; `details` has `contentCount` and `usages` (at most 50, `truncated: true` when there are more; left out when they cannot be read). |
 | `FORBIDDEN` | The token may not call this tool. A hidden tool and a missing one answer alike. |
 | `INTERNAL` | An unexpected failure; the cause is logged, never returned. |
 
@@ -102,7 +103,7 @@ curl -s https://cms-api.example.org/api/mcp \
 | 406 | `Accept` does not list both `application/json` and `text/event-stream`. | Send `Accept: application/json, text/event-stream`. |
 | 413 | The body is over 8 MB (an audio upload is base64, 5 MB decoded at most). | Send smaller inputs. |
 | 415 | The body is not `application/json`, or it is compressed (`Content-Encoding`). | Send the plain JSON body. |
-| 429 | Over the per-owner limits: `MCP_RATE_MAX` requests and `MCP_WRITE_RATE_MAX` write calls per minute (defaults 120 and 30, per instance). | Wait `Retry-After` seconds. On a write call the `RateLimit-*` headers show the write bucket. |
+| 429 | Over the per-owner limits: `MCP_RATE_MAX` requests (counted on POST only: a GET or DELETE is answered 405 and not charged) and `MCP_WRITE_RATE_MAX` write calls per minute (defaults 120 and 30, per instance). | Wait `Retry-After` seconds. On a write call the `RateLimit-*` headers show the write bucket. |
 | 404 | The server runs with `MCP_ENABLED=false`. | Ask an admin to turn it on. |
 
 A JSON-RPC batch (an array body) is refused with `400` and JSON-RPC code `-32600`: send one request per call.
@@ -126,7 +127,8 @@ A feature publishes tools as one `ToolModule`; the registry never imports a feat
    an editor). A write tool never uses `read`.
 5. **Annotations.** `readOnlyHint` for a read tool, `destructiveHint` for a delete, `idempotentHint` when repeating is
    safe. The registry refuses an inconsistent set at start-up.
-6. **`ctx.touched(assetIds)`.** Call it with the ids a write changed; the write log line carries them.
+6. **`ctx.touched(ids)`.** Call it with the ids a write changed; the write log line carries them (`ctx.touched([id],
+   'snapshotId')` for a snapshot's id).
 7. **Errors.** Throw the feature's `AppError`s; the registry maps them to the codes above. Never return a cause.
 8. **Register** it in `buildCms` (`src/app.ts`): `mcp.register(<feature>Tools({ ... }))`, with the feature's ports.
 9. **Catalogue.** Add a `### \`tool_name\`` entry below, with the `Requires` and `Annotations` lines the tool really has.
@@ -139,8 +141,11 @@ rest of the languages module (CLT-156). The persistent audit log is CLT-145; MCP
 
 ## Tools
 
-Every asset is named by `id` (a UUID) or by `key` (for example `sw.word.kitabu`): give exactly one. The language
-parameter is `language`. Audio URLs in results are absolute.
+Every asset is named by `id` (a UUID) or by `key` (for example `sw.word.kitabu`): give exactly one. A key is matched
+after NFC normalisation and trimming, with its type and slug in lower case; its language part is case-sensitive. The
+language parameter is `language` (case-sensitive: use the code as `languages_list` gives it). Audio URLs in results are
+absolute and named `audioUrl` everywhere. A sound is `{ id, graphemeId, graphemeText, phoneme, hasAudio, audioUrl,
+sortOrder }` in reads and writes alike.
 
 ### Library: reads
 

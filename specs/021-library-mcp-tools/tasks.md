@@ -205,7 +205,7 @@ scenarios in the same commit (the contract scenario fails otherwise). No migrati
     sound; remove it; a grapheme without `soundId` and a phoneme are VALIDATION; a payload over 5 MB decoded
     (checked before decoding), invalid base64, an empty file, a non-audio `mimeType`, and an MPEG label on WAV bytes
     are refused as on REST and store nothing; the temp file is removed on success and failure; the asset reports
-    audio and its fingerprint changes and its `publicAudioUrl` is absolute (`PUBLIC_API_BASE`, else the request origin: A3); an `upload` token is FORBIDDEN.
+    audio and its fingerprint changes and its `audioUrl` is absolute (`PUBLIC_API_BASE`, else the request origin: A3); an `upload` token is FORBIDDEN.
   - **Add**: base64 + temp-file helper in `library.tool-support.ts`, the two tools, adapter `audio` members, catalogue.
 
 - [x] T023 [US3] `library_set_image` and `library_remove_image`.

@@ -30,6 +30,8 @@ const THROWERS: Record<string, () => Error> = {
   ForbiddenError: () => new ForbiddenError('Bad value'),
   UnauthorizedError: () => new UnauthorizedError('Bad value'),
   'plain Error': () => new Error('secret cause'),
+  // What drizzle and pg throw: the message carries the statement and its parameters (emails, asset text).
+  'database error': () => Object.assign(new Error('Failed query: insert into users values ($1) params: alice@example.org'), { name: 'DrizzleQueryError', code: '23505' }),
   ZodError: () => {
     const parsed = z.object({ x: z.string('secret cause') }).safeParse({ x: 1 });
     return parsed.success ? new Error('unreachable') : parsed.error;
@@ -213,6 +215,13 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     expect(deniedLines()).toHaveLength(1);
     expect(deniedLines()[0]).toMatchObject({ level: 'warn', tool, tokenId: 'token-1' });
     expect(String(deniedLines()[0]?.['reason'])).toContain(reason);
+  });
+  then(/^no log line should contain "(.*)"$/, (text: string) => {
+    expect(JSON.stringify(logs.lines)).not.toContain(text);
+  });
+  then(/^the error should be logged with its name "(.*)" and code "(.*)"$/, (name: string, code: string) => {
+    const line = logs.lines.find((entry) => entry['level'] === 'error');
+    expect(line?.['err']).toMatchObject({ name, code });
   });
   then(/^the last denied warning should have the tool "(.*)"$/, (tool: string) => {
     expect(deniedLines().at(-1)).toMatchObject({ tool });

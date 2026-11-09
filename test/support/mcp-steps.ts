@@ -282,6 +282,12 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
     expect(lines).toHaveLength(Number(count));
   });
 
+  then(/^the app should have logged (\d+) "(.*)" lines? with the snapshot id "(.*)" and no asset ids$/, (count: string, message: string, id: string) => {
+    const lines = ctx.logs.map((l) => JSON.parse(l) as { msg?: string; assetIds?: string[]; snapshotId?: string }).filter((l) => l.msg === message && l.snapshotId === fill(id));
+    expect(lines).toHaveLength(Number(count));
+    expect(lines.every((l) => (l.assetIds ?? []).length === 0)).toBe(true);
+  });
+
   then(/^no log line should contain "(.*)"$/, (text: string) => {
     expect(ctx.logs.filter((l) => l.includes(text))).toEqual([]);
   });

@@ -147,3 +147,17 @@ Feature: callTool checks permission, validates input, maps errors and logs write
     When an "upload" token owned by an "admin" calls "a_read" with {}
     Then there should be exactly 0 "mcp tool denied" warnings
     And there should be exactly 0 "mcp tool write" log line
+
+  Scenario: A database error is logged by name and code, never by its message
+    Given a registered tool "a_db" that requires "read" whose handler throws a database error
+    When an "edit" token owned by an "admin" calls "a_db" with {}
+    Then the call should fail with "INTERNAL"
+    And the error should be logged with its name "DrizzleQueryError" and code "23505"
+    And no log line should contain "alice@example.org"
+
+  Scenario: The name of an unknown tool is logged only when it is shaped like a tool name
+    When an "edit" token owned by an "admin" calls "No Such Tool; drop table" with {}
+    Then there should be exactly 1 "mcp tool denied" warning with tool "<invalid>", the token id and the reason "unknown tool"
+    When an "edit" token owned by an "admin" calls "alice@example.org" with {}
+    Then there should be exactly 2 "mcp tool denied" warnings
+    And the last denied warning should have the tool "<invalid>"

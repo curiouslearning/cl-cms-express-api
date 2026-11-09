@@ -88,3 +88,14 @@ Feature: MCP rate limits per token owner
     And an "edit" token owned by an "admin"
     When I POST the raw body "{this is not json" to "/api/mcp"
     Then the response status is 400
+
+  Scenario: Requests that are not POST (answered 405) do not use up the request allowance
+    Given the MCP limits are 3 requests and 2 writes per minute
+    And an "edit" token owned by an "admin"
+    When I GET "/api/mcp"
+    And I GET "/api/mcp"
+    And I DELETE "/api/mcp"
+    And I GET "/api/mcp"
+    Then the statuses of those requests are "405,405,405,405"
+    When I POST the JSON-RPC {"jsonrpc":"2.0","id":1,"method":"tools/list"} to "/api/mcp" 3 times
+    Then the statuses of those requests are "200,200,200"

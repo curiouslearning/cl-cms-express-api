@@ -99,3 +99,13 @@ Feature: Library read tools (spec 021, T015)
     When I list the tools
     Then the listed tools should include "library_get_summary,library_list_assets,library_get_asset,library_get_asset_usages"
     And the listed tool "library_get_asset" should be annotated read-only
+
+  @tool:library_get_asset
+  Scenario: A key is matched after NFC normalisation, trimming and lower-casing the type and slug
+    Given an "upload" token owned by a "contributor"
+    When I call the tool "library_get_asset" with {"key":"  en.Grapheme.C "}
+    Then the result "key" equals "en.grapheme.c"
+    When I call the tool "library_get_asset_usages" with {"key":"EN.GRAPHEME.C"}
+    Then the result is an error "NOT_FOUND"
+    When I call the tool "library_get_asset_usages" with {"key":"en.GRAPHEME.C"}
+    Then the result is not an error

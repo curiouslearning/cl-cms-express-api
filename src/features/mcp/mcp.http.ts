@@ -51,12 +51,20 @@ const logged = (limiter: RequestHandler, bucket: 'requests' | 'writes', logger: 
 const limiterClock = (config: Pick<McpConfig, 'now'>): { now?: () => number } => (config.now ? { now: config.now } : {});
 
 /**
- * The per-owner request bucket (`MCP_RATE_MAX`, every POST). It only needs the context the token guard left in
+ * The per-owner request bucket (`MCP_RATE_MAX`, every POST; other methods are not counted). It only needs the context the token guard left in
  * `res.locals`, so `buildCms` mounts it right after the guard and before the 8 MB body parser: a throttled owner is
  * refused without a byte of the body being read.
  */
 export function mcpRequestLimiter({ config, logger }: { config: Pick<McpConfig, 'rateMax' | 'now'>; logger: Logger }): RequestHandler {
-  return logged(createRateLimiter({ max: config.rateMax, windowMs: WINDOW_MS, key: ownerKeyOf, ...limiterClock(config) }), 'requests', logger);
+  const limiter = logged(createRateLimiter({ max: config.rateMax, windowMs: WINDOW_MS, key: ownerKeyOf, ...limiterClock(config) }), 'requests', logger);
+  // Only a POST can be an MCP request: a GET, DELETE or OPTIONS is answered 405 and must not use up the owner's allowance.
+  return (req, res, next) => {
+    if (req.method !== 'POST') {
+      next();
+      return;
+    }
+    limiter(req, res, next);
+  };
 }
 
 /**

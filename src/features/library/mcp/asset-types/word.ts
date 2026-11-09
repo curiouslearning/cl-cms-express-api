@@ -1,23 +1,13 @@
 import { z } from 'zod';
+import { phonicsFields } from '@/features/phonics';
 import { invalidField, type LibraryToolDeps } from '../library.tool-support';
-import { referenceError, type ReferenceResolver } from '../library.references';
+import { referenceErrors, type ReferenceResolver } from '../library.references';
 import { defineAdapter } from './adapter';
-import { phonicsSoundSchema } from './grapheme';
+import { toolSoundSchema, toToolWord } from './sounds';
 
-const text = z.string().normalize('NFC').trim().min(1, 'Text is required').max(100).describe('The word. Unique in the language.');
-const gloss = z
-  .string()
-  .normalize('NFC')
-  .trim()
-  .max(500)
-  .nullable()
-  .transform((value) => (value === '' ? null : value))
-  .describe('The meaning; null or empty for none.');
-const tags = z
-  .array(z.string().normalize('NFC').trim().min(1, 'A tag cannot be blank').max(40))
-  .max(20)
-  .refine((list) => new Set(list).size === list.length, 'Tags must be unique')
-  .describe('Up to 20 unique labels.');
+const text = phonicsFields.wordText.describe('The word. Unique in the language.');
+const gloss = phonicsFields.gloss.describe('The meaning; null or empty for none.');
+const tags = phonicsFields.tags.describe('Up to 20 unique labels.');
 
 const segment = z
   .union([
@@ -25,15 +15,14 @@ const segment = z
     z.object({ grapheme: z.string().trim().min(1).max(100), phoneme: z.string().trim().min(1).max(100).optional() }).strict(),
   ])
   .describe('A sound id, a grapheme (id or text; its only sound), or { "grapheme": "th", "phoneme": "ð" } when the grapheme has several sounds.');
-const segments = z.array(segment).max(100).describe('The word as an ordered list of sounds (at most 100). A sound may repeat.');
+const segments = z.array(segment).max(100).describe('The word as an ordered list of sounds (at most 100), in logical reading order: first sound first, never reversed for right-to-left scripts. A sound may repeat.');
 
 /** The sound id of every segment, resolved in one batch; the first reference that does not resolve is a VALIDATION error. */
 async function soundIdsOf(resolver: ReferenceResolver, language: string, list: readonly unknown[]): Promise<string[]> {
   const resolved = await resolver.resolveAll(language, list.map((value) => ({ slot: 'word.segment', value })));
-  return resolved.map((resolution, index) => {
-    if (resolution.kind === 'resolved') return resolution.id;
-    throw referenceError(['segments', index], resolution);
-  });
+  const failures = resolved.flatMap((resolution, index) => (resolution.kind === 'resolved' ? [] : [{ path: ['segments', index], resolution }]));
+  if (failures.length > 0) throw referenceErrors(failures);
+  return resolved.flatMap((resolution) => (resolution.kind === 'resolved' ? [resolution.id] : []));
 }
 
 /** A word: text, gloss, tags and segments. Segments are named in any form the resolver accepts and stored as sound ids. */
@@ -49,8 +38,8 @@ export const wordAdapter = ({ phonics, upsert: batch }: Pick<LibraryToolDeps, 'p
       gloss: z.string().nullable(),
       tags: z.array(z.string()),
       hasAudio: z.boolean(),
-      publicAudioUrl: z.string().nullable(),
-      segments: z.array(z.object({ position: z.number(), sound: phonicsSoundSchema.extend({ graphemeText: z.string() }) })),
+      audioUrl: z.string().nullable(),
+      segments: z.array(z.object({ position: z.number(), sound: toolSoundSchema })),
       createdAt: z.string(),
       updatedAt: z.string(),
     },
@@ -65,10 +54,10 @@ export const wordAdapter = ({ phonics, upsert: batch }: Pick<LibraryToolDeps, 'p
         },
         ctx.publicBase,
       );
-      return { id: created.id, view: created };
+      return { id: created.id, view: toToolWord(created) };
     },
     update: async (ctx, { id, language }, input) =>
-      phonics.updateWord(
+      toToolWord(await phonics.updateWord(
         id,
         {
           ...(input.text === undefined ? {} : { text: input.text }),
@@ -77,7 +66,7 @@ export const wordAdapter = ({ phonics, upsert: batch }: Pick<LibraryToolDeps, 'p
           ...(input.tags === undefined ? {} : { tags: input.tags }),
         },
         ctx.publicBase,
-      ),
+      )),
     remove: (_ctx, id) => phonics.removeWord(id),
     upsert: {
       itemFields: { text, segments, gloss: gloss.optional(), tags: tags.optional() },

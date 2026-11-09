@@ -110,10 +110,25 @@ export function redact(value: unknown): unknown {
   return value;
 }
 
-/** Errors become `{ name, message }`; the stack only at debug level. */
+/**
+ * An error from the database driver or the query builder: its message quotes the statement with its parameters
+ * (emails, asset text), so it is never logged. The driver's own errors carry a `severity`, a `routine` or a SQLSTATE
+ * `code`; the builder's wrap them as `DrizzleQueryError`.
+ */
+const isDatabaseError = (error: Error): boolean => {
+  const fields = error as Error & { severity?: unknown; routine?: unknown };
+  return error.name === 'DrizzleQueryError' || error.name === 'DatabaseError' || typeof fields.severity === 'string' || typeof fields.routine === 'string';
+};
+
+/** Errors become `{ name, message }` (a database error: `{ name, code }`, never its message); the stack only at debug level. */
 export const errorFields = (error: unknown, withStack: boolean): LogFields => {
   if (!(error instanceof Error)) return { err: { message: String(error) } };
-  return { err: { name: error.name, message: error.message, ...(withStack && error.stack ? { stack: error.stack } : {}) } };
+  const stack = withStack && error.stack ? { stack: error.stack } : {};
+  if (isDatabaseError(error)) {
+    const code = (error as Error & { code?: unknown }).code ?? (error.cause as { code?: unknown } | undefined)?.code;
+    return { err: { name: error.name, ...(typeof code === 'string' ? { code } : {}), ...stack } };
+  }
+  return { err: { name: error.name, message: error.message, ...stack } };
 };
 
 export interface LoggerOptions {

@@ -1,11 +1,11 @@
 import { z } from 'zod';
 import { defineTool, type RegisteredTool } from '@/features/mcp';
 import { NotFoundError } from '@/shared/http/errors';
-import { phonicsSoundSchema } from './asset-types/grapheme';
+import { toolSoundSchema, toToolSound } from './asset-types/sounds';
 import type { ReferenceResolver } from './library.references';
 import { referenceError } from './library.references';
 import { exactlyOne, ONE_OF_MESSAGE, refShape, type AssetRef } from './library.tool-schemas';
-import { invalidField, resolveAssetId, withUsagesOnReferenced, type LibraryToolDeps } from './library.tool-support';
+import { resolveAssetId, withUsagesOnReferenced, type LibraryToolDeps } from './library.tool-support';
 
 const phoneme = z.string().trim().min(1).max(100).describe('The phoneme, by label (for example "ʃ") or by id. It must be a phoneme of the grapheme\'s language.');
 const soundId = z.uuid().describe('The id of the sound (from the grapheme: library_get_asset, detail.sounds[].id).');
@@ -23,9 +23,13 @@ export function soundTools(deps: LibraryToolDeps, resolver: ReferenceResolver): 
     const id = await resolveAssetId(deps, ref);
     const row = await deps.findAssetById(id);
     if (!row) throw new NotFoundError(`Library asset "${id}" not found`);
-    if (row.type !== 'grapheme') throw invalidField('id', `"${row.key}" is a ${row.type}, not a grapheme`);
+    // Another type of asset is not a grapheme: as far as this tool goes, there is no such grapheme.
+    if (row.type !== 'grapheme') throw new NotFoundError(`Grapheme "${ref.key ?? ref.id ?? id}" not found`);
     return { id, language: row.languageCode };
   };
+
+  /** The text of the grapheme, for the `graphemeText` of the sound the tool answers with (the read tools show it too). */
+  const graphemeText = async (id: string, base: string): Promise<string> => (await phonics.getGrapheme(id, base)).text;
 
   const phonemeId = async (language: string, value: string): Promise<string> => {
     const [resolution] = await resolver.resolveAll(language, [{ slot: 'grapheme.sound', value }]);
@@ -40,14 +44,14 @@ export function soundTools(deps: LibraryToolDeps, resolver: ReferenceResolver): 
       description:
         'Adds a sound (the grapheme making a phoneme) to a grapheme named by "id" or "key", after its existing sounds. The phoneme is a label or an id. A grapheme cannot have the same phoneme twice (CONFLICT).',
       inputSchema: graphemeRef({ phoneme }),
-      outputSchema: phonicsSoundSchema,
+      outputSchema: toolSoundSchema,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
       requires: 'edit',
       handler: async (ctx, input) => {
         const target = await grapheme(input);
         const sound = await phonics.addSound(target.id, { phonemeId: await phonemeId(target.language, input.phoneme) }, ctx.publicBase);
         ctx.touched([target.id]);
-        return sound;
+        return toToolSound(sound, await graphemeText(target.id, ctx.publicBase));
       },
     }),
     defineTool({
@@ -55,7 +59,7 @@ export function soundTools(deps: LibraryToolDeps, resolver: ReferenceResolver): 
       title: 'Change a grapheme sound',
       description: 'Changes the phoneme (label or id) and/or the order of one sound of a grapheme named by "id" or "key". Give "soundId" and at least one of "phoneme" and "sortOrder".',
       inputSchema: graphemeRef({ soundId, phoneme: phoneme.optional(), sortOrder: sortOrder.optional() }),
-      outputSchema: phonicsSoundSchema,
+      outputSchema: toolSoundSchema,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
       requires: 'edit',
       handler: async (ctx, input) => {
@@ -70,7 +74,7 @@ export function soundTools(deps: LibraryToolDeps, resolver: ReferenceResolver): 
           ctx.publicBase,
         );
         ctx.touched([target.id]);
-        return sound;
+        return toToolSound(sound, await graphemeText(target.id, ctx.publicBase));
       },
     }),
     defineTool({

@@ -30,8 +30,11 @@ export interface ToolContext {
   publicBase: string;
   /** The owner's email, lowercased: the rate-limit key (`tokenId` is only logged). */
   ownerKey: string;
-  /** Handlers report the asset ids they changed, for the write log. */
-  touched: (assetIds: readonly string[]) => void;
+  /**
+   * Handlers report the ids they changed, for the write log: asset ids by default, or `'snapshotId'` for the id of a
+   * snapshot (a snapshot is not an asset).
+   */
+  touched: (ids: readonly string[], as?: 'snapshotId') => void;
 }
 
 export interface ToolAnnotations {
@@ -119,6 +122,12 @@ export function mayCall(ctx: Pick<ToolContext, 'permission' | 'role'>, requires:
   return ctx.permission === 'edit' && EDITOR_ROLES.includes(ctx.role);
 }
 
+/** What a call reported as changed, for the write log. */
+interface Touched {
+  assetIds: Set<string>;
+  snapshotIds: Set<string>;
+}
+
 interface Entry {
   tool: RegisteredTool;
   listed: ListedTool;
@@ -149,23 +158,30 @@ export function createMcpRegistry({ resolvePrincipal, logger }: McpRegistryDeps)
   const entries = new Map<string, Entry>();
 
   /** One `mcp tool write` line per call of a tool that is not `requires: read`, failure included. Never the input, the email or a token. */
-  const logWrite = (tool: RegisteredTool, ctx: ToolContext, assetIds: ReadonlySet<string>, ok: boolean): void => {
-    logger.info('mcp tool write', { tool: tool.name, tokenId: ctx.tokenId, assetIds: [...assetIds], ok });
+  const logWrite = (tool: RegisteredTool, ctx: ToolContext, touched: Touched, ok: boolean): void => {
+    logger.info('mcp tool write', {
+      tool: tool.name,
+      tokenId: ctx.tokenId,
+      assetIds: [...touched.assetIds],
+      ...(touched.snapshotIds.size > 0 ? { snapshotId: [...touched.snapshotIds][0] } : {}),
+      ok,
+    });
   };
 
   /** A write attempt the caller may not make (or a tool name nobody has): worth a warning, never the input. */
   const logDenied = (name: string, ctx: ToolContext, reason: string): void => {
-    logger.warn('mcp tool denied', { tool: name.slice(0, 100), tokenId: ctx.tokenId, reason });
+    // The name comes from the caller: it is logged only when it is shaped like a tool name (it could be anything else, an email for instance).
+    logger.warn('mcp tool denied', { tool: NAME.test(name) ? name : '<invalid>', tokenId: ctx.tokenId, reason });
   };
 
-  const run = async (entry: Entry, ctx: ToolContext, input: unknown, touched: Set<string>): Promise<ToolResult> => {
+  const run = async (entry: Entry, ctx: ToolContext, input: unknown, touched: Touched): Promise<ToolResult> => {
     const { tool } = entry;
     const parsed = tool.inputSchema.safeParse(input);
     if (!parsed.success) return invalidInput(parsed.error);
     try {
-      const output = await tool.handler({ ...ctx, touched: (ids) => {
-        for (const id of ids) touched.add(id);
-        ctx.touched(ids);
+      const output = await tool.handler({ ...ctx, touched: (ids, as) => {
+        for (const id of ids) (as === 'snapshotId' ? touched.snapshotIds : touched.assetIds).add(id);
+        ctx.touched(ids, as);
       } }, parsed.data);
       // A handler's result is checked against its declared shape: a mismatch is a server bug, and fields the schema
       // does not declare (an internal column) never reach the client.
@@ -218,7 +234,7 @@ export function createMcpRegistry({ resolvePrincipal, logger }: McpRegistryDeps)
         logDenied(name, ctx, 'forbidden');
         return forbiddenTool();
       }
-      const touched = new Set<string>();
+      const touched: Touched = { assetIds: new Set(), snapshotIds: new Set() };
       const result = await run(entry, ctx, input, touched);
       if (entry.tool.requires !== 'read') logWrite(entry.tool, ctx, touched, result.isError !== true);
       return result;

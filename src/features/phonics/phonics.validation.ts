@@ -73,4 +73,10 @@ export const createWordSchema = z.object({ languageCode, text, segments, gloss: 
 export const updateWordSchema = z.object({ text, segments, gloss, tags }).partial().strict();
 
 export type CreateWordInput = z.infer<typeof createWordSchema>;
+
+/**
+ * The field schemas of phonics assets, shared with the MCP tools of the library (which add their own descriptions on
+ * top), so a limit changed here changes there: REST and tools cannot drift apart.
+ */
+export const phonicsFields = { phonemeLabel: label, ipa, graphemeText: text, graphemeNotes: notes, wordText: text, gloss, tags } as const;
 export type UpdateWordInput = z.infer<typeof updateWordSchema>;
