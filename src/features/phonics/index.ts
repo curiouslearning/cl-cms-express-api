@@ -12,6 +12,7 @@ import {
 } from './phonics.routes';
 import { phonicsLibrarySource, type PhonicsLibrarySource } from './phonics.library-source';
 import { projectReferences, type Projected, type ReferenceTarget } from './phonics.projection';
+import { createPhonicsBatchWriter, type PhonicsBatchWriter } from './phonics.batch';
 import { createPhonicsService, type PhonicsService, type PhonicsServiceDeps } from './phonics.service';
 
 export type {
@@ -34,6 +35,7 @@ export { countPhonicsRows, createPostgresPhonicsRepository, lockReferenceTargets
 export type { ReferenceTargetKey } from './phonics.repository';
 export { graphemeSoundsTable, graphemesTable, phonemesTable, wordSegmentsTable, wordsTable } from './phonics.schema';
 export type { Grapheme, Phoneme, PhonemeRef, SegmentSound, Sound, Usage, Word, WordSegment } from './phonics.types';
+export type { PhonicsBatchWriter } from './phonics.batch';
 export type { PhonicsService, ReferencePorts } from './phonics.service';
 export {
   referenceKey,
@@ -83,6 +85,8 @@ export interface PhonicsServices {
   phonics: PhonicsService;
   /** Uploads, and the deletes that remove their files too. */
   media: PhonicsMedia;
+  /** The phonics half of a bulk write (spec 021): plain items in, the repository's batch writes out. */
+  batch: PhonicsBatchWriter;
 }
 
 export interface PhonicsModule {
@@ -109,7 +113,7 @@ export function phonicsModule({ objects, mediaLimits = {}, publicApiBase, ...dep
   const media = createPhonicsMedia({ repository: deps.repository, objects, service, ...(deps.now ? { now: deps.now } : {}) });
   const limits: MediaLimits = { media: mediaLimits.media ?? DEFAULT_MEDIA_LIMIT, tempRoot: mediaLimits.tempRoot };
   return {
-    services: { phonics: service, media },
+    services: { phonics: service, media, batch: createPhonicsBatchWriter({ repository: deps.repository, ...(deps.now ? { now: deps.now } : {}), ...(deps.generateId ? { generateId: deps.generateId } : {}) }) },
     graphemes: createGraphemesRouter(service, media, limits, publicApiBase),
     phonemes: createPhonemesRouter(service),
     words: createWordsRouter(service, media, limits, publicApiBase),

@@ -231,7 +231,7 @@ scenarios in the same commit (the contract scenario fails otherwise). No migrati
     handle as its last argument and writes its own table only), `index.ts` exports. **No** `applyBatch`, and no
     registry call inside any new method (research R18).
 
-- [ ] T025 [US4] Upsert planner and dry run.
+- [x] T025 [US4] Upsert planner and dry run.
   - **Red first**: `library.upsert.mcp.feature`: dry run (default) of new, changed and unchanged items for each of the 5
     types returns `created`, `changed[{key, before, after}]`, `unchanged`, `conflicts[{item, index, reason}]` and a
     stable `planHash` (same batch and library gives the same hash; any change gives another); writes nothing (row

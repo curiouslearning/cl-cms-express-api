@@ -17,6 +17,7 @@ import { createLibraryReferenceResolver } from './library.references';
 import { mediaTools } from './library.media-tools';
 import { soundTools } from './library.sound-tools';
 import { snapshotTools } from './library.snapshot-tools';
+import { upsertTools } from './library.upsert-tools';
 import { writeTools } from './library.write-tools';
 import { detailWithAbsoluteUrls, requireLanguage, resolveAssetId, withAbsoluteUrl, type LibraryToolDeps } from './library.tool-support';
 
@@ -92,6 +93,7 @@ export function libraryTools(deps: LibraryToolDeps): ToolModule {
       ...soundTools(deps, resolver),
       ...writeTools(deps, adapters),
       ...mediaTools(deps, adapters),
+      ...upsertTools(deps, adapters, resolver),
     ],
   };
 }

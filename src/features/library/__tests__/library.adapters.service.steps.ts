@@ -70,6 +70,8 @@ const steps: StepDefinitions = ({ given, when, then }) => {
         sentenceMedia: {},
       }),
       phonics: stub({}),
+      listAssets: () => Promise.resolve([]),
+      upsert: stub({}),
       languageExists: () => Promise.resolve(true),
       findAssetByKey: (key) => Promise.resolve([...store.values()].find((row) => row.key === key)),
       findAssetById: (id) => Promise.resolve(store.get(id)),

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import express, { type Express, type RequestHandler, type Router } from 'express';
 import { appsModule, createHttpSchemaFetcher, PUBLIC_CONTENTS_PATH, startUpSync, type SchemaFetcher } from '@/features/apps';
 import { contentItemsModule, type UploadLimits } from '@/features/content-items';
@@ -263,6 +264,20 @@ export function buildCms({
         removeGraphemeImage: phonics.services.media.deleteGraphemeImage,
       },
       mediaLimits: { media: uploadLimits?.media, tempRoot: uploadLimits?.tempRoot },
+      listAssets: async (language) =>
+        (await repos.library.listAssets(language))
+          .filter((row) => row.retiredAt === null)
+          .map((row) => ({ id: row.id, key: row.key, type: row.assetType as AssetType, languageCode: row.languageCode, contentFingerprint: row.contentFingerprint, audioFingerprint: row.audioFingerprint })),
+      // The bulk write's ports: the unit of work, the one registry writer, and each repository's batch writes.
+      upsert: {
+        unitOfWork: repos.unitOfWork,
+        registry: repos.registryWriter,
+        phonics: phonics.services.batch,
+        syllables: repos.library.syllables,
+        sentences: repos.library.sentences,
+        now: () => new Date(),
+        generateId: randomUUID,
+      },
       languageExists: async (code) => (await repos.languages.findByCode(code)) !== undefined,
       findAssetByKey: async (key) => registryAsset(await repos.library.findAssetByKey(key)),
       findAssetById: async (id) => {

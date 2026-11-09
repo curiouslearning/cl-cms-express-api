@@ -237,6 +237,92 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
     expect(pick((result as { structuredContent?: unknown } | undefined)?.structuredContent, dotted)).toEqual(JSON.parse(fill(json)));
   });
 
+  then(/^the result "(.*)" does not equal (.*)$/, (dotted: string, json: string) => {
+    expect(pick((result as { structuredContent?: unknown } | undefined)?.structuredContent, dotted)).not.toEqual(JSON.parse(fill(json)));
+  });
+
+  then(/^the result "(.*)" contains "(.*)"$/, (dotted: string, text: string) => {
+    expect(String(pick((result as { structuredContent?: unknown } | undefined)?.structuredContent, dotted))).toContain(fill(text));
+  });
+
+  when(/^I call the upsert tool with (\d+) generated "(.*)" items in "(.*)"$/, async (count: string, type: string, language: string) => {
+    const c = await authenticate();
+    const items = Array.from({ length: Number(count) }, (_v, i) => ({ text: `g${String(i)}` }));
+    result = c ? await ctx.mcp.callTool(c, 'library_upsert_assets', { language, type, items }) : undefined;
+  });
+
+  then(/^the listed tool "(.*)" description should include "(.*)"$/, (name: string, text: string) => {
+    expect((listed ?? []).find((t) => t.name === name)?.description).toContain(text);
+  });
+
+  /** Makes the registry fail, after its real write, on the n-th registration (what a crash in the middle of an apply looks like). */
+  given(/^the registry fails after registering (\d+) rows$/, (n: string) => {
+    const writer = ctx.repositories.registryWriter;
+    const original = writer.register.bind(writer);
+    let calls = 0;
+    writer.register = async (unit, entry) => {
+      await original(unit, entry);
+      calls += 1;
+      if (calls === Number(n)) throw new Error('the registry failed on purpose');
+    };
+  });
+
+  /**
+   * Makes the library upsert fail right after a named workflow step, from the outside: the repository or unit-of-work
+   * call that step ends with does its real work, then throws.
+   */
+  given(/^the upsert fails after the step "(.*)"$/, (step: string) => {
+    const boom = (): never => {
+      throw new Error(`failed on purpose after ${step}`);
+    };
+    const afterReal = (name: 'insertWords' | 'insertWordSegments'): void => {
+      const repo = ctx.repositories.phonics;
+      const original = (repo[name] as (...a: never[]) => Promise<void>).bind(repo);
+      (repo as unknown as Record<string, unknown>)[name] = async (...args: never[]): Promise<void> => {
+        await original(...args);
+        boom();
+      };
+    };
+    if (step === 'resolveReferences') {
+      // The plan reads the graphemes once; the workflow's step 1 reads them again, and that read fails.
+      const repo = ctx.repositories.phonics;
+      const original = repo.listGraphemes.bind(repo);
+      let calls = 0;
+      repo.listGraphemes = (...args) => {
+        calls += 1;
+        return calls === 3 ? Promise.reject(new Error('failed on purpose after resolveReferences')) : original(...args);
+      };
+    } else if (step === 'writeAssets') afterReal('insertWords');
+    else if (step === 'writeSoundsAndSegments') afterReal('insertWordSegments');
+    else if (step === 'writeRegistryEntries') {
+      // The last registry write of the apply does its real work, then fails: the 2nd registration, or the touch.
+      const writer = ctx.repositories.registryWriter;
+      const register = writer.register.bind(writer);
+      const touch = writer.touch.bind(writer);
+      let registered = 0;
+      writer.register = async (unit, entry) => {
+        await register(unit, entry);
+        registered += 1;
+        if (registered === 2) boom();
+      };
+      writer.touch = async (unit, id, change) => {
+        await touch(unit, id, change);
+        boom();
+      };
+    } else if (step === 'collectTouched') {
+      const unitOfWork = ctx.repositories.unitOfWork;
+      const run = unitOfWork.run.bind(unitOfWork);
+      unitOfWork.run = (fn, options) => run(async (unit) => {
+        await fn(unit);
+        return boom();
+      }, options);
+    } else throw new Error(`Unknown step ${step}`);
+  });
+
+  then(/^the registry has no (syllable|word) rows in "(.*)"$/, async (type: string, language: string) => {
+    expect((await ctx.repositories.library.listAssets(language)).filter((row) => row.assetType === type)).toEqual([]);
+  });
+
   then(/^the result "(.*)" has (\d+) items?$/, (dotted: string, count: string) => {
     const value = pick((result as { structuredContent?: unknown } | undefined)?.structuredContent, dotted);
     expect(Array.isArray(value) ? value.length : -1).toBe(Number(count));

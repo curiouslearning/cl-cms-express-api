@@ -20,7 +20,7 @@ const requireSoundId = (soundId: string | undefined): string => {
 };
 
 /** A grapheme: a written unit of the language. Its sounds are managed with the grapheme sound tools. */
-export const graphemeAdapter = ({ phonics }: Pick<LibraryToolDeps, 'phonics'>) =>
+export const graphemeAdapter = ({ phonics, upsert: batch }: Pick<LibraryToolDeps, 'phonics' | 'upsert'>) =>
   defineAdapter({
     type: 'grapheme',
     createFields: { text, notes: notes.default('') },
@@ -42,6 +42,32 @@ export const graphemeAdapter = ({ phonics }: Pick<LibraryToolDeps, 'phonics'>) =
     update: (ctx, { id }, input) =>
       phonics.updateGrapheme(id, { ...(input.text === undefined ? {} : { text: input.text }), ...(input.notes === undefined ? {} : { notes: input.notes }) }, ctx.publicBase),
     remove: (_ctx, id) => phonics.removeGrapheme(id),
+    upsert: {
+      itemFields: {
+        text,
+        notes: notes.optional(),
+        sounds: z.array(z.string().trim().min(1).max(100)).max(100).optional().describe('Phonemes (label or id) to add as sounds of the grapheme, in order. Sounds are only ever added.'),
+      },
+      keyField: 'text',
+      references: { field: 'sounds', slot: 'grapheme.sound', mode: 'add' },
+      fieldsOf: (item) => ({ text: item['text'], notes: item['notes'] ?? '' }),
+      existing: async (language) =>
+        new Map(
+          (await phonics.listGraphemes(language, '')).map((g) => [g.text, { id: g.id, fields: { text: g.text, notes: g.notes }, references: g.sounds.map((s) => s.phoneme.id) }]),
+        ),
+      writeAssets: async (unit, language, creates, updates) => {
+        const ids = await batch.phonics.insertGraphemes(unit, language, creates.map((c) => ({ text: c.fields['text'] as string, notes: c.fields['notes'] as string })));
+        await batch.phonics.updateGraphemes(unit, updates.map((u) => ({ id: u.id, ...(u.fields['notes'] === undefined ? {} : { notes: u.fields['notes'] as string }) })));
+        return ids;
+      },
+      writeDependents: async (unit, creates, updates) => {
+        const sounds = [...creates, ...updates].flatMap((write) =>
+          [...new Set(write.references)].map((phonemeId, n) => ({ graphemeId: write.id, phonemeId, sortOrder: (write.existingReferences ?? 0) + n })),
+        );
+        await batch.phonics.insertGraphemeSounds(unit, sounds);
+      },
+      registryFacts: (unit, ids) => batch.phonics.registryFacts(unit, ids),
+    },
     // Audio belongs to a sound of the grapheme; the image to the grapheme.
     audio: {
       set: async (ctx, { id }, soundId, file) => {

@@ -37,7 +37,7 @@ async function soundIdsOf(resolver: ReferenceResolver, language: string, list: r
 }
 
 /** A word: text, gloss, tags and segments. Segments are named in any form the resolver accepts and stored as sound ids. */
-export const wordAdapter = ({ phonics }: Pick<LibraryToolDeps, 'phonics'>, resolver: ReferenceResolver) =>
+export const wordAdapter = ({ phonics, upsert: batch }: Pick<LibraryToolDeps, 'phonics' | 'upsert'>, resolver: ReferenceResolver) =>
   defineAdapter({
     type: 'word',
     createFields: { text, segments, gloss: gloss.optional(), tags: tags.optional() },
@@ -79,6 +79,31 @@ export const wordAdapter = ({ phonics }: Pick<LibraryToolDeps, 'phonics'>, resol
         ctx.publicBase,
       ),
     remove: (_ctx, id) => phonics.removeWord(id),
+    upsert: {
+      itemFields: { text, segments, gloss: gloss.optional(), tags: tags.optional() },
+      keyField: 'text',
+      references: { field: 'segments', slot: 'word.segment', mode: 'replace' },
+      fieldsOf: (item) => ({ text: item['text'], gloss: item['gloss'] ?? null, tags: item['tags'] ?? [] }),
+      existing: async (language) =>
+        new Map(
+          (await phonics.listWords(language, '')).map((w) => [w.text, { id: w.id, fields: { text: w.text, gloss: w.gloss, tags: w.tags }, references: w.segments.map((s) => s.sound.id) }]),
+        ),
+      writeAssets: async (unit, language, creates, updates) => {
+        const ids = await batch.phonics.insertWords(unit, language, creates.map((c) => ({ text: c.fields['text'] as string, gloss: c.fields['gloss'] as string | null, tags: c.fields['tags'] as string[] })));
+        await batch.phonics.updateWords(
+          unit,
+          updates.map((u) => ({
+            id: u.id,
+            ...(u.fields['gloss'] === undefined ? {} : { gloss: u.fields['gloss'] as string | null }),
+            ...(u.fields['tags'] === undefined ? {} : { tags: u.fields['tags'] as string[] }),
+          })),
+        );
+        return ids;
+      },
+      writeDependents: (unit, creates, updates) =>
+        batch.phonics.setWordSegments(unit, [...creates, ...updates.filter((u) => u.references.length > 0)].map((w) => ({ wordId: w.id, soundIds: w.references }))),
+      registryFacts: (unit, ids) => batch.phonics.registryFacts(unit, ids),
+    },
     audio: {
       set: async (ctx, { id }, soundId, file) => {
         if (soundId !== undefined) throw invalidField('soundId', 'A word has one audio file: do not give "soundId"');

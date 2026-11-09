@@ -1,6 +1,7 @@
 import type { z } from 'zod';
 import type { ToolContext } from '@/features/mcp';
 import type { UploadedFile } from '@/shared/http/multipart';
+import type { UpsertAdapter } from './upsert';
 
 /** The asset an update changes: its id and its language (a word's segments are resolved in it). */
 export interface AssetTarget {
@@ -39,6 +40,8 @@ export interface AssetTypeAdapter {
   readonly audio?: AssetMediaAdapter;
   /** Present when the type has an image (`library_set_image`, `library_remove_image`). */
   readonly image?: AssetMediaAdapter;
+  /** Present when the type can be imported in bulk (`library_upsert_assets`). */
+  readonly upsert?: UpsertAdapter;
 }
 
 type Parsed<S extends z.ZodRawShape> = z.output<z.ZodObject<S>>;
@@ -54,6 +57,7 @@ export function defineAdapter<C extends z.ZodRawShape, U extends z.ZodRawShape, 
   remove: (ctx: ToolContext, id: string) => Promise<void>;
   audio?: AssetMediaAdapter;
   image?: AssetMediaAdapter;
+  upsert?: UpsertAdapter;
 }): AssetTypeAdapter {
   return {
     type: definition.type,
@@ -66,5 +70,6 @@ export function defineAdapter<C extends z.ZodRawShape, U extends z.ZodRawShape, 
     remove: definition.remove,
     ...(definition.audio ? { audio: definition.audio } : {}),
     ...(definition.image ? { image: definition.image } : {}),
+    ...(definition.upsert ? { upsert: definition.upsert } : {}),
   };
 }

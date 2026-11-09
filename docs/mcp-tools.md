@@ -306,6 +306,34 @@ Input `{ id }` or `{ key }` of a grapheme, `mimeType` (`image/png`, `image/jpeg`
 
 Input `{ id }` or `{ key }` of a grapheme. Removes its image; nothing happens when there is none. Returns `{ removed: true }`.
 
+### `library_upsert_assets`
+
+- **Requires**: `edit`
+- **Annotations**: readOnly=false, destructive=false, idempotent=true
+
+Input `{ language, type, items, dryRun?, expectedPlanHash? }`: up to 500 items of one `type` (`phoneme`, `grapheme`,
+`word`, `syllable`, `sentence`). Each item is matched to an asset of the language by its natural key (`text`; `label`
+for a phoneme; exact, case-sensitive, NFC) and created, changed or left alone. It never deletes.
+
+| type | item |
+|---|---|
+| phoneme | `{ label, ipa? }` |
+| grapheme | `{ text, notes?, sounds?: (phoneme label or id)[] }`: sounds are added, never removed |
+| word | `{ text, segments, gloss?, tags? }`: segments in any form `library_create_asset` accepts |
+| syllable | `{ text }` |
+| sentence | `{ text, gloss? }` |
+
+**Dry run** (`dryRun` true, the default) reads only and returns `{ dryRun, applied, planHash, created[{index,text}],
+changed[{index,key,before,after}], unchanged, conflicts[{item,index,reason}] }`. `before` and `after` hold only the
+fields that differ. A duplicate natural key in the batch (both items are reported), an item that is invalid, and a
+reference that does not resolve are conflicts. `planHash` is stable for the same batch and library, and changes when
+either does (including an edit of a matched asset).
+
+**Apply** (`dryRun` false) is added by the next task; until then only the dry run is available.
+
+Import order: phonemes, then graphemes (add their sounds with `sounds`), then words (their segments need graphemes that
+already have sounds), then syllables and sentences.
+
 ### Languages
 
 ### `languages_list`

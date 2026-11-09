@@ -6,13 +6,49 @@ import { acceptedTypes, DEFAULT_MEDIA_LIMIT, mediaType, type MediaKind } from '@
 import type { ZodType } from 'zod';
 import type { UploadedFile } from '@/shared/http/multipart';
 import type { LibraryAssetDetail, LibraryAssetSummary } from '../library.types';
-import type { AssetType } from '@/shared/data/asset-registry';
+import type { AssetRegistryWriter, AssetType } from '@/shared/data/asset-registry';
+import type { UnitHandle, UnitOfWork } from '@/shared/data/unit-of-work';
+import type { SentenceRecord, SyllableRecord, TextAssetRepository } from '../library.repository';
+
 import type { LibraryReadService } from '../library.read.service';
 import type { SentencesService, SyllablesService } from '../library.service';
 import type { SnapshotsService } from '../library.snapshots.service';
 import type { AssetTypeAdapter } from './asset-types/adapter';
 import type { ReferenceForm } from './library.references';
 import type { AssetRef } from './library.tool-schemas';
+
+/** A live registry row with the fingerprints the upsert plan hashes. */
+export interface RegistryRow extends RegistryAsset {
+  contentFingerprint: string;
+  audioFingerprint: string | null;
+}
+
+/** The phonics half of a bulk write: structurally `PhonicsBatchWriter` (src/app.ts passes it in; the library never imports phonics). */
+export interface PhonicsBatchPort {
+  insertPhonemes: (unit: UnitHandle, language: string, items: readonly { label: string; ipa: string | null }[]) => Promise<string[]>;
+  updatePhonemes: (unit: UnitHandle, items: readonly { id: string; label?: string; ipa?: string | null }[]) => Promise<void>;
+  insertGraphemes: (unit: UnitHandle, language: string, items: readonly { text: string; notes: string }[]) => Promise<string[]>;
+  updateGraphemes: (unit: UnitHandle, items: readonly { id: string; text?: string; notes?: string }[]) => Promise<void>;
+  insertGraphemeSounds: (unit: UnitHandle, items: readonly { graphemeId: string; phonemeId: string; sortOrder: number }[]) => Promise<string[]>;
+  insertWords: (unit: UnitHandle, language: string, items: readonly { text: string; gloss: string | null; tags: readonly string[] }[]) => Promise<string[]>;
+  updateWords: (unit: UnitHandle, items: readonly { id: string; text?: string; gloss?: string | null; tags?: readonly string[] }[]) => Promise<void>;
+  setWordSegments: (unit: UnitHandle, items: readonly { wordId: string; soundIds: readonly string[] }[]) => Promise<void>;
+  registryFacts: (unit: UnitHandle, ids: readonly string[]) => Promise<{ id: string; languageCode: string; text: string; contentFingerprint: string; audioFingerprint: string | null }[]>;
+}
+
+/** The text asset repository's batch methods (a syllable or sentence kind). */
+export type TextAssetBatchPort<R extends { id: string }> = Pick<TextAssetRepository<R & { languageCode: string; text: string }>, 'insertMany' | 'updateMany' | 'findMany'>;
+
+/** What a bulk write needs besides the services: all of it plain ports, wired in src/app.ts. */
+export interface UpsertDeps {
+  unitOfWork: UnitOfWork;
+  registry: AssetRegistryWriter<UnitHandle>;
+  phonics: PhonicsBatchPort;
+  syllables: TextAssetBatchPort<SyllableRecord>;
+  sentences: TextAssetBatchPort<SentenceRecord>;
+  now: () => Date;
+  generateId: () => string;
+}
 
 /** A live registry row, as the key and id lookups return it. */
 export interface RegistryAsset {
@@ -63,6 +99,7 @@ export interface PhonicsToolPort {
   /** `base` is the origin of the audio URLs in the answer. */
   listGraphemes: (language: string, base: string) => Promise<GraphemeView[]>;
   listPhonemes: (language: string) => Promise<PhonemeView[]>;
+  listWords: (language: string, base: string) => Promise<WordView[]>;
   createGrapheme: (input: { languageCode: string; text: string; notes: string }, base: string) => Promise<GraphemeView>;
   updateGrapheme: (id: string, input: { text?: string; notes?: string }, base: string) => Promise<GraphemeView>;
   /** Deletes the grapheme, its sounds and their files (refused while content references it or a word uses a sound). */
@@ -115,6 +152,10 @@ export interface LibraryToolDeps {
   findAssetById: (id: string) => Promise<RegistryAsset | undefined>;
   /** The size limit per media file (default 5 MB) and where decoded payloads are written before they are stored. */
   mediaLimits?: { media?: number | undefined; tempRoot?: string | undefined } | undefined;
+  /** Every live registry row of a language with its fingerprints (src/app.ts wires the library repository's `listAssets`). */
+  listAssets: (language: string) => Promise<RegistryRow[]>;
+  /** What a bulk write needs: the unit of work, the registry writer and the narrow batch writers (src/app.ts wires them). */
+  upsert: UpsertDeps;
   /** Adapters for further asset types, next to the built-in ones (a new type is one adapter; tests use it too). */
   extraAdapters?: readonly AssetTypeAdapter[];
   /** Further reference forms for the resolver (a new form is one entry; tests use it too). */

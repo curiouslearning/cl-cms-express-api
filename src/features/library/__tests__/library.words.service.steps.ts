@@ -73,6 +73,8 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     const deps: LibraryToolDeps = {
       library: stub({ read: {}, syllableMedia: {}, sentenceMedia: {}, syllables: { list: () => Promise.resolve([]) }, sentences: { list: () => Promise.resolve([]) } }),
       phonics: phonicsPort(),
+      listAssets: () => Promise.resolve([]),
+      upsert: stub({}),
       languageExists: () => Promise.resolve(true),
       findAssetByKey: () => Promise.resolve(undefined),
       findAssetById: (id) => Promise.resolve({ id, key: `en.word.${id}`, type: 'word', languageCode: 'en' }),

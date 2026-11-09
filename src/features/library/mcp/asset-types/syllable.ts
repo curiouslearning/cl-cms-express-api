@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { syllableFacts } from '../../library.facts';
 import { invalidField, type LibraryToolDeps } from '../library.tool-support';
 import { defineAdapter } from './adapter';
 
@@ -14,7 +15,7 @@ const view = {
 };
 
 /** A syllable: text and optional audio, no composition. */
-export const syllableAdapter = ({ library }: Pick<LibraryToolDeps, 'library'>) =>
+export const syllableAdapter = ({ library, upsert: batch }: Pick<LibraryToolDeps, 'library' | 'upsert'>) =>
   defineAdapter({
     type: 'syllable',
     createFields: { text },
@@ -27,6 +28,19 @@ export const syllableAdapter = ({ library }: Pick<LibraryToolDeps, 'library'>) =
     update: (_ctx, { id }, input) => library.syllables.update(id, input.text === undefined ? {} : { text: input.text }),
     remove: async (_ctx, id) => {
       await library.syllableMedia.deleteAsset(id);
+    },
+    upsert: {
+      itemFields: { text },
+      keyField: 'text',
+      fieldsOf: (item) => ({ text: item['text'] }),
+      existing: async (language) => new Map((await library.syllables.list(language)).map((s) => [s.text, { id: s.id, fields: { text: s.text }, references: [] }])),
+      writeAssets: async (unit, language, creates) => {
+        const at = batch.now();
+        const rows = creates.map((c) => ({ id: batch.generateId(), languageCode: language, text: c.fields['text'] as string, audioKey: null, audioType: null, audioFingerprint: null, createdAt: at, updatedAt: at }));
+        await batch.syllables.insertMany(rows, unit);
+        return rows.map((row) => row.id);
+      },
+      registryFacts: async (unit, ids) => (await batch.syllables.findMany(ids, unit)).map((row) => ({ id: row.id, languageCode: row.languageCode, ...syllableFacts(row) })),
     },
     audio: {
       set: async (_ctx, { id }, soundId, file) => {
