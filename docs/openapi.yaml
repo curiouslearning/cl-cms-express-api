@@ -3136,7 +3136,7 @@ components:
 
   responses:
     BadRequest:
-      description: '`VALIDATION_ERROR` (with `details`), `MALFORMED_JSON` or `BAD_REQUEST`.'
+      description: '`VALIDATION_ERROR` (with `details`), `MALFORMED_JSON`, `MALFORMED_BODY` (body that cannot be read, e.g. corrupt compression) or `BAD_REQUEST`.'
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
@@ -3898,7 +3898,7 @@ components:
           properties:
             code:
               type: string
-              enum: [VALIDATION_ERROR, MALFORMED_JSON, BAD_REQUEST, UNAUTHENTICATED, FORBIDDEN, NOT_FOUND, CONFLICT,
+              enum: [VALIDATION_ERROR, MALFORMED_JSON, MALFORMED_BODY, BAD_REQUEST, UNAUTHENTICATED, FORBIDDEN, NOT_FOUND, CONFLICT,
                      PAYLOAD_TOO_LARGE, UNSUPPORTED_MEDIA_TYPE, TOO_MANY_REQUESTS, INTERNAL_ERROR]
             message: { type: string }
             details: { description: Validation issues (VALIDATION_ERROR only). }
