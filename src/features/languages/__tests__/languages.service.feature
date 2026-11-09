@@ -57,6 +57,11 @@ Feature: Languages service
     When I try to delete the language "sw"
     Then a "ConflictError" should be raised
 
+  Scenario: Every refusal to delete ends by telling the editor to retire the language
+    Given the language "sw" has 3 graphemes, phonemes or words
+    When I try to delete the language "sw"
+    Then the error message should end with "; retire it instead"
+
   Scenario: A language with phonics content cannot be deleted
     Given the language "sw" has 3 graphemes, phonemes or words
     When I try to delete the language "sw"

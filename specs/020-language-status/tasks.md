@@ -75,7 +75,7 @@ in the same commit (T002). `docs/openapi.yaml` is updated in the task that adds 
   - **Add**: validation schema (`languageStatus.schema`), service `changeStatus` using `assertTransition` and `setStatus`, route
     with `requireRole(EDITOR_ROLES)`, openapi operation (`x-roles`, 400/403/404/409 with the `details { from, to, allowed }` schema).
 
-- [ ] T007 [US2] Delete keeps its behaviour, in-use messages end `; retire it instead` (FR-010, D8).
+- [X] T007 [US2] Delete keeps its behaviour, in-use messages end `; retire it instead` (FR-010, D8).
   - **Red first**: `languages.service.feature` and `languages.api.feature`: every delete 409 (content, phonics, app contents,
     library, repository in-use) ends with `; retire it instead`; a language with no content is still deleted (204); a
     retired language with content is still 409.

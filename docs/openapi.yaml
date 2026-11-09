@@ -572,7 +572,8 @@ paths:
       description: |
         `409` while the language still has language packs, graphemes, phonemes, words, syllables, sentences or
         **snapshots**. Library snapshots are immutable and cannot be removed, so a language with any snapshot cannot be
-        deleted until language retirement (CLT-122) exists.
+        deleted; retire it instead (`POST /api/languages/{code}/status`). Every such `409` message ends with
+        `; retire it instead`.
       x-roles: [admin, user]
       responses:
         '204': { description: Deleted. }

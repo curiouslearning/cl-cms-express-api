@@ -382,11 +382,22 @@ Feature: Languages API
     When I GET "/api/languages/haitian-creole"
     Then the response status should be 404
 
+  Scenario: A retired language with content is still not deleted
+    Given I am signed in as an admin
+    When I POST "/api/languages/en/status" with:
+      """
+      { "status": "retired" }
+      """
+    And I DELETE "/api/languages/en"
+    Then the response status should be 409
+    And the error message should mention "; retire it instead"
+
   Scenario: Languages with content cannot be deleted
     Given I am signed in as an admin
     When I DELETE "/api/languages/en"
     Then the response status should be 409
     And the error message should mention "has content"
+    And the error message should mention "; retire it instead"
 
   Scenario: Deleting a language that does not exist
     Given I am signed in as an admin
@@ -402,7 +413,7 @@ Feature: Languages API
     And I remember the response field "id" as "phoneme"
     And I DELETE "/api/languages/haitian-creole"
     Then the response status should be 409
-    And the error message should mention "graphemes, phonemes or words"
+    And the error message should mention "graphemes, phonemes or words and cannot be deleted; retire it instead"
     When I DELETE "/api/phonemes/{{phoneme}}"
     And I DELETE "/api/languages/haitian-creole"
     Then the response status should be 204
@@ -414,7 +425,7 @@ Feature: Languages API
     And I DELETE "/api/languages/haitian-creole"
     Then the response status should be 409
     And the error code should be "CONFLICT"
-    And the error message should mention "app contents"
+    And the error message should mention "app contents and cannot be deleted; retire it instead"
     When I DELETE "/api/apps/40000000-0000-4000-8000-000000000001/contents/{{content}}"
     And I DELETE "/api/languages/haitian-creole"
     Then the response status should be 204

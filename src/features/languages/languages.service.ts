@@ -34,6 +34,9 @@ export interface LanguagesServiceDeps {
   now?: () => Date;
 }
 
+/** Every refusal to delete a language in use ends with this: retiring is the way to take it out of use. */
+const RETIRE_INSTEAD = '; retire it instead';
+
 const ZERO_COUNTS: LanguageCounts = { graphemes: 0, phonemes: 0, words: 0, sentences: 0 };
 
 type GameCounts = Map<string, { production: number; development: number }>;
@@ -158,24 +161,24 @@ export function createLanguagesService({
         const production = items.filter((item) => item.status === 'production').length;
         const development = items.length - production;
         throw new ConflictError(
-          `Language "${code}" has content (${String(production)} production, ${String(development)} development) and cannot be deleted`,
+          `Language "${code}" has content (${String(production)} production, ${String(development)} development) and cannot be deleted${RETIRE_INSTEAD}`,
         );
       }
       if ((await countPhonics(code)) > 0) {
-        throw new ConflictError(`Language "${code}" has graphemes, phonemes or words and cannot be deleted`);
+        throw new ConflictError(`Language "${code}" has graphemes, phonemes or words and cannot be deleted${RETIRE_INSTEAD}`);
       }
       if ((await countAppContents(code)) > 0) {
-        throw new ConflictError(`Language "${code}" has app contents and cannot be deleted`);
+        throw new ConflictError(`Language "${code}" has app contents and cannot be deleted${RETIRE_INSTEAD}`);
       }
       if ((await countLibrary(code)) > 0) {
-        throw new ConflictError(`Language "${code}" has library assets (syllables, sentences or snapshots) and cannot be deleted`);
+        throw new ConflictError(`Language "${code}" has library assets (syllables, sentences or snapshots) and cannot be deleted${RETIRE_INSTEAD}`);
       }
       // The repository checks again, atomically with the delete: a grapheme, phoneme, word or app content created
       // meanwhile wins.
       const deleted = await repository.deleteByCode(code);
       if (deleted === 'in-use') {
         throw new ConflictError(
-          `Language "${code}" has graphemes, phonemes, words, library assets or app contents and cannot be deleted`,
+          `Language "${code}" has graphemes, phonemes, words, library assets or app contents and cannot be deleted${RETIRE_INSTEAD}`,
         );
       }
       if (!deleted) throw new NotFoundError(`Language "${code}" not found`);

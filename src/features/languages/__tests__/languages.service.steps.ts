@@ -190,6 +190,18 @@ defineFeature(feature, (test) => {
     });
   });
 
+  test('Every refusal to delete ends by telling the editor to retire the language', ({ given, when, then }) => {
+    given(/^the language "(.*)" has (\d+) graphemes, phonemes or words$/, (code: string, n: string) => {
+      phonics[code] = Number(n);
+    });
+    when(/^I try to delete the language "(.*)"$/, async (code: string) => {
+      thrown = await captureError(() => service().remove(code));
+    });
+    then(/^the error message should end with "(.*)"$/, (suffix: string) => {
+      expect((thrown as Error).message.endsWith(suffix)).toBe(true);
+    });
+  });
+
   test('A language with phonics content cannot be deleted', ({ given, when, then }) => {
     given(/^the language "(.*)" has (\d+) graphemes, phonemes or words$/, (code: string, n: string) => {
       phonics[code] = Number(n);
