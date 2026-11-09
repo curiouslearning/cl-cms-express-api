@@ -81,7 +81,7 @@ scenarios in the same commit (the contract scenario fails otherwise). No migrati
   - **Add**: `Access = ... | 'token'`, `guardsFor('token')` calling `registry.authenticate(req.headers, { publicBase })`
     (`publicBaseOf`), a `res.locals` accessor, the envelope error with the `WWW-Authenticate` header.
 
-- [ ] T008 [US7] Per-request server (`createMcpServer`).
+- [x] T008 [US7] Per-request server (`createMcpServer`).
   - **Red first**: `mcp.server.service.feature` with a real SDK client over an in-memory or loopback transport:
     `initialize` advertises `{ tools: { listChanged: false } }` and no resources; `tools/list` returns exactly
     `registry.listTools(ctx)` (a probe module in the test); `tools/call` of a permitted tool returns `structuredContent`
