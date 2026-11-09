@@ -111,7 +111,7 @@ scenarios in the same commit (the contract scenario fails otherwise). No migrati
     middleware reading the parsed JSON-RPC `tools/call` name through the registry (`tools()`), wired in the router
     after body parse. The per-IP `/api` limiter stays.
 
-- [ ] T011 [US7] OpenAPI entry.
+- [x] T011 [US7] OpenAPI entry.
   - **Red first**: the existing openapi contract scenario fails with the `/api/mcp` mount undocumented; after the
     change it passes, including for `MCP_ENABLED=false` (the mount stays).
   - **Add**: one `post` on `/api/mcp` in `docs/openapi.yaml`: bearer security, an opaque JSON-RPC body, responses

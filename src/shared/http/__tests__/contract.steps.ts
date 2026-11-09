@@ -189,6 +189,21 @@ const steps: StepDefinitions = ({ given, then }) => {
     expect(missing).toEqual([]);
   });
 
+  then(/^the "(.*)" mount should be a token mount whether MCP is on or off, with its POST documented$/, (mountPath: string) => {
+    for (const enabled of [true, false]) {
+      const { mounts } = buildCms({
+        repositories: createMockRepositories(),
+        authProvider: 'mock',
+        mcp: { enabled, rateMax: 120, writeRateMax: 30 },
+      });
+      const mount = mounts.find((m) => m.path === mountPath);
+      expect(mount?.access).toBe('token');
+      expect(mount?.enabled).toBe(enabled);
+      expect(routesOf(mount?.router as Router).some((route) => route.methods.includes('post'))).toBe(true);
+    }
+    expect(documented().has(`POST ${mountPath}`)).toBe(true);
+  });
+
   then('every operation should declare its roles', () => {
     const missing = [...documented()].filter(([, operation]) => !Array.isArray(operation['x-roles'])).map(([key]) => key);
     expect(missing).toEqual([]);
