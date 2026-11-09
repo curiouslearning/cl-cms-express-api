@@ -85,6 +85,8 @@ export const byTextThenId = (a: { id: string; text: string }, b: { id: string; t
 export interface LibraryRepository {
   /** The registry row of an asset, retired or not. */
   findAsset: (id: string) => Promise<LibraryAssetRecord | undefined>;
+  /** The live registry row with this key (keys start with the language code, so they are unique); retired rows are not found. */
+  findAssetByKey: (key: string) => Promise<LibraryAssetRecord | undefined>;
   /** Every row of a language (retired included), by key. */
   listAssets: (languageCode: string) => Promise<LibraryAssetRecord[]>;
   /** The language library's own syllables (spec 019). */

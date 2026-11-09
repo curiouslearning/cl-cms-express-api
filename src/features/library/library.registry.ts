@@ -110,6 +110,8 @@ export function createPostgresLibraryRepository(
 
   return {
     findAsset: async (id) => (await db.select().from(libraryAssetsTable).where(eq(libraryAssetsTable.id, id)))[0],
+    findAssetByKey: async (key) =>
+      (await db.select().from(libraryAssetsTable).where(and(eq(libraryAssetsTable.key, key), isNull(libraryAssetsTable.retiredAt))))[0],
     listAssets: async (languageCode) =>
       (await db.select().from(libraryAssetsTable).where(eq(libraryAssetsTable.languageCode, languageCode))).sort(byKey),
     syllables,
@@ -211,6 +213,7 @@ export function createMockRegistry({
 
   const repository: LibraryRepository = {
     findAsset: (id) => Promise.resolve(copy(rows.get(id))),
+    findAssetByKey: (key) => Promise.resolve(copy([...rows.values()].find((row) => row.key === key && row.retiredAt === null))),
     listAssets: (languageCode) =>
       Promise.resolve(copy([...rows.values()].filter((row) => row.languageCode === languageCode)).sort(byKey)),
     syllables,

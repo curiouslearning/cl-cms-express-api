@@ -135,7 +135,7 @@ scenarios in the same commit (the contract scenario fails otherwise). No migrati
 
 ## Phase 3: Reads
 
-- [ ] T014 [Foundation] Services exposed and `findAssetByKey`.
+- [x] T014 [Foundation] Services exposed and `findAssetByKey`.
   - **Red first**: library repository contract (mock and Postgres): `findAssetByKey("sw.word.kitabu")` returns the live
     row; a retired asset's key is not found; an unknown key is undefined. `phonicsModule` and `libraryModule` return
     `services` (existing API scenarios pass unchanged).

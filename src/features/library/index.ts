@@ -1,11 +1,11 @@
 // The language library (spec 019, CLT-121): the asset registry with stable keys, syllables, sentences, the unified
 // read API and snapshots.
 import type { Router } from 'express';
-import { createLibraryReadService, type LibraryReferences } from './library.read.service';
+import { createLibraryReadService, type LibraryReadService, type LibraryReferences } from './library.read.service';
 import { createLibraryRouter } from './library.routes';
-import { createSnapshotsService } from './library.snapshots.service';
+import { createSnapshotsService, type SnapshotsService } from './library.snapshots.service';
 import { createSentenceSchema, createSyllableSchema, updateSentenceSchema, updateSyllableSchema } from './library.validation';
-import { createSentencesService, createSyllablesService, type LibraryServiceDeps } from './library.service';
+import { createSentencesService, createSyllablesService, type LibraryServiceDeps, type SentencesService, type SyllablesService } from './library.service';
 import { createTextAssetMedia } from './library.media';
 import { createTextAssetRouter } from './library.textassets.routes';
 import { libraryOwnSources } from './library.sources';
@@ -27,6 +27,9 @@ export { sentenceFacts, syllableFacts } from './library.facts';
 export { LIBRARY_OBJECT_PREFIXES } from './library.media';
 export type { AssetSource, SourceItem } from './library.source';
 export type { LibraryAssetSummary, LibraryPage, LibrarySummary } from './library.types';
+export type { LibraryReadService, LibraryReferences, UsageLike } from './library.read.service';
+export type { SnapshotsService } from './library.snapshots.service';
+export type { SentencesService, SyllablesService } from './library.service';
 
 export interface LibraryModuleDeps extends LibraryServiceDeps {
   /** Where the audio files are stored. */
@@ -39,7 +42,17 @@ export interface LibraryModuleDeps extends LibraryServiceDeps {
   sources: readonly AssetSource[];
 }
 
+/** The services the library's MCP tools call (wired by src/app.ts). */
+export interface LibraryServices {
+  read: LibraryReadService;
+  snapshots: SnapshotsService;
+  syllables: SyllablesService;
+  sentences: SentencesService;
+}
+
 export interface LibraryModule {
+  /** The service layer, for other entry points than REST (the MCP tools). */
+  services: LibraryServices;
   /** Mounted at /api/library. */
   library: Router;
   /** Mounted at /api/syllables. */
@@ -78,6 +91,7 @@ export function libraryModule({ sources, objects, mediaLimits = {}, references, 
     references,
     sources: [...sources, ...libraryOwnSources(deps.repository)] });
   return {
+    services: { read, snapshots, syllables, sentences },
     library: createLibraryRouter(read, snapshots),
     syllables: createTextAssetRouter({
       service: syllables,
