@@ -240,7 +240,7 @@ scenarios in the same commit (the contract scenario fails otherwise). No migrati
     removed; the tool description lists the import order.
   - **Add**: `library.upsert.ts` planner, per-adapter `plan`, `library_upsert_assets` (dry-run path), catalogue.
 
-- [ ] T026 [US4] `UpsertAssetsWorkflow`: ordered steps in one transaction, `expectedPlanHash`, all-or-nothing.
+- [x] T026 [US4] `UpsertAssetsWorkflow`: ordered steps in one transaction, `expectedPlanHash`, all-or-nothing.
   - **Red first**: `library.upsert.apply.mcp.feature`: `dryRun: false` applies the plan (rows, registry keys, and a
     repeat run reports all unchanged); a plan with any conflict is `CONFLICT` listing them and writes nothing (D2);
     `expectedPlanHash` that matches applies, one that does not (a REST edit between dry run and apply) is `CONFLICT`

@@ -1,0 +1,148 @@
+Feature: library_upsert_assets apply (spec 021, T026)
+  With dryRun false the plan is applied by the UpsertAssetsWorkflow: one transaction, all or nothing, registry entries
+  included. A plan with any conflict, or one that is not the plan the client reviewed, writes nothing.
+  Seed: English graphemes a-z (10000000-...NN), phonemes with the same labels a-z, one sound each; "c" is 03.
+
+  @tool:library_upsert_assets
+  Scenario: Applying a word list creates the words with their keys and a repeat reports all unchanged
+    Given an "edit" token owned by a "user"
+    When I call the tool "library_upsert_assets" with {"language":"en","type":"word","dryRun":false,"items":[{"text":"cat","segments":["c","a","t"],"gloss":"a pet","tags":["noun"]},{"text":"act","segments":["a","c","t"]}]}
+    Then the result is not an error
+    And the result "dryRun" equals false
+    And the result "applied" equals true
+    And the result "created" has 2 items
+    And the result "created.0.key" equals "en.word.cat"
+    And the result "created.1.key" equals "en.word.act"
+    When I call the tool "library_get_asset" with {"key":"en.word.cat"}
+    Then the result "gloss" equals "a pet"
+    And the result "tags" equals ["noun"]
+    And the result "detail.segments" has 3 items
+    When I call the tool "library_upsert_assets" with {"language":"en","type":"word","dryRun":false,"items":[{"text":"cat","segments":["c","a","t"],"gloss":"a pet","tags":["noun"]},{"text":"act","segments":["a","c","t"]}]}
+    Then the result "applied" equals true
+    And the result "created" has 0 items
+    And the result "changed" has 0 items
+    And the result "unchanged" equals 2
+
+  @tool:library_upsert_assets
+  Scenario: Phonemes, graphemes with sounds, syllables and sentences are applied, and a change is applied as shown
+    Given an "edit" token owned by a "user"
+    When I call the tool "library_upsert_assets" with {"language":"en","type":"phoneme","dryRun":false,"items":[{"label":"sh","ipa":"ʃ"},{"label":"a","ipa":"æ"}]}
+    Then the result "created" has 1 items
+    And the result "changed" has 1 items
+    When I call the tool "library_get_asset" with {"key":"en.phoneme.a"}
+    Then the result "detail.ipa" equals "æ"
+    When I call the tool "library_upsert_assets" with {"language":"en","type":"grapheme","dryRun":false,"items":[{"text":"sh","notes":"digraph","sounds":["sh"]},{"text":"s","sounds":["sh"]}]}
+    Then the result "created" has 1 items
+    And the result "changed" has 1 items
+    When I call the tool "library_get_asset" with {"key":"en.grapheme.sh"}
+    Then the result "detail.sounds" has 1 items
+    And the result "detail.sounds.0.phoneme.label" equals "sh"
+    When I call the tool "library_get_asset" with {"key":"en.grapheme.s"}
+    Then the result "detail.sounds" has 2 items
+    And the result "detail.sounds.0.phoneme.label" equals "s"
+    And the result "detail.sounds.1.phoneme.label" equals "sh"
+    When I call the tool "library_upsert_assets" with {"language":"en","type":"syllable","dryRun":false,"items":[{"text":"ba"},{"text":"be"}]}
+    And I call the tool "library_upsert_assets" with {"language":"en","type":"sentence","dryRun":false,"items":[{"text":"a b","gloss":"letters"}]}
+    And I call the tool "library_upsert_assets" with {"language":"en","type":"sentence","dryRun":false,"items":[{"text":"a b","gloss":"two letters"}]}
+    Then the result "changed" has 1 items
+    When I call the tool "library_get_asset" with {"key":"en.sentence.a-b"}
+    Then the result "gloss" equals "two letters"
+
+  @tool:library_upsert_assets
+  Scenario: A word whose segments change has them replaced, and the registry fingerprint follows
+    Given an "edit" token owned by a "user"
+    And I call the tool "library_upsert_assets" with {"language":"en","type":"word","dryRun":false,"items":[{"text":"cat","segments":["c","a","t"]}]}
+    And I call the tool "library_create_snapshot" with {"language":"en"}
+    When I call the tool "library_upsert_assets" with {"language":"en","type":"word","dryRun":false,"items":[{"text":"cat","segments":["c","a"]}]}
+    Then the result "changed" has 1 items
+    When I call the tool "library_get_asset" with {"key":"en.word.cat"}
+    Then the result "detail.segments" has 2 items
+    When I call the tool "library_create_snapshot" with {"language":"en"}
+    Then the result "unchanged" equals false
+
+  @tool:library_upsert_assets
+  Scenario: A plan with any conflict is CONFLICT listing them, and nothing is written
+    Given an "edit" token owned by a "user"
+    When I call the tool "library_upsert_assets" with {"language":"en","type":"word","dryRun":false,"items":[{"text":"cat","segments":["c","a","t"]},{"text":"zed","segments":["c","zz"]}]}
+    Then the result is an error "CONFLICT"
+    And the error details should include "segments.1"
+    When I call the tool "library_get_asset" with {"key":"en.word.cat"}
+    Then the result is an error "NOT_FOUND"
+
+  @tool:library_upsert_assets
+  Scenario: A matching expectedPlanHash applies; a library edited since the dry run is CONFLICT and writes nothing
+    Given an "edit" token owned by a "user"
+    When I call the tool "library_upsert_assets" with {"language":"en","type":"syllable","items":[{"text":"ba"},{"text":"be"}]}
+    And I remember the result field "planHash" as "reviewed"
+    And I call the tool "library_upsert_assets" with {"language":"en","type":"syllable","dryRun":false,"expectedPlanHash":"{{reviewed}}","items":[{"text":"ba"},{"text":"be"}]}
+    Then the result "applied" equals true
+    And the result "created" has 2 items
+    When I call the tool "library_upsert_assets" with {"language":"en","type":"syllable","items":[{"text":"bi"},{"text":"bo"}]}
+    And I remember the result field "planHash" as "stale"
+    And an admin sends POST "/api/syllables" with {"languageCode":"en","text":"bo"}
+    And I call the tool "library_upsert_assets" with {"language":"en","type":"syllable","dryRun":false,"expectedPlanHash":"{{stale}}","items":[{"text":"bi"},{"text":"bo"}]}
+    Then the result is an error "CONFLICT"
+    And the error message should include "dryRun true"
+    When I call the tool "library_get_asset" with {"key":"en.syllable.bi"}
+    Then the result is an error "NOT_FOUND"
+
+  @tool:library_upsert_assets
+  Scenario: A failure at the third registry entry rolls everything back, registry rows included
+    Given an "edit" token owned by a "user"
+    And the registry fails after registering 3 rows
+    When I call the tool "library_upsert_assets" with {"language":"en","type":"syllable","dryRun":false,"items":[{"text":"ba"},{"text":"be"},{"text":"bi"},{"text":"bo"}]}
+    Then the result is an error "INTERNAL"
+    When I call the tool "library_get_summary" with {"language":"en"}
+    Then the result "counts.syllable.total" equals 0
+    When I call the tool "library_get_asset" with {"key":"en.syllable.ba"}
+    Then the result is an error "NOT_FOUND"
+    And the registry has no syllable rows in "en"
+
+  @tool:library_upsert_assets
+  Scenario Outline: A failure after the step <step> undoes the steps before it
+    Given an "edit" token owned by a "user"
+    And the upsert fails after the step "<step>"
+    When I call the tool "library_upsert_assets" with {"language":"en","type":"word","dryRun":false,"items":[{"text":"cat","segments":["c","a","t"]},{"text":"act","segments":["a","c","t"]}]}
+    Then the result is an error "INTERNAL"
+    When I call the tool "library_get_summary" with {"language":"en"}
+    Then the result "counts.word.total" equals 0
+    When I call the tool "library_get_asset" with {"key":"en.word.cat"}
+    Then the result is an error "NOT_FOUND"
+    And the registry has no word rows in "en"
+
+    Examples:
+      | step                   |
+      | resolveReferences      |
+      | writeAssets            |
+      | writeSoundsAndSegments |
+      | writeRegistryEntries   |
+      | collectTouched         |
+
+  @tool:library_upsert_assets
+  Scenario: A failure while changing existing graphemes rolls back the sounds and the touch
+    Given an "edit" token owned by a "user"
+    And I call the tool "library_create_snapshot" with {"language":"en"}
+    And the upsert fails after the step "writeRegistryEntries"
+    When I call the tool "library_upsert_assets" with {"language":"en","type":"grapheme","dryRun":false,"items":[{"text":"a","notes":"vowel","sounds":["c"]},{"text":"sh","sounds":["a"]}]}
+    Then the result is an error "INTERNAL"
+    When I call the tool "library_get_asset" with {"key":"en.grapheme.a"}
+    Then the result "detail.sounds" has 1 items
+    And the result "detail.notes" equals ""
+    When I call the tool "library_create_snapshot" with {"language":"en"}
+    Then the result "unchanged" equals true
+
+  @tool:library_upsert_assets
+  Scenario: The write log carries every affected asset id and no item text
+    Given an "edit" token owned by a "user"
+    When I call the tool "library_upsert_assets" with {"language":"en","type":"syllable","dryRun":false,"items":[{"text":"ba"},{"text":"be"}]}
+    And I remember the result field "created.0.id" as "one"
+    And I remember the result field "created.1.id" as "two"
+    Then the app should have logged 1 "mcp tool write" lines touching "{{one}}"
+    And the app should have logged 1 "mcp tool write" lines touching "{{two}}"
+    And no log line should contain "\"ba\""
+
+  @tool:library_upsert_assets
+  Scenario: An upload token cannot apply
+    Given an "upload" token owned by an "admin"
+    When I call the tool "library_upsert_assets" with {"language":"en","type":"syllable","dryRun":false,"items":[{"text":"ba"}]}
+    Then the result is an error "FORBIDDEN"

@@ -1,9 +1,11 @@
 import { z } from 'zod';
 import { defineTool, type RegisteredTool } from '@/features/mcp';
+import { AppError } from '@/shared/http/errors';
 import type { AssetTypeAdapter } from './asset-types/adapter';
 import { languageField } from './library.tool-schemas';
 import type { ReferenceResolver } from './library.references';
 import { MAX_UPSERT_ITEMS, planUpsert, type PlannerDeps, type UpsertPlan } from './library.upsert';
+import { UpsertAssetsWorkflow } from './library.upsert.workflow';
 import { invalidField, requireLanguage, type LibraryToolDeps } from './library.tool-support';
 
 const resultSchema = z.object({
@@ -34,6 +36,7 @@ export function upsertTools(deps: LibraryToolDeps, adapters: readonly AssetTypeA
     languageSoundIds: async (language) =>
       new Set((await deps.phonics.listGraphemes(language, '')).flatMap((grapheme) => grapheme.sounds.map((sound) => sound.id))),
   };
+  const workflow = new UpsertAssetsWorkflow({ unitOfWork: deps.upsert.unitOfWork, registry: deps.upsert.registry, resolver, now: deps.upsert.now });
 
   const itemShapes = withUpsert.map((a) => `${a.type}: { ${Object.entries(a.upsert?.itemFields ?? {}).map(([name, schema]) => ((schema as z.ZodType).safeParse(undefined).success ? `${name}?` : name)).join(', ')} } (natural key: ${a.upsert?.keyField ?? ''})`).join('; ');
 
@@ -69,15 +72,28 @@ export function upsertTools(deps: LibraryToolDeps, adapters: readonly AssetTypeA
       outputSchema: resultSchema,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
       requires: 'edit',
-      handler: async (_ctx, input) => {
+      handler: async (ctx, input) => {
         await requireLanguage(deps, input.language);
         const adapter = byType.get(input.type);
         if (!adapter?.upsert) throw invalidField('type', `Unknown asset type "${input.type}" (supported: ${types.join(', ')})`);
         const plan = await planUpsert(planner, adapter.upsert, input.language, input.type, input.items);
         if (input.dryRun) return view(plan, { dryRun: true, applied: false });
 
-        // Applying is the UpsertAssetsWorkflow (next task); until then only the plan is available.
-        throw invalidField('dryRun', 'Applying a plan is not available yet: call with dryRun true');
+        // The hash is checked before the transaction opens: a stale plan writes nothing and takes no lock.
+        if (input.expectedPlanHash !== undefined && input.expectedPlanHash !== plan.planHash) {
+          throw new AppError(409, 'CONFLICT', 'The library changed since the dry run. Run library_upsert_assets again with dryRun true and review the new plan');
+        }
+        if (plan.conflicts.length > 0) {
+          throw new AppError(409, 'CONFLICT', `The plan has ${String(plan.conflicts.length)} conflict${plan.conflicts.length === 1 ? '' : 's'} and nothing was written; fix the items listed in the details and dry-run again`, { conflicts: plan.conflicts });
+        }
+        const outcome = await workflow.apply(adapter.upsert, input.type, plan);
+        ctx.touched([...outcome.createdIds, ...outcome.changedIds]);
+        const keys = new Map((await deps.listAssets(input.language)).map((row) => [row.id, row.key]));
+        return view(plan, {
+          dryRun: false,
+          applied: true,
+          created: outcome.createdIds.map((id) => ({ id, key: keys.get(id) ?? '' })),
+        });
       },
     }),
   ];

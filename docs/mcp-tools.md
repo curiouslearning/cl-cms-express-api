@@ -329,7 +329,11 @@ fields that differ. A duplicate natural key in the batch (both items are reporte
 reference that does not resolve are conflicts. `planHash` is stable for the same batch and library, and changes when
 either does (including an edit of a matched asset).
 
-**Apply** (`dryRun` false) is added by the next task; until then only the dry run is available.
+**Apply** (`dryRun` false) recomputes the plan, then: `expectedPlanHash` given and different is `CONFLICT` ("The library
+changed since the dry run. Run library_upsert_assets again with dryRun true ..."); any conflict in the plan is
+`CONFLICT` with `details.conflicts`, and nothing is written (all or nothing). Otherwise the `UpsertAssetsWorkflow`
+applies it in one transaction and the result has `applied: true` and, for each created asset, its `id` and `key`. A
+repeat of the same call reports everything `unchanged`. The write log carries every created and changed asset id.
 
 Import order: phonemes, then graphemes (add their sounds with `sounds`), then words (their segments need graphemes that
 already have sounds), then syllables and sentences.
@@ -343,3 +347,18 @@ already have sounds), then syllables and sentences.
 
 No input. Returns `{ languages }`: the array `GET /api/languages` returns (code, names, games in production and in
 development). The `code` is what every other tool takes as `language`. An `upload` token can call it.
+
+## The upsert workflow
+
+`library_upsert_assets` applies a plan with `UpsertAssetsWorkflow`
+(`src/features/library/mcp/library.upsert.workflow.ts`), a class that owns one transaction (`UnitOfWork`) and runs these
+steps in order. Reading the class is reading the whole operation; each step names the table it writes.
+
+1. `resolveReferences`: reads; the plan's references are resolved again, batched, one lookup per kind.
+2. `writeAssets`: the asset rows of the call's one type (that type's own table only).
+3. `writeSoundsAndSegments`: grapheme sounds or word segments (their own tables only); skipped for other types.
+4. `writeRegistryEntries`: `register` for each created asset and `touch` for each changed one (the registry table only).
+5. `collectTouched`: the affected asset ids for the write log; writes nothing.
+
+No repository writes a registry entry or another model as a side effect, and there are no database triggers: a
+repository's batch write touches its own table only. A failure in any step rolls back every write of the earlier steps.
