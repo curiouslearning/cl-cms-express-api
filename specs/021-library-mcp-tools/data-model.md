@@ -1,0 +1,92 @@
+# Data Model: Language library MCP tools
+
+**No table, column or migration is added.** Everything below is in-memory shape or a repository method.
+
+## Tool context
+
+```ts
+type TokenPermission = 'upload' | 'edit';            // from mcp-tokens
+type Requires = 'read' | 'upload' | 'edit';
+interface ToolContext {
+  user: CurrentUser;        // email, role (already capped: lowerRole(owner.role, TOKEN_ROLE[permission]))
+  role: Role;               // = user.role
+  tokenId: string;
+  permission: TokenPermission;
+  touched: (assetIds: readonly string[]) => void;   // handlers report affected ids for the write log
+}
+```
+
+## ToolDefinition (src/features/mcp/mcp.registry.ts)
+
+```ts
+interface ToolDefinition<I, O> {
+  name: string; title: string; description: string;
+  inputSchema: ZodType<I>; outputSchema: ZodType<O>;
+  annotations: { readOnlyHint: boolean; destructiveHint: boolean; idempotentHint: boolean };
+  requires: Requires;
+  handler: (ctx: ToolContext, input: I) => Promise<O>;
+}
+interface ToolModule { tools: readonly RegisteredTool[] }   // RegisteredTool = a ToolDefinition with its I/O erased by defineTool()
+```
+
+(The registry stores tools type-erased at the boundary behind a `defineTool<I, O>(def)` helper so call sites stay
+typed and no `any` appears.)
+
+## Tool error
+
+```ts
+type ToolErrorCode = 'VALIDATION' | 'NOT_FOUND' | 'CONFLICT' | 'REFERENCED' | 'FORBIDDEN' | 'INTERNAL';
+interface ToolError { isError: true; code: ToolErrorCode; message: string; details?: unknown }  // details: Zod issues, usages, conflicts
+```
+
+## Asset identifier and adapter
+
+```ts
+type AssetRef = { id: string } | { key: string };    // exactly one
+interface AssetTypeAdapter<T extends AssetType> {
+  type: T;
+  createSchema: ZodType; updateSchema: ZodType; itemSchema: ZodType;   // reused/extended from *.validation.ts
+  naturalKey: (item) => string;            // text, or label for phoneme
+  create(ctx, input): Promise<{ id: string; view: unknown }>;
+  update(ctx, id, input): Promise<{ view: unknown }>;
+  delete(ctx, id): Promise<void>;          // throws REFERENCED etc.
+  findByNaturalKey(language, key): Promise<ExistingRow | undefined>;
+  plan(language, items): Promise<PlanItem[]>;     // resolves references, validates, classifies
+  apply(language, plan): Promise<'ok' | ApplyFailure>;   // one transaction (repository applyBatch)
+  audio?: { target: 'asset' | 'sound'; put; remove };    // word, syllable, sentence: asset; grapheme: sound
+  image?: { put; remove };                               // grapheme only
+}
+```
+
+## UpsertPlan
+
+```ts
+interface UpsertPlan {
+  created: { naturalKey: string; item: NormalisedItem }[];
+  changed: { key: string; before: Fields; after: Fields }[];   // key = registry key
+  unchanged: number;
+  conflicts: { item: unknown; index: number; reason: string }[];
+  planHash: string;     // sha256 hex over canonical JSON of the above (+ unchanged keys), see research R7
+}
+```
+
+`before`/`after` hold only the fields that differ plus identifying ones (`text`; `gloss`, `tags`, `segments` as text
+labels; a grapheme's `sounds` as phoneme labels; a phoneme's `ipa`).
+
+## New repository methods (the only persistence change)
+
+| Port | Method | Notes |
+|---|---|---|
+| `LibraryRepository` | `findAssetByKey(key): Promise<LibraryAssetRecord \| undefined>` | live rows only |
+| `TextAssetRepository` | `applyBatch(language, ops): Promise<'ok' \| 'no-language' \| BatchFailure>` | syllables, sentences; one transaction incl. registry |
+| `PhonicsRepository` | `applyBatch(language, ops): Promise<'ok' \| 'no-language' \| BatchFailure>` | phonemes, graphemes+sounds, words+segments; one transaction incl. registry |
+
+`ops` = `{ op: 'insert' | 'update'; row | patch; soundIds?; sounds? }[]`; `BatchFailure` = `{ index: number;
+reason: 'taken' | 'missing' | 'not-found' }`. A failure rolls back the whole batch (mock: `atomic` undo; Postgres:
+the transaction), registry writes included. No delete op exists. Records are the existing `*Record` types.
+
+## Write log line
+
+```json
+{ "level": "info", "msg": "mcp tool write", "tool": "library_create_asset", "tokenId": "…", "assetIds": ["…"], "ok": true }
+```
