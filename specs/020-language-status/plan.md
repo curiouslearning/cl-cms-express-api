@@ -66,7 +66,8 @@ src/features/languages/
 src/features/library/       LibraryRepository.countLive(codes?); LibraryModule.liveCounts; templateSentences port (index.ts)
 src/features/phonics/       templateWords port (index.ts)
 src/features/manifests/     refuse a retired language on create / langCode change
-src/app.ts                  wires liveCounts and seedFromTemplate into languagesModule
+src/workflows/seed-language-from-template.ts  SeedLanguageFromTemplate: assertTargetInSetup, copyWords, copySentences (each step names the models it writes)
+src/app.ts                  wires liveCounts and the seed workflow into languagesModule
 drizzle/0021_language-status.sql (+ meta), drizzle/down/0021_language-status.sql
 docs/openapi.yaml
 ```
@@ -115,7 +116,7 @@ guards for the three columns, per docs/migrations.md). Fixtures keep every exist
 ## Ports (wired in src/app.ts)
 
 - `liveCounts(codes?: string[]): Promise<Map<string, { graphemes; phonemes; words; sentences }>>`: library registry, one grouped query.
-- `seedFromTemplate(from: string, to: string): Promise<{ words: number; sentences: number }>`: composed from phonics `templateWords` and library `templateSentences`.
+- `seedFromTemplate(to: string): Promise<{ words: number; sentences: number }>`: `SeedLanguageFromTemplate.run('en', to)`, a workflow class in `src/workflows/` composed in `src/app.ts` from the phonics `templateWords` and library `templateSentences` ports and a language lookup (research D5a).
 - Manifests reads status from the languages repository it already receives.
 
 ## Test strategy

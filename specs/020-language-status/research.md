@@ -28,12 +28,24 @@ the code-level decisions taken while planning, and the points where the contract
   `liveCounts: (codes) => library.liveCounts(codes)` to languages as a port that returns
   `Map<code, { graphemes, phonemes, words, sentences }>`. The list uses one call for all codes; `get` and writes call it
   with one code. Missing keys read as 0.
-- **D5 Seeding port.** `seedFromTemplate(from, to) -> { words, sentences }` is wired in `src/app.ts`. Phonics exposes through
+- **D5 Seeding ports.** The workflow of D5a is wired in `src/app.ts`. Phonics exposes through
   its `index.ts` a small `templateWords` port (`list(code)` of live words with text and tags, `create(code, text, tags)`
   that calls the existing `createWord` service rule so the registry row is written in the same transaction), and library
   exposes `templateSentences` the same way over the sentences service. The port lists the target's existing texts first
   and skips them, creates the rest, and counts only created rows. A concurrent duplicate (`ConflictError`) is counted as
   skipped. Writes are one row at a time through the services: a failure midway leaves a valid partial result that a retry completes.
+- **D5a Seeding is a workflow class (user's direction for this API).** No database triggers and no hidden model or
+  repository side-effects: an ordered write across models lives in an explicit, self-documenting class that owns the steps and
+  states what each does to each model. `SeedLanguageFromTemplate` lives in `src/workflows/seed-language-from-template.ts`
+  (a cross-feature workflow belongs to neither feature; the architecture test only forbids importing a feature's internals,
+  and the workflow takes only ports and types exported from feature `index.ts` files, so `src/workflows/` is allowed).
+  `src/app.ts` builds it from ports and gives `languagesModule` a `seedFromTemplate(code)` port that calls `run('en', code)`.
+  `run(from, to)` calls, in order: `assertTargetInSetup` (writes nothing; 404 `Language "<code>" not found`, 409
+  `Language "<code>" is not in setup`), `copyWords` (writes the phonics `words` rows and, through the phonics create rule, their
+  `library_assets` registry rows), `copySentences` (writes `sentences` rows and their `library_assets` rows through the library
+  create rule); it returns `{ words, sentences }`. When `from` equals `to`, or `from` does not exist, `copyWords` and
+  `copySentences` are not run and the result is zeros. Each step doc-comments the models it writes. The architecture feature gains
+  a scenario that the workflows folder imports no feature internals (it already covers every file in the repository).
 - **D6 Template tag edge.** Tags are capped at 20 and must be unique. Seeding adds `template` unless the English tags
   already contain it or already hold 20; in the full case the word is still created, without the extra tag. (Contract
   says "English tags + `template`"; this is the only way to honour the tag limit. Reported to the orchestrator.)

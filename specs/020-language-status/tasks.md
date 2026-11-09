@@ -92,20 +92,24 @@ in the same commit (T002). `docs/openapi.yaml` is updated in the task that adds 
 
 ## Phase 4: Seeding (US4)
 
-- [ ] T009 [US4] Template ports on phonics and library (D5, D6).
+- [ ] T009 [US4] Template ports on phonics and library, and the `SeedLanguageFromTemplate` workflow class (D5, D5a, D6).
   - **Red first**: phonics `templateWords` and library `templateSentences` service features: `list(code)` returns only live rows with
     text and tags; `create` writes a word with `text` and `gloss` = text, tags + `template`, no segments, no audio, and its registry row (visible
     to `countLive`); a sentence with `text` and `gloss` = text, no audio, with its registry row; a duplicate text is reported as skipped (not an
-    error); tags already at 20 or already containing `template` still create the word with a valid list.
-  - **Add**: the two small ports exported from the feature `index.ts` files, built on the existing create rules (no direct repository writes).
+    error); tags already at 20 or already containing `template` still create the word with a valid list. `seed-language-from-template.feature`
+    for the workflow with fake ports: steps run in the order `assertTargetInSetup`, `copyWords`, `copySentences` (call log); a target that is not
+    `draft` is 409 `Language "<code>" is not in setup` and no copy step runs; an unknown target is 404; `from` equal to `to`, or a missing source language,
+    runs no copy step and returns `{ words: 0, sentences: 0 }`; texts already in the target are skipped and not counted; a second run returns zeros.
+  - **Add**: the two small ports exported from the feature `index.ts` files, built on the existing create rules (no direct repository writes, no trigger),
+    and `src/workflows/seed-language-from-template.ts` (class with `run(from, to)` and the three named steps, each doc-commented with the models it writes).
 
 - [ ] T010 [US4] `POST /api/languages/:code/seed-from-template` (FR-008, SC-004).
   - **Red first**: `languages.service.feature` with a fake `seedFromTemplate` port and `languages.api.feature` with the real wiring:
     draft language with English words and sentences gets them (counts returned, texts, tags, gloss, no audio, no graphemes/phonemes/syllables copied);
-    a second call returns zeros; texts already in the target are skipped; target not `draft` is 409 `Language "<code>" is not in setup`
-    (checked after 404); unknown code 404; viewer 403; no `en`, or target `en`, gives 200 `{ words: 0, sentences: 0 }`; retired English
-    words are not copied; the architecture feature still passes.
-  - **Add**: `seedFromTemplate` dep in the service and route, `src/app.ts` composition (list English, skip existing target texts, create the rest, count created), openapi operation.
+    a second call returns zeros; texts already in the target are skipped; target not `draft` is 409 `Language "<code>" is not in setup`;
+    unknown code 404; viewer 403; no `en`, or target `en`, gives 200 `{ words: 0, sentences: 0 }`; retired English
+    words are not copied; the architecture feature still passes (and covers `src/workflows/`).
+  - **Add**: `seedFromTemplate` dep in the service and route (the service answers 404 first, then calls the port), `src/app.ts` composition of the workflow, openapi operation.
 
 ## Phase 5: Polish
 
