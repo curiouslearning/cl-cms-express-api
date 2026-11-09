@@ -22,10 +22,21 @@ Feature: Reusable state machine (spec 020)
     And asserting shipped to placed for order "A1" fails with 409 'Cannot change order "A1" from shipped to placed'
     And the error code is "INVALID_TRANSITION" and its details are from "shipped", to "placed", allowed "cancelled"
 
-  Scenario: An unknown state is a validation error, never a conflict
+  Scenario: An unknown target is a validation error, never a conflict
     Given the order machine
     Then asserting placed to lost for order "A1" fails as a validation error
-    And asserting lost to placed for order "A1" fails as a validation error
+
+  Scenario: An unknown stored state is corrupt data, answered generically and logged, not echoed
+    Given the order machine
+    Then asserting lost to placed for order "A1" fails as corrupt state
+    And an HTTP request that asserts lost to placed answers 500 "CORRUPT_STATE" without "lost" and logs the subject and the stored value
+
+  Scenario: Questions about an unknown stored state do not throw
+    Given the order machine
+    Then the move lost to placed is refused
+    And the targets from lost are ""
+    And the targets from constructor are ""
+    And the schema options are "placed,shipped,cancelled"
 
   Scenario: Describing a machine without metadata
     Given the order machine
@@ -56,7 +67,15 @@ Feature: Reusable state machine (spec 020)
       | a target that is not a state  | is not a declared state                  |
       | duplicate states              | duplicate state                          |
       | no states                     | at least one state                       |
+      | transitions for a non-state   | which is not a declared state            |
+      | a target listed twice         | lists a target twice                     |
+      | metadata for a non-state      | Metadata is given for "x"                |
+      | metadata for a missing move   | not in the transition table              |
       | an initial state that is not declared | is not a declared state          |
+
+  Scenario: The column helper refuses a default that is not a state
+    Given the order machine
+    Then the status column with the default "lost" is refused
 
   Scenario: The column helper stores a machine's state
     Given the order machine

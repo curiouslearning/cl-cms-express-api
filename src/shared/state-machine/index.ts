@@ -6,6 +6,6 @@ export {
   type StateMeta,
   type TransitionMeta,
 } from './state-machine';
-export { InvalidTransitionError } from './state-machine.error';
+export { CorruptStateError, InvalidTransitionError } from './state-machine.error';
 export { statusColumn } from './state-machine.column';
 export { STATES_PATH, stateMachineHandler, stateMachineRouter } from './state-machine.router';

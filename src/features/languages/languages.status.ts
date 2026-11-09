@@ -1,14 +1,11 @@
 import { defineStateMachine } from '@/shared/state-machine';
 
-export const LANGUAGE_STATUSES = ['draft', 'active', 'retired'] as const;
-export type LanguageStatus = (typeof LANGUAGE_STATUSES)[number];
-
 const RETIRE_CONFIRM =
   'A language with content is retired, not deleted: its assets stay in the language library and it disappears from pickers and new manifests.';
 
 /** The life cycle of a language (CLT-122): the only moves are the five below. */
-export const languageStatus = defineStateMachine<LanguageStatus>({
-  states: LANGUAGE_STATUSES,
+export const languageStatus = defineStateMachine({
+  states: ['draft', 'active', 'retired'] as const,
   transitions: { draft: ['active', 'retired'], active: ['draft', 'retired'], retired: ['active'] },
   initial: 'draft',
   stateMeta: {
@@ -24,6 +21,10 @@ export const languageStatus = defineStateMachine<LanguageStatus>({
     'retired->active': { label: 'Reactivate' },
   },
 });
+
+/** The one list of statuses is the machine's own. */
+export type LanguageStatus = (typeof languageStatus.states)[number];
+export const LANGUAGE_STATUSES = languageStatus.states;
 
 /** Scripts are validated in code (the column is a varchar), so a new script needs no migration. */
 export const LANGUAGE_SCRIPTS = ['Latin', 'Bengali', 'Arabic'] as const;

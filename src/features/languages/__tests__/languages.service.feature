@@ -62,6 +62,17 @@ Feature: Languages service
     Then a "NotFoundError" should be raised
     And the workflow should not have been asked
 
+  Scenario: One row with a stored status the machine does not know does not break the list
+    Given the language "zz" is stored with the status "bogus"
+    When I list the languages
+    Then the language "zz" should list no allowed transitions
+    And the library should have been asked once
+
+  Scenario: Moving a language whose stored status is not valid is a server error, not a conflict
+    Given the language "zz" is stored with the status "bogus"
+    When I change the status of "zz" to "active"
+    Then a "CorruptStateError" should be raised
+
   Scenario: A language with any content cannot be deleted
     Given these language packs exist:
       | engineSlug | bookSlug | langCode | status      |

@@ -221,6 +221,47 @@ defineFeature(feature, (test) => {
     });
   });
 
+  const givenCorrupt = (given: (pattern: RegExp, fn: (code: string, status: string) => void) => void): void => {
+    given(/^the language "(.*)" is stored with the status "(.*)"$/, (code: string, status: string) => {
+      const row = {
+        code,
+        tagId: code,
+        displayName: code,
+        displayNameNative: code,
+        languageInEnglishName: code,
+        description: '',
+        createdAt: new Date(),
+        status: status as LanguageStatus,
+        script: 'Latin' as const,
+        direction: 'ltr' as const,
+      };
+      repo = createMockLanguagesRepository([row]);
+    });
+  };
+
+  test('One row with a stored status the machine does not know does not break the list', ({ given, when, then, and }) => {
+    givenCorrupt(given);
+    when('I list the languages', async () => {
+      listed = await service().list();
+    });
+    then(/^the language "(.*)" should list no allowed transitions$/, (code: string) => {
+      expect(listed.find((l) => l.code === code)?.allowedTransitions).toEqual([]);
+    });
+    and('the library should have been asked once', () => {
+      expect(libraryCalls).toEqual([undefined]);
+    });
+  });
+
+  test('Moving a language whose stored status is not valid is a server error, not a conflict', ({ given, when, then }) => {
+    givenCorrupt(given);
+    when(/^I change the status of "(.*)" to "(.*)"$/, async (code: string, to: string) => {
+      thrown = await captureError(() => service().changeStatus(code, to as LanguageStatus));
+    });
+    then(/^a "(.*)" should be raised$/, (name: string) => {
+      expectErrorNamed(thrown, name);
+    });
+  });
+
   test('A language with any content cannot be deleted', ({ given, when, then }) => {
     givenPacks(given);
     when(/^I try to delete the language "(.*)"$/, async (code: string) => {

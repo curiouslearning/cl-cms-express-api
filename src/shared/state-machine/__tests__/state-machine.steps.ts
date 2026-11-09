@@ -5,7 +5,8 @@ import express from 'express';
 import request from 'supertest';
 import { ZodError } from 'zod';
 import { errorHandler } from '@/shared/http/error-handler';
-import { defineStateMachine, InvalidTransitionError, statusColumn, stateMachineRouter, type StateMachine } from '../index';
+import { createLogger, requestLogger } from '@/shared/http/logging';
+import { CorruptStateError, defineStateMachine, InvalidTransitionError, statusColumn, stateMachineRouter, type StateMachine } from '../index';
 
 type Order = 'placed' | 'shipped' | 'cancelled';
 
@@ -72,6 +73,45 @@ const steps: StepDefinitions = ({ given, then }) => {
     }).toThrow(ZodError);
   });
 
+  then(/^asserting (\w+) to (\w+) for order "(.*)" fails as corrupt state$/, (from: Order, to: Order, id: string) => {
+    let caught: unknown;
+    try {
+      machine.assertTransition(from, to, `order "${id}"`);
+    } catch (error) {
+      caught = error;
+    }
+    expect(caught).toBeInstanceOf(CorruptStateError);
+    expect((caught as CorruptStateError).status).toBe(500);
+    expect((caught as CorruptStateError).code).toBe('CORRUPT_STATE');
+    expect((caught as CorruptStateError).message).not.toContain(from);
+  });
+
+  then(/^an HTTP request that asserts (\w+) to (\w+) answers 500 "(.*)" without "(.*)" and logs the subject and the stored value$/,
+    async (from: string, to: string, code: string, secret: string) => {
+      const lines: string[] = [];
+      const app = express()
+        .use(requestLogger(createLogger({ write: (line) => lines.push(line) })))
+        .get('/boom', () => {
+          machine.assertTransition(from, to, 'order "A1"');
+        })
+        .use(errorHandler);
+      const res = await request(app).get('/boom');
+      expect(res.status).toBe(500);
+      expect((res.body as { error: { code: string } }).error.code).toBe(code);
+      expect(res.text).not.toContain(secret);
+      const logged = lines.map((line) => JSON.parse(line) as Record<string, unknown>).find((line) => line['msg'] === 'request failed');
+      expect(logged).toMatchObject({ level: 'error', code: 'CORRUPT_STATE', subject: 'order "A1"', stored: from });
+    },
+  );
+
+  then(/^the schema options are "(.*)"$/, (list: string) => {
+    expect(machine.schema.options.join(',')).toBe(list);
+  });
+
+  then(/^the status column with the default "(.*)" is refused$/, (state: string) => {
+    expect(() => statusColumn('state', machine, state as Order)).toThrow('is not a state of the machine');
+  });
+
   then(/^the description starts at "(.*)" with states "(.*)"$/, (initial: string, states: string) => {
     const d = machine.describe();
     expect(d.initial).toBe(initial);
@@ -118,6 +158,13 @@ const steps: StepDefinitions = ({ given, then }) => {
       'duplicate states': () => defineStateMachine<'a'>({ states: ['a', 'a'], transitions: { a: [] } }),
       'an initial state that is not declared': () =>
         defineStateMachine<'a'>({ states: ['a'], transitions: { a: [] }, initial: 'z' as 'a' }),
+      'transitions for a non-state': () =>
+        defineStateMachine<'a'>({ states: ['a'], transitions: { a: [], x: [] } as unknown as Record<'a', readonly 'a'[]> }),
+      'a target listed twice': () => defineStateMachine<'a' | 'b'>({ states: ['a', 'b'], transitions: { a: ['b', 'b'], b: [] } }),
+      'metadata for a non-state': () =>
+        defineStateMachine<'a'>({ states: ['a'], transitions: { a: [] }, stateMeta: { x: { label: 'X' } } as unknown as { a: { label: string } } }),
+      'metadata for a missing move': () =>
+        defineStateMachine<'a' | 'b'>({ states: ['a', 'b'], transitions: { a: [], b: [] }, transitionMeta: { 'a->b': { label: 'Go' } } }),
       'no states': () => defineStateMachine<never>({ states: [], transitions: {} }),
     };
     const define = defs[definition];
