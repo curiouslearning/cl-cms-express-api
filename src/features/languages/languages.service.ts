@@ -11,7 +11,15 @@ export interface LanguagesService {
   update: (code: string, input: UpdateLanguageInput) => Promise<Language>;
   /** Moves a language along the status machine; a move it does not allow is a 409 `INVALID_TRANSITION`. */
   changeStatus: (code: string, status: LanguageStatus) => Promise<Language>;
+  /** Copies the template language's words and sentences into a language that is in setup; idempotent. */
+  seedFromTemplate: (code: string) => Promise<SeedFromTemplateResult>;
   remove: (code: string) => Promise<void>;
+}
+
+/** What a seeding run created. */
+export interface SeedFromTemplateResult {
+  words: number;
+  sentences: number;
 }
 
 export interface LanguagesServiceDeps {
@@ -29,6 +37,11 @@ export interface LanguagesServiceDeps {
    * without rows is absent. `codes` limits it. Supplied by the library feature (wired in app.ts; default: none).
    */
   liveCounts?: (codes?: readonly string[]) => Promise<Map<string, LanguageCounts>>;
+  /**
+   * Seeds a language from the English template (spec 020): the `SeedLanguageFromTemplate` workflow, wired in app.ts. It
+   * refuses a language that is not in setup (409). Default: copies nothing.
+   */
+  seedFromTemplate?: (code: string) => Promise<SeedFromTemplateResult>;
   /** Called after a successful editorial change, e.g. to schedule a rebuild. */
   onChange?: (reason: string) => Promise<void>;
   now?: () => Date;
@@ -84,6 +97,7 @@ export function createLanguagesService({
   countAppContents = () => Promise.resolve(0),
   countLibrary = () => Promise.resolve(0),
   liveCounts = () => Promise.resolve(new Map()),
+  seedFromTemplate = () => Promise.resolve({ words: 0, sentences: 0 }),
   onChange = () => Promise.resolve(),
   now = () => new Date(),
 }: LanguagesServiceDeps): LanguagesService {
@@ -153,6 +167,11 @@ export function createLanguagesService({
         return get(code);
       }
       throw new ConflictError(`Language "${code}" is being changed by someone else; try again`);
+    },
+
+    seedFromTemplate: async (code) => {
+      await get(code);
+      return seedFromTemplate(code);
     },
 
     remove: async (code) => {

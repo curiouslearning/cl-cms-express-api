@@ -103,7 +103,7 @@ in the same commit (T002). `docs/openapi.yaml` is updated in the task that adds 
   - **Add**: the two small ports exported from the feature `index.ts` files, built on the existing create rules (no direct repository writes, no trigger),
     and `src/workflows/seed-language-from-template.ts` (class with `run(from, to)` and the three named steps, each doc-commented with the models it writes).
 
-- [ ] T010 [US4] `POST /api/languages/:code/seed-from-template` (FR-008, SC-004).
+- [X] T010 [US4] `POST /api/languages/:code/seed-from-template` (FR-008, SC-004).
   - **Red first**: `languages.service.feature` with a fake `seedFromTemplate` port and `languages.api.feature` with the real wiring:
     draft language with English words and sentences gets them (counts returned, texts, tags, gloss, no audio, no graphemes/phonemes/syllables copied);
     a second call returns zeros; texts already in the target are skipped; target not `draft` is 409 `Language "<code>" is not in setup`;

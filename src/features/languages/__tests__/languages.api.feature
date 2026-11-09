@@ -314,6 +314,118 @@ Feature: Languages API
       | an editor      | /api/languages/zz/status  | { "status": "draft" }          | 404    |
       | a contributor  | /api/languages/es/status  | { "status": "draft" }          | 403    |
 
+  Scenario: A draft language is seeded from the English template, once
+    Given I am signed in as an editor
+    When I POST "/api/words" with:
+      """
+      { "languageCode": "en", "text": "cat", "segments": [], "tags": ["animal"] }
+      """
+    And I POST "/api/words" with:
+      """
+      { "languageCode": "en", "text": "dog", "segments": [] }
+      """
+    And I POST "/api/sentences" with:
+      """
+      { "languageCode": "en", "text": "I see a cat." }
+      """
+    And I POST "/api/sentences" with:
+      """
+      { "languageCode": "en", "text": "Gone soon." }
+      """
+    And I remember the response field "id" as "gone"
+    And I DELETE "/api/sentences/{{gone}}"
+    And I POST "/api/languages" with:
+      """
+      { "code": "de", "displayName": "German" }
+      """
+    And I POST "/api/languages/de/seed-from-template"
+    Then the response status should be 200
+    And the response should match:
+      """
+      { "words": 2, "sentences": 1 }
+      """
+    When I GET "/api/languages/de"
+    Then the response should match:
+      """
+      { "counts": { "graphemes": 0, "phonemes": 0, "words": 2, "sentences": 1 } }
+      """
+    When I GET "/api/words?language=de"
+    Then the response should be a list of 2 items
+    And the response list should contain an item matching:
+      """
+      { "text": "cat", "gloss": "cat", "tags": ["animal", "template"], "segments": [], "hasAudio": false, "publicAudioUrl": null }
+      """
+    And the response list should contain an item matching:
+      """
+      { "text": "dog", "gloss": "dog", "tags": ["template"] }
+      """
+    When I GET "/api/sentences?language=de"
+    Then the response should be a list of 1 items
+    And the response list should contain an item matching:
+      """
+      { "text": "I see a cat.", "gloss": "I see a cat.", "hasAudio": false }
+      """
+    When I POST "/api/languages/de/seed-from-template"
+    Then the response status should be 200
+    And the response should match:
+      """
+      { "words": 0, "sentences": 0 }
+      """
+
+  Scenario: Texts the target already has are skipped
+    Given I am signed in as an editor
+    When I POST "/api/words" with:
+      """
+      { "languageCode": "en", "text": "cat", "segments": [] }
+      """
+    And I POST "/api/languages" with:
+      """
+      { "code": "de", "displayName": "German" }
+      """
+    And I POST "/api/words" with:
+      """
+      { "languageCode": "de", "text": "cat", "segments": [], "gloss": "Katze" }
+      """
+    And I POST "/api/languages/de/seed-from-template"
+    Then the response should match:
+      """
+      { "words": 0, "sentences": 0 }
+      """
+    When I GET "/api/words?language=de"
+    Then the response list should contain an item matching:
+      """
+      { "text": "cat", "gloss": "Katze" }
+      """
+
+  Scenario: Only a language in setup is seeded
+    Given I am signed in as an editor
+    When I POST "/api/languages/fr/seed-from-template"
+    Then the response status should be 409
+    And the error code should be "CONFLICT"
+    And the error message should mention "is not in setup"
+
+  Scenario: Seeding an unknown language, as a contributor, and the template itself
+    Given I am signed in as a contributor
+    When I POST "/api/languages/de/seed-from-template"
+    Then the response status should be 403
+    Given I am signed in as an editor
+    When I POST "/api/languages/zz/seed-from-template"
+    Then the response status should be 404
+    When I POST "/api/languages" with:
+      """
+      { "code": "xx", "displayName": "No template yet" }
+      """
+    And I POST "/api/languages/en/status" with:
+      """
+      { "status": "draft" }
+      """
+    And I POST "/api/languages/en/seed-from-template"
+    Then the response status should be 200
+    And the response should match:
+      """
+      { "words": 0, "sentences": 0 }
+      """
+
   Scenario: Language codes are unique
     Given I am signed in as an editor
     When I POST "/api/languages" with:

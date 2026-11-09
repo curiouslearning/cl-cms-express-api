@@ -3,7 +3,7 @@ import { captureError, expectErrorNamed } from '@test/support/service-steps';
 import { featurePath } from '@test/support/test-app';
 import type { LanguagesRepository } from '../languages.repository';
 import { createMockLanguagesRepository } from '../languages.repository.mock';
-import { countGames, createLanguagesService } from '../languages.service';
+import { countGames, createLanguagesService, type SeedFromTemplateResult } from '../languages.service';
 import type { LanguageStatus } from '../languages.status';
 import type { LangContentRef, Language, LanguageCounts } from '../languages.types';
 
@@ -21,6 +21,9 @@ defineFeature(feature, (test) => {
   let appContents: Record<string, number>;
   let libraryCounts: Map<string, LanguageCounts>;
   let libraryCalls: (string[] | undefined)[];
+  let seedCalls: string[];
+  let seedResult: SeedFromTemplateResult;
+  let seeded: SeedFromTemplateResult;
 
   const service = () =>
     createLanguagesService({
@@ -32,12 +35,22 @@ defineFeature(feature, (test) => {
         libraryCalls.push(codes ? [...codes] : undefined);
         return Promise.resolve(new Map([...libraryCounts].filter(([code]) => codes === undefined || codes.includes(code))));
       },
+      seedFromTemplate: (code) => {
+        seedCalls.push(code);
+        return Promise.resolve(seedResult);
+      },
       now: () => clock,
     });
 
   const givenLibrary = (given: (pattern: RegExp, fn: (words: string, sentences: string, code: string) => void) => void): void => {
     given(/^the library holds (\d+) words and (\d+) sentences in "(.*)"$/, (words: string, sentences: string, code: string) => {
       libraryCounts.set(code, { graphemes: 0, phonemes: 0, words: Number(words), sentences: Number(sentences) });
+    });
+  };
+
+  const givenSeeding = (given: (pattern: RegExp, fn: (words: string, sentences: string) => void) => void): void => {
+    given(/^the seeding workflow creates (\d+) words and (\d+) sentences$/, (words: string, sentences: string) => {
+      seedResult = { words: Number(words), sentences: Number(sentences) };
     });
   };
 
@@ -55,6 +68,8 @@ defineFeature(feature, (test) => {
     appContents = {};
     libraryCounts = new Map();
     libraryCalls = [];
+    seedCalls = [];
+    seedResult = { words: 0, sentences: 0 };
     repo = createMockLanguagesRepository();
   });
 
@@ -177,6 +192,32 @@ defineFeature(feature, (test) => {
     });
     then(/^a "(.*)" should be raised$/, (name: string) => {
       expectErrorNamed(thrown, name);
+    });
+  });
+
+  test('Seeding hands the language to the workflow and returns what it created', ({ given, when, then, and }) => {
+    givenSeeding(given);
+    when(/^I seed the language "(.*)" from the template$/, async (code: string) => {
+      seeded = await service().seedFromTemplate(code);
+    });
+    then(/^the workflow should have been asked for "(.*)"$/, (code: string) => {
+      expect(seedCalls).toEqual([code]);
+    });
+    and(/^the seeding result should be (\d+) words and (\d+) sentences$/, (words: string, sentences: string) => {
+      expect(seeded).toEqual({ words: Number(words), sentences: Number(sentences) });
+    });
+  });
+
+  test('Seeding an unknown language is not found and the workflow is not asked', ({ given, when, then, and }) => {
+    givenSeeding(given);
+    when(/^I seed the language "(.*)" from the template$/, async (code: string) => {
+      thrown = await captureError(() => service().seedFromTemplate(code));
+    });
+    then(/^a "(.*)" should be raised$/, (name: string) => {
+      expectErrorNamed(thrown, name);
+    });
+    and('the workflow should not have been asked', () => {
+      expect(seedCalls).toEqual([]);
     });
   });
 

@@ -518,6 +518,40 @@ paths:
                               from: { $ref: '#/components/schemas/LanguageStatus' }
                               to: { $ref: '#/components/schemas/LanguageStatus' }
                               allowed: { type: array, items: { $ref: '#/components/schemas/LanguageStatus' } }
+  /api/languages/{code}/seed-from-template:
+    parameters:
+      - name: code
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/LanguageCode' }
+    post:
+      tags: [languages]
+      operationId: seedLanguageFromTemplate
+      summary: Copy the English template's words and sentences into a language that is in setup
+      description: |
+        Allowed only while the language is `draft` (`409` `Language "<code>" is not in setup` otherwise). Every English
+        word becomes a word with `text` and `gloss` equal to the English text, the English tags plus `template` (left out
+        when already present or when the word already has 20 tags), no segments and no audio; every English sentence becomes
+        a sentence with `text` and `gloss` equal to the English text and no audio. Texts the language already has are
+        skipped, so the call is idempotent and a retry after a failure is safe. Graphemes, phonemes and syllables are not
+        copied. When `en` does not exist, or the language is `en`, nothing is copied and the answer is still `200`.
+      x-roles: [admin, user]
+      responses:
+        '200':
+          description: How many words and sentences this call created.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [words, sentences]
+                properties:
+                  words: { type: integer, minimum: 0 }
+                  sentences: { type: integer, minimum: 0 }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
   /api/languages/{code}:
     parameters:
       - name: code

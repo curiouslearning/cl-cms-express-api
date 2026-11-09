@@ -50,6 +50,18 @@ Feature: Languages service
     When I change the status of "zz" to "draft"
     Then a "NotFoundError" should be raised
 
+  Scenario: Seeding hands the language to the workflow and returns what it created
+    Given the seeding workflow creates 3 words and 2 sentences
+    When I seed the language "es" from the template
+    Then the workflow should have been asked for "es"
+    And the seeding result should be 3 words and 2 sentences
+
+  Scenario: Seeding an unknown language is not found and the workflow is not asked
+    Given the seeding workflow creates 3 words and 2 sentences
+    When I seed the language "zz" from the template
+    Then a "NotFoundError" should be raised
+    And the workflow should not have been asked
+
   Scenario: A language with any content cannot be deleted
     Given these language packs exist:
       | engineSlug | bookSlug | langCode | status      |

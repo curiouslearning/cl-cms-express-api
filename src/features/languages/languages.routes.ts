@@ -43,6 +43,11 @@ export function createLanguagesRouter(service: LanguagesService): Router {
     res.json(await service.changeStatus(code, changeStatusSchema.parse(req.body).status));
   });
 
+  router.post('/:code/seed-from-template', editorOnly, async (req, res) => {
+    const { code } = languageCodeParamsSchema.parse(req.params);
+    res.json(await service.seedFromTemplate(code));
+  });
+
   router.delete('/:code', editorOnly, async (req, res) => {
     const { code } = languageCodeParamsSchema.parse(req.params);
     await service.remove(code);
