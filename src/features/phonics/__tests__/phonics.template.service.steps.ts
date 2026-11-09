@@ -9,7 +9,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   let repository: PhonicsRepository;
   let service: PhonicsService;
   let port: TemplateWords;
-  let created: boolean;
+  let created: 'created' | 'taken';
 
   beforeEach(() => {
     repository = createMockPhonicsRepository();
@@ -31,10 +31,10 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     },
   );
   then('the port should have created it', () => {
-    expect(created).toBe(true);
+    expect(created).toBe('created');
   });
   then('the port should have skipped it', () => {
-    expect(created).toBe(false);
+    expect(created).toBe('taken');
   });
   and(
     /^the words of "(.*)" should be "(.*)" with no segments and no audio and the gloss "(.*)"$/,

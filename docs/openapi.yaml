@@ -533,7 +533,9 @@ paths:
         word becomes a word with `text` and `gloss` equal to the English text, the English tags plus `template` (left out
         when already present or when the word already has 20 tags), no segments and no audio; every English sentence becomes
         a sentence with `text` and `gloss` equal to the English text and no audio. Texts the language already has are
-        skipped, so the call is idempotent and a retry after a failure is safe. Graphemes, phonemes and syllables are not
+        skipped, so the call is idempotent and a retry after a failure is safe. The counts are the rows this call created: under
+        concurrent seeding of the same language they can be lower than the number of template items. The language must be `draft`
+        for the whole run: a status change between the word and sentence steps stops the run with the same `409`. Graphemes, phonemes and syllables are not
         copied. When `en` does not exist, or the language is `en`, nothing is copied and the answer is still `200`.
       x-roles: [admin, user]
       responses:

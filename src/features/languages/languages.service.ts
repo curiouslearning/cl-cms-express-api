@@ -170,7 +170,7 @@ export function createLanguagesService({
     },
 
     seedFromTemplate: async (code) => {
-      await get(code);
+      if (!(await repository.findByCode(code))) throw new NotFoundError(`Language "${code}" not found`);
       return seedFromTemplate(code);
     },
 

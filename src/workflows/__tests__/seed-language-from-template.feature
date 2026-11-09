@@ -9,7 +9,7 @@ Feature: Seeding a language from a template language (spec 020 workflow)
   Scenario: The steps run in order and copy words and sentences
     When I seed "xx" from "en"
     Then the result should be 2 words and 2 sentences
-    And the steps should have run in the order "assertTargetInSetup, copyWords, copySentences"
+    And the steps should have run in the order "assertTargetInSetup, copyWords, assertTargetInSetup, copySentences"
     And the words of "xx" should be "cat[animal,template], dog[template]"
     And the word "cat" of "xx" should have the gloss "cat"
     And the sentences of "xx" should be "I see a cat., A dog runs." with the gloss equal to the text
@@ -42,6 +42,18 @@ Feature: Seeding a language from a template language (spec 020 workflow)
       | target | template |
       | xx     | xx       |
       | xx     | missing  |
+
+  Scenario: A status change between the steps stops the run with the same 409
+    Given the target "xx" is retired by someone else once the words are copied
+    When I try to seed "xx" from "en"
+    Then a "ConflictError" should be raised with 'Language "xx" is not in setup'
+    And the steps should have run in the order "assertTargetInSetup, copyWords, assertTargetInSetup"
+    And "xx" should hold no sentences
+
+  Scenario: A duplicate is skipped, every other failure stops the run
+    Given creating the word "dog" fails with an unrelated conflict
+    When I try to seed "xx" from "en"
+    Then a "ConflictError" should be raised with 'Word "dog" is locked by something else'
 
   Scenario: The template tag is not duplicated and respects the 20-tag limit
     Given the language "en" also has the word "full" with 20 tags and the word "again" tagged "template"

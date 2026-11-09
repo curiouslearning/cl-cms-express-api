@@ -12,6 +12,12 @@ Feature: Template sentences port (spec 020)
     Then the port should have skipped it
     And "xx" should hold 1 live sentence with no audio and the gloss "mine"
 
+  Scenario: Only live sentences are listed: a deleted one is not a template
+    Given the sentence "A dog runs." exists in "xx"
+    And the sentence "Gone soon." exists in "xx"
+    When the sentence "Gone soon." in "xx" is deleted
+    Then the port should list "A dog runs." for "xx" and nothing for "yy"
+
   Scenario: Listing gives the texts
     Given the sentence "A dog runs." exists in "xx"
     Then the port should list "A dog runs." for "xx" and nothing for "yy"

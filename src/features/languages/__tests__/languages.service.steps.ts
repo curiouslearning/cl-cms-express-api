@@ -208,6 +208,17 @@ defineFeature(feature, (test) => {
     });
   });
 
+  test('Seeding reads only the language itself, not its counts', ({ given, when, then }) => {
+    givenSeeding(given);
+    when(/^I seed the language "(.*)" from the template$/, async (code: string) => {
+      seeded = await service().seedFromTemplate(code);
+    });
+    then('the library should not have been asked', () => {
+      expect(libraryCalls).toEqual([]);
+      expect(seeded.words).toBe(3);
+    });
+  });
+
   test('Seeding an unknown language is not found and the workflow is not asked', ({ given, when, then, and }) => {
     givenSeeding(given);
     when(/^I seed the language "(.*)" from the template$/, async (code: string) => {

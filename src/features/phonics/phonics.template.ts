@@ -1,4 +1,4 @@
-import { ConflictError } from '@/shared/http/errors';
+import { DuplicateError } from '@/shared/http/errors';
 import type { PhonicsRepository } from './phonics.repository';
 import type { PhonicsService } from './phonics.service';
 
@@ -16,8 +16,11 @@ export interface TemplateWord {
 export interface TemplateWords {
   /** Every word of a language, with its tags. */
   list: (languageCode: string) => Promise<TemplateWord[]>;
-  /** Creates a word with no segments and no audio. False when the text already exists in the language (nothing written). */
-  create: (word: { languageCode: string; text: string; gloss: string; tags: string[] }) => Promise<boolean>;
+  /**
+   * Creates a word with no segments and no audio. `'taken'` when the text already exists in the language (nothing
+   * written); every other failure is thrown.
+   */
+  create: (word: { languageCode: string; text: string; gloss: string; tags: string[] }) => Promise<'created' | 'taken'>;
 }
 
 export function createTemplateWords(repository: PhonicsRepository, service: PhonicsService): TemplateWords {
@@ -26,9 +29,9 @@ export function createTemplateWords(repository: PhonicsRepository, service: Phon
     create: async ({ languageCode, text, gloss, tags }) => {
       try {
         await service.createWord({ languageCode, text, segments: [], gloss, tags }, '');
-        return true;
+        return 'created';
       } catch (error) {
-        if (error instanceof ConflictError) return false;
+        if (error instanceof DuplicateError) return 'taken';
         throw error;
       }
     },

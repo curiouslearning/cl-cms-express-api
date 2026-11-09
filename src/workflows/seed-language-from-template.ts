@@ -10,6 +10,11 @@ import { ConflictError, NotFoundError } from '@/shared/http/errors';
  *
  * Every step is per-row idempotent (a text already in the target is skipped), so a run that stopped half-way is
  * completed by running it again.
+ *
+ * The target must be `draft`: that is checked before every copy step, so a status change between steps stops the run
+ * with the same 409. A change during a step can still let that step finish (accepted: nothing is locked). The counts
+ * returned are the rows THIS run created; under concurrent seeding of the same language they can be lower than the
+ * number of template items, because the other run created the rest.
  */
 export interface SeedResult {
   words: number;
@@ -21,11 +26,11 @@ export interface SeedLanguageFromTemplatePorts {
   language: (code: string) => Promise<{ status: string } | undefined>;
   words: {
     list: (languageCode: string) => Promise<{ text: string; tags: string[] }[]>;
-    create: (word: { languageCode: string; text: string; gloss: string; tags: string[] }) => Promise<boolean>;
+    create: (word: { languageCode: string; text: string; gloss: string; tags: string[] }) => Promise<'created' | 'taken'>;
   };
   sentences: {
     list: (languageCode: string) => Promise<{ text: string }[]>;
-    create: (sentence: { languageCode: string; text: string; gloss: string }) => Promise<boolean>;
+    create: (sentence: { languageCode: string; text: string; gloss: string }) => Promise<'created' | 'taken'>;
   };
 }
 
@@ -41,13 +46,14 @@ export class SeedLanguageFromTemplate {
 
   /**
    * Copies the words and sentences of `from` into `to`, in this order: `assertTargetInSetup`, `copyWords`,
-   * `copySentences`. When `from` is `to`, or `from` does not exist, nothing is copied and both counts are 0.
+   * `assertTargetInSetup` again, `copySentences`. When `from` is `to`, or `from` does not exist, nothing is copied and both counts are 0.
    * Graphemes, phonemes and syllables are never copied (they are script-specific).
    */
   async run(from: string, to: string): Promise<SeedResult> {
     await this.assertTargetInSetup(to);
     if (from === to || !(await this.ports.language(from))) return { words: 0, sentences: 0 };
     const words = await this.copyWords(from, to);
+    await this.assertTargetInSetup(to);
     const sentences = await this.copySentences(from, to);
     return { words, sentences };
   }
@@ -72,7 +78,7 @@ export class SeedLanguageFromTemplate {
     let created = 0;
     for (const word of await this.ports.words.list(from)) {
       if (have.has(word.text)) continue;
-      if (await this.ports.words.create({ languageCode: to, text: word.text, gloss: word.text, tags: templateTags(word.tags) })) created += 1;
+      if ((await this.ports.words.create({ languageCode: to, text: word.text, gloss: word.text, tags: templateTags(word.tags) })) === 'created') created += 1;
     }
     return created;
   }
@@ -87,7 +93,7 @@ export class SeedLanguageFromTemplate {
     let created = 0;
     for (const sentence of await this.ports.sentences.list(from)) {
       if (have.has(sentence.text)) continue;
-      if (await this.ports.sentences.create({ languageCode: to, text: sentence.text, gloss: sentence.text })) created += 1;
+      if ((await this.ports.sentences.create({ languageCode: to, text: sentence.text, gloss: sentence.text })) === 'created') created += 1;
     }
     return created;
   }

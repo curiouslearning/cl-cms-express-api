@@ -56,6 +56,11 @@ Feature: Languages service
     Then the workflow should have been asked for "es"
     And the seeding result should be 3 words and 2 sentences
 
+  Scenario: Seeding reads only the language itself, not its counts
+    Given the seeding workflow creates 3 words and 2 sentences
+    When I seed the language "es" from the template
+    Then the library should not have been asked
+
   Scenario: Seeding an unknown language is not found and the workflow is not asked
     Given the seeding workflow creates 3 words and 2 sentences
     When I seed the language "zz" from the template

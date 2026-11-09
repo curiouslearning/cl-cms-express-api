@@ -8,7 +8,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   let registry: ReturnType<typeof createMockRegistry>;
   let service: SentencesService;
   let port: TemplateSentences;
-  let created: boolean;
+  let created: 'created' | 'taken';
 
   beforeEach(() => {
     registry = createMockRegistry();
@@ -19,6 +19,10 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   given(/^the sentence "(.*)" exists in "(.*)"$/, async (text: string, languageCode: string) => {
     await service.create({ languageCode, text, gloss: 'mine' });
   });
+  when(/^the sentence "(.*)" in "(.*)" is deleted$/, async (text: string, languageCode: string) => {
+    const found = (await service.list(languageCode)).find((s) => s.text === text);
+    if (found) await service.delete(found.id);
+  });
   when(
     /^the port creates the sentence "(.*)" in "(.*)" with the gloss "(.*)"$/,
     async (text: string, languageCode: string, gloss: string) => {
@@ -26,10 +30,10 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     },
   );
   then('the port should have created it', () => {
-    expect(created).toBe(true);
+    expect(created).toBe('created');
   });
   then('the port should have skipped it', () => {
-    expect(created).toBe(false);
+    expect(created).toBe('taken');
   });
   and(/^"(.*)" should hold 1 live sentence with no audio and the gloss "(.*)"$/, async (languageCode: string, gloss: string) => {
     const sentences = await service.list(languageCode);

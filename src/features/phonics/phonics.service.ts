@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { ConflictError, NotFoundError, ReferencedError, ValidationError } from '@/shared/http/errors';
+import { ConflictError, DuplicateError, NotFoundError, ReferencedError, ValidationError } from '@/shared/http/errors';
 import type { ReferenceTarget } from './phonics.projection';
 import {
   normalizeTags,
@@ -416,7 +416,7 @@ export function createPhonicsService({
         },
         input.segments,
       );
-      if (row === 'taken') throw new ConflictError(`Word "${input.text}" already exists in "${input.languageCode}"`);
+      if (row === 'taken') throw new DuplicateError(`Word "${input.text}" already exists in "${input.languageCode}"`);
       if (row === 'no-language') throw invalid(['languageCode'], `Unknown language "${input.languageCode}"`);
       if (row === 'missing') throw invalid(['segments'], 'A segment sound no longer exists');
       return presentWord(row, base);

@@ -1,4 +1,4 @@
-import { ConflictError } from '@/shared/http/errors';
+import { DuplicateError } from '@/shared/http/errors';
 import type { SentencesService } from './library.service';
 
 /** A sentence as the template workflow reads it. */
@@ -14,8 +14,11 @@ export interface TemplateSentence {
 export interface TemplateSentences {
   /** Every sentence of a language. */
   list: (languageCode: string) => Promise<TemplateSentence[]>;
-  /** Creates a sentence with no audio. False when the text already exists in the language (nothing written). */
-  create: (sentence: { languageCode: string; text: string; gloss: string }) => Promise<boolean>;
+  /**
+   * Creates a sentence with no audio. `'taken'` when the text already exists in the language (nothing written); every
+   * other failure is thrown.
+   */
+  create: (sentence: { languageCode: string; text: string; gloss: string }) => Promise<'created' | 'taken'>;
 }
 
 export function createTemplateSentences(service: SentencesService): TemplateSentences {
@@ -24,9 +27,9 @@ export function createTemplateSentences(service: SentencesService): TemplateSent
     create: async ({ languageCode, text, gloss }) => {
       try {
         await service.create({ languageCode, text, gloss });
-        return true;
+        return 'created';
       } catch (error) {
-        if (error instanceof ConflictError) return false;
+        if (error instanceof DuplicateError) return 'taken';
         throw error;
       }
     },

@@ -1,4 +1,5 @@
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
+import { ConflictError } from '@/shared/http/errors';
 import { captureError, expectErrorNamed } from '@test/support/service-steps';
 import { featurePath } from '@test/support/test-app';
 import { SeedLanguageFromTemplate, templateTags, type SeedResult } from '../seed-language-from-template';
@@ -14,6 +15,8 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   let log: string[];
   let result: SeedResult;
   let thrown: unknown;
+  let retireAfterWords = false;
+  let failingWord: string | undefined;
 
   const lang = (code: string): Lang => {
     const found = languages.get(code);
@@ -28,18 +31,20 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
         list: (code) => Promise.resolve([...(languages.get(code)?.words ?? [])].map(([text, w]) => ({ text, tags: w.tags }))),
         create: ({ languageCode, text, gloss, tags }) => {
           const target = lang(languageCode);
-          if (target.words.has(text)) return Promise.resolve(false);
+          if (failingWord === text) return Promise.reject(new ConflictError(`Word "${text}" is locked by something else`));
+          if (target.words.has(text)) return Promise.resolve('taken');
           target.words.set(text, { tags, gloss });
-          return Promise.resolve(true);
+          if (retireAfterWords) target.status = 'retired';
+          return Promise.resolve('created');
         },
       },
       sentences: {
         list: (code) => Promise.resolve([...(languages.get(code)?.sentences.keys() ?? [])].map((text) => ({ text }))),
         create: ({ languageCode, text, gloss }) => {
           const target = lang(languageCode);
-          if (target.sentences.has(text)) return Promise.resolve(false);
+          if (target.sentences.has(text)) return Promise.resolve('taken');
           target.sentences.set(text, gloss);
-          return Promise.resolve(true);
+          return Promise.resolve('created');
         },
       },
     });
@@ -60,6 +65,8 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     (code: string, w1: string, t1: string, w2: string, t2: string, s1: string, s2: string) => {
       languages = new Map();
       log = [];
+      retireAfterWords = false;
+      failingWord = undefined;
       languages.set(code, {
         status: 'active',
         words: new Map([[w1, { tags: tagsOf(t1), gloss: '' }], [w2, { tags: tagsOf(t2), gloss: '' }]]),
@@ -76,6 +83,16 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   given(/^the language "(.*)" also has the word "full" with 20 tags and the word "again" tagged "template"$/, (code: string) => {
     lang(code).words.set('full', { tags: Array.from({ length: 20 }, (_, i) => `t${String(i)}`), gloss: '' });
     lang(code).words.set('again', { tags: ['template'], gloss: '' });
+  });
+
+  given(/^the target "(.*)" is retired by someone else once the words are copied$/, () => {
+    retireAfterWords = true;
+  });
+  given(/^creating the word "(.*)" fails with an unrelated conflict$/, (word: string) => {
+    failingWord = word;
+  });
+  then(/^"(.*)" should hold no sentences$/, (code: string) => {
+    expect(lang(code).sentences.size).toBe(0);
   });
 
   when(/^I seed "(.*)" from "(.*)"$/, async (to: string, from: string) => {
