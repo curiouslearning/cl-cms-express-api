@@ -52,7 +52,7 @@ type ToolResult = { isError?: false; structuredContent: unknown } | ToolError
 |---|---|
 | Endpoint | `POST /api/mcp`, same process as the REST API; `Mount { path: '/api/mcp', access: 'token', jsonLimit: '8mb' }` |
 | Transport | `StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true })`, stateless, no SSE; one `Server` + transport per POST, closed on `res` `close` |
-| SDK | `@modelcontextprotocol/sdk` `^1.29.0`, low-level `Server`; `ListToolsRequestSchema` -> `registry.listTools(ctx)`; `CallToolRequestSchema` -> `registry.callTool(ctx, name, args)`; never `McpServer.registerTool`; capabilities `{ tools: { listChanged: false } }`, no resources |
+| SDK | `@modelcontextprotocol/sdk` pinned at `1.32.2`, low-level `Server`; `ListToolsRequestSchema` -> `registry.listTools(ctx)`; `CallToolRequestSchema` -> `registry.callTool(ctx, name, args)`; never `McpServer.registerTool`; capabilities `{ tools: { listChanged: false } }`, no resources |
 | Auth guard (`Access` = `'token'`) | `registry.authenticate(req.headers, { publicBase })`; ctx in `res.locals`; refused = 401 standard envelope + `WWW-Authenticate: Bearer realm="cl-cms-mcp"`; bearer only (cookies refused); runs before the body parser |
 | Order | no token -> 401; valid token + non-POST -> 405 `Allow: POST`; over 8 MB (valid token) -> 413 `PAYLOAD_TOO_LARGE`; array body -> 400 JSON-RPC -32600; bad `Accept` -> 406 (SDK); rate limited -> 429 |
 | Rate limits | per instance, in memory, key = owner email lowercased: `MCP_RATE_MAX` (120 / 60 s) on every POST; `MCP_WRITE_RATE_MAX` (30 / 60 s) on `tools/call` of a non-`read` tool, after body parse and before the transport; `Retry-After` and `RateLimit-*`; the per-IP `/api` limiter still applies |

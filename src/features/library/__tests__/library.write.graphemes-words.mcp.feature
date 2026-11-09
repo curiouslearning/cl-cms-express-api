@@ -223,3 +223,35 @@ Feature: Grapheme and word tools, with word segment reference forms (spec 021, T
     And the listed tool "library_upsert_assets" description should include "reading order"
     And the listed tool "library_upsert_assets" description should include "case-sensitive"
 
+
+  @tool:library_create_asset
+  Scenario: A right-to-left word keeps its segments in logical order
+    Given an "edit" token owned by a "user"
+    And an admin sends POST "/api/languages" with {"code":"ar","displayName":"Arabic","script":"Arabic","direction":"rtl"}
+    And I call the tool "library_create_asset" with {"type":"phoneme","language":"ar","label":"b"}
+    And I call the tool "library_create_asset" with {"type":"phoneme","language":"ar","label":"t"}
+    And I call the tool "library_create_asset" with {"type":"grapheme","language":"ar","text":"ب"}
+    And I call the tool "library_create_asset" with {"type":"grapheme","language":"ar","text":"ت"}
+    And I call the tool "library_add_grapheme_sound" with {"key":"ar.grapheme.ب","phoneme":"b"}
+    And I call the tool "library_add_grapheme_sound" with {"key":"ar.grapheme.ت","phoneme":"t"}
+    When I call the tool "library_create_asset" with {"type":"word","language":"ar","text":"بتب","segments":["ب","ت","ب"]}
+    Then the result is not an error
+    When I call the tool "library_get_asset" with {"key":"ar.word.بتب"}
+    Then the result "detail.segments" has 3 items
+    And the result "detail.segments.0.position" equals 0
+    And the result "detail.segments.0.sound.graphemeText" equals "ب"
+    And the result "detail.segments.1.sound.graphemeText" equals "ت"
+    And the result "detail.segments.2.position" equals 2
+    And the result "detail.segments.2.sound.graphemeText" equals "ب"
+
+  @tool:library_create_asset
+  Scenario: A decomposed grapheme and phoneme label are stored NFC and their composed twins are CONFLICT
+    Given an "edit" token owned by a "user"
+    When I call the tool "library_create_asset" with {"type":"grapheme","language":"en","text":"é"}
+    Then the result "text" equals "é"
+    When I call the tool "library_create_asset" with {"type":"grapheme","language":"en","text":"é"}
+    Then the result is an error "CONFLICT"
+    When I call the tool "library_create_asset" with {"type":"phoneme","language":"en","label":"é"}
+    Then the result "label" equals "é"
+    When I call the tool "library_create_asset" with {"type":"phoneme","language":"en","label":"é"}
+    Then the result is an error "CONFLICT"

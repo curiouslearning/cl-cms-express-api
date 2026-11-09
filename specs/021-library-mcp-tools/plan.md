@@ -28,7 +28,7 @@ migration, no REST change; the only OpenAPI change is the single `/api/mcp` `pos
 ## Technical Context
 
 **Language/Version**: TypeScript on Node.js >= 22 (ES modules). **Dependencies**: Zod 4 (`z.toJSONSchema`),
-Express 5, Drizzle on `pg`; `node:crypto`; **one new dependency: `@modelcontextprotocol/sdk` `^1.29.0`** (research R11).
+Express 5, Drizzle on `pg`; `node:crypto`; **one new dependency: `@modelcontextprotocol/sdk` pinned at `1.32.2`** (research R11).
 **Storage**: unchanged (PostgreSQL 16 or in-memory mocks); audio and images in the object store via the existing media services.
 **Testing**: Jest + jest-cucumber. MCP scenarios drive `cms.mcp.callTool` over the real wired app (`*.mcp.api.steps.ts`,
 so `npm run test:db` runs them on Postgres too); HTTP scenarios (`mcp.http.api.feature`) use `supertest` against
@@ -85,7 +85,7 @@ src/app.ts                          (changed)  `Access` gains 'token' + guard; /
                                                createAppWithCms (createApp unchanged)
 src/config/env.ts, app-options.ts   (changed)  MCP_ENABLED, MCP_RATE_MAX, MCP_WRITE_RATE_MAX; env.README.md, .env.example
 docs/openapi.yaml                   (changed)  one post on /api/mcp
-package.json, package-lock.json     (changed)  @modelcontextprotocol/sdk ^1.29.0
+package.json, package-lock.json     (changed)  @modelcontextprotocol/sdk 1.32.2 (pinned)
 test/support/                       (changed)  test-app.ts exposes `mcp`; mcp-steps.ts (token + call + assert steps)
 docs/mcp-tools.md                   (new)      the tool catalogue + "Connect a client" + "Add a tool module"
 ```

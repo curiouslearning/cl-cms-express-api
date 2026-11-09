@@ -67,7 +67,7 @@ scenarios in the same commit (the contract scenario fails otherwise). No migrati
     **fails validation when unset in production**; `MCP_RATE_MAX` (default 120) and `MCP_WRITE_RATE_MAX` (default 30)
     are positive integers and a bad value fails with a message naming it; `env-docs.feature` finds all three in
     `env.README.md` and `.env.example`; `app-options` carries them as `mcp: { enabled, rateMax, writeRateMax }`.
-  - **Add**: `@modelcontextprotocol/sdk` `^1.29.0` in `package.json` and the lockfile (the only new dependency; read the
+  - **Add**: `@modelcontextprotocol/sdk` pinned at `1.32.2` in `package.json` and the lockfile (the only new dependency; read the
     real transitive list from the installed package, put its size in the commit body, run `npm audit --omit=dev` and
     stop and report on a high finding), the three variables in `src/config/env.ts`, `app-options.ts`, `env.README.md`
     and `.env.example`. No behaviour yet.

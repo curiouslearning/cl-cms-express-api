@@ -21,7 +21,7 @@ code at `b93158f` (which includes CLT-121).
 | D10 | Same process at `/api/mcp`; `8mb` limit, 413 envelope; no infra change. | R12 |
 | D11 | `Access` value `'token'`; 401 + `WWW-Authenticate: Bearer realm="cl-cms-mcp"`; before the body parser. | R12 |
 | D12 | Per-instance limits keyed by owner email; `MCP_RATE_MAX=120`, `MCP_WRITE_RATE_MAX=30`. | R13 |
-| D13 | `@modelcontextprotocol/sdk` `^1.29.0`, low-level `Server`, never `McpServer.registerTool`. | R11 |
+| D13 | `@modelcontextprotocol/sdk` pinned at `1.32.2`, low-level `Server`, never `McpServer.registerTool`. | R11 |
 | D14 | `createMcpServer(registry, ctx)` per POST, closed on `res` `close`. | R11 |
 | D15 | `/api/mcp` everywhere; one openapi `post`; `MCP_ENABLED`; no resources capability; test list; docs. | R12, R14 |
 | A1 | Word segments via a reusable reference resolver; storage unchanged. | R15 |
@@ -151,7 +151,7 @@ entry and scenarios in its own commit: the test passes with zero tools and fails
 
 ## R11. Transport and SDK (D1, D9, D13, D14)
 
-`@modelcontextprotocol/sdk` `^1.29.0` is the one new dependency (constitution dependency justification: the MCP wire
+`@modelcontextprotocol/sdk` pinned at `1.32.2` is the one new dependency (constitution dependency justification: the MCP wire
 protocol, `initialize` handshake and JSON-RPC framing are the standard, and hand-rolling them would be the larger
 risk; the POC server `Curious-Learning-Deploy/server/mcp.ts` uses the same package and the same stateless transport,
 and is read for reference only, not copied). Its `dependencies` (npm registry, 1.29.0): `ajv`, `ajv-formats`, `zod`

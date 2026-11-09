@@ -279,7 +279,7 @@ token and bad credentials; read the status codes and headers below.
   `MCP_RATE_MAX` (default 120) on every `POST /api/mcp`, and `MCP_WRITE_RATE_MAX` (default 30) only on a `tools/call`
   of a tool whose `requires` is not `read`, charged after body parse and before the transport. Over the limit: 429
   with `Retry-After` and `RateLimit-*`. The existing per-IP `/api` limiter still applies.
-- **FR-034** (D13, D14): The SDK is `@modelcontextprotocol/sdk` `^1.29.0`, using the low-level `Server`. The handler
+- **FR-034** (D13, D14): The SDK is `@modelcontextprotocol/sdk` pinned at `1.32.2`, using the low-level `Server`. The handler
   for `ListToolsRequestSchema` returns `registry.listTools(ctx)` (precomputed JSON Schemas); the handler for
   `CallToolRequestSchema` delegates to `registry.callTool(ctx, name, args)`. `McpServer.registerTool` MUST NOT be
   used (it validates before permission and breaks the VALIDATION details shape). Capabilities are
@@ -436,7 +436,7 @@ these win.
   `WWW-Authenticate: Bearer realm="cl-cms-mcp"`; bearer only; runs before the body parser. (FR-032)
 - **D12 Rate limits**: per instance, in memory, key = owner email lowercased; `MCP_RATE_MAX=120` on every POST and
   `MCP_WRITE_RATE_MAX=30` on non-read `tools/call`; 429 with `Retry-After` and `RateLimit-*`. (FR-033)
-- **D13 SDK**: `@modelcontextprotocol/sdk` `^1.29.0`, low-level `Server`, not `McpServer.registerTool`. (FR-034)
+- **D13 SDK**: `@modelcontextprotocol/sdk` pinned at `1.32.2`, low-level `Server`, not `McpServer.registerTool`. (FR-034)
 - **D14 Per request**: `createMcpServer(registry, ctx)` per POST, closed on `res` `close`. (FR-034)
 - **D15 Endpoint, config, docs, tests**: `/api/mcp` everywhere; one `post` in `docs/openapi.yaml`; `MCP_ENABLED`
   (default true outside production, required in production); no resources capability; the HTTP test list; "Connect a
