@@ -3,7 +3,7 @@ import { appsModule, createHttpSchemaFetcher, PUBLIC_CONTENTS_PATH, startUpSync,
 import { contentItemsModule, type UploadLimits } from '@/features/content-items';
 import { enginesModule } from '@/features/engines';
 import { healthModule } from '@/features/health';
-import { languagesModule } from '@/features/languages';
+import { languagesModule, languagesTools, type LanguagesServiceDeps } from '@/features/languages';
 import { manifestsModule } from '@/features/manifests';
 import { createMcpRegistry, mcpRouter, setMcpContext, type McpConfig, type McpRegistry } from '@/features/mcp';
 import { createBearerStrategy, createTokenPrincipalResolver, mcpTokensModule } from '@/features/mcp-tokens';
@@ -266,6 +266,16 @@ export function buildCms({
     },
   });
 
+  const languagesDeps: LanguagesServiceDeps = {
+    repository: repos.languages,
+    listLangContent: () => repos.contentItems.findAll({ kind: 'lang' }),
+    countPhonics: phonics.countForLanguage,
+    countLibrary: library.countForLanguage,
+    countAppContents: (code) => repos.apps.countByLanguage(code),
+    onChange,
+  };
+  mcp.register(languagesTools(languagesDeps));
+
   const mounts: Mount[] = [
     {
       path: '/health',
@@ -285,14 +295,7 @@ export function buildCms({
     {
       path: '/api/languages',
       access: 'signed-in',
-      router: languagesModule({
-        repository: repos.languages,
-        listLangContent: () => repos.contentItems.findAll({ kind: 'lang' }),
-        countPhonics: phonics.countForLanguage,
-        countLibrary: library.countForLanguage,
-        countAppContents: (code) => repos.apps.countByLanguage(code),
-        onChange,
-      }),
+      router: languagesModule(languagesDeps),
     },
     {
       path: '/api/content-items',

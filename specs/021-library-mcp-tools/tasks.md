@@ -157,7 +157,7 @@ scenarios in the same commit (the contract scenario fails otherwise). No migrati
     `edit` token and `null` for an `upload` token.
   - **Add**: the two tools, catalogue entries.
 
-- [ ] T017 [US1] `languages_list` (D6).
+- [x] T017 [US1] `languages_list` (D6).
   - **Red first**: `languages.mcp.feature`: `languages_list` returns what `GET /api/languages` returns; an `upload` token
     can call it.
   - **Add**: `src/features/languages/mcp/languages.tools.ts` (`languagesTools(deps)`), export from `languages/index.ts`,

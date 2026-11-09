@@ -190,3 +190,13 @@ Input `{ language, limit? (1-200, default 50), offset? }`. Snapshots of a langua
 
 Input `{ id }` or `{ latest: true, language }` (exactly one way). One snapshot with its items, by type then key. Neither
 or both ways is `VALIDATION`; no such snapshot is `NOT_FOUND`. `createdBy` as in `library_list_snapshots`.
+
+### Languages
+
+### `languages_list`
+
+- **Requires**: `read`
+- **Annotations**: readOnly=true, destructive=false, idempotent=true
+
+No input. Returns `{ languages }`: the array `GET /api/languages` returns (code, names, games in production and in
+development). The `code` is what every other tool takes as `language`. An `upload` token can call it.

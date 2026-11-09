@@ -11,6 +11,8 @@ export {
   type LanguageQueries,
 } from './languages.repository.postgres';
 export { languagesTable } from './languages.schema';
+export type { LanguagesServiceDeps } from './languages.service';
+export { languagesTools } from './mcp/languages.tools';
 export type { LangContentRef, Language } from './languages.types';
 
 /** Composition root for the languages feature. */
