@@ -113,6 +113,15 @@ export const mcpHttpSteps: StepDefinitions = ({ given, when, then }) => {
     ownerEmail = minted.ownerEmail;
   });
 
+  given(/^PUBLIC_API_BASE is "(.*)"$/, async (base: string) => {
+    await rebuild({ publicApiBase: base });
+  });
+
+  given(/^the token's owner is demoted to "(admin|user|contributor)"$/, async (role: 'admin' | 'user' | 'contributor') => {
+    if (ownerEmail === undefined) throw new Error('No token has been minted yet');
+    await ctx.repositories.users.update(ownerEmail, { role });
+  });
+
   given('the MCP endpoint is turned off', async () => {
     await rebuild({ mcp: { enabled: false, rateMax: 120, writeRateMax: 30 } });
   });
@@ -179,6 +188,28 @@ export const mcpHttpSteps: StepDefinitions = ({ given, when, then }) => {
     const line = ctx.logs.map((l) => JSON.parse(l) as { msg?: string; tokenId?: string }).find((l) => l.msg === message);
     expect(line).toBeDefined();
     expect(ids).toContain(line?.tokenId);
+  });
+
+  then(/^the response body "(.*)" has (\d+) items?$/, (dotted: string, count: string) => {
+    const value = pick(last().body, dotted);
+    expect(Array.isArray(value) ? value.length : -1).toBe(Number(count));
+  });
+
+  then('the tool call succeeded', () => {
+    expect(last().status).toBe(200);
+    const body = last().body as { result?: { isError?: boolean }; error?: unknown };
+    expect(body.error).toBeUndefined();
+    expect(body.result?.isError).not.toBe(true);
+  });
+
+  then(/^the tool error code is "(.*)"$/, (code: string) => {
+    const result = (last().body as { result?: { isError?: boolean; content?: { text: string }[] } }).result;
+    expect(result?.isError).toBe(true);
+    expect((JSON.parse(result?.content?.[0]?.text ?? '{}') as { code?: string }).code).toBe(code);
+  });
+
+  then(/^the response body "(.*)" matches "(.*)"$/, (dotted: string, pattern: string) => {
+    expect(String(pick(last().body, dotted))).toMatch(new RegExp(pattern));
   });
 
   then(/^the response should have no header "(.*)"$/, (name: string) => {

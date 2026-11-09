@@ -37,18 +37,18 @@ export async function mintToken(
 export function registerProbeTool(ctx: Pick<TestContext, 'mcp'>, name: string, requires: Requires): void {
   ctx.mcp.register({
     tools: [
-      defineTool<{ text?: string | undefined }, { echoed: unknown; owner: string }>({
+      defineTool<{ text?: string | undefined }, { echoed: unknown; owner: string; base: string }>({
         name,
         title: name,
         description: `Probe tool ${name}`,
         inputSchema: z.object({ text: z.string().optional() }).strict(),
-        outputSchema: z.object({ echoed: z.unknown(), owner: z.string() }),
+        outputSchema: z.object({ echoed: z.unknown(), owner: z.string(), base: z.string() }),
         annotations:
           requires === 'read'
             ? { readOnlyHint: true, destructiveHint: false, idempotentHint: true }
             : { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
         requires,
-        handler: (c, input) => Promise.resolve({ echoed: input, owner: c.ownerKey }),
+        handler: (c, input) => Promise.resolve({ echoed: input, owner: c.ownerKey, base: c.publicBase }),
       }),
     ],
   });

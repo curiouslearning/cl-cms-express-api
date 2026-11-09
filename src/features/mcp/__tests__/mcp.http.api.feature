@@ -84,3 +84,69 @@ Feature: POST /api/mcp speaks stateless MCP over HTTP
       | GET    |
       | POST   |
       | DELETE |
+
+  # The access rules over the real wiring (a probe tool stands in for the feature tools).
+
+  Scenario: An edit token lists and calls a write tool
+    Given a probe tool "probe_read" that requires "read" and echoes its input
+    And a probe tool "probe_write" that requires "edit" and echoes its input
+    And an "edit" token owned by an "admin"
+    When I POST the JSON-RPC {"jsonrpc":"2.0","id":1,"method":"tools/list"} to "/api/mcp"
+    Then the response body "result.tools" has 2 items
+    When I POST the JSON-RPC {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"probe_write","arguments":{"text":"x"}}} to "/api/mcp"
+    Then the response status is 200
+    And the tool call succeeded
+    And the response body "result.structuredContent.echoed.text" equals "x"
+
+  Scenario: An upload token lists reads only and is refused a write
+    Given a probe tool "probe_read" that requires "read" and echoes its input
+    And a probe tool "probe_write" that requires "edit" and echoes its input
+    And an "upload" token owned by an "admin"
+    When I POST the JSON-RPC {"jsonrpc":"2.0","id":1,"method":"tools/list"} to "/api/mcp"
+    Then the response body "result.tools" has 1 items
+    And the response body "result.tools.0.name" equals "probe_read"
+    When I POST the JSON-RPC {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"probe_write","arguments":{}}} to "/api/mcp"
+    Then the response body "result.isError" equals true
+    And the tool error code is "FORBIDDEN"
+
+  Scenario: A removed owner's token is 401
+    Given an "edit" token owned by an "admin"
+    And the token's owner is removed
+    When I POST the JSON-RPC {"jsonrpc":"2.0","id":1,"method":"tools/list"} to "/api/mcp"
+    Then the response status is 401
+    And the response header "www-authenticate" is "Bearer realm=\"cl-cms-mcp\""
+
+  Scenario: A demoted owner's edit token loses writes at once
+    Given a probe tool "probe_write" that requires "edit" and echoes its input
+    And an "edit" token owned by an "admin"
+    When I POST the JSON-RPC {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"probe_write","arguments":{}}} to "/api/mcp"
+    Then the tool call succeeded
+    Given the token's owner is demoted to "contributor"
+    When I POST the JSON-RPC {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"probe_write","arguments":{}}} to "/api/mcp"
+    Then the tool error code is "FORBIDDEN"
+
+  Scenario: A session cookie alone is refused on /api/mcp
+    Given I hold only a session cookie of an "admin"
+    When I POST the JSON-RPC {"jsonrpc":"2.0","id":1,"method":"tools/list"} to "/api/mcp"
+    Then the response status is 401
+
+  Scenario: Write calls are counted per owner and a refused one never runs (FR-033)
+    Given the MCP limits are 100 requests and 1 writes per minute
+    And a probe tool "probe_write" that requires "edit" and echoes its input
+    And an "edit" token owned by an "admin"
+    When I POST the JSON-RPC {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"probe_write","arguments":{}}} to "/api/mcp" 2 times
+    Then the statuses of those requests are "200,429"
+    And the app should have logged 1 "mcp tool write" line
+
+  Scenario: Result URLs are absolute, from PUBLIC_API_BASE
+    Given PUBLIC_API_BASE is "https://api.example.org"
+    And a probe tool "probe_read" that requires "read" and echoes its input
+    And an "edit" token owned by an "admin"
+    When I POST the JSON-RPC {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"probe_read","arguments":{}}} to "/api/mcp"
+    Then the response body "result.structuredContent.base" equals "https://api.example.org"
+
+  Scenario: Without PUBLIC_API_BASE result URLs use the request origin
+    Given a probe tool "probe_read" that requires "read" and echoes its input
+    And an "edit" token owned by an "admin"
+    When I POST the JSON-RPC {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"probe_read","arguments":{}}} to "/api/mcp"
+    Then the response body "result.structuredContent.base" matches "^http://127\.0\.0\.1:[0-9]+$"

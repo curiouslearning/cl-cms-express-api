@@ -117,7 +117,7 @@ scenarios in the same commit (the contract scenario fails otherwise). No migrati
   - **Add**: one `post` on `/api/mcp` in `docs/openapi.yaml`: bearer security, an opaque JSON-RPC body, responses
     200/202/400/401/405/406/413/429, and a description pointing to `docs/mcp-tools.md`. No tool appears in OpenAPI.
 
-- [ ] T012 [US7, US5] HTTP Gherkin set over the real wiring.
+- [x] T012 [US7, US5] HTTP Gherkin set over the real wiring.
   - **Red first**: `mcp.http.api.feature` (mock and Postgres through `*.mcp.api.steps.ts`): an `edit` token lists and
     calls a probe write tool and an `upload` token lists reads only and gets `isError` FORBIDDEN on the write; a removed
     owner's token is 401; a demoted owner's `edit` token loses writes at once; every item of FR-038 appears once
