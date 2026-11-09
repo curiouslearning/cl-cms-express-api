@@ -119,8 +119,29 @@ in the same commit (T002). `docs/openapi.yaml` is updated in the task that adds 
     `quickstart.md` of this spec lists the calls.
   - **Add**: `specs/020-language-status/quickstart.md`, the scenario; `docs/migrations.md` gets one sentence pointing to `statusColumn` for future status columns.
 
+## Phase 6: Review round 1
+
+- [ ] T012 [Review, data] Default-aware rollback guard (FR-012).
+  - **Why**: `-- guard: column languages.status` trips on any non-null value, so rolling back 0021 needs `--allow-data-loss` even straight after deploy, before any editor changed anything.
+  - **Red first**: `migrations.service.feature` (parser): `-- guard: column <t>.<c> default '<literal>'` parses to a column guard with a default; a malformed default (unquoted, unterminated) is a problem; a table guard takes no default. `rollback.db.feature`: an untouched database rolls back 0021 with exit 0 and no flag; a retired language, a changed script or a changed direction makes it exit 3 without the flag and names the column; the literal is bound as a parameter (a literal with a quote works).
+  - **Add**: optional `default` on the column guard in `src/shared/db/migrations.ts` (parser) and `holdsData` in `src/shared/db/rollback.ts` (`<column> is not null and <column> is distinct from $literal`); `drizzle/down/0021_language-status.sql` uses defaults `'active'`, `'Latin'`, `'ltr'` and a corrected header; `docs/migrations.md` "Guards".
+
+- [ ] T013 [Review, backend] Harden the reusable state machine.
+  - **Red first**: `state-machine.feature`: `assertTransition` validates only `to` (unknown `to` is a `ZodError`, 400); an unknown stored `from` throws `CorruptStateError` (500, code `CORRUPT_STATE`, generic message without the stored value) and is logged; `can` is false and `next` is `[]` for an unknown `from`; definitions are rejected for transition keys that are not states, targets that are not states, duplicate targets, and `stateMeta`/`transitionMeta` keys for undeclared states or transitions; `statusColumn` rejects a default that is not a state; `schema` is the concrete Zod enum. Languages: the list survives one row with an unknown stored status (it shows no moves); the status body and `?status=` query use the machine's schema.
+  - **Add**: `CorruptStateError` in `state-machine.error.ts`, define-time checks, `statusColumn` check using its machine argument, `languages.validation.ts` and `LANGUAGE_STATUSES` derived from `languageStatus`, Prettier on `languages.validation.ts`.
+
+- [ ] T014 [Review, workflow] Seeding robustness.
+  - **Red first**: `languages.service.feature`: `seedFromTemplate` reads the language with `findByCode` only (no counts, no content listing); `seed-language-from-template.feature`: the draft check runs before every step, so a status change after `copyWords` stops the run with the same 409 before `copySentences`; a port answering `'taken'` is a skip, any other error (including another `ConflictError`) is not swallowed; the sentences port lists only live sentences (a deleted English sentence is not copied); counts are rows this run created.
+  - **Add**: service uses `repository.findByCode`; workflow re-checks `assertTargetInSetup` before each copy step and documents that a status change during a step may still let that step finish (accepted) and that counts may be lower under concurrent seeding; ports return `'created' | 'taken'` and rethrow every other error; openapi note on the counts.
+
+- [ ] T015 [Review, data] `countLive` filters the asset types in SQL.
+  - **Red first**: `library.repository.feature`: a registry row of an asset type outside grapheme, phoneme, word and sentence (a syllable) is not part of `countLive(...)`'s completeness result (the repository returns only the four types), on the mock and Postgres.
+  - **Add**: `inArray(asset_type, [grapheme, phoneme, word, sentence])` in the Postgres query and the same filter in the mock; `liveCounts` unchanged; no new index.
+
 ## Dependencies
 
 T001 -> T002 (the schema uses `statusColumn`); T002 -> T003 -> T005, T006, T007; T004 -> T005; T003 -> T008 (needs the status read);
 T009 independent of T002 but wired by T010 (T010 needs T003 and T009); T011 last. Migration 0021 is created once, in T002.
 Parallelisable by file area: T001 | T004 | T009 can be built independently, then merged in the order above (commit order = task order).
+
+Review round 1: T012 to T015 are independent of each other; each is one commit on top of T011.
