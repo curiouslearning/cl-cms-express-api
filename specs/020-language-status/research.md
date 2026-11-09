@@ -6,12 +6,13 @@ the code-level decisions taken while planning, and the points where the contract
 
 ## Decisions
 
+- **D0 Addendum A (user, 2026-11-09).** Typed `InvalidTransitionError` and the `_states` config endpoint with metadata, `describe()` and `stateMachineRouter`: see plan.md "State machine design". An unknown state is validated by the schema (400), not by a 409.
 - **D1 State machine shape.** `src/shared/state-machine/` exports `defineStateMachine<S extends string>({ states, transitions })`
   returning `{ states, can, next, assertTransition, schema }`, and `statusColumn(name, machine, defaultState)` =
   `varchar(name, { length: 32 }).$type<S>().notNull().default(defaultState)`. It imports only `zod`, `drizzle-orm/pg-core`
   and `ConflictError`. `defineStateMachine` validates at definition time that every state has an entry in `transitions`
   and every target is a declared state (programming error, thrown as `Error`). `assertTransition(from, to, subject)`
-  throws `ConflictError("Cannot change <subject> from <from> to <to>")`. Rejected: a class hierarchy or per-model
+  throws `InvalidTransitionError` (a `CodedConflictError`, message `Cannot change <subject> from <from> to <to>`; see D0). Rejected: a class hierarchy or per-model
   subclasses (no benefit); a status table (the contract settles one varchar column).
 - **D2 Where the status rules live.** `languages.status.ts` defines `languageStatus = defineStateMachine(...)` with exactly
   the five contract transitions, the `LanguageStatus` type and the script/direction constants (`LANGUAGE_SCRIPTS`,

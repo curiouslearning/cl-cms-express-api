@@ -69,11 +69,11 @@ in the same commit (T002). `docs/openapi.yaml` is updated in the task that adds 
 
 - [ ] T006 [US1] `POST /api/languages/:code/status` (FR-002, FR-007).
   - **Red first**: `languages.service.feature` and `languages.api.feature`: all nine ordered pairs (five 200, four 409, with
-    the exact message `Cannot change language "<code>" from <from> to <to>`); the response is the updated Language with
+    the exact message `Cannot change language "<code>" from <from> to <to>`, code `INVALID_TRANSITION` and `details { from, to, allowed }`); the response is the updated Language with
     new `allowedTransitions`; viewer 403; unknown code 404; bad body or unknown status 400; a stale compare-and-set
     (fake repository answering `'stale'`) re-reads and answers 409 when the move is no longer allowed; `onChange` is called on success only.
   - **Add**: validation schema (`languageStatus.schema`), service `changeStatus` using `assertTransition` and `setStatus`, route
-    with `requireRole(EDITOR_ROLES)`, openapi operation (`x-roles`, 400/403/404/409).
+    with `requireRole(EDITOR_ROLES)`, openapi operation (`x-roles`, 400/403/404/409 with the `details { from, to, allowed }` schema).
 
 - [ ] T007 [US2] Delete keeps its behaviour, in-use messages end `; retire it instead` (FR-010, D8).
   - **Red first**: `languages.service.feature` and `languages.api.feature`: every delete 409 (content, phonics, app contents,
