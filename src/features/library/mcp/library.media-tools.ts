@@ -14,7 +14,7 @@ const mimeType = (kind: MediaKind) => z.string().trim().min(1).max(100).describe
 const assetRef = <S extends z.ZodRawShape>(shape: S) =>
   z.object({ ...refShape, ...shape }).strict().refine((value) => exactlyOne(value as AssetRef), { message: ONE_OF_MESSAGE });
 
-/** `library_set_audio` and `library_remove_audio`: audio of the adapters that have it. */
+/** `library_set_audio`, `library_remove_audio`, `library_set_image`, `library_remove_image`: media of the adapters that have it. */
 export function mediaTools(deps: LibraryToolDeps, adapters: readonly AssetTypeAdapter[]): RegisteredTool[] {
   const byType = new Map(adapters.map((adapter) => [adapter.type, adapter]));
   const typesWith = (member: 'audio' | 'image'): string => adapters.filter((a) => a[member]).map((a) => a.type).join(', ');
@@ -60,6 +60,37 @@ export function mediaTools(deps: LibraryToolDeps, adapters: readonly AssetTypeAd
       handler: async (ctx, input) => {
         const { id, language, media } = await target(input, 'audio');
         await media.remove(ctx, { id, language }, input.soundId);
+        ctx.touched([id]);
+        return { removed: true as const };
+      },
+    }),
+    defineTool({
+      name: 'library_set_image',
+      title: 'Set the image of a grapheme',
+      description:
+        'Sets (or replaces) the image of a grapheme, sent as base64. Name the grapheme by "id" or "key". Only graphemes have images. Types: image/png, image/jpeg, image/webp; at most 5 MB decoded. Returns the grapheme with hasImage true.',
+      inputSchema: assetRef({ mimeType: mimeType('image'), dataBase64: dataBase64('image') }),
+      outputSchema: assetDetailSchema,
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+      requires: 'edit',
+      handler: async (ctx, input) => {
+        const { id, language, media } = await target(input, 'image');
+        await withBase64File(deps.mediaLimits, 'image', input, (file) => media.set(ctx, { id, language }, undefined, file));
+        ctx.touched([id]);
+        return answer(ctx, id);
+      },
+    }),
+    defineTool({
+      name: 'library_remove_image',
+      title: 'Remove the image of a grapheme',
+      description: 'Removes the image of a grapheme named by "id" or "key". Nothing happens when there is no image. This cannot be undone.',
+      inputSchema: assetRef({}),
+      outputSchema: z.object({ removed: z.literal(true) }),
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
+      requires: 'edit',
+      handler: async (ctx, input) => {
+        const { id, language, media } = await target(input, 'image');
+        await media.remove(ctx, { id, language }, undefined);
         ctx.touched([id]);
         return { removed: true as const };
       },

@@ -208,7 +208,7 @@ scenarios in the same commit (the contract scenario fails otherwise). No migrati
     audio and its fingerprint changes and its `publicAudioUrl` is absolute (`PUBLIC_API_BASE`, else the request origin: A3); an `upload` token is FORBIDDEN.
   - **Add**: base64 + temp-file helper in `library.tool-support.ts`, the two tools, adapter `audio` members, catalogue.
 
-- [ ] T023 [US3] `library_set_image` and `library_remove_image`.
+- [x] T023 [US3] `library_set_image` and `library_remove_image`.
   - **Red first**: `library.image.mcp.feature`: png/jpeg/webp set on a grapheme and removed; any other asset type,
     another `mimeType`, over 5 MB, empty, invalid base64 are VALIDATION; the grapheme reports `hasImage`.
   - **Add**: the two tools, grapheme adapter `image` member, catalogue.

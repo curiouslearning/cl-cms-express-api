@@ -290,6 +290,22 @@ Nothing is stored when a check fails. Example: `{ "key": "sw.word.kitabu", "mime
 Input `{ id }` or `{ key }`, and `soundId` for a grapheme. Removes the audio file; nothing happens when there is none.
 Returns `{ removed: true }`.
 
+### `library_set_image`
+
+- **Requires**: `edit`
+- **Annotations**: readOnly=false, destructive=false, idempotent=true
+
+Input `{ id }` or `{ key }` of a grapheme, `mimeType` (`image/png`, `image/jpeg`, `image/webp`) and `dataBase64` (at most
+5 MB decoded). Any other asset type is VALIDATION. Returns the grapheme as `library_get_asset` does, with
+`detail.hasImage: true`.
+
+### `library_remove_image`
+
+- **Requires**: `edit`
+- **Annotations**: readOnly=false, destructive=true, idempotent=true
+
+Input `{ id }` or `{ key }` of a grapheme. Removes its image; nothing happens when there is none. Returns `{ removed: true }`.
+
 ### Languages
 
 ### `languages_list`
