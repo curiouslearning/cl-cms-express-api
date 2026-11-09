@@ -139,6 +139,25 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
     expect((listed ?? []).map((t) => t.name)).not.toEqual(expect.arrayContaining(names.split(',')));
   });
 
+  then(/^the listed tool "(.*)" should be annotated destructive$/, (name: string) => {
+    expect((listed ?? []).find((t) => t.name === name)?.annotations.destructiveHint).toBe(true);
+  });
+
+  then(/^the listed tool "(.*)" should not be annotated read-only$/, (name: string) => {
+    const found = (listed ?? []).find((t) => t.name === name);
+    expect(found).toBeDefined();
+    expect(found?.annotations.readOnlyHint).toBe(false);
+  });
+
+  then(/^the app should have logged (\d+) "(.*)" lines? touching "(.*)"$/, (count: string, message: string, id: string) => {
+    const lines = ctx.logs.map((l) => JSON.parse(l) as { msg?: string; assetIds?: string[] }).filter((l) => l.msg === message && (l.assetIds ?? []).includes(fill(id)));
+    expect(lines).toHaveLength(Number(count));
+  });
+
+  then(/^no log line should contain "(.*)"$/, (text: string) => {
+    expect(ctx.logs.filter((l) => l.includes(text))).toEqual([]);
+  });
+
   then(/^the listed tool "(.*)" should be annotated read-only$/, (name: string) => {
     expect((listed ?? []).find((t) => t.name === name)?.annotations.readOnlyHint).toBe(true);
   });

@@ -8,12 +8,12 @@ const language = z.string().trim().min(1, 'Language is required').max(64).descri
 export const languageField = { language };
 
 /** The two ways to name an asset; exactly one must be given. */
-const refShape = {
+export const refShape = {
   id: z.uuid().optional().describe('The asset id (a UUID). Give either id or key.'),
   key: z.string().trim().min(1).max(200).optional().describe('The stable key, for example "sw.word.kitabu". Give either id or key.'),
 };
-const exactlyOne = (value: { id?: string | undefined; key?: string | undefined }): boolean => (value.id === undefined) !== (value.key === undefined);
-const ONE_OF_MESSAGE = 'Give exactly one of "id" or "key"';
+export const exactlyOne = (value: { id?: string | undefined; key?: string | undefined }): boolean => (value.id === undefined) !== (value.key === undefined);
+export const ONE_OF_MESSAGE = 'Give exactly one of "id" or "key"';
 
 export type AssetRef = { id?: string | undefined; key?: string | undefined };
 

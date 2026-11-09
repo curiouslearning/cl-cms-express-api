@@ -1,16 +1,31 @@
 import { NotFoundError, ValidationError } from '@/shared/http/errors';
+import type { ZodType } from 'zod';
 import type { AssetType } from '@/shared/data/asset-registry';
 import type { LibraryReadService } from '../library.read.service';
 import type { SentencesService, SyllablesService } from '../library.service';
 import type { SnapshotsService } from '../library.snapshots.service';
+import type { AssetTypeAdapter } from './asset-types/adapter';
 import type { AssetRef } from './library.tool-schemas';
 
-/** A live registry row, as the key lookup returns it. */
+/** A live registry row, as the key and id lookups return it. */
 export interface RegistryAsset {
   id: string;
   key: string;
   type: AssetType;
   languageCode: string;
+}
+
+/** What the library tools use of phonics (src/app.ts wires the phonics service in; the library never imports phonics). */
+export interface PhonemeView {
+  id: string;
+  languageCode: string;
+  label: string;
+  ipa: string | null;
+}
+export interface PhonicsToolPort {
+  createPhoneme: (input: { languageCode: string; label: string; ipa?: string | null }) => Promise<PhonemeView>;
+  updatePhoneme: (id: string, input: { label?: string; ipa?: string | null }) => Promise<PhonemeView>;
+  deletePhoneme: (id: string) => Promise<void>;
 }
 
 /** The library services the tools call (the service layer, never a REST route). */
@@ -19,14 +34,22 @@ export interface LibraryToolServices {
   snapshots: SnapshotsService;
   syllables: SyllablesService;
   sentences: SentencesService;
+  /** Deletes the asset, then its audio object (what REST's DELETE does). */
+  syllableMedia: { deleteAsset: (id: string) => Promise<unknown> };
+  sentenceMedia: { deleteAsset: (id: string) => Promise<unknown> };
 }
 
 export interface LibraryToolDeps {
   library: LibraryToolServices;
+  phonics: PhonicsToolPort;
   /** Supplied by the languages feature (wired in src/app.ts). */
   languageExists: (code: string) => Promise<boolean>;
   /** The live registry row with this key (src/app.ts wires the library repository's `findAssetByKey`). */
   findAssetByKey: (key: string) => Promise<RegistryAsset | undefined>;
+  /** The live registry row with this id (src/app.ts wires the library repository's `findAsset`). */
+  findAssetById: (id: string) => Promise<RegistryAsset | undefined>;
+  /** Adapters for further asset types, next to the built-in ones (a new type is one adapter; tests use it too). */
+  extraAdapters?: readonly AssetTypeAdapter[];
 }
 
 /** A 400-class error naming the input field, as the REST layer raises them. */
@@ -47,3 +70,11 @@ export async function resolveAssetId(deps: Pick<LibraryToolDeps, 'findAssetByKey
 
 /** Library audio and image links are paths on this API; tool results carry them absolute (`ctx.publicBase`). */
 export const absoluteUrl = (base: string, url: string | null): string | null => (url === null || !url.startsWith('/') ? url : `${base}${url}`);
+
+/** Parses `value` with `schema`; an invalid value is a VALIDATION error (a `ZodError` thrown from a handler would be INTERNAL). */
+export function parseOrInvalid<T>(schema: ZodType<T>, value: unknown): T {
+  const parsed = schema.safeParse(value);
+  if (parsed.success) return parsed.data;
+  const issues = parsed.error.issues.map(({ path, message }) => ({ path: path.filter((p): p is string | number => typeof p !== 'symbol'), message }));
+  throw new ValidationError(issues.map((issue) => `${issue.path.join('.') || 'input'}: ${issue.message}`).join('; '), issues);
+}

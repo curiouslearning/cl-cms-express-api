@@ -191,6 +191,38 @@ Input `{ language, limit? (1-200, default 50), offset? }`. Snapshots of a langua
 Input `{ id }` or `{ latest: true, language }` (exactly one way). One snapshot with its items, by type then key. Neither
 or both ways is `VALIDATION`; no such snapshot is `NOT_FOUND`. `createdBy` as in `library_list_snapshots`.
 
+### Library: writes
+
+Write tools need an `edit` token whose owner is an admin or a user; they act as role `user`. An `upload` token neither
+sees nor can call them. The generic tools dispatch on `type` to one adapter per asset type, so a new asset type is one
+adapter and the tool list does not change.
+
+### `library_create_asset`
+
+- **Requires**: `edit`
+- **Annotations**: readOnly=false, destructive=false, idempotent=false
+
+Input `{ type, language, ...fields }`. `type` is `phoneme` (`label`, `ipa?`), `syllable` (`text`), `sentence` (`text`,
+`gloss?`); graphemes and words follow. Returns the created asset with its stable `key`. A duplicate label or text is
+`CONFLICT`; an unknown language or a field that does not fit the type is `VALIDATION`.
+
+### `library_update_asset`
+
+- **Requires**: `edit`
+- **Annotations**: readOnly=false, destructive=false, idempotent=true
+
+Input `{ id }` or `{ key }`, plus the fields to change. The id and key never change; passing `language` is `VALIDATION`,
+and so is a field that does not belong to the asset's type. Returns the updated asset with its `key`.
+
+### `library_delete_asset`
+
+- **Requires**: `edit`
+- **Annotations**: readOnly=false, destructive=true, idempotent=false
+
+Input `{ id }` or `{ key }`. Returns `{ deleted: true, id, key }`. The asset's files go with it and its key stays
+reserved. An asset that app contents use is `REFERENCED`, with `details.contentCount` and `details.usages`; one that
+another asset still uses (a phoneme under a sound) is `CONFLICT`, as on REST.
+
 ### Languages
 
 ### `languages_list`

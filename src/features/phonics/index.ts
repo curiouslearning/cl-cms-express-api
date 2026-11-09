@@ -1,7 +1,7 @@
 // Phonics: graphemes, phonemes, sounds (grapheme–phoneme correspondences) and words (spec 009).
 import type { Router } from 'express';
 import type { ObjectStore } from '@/shared/storage/object-store';
-import { createPhonicsMedia, DEFAULT_MEDIA_LIMIT } from './phonics.media';
+import { createPhonicsMedia, DEFAULT_MEDIA_LIMIT, type PhonicsMedia } from './phonics.media';
 import {
   createGraphemesRouter,
   createPhonemesRouter,
@@ -81,6 +81,8 @@ export interface PhonicsModuleDeps extends PhonicsServiceDeps {
 /** The services the library's MCP tools call (wired by src/app.ts). */
 export interface PhonicsServices {
   phonics: PhonicsService;
+  /** Uploads, and the deletes that remove their files too. */
+  media: PhonicsMedia;
 }
 
 export interface PhonicsModule {
@@ -107,7 +109,7 @@ export function phonicsModule({ objects, mediaLimits = {}, publicApiBase, ...dep
   const media = createPhonicsMedia({ repository: deps.repository, objects, service, ...(deps.now ? { now: deps.now } : {}) });
   const limits: MediaLimits = { media: mediaLimits.media ?? DEFAULT_MEDIA_LIMIT, tempRoot: mediaLimits.tempRoot };
   return {
-    services: { phonics: service },
+    services: { phonics: service, media },
     graphemes: createGraphemesRouter(service, media, limits, publicApiBase),
     phonemes: createPhonemesRouter(service),
     words: createWordsRouter(service, media, limits, publicApiBase),

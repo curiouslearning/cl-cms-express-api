@@ -165,7 +165,7 @@ scenarios in the same commit (the contract scenario fails otherwise). No migrati
 
 ## Phase 4: CRUD
 
-- [ ] T018 [US2, US6] Adapter contract; reference resolver; phoneme, syllable and sentence adapters; create/update/delete tools.
+- [x] T018 [US2, US6] Adapter contract; reference resolver; phoneme, syllable and sentence adapters; create/update/delete tools.
   - **Red first**: `library.write.mcp.feature`: `library_create_asset` for `phoneme`, `syllable`, `sentence` (key
     present in the result, duplicate text/label is CONFLICT, unknown language is VALIDATION); `library_update_asset`
     (language passed is VALIDATION, text changes keep id and key); `library_delete_asset` (`REFERENCED` with

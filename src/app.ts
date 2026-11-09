@@ -7,7 +7,7 @@ import { languagesModule, languagesTools, type LanguagesServiceDeps } from '@/fe
 import { manifestsModule } from '@/features/manifests';
 import { createMcpRegistry, mcpRouter, setMcpContext, type McpConfig, type McpRegistry } from '@/features/mcp';
 import { createBearerStrategy, createTokenPrincipalResolver, mcpTokensModule } from '@/features/mcp-tokens';
-import { libraryModule, libraryTools } from '@/features/library';
+import { libraryModule, libraryTools, type LibraryAssetRecord, type RegistryAsset } from '@/features/library';
 import { phonicsModule, phonicsReferenceProjector, PUBLIC_GRAPHEME_AUDIO_PATH, PUBLIC_WORD_AUDIO_PATH } from '@/features/phonics';
 import { previewsModule } from '@/features/previews';
 import { publishingModule } from '@/features/publishing';
@@ -158,6 +158,9 @@ export interface Cms {
   mcp: McpRegistry;
 }
 
+const registryAsset = (row: LibraryAssetRecord | undefined): RegistryAsset | undefined =>
+  row ? { id: row.id, key: row.key, type: row.assetType as AssetType, languageCode: row.languageCode } : undefined;
+
 /** Composition root: builds every feature, the auth provider, and wires cross-feature ports. */
 export function buildCms({
   repositories: repos,
@@ -243,10 +246,12 @@ export function buildCms({
   mcp.register(
     libraryTools({
       library: library.services,
+      phonics: phonics.services.phonics,
       languageExists: async (code) => (await repos.languages.findByCode(code)) !== undefined,
-      findAssetByKey: async (key) => {
-        const row = await repos.library.findAssetByKey(key);
-        return row ? { id: row.id, key: row.key, type: row.assetType as AssetType, languageCode: row.languageCode } : undefined;
+      findAssetByKey: async (key) => registryAsset(await repos.library.findAssetByKey(key)),
+      findAssetById: async (id) => {
+        const row = await repos.library.findAsset(id);
+        return row?.retiredAt === null ? registryAsset(row) : undefined;
       },
     }),
   );

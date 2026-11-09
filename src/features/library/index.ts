@@ -4,9 +4,11 @@ import type { Router } from 'express';
 import { createLibraryReadService, type LibraryReadService, type LibraryReferences } from './library.read.service';
 import { createLibraryRouter } from './library.routes';
 import { createSnapshotsService, type SnapshotsService } from './library.snapshots.service';
+import type { SentenceRecord, SyllableRecord } from './library.repository';
 import { createSentenceSchema, createSyllableSchema, updateSentenceSchema, updateSyllableSchema } from './library.validation';
 import { createSentencesService, createSyllablesService, type LibraryServiceDeps, type SentencesService, type SyllablesService } from './library.service';
-import { createTextAssetMedia } from './library.media';
+import { createTextAssetMedia, type TextAssetMedia } from './library.media';
+import type { Sentence, Syllable } from './library.types';
 import { createTextAssetRouter } from './library.textassets.routes';
 import { libraryOwnSources } from './library.sources';
 import type { AssetSource } from './library.source';
@@ -50,6 +52,9 @@ export interface LibraryServices {
   snapshots: SnapshotsService;
   syllables: SyllablesService;
   sentences: SentencesService;
+  /** Audio uploads and the deletes that remove the audio file too. */
+  syllableMedia: TextAssetMedia<Syllable, SyllableRecord>;
+  sentenceMedia: TextAssetMedia<Sentence, SentenceRecord>;
 }
 
 export interface LibraryModule {
@@ -93,7 +98,7 @@ export function libraryModule({ sources, objects, mediaLimits = {}, references, 
     references,
     sources: [...sources, ...libraryOwnSources(deps.repository)] });
   return {
-    services: { read, snapshots, syllables, sentences },
+    services: { read, snapshots, syllables, sentences, syllableMedia, sentenceMedia },
     library: createLibraryRouter(read, snapshots),
     syllables: createTextAssetRouter({
       service: syllables,
