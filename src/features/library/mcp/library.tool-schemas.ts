@@ -122,3 +122,50 @@ const usageSchema = z.object({
 });
 
 export const usagesOutputSchema = z.object({ usages: z.array(usageSchema) });
+
+// ---- snapshots ----
+
+const typeCounts = z.object({ grapheme: z.number(), phoneme: z.number(), syllable: z.number(), word: z.number(), sentence: z.number() });
+
+export const snapshotSchema = z.object({
+  id: z.string(),
+  languageCode: z.string(),
+  day: z.string(),
+  n: z.number(),
+  digest: z.string(),
+  assetCount: z.number(),
+  counts: typeCounts,
+  createdAt: z.string(),
+  createdBy: z.string().nullable(),
+});
+
+export const snapshotDetailSchema = snapshotSchema.extend({
+  items: z.array(
+    z.object({
+      assetId: z.string(),
+      type: assetType,
+      key: z.string(),
+      text: z.string(),
+      contentFingerprint: z.string(),
+      audioFingerprint: z.string().nullable(),
+    }),
+  ),
+});
+
+export const snapshotPageSchema = z.object({ items: z.array(snapshotSchema), total: z.number(), limit: z.number(), offset: z.number() });
+
+/** A snapshot is named by `id`, or as `latest` of a `language`. */
+export const getSnapshotInputSchema = z
+  .object({
+    id: z.string().trim().min(1).max(100).optional().describe('The snapshot id, for example "sw-2026-11-09.1". Give this, or latest with language.'),
+    latest: z.literal(true).optional().describe('Set to true, with language, to get the newest snapshot of a language.'),
+    language: language.optional().describe('The language whose latest snapshot to get; only with latest: true.'),
+  })
+  .strict()
+  .refine((value) => (value.id !== undefined) !== (value.latest === true && value.language !== undefined) && (value.id === undefined || (value.latest === undefined && value.language === undefined)), {
+    message: 'Give either "id", or "latest": true together with "language"',
+  });
+
+export const createSnapshotInputSchema = z.object(languageField).strict();
+
+export const createSnapshotOutputSchema = snapshotDetailSchema.extend({ unchanged: z.boolean() });

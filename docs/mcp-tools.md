@@ -174,3 +174,19 @@ segments, a phoneme's sounds) and `usedBy`, as `GET /api/library/assets/{id}`. N
 
 Input `{ id }` or `{ key }`. Returns `{ usages }`: the live app contents that reference the asset (the array
 `GET /api/library/assets/{id}/usages` returns). An empty list means nothing uses it.
+
+### `library_list_snapshots`
+
+- **Requires**: `read`
+- **Annotations**: readOnly=true, destructive=false, idempotent=true
+
+Input `{ language, limit? (1-200, default 50), offset? }`. Snapshots of a language, newest first, with per-type counts
+(`GET /api/library/snapshots`). `createdBy` is the author's email for an `edit` token and `null` for an `upload` token.
+
+### `library_get_snapshot`
+
+- **Requires**: `read`
+- **Annotations**: readOnly=true, destructive=false, idempotent=true
+
+Input `{ id }` or `{ latest: true, language }` (exactly one way). One snapshot with its items, by type then key. Neither
+or both ways is `VALIDATION`; no such snapshot is `NOT_FOUND`. `createdBy` as in `library_list_snapshots`.

@@ -151,7 +151,7 @@ scenarios in the same commit (the contract scenario fails otherwise). No migrati
   - **Add**: `library/mcp/{library.tools.ts, library.tool-schemas.ts, library.tool-support.ts}`, export `libraryTools`
     from `library/index.ts`, register in `buildCms`, catalogue entries.
 
-- [ ] T016 [US1] Snapshot read tools.
+- [x] T016 [US1] Snapshot read tools.
   - **Red first**: `library.snapshots.mcp.feature`: `library_list_snapshots`, `library_get_snapshot` by `id` and by
     `latest: true` + `language` (neither/both is VALIDATION; no snapshot is NOT_FOUND); `createdBy` is the email for an
     `edit` token and `null` for an `upload` token.

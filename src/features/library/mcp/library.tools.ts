@@ -9,6 +9,7 @@ import {
   summaryOutputSchema,
   usagesOutputSchema,
 } from './library.tool-schemas';
+import { snapshotTools } from './library.snapshot-tools';
 import { absoluteUrl, requireLanguage, resolveAssetId, type LibraryToolDeps } from './library.tool-support';
 
 const READ = { readOnlyHint: true, destructiveHint: false, idempotentHint: true } as const;
@@ -86,6 +87,7 @@ export function libraryTools(deps: LibraryToolDeps): ToolModule {
         requires: 'read',
         handler: async (_ctx, input) => ({ usages: await read.usages(await resolveAssetId(deps, input)) }),
       }),
+      ...snapshotTools(deps),
     ],
   };
 }
