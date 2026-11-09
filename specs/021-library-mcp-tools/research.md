@@ -308,8 +308,9 @@ the write was silently overwritten by a patch built from the stale plan, and two
 the check. `expectedPlanHash` was optional, so an apply without a dry run was also possible (security LOW).
 
 **Decision**: `UpsertAssetsWorkflow` gets a first step, `lockAndReplan`, inside the unit of work.
-1. `UnitOfWork.run({ language })` serialises applies per language: on Postgres `pg_advisory_xact_lock(hashtext('library-upsert:<language>'))`
-   with a bound parameter (the pattern the snapshot repository uses), on the mock the keyed language lock. It is taken
+1. `UnitOfWork.run({ language, lock: 'try' })` serialises applies per language: on Postgres
+   `pg_try_advisory_xact_lock(hashtext('library-upsert:<language>'))` with a bound parameter, on the mock a per-language
+   flag over the keyed language lock; a busy language is refused at once, never queued (see "Pool trade-off"). It is taken
    before any other lock, so lock order is the same everywhere (advisory, then asset rows in id order, then the language row FOR SHARE).
 2. The batch is planned once to find the matched ids; `adapter.lockExisting` locks those rows `FOR UPDATE` through the
    unit (`PhonicsRepository.lockAssets`, `TextAssetRepository.lockMany`; ids sorted, one lock order). Matched graphemes are
@@ -327,6 +328,24 @@ when one is gone).
 
 **Mock**: no row locks; the language lock serialises units and the replan runs inside `atomic`, which is the observable
 behaviour the scenarios check. **Cost**: two plans per apply (reads only); the dry run is unchanged and takes no lock.
+
+**Pool trade-off (re-review fix)**: an apply needs two pool connections at once: its transaction, and the plain-service
+reads of the two plans in `lockAndReplan` (they run on the pool, not on the transaction). With a blocking advisory lock,
+applies for one language queued inside their transactions, each pinning a connection while idle in transaction; with
+`PG_POOL_MAX=5` three or more of them left the holder's plan reads waiting for a connection that never came free until
+`connectTimeoutMs` (10 s), stalling all REST traffic. N applies on N different languages do the same once N reaches the
+pool size. Reading the plan through the transaction would need one connection per apply but would fork the planner from the
+dry run's code path (R19 above), so it is not done. Instead:
+1. **An in-process gate before the transaction** (`createApplyGate`, `src/features/library/mcp/library.upsert.gate.ts`,
+   built once in `buildCms`): only `MCP_UPSERT_CONCURRENCY` (default 1) applies run at once; the others wait in arrival
+   order holding no connection and no lock, at most 15 s, then get `CONFLICT` ("Another library import is running; try
+   again shortly"). Dry runs are not gated. Start-up refuses `2 x MCP_UPSERT_CONCURRENCY >= PG_POOL_MAX` (Postgres mode).
+2. **A try-lock across instances**: `pg_try_advisory_xact_lock` returns false when another instance imports the same
+   language; the transaction rolls back at once and the apply gets `CONFLICT` ("An import for <language> is already running;
+   try again shortly"). Waiters never hold a connection.
+3. `lockAndReplan` and the row locks are unchanged: the isolation reasoning above holds.
+The cost is throughput: one import at a time per instance (a 500-item apply takes about a second), and a retry on busy.
+Clients (models) are told to retry a CONFLICT from busy; the hash check still refuses a stale plan on the retry.
 
 ## Alternatives considered
 

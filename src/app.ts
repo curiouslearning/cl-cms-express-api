@@ -8,7 +8,7 @@ import { languagesModule, languagesTools, type LanguagesServiceDeps } from '@/fe
 import { manifestsModule } from '@/features/manifests';
 import { createMcpRegistry, mcpRequestLimiter, mcpRouter, setMcpContext, type McpConfig, type McpRegistry } from '@/features/mcp';
 import { createBearerStrategy, createTokenPrincipalResolver, mcpTokensModule } from '@/features/mcp-tokens';
-import { libraryModule, libraryTools, type LibraryAssetRecord, type RegistryAsset } from '@/features/library';
+import { createApplyGate, libraryModule, libraryTools, type LibraryAssetRecord, type RegistryAsset } from '@/features/library';
 import { phonicsModule, phonicsReferenceProjector, PUBLIC_GRAPHEME_AUDIO_PATH, PUBLIC_WORD_AUDIO_PATH } from '@/features/phonics';
 import { SeedLanguageFromTemplate } from '@/workflows/seed-language-from-template';
 import { previewsModule } from '@/features/previews';
@@ -64,6 +64,11 @@ export interface AppDeps {
   publicApiBase?: string | undefined;
   /** MCP_ENABLED and the MCP rate limits (spec 021); the defaults are on, 120 and 30. Read by the `/api/mcp` mount. */
   mcp?: McpConfig;
+  /**
+   * MCP_UPSERT_CONCURRENCY (default 1): how many `library_upsert_assets` applies run at once in this process, and how long
+   * one waits for its turn (`waitMs`, default 15 s) before it is refused with CONFLICT (spec 021, research R19).
+   */
+  libraryUpsert?: { concurrency: number; waitMs?: number };
 }
 
 export interface RateLimits {
@@ -157,6 +162,7 @@ export type CmsDeps = Pick<
   | 'schemaFetcher'
   | 'publicApiBase'
   | 'mcp'
+  | 'libraryUpsert'
 >;
 
 export interface Cms {
@@ -183,7 +189,10 @@ export function buildCms({
   schemaFetcher = createHttpSchemaFetcher(),
   publicApiBase,
   mcp: mcpConfig = DEFAULT_MCP_CONFIG,
+  libraryUpsert = { concurrency: 1 },
 }: CmsDeps): Cms {
+  // One gate for the process: only `concurrency` library imports apply at once (research R19).
+  const upsertGate = createApplyGate({ size: libraryUpsert.concurrency, ...(libraryUpsert.waitMs === undefined ? {} : { waitMs: libraryUpsert.waitMs }) });
   const findAllowlisted = (email: string) => repos.users.findByEmail(email);
   const session = sessionModule({
     repository: repos.sessions,
@@ -276,6 +285,7 @@ export function buildCms({
       // The bulk write's ports: the unit of work, the one registry writer, and each repository's batch writes.
       upsert: {
         unitOfWork: repos.unitOfWork,
+        gate: upsertGate,
         registry: repos.registryWriter,
         phonics: phonics.services.batch,
         syllables: repos.library.syllables,

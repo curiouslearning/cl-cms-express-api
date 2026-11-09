@@ -36,7 +36,7 @@ export function upsertTools(deps: LibraryToolDeps, adapters: readonly AssetTypeA
     languageSoundIds: async (language) =>
       new Set((await deps.phonics.listGraphemes(language, '')).flatMap((grapheme) => grapheme.sounds.map((sound) => sound.id))),
   };
-  const workflow = new UpsertAssetsWorkflow({ unitOfWork: deps.upsert.unitOfWork, registry: deps.upsert.registry, resolver, planner, now: deps.upsert.now });
+  const workflow = new UpsertAssetsWorkflow({ unitOfWork: deps.upsert.unitOfWork, registry: deps.upsert.registry, resolver, planner, gate: deps.upsert.gate, now: deps.upsert.now });
 
   const itemShapes = withUpsert.map((a) => `${a.type}: { ${Object.entries(a.upsert?.itemFields ?? {}).map(([name, schema]) => ((schema as z.ZodType).safeParse(undefined).success ? `${name}?` : name)).join(', ')} } (natural key: ${a.upsert?.keyField ?? ''})`).join('; ');
 
@@ -57,7 +57,7 @@ export function upsertTools(deps: LibraryToolDeps, adapters: readonly AssetTypeA
       description:
         `Imports up to ${String(MAX_UPSERT_ITEMS)} assets of ONE type (${types.join(', ')}) into a language, matching each item to an existing asset by its natural key (text; label for a phoneme) and creating or updating it. ` +
         'By default it is a dry run: nothing is written, and the result lists what would be created, changed (before and after) and left unchanged, any conflicts, and a planHash. ' +
-        'Review it, then call again with dryRun false and expectedPlanHash set to that planHash to apply it (expectedPlanHash is required to apply: run a dry run first). The apply locks the assets it matches, plans again and refuses (CONFLICT, nothing written) unless that is the plan you reviewed, so any conflict, or a library that changed since the dry run, writes nothing: it is all or nothing. It never deletes. ' +
+        'Review it, then call again with dryRun false and expectedPlanHash set to that planHash to apply it (expectedPlanHash is required to apply: run a dry run first). The apply locks the assets it matches, plans again and refuses (CONFLICT, nothing written) unless that is the plan you reviewed, so any conflict, or a library that changed since the dry run, writes nothing: it is all or nothing. One import runs at a time: a CONFLICT that says an import is running means wait a moment and call again. It never deletes. ' +
         `Import order: ${IMPORT_ORDER}. Items of ${types.join(', ')}: ${itemShapes}. A grapheme's sounds are added, never removed. ${MATCHING_NOTES}`,
       inputSchema: z
         .object({

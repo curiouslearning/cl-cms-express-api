@@ -67,7 +67,7 @@ naming the segment index; with none, VALIDATION. Sound ids pass through as in RE
   first and pass its planHash"). In its transaction the `UpsertAssetsWorkflow` takes the per-language lock and locks
   the matched asset rows `FOR UPDATE` (step `lockAndReplan`), plans again on that locked state and compares the hash:
   different -> `CONFLICT` ("The library changed since the dry run; run the dry run again ..."), nothing written; any
-  conflict in the plan -> `CONFLICT` with the conflicts in `details`; otherwise it applies that plan in the same
+  conflict in the plan -> `CONFLICT` with the conflicts in `details`; busy -> `CONFLICT` ("Another library import is running; try again shortly" after 15 s in the in-process gate, or "An import for <language> is already running; try again shortly" at once when another instance holds the language's import lock), safe to retry; otherwise it applies that plan in the same
   transaction (all or nothing, registry entries included); the result has the same shape with `applied: true`.
 - Order hint (in the description): phonemes, graphemes (+ sounds), words, syllables, sentences.
 

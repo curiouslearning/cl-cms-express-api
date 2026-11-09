@@ -490,6 +490,13 @@ defineFeature(feature, (test) => {
     });
   };
 
+  const importConcurrency = (then: (m: RegExp, fn: (a: string) => void) => void): void => {
+    then(/^the MCP import concurrency should be (\d+)$/, (n: string) => {
+      expect(failure).toBeUndefined();
+      expect(env?.MCP_UPSERT_CONCURRENCY).toBe(Number(n));
+    });
+  };
+
   test('The MCP endpoint is on by default outside production, with default rate limits (spec 021 FR-035)', ({ given, when, then }) => {
     givenVariable(given);
     when('the configuration is loaded', whenLoaded);
@@ -528,6 +535,24 @@ defineFeature(feature, (test) => {
 
   test('A bad MCP setting is refused naming the variable', ({ given, when, then }) => {
     givenVariable(given);
+    when('the configuration is loaded', whenLoaded);
+    failsNaming(then);
+  });
+
+  test('The library import concurrency defaults to 1 and can be set', ({ given, when, then }) => {
+    givenVariable(given);
+    when('the configuration is loaded', whenLoaded);
+    importConcurrency(then);
+  });
+
+  test('The library import concurrency fits the database pool', ({ given, when, then }) => {
+    givenEnvironment(given);
+    when('the configuration is loaded', whenLoaded);
+    importConcurrency(then);
+  });
+
+  test('A library import concurrency that could starve the pool stops start-up', ({ given, when, then }) => {
+    givenEnvironment(given);
     when('the configuration is loaded', whenLoaded);
     failsNaming(then);
   });

@@ -4,10 +4,12 @@ import { mintToken, registerProbeTool, type TokenOwner } from './mcp-token-fixtu
 import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { sql } from 'drizzle-orm';
 import request from 'supertest';
 import { MOCK_USER_HEADER, MOCK_USERS } from '@/features/users';
 import { SAMPLE_UPLOADS, WRITE_SAMPLES } from './mcp-write-samples';
-import { as, createTestContext, featurePath, type TestContext } from './test-app';
+import { eventually, testDatabase } from './database';
+import { as, createTestContext, featurePath, type TestContext, type TestContextOptions } from './test-app';
 
 /** Reads `a.b.0.c` out of a JSON value. */
 const pick = (value: unknown, dotted: string): unknown =>
@@ -153,6 +155,101 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
     expect(refused[0]).toMatchObject({ isError: true, code });
     remembered.set('winnerGloss', String(pick((applied[0] as { structuredContent?: unknown }).structuredContent, 'changed.0.after.gloss')));
     result = refused[0];
+  });
+
+  // ---- Applies at once, the gate and the import lock (spec 021 R19) ----
+  given(/^the app is rebuilt with (\{.*\})$/, async (json: string) => {
+    ctx.dispose();
+    ctx = createTestContext(JSON.parse(json) as TestContextOptions);
+    await ctx.ready;
+  });
+
+  /** Every apply spends this long inside its transaction (so another one can be seen waiting for its turn). */
+  given(/^every apply spends (\d+) ms inside its transaction$/, (ms: string) => {
+    const unitOfWork = ctx.repositories.unitOfWork;
+    const run = unitOfWork.run.bind(unitOfWork);
+    unitOfWork.run = (fn, options) =>
+      run(async (unit) => {
+        await new Promise((done) => setTimeout(done, Number(ms)));
+        return fn(unit);
+      }, options);
+  });
+
+  let batch: { results: ToolResult[]; ms: number; readStatus: number | undefined } = { results: [], ms: 0, readStatus: undefined };
+  /** Each input is reviewed (dry run) first; then every apply is sent at once, with a REST read alongside when asked. */
+  const applyAllAtOnce = async (inputs: Record<string, unknown>[], withRead: boolean): Promise<void> => {
+    const c = await authenticate();
+    if (!c) return;
+    const hashes: unknown[] = [];
+    for (const input of inputs) hashes.push(pick(((await ctx.mcp.callTool(c, 'library_upsert_assets', { ...input, dryRun: true })) as { structuredContent?: unknown }).structuredContent, 'planHash'));
+    const started = Date.now();
+    const read = withRead ? as(ctx.app, 'admin').get('/api/languages').then((r) => r.status) : Promise.resolve(undefined);
+    const results = await Promise.all(inputs.map((input, n) => ctx.mcp.callTool(c, 'library_upsert_assets', { ...input, dryRun: false, expectedPlanHash: hashes[n] })));
+    batch = { results, ms: Date.now() - started, readStatus: await read };
+  };
+  when(/^I apply all of these upserts at once(, with a REST read alongside)?: (\[.*\])$/, (alongside: string | undefined, json: string) =>
+    applyAllAtOnce(JSON.parse(fill(json)) as Record<string, unknown>[], alongside !== undefined),
+  );
+  then('every one of those upserts applied or was refused with a CONFLICT', () => {
+    expect(batch.results.map((r) => (r.isError === true ? (r as { code?: string }).code : 'applied'))).toEqual(batch.results.map((r) => (r.isError === true ? 'CONFLICT' : 'applied')));
+    expect(batch.results.filter((r) => r.isError !== true).length).toBeGreaterThan(0);
+  });
+  then(/^exactly one of those upserts applied and the other is a CONFLICT saying "(.*)"$/, (text: string) => {
+    const refused = batch.results.filter((r) => r.isError === true);
+    expect({ applied: batch.results.length - refused.length, refused: refused.length }).toEqual({ applied: 1, refused: 1 });
+    expect(refused[0]).toMatchObject({ code: 'CONFLICT' });
+    expect(JSON.stringify(refused[0])).toContain(text);
+  });
+  then('the REST read answered 200', () => {
+    expect(batch.readStatus).toBe(200);
+  });
+  then(/^those upserts finished within (\d+) ms$/, (ms: string) => {
+    expect(batch.ms).toBeLessThan(Number(ms));
+  });
+
+  // Postgres only: the advisory lock another instance would hold, from a second connection.
+  let releaseLock: (() => void) | undefined;
+  let lockHolder: Promise<void> | undefined;
+  given(/^another connection holds the import lock of "(.*)"$/, async (language: string) => {
+    const db = testDatabase().db;
+    let held!: () => void;
+    const acquired = new Promise<void>((resolve) => (held = resolve));
+    lockHolder = db.transaction(async (tx) => {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`library-upsert:${language}`}))`);
+      held();
+      await new Promise<void>((resolve) => (releaseLock = resolve));
+    });
+    await acquired;
+  });
+  when('the other connection releases the import lock', async () => {
+    releaseLock?.();
+    await lockHolder;
+  });
+
+  // Postgres only: a REST edit started while the apply holds its row locks.
+  let restEdit: Promise<number> | undefined;
+  let editWaited = false;
+  /** Right after `lockAndReplan`, as the apply starts writing: the edit starts, and the apply carries on once it is seen waiting. */
+  given(/^a REST edit of "(.*)" with (.*) arrives while the upsert holds its locks$/, (url: string, json: string) => {
+    const repo = ctx.repositories.phonics;
+    const original = repo.updateWords.bind(repo);
+    let started = false;
+    repo.updateWords = async (updates, unit) => {
+      if (updates.length > 0 && !started) {
+        started = true;
+        restEdit = as(ctx.app, 'admin').patch(fill(url)).send(JSON.parse(fill(json)) as object).then((r) => r.status);
+        await eventually(async () => {
+          const waiting = await testDatabase().db.execute<{ n: number }>(sql`select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`);
+          expect(waiting.rows[0]?.n).toBeGreaterThan(0);
+        });
+        editWaited = true;
+      }
+      return original(updates, unit);
+    };
+  });
+  then('the REST edit waited for the apply and then went through', async () => {
+    expect(editWaited).toBe(true);
+    expect(await restEdit).toBe(200);
   });
 
   /** A REST edit that lands after the tool's own hash check and right before its transaction opens (the window a stale plan used to be applied in). */

@@ -103,6 +103,12 @@ const envShape = z.object({
   MCP_RATE_MAX: z.coerce.number().int().positive().default(120),
   /** MCP `tools/call` requests of a non-read tool per owner per minute. */
   MCP_WRITE_RATE_MAX: z.coerce.number().int().positive().default(30),
+  /**
+   * How many `library_upsert_assets` applies run at once in this process (spec 021, research R19). Each holds two
+   * database connections (its transaction and the reads of its replan), so 2 x this must stay below PG_POOL_MAX
+   * (checked at start-up in Postgres mode).
+   */
+  MCP_UPSERT_CONCURRENCY: z.coerce.number().int().positive().default(1),
   /** How long in-flight requests may take to finish after SIGTERM before the process exits 1. */
   SHUTDOWN_TIMEOUT_MS: z.coerce.number().int().positive().default(10_000),
 });
@@ -323,6 +329,11 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   const firebase = source['AUTH_PROVIDER'] === 'firebase' ? firebaseShape.safeParse(source) : undefined;
   const errors = [result.error, database?.error, firebase?.error].filter((error) => error !== undefined);
   if (!result.success || (database && !database.success) || (firebase && !firebase.success)) throw invalid(errors);
+  if (database?.success && database.data.poolMax <= 2 * result.data.MCP_UPSERT_CONCURRENCY) {
+    throw new Error(
+      `Invalid environment configuration:\nMCP_UPSERT_CONCURRENCY=${String(result.data.MCP_UPSERT_CONCURRENCY)} needs 2 x ${String(result.data.MCP_UPSERT_CONCURRENCY)} = ${String(2 * result.data.MCP_UPSERT_CONCURRENCY)} database connections at once, but PG_POOL_MAX is ${String(database.data.poolMax)}: raise PG_POOL_MAX above 2 x MCP_UPSERT_CONCURRENCY or lower MCP_UPSERT_CONCURRENCY`,
+    );
+  }
   return {
     ...result.data,
     database: database?.success ? database.data : null,

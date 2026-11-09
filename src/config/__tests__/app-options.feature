@@ -52,6 +52,11 @@ Feature: App options derived from the environment
       | testing    | not be |
       |            | not be |
 
+  Scenario: The library import concurrency reaches the app
+    Given the environment "MCP_UPSERT_CONCURRENCY=2" and "MCP_RATE_MAX=7"
+    When the server's app options are derived
+    Then the app's library import concurrency should be 2
+
   Scenario: The MCP settings reach the app (spec 021)
     Given the environment "MCP_RATE_MAX=7" and "MCP_WRITE_RATE_MAX=3"
     When the server's app options are derived

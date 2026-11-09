@@ -59,6 +59,10 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     expect(options.mcp).toEqual({ enabled: enabled === 'true', rateMax: Number(rate), writeRateMax: Number(write) });
   });
 
+  then(/^the app's library import concurrency should be (\d+)$/, (n: string) => {
+    expect(options.libraryUpsert?.concurrency).toBe(Number(n));
+  });
+
   then('localhost origins should not be allowed', () => {
     expect(options.cors.allowLocalhost).toBe(false);
   });

@@ -341,7 +341,7 @@ is `VALIDATION` ("run a dry run first and pass its planHash"). The apply plans t
 under locks (see "The upsert workflow"): a hash that differs is `CONFLICT` ("The library changed since the dry run; run
 the dry run again ..."), any conflict in the plan is `CONFLICT` with `details.conflicts`, and nothing is written (all or
 nothing). Otherwise the `UpsertAssetsWorkflow` applies it in the same transaction and the result has `applied: true`
-and, for each created asset, its `id` and `key`. A repeat of the same call reports everything `unchanged`. The write
+and, for each created asset, its `id` and `key`. A busy apply (another import running, see "The upsert workflow") is `CONFLICT` with a message saying so: call again shortly. A repeat of the same call reports everything `unchanged`. The write
 log carries every created and changed asset id.
 
 Import order: phonemes, then graphemes (add their sounds with `sounds`), then words (their segments need graphemes that
@@ -373,12 +373,20 @@ steps in order. Reading the class is reading the whole operation; each step name
 
 Why step 1 exists: the dry run reads without locks, so the library can change between the dry run and the apply. Inside
 the transaction the workflow (a) holds an exclusive lock for the language (Postgres: the transaction-scoped advisory
-lock `pg_advisory_xact_lock(hashtext('library-upsert:<language>'))`; mock: the keyed language lock), so two applies for
-one language run one after the other, (b) locks the existing assets the batch matched `FOR UPDATE` (phoneme, grapheme,
+lock `pg_try_advisory_xact_lock(hashtext('library-upsert:<language>'))`; mock: a per-language flag), so two applies for
+one language never run at the same time, (b) locks the existing assets the batch matched `FOR UPDATE` (phoneme, grapheme,
 word, syllable or sentence rows), so a REST edit of one waits until the apply commits, and (c) plans again and compares
 the new plan's hash with `expectedPlanHash`. A different hash is `CONFLICT` and nothing is written; steps 3 to 6 write
 from that locked plan, never from one made before the transaction. New sounds of an existing grapheme are numbered after
 its highest `sortOrder` in step 4, from the locked rows.
+
+**One apply at a time, and busy means retry.** An apply needs two database connections at once (its transaction, and the
+reads of its replan), so it must never queue inside a transaction: waiters would pin pooled connections and starve the
+pool (and every REST request with it). Applies therefore wait for an in-process gate before any transaction opens
+(`MCP_UPSERT_CONCURRENCY`, default 1; start-up requires `2 x MCP_UPSERT_CONCURRENCY < PG_POOL_MAX`). One that waits more
+than 15 seconds gets `CONFLICT` ("Another library import is running; try again shortly"). The advisory lock is a try-lock:
+an apply for a language that another instance is importing gets `CONFLICT` ("An import for <language> is already running;
+try again shortly") at once, with its transaction rolled back. Both are safe to retry. Dry runs are not limited.
 
 No repository writes a registry entry or another model as a side effect, and there are no database triggers: a
 repository's batch write touches its own table only. A failure in any step rolls back every write of the earlier steps.

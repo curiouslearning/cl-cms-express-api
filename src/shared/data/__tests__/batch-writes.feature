@@ -105,3 +105,8 @@ Feature: Batch writes and the unit of work (spec 021, T024)
     Then the unit committed
     And the language "en" has 0 more phonemes, 0 more graphemes, 0 words, 0 syllables and 0 sentences
     And the registry still has 52 rows in "en"
+
+  Scenario: A unit that asks for the language lock without waiting is refused while another unit holds it
+    When one unit holds the language lock and a second unit asks for it without waiting
+    Then the second unit was refused as busy
+    And a third unit that asks for the lock without waiting runs once the first has ended

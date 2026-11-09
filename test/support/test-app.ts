@@ -12,7 +12,8 @@ import { createMockRepositories, createRepositories, type Repositories } from '@
 import { createLogger, type LogLevel } from '@/shared/http/logging';
 import { createGcsObjectStore } from '@/shared/storage/gcs-object-store';
 import { createLocalObjectStore, type ObjectStore } from '@/shared/storage/object-store';
-import { hasTestDatabase, resetTestDatabase, testDatabase } from './database';
+import { createDatabase } from '@/shared/db/client';
+import { hasTestDatabase, resetTestDatabase, testDatabase, testDatabaseUrl } from './database';
 import { createFakeKeyServer, FIREBASE_TEST_NOW, TEST_FIREBASE, type FakeKeyServer } from './firebase-tokens';
 import { fakeGcsBucket } from './fake-gcs-bucket';
 
@@ -98,6 +99,10 @@ export interface TestContextOptions {
   extraMounts?: Mount[];
   /** MCP_ENABLED and the MCP limits (default: on, 120 and 30). */
   mcp?: McpConfig;
+  /** Postgres only: the app's own pool of this size on the throwaway database (PG_POOL_MAX), instead of the shared test pool. */
+  poolMax?: number;
+  /** MCP_UPSERT_CONCURRENCY and the wait for the gate (default: 1 and 15 s). */
+  upsert?: { concurrency: number; waitMs?: number };
 }
 
 /**
@@ -120,6 +125,8 @@ export function createTestContext({
   seedTestAllowlist = false,
   extraMounts = [],
   mcp,
+  poolMax,
+  upsert,
 }: TestContextOptions = {}): TestContext {
   const firebaseKeys = createFakeKeyServer();
   const firebase =
@@ -134,7 +141,8 @@ export function createTestContext({
   let draining = false;
   const onPostgres = hasTestDatabase();
   const schemas = createStubSchemaServer();
-  const base = onPostgres ? createRepositories('postgres', { db: testDatabase().db }) : createMockRepositories();
+  const ownPool = onPostgres && poolMax !== undefined ? createDatabase({ url: testDatabaseUrl(), poolMax, idleMs: 10_000, connectTimeoutMs: 5_000 }) : undefined;
+  const base = onPostgres ? createRepositories('postgres', { db: (ownPool ?? testDatabase()).db }) : createMockRepositories();
   const localDir = objectStore === 'local' ? mkdtempSync(path.join(tmpdir(), 'cl-objects-')) : undefined;
   const objects: ObjectStore =
     localDir !== undefined
@@ -160,6 +168,7 @@ export function createTestContext({
     publicApiBase,
     trustProxy,
     ...(mcp ? { mcp } : {}),
+    ...(upsert ? { libraryUpsert: upsert } : {}),
   }, { extraMounts });
   return {
     app,
@@ -175,6 +184,7 @@ export function createTestContext({
     },
     dispose: () => {
       if (localDir !== undefined) rmSync(localDir, { recursive: true, force: true });
+      void ownPool?.close();
     },
   };
 }

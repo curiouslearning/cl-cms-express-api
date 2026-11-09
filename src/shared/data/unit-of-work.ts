@@ -21,8 +21,19 @@ export interface UnitOfWork {
    * the transaction-scoped advisory lock `library-upsert:<language>` (bound parameter) before `fn` runs, the mock holds
    * its keyed language lock. Two units of one language never run at the same time; REST writes are not held back by it
    * (they wait on the row locks the unit takes, `UpsertAssetsWorkflow.lockAndReplan`).
+   * `lock` says what a unit does when another one holds that lock: `wait` (default) queues; `try` never waits, it
+   * rejects with `UnitBusyError` at once (Postgres: `pg_try_advisory_xact_lock`, the transaction rolls back and
+   * releases its connection), so a waiting unit never pins a pooled connection.
    */
-  run: <T>(fn: (unit: UnitHandle) => Promise<T>, options?: { language?: string }) => Promise<T>;
+  run: <T>(fn: (unit: UnitHandle) => Promise<T>, options?: { language?: string; lock?: 'wait' | 'try' }) => Promise<T>;
+}
+
+/** A unit asked for the language lock with `lock: 'try'` and another unit holds it. */
+export class UnitBusyError extends Error {
+  constructor(readonly language: string) {
+    super(`Another unit of work for "${language}" is running`);
+    this.name = 'UnitBusyError';
+  }
 }
 
 /** Why a batch write stopped: a unique key is taken, a row it references or updates is gone, the language is gone. */
@@ -49,14 +60,32 @@ const handleOf = (unit: DbTx | MockUnit): UnitHandle => unit as unknown as UnitH
 export const createPostgresUnitOfWork = (db: Database): UnitOfWork => ({
   run: (fn, options) =>
     db.transaction(async (tx) => {
-      if (options?.language !== undefined) await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`library-upsert:${options.language}`}))`);
+      const language = options?.language;
+      if (language !== undefined) {
+        const key = `library-upsert:${language}`;
+        if (options?.lock === 'try') {
+          const result = await tx.execute<{ locked: boolean }>(sql`select pg_try_advisory_xact_lock(hashtext(${key})) as locked`);
+          if (result.rows[0]?.locked !== true) throw new UnitBusyError(language);
+        } else {
+          await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${key}))`);
+        }
+      }
       return fn(handleOf(tx));
     }),
 });
 
-export const createMockUnitOfWork = (lockLanguage: <T>(code: string, run: () => Promise<T>) => Promise<T> = (_code, run) => run()): UnitOfWork => ({
-  run: (fn, options) => {
-    const work = (): ReturnType<typeof fn> => atomic((unit) => fn(handleOf(unit)));
-    return options?.language === undefined ? work() : lockLanguage(options.language, work);
-  },
-});
+export const createMockUnitOfWork = (lockLanguage: <T>(code: string, run: () => Promise<T>) => Promise<T> = (_code, run) => run()): UnitOfWork => {
+  /** Languages with a `try` unit running: a second `try` unit of the language is refused, as `pg_try_advisory_xact_lock` does. */
+  const tryHeld = new Set<string>();
+  return {
+    run: (fn, options) => {
+      const work = (): ReturnType<typeof fn> => atomic((unit) => fn(handleOf(unit)));
+      const language = options?.language;
+      if (language === undefined) return work();
+      if (options?.lock !== 'try') return lockLanguage(language, work);
+      if (tryHeld.has(language)) return Promise.reject(new UnitBusyError(language));
+      tryHeld.add(language);
+      return lockLanguage(language, work).finally(() => tryHeld.delete(language));
+    },
+  };
+};

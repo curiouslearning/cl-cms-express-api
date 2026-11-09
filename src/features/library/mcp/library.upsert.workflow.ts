@@ -1,9 +1,10 @@
 import type { AssetRegistryWriter, AssetType } from '@/shared/data/asset-registry';
-import { BatchError, type UnitHandle, type UnitOfWork } from '@/shared/data/unit-of-work';
+import { BatchError, UnitBusyError, type UnitHandle, type UnitOfWork } from '@/shared/data/unit-of-work';
 import { AppError, ConflictError } from '@/shared/http/errors';
 import type { UpsertAdapter, UpsertRegistryFacts } from './asset-types/upsert';
 import { planUpsert, type PlannerDeps, type UpsertPlan } from './library.upsert';
 import type { ReferenceResolver } from './library.references';
+import type { ApplyGate } from './library.upsert.gate';
 
 /** The named steps of the apply, in the order they run (documented in docs/mcp-tools.md and checked by a scenario). */
 export const UPSERT_STEPS = ['lockAndReplan', 'resolveReferences', 'writeAssets', 'writeSoundsAndSegments', 'writeRegistryEntries', 'collectTouched'] as const;
@@ -15,6 +16,8 @@ export interface UpsertWorkflowDeps {
   /** The registry writer (the library's own table): only `writeRegistryEntries` calls it. */
   registry: AssetRegistryWriter<UnitHandle>;
   resolver: ReferenceResolver;
+  /** Only `size` applies run at once in this process; the others wait before any transaction opens (research R19). */
+  gate: ApplyGate;
   /** What the planner reads (the same reads as the dry run): `lockAndReplan` plans again with them once the rows are locked. */
   planner: PlannerDeps;
   now?: () => Date;
@@ -67,7 +70,8 @@ export class UpsertAssetsWorkflow {
   async apply(adapter: UpsertAdapter, request: UpsertRequest): Promise<UpsertOutcome> {
     const { language, type } = request;
     try {
-      return await this.deps.unitOfWork.run(
+      // The wait for a turn holds no connection and no lock: the gate is outside the transaction.
+      return await this.deps.gate.run(() => this.deps.unitOfWork.run(
         async (unit) => {
           const plan = await this.lockAndReplan(unit, adapter, request);
           await this.resolveReferences(adapter, plan);
@@ -76,10 +80,11 @@ export class UpsertAssetsWorkflow {
           await this.writeRegistryEntries(unit, adapter, type as AssetType, plan, createdIds);
           return this.collectTouched(plan, createdIds);
         },
-        // Units of one language run one after the other (an advisory lock on Postgres, the keyed lock on the mock).
-        { language },
-      );
+        // One import per language at a time, across instances too: another one running refuses at once (`try`), nothing queues in a transaction.
+        { language, lock: 'try' },
+      ));
     } catch (error: unknown) {
+      if (error instanceof UnitBusyError) throw new ConflictError(`An import for ${language} is already running; try again shortly`);
       if (error instanceof BatchError) {
         throw refused(`Item ${String(error.index)} of a write batch could not be written (${error.reason})`);
       }

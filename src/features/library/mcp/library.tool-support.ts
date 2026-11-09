@@ -7,6 +7,7 @@ import type { ZodType } from 'zod';
 import type { Logger } from '@/shared/http/logging';
 import type { UploadedFile } from '@/shared/http/multipart';
 import type { LibraryAssetDetail, LibraryAssetSummary } from '../library.types';
+import type { ApplyGate } from './library.upsert.gate';
 import type { AssetRegistryWriter, AssetType } from '@/shared/data/asset-registry';
 import type { UnitHandle, UnitOfWork } from '@/shared/data/unit-of-work';
 import type { SentenceRecord, SyllableRecord, TextAssetRepository } from '../library.repository';
@@ -45,6 +46,8 @@ export type TextAssetBatchPort<R extends { id: string }> = Pick<TextAssetReposit
 /** What a bulk write needs besides the services: all of it plain ports, wired in src/app.ts. */
 export interface UpsertDeps {
   unitOfWork: UnitOfWork;
+  /** Limits applies in this process (MCP_UPSERT_CONCURRENCY); src/app.ts builds one gate for the process. */
+  gate: ApplyGate;
   registry: AssetRegistryWriter<UnitHandle>;
   phonics: PhonicsBatchPort;
   syllables: TextAssetBatchPort<SyllableRecord>;

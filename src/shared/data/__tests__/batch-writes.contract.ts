@@ -3,7 +3,7 @@ import type { StepDefinitions } from 'jest-cucumber';
 import type { AssetRegistryWriter } from '../asset-registry';
 import type { GraphemeRecord, PhonemeRecord, PhonicsRepository, SoundRecord, WordRecord } from '@/features/phonics';
 import type { LibraryRepository, SentenceRecord, SyllableRecord } from '@/features/library';
-import { BatchError, type UnitHandle, type UnitOfWork } from '../unit-of-work';
+import { BatchError, UnitBusyError, type UnitHandle, type UnitOfWork } from '../unit-of-work';
 
 /** What the contract needs from a data source: the repositories, the unit of work and a registry writer. */
 export interface BatchRig {
@@ -268,6 +268,24 @@ export const batchWritesContract =
         await rig.library.sentences.lockMany([id('sentence', 'a b'), unknown], unit);
         await rig.phonics.lockAssets('word', [], unit);
       });
+    });
+    let busyOutcome: unknown;
+    let thirdRan = false;
+    when('one unit holds the language lock and a second unit asks for it without waiting', async () => {
+      let release!: () => void;
+      const first = rig.unitOfWork.run(() => new Promise<void>((resolve) => (release = resolve)), { language: LANGUAGE, lock: 'try' });
+      // The first unit has its lock once its transaction has run its first statement.
+      await new Promise((done) => setTimeout(done, 300));
+      busyOutcome = await rig.unitOfWork.run(() => Promise.resolve('ran'), { language: LANGUAGE, lock: 'try' }).catch((error: unknown) => error);
+      release();
+      await first;
+      thirdRan = await rig.unitOfWork.run(() => Promise.resolve(true), { language: LANGUAGE, lock: 'try' });
+    });
+    then('the second unit was refused as busy', () => {
+      expect(busyOutcome).toBeInstanceOf(UnitBusyError);
+    });
+    then('a third unit that asks for the lock without waiting runs once the first has ended', () => {
+      expect(thirdRan).toBe(true);
     });
     then('the unit committed', () => {
       expect(outcome).toEqual({ committed: true });

@@ -397,3 +397,37 @@ Feature: Environment configuration
       | MCP_RATE_MAX       | many  |
       | MCP_WRITE_RATE_MAX | 0     |
       | MCP_WRITE_RATE_MAX | 1.5   |
+      | MCP_UPSERT_CONCURRENCY | 0     |
+      | MCP_UPSERT_CONCURRENCY | 1.5   |
+      | MCP_UPSERT_CONCURRENCY | many  |
+
+  Scenario: The library import concurrency defaults to 1 and can be set
+    Given the environment variable "MCP_UPSERT_CONCURRENCY" is set to "2"
+    When the configuration is loaded
+    Then the MCP import concurrency should be 2
+
+  Scenario: The library import concurrency fits the database pool
+    Given the environment:
+      | name                   | value                              |
+      | DATA_SOURCE            | postgres                           |
+      | DATABASE_URL           | postgresql://cms:cms@127.0.0.1/cms |
+      | PG_POOL_MAX            | 5                                  |
+      | MCP_UPSERT_CONCURRENCY | 2                                  |
+    When the configuration is loaded
+    Then the MCP import concurrency should be 2
+
+  Scenario Outline: A library import concurrency that could starve the pool stops start-up
+    Given the environment:
+      | name                   | value                              |
+      | DATA_SOURCE            | postgres                           |
+      | DATABASE_URL           | postgresql://cms:cms@127.0.0.1/cms |
+      | PG_POOL_MAX            | <pool>                             |
+      | MCP_UPSERT_CONCURRENCY | <concurrency>                      |
+    When the configuration is loaded
+    Then loading should fail with a message mentioning "MCP_UPSERT_CONCURRENCY"
+
+    Examples:
+      | pool | concurrency |
+      | 2    | 1           |
+      | 4    | 2           |
+      | 3    | 3           |
