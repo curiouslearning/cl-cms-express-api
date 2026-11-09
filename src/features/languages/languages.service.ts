@@ -1,5 +1,6 @@
 import { ConflictError, NotFoundError } from '@/shared/http/errors';
 import type { LanguagePatch, LanguageRecord, LanguagesRepository } from './languages.repository';
+import { languageStatus } from './languages.status';
 import type { LangContentRef, Language } from './languages.types';
 import type { CreateLanguageInput, UpdateLanguageInput } from './languages.validation';
 
@@ -94,6 +95,9 @@ export function createLanguagesService({
         languageInEnglishName: input.displayName,
         description: input.description,
         createdAt: now(),
+        status: languageStatus.initial,
+        script: 'Latin',
+        direction: 'ltr',
       });
       if (!row) throw new ConflictError(`Language code "${input.code}" already exists`);
       await onChange('language created');

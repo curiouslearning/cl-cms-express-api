@@ -14,6 +14,9 @@ const language = (
   languageInEnglishName: displayName,
   description,
   createdAt: new Date(createdAt),
+  status: 'active',
+  script: 'Latin',
+  direction: 'ltr',
 });
 
 /** Mock seed data. `haitian-creole` has no content, so it is the one language that can be deleted. */

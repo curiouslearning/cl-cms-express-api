@@ -315,6 +315,11 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     },
   );
 
+  and('the languages are removed', async () => {
+    // Spec 020: languages.status, script and direction are never null, so any language trips the guards of 0021.
+    await db().execute(sql`delete from languages`);
+  });
+
   and('the seeded schema versions and activations are removed', async () => {
     // Spec 017: the seed holds Feed The Monster's version 1 (app_schema_versions, app_schema_activations and the
     // apps.active_schema_id pointer) and the starter's content version (app_content_versions, app_contents.synced_at),

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { StepDefinitions } from 'jest-cucumber';
+import type { LanguageRecord } from '@/features/languages';
 import type { Repositories } from '../repositories';
 
 /** The language/phonics reference contract (language-references.feature), for any data source. */
@@ -10,7 +11,7 @@ export const languageReferencesContract =
     let rounds: { deleted: unknown; created: unknown; languageLeft: boolean; rowsLeft: number }[] = [];
     const at = new Date('2026-10-20T00:00:00.000Z');
 
-    const language = (code: string) => ({
+    const language = (code: string): LanguageRecord => ({
       code,
       tagId: 'Zulu',
       displayName: 'Zulu',
@@ -18,6 +19,9 @@ export const languageReferencesContract =
       languageInEnglishName: 'Zulu',
       description: '',
       createdAt: at,
+      status: 'active',
+      script: 'Latin',
+      direction: 'ltr',
     });
     const grapheme = (languageCode: string, text: string) => ({
       id: randomUUID(),

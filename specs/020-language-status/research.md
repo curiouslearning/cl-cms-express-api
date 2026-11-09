@@ -45,9 +45,10 @@ the code-level decisions taken while planning, and the points where the contract
   No new port is needed. Unknown codes keep today's behaviour.
 - **D10 Migration.** `0021_language-status`: three `ADD COLUMN ... NOT NULL DEFAULT` statements, expand-only (the previous
   image inserts without the columns and gets the defaults, so a row it creates is `active`, the pre-feature meaning).
-  The down drops the three columns, with guards `column languages.status`, `column languages.script`,
-  `column languages.direction`. The columns are never null, so a rollback with languages present needs `--allow-data-loss`;
-  the down file says so.
+  The down drops the three columns, with guards `column languages.status`, `column languages.script` and
+  `column languages.direction` (the rollback tool requires a guard on every dropped column). The columns are never null, so a rollback with languages present
+  needs `--allow-data-loss`; the down file says so. Existing rollback scenarios that rolled a seeded database back past 0021 now remove the
+  languages first or allow data loss.
 
 ## Where the contract meets the code (reported)
 

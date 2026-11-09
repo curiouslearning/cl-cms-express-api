@@ -33,6 +33,28 @@ Feature: Languages repository contract
     When I rename the language "xx" to "Nothing"
     Then the update should return nothing
 
+  Scenario: Fixtures read as active, Latin and left to right
+    Then the language "fr" should have status "active", script "Latin" and direction "ltr"
+
+  Scenario: Script and direction are stored and patched
+    When I insert the language "ar" named "Arabic" with script "Arabic" and direction "rtl"
+    Then the language "ar" should have status "draft", script "Arabic" and direction "rtl"
+    When I set the script of "ar" to "Latin" and its direction to "ltr"
+    Then the language "ar" should have status "draft", script "Latin" and direction "ltr"
+
+  Scenario: Changing the status is a compare-and-set
+    When I set the status of "es" from "active" to "retired"
+    Then the status change should return the language "es" with status "retired"
+    When I set the status of "es" from "active" to "draft"
+    Then the status change should report a stale status
+    And the language "es" should have status "retired", script "Latin" and direction "ltr"
+    When I set the status of "xx" from "active" to "retired"
+    Then the status change should return nothing
+
+  Scenario: Two racing status changes from the same status: exactly one wins
+    When two requests set the status of "fr" from "active" to "draft" and to "retired"
+    Then exactly one status change should succeed
+
   Scenario: Deleting a language
     When I delete the language "haitian-creole"
     Then the delete should report true

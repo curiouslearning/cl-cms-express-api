@@ -29,7 +29,7 @@ in the same commit (T002). `docs/openapi.yaml` is updated in the task that adds 
     yields a not-null varchar(32) with the given default (inspected through Drizzle's column config).
   - **Add**: `src/shared/state-machine/{index,state-machine,state-machine.error,state-machine.router,state-machine.column}.ts`. No import of any feature.
 
-- [ ] T002 [US3] Language columns `status`, `script`, `direction` (migration 0021, FR-001, FR-012).
+- [X] T002 [US3] Language columns `status`, `script`, `direction` (migration 0021, FR-001, FR-012).
   - **Red first**: `languages.repository.feature` (mock and Postgres): inserted rows keep status, script and direction;
     fixtures read `active`/`Latin`/`ltr`; `update` patches `script` and `direction`; `setStatus(code, expected, next)` returns the row, `'stale'`
     when the stored status differs from `expected`, `undefined` for an unknown code, and two racing calls from the same `expected`
