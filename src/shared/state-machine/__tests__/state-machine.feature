@@ -31,6 +31,10 @@ Feature: Reusable state machine (spec 020)
     Then asserting lost to placed for order "A1" fails as corrupt state
     And an HTTP request that asserts lost to placed answers 500 "CORRUPT_STATE" without "lost" and logs the subject and the stored value
 
+  Scenario: An expected 503 is logged once, by the request line, not as a failed request
+    Given the order machine
+    Then an HTTP request that fails with a 503 logs one error line and no failed-request line
+
   Scenario: Questions about an unknown stored state do not throw
     Given the order machine
     Then the move lost to placed is refused
@@ -71,6 +75,7 @@ Feature: Reusable state machine (spec 020)
       | a target listed twice         | lists a target twice                     |
       | metadata for a non-state      | Metadata is given for "x"                |
       | metadata for a missing move   | not in the transition table              |
+      | metadata for an inherited key | not in the transition table              |
       | an initial state that is not declared | is not a declared state          |
 
   Scenario: The column helper refuses a default that is not a state

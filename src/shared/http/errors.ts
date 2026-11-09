@@ -9,6 +9,12 @@ export class AppError extends Error {
     super(message);
     this.name = new.target.name;
   }
+
+  /**
+   * Server-side context for the error log, never sent to the client. Only a 5xx error that sets it is logged by the
+   * error handler (as `request failed`, with these under `fields`); an expected 5xx such as a 503 is not.
+   */
+  readonly logFields?: Readonly<Record<string, string>>;
 }
 
 /** A request that is well-formed but breaks a business rule about its input. */

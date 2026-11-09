@@ -143,5 +143,8 @@ in the same commit (T002). `docs/openapi.yaml` is updated in the task that adds 
 T001 -> T002 (the schema uses `statusColumn`); T002 -> T003 -> T005, T006, T007; T004 -> T005; T003 -> T008 (needs the status read);
 T009 independent of T002 but wired by T010 (T010 needs T003 and T009); T011 last. Migration 0021 is created once, in T002.
 Parallelisable by file area: T001 | T004 | T009 can be built independently, then merged in the order above (commit order = task order).
+- [X] T016 [Review, cleanup] Review round 2 cleanups.
+  - **Red first**: `state-machine.feature`: the corrupt-state log line nests its fields under `fields` and never overwrites `err`, `code` or the request id; an expected 503 is logged once (the request line), not also as `request failed`; a `transitionMeta` key such as `constructor->a` is the intended definition Error. `languages.api.feature`: `?status=draft&status=active` is 400.
+  - **Add**: `AppError.logFields` (typed, no duck typing), logged by the error handler only for a 5xx that sets it, nested under `fields`; the `Object.hasOwn`-safe move check for `transitionMeta`; `docs/migrations.md` note that API-created (draft) languages also trip the status guard; contract Addendum A2 note that `transitions` order is declaration order and clients look moves up by `from`+`to`.
 
 Review round 1: T012 to T015 are independent of each other; each is one commit on top of T011.

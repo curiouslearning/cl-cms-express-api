@@ -5,6 +5,7 @@ import express from 'express';
 import request from 'supertest';
 import { ZodError } from 'zod';
 import { errorHandler } from '@/shared/http/error-handler';
+import { ServiceUnavailableError } from '@/shared/http/errors';
 import { createLogger, requestLogger } from '@/shared/http/logging';
 import { CorruptStateError, defineStateMachine, InvalidTransitionError, statusColumn, stateMachineRouter, type StateMachine } from '../index';
 
@@ -100,9 +101,24 @@ const steps: StepDefinitions = ({ given, then }) => {
       expect((res.body as { error: { code: string } }).error.code).toBe(code);
       expect(res.text).not.toContain(secret);
       const logged = lines.map((line) => JSON.parse(line) as Record<string, unknown>).find((line) => line['msg'] === 'request failed');
-      expect(logged).toMatchObject({ level: 'error', code: 'CORRUPT_STATE', subject: 'order "A1"', stored: from });
+      expect(logged).toMatchObject({ level: 'error', code: 'CORRUPT_STATE', fields: { subject: 'order "A1"', stored: from } });
+      expect(logged).not.toHaveProperty('stored');
     },
   );
+
+  then('an HTTP request that fails with a 503 logs one error line and no failed-request line', async () => {
+    const lines: string[] = [];
+    const app = express()
+      .use(requestLogger(createLogger({ write: (line) => lines.push(line) })))
+      .get('/down', () => {
+        throw new ServiceUnavailableError('Keys are unavailable');
+      })
+      .use(errorHandler);
+    const res = await request(app).get('/down');
+    expect(res.status).toBe(503);
+    const logged = lines.map((line) => JSON.parse(line) as Record<string, unknown>);
+    expect(logged.filter((line) => line['level'] === 'error').map((line) => line['msg'])).toEqual(['request completed']);
+  });
 
   then(/^the schema options are "(.*)"$/, (list: string) => {
     expect(machine.schema.options.join(',')).toBe(list);
@@ -165,6 +181,8 @@ const steps: StepDefinitions = ({ given, then }) => {
         defineStateMachine<'a'>({ states: ['a'], transitions: { a: [] }, stateMeta: { x: { label: 'X' } } as unknown as { a: { label: string } } }),
       'metadata for a missing move': () =>
         defineStateMachine<'a' | 'b'>({ states: ['a', 'b'], transitions: { a: [], b: [] }, transitionMeta: { 'a->b': { label: 'Go' } } }),
+      'metadata for an inherited key': () =>
+        defineStateMachine<'a'>({ states: ['a'], transitions: { a: [] }, transitionMeta: { 'constructor->a': { label: 'X' } } as unknown as { 'a->a': { label: string } } }),
       'no states': () => defineStateMachine<never>({ states: [], transitions: {} }),
     };
     const define = defs[definition];

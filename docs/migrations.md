@@ -36,7 +36,7 @@ ALTER TABLE "sessions" DROP COLUMN "name";
   `-- guard: column <t>.<c> default '<literal>'`: it then holds data only where the value is not null and differs from
   the literal (compared as text; the literal is bound as a parameter, a quote in it is doubled `''`). Without a default
   the guard is as before. `0021_language-status` uses this for `languages.status` (`'active'`), `script` (`'Latin'`) and
-  `direction` (`'ltr'`): it rolls back without the flag until an editor changes a language's status, script or direction.
+  `direction` (`'ltr'`): it rolls back without the flag only while every language is still at the defaults (active, Latin, ltr). A language created through the API starts as `draft`, so it also trips the status guard: any language an editor created or changed makes the rollback need `--allow-data-loss`.
 - **Irreversible**: when no automatic down exists (the up dropped data, converted values lossily, merged columns), the
   down file is only comments: `-- irreversible: <reason>` followed by the manual steps, one per comment line. Rollback
   never crosses it (exit 4) and prints the steps.

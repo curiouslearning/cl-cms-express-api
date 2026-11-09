@@ -55,6 +55,12 @@ Feature: Languages API
       | draft,,active |
       |               |
 
+  Scenario: A repeated status parameter is rejected
+    Given I am signed in as a contributor
+    When I GET "/api/languages?status=draft&status=active"
+    Then the response status should be 400
+    And the error code should be "VALIDATION_ERROR"
+
   Scenario: The state configuration is served before any language code
     Given I am signed in as a contributor
     When I GET "/api/languages/_states"

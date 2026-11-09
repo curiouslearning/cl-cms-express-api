@@ -63,6 +63,7 @@ export function defineStateMachine<S extends string>({
   if (new Set(states).size !== states.length) throw new Error('A state machine has a duplicate state');
   const declared = new Set<string>(states);
   const table = transitions as Record<string, readonly string[] | undefined>;
+  const targetsOf = (from: string): readonly string[] => (Object.hasOwn(table, from) ? (table[from] ?? []) : []);
   for (const key of Object.keys(table)) {
     if (!declared.has(key)) throw new Error(`Transitions are given for "${key}", which is not a declared state`);
   }
@@ -80,11 +81,10 @@ export function defineStateMachine<S extends string>({
   }
   for (const key of Object.keys(transitionMeta)) {
     const [from = '', to = ''] = key.split('->');
-    if (!table[from]?.includes(to)) throw new Error(`Metadata is given for the move "${key}", which is not in the transition table`);
+    if (!targetsOf(from).includes(to)) throw new Error(`Metadata is given for the move "${key}", which is not in the transition table`);
   }
   const start = initial ?? first;
   const schema = z.enum([first, ...rest]) as unknown as z.ZodEnum<{ [K in S]: K }>;
-  const targetsOf = (from: string): readonly string[] => (Object.hasOwn(table, from) ? (table[from] ?? []) : []);
   const next = (from: string): S[] => [...targetsOf(from)] as S[];
   return {
     states: [...states],

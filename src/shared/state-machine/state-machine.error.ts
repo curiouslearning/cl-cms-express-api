@@ -13,7 +13,7 @@ export class InvalidTransitionError extends CodedConflictError {
  * error log (the error handler logs every 5xx `AppError` with them).
  */
 export class CorruptStateError extends AppError {
-  readonly logFields: Record<string, string>;
+  override readonly logFields: Readonly<Record<string, string>>;
 
   constructor(subject: string, stored: string) {
     super(500, 'CORRUPT_STATE', 'The stored state of this record is not valid');

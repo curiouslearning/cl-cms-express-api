@@ -133,6 +133,8 @@ the transition rules.
   per-transition metadata (`label`, optional `confirm`), and exposes `describe()` returning exactly the shape above.
   The shared module also exports `stateMachineRouter(machine)` (or an equivalent helper) so any model can mount
   `GET /<model>/_states` in one line. The languages router mounts it.
+- `transitions` come in the machine's declaration order (by `from` in state order, then its targets); the order carries no
+  meaning, so clients must look a move up by `from`+`to`, never by position.
 - `allowedTransitions` on the Language resource stays (a list of target state values).
 - Frontend: a generic, reusable `useStateMachine(path)` hook (query, cached for the session) in `src/shared/`.
   Every label comes from the config, never hardcoded in the UI: the status chip label, the filter chips (one per
