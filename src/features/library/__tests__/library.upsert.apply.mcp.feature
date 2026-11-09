@@ -49,6 +49,39 @@ Feature: library_upsert_assets apply (spec 021, T026)
     Then the result "gloss" equals "two letters"
 
   @tool:library_upsert_assets
+  Scenario: Sounds added to an existing grapheme come after its existing sounds
+    Given an "edit" token owned by a "user"
+    And I call the tool "library_upsert_assets" with {"language":"en","type":"phoneme","dryRun":false,"items":[{"label":"th"},{"label":"dh"},{"label":"zh"}]}
+    And I call the tool "library_upsert_assets" with {"language":"en","type":"grapheme","dryRun":false,"items":[{"text":"th","sounds":["th","dh"]}]}
+    And I call the tool "library_upsert_assets" with {"language":"en","type":"word","dryRun":false,"items":[{"text":"this","segments":[{"grapheme":"th","phoneme":"dh"}]}]}
+    When I call the tool "library_upsert_assets" with {"language":"en","type":"grapheme","dryRun":false,"items":[{"text":"th","sounds":["zh"]}]}
+    Then the result "changed" has 1 items
+    When I call the tool "library_get_asset" with {"key":"en.grapheme.th"}
+    Then the result "detail.sounds" has 3 items
+    And the result "detail.sounds.0.phoneme.label" equals "th"
+    And the result "detail.sounds.0.sortOrder" equals 0
+    And the result "detail.sounds.1.phoneme.label" equals "dh"
+    And the result "detail.sounds.1.sortOrder" equals 1
+    And the result "detail.sounds.2.phoneme.label" equals "zh"
+    And the result "detail.sounds.2.sortOrder" equals 2
+    When I call the tool "library_get_asset" with {"key":"en.word.this"}
+    Then the result "detail.segments.0.sound.phoneme.label" equals "dh"
+
+  @tool:library_upsert_assets
+  Scenario: Sortorders with a gap number the new sound after the highest one
+    Given an "edit" token owned by a "user"
+    And I call the tool "library_upsert_assets" with {"language":"en","type":"phoneme","dryRun":false,"items":[{"label":"th"},{"label":"dh"},{"label":"zh"}]}
+    And I call the tool "library_upsert_assets" with {"language":"en","type":"grapheme","dryRun":false,"items":[{"text":"th","sounds":["th","dh"]}]}
+    And I call the tool "library_get_asset" with {"key":"en.grapheme.th"}
+    And I remember the result field "detail.sounds.1.id" as "second"
+    And I call the tool "library_update_grapheme_sound" with {"key":"en.grapheme.th","soundId":"{{second}}","sortOrder":5}
+    When I call the tool "library_upsert_assets" with {"language":"en","type":"grapheme","dryRun":false,"items":[{"text":"th","sounds":["zh"]}]}
+    And I call the tool "library_get_asset" with {"key":"en.grapheme.th"}
+    Then the result "detail.sounds" has 3 items
+    And the result "detail.sounds.2.phoneme.label" equals "zh"
+    And the result "detail.sounds.2.sortOrder" equals 6
+
+  @tool:library_upsert_assets
   Scenario: A word whose segments change has them replaced, and the registry fingerprint follows
     Given an "edit" token owned by a "user"
     And I call the tool "library_upsert_assets" with {"language":"en","type":"word","dryRun":false,"items":[{"text":"cat","segments":["c","a","t"]}]}

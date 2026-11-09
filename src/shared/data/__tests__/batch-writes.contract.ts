@@ -243,6 +243,20 @@ export const batchWritesContract =
       expect(concurrent).toEqual([{ committed: true }, { committed: true }]);
     });
 
+    when(/^I add a grapheme "(.*)" with no sounds and a sound of "(.*)" with sortOrder (\d+)$/, async (bare: string, text: string, order: string) => {
+      await rig.unitOfWork.run(async (unit) => {
+        await apply(unit, 'insertGraphemes', [{ text: bare }]);
+        await apply(unit, 'insertPhonemes', [{ label: 'ʒ' }]);
+        const row: SoundRecord = { id: randomUUID(), graphemeId: id('grapheme', text), phonemeId: id('phoneme', 'ʒ'), audioKey: null, audioType: null, audioFingerprint: null, sortOrder: Number(order), ...base };
+        await rig.phonics.insertGraphemeSounds([row], unit);
+      });
+    });
+    then(/^the next sound orders in a unit are (\d+) for "(.*)" and none for "(.*)"$/, async (n: string, withSounds: string, none: string) => {
+      const next = await rig.unitOfWork.run((unit) => rig.phonics.nextSoundOrders([id('grapheme', withSounds), id('grapheme', none)], unit));
+      expect(next.get(id('grapheme', withSounds))).toBe(Number(n));
+      expect(next.has(id('grapheme', none))).toBe(false);
+    });
+
     then('the unit committed', () => {
       expect(outcome).toEqual({ committed: true });
     });

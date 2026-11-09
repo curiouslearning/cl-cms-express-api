@@ -1,4 +1,4 @@
-import { and, count, eq, inArray } from 'drizzle-orm';
+import { and, count, eq, inArray, max } from 'drizzle-orm';
 import { noRegistry, type AssetRegistryWriter, type DbTx } from '@/shared/data/asset-registry';
 import type { Database } from '@/shared/db/client';
 import { insertMissing, isUniqueViolation, single } from '@/shared/db/rows';
@@ -442,6 +442,16 @@ export function createPostgresPhonicsRepository(
         if (!graphemeIds.has(row.graphemeId) || !phonemeIds.has(row.phonemeId)) throw new BatchError(index, MISSING);
         if (!(await tx.insert(graphemeSoundsTable).values(row).onConflictDoNothing().returning({ id: graphemeSoundsTable.id }))[0]) throw new BatchError(index, TAKEN);
       }
+    },
+    nextSoundOrders: async (graphemeIds, handle) => {
+      const wanted = [...new Set(graphemeIds)];
+      if (wanted.length === 0) return new Map();
+      const rows = await asTransaction(handle)
+        .select({ graphemeId: graphemeSoundsTable.graphemeId, highest: max(graphemeSoundsTable.sortOrder) })
+        .from(graphemeSoundsTable)
+        .where(inArray(graphemeSoundsTable.graphemeId, wanted))
+        .groupBy(graphemeSoundsTable.graphemeId);
+      return new Map(rows.map((row) => [row.graphemeId, (row.highest ?? -1) + 1]));
     },
     insertWords: async (rows, handle) => {
       const tx = asTransaction(handle);

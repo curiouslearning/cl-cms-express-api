@@ -18,8 +18,6 @@ export interface PlannedWrite {
   fields: Record<string, unknown>;
   /** The resolved reference ids to set (replace mode: all of them) or add (add mode: only the new ones). */
   references: readonly string[];
-  /** For a change: how many references the asset already has (a grapheme's sounds, to number the new ones after them). */
-  existingReferences?: number;
 }
 
 /** What the registry stores for a written asset. */

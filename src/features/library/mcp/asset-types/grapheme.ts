@@ -54,8 +54,10 @@ export const graphemeAdapter = ({ phonics, upsert: batch }: Pick<LibraryToolDeps
         return ids;
       },
       writeDependents: async (unit, creates, updates) => {
+        // New sounds go after the highest existing one (gaps stay), numbered from the rows the unit holds now.
+        const next = await batch.phonics.nextSoundOrders(unit, updates.map((write) => write.id));
         const sounds = [...creates, ...updates].flatMap((write) =>
-          [...new Set(write.references)].map((phonemeId, n) => ({ graphemeId: write.id, phonemeId, sortOrder: (write.existingReferences ?? 0) + n })),
+          [...new Set(write.references)].map((phonemeId, n) => ({ graphemeId: write.id, phonemeId, sortOrder: (next.get(write.id) ?? 0) + n })),
         );
         await batch.phonics.insertGraphemeSounds(unit, sounds);
       },

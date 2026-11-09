@@ -127,6 +127,8 @@ export interface PhonicsRepository {
   updateGraphemes: (updates: readonly { id: string; patch: GraphemePatch }[], unit: UnitHandle) => Promise<void>;
   /** `missing` when the grapheme or the phoneme is gone; `taken` when the pair exists. */
   insertGraphemeSounds: (rows: readonly SoundRecord[], unit: UnitHandle) => Promise<void>;
+  /** The sortOrder the next new sound of each grapheme takes: highest existing + 1 (gaps allowed), 0 for none. Reads the unit's view; only graphemes with sounds are in the map. */
+  nextSoundOrders: (graphemeIds: readonly string[], unit: UnitHandle) => Promise<Map<string, number>>;
   /** The word rows only; the segments are `insertWordSegments`. */
   insertWords: (rows: readonly WordRecord[], unit: UnitHandle) => Promise<void>;
   updateWords: (updates: readonly { id: string; patch: WordPatch }[], unit: UnitHandle) => Promise<void>;

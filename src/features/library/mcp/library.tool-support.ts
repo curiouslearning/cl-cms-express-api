@@ -31,6 +31,7 @@ export interface PhonicsBatchPort {
   insertGraphemes: (unit: UnitHandle, language: string, items: readonly { text: string; notes: string }[]) => Promise<string[]>;
   updateGraphemes: (unit: UnitHandle, items: readonly { id: string; text?: string; notes?: string }[]) => Promise<void>;
   insertGraphemeSounds: (unit: UnitHandle, items: readonly { graphemeId: string; phonemeId: string; sortOrder: number }[]) => Promise<string[]>;
+  nextSoundOrders: (unit: UnitHandle, graphemeIds: readonly string[]) => Promise<Map<string, number>>;
   insertWords: (unit: UnitHandle, language: string, items: readonly { text: string; gloss: string | null; tags: readonly string[] }[]) => Promise<string[]>;
   updateWords: (unit: UnitHandle, items: readonly { id: string; text?: string; gloss?: string | null; tags?: readonly string[] }[]) => Promise<void>;
   setWordSegments: (unit: UnitHandle, items: readonly { wordId: string; soundIds: readonly string[] }[]) => Promise<void>;

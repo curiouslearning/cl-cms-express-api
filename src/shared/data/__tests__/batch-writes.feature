@@ -93,3 +93,8 @@ Feature: Batch writes and the unit of work (spec 021, T024)
     When two units each insert 20 graphemes of their own at the same time
     Then both units committed
     And the language "en" has 0 more phonemes, 40 more graphemes, 0 words, 0 syllables and 0 sentences
+
+  Scenario: The next sound order follows the highest existing sortOrder
+    Given the batch rows "ʃ" phoneme, "sh" grapheme, "shoe" word, "ba" syllable and "a b" sentence exist
+    When I add a grapheme "zh" with no sounds and a sound of "sh" with sortOrder 7
+    Then the next sound orders in a unit are 8 for "sh" and none for "zh"

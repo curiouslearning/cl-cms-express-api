@@ -352,6 +352,12 @@ export function createMockPhonicsRepository(
       }
       return Promise.resolve();
     },
+    nextSoundOrders: (graphemeIds) => {
+      const wanted = new Set(graphemeIds);
+      const next = new Map<string, number>();
+      for (const sound of sounds.values()) if (wanted.has(sound.graphemeId)) next.set(sound.graphemeId, Math.max(next.get(sound.graphemeId) ?? 0, sound.sortOrder + 1));
+      return Promise.resolve(next);
+    },
     insertWords: async (rows, handle) => {
       remember(asMockUnit(handle));
       for (const [index, row] of rows.entries()) {
