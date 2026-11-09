@@ -200,7 +200,7 @@ scenarios in the same commit (the contract scenario fails otherwise). No migrati
 
 ## Phase 5: Media
 
-- [ ] T022 [US3] `library_set_audio` and `library_remove_audio`.
+- [x] T022 [US3] `library_set_audio` and `library_remove_audio`.
   - **Red first**: `library.audio.mcp.feature`: set audio on a word, syllable, sentence, and (with `soundId`) a grapheme
     sound; remove it; a grapheme without `soundId` and a phoneme are VALIDATION; a payload over 5 MB decoded
     (checked before decoding), invalid base64, an empty file, a non-audio `mimeType`, and an MPEG label on WAV bytes

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { LibraryToolDeps } from '../library.tool-support';
+import { invalidField, type LibraryToolDeps } from '../library.tool-support';
 import { defineAdapter } from './adapter';
 
 const text = z.string().normalize('NFC').trim().min(1, 'Text is required').max(100).describe('The grapheme, for example "c" or "sh". Unique in the language.');
@@ -13,6 +13,11 @@ export const phonicsSoundSchema = z.object({
   publicAudioUrl: z.string().nullable(),
   sortOrder: z.number(),
 });
+
+const requireSoundId = (soundId: string | undefined): string => {
+  if (soundId === undefined) throw invalidField('soundId', 'Audio belongs to a sound of the grapheme: give "soundId" (library_get_asset lists detail.sounds[].id)');
+  return soundId;
+};
 
 /** A grapheme: a written unit of the language. Its sounds are managed with the grapheme sound tools. */
 export const graphemeAdapter = ({ phonics }: Pick<LibraryToolDeps, 'phonics'>) =>
@@ -37,4 +42,13 @@ export const graphemeAdapter = ({ phonics }: Pick<LibraryToolDeps, 'phonics'>) =
     update: (ctx, { id }, input) =>
       phonics.updateGrapheme(id, { ...(input.text === undefined ? {} : { text: input.text }), ...(input.notes === undefined ? {} : { notes: input.notes }) }, ctx.publicBase),
     remove: (_ctx, id) => phonics.removeGrapheme(id),
+    // Audio belongs to a sound of the grapheme.
+    audio: {
+      set: async (ctx, { id }, soundId, file) => {
+        await phonics.setSoundAudio(id, requireSoundId(soundId), file, ctx.publicBase);
+      },
+      remove: async (_ctx, { id }, soundId) => {
+        await phonics.removeSoundAudio(id, requireSoundId(soundId));
+      },
+    },
   });

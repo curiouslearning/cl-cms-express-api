@@ -1,5 +1,11 @@
-import { AppError, NotFoundError, ReferencedError, ValidationError } from '@/shared/http/errors';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { AppError, BadRequestError, NotFoundError, PayloadTooLargeError, ReferencedError, UnsupportedMediaTypeError, ValidationError } from '@/shared/http/errors';
+import { acceptedTypes, DEFAULT_MEDIA_LIMIT, mediaType, type MediaKind } from '@/shared/http/media-types';
 import type { ZodType } from 'zod';
+import type { UploadedFile } from '@/shared/http/multipart';
+import type { LibraryAssetDetail, LibraryAssetSummary } from '../library.types';
 import type { AssetType } from '@/shared/data/asset-registry';
 import type { LibraryReadService } from '../library.read.service';
 import type { SentencesService, SyllablesService } from '../library.service';
@@ -71,6 +77,20 @@ export interface PhonicsToolPort {
   createPhoneme: (input: { languageCode: string; label: string; ipa?: string | null }) => Promise<PhonemeView>;
   updatePhoneme: (id: string, input: { label?: string; ipa?: string | null }) => Promise<PhonemeView>;
   deletePhoneme: (id: string) => Promise<void>;
+  /** Stores the file (type, size and content already checked by the caller; the media layer checks them again) and returns nothing: the tools re-read the asset. */
+  setSoundAudio: (graphemeId: string, soundId: string, file: UploadedFile, base: string) => Promise<unknown>;
+  removeSoundAudio: (graphemeId: string, soundId: string) => Promise<void>;
+  setWordAudio: (wordId: string, file: UploadedFile, base: string) => Promise<unknown>;
+  removeWordAudio: (wordId: string) => Promise<void>;
+  setGraphemeImage: (graphemeId: string, file: UploadedFile, base: string) => Promise<unknown>;
+  removeGraphemeImage: (graphemeId: string) => Promise<void>;
+}
+
+/** The audio uploads of a text asset kind, and the delete that removes the file too. */
+export interface AudioMedia {
+  putAudio: (id: string, file: UploadedFile) => Promise<unknown>;
+  deleteAudio: (id: string) => Promise<void>;
+  deleteAsset: (id: string) => Promise<unknown>;
 }
 
 /** The library services the tools call (the service layer, never a REST route). */
@@ -80,8 +100,8 @@ export interface LibraryToolServices {
   syllables: SyllablesService;
   sentences: SentencesService;
   /** Deletes the asset, then its audio object (what REST's DELETE does). */
-  syllableMedia: { deleteAsset: (id: string) => Promise<unknown> };
-  sentenceMedia: { deleteAsset: (id: string) => Promise<unknown> };
+  syllableMedia: AudioMedia;
+  sentenceMedia: AudioMedia;
 }
 
 export interface LibraryToolDeps {
@@ -93,6 +113,8 @@ export interface LibraryToolDeps {
   findAssetByKey: (key: string) => Promise<RegistryAsset | undefined>;
   /** The live registry row with this id (src/app.ts wires the library repository's `findAsset`). */
   findAssetById: (id: string) => Promise<RegistryAsset | undefined>;
+  /** The size limit per media file (default 5 MB) and where decoded payloads are written before they are stored. */
+  mediaLimits?: { media?: number | undefined; tempRoot?: string | undefined } | undefined;
   /** Adapters for further asset types, next to the built-in ones (a new type is one adapter; tests use it too). */
   extraAdapters?: readonly AssetTypeAdapter[];
   /** Further reference forms for the resolver (a new form is one entry; tests use it too). */
@@ -141,5 +163,59 @@ export async function withUsagesOnReferenced<T>(deps: Pick<LibraryToolDeps, 'lib
     if (!(error instanceof ReferencedError)) throw error;
     const usages = await deps.library.read.usages(assetId).catch(() => []);
     throw new ReferencedWithUsages(error.message, (error.details as { contentCount?: unknown } | undefined)?.contentCount, usages);
+  }
+}
+
+/** Library audio and image links are paths on this API; tool results carry them absolute (`ctx.publicBase`). */
+export const withAbsoluteUrl = <T extends LibraryAssetSummary>(base: string, asset: T): T => ({ ...asset, audioUrl: absoluteUrl(base, asset.audioUrl) });
+
+/** An asset's detail with every audio URL (its own, its sounds', its segments' sounds') absolute. */
+export const detailWithAbsoluteUrls = (base: string, asset: LibraryAssetDetail): LibraryAssetDetail => {
+  const withUrls = withAbsoluteUrl(base, asset);
+  const { detail } = withUrls;
+  if (detail.type === 'grapheme' || detail.type === 'phoneme') {
+    return { ...withUrls, detail: { ...detail, sounds: detail.sounds.map((sound) => ({ ...sound, audioUrl: absoluteUrl(base, sound.audioUrl) })) } };
+  }
+  if (detail.type === 'word') {
+    return {
+      ...withUrls,
+      detail: { ...detail, segments: detail.segments.map((s) => ({ ...s, sound: { ...s.sound, audioUrl: absoluteUrl(base, s.sound.audioUrl) } })) },
+    };
+  }
+  return withUrls;
+};
+
+/** The first bytes of a file that magic-number checks read (a WAV header needs 12). */
+const HEAD_BYTES = 12;
+const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
+
+/**
+ * Unpacks a base64 media payload the way a REST upload arrives: the declared type must be accepted for `kind`, the
+ * decoded size is bounded **before** decoding, the text must be valid base64 and not empty. The bytes go to a temporary
+ * file (so the storage layer takes the same `UploadedFile` as REST and applies its own content checks), which is
+ * removed whether `use` succeeds or fails.
+ */
+export async function withBase64File<T>(
+  limits: LibraryToolDeps['mediaLimits'],
+  kind: MediaKind,
+  input: { mimeType: string; dataBase64: string },
+  use: (file: UploadedFile) => Promise<T>,
+): Promise<T> {
+  if (!mediaType(kind, input.mimeType)) throw new UnsupportedMediaTypeError(`"${input.mimeType}" is not an accepted ${kind} type (${acceptedTypes(kind)})`);
+  const max = limits?.media ?? DEFAULT_MEDIA_LIMIT;
+  const text = input.dataBase64;
+  const padding = text.endsWith('==') ? 2 : text.endsWith('=') ? 1 : 0;
+  // Decoded size from the text length alone: nothing is decoded (or allocated) before the limit is known to hold.
+  if (Math.floor((text.length * 3) / 4) - padding > max) throw new PayloadTooLargeError(`The ${kind} file is larger than the ${String(max)} byte limit`);
+  if (text.length % 4 !== 0 || !BASE64.test(text)) throw new BadRequestError('"dataBase64" is not valid base64 (standard alphabet, padded, no line breaks)');
+  const bytes = Buffer.from(text, 'base64');
+  if (bytes.length === 0) throw new BadRequestError('The uploaded file is empty');
+  const dir = await mkdtemp(path.join(limits?.tempRoot ?? tmpdir(), 'cl-mcp-'));
+  try {
+    const file = path.join(dir, 'upload');
+    await writeFile(file, bytes);
+    return await use({ field: 'file', path: file, size: bytes.length, originalName: 'upload', mimeType: input.mimeType, head: new Uint8Array(bytes.subarray(0, HEAD_BYTES)) });
+  } finally {
+    await rm(dir, { recursive: true, force: true });
   }
 }

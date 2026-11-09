@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { LibraryToolDeps } from '../library.tool-support';
+import { invalidField, type LibraryToolDeps } from '../library.tool-support';
 import { referenceError, type ReferenceResolver } from '../library.references';
 import { defineAdapter } from './adapter';
 import { phonicsSoundSchema } from './grapheme';
@@ -79,4 +79,14 @@ export const wordAdapter = ({ phonics }: Pick<LibraryToolDeps, 'phonics'>, resol
         ctx.publicBase,
       ),
     remove: (_ctx, id) => phonics.removeWord(id),
+    audio: {
+      set: async (ctx, { id }, soundId, file) => {
+        if (soundId !== undefined) throw invalidField('soundId', 'A word has one audio file: do not give "soundId"');
+        await phonics.setWordAudio(id, file, ctx.publicBase);
+      },
+      remove: async (_ctx, { id }, soundId) => {
+        if (soundId !== undefined) throw invalidField('soundId', 'A word has one audio file: do not give "soundId"');
+        await phonics.removeWordAudio(id);
+      },
+    },
   });

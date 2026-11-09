@@ -1,6 +1,9 @@
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
 import { type ListedTool, type TokenPermission, type ToolContext, type ToolResult } from '@/features/mcp';
 import { mintToken, registerProbeTool, type TokenOwner } from './mcp-token-fixture';
+import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import request from 'supertest';
 import { MOCK_USER_HEADER, MOCK_USERS } from '@/features/users';
 import { as, createTestContext, featurePath, type TestContext } from './test-app';
@@ -8,6 +11,16 @@ import { as, createTestContext, featurePath, type TestContext } from './test-app
 /** Reads `a.b.0.c` out of a JSON value. */
 const pick = (value: unknown, dotted: string): unknown =>
   dotted === '' ? value : dotted.split('.').reduce<unknown>((v, key) => (v as Record<string, unknown> | undefined)?.[key], value);
+
+/** The first bytes of each kind of media file a scenario can send (the rest is filler). */
+const MAGIC: Record<string, number[]> = {
+  mpeg: [0x49, 0x44, 0x33, 0x04, 0, 0, 0, 0, 0, 0, 0, 0],
+  wav: [0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x41, 0x56, 0x45],
+  png: [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0],
+  jpeg: [0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0, 0, 0, 0, 0],
+  webp: [0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50],
+  text: [0x68, 0x65, 0x6c, 0x6c, 0x6f, 0x20, 0x77, 0x6f, 0x72, 0x6c, 0x64, 0x21],
+};
 
 /**
  * Steps for scenarios that call MCP tools straight through the registry of a fully wired app (mock or Postgres),
@@ -28,6 +41,7 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
 
   /** Calls into the phonics repository since counting started (the repository object is wrapped once per context). */
   let phonicsCalls = 0;
+  let uploadTemp: string | undefined;
   const callCounts = new Map<string, number>();
 
   beforeEach(async () => {
@@ -54,6 +68,8 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
 
   afterEach(() => {
     ctx.dispose();
+    if (uploadTemp) rmSync(uploadTemp, { recursive: true, force: true });
+    uploadTemp = undefined;
   });
 
   const authenticate = async (): Promise<ToolContext | null> => {
@@ -65,6 +81,26 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
     const minted = await mintToken(ctx, permission, owner);
     ownerEmail = minted.ownerEmail;
     headers = `Bearer ${minted.raw}`;
+  });
+
+  /** Media payloads: `{{name}}` in a tool call becomes the base64 text. `size` bytes, the first ones are the type's magic number. */
+  given(/^a base64 "(mpeg|wav|png|jpeg|webp|text)" payload(?: of (\d+) bytes)? remembered as "(.*)"$/, (kind: string, size: string | undefined, name: string) => {
+    const head = MAGIC[kind] ?? [];
+    const bytes = Buffer.alloc(Math.max(Number(size ?? 64), head.length), 7);
+    Buffer.from(head).copy(bytes);
+    remembered.set(name, bytes.toString('base64'));
+  });
+
+  /** Recreates the app with its upload temp folder inside a folder the scenario can look into (before any token is minted). */
+  given('the upload temp folder is watched', async () => {
+    ctx.dispose();
+    uploadTemp = mkdtempSync(path.join(tmpdir(), 'cl-mcp-watch-'));
+    ctx = createTestContext({ uploadLimits: { tempRoot: uploadTemp } });
+    await ctx.ready;
+  });
+
+  then('the upload temp folder is empty', () => {
+    expect(uploadTemp ? readdirSync(uploadTemp) : ['(not watched)']).toEqual([]);
   });
 
   given(/^the token's owner is removed$/, async () => {

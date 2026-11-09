@@ -270,6 +270,26 @@ Input `{ language }`. Freezes the language's library as an immutable snapshot an
 `unchanged: false`. When nothing changed since the latest snapshot, nothing is stored: the latest is returned with
 `unchanged: true`. `createdBy` is the token owner's email. The snapshot id is the affected id in the write log.
 
+### `library_set_audio`
+
+- **Requires**: `edit`
+- **Annotations**: readOnly=false, destructive=false, idempotent=true
+
+Input `{ id }` or `{ key }`, optional `soundId`, `mimeType` (`audio/mpeg`, `audio/wav`, `audio/ogg`, `audio/webm`) and
+`dataBase64` (at most 5 MB decoded; the size is checked before decoding). Sets or replaces the audio of a word, syllable,
+sentence or grapheme sound. A grapheme needs `soundId` (audio belongs to a sound); other types refuse it; a phoneme has no
+audio. The same checks as the REST upload apply: accepted type, not empty, bytes that match the type (a WAV file labelled
+MPEG is refused). Returns the asset as `library_get_asset` does, with `audioState: "linked"` and an absolute `audioUrl`.
+Nothing is stored when a check fails. Example: `{ "key": "sw.word.kitabu", "mimeType": "audio/mpeg", "dataBase64": "SUQz..." }`.
+
+### `library_remove_audio`
+
+- **Requires**: `edit`
+- **Annotations**: readOnly=false, destructive=true, idempotent=true
+
+Input `{ id }` or `{ key }`, and `soundId` for a grapheme. Removes the audio file; nothing happens when there is none.
+Returns `{ removed: true }`.
+
 ### Languages
 
 ### `languages_list`

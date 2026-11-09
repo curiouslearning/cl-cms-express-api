@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { LibraryToolDeps } from '../library.tool-support';
+import { invalidField, type LibraryToolDeps } from '../library.tool-support';
 import { defineAdapter } from './adapter';
 
 const text = z.string().normalize('NFC').trim().min(1, 'Text is required').max(500).describe('The sentence, 1 to 500 characters. Unique in the language.');
@@ -37,5 +37,15 @@ export const sentenceAdapter = ({ library }: Pick<LibraryToolDeps, 'library'>) =
       library.sentences.update(id, { ...(input.text === undefined ? {} : { text: input.text }), ...(input.gloss === undefined ? {} : { gloss: input.gloss }) }),
     remove: async (_ctx, id) => {
       await library.sentenceMedia.deleteAsset(id);
+    },
+    audio: {
+      set: async (_ctx, { id }, soundId, file) => {
+        if (soundId !== undefined) throw invalidField('soundId', 'Only a grapheme has sounds: do not give "soundId"');
+        await library.sentenceMedia.putAudio(id, file);
+      },
+      remove: async (_ctx, { id }, soundId) => {
+        if (soundId !== undefined) throw invalidField('soundId', 'Only a grapheme has sounds: do not give "soundId"');
+        await library.sentenceMedia.deleteAudio(id);
+      },
     },
   });

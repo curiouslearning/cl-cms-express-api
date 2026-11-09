@@ -1,5 +1,4 @@
 import { defineTool, type ToolModule } from '@/features/mcp';
-import type { LibraryAssetDetail, LibraryAssetSummary } from '../library.types';
 import {
   assetDetailSchema,
   assetRefSchema,
@@ -15,29 +14,13 @@ import { sentenceAdapter } from './asset-types/sentence';
 import { syllableAdapter } from './asset-types/syllable';
 import { wordAdapter } from './asset-types/word';
 import { createLibraryReferenceResolver } from './library.references';
+import { mediaTools } from './library.media-tools';
 import { soundTools } from './library.sound-tools';
 import { snapshotTools } from './library.snapshot-tools';
 import { writeTools } from './library.write-tools';
-import { absoluteUrl, requireLanguage, resolveAssetId, type LibraryToolDeps } from './library.tool-support';
+import { detailWithAbsoluteUrls, requireLanguage, resolveAssetId, withAbsoluteUrl, type LibraryToolDeps } from './library.tool-support';
 
 const READ = { readOnlyHint: true, destructiveHint: false, idempotentHint: true } as const;
-
-const withAbsoluteUrl = <T extends LibraryAssetSummary>(base: string, asset: T): T => ({ ...asset, audioUrl: absoluteUrl(base, asset.audioUrl) });
-
-const detailWithAbsoluteUrls = (base: string, asset: LibraryAssetDetail): LibraryAssetDetail => {
-  const withUrls = withAbsoluteUrl(base, asset);
-  const { detail } = withUrls;
-  if (detail.type === 'grapheme' || detail.type === 'phoneme') {
-    return { ...withUrls, detail: { ...detail, sounds: detail.sounds.map((sound) => ({ ...sound, audioUrl: absoluteUrl(base, sound.audioUrl) })) } };
-  }
-  if (detail.type === 'word') {
-    return {
-      ...withUrls,
-      detail: { ...detail, segments: detail.segments.map((s) => ({ ...s, sound: { ...s.sound, audioUrl: absoluteUrl(base, s.sound.audioUrl) } })) },
-    };
-  }
-  return withUrls;
-};
 
 /** The language library's tools (spec 021): called through the registry, backed by the service layer. */
 export function libraryTools(deps: LibraryToolDeps): ToolModule {
@@ -50,6 +33,7 @@ export function libraryTools(deps: LibraryToolDeps): ToolModule {
     syllables: (language) => deps.library.syllables.list(language),
     sentences: (language) => deps.library.sentences.list(language),
   });
+  const adapters = [phonemeAdapter(deps), graphemeAdapter(deps), wordAdapter(deps, resolver), syllableAdapter(deps), sentenceAdapter(deps), ...(deps.extraAdapters ?? [])];
   for (const { slot, form } of deps.extraReferenceForms ?? []) resolver.register(slot, form);
   return {
     tools: [
@@ -106,7 +90,8 @@ export function libraryTools(deps: LibraryToolDeps): ToolModule {
       }),
       ...snapshotTools(deps),
       ...soundTools(deps, resolver),
-      ...writeTools(deps, [phonemeAdapter(deps), graphemeAdapter(deps), wordAdapter(deps, resolver), syllableAdapter(deps), sentenceAdapter(deps), ...(deps.extraAdapters ?? [])]),
+      ...writeTools(deps, adapters),
+      ...mediaTools(deps, adapters),
     ],
   };
 }

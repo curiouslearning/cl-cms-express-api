@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { LibraryToolDeps } from '../library.tool-support';
+import { invalidField, type LibraryToolDeps } from '../library.tool-support';
 import { defineAdapter } from './adapter';
 
 const text = z.string().normalize('NFC').trim().min(1, 'Text is required').max(100).describe('The syllable, 1 to 100 characters. Unique in the language.');
@@ -27,5 +27,15 @@ export const syllableAdapter = ({ library }: Pick<LibraryToolDeps, 'library'>) =
     update: (_ctx, { id }, input) => library.syllables.update(id, input.text === undefined ? {} : { text: input.text }),
     remove: async (_ctx, id) => {
       await library.syllableMedia.deleteAsset(id);
+    },
+    audio: {
+      set: async (_ctx, { id }, soundId, file) => {
+        if (soundId !== undefined) throw invalidField('soundId', 'Only a grapheme has sounds: do not give "soundId"');
+        await library.syllableMedia.putAudio(id, file);
+      },
+      remove: async (_ctx, { id }, soundId) => {
+        if (soundId !== undefined) throw invalidField('soundId', 'Only a grapheme has sounds: do not give "soundId"');
+        await library.syllableMedia.deleteAudio(id);
+      },
     },
   });
