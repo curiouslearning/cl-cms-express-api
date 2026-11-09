@@ -75,7 +75,6 @@ interface AssetTypeAdapter<T extends AssetType> {
   delete(ctx, id): Promise<void>;          // throws REFERENCED etc.
   findByNaturalKey(language, key): Promise<ExistingRow | undefined>;
   plan(language, items): Promise<PlanItem[]>;     // resolves references, validates, classifies
-  apply(language, plan): Promise<'ok' | ApplyFailure>;   // one transaction (repository applyBatch)
   audio?: { target: 'asset' | 'sound'; put; remove };    // word, syllable, sentence: asset; grapheme: sound
   image?: { put; remove };                               // grapheme only
 }
@@ -96,17 +95,25 @@ interface UpsertPlan {
 `before`/`after` hold only the fields that differ plus identifying ones (`text`; `gloss`, `tags`, `segments` as text
 labels; a grapheme's `sounds` as phoneme labels; a phoneme's `ipa`).
 
-## New repository methods (the only persistence change)
+## New repository methods and the unit of work (the only persistence change)
 
 | Port | Method | Notes |
 |---|---|---|
 | `LibraryRepository` | `findAssetByKey(key): Promise<LibraryAssetRecord \| undefined>` | live rows only |
-| `TextAssetRepository` | `applyBatch(language, ops): Promise<'ok' \| 'no-language' \| BatchFailure>` | syllables, sentences; one transaction incl. registry |
-| `PhonicsRepository` | `applyBatch(language, ops): Promise<'ok' \| 'no-language' \| BatchFailure>` | phonemes, graphemes+sounds, words+segments; one transaction incl. registry |
+| `TextAssetRepository` | `insertMany(rows, tx)`, `updateMany(patches, tx)` | syllables, sentences; own table only |
+| `PhonicsRepository` | `insertPhonemes/updatePhonemes`, `insertGraphemes/updateGraphemes`, `insertGraphemeSounds`, `insertWords/updateWords`, `insertWordSegments` (each `(rows, tx)`) | one table per method |
+| `UnitOfWork` (`src/shared/data/`) | `run<T>(fn: (tx: UnitTx) => Promise<T>): Promise<T>` | commit on resolve, undo every write through `tx` on reject (mock `atomic`/`MockUnit`; Postgres `db.transaction`) |
 
-`ops` = `{ op: 'insert' | 'update'; row | patch; soundIds?; sounds? }[]`; `BatchFailure` = `{ index: number;
-reason: 'taken' | 'missing' | 'not-found' }`. A failure rolls back the whole batch (mock: `atomic` undo; Postgres:
-the transaction), registry writes included. No delete op exists. Records are the existing `*Record` types.
+No batch method writes the registry or any other table (research R18); the registry is written by the workflow through
+the existing `AssetRegistryWriter` with the same `tx`. A batch method that cannot write item *n* throws
+`BatchError { index, reason: 'taken' | 'missing' | 'not-found' }`, which rejects the unit and rolls back everything.
+No delete op exists. Records are the existing `*Record` types.
+
+## UpsertAssetsWorkflow
+
+`apply(language, type, plan): Promise<{ touched: string[] }>` in `src/features/library/mcp/library.upsert.workflow.ts`;
+steps `resolveReferences` -> `writeAssets` -> `writeSoundsAndSegments` -> `writeRegistryEntries` -> `collectTouched`
+(plan.md "Workflow class"). Inputs and result are plain data.
 
 ## Write log line
 

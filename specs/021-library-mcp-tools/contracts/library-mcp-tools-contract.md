@@ -65,7 +65,7 @@ naming the segment index; with none, VALIDATION. Sound ids pass through as in RE
 - Dry run (default): reads only; the plan and its `planHash`.
 - Apply: recompute the plan; `expectedPlanHash` given and different -> `CONFLICT` ("The library changed since the
   dry run. Run library_upsert_assets again with dryRun true and review the new plan"); any conflict -> `CONFLICT`
-  with the conflicts in `details`; otherwise one transaction; the result has the same shape with `applied: true`.
+  with the conflicts in `details`; otherwise the `UpsertAssetsWorkflow` applies it in one transaction (all or nothing, registry entries included); the result has the same shape with `applied: true`.
 - Order hint (in the description): phonemes, graphemes (+ sounds), words, syllables, sentences.
 
 ## Errors (all tools)

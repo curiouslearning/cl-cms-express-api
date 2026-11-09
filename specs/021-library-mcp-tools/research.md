@@ -99,13 +99,14 @@ again", "Fix `items[3].segments[1]` and retry"): the hint table lives in the reg
 
 Transactions today are **per repository, per row**: each `insert`/`update`/`delete` on `PhonicsRepository` and
 `TextAssetRepository` opens its own transaction and calls the registry writer inside it. A batch of up to 500 items
-is therefore **not** atomic by composing today's methods. Decision: add one bulk method to each repository, run in a
-single transaction with the registry writes: `PhonicsRepository.applyBatch(language, ops)` (graphemes with their
-sounds, phonemes, words with their segments) and `TextAssetRepository.applyBatch(language, ops)` (syllables, sentences),
-mock (`atomic`/`MockUnit` undo, as the existing mock writes) and Postgres (one `db.transaction`, language row locked
-first, rows by sorted id, as the existing lock order), with repository contract scenarios (success; rollback of the
-whole batch when item *n* fails; registry rows commit or roll back with it). One call has one `type`, so one
-repository, so one transaction: this is why the ticket's "one `type` per call" makes the transactional apply feasible.
+is therefore **not** atomic by composing today's methods. Decision (revised by R18): a shared `UnitOfWork` and narrow
+batch write methods that take its transaction handle, composed by the `UpsertAssetsWorkflow` class (research R18), in
+one transaction with the registry writes. The mock uses the same boundary (`atomic`/`MockUnit` undo, as the existing
+mock writes) and Postgres one `db.transaction` (language row locked first, rows by sorted id, as the existing lock
+order), with repository contract scenarios (success; typed failure at item *n*; a rolled-back unit leaves nothing) and
+workflow scenarios (rollback of the whole upsert, registry rows included). One call has one `type`, so the workflow's
+steps touch one asset table plus its sound/segment table and the registry: this is why the ticket's "one `type` per
+call" keeps the apply tractable.
 References inside a call (word segments, grapheme sounds) must exist **before** the call, which is why the import
 order is phonemes, graphemes, words (so an unresolved reference is a conflict, never an in-batch dependency).
 
@@ -277,11 +278,36 @@ grapheme whose phoneme is not yet known when the word is entered).
 **Batching**: whatever the storage, resolution runs on write and is batched: one query per reference form per batch,
 never one per segment.
 
+## R18. Workflow classes, no repository side-effects, no triggers (2026-11-09 rule)
+
+**Rule** (set by the user for this API): no database triggers and no model or repository side-effects. An operation
+that writes several models in order lives in an explicit, self-documenting **workflow class**: the class owns the
+transaction, lists its steps by name and in order, and each step says what it does to which model. A repository method
+writes **only its own table** and accepts the workflow's transaction handle. Workflow classes may later run as jobs or
+queue consumers, so their inputs and results are plain data.
+
+**Decision for this ticket**: the upsert apply is `UpsertAssetsWorkflow` in `src/features/library/mcp/` (plan.md
+"Workflow class"); the repositories get narrow batch methods (`insertMany`/`updateMany` per table, grapheme sounds and
+word segments as their own methods), a shared `UnitOfWork` (`src/shared/data/`) supplies the transaction on mock and
+Postgres, and registry entries are written by the workflow's `writeRegistryEntries` step through the existing
+`AssetRegistryWriter`. The earlier plan's `PhonicsRepository.applyBatch` and `TextAssetRepository.applyBatch`, which
+wrote registry rows inside, are dropped. Dry run, `planHash`, all-or-nothing (D2) and the 500-item cap are unchanged.
+Cross-feature access stays through ports wired in `buildCms`, so the workflow imports no other feature.
+
+**Known debt, not refactored here**: the single-row methods added by CLT-121 (`PhonicsRepository` and
+`TextAssetRepository` insert/update/delete, and `LibraryRepository` writes) call the registry writer inside their own
+transactions (`registry.register`/`touch` in `phonics.repository.*.ts`, `library.textassets.*.ts`). That conflicts
+with this rule. This ticket leaves them unchanged (REST behaviour and its contract scenarios stay as they are) and
+adds nothing in that style; a follow-up should move those registry writes into workflow classes.
+
 ## Alternatives considered
 
 - **Tools in `src/features/mcp/`**: rejected by the ticket (design rule 1); MCP core would import every feature.
 - **A dependency such as `zod-to-json-schema`**: unnecessary on Zod 4.
 - **Composing existing per-row repository methods for the apply**: not atomic; rejected (R7).
+- **`applyBatch` on each repository, writing registry rows inside**: hides a multi-table write inside one repository
+  method; rejected by the workflow-class rule (R18).
+- **A database trigger to maintain registry rows**: rejected by the no-triggers rule (R18).
 - **A hash of the whole library**: would refuse unrelated edits; the plan hash covers only the rows the batch touches.
 - **Partial apply with conflicts reported**: rejected by D2.
 - **`McpServer.registerTool` driven from `registry.tools()`**: simpler, but validates before permission and reshapes

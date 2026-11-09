@@ -20,8 +20,9 @@ and the docs "Connect a client" and "Add a tool module". `mcp-tokens` gains a pr
 bearer strategy is rebuilt on. The library feature gains `src/features/library/mcp/` with `libraryTools(deps)`, tool
 schemas reusing the REST validation schemas, and one adapter per asset type; the languages feature gains
 `languages_list`. `buildCms` registers the modules like routers and mounts the endpoint. The generic tools dispatch on `type` to adapters; the
-upsert plans in memory (dry run, `planHash`) and applies through new per-repository `applyBatch` methods that run one
-transaction with the registry writes. References inside items go through a reusable reference resolver (A1). No
+upsert plans in memory (dry run, `planHash`) and applies through an `UpsertAssetsWorkflow` class that owns one
+transaction and runs named steps in order, each calling narrow batch methods that write only their own table
+(no repository writes another table or the registry as a side-effect: research R18). References inside items go through a reusable reference resolver (A1). No
 migration, no REST change; the only OpenAPI change is the single `/api/mcp` `post`.
 
 ## Technical Context
@@ -46,7 +47,7 @@ commit per task).
 | II Types | Handlers typed through `defineTool<I, O>`; the registry erases types behind it, no `any`. Inputs are `z.infer` of reused REST schemas; records are the existing `*Record` types. |
 | III BDD | Each task writes `*.mcp.feature` scenarios first (red), committed with the code; mock (`npm test`) and Postgres (`npm run test:db`). Repository additions get contract scenarios that both implementations pass. |
 | IV Boundaries | Every tool input is parsed by its Zod schema before the handler; tool errors are typed `ToolError`s mapped from `AppError`; internals never leak (`INTERNAL`). |
-| V Persistence | Only repository methods are added (`findAssetByKey`, `applyBatch` x2): mock and Postgres, contract-tested, transactional with the registry. No migration. |
+| V Persistence | Only repository methods are added (`findAssetByKey` and narrow per-table batch writes that take the unit-of-work handle, no side-effects) plus a shared `UnitOfWork`: mock and Postgres, contract-tested. The registry is written by the workflow, not by a repository. No migration. |
 | VII Simplicity | One registry, one definition shape, one adapter interface, one reference resolver; stateless transport (no session store); per-instance in-memory limits; one new dependency, justified in research R11. |
 | VIII Revertable | 28 tasks, one commit each, each leaving the gates green; the catalogue/contract test is wired in T005 so tool tasks add their entry in the same commit. |
 
@@ -72,10 +73,12 @@ src/features/library/mcp/           (new)
   library.tool-schemas.ts           tool input/output schemas, built from *.validation.ts and the adapters
   library.tool-support.ts           AssetRef resolver (id|key), base64 + temp-file helper, write logging helper
   library.references.ts             reusable reference resolver: per-type reference forms (A1)
-  library.upsert.ts                 planner (dry run, planHash), apply
+  library.upsert.ts                 planner (dry run, planHash)
+  library.upsert.workflow.ts        UpsertAssetsWorkflow: the apply (see "Workflow class")
   asset-types/                      adapter.ts (interface) + grapheme.ts phoneme.ts word.ts syllable.ts sentence.ts
-src/features/library/               (changed)  index.ts exposes `services`; findAssetByKey; applyBatch on text assets
-src/features/phonics/               (changed)  index.ts exposes `services`; applyBatch on PhonicsRepository (mock + postgres)
+src/features/library/               (changed)  index.ts exposes `services`; findAssetByKey; insertMany/updateMany on text assets
+src/features/phonics/               (changed)  index.ts exposes `services`; narrow batch writes on PhonicsRepository (mock + postgres)
+src/shared/data/                    (changed)  UnitOfWork port + mock and Postgres implementations
 src/features/languages/mcp/         (new)      languages.tools.ts: languagesTools(deps) with languages_list; index export
 src/app.ts                          (changed)  `Access` gains 'token' + guard; /api/mcp mount (jsonLimit 8mb, MCP_ENABLED);
                                                mcp registry built; Cms.mcp; mcp.register(libraryTools, languagesTools);
@@ -113,15 +116,15 @@ docs/mcp-tools.md                   (new)      the tool catalogue + "Connect a c
 4. **CRUD (T018-T021)**: adapters, reference resolver, `library_create/update/delete_asset`, grapheme and word adapters
    (segments), grapheme sound tools, `library_create_snapshot`.
 5. **Media (T022-T023)**: audio and image tools.
-6. **Upsert (T024-T026)**: repository `applyBatch`, planner and dry run, apply with hash check and rollback.
+6. **Upsert (T024-T026)**: narrow batch writes + `UnitOfWork`, planner and dry run, `UpsertAssetsWorkflow` with hash check and rollback.
 7. **Hardening (T027-T028)**: authorization matrix, write log and rate limits across tools, final gates.
 
 ## Risks
 
-- **Atomic apply needs new repository methods on two repositories** (R7). It is the largest task (T016); it mirrors
-  the existing registry-inside-transaction pattern and is covered by contract scenarios on mock and Postgres,
-  including whole-batch rollback. If the Postgres lock order is wrong, deadlocks appear under concurrent REST edits:
-  take the language row, then rows by sorted id, as phonics already does.
+- **Atomic apply spans several tables and two features' repositories** (R7, R18). It is the largest task (T024 + T026);
+  the workflow owns the transaction through a shared `UnitOfWork`, and every step is covered by scenarios on mock and
+  Postgres, including whole-workflow rollback. If the Postgres lock order is wrong, deadlocks appear under concurrent
+  REST edits: take the language row, then rows by sorted id, as phonics already does.
 - **Word segments are sound ids, not graphemes** (A1): resolved by the reference resolver; storage unchanged.
 - **SDK dependency tree** (R11): large transitive set (ajv, hono, jose, cors, express-rate-limit, ...), mostly unused
   client/OAuth/SSE parts; T006 audits it and stops on a high finding. The SDK must work with Express 5 and zod 4 (it
@@ -134,3 +137,24 @@ docs/mcp-tools.md                   (new)      the tool catalogue + "Connect a c
   merge must be coordinated with every ticket blocked by CLT-155.
 - **Base64 size**: bounded before decoding (R8); the transport allows 8 MB (FR-031).
 - **Hidden coupling to REST messages**: tool errors reuse REST messages; a message change changes tool text only (hint table is separate).
+
+## Workflow class (R18)
+
+`UpsertAssetsWorkflow` lives in **`src/features/library/mcp/library.upsert.workflow.ts`** (next to the tools and the
+planner that use it, not in `src/features/mcp/`, which imports no feature). `buildCms` constructs it with ports only:
+the `UnitOfWork`, the phonics batch writers (passed as a port, never imported), the text-asset batch writers, the
+registry writer and a logger. It exposes one public method, `apply(language, type, plan)`, which opens the unit of work
+and runs these steps in order; each step is a method whose doc comment names the model it writes:
+
+1. `resolveReferences`: batched, one query per reference kind (phoneme labels, grapheme ids/text, sound ids): reads only.
+2. `writeAssets`: inserts/updates the asset rows of the call's one `type` (phonemes, graphemes, words, syllables or
+   sentences) with that type's batch methods: its own table only.
+3. `writeSoundsAndSegments`: grapheme sounds (`insertGraphemeSounds`) or word segments (`insertWordSegments`): the sound
+   and segment tables only; skipped for the other types.
+4. `writeRegistryEntries`: `register` for each created asset and `touch` for each changed one through the registry
+   writer, inside the same unit: the registry table only.
+5. `collectTouched`: returns the affected asset ids for the write log (no write).
+
+A failure in any step rejects `run`, so the unit undoes every write of steps 2-4. Nothing outside this class writes
+more than one model during an upsert; reading the class is reading the whole operation. A workflow keeps its inputs
+and outputs plain data so it can later run as a job or from a queue.

@@ -215,14 +215,21 @@ scenarios in the same commit (the contract scenario fails otherwise). No migrati
 
 ## Phase 6: Upsert
 
-- [ ] T024 [US4] Repository `applyBatch` (atomic, with registry writes).
-  - **Red first**: contract scenarios for `TextAssetRepository.applyBatch` (syllables, sentences) and
-    `PhonicsRepository.applyBatch` (phonemes, graphemes + sounds, words + segments), mock and Postgres: inserts and
-    updates in one call commit together with their registry rows; a unique clash, a missing reference or a vanished row at item
-    *n* returns `{ index: n, reason }` and **nothing** of the batch (registry rows included) remains; unknown
-    language returns `no-language`; ties in lock order do not deadlock two concurrent batches (Postgres).
-  - **Add**: `applyBatch` on both ports, both mocks (`atomic` undo) and both Postgres repositories (one transaction,
-    language row locked, rows by sorted id).
+- [ ] T024 [US4] Narrow batch write methods and the shared unit of work (no repository side-effects).
+  - **Red first**: contract scenarios, mock and Postgres, for the new batch methods: `PhonicsRepository`
+    `insertPhonemes/updatePhonemes`, `insertGraphemes/updateGraphemes`, `insertGraphemeSounds`, `insertWords/updateWords`,
+    `insertWordSegments`, and `TextAssetRepository` `insertMany/updateMany` (syllables, sentences). Each writes **only
+    its own table** (a scenario asserts that no registry row, no other table and no other model changes: a call inside a
+    unit that is then rolled back leaves nothing, and a call that is committed leaves **no registry row**); each takes the
+    unit's transaction handle; a unique clash, a missing row or a vanished row at item *n* throws a typed `BatchError
+    { index, reason }`. `UnitOfWork.run(fn)`: commits when `fn` resolves, undoes every write made through the unit when
+    it rejects (mock: `atomic`/`MockUnit` undo; Postgres: one `db.transaction`), and rolls back a write made by any
+    repository or by the registry writer that received the same handle. Row locks: the language row first, then rows
+    by sorted id (Postgres; two concurrent batches do not deadlock). Existing single-row methods behave as before.
+  - **Add**: a `UnitOfWork` port in `src/shared/data/` (opaque handle type, `run`), its mock and Postgres
+    implementations, the batch methods on both ports, both mocks and both Postgres repositories (each method takes the
+    handle as its last argument and writes its own table only), `index.ts` exports. **No** `applyBatch`, and no
+    registry call inside any new method (research R18).
 
 - [ ] T025 [US4] Upsert planner and dry run.
   - **Red first**: `library.upsert.mcp.feature`: dry run (default) of new, changed and unchanged items for each of the 5
@@ -233,13 +240,18 @@ scenarios in the same commit (the contract scenario fails otherwise). No migrati
     removed; the tool description lists the import order.
   - **Add**: `library.upsert.ts` planner, per-adapter `plan`, `library_upsert_assets` (dry-run path), catalogue.
 
-- [ ] T026 [US4] Upsert apply: transaction, `expectedPlanHash`, all-or-nothing.
+- [ ] T026 [US4] `UpsertAssetsWorkflow`: ordered steps in one transaction, `expectedPlanHash`, all-or-nothing.
   - **Red first**: `library.upsert.apply.mcp.feature`: `dryRun: false` applies the plan (rows, registry keys, and a
     repeat run reports all unchanged); a plan with any conflict is `CONFLICT` listing them and writes nothing (D2);
     `expectedPlanHash` that matches applies, one that does not (a REST edit between dry run and apply) is `CONFLICT`
-    with "dry-run again" and writes nothing; a failure injected at item *n* rolls everything back (mock and
-    Postgres); an upload token is FORBIDDEN; the write log carries every affected asset id.
-  - **Add**: apply path via `applyBatch`, hash comparison, `touched` ids, catalogue update.
+    with "dry-run again" and writes nothing; a failure injected at item *n* (and, separately, at each named step) rolls
+    everything back, registry rows included (mock and Postgres); an upload token is FORBIDDEN; the write log carries
+    every affected asset id; an architecture scenario: the workflow is the only code that writes registry entries for
+    an upsert (no new repository method calls the registry writer) and its step list is the documented one, in order.
+  - **Add**: `src/features/library/mcp/library.upsert.workflow.ts` with `UpsertAssetsWorkflow` (plan.md "Workflow
+    class"): the transaction owner, steps named and ordered as `resolveReferences` -> `writeAssets` ->
+    `writeSoundsAndSegments` -> `writeRegistryEntries` -> `collectTouched`, each a method whose doc comment states what
+    it does to which model; hash comparison before the transaction opens; catalogue update.
 
 ## Phase 7: Hardening
 
@@ -268,7 +280,7 @@ T005 in order: T006 -> T007 -> T008 -> T009 -> T010; T011 needs T009; T012 needs
 reads start after T013 so the registry and the server are testable before any library tool (T017 `languages_list` may
 run any time after T005). T014 before T015. T015 before T016. T018 before T019 and T020; T019 before T020 (graphemes)
 and before T025 for word/grapheme planning. T022, T023 need T018-T019. T024 may start after T014 (independent of
-tools) but must land before T026. T025 needs T018-T019 and T024's types. T027 and T028 last.
+tools) but must land before T026. T025 needs T018-T019. T026 needs T024 and T025. T027 and T028 last.
 
 Later feature tickets (CLT-156 languages, manifests, gameplay data, game library, review, publish request) are blocked by
 CLT-155 and add a `ToolModule` only; none of them is in this task list.

@@ -337,7 +337,7 @@ token and bad credentials; read the status codes and headers below.
   a SHA-256 over the canonical plan including the before-state of every changed item.
 - **FR-019**: Apply (`dryRun: false`) MUST recompute the plan; with `expectedPlanHash` it refuses with CONFLICT when
   the hash differs. A plan with any conflict is refused with CONFLICT listing them and writes nothing (D2). Otherwise
-  every write runs in one transaction with its registry writes (all or nothing, on the mock and on Postgres). The tool
+  every write runs in one transaction with its registry writes, applied by an explicit `UpsertAssetsWorkflow` (all or nothing, on the mock and on Postgres). The tool
   description states the import order: phonemes, graphemes (+ sounds), words, syllables, sentences.
 
 **Errors, docs, tests**
@@ -443,4 +443,4 @@ these win.
   client" and "Add a tool module" docs. (FR-035 to FR-038)
 - **A1 / A2 / A3**: word segments through the reusable reference resolver, `language` everywhere, absolute URLs
   (see Assumptions). `library_set_audio` also accepts `assetKey`; `library_add_grapheme_sound` accepts a phoneme by id
-  or label; `INTERNAL` is accepted; upsert stays all-or-nothing with the `applyBatch` repository methods.
+  or label; `INTERNAL` is accepted; upsert stays all-or-nothing, applied by the `UpsertAssetsWorkflow` class over narrow per-table batch writes (research R18).
