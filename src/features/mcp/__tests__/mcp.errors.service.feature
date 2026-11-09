@@ -120,3 +120,30 @@ Feature: callTool checks permission, validates input, maps errors and logs write
     Then the call should fail with "INTERNAL"
     And the failure message should not contain "secret cause"
     And the cause should be logged at error level with the tool "a_zod" and the token id
+
+  Scenario: Every tool that is not read-only is logged as a write, an upload tool included
+    Given a registered tool "a_upload" that requires "upload" and touches the assets "id-1" and "id-2"
+    When an "upload" token owned by an "admin" calls "a_upload" with {}
+    Then there should be exactly 1 "mcp tool write" log line
+    And the write log line should have tool "a_upload", the token id, assetIds "id-1,id-2" and ok true
+
+  Scenario: A denied write attempt logs one warning with the tool, the token id and the reason
+    Given a registered tool "a_edit" that requires "edit" and echoes its input
+    When an "upload" token owned by an "admin" calls "a_edit" with {}
+    Then the call should fail with "FORBIDDEN"
+    And there should be exactly 1 "mcp tool denied" warning with tool "a_edit", the token id and the reason "forbidden"
+    And there should be exactly 0 "mcp tool write" log line
+
+  Scenario: An unknown tool name is logged as denied too, whoever asks
+    Given a registered tool "a_edit" that requires "edit" and echoes its input
+    When an "edit" token owned by an "admin" calls "no_such_tool" with {}
+    Then there should be exactly 1 "mcp tool denied" warning with tool "no_such_tool", the token id and the reason "unknown tool"
+    When an "upload" token owned by an "admin" calls "other_missing" with {}
+    Then there should be exactly 2 "mcp tool denied" warnings
+    And the last denied warning should have the tool "other_missing"
+
+  Scenario: A read call is not logged as denied or as a write
+    Given a registered tool "a_read" that requires "read" and echoes its input
+    When an "upload" token owned by an "admin" calls "a_read" with {}
+    Then there should be exactly 0 "mcp tool denied" warnings
+    And there should be exactly 0 "mcp tool write" log line

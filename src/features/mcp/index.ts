@@ -19,4 +19,4 @@ export type { JsonSchema } from './mcp.schema';
 export type { McpConfig } from './mcp.config';
 export { mcpContextOf, setMcpContext } from './mcp.locals';
 export { closeWhenDone, createMcpServer, MCP_SERVER_INFO } from './mcp.server';
-export { mcpRouter } from './mcp.http';
+export { mcpRequestLimiter, mcpRouter } from './mcp.http';

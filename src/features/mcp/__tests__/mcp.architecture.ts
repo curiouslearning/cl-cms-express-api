@@ -24,3 +24,12 @@ export function filesImportingAFeature(dir: string): string[] {
     return offending ? [path.relative(root, file)] : [];
   });
 }
+
+/**
+ * Imports of the SDK's HTTP auth, legacy SSE transport or Express middleware modules in `source`. This server speaks
+ * Streamable HTTP statelessly behind its own token guard, so none of them is used (and none should creep in).
+ */
+export function forbiddenSdkImports(source: string): string[] {
+  const specifiers = [...source.matchAll(/(?:from\s*|import\s*\(\s*|import\s+)(['"])([^'"]+)\1/g)].map((m) => m[2] ?? '');
+  return specifiers.filter((specifier) => /^@modelcontextprotocol\/sdk\/server\/(auth|sse|middleware)(\/|\.js|$)/.test(specifier));
+}

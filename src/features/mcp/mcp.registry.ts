@@ -148,9 +148,14 @@ function compile(tool: RegisteredTool): Entry {
 export function createMcpRegistry({ resolvePrincipal, logger }: McpRegistryDeps): McpRegistry {
   const entries = new Map<string, Entry>();
 
-  /** One `mcp tool write` line per `requires: edit` call, failure included. Never the input, the email or a token. */
+  /** One `mcp tool write` line per call of a tool that is not `requires: read`, failure included. Never the input, the email or a token. */
   const logWrite = (tool: RegisteredTool, ctx: ToolContext, assetIds: ReadonlySet<string>, ok: boolean): void => {
     logger.info('mcp tool write', { tool: tool.name, tokenId: ctx.tokenId, assetIds: [...assetIds], ok });
+  };
+
+  /** A write attempt the caller may not make (or a tool name nobody has): worth a warning, never the input. */
+  const logDenied = (name: string, ctx: ToolContext, reason: string): void => {
+    logger.warn('mcp tool denied', { tool: name.slice(0, 100), tokenId: ctx.tokenId, reason });
   };
 
   const run = async (entry: Entry, ctx: ToolContext, input: unknown, touched: Set<string>): Promise<ToolResult> => {
@@ -205,12 +210,17 @@ export function createMcpRegistry({ resolvePrincipal, logger }: McpRegistryDeps)
       const entry = entries.get(name);
       if (!entry) {
         // A caller that is denied some tools cannot tell a hidden tool from a missing one, so it cannot probe for names.
-        return mayCall(ctx, 'edit') ? unknownTool(name) : forbiddenTool();
+        const canWrite = mayCall(ctx, 'edit');
+        logDenied(name, ctx, canWrite ? 'unknown tool' : 'forbidden or unknown tool');
+        return canWrite ? unknownTool(name) : forbiddenTool();
       }
-      if (!mayCall(ctx, entry.tool.requires)) return forbiddenTool();
+      if (!mayCall(ctx, entry.tool.requires)) {
+        logDenied(name, ctx, 'forbidden');
+        return forbiddenTool();
+      }
       const touched = new Set<string>();
       const result = await run(entry, ctx, input, touched);
-      if (entry.tool.requires === 'edit') logWrite(entry.tool, ctx, touched, result.isError !== true);
+      if (entry.tool.requires !== 'read') logWrite(entry.tool, ctx, touched, result.isError !== true);
       return result;
     },
   };

@@ -48,11 +48,18 @@ Feature: POST /api/mcp speaks stateless MCP over HTTP
       | GET    |
       | DELETE |
 
-  Scenario: A JSON-RPC batch is refused before the transport
-    Given an "edit" token owned by an "admin"
-    When I POST the JSON array [{"jsonrpc":"2.0","id":1,"method":"tools/list"}] to "/api/mcp"
+  Scenario: A JSON-RPC batch is refused before the transport, and no tool in it runs
+    Given a probe tool "probe_write" that requires "edit" and echoes its input
+    And an "edit" token owned by an "admin"
+    When I POST the JSON array [{"jsonrpc":"2.0","id":1,"method":"tools/list"},{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"probe_write","arguments":{}}}] to "/api/mcp"
     Then the response status is 400
     And the response body "error.code" equals -32600
+    And the app should have logged 0 "mcp tool write" lines
+
+  Scenario: A compressed body is refused
+    Given an "edit" token owned by an "admin"
+    When I POST a gzip-encoded JSON-RPC {"jsonrpc":"2.0","id":1,"method":"tools/list"} to "/api/mcp"
+    Then the response status is 415
 
   Scenario: An Accept header without both media types is 406
     Given an "edit" token owned by an "admin"

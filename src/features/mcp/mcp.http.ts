@@ -48,6 +48,17 @@ const logged = (limiter: RequestHandler, bucket: 'requests' | 'writes', logger: 
   }
 };
 
+const limiterClock = (config: Pick<McpConfig, 'now'>): { now?: () => number } => (config.now ? { now: config.now } : {});
+
+/**
+ * The per-owner request bucket (`MCP_RATE_MAX`, every POST). It only needs the context the token guard left in
+ * `res.locals`, so `buildCms` mounts it right after the guard and before the 8 MB body parser: a throttled owner is
+ * refused without a byte of the body being read.
+ */
+export function mcpRequestLimiter({ config, logger }: { config: Pick<McpConfig, 'rateMax' | 'now'>; logger: Logger }): RequestHandler {
+  return logged(createRateLimiter({ max: config.rateMax, windowMs: WINDOW_MS, key: ownerKeyOf, ...limiterClock(config) }), 'requests', logger);
+}
+
 /**
  * `POST /api/mcp`: the MCP Streamable HTTP transport, stateless. Every request gets its own server and transport
  * (no session id, nothing shared between requests) and answers with plain JSON, not an event stream. Mounted behind
@@ -59,14 +70,13 @@ export function mcpRouter({
   logger,
 }: {
   registry: Pick<McpRegistry, 'listTools' | 'callTool' | 'tools'>;
-  config: Pick<McpConfig, 'rateMax' | 'writeRateMax' | 'now'>;
+  config: Pick<McpConfig, 'writeRateMax' | 'now'>;
   logger: Logger;
 }): Router {
   const router = Router();
-  const clock = config.now ? { now: config.now } : {};
-  // Per instance, per owner (two tokens of one owner share both buckets). The per-IP /api limiter still applies.
-  const requests = logged(createRateLimiter({ max: config.rateMax, windowMs: WINDOW_MS, key: ownerKeyOf, ...clock }), 'requests', logger);
-  const writes = logged(createRateLimiter({ max: config.writeRateMax, windowMs: WINDOW_MS, key: ownerKeyOf, ...clock }), 'writes', logger);
+  // Per instance, per owner (two tokens of one owner share both buckets). The per-IP /api limiter still applies. The
+  // request bucket is `mcpRequestLimiter`, mounted before the body parser; this one needs the parsed body.
+  const writes = logged(createRateLimiter({ max: config.writeRateMax, windowMs: WINDOW_MS, key: ownerKeyOf, ...limiterClock(config) }), 'writes', logger);
   // Runs after the body is parsed: only a `tools/call` of a tool that is not read-only is charged to the write bucket.
   // A name no tool has is charged too, so guessing names cannot probe for free.
   const writeBucket: RequestHandler = (req, res, next) => {
@@ -83,7 +93,7 @@ export function mcpRouter({
     writes(req, res, next);
   };
 
-  router.post('/', requests, writeBucket, async (req, res) => {
+  router.post('/', writeBucket, async (req, res) => {
     // Batches are not supported: every call is charged and logged on its own, so a batch could hide a hundred.
     if (Array.isArray(req.body)) {
       rpcError(res, 400, INVALID_REQUEST, 'JSON-RPC batch requests are not supported; send one request per call');

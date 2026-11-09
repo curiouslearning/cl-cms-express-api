@@ -1,3 +1,4 @@
+import { gzipSync } from 'node:zlib';
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
 import { Router } from 'express';
 import request, { type Response } from 'supertest';
@@ -144,6 +145,18 @@ export const mcpHttpSteps: StepDefinitions = ({ given, when, then }) => {
 
   when(/^I POST the JSON-RPC (\{.*\}) to "(.*)" (\d+) times$/, async (json: string, url: string, times: string) => {
     for (let i = 0; i < Number(times); i += 1) await send('post', url, json);
+  });
+
+  when(/^I POST the raw body "(.*)" to "(.*)"$/, async (body: string, url: string) => {
+    await send('post', url, body);
+  });
+
+  when(/^I POST a gzip-encoded JSON-RPC (\{.*\}) to "(.*)"$/, async (json: string, url: string) => {
+    let req = request(ctx.app).post(url).set('Content-Type', 'application/json').set('Content-Encoding', 'gzip');
+    if (authorization !== null) req = req.set('Authorization', authorization);
+    if (accept !== null) req = req.set('Accept', accept);
+    response = await req.send(gzipSync(Buffer.from(json)));
+    statuses.push(response.status);
   });
 
   when(/^I POST the JSON array (\[.*\]) to "(.*)"$/, async (json: string, url: string) => {

@@ -204,6 +204,20 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     expect(JSON.stringify(logs.lines.filter((entry) => entry['level'] === 'error'))).not.toContain(text);
   });
 
+  const deniedLines = () => logs.lines.filter((entry) => entry['msg'] === 'mcp tool denied');
+
+  then(/^there should be exactly (\d+) "mcp tool denied" warnings?$/, (count: string) => {
+    expect(deniedLines()).toHaveLength(Number(count));
+  });
+  then(/^there should be exactly 1 "mcp tool denied" warning with tool "(.*)", the token id and the reason "(.*)"$/, (tool: string, reason: string) => {
+    expect(deniedLines()).toHaveLength(1);
+    expect(deniedLines()[0]).toMatchObject({ level: 'warn', tool, tokenId: 'token-1' });
+    expect(String(deniedLines()[0]?.['reason'])).toContain(reason);
+  });
+  then(/^the last denied warning should have the tool "(.*)"$/, (tool: string) => {
+    expect(deniedLines().at(-1)).toMatchObject({ tool });
+  });
+
   const writeLines = () => logs.lines.filter((entry) => entry['msg'] === 'mcp tool write');
 
   then(/^there should be exactly (\d+) "mcp tool write" log lines?$/, (count: string) => {

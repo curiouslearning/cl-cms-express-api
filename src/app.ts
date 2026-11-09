@@ -5,7 +5,7 @@ import { enginesModule } from '@/features/engines';
 import { healthModule } from '@/features/health';
 import { languagesModule, languagesTools, type LanguagesServiceDeps } from '@/features/languages';
 import { manifestsModule } from '@/features/manifests';
-import { createMcpRegistry, mcpRouter, setMcpContext, type McpConfig, type McpRegistry } from '@/features/mcp';
+import { createMcpRegistry, mcpRequestLimiter, mcpRouter, setMcpContext, type McpConfig, type McpRegistry } from '@/features/mcp';
 import { createBearerStrategy, createTokenPrincipalResolver, mcpTokensModule } from '@/features/mcp-tokens';
 import { libraryModule, libraryTools, type LibraryAssetRecord, type RegistryAsset } from '@/features/library';
 import { phonicsModule, phonicsReferenceProjector, PUBLIC_GRAPHEME_AUDIO_PATH, PUBLIC_WORD_AUDIO_PATH } from '@/features/phonics';
@@ -112,6 +112,10 @@ export interface Mount {
    * so only authenticated callers can send large ones.
    */
   jsonLimit?: string;
+  /** With `jsonLimit`: false refuses compressed (`Content-Encoding`) bodies, 415 (the default accepts gzip and deflate). */
+  jsonInflate?: boolean;
+  /** Run after the access guard and before the body is parsed (cheap, per-caller checks such as a rate limit). */
+  beforeBody?: RequestHandler[];
   /** Readable from any origin without credentials (`Access-Control-Allow-Origin: *`), preflights included. */
   anyOrigin?: boolean;
   /**
@@ -349,7 +353,16 @@ export function buildCms({
     { path: '/api/sentences', access: 'signed-in', router: library.sentences },
     { path: '/api/mcp-tokens', access: 'session', router: mcpTokensModule({ repository: repos.mcpTokens }) },
     // MCP clients (spec 021): token only, behind its own body limit, stateless JSON-RPC.
-    { path: '/api/mcp', access: 'token', router: mcpRouter({ registry: mcp, config: mcpConfig, logger }), jsonLimit: MCP_JSON_LIMIT, enabled: mcpConfig.enabled },
+    {
+      path: '/api/mcp',
+      access: 'token',
+      router: mcpRouter({ registry: mcp, config: mcpConfig, logger }),
+      jsonLimit: MCP_JSON_LIMIT,
+      // The request bucket runs before the 8 MB parser (it needs only the guard's context); the write bucket needs the body.
+      beforeBody: [mcpRequestLimiter({ config: mcpConfig, logger })],
+      jsonInflate: false,
+      enabled: mcpConfig.enabled,
+    },
     { path: '/api/apps', access: 'signed-in', router: apps.apps, jsonLimit: APPS_JSON_LIMIT },
     // Public: launched apps fetch their content from their own origin, without the CMS session (spec 010).
     { path: PUBLIC_CONTENTS_PATH, access: 'public', router: apps.publicContents, anyOrigin: true },
@@ -477,15 +490,15 @@ export function createAppWithCms(deps: AppDeps, extra: { extraMounts?: Mount[] }
   });
   mountRateLimits(app, deps.rateLimits ?? DEFAULT_RATE_LIMITS);
 
-  for (const { path, access, router, jsonLimit, enabled = true } of mounts) {
+  for (const { path, access, router, jsonLimit, jsonInflate, beforeBody = [], enabled = true } of mounts) {
     if (!enabled) {
       app.use(path, (req, _res, next) => {
         next(new NotFoundError(`Route ${req.method} ${req.baseUrl}${req.path} not found`));
       });
       continue;
     }
-    const bodyParser = jsonLimit === undefined ? [] : [express.json({ limit: jsonLimit })];
-    app.use(path, ...guardsFor(access, auth, mcp, deps.publicApiBase), ...bodyParser, router);
+    const bodyParser = jsonLimit === undefined ? [] : [express.json({ limit: jsonLimit, ...(jsonInflate === undefined ? {} : { inflate: jsonInflate }) })];
+    app.use(path, ...guardsFor(access, auth, mcp, deps.publicApiBase), ...beforeBody, ...bodyParser, router);
   }
 
   app.use(notFoundHandler);

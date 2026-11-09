@@ -101,10 +101,15 @@ curl -s https://cms-api.example.org/api/mcp \
 | 405 | `GET` or `DELETE` on the endpoint (`Allow: POST`). There is no event stream and no session. | Use `POST` only. |
 | 406 | `Accept` does not list both `application/json` and `text/event-stream`. | Send `Accept: application/json, text/event-stream`. |
 | 413 | The body is over 8 MB (an audio upload is base64, 5 MB decoded at most). | Send smaller inputs. |
-| 429 | Over the per-owner limits: `MCP_RATE_MAX` requests and `MCP_WRITE_RATE_MAX` write calls per minute (defaults 120 and 30, per instance). | Wait `Retry-After` seconds. |
+| 415 | The body is not `application/json`, or it is compressed (`Content-Encoding`). | Send the plain JSON body. |
+| 429 | Over the per-owner limits: `MCP_RATE_MAX` requests and `MCP_WRITE_RATE_MAX` write calls per minute (defaults 120 and 30, per instance). | Wait `Retry-After` seconds. On a write call the `RateLimit-*` headers show the write bucket. |
 | 404 | The server runs with `MCP_ENABLED=false`. | Ask an admin to turn it on. |
 
 A JSON-RPC batch (an array body) is refused with `400` and JSON-RPC code `-32600`: send one request per call.
+
+Which error body you get: 401, 404, 413, 415, 429 and the `400` for a body that is not valid JSON use the API's standard
+error envelope (`{ "error": { "code", "message" } }`), not JSON-RPC; only the batch `400` and the `405` are JSON-RPC
+error bodies. A tool that fails answers `200` with `isError: true` and the tool error codes above.
 
 ## Add a tool module
 

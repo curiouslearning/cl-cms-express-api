@@ -74,3 +74,17 @@ Feature: MCP rate limits per token owner
     Given the MCP limits are 1 requests and 1 writes per minute
     When I POST the JSON-RPC {"jsonrpc":"2.0","id":1,"method":"tools/list"} to "/api/mcp" 3 times
     Then the statuses of those requests are "401,401,401"
+
+  Scenario: A rate-limited owner is refused before the body is read
+    Given the MCP limits are 1 requests and 1 writes per minute
+    And an "edit" token owned by an "admin"
+    When I POST the JSON-RPC {"jsonrpc":"2.0","id":1,"method":"tools/list"} to "/api/mcp"
+    And I POST the raw body "{this is not json" to "/api/mcp"
+    Then the statuses of those requests are "200,429"
+    And the response error code is "TOO_MANY_REQUESTS"
+
+  Scenario: Without the limit the same raw body is a 400
+    Given the MCP limits are 5 requests and 5 writes per minute
+    And an "edit" token owned by an "admin"
+    When I POST the raw body "{this is not json" to "/api/mcp"
+    Then the response status is 400
