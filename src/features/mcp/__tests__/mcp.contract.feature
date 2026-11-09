@@ -39,3 +39,8 @@ Feature: The tool catalogue and the scenarios cover every registered tool
     And a fixture scenario tagged "@tool:fx_read"
     When the fixture is checked
     Then there should be no problems
+
+  Scenario: The catalogue explains how to connect a client and how to add a tool module
+    Then the catalogue should have the headings "Connect a client" and "Add a tool module"
+    And its Claude Code snippet should name "/api/mcp" and "crmcp_"
+    And its Claude Desktop snippet should name "/api/mcp" and "crmcp_"

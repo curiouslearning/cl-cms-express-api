@@ -1,7 +1,7 @@
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
 import { createTestContext, featurePath } from '@test/support/test-app';
 import type { RegisteredTool, Requires } from '../index';
-import { annotationsLine, contractProblems, readCatalogue, readMcpFeatures } from './mcp.contract';
+import { annotationsLine, codeBlocks, contractProblems, readCatalogue, readMcpFeatures, sectionOf } from './mcp.contract';
 import { makeTool } from './mcp.test-support';
 
 const steps: StepDefinitions = ({ given, when, then }) => {
@@ -49,6 +49,24 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     problems = contractProblems(tools, catalogue, features);
   });
 
+  then(/^the catalogue should have the headings "(.*)" and "(.*)"$/, (first: string, second: string) => {
+    const doc = readCatalogue();
+    expect(sectionOf(doc, first)).toBeDefined();
+    expect(sectionOf(doc, second)).toBeDefined();
+  });
+  const snippetNames = (marker: string, endpoint: string, token: string): void => {
+    const blocks = codeBlocks(sectionOf(readCatalogue(), 'Connect a client') ?? '');
+    const block = blocks.find((b) => b.includes(marker));
+    expect(block).toBeDefined();
+    expect(block).toContain(endpoint);
+    expect(block).toContain(token);
+  };
+  then(/^its Claude Code snippet should name "(.*)" and "(.*)"$/, (endpoint: string, token: string) => {
+    snippetNames('claude mcp add', endpoint, token);
+  });
+  then(/^its Claude Desktop snippet should name "(.*)" and "(.*)"$/, (endpoint: string, token: string) => {
+    snippetNames('mcpServers', endpoint, token);
+  });
   then('there should be no problems', () => {
     expect(problems).toEqual([]);
   });

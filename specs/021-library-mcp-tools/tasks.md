@@ -125,7 +125,7 @@ scenarios in the same commit (the contract scenario fails otherwise). No migrati
     `MCP_ENABLED=false` 404); a result URL fixture is absolute from `PUBLIC_API_BASE`, else from the request origin.
   - **Add**: scenarios and steps only (plus any fix they expose); the probe tool lives in test support, not production code.
 
-- [ ] T013 [US6, US7] Docs: "Connect a client" and "Add a tool module".
+- [x] T013 [US6, US7] Docs: "Connect a client" and "Add a tool module".
   - **Red first**: `mcp.contract.feature` additionally requires the headings `Connect a client` and `Add a tool module`
     in `docs/mcp-tools.md`, and that the Claude Code and Claude Desktop snippets name `/api/mcp` and a `crmcp_` token.
   - **Add**: "Connect a client" (Claude Code `claude mcp add --transport http ...`, Claude Desktop config, where to mint

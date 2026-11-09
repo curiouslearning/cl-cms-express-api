@@ -66,3 +66,16 @@ export const readMcpFeatures = (): string[] =>
     .map((file) => readFileSync(file, 'utf8'));
 
 export const readCatalogue = (): string => readFileSync(path.join(root, 'docs/mcp-tools.md'), 'utf8');
+
+/** The text under `## <heading>`, up to the next `## ` heading; undefined when the heading is missing. */
+export function sectionOf(markdown: string, heading: string): string | undefined {
+  const lines = markdown.split('\n');
+  const start = lines.findIndex((line) => line.trim() === `## ${heading}`);
+  if (start === -1) return undefined;
+  const rest = lines.slice(start + 1);
+  const end = rest.findIndex((line) => /^## /.test(line));
+  return (end === -1 ? rest : rest.slice(0, end)).join('\n');
+}
+
+/** The fenced code blocks of a text. */
+export const codeBlocks = (text: string): string[] => [...text.matchAll(/```[a-z]*\n([\s\S]*?)```/g)].map((m) => m[1] ?? '');

@@ -52,6 +52,86 @@ Each tool has a heading `### \`tool_name\``, then these two lines (checked by th
 
 (The example is indented so the contract test does not take it for an entry.)
 
+## Connect a client
+
+The endpoint is `POST /api/mcp` on the API's public origin (for example `https://cms-api.example.org/api/mcp`, or
+`http://localhost:5713/api/mcp` for the standalone dev API). It speaks MCP over Streamable HTTP, statelessly, and
+answers plain JSON. Only an MCP token works: a session cookie does not.
+
+**Get a token.** Sign in to the CMS, open the tokens page and create a token (or `POST /api/mcp-tokens` with a session).
+An `edit` token can call every tool its owner's role allows; an `upload` token sees the read tools only. The raw
+`crmcp_...` value is shown once; keep it out of chat logs and repositories.
+
+**Claude Code**
+
+```sh
+claude mcp add --transport http cl-cms https://cms-api.example.org/api/mcp \
+  --header "Authorization: Bearer crmcp_<your token>"
+```
+
+**Claude Desktop** (`claude_desktop_config.json`; it reaches a remote server through `mcp-remote`)
+
+```json
+{
+  "mcpServers": {
+    "cl-cms": {
+      "command": "npx",
+      "args": ["-y", "mcp-remote", "https://cms-api.example.org/api/mcp", "--header", "Authorization:${CL_CMS_AUTH}"],
+      "env": { "CL_CMS_AUTH": "Bearer crmcp_<your token>" }
+    }
+  }
+}
+```
+
+**Check it by hand**
+
+```sh
+curl -s https://cms-api.example.org/api/mcp \
+  -H "Authorization: Bearer crmcp_<your token>" \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json, text/event-stream" \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
+```
+
+**What the HTTP statuses mean**
+
+| Status | Meaning | What to do |
+|---|---|---|
+| 401 | No token, a malformed or unknown token, a token whose owner was removed, or only a session cookie. Carries `WWW-Authenticate: Bearer realm="cl-cms-mcp"`. | Send `Authorization: Bearer crmcp_...` with a current token. |
+| 405 | `GET` or `DELETE` on the endpoint (`Allow: POST`). There is no event stream and no session. | Use `POST` only. |
+| 406 | `Accept` does not list both `application/json` and `text/event-stream`. | Send `Accept: application/json, text/event-stream`. |
+| 413 | The body is over 8 MB (an audio upload is base64, 5 MB decoded at most). | Send smaller inputs. |
+| 429 | Over the per-owner limits: `MCP_RATE_MAX` requests and `MCP_WRITE_RATE_MAX` write calls per minute (defaults 120 and 30, per instance). | Wait `Retry-After` seconds. |
+| 404 | The server runs with `MCP_ENABLED=false`. | Ask an admin to turn it on. |
+
+A JSON-RPC batch (an array body) is refused with `400` and JSON-RPC code `-32600`: send one request per call.
+
+## Add a tool module
+
+A feature publishes tools as one `ToolModule`; the registry never imports a feature.
+
+1. **Folder.** `src/features/<feature>/mcp/<feature>.tools.ts` exports `<feature>Tools(deps): ToolModule`, with its
+   Zod schemas next to it. Tools call the feature's service layer, never a REST route. Export it from the feature's
+   `index.ts`.
+2. **Define each tool** with `defineTool({ name, title, description, inputSchema, outputSchema, annotations, requires,
+   handler })` from `@/features/mcp`. The handler sees parsed input and a `ToolContext` (`user`, `role`, `tokenId`,
+   `permission`, `publicBase` for absolute URLs, `ownerKey`, `touched`).
+3. **Naming.** `<domain>_<verb>[_<noun>]`, snake_case, unique; a delete is `<domain>_delete[_<noun>]`.
+4. **`requires`.** `read` (any token), `upload` (an `upload` or `edit` token) or `edit` (an `edit` token whose owner is
+   an editor). A write tool never uses `read`.
+5. **Annotations.** `readOnlyHint` for a read tool, `destructiveHint` for a delete, `idempotentHint` when repeating is
+   safe. The registry refuses an inconsistent set at start-up.
+6. **`ctx.touched(assetIds)`.** Call it with the ids a write changed; the write log line carries them.
+7. **Errors.** Throw the feature's `AppError`s; the registry maps them to the codes above. Never return a cause.
+8. **Register** it in `buildCms` (`src/app.ts`): `mcp.register(<feature>Tools({ ... }))`, with the feature's ports.
+9. **Catalogue.** Add a `### \`tool_name\`` entry below, with the `Requires` and `Annotations` lines the tool really has.
+10. **Scenarios.** Tag at least one scenario per tool `@tool:<name>` in a `*.mcp.feature` file (steps in a
+    `*.mcp.api.steps.ts` so `npm run test:db` runs it too). The contract test (`mcp.contract.feature`) fails for a
+    registered tool without its entry or its tagged scenario, and for an entry without a tool.
+
+Per-feature tool tickets blocked by CLT-155: manifests, gameplay data, game library, review, publish request, and the
+rest of the languages module (CLT-156). The persistent audit log is CLT-145; MCP resources are CLT-131.
+
 ## Tools
 
 No tools are registered yet.
