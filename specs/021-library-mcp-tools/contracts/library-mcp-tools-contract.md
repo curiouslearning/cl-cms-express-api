@@ -3,7 +3,9 @@
 **Jira**: CLT-155. Input/output field names reuse the REST schemas (`library.validation.ts`, `phonics.validation.ts`,
 `library.types.ts`, `phonics.types.ts`); this file states the tool-level shape. `docs/mcp-tools.md` is the
 user-facing catalogue and must agree with it. `AssetRef` = exactly one of `{ id }` (uuid) or `{ key }`.
-`type` = `grapheme | phoneme | word | syllable | sentence`. The language parameter is `language` everywhere.
+`type` = `grapheme | phoneme | word | syllable | sentence`. The language parameter is `language` everywhere (adapters map
+it to REST `languageCode`). Audio and image URLs in results are absolute (`PUBLIC_API_BASE`, else the `/api/mcp` request
+origin). These tools are served over `POST /api/mcp` (see the registry contract, part 2).
 
 ## Read tools (`requires: read`, `readOnlyHint: true`)
 
@@ -28,16 +30,25 @@ user-facing catalogue and must agree with it. `AssetRef` = exactly one of `{ id 
 | `library_add_grapheme_sound` | `AssetRef` (grapheme), `phoneme` (id or label) | `Sound` | |
 | `library_update_grapheme_sound` | grapheme `AssetRef`, `soundId`, `phoneme?`, `sortOrder?` | `Sound` | idempotent: yes |
 | `library_remove_grapheme_sound` | grapheme `AssetRef`, `soundId` | `{ removed: true }` | destructive |
-| `library_set_audio` | `AssetRef`, `soundId?` (required for graphemes), `mimeType` (audio/mpeg, audio/wav, audio/ogg, audio/webm), `dataBase64` (<= 5 MB decoded) | the asset (or sound) view with audio state | idempotent: yes |
+| `library_set_audio` | `AssetRef` (`assetId` or `assetKey`), `soundId?` (required for graphemes), `mimeType` (audio/mpeg, audio/wav, audio/ogg, audio/webm), `dataBase64` (<= 5 MB decoded) | the asset (or sound) view with audio state | idempotent: yes |
 | `library_remove_audio` | `AssetRef`, `soundId?` | `{ removed: true }` | destructive |
 | `library_set_image` | grapheme `AssetRef`, `mimeType` (image/png, image/jpeg, image/webp), `dataBase64` | `Grapheme` | idempotent: yes |
 | `library_remove_image` | grapheme `AssetRef` | `{ removed: true }` | destructive |
 | `library_create_snapshot` | `language` | `LibrarySnapshotDetail` + `unchanged: boolean` | idempotent: yes |
 
-### Word `segments` item (Assumption A1, to be confirmed)
+### Reference forms (A1, reusable reference resolver)
 
-`string` (sound uuid, or grapheme uuid, or grapheme text) or `{ grapheme: string; phoneme?: string }` (`phoneme` =
-label or uuid). One sound resolves directly; a grapheme with one sound resolves to it; several sounds need `phoneme`.
+References inside items go through `library.references.ts`; each asset type registers the forms it accepts, and a new
+form is one resolver entry (no new tool, no column). Storage is unchanged (`word_segments.sound_id`).
+
+| Asset type | Reference | Accepted forms |
+|---|---|---|
+| word | `segments[]` item | a sound id; a grapheme (id or text); `{ grapheme: string; phoneme?: string }` (`phoneme` = label or uuid) |
+| grapheme | `sounds[]` item | a phoneme id or label |
+| syllable, sentence | references to other assets | id, key or text, through the same resolver |
+
+A grapheme with one sound resolves to it; with several sounds and no `phoneme`, VALIDATION listing its phonemes and
+naming the segment index; with none, VALIDATION. Sound ids pass through as in REST.
 
 ### Upsert item shapes (natural key in bold)
 

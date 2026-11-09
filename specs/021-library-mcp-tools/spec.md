@@ -1,4 +1,4 @@
-# Feature Specification: Language library MCP tools
+# Feature Specification: MCP server core + language library MCP tools
 
 **Feature Branch**: `021-library-mcp-tools`
 
@@ -8,11 +8,14 @@
 
 **Jira**: [CLT-155](https://curiouslearning.atlassian.net/browse/CLT-155)
 
-**Input**: CLT-155 "[CMS] F22 · Language library MCP tools (CRUD, upsert with dry run, audio)", epic CLT-154. Blocked
-by CLT-128 (MCP server, not started: no `src/features/mcp/` exists). Builds on `specs/019-language-library` (CLT-121,
-Done) and `src/features/mcp-tokens` (token strategy, permissions `upload` / `edit`). Relates to CLT-156 (Languages MCP
-tools, To Do). Decisions D1-D8 were taken by the orchestrator before this spec; see Clarifications and
-[research.md](research.md).
+**Input**: CLT-155 "[CMS] F22 · MCP server core + language library MCP tools (CRUD, upsert with dry run, audio)", epic
+CLT-154. **Scope revised 2026-11-09**: CLT-128 (MCP server) is closed and its core folds into this ticket, so CLT-155 is
+the initial MCP implementation, the structure later feature tools plug into, and the first tool module (library +
+`languages_list`). Per-feature tools for other features get their own tickets (manifests, gameplay data, game library,
+review, publish request; CLT-156 for languages), all blocked by CLT-155. Builds on `specs/019-language-library` (CLT-121,
+Done) and `src/features/mcp-tokens` (token strategy, permissions `upload` / `edit`). Relates to CLT-131 (adds a
+resources handler later). Decisions D1-D8 were taken before the first spec; D9-D15 and A1-A3 came with the scope change
+(D1 and D5 are replaced); see Clarifications and [research.md](research.md).
 
 ## Overview
 
@@ -22,10 +25,13 @@ images, and bulk-import a whole word list with a dry run first. The same ticket 
 so every later feature adds tools the same way: a tool module lives with its feature, one `ToolDefinition` shape, one
 registry in `src/features/mcp/` that imports no feature, registered from `buildCms` like a router.
 
-CLT-128 (the MCP server and transport) has not started, so this ticket also builds the registry contract it needs
-(D1): types, registration, permission-filtered `tools/list`, `callTool` with validation, error mapping and write
-logging, and a context builder from a resolved MCP token. **No transport, no HTTP or SSE endpoint, no MCP SDK server
-is built here.** Tests drive tools through `callTool`; CLT-128 plugs the registry into its server unchanged.
+This ticket also builds the MCP server itself (D1, replaced): the registry (types, registration, permission-filtered
+`tools/list`, `callTool` with validation, error mapping and write logging, a context builder from a resolved MCP token)
+**and** its HTTP layer: a stateless Streamable HTTP endpoint at `POST /api/mcp` in the same API process (D9, D10), a
+bearer-token access guard (D11), per-token rate limits (D12) and the `@modelcontextprotocol/sdk` wiring through the
+low-level `Server` (D13, D14). The registry contract stays the seam: the HTTP layer only calls `authenticate`,
+`listTools` and `callTool`. Registry-level tests drive tools through `callTool`; the HTTP scenarios run over `supertest`.
+Resources (CLT-131) are not implemented; the server declares no resources capability.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -184,6 +190,37 @@ adapter and the generic tools handle it with no new tool.
 4. **Given** an adapter for a made-up sixth type, **When** registered, **Then** the generic create, update, delete,
    list and upsert tools accept `type: "<new>"` and the tool list is unchanged.
 
+### User Story 7 - An AI client connects over HTTP (Priority: P1)
+
+An MCP client (Claude Code, Claude Desktop) connects to `POST /api/mcp` with `Authorization: Bearer crmcp_...`, and
+runs `initialize`, `tools/list` and `tools/call`. Each request is independent (stateless, JSON responses, no SSE).
+
+**Why this priority**: without it no AI client can use any tool; it is the part CLT-128 used to own.
+
+**Independent Test**: over `supertest` on mock and Postgres, call each JSON-RPC method with an `edit` token, an `upload`
+token and bad credentials; read the status codes and headers below.
+
+**Acceptance Scenarios**:
+
+1. **Given** a valid bearer token and `Accept: application/json, text/event-stream`, **When** `initialize`,
+   `tools/list` and `tools/call` are POSTed, **Then** each answers 200 with a JSON-RPC result; a notification answers 202.
+2. **Given** no token, a malformed, unknown or removed-owner token, or only a session cookie, **Then** 401 in the
+   standard error envelope with `WWW-Authenticate: Bearer realm="cl-cms-mcp"` (not a JSON-RPC error). The check runs
+   before the body is read: a 9 MB unauthenticated body gets 401, not 413.
+3. **Given** a valid token and `GET` or `DELETE`, **Then** 405 with `Allow: POST`. With no token, 401 comes first.
+4. **Given** a JSON-RPC batch (an array body), **Then** 400 with JSON-RPC error -32600 before the transport sees it.
+5. **Given** a body over 8 MB with a valid token, **Then** 413 `PAYLOAD_TOO_LARGE` in the standard envelope.
+6. **Given** an `Accept` header lacking `application/json, text/event-stream`, **Then** 406.
+7. **Given** an `upload` token, **When** `tools/list` runs, **Then** only read tools; calling a write tool gives an
+   `isError` result with `FORBIDDEN`. An `edit` token can call write tools.
+8. **Given** 120 POSTs in 60 s by one owner (any of their tokens), **Then** the 121st is 429 with `Retry-After` and
+   `RateLimit-*` headers; a write `tools/call` counts against a second bucket of 30 per 60 s; reads never do.
+9. **Given** `MCP_ENABLED=false`, **Then** every request to `/api/mcp` is 404.
+10. **Given** any tool result, **Then** it carries `structuredContent` and one `text` part with the same JSON;
+    `isError` is true for a ToolError; audio and image URLs in results are absolute.
+
+---
+
 ### Edge Cases
 
 - Unknown language in any tool: VALIDATION naming it (the REST message). Unicode text is NFC-normalised by the REST
@@ -216,31 +253,75 @@ adapter and the generic tools handle it with no new tool.
 - **FR-005**: `listTools(ctx)` MUST return only the tools the token may call. Permission: `read` = any valid token;
   `upload` = an `upload` or `edit` token; `edit` = an `edit` token whose effective role is an editor role.
 - **FR-006**: A ctx builder MUST turn a bearer header into a principal `{ tokenId, permission, user }` through a port
-  supplied by `mcp-tokens` (D7), refusing a missing, malformed, unknown or removed-owner token.
+  supplied by `mcp-tokens` (D7), refusing a missing, malformed, unknown or removed-owner token. The ctx also carries
+  `publicBase`, the absolute origin for URLs in results (A3), supplied by the caller of `authenticate`.
 - **FR-007**: Every write tool call MUST log one structured line: tool name, token id, outcome and affected asset ids
   (CLT-145's audit log later replaces the sink). Inputs (file bytes included) are never logged.
 - **FR-008**: Modules register from `buildCms` like routers: `mcp.register(libraryTools({ phonics, library,
   snapshots }))`. A feature never imports another feature's tools.
 
+**MCP server over HTTP (`src/features/mcp/`, mounted in `buildCms`)**
+
+- **FR-030** (D9): `POST /api/mcp` MUST be a stateless Streamable HTTP endpoint: `sessionIdGenerator: undefined`,
+  `enableJsonResponse: true`, no SSE. With a valid token, any other method answers 405 with `Allow: POST`. A JSON-RPC
+  batch (array body) answers 400 / JSON-RPC -32600 before reaching the transport. `Accept` lacking
+  `application/json, text/event-stream` answers 406.
+- **FR-031** (D10): The endpoint MUST live in the same API process at `/api/mcp` (the VM Caddy forwards only `/api/*`
+  and `/health/*`). Its JSON body limit is `8mb`; over it, 413 `PAYLOAD_TOO_LARGE` in the standard envelope
+  (`src/shared/http/errors.ts`). No infra or devops change.
+- **FR-032** (D11): `Access` MUST gain the value `'token'`, used only by this mount. The guard calls
+  `registry.authenticate(headers)`, stores the ctx in `res.locals`, and refuses with HTTP 401 in the standard error
+  envelope plus `WWW-Authenticate: Bearer realm="cl-cms-mcp"` (not a JSON-RPC error). Session cookies are refused
+  (bearer only). The guard runs before the 8 MB body parser. Order: no token -> 401; valid token and a non-POST
+  method -> 405.
+- **FR-033** (D12): Rate limits MUST use `createRateLimiter` (`src/shared/http/rate-limit.ts`), per instance and in
+  memory, keyed by the **token owner's email, lowercased** (`tokenId` is still logged). Two fixed 60 s buckets:
+  `MCP_RATE_MAX` (default 120) on every `POST /api/mcp`, and `MCP_WRITE_RATE_MAX` (default 30) only on a `tools/call`
+  of a tool whose `requires` is not `read`, charged after body parse and before the transport. Over the limit: 429
+  with `Retry-After` and `RateLimit-*`. The existing per-IP `/api` limiter still applies.
+- **FR-034** (D13, D14): The SDK is `@modelcontextprotocol/sdk` `^1.29.0`, using the low-level `Server`. The handler
+  for `ListToolsRequestSchema` returns `registry.listTools(ctx)` (precomputed JSON Schemas); the handler for
+  `CallToolRequestSchema` delegates to `registry.callTool(ctx, name, args)`. `McpServer.registerTool` MUST NOT be
+  used (it validates before permission and breaks the VALIDATION details shape). Capabilities are
+  `{ tools: { listChanged: false } }` and no resources capability. A result is `structuredContent` plus one `text`
+  part holding `JSON.stringify(structuredContent)`, with `isError` taken from the ToolError.
+  `createMcpServer(registry, ctx)` builds a Server and a transport per POST and closes both on `res` `close`.
+- **FR-035** (D15): `MCP_ENABLED` MUST gate the router: when false it answers 404. Default true outside production; in
+  production it is required (env validation fails without it). `MCP_ENABLED`, `MCP_RATE_MAX` and
+  `MCP_WRITE_RATE_MAX` are documented in `env.README.md` and `.env.example`.
+- **FR-036** (D15): `docs/openapi.yaml` MUST document one `post` on `/api/mcp`: bearer security, an opaque JSON-RPC
+  body, responses 200/202/400/401/405/406/413/429, and a description pointing to `docs/mcp-tools.md`. Tools stay out
+  of OpenAPI; the existing contract test keeps passing.
+- **FR-037**: `docs/mcp-tools.md` MUST gain "Connect a client" (Claude Code and Claude Desktop config against
+  `/api/mcp` with a `crmcp_` token) and "Add a tool module" (folder layout, `ToolModule`, registering in `buildCms`,
+  catalogue entry, `@tool:` Gherkin, contract test) for later feature tickets.
+- **FR-038**: HTTP scenarios MUST cover: write-rate counting, a refused session cookie, a refused batch, 401 before
+  body parsing (9 MB unauthenticated gets 401, not 413), 405 order, 406, and `MCP_ENABLED=false` giving 404; on mock
+  and Postgres.
+
 **Library tools (`src/features/library/mcp/`)**
 
 - **FR-010**: `library.tools.ts` MUST export `libraryTools(deps): ToolModule`; schemas in `library.tool-schemas.ts`
   reuse the REST `*.validation.ts` schemas (`.omit`/`.extend`, never a re-typed shape); `asset-types/{grapheme,
-  phoneme,word,syllable,sentence}.ts` are the adapters.
+  phoneme,word,syllable,sentence}.ts` are the adapters; `library.references.ts` holds the reference resolver (FR-013a).
 - **FR-011**: Read tools (`requires: read`): `library_get_summary`, `library_list_assets` (filters `language`, `type`,
   `q`, `tag`, `audio`, `usedBy`, `sort`, `limit`, `offset`; the REST caps), `library_get_asset`,
   `library_get_asset_usages`, `library_list_snapshots`, `library_get_snapshot` (`id`, or `latest: true` + `language`).
 - **FR-012**: Write tools (`requires: edit`): `library_create_asset` (a discriminated union on `type`),
   `library_update_asset` (language immutable), `library_delete_asset` (`destructiveHint`; `REFERENCED` with usages),
-  `library_upsert_assets`, `library_add_grapheme_sound`, `library_update_grapheme_sound`,
+  `library_upsert_assets`, `library_add_grapheme_sound` (a phoneme by id or label), `library_update_grapheme_sound`,
   `library_remove_grapheme_sound`, `library_set_audio`, `library_remove_audio`, `library_set_image`,
   `library_remove_image`, `library_create_snapshot` (`unchanged: true` when nothing changed; a snapshot is not a
   publish).
 - **FR-013**: Assets are identified everywhere by `id` (uuid) or `key` (registry key, e.g. `sw.word.kitabu`); exactly
   one of the two.
+- **FR-013a** (A1): Asset references inside items (word segments, grapheme sounds, syllable and sentence references)
+  go through one **reusable reference resolver** in the library MCP module, not word-specific code. Each asset type
+  registers the reference forms it accepts (id, key, text, or a composite such as `{ grapheme, phoneme }`). A new
+  form is one resolver entry, never a new tool or column.
 - **FR-014**: Generic tools take `type` and dispatch to an asset-type adapter; a new type is one adapter plus its
   schema, no new tool. Type-specific tools exist only where the shape differs (grapheme sounds).
-- **FR-015**: `library_set_audio` takes `assetId` (or `assetKey`), optional `soundId`, `mimeType` (mpeg, wav, ogg,
+- **FR-015**: `library_set_audio` takes `assetId` or `assetKey` (exactly one), optional `soundId`, `mimeType` (mpeg, wav, ogg,
   webm), `dataBase64`; at most 5 MB decoded; the same type, emptiness and content-signature checks as REST. Images
   use the REST image limits and types. No upload URLs (D4).
 - **FR-016**: `languages_list` lives in `src/features/languages/mcp/languages.tools.ts` (`languagesTools(deps)`),
@@ -269,13 +350,15 @@ adapter and the generic tools handle it with no new tool.
   Gherkin scenario, or a catalogue entry names no registered tool.
 - **FR-022**: Every tool has Gherkin scenarios that run on the mocks (`npm test`) and on Postgres (`npm run test:db`),
   including upsert dry run versus apply and a plan-hash mismatch.
-- **FR-023**: Backend gates pass: typecheck, lint, `test:coverage` >= 80%, `test:db`. The REST API is unchanged: no
-  operation in `docs/openapi.yaml` is added or changed.
+- **FR-023**: Backend gates pass: typecheck, lint, `test:coverage` >= 80%, `test:db`. The REST API is unchanged: the
+  only `docs/openapi.yaml` change is the single `/api/mcp` `post` (FR-036). The only new dependency is
+  `@modelcontextprotocol/sdk`, justified per the constitution in research.md R11.
 
 ### Key Entities
 
 - **ToolDefinition / ToolModule**: one tool, and a feature's list of tools plus its dependencies.
-- **ToolContext**: `{ user, role, tokenId, permission }` of the caller, built from a resolved MCP token.
+- **ToolContext**: `{ user, role, tokenId, permission, publicBase }` of the caller, built from a resolved MCP token.
+- **McpServer per request**: a low-level SDK `Server` plus a stateless transport, built from `(registry, ctx)` for one POST and closed after it.
 - **Asset-type adapter**: per asset type, how to create, update, delete, find by natural key, plan an upsert item,
   and which audio/image targets exist. Hides phonics versus library ownership from the tools.
 - **UpsertPlan**: `{ created, changed, unchanged, conflicts, planHash }` computed from the batch and the current library.
@@ -293,45 +376,71 @@ adapter and the generic tools handle it with no new tool.
 
 ## Assumptions
 
-- **A1 (word segments, NEEDS the orchestrator's confirmation)**: the ticket says word `segments` "accept grapheme ids
-  or texts", but REST segments are **sound ids** (a grapheme-phoneme pair; a grapheme may have several). Assumed:
-  each segment is a sound uuid, or a grapheme (uuid or text), or `{ grapheme, phoneme }` (phoneme label or uuid) to
-  choose among several sounds. A grapheme with exactly one sound resolves to it; with several and no `phoneme`, the
-  item errors (VALIDATION, listing the grapheme's phonemes); with none, it errors. Sound uuids pass through as in REST.
-- **A2**: Tool parameters name the language `language` (as the REST list and the ticket's upsert do); adapters map
-  it to the REST schemas' `languageCode`.
-- **A3**: Public audio URLs in results use `publicApiBase` when configured, otherwise they are server-relative paths
-  (MCP has no request origin).
+- **A1 (word segments; user decision, confirmed)**: REST segments are **sound ids** (a grapheme-phoneme pair; a
+  grapheme may have several). Tool input is polymorphic through the reusable reference resolver (FR-013a). For word
+  segments the accepted forms are a sound id, a grapheme (id or text), or `{ grapheme, phoneme }` (phoneme label or
+  uuid). A grapheme with exactly one sound resolves to it; with several and no `phoneme`, VALIDATION listing its
+  phonemes; with none, VALIDATION. **Storage is unchanged** (`word_segments.sound_id`, no migration). Syllables and
+  sentences use the same resolver for their references. A test proves a new reference form needs one resolver entry,
+  not a new tool or column.
+- **A2** (confirmed): Tool parameters name the language `language` everywhere; adapters map it to the REST schemas'
+  `languageCode`.
+- **A3** (changed): Audio and image URLs in results are **always absolute**: `PUBLIC_API_BASE` when set, otherwise the
+  `/api/mcp` request origin (`publicBaseOf`, the same rule as REST). Never relative.
 - **A4**: Text input is normalised exactly as REST does (NFC, trim) by reusing its schemas.
 - **A5**: Tool results are the REST representations (phonics `Grapheme`/`Word`, library `LibraryAssetDetail`,
   snapshots), not new shapes.
-- **A6**: `INTERNAL` is added to the five ticket codes so an unexpected failure is still a well-formed tool error.
-- **A7**: Registered tools return structured content plus a JSON text rendering (what CLT-128's server emits); this
-  ticket's `callTool` returns the structured result and the error `{ isError, code, message }`.
+- **A6** (confirmed): `INTERNAL` is added to the five ticket codes so an unexpected failure is still a well-formed tool error.
+- **A7**: `callTool` returns the structured result or the error `{ isError, code, message }`; the HTTP layer renders
+  it as `structuredContent` plus one JSON text part (FR-034).
 
 ## Out of Scope
 
-- The MCP server, transport, HTTP/SSE endpoint, SDK wiring, protocol handshake and any MCP write rate limit (CLT-128, D5).
+- Tools for other features: manifests, gameplay data, game library, review, publish request, and the rest of the
+  languages module (CLT-156); each gets its own ticket, blocked by CLT-155.
+- MCP resources (CLT-131 adds a resources handler to this server later), SSE, stateful sessions, a shared (multi-instance)
+  rate-limit store, any infra or devops change, any frontend (including a tool list on the tokens page).
 - Publishing, `request_publish` (CLT-145), review actions (CLT-126), audio versions (CLT-123), UI text (CLT-124),
   gameplay data and manifests, any frontend.
 - Upload URLs for large files (D4); `library_set_audio` for `upload` tokens (D3; CLT-125 may revisit).
 - Other `languages_*` tools (CLT-156); the persistent audit log (CLT-145).
-- Any REST change: `docs/openapi.yaml` is untouched.
+- Any REST change: `docs/openapi.yaml` gains only the single `/api/mcp` `post` (FR-036).
 
 ## Clarifications
 
 ### Session 2026-11-09 (orchestrator decisions, from the task)
 
-- **D1 CLT-128 boundary** -> this ticket builds the registry contract and the ctx builder, no transport or SDK
-  server; tests drive tools through `callTool`; the contract is written in `contracts/mcp-tool-registry-contract.md`
-  so CLT-128 adopts it as is. (FR-001 to FR-008)
+- **D1 (replaced)** CLT-155 now builds transport, endpoint, SDK wiring and the registry. The registry contract is
+  kept, extended with the HTTP layer, in `contracts/mcp-tool-registry-contract.md`. (FR-001 to FR-008, FR-030 to FR-038)
 - **D2 upsert conflicts: all-or-nothing** -> apply refuses with CONFLICT listing the conflicts and writes nothing. (FR-019)
 - **D3** `upload` tokens get read tools only; no `library_set_audio` for them now. (FR-005, FR-012)
 - **D4** audio and images are base64 in the tool call, 5 MB decoded cap; images use the REST image limits; no upload URLs. (FR-015)
-- **D5** no MCP write rate limit here; deferred to CLT-128.
+- **D5 (replaced)** by D12: the rate limits are in this ticket.
 - **D6** `languages_list` is created in `src/features/languages/mcp/languages.tools.ts`. (FR-016)
 - **D7** removed-owner refusal: **already enforced** by `createBearerStrategy` (`findAllowlisted` undefined -> `deny`),
   and removing a user already deletes their tokens (`usersModule.onRemoved`). But the strategy returns only a user,
   not the token id or permission the ctx needs, so a resolver is added to `mcp-tokens` and the strategy is rebuilt on
   it (no behaviour change). See research.md R2.
 - **D8** `zod` is `^4.6.5`: use native `z.toJSONSchema` (input side `io: "input"`); no new dependency. See research.md R3.
+
+### Session 2026-11-09 (scope change: CLT-128 folded in)
+
+CLT-128 is closed. Where `.ai-workspace/tickets/2026-11-09-CLT-155-scope-addendum.md` disagrees with these decisions,
+these win.
+
+- **D9 Transport**: stateless Streamable HTTP, POST only (`sessionIdGenerator: undefined`, `enableJsonResponse: true`,
+  no SSE). A valid token with another method gets 405 + `Allow: POST`. A JSON-RPC batch gets 400 / -32600 before the
+  transport. (FR-030)
+- **D10 Hosting**: same API process at `/api/mcp`; `8mb` JSON limit with the standard 413 envelope; no infra change. (FR-031)
+- **D11 Auth guard**: `Access` value `'token'`, only for this mount; 401 in the standard envelope with
+  `WWW-Authenticate: Bearer realm="cl-cms-mcp"`; bearer only; runs before the body parser. (FR-032)
+- **D12 Rate limits**: per instance, in memory, key = owner email lowercased; `MCP_RATE_MAX=120` on every POST and
+  `MCP_WRITE_RATE_MAX=30` on non-read `tools/call`; 429 with `Retry-After` and `RateLimit-*`. (FR-033)
+- **D13 SDK**: `@modelcontextprotocol/sdk` `^1.29.0`, low-level `Server`, not `McpServer.registerTool`. (FR-034)
+- **D14 Per request**: `createMcpServer(registry, ctx)` per POST, closed on `res` `close`. (FR-034)
+- **D15 Endpoint, config, docs, tests**: `/api/mcp` everywhere; one `post` in `docs/openapi.yaml`; `MCP_ENABLED`
+  (default true outside production, required in production); no resources capability; the HTTP test list; "Connect a
+  client" and "Add a tool module" docs. (FR-035 to FR-038)
+- **A1 / A2 / A3**: word segments through the reusable reference resolver, `language` everywhere, absolute URLs
+  (see Assumptions). `library_set_audio` also accepts `assetKey`; `library_add_grapheme_sound` accepts a phoneme by id
+  or label; `INTERNAL` is accepted; upsert stays all-or-nothing with the `applyBatch` repository methods.

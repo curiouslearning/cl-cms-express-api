@@ -1,21 +1,31 @@
-# Research: Language library MCP tools
+# Research: MCP server core + language library MCP tools
 
 **Jira**: [CLT-155](https://curiouslearning.atlassian.net/browse/CLT-155). Decisions D1-D8 come from the
-orchestrator's task and the ticket (and its design rules 1-7); R-entries are this spec's technical findings from the
+orchestrator's task and the ticket (and its design rules 1-7), D9-D15 and A1-A3 from the 2026-11-09 scope change
+(CLT-128 folded into CLT-155; D1 and D5 replaced); R-entries are this spec's technical findings from the
 code at `b93158f` (which includes CLT-121).
 
 ## Ticket and orchestrator decisions
 
 | ID | Decision | Where it lands |
 |---|---|---|
-| D1 | CLT-128 has not started, so build the registry contract here (no transport, endpoint or SDK). | R1, `contracts/mcp-tool-registry-contract.md` |
+| D1 (replaced) | Build transport, endpoint, SDK wiring and the registry here; the registry contract is kept, extended with the HTTP layer. | R1, R11-R14, `contracts/mcp-tool-registry-contract.md` |
 | D2 | Upsert apply is all-or-nothing on conflicts. | R7 |
 | D3 | `upload` tokens: read tools only. | R2 |
 | D4 | Base64 in the call, 5 MB decoded; images as REST; no upload URLs. | R8 |
-| D5 | No MCP write rate limit here. | deferred to CLT-128 |
+| D5 (replaced) | Replaced by D12. | R13 |
 | D6 | `languages_list` created in `src/features/languages/mcp/`. | R9 |
 | D7 | Removed-owner refusal: reuse the strategy, add a resolver. | R2 |
 | D8 | Zod 4 native `toJSONSchema`. | R3 |
+| D9 | Stateless Streamable HTTP, POST only; 405 + `Allow: POST`; batch -> 400 / -32600. | R11 |
+| D10 | Same process at `/api/mcp`; `8mb` limit, 413 envelope; no infra change. | R12 |
+| D11 | `Access` value `'token'`; 401 + `WWW-Authenticate: Bearer realm="cl-cms-mcp"`; before the body parser. | R12 |
+| D12 | Per-instance limits keyed by owner email; `MCP_RATE_MAX=120`, `MCP_WRITE_RATE_MAX=30`. | R13 |
+| D13 | `@modelcontextprotocol/sdk` `^1.29.0`, low-level `Server`, never `McpServer.registerTool`. | R11 |
+| D14 | `createMcpServer(registry, ctx)` per POST, closed on `res` `close`. | R11 |
+| D15 | `/api/mcp` everywhere; one openapi `post`; `MCP_ENABLED`; no resources capability; test list; docs. | R12, R14 |
+| A1 | Word segments via a reusable reference resolver; storage unchanged. | R15 |
+| A3 | Result URLs always absolute (`PUBLIC_API_BASE`, else request origin). | R16 |
 | T-1 | Ticket design rule 1: tools live with their feature, `src/features/mcp/` imports no feature. | R1 |
 | T-2 | Naming `<domain>_<verb>[_<noun>]`, snake_case, no dots; names are public API (rename = add + deprecate). | contract |
 | T-3 | AppError -> MCP tool error with `isError: true, {code, message}`. | R6 |
@@ -138,6 +148,92 @@ registered tool). Tags are matched by scanning feature files (jest-cucumber igno
 serve this check). The catalogue's names and annotations are compared **after** registration, so each tool task adds its
 entry and scenarios in its own commit: the test passes with zero tools and fails the moment a tool lands without them.
 
+## R11. Transport and SDK (D1, D9, D13, D14)
+
+`@modelcontextprotocol/sdk` `^1.29.0` is the one new dependency (constitution dependency justification: the MCP wire
+protocol, `initialize` handshake and JSON-RPC framing are the standard, and hand-rolling them would be the larger
+risk; the POC server `Curious-Learning-Deploy/server/mcp.ts` uses the same package and the same stateless transport,
+and is read for reference only, not copied). Its `dependencies` (npm registry, 1.29.0): `ajv`, `ajv-formats`, `zod`
+(`^3.25 || ^4.0`, so it shares our zod 4), `zod-to-json-schema`, `cors`, `express` (`^5.2.1`, already ours),
+`express-rate-limit`, `hono`, `@hono/node-server`, `jose`, `raw-body`, `content-type`, `cross-spawn`, `eventsource`,
+`eventsource-parser`, `pkce-challenge`, `json-schema-typed`. Most serve the SDK's client, OAuth and SSE parts we do not
+use; they enter `package-lock.json` and the production image. T006 re-reads the real list from the installed
+package, records the count in the commit body, and runs `npm audit --omit=dev`; if the audit reports a high finding in
+that tree the task stops and reports it.
+
+Design: the **low-level `Server`**, not `McpServer`. `setRequestHandler(ListToolsRequestSchema)` returns
+`registry.listTools(ctx)` (JSON Schemas already computed at registration, R3). `setRequestHandler(CallToolRequestSchema)`
+delegates to `registry.callTool(ctx, name, args)`. `McpServer.registerTool` is rejected: it validates input against the
+tool schema before our permission check (a hidden tool's shape could leak through its validation error) and replaces
+our VALIDATION `details` with its own text. Capabilities: `{ tools: { listChanged: false } }`; no `resources` (CLT-131
+adds it). A result is `{ structuredContent, content: [{ type: 'text', text: JSON.stringify(structuredContent) }] }`;
+a ToolError sets `isError: true` and carries `{ code, message, details }` as its `structuredContent`.
+
+Stateless: `new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true })`, POST only,
+so no session store, no SSE, safe behind several instances. `createMcpServer(registry, ctx)` builds one `Server` and one
+transport per POST (the ctx holds the token principal and must not outlive the request) and closes both on `res`
+`close`. The SDK itself answers 406 when `Accept` lacks `application/json, text/event-stream`; the scenario pins it.
+A JSON-RPC batch (array body) is refused by us with 400 and JSON-RPC `-32600` before the transport, so a batch cannot
+multiply the per-request cost or the write-rate charge.
+
+## R12. Hosting, mount and auth guard (D10, D11, D15)
+
+The VM Caddy forwards only `/api/*` and `/health/*` to the API, so the endpoint is `/api/mcp`, mounted in `buildCms` as a
+`Mount` with `jsonLimit: '8mb'` (5 MB audio is about 6.7 MB base64, plus JSON-RPC framing). `app.ts` already parses
+bodies **after** the access guard for mounts with their own limit and skips the global 100 kB parser for those paths, so
+an oversize body is read only for an authenticated caller; over the limit, the existing error handler already maps
+`entity.too.large` to 413 `PAYLOAD_TOO_LARGE` in the envelope. `Access` gains `'token'` next to `public | signed-in |
+session`. `guardsFor('token')` calls `registry.authenticate(req.headers)`; the REST `requireAuth` is not used, so
+session cookies are never read. A refused request is a standard-envelope 401 with `WWW-Authenticate: Bearer
+realm="cl-cms-mcp"`; the ctx goes into `res.locals`. Order is guard, then (limit) body parser, then the router, which
+answers 405 for a non-POST: no token -> 401, valid token + GET -> 405.
+
+`MCP_ENABLED` is read in `src/config/env.ts`: default true unless `NODE_ENV=production`, where an unset value fails env
+validation (a deliberate decision, like `ALLOW_MOCK_AUTH`). When false the router answers 404 (the mount stays so the
+openapi contract test still sees it). `docs/openapi.yaml` documents one `post` on `/api/mcp`; the existing contract test
+compares mounts with the document and must keep passing, including for the new `'token'` access value (verify what the
+test asserts about security for each access value; if it only knows `signed-in`/`session`, extending it for `'token'` is
+part of T007).
+
+## R13. Rate limits (D5 replaced, D12)
+
+`createRateLimiter` is per process, in memory, fixed window (its own comment says so). On several instances the real
+limit is multiplied by the instance count; accepted for now (no shared store, no new dependency; the existing per-IP
+`/api` limiter also still applies). The key is the **token owner's email, lowercased**, so a user cannot multiply the
+budget by minting tokens; `tokenId` stays in the logs. The limiter's `key` takes only `req`, so the key function reads
+the ctx from `req.res?.locals` (Express sets `req.res`); the guard runs first, so the ctx is always there. Two buckets,
+two limiter instances (60 s windows): `MCP_RATE_MAX` (120) on every POST, and `MCP_WRITE_RATE_MAX` (30) charged only for
+a `tools/call` whose tool has `requires` other than `read`, after body parse and before the transport (the tool name
+comes from the parsed JSON-RPC body; an unknown name is charged as a write so probing is not free). Both set the same
+`RateLimit-*` headers, so the later one wins on a request charged to both; the 429 `Retry-After` is the one of the bucket
+that refused. A scenario pins this behaviour.
+
+## R14. Docs and OpenAPI
+
+`docs/mcp-tools.md` gets "Connect a client" (a Claude Code `claude mcp add --transport http` command and a Claude
+Desktop `mcpServers` entry with `Authorization: Bearer crmcp_...` against `<api origin>/api/mcp`, where to mint a token)
+and "Add a tool module" (folder `src/features/<feature>/mcp/`, `<feature>.tools.ts` exporting `<feature>Tools(deps):
+ToolModule`, `defineTool`, naming, `requires`, annotations, `ctx.touched`, one `mcp.register(...)` line in `buildCms`,
+catalogue entry, `@tool:<name>` scenario, the contract test). Tools are not listed in OpenAPI.
+
+## R15. Reference resolver (A1)
+
+Word segments today are `sound_id` rows (`word_segments.sound_id`); storage is unchanged. The adapter-level
+`segments` input becomes a `ReferenceForm[]` resolved by `library.references.ts`: a registry keyed by asset type, each
+entry a list of `{ name, accepts(value), resolve(ctx, value, language) }` forms. Word `segments` register: sound id
+(passes through), grapheme id, grapheme text, and `{ grapheme, phoneme }`. Resolution outcomes are `resolved(id)`,
+`ambiguous(candidates)` (a grapheme with several sounds and no phoneme: VALIDATION listing its phonemes, naming the
+segment index) or `unresolved(reason)`. Grapheme `sounds` (phoneme by label or id) and syllable and sentence references
+use the same module. A scenario registers a made-up reference form in a test and shows the generic tools accept it
+with no new tool, column or schema change.
+
+## R16. Absolute URLs (A3)
+
+REST builds `publicAudioUrl` from `publicBaseOf(req, publicApiBase)`. The HTTP layer calls the same function on the
+`/api/mcp` request and passes it into `authenticate(headers, { publicBase })`, so the ctx carries the origin and every
+adapter passes `ctx.publicBase` where REST passes `base`. Registry-level tests set it explicitly. A result URL is never
+relative.
+
 ## Alternatives considered
 
 - **Tools in `src/features/mcp/`**: rejected by the ticket (design rule 1); MCP core would import every feature.
@@ -145,4 +241,11 @@ entry and scenarios in its own commit: the test passes with zero tools and fails
 - **Composing existing per-row repository methods for the apply**: not atomic; rejected (R7).
 - **A hash of the whole library**: would refuse unrelated edits; the plan hash covers only the rows the batch touches.
 - **Partial apply with conflicts reported**: rejected by D2.
+- **`McpServer.registerTool` driven from `registry.tools()`**: simpler, but validates before permission and reshapes
+  VALIDATION errors; rejected (R11).
+- **Stateful sessions, SSE or a separate Cloud Run / VM service**: only needed for server-initiated messages; adds a
+  session store and an infra change; rejected (R11, R12).
+- **A shared rate-limit store (Redis)**: a new dependency and service for a handful of users; rejected for now (R13).
+- **Rate limit keyed by token id**: a user could multiply their budget by minting tokens; keyed by owner (R13).
+- **Mounting at `/mcp`**: unreachable through the VM Caddy; rejected (R12).
 - **Calling REST routes from handlers**: rejected by design rule 2; also loses typed results.

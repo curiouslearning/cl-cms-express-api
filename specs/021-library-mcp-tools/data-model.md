@@ -1,4 +1,4 @@
-# Data Model: Language library MCP tools
+# Data Model: MCP server core + language library MCP tools
 
 **No table, column or migration is added.** Everything below is in-memory shape or a repository method.
 
@@ -12,6 +12,8 @@ interface ToolContext {
   role: Role;               // = user.role
   tokenId: string;
   permission: TokenPermission;
+  publicBase: string;       // absolute origin for URLs in results: PUBLIC_API_BASE, else the /api/mcp request origin
+  ownerKey: string;         // owner's email, lowercased: the rate-limit key (tokenId is only logged)
   touched: (assetIds: readonly string[]) => void;   // handlers report affected ids for the write log
 }
 ```
@@ -37,6 +39,27 @@ typed and no `any` appears.)
 ```ts
 type ToolErrorCode = 'VALIDATION' | 'NOT_FOUND' | 'CONFLICT' | 'REFERENCED' | 'FORBIDDEN' | 'INTERNAL';
 interface ToolError { isError: true; code: ToolErrorCode; message: string; details?: unknown }  // details: Zod issues, usages, conflicts
+```
+
+## HTTP layer
+
+```ts
+type Access = 'public' | 'signed-in' | 'session' | 'token';   // 'token' is used only by the /api/mcp mount
+interface McpConfig { enabled: boolean; rateMax: number; writeRateMax: number }   // MCP_ENABLED, MCP_RATE_MAX=120, MCP_WRITE_RATE_MAX=30
+createMcpServer(registry: McpRegistry, ctx: ToolContext): { server: Server; transport: StreamableHTTPServerTransport }
+// result: { structuredContent, content: [{ type: 'text', text: JSON.stringify(structuredContent) }], isError? }
+```
+
+`res.locals.mcpCtx` holds the ctx set by the `'token'` guard. Two `createRateLimiter` instances (60 s windows) key on
+`ctx.ownerKey`. No state is kept between requests besides the in-memory rate counters.
+
+## Reference resolver (library MCP module)
+
+```ts
+type Resolution = { kind: 'resolved'; id: string } | { kind: 'ambiguous'; candidates: string[] } | { kind: 'unresolved'; reason: string };
+interface ReferenceForm { name: string; accepts(value: unknown): boolean; resolve(ctx, language: string, value: unknown): Promise<Resolution> }
+// registered per asset type; word segments: sound id | grapheme id/text | { grapheme, phoneme }
+// grapheme sounds: phoneme id/label; syllables, sentences: id/key/text. Storage unchanged: word_segments.sound_id.
 ```
 
 ## Asset identifier and adapter
