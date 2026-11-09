@@ -134,7 +134,7 @@ in the same commit (T002). `docs/openapi.yaml` is updated in the task that adds 
   - **Red first**: `languages.service.feature`: `seedFromTemplate` reads the language with `findByCode` only (no counts, no content listing); `seed-language-from-template.feature`: the draft check runs before every step, so a status change after `copyWords` stops the run with the same 409 before `copySentences`; a port answering `'taken'` is a skip, any other error (including another `ConflictError`) is not swallowed; the sentences port lists only live sentences (a deleted English sentence is not copied); counts are rows this run created.
   - **Add**: service uses `repository.findByCode`; workflow re-checks `assertTargetInSetup` before each copy step and documents that a status change during a step may still let that step finish (accepted) and that counts may be lower under concurrent seeding; ports return `'created' | 'taken'` and rethrow every other error; openapi note on the counts.
 
-- [ ] T015 [Review, data] `countLive` filters the asset types in SQL.
+- [X] T015 [Review, data] `countLive` filters the asset types in SQL.
   - **Red first**: `library.repository.feature`: a registry row of an asset type outside grapheme, phoneme, word and sentence (a syllable) is not part of `countLive(...)`'s completeness result (the repository returns only the four types), on the mock and Postgres.
   - **Add**: `inArray(asset_type, [grapheme, phoneme, word, sentence])` in the Postgres query and the same filter in the mock; `liveCounts` unchanged; no new index.
 

@@ -89,8 +89,8 @@ export interface LibraryRepository {
   /** Every row of a language (retired included), by key. */
   listAssets: (languageCode: string) => Promise<LibraryAssetRecord[]>;
   /**
-   * Live registry rows (`retired_at` empty) per language and asset type, in ONE grouped query; a language or a type with
-   * none is absent. `languageCodes` limits it to those languages (spec 020).
+   * Live registry rows (`retired_at` empty) per language and asset type, in ONE grouped query, for the types of the
+   * completeness counts only (grapheme, phoneme, word, sentence: never syllables); a language or a type with none is absent. `languageCodes` limits it to those languages (spec 020).
    */
   countLive: (languageCodes?: readonly string[]) => Promise<Map<string, Partial<Record<AssetType, number>>>>;
   /** The language library's own syllables (spec 019). */

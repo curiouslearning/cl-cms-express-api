@@ -15,6 +15,9 @@ import { createMockSnapshots, createPostgresSnapshots } from './library.snapshot
 import { createMockTextAssets } from './library.textassets.mock';
 import { createPostgresTextAssets } from './library.textassets.postgres';
 
+/** The asset types of the completeness counts (spec 020); syllables are not part of them. */
+const COUNTED_TYPES: readonly AssetType[] = ['grapheme', 'phoneme', 'word', 'sentence'];
+
 /** Postgres: the registry writer for the transaction of the asset's own write. */
 export function createPostgresRegistryWriter(): AssetRegistryWriter<DbTx> {
   return {
@@ -118,7 +121,11 @@ export function createPostgresLibraryRepository(
         .select({ code: libraryAssetsTable.languageCode, type: libraryAssetsTable.assetType, n: count() })
         .from(libraryAssetsTable)
         .where(
-          and(isNull(libraryAssetsTable.retiredAt), languageCodes ? inArray(libraryAssetsTable.languageCode, [...languageCodes]) : undefined),
+          and(
+            isNull(libraryAssetsTable.retiredAt),
+            inArray(libraryAssetsTable.assetType, [...COUNTED_TYPES]),
+            languageCodes ? inArray(libraryAssetsTable.languageCode, [...languageCodes]) : undefined,
+          ),
         )
         .groupBy(libraryAssetsTable.languageCode, libraryAssetsTable.assetType);
       const result = new Map<string, Partial<Record<AssetType, number>>>();
@@ -231,8 +238,8 @@ export function createMockRegistry({
     countLive: (languageCodes) => {
       const result = new Map<string, Partial<Record<AssetType, number>>>();
       for (const row of rows.values()) {
-        if (row.retiredAt !== null || (languageCodes && !languageCodes.includes(row.languageCode))) continue;
         const type = row.assetType as AssetType;
+        if (row.retiredAt !== null || !COUNTED_TYPES.includes(type) || (languageCodes && !languageCodes.includes(row.languageCode))) continue;
         const byType = result.get(row.languageCode) ?? {};
         byType[type] = (byType[type] ?? 0) + 1;
         result.set(row.languageCode, byType);
