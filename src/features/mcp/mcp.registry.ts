@@ -1,6 +1,7 @@
 import type { ZodType } from 'zod';
 import { EDITOR_ROLES, type CurrentUser, type RequestHeaders, type Role } from '@/shared/auth/auth';
-import type { Logger } from '@/shared/http/logging';
+import { errorFields, type Logger } from '@/shared/http/logging';
+import { forbiddenTool, invalidInput, mapThrown, unknownTool, type ToolError } from './mcp.errors';
 import { toJsonSchema, type JsonSchema } from './mcp.schema';
 
 /** What an MCP token may do (mirrors the mcp-tokens feature; this feature imports no other). */
@@ -86,11 +87,16 @@ export interface ListedTool {
   annotations: ToolAnnotations;
 }
 
+/** What `callTool` answers: the handler's result, or a tool error. It never throws. */
+export type ToolResult = { isError?: false; structuredContent: unknown } | ToolError;
+
 export interface McpRegistry {
   /** Throws on a duplicate or malformed name, an inconsistent annotation or a schema that cannot be described. */
   register: (module: ToolModule) => void;
   /** Only the tools `ctx` may call. */
   listTools: (ctx: ToolContext) => ListedTool[];
+  /** Re-checks permission, validates the input, runs the handler and maps what it throws; logs every write call. */
+  callTool: (ctx: ToolContext, name: string, input: unknown) => Promise<ToolResult>;
   /** Every registered tool, for the contract test and the catalogue. */
   tools: () => readonly RegisteredTool[];
 }
@@ -137,8 +143,29 @@ function compile(tool: RegisteredTool): Entry {
   return { tool, listed: { name, title, description, inputSchema, outputSchema, annotations } };
 }
 
-export function createMcpRegistry(_deps: McpRegistryDeps): McpRegistry {
+export function createMcpRegistry({ logger }: McpRegistryDeps): McpRegistry {
   const entries = new Map<string, Entry>();
+
+  /** One `mcp tool write` line per `requires: edit` call, failure included. Never the input, the email or a token. */
+  const logWrite = (tool: RegisteredTool, ctx: ToolContext, assetIds: ReadonlySet<string>, ok: boolean): void => {
+    logger.info('mcp tool write', { tool: tool.name, tokenId: ctx.tokenId, assetIds: [...assetIds], ok });
+  };
+
+  const run = async (entry: Entry, ctx: ToolContext, input: unknown, touched: Set<string>): Promise<ToolResult> => {
+    const { tool } = entry;
+    const parsed = tool.inputSchema.safeParse(input);
+    if (!parsed.success) return invalidInput(parsed.error);
+    try {
+      return { structuredContent: await tool.handler({ ...ctx, touched: (ids) => {
+        for (const id of ids) touched.add(id);
+        ctx.touched(ids);
+      } }, parsed.data) };
+    } catch (error: unknown) {
+      const { error: mapped, cause } = mapThrown(error);
+      if (cause !== undefined) logger.error('mcp tool failed', { tool: tool.name, tokenId: ctx.tokenId, ...errorFields(cause, false) });
+      return mapped;
+    }
+  };
 
   return {
     register: (module) => {
@@ -154,5 +181,17 @@ export function createMcpRegistry(_deps: McpRegistryDeps): McpRegistry {
     },
     listTools: (ctx) => [...entries.values()].filter(({ tool }) => mayCall(ctx, tool.requires)).map(({ listed }) => listed),
     tools: () => [...entries.values()].map(({ tool }) => tool),
+    callTool: async (ctx, name, input) => {
+      const entry = entries.get(name);
+      if (!entry) {
+        // A caller that is denied some tools cannot tell a hidden tool from a missing one, so it cannot probe for names.
+        return mayCall(ctx, 'edit') ? unknownTool(name) : forbiddenTool();
+      }
+      if (!mayCall(ctx, entry.tool.requires)) return forbiddenTool();
+      const touched = new Set<string>();
+      const result = await run(entry, ctx, input, touched);
+      if (entry.tool.requires === 'edit') logWrite(entry.tool, ctx, touched, result.isError !== true);
+      return result;
+    },
   };
 }

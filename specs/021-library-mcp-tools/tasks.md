@@ -26,7 +26,7 @@ scenarios in the same commit (the contract scenario fails otherwise). No migrati
   - **Add**: `src/features/mcp/{index.ts, mcp.registry.ts, mcp.schema.ts}` (`defineTool`, `createMcpRegistry`
     without `callTool` yet), `__tests__`.
 
-- [ ] T002 [US5, US6] `callTool`: validation, error mapping, write log.
+- [x] T002 [US5, US6] `callTool`: validation, error mapping, write log.
   - **Red first**: `mcp.errors.service.feature`: `callTool` re-checks permission (`FORBIDDEN`, identical for hidden and
     unknown names), unknown tool for an allowed name space is `NOT_FOUND`, invalid input is `VALIDATION` with Zod issues
     in `details`, `AppError`s map as in research R6 (a `ReferencedError` keeps `usages`/`contentCount`), a thrown

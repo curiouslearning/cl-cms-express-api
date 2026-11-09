@@ -12,5 +12,7 @@ export type {
   ToolContext,
   ToolDefinition,
   ToolModule,
+  ToolResult,
 } from './mcp.registry';
+export { TOOL_ERROR_CODES, type ToolError, type ToolErrorCode } from './mcp.errors';
 export type { JsonSchema } from './mcp.schema';

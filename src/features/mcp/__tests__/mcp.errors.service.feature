@@ -1,0 +1,96 @@
+Feature: callTool checks permission, validates input, maps errors and logs writes
+
+  Scenario: A permitted tool runs and returns its result
+    Given a registered tool "a_read" that requires "read" and echoes its input
+    When an "upload" token owned by an "admin" calls "a_read" with {"text":"hi"}
+    Then the call should succeed with {"echoed":{"text":"hi"}}
+
+  Scenario: A tool the token may not call is FORBIDDEN, and a name that does not exist looks the same
+    Given a registered tool "a_edit" that requires "edit" and echoes its input
+    When an "upload" token owned by an "admin" calls "a_edit" with {}
+    Then the call should fail with "FORBIDDEN"
+    And I remember the failure message
+    When an "upload" token owned by an "admin" calls "no_such_tool" with {}
+    Then the call should fail with "FORBIDDEN"
+    And the failure message should be the one I remembered
+    And the failure message should not contain "a_edit"
+
+  Scenario: A demoted owner's edit token cannot call an edit tool
+    Given a registered tool "a_edit" that requires "edit" and echoes its input
+    When an "edit" token owned by a "contributor" calls "a_edit" with {}
+    Then the call should fail with "FORBIDDEN"
+
+  Scenario: An unknown name is NOT_FOUND for a caller that can call every tool
+    Given a registered tool "a_edit" that requires "edit" and echoes its input
+    When an "edit" token owned by an "admin" calls "no_such_tool" with {}
+    Then the call should fail with "NOT_FOUND"
+
+  Scenario: Invalid input is VALIDATION with the Zod issues, and the handler never runs
+    Given a registered tool "a_strict" that requires "read" and counts its calls
+    When an "upload" token owned by an "admin" calls "a_strict" with {"text":42,"extra":true}
+    Then the call should fail with "VALIDATION"
+    And the failure details should list a path and a message for each issue
+    And the handler should have run 0 times
+
+  Scenario Outline: A thrown error maps to a tool error code with its message and a next-step hint
+    Given a registered tool "a_edit" that requires "edit" whose handler throws a <error>
+    When an "edit" token owned by an "admin" calls "a_edit" with {}
+    Then the call should fail with "<code>"
+    And the failure message should start with "<message>"
+    And the failure message should end with a hint sentence
+
+    Examples:
+      | error                     | code       | message                          |
+      | ValidationError           | VALIDATION | Bad value                        |
+      | BadRequestError           | VALIDATION | Bad value                        |
+      | UnsupportedMediaTypeError | VALIDATION | Bad value                        |
+      | PayloadTooLargeError      | VALIDATION | Bad value                        |
+      | NotFoundError             | NOT_FOUND  | Bad value                        |
+      | ConflictError             | CONFLICT   | Bad value                        |
+      | CodedConflictError        | CONFLICT   | Bad value                        |
+      | ReferencedError           | REFERENCED | This asset is used by 2 contents |
+      | ForbiddenError            | FORBIDDEN  | Bad value                        |
+      | UnauthorizedError         | FORBIDDEN  | Bad value                        |
+
+  Scenario: A referenced error keeps its usage count
+    Given a registered tool "a_edit" that requires "edit" whose handler throws a ReferencedError
+    When an "edit" token owned by an "admin" calls "a_edit" with {}
+    Then the failure details should be {"contentCount":2}
+
+  Scenario Outline: Anything that is not a mapped application error is INTERNAL with a fixed message
+    Given a registered tool "a_edit" that requires "edit" whose handler throws a <error>
+    When an "edit" token owned by an "admin" calls "a_edit" with {}
+    Then the call should fail with "INTERNAL"
+    And the failure message should not contain "secret cause"
+    And the cause should be logged at error level with the tool "a_edit" and the token id
+
+    Examples:
+      | error                |
+      | plain Error          |
+      | UnprocessableEntityError |
+
+  Scenario: A write call logs one line with the touched asset ids and no input
+    Given a registered tool "a_edit" that requires "edit" and touches the assets "id-1" and "id-2"
+    When an "edit" token owned by an "admin" calls "a_edit" with {"text":"crmcp_abcdef0123456789 admin@example.org"}
+    Then there should be exactly 1 "mcp tool write" log line
+    And the write log line should have tool "a_edit", the token id, assetIds "id-1,id-2" and ok true
+    And the write log line should not contain the input, the owner's email or a crmcp_ token
+
+  Scenario: A failed write call is logged with ok false
+    Given a registered tool "a_edit" that requires "edit" whose handler throws a ConflictError
+    When an "edit" token owned by an "admin" calls "a_edit" with {}
+    Then there should be exactly 1 "mcp tool write" log line
+    And the write log line should have tool "a_edit", the token id, assetIds "" and ok false
+
+  Scenario: A write call refused for invalid input is logged with ok false
+    Given a registered tool "a_edit" that requires "edit" and echoes its input
+    When an "edit" token owned by an "admin" calls "a_edit" with {"text":1}
+    Then there should be exactly 1 "mcp tool write" log line
+    And the write log line should have tool "a_edit", the token id, assetIds "" and ok false
+
+  Scenario: A read call and a refused call are not logged as writes
+    Given a registered tool "a_read" that requires "read" and echoes its input
+    And a registered tool "a_edit" that requires "edit" and echoes its input
+    When an "edit" token owned by an "admin" calls "a_read" with {}
+    And an "upload" token owned by an "admin" calls "a_edit" with {}
+    Then there should be exactly 0 "mcp tool write" log line

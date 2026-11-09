@@ -1,0 +1,72 @@
+import { ZodError } from 'zod';
+import { AppError } from '@/shared/http/errors';
+
+export const TOOL_ERROR_CODES = ['VALIDATION', 'NOT_FOUND', 'CONFLICT', 'REFERENCED', 'FORBIDDEN', 'INTERNAL'] as const;
+export type ToolErrorCode = (typeof TOOL_ERROR_CODES)[number];
+
+/** What `callTool` answers when a tool cannot do what it was asked: the client gets this, never a thrown error. */
+export interface ToolError {
+  isError: true;
+  code: ToolErrorCode;
+  /** The reason, then one sentence on what to do next. */
+  message: string;
+  /** Zod issues, usages, conflicts: whatever the failing code attached. */
+  details?: unknown;
+}
+
+/** One next-step sentence per code, appended to the reason so a model knows how to continue. */
+const HINTS: Record<ToolErrorCode, string> = {
+  VALIDATION: 'Fix the input named in the message or details and call the tool again.',
+  NOT_FOUND: 'Check the id, key or name (list the assets first to find it) and call the tool again.',
+  CONFLICT: 'Read the current state, resolve the conflict, then call the tool again (a dry run shows what would change).',
+  REFERENCED: 'Look up where it is used with the usages tool for this asset type, remove those references, then call the tool again.',
+  FORBIDDEN: 'List the tools this token can call and use one of those, or ask an admin for a token with the permission it needs.',
+  INTERNAL: 'Try once more; if it fails again, report the time of the call to the CMS team.',
+};
+
+/** Shown for every failure the tool did not expect: the cause stays in the log, never in the answer. */
+const INTERNAL_REASON = 'The tool failed unexpectedly.';
+
+/** `AppError.code` to tool error code. A 409 with its own code (a coded conflict) is a `CONFLICT`. */
+const CODES: Record<string, ToolErrorCode> = {
+  VALIDATION_ERROR: 'VALIDATION',
+  BAD_REQUEST: 'VALIDATION',
+  UNSUPPORTED_MEDIA_TYPE: 'VALIDATION',
+  PAYLOAD_TOO_LARGE: 'VALIDATION',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  REFERENCED: 'REFERENCED',
+  FORBIDDEN: 'FORBIDDEN',
+  UNAUTHENTICATED: 'FORBIDDEN',
+};
+
+const withHint = (code: ToolErrorCode, reason: string): string => `${reason.trim().replace(/[.\s]+$/, '')}. ${HINTS[code]}`;
+
+export const toolError = (code: ToolErrorCode, reason: string, details?: unknown): ToolError => ({
+  isError: true,
+  code,
+  message: withHint(code, reason),
+  ...(details === undefined ? {} : { details }),
+});
+
+/** The error a caller without permission for the named tool gets, whether or not the tool exists (no probing). */
+export const forbiddenTool = (): ToolError =>
+  toolError('FORBIDDEN', 'No tool with this name is available to this token');
+
+export const unknownTool = (name: string): ToolError => toolError('NOT_FOUND', `There is no tool named "${name}"`);
+
+export const invalidInput = (error: ZodError): ToolError =>
+  toolError('VALIDATION', 'The input does not match the tool schema', error.issues.map(({ path, message }) => ({ path, message })));
+
+/**
+ * Maps a thrown value. `cause` is set when the answer is `INTERNAL`, so the caller can log it: that is a failure
+ * nobody planned for (a bug, an outage, an error that has no tool code).
+ */
+export function mapThrown(error: unknown): { error: ToolError; cause?: unknown } {
+  if (error instanceof ZodError) return { error: invalidInput(error) };
+  if (error instanceof AppError) {
+    const known = CODES[error.code] ?? (error.status === 409 ? 'CONFLICT' : undefined);
+    if (known) return { error: toolError(known, error.message, error.details) };
+  }
+  return { error: toolError('INTERNAL', INTERNAL_REASON), cause: error };
+}
