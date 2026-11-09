@@ -1,3 +1,5 @@
+import type { UnitHandle } from '@/shared/data/unit-of-work';
+import type { BatchRegistryFacts } from './phonics.batch';
 import type { graphemeSoundsTable, graphemesTable, phonemesTable, wordSegmentsTable, wordsTable } from './phonics.schema';
 
 /** Stored rows (constitution II). */
@@ -113,4 +115,23 @@ export interface PhonicsRepository {
 
   /** Graphemes + phonemes + words of a language (the language delete guard). */
   countByLanguage: (languageCode: string) => Promise<number>;
+
+  // ---- Batch writes (spec 021, T024; research R18). Each writes only its own table: never a registry row, never
+  // another table, never another model. Each takes the unit's handle (`UnitOfWork.run`) as its last argument, so the
+  // caller's transaction owns the commit; on the first item that cannot be written it throws `BatchError { index,
+  // reason }` and the unit undoes the rest. Uniqueness, existence of referenced rows and the language are checked
+  // as in the single-row methods above.
+  insertPhonemes: (rows: readonly PhonemeRecord[], unit: UnitHandle) => Promise<void>;
+  updatePhonemes: (updates: readonly { id: string; patch: PhonemePatch }[], unit: UnitHandle) => Promise<void>;
+  insertGraphemes: (rows: readonly GraphemeRecord[], unit: UnitHandle) => Promise<void>;
+  updateGraphemes: (updates: readonly { id: string; patch: GraphemePatch }[], unit: UnitHandle) => Promise<void>;
+  /** `missing` when the grapheme or the phoneme is gone; `taken` when the pair exists. */
+  insertGraphemeSounds: (rows: readonly SoundRecord[], unit: UnitHandle) => Promise<void>;
+  /** The word rows only; the segments are `insertWordSegments`. */
+  insertWords: (rows: readonly WordRecord[], unit: UnitHandle) => Promise<void>;
+  updateWords: (updates: readonly { id: string; patch: WordPatch }[], unit: UnitHandle) => Promise<void>;
+  /** Sets the segments of each word (positions 0..n-1), replacing the ones it has; `missing` when a sound is gone, `not-found` when the word is. */
+  insertWordSegments: (items: readonly { wordId: string; soundIds: readonly string[] }[], unit: UnitHandle) => Promise<void>;
+  /** The registry facts of these assets as the unit sees them (reads only; the unit's own uncommitted rows included). */
+  registryFacts: (ids: readonly string[], unit: UnitHandle) => Promise<BatchRegistryFacts[]>;
 }

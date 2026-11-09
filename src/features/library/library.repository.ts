@@ -1,4 +1,5 @@
 import { compareText } from '@/shared/data/collation';
+import type { UnitHandle } from '@/shared/data/unit-of-work';
 import type { libraryAssetsTable, librarySnapshotItemsTable, librarySnapshotsTable, sentencesTable, syllablesTable } from './library.schema';
 
 /** A stored registry row (constitution II). */
@@ -72,6 +73,16 @@ export interface TextAssetRepository<R extends { id: string; languageCode: strin
   delete: (id: string) => Promise<R | NotFound | Referenced>;
   /** Rows of a language (the language delete guard). */
   count: (languageCode: string) => Promise<number>;
+  /**
+   * Batch writes (spec 021, T024; research R18): this kind's own table only, never a registry row. They take the
+   * unit's handle (`UnitOfWork.run`) as the last argument and throw `BatchError { index, reason }` at the first item
+   * that cannot be written (`taken`, `no-language`, `not-found`); the unit undoes the rest. They return the rows as
+   * stored, so the caller can derive the registry facts.
+   */
+  insertMany: (rows: readonly R[], unit: UnitHandle) => Promise<R[]>;
+  updateMany: (updates: readonly { id: string; patch: TextAssetPatch<R> }[], unit: UnitHandle) => Promise<R[]>;
+  /** The rows with these ids as the unit sees them (reads only; the unit's own uncommitted rows included). */
+  findMany: (ids: readonly string[], unit: UnitHandle) => Promise<R[]>;
 }
 
 /** List order of text assets: locale-aware text, then id. */

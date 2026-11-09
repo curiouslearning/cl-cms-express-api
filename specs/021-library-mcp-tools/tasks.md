@@ -215,7 +215,7 @@ scenarios in the same commit (the contract scenario fails otherwise). No migrati
 
 ## Phase 6: Upsert
 
-- [ ] T024 [US4] Narrow batch write methods and the shared unit of work (no repository side-effects).
+- [x] T024 [US4] Narrow batch write methods and the shared unit of work (no repository side-effects).
   - **Red first**: contract scenarios, mock and Postgres, for the new batch methods: `PhonicsRepository`
     `insertPhonemes/updatePhonemes`, `insertGraphemes/updateGraphemes`, `insertGraphemeSounds`, `insertWords/updateWords`,
     `insertWordSegments`, and `TextAssetRepository` `insertMany/updateMany` (syllables, sentences). Each writes **only

@@ -1,4 +1,5 @@
 import { atomic, type AssetRegistryWriter, type AssetType, type MockUnit } from '@/shared/data/asset-registry';
+import { asMockUnit, BatchError } from '@/shared/data/unit-of-work';
 import type { RegistryFacts } from './library.facts';
 import { byTextThenId, type NoLanguage, type NotFound, type Referenced, type Taken, type TextAssetRepository } from './library.repository';
 
@@ -40,13 +41,18 @@ export function createMockTextAssets<R extends TextRow>({
   const taken = (languageCode: string, text: string, exceptId?: string): boolean =>
     [...rows.values()].some((row) => row.languageCode === languageCode && row.text === text && row.id !== exceptId);
 
+  /** Puts the undo of the collection on `unit`: what runs when the unit that owns it fails. */
+  const remember = (unit: MockUnit): void => {
+    const saved = copy([...rows]);
+    unit.undo.push(() => {
+      rows.clear();
+      for (const [id, row] of saved) rows.set(id, row);
+    });
+  };
+
   const write = <T>(run: (unit: MockUnit) => Promise<T>): Promise<T> =>
     atomic((unit) => {
-      const saved = copy([...rows]);
-      unit.undo.push(() => {
-        rows.clear();
-        for (const [id, row] of saved) rows.set(id, row);
-      });
+      remember(unit);
       return run(unit);
     });
 
@@ -89,5 +95,30 @@ export function createMockTextAssets<R extends TextRow>({
       return language === undefined ? run() : lockLanguage(language, run);
     },
     count: (languageCode) => Promise.resolve([...rows.values()].filter((row) => row.languageCode === languageCode).length),
+    insertMany: async (batch, handle) => {
+      remember(asMockUnit(handle));
+      const stored: R[] = [];
+      for (const [index, row] of batch.entries()) {
+        if (!(await languageExists(row.languageCode))) throw new BatchError(index, 'no-language');
+        if (rows.has(row.id) || taken(row.languageCode, row.text)) throw new BatchError(index, 'taken');
+        rows.set(row.id, copy(row));
+        stored.push(copy(row));
+      }
+      return stored;
+    },
+    updateMany: (updates, handle) => {
+      remember(asMockUnit(handle));
+      const stored: R[] = [];
+      for (const [index, { id, patch }] of updates.entries()) {
+        const row = rows.get(id);
+        if (!row) throw new BatchError(index, 'not-found');
+        const text = (patch as { text?: string }).text;
+        if (text !== undefined && taken(row.languageCode, text, id)) throw new BatchError(index, 'taken');
+        Object.assign(row, copy(patch));
+        stored.push(copy(row));
+      }
+      return Promise.resolve(stored);
+    },
+    findMany: (ids) => Promise.resolve(ids.flatMap((id) => (rows.has(id) ? [copy(rows.get(id) as R)] : []))),
   };
 }

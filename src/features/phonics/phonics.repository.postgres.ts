@@ -2,6 +2,8 @@ import { and, count, eq, inArray } from 'drizzle-orm';
 import { noRegistry, type AssetRegistryWriter, type DbTx } from '@/shared/data/asset-registry';
 import type { Database } from '@/shared/db/client';
 import { insertMissing, isUniqueViolation, single } from '@/shared/db/rows';
+import { asTransaction, BatchError } from '@/shared/data/unit-of-work';
+import type { BatchRegistryFacts } from './phonics.batch';
 import { phonicsFixtures } from './phonics.fixtures';
 import {
   byLabel,
@@ -83,6 +85,39 @@ const insertSegments = async (tx: Queries, wordId: string, soundIds: readonly st
   await tx.insert(wordSegmentsTable).values(soundIds.map((soundId, position) => ({ wordId, position, soundId })));
 };
 
+type BatchTable = typeof graphemesTable | typeof phonemesTable | typeof wordsTable;
+
+/** Locks the rows that exist among `ids` (sorted by id, one lock order everywhere) and returns their ids. */
+async function lockedIds(tx: Queries, table: BatchTable, ids: readonly string[], strength: Strength): Promise<Set<string>> {
+  const wanted = [...new Set(ids)];
+  if (wanted.length === 0) return new Set();
+  const rows = await tx.select({ id: table.id }).from(table).where(inArray(table.id, wanted)).orderBy(table.id).for(strength);
+  return new Set(rows.map((row) => row.id));
+}
+
+/**
+ * Updates rows by id inside the caller's transaction: all rows are locked first (sorted by id), then each non-empty
+ * patch is written; a missing row is `not-found` and a taken unique key is `taken`, both at the item's index.
+ */
+async function updateEach<P extends { updatedAt?: Date }>(
+  tx: Queries,
+  table: BatchTable,
+  updates: readonly { id: string; patch: P }[],
+  prepare: (patch: P) => object,
+): Promise<void> {
+  const present = await lockedIds(tx, table, updates.map((u) => u.id), 'update');
+  for (const [index, { id, patch }] of updates.entries()) {
+    if (!present.has(id)) throw new BatchError(index, NOT_FOUND);
+    if (Object.keys(patch).length === 0) continue;
+    try {
+      await tx.update(table).set(prepare(patch)).where(eq(table.id, id));
+    } catch (error: unknown) {
+      if (isUniqueViolation(error)) throw new BatchError(index, TAKEN);
+      throw error;
+    }
+  }
+}
+
 export interface PostgresPhonicsOptions {
   /**
    * Counts the contents whose live versions reference any target, inside the delete's transaction (the apps feature's
@@ -132,6 +167,17 @@ export function createPostgresPhonicsRepository(
   const findPhoneme = async (id: string) => (await db.select().from(phonemesTable).where(eq(phonemesTable.id, id)))[0];
   const findSound = async (id: string) =>
     (await db.select().from(graphemeSoundsTable).where(eq(graphemeSoundsTable.id, id)))[0];
+
+  /** Locks the language row of every row's language (once each, in code order) and fails at the first row whose language is gone. */
+  const lockLanguages = async (tx: DbTx, rows: readonly { languageCode: string }[]): Promise<void> => {
+    const checked = new Set<string>();
+    const first = new Map<string, number>();
+    rows.forEach((row, index) => first.has(row.languageCode) || first.set(row.languageCode, index));
+    for (const code of [...first.keys()].sort()) {
+      if (!(await lockLanguage(tx, code))) throw new BatchError(first.get(code) ?? 0, NO_LANGUAGE);
+      checked.add(code);
+    }
+  };
 
   const findWord = async (id: string) => (await db.select().from(wordsTable).where(eq(wordsTable.id, id)))[0];
 
@@ -369,6 +415,75 @@ export function createPostgresPhonicsRepository(
       }),
 
     countByLanguage: (languageCode) => countPhonicsRows(db, languageCode),
+
+    // ---- batch writes: own table only, in the caller's transaction ----
+    insertPhonemes: async (rows, handle) => {
+      const tx = asTransaction(handle);
+      await lockLanguages(tx, rows);
+      for (const [index, row] of rows.entries()) {
+        if (!(await tx.insert(phonemesTable).values(row).onConflictDoNothing().returning({ id: phonemesTable.id }))[0]) throw new BatchError(index, TAKEN);
+      }
+    },
+    updatePhonemes: (updates, handle) => updateEach(asTransaction(handle), phonemesTable, updates, (patch) => patch),
+    insertGraphemes: async (rows, handle) => {
+      const tx = asTransaction(handle);
+      await lockLanguages(tx, rows);
+      for (const [index, row] of rows.entries()) {
+        if (!(await tx.insert(graphemesTable).values(row).onConflictDoNothing().returning({ id: graphemesTable.id }))[0]) throw new BatchError(index, TAKEN);
+      }
+    },
+    updateGraphemes: (updates, handle) => updateEach(asTransaction(handle), graphemesTable, updates, (patch) => patch),
+    insertGraphemeSounds: async (rows, handle) => {
+      const tx = asTransaction(handle);
+      // Lock order: graphemes (sorted), then phonemes (sorted): the unit never waits on a lock it holds the other half of.
+      const graphemeIds = await lockedIds(tx, graphemesTable, rows.map((r) => r.graphemeId), 'update');
+      const phonemeIds = await lockedIds(tx, phonemesTable, rows.map((r) => r.phonemeId), 'share');
+      for (const [index, row] of rows.entries()) {
+        if (!graphemeIds.has(row.graphemeId) || !phonemeIds.has(row.phonemeId)) throw new BatchError(index, MISSING);
+        if (!(await tx.insert(graphemeSoundsTable).values(row).onConflictDoNothing().returning({ id: graphemeSoundsTable.id }))[0]) throw new BatchError(index, TAKEN);
+      }
+    },
+    insertWords: async (rows, handle) => {
+      const tx = asTransaction(handle);
+      await lockLanguages(tx, rows);
+      for (const [index, row] of rows.entries()) {
+        if (!(await tx.insert(wordsTable).values({ ...row, tags: normalizeTags(row.tags) }).onConflictDoNothing().returning({ id: wordsTable.id }))[0]) throw new BatchError(index, TAKEN);
+      }
+    },
+    updateWords: (updates, handle) =>
+      updateEach(asTransaction(handle), wordsTable, updates, (patch) => (patch.tags === undefined ? patch : { ...patch, tags: normalizeTags(patch.tags) })),
+    insertWordSegments: async (items, handle) => {
+      const tx = asTransaction(handle);
+      const wordIds = await lockedIds(tx, wordsTable, items.map((i) => i.wordId), 'update');
+      for (const [index, { wordId, soundIds }] of items.entries()) {
+        if (!wordIds.has(wordId)) throw new BatchError(index, NOT_FOUND);
+        if (!(await soundsExist(tx, soundIds))) throw new BatchError(index, MISSING);
+        await tx.delete(wordSegmentsTable).where(eq(wordSegmentsTable.wordId, wordId));
+        await insertSegments(tx, wordId, soundIds);
+      }
+    },
+    registryFacts: async (ids, handle): Promise<BatchRegistryFacts[]> => {
+      if (ids.length === 0) return [];
+      const tx = asTransaction(handle);
+      const wanted = [...new Set(ids)];
+      const graphemes = await tx.select().from(graphemesTable).where(inArray(graphemesTable.id, wanted));
+      const sounds = graphemes.length === 0 ? [] : await tx.select().from(graphemeSoundsTable).where(inArray(graphemeSoundsTable.graphemeId, graphemes.map((g) => g.id)));
+      const phonemes = await tx.select().from(phonemesTable).where(inArray(phonemesTable.id, wanted));
+      const words = await tx.select().from(wordsTable).where(inArray(wordsTable.id, wanted));
+      const segments = words.length === 0 ? [] : await tx.select().from(wordSegmentsTable).where(inArray(wordSegmentsTable.wordId, words.map((w) => w.id)));
+      return [
+        ...graphemes.map((g): BatchRegistryFacts => ({ id: g.id, type: 'grapheme', languageCode: g.languageCode, ...graphemeFacts(g, sounds.filter((s) => s.graphemeId === g.id)) })),
+        ...phonemes.map((p): BatchRegistryFacts => ({ id: p.id, type: 'phoneme', languageCode: p.languageCode, ...phonemeFacts(p) })),
+        ...words.map(
+          (w): BatchRegistryFacts => ({
+            id: w.id,
+            type: 'word',
+            languageCode: w.languageCode,
+            ...wordFacts(w, segments.filter((s) => s.wordId === w.id).sort(byPosition).map((s) => s.soundId)),
+          }),
+        ),
+      ];
+    },
   };
 }
 
