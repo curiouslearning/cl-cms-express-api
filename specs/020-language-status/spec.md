@@ -89,6 +89,17 @@ An editor starting a language copies English's words and sentences into it as a 
 4. **Given** no `en` language, or the target is `en`, **Then** nothing is copied and the answer is 200 `{ "words": 0, "sentences": 0 }`.
 5. Graphemes, phonemes and syllables are never copied.
 
+### User Story 5 - The frontend reads the state configuration (Priority: P2)
+
+The frontend learns labels, which states a picker offers, and the confirmation text of each move from one endpoint, so
+none is hardcoded.
+
+**Acceptance Scenarios**:
+
+1. **Given** any signed-in role, **When** `GET /api/languages/_states` is requested, **Then** 200 with `initial: draft`, the three states with labels `In setup`, `Active`, `Retired` and `pickable` true, true, false, and the five transitions with labels and, for the two retire moves, the confirm text.
+2. **Given** a stale 409, **Then** its body is `{ error: { code: "INVALID_TRANSITION", message, details: { from, to, allowed } } }` with `allowed` equal to the allowed targets of `from`.
+3. **Given** `_states` as a path segment, **Then** it is never read as a language code.
+
 ### Edge Cases
 
 - Two editors change the same language's status at once: the second sees the new status as its "from" and is refused (409) if the move is no longer allowed; never a silent overwrite.
@@ -101,8 +112,10 @@ An editor starting a language copies English's words and sentences into it as a 
 ### Functional Requirements
 
 - **FR-001**: A language has a status of `draft`, `active` or `retired`, stored as one column. New languages are `draft`; existing rows become `active`.
-- **FR-002**: The only allowed status moves are draft→active, active→draft, draft→retired, active→retired, retired→active. Everything else, including a move to the same status and retired→draft, is refused with 409 `Cannot change language "<code>" from <from> to <to>`.
-- **FR-003**: The rules live in a reusable state machine that has no knowledge of languages: it lists states, answers whether a move is allowed, lists the allowed targets, asserts a move (conflict error otherwise) and offers a validation schema for its states; a column helper stores a machine's state. Languages is its first user; the machine is covered by its own tests.
+- **FR-002**: The only allowed status moves are draft→active, active→draft, draft→retired, active→retired, retired→active. Everything else, including a move to the same status and retired→draft, is refused with 409 `INVALID_TRANSITION`, message `Cannot change language "<code>" from <from> to <to>`.
+- **FR-003**: The rules live in a reusable state machine that has no knowledge of languages: it lists states, answers whether a move is allowed, lists the allowed targets, asserts a move and offers a validation schema for its states; a column helper stores a machine's state. Per-state (`label`, `pickable`) and per-transition (`label`, optional `confirm`) metadata is optional, and `describe()` returns it in one shape. A router helper mounts `GET /_states` for any model in one line. Languages is its first user; the machine is covered by its own tests.
+- **FR-003a** (Addendum A1): a move that is not allowed throws `InvalidTransitionError`, a 409 with code `INVALID_TRANSITION`, the message `Cannot change <subject> from <from> to <to>` and `details { from, to, allowed }`; a state value the machine does not know is a 400 `VALIDATION_ERROR`, never a 409. The response uses the project's standard error body.
+- **FR-003b** (Addendum A2): `GET /api/languages/_states` (any signed-in role, registered before `/:code`) returns `{ initial, states[{ value, label, pickable }], transitions[{ from, to, label, confirm? }] }` exactly as in the contract addendum; `allowedTransitions` on the Language stays.
 - **FR-004**: Every Language the API returns has `status`, `allowedTransitions` (computed from the machine), `script`, `direction` and `counts { graphemes, phonemes, words, sentences }`; existing fields are unchanged.
 - **FR-005**: `GET /api/languages` accepts an optional comma-separated `status` filter; unknown values are 400; no filter returns all.
 - **FR-006**: `POST /api/languages` accepts optional `script` and `direction`, creates the language as `draft`, and rejects `status` and any other unknown key (400). `PATCH /api/languages/:code` accepts `script` and `direction` and rejects `status` (400).
@@ -130,7 +143,7 @@ An editor starting a language copies English's words and sentences into it as a 
 - **SC-002**: A language with content can be taken out of every picker-facing list in one call and brought back in one call, with no change to its content, manifests or published output.
 - **SC-003**: The language list answers with the same number of registry queries (one) however many languages exist.
 - **SC-004**: Seeding a language twice creates the English template exactly once.
-- **SC-005**: The state machine module passes its tests with no language code present, and a second model could adopt it by defining only its states and moves.
+- **SC-005**: The state machine module passes its tests with no language code present, and a second model could adopt it by defining only its states, moves and metadata, and mounting its router in one line.
 
 ## Assumptions
 

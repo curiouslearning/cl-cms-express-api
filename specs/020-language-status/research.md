@@ -55,3 +55,8 @@ the code-level decisions taken while planning, and the points where the contract
 3. Seeding is not one database transaction (D5): words and sentences go through their services one by one, so atomicity is per row, with retry-safety instead.
 4. The `ConflictError` message for the machine is `Cannot change language "<code>" from <from> to <to>`, so the subject passed is `language "<code>"`.
 5. The contract's grouped count reads the registry, so a deployed database needs `db register-library` (spec 019 T025) to have registry rows for pre-019 assets; no new work here.
+
+## Decisions taken by the user or orchestrator after planning
+
+- Strict create schema (unknown keys, including `status`, are 400): accepted (D7).
+- Seeding tag: `template` is added unless already present or the 20-tag cap is reached; the word is still created (D6): accepted.

@@ -16,14 +16,18 @@ in the same commit (T002). `docs/openapi.yaml` is updated in the task that adds 
 
 ## Phase 1: Foundation
 
-- [ ] T001 [US1] Reusable state machine and `statusColumn` (no migration; FR-003, SC-005).
+- [ ] T001 [US1] Reusable state machine, typed error, metadata, `describe()`, router and `statusColumn` (no migration; FR-003, FR-003a, FR-003b, SC-005).
   - **Red first**: `src/shared/state-machine/__tests__/state-machine.feature` with an invented non-language machine (for
     example `order`: placed, shipped, cancelled): `can` true/false per pair, `next` lists allowed targets in declared order,
-    `assertTransition` passes for an allowed move and throws `ConflictError` `Cannot change order "A1" from shipped to placed`
-    otherwise, same-state refused unless declared, `schema` accepts the states and rejects others, definition errors
+    `assertTransition` passes for an allowed move and throws `InvalidTransitionError` (409, code `INVALID_TRANSITION`, message
+    `Cannot change order "A1" from shipped to placed`, `details { from, to, allowed }`) otherwise, same-state refused unless declared,
+    an unknown state throws a `ZodError` (400 through the error handler, never 409),
+    metadata: `describe()` returns `{ initial, states[{ value, label, pickable }], transitions[{ from, to, label, confirm? }] }` with
+    the given labels and, when none are given, label = value and pickable true; `stateMachineRouter` answers `GET /_states` with that
+    description (supertest on a bare Express app, with the error handler), `schema` accepts the states and rejects others, definition errors
     (a state without transitions, a target that is not a state, duplicate or empty states) throw. A column scenario: `statusColumn`
     yields a not-null varchar(32) with the given default (inspected through Drizzle's column config).
-  - **Add**: `src/shared/state-machine/{index,state-machine,state-machine.column}.ts`. No import of any feature.
+  - **Add**: `src/shared/state-machine/{index,state-machine,state-machine.error,state-machine.router,state-machine.column}.ts`. No import of any feature.
 
 - [ ] T002 [US3] Language columns `status`, `script`, `direction` (migration 0021, FR-001, FR-012).
   - **Red first**: `languages.repository.feature` (mock and Postgres): inserted rows keep status, script and direction;
@@ -37,14 +41,16 @@ in the same commit (T002). `docs/openapi.yaml` is updated in the task that adds 
 
 ## Phase 2: Language resource (US1, US2, US3)
 
-- [ ] T003 [US3] Resource fields, create as draft, script and direction, status list filter (FR-004 part, FR-005, FR-006, FR-001).
+- [ ] T003 [US3] Resource fields, create as draft, script and direction, status list filter, `GET /_states` (FR-004 part, FR-005, FR-006, FR-001, FR-003b).
   - **Red first**: `languages.api.feature` and `languages.service.feature`: every Language read has `status`,
     `allowedTransitions` (from `next()`), `script`, `direction`; create answers `draft`, `Latin`, `ltr` by default and
     stores given `script`/`direction`; a `status` key in create or patch is 400, as is any unknown key on create, a script
     outside `Latin|Bengali|Arabic` and a direction outside `ltr|rtl`; patch changes script and direction; `GET ?status=draft,active`
-    filters, no filter returns all, `?status=bogus` or an empty element is 400; existing exact-shape scenarios gain the new fields.
+    filters, no filter returns all, `?status=bogus` or an empty element is 400; existing exact-shape scenarios gain the new fields;
+    `GET /api/languages/_states` is 200 for every role with exactly the contract addendum's JSON (labels, `pickable`, five
+    transitions, the retire confirm text) and is not read as a language code (`GET /api/languages/_states` is never 404 "Language not found").
   - **Add**: `languages.types.ts`, `languages.validation.ts` (strict create, enums from `languages.status.ts`, status-list query schema),
-    service `toLanguage`, route query parsing, `docs/openapi.yaml` (Language fields, `status` query on the list, create/patch bodies).
+    service `toLanguage`, route query parsing, `languageStatus` metadata (labels, pickable, initial `draft`, confirm text), `router.use(stateMachineRouter(languageStatus))` registered before `/:code`, openapi `/api/languages/_states` (`operationId`, signed-in, no `x-roles`) and its schemas, `docs/openapi.yaml` (Language fields, `status` query on the list, create/patch bodies).
 
 - [ ] T004 [US3] Library registry live counts, one grouped query (FR-011, D4).
   - **Red first**: `library.repository.feature` (mock and Postgres): `countLive()` groups live registry rows by language and

@@ -95,3 +95,47 @@ the transition rules.
   the stored current language is retired, fall back to the first non-retired language.
 - Direction is shown/used wherever text in that language is edited if a `dir` attribute is already supported;
   otherwise not in scope.
+
+## Addendum A (user, 2026-11-09) - supersedes anything above that conflicts
+
+### A1. Invalid transitions are typed errors, all the way to the HTTP response
+- The shared state machine throws its own error class, `InvalidTransitionError`, a `CodedConflictError` (409) with
+  code `INVALID_TRANSITION`, message `Cannot change <subject> from <from> to <to>`, and
+  `details: { from, to, allowed: S[] }` (`allowed` = `next(from)`).
+- An unknown target state is a 400 `VALIDATION_ERROR` from the machine's Zod schema, never a 409.
+- The response goes through the existing error handler, so the body is the project's standard error shape
+  (`{ error: { code, message, details } }`). OpenAPI documents the 409 with this `details` schema.
+- Frontend: a 409 `INVALID_TRANSITION` shows the API message, then reloads the language (the row's status was stale)
+  so the actions match the new `allowedTransitions`.
+
+### A2. The state config is served from the model's REST tree
+- `GET /api/languages/_states` (signed-in, any role). `_states` cannot collide with a language code: codes must
+  start with `[a-z0-9]`. Register this route BEFORE `/:code`.
+- Response 200:
+```json
+{
+  "initial": "draft",
+  "states": [
+    { "value": "draft",   "label": "In setup", "pickable": true },
+    { "value": "active",  "label": "Active",   "pickable": true },
+    { "value": "retired", "label": "Retired",  "pickable": false }
+  ],
+  "transitions": [
+    { "from": "draft",   "to": "active",  "label": "Activate" },
+    { "from": "active",  "to": "draft",   "label": "Move to setup" },
+    { "from": "draft",   "to": "retired", "label": "Retire",     "confirm": "A language with content is retired, not deleted: its assets stay in the language library and it disappears from pickers and new manifests." },
+    { "from": "active",  "to": "retired", "label": "Retire",     "confirm": "<same text>" },
+    { "from": "retired", "to": "active",  "label": "Reactivate" }
+  ]
+}
+```
+- Generic in the API: `defineStateMachine` accepts optional per-state metadata (`label`, `pickable`) and
+  per-transition metadata (`label`, optional `confirm`), and exposes `describe()` returning exactly the shape above.
+  The shared module also exports `stateMachineRouter(machine)` (or an equivalent helper) so any model can mount
+  `GET /<model>/_states` in one line. The languages router mounts it.
+- `allowedTransitions` on the Language resource stays (a list of target state values).
+- Frontend: a generic, reusable `useStateMachine(path)` hook (query, cached for the session) in `src/shared/`.
+  Every label comes from the config, never hardcoded in the UI: the status chip label, the filter chips (one per
+  state, plus All), row action labels and the confirm text (looked up by `from`+`to` for the row's
+  `allowedTransitions`). Pickers use the states with `pickable: true` for their `?status=` query, instead of
+  hardcoding `draft,active`.

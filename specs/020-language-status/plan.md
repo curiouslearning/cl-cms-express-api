@@ -49,6 +49,8 @@ specs/020-language-status/  spec.md plan.md research.md tasks.md, contracts/lang
 src/shared/state-machine/
   index.ts                  re-exports
   state-machine.ts          defineStateMachine<S>({ states, transitions }) -> { states, can, next, assertTransition, schema }
+  state-machine.error.ts    InvalidTransitionError (CodedConflictError 409, INVALID_TRANSITION, details { from, to, allowed })
+  state-machine.router.ts   stateMachineRouter(machine) -> Router with GET /_states -> machine.describe()
   state-machine.column.ts   statusColumn(name, machine, defaultState) -> varchar(name, {length: 32}).$type<S>().notNull().default(defaultState)
   __tests__/state-machine.feature + .steps.ts   (Gherkin, language-agnostic: uses an invented "order" machine)
 
@@ -57,7 +59,7 @@ src/features/languages/
   languages.schema.ts       + status (statusColumn), script, direction
   languages.repository.ts   + LanguagePatch script/direction; setStatus(code, expected, next)
   languages.service.ts      status filter on list, create as draft, patch script/direction, changeStatus, seedFromTemplate, counts, delete message
-  languages.routes.ts       GET ?status=, POST /:code/status, POST /:code/seed-from-template
+  languages.routes.ts       GET /_states (before /:code), GET ?status=, POST /:code/status, POST /:code/seed-from-template
   languages.validation.ts   strict create, status query (comma list), status body, script/direction enums
   languages.types.ts        Language + status, allowedTransitions, script, direction, counts
 
@@ -74,16 +76,28 @@ docs/openapi.yaml
 ```ts
 export interface StateMachine<S extends string> {
   readonly states: readonly S[];
+  readonly initial: S;
   can(from: S, to: S): boolean;
   next(from: S): S[];                                   // allowed targets, in declared order
-  assertTransition(from: S, to: S, subject: string): void; // ConflictError: Cannot change <subject> from <from> to <to>
+  assertTransition(from: S, to: S, subject: string): void; // unknown state: ZodError (400); not allowed: InvalidTransitionError (409)
+  describe(): StateMachineDescription<S>;               // { initial, states[{value,label,pickable}], transitions[{from,to,label,confirm?}] }
   readonly schema: z.ZodEnum<...>;                      // z.enum(states)
 }
 export function defineStateMachine<S extends string>(def: {
   states: readonly S[];
   transitions: Record<S, readonly S[]>;
+  initial?: S;                                          // default: first state
+  stateMeta?: Partial<Record<S, { label: string; pickable?: boolean }>>;   // defaults: label = value, pickable = true
+  transitionMeta?: Partial<Record<`${S}->${S}`, { label: string; confirm?: string }>>; // default label = target value
 }): StateMachine<S>;
 ```
+
+`assertTransition` first parses `from` and `to` with `schema`, so an unknown state is a `ZodError` (the error handler answers 400
+`VALIDATION_ERROR`), then throws `InvalidTransitionError` for a move the table refuses. `InvalidTransitionError` extends
+`CodedConflictError` (409, `INVALID_TRANSITION`, message `Cannot change <subject> from <from> to <to>`, details `{ from, to, allowed: next(from) }`).
+`stateMachineRouter(machine)` returns a Router with `GET /_states`; a model mounts it with `router.use(stateMachineRouter(machine))`
+before its `/:code` routes. The languages machine carries the labels, `pickable` flags (retired false), `initial: 'draft'` and the
+retire confirm text of the contract addendum.
 
 Definition-time checks: every state has an entry; every target is a declared state; `states` is non-empty and unique.
 Languages: `states: ['draft','active','retired']`, `transitions: { draft: ['active','retired'], active: ['draft','retired'], retired: ['active'] }`.
