@@ -29,6 +29,8 @@ export const mcpHttpSteps: StepDefinitions = ({ given, when, then }) => {
   let ownerEmail: string | undefined;
   let cookie: string | null;
   let accept: string | null;
+  let clock: number;
+  let statuses: number[];
   let response: Response | undefined;
 
   const rebuild = async (extra: TestContextOptions): Promise<void> => {
@@ -46,6 +48,8 @@ export const mcpHttpSteps: StepDefinitions = ({ given, when, then }) => {
     ownerEmail = undefined;
     cookie = null;
     accept = 'application/json, text/event-stream';
+    clock = 1_000_000;
+    statuses = [];
     response = undefined;
   });
 
@@ -65,6 +69,7 @@ export const mcpHttpSteps: StepDefinitions = ({ given, when, then }) => {
     if (accept !== null) req = req.set('Accept', accept);
     if (body !== undefined) req = req.set('Content-Type', 'application/json').send(body);
     response = await req;
+    statuses.push(response.status);
   };
 
   given(/^a probe router mounted at "(.*)" with access "token" and a body limit of "(.*)"$/, async (path: string, limit: string) => {
@@ -94,6 +99,20 @@ export const mcpHttpSteps: StepDefinitions = ({ given, when, then }) => {
     expect(cookie).not.toBeNull();
   });
 
+  given(/^the MCP limits are (\d+) requests and (\d+) writes per minute$/, async (requests: string, writes: string) => {
+    await rebuild({ mcp: { enabled: true, rateMax: Number(requests), writeRateMax: Number(writes), now: () => clock } });
+  });
+
+  given(/^the clock advances (\d+) seconds$/, (seconds: string) => {
+    clock += Number(seconds) * 1000;
+  });
+
+  given(/^an? "(upload|edit)" token owned by an? "(admin|user|contributor)" with the email in upper case$/, async (permission: TokenPermission, owner: TokenOwner) => {
+    const minted = await mintToken(ctx, permission, owner, { upperCaseEmail: true });
+    authorization = `Bearer ${minted.raw}`;
+    ownerEmail = minted.ownerEmail;
+  });
+
   given('the MCP endpoint is turned off', async () => {
     await rebuild({ mcp: { enabled: false, rateMax: 120, writeRateMax: 30 } });
   });
@@ -112,6 +131,10 @@ export const mcpHttpSteps: StepDefinitions = ({ given, when, then }) => {
 
   when(/^I POST the JSON-RPC (\{.*\}) to "(.*)"$/, async (json: string, url: string) => {
     await send('post', url, json);
+  });
+
+  when(/^I POST the JSON-RPC (\{.*\}) to "(.*)" (\d+) times$/, async (json: string, url: string, times: string) => {
+    for (let i = 0; i < Number(times); i += 1) await send('post', url, json);
   });
 
   when(/^I POST the JSON array (\[.*\]) to "(.*)"$/, async (json: string, url: string) => {
@@ -136,6 +159,26 @@ export const mcpHttpSteps: StepDefinitions = ({ given, when, then }) => {
 
   then(/^the response header "(.*)" is "(.*)"$/, (name: string, value: string) => {
     expect(last().headers[name.toLowerCase()]).toBe(value.replace(/\\"/g, '"'));
+  });
+
+  then(/^the statuses of those requests are "(.*)"$/, (list: string) => {
+    expect(statuses.slice(-list.split(',').length).join(',')).toBe(list);
+  });
+
+  then(/^the response header "(.*)" matches "(.*)"$/, (name: string, pattern: string) => {
+    expect(String(last().headers[name.toLowerCase()])).toMatch(new RegExp(pattern));
+  });
+
+  then(/^the app should have logged (\d+) "(.*)" lines?$/, (count: string, message: string) => {
+    expect(ctx.logs.map((l) => JSON.parse(l) as { msg?: string }).filter((l) => l.msg === message)).toHaveLength(Number(count));
+  });
+
+  then(/^the app should have logged a "(.*)" line naming the token's id$/, async (message: string) => {
+    const tokens = await ctx.repositories.mcpTokens.findAll();
+    const ids = tokens.map((t) => t.id);
+    const line = ctx.logs.map((l) => JSON.parse(l) as { msg?: string; tokenId?: string }).find((l) => l.msg === message);
+    expect(line).toBeDefined();
+    expect(ids).toContain(line?.tokenId);
   });
 
   then(/^the response should have no header "(.*)"$/, (name: string) => {

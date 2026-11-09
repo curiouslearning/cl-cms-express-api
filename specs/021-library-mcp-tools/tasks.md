@@ -101,7 +101,7 @@ scenarios in the same commit (the contract scenario fails otherwise). No migrati
   - **Add**: `src/features/mcp/mcp.http.ts` (router), the mount in `buildCms` (`access: 'token'`, `jsonLimit: '8mb'`),
     `createAppWithCms` carrying `McpConfig`, supertest steps in `test/support/mcp-http-steps.ts`.
 
-- [ ] T010 [US7] Rate limits (D12).
+- [x] T010 [US7] Rate limits (D12).
   - **Red first**: `mcp.ratelimit.api.feature` with an injected clock: the 121st POST in a window is 429 with
     `Retry-After` and `RateLimit-*`; two tokens of one owner (email in a different case) share the bucket, two owners do
     not; a write `tools/call` counts against the 30 bucket after body parse and before the transport (a refused one

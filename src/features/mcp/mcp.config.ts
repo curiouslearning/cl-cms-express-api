@@ -6,4 +6,6 @@ export interface McpConfig {
   rateMax: number;
   /** `tools/call` of a non-read tool per owner per minute. */
   writeRateMax: number;
+  /** Clock in milliseconds for the rate-limit windows (tests inject one). */
+  now?: () => number;
 }

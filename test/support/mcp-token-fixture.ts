@@ -16,10 +16,11 @@ export async function mintToken(
   ctx: Pick<TestContext, 'repositories'>,
   permission: TokenPermission,
   owner: TokenOwner,
+  options: { upperCaseEmail?: boolean } = {},
 ): Promise<{ raw: string; ownerEmail: string }> {
   serial += 1;
   const raw = `${MCP_TOKEN_PREFIX}${String(serial).padStart(48, 'b')}`;
-  const ownerEmail = TOKEN_OWNERS[owner];
+  const ownerEmail = options.upperCaseEmail === true ? TOKEN_OWNERS[owner].toUpperCase() : TOKEN_OWNERS[owner];
   await ctx.repositories.mcpTokens.insert({
     id: randomUUID(),
     ownerEmail,

@@ -325,7 +325,7 @@ export function buildCms({
     { path: '/api/sentences', access: 'signed-in', router: library.sentences },
     { path: '/api/mcp-tokens', access: 'session', router: mcpTokensModule({ repository: repos.mcpTokens }) },
     // MCP clients (spec 021): token only, behind its own body limit, stateless JSON-RPC.
-    { path: '/api/mcp', access: 'token', router: mcpRouter({ registry: mcp }), jsonLimit: MCP_JSON_LIMIT, enabled: mcpConfig.enabled },
+    { path: '/api/mcp', access: 'token', router: mcpRouter({ registry: mcp, config: mcpConfig, logger }), jsonLimit: MCP_JSON_LIMIT, enabled: mcpConfig.enabled },
     { path: '/api/apps', access: 'signed-in', router: apps.apps, jsonLimit: APPS_JSON_LIMIT },
     // Public: launched apps fetch their content from their own origin, without the CMS session (spec 010).
     { path: PUBLIC_CONTENTS_PATH, access: 'public', router: apps.publicContents, anyOrigin: true },
