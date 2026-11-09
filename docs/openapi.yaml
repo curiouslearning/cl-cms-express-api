@@ -819,7 +819,8 @@ paths:
     post:
       tags: [manifests]
       operationId: createManifest
-      summary: Create a manifest (schedules a rebuild)
+      summary: Create a manifest (409 for a retired language or a duplicate; schedules a rebuild)
+      description: A language manifest for a retired language is `409` (`Language "<code>" is retired`).
       x-roles: [admin, user]
       requestBody:
         required: true
@@ -884,6 +885,7 @@ paths:
       tags: [manifests]
       operationId: updateManifest
       summary: Update a manifest (409 for the protected all-development manifest; schedules a rebuild)
+      description: Pointing a manifest at a retired language (a new or changed `langCode`) is `409` (`Language "<code>" is retired`); a manifest already on it stays editable.
       x-roles: [admin, user]
       requestBody:
         required: true

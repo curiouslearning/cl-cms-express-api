@@ -83,7 +83,7 @@ in the same commit (T002). `docs/openapi.yaml` is updated in the task that adds 
 
 ## Phase 3: Manifests (US2)
 
-- [ ] T008 [US2] Manifests refuse a retired language (FR-009, D9).
+- [X] T008 [US2] Manifests refuse a retired language (FR-009, D9).
   - **Red first**: `manifests.api.feature` and `manifests.service.feature`: creating a language manifest for a retired
     language is 409 `Language "<code>" is retired`; changing a manifest's `langCode` to a retired language is 409;
     editing an existing manifest of a retired language without changing `langCode` works; draft and active languages
