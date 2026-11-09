@@ -8,6 +8,8 @@ export interface WriteSample {
   input: Record<string, unknown>;
   /** Remembers `field` (a dotted path of the result) as `name` for later samples. */
   remember?: { name: string; field: string };
+  /** A bulk apply: the call is preceded by a dry run and carries its `planHash` as `expectedPlanHash`. */
+  dryRunFirst?: boolean;
 }
 
 /** Bytes that pass the audio and image checks: an MPEG header and a PNG header, base64. */
@@ -24,7 +26,7 @@ export const WRITE_SAMPLES: readonly WriteSample[] = [
   { tool: 'library_remove_audio', input: { key: 'en.syllable.ba' } },
   { tool: 'library_set_image', input: { key: 'en.grapheme.a', mimeType: 'image/png', dataBase64: PNG } },
   { tool: 'library_remove_image', input: { key: 'en.grapheme.a' } },
-  { tool: 'library_upsert_assets', input: { language: 'en', type: 'syllable', dryRun: false, items: [{ text: 'be' }] } },
+  { tool: 'library_upsert_assets', input: { language: 'en', type: 'syllable', dryRun: false, items: [{ text: 'be' }] }, dryRunFirst: true },
   { tool: 'library_create_snapshot', input: { language: 'en' } },
   { tool: 'library_delete_asset', input: { id: '$syllable' } },
 ];

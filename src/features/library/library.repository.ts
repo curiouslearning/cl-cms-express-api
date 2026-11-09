@@ -82,6 +82,8 @@ export interface TextAssetRepository<R extends { id: string; languageCode: strin
    */
   insertMany: (rows: readonly R[], unit: UnitHandle) => Promise<R[]>;
   updateMany: (updates: readonly { id: string; patch: TextAssetPatch<R> }[], unit: UnitHandle) => Promise<R[]>;
+  /** Locks the rows with these ids `FOR UPDATE` until the unit ends (rows that do not exist are skipped). The mock holds no row locks: the unit's language lock serialises there. */
+  lockMany: (ids: readonly string[], unit: UnitHandle) => Promise<void>;
   /** The rows with these ids as the unit sees them (reads only; the unit's own uncommitted rows included). */
   findMany: (ids: readonly string[], unit: UnitHandle) => Promise<R[]>;
 }

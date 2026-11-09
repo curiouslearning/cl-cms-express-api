@@ -352,6 +352,7 @@ export function createMockPhonicsRepository(
       }
       return Promise.resolve();
     },
+    lockAssets: () => Promise.resolve(),
     nextSoundOrders: (graphemeIds) => {
       const wanted = new Set(graphemeIds);
       const next = new Map<string, number>();

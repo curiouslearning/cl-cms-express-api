@@ -300,6 +300,34 @@ transactions (`registry.register`/`touch` in `phonics.repository.*.ts`, `library
 with this rule. This ticket leaves them unchanged (REST behaviour and its contract scenarios stay as they are) and
 adds nothing in that style; a follow-up should move those registry writes into workflow classes.
 
+## R19. The apply replans in its transaction, under locks (review fix, CLT-155)
+
+**Problem**: the plan was computed and `expectedPlanHash` checked before the transaction opened; inside it only the
+references were re-resolved and the language row locked `FOR SHARE`. A REST edit to a matched asset between the check and
+the write was silently overwritten by a patch built from the stale plan, and two applies for one language could both pass
+the check. `expectedPlanHash` was optional, so an apply without a dry run was also possible (security LOW).
+
+**Decision**: `UpsertAssetsWorkflow` gets a first step, `lockAndReplan`, inside the unit of work.
+1. `UnitOfWork.run({ language })` serialises applies per language: on Postgres `pg_advisory_xact_lock(hashtext('library-upsert:<language>'))`
+   with a bound parameter (the pattern the snapshot repository uses), on the mock the keyed language lock. It is taken
+   before any other lock, so lock order is the same everywhere (advisory, then asset rows in id order, then the language row FOR SHARE).
+2. The batch is planned once to find the matched ids; `adapter.lockExisting` locks those rows `FOR UPDATE` through the
+   unit (`PhonicsRepository.lockAssets`, `TextAssetRepository.lockMany`; ids sorted, one lock order). Matched graphemes are
+   locked, which also covers their sounds (sound writes lock the grapheme first).
+3. The batch is planned again; the plan hash is compared with `expectedPlanHash`; a difference is `CONFLICT` and nothing is
+   written. The writes use this in-transaction plan, never the dry-run-time one.
+4. `expectedPlanHash` is required when `dryRun` is false (VALIDATION otherwise).
+
+**Why replan after locking instead of reading the rows through the transaction**: the planner reads through the same
+services the dry run uses (one code path, so the hashes are comparable). A plain read is not blocked by `FOR UPDATE`
+and, once the rows are locked, sees their final committed state; the lock is what stops a REST write landing after the
+read. A row that appeared, vanished or changed between the first plan and the lock gives another hash. Referenced
+sounds and phonemes are not locked by the plan (they are `FOR SHARE`-locked by the writes, which refuse with CONFLICT
+when one is gone).
+
+**Mock**: no row locks; the language lock serialises units and the replan runs inside `atomic`, which is the observable
+behaviour the scenarios check. **Cost**: two plans per apply (reads only); the dry run is unchanged and takes no lock.
+
 ## Alternatives considered
 
 - **Tools in `src/features/mcp/`**: rejected by the ticket (design rule 1); MCP core would import every feature.

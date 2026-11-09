@@ -77,6 +77,7 @@ export const wordAdapter = ({ phonics, upsert: batch }: Pick<LibraryToolDeps, 'p
         new Map(
           (await phonics.listWords(language, '')).map((w) => [w.text, { id: w.id, fields: { text: w.text, gloss: w.gloss, tags: w.tags }, references: w.segments.map((s) => s.sound.id) }]),
         ),
+      lockExisting: (unit, ids) => batch.phonics.lockAssets(unit, 'word', ids),
       writeAssets: async (unit, language, creates, updates) => {
         const ids = await batch.phonics.insertWords(unit, language, creates.map((c) => ({ text: c.fields['text'] as string, gloss: c.fields['gloss'] as string | null, tags: c.fields['tags'] as string[] })));
         await batch.phonics.updateWords(

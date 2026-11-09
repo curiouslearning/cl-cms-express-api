@@ -23,6 +23,8 @@ export interface PhonicsBatchWriter {
   insertGraphemes: (unit: UnitHandle, language: string, items: readonly { text: string; notes: string }[]) => Promise<string[]>;
   updateGraphemes: (unit: UnitHandle, items: readonly { id: string; text?: string; notes?: string }[]) => Promise<void>;
   insertGraphemeSounds: (unit: UnitHandle, items: readonly { graphemeId: string; phonemeId: string; sortOrder: number }[]) => Promise<string[]>;
+  /** Locks the rows of this kind that exist among `ids` (`FOR UPDATE`) until the unit ends. */
+  lockAssets: (unit: UnitHandle, kind: 'phoneme' | 'grapheme' | 'word', ids: readonly string[]) => Promise<void>;
   /** The sortOrder a new sound of each grapheme takes: highest existing + 1, 0 when it has none (read in the unit; call after the graphemes are locked). */
   nextSoundOrders: (unit: UnitHandle, graphemeIds: readonly string[]) => Promise<Map<string, number>>;
   insertWords: (unit: UnitHandle, language: string, items: readonly { text: string; gloss: string | null; tags: readonly string[] }[]) => Promise<string[]>;
@@ -70,6 +72,7 @@ export function createPhonicsBatchWriter({ repository, now = () => new Date(), g
       await repository.insertGraphemeSounds(rows, unit);
       return rows.map((row) => row.id);
     },
+    lockAssets: (unit, kind, ids) => repository.lockAssets(kind, ids, unit),
     nextSoundOrders: (unit, graphemeIds) => repository.nextSoundOrders(graphemeIds, unit),
     insertWords: async (unit, language, items) => {
       const rows = items.map((item) => ({

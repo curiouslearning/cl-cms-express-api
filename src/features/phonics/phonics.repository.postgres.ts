@@ -443,6 +443,9 @@ export function createPostgresPhonicsRepository(
         if (!(await tx.insert(graphemeSoundsTable).values(row).onConflictDoNothing().returning({ id: graphemeSoundsTable.id }))[0]) throw new BatchError(index, TAKEN);
       }
     },
+    lockAssets: async (kind, ids, handle) => {
+      await lockedIds(asTransaction(handle), kind === 'phoneme' ? phonemesTable : kind === 'grapheme' ? graphemesTable : wordsTable, ids, 'update');
+    },
     nextSoundOrders: async (graphemeIds, handle) => {
       const wanted = [...new Set(graphemeIds)];
       if (wanted.length === 0) return new Map();

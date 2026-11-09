@@ -111,8 +111,8 @@ No delete op exists. Records are the existing `*Record` types.
 
 ## UpsertAssetsWorkflow
 
-`apply(language, type, plan): Promise<{ touched: string[] }>` in `src/features/library/mcp/library.upsert.workflow.ts`;
-steps `resolveReferences` -> `writeAssets` -> `writeSoundsAndSegments` -> `writeRegistryEntries` -> `collectTouched`
+`apply(adapter, { language, type, items, expectedPlanHash }): Promise<{ plan, createdIds, changedIds }>` in `src/features/library/mcp/library.upsert.workflow.ts`;
+steps `lockAndReplan` -> `resolveReferences` -> `writeAssets` -> `writeSoundsAndSegments` -> `writeRegistryEntries` -> `collectTouched`
 (plan.md "Workflow class"). Inputs and result are plain data.
 
 ## Write log line

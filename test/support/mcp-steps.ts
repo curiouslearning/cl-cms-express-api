@@ -126,6 +126,50 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
     result = c ? await ctx.mcp.callTool(c, name, JSON.parse(fill(json))) : undefined;
   });
 
+  /** Dry-runs `input`, then applies it with the dry run's planHash (what a client that follows the tool's contract does). */
+  const applyAfterDryRun = async (c: ToolContext, input: Record<string, unknown>): Promise<ToolResult> => {
+    const dry = await ctx.mcp.callTool(c, 'library_upsert_assets', { ...input, dryRun: true });
+    if (dry.isError === true) return dry;
+    return ctx.mcp.callTool(c, 'library_upsert_assets', { ...input, dryRun: false, expectedPlanHash: pick((dry as { structuredContent?: unknown }).structuredContent, 'planHash') });
+  };
+  when(/^I apply the upsert (\{.*\})$/, async (json: string) => {
+    const c = await authenticate();
+    result = c ? await applyAfterDryRun(c, JSON.parse(fill(json)) as Record<string, unknown>) : undefined;
+  });
+
+  let pair: ToolResult[] = [];
+  when(/^I apply these two upserts at once: (\{.*\}) \|\| (\{.*\})$/, async (first: string, second: string) => {
+    const c = await authenticate();
+    if (!c) return;
+    const inputs = [first, second].map((json) => JSON.parse(fill(json)) as Record<string, unknown>);
+    // Both are reviewed (dry run) against the same library before either is applied.
+    const hashes = await Promise.all(inputs.map(async (input) => pick(((await ctx.mcp.callTool(c, 'library_upsert_assets', { ...input, dryRun: true })) as { structuredContent?: unknown }).structuredContent, 'planHash')));
+    pair = await Promise.all(inputs.map((input, n) => ctx.mcp.callTool(c, 'library_upsert_assets', { ...input, dryRun: false, expectedPlanHash: hashes[n] })));
+  });
+  then(/^exactly one of the two upserts applied and the other is an error "(.*)"$/, (code: string) => {
+    const applied = pair.filter((r) => r.isError !== true);
+    const refused = pair.filter((r) => r.isError === true);
+    expect({ applied: applied.length, refused: refused.length }).toEqual({ applied: 1, refused: 1 });
+    expect(refused[0]).toMatchObject({ isError: true, code });
+    remembered.set('winnerGloss', String(pick((applied[0] as { structuredContent?: unknown }).structuredContent, 'changed.0.after.gloss')));
+    result = refused[0];
+  });
+
+  /** A REST edit that lands after the tool's own hash check and right before its transaction opens (the window a stale plan used to be applied in). */
+  given(/^an admin edits "(.*)" with (.*) when the upsert opens its transaction$/, (url: string, json: string) => {
+    const unitOfWork = ctx.repositories.unitOfWork;
+    const run = unitOfWork.run.bind(unitOfWork);
+    let done = false;
+    unitOfWork.run = async (fn, options) => {
+      if (!done) {
+        done = true;
+        const response = await as(ctx.app, 'admin').patch(fill(url)).send(JSON.parse(fill(json)) as object);
+        expect(response.status).toBeLessThan(300);
+      }
+      return run(fn, options);
+    };
+  });
+
   // Data set up (or compared against) through the REST API, as an admin: the tools must agree with it.
   given(/^an admin sends (POST|PATCH) "(.*)" with (.*)$/, async (method: string, url: string, json: string) => {
     const agent = as(ctx.app, 'admin');
@@ -204,7 +248,7 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
     expect(refused).toEqual([]);
   });
 
-  let sampleResults: { tool: string; ok: boolean; message?: string }[] = [];
+  let sampleResults: { tool: string; calls: number; ok: boolean; message?: string }[] = [];
   when('I call every registered write tool once with its sample input', async () => {
     const c = await authenticate();
     sampleResults = [];
@@ -213,9 +257,15 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
       typeof value === 'string' && value.startsWith('$') ? (values.get(value.slice(1)) ?? value) : Array.isArray(value) ? value.map(fillInput) : value !== null && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([k, v]) => [k, fillInput(v)])) : value;
     for (const sample of WRITE_SAMPLES) {
       if (!ctx.mcp.tools().some((tool) => tool.name === sample.tool)) continue;
-      const answer = c ? await ctx.mcp.callTool(c, sample.tool, fillInput(sample.input)) : undefined;
+      const input = fillInput(sample.input) as Record<string, unknown>;
+      // An apply is reviewed first: the dry run's planHash goes with it (and the dry run is a logged call of the tool too).
+      if (sample.dryRunFirst && c) {
+        const dry = await ctx.mcp.callTool(c, sample.tool, { ...input, dryRun: true });
+        input['expectedPlanHash'] = pick((dry as { structuredContent?: unknown }).structuredContent, 'planHash');
+      }
+      const answer = c ? await ctx.mcp.callTool(c, sample.tool, input) : undefined;
       const failed = !answer || answer.isError === true;
-      sampleResults.push({ tool: sample.tool, ok: !failed, ...(failed && answer ? { message: JSON.stringify(answer) } : {}) });
+      sampleResults.push({ tool: sample.tool, calls: sample.dryRunFirst ? 2 : 1, ok: !failed, ...(failed && answer ? { message: JSON.stringify(answer) } : {}) });
       if (sample.remember && answer && answer.isError !== true) values.set(sample.remember.name, String(pick((answer as { structuredContent?: unknown }).structuredContent, sample.remember.field)));
     }
     tool = c;
@@ -229,10 +279,10 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
   });
   then('each write tool was logged once as "mcp tool write" with its name, the token id and its affected ids', () => {
     const lines = ctx.logs.map((l) => JSON.parse(l) as Record<string, unknown>).filter((l) => l['msg'] === 'mcp tool write');
-    for (const { tool: name } of sampleResults) {
+    for (const { tool: name, calls } of sampleResults) {
       const forTool = lines.filter((l) => l['tool'] === name);
-      expect({ tool: name, count: forTool.length }).toEqual({ tool: name, count: 1 });
-      const line = forTool[0] ?? {};
+      expect({ tool: name, count: forTool.length }).toEqual({ tool: name, count: calls });
+      const line = forTool[forTool.length - 1] ?? {};
       expect(line['tokenId']).toBe(tool?.tokenId);
       expect(line['ok']).toBe(true);
       const ids = (line['assetIds'] as unknown[] | undefined) ?? [];
@@ -355,14 +405,44 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
         boom();
       };
     };
-    if (step === 'resolveReferences') {
-      // The plan reads the graphemes once; the workflow's step 1 reads them again, and that read fails.
+    /** Counts only what runs inside the apply's unit of work (the dry run before it reads too). */
+    let inUnit = false;
+    const trackUnit = (): void => {
+      const unitOfWork = ctx.repositories.unitOfWork;
+      const run = unitOfWork.run.bind(unitOfWork);
+      unitOfWork.run = async (fn, options) => {
+        inUnit = true;
+        try {
+          return await run(fn, options);
+        } finally {
+          inUnit = false;
+        }
+      };
+    };
+    if (step === 'lockAndReplan') {
+      // The replan's last read is the registry listing (the planner's final read); the 2nd one inside the unit is the replan's.
+      trackUnit();
+      const library = ctx.repositories.library;
+      const original = library.listAssets.bind(library);
+      let calls = 0;
+      library.listAssets = async (...args) => {
+        const rows = await original(...args);
+        if (inUnit) {
+          calls += 1;
+          if (calls === 2) boom();
+        }
+        return rows;
+      };
+    } else if (step === 'resolveReferences') {
+      // Inside the unit the planner reads the graphemes twice per plan (references, sound ids), once for the pre-lock plan and once
+      // for the replan under the locks (4 reads); step 1 reads them again, and that 5th read fails.
+      trackUnit();
       const repo = ctx.repositories.phonics;
       const original = repo.listGraphemes.bind(repo);
       let calls = 0;
       repo.listGraphemes = (...args) => {
-        calls += 1;
-        return calls === 3 ? Promise.reject(new Error('failed on purpose after resolveReferences')) : original(...args);
+        if (inUnit) calls += 1;
+        return inUnit && calls === 5 ? Promise.reject(new Error('failed on purpose after resolveReferences')) : original(...args);
       };
     } else if (step === 'writeAssets') afterReal('insertWords');
     else if (step === 'writeSoundsAndSegments') afterReal('insertWordSegments');

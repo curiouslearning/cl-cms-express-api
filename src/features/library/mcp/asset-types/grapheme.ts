@@ -48,6 +48,7 @@ export const graphemeAdapter = ({ phonics, upsert: batch }: Pick<LibraryToolDeps
         new Map(
           (await phonics.listGraphemes(language, '')).map((g) => [g.text, { id: g.id, fields: { text: g.text, notes: g.notes }, references: g.sounds.map((s) => s.phoneme.id) }]),
         ),
+      lockExisting: (unit, ids) => batch.phonics.lockAssets(unit, 'grapheme', ids),
       writeAssets: async (unit, language, creates, updates) => {
         const ids = await batch.phonics.insertGraphemes(unit, language, creates.map((c) => ({ text: c.fields['text'] as string, notes: c.fields['notes'] as string })));
         await batch.phonics.updateGraphemes(unit, updates.map((u) => ({ id: u.id, ...(u.fields['notes'] === undefined ? {} : { notes: u.fields['notes'] as string }) })));

@@ -33,6 +33,8 @@ export interface UpsertPlan {
   conflicts: UpsertConflict[];
   /** Identifies this plan against this library: any change to the batch or to a matched asset gives another. */
   planHash: string;
+  /** Ids of every existing asset the batch matched (changed or not): the rows the workflow locks before it replans. */
+  matchedIds: string[];
   /** For the workflow. */
   creates: PlannedWrite[];
   updates: (PlannedWrite & { id: string; key: string })[];
@@ -123,6 +125,7 @@ export async function planUpsert(
   const created: UpsertPlan['created'] = [];
   const changed: UpsertChange[] = [];
   const fingerprints: unknown[] = [];
+  const matchedIds: string[] = [];
   let unchanged = 0;
 
   for (const [index, item] of [...items].sort(([a], [b]) => a - b)) {
@@ -136,6 +139,7 @@ export async function planUpsert(
       created.push({ index, text: key });
       continue;
     }
+    matchedIds.push(current.id);
     const before: Record<string, unknown> = {};
     const after: Record<string, unknown> = {};
     const patch: Record<string, unknown> = {};
@@ -179,5 +183,5 @@ export async function planUpsert(
   const planHash = createHash('sha256')
     .update(JSON.stringify({ language, type, creates, updates, unchanged, fingerprints, conflicts: sortedConflicts.map(({ index, reason }) => [index, reason]) }))
     .digest('hex');
-  return { language, type, created, changed, unchanged, conflicts: sortedConflicts, planHash, creates, updates };
+  return { language, type, created, changed, unchanged, conflicts: sortedConflicts, planHash, matchedIds, creates, updates };
 }

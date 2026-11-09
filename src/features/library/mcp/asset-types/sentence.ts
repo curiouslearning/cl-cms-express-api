@@ -38,6 +38,7 @@ export const sentenceAdapter = ({ library, upsert: batch }: Pick<LibraryToolDeps
       keyField: 'text',
       fieldsOf: (item) => ({ text: item['text'], gloss: item['gloss'] ?? null }),
       existing: async (language) => new Map((await library.sentences.list(language)).map((s) => [s.text, { id: s.id, fields: { text: s.text, gloss: s.gloss }, references: [] }])),
+      lockExisting: (unit, ids) => batch.sentences.lockMany(ids, unit),
       writeAssets: async (unit, language, creates, updates) => {
         const at = batch.now();
         const rows = creates.map((c) => ({ id: batch.generateId(), languageCode: language, text: c.fields['text'] as string, gloss: c.fields['gloss'] as string | null, audioKey: null, audioType: null, audioFingerprint: null, createdAt: at, updatedAt: at }));

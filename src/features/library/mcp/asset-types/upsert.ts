@@ -53,6 +53,8 @@ export interface UpsertAdapter {
   };
   /** Every asset of the language by natural key. */
   existing: (language: string) => Promise<Map<string, ExistingAsset>>;
+  /** Step 1 (`lockAndReplan`): locks the asset rows with these ids `FOR UPDATE` in the unit (REST writes to them wait until it ends), and for a grapheme the rows whose sounds change too. */
+  lockExisting: (unit: UnitHandle, ids: readonly string[]) => Promise<void>;
   /** Step 2 (`writeAssets`): inserts and updates the asset rows; returns the ids of the created ones, in order. */
   writeAssets: (unit: UnitHandle, language: string, creates: readonly PlannedWrite[], updates: readonly (PlannedWrite & { id: string })[]) => Promise<string[]>;
   /** Step 3 (`writeSoundsAndSegments`): the type's dependent rows (grapheme sounds, word segments), for new and changed assets. */

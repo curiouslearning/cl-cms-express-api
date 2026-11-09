@@ -119,6 +119,7 @@ export function createMockTextAssets<R extends TextRow>({
       }
       return Promise.resolve(stored);
     },
+    lockMany: () => Promise.resolve(),
     findMany: (ids) => Promise.resolve(ids.flatMap((id) => (rows.has(id) ? [copy(rows.get(id) as R)] : []))),
   };
 }

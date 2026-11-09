@@ -116,7 +116,7 @@ fingerprint; a file whose first bytes do not match its declared type is refused 
 
 An `edit` token sends up to 500 items of one type to `library_upsert_assets`. By default nothing is written: it
 returns what would be created, changed (before and after), left unchanged and in conflict, with a `planHash`. The
-client applies it with `dryRun: false`, optionally passing `expectedPlanHash`.
+client applies it with `dryRun: false` and the dry run's `expectedPlanHash`.
 
 **Why this priority**: the ticket's bulk path (a word list of 500-1,000 words); the safe flow is what makes an AI
 import acceptable.
@@ -335,8 +335,8 @@ token and bad credentials; read the status codes and headers below.
 - **FR-018**: Dry run writes nothing and returns `{ created[], changed[{key, before, after}], unchanged, conflicts[{item,
   reason}], planHash }`. Conflicts: duplicates in the batch, unresolved references, validation failures. `planHash` is
   a SHA-256 over the canonical plan including the before-state of every changed item.
-- **FR-019**: Apply (`dryRun: false`) MUST recompute the plan; with `expectedPlanHash` it refuses with CONFLICT when
-  the hash differs. A plan with any conflict is refused with CONFLICT listing them and writes nothing (D2). Otherwise
+- **FR-019**: Apply (`dryRun: false`) MUST carry `expectedPlanHash` (VALIDATION otherwise) and MUST recompute the plan
+  inside its transaction under locks (R19); it refuses with CONFLICT when the hash differs. A plan with any conflict is refused with CONFLICT listing them and writes nothing (D2). Otherwise
   every write runs in one transaction with its registry writes, applied by an explicit `UpsertAssetsWorkflow` (all or nothing, on the mock and on Postgres). The tool
   description states the import order: phonemes, graphemes (+ sounds), words, syllables, sentences.
 

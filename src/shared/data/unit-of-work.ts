@@ -1,4 +1,5 @@
 import { atomic, type DbTx, type MockUnit } from './asset-registry';
+import { sql } from 'drizzle-orm';
 import type { Database } from '@/shared/db/client';
 
 declare const handleBrand: unique symbol;
@@ -15,7 +16,12 @@ export type UnitHandle = { readonly [handleBrand]: true };
  * write when it rejects (the error is rethrown). Postgres: one `db.transaction`. Mock: `atomic` undo steps.
  */
 export interface UnitOfWork {
-  /** `language`, when given, serialises units of that language on the mock (Postgres takes its row locks in the writes). */
+  /**
+   * `language`, when given, serialises the units of that language from the first statement to the end: Postgres takes
+   * the transaction-scoped advisory lock `library-upsert:<language>` (bound parameter) before `fn` runs, the mock holds
+   * its keyed language lock. Two units of one language never run at the same time; REST writes are not held back by it
+   * (they wait on the row locks the unit takes, `UpsertAssetsWorkflow.lockAndReplan`).
+   */
   run: <T>(fn: (unit: UnitHandle) => Promise<T>, options?: { language?: string }) => Promise<T>;
 }
 
@@ -41,7 +47,11 @@ export const asMockUnit = (unit: UnitHandle): MockUnit => unit as unknown as Moc
 const handleOf = (unit: DbTx | MockUnit): UnitHandle => unit as unknown as UnitHandle;
 
 export const createPostgresUnitOfWork = (db: Database): UnitOfWork => ({
-  run: (fn) => db.transaction((tx) => fn(handleOf(tx))),
+  run: (fn, options) =>
+    db.transaction(async (tx) => {
+      if (options?.language !== undefined) await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`library-upsert:${options.language}`}))`);
+      return fn(handleOf(tx));
+    }),
 });
 
 export const createMockUnitOfWork = (lockLanguage: <T>(code: string, run: () => Promise<T>) => Promise<T> = (_code, run) => run()): UnitOfWork => ({

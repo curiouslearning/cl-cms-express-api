@@ -118,6 +118,10 @@ export function createPostgresTextAssets<R extends TextRow>(
       }
       return stored;
     },
+    lockMany: async (ids, handle) => {
+      const wanted = [...new Set(ids)].sort();
+      if (wanted.length > 0) await asTransaction(handle).select({ id: t.id }).from(t).where(inArray(t.id, wanted)).orderBy(t.id).for('update');
+    },
     findMany: async (ids, handle) => {
       const wanted = [...new Set(ids)];
       return wanted.length === 0 ? [] : ((await asTransaction(handle).select().from(t).where(inArray(t.id, wanted))) as unknown as R[]);

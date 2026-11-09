@@ -25,6 +25,7 @@ export const phonemeAdapter = ({ phonics, upsert: batch }: Pick<LibraryToolDeps,
       fieldsOf: (item) => ({ label: item['label'], ipa: item['ipa'] ?? null }),
       existing: async (language) =>
         new Map((await phonics.listPhonemes(language)).map((p) => [p.label, { id: p.id, fields: { label: p.label, ipa: p.ipa }, references: [] }])),
+      lockExisting: (unit, ids) => batch.phonics.lockAssets(unit, 'phoneme', ids),
       writeAssets: async (unit, language, creates, updates) => {
         const ids = await batch.phonics.insertPhonemes(unit, language, creates.map((c) => ({ label: c.fields['label'] as string, ipa: c.fields['ipa'] as string | null })));
         await batch.phonics.updatePhonemes(unit, updates.map((u) => ({ id: u.id, ...(u.fields['ipa'] === undefined ? {} : { ipa: u.fields['ipa'] as string | null }) })));

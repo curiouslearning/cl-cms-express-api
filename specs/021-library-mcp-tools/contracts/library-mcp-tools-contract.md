@@ -26,7 +26,7 @@ origin). These tools are served over `POST /api/mcp` (see the registry contract,
 | `library_create_asset` | discriminated union on `type`: `phoneme {language,label,ipa?}`; `grapheme {language,text,notes?}`; `word {language,text,segments[],gloss?,tags?}`; `syllable {language,text}`; `sentence {language,text,gloss?}` | the created asset view (+ `key`) | idempotent: no |
 | `library_update_asset` | `AssetRef` + the type's update fields (no `language`; passing it is VALIDATION) | updated view | idempotent: yes |
 | `library_delete_asset` | `AssetRef` | `{ deleted: true, id, key }`; blocked: `REFERENCED` with `usages` | destructive |
-| `library_upsert_assets` | `language`, `type`, `items[1..500]`, `dryRun=true`, `expectedPlanHash?` | dry run or apply: `{ dryRun, created[], changed[{key,before,after}], unchanged, conflicts[{item,index,reason}], planHash, applied? }` | idempotent: yes |
+| `library_upsert_assets` | `language`, `type`, `items[1..500]`, `dryRun=true`, `expectedPlanHash` (required when `dryRun` is false) | dry run or apply: `{ dryRun, created[], changed[{key,before,after}], unchanged, conflicts[{item,index,reason}], planHash, applied? }` | idempotent: yes |
 | `library_add_grapheme_sound` | `AssetRef` (grapheme), `phoneme` (id or label) | `Sound` | |
 | `library_update_grapheme_sound` | grapheme `AssetRef`, `soundId`, `phoneme?`, `sortOrder?` | `Sound` | idempotent: yes |
 | `library_remove_grapheme_sound` | grapheme `AssetRef`, `soundId` | `{ removed: true }` | destructive |
@@ -63,9 +63,12 @@ naming the segment index; with none, VALIDATION. Sound ids pass through as in RE
 ### Upsert behaviour
 
 - Dry run (default): reads only; the plan and its `planHash`.
-- Apply: recompute the plan; `expectedPlanHash` given and different -> `CONFLICT` ("The library changed since the
-  dry run. Run library_upsert_assets again with dryRun true and review the new plan"); any conflict -> `CONFLICT`
-  with the conflicts in `details`; otherwise the `UpsertAssetsWorkflow` applies it in one transaction (all or nothing, registry entries included); the result has the same shape with `applied: true`.
+- Apply: `expectedPlanHash` is required (absent -> `VALIDATION`: "expectedPlanHash is required to apply: run a dry run
+  first and pass its planHash"). In its transaction the `UpsertAssetsWorkflow` takes the per-language lock and locks
+  the matched asset rows `FOR UPDATE` (step `lockAndReplan`), plans again on that locked state and compares the hash:
+  different -> `CONFLICT` ("The library changed since the dry run; run the dry run again ..."), nothing written; any
+  conflict in the plan -> `CONFLICT` with the conflicts in `details`; otherwise it applies that plan in the same
+  transaction (all or nothing, registry entries included); the result has the same shape with `applied: true`.
 - Order hint (in the description): phonemes, graphemes (+ sounds), words, syllables, sentences.
 
 ## Errors (all tools)

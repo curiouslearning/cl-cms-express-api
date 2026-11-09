@@ -1,9 +1,9 @@
 Feature: UpsertAssetsWorkflow structure (spec 021, T026)
-  The apply is one class that owns the transaction and runs five named steps in order. No repository method writes a
+  The apply is one class that owns the transaction and runs six named steps in order. No repository method writes a
   registry entry or another table as a side effect, and nothing else in the library tools writes registry entries.
 
   Scenario: The workflow's steps are the documented ones, in order
-    Then the workflow runs these steps in order: "resolveReferences, writeAssets, writeSoundsAndSegments, writeRegistryEntries, collectTouched"
+    Then the workflow runs these steps in order: "lockAndReplan, resolveReferences, writeAssets, writeSoundsAndSegments, writeRegistryEntries, collectTouched"
     And the workflow class declares those steps as methods in that order
     And the catalogue documents those steps in that order
 

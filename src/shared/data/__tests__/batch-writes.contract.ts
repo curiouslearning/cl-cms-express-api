@@ -257,6 +257,18 @@ export const batchWritesContract =
       expect(next.has(id('grapheme', none))).toBe(false);
     });
 
+    when('I lock the batch rows and an unknown id in a unit', async () => {
+      baseline = await counts();
+      await runUnit([], 'commit', async (unit) => {
+        const unknown = randomUUID();
+        await rig.phonics.lockAssets('phoneme', [id('phoneme', 'ʃ'), unknown], unit);
+        await rig.phonics.lockAssets('grapheme', [id('grapheme', 'sh'), unknown], unit);
+        await rig.phonics.lockAssets('word', [id('word', 'shoe'), unknown], unit);
+        await rig.library.syllables.lockMany([id('syllable', 'ba'), unknown], unit);
+        await rig.library.sentences.lockMany([id('sentence', 'a b'), unknown], unit);
+        await rig.phonics.lockAssets('word', [], unit);
+      });
+    });
     then('the unit committed', () => {
       expect(outcome).toEqual({ committed: true });
     });

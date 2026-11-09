@@ -32,8 +32,8 @@ const methodBodies = (source: string, names: readonly string[]): string[] =>
     return end < 0 ? rest : rest.slice(0, end);
   });
 
-const PHONICS_BATCH = ['insertPhonemes', 'updatePhonemes', 'insertGraphemes', 'updateGraphemes', 'insertGraphemeSounds', 'insertWords', 'updateWords', 'insertWordSegments', 'registryFacts'];
-const TEXT_BATCH = ['insertMany', 'updateMany', 'findMany'];
+const PHONICS_BATCH = ['insertPhonemes', 'updatePhonemes', 'insertGraphemes', 'updateGraphemes', 'insertGraphemeSounds', 'insertWords', 'updateWords', 'insertWordSegments', 'registryFacts', 'lockAssets', 'nextSoundOrders'];
+const TEXT_BATCH = ['insertMany', 'updateMany', 'findMany', 'lockMany'];
 
 const steps: StepDefinitions = ({ then }) => {
   then(/^the workflow runs these steps in order: "(.*)"$/, (names: string) => {

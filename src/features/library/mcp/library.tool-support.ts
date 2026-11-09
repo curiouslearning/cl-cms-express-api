@@ -31,6 +31,7 @@ export interface PhonicsBatchPort {
   insertGraphemes: (unit: UnitHandle, language: string, items: readonly { text: string; notes: string }[]) => Promise<string[]>;
   updateGraphemes: (unit: UnitHandle, items: readonly { id: string; text?: string; notes?: string }[]) => Promise<void>;
   insertGraphemeSounds: (unit: UnitHandle, items: readonly { graphemeId: string; phonemeId: string; sortOrder: number }[]) => Promise<string[]>;
+  lockAssets: (unit: UnitHandle, kind: 'phoneme' | 'grapheme' | 'word', ids: readonly string[]) => Promise<void>;
   nextSoundOrders: (unit: UnitHandle, graphemeIds: readonly string[]) => Promise<Map<string, number>>;
   insertWords: (unit: UnitHandle, language: string, items: readonly { text: string; gloss: string | null; tags: readonly string[] }[]) => Promise<string[]>;
   updateWords: (unit: UnitHandle, items: readonly { id: string; text?: string; gloss?: string | null; tags?: readonly string[] }[]) => Promise<void>;
@@ -39,7 +40,7 @@ export interface PhonicsBatchPort {
 }
 
 /** The text asset repository's batch methods (a syllable or sentence kind). */
-export type TextAssetBatchPort<R extends { id: string }> = Pick<TextAssetRepository<R & { languageCode: string; text: string }>, 'insertMany' | 'updateMany' | 'findMany'>;
+export type TextAssetBatchPort<R extends { id: string }> = Pick<TextAssetRepository<R & { languageCode: string; text: string }>, 'insertMany' | 'updateMany' | 'findMany' | 'lockMany'>;
 
 /** What a bulk write needs besides the services: all of it plain ports, wired in src/app.ts. */
 export interface UpsertDeps {

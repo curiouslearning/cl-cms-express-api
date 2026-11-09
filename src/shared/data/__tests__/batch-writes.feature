@@ -98,3 +98,10 @@ Feature: Batch writes and the unit of work (spec 021, T024)
     Given the batch rows "ʃ" phoneme, "sh" grapheme, "shoe" word, "ba" syllable and "a b" sentence exist
     When I add a grapheme "zh" with no sounds and a sound of "sh" with sortOrder 7
     Then the next sound orders in a unit are 8 for "sh" and none for "zh"
+
+  Scenario: Locking rows in a unit writes nothing, for rows that exist and rows that do not
+    Given the batch rows "ʃ" phoneme, "sh" grapheme, "shoe" word, "ba" syllable and "a b" sentence exist
+    When I lock the batch rows and an unknown id in a unit
+    Then the unit committed
+    And the language "en" has 0 more phonemes, 0 more graphemes, 0 words, 0 syllables and 0 sentences
+    And the registry still has 52 rows in "en"

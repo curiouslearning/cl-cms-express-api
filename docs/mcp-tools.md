@@ -316,7 +316,7 @@ Input `{ id }` or `{ key }` of a grapheme. Removes its image; nothing happens wh
 - **Requires**: `edit`
 - **Annotations**: readOnly=false, destructive=false, idempotent=true
 
-Input `{ language, type, items, dryRun?, expectedPlanHash? }`: up to 500 items of one `type` (`phoneme`, `grapheme`,
+Input `{ language, type, items, dryRun?, expectedPlanHash? }` (`expectedPlanHash` is required when `dryRun` is false): up to 500 items of one `type` (`phoneme`, `grapheme`,
 `word`, `syllable`, `sentence`). Each item is matched to an asset of the language by its natural key (`text`; `label`
 for a phoneme; exact, case-sensitive, NFC) and created, changed or left alone. It never deletes.
 
@@ -334,11 +334,13 @@ fields that differ. A duplicate natural key in the batch (both items are reporte
 reference that does not resolve are conflicts. `planHash` is stable for the same batch and library, and changes when
 either does (including an edit of a matched asset).
 
-**Apply** (`dryRun` false) recomputes the plan, then: `expectedPlanHash` given and different is `CONFLICT` ("The library
-changed since the dry run. Run library_upsert_assets again with dryRun true ..."); any conflict in the plan is
-`CONFLICT` with `details.conflicts`, and nothing is written (all or nothing). Otherwise the `UpsertAssetsWorkflow`
-applies it in one transaction and the result has `applied: true` and, for each created asset, its `id` and `key`. A
-repeat of the same call reports everything `unchanged`. The write log carries every created and changed asset id.
+**Apply** (`dryRun` false) needs `expectedPlanHash`, the `planHash` of a dry run of the same batch; without it the call
+is `VALIDATION` ("run a dry run first and pass its planHash"). The apply plans the batch again inside its transaction,
+under locks (see "The upsert workflow"): a hash that differs is `CONFLICT` ("The library changed since the dry run; run
+the dry run again ..."), any conflict in the plan is `CONFLICT` with `details.conflicts`, and nothing is written (all or
+nothing). Otherwise the `UpsertAssetsWorkflow` applies it in the same transaction and the result has `applied: true`
+and, for each created asset, its `id` and `key`. A repeat of the same call reports everything `unchanged`. The write
+log carries every created and changed asset id.
 
 Import order: phonemes, then graphemes (add their sounds with `sounds`), then words (their segments need graphemes that
 already have sounds), then syllables and sentences.
@@ -359,11 +361,22 @@ development, `status`, `allowedTransitions`, `script`, `direction` (`ltr` or `rt
 (`src/features/library/mcp/library.upsert.workflow.ts`), a class that owns one transaction (`UnitOfWork`) and runs these
 steps in order. Reading the class is reading the whole operation; each step names the table it writes.
 
-1. `resolveReferences`: reads; the plan's references are resolved again, batched, one lookup per kind.
-2. `writeAssets`: the asset rows of the call's one type (that type's own table only).
-3. `writeSoundsAndSegments`: grapheme sounds or word segments (their own tables only); skipped for other types.
-4. `writeRegistryEntries`: `register` for each created asset and `touch` for each changed one (the registry table only).
-5. `collectTouched`: the affected asset ids for the write log; writes nothing.
+1. `lockAndReplan`: takes the per-language lock, locks the matched asset rows, plans again on that state and refuses
+   unless it is the plan the client reviewed (below).
+2. `resolveReferences`: reads; the plan's references are resolved again, batched, one lookup per kind.
+3. `writeAssets`: the asset rows of the call's one type (that type's own table only).
+4. `writeSoundsAndSegments`: grapheme sounds or word segments (their own tables only); skipped for other types.
+5. `writeRegistryEntries`: `register` for each created asset and `touch` for each changed one (the registry table only).
+6. `collectTouched`: the affected asset ids for the write log; writes nothing.
+
+Why step 1 exists: the dry run reads without locks, so the library can change between the dry run and the apply. Inside
+the transaction the workflow (a) holds an exclusive lock for the language (Postgres: the transaction-scoped advisory
+lock `pg_advisory_xact_lock(hashtext('library-upsert:<language>'))`; mock: the keyed language lock), so two applies for
+one language run one after the other, (b) locks the existing assets the batch matched `FOR UPDATE` (phoneme, grapheme,
+word, syllable or sentence rows), so a REST edit of one waits until the apply commits, and (c) plans again and compares
+the new plan's hash with `expectedPlanHash`. A different hash is `CONFLICT` and nothing is written; steps 3 to 6 write
+from that locked plan, never from one made before the transaction. New sounds of an existing grapheme are numbered after
+its highest `sortOrder` in step 4, from the locked rows.
 
 No repository writes a registry entry or another model as a side effect, and there are no database triggers: a
 repository's batch write touches its own table only. A failure in any step rolls back every write of the earlier steps.
