@@ -23,6 +23,6 @@ export const phonemeAdapter = ({ phonics }: Pick<LibraryToolDeps, 'phonics'>) =>
       const created = await phonics.createPhoneme({ languageCode: language, label: input.label, ...(input.ipa === undefined ? {} : { ipa: input.ipa }) });
       return { id: created.id, view: created };
     },
-    update: (_ctx, id, input) => phonics.updatePhoneme(id, { ...(input.label === undefined ? {} : { label: input.label }), ...(input.ipa === undefined ? {} : { ipa: input.ipa }) }),
+    update: (_ctx, { id }, input) => phonics.updatePhoneme(id, { ...(input.label === undefined ? {} : { label: input.label }), ...(input.ipa === undefined ? {} : { ipa: input.ipa }) }),
     remove: (_ctx, id) => phonics.deletePhoneme(id),
   });

@@ -246,7 +246,11 @@ export function buildCms({
   mcp.register(
     libraryTools({
       library: library.services,
-      phonics: phonics.services.phonics,
+      phonics: {
+        ...phonics.services.phonics,
+        removeGrapheme: phonics.services.media.deleteGrapheme,
+        removeWord: phonics.services.media.deleteWord,
+      },
       languageExists: async (code) => (await repos.languages.findByCode(code)) !== undefined,
       findAssetByKey: async (key) => registryAsset(await repos.library.findAssetByKey(key)),
       findAssetById: async (id) => {

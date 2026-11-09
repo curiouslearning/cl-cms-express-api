@@ -33,7 +33,7 @@ export const sentenceAdapter = ({ library }: Pick<LibraryToolDeps, 'library'>) =
       const created = await library.sentences.create({ languageCode: language, text: input.text, ...(input.gloss === undefined ? {} : { gloss: input.gloss }) });
       return { id: created.id, view: created };
     },
-    update: (_ctx, id, input) =>
+    update: (_ctx, { id }, input) =>
       library.sentences.update(id, { ...(input.text === undefined ? {} : { text: input.text }), ...(input.gloss === undefined ? {} : { gloss: input.gloss }) }),
     remove: async (_ctx, id) => {
       await library.sentenceMedia.deleteAsset(id);

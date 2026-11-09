@@ -202,9 +202,15 @@ adapter and the tool list does not change.
 - **Requires**: `edit`
 - **Annotations**: readOnly=false, destructive=false, idempotent=false
 
-Input `{ type, language, ...fields }`. `type` is `phoneme` (`label`, `ipa?`), `syllable` (`text`), `sentence` (`text`,
-`gloss?`); graphemes and words follow. Returns the created asset with its stable `key`. A duplicate label or text is
+Input `{ type, language, ...fields }`. `type` is `phoneme` (`label`, `ipa?`), `grapheme` (`text`, `notes?`), `word`
+(`text`, `segments`, `gloss?`, `tags?`), `syllable` (`text`) or `sentence` (`text`, `gloss?`). Returns the created asset with its stable `key`. A duplicate label or text is
 `CONFLICT`; an unknown language or a field that does not fit the type is `VALIDATION`.
+
+A word's `segments` are an ordered list (at most 100) of sounds, each named in any form the reference resolver accepts:
+a sound id, a grapheme (id or text; a grapheme with one sound stands for it), or `{ "grapheme": "th", "phoneme": "ð" }`
+(`phoneme` is a label or id). A grapheme with several sounds and no `phoneme` is `VALIDATION`, with its phonemes in the
+message; so is an unknown grapheme, naming the segment (`segments.2`). References are looked up in one batch, whatever
+the number of segments. Storage is unchanged: a segment is a sound id.
 
 ### `library_update_asset`
 
@@ -212,7 +218,8 @@ Input `{ type, language, ...fields }`. `type` is `phoneme` (`label`, `ipa?`), `s
 - **Annotations**: readOnly=false, destructive=false, idempotent=true
 
 Input `{ id }` or `{ key }`, plus the fields to change. The id and key never change; passing `language` is `VALIDATION`,
-and so is a field that does not belong to the asset's type. Returns the updated asset with its `key`.
+and so is a field that does not belong to the asset's type. A word's `segments` replace the whole list. Returns the
+updated asset with its `key`.
 
 ### `library_delete_asset`
 
@@ -221,7 +228,7 @@ and so is a field that does not belong to the asset's type. Returns the updated 
 
 Input `{ id }` or `{ key }`. Returns `{ deleted: true, id, key }`. The asset's files go with it and its key stays
 reserved. An asset that app contents use is `REFERENCED`, with `details.contentCount` and `details.usages`; one that
-another asset still uses (a phoneme under a sound) is `CONFLICT`, as on REST.
+another asset still uses (a phoneme under a sound, a grapheme whose sound a word uses) is `CONFLICT`, as on REST.
 
 ### Languages
 

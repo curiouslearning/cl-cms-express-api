@@ -26,9 +26,24 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
   /** `{{name}}` in a JSON text becomes a remembered value (an id from a REST call or an earlier tool result). */
   const fill = (text: string): string => text.replace(/\{\{([^}]+)\}\}/g, (_m, name: string) => remembered.get(name) ?? `{{${name}}}`);
 
+  /** Calls into the phonics repository since counting started (the repository object is wrapped once per context). */
+  let phonicsCalls = 0;
+  const callCounts = new Map<string, number>();
+
   beforeEach(async () => {
     ctx = createTestContext();
     await ctx.ready;
+    phonicsCalls = 0;
+    callCounts.clear();
+    const repo = ctx.repositories.phonics as unknown as Record<string, unknown>;
+    for (const name of Object.keys(repo)) {
+      const original = repo[name];
+      if (typeof original !== 'function') continue;
+      repo[name] = (...args: unknown[]): unknown => {
+        phonicsCalls += 1;
+        return (original as (...a: unknown[]) => unknown).apply(repo, args);
+      };
+    }
     headers = null;
     tool = null;
     result = undefined;
@@ -137,6 +152,17 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
 
   then(/^the listed tools should not include "(.*)"$/, (names: string) => {
     expect((listed ?? []).map((t) => t.name)).not.toEqual(expect.arrayContaining(names.split(',')));
+  });
+
+  when('I start counting the phonics repository calls', () => {
+    phonicsCalls = 0;
+  });
+  then(/^I remember the phonics repository call count as "(.*)"$/, (name: string) => {
+    callCounts.set(name, phonicsCalls);
+  });
+  then(/^the phonics repository call counts "(.*)" and "(.*)" should be equal$/, (a: string, b: string) => {
+    expect(callCounts.get(a)).toBeGreaterThan(0);
+    expect(callCounts.get(a)).toBe(callCounts.get(b));
   });
 
   then(/^the listed tool "(.*)" should be annotated destructive$/, (name: string) => {

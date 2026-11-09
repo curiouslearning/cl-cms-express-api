@@ -5,6 +5,7 @@ import type { LibraryReadService } from '../library.read.service';
 import type { SentencesService, SyllablesService } from '../library.service';
 import type { SnapshotsService } from '../library.snapshots.service';
 import type { AssetTypeAdapter } from './asset-types/adapter';
+import type { ReferenceForm } from './library.references';
 import type { AssetRef } from './library.tool-schemas';
 
 /** A live registry row, as the key and id lookups return it. */
@@ -22,7 +23,47 @@ export interface PhonemeView {
   label: string;
   ipa: string | null;
 }
+export interface SoundView {
+  id: string;
+  graphemeId: string;
+  phoneme: { id: string; label: string; ipa: string | null };
+  hasAudio: boolean;
+  publicAudioUrl: string | null;
+  sortOrder: number;
+}
+export interface GraphemeView {
+  id: string;
+  languageCode: string;
+  text: string;
+  notes: string;
+  hasImage: boolean;
+  sounds: SoundView[];
+  createdAt: string;
+  updatedAt: string;
+}
+export interface WordView {
+  id: string;
+  languageCode: string;
+  text: string;
+  gloss: string | null;
+  tags: string[];
+  hasAudio: boolean;
+  publicAudioUrl: string | null;
+  segments: { position: number; sound: SoundView & { graphemeText: string } }[];
+  createdAt: string;
+  updatedAt: string;
+}
 export interface PhonicsToolPort {
+  /** `base` is the origin of the audio URLs in the answer. */
+  listGraphemes: (language: string, base: string) => Promise<GraphemeView[]>;
+  listPhonemes: (language: string) => Promise<PhonemeView[]>;
+  createGrapheme: (input: { languageCode: string; text: string; notes: string }, base: string) => Promise<GraphemeView>;
+  updateGrapheme: (id: string, input: { text?: string; notes?: string }, base: string) => Promise<GraphemeView>;
+  /** Deletes the grapheme, its sounds and their files (refused while content references it or a word uses a sound). */
+  removeGrapheme: (id: string) => Promise<void>;
+  createWord: (input: { languageCode: string; text: string; segments: string[]; gloss?: string | null; tags?: string[] }, base: string) => Promise<WordView>;
+  updateWord: (id: string, input: { text?: string; segments?: string[]; gloss?: string | null; tags?: string[] }, base: string) => Promise<WordView>;
+  removeWord: (id: string) => Promise<void>;
   createPhoneme: (input: { languageCode: string; label: string; ipa?: string | null }) => Promise<PhonemeView>;
   updatePhoneme: (id: string, input: { label?: string; ipa?: string | null }) => Promise<PhonemeView>;
   deletePhoneme: (id: string) => Promise<void>;
@@ -50,6 +91,8 @@ export interface LibraryToolDeps {
   findAssetById: (id: string) => Promise<RegistryAsset | undefined>;
   /** Adapters for further asset types, next to the built-in ones (a new type is one adapter; tests use it too). */
   extraAdapters?: readonly AssetTypeAdapter[];
+  /** Further reference forms for the resolver (a new form is one entry; tests use it too). */
+  extraReferenceForms?: readonly { slot: string; form: ReferenceForm }[];
 }
 
 /** A 400-class error naming the input field, as the REST layer raises them. */

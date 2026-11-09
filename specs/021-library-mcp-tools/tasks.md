@@ -177,7 +177,7 @@ scenarios in the same commit (the contract scenario fails otherwise). No migrati
     `asset-types/adapter.ts` and the three adapters, the tools (their `type` union is built from the adapters),
     catalogue entries.
 
-- [ ] T019 [US2] Grapheme and word adapters, with word segment reference forms (Assumption A1).
+- [x] T019 [US2] Grapheme and word adapters, with word segment reference forms (Assumption A1).
   - **Red first**: `library.write.graphemes-words.mcp.feature`: create/update/delete a grapheme (`notes`) and a word
     (`gloss`, `tags`, `segments`); segments given as sound ids, grapheme uuids, grapheme text and `{ grapheme,
     phoneme }`; a grapheme with several sounds and no phoneme is VALIDATION listing its phonemes; an unknown grapheme

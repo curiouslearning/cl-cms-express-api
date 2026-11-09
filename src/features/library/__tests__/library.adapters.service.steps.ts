@@ -45,7 +45,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
         const view = malformed ? ({ id, languageCode: language } as unknown as { id: string; languageCode: string; glyph: string }) : { id, languageCode: language, glyph: input.glyph };
         return Promise.resolve({ id, view });
       },
-      update: (_c, id, input) => Promise.resolve({ id, languageCode: 'en', glyph: input.glyph ?? 'ᚠ' }),
+      update: (_c, { id }, input) => Promise.resolve({ id, languageCode: 'en', glyph: input.glyph ?? 'ᚠ' }),
       remove: (_c, id) => {
         if (refuseDelete) return Promise.reject(new ReferencedError('This rune', 2));
         store.delete(id);

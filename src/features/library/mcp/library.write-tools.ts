@@ -96,7 +96,7 @@ export function writeTools(deps: LibraryToolDeps, adapters: readonly AssetTypeAd
         const row = await registryRow(id);
         const adapter = adapterOf(row);
         const checked = parseOrInvalid(z.object(adapter.updateFields).strict() as z.ZodType<Loose>, fields);
-        const view = await adapter.update(ctx, id, checked);
+        const view = await adapter.update(ctx, { id, language: row.languageCode }, checked);
         ctx.touched([id]);
         return { type: row.type, key: row.key, ...view };
       },

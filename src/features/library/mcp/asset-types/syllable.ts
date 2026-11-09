@@ -24,7 +24,7 @@ export const syllableAdapter = ({ library }: Pick<LibraryToolDeps, 'library'>) =
       const created = await library.syllables.create({ languageCode: language, text: input.text });
       return { id: created.id, view: created };
     },
-    update: (_ctx, id, input) => library.syllables.update(id, input.text === undefined ? {} : { text: input.text }),
+    update: (_ctx, { id }, input) => library.syllables.update(id, input.text === undefined ? {} : { text: input.text }),
     remove: async (_ctx, id) => {
       await library.syllableMedia.deleteAsset(id);
     },

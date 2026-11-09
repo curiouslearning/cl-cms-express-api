@@ -9,9 +9,12 @@ import {
   summaryOutputSchema,
   usagesOutputSchema,
 } from './library.tool-schemas';
+import { graphemeAdapter } from './asset-types/grapheme';
 import { phonemeAdapter } from './asset-types/phoneme';
 import { sentenceAdapter } from './asset-types/sentence';
 import { syllableAdapter } from './asset-types/syllable';
+import { wordAdapter } from './asset-types/word';
+import { createLibraryReferenceResolver } from './library.references';
 import { snapshotTools } from './library.snapshot-tools';
 import { writeTools } from './library.write-tools';
 import { absoluteUrl, requireLanguage, resolveAssetId, type LibraryToolDeps } from './library.tool-support';
@@ -38,6 +41,15 @@ const detailWithAbsoluteUrls = (base: string, asset: LibraryAssetDetail): Librar
 /** The language library's tools (spec 021): called through the registry, backed by the service layer. */
 export function libraryTools(deps: LibraryToolDeps): ToolModule {
   const { read } = deps.library;
+  // Graphemes carry their sounds (and the phoneme of each), so one listing serves every segment form; the audio
+  // URLs are not used here, so the base is empty.
+  const resolver = createLibraryReferenceResolver({
+    graphemes: (language) => deps.phonics.listGraphemes(language, ''),
+    phonemes: (language) => deps.phonics.listPhonemes(language),
+    syllables: (language) => deps.library.syllables.list(language),
+    sentences: (language) => deps.library.sentences.list(language),
+  });
+  for (const { slot, form } of deps.extraReferenceForms ?? []) resolver.register(slot, form);
   return {
     tools: [
       defineTool({
@@ -92,7 +104,7 @@ export function libraryTools(deps: LibraryToolDeps): ToolModule {
         handler: async (_ctx, input) => ({ usages: await read.usages(await resolveAssetId(deps, input)) }),
       }),
       ...snapshotTools(deps),
-      ...writeTools(deps, [phonemeAdapter(deps), syllableAdapter(deps), sentenceAdapter(deps), ...(deps.extraAdapters ?? [])]),
+      ...writeTools(deps, [phonemeAdapter(deps), graphemeAdapter(deps), wordAdapter(deps, resolver), syllableAdapter(deps), sentenceAdapter(deps), ...(deps.extraAdapters ?? [])]),
     ],
   };
 }
