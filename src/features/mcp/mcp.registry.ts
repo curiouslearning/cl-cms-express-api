@@ -1,7 +1,7 @@
 import type { ZodType } from 'zod';
 import { EDITOR_ROLES, type CurrentUser, type RequestHeaders, type Role } from '@/shared/auth/auth';
 import { errorFields, type Logger } from '@/shared/http/logging';
-import { forbiddenTool, invalidInput, mapThrown, unknownTool, type ToolError } from './mcp.errors';
+import { forbiddenTool, INTERNAL_REASON, invalidInput, mapThrown, toolError, unknownTool, type ToolError } from './mcp.errors';
 import { toJsonSchema, type JsonSchema } from './mcp.schema';
 
 /** What an MCP token may do (mirrors the mcp-tokens feature; this feature imports no other). */
@@ -158,10 +158,22 @@ export function createMcpRegistry({ resolvePrincipal, logger }: McpRegistryDeps)
     const parsed = tool.inputSchema.safeParse(input);
     if (!parsed.success) return invalidInput(parsed.error);
     try {
-      return { structuredContent: await tool.handler({ ...ctx, touched: (ids) => {
+      const output = await tool.handler({ ...ctx, touched: (ids) => {
         for (const id of ids) touched.add(id);
         ctx.touched(ids);
-      } }, parsed.data) };
+      } }, parsed.data);
+      // A handler's result is checked against its declared shape: a mismatch is a server bug, and fields the schema
+      // does not declare (an internal column) never reach the client.
+      const checked = tool.outputSchema.safeParse(output);
+      if (!checked.success) {
+        logger.error('mcp tool output mismatch', {
+          tool: tool.name,
+          tokenId: ctx.tokenId,
+          issues: checked.error.issues.map(({ path, message }) => ({ path, message })),
+        });
+        return toolError('INTERNAL', INTERNAL_REASON);
+      }
+      return { structuredContent: checked.data };
     } catch (error: unknown) {
       const { error: mapped, cause } = mapThrown(error);
       if (cause !== undefined) logger.error('mcp tool failed', { tool: tool.name, tokenId: ctx.tokenId, ...errorFields(cause, false) });

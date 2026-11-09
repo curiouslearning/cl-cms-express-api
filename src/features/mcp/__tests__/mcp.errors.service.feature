@@ -94,3 +94,29 @@ Feature: callTool checks permission, validates input, maps errors and logs write
     When an "edit" token owned by an "admin" calls "a_read" with {}
     And an "upload" token owned by an "admin" calls "a_edit" with {}
     Then there should be exactly 0 "mcp tool write" log line
+
+  Scenario: A handler result that does not match the output schema is INTERNAL and logged
+    Given a registered tool "a_bad" that requires "read" and returns the wrong shape
+    When an "upload" token owned by an "admin" calls "a_bad" with {}
+    Then the call should fail with "INTERNAL"
+    And the failure message should not contain "secret-value"
+    And the output mismatch should be logged at error level with the tool "a_bad", the token id and the issue paths
+    And the log line should not contain "secret-value"
+
+  Scenario: Fields the output schema does not declare are stripped from the result
+    Given a registered tool "a_extra" that requires "read" and returns an extra internal field
+    When an "upload" token owned by an "admin" calls "a_extra" with {}
+    Then the call should succeed with {"name":"kitabu"}
+
+  Scenario: A write whose output does not match is logged with ok false
+    Given a registered tool "a_bad_edit" that requires "edit" and returns the wrong shape
+    When an "edit" token owned by an "admin" calls "a_bad_edit" with {}
+    Then there should be exactly 1 "mcp tool write" log line
+    And the write log line should have tool "a_bad_edit", the token id, assetIds "" and ok false
+
+  Scenario: A Zod error thrown inside a handler is a server bug, INTERNAL and logged
+    Given a registered tool "a_zod" that requires "edit" whose handler throws a ZodError
+    When an "edit" token owned by an "admin" calls "a_zod" with {}
+    Then the call should fail with "INTERNAL"
+    And the failure message should not contain "secret cause"
+    And the cause should be logged at error level with the tool "a_zod" and the token id

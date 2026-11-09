@@ -1,4 +1,4 @@
-import { ZodError } from 'zod';
+import type { ZodError } from 'zod';
 import { AppError } from '@/shared/http/errors';
 
 export const TOOL_ERROR_CODES = ['VALIDATION', 'NOT_FOUND', 'CONFLICT', 'REFERENCED', 'FORBIDDEN', 'INTERNAL'] as const;
@@ -25,7 +25,7 @@ const HINTS: Record<ToolErrorCode, string> = {
 };
 
 /** Shown for every failure the tool did not expect: the cause stays in the log, never in the answer. */
-const INTERNAL_REASON = 'The tool failed unexpectedly.';
+export const INTERNAL_REASON = 'The tool failed unexpectedly.';
 
 /** `AppError.code` to tool error code. A 409 with its own code (a coded conflict) is a `CONFLICT`. */
 const CODES: Record<string, ToolErrorCode> = {
@@ -60,10 +60,10 @@ export const invalidInput = (error: ZodError): ToolError =>
 
 /**
  * Maps a thrown value. `cause` is set when the answer is `INTERNAL`, so the caller can log it: that is a failure
- * nobody planned for (a bug, an outage, an error that has no tool code).
+ * nobody planned for (a bug, an outage, an error that has no tool code, a `ZodError` from inside a handler: only the
+ * registry's own input parse produces `VALIDATION` from a schema).
  */
 export function mapThrown(error: unknown): { error: ToolError; cause?: unknown } {
-  if (error instanceof ZodError) return { error: invalidInput(error) };
   if (error instanceof AppError) {
     const known = CODES[error.code] ?? (error.status === 409 ? 'CONFLICT' : undefined);
     if (known) return { error: toolError(known, error.message, error.details) };

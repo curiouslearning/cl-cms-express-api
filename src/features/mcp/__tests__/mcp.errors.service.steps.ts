@@ -30,6 +30,10 @@ const THROWERS: Record<string, () => Error> = {
   ForbiddenError: () => new ForbiddenError('Bad value'),
   UnauthorizedError: () => new UnauthorizedError('Bad value'),
   'plain Error': () => new Error('secret cause'),
+  ZodError: () => {
+    const parsed = z.object({ x: z.string('secret cause') }).safeParse({ x: 1 });
+    return parsed.success ? new Error('unreachable') : parsed.error;
+  },
   UnprocessableEntityError: () => new UnprocessableEntityError('SECRET_CAUSE', 'secret cause'),
 };
 
@@ -72,6 +76,28 @@ const steps: StepDefinitions = ({ given, when, then }) => {
             runs += 1;
             return Promise.resolve({ echoed: null });
           },
+        }),
+      ],
+    });
+  });
+
+  given(/^a registered tool "(.*)" that requires "(read|upload|edit)" and returns the wrong shape$/, (name: string, requires: Requires) => {
+    registry.register({
+      tools: [
+        makeTool(name, requires, {
+          outputSchema: z.object({ name: z.string() }),
+          handler: () => Promise.resolve({ name: 42, internal: 'secret-value' }),
+        }),
+      ],
+    });
+  });
+
+  given(/^a registered tool "(.*)" that requires "(read|upload|edit)" and returns an extra internal field$/, (name: string, requires: Requires) => {
+    registry.register({
+      tools: [
+        makeTool(name, requires, {
+          outputSchema: z.object({ name: z.string() }),
+          handler: () => Promise.resolve({ name: 'kitabu', internalColumn: 'secret-value' }),
         }),
       ],
     });
@@ -167,6 +193,15 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     const line = logs.lines.find((entry) => entry['level'] === 'error');
     expect(line).toMatchObject({ tool, tokenId: 'token-1' });
     expect(JSON.stringify(line)).toContain('secret cause');
+  });
+
+  then(/^the output mismatch should be logged at error level with the tool "(.*)", the token id and the issue paths$/, (tool: string) => {
+    const line = logs.lines.find((entry) => entry['level'] === 'error');
+    expect(line).toMatchObject({ tool, tokenId: 'token-1', issues: [{ path: ['name'] }] });
+  });
+
+  then(/^the log line should not contain "(.*)"$/, (text: string) => {
+    expect(JSON.stringify(logs.lines.filter((entry) => entry['level'] === 'error'))).not.toContain(text);
   });
 
   const writeLines = () => logs.lines.filter((entry) => entry['msg'] === 'mcp tool write');
