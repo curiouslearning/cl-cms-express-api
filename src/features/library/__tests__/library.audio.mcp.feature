@@ -145,3 +145,28 @@ Feature: library_set_audio and library_remove_audio (spec 021, T022)
     And I call the tool "library_remove_audio" with {"id":"{{ba}}"}
     Then the app should have logged 3 "mcp tool write" lines touching "{{ba}}"
     And no log line should contain "{{mp3}}"
+
+  @tool:library_set_audio
+  Scenario: Every tool shows a word's audio at the one authenticated URL, never a public one
+    Given an "edit" token owned by a "user"
+    And I call the tool "library_create_asset" with {"type":"word","language":"en","text":"cat","segments":["c","a","t"]}
+    And I remember the result field "id" as "cat"
+    When I call the tool "library_set_audio" with {"id":"{{cat}}","mimeType":"audio/mpeg","dataBase64":"{{mp3}}"}
+    Then the result "audioUrl" equals "https://api.example.org/api/words/{{cat}}/audio"
+    When I call the tool "library_get_asset" with {"id":"{{cat}}"}
+    Then the result "audioUrl" equals "https://api.example.org/api/words/{{cat}}/audio"
+    When I call the tool "library_update_asset" with {"id":"{{cat}}","gloss":"a pet"}
+    Then the result "audioUrl" equals "https://api.example.org/api/words/{{cat}}/audio"
+    And the result "segments.0.sound.audioUrl" is a null
+
+  @tool:library_set_audio
+  Scenario: Every tool shows a grapheme sound's audio at the one authenticated URL, never a public one
+    Given an "edit" token owned by a "user"
+    When I call the tool "library_set_audio" with {"key":"en.grapheme.c","soundId":"30000000-0000-4000-8000-000000000003","mimeType":"audio/mpeg","dataBase64":"{{mp3}}"}
+    Then the result "detail.sounds.0.audioUrl" equals "https://api.example.org/api/graphemes/10000000-0000-4000-8000-000000000003/sounds/30000000-0000-4000-8000-000000000003/audio"
+    When I call the tool "library_get_asset" with {"key":"en.grapheme.c"}
+    Then the result "detail.sounds.0.audioUrl" equals "https://api.example.org/api/graphemes/10000000-0000-4000-8000-000000000003/sounds/30000000-0000-4000-8000-000000000003/audio"
+    When I call the tool "library_update_asset" with {"key":"en.grapheme.c","notes":"hard c"}
+    Then the result "sounds.0.audioUrl" equals "https://api.example.org/api/graphemes/10000000-0000-4000-8000-000000000003/sounds/30000000-0000-4000-8000-000000000003/audio"
+    When I call the tool "library_update_grapheme_sound" with {"key":"en.grapheme.c","soundId":"30000000-0000-4000-8000-000000000003","sortOrder":4}
+    Then the result "audioUrl" equals "https://api.example.org/api/graphemes/10000000-0000-4000-8000-000000000003/sounds/30000000-0000-4000-8000-000000000003/audio"

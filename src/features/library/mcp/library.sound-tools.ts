@@ -51,7 +51,7 @@ export function soundTools(deps: LibraryToolDeps, resolver: ReferenceResolver): 
         const target = await grapheme(input);
         const sound = await phonics.addSound(target.id, { phonemeId: await phonemeId(target.language, input.phoneme) }, ctx.publicBase);
         ctx.touched([target.id]);
-        return toToolSound(sound, await graphemeText(target.id, ctx.publicBase));
+        return toToolSound(sound, await graphemeText(target.id, ctx.publicBase), ctx.publicBase);
       },
     }),
     defineTool({
@@ -74,7 +74,7 @@ export function soundTools(deps: LibraryToolDeps, resolver: ReferenceResolver): 
           ctx.publicBase,
         );
         ctx.touched([target.id]);
-        return toToolSound(sound, await graphemeText(target.id, ctx.publicBase));
+        return toToolSound(sound, await graphemeText(target.id, ctx.publicBase), ctx.publicBase);
       },
     }),
     defineTool({

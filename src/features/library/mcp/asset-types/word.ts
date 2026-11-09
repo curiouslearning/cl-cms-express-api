@@ -54,7 +54,7 @@ export const wordAdapter = ({ phonics, upsert: batch }: Pick<LibraryToolDeps, 'p
         },
         ctx.publicBase,
       );
-      return { id: created.id, view: toToolWord(created) };
+      return { id: created.id, view: toToolWord(created, ctx.publicBase) };
     },
     update: async (ctx, { id, language }, input) =>
       toToolWord(await phonics.updateWord(
@@ -66,7 +66,7 @@ export const wordAdapter = ({ phonics, upsert: batch }: Pick<LibraryToolDeps, 'p
           ...(input.tags === undefined ? {} : { tags: input.tags }),
         },
         ctx.publicBase,
-      )),
+      ), ctx.publicBase),
     remove: (_ctx, id) => phonics.removeWord(id),
     upsert: {
       itemFields: { text, segments, gloss: gloss.optional(), tags: tags.optional() },

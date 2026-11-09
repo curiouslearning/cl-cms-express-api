@@ -145,7 +145,9 @@ Every asset is named by `id` (a UUID) or by `key` (for example `sw.word.kitabu`)
 after NFC normalisation and trimming, with its type and slug in lower case; its language part is case-sensitive. The
 language parameter is `language` (case-sensitive: use the code as `languages_list` gives it). Audio URLs in results are
 absolute and named `audioUrl` everywhere. A sound is `{ id, graphemeId, graphemeText, phoneme, hasAudio, audioUrl,
-sortOrder }` in reads and writes alike.
+sortOrder }` in reads and writes alike. Every tool shows an asset's audio at the same authenticated route
+(`<origin>/api/words/<id>/audio`, `/api/graphemes/<id>/sounds/<soundId>/audio`, and so on, as REST's `/api/library/*` read
+views do), never the public `/api/public/...` form: MCP audio URLs need the bearer token.
 
 ### Library: reads
 

@@ -30,10 +30,10 @@ export const graphemeAdapter = ({ phonics, upsert: batch }: Pick<LibraryToolDeps
     },
     create: async (ctx, language, input) => {
       const created = await phonics.createGrapheme({ languageCode: language, text: input.text, notes: input.notes }, ctx.publicBase);
-      return { id: created.id, view: toToolGrapheme(created) };
+      return { id: created.id, view: toToolGrapheme(created, ctx.publicBase) };
     },
     update: async (ctx, { id }, input) =>
-      toToolGrapheme(await phonics.updateGrapheme(id, { ...(input.text === undefined ? {} : { text: input.text }), ...(input.notes === undefined ? {} : { notes: input.notes }) }, ctx.publicBase)),
+      toToolGrapheme(await phonics.updateGrapheme(id, { ...(input.text === undefined ? {} : { text: input.text }), ...(input.notes === undefined ? {} : { notes: input.notes }) }, ctx.publicBase), ctx.publicBase),
     remove: (_ctx, id) => phonics.removeGrapheme(id),
     upsert: {
       itemFields: {
