@@ -255,7 +255,7 @@ scenarios in the same commit (the contract scenario fails otherwise). No migrati
 
 ## Phase 7: Hardening
 
-- [ ] T027 [US5, US7] Authorization matrix, write log and write rate limit across every tool.
+- [x] T027 [US5, US7] Authorization matrix, write log and write rate limit across every tool.
   - **Red first**: `mcp.authorization.mcp.feature` outline over all registered tools: an `upload` token sees exactly the
     `read` tools and gets FORBIDDEN for each write tool; an `edit` token of an admin or user lists all tools; an `edit`
     token whose owner is demoted to contributor loses the write tools immediately; a removed owner's token is refused

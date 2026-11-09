@@ -183,6 +183,21 @@ export const mcpHttpSteps: StepDefinitions = ({ given, when, then }) => {
     expect(last().headers[name.toLowerCase()]).toBe(value.replace(/\\"/g, '"'));
   });
 
+  /** Over every registered tool (spec 021, T027): each is called twice in a fresh window with one write allowed per window. */
+  then('every registered tool is charged to the write bucket exactly when it is not a read tool', async () => {
+    const wrong: string[] = [];
+    for (const tool of ctx.mcp.tools()) {
+      clock += 120_000;
+      const body = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: tool.name, arguments: {} } });
+      const before = statuses.length;
+      await send('post', '/api/mcp', body);
+      await send('post', '/api/mcp', body);
+      const [first, second] = statuses.slice(before);
+      if (first !== 200 || (second === 429) !== (tool.requires !== 'read')) wrong.push(`${tool.name} (${tool.requires}): ${String(first)},${String(second)}`);
+    }
+    expect(wrong).toEqual([]);
+  });
+
   then(/^the statuses of those requests are "(.*)"$/, (list: string) => {
     expect(statuses.slice(-list.split(',').length).join(',')).toBe(list);
   });

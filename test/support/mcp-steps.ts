@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import request from 'supertest';
 import { MOCK_USER_HEADER, MOCK_USERS } from '@/features/users';
+import { SAMPLE_UPLOADS, WRITE_SAMPLES } from './mcp-write-samples';
 import { as, createTestContext, featurePath, type TestContext } from './test-app';
 
 /** Reads `a.b.0.c` out of a JSON value. */
@@ -103,6 +104,10 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
     expect(uploadTemp ? readdirSync(uploadTemp) : ['(not watched)']).toEqual([]);
   });
 
+  given(/^the token's owner is demoted to "(admin|user|contributor)"$/, async (role: 'admin' | 'user' | 'contributor') => {
+    await ctx.repositories.users.update(ownerEmail, { role });
+  });
+
   given(/^the token's owner is removed$/, async () => {
     await ctx.repositories.users.deleteByEmail(ownerEmail);
   });
@@ -176,6 +181,67 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
 
   then('the token should authenticate to nothing', async () => {
     expect(await authenticate()).toBeNull();
+  });
+
+  // ---- Over every registered tool (spec 021, T027): the matrix is read from `registry.tools()`, never listed by hand. ----
+  const registered = (): string[] => ctx.mcp.tools().map((tool) => tool.name).sort();
+  const registeredReads = (): string[] => ctx.mcp.tools().filter((tool) => tool.requires === 'read').map((tool) => tool.name).sort();
+
+  then(/^the listed tools are (all the registered tools|exactly the registered read tools)$/, (which: string) => {
+    expect((listed ?? []).map((t) => t.name).sort()).toEqual(which === 'all the registered tools' ? registered() : registeredReads());
+  });
+
+  then('every registered tool that is not a read tool is refused with FORBIDDEN', async () => {
+    const c = await authenticate();
+    expect(c).not.toBeNull();
+    const refused: string[] = [];
+    for (const tool of ctx.mcp.tools().filter((t) => t.requires !== 'read')) {
+      // `upload` tools are callable by an upload token; only `edit` tools are refused to it.
+      if (tool.requires === 'upload') continue;
+      const answer = c ? await ctx.mcp.callTool(c, tool.name, {}) : undefined;
+      if (!(answer && answer.isError === true && answer.code === 'FORBIDDEN')) refused.push(tool.name);
+    }
+    expect(refused).toEqual([]);
+  });
+
+  let sampleResults: { tool: string; ok: boolean; message?: string }[] = [];
+  when('I call every registered write tool once with its sample input', async () => {
+    const c = await authenticate();
+    sampleResults = [];
+    const values = new Map<string, string>();
+    const fillInput = (value: unknown): unknown =>
+      typeof value === 'string' && value.startsWith('$') ? (values.get(value.slice(1)) ?? value) : Array.isArray(value) ? value.map(fillInput) : value !== null && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([k, v]) => [k, fillInput(v)])) : value;
+    for (const sample of WRITE_SAMPLES) {
+      if (!ctx.mcp.tools().some((tool) => tool.name === sample.tool)) continue;
+      const answer = c ? await ctx.mcp.callTool(c, sample.tool, fillInput(sample.input)) : undefined;
+      const failed = !answer || answer.isError === true;
+      sampleResults.push({ tool: sample.tool, ok: !failed, ...(failed && answer ? { message: JSON.stringify(answer) } : {}) });
+      if (sample.remember && answer && answer.isError !== true) values.set(sample.remember.name, String(pick((answer as { structuredContent?: unknown }).structuredContent, sample.remember.field)));
+    }
+    tool = c;
+  });
+  then('every registered write tool has a sample input', () => {
+    const writes = ctx.mcp.tools().filter((t) => t.requires !== 'read').map((t) => t.name);
+    expect(writes.filter((name) => !WRITE_SAMPLES.some((s) => s.tool === name))).toEqual([]);
+  });
+  then('every call succeeded', () => {
+    expect(sampleResults.filter((r) => !r.ok)).toEqual([]);
+  });
+  then('each write tool was logged once as "mcp tool write" with its name, the token id and its affected ids', () => {
+    const lines = ctx.logs.map((l) => JSON.parse(l) as Record<string, unknown>).filter((l) => l['msg'] === 'mcp tool write');
+    for (const { tool: name } of sampleResults) {
+      const forTool = lines.filter((l) => l['tool'] === name);
+      expect({ tool: name, count: forTool.length }).toEqual({ tool: name, count: 1 });
+      const line = forTool[0] ?? {};
+      expect(line['tokenId']).toBe(tool?.tokenId);
+      expect(line['ok']).toBe(true);
+      const ids = (line['assetIds'] as unknown[] | undefined) ?? [];
+      expect({ tool: name, ids: ids.length > 0 || typeof line['snapshotId'] === 'string' }).toEqual({ tool: name, ids: true });
+    }
+  });
+  then('no log line contains the token or an uploaded file', () => {
+    const raw = headers?.replace('Bearer ', '') ?? '';
+    for (const secret of [raw, ...SAMPLE_UPLOADS]) expect(ctx.logs.filter((l) => l.includes(secret))).toEqual([]);
   });
 
   then(/^the listed tool names should be "(.*)"$/, (names: string) => {

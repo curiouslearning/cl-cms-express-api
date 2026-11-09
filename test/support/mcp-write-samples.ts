@@ -1,0 +1,31 @@
+/**
+ * One valid call per write tool, in an order that satisfies their dependencies, for scenarios that run every registered
+ * write tool (spec 021, T027). A new write tool adds its sample here; the authorization scenario fails, naming it, until
+ * it does. `$name` in an input is the value remembered from an earlier result field (`remember`).
+ */
+export interface WriteSample {
+  tool: string;
+  input: Record<string, unknown>;
+  /** Remembers `field` (a dotted path of the result) as `name` for later samples. */
+  remember?: { name: string; field: string };
+}
+
+/** Bytes that pass the audio and image checks: an MPEG header and a PNG header, base64. */
+const MPEG = Buffer.concat([Buffer.from([0x49, 0x44, 0x33, 0x04, 0, 0, 0, 0, 0, 0, 0, 0]), Buffer.alloc(52, 7)]).toString('base64');
+const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]), Buffer.alloc(52, 7)]).toString('base64');
+
+export const WRITE_SAMPLES: readonly WriteSample[] = [
+  { tool: 'library_create_asset', input: { type: 'syllable', language: 'en', text: 'ba' }, remember: { name: 'syllable', field: 'id' } },
+  { tool: 'library_update_asset', input: { id: '$syllable', text: 'bo' } },
+  { tool: 'library_add_grapheme_sound', input: { key: 'en.grapheme.a', phoneme: 'b' }, remember: { name: 'sound', field: 'id' } },
+  { tool: 'library_update_grapheme_sound', input: { key: 'en.grapheme.a', soundId: '$sound', sortOrder: 5 } },
+  { tool: 'library_remove_grapheme_sound', input: { key: 'en.grapheme.a', soundId: '$sound' } },
+  { tool: 'library_set_audio', input: { key: 'en.syllable.ba', mimeType: 'audio/mpeg', dataBase64: MPEG } },
+  { tool: 'library_remove_audio', input: { key: 'en.syllable.ba' } },
+  { tool: 'library_set_image', input: { key: 'en.grapheme.a', mimeType: 'image/png', dataBase64: PNG } },
+  { tool: 'library_remove_image', input: { key: 'en.grapheme.a' } },
+  { tool: 'library_upsert_assets', input: { language: 'en', type: 'syllable', dryRun: false, items: [{ text: 'be' }] } },
+  { tool: 'library_create_snapshot', input: { language: 'en' } },
+  { tool: 'library_delete_asset', input: { id: '$syllable' } },
+];
+export const SAMPLE_UPLOADS: readonly string[] = [MPEG, PNG];
