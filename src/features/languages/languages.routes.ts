@@ -1,9 +1,13 @@
 import { Router } from 'express';
 import { EDITOR_ROLES, requireRole } from '@/shared/auth/auth';
+import { STATES_PATH, stateMachineHandler } from '@/shared/state-machine';
+import { languageStatus } from './languages.status';
 import type { LanguagesService } from './languages.service';
 import {
+  changeStatusSchema,
   createLanguageSchema,
   languageCodeParamsSchema,
+  listLanguagesQuerySchema,
   updateLanguageSchema,
 } from './languages.validation';
 
@@ -12,8 +16,11 @@ export function createLanguagesRouter(service: LanguagesService): Router {
   const router = Router();
   const editorOnly = requireRole(EDITOR_ROLES);
 
-  router.get('/', async (_req, res) => {
-    res.json(await service.list());
+  // Before `/:code`: `_states` cannot be a language code (codes start with a letter or digit).
+  router.get(STATES_PATH, stateMachineHandler(languageStatus));
+
+  router.get('/', async (req, res) => {
+    res.json(await service.list(listLanguagesQuerySchema.parse(req.query).status));
   });
 
   router.get('/:code', async (req, res) => {
@@ -29,6 +36,16 @@ export function createLanguagesRouter(service: LanguagesService): Router {
   router.patch('/:code', editorOnly, async (req, res) => {
     const { code } = languageCodeParamsSchema.parse(req.params);
     res.json(await service.update(code, updateLanguageSchema.parse(req.body)));
+  });
+
+  router.post('/:code/status', editorOnly, async (req, res) => {
+    const { code } = languageCodeParamsSchema.parse(req.params);
+    res.json(await service.changeStatus(code, changeStatusSchema.parse(req.body).status));
+  });
+
+  router.post('/:code/seed-from-template', editorOnly, async (req, res) => {
+    const { code } = languageCodeParamsSchema.parse(req.params);
+    res.json(await service.seedFromTemplate(code));
   });
 
   router.delete('/:code', editorOnly, async (req, res) => {

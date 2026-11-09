@@ -96,6 +96,63 @@ Feature: Manifests API
       """
     Then the response status should be 403
 
+  Scenario: A retired language takes no new language manifest
+    Given I am signed in as an editor
+    When I POST "/api/languages/fr/status" with:
+      """
+      { "status": "retired" }
+      """
+    And I POST "/api/manifests" with:
+      """
+      { "type": "language", "name": "French", "langCode": "fr", "entries": [] }
+      """
+    Then the response status should be 409
+    And the error code should be "CONFLICT"
+    And the error message should mention "is retired"
+
+  Scenario: A manifest cannot be pointed at a retired language, but one already on it is still editable
+    Given I am signed in as an editor
+    When I POST "/api/languages/fr/status" with:
+      """
+      { "status": "retired" }
+      """
+    And I PATCH "/api/manifests/a0000000-0000-4000-8000-000000000003" with:
+      """
+      { "langCode": "fr", "entries": [] }
+      """
+    Then the response status should be 409
+    And the error message should mention "is retired"
+    When I POST "/api/languages/es/status" with:
+      """
+      { "status": "retired" }
+      """
+    And I PATCH "/api/manifests/a0000000-0000-4000-8000-000000000003" with:
+      """
+      { "displayName": "Spanish (retired language)" }
+      """
+    Then the response status should be 200
+    When I POST "/api/languages/es/status" with:
+      """
+      { "status": "active" }
+      """
+    And I POST "/api/manifests" with:
+      """
+      { "type": "other", "name": "Retired-language free study", "entries": [] }
+      """
+    Then the response status should be 201
+
+  Scenario: Draft and unknown languages behave as before
+    Given I am signed in as an editor
+    When I POST "/api/languages" with:
+      """
+      { "code": "de", "displayName": "German" }
+      """
+    And I POST "/api/manifests" with:
+      """
+      { "type": "language", "name": "German", "langCode": "de", "entries": [] }
+      """
+    Then the response status should be 201
+
   Scenario: Editing a manifest
     Given I am signed in as an editor
     When I PATCH "/api/manifests/a0000000-0000-4000-8000-000000000003" with:

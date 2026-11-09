@@ -74,7 +74,10 @@ const describeGuard = (guard: DownGuard): string =>
 /** Tables, views and materialized views of `public` (a guard can name any of them). */
 const RELATION_KINDS = sql`('r', 'p', 'v', 'm')`;
 
-/** Does the guarded relation have a row, or the guarded column a non-null value? (No: it does not exist.) */
+/**
+ * Does the guarded relation have a row, or the guarded column a non-null value (one that differs from the guard's
+ * default, when it names one)? (No: it does not exist.) The default is bound as a parameter, never interpolated.
+ */
 async function holdsData(db: Executor, guard: DownGuard): Promise<boolean> {
   const table = sql.identifier(guard.table);
   if (guard.kind === 'table') {
@@ -93,7 +96,9 @@ async function holdsData(db: Executor, guard: DownGuard): Promise<boolean> {
   );
   if (exists.rows[0]?.found !== true) return false;
   const result = await db.execute<{ found: boolean }>(
-    sql`select exists (select 1 from ${table} where ${sql.identifier(guard.column)} is not null) as found`,
+    guard.default === undefined
+      ? sql`select exists (select 1 from ${table} where ${sql.identifier(guard.column)} is not null) as found`
+      : sql`select exists (select 1 from ${table} where ${sql.identifier(guard.column)} is not null and ${sql.identifier(guard.column)} ::text is distinct from ${guard.default}::text) as found`,
   );
   return result.rows[0]?.found === true;
 }

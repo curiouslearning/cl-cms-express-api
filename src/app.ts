@@ -8,6 +8,7 @@ import { manifestsModule } from '@/features/manifests';
 import { createBearerStrategy, mcpTokensModule } from '@/features/mcp-tokens';
 import { libraryModule } from '@/features/library';
 import { phonicsModule, phonicsReferenceProjector, PUBLIC_GRAPHEME_AUDIO_PATH, PUBLIC_WORD_AUDIO_PATH } from '@/features/phonics';
+import { SeedLanguageFromTemplate } from '@/workflows/seed-language-from-template';
 import { previewsModule } from '@/features/previews';
 import { publishingModule } from '@/features/publishing';
 import { sessionModule, type AuthProviderName, type FirebaseAuthOptions } from '@/features/session';
@@ -19,6 +20,9 @@ import { errorHandler, notFoundHandler } from '@/shared/http/error-handler';
 import { createLogger, errorFields, requestLogger, type Logger } from '@/shared/http/logging';
 import { createRateLimiter } from '@/shared/http/rate-limit';
 import { securityHeaders } from '@/shared/http/security-headers';
+
+/** The language whose words and sentences seed a new language. */
+const TEMPLATE_LANGUAGE = 'en';
 
 export interface AppDeps {
   repositories: Repositories;
@@ -234,6 +238,13 @@ export function buildCms({
     },
   });
 
+  // The workflow that seeds a language from the English template: ordered steps, no triggers (src/workflows).
+  const seedLanguage = new SeedLanguageFromTemplate({
+    language: (code) => repos.languages.findByCode(code),
+    words: phonics.templateWords,
+    sentences: library.templateSentences,
+  });
+
   const mounts: Mount[] = [
     {
       path: '/health',
@@ -258,6 +269,8 @@ export function buildCms({
         listLangContent: () => repos.contentItems.findAll({ kind: 'lang' }),
         countPhonics: phonics.countForLanguage,
         countLibrary: library.countForLanguage,
+        liveCounts: library.liveCounts,
+        seedFromTemplate: (code) => seedLanguage.run(TEMPLATE_LANGUAGE, code),
         countAppContents: (code) => repos.apps.countByLanguage(code),
         onChange,
       }),

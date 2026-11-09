@@ -9,7 +9,9 @@ import { z } from 'zod';
  * `--> statement-breakpoint`; whole-line comments carry the directives:
  *
  * - `-- guard: table <t>` / `-- guard: column <t>.<c>`: the down destroys that table's rows or that column's values, so a
- *   rollback refuses when they hold data, unless `--allow-data-loss`;
+ *   rollback refuses when they hold data, unless `--allow-data-loss`. A column guard may name the column's default,
+ *   `-- guard: column <t>.<c> default '<literal>'`: the column then holds data only where it is not null and differs from
+ *   that literal (an untouched column does not block the rollback);
  * - `-- irreversible: <reason>`: no automatic down; every following comment line is a manual step, and there is no SQL.
  *
  * The format and the rules `checkMigrations` enforces: specs/016-migration-rollback/data-model.md.
@@ -26,7 +28,9 @@ export interface JournalEntry {
   when: number;
 }
 
-export type DownGuard = { kind: 'table'; table: string } | { kind: 'column'; table: string; column: string };
+export type DownGuard =
+  | { kind: 'table'; table: string }
+  | { kind: 'column'; table: string; column: string; /** The column's default: a value equal to it is not data. */ default?: string };
 
 export interface ReversibleDown {
   tag: string;
@@ -64,7 +68,9 @@ const IDENT = '[a-z_][a-z0-9_]*';
 /** A quoted identifier in a guard: `"my table"` (a doubled `""` is a quote). */
 const QUOTED = '"(?:[^"]|"")+"';
 const GUARD_NAME = `${IDENT}|${QUOTED}`;
-const GUARD = new RegExp(`^(?:table (${GUARD_NAME})|column (${GUARD_NAME})\\.(${GUARD_NAME}))$`);
+/** A single-quoted literal (a doubled `''` is a quote). */
+const LITERAL = "'((?:[^']|'')*)'";
+const GUARD = new RegExp(`^(?:table (${GUARD_NAME})|column (${GUARD_NAME})\\.(${GUARD_NAME})(?: default ${LITERAL})?)$`);
 const DIRECTIVE = /^--\s*([a-z][a-z-]*)\s*:(.*)$/i;
 
 /** A guard's name as Postgres stores it: quoted as written, bare as is (bare guard names are lower case). */
@@ -175,9 +181,12 @@ export function parseDown(tag: string, text: string): ParsedDown {
     const value = (match?.[2] ?? '').trim();
     if (name === 'guard') {
       const guard = GUARD.exec(value);
-      if (!guard) problems.push(`${tag}: malformed guard "${value}" (expected "table <t>" or "column <t>.<c>")`);
+      if (!guard) problems.push(`${tag}: malformed guard "${value}" (expected "table <t>" or "column <t>.<c>", optionally "default '<literal>'" after a column)`);
       else if (guard[1]) guards.push({ kind: 'table', table: guardName(guard[1]) });
-      else guards.push({ kind: 'column', table: guardName(guard[2] ?? ''), column: guardName(guard[3] ?? '') });
+      else {
+        const column = { kind: 'column' as const, table: guardName(guard[2] ?? ''), column: guardName(guard[3] ?? '') };
+        guards.push(guard[4] === undefined ? column : { ...column, default: guard[4].replace(/''/g, "'") });
+      }
     } else if (name === 'irreversible') {
       if (irreversible) problems.push(`${tag}: more than one irreversible directive`);
       if (value === '') problems.push(`${tag}: the irreversible directive needs a reason`);

@@ -22,6 +22,9 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
       languageInEnglishName: 'Portuguese',
       description: '',
       createdAt: new Date('2026-10-13T00:00:00.000Z'),
+      status: 'active',
+      script: 'Latin',
+      direction: 'ltr',
     });
     await repositories.languages.update(renamed, { displayName: name });
   });

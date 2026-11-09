@@ -1,9 +1,11 @@
 import { defineFeature, loadFeature } from 'jest-cucumber';
 import { captureError, expectErrorNamed } from '@test/support/service-steps';
 import { featurePath } from '@test/support/test-app';
+import type { LanguagesRepository } from '../languages.repository';
 import { createMockLanguagesRepository } from '../languages.repository.mock';
-import { countGames, createLanguagesService } from '../languages.service';
-import type { LangContentRef, Language } from '../languages.types';
+import { countGames, createLanguagesService, type SeedFromTemplateResult } from '../languages.service';
+import type { LanguageStatus } from '../languages.status';
+import type { LangContentRef, Language, LanguageCounts } from '../languages.types';
 
 const feature = loadFeature(featurePath(__dirname, 'languages.service.feature'));
 
@@ -12,18 +14,45 @@ defineFeature(feature, (test) => {
   let clock: Date;
   let counts: ReturnType<typeof countGames>;
   let created: Language;
+  let repo: LanguagesRepository;
+  let listed: Language[];
   let thrown: unknown;
   let phonics: Record<string, number>;
   let appContents: Record<string, number>;
+  let libraryCounts: Map<string, LanguageCounts>;
+  let libraryCalls: (string[] | undefined)[];
+  let seedCalls: string[];
+  let seedResult: SeedFromTemplateResult;
+  let seeded: SeedFromTemplateResult;
 
   const service = () =>
     createLanguagesService({
-      repository: createMockLanguagesRepository(),
+      repository: repo,
       listLangContent: () => Promise.resolve(packs),
       countPhonics: (code) => Promise.resolve(phonics[code] ?? 0),
       countAppContents: (code) => Promise.resolve(appContents[code] ?? 0),
+      liveCounts: (codes) => {
+        libraryCalls.push(codes ? [...codes] : undefined);
+        return Promise.resolve(new Map([...libraryCounts].filter(([code]) => codes === undefined || codes.includes(code))));
+      },
+      seedFromTemplate: (code) => {
+        seedCalls.push(code);
+        return Promise.resolve(seedResult);
+      },
       now: () => clock,
     });
+
+  const givenLibrary = (given: (pattern: RegExp, fn: (words: string, sentences: string, code: string) => void) => void): void => {
+    given(/^the library holds (\d+) words and (\d+) sentences in "(.*)"$/, (words: string, sentences: string, code: string) => {
+      libraryCounts.set(code, { graphemes: 0, phonemes: 0, words: Number(words), sentences: Number(sentences) });
+    });
+  };
+
+  const givenSeeding = (given: (pattern: RegExp, fn: (words: string, sentences: string) => void) => void): void => {
+    given(/^the seeding workflow creates (\d+) words and (\d+) sentences$/, (words: string, sentences: string) => {
+      seedResult = { words: Number(words), sentences: Number(sentences) };
+    });
+  };
 
   const givenPacks = (given: (text: string, fn: (table: LangContentRef[]) => void) => void): void => {
     given('these language packs exist:', (table: LangContentRef[]) => {
@@ -37,6 +66,11 @@ defineFeature(feature, (test) => {
     thrown = undefined;
     phonics = {};
     appContents = {};
+    libraryCounts = new Map();
+    libraryCalls = [];
+    seedCalls = [];
+    seedResult = { words: 0, sentences: 0 };
+    repo = createMockLanguagesRepository();
   });
 
   test('A game counts as production when any of its language packs is in production', ({ given, when, then, and }) => {
@@ -56,7 +90,7 @@ defineFeature(feature, (test) => {
       clock = new Date(iso);
     });
     when(/^I create the language "(.*)" named "(.*)"$/, async (code: string, displayName: string) => {
-      created = await service().create({ code, displayName, displayNameNative: '', description: '' });
+      created = await service().create({ code, displayName, displayNameNative: '', description: '', script: 'Latin', direction: 'ltr' });
     });
     then(
       /^the created language should have native name "(.*)" and be created at "(.*)"$/,
@@ -66,6 +100,179 @@ defineFeature(feature, (test) => {
     );
   });
 
+  test('A new language is a draft with the moves the state machine allows', ({ when, then }) => {
+    when(/^I create the language "(.*)" named "(.*)"$/, async (code: string, displayName: string) => {
+      created = await service().create({ code, displayName, displayNameNative: '', description: '', script: 'Latin', direction: 'ltr' });
+    });
+    then(/^the created language should be a "(.*)" with allowed transitions "(.*)"$/, (status: string, allowed: string) => {
+      expect(created.status).toBe(status);
+      expect(created.allowedTransitions.join(',')).toBe(allowed);
+    });
+  });
+
+  test('The list can be limited to some statuses', ({ when, then }) => {
+    when(/^I list the languages with the status(?:es)? "(.*)"$/, async (statuses: string) => {
+      listed = await service().list(statuses.split(',') as LanguageStatus[]);
+    });
+    then(/^the listed language codes should be "(.*)"$/, (codes: string) => {
+      expect(listed.map((l) => l.code).join(',')).toBe(codes);
+    });
+  });
+
+  test("The list asks the library for every language's counts in one call", ({ given, when, then, and }) => {
+    givenLibrary(given);
+    when('I list the languages', async () => {
+      listed = await service().list();
+    });
+    then('the library should have been asked once', () => {
+      expect(libraryCalls).toEqual([undefined]);
+    });
+    and(/^"(.*)" should show (\d+) words and (\d+) sentences and "(.*)" should show 0 words$/, (code: string, words: string, sentences: string, other: string) => {
+      expect(listed.find((l) => l.code === code)?.counts).toEqual({ graphemes: 0, phonemes: 0, words: Number(words), sentences: Number(sentences) });
+      expect(listed.find((l) => l.code === other)?.counts.words).toBe(0);
+    });
+  });
+
+  test('One language asks for its own counts only', ({ given, when, then }) => {
+    givenLibrary(given);
+    when(/^I get the language "(.*)"$/, async (code: string) => {
+      created = await service().get(code);
+    });
+    then(/^the library should have been asked once for "(.*)"$/, (code: string) => {
+      expect(libraryCalls).toEqual([[code]]);
+      expect(created.counts.words).toBe(4);
+    });
+  });
+
+  const racing = (to: LanguageStatus): LanguagesRepository => {
+    const real = repo;
+    let raced = false;
+    return {
+      ...real,
+      setStatus: async (code, expected, next) => {
+        if (!raced) {
+          raced = true;
+          await real.setStatus(code, expected, to);
+        }
+        return real.setStatus(code, expected, next);
+      },
+    };
+  };
+
+  test('A status change that lost a race is judged again against the new status', ({ given, when, then }) => {
+    given(/^another editor retires "(.*)" just before my change is written$/, () => {
+      repo = createMockLanguagesRepository();
+      repo = racing('retired');
+    });
+    when(/^I change the status of "(.*)" to "(.*)"$/, async (code: string, to: string) => {
+      thrown = await captureError(() => service().changeStatus(code, to as LanguageStatus));
+    });
+    then(/^a "(.*)" should be raised$/, (name: string) => {
+      expectErrorNamed(thrown, name);
+    });
+  });
+
+  test('A status change that lost a race but is still allowed goes through', ({ given, when, then }) => {
+    given(/^another editor moves "(.*)" to draft just before my change is written$/, () => {
+      repo = createMockLanguagesRepository();
+      repo = racing('draft');
+    });
+    when(/^I change the status of "(.*)" to "(.*)"$/, async (code: string, to: string) => {
+      created = await service().changeStatus(code, to as LanguageStatus);
+    });
+    then(/^the language "(.*)" should now be "(.*)"$/, async (code: string, status: string) => {
+      expect(created.status).toBe(status);
+      expect((await repo.findByCode(code))?.status).toBe(status);
+    });
+  });
+
+  test('A language cannot be moved when it is unknown', ({ when, then }) => {
+    when(/^I change the status of "(.*)" to "(.*)"$/, async (code: string, to: string) => {
+      thrown = await captureError(() => service().changeStatus(code, to as LanguageStatus));
+    });
+    then(/^a "(.*)" should be raised$/, (name: string) => {
+      expectErrorNamed(thrown, name);
+    });
+  });
+
+  test('Seeding hands the language to the workflow and returns what it created', ({ given, when, then, and }) => {
+    givenSeeding(given);
+    when(/^I seed the language "(.*)" from the template$/, async (code: string) => {
+      seeded = await service().seedFromTemplate(code);
+    });
+    then(/^the workflow should have been asked for "(.*)"$/, (code: string) => {
+      expect(seedCalls).toEqual([code]);
+    });
+    and(/^the seeding result should be (\d+) words and (\d+) sentences$/, (words: string, sentences: string) => {
+      expect(seeded).toEqual({ words: Number(words), sentences: Number(sentences) });
+    });
+  });
+
+  test('Seeding reads only the language itself, not its counts', ({ given, when, then }) => {
+    givenSeeding(given);
+    when(/^I seed the language "(.*)" from the template$/, async (code: string) => {
+      seeded = await service().seedFromTemplate(code);
+    });
+    then('the library should not have been asked', () => {
+      expect(libraryCalls).toEqual([]);
+      expect(seeded.words).toBe(3);
+    });
+  });
+
+  test('Seeding an unknown language is not found and the workflow is not asked', ({ given, when, then, and }) => {
+    givenSeeding(given);
+    when(/^I seed the language "(.*)" from the template$/, async (code: string) => {
+      thrown = await captureError(() => service().seedFromTemplate(code));
+    });
+    then(/^a "(.*)" should be raised$/, (name: string) => {
+      expectErrorNamed(thrown, name);
+    });
+    and('the workflow should not have been asked', () => {
+      expect(seedCalls).toEqual([]);
+    });
+  });
+
+  const givenCorrupt = (given: (pattern: RegExp, fn: (code: string, status: string) => void) => void): void => {
+    given(/^the language "(.*)" is stored with the status "(.*)"$/, (code: string, status: string) => {
+      const row = {
+        code,
+        tagId: code,
+        displayName: code,
+        displayNameNative: code,
+        languageInEnglishName: code,
+        description: '',
+        createdAt: new Date(),
+        status: status as LanguageStatus,
+        script: 'Latin' as const,
+        direction: 'ltr' as const,
+      };
+      repo = createMockLanguagesRepository([row]);
+    });
+  };
+
+  test('One row with a stored status the machine does not know does not break the list', ({ given, when, then, and }) => {
+    givenCorrupt(given);
+    when('I list the languages', async () => {
+      listed = await service().list();
+    });
+    then(/^the language "(.*)" should list no allowed transitions$/, (code: string) => {
+      expect(listed.find((l) => l.code === code)?.allowedTransitions).toEqual([]);
+    });
+    and('the library should have been asked once', () => {
+      expect(libraryCalls).toEqual([undefined]);
+    });
+  });
+
+  test('Moving a language whose stored status is not valid is a server error, not a conflict', ({ given, when, then }) => {
+    givenCorrupt(given);
+    when(/^I change the status of "(.*)" to "(.*)"$/, async (code: string, to: string) => {
+      thrown = await captureError(() => service().changeStatus(code, to as LanguageStatus));
+    });
+    then(/^a "(.*)" should be raised$/, (name: string) => {
+      expectErrorNamed(thrown, name);
+    });
+  });
+
   test('A language with any content cannot be deleted', ({ given, when, then }) => {
     givenPacks(given);
     when(/^I try to delete the language "(.*)"$/, async (code: string) => {
@@ -73,6 +280,18 @@ defineFeature(feature, (test) => {
     });
     then(/^a "(.*)" should be raised$/, (name: string) => {
       expectErrorNamed(thrown, name);
+    });
+  });
+
+  test('Every refusal to delete ends by telling the editor to retire the language', ({ given, when, then }) => {
+    given(/^the language "(.*)" has (\d+) graphemes, phonemes or words$/, (code: string, n: string) => {
+      phonics[code] = Number(n);
+    });
+    when(/^I try to delete the language "(.*)"$/, async (code: string) => {
+      thrown = await captureError(() => service().remove(code));
+    });
+    then(/^the error message should end with "(.*)"$/, (suffix: string) => {
+      expect((thrown as Error).message.endsWith(suffix)).toBe(true);
     });
   });
 

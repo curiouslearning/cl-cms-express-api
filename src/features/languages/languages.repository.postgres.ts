@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import type { DbTx } from '@/shared/data/asset-registry';
 import type { Database } from '@/shared/db/client';
 import { insertMissing } from '@/shared/db/rows';
@@ -51,6 +51,15 @@ export function createPostgresLanguagesRepository(
       Object.keys(patch).length === 0
         ? findByCode(code)
         : (await db.update(languagesTable).set(patch).where(eq(languagesTable.code, code)).returning())[0],
+
+    setStatus: async (code, expected, next) => {
+      const [updated] = await db
+        .update(languagesTable)
+        .set({ status: next })
+        .where(and(eq(languagesTable.code, code), eq(languagesTable.status, expected)))
+        .returning();
+      return updated ?? ((await findByCode(code)) ? 'stale' : undefined);
+    },
 
     deleteByCode: (code) =>
       db.transaction(async (tx): Promise<boolean | 'in-use'> => {

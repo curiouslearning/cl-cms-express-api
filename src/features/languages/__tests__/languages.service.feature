@@ -17,12 +17,78 @@ Feature: Languages service
     When I create the language "de" named "German"
     Then the created language should have native name "German" and be created at "2026-10-01T09:00:00.000Z"
 
+  Scenario: A new language is a draft with the moves the state machine allows
+    When I create the language "de" named "German"
+    Then the created language should be a "draft" with allowed transitions "active,retired"
+
+  Scenario: The list can be limited to some statuses
+    When I list the languages with the status "retired"
+    Then the listed language codes should be ""
+
+  Scenario: The list asks the library for every language's counts in one call
+    Given the library holds 4 words and 2 sentences in "es"
+    When I list the languages
+    Then the library should have been asked once
+    And "es" should show 4 words and 2 sentences and "fr" should show 0 words
+
+  Scenario: One language asks for its own counts only
+    Given the library holds 4 words and 2 sentences in "es"
+    When I get the language "es"
+    Then the library should have been asked once for "es"
+
+  Scenario: A status change that lost a race is judged again against the new status
+    Given another editor retires "es" just before my change is written
+    When I change the status of "es" to "draft"
+    Then a "InvalidTransitionError" should be raised
+
+  Scenario: A status change that lost a race but is still allowed goes through
+    Given another editor moves "es" to draft just before my change is written
+    When I change the status of "es" to "retired"
+    Then the language "es" should now be "retired"
+
+  Scenario: A language cannot be moved when it is unknown
+    When I change the status of "zz" to "draft"
+    Then a "NotFoundError" should be raised
+
+  Scenario: Seeding hands the language to the workflow and returns what it created
+    Given the seeding workflow creates 3 words and 2 sentences
+    When I seed the language "es" from the template
+    Then the workflow should have been asked for "es"
+    And the seeding result should be 3 words and 2 sentences
+
+  Scenario: Seeding reads only the language itself, not its counts
+    Given the seeding workflow creates 3 words and 2 sentences
+    When I seed the language "es" from the template
+    Then the library should not have been asked
+
+  Scenario: Seeding an unknown language is not found and the workflow is not asked
+    Given the seeding workflow creates 3 words and 2 sentences
+    When I seed the language "zz" from the template
+    Then a "NotFoundError" should be raised
+    And the workflow should not have been asked
+
+  Scenario: One row with a stored status the machine does not know does not break the list
+    Given the language "zz" is stored with the status "bogus"
+    When I list the languages
+    Then the language "zz" should list no allowed transitions
+    And the library should have been asked once
+
+  Scenario: Moving a language whose stored status is not valid is a server error, not a conflict
+    Given the language "zz" is stored with the status "bogus"
+    When I change the status of "zz" to "active"
+    Then a "CorruptStateError" should be raised
+
   Scenario: A language with any content cannot be deleted
     Given these language packs exist:
       | engineSlug | bookSlug | langCode | status      |
       | ftm        |          | sw       | development |
     When I try to delete the language "sw"
     Then a "ConflictError" should be raised
+
+  Scenario: Every refusal to delete ends by telling the editor to retire the language
+    Given the language "sw" has 3 graphemes, phonemes or words
+    When I try to delete the language "sw"
+    Then the error message should end with "; retire it instead"
 
   Scenario: A language with phonics content cannot be deleted
     Given the language "sw" has 3 graphemes, phonemes or words

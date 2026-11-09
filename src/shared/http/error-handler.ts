@@ -42,7 +42,15 @@ const translate = (err: unknown, log: Logger): Translated => {
   if (err instanceof ZodError) {
     return envelope(400, 'VALIDATION_ERROR', 'Request validation failed', err.issues);
   }
-  if (err instanceof AppError) return envelope(err.status, err.code, err.message, err.details);
+  if (err instanceof AppError) {
+    // A server-side AppError that carries log fields says nothing to the client beyond its code, so the log is where
+    // it is found. The fields are nested, so they can never overwrite `err`, `code` or the request id. Expected 5xx
+    // errors without fields (a 503) are not logged here: the request line already is.
+    if (err.status >= 500 && err.logFields !== undefined) {
+      log.error('request failed', { ...errorFields(err, false), code: err.code, fields: err.logFields });
+    }
+    return envelope(err.status, err.code, err.message, err.details);
+  }
   const parserError = bodyParserError(err);
   if (parserError) return parserError;
   // Express decodes route params; a malformed escape (e.g. "%E0%A4%A") is the client's mistake, and anonymous

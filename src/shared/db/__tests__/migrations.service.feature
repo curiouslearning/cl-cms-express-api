@@ -37,13 +37,30 @@ Feature: Every migration has a down (spec 016)
       | DELETE FROM \"a\" WHERE true;                                         | 0000_a: DELETE FROM a needs "-- guard: table a"                                          |
       | -- guard: table a\nDROP TABLE \"a\" CASCADE;                          | 0000_a: CASCADE is not allowed in a down (name every object it drops)                    |
       | -- gaurd: table a\nSELECT 1;                                          | 0000_a: unknown directive "gaurd" (only "guard" and "irreversible")                      |
-      | -- guard: index a_idx\nSELECT 1;                                      | 0000_a: malformed guard "index a_idx" (expected "table <t>" or "column <t>.<c>")         |
+      | -- guard: index a_idx\nSELECT 1;                                      | 0000_a: malformed guard "index a_idx" (expected "table <t>" or "column <t>.<c>", optionally "default '<literal>'" after a column) |
       | -- nothing to undo here                                               | 0000_a: no statement (write the down SQL, or an irreversible note)                       |
       | -- irreversible: the up dropped a.x\n-- 1. restore it\nSELECT 1;      | 0000_a: an irreversible down must not hold SQL statements                                |
       | -- irreversible: the up dropped a.x                                   | 0000_a: an irreversible down needs manual steps (comment lines after it)                 |
       | -- irreversible:\n-- 1. restore it                                    | 0000_a: the irreversible directive needs a reason                                        |
       | -- irreversible: lost\n-- guard: table a\n-- 1. restore it            | 0000_a: an irreversible down takes no guards                                             |
       | -- irreversible: lost\n-- irreversible: again\n-- 1. restore it       | 0000_a: more than one irreversible directive                                             |
+
+  Scenario: A column guard may name the column's default
+    When the down "0021_x" with the text "-- guard: column languages.status default 'active'\n-- guard: column languages.script default 'it''s'\n-- guard: table t\nALTER TABLE languages DROP COLUMN status;\nALTER TABLE languages DROP COLUMN script;\nDROP TABLE t;" is parsed
+    Then it should be reversible with 1 statements
+    And its guards should be "column languages.status default active, column languages.script default it's, table t"
+
+  Scenario Outline: A guard with a malformed default is a problem
+    Given a migrations folder with the migrations "0000_a"
+    And the down of "0000_a" is "<down>"
+    When that folder is checked
+    Then the problems should be "<problem>"
+
+    Examples:
+      | down                                              | problem                                                                                                                                         |
+      | -- guard: column a.x default active\nSELECT 1;    | 0000_a: malformed guard "column a.x default active" (expected "table <t>" or "column <t>.<c>", optionally "default '<literal>'" after a column) |
+      | -- guard: column a.x default 'open\nSELECT 1;     | 0000_a: malformed guard "column a.x default 'open" (expected "table <t>" or "column <t>.<c>", optionally "default '<literal>'" after a column)   |
+      | -- guard: table a default 'x'\nSELECT 1;          | 0000_a: malformed guard "table a default 'x'" (expected "table <t>" or "column <t>.<c>", optionally "default '<literal>'" after a column)      |
 
   Scenario Outline: Adversarial downs: destruction hidden by comments, other statement kinds (spec 016 T007)
     Given a migrations folder with the migrations "0000_a"
