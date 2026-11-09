@@ -153,3 +153,7 @@ holds for `0014_schema_builder`: the first start of spec 017 imports every app's
 so `app_schema_versions` always has rows. Keep the schema forward instead: the previous release keeps working on it
 (it reads `apps.schema`, kept equal to the active version's compiled schema without its `x-cms-ref` annotations, and `app_contents.data`, kept equal to the
 served content version), and its writes are adopted at the next start (spec 017, research R15, R21).
+
+**Status columns (spec 020).** A column that holds a model's state is declared with `statusColumn(name, machine, default)` from
+`src/shared/state-machine/` and moved only through that machine's `assertTransition`; add it with a default so the previous image
+keeps working (see `0021_language-status`: `status`, `script`, `direction`, with a down guarded on all three columns).

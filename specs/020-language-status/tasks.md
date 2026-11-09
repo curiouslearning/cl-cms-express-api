@@ -113,7 +113,7 @@ in the same commit (T002). `docs/openapi.yaml` is updated in the task that adds 
 
 ## Phase 5: Polish
 
-- [ ] T011 [Polish] End-to-end scenario and docs.
+- [X] T011 [Polish] End-to-end scenario and docs.
   - **Red first**: one API scenario walks the whole life cycle (create draft, seed, activate, create manifest, retire, manifest create refused,
     list filters, counts, reactivate); CLAUDE.md is not edited (that needs the user's instruction);
     `quickstart.md` of this spec lists the calls.

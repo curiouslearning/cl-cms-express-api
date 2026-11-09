@@ -426,6 +426,57 @@ Feature: Languages API
       { "words": 0, "sentences": 0 }
       """
 
+  Scenario: The whole life cycle of a new language, end to end
+    Given I am signed in as an editor
+    When I POST "/api/words" with:
+      """
+      { "languageCode": "en", "text": "cat", "segments": [] }
+      """
+    And I POST "/api/languages" with:
+      """
+      { "code": "pt", "displayName": "Portuguese" }
+      """
+    And I POST "/api/languages/pt/seed-from-template"
+    Then the response should match:
+      """
+      { "words": 1, "sentences": 0 }
+      """
+    When I POST "/api/languages/pt/status" with:
+      """
+      { "status": "active" }
+      """
+    And I POST "/api/manifests" with:
+      """
+      { "type": "language", "name": "Portuguese", "langCode": "pt", "entries": [] }
+      """
+    Then the response status should be 201
+    When I POST "/api/languages/pt/status" with:
+      """
+      { "status": "retired" }
+      """
+    And I POST "/api/manifests" with:
+      """
+      { "type": "language", "name": "Portuguese again", "langCode": "pt", "entries": [] }
+      """
+    Then the response status should be 409
+    When I GET "/api/languages?status=draft,active"
+    Then the response should be a list of 5 items
+    When I GET "/api/languages?status=retired"
+    Then the response should be a list of 1 items
+    And the response list should contain an item matching:
+      """
+      { "code": "pt", "status": "retired", "allowedTransitions": ["active"], "counts": { "graphemes": 0, "phonemes": 0, "words": 1, "sentences": 0 } }
+      """
+    When I DELETE "/api/languages/pt"
+    Then the response status should be 409
+    And the error message should mention "; retire it instead"
+    When I POST "/api/languages/pt/status" with:
+      """
+      { "status": "active" }
+      """
+    And I GET "/api/languages?status=draft,active"
+    Then the response should be a list of 6 items
+
   Scenario: Language codes are unique
     Given I am signed in as an editor
     When I POST "/api/languages" with:
