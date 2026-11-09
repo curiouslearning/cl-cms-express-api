@@ -315,11 +315,6 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     },
   );
 
-  and('the languages are removed', async () => {
-    // Spec 020: languages.status, script and direction are never null, so any language trips the guards of 0021.
-    await db().execute(sql`delete from languages`);
-  });
-
   and('the seeded schema versions and activations are removed', async () => {
     // Spec 017: the seed holds Feed The Monster's version 1 (app_schema_versions, app_schema_activations and the
     // apps.active_schema_id pointer) and the starter's content version (app_content_versions, app_contents.synced_at),
@@ -332,6 +327,10 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     await db().execute(sql`update apps set active_schema_id = null`);
     // Spec 019: the seed also registers every phonics asset (library_assets, guarded by the down of 0017).
     await db().execute(sql`delete from library_assets`);
+  });
+
+  and(/^the language "(.*)" has (status|script|direction) "(.*)"$/, async (code: string, column: string, value: string) => {
+    await db().execute(sql`update languages set ${sql.identifier(column)} = ${value} where code = ${code}`);
   });
 
   and(/^a session with the name "(.*)" is stored$/, async (name: string) => {

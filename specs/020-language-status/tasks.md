@@ -121,7 +121,7 @@ in the same commit (T002). `docs/openapi.yaml` is updated in the task that adds 
 
 ## Phase 6: Review round 1
 
-- [ ] T012 [Review, data] Default-aware rollback guard (FR-012).
+- [X] T012 [Review, data] Default-aware rollback guard (FR-012).
   - **Why**: `-- guard: column languages.status` trips on any non-null value, so rolling back 0021 needs `--allow-data-loss` even straight after deploy, before any editor changed anything.
   - **Red first**: `migrations.service.feature` (parser): `-- guard: column <t>.<c> default '<literal>'` parses to a column guard with a default; a malformed default (unquoted, unterminated) is a problem; a table guard takes no default. `rollback.db.feature`: an untouched database rolls back 0021 with exit 0 and no flag; a retired language, a changed script or a changed direction makes it exit 3 without the flag and names the column; the literal is bound as a parameter (a literal with a quote works).
   - **Add**: optional `default` on the column guard in `src/shared/db/migrations.ts` (parser) and `holdsData` in `src/shared/db/rollback.ts` (`<column> is not null and <column> is distinct from $literal`); `drizzle/down/0021_language-status.sql` uses defaults `'active'`, `'Latin'`, `'ltr'` and a corrected header; `docs/migrations.md` "Guards".

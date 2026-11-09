@@ -40,7 +40,6 @@ Feature: Rolling migrations back on Postgres (spec 016)
   Scenario: Guarded objects that hold no data need no flag (a seeded database without its spec 017 rows, rolled back to 0011)
     Given the database is migrated and seeded
     And the seeded schema versions and activations are removed
-    And the languages are removed
     When I roll back to "0011_apps"
     Then the status head should be "0011_apps"
 
@@ -54,9 +53,30 @@ Feature: Rolling migrations back on Postgres (spec 016)
     And the refusal should mention "column app_contents.synced_at (0014_schema_builder)"
     And the status head should be "0021_language-status"
     When I roll back to "0013_session-profile" allowing data loss
-    Then the report should mention "data was dropped from column languages.status (0021_language-status)"
-    And the report should mention "table library_assets (0017_library_registry), column apps.active_schema_id (0014_schema_builder)"
+    Then the report should mention "data was dropped from table library_assets (0017_library_registry), column apps.active_schema_id (0014_schema_builder)"
     And the status head should be "0013_session-profile"
+
+  Scenario: An untouched 0021 rolls back without the flag (its guards name the defaults)
+    Given the database is migrated and seeded
+    When I roll back to "0020_library_snapshots"
+    Then the report should be "rolled back 0021_language-status; head is now 0020_library_snapshots"
+    And the status head should be "0020_library_snapshots"
+
+  Scenario Outline: A language an editor changed makes the rollback of 0021 need the flag, naming the column
+    Given the database is migrated and seeded
+    And the language "es" has <column> "<value>"
+    When I roll back to "0020_library_snapshots"
+    Then it should be refused with exit code 3 and "column languages.<column> (0021_language-status)"
+    And the refusal should mention "--allow-data-loss"
+    And the status head should be "0021_language-status"
+    When I roll back to "0020_library_snapshots" allowing data loss
+    Then the report should mention "data was dropped from column languages.<column> (0021_language-status)"
+
+    Examples:
+      | column    | value   |
+      | status    | retired |
+      | script    | Arabic  |
+      | direction | rtl     |
 
   Scenario: A guarded column holding data refuses the rollback, and nothing changes
     Given the database is migrated
