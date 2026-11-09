@@ -351,7 +351,7 @@ already have sounds), then syllables and sentences.
 - **Annotations**: readOnly=true, destructive=false, idempotent=true
 
 No input. Returns `{ languages }`: the array `GET /api/languages` returns (code, names, games in production and in
-development). The `code` is what every other tool takes as `language`. An `upload` token can call it.
+development, `status`, `allowedTransitions`, `script`, `direction` (`ltr` or `rtl`) and the library `counts`). The `code` is what every other tool takes as `language`. An `upload` token can call it.
 
 ## The upsert workflow
 

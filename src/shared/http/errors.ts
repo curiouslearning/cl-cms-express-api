@@ -9,6 +9,12 @@ export class AppError extends Error {
     super(message);
     this.name = new.target.name;
   }
+
+  /**
+   * Server-side context for the error log, never sent to the client. Only a 5xx error that sets it is logged by the
+   * error handler (as `request failed`, with these under `fields`); an expected 5xx such as a 503 is not.
+   */
+  readonly logFields?: Readonly<Record<string, string>>;
 }
 
 /** A request that is well-formed but breaks a business rule about its input. */
@@ -57,6 +63,12 @@ export class ConflictError extends AppError {
     super(409, 'CONFLICT', message);
   }
 }
+
+/**
+ * A 409 for a create whose text already exists in the language. Same status and code as `ConflictError`; callers that
+ * can skip a duplicate (the template seeding) catch this and nothing else.
+ */
+export class DuplicateError extends ConflictError {}
 
 /** A 409 whose code names the conflict (e.g. `SCHEMA_REVISION_CONFLICT`), with `details` the client acts on. */
 export class CodedConflictError extends AppError {

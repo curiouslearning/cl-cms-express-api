@@ -10,7 +10,9 @@ import { checkMigrations, DOWN_FOLDER, parseDown, readDown, readJournal, type Do
 const unescape = (text: string): string => text.replace(/\\n/g, '\n').replace(/\\"/g, '"');
 
 const describeGuard = (guard: DownGuard): string =>
-  guard.kind === 'table' ? `table ${guard.table}` : `column ${guard.table}.${guard.column}`;
+  guard.kind === 'table'
+    ? `table ${guard.table}`
+    : `column ${guard.table}.${guard.column}${guard.default === undefined ? '' : ` default ${guard.default}`}`;
 
 const steps: StepDefinitions = ({ given, when, then, and }) => {
   let folder: string | undefined;

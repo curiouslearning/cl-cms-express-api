@@ -1,14 +1,25 @@
 import { ConflictError, NotFoundError } from '@/shared/http/errors';
 import type { LanguagePatch, LanguageRecord, LanguagesRepository } from './languages.repository';
-import type { LangContentRef, Language } from './languages.types';
+import { languageStatus, type LanguageStatus } from './languages.status';
+import type { LangContentRef, Language, LanguageCounts } from './languages.types';
 import type { CreateLanguageInput, UpdateLanguageInput } from './languages.validation';
 
 export interface LanguagesService {
-  list: () => Promise<Language[]>;
+  list: (statuses?: readonly LanguageStatus[]) => Promise<Language[]>;
   get: (code: string) => Promise<Language>;
   create: (input: CreateLanguageInput) => Promise<Language>;
   update: (code: string, input: UpdateLanguageInput) => Promise<Language>;
+  /** Moves a language along the status machine; a move it does not allow is a 409 `INVALID_TRANSITION`. */
+  changeStatus: (code: string, status: LanguageStatus) => Promise<Language>;
+  /** Copies the template language's words and sentences into a language that is in setup; idempotent. */
+  seedFromTemplate: (code: string) => Promise<SeedFromTemplateResult>;
   remove: (code: string) => Promise<void>;
+}
+
+/** What a seeding run created. */
+export interface SeedFromTemplateResult {
+  words: number;
+  sentences: number;
 }
 
 export interface LanguagesServiceDeps {
@@ -21,10 +32,25 @@ export interface LanguagesServiceDeps {
   countAppContents?: (code: string) => Promise<number>;
   /** The language library's own rows in a language (spec 019: syllables, sentences, snapshots; wired in app.ts). */
   countLibrary?: (code: string) => Promise<number>;
+  /**
+   * Live library registry rows per language (graphemes, phonemes, words, sentences), in one grouped query; a language
+   * without rows is absent. `codes` limits it. Supplied by the library feature (wired in app.ts; default: none).
+   */
+  liveCounts?: (codes?: readonly string[]) => Promise<Map<string, LanguageCounts>>;
+  /**
+   * Seeds a language from the English template (spec 020): the `SeedLanguageFromTemplate` workflow, wired in app.ts. It
+   * refuses a language that is not in setup (409). Default: copies nothing.
+   */
+  seedFromTemplate?: (code: string) => Promise<SeedFromTemplateResult>;
   /** Called after a successful editorial change, e.g. to schedule a rebuild. */
   onChange?: (reason: string) => Promise<void>;
   now?: () => Date;
 }
+
+/** Every refusal to delete a language in use ends with this: retiring is the way to take it out of use. */
+const RETIRE_INSTEAD = '; retire it instead';
+
+const ZERO_COUNTS: LanguageCounts = { graphemes: 0, phonemes: 0, words: 0, sentences: 0 };
 
 type GameCounts = Map<string, { production: number; development: number }>;
 
@@ -47,7 +73,7 @@ export function countGames(items: LangContentRef[]): GameCounts {
   return counts;
 }
 
-const toLanguage = (row: LanguageRecord, counts: GameCounts): Language => ({
+const toLanguage = (row: LanguageRecord, counts: GameCounts, library: ReadonlyMap<string, LanguageCounts>): Language => ({
   code: row.code,
   tagId: row.tagId,
   displayName: row.displayName,
@@ -57,6 +83,11 @@ const toLanguage = (row: LanguageRecord, counts: GameCounts): Language => ({
   createdAt: row.createdAt.toISOString(),
   gamesInProduction: counts.get(row.code)?.production ?? 0,
   gamesInDevelopment: counts.get(row.code)?.development ?? 0,
+  status: row.status,
+  allowedTransitions: languageStatus.next(row.status),
+  script: row.script,
+  direction: row.direction,
+  counts: library.get(row.code) ?? { ...ZERO_COUNTS },
 });
 
 export function createLanguagesService({
@@ -65,6 +96,8 @@ export function createLanguagesService({
   countPhonics = () => Promise.resolve(0),
   countAppContents = () => Promise.resolve(0),
   countLibrary = () => Promise.resolve(0),
+  liveCounts = () => Promise.resolve(new Map()),
+  seedFromTemplate = () => Promise.resolve({ words: 0, sentences: 0 }),
   onChange = () => Promise.resolve(),
   now = () => new Date(),
 }: LanguagesServiceDeps): LanguagesService {
@@ -73,13 +106,16 @@ export function createLanguagesService({
   const get = async (code: string): Promise<Language> => {
     const row = await repository.findByCode(code);
     if (!row) throw new NotFoundError(`Language "${code}" not found`);
-    return toLanguage(row, await counts());
+    const [games, library] = await Promise.all([counts(), liveCounts([code])]);
+    return toLanguage(row, games, library);
   };
 
   return {
-    list: async () => {
-      const [rows, gameCounts] = await Promise.all([repository.findAll(), counts()]);
-      return rows.map((row) => toLanguage(row, gameCounts));
+    list: async (statuses) => {
+      const [rows, gameCounts, library] = await Promise.all([repository.findAll(), counts(), liveCounts()]);
+      return rows
+        .filter((row) => statuses === undefined || statuses.includes(row.status))
+        .map((row) => toLanguage(row, gameCounts, library));
     },
 
     get,
@@ -94,10 +130,13 @@ export function createLanguagesService({
         languageInEnglishName: input.displayName,
         description: input.description,
         createdAt: now(),
+        status: languageStatus.initial,
+        script: input.script,
+        direction: input.direction,
       });
       if (!row) throw new ConflictError(`Language code "${input.code}" already exists`);
       await onChange('language created');
-      return toLanguage(row, new Map());
+      return toLanguage(row, new Map(), new Map());
     },
 
     update: async (code, input) => {
@@ -106,10 +145,33 @@ export function createLanguagesService({
       if (input.displayName) patch.displayName = input.displayName;
       if (input.displayNameNative) patch.displayNameNative = input.displayNameNative;
       if (input.description !== undefined) patch.description = input.description;
+      if (input.script) patch.script = input.script;
+      if (input.direction) patch.direction = input.direction;
       const row = await repository.update(code, patch);
       if (!row) throw new NotFoundError(`Language "${code}" not found`);
       await onChange('language updated');
       return get(code);
+    },
+
+    changeStatus: async (code, to) => {
+      // The write is a compare-and-set on the status read here. If someone else moved the language in between, read it
+      // again and let the machine decide on the new status (a 409 if the move is no longer allowed).
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        const row = await repository.findByCode(code);
+        if (!row) throw new NotFoundError(`Language "${code}" not found`);
+        languageStatus.assertTransition(row.status, to, `language "${code}"`);
+        const changed = await repository.setStatus(code, row.status, to);
+        if (changed === undefined) throw new NotFoundError(`Language "${code}" not found`);
+        if (changed === 'stale') continue;
+        await onChange('language status changed');
+        return get(code);
+      }
+      throw new ConflictError(`Language "${code}" is being changed by someone else; try again`);
+    },
+
+    seedFromTemplate: async (code) => {
+      if (!(await repository.findByCode(code))) throw new NotFoundError(`Language "${code}" not found`);
+      return seedFromTemplate(code);
     },
 
     remove: async (code) => {
@@ -118,24 +180,24 @@ export function createLanguagesService({
         const production = items.filter((item) => item.status === 'production').length;
         const development = items.length - production;
         throw new ConflictError(
-          `Language "${code}" has content (${String(production)} production, ${String(development)} development) and cannot be deleted`,
+          `Language "${code}" has content (${String(production)} production, ${String(development)} development) and cannot be deleted${RETIRE_INSTEAD}`,
         );
       }
       if ((await countPhonics(code)) > 0) {
-        throw new ConflictError(`Language "${code}" has graphemes, phonemes or words and cannot be deleted`);
+        throw new ConflictError(`Language "${code}" has graphemes, phonemes or words and cannot be deleted${RETIRE_INSTEAD}`);
       }
       if ((await countAppContents(code)) > 0) {
-        throw new ConflictError(`Language "${code}" has app contents and cannot be deleted`);
+        throw new ConflictError(`Language "${code}" has app contents and cannot be deleted${RETIRE_INSTEAD}`);
       }
       if ((await countLibrary(code)) > 0) {
-        throw new ConflictError(`Language "${code}" has library assets (syllables, sentences or snapshots) and cannot be deleted`);
+        throw new ConflictError(`Language "${code}" has library assets (syllables, sentences or snapshots) and cannot be deleted${RETIRE_INSTEAD}`);
       }
       // The repository checks again, atomically with the delete: a grapheme, phoneme, word or app content created
       // meanwhile wins.
       const deleted = await repository.deleteByCode(code);
       if (deleted === 'in-use') {
         throw new ConflictError(
-          `Language "${code}" has graphemes, phonemes, words, library assets or app contents and cannot be deleted`,
+          `Language "${code}" has graphemes, phonemes, words, library assets or app contents and cannot be deleted${RETIRE_INSTEAD}`,
         );
       }
       if (!deleted) throw new NotFoundError(`Language "${code}" not found`);

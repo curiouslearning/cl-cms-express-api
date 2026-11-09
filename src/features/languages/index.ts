@@ -11,9 +11,9 @@ export {
   type LanguageQueries,
 } from './languages.repository.postgres';
 export { languagesTable } from './languages.schema';
-export type { LanguagesServiceDeps } from './languages.service';
+export type { LanguagesServiceDeps, SeedFromTemplateResult } from './languages.service';
 export { languagesTools } from './mcp/languages.tools';
-export type { LangContentRef, Language } from './languages.types';
+export type { LangContentRef, Language, LanguageCounts } from './languages.types';
 
 /** Composition root for the languages feature. */
 export function languagesModule(deps: LanguagesServiceDeps): Router {

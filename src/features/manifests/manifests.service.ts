@@ -53,7 +53,7 @@ export interface ManifestsService {
 export interface ManifestsServiceDeps {
   repository: ManifestsRepository;
   engines: Pick<EnginesRepository, 'findAll' | 'findCores'>;
-  languages: Pick<LanguagesRepository, 'findAll'>;
+  languages: Pick<LanguagesRepository, 'findAll' | 'findByCode'>;
   contentItems: Pick<ContentItemsRepository, 'findAll'>;
   /** Called after a manifest is deleted, e.g. to repoint users' auto-add target. */
   onDeleted?: (deletedId: string, fallbackId: string | null) => Promise<void>;
@@ -165,6 +165,11 @@ export function createManifestsService({
 
   const detail = async (row: ManifestRecord): Promise<Manifest> => summarize(row, await presentation());
 
+  /** A retired language takes no NEW language manifest (CLT-122); existing manifests and unknown codes are left as they are. */
+  const assertNotRetired = async (langCode: string): Promise<void> => {
+    if ((await languages.findByCode(langCode))?.status === 'retired') throw new ConflictError(`Language "${langCode}" is retired`);
+  };
+
   return {
     list: async () => {
       const [rows, shown] = await Promise.all([repository.findAll(), presentation()]);
@@ -179,6 +184,7 @@ export function createManifestsService({
     create: async (input, by) => {
       const langCode = input.type === 'language' ? input.langCode : '';
       assertEntriesMatchLanguage(input.type, langCode, input.entries);
+      if (input.type === 'language') await assertNotRetired(langCode);
       await assertUnique({ type: input.type, name: input.name, langCode });
       const at = now();
       const row = await repository.insert({ ...input, id: generateId(), langCode, updatedBy: by, createdAt: at, updatedAt: at });
@@ -196,6 +202,8 @@ export function createManifestsService({
       if (type === 'language' && !langCode) throw new BadRequestError('Language manifests need a langCode');
       const entries = input.entries ?? existing.entries;
       assertEntriesMatchLanguage(type, langCode, entries);
+      // Only a manifest that newly points at a language is refused; one that already did keeps working.
+      if (type === 'language' && (existing.type !== 'language' || langCode !== existing.langCode)) await assertNotRetired(langCode);
       await assertUnique({ type, name: input.name ?? existing.name, langCode }, id);
 
       const patch: ManifestPatch = { type, langCode, entries, updatedBy: by, updatedAt: now() };

@@ -14,6 +14,7 @@ import { phonicsLibrarySource, type PhonicsLibrarySource } from './phonics.libra
 import { projectReferences, type Projected, type ReferenceTarget } from './phonics.projection';
 import { createPhonicsBatchWriter, type PhonicsBatchWriter } from './phonics.batch';
 import { createPhonicsService, type PhonicsService, type PhonicsServiceDeps } from './phonics.service';
+import { createTemplateWords, type TemplateWords } from './phonics.template';
 
 export type {
   GraphemeRecord,
@@ -25,6 +26,7 @@ export type {
   WordSegmentRecord,
 } from './phonics.repository';
 export type { PhonicsLibrarySource } from './phonics.library-source';
+export type { TemplateWord, TemplateWords } from './phonics.template';
 export { PHONICS_OBJECT_PREFIXES } from './phonics.media';
 export { PUBLIC_GRAPHEME_AUDIO_PATH, PUBLIC_WORD_AUDIO_PATH } from './phonics.service';
 export { formatFtmReport, ftmSourceDir, seedFtm, type FtmSeedReport } from './phonics.seed-ftm';
@@ -106,6 +108,8 @@ export interface PhonicsModule {
   projectReferences: (languageCode: string, refs: readonly ReferenceTarget[], base: string) => Promise<Map<string, Projected>>;
   /** Graphemes, phonemes and words as library assets (spec 019), for the library feature (wired in app.ts). */
   librarySource: PhonicsLibrarySource;
+  /** Words as the "seed a language from a template" workflow reads and writes them (spec 020; wired in app.ts). */
+  templateWords: TemplateWords;
 }
 
 /** Composition root for the phonics feature. */
@@ -123,5 +127,6 @@ export function phonicsModule({ objects, mediaLimits = {}, publicApiBase, ...dep
     countForLanguage: service.countForLanguage,
     projectReferences: (languageCode, refs, base) => projectReferences(deps.repository, languageCode, refs, base),
     librarySource: phonicsLibrarySource(deps.repository),
+    templateWords: createTemplateWords(deps.repository, service),
   };
 }

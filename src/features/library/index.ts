@@ -8,6 +8,7 @@ import type { SentenceRecord, SyllableRecord } from './library.repository';
 import { createSentenceSchema, createSyllableSchema, updateSentenceSchema, updateSyllableSchema } from './library.validation';
 import { createSentencesService, createSyllablesService, type LibraryServiceDeps, type SentencesService, type SyllablesService } from './library.service';
 import { createTextAssetMedia, type TextAssetMedia } from './library.media';
+import { createTemplateSentences, type TemplateSentences } from './library.template';
 import type { Sentence, Syllable } from './library.types';
 import { createTextAssetRouter } from './library.textassets.routes';
 import { libraryOwnSources } from './library.sources';
@@ -30,6 +31,7 @@ export { seedLibrary } from './library.seed';
 export { sentenceFacts, syllableFacts } from './library.facts';
 export { LIBRARY_OBJECT_PREFIXES } from './library.media';
 export type { AssetSource, SourceItem } from './library.source';
+export type { TemplateSentence, TemplateSentences } from './library.template';
 export type { LibraryAssetSummary, LibraryPage, LibrarySummary } from './library.types';
 export type { LibraryReadService, LibraryReferences, UsageLike } from './library.read.service';
 export type { SnapshotsService } from './library.snapshots.service';
@@ -68,6 +70,21 @@ export interface LibraryModule {
   sentences: Router;
   /** Rows the library owns in a language, for the languages feature's delete guard. */
   countForLanguage: (languageCode: string) => Promise<number>;
+  /**
+   * Live registry rows per language as the completeness counts of the Language resource (spec 020), in one grouped
+   * query; a language with no rows is absent (it reads as zeros). `languageCodes` limits it to those languages.
+   */
+  liveCounts: (languageCodes?: readonly string[]) => Promise<Map<string, LiveLibraryCounts>>;
+  /** Sentences as the "seed a language from a template" workflow reads and writes them (spec 020; wired in app.ts). */
+  templateSentences: TemplateSentences;
+}
+
+/** Graphemes, phonemes, words and sentences of a language library (syllables are not part of the completeness counts). */
+export interface LiveLibraryCounts {
+  graphemes: number;
+  phonemes: number;
+  words: number;
+  sentences: number;
 }
 
 /** Composition root for the library feature. */
@@ -114,6 +131,16 @@ export function libraryModule({ sources, objects, mediaLimits = {}, references, 
       audio: { media: sentenceMedia, limits },
       usages: (id) => references.usages([{ type: 'sentence', id }]),
     }),
+    templateSentences: createTemplateSentences(sentences),
+    liveCounts: async (languageCodes) => {
+      const live = await deps.repository.countLive(languageCodes);
+      return new Map(
+        [...live].map(([code, byType]) => [
+          code,
+          { graphemes: byType.grapheme ?? 0, phonemes: byType.phoneme ?? 0, words: byType.word ?? 0, sentences: byType.sentence ?? 0 },
+        ]),
+      );
+    },
     countForLanguage: async (languageCode) => (await deps.repository.syllables.count(languageCode)) + (await deps.repository.sentences.count(languageCode)),
   };
 }

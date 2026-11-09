@@ -1,5 +1,5 @@
-import { and, count, eq, isNull } from 'drizzle-orm';
-import { atomic, noRegistry, type AssetRegistryWriter, type DbTx, type MockUnit } from '@/shared/data/asset-registry';
+import { and, count, eq, inArray, isNull } from 'drizzle-orm';
+import { atomic, noRegistry, type AssetRegistryWriter, type AssetType, type DbTx, type MockUnit } from '@/shared/data/asset-registry';
 import type { Database } from '@/shared/db/client';
 import { sentenceFacts, syllableFacts } from './library.facts';
 import { baseKeyOf, candidateKey } from './library.keys';
@@ -14,6 +14,9 @@ import { libraryAssetsTable, librarySnapshotsTable, sentencesTable, syllablesTab
 import { createMockSnapshots, createPostgresSnapshots } from './library.snapshots.repository';
 import { createMockTextAssets } from './library.textassets.mock';
 import { createPostgresTextAssets } from './library.textassets.postgres';
+
+/** The asset types of the completeness counts (spec 020); syllables are not part of them. */
+const COUNTED_TYPES: readonly AssetType[] = ['grapheme', 'phoneme', 'word', 'sentence'];
 
 /** Postgres: the registry writer for the transaction of the asset's own write. */
 export function createPostgresRegistryWriter(): AssetRegistryWriter<DbTx> {
@@ -114,6 +117,25 @@ export function createPostgresLibraryRepository(
       (await db.select().from(libraryAssetsTable).where(and(eq(libraryAssetsTable.key, key), isNull(libraryAssetsTable.retiredAt))))[0],
     listAssets: async (languageCode) =>
       (await db.select().from(libraryAssetsTable).where(eq(libraryAssetsTable.languageCode, languageCode))).sort(byKey),
+    countLive: async (languageCodes) => {
+      if (languageCodes?.length === 0) return new Map();
+      const grouped = await db
+        .select({ code: libraryAssetsTable.languageCode, type: libraryAssetsTable.assetType, n: count() })
+        .from(libraryAssetsTable)
+        .where(
+          and(
+            isNull(libraryAssetsTable.retiredAt),
+            inArray(libraryAssetsTable.assetType, [...COUNTED_TYPES]),
+            languageCodes ? inArray(libraryAssetsTable.languageCode, [...languageCodes]) : undefined,
+          ),
+        )
+        .groupBy(libraryAssetsTable.languageCode, libraryAssetsTable.assetType);
+      const result = new Map<string, Partial<Record<AssetType, number>>>();
+      for (const { code, type, n } of grouped) {
+        result.set(code, { ...result.get(code), [type as AssetType]: n });
+      }
+      return result;
+    },
     syllables,
     sentences,
     snapshots: createPostgresSnapshots(db, { lockLanguage, beforeSnapshotItems }),
@@ -216,6 +238,17 @@ export function createMockRegistry({
     findAssetByKey: (key) => Promise.resolve(copy([...rows.values()].find((row) => row.key === key && row.retiredAt === null))),
     listAssets: (languageCode) =>
       Promise.resolve(copy([...rows.values()].filter((row) => row.languageCode === languageCode)).sort(byKey)),
+    countLive: (languageCodes) => {
+      const result = new Map<string, Partial<Record<AssetType, number>>>();
+      for (const row of rows.values()) {
+        const type = row.assetType as AssetType;
+        if (row.retiredAt !== null || !COUNTED_TYPES.includes(type) || (languageCodes && !languageCodes.includes(row.languageCode))) continue;
+        const byType = result.get(row.languageCode) ?? {};
+        byType[type] = (byType[type] ?? 0) + 1;
+        result.set(row.languageCode, byType);
+      }
+      return Promise.resolve(result);
+    },
     syllables,
     sentences,
     snapshots: createMockSnapshots({

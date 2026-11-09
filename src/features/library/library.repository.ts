@@ -1,3 +1,4 @@
+import type { AssetType } from '@/shared/data/asset-registry';
 import { compareText } from '@/shared/data/collation';
 import type { UnitHandle } from '@/shared/data/unit-of-work';
 import type { libraryAssetsTable, librarySnapshotItemsTable, librarySnapshotsTable, sentencesTable, syllablesTable } from './library.schema';
@@ -100,6 +101,11 @@ export interface LibraryRepository {
   findAssetByKey: (key: string) => Promise<LibraryAssetRecord | undefined>;
   /** Every row of a language (retired included), by key. */
   listAssets: (languageCode: string) => Promise<LibraryAssetRecord[]>;
+  /**
+   * Live registry rows (`retired_at` empty) per language and asset type, in ONE grouped query, for the types of the
+   * completeness counts only (grapheme, phoneme, word, sentence: never syllables); a language or a type with none is absent. `languageCodes` limits it to those languages (spec 020).
+   */
+  countLive: (languageCodes?: readonly string[]) => Promise<Map<string, Partial<Record<AssetType, number>>>>;
   /** The language library's own syllables (spec 019). */
   syllables: TextAssetRepository<SyllableRecord>;
   /** The language library's own sentences (spec 019). */

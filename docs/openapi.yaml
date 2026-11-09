@@ -398,18 +398,29 @@ paths:
     get:
       tags: [languages]
       operationId: listLanguages
+      summary: Languages with game counts, optionally limited to some statuses
+      description: |
+        No `status` filter returns every language (the Languages page). Pickers pass the `pickable` statuses of
+        `GET /api/languages/_states` (today `draft,active`), so retired languages are hidden from them.
       x-roles: [admin, user, contributor]
+      parameters:
+        - name: status
+          in: query
+          description: Comma-separated statuses to keep, for example `draft,active`. An unknown or empty element is a `400`.
+          schema: { type: string, example: 'draft,active' }
       responses:
         '200':
           description: Languages with game counts.
           content:
             application/json:
               schema: { type: array, items: { $ref: '#/components/schemas/Language' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
     post:
       tags: [languages]
       operationId: createLanguage
-      summary: Create a language (schedules a rebuild)
+      summary: Create a language as a draft (schedules a rebuild)
+      description: The status is always `draft`; `status` (or any unknown key) in the body is a `400`.
       x-roles: [admin, user]
       requestBody:
         required: true
@@ -418,11 +429,14 @@ paths:
             schema:
               type: object
               required: [code, displayName]
+              additionalProperties: false
               properties:
                 code: { $ref: '#/components/schemas/LanguageCode' }
                 displayName: { type: string, minLength: 1, maxLength: 100 }
                 displayNameNative: { type: string, maxLength: 100, default: '' }
                 description: { type: string, maxLength: 1000, default: '' }
+                script: { $ref: '#/components/schemas/LanguageScript' }
+                direction: { $ref: '#/components/schemas/LanguageDirection' }
       responses:
         '201':
           description: Created.
@@ -434,6 +448,113 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/languages/_states:
+    get:
+      tags: [languages]
+      operationId: getLanguageStates
+      summary: The language status machine (labels, pickable flags, moves and confirmation texts)
+      description: |
+        Served by the shared state-machine router, so every label and confirmation text comes from the API. `_states`
+        cannot be a language code (codes start with a letter or digit).
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: The state configuration.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StateMachineDescription' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/languages/{code}/status:
+    parameters:
+      - name: code
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/LanguageCode' }
+    post:
+      tags: [languages]
+      operationId: changeLanguageStatus
+      summary: Move a language along its status machine (schedules a rebuild)
+      description: |
+        The only allowed moves are draft to active, active to draft, draft to retired, active to retired and
+        retired to active; `GET /api/languages/_states` lists them with their labels. Any other move, including a move to
+        the current status, is `409 INVALID_TRANSITION` with `details { from, to, allowed }`. An unknown status value is
+        a `400`. Retiring hides the language from pickers and new language manifests; its content is untouched.
+      x-roles: [admin, user]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              additionalProperties: false
+              properties:
+                status: { $ref: '#/components/schemas/LanguageStatus' }
+      responses:
+        '200':
+          description: The updated language.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Language' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: '`INVALID_TRANSITION`: the move is not allowed from the current status.'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Error'
+                  - type: object
+                    properties:
+                      error:
+                        type: object
+                        properties:
+                          details:
+                            type: object
+                            required: [from, to, allowed]
+                            properties:
+                              from: { $ref: '#/components/schemas/LanguageStatus' }
+                              to: { $ref: '#/components/schemas/LanguageStatus' }
+                              allowed: { type: array, items: { $ref: '#/components/schemas/LanguageStatus' } }
+  /api/languages/{code}/seed-from-template:
+    parameters:
+      - name: code
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/LanguageCode' }
+    post:
+      tags: [languages]
+      operationId: seedLanguageFromTemplate
+      summary: Copy the English template's words and sentences into a language that is in setup
+      description: |
+        Allowed only while the language is `draft` (`409` `Language "<code>" is not in setup` otherwise). Every English
+        word becomes a word with `text` and `gloss` equal to the English text, the English tags plus `template` (left out
+        when already present or when the word already has 20 tags), no segments and no audio; every English sentence becomes
+        a sentence with `text` and `gloss` equal to the English text and no audio. Texts the language already has are
+        skipped, so the call is idempotent and a retry after a failure is safe. The counts are the rows this call created: under
+        concurrent seeding of the same language they can be lower than the number of template items. The language must be `draft`
+        for the whole run: a status change between the word and sentence steps stops the run with the same `409`. Graphemes, phonemes and syllables are not
+        copied. When `en` does not exist, or the language is `en`, nothing is copied and the answer is still `200`.
+      x-roles: [admin, user]
+      responses:
+        '200':
+          description: How many words and sentences this call created.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [words, sentences]
+                properties:
+                  words: { type: integer, minimum: 0 }
+                  sentences: { type: integer, minimum: 0 }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
   /api/languages/{code}:
     parameters:
@@ -457,7 +578,7 @@ paths:
     patch:
       tags: [languages]
       operationId: updateLanguage
-      summary: Update display fields (the code is immutable; schedules a rebuild)
+      summary: Update display fields, script and direction (the code and the status are not editable here; schedules a rebuild)
       x-roles: [admin, user]
       requestBody:
         required: true
@@ -470,6 +591,8 @@ paths:
                 displayName: { type: string, maxLength: 100, description: Empty is ignored. }
                 displayNameNative: { type: string, maxLength: 100 }
                 description: { type: string, maxLength: 1000 }
+                script: { $ref: '#/components/schemas/LanguageScript' }
+                direction: { $ref: '#/components/schemas/LanguageDirection' }
       responses:
         '200':
           description: The updated language.
@@ -487,7 +610,8 @@ paths:
       description: |
         `409` while the language still has language packs, graphemes, phonemes, words, syllables, sentences or
         **snapshots**. Library snapshots are immutable and cannot be removed, so a language with any snapshot cannot be
-        deleted until language retirement (CLT-122) exists.
+        deleted; retire it instead (`POST /api/languages/{code}/status`). Every such `409` message ends with
+        `; retire it instead`.
       x-roles: [admin, user]
       responses:
         '204': { description: Deleted. }
@@ -733,7 +857,8 @@ paths:
     post:
       tags: [manifests]
       operationId: createManifest
-      summary: Create a manifest (schedules a rebuild)
+      summary: Create a manifest (409 for a retired language or a duplicate; schedules a rebuild)
+      description: A language manifest for a retired language is `409` (`Language "<code>" is retired`).
       x-roles: [admin, user]
       requestBody:
         required: true
@@ -798,6 +923,7 @@ paths:
       tags: [manifests]
       operationId: updateManifest
       summary: Update a manifest (409 for the protected all-development manifest; schedules a rebuild)
+      description: Pointing a manifest at a retired language (a new or changed `langCode`) is `409` (`Language "<code>" is retired`); a manifest already on it stays editable.
       x-roles: [admin, user]
       requestBody:
         required: true
@@ -3195,7 +3321,7 @@ components:
 
   responses:
     BadRequest:
-      description: '`VALIDATION_ERROR` (with `details`), `MALFORMED_JSON` or `BAD_REQUEST`.'
+      description: '`VALIDATION_ERROR` (with `details`), `MALFORMED_JSON`, `MALFORMED_BODY` (body that cannot be read, e.g. corrupt compression) or `BAD_REQUEST`.'
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
@@ -3957,7 +4083,7 @@ components:
           properties:
             code:
               type: string
-              enum: [VALIDATION_ERROR, MALFORMED_JSON, BAD_REQUEST, UNAUTHENTICATED, FORBIDDEN, NOT_FOUND, CONFLICT,
+              enum: [VALIDATION_ERROR, MALFORMED_JSON, MALFORMED_BODY, BAD_REQUEST, UNAUTHENTICATED, FORBIDDEN, NOT_FOUND, CONFLICT,
                      PAYLOAD_TOO_LARGE, UNSUPPORTED_MEDIA_TYPE, TOO_MANY_REQUESTS, INTERNAL_ERROR]
             message: { type: string }
             details: { description: Validation issues (VALIDATION_ERROR only). }
@@ -4096,7 +4222,7 @@ components:
     Language:
       type: object
       required: [code, tagId, displayName, displayNameNative, languageInEnglishName, description, createdAt,
-                 gamesInProduction, gamesInDevelopment]
+                 gamesInProduction, gamesInDevelopment, status, allowedTransitions, script, direction, counts]
       properties:
         code: { $ref: '#/components/schemas/LanguageCode' }
         tagId: { type: string, description: Value devices see as the manifest `language` field. }
@@ -4107,6 +4233,59 @@ components:
         createdAt: { $ref: '#/components/schemas/DateTime' }
         gamesInProduction: { type: integer, minimum: 0, description: Tiles with at least one production lang pack. }
         gamesInDevelopment: { type: integer, minimum: 0, description: Tiles whose lang packs are all in development. }
+        status: { $ref: '#/components/schemas/LanguageStatus' }
+        allowedTransitions:
+          type: array
+          description: The statuses this language may move to, from the state machine; the frontend never duplicates the rules.
+          items: { $ref: '#/components/schemas/LanguageStatus' }
+        script: { $ref: '#/components/schemas/LanguageScript' }
+        direction: { $ref: '#/components/schemas/LanguageDirection' }
+        counts:
+          type: object
+          description: Completeness counts from the language library's live registry rows (retired rows are not counted).
+          required: [graphemes, phonemes, words, sentences]
+          properties:
+            graphemes: { type: integer, minimum: 0 }
+            phonemes: { type: integer, minimum: 0 }
+            words: { type: integer, minimum: 0 }
+            sentences: { type: integer, minimum: 0 }
+
+    LanguageStatus:
+      type: string
+      enum: [draft, active, retired]
+      description: '`draft` ("In setup"), `active`, `retired`. Moves: draft to active, active to draft, draft to retired, active to retired, retired to active.'
+    LanguageScript:
+      type: string
+      enum: [Latin, Bengali, Arabic]
+      default: Latin
+    LanguageDirection:
+      type: string
+      enum: [ltr, rtl]
+      default: ltr
+    StateMachineDescription:
+      type: object
+      required: [initial, states, transitions]
+      properties:
+        initial: { type: string, description: The state a new record starts in. }
+        states:
+          type: array
+          items:
+            type: object
+            required: [value, label, pickable]
+            properties:
+              value: { type: string }
+              label: { type: string }
+              pickable: { type: boolean, description: Whether a picker offers the state. }
+        transitions:
+          type: array
+          items:
+            type: object
+            required: [from, to, label]
+            properties:
+              from: { type: string }
+              to: { type: string }
+              label: { type: string }
+              confirm: { type: string, description: Text a UI shows before it makes the move. }
 
     ContentItem:
       type: object

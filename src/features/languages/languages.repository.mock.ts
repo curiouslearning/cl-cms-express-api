@@ -35,6 +35,14 @@ export function createMockLanguagesRepository(
       return Promise.resolve(structuredClone(row));
     },
 
+    setStatus: (code, expected, next) => {
+      const row = rows.get(code);
+      if (!row) return Promise.resolve(undefined);
+      if (row.status !== expected) return Promise.resolve('stale');
+      row.status = next;
+      return Promise.resolve(structuredClone(row));
+    },
+
     deleteByCode: (code) =>
       lockLanguage(code, async () => {
         if (!rows.has(code)) return false;

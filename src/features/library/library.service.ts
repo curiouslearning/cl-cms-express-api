@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { ConflictError, NotFoundError, ReferencedError, ValidationError } from '@/shared/http/errors';
+import { ConflictError, DuplicateError, NotFoundError, ReferencedError, ValidationError } from '@/shared/http/errors';
 import type { LibraryRepository, SentenceRecord, SyllableRecord, TextAssetPatch, TextAssetRepository } from './library.repository';
 import type { Sentence, Syllable } from './library.types';
 import type { CreateSentenceInput, CreateSyllableInput, UpdateSentenceInput, UpdateSyllableInput } from './library.validation';
@@ -76,7 +76,7 @@ function createTextAssetService<R extends { id: string; languageCode: string; te
     create: async (input) => {
       if (!(await languageExists(input.languageCode))) throw invalid('languageCode', `Unknown language "${input.languageCode}"`);
       const row = await store.insert(spec.newRow(input, generateId(), now()));
-      if (row === 'taken') throw new ConflictError(`${spec.label} "${input.text}" already exists in "${input.languageCode}"`);
+      if (row === 'taken') throw new DuplicateError(`${spec.label} "${input.text}" already exists in "${input.languageCode}"`);
       if (row === 'no-language') throw invalid('languageCode', `Unknown language "${input.languageCode}"`);
       return present(row);
     },

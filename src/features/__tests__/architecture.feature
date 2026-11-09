@@ -32,3 +32,5 @@ Feature: Feature folders keep their boundaries (constitution Principle I)
       | src/features/engines/__tests__/engines.service.steps.ts  | import { x } from '../../users/users.service';                       | a violation |
       | src/features/engines/__tests__/engines.service.steps.ts  | import { x } from '@/features/users/users.fixtures';                 | a violation |
       | src/features/engines/__tests__/engines.service.steps.ts  | import { x } from '@/features/users';                                | fine        |
+      | src/workflows/seed-language-from-template.ts             | import { x } from '@/features/phonics/phonics.service';              | a violation |
+      | src/workflows/seed-language-from-template.ts             | import { x } from '@/features/phonics';                              | fine        |
