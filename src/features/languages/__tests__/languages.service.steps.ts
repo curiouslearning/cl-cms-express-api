@@ -1,6 +1,7 @@
 import { defineFeature, loadFeature } from 'jest-cucumber';
 import { captureError, expectErrorNamed } from '@test/support/service-steps';
 import { featurePath } from '@test/support/test-app';
+import type { LanguagesRepository } from '../languages.repository';
 import { createMockLanguagesRepository } from '../languages.repository.mock';
 import { countGames, createLanguagesService } from '../languages.service';
 import type { LanguageStatus } from '../languages.status';
@@ -13,6 +14,7 @@ defineFeature(feature, (test) => {
   let clock: Date;
   let counts: ReturnType<typeof countGames>;
   let created: Language;
+  let repo: LanguagesRepository;
   let listed: Language[];
   let thrown: unknown;
   let phonics: Record<string, number>;
@@ -22,7 +24,7 @@ defineFeature(feature, (test) => {
 
   const service = () =>
     createLanguagesService({
-      repository: createMockLanguagesRepository(),
+      repository: repo,
       listLangContent: () => Promise.resolve(packs),
       countPhonics: (code) => Promise.resolve(phonics[code] ?? 0),
       countAppContents: (code) => Promise.resolve(appContents[code] ?? 0),
@@ -53,6 +55,7 @@ defineFeature(feature, (test) => {
     appContents = {};
     libraryCounts = new Map();
     libraryCalls = [];
+    repo = createMockLanguagesRepository();
   });
 
   test('A game counts as production when any of its language packs is in production', ({ given, when, then, and }) => {
@@ -123,6 +126,57 @@ defineFeature(feature, (test) => {
     then(/^the library should have been asked once for "(.*)"$/, (code: string) => {
       expect(libraryCalls).toEqual([[code]]);
       expect(created.counts.words).toBe(4);
+    });
+  });
+
+  const racing = (to: LanguageStatus): LanguagesRepository => {
+    const real = repo;
+    let raced = false;
+    return {
+      ...real,
+      setStatus: async (code, expected, next) => {
+        if (!raced) {
+          raced = true;
+          await real.setStatus(code, expected, to);
+        }
+        return real.setStatus(code, expected, next);
+      },
+    };
+  };
+
+  test('A status change that lost a race is judged again against the new status', ({ given, when, then }) => {
+    given(/^another editor retires "(.*)" just before my change is written$/, () => {
+      repo = createMockLanguagesRepository();
+      repo = racing('retired');
+    });
+    when(/^I change the status of "(.*)" to "(.*)"$/, async (code: string, to: string) => {
+      thrown = await captureError(() => service().changeStatus(code, to as LanguageStatus));
+    });
+    then(/^a "(.*)" should be raised$/, (name: string) => {
+      expectErrorNamed(thrown, name);
+    });
+  });
+
+  test('A status change that lost a race but is still allowed goes through', ({ given, when, then }) => {
+    given(/^another editor moves "(.*)" to draft just before my change is written$/, () => {
+      repo = createMockLanguagesRepository();
+      repo = racing('draft');
+    });
+    when(/^I change the status of "(.*)" to "(.*)"$/, async (code: string, to: string) => {
+      created = await service().changeStatus(code, to as LanguageStatus);
+    });
+    then(/^the language "(.*)" should now be "(.*)"$/, async (code: string, status: string) => {
+      expect(created.status).toBe(status);
+      expect((await repo.findByCode(code))?.status).toBe(status);
+    });
+  });
+
+  test('A language cannot be moved when it is unknown', ({ when, then }) => {
+    when(/^I change the status of "(.*)" to "(.*)"$/, async (code: string, to: string) => {
+      thrown = await captureError(() => service().changeStatus(code, to as LanguageStatus));
+    });
+    then(/^a "(.*)" should be raised$/, (name: string) => {
+      expectErrorNamed(thrown, name);
     });
   });
 

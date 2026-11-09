@@ -220,6 +220,100 @@ Feature: Languages API
       """
     Then the response status should be 400
 
+  Scenario: A language moves through its whole life cycle
+    Given I am signed in as an editor
+    When I POST "/api/languages" with:
+      """
+      { "code": "xx", "displayName": "Test language" }
+      """
+    And I POST "/api/languages/xx/status" with:
+      """
+      { "status": "active" }
+      """
+    Then the response status should be 200
+    And the response should match:
+      """
+      { "code": "xx", "status": "active", "allowedTransitions": ["draft", "retired"] }
+      """
+    When I POST "/api/languages/xx/status" with:
+      """
+      { "status": "draft" }
+      """
+    Then the response should match:
+      """
+      { "status": "draft", "allowedTransitions": ["active", "retired"] }
+      """
+    When I POST "/api/languages/xx/status" with:
+      """
+      { "status": "retired" }
+      """
+    Then the response should match:
+      """
+      { "status": "retired", "allowedTransitions": ["active"] }
+      """
+    When I POST "/api/languages/xx/status" with:
+      """
+      { "status": "active" }
+      """
+    Then the response should match:
+      """
+      { "status": "active" }
+      """
+    When I GET "/api/languages/xx"
+    Then the response should match:
+      """
+      { "status": "active" }
+      """
+
+  Scenario: A refused move is a 409 INVALID_TRANSITION that says what is allowed
+    Given I am signed in as an editor
+    When I POST "/api/languages/es/status" with:
+      """
+      { "status": "active" }
+      """
+    Then the response status should be 409
+    And the error code should be "INVALID_TRANSITION"
+    And the error message should mention "from active to active"
+    And the response should match:
+      """
+      { "error": { "details": { "from": "active", "to": "active", "allowed": ["draft", "retired"] } } }
+      """
+    When I POST "/api/languages/es/status" with:
+      """
+      { "status": "retired" }
+      """
+    And I POST "/api/languages/es/status" with:
+      """
+      { "status": "draft" }
+      """
+    Then the response status should be 409
+    And the error code should be "INVALID_TRANSITION"
+    And the response should match:
+      """
+      { "error": { "message": "Cannot change language \"es\" from retired to draft", "details": { "from": "retired", "to": "draft", "allowed": ["active"] } } }
+      """
+    When I GET "/api/languages/es"
+    Then the response should match:
+      """
+      { "status": "retired" }
+      """
+
+  Scenario Outline: A bad status request is a 400, an unknown language a 404, a contributor a 403
+    Given I am signed in as <role>
+    When I POST "<path>" with:
+      """
+      <body>
+      """
+    Then the response status should be <status>
+
+    Examples:
+      | role           | path                      | body                           | status |
+      | an editor      | /api/languages/es/status  | { "status": "archived" }       | 400    |
+      | an editor      | /api/languages/es/status  | {}                             | 400    |
+      | an editor      | /api/languages/es/status  | { "status": "draft", "x": 1 }  | 400    |
+      | an editor      | /api/languages/zz/status  | { "status": "draft" }          | 404    |
+      | a contributor  | /api/languages/es/status  | { "status": "draft" }          | 403    |
+
   Scenario: Language codes are unique
     Given I am signed in as an editor
     When I POST "/api/languages" with:

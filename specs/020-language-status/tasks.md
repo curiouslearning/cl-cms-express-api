@@ -67,7 +67,7 @@ in the same commit (T002). `docs/openapi.yaml` is updated in the task that adds 
   - **Add**: optional `liveCounts` dep in `LanguagesServiceDeps` (default zeros), `counts` in the type and `docs/openapi.yaml`,
     `src/app.ts` wiring from the library module.
 
-- [ ] T006 [US1] `POST /api/languages/:code/status` (FR-002, FR-007).
+- [X] T006 [US1] `POST /api/languages/:code/status` (FR-002, FR-007).
   - **Red first**: `languages.service.feature` and `languages.api.feature`: all nine ordered pairs (five 200, four 409, with
     the exact message `Cannot change language "<code>" from <from> to <to>`, code `INVALID_TRANSITION` and `details { from, to, allowed }`); the response is the updated Language with
     new `allowedTransitions`; viewer 403; unknown code 404; bad body or unknown status 400; a stale compare-and-set

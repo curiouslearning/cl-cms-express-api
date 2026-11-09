@@ -37,6 +37,9 @@ export const updateLanguageSchema = z
   .partial()
   .strict();
 
+/** The body of `POST /:code/status`. An unknown status value is a 400, never a 409. */
+export const changeStatusSchema = z.object({ status: z.enum(LANGUAGE_STATUSES) }).strict();
+
 /** `?status=draft,active`: a comma-separated list of statuses; an unknown or empty element is a 400. */
 export const listLanguagesQuerySchema = z.object({
   status: z
@@ -46,5 +49,6 @@ export const listLanguagesQuerySchema = z.object({
     .optional(),
 });
 
+export type ChangeStatusInput = z.infer<typeof changeStatusSchema>;
 export type CreateLanguageInput = z.infer<typeof createLanguageSchema>;
 export type UpdateLanguageInput = z.infer<typeof updateLanguageSchema>;

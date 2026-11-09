@@ -36,6 +36,20 @@ Feature: Languages service
     When I get the language "es"
     Then the library should have been asked once for "es"
 
+  Scenario: A status change that lost a race is judged again against the new status
+    Given another editor retires "es" just before my change is written
+    When I change the status of "es" to "draft"
+    Then a "InvalidTransitionError" should be raised
+
+  Scenario: A status change that lost a race but is still allowed goes through
+    Given another editor moves "es" to draft just before my change is written
+    When I change the status of "es" to "retired"
+    Then the language "es" should now be "retired"
+
+  Scenario: A language cannot be moved when it is unknown
+    When I change the status of "zz" to "draft"
+    Then a "NotFoundError" should be raised
+
   Scenario: A language with any content cannot be deleted
     Given these language packs exist:
       | engineSlug | bookSlug | langCode | status      |

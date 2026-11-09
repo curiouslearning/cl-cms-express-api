@@ -463,6 +463,61 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/StateMachineDescription' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/languages/{code}/status:
+    parameters:
+      - name: code
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/LanguageCode' }
+    post:
+      tags: [languages]
+      operationId: changeLanguageStatus
+      summary: Move a language along its status machine (schedules a rebuild)
+      description: |
+        The only allowed moves are draft to active, active to draft, draft to retired, active to retired and
+        retired to active; `GET /api/languages/_states` lists them with their labels. Any other move, including a move to
+        the current status, is `409 INVALID_TRANSITION` with `details { from, to, allowed }`. An unknown status value is
+        a `400`. Retiring hides the language from pickers and new language manifests; its content is untouched.
+      x-roles: [admin, user]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              additionalProperties: false
+              properties:
+                status: { $ref: '#/components/schemas/LanguageStatus' }
+      responses:
+        '200':
+          description: The updated language.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Language' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: '`INVALID_TRANSITION`: the move is not allowed from the current status.'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Error'
+                  - type: object
+                    properties:
+                      error:
+                        type: object
+                        properties:
+                          details:
+                            type: object
+                            required: [from, to, allowed]
+                            properties:
+                              from: { $ref: '#/components/schemas/LanguageStatus' }
+                              to: { $ref: '#/components/schemas/LanguageStatus' }
+                              allowed: { type: array, items: { $ref: '#/components/schemas/LanguageStatus' } }
   /api/languages/{code}:
     parameters:
       - name: code

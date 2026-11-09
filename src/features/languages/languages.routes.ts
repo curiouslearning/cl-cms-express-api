@@ -4,6 +4,7 @@ import { STATES_PATH, stateMachineHandler } from '@/shared/state-machine';
 import { languageStatus } from './languages.status';
 import type { LanguagesService } from './languages.service';
 import {
+  changeStatusSchema,
   createLanguageSchema,
   languageCodeParamsSchema,
   listLanguagesQuerySchema,
@@ -35,6 +36,11 @@ export function createLanguagesRouter(service: LanguagesService): Router {
   router.patch('/:code', editorOnly, async (req, res) => {
     const { code } = languageCodeParamsSchema.parse(req.params);
     res.json(await service.update(code, updateLanguageSchema.parse(req.body)));
+  });
+
+  router.post('/:code/status', editorOnly, async (req, res) => {
+    const { code } = languageCodeParamsSchema.parse(req.params);
+    res.json(await service.changeStatus(code, changeStatusSchema.parse(req.body).status));
   });
 
   router.delete('/:code', editorOnly, async (req, res) => {

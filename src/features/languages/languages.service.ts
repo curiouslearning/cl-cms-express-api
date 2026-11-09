@@ -9,6 +9,8 @@ export interface LanguagesService {
   get: (code: string) => Promise<Language>;
   create: (input: CreateLanguageInput) => Promise<Language>;
   update: (code: string, input: UpdateLanguageInput) => Promise<Language>;
+  /** Moves a language along the status machine; a move it does not allow is a 409 `INVALID_TRANSITION`. */
+  changeStatus: (code: string, status: LanguageStatus) => Promise<Language>;
   remove: (code: string) => Promise<void>;
 }
 
@@ -132,6 +134,22 @@ export function createLanguagesService({
       if (!row) throw new NotFoundError(`Language "${code}" not found`);
       await onChange('language updated');
       return get(code);
+    },
+
+    changeStatus: async (code, to) => {
+      // The write is a compare-and-set on the status read here. If someone else moved the language in between, read it
+      // again and let the machine decide on the new status (a 409 if the move is no longer allowed).
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        const row = await repository.findByCode(code);
+        if (!row) throw new NotFoundError(`Language "${code}" not found`);
+        languageStatus.assertTransition(row.status, to, `language "${code}"`);
+        const changed = await repository.setStatus(code, row.status, to);
+        if (changed === undefined) throw new NotFoundError(`Language "${code}" not found`);
+        if (changed === 'stale') continue;
+        await onChange('language status changed');
+        return get(code);
+      }
+      throw new ConflictError(`Language "${code}" is being changed by someone else; try again`);
     },
 
     remove: async (code) => {
