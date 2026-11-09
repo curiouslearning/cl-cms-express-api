@@ -17,6 +17,14 @@ Feature: Languages service
     When I create the language "de" named "German"
     Then the created language should have native name "German" and be created at "2026-10-01T09:00:00.000Z"
 
+  Scenario: A new language is a draft with the moves the state machine allows
+    When I create the language "de" named "German"
+    Then the created language should be a "draft" with allowed transitions "active,retired"
+
+  Scenario: The list can be limited to some statuses
+    When I list the languages with the status "retired"
+    Then the listed language codes should be ""
+
   Scenario: A language with any content cannot be deleted
     Given these language packs exist:
       | engineSlug | bookSlug | langCode | status      |

@@ -3,6 +3,7 @@ import { captureError, expectErrorNamed } from '@test/support/service-steps';
 import { featurePath } from '@test/support/test-app';
 import { createMockLanguagesRepository } from '../languages.repository.mock';
 import { countGames, createLanguagesService } from '../languages.service';
+import type { LanguageStatus } from '../languages.status';
 import type { LangContentRef, Language } from '../languages.types';
 
 const feature = loadFeature(featurePath(__dirname, 'languages.service.feature'));
@@ -12,6 +13,7 @@ defineFeature(feature, (test) => {
   let clock: Date;
   let counts: ReturnType<typeof countGames>;
   let created: Language;
+  let listed: Language[];
   let thrown: unknown;
   let phonics: Record<string, number>;
   let appContents: Record<string, number>;
@@ -56,7 +58,7 @@ defineFeature(feature, (test) => {
       clock = new Date(iso);
     });
     when(/^I create the language "(.*)" named "(.*)"$/, async (code: string, displayName: string) => {
-      created = await service().create({ code, displayName, displayNameNative: '', description: '' });
+      created = await service().create({ code, displayName, displayNameNative: '', description: '', script: 'Latin', direction: 'ltr' });
     });
     then(
       /^the created language should have native name "(.*)" and be created at "(.*)"$/,
@@ -64,6 +66,25 @@ defineFeature(feature, (test) => {
         expect(created).toMatchObject({ displayNameNative: name, createdAt: iso });
       },
     );
+  });
+
+  test('A new language is a draft with the moves the state machine allows', ({ when, then }) => {
+    when(/^I create the language "(.*)" named "(.*)"$/, async (code: string, displayName: string) => {
+      created = await service().create({ code, displayName, displayNameNative: '', description: '', script: 'Latin', direction: 'ltr' });
+    });
+    then(/^the created language should be a "(.*)" with allowed transitions "(.*)"$/, (status: string, allowed: string) => {
+      expect(created.status).toBe(status);
+      expect(created.allowedTransitions.join(',')).toBe(allowed);
+    });
+  });
+
+  test('The list can be limited to some statuses', ({ when, then }) => {
+    when(/^I list the languages with the status(?:es)? "(.*)"$/, async (statuses: string) => {
+      listed = await service().list(statuses.split(',') as LanguageStatus[]);
+    });
+    then(/^the listed language codes should be "(.*)"$/, (codes: string) => {
+      expect(listed.map((l) => l.code).join(',')).toBe(codes);
+    });
   });
 
   test('A language with any content cannot be deleted', ({ given, when, then }) => {

@@ -17,6 +17,67 @@ Feature: Languages API
       { "code": "fr", "gamesInProduction": 0, "gamesInDevelopment": 1 }
       """
 
+  Scenario: Every language carries status, allowed transitions, script and direction
+    Given I am signed in as a contributor
+    When I GET "/api/languages/es"
+    Then the response should match:
+      """
+      { "code": "es", "status": "active", "allowedTransitions": ["draft", "retired"], "script": "Latin", "direction": "ltr" }
+      """
+
+  Scenario: Filtering the list by status
+    Given I am signed in as an editor
+    When I POST "/api/languages" with:
+      """
+      { "code": "pt", "displayName": "Portuguese" }
+      """
+    And I GET "/api/languages?status=draft"
+    Then the response should be a list of 1 items
+    When I GET "/api/languages?status=draft,active"
+    Then the response should be a list of 6 items
+    When I GET "/api/languages?status=active"
+    Then the response should be a list of 5 items
+    When I GET "/api/languages?status=retired"
+    Then the response should be a list of 0 items
+    When I GET "/api/languages"
+    Then the response should be a list of 6 items
+
+  Scenario Outline: An unknown or empty status filter is rejected
+    Given I am signed in as a contributor
+    When I GET "/api/languages?status=<filter>"
+    Then the response status should be 400
+    And the error code should be "VALIDATION_ERROR"
+
+    Examples:
+      | filter        |
+      | bogus         |
+      | draft,bogus   |
+      | draft,,active |
+      |               |
+
+  Scenario: The state configuration is served before any language code
+    Given I am signed in as a contributor
+    When I GET "/api/languages/_states"
+    Then the response status should be 200
+    And the response should match:
+      """
+      {
+        "initial": "draft",
+        "states": [
+          { "value": "draft", "label": "In setup", "pickable": true },
+          { "value": "active", "label": "Active", "pickable": true },
+          { "value": "retired", "label": "Retired", "pickable": false }
+        ],
+        "transitions": [
+          { "from": "draft", "to": "active", "label": "Activate" },
+          { "from": "draft", "to": "retired", "label": "Retire", "confirm": "A language with content is retired, not deleted: its assets stay in the language library and it disappears from pickers and new manifests." },
+          { "from": "active", "to": "draft", "label": "Move to setup" },
+          { "from": "active", "to": "retired", "label": "Retire", "confirm": "A language with content is retired, not deleted: its assets stay in the language library and it disappears from pickers and new manifests." },
+          { "from": "retired", "to": "active", "label": "Reactivate" }
+        ]
+      }
+      """
+
   Scenario: Fetching one language
     Given I am signed in as a contributor
     When I GET "/api/languages/es"
@@ -40,6 +101,69 @@ Feature: Languages API
       """
     When I GET the returned location
     Then the response status should be 200
+
+  Scenario: A new language is a draft, Latin and left to right unless told otherwise
+    Given I am signed in as an editor
+    When I POST "/api/languages" with:
+      """
+      { "code": "de", "displayName": "German" }
+      """
+    Then the response status should be 201
+    And the response should match:
+      """
+      { "code": "de", "status": "draft", "allowedTransitions": ["active", "retired"], "script": "Latin", "direction": "ltr" }
+      """
+
+  Scenario: A language is created with a script and a direction
+    Given I am signed in as an editor
+    When I POST "/api/languages" with:
+      """
+      { "code": "ar", "displayName": "Arabic", "script": "Arabic", "direction": "rtl" }
+      """
+    Then the response status should be 201
+    And the response should match:
+      """
+      { "code": "ar", "status": "draft", "script": "Arabic", "direction": "rtl" }
+      """
+
+  Scenario Outline: Rejecting a status, an unknown key, a script or a direction that is not allowed on create
+    Given I am signed in as an editor
+    When I POST "/api/languages" with:
+      """
+      <body>
+      """
+    Then the response status should be 400
+    And the error code should be "VALIDATION_ERROR"
+
+    Examples:
+      | body                                                          |
+      | { "code": "de", "displayName": "German", "status": "active" } |
+      | { "code": "de", "displayName": "German", "colour": "red" }    |
+      | { "code": "de", "displayName": "German", "script": "Klingon" } |
+      | { "code": "de", "displayName": "German", "direction": "ttb" } |
+
+  Scenario: Script and direction can be edited, the status cannot
+    Given I am signed in as an editor
+    When I PATCH "/api/languages/fr" with:
+      """
+      { "script": "Bengali", "direction": "rtl" }
+      """
+    Then the response status should be 200
+    And the response should match:
+      """
+      { "code": "fr", "script": "Bengali", "direction": "rtl", "status": "active" }
+      """
+    When I PATCH "/api/languages/fr" with:
+      """
+      { "status": "retired" }
+      """
+    Then the response status should be 400
+    And the error code should be "VALIDATION_ERROR"
+    When I PATCH "/api/languages/fr" with:
+      """
+      { "script": "Klingon" }
+      """
+    Then the response status should be 400
 
   Scenario: Language codes are unique
     Given I am signed in as an editor

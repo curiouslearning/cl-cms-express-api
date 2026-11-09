@@ -96,7 +96,8 @@ export function defineStateMachine<S extends string>(def: {
 `VALIDATION_ERROR`), then throws `InvalidTransitionError` for a move the table refuses. `InvalidTransitionError` extends
 `CodedConflictError` (409, `INVALID_TRANSITION`, message `Cannot change <subject> from <from> to <to>`, details `{ from, to, allowed: next(from) }`).
 `stateMachineRouter(machine)` returns a Router with `GET /_states`; a model mounts it with `router.use(stateMachineRouter(machine))`
-before its `/:code` routes. The languages machine carries the labels, `pickable` flags (retired false), `initial: 'draft'` and the
+before its `/:code` routes. The contract test (`contract.feature`) inspects only a router's own routes, so languages registers the same
+handler directly with `router.get(STATES_PATH, stateMachineHandler(languageStatus))` (both exported). The languages machine carries the labels, `pickable` flags (retired false), `initial: 'draft'` and the
 retire confirm text of the contract addendum.
 
 Definition-time checks: every state has an entry; every target is a declared state; `states` is non-empty and unique.

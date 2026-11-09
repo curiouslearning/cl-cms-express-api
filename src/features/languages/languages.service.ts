@@ -1,11 +1,11 @@
 import { ConflictError, NotFoundError } from '@/shared/http/errors';
 import type { LanguagePatch, LanguageRecord, LanguagesRepository } from './languages.repository';
-import { languageStatus } from './languages.status';
+import { languageStatus, type LanguageStatus } from './languages.status';
 import type { LangContentRef, Language } from './languages.types';
 import type { CreateLanguageInput, UpdateLanguageInput } from './languages.validation';
 
 export interface LanguagesService {
-  list: () => Promise<Language[]>;
+  list: (statuses?: readonly LanguageStatus[]) => Promise<Language[]>;
   get: (code: string) => Promise<Language>;
   create: (input: CreateLanguageInput) => Promise<Language>;
   update: (code: string, input: UpdateLanguageInput) => Promise<Language>;
@@ -58,6 +58,10 @@ const toLanguage = (row: LanguageRecord, counts: GameCounts): Language => ({
   createdAt: row.createdAt.toISOString(),
   gamesInProduction: counts.get(row.code)?.production ?? 0,
   gamesInDevelopment: counts.get(row.code)?.development ?? 0,
+  status: row.status,
+  allowedTransitions: languageStatus.next(row.status),
+  script: row.script,
+  direction: row.direction,
 });
 
 export function createLanguagesService({
@@ -78,9 +82,9 @@ export function createLanguagesService({
   };
 
   return {
-    list: async () => {
+    list: async (statuses) => {
       const [rows, gameCounts] = await Promise.all([repository.findAll(), counts()]);
-      return rows.map((row) => toLanguage(row, gameCounts));
+      return rows.filter((row) => statuses === undefined || statuses.includes(row.status)).map((row) => toLanguage(row, gameCounts));
     },
 
     get,
@@ -96,8 +100,8 @@ export function createLanguagesService({
         description: input.description,
         createdAt: now(),
         status: languageStatus.initial,
-        script: 'Latin',
-        direction: 'ltr',
+        script: input.script,
+        direction: input.direction,
       });
       if (!row) throw new ConflictError(`Language code "${input.code}" already exists`);
       await onChange('language created');
@@ -110,6 +114,8 @@ export function createLanguagesService({
       if (input.displayName) patch.displayName = input.displayName;
       if (input.displayNameNative) patch.displayNameNative = input.displayNameNative;
       if (input.description !== undefined) patch.description = input.description;
+      if (input.script) patch.script = input.script;
+      if (input.direction) patch.direction = input.direction;
       const row = await repository.update(code, patch);
       if (!row) throw new NotFoundError(`Language "${code}" not found`);
       await onChange('language updated');

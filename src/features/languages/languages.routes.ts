@@ -1,9 +1,12 @@
 import { Router } from 'express';
 import { EDITOR_ROLES, requireRole } from '@/shared/auth/auth';
+import { STATES_PATH, stateMachineHandler } from '@/shared/state-machine';
+import { languageStatus } from './languages.status';
 import type { LanguagesService } from './languages.service';
 import {
   createLanguageSchema,
   languageCodeParamsSchema,
+  listLanguagesQuerySchema,
   updateLanguageSchema,
 } from './languages.validation';
 
@@ -12,8 +15,11 @@ export function createLanguagesRouter(service: LanguagesService): Router {
   const router = Router();
   const editorOnly = requireRole(EDITOR_ROLES);
 
-  router.get('/', async (_req, res) => {
-    res.json(await service.list());
+  // Before `/:code`: `_states` cannot be a language code (codes start with a letter or digit).
+  router.get(STATES_PATH, stateMachineHandler(languageStatus));
+
+  router.get('/', async (req, res) => {
+    res.json(await service.list(listLanguagesQuerySchema.parse(req.query).status));
   });
 
   router.get('/:code', async (req, res) => {

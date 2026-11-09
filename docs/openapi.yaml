@@ -396,18 +396,29 @@ paths:
     get:
       tags: [languages]
       operationId: listLanguages
+      summary: Languages with game counts, optionally limited to some statuses
+      description: |
+        No `status` filter returns every language (the Languages page). Pickers pass the `pickable` statuses of
+        `GET /api/languages/_states` (today `draft,active`), so retired languages are hidden from them.
       x-roles: [admin, user, contributor]
+      parameters:
+        - name: status
+          in: query
+          description: Comma-separated statuses to keep, for example `draft,active`. An unknown or empty element is a `400`.
+          schema: { type: string, example: 'draft,active' }
       responses:
         '200':
           description: Languages with game counts.
           content:
             application/json:
               schema: { type: array, items: { $ref: '#/components/schemas/Language' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
     post:
       tags: [languages]
       operationId: createLanguage
-      summary: Create a language (schedules a rebuild)
+      summary: Create a language as a draft (schedules a rebuild)
+      description: The status is always `draft`; `status` (or any unknown key) in the body is a `400`.
       x-roles: [admin, user]
       requestBody:
         required: true
@@ -416,11 +427,14 @@ paths:
             schema:
               type: object
               required: [code, displayName]
+              additionalProperties: false
               properties:
                 code: { $ref: '#/components/schemas/LanguageCode' }
                 displayName: { type: string, minLength: 1, maxLength: 100 }
                 displayNameNative: { type: string, maxLength: 100, default: '' }
                 description: { type: string, maxLength: 1000, default: '' }
+                script: { $ref: '#/components/schemas/LanguageScript' }
+                direction: { $ref: '#/components/schemas/LanguageDirection' }
       responses:
         '201':
           description: Created.
@@ -433,6 +447,22 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '409': { $ref: '#/components/responses/Conflict' }
+  /api/languages/_states:
+    get:
+      tags: [languages]
+      operationId: getLanguageStates
+      summary: The language status machine (labels, pickable flags, moves and confirmation texts)
+      description: |
+        Served by the shared state-machine router, so every label and confirmation text comes from the API. `_states`
+        cannot be a language code (codes start with a letter or digit).
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: The state configuration.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StateMachineDescription' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
   /api/languages/{code}:
     parameters:
       - name: code
@@ -455,7 +485,7 @@ paths:
     patch:
       tags: [languages]
       operationId: updateLanguage
-      summary: Update display fields (the code is immutable; schedules a rebuild)
+      summary: Update display fields, script and direction (the code and the status are not editable here; schedules a rebuild)
       x-roles: [admin, user]
       requestBody:
         required: true
@@ -468,6 +498,8 @@ paths:
                 displayName: { type: string, maxLength: 100, description: Empty is ignored. }
                 displayNameNative: { type: string, maxLength: 100 }
                 description: { type: string, maxLength: 1000 }
+                script: { $ref: '#/components/schemas/LanguageScript' }
+                direction: { $ref: '#/components/schemas/LanguageDirection' }
       responses:
         '200':
           description: The updated language.
@@ -4037,7 +4069,7 @@ components:
     Language:
       type: object
       required: [code, tagId, displayName, displayNameNative, languageInEnglishName, description, createdAt,
-                 gamesInProduction, gamesInDevelopment]
+                 gamesInProduction, gamesInDevelopment, status, allowedTransitions, script, direction]
       properties:
         code: { $ref: '#/components/schemas/LanguageCode' }
         tagId: { type: string, description: Value devices see as the manifest `language` field. }
@@ -4048,6 +4080,50 @@ components:
         createdAt: { $ref: '#/components/schemas/DateTime' }
         gamesInProduction: { type: integer, minimum: 0, description: Tiles with at least one production lang pack. }
         gamesInDevelopment: { type: integer, minimum: 0, description: Tiles whose lang packs are all in development. }
+        status: { $ref: '#/components/schemas/LanguageStatus' }
+        allowedTransitions:
+          type: array
+          description: The statuses this language may move to, from the state machine; the frontend never duplicates the rules.
+          items: { $ref: '#/components/schemas/LanguageStatus' }
+        script: { $ref: '#/components/schemas/LanguageScript' }
+        direction: { $ref: '#/components/schemas/LanguageDirection' }
+
+    LanguageStatus:
+      type: string
+      enum: [draft, active, retired]
+      description: '`draft` ("In setup"), `active`, `retired`. Moves: draft to active, active to draft, draft to retired, active to retired, retired to active.'
+    LanguageScript:
+      type: string
+      enum: [Latin, Bengali, Arabic]
+      default: Latin
+    LanguageDirection:
+      type: string
+      enum: [ltr, rtl]
+      default: ltr
+    StateMachineDescription:
+      type: object
+      required: [initial, states, transitions]
+      properties:
+        initial: { type: string, description: The state a new record starts in. }
+        states:
+          type: array
+          items:
+            type: object
+            required: [value, label, pickable]
+            properties:
+              value: { type: string }
+              label: { type: string }
+              pickable: { type: boolean, description: Whether a picker offers the state. }
+        transitions:
+          type: array
+          items:
+            type: object
+            required: [from, to, label]
+            properties:
+              from: { type: string }
+              to: { type: string }
+              label: { type: string }
+              confirm: { type: string, description: Text a UI shows before it makes the move. }
 
     ContentItem:
       type: object

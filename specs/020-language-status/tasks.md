@@ -41,7 +41,7 @@ in the same commit (T002). `docs/openapi.yaml` is updated in the task that adds 
 
 ## Phase 2: Language resource (US1, US2, US3)
 
-- [ ] T003 [US3] Resource fields, create as draft, script and direction, status list filter, `GET /_states` (FR-004 part, FR-005, FR-006, FR-001, FR-003b).
+- [X] T003 [US3] Resource fields, create as draft, script and direction, status list filter, `GET /_states` (FR-004 part, FR-005, FR-006, FR-001, FR-003b).
   - **Red first**: `languages.api.feature` and `languages.service.feature`: every Language read has `status`,
     `allowedTransitions` (from `next()`), `script`, `direction`; create answers `draft`, `Latin`, `ltr` by default and
     stores given `script`/`direction`; a `status` key in create or patch is 400, as is any unknown key on create, a script
@@ -50,7 +50,7 @@ in the same commit (T002). `docs/openapi.yaml` is updated in the task that adds 
     `GET /api/languages/_states` is 200 for every role with exactly the contract addendum's JSON (labels, `pickable`, five
     transitions, the retire confirm text) and is not read as a language code (`GET /api/languages/_states` is never 404 "Language not found").
   - **Add**: `languages.types.ts`, `languages.validation.ts` (strict create, enums from `languages.status.ts`, status-list query schema),
-    service `toLanguage`, route query parsing, `languageStatus` metadata (labels, pickable, initial `draft`, confirm text), `router.use(stateMachineRouter(languageStatus))` registered before `/:code`, openapi `/api/languages/_states` (`operationId`, signed-in, no `x-roles`) and its schemas, `docs/openapi.yaml` (Language fields, `status` query on the list, create/patch bodies).
+    service `toLanguage`, route query parsing, `languageStatus` metadata (labels, pickable, initial `draft`, confirm text), `router.get(STATES_PATH, stateMachineHandler(languageStatus))` registered before `/:code` (the shared module exports the handler and `stateMachineRouter`; the contract test sees only a router's own routes), openapi `/api/languages/_states` (`operationId`, signed-in, no `x-roles`) and its schemas, `docs/openapi.yaml` (Language fields, `status` query on the list, create/patch bodies).
 
 - [ ] T004 [US3] Library registry live counts, one grouped query (FR-011, D4).
   - **Red first**: `library.repository.feature` (mock and Postgres): `countLive()` groups live registry rows by language and

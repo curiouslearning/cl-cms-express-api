@@ -1,3 +1,5 @@
+import type { LanguageDirection, LanguageScript, LanguageStatus } from './languages.status';
+
 /** A content language. `code` is immutable and matches the lang ZIP filename suffix. */
 export interface Language {
   code: string;
@@ -12,6 +14,11 @@ export interface Language {
   gamesInProduction: number;
   /** Distinct tiles whose lang packs are all still in development. */
   gamesInDevelopment: number;
+  status: LanguageStatus;
+  /** The states `status` may move to, from the state machine (the frontend never duplicates the rules). */
+  allowedTransitions: LanguageStatus[];
+  script: LanguageScript;
+  direction: LanguageDirection;
 }
 
 /** A lang-tier content item reference, used to count games and guard deletion. */

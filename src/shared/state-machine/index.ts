@@ -8,4 +8,4 @@ export {
 } from './state-machine';
 export { InvalidTransitionError } from './state-machine.error';
 export { statusColumn } from './state-machine.column';
-export { stateMachineRouter } from './state-machine.router';
+export { STATES_PATH, stateMachineHandler, stateMachineRouter } from './state-machine.router';
