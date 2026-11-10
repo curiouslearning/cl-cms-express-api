@@ -94,6 +94,21 @@ const envShape = z.object({
   RATE_LIMIT_MAX: z.coerce.number().int().positive().default(300),
   /** Sign-in and token-creation requests per IP per minute. */
   RATE_LIMIT_AUTH_MAX: z.coerce.number().int().positive().default(10),
+  /**
+   * Whether `/api/mcp` serves (spec 021 D15). Unset means true outside production; in production it must be set
+   * (checked below). When false the mount stays and answers 404.
+   */
+  MCP_ENABLED: z.enum(['true', 'false', '1', '0']).optional(),
+  /** MCP POST requests per owner per minute (fixed window, per instance). */
+  MCP_RATE_MAX: z.coerce.number().int().positive().default(120),
+  /** MCP `tools/call` requests of a non-read tool per owner per minute. */
+  MCP_WRITE_RATE_MAX: z.coerce.number().int().positive().default(30),
+  /**
+   * How many `library_upsert_assets` applies run at once in this process (spec 021, research R19). Each holds two
+   * database connections (its transaction and the reads of its replan), so 2 x this must stay below PG_POOL_MAX
+   * (checked at start-up in Postgres mode).
+   */
+  MCP_UPSERT_CONCURRENCY: z.coerce.number().int().positive().default(1),
   /** How long in-flight requests may take to finish after SIGTERM before the process exits 1. */
   SHUTDOWN_TIMEOUT_MS: z.coerce.number().int().positive().default(10_000),
 });
@@ -291,7 +306,12 @@ const envSchema = envShape
   .refine((env) => env.NODE_ENV !== 'production' || env.AUTH_PROVIDER !== 'mock' || env.ALLOW_MOCK_AUTH, {
     path: ['AUTH_PROVIDER'],
     message: 'Mock auth is disabled in production; set ALLOW_MOCK_AUTH=true to override',
-  });
+  })
+  .refine((env) => env.NODE_ENV !== 'production' || env.MCP_ENABLED !== undefined, {
+    path: ['MCP_ENABLED'],
+    message: 'required in production: set MCP_ENABLED=true to serve /api/mcp or false to turn it off (it answers 404)',
+  })
+  .transform((env) => ({ ...env, MCP_ENABLED: env.MCP_ENABLED === undefined ? true : env.MCP_ENABLED === 'true' || env.MCP_ENABLED === '1' }));
 
 export type Env = z.infer<typeof envSchema> & {
   /** The Postgres connection settings; null unless DATA_SOURCE=postgres. */
@@ -309,6 +329,11 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   const firebase = source['AUTH_PROVIDER'] === 'firebase' ? firebaseShape.safeParse(source) : undefined;
   const errors = [result.error, database?.error, firebase?.error].filter((error) => error !== undefined);
   if (!result.success || (database && !database.success) || (firebase && !firebase.success)) throw invalid(errors);
+  if (database?.success && database.data.poolMax <= 2 * result.data.MCP_UPSERT_CONCURRENCY) {
+    throw new Error(
+      `Invalid environment configuration:\nMCP_UPSERT_CONCURRENCY=${String(result.data.MCP_UPSERT_CONCURRENCY)} needs 2 x ${String(result.data.MCP_UPSERT_CONCURRENCY)} = ${String(2 * result.data.MCP_UPSERT_CONCURRENCY)} database connections at once, but PG_POOL_MAX is ${String(database.data.poolMax)}: raise PG_POOL_MAX above 2 x MCP_UPSERT_CONCURRENCY or lower MCP_UPSERT_CONCURRENCY`,
+    );
+  }
   return {
     ...result.data,
     database: database?.success ? database.data : null,

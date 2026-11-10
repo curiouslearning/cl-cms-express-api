@@ -90,6 +90,7 @@ const accessOf = (security: SecurityRequirement[]): Access | 'unknown' => {
   if (schemes.length === 0) return 'public';
   if (schemes.join(',') === 'bearerAuth,cookieAuth') return 'signed-in';
   if (schemes.join(',') === 'cookieAuth') return 'session';
+  if (schemes.join(',') === 'bearerAuth') return 'token';
   return 'unknown';
 };
 
@@ -186,6 +187,21 @@ const steps: StepDefinitions = ({ given, then }) => {
     expect(withParams.length).toBeGreaterThan(0);
     const missing = withParams.filter(([, operation]) => !isRecord(operation.responses) || !('400' in operation.responses)).map(([key]) => key);
     expect(missing).toEqual([]);
+  });
+
+  then(/^the "(.*)" mount should be a token mount whether MCP is on or off, with its POST documented$/, (mountPath: string) => {
+    for (const enabled of [true, false]) {
+      const { mounts } = buildCms({
+        repositories: createMockRepositories(),
+        authProvider: 'mock',
+        mcp: { enabled, rateMax: 120, writeRateMax: 30 },
+      });
+      const mount = mounts.find((m) => m.path === mountPath);
+      expect(mount?.access).toBe('token');
+      expect(mount?.enabled).toBe(enabled);
+      expect(routesOf(mount?.router as Router).some((route) => route.methods.includes('post'))).toBe(true);
+    }
+    expect(documented().has(`POST ${mountPath}`)).toBe(true);
   });
 
   then('every operation should declare its roles', () => {

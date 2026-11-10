@@ -48,6 +48,12 @@ const gloss = z
   .nullable()
   .transform((value) => (value === '' ? null : value));
 
+/**
+ * The field schemas of the library's own assets, shared with the MCP tools (which add their own descriptions on top),
+ * so a limit changed here changes there.
+ */
+export const libraryFields = { syllableText, sentenceText, gloss } as const;
+
 export const createSentenceSchema = z.object({ languageCode, text: sentenceText, gloss: gloss.optional() }).strict();
 /** The language is immutable. */
 export const updateSentenceSchema = z.object({ text: sentenceText, gloss }).partial().strict();

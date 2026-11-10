@@ -23,3 +23,6 @@ Feature: The published contract matches the server
 
   Scenario: Every operation with a path parameter documents the 400 for a malformed escape
     Then every operation whose path has a parameter should document a 400 response
+
+  Scenario: The MCP mount stays, and stays documented, when MCP_ENABLED is false (spec 021)
+    Then the "/api/mcp" mount should be a token mount whether MCP is on or off, with its POST documented

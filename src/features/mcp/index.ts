@@ -1,0 +1,22 @@
+export { createMcpRegistry, defineTool, mayCall } from './mcp.registry';
+export type {
+  ListedTool,
+  McpRegistry,
+  McpRegistryDeps,
+  PrincipalResolver,
+  RegisteredTool,
+  Requires,
+  TokenPermission,
+  TokenPrincipal,
+  ToolAnnotations,
+  ToolContext,
+  ToolDefinition,
+  ToolModule,
+  ToolResult,
+} from './mcp.registry';
+export { TOOL_ERROR_CODES, type ToolError, type ToolErrorCode } from './mcp.errors';
+export type { JsonSchema } from './mcp.schema';
+export type { McpConfig } from './mcp.config';
+export { mcpContextOf, setMcpContext } from './mcp.locals';
+export { closeWhenDone, createMcpServer, MCP_SERVER_INFO } from './mcp.server';
+export { mcpRequestLimiter, mcpRouter } from './mcp.http';

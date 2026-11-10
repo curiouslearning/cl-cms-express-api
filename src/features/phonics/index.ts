@@ -1,7 +1,7 @@
 // Phonics: graphemes, phonemes, sounds (grapheme–phoneme correspondences) and words (spec 009).
 import type { Router } from 'express';
 import type { ObjectStore } from '@/shared/storage/object-store';
-import { createPhonicsMedia, DEFAULT_MEDIA_LIMIT } from './phonics.media';
+import { createPhonicsMedia, DEFAULT_MEDIA_LIMIT, type PhonicsMedia } from './phonics.media';
 import {
   createGraphemesRouter,
   createPhonemesRouter,
@@ -12,7 +12,8 @@ import {
 } from './phonics.routes';
 import { phonicsLibrarySource, type PhonicsLibrarySource } from './phonics.library-source';
 import { projectReferences, type Projected, type ReferenceTarget } from './phonics.projection';
-import { createPhonicsService, type PhonicsServiceDeps } from './phonics.service';
+import { createPhonicsBatchWriter, type PhonicsBatchWriter } from './phonics.batch';
+import { createPhonicsService, type PhonicsService, type PhonicsServiceDeps } from './phonics.service';
 import { createTemplateWords, type TemplateWords } from './phonics.template';
 
 export type {
@@ -33,10 +34,13 @@ export { createMockPhonicsRepository, mockDeleteGraphemeBehindGuard } from './ph
 export { phonicsFixtures } from './phonics.fixtures';
 export { graphemeFacts, phonemeFacts, wordFacts } from './phonics.registry';
 export { countPhonicsRows, createPostgresPhonicsRepository, lockReferenceTargets, seedPhonics } from './phonics.repository.postgres';
+export { normalizeTags } from './phonics.repository';
 export type { ReferenceTargetKey } from './phonics.repository';
 export { graphemeSoundsTable, graphemesTable, phonemesTable, wordSegmentsTable, wordsTable } from './phonics.schema';
 export type { Grapheme, Phoneme, PhonemeRef, SegmentSound, Sound, Usage, Word, WordSegment } from './phonics.types';
-export type { ReferencePorts } from './phonics.service';
+export type { PhonicsBatchWriter } from './phonics.batch';
+export { phonicsFields } from './phonics.validation';
+export type { PhonicsService, ReferencePorts } from './phonics.service';
 export {
   referenceKey,
   type Projected,
@@ -80,7 +84,18 @@ export interface PhonicsModuleDeps extends PhonicsServiceDeps {
   publicApiBase?: string | undefined;
 }
 
+/** The services the library's MCP tools call (wired by src/app.ts). */
+export interface PhonicsServices {
+  phonics: PhonicsService;
+  /** Uploads, and the deletes that remove their files too. */
+  media: PhonicsMedia;
+  /** The phonics half of a bulk write (spec 021): plain items in, the repository's batch writes out. */
+  batch: PhonicsBatchWriter;
+}
+
 export interface PhonicsModule {
+  /** The service layer, for other entry points than REST (the MCP tools). */
+  services: PhonicsServices;
   graphemes: Router;
   phonemes: Router;
   words: Router;
@@ -104,6 +119,7 @@ export function phonicsModule({ objects, mediaLimits = {}, publicApiBase, ...dep
   const media = createPhonicsMedia({ repository: deps.repository, objects, service, ...(deps.now ? { now: deps.now } : {}) });
   const limits: MediaLimits = { media: mediaLimits.media ?? DEFAULT_MEDIA_LIMIT, tempRoot: mediaLimits.tempRoot };
   return {
+    services: { phonics: service, media, batch: createPhonicsBatchWriter({ repository: deps.repository, ...(deps.now ? { now: deps.now } : {}), ...(deps.generateId ? { generateId: deps.generateId } : {}) }) },
     graphemes: createGraphemesRouter(service, media, limits, publicApiBase),
     phonemes: createPhonemesRouter(service),
     words: createWordsRouter(service, media, limits, publicApiBase),

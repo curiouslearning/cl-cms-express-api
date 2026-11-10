@@ -1,13 +1,15 @@
 // The language library (spec 019, CLT-121): the asset registry with stable keys, syllables, sentences, the unified
 // read API and snapshots.
 import type { Router } from 'express';
-import { createLibraryReadService, type LibraryReferences } from './library.read.service';
+import { createLibraryReadService, type LibraryReadService, type LibraryReferences } from './library.read.service';
 import { createLibraryRouter } from './library.routes';
-import { createSnapshotsService } from './library.snapshots.service';
+import { createSnapshotsService, type SnapshotsService } from './library.snapshots.service';
+import type { SentenceRecord, SyllableRecord } from './library.repository';
 import { createSentenceSchema, createSyllableSchema, updateSentenceSchema, updateSyllableSchema } from './library.validation';
-import { createSentencesService, createSyllablesService, type LibraryServiceDeps } from './library.service';
-import { createTextAssetMedia } from './library.media';
+import { createSentencesService, createSyllablesService, type LibraryServiceDeps, type SentencesService, type SyllablesService } from './library.service';
+import { createTextAssetMedia, type TextAssetMedia } from './library.media';
 import { createTemplateSentences, type TemplateSentences } from './library.template';
+import type { Sentence, Syllable } from './library.types';
 import { createTextAssetRouter } from './library.textassets.routes';
 import { libraryOwnSources } from './library.sources';
 import type { AssetSource } from './library.source';
@@ -22,6 +24,9 @@ export {
   type MockRegistry,
 } from './library.registry';
 export type { LibraryAssetRecord, LibraryRepository, SentenceRecord, SyllableRecord } from './library.repository';
+export { libraryTools } from './mcp/library.tools';
+export { createApplyGate } from './mcp/library.upsert.gate';
+export type { LibraryToolDeps, RegistryAsset } from './mcp/library.tool-support';
 export { baseKeyOf, slugOf } from './library.keys';
 export { seedLibrary } from './library.seed';
 export { sentenceFacts, syllableFacts } from './library.facts';
@@ -29,6 +34,9 @@ export { LIBRARY_OBJECT_PREFIXES } from './library.media';
 export type { AssetSource, SourceItem } from './library.source';
 export type { TemplateSentence, TemplateSentences } from './library.template';
 export type { LibraryAssetSummary, LibraryPage, LibrarySummary } from './library.types';
+export type { LibraryReadService, LibraryReferences, UsageLike } from './library.read.service';
+export type { SnapshotsService } from './library.snapshots.service';
+export type { SentencesService, SyllablesService } from './library.service';
 
 export interface LibraryModuleDeps extends LibraryServiceDeps {
   /** Where the audio files are stored. */
@@ -41,7 +49,20 @@ export interface LibraryModuleDeps extends LibraryServiceDeps {
   sources: readonly AssetSource[];
 }
 
+/** The services the library's MCP tools call (wired by src/app.ts). */
+export interface LibraryServices {
+  read: LibraryReadService;
+  snapshots: SnapshotsService;
+  syllables: SyllablesService;
+  sentences: SentencesService;
+  /** Audio uploads and the deletes that remove the audio file too. */
+  syllableMedia: TextAssetMedia<Syllable, SyllableRecord>;
+  sentenceMedia: TextAssetMedia<Sentence, SentenceRecord>;
+}
+
 export interface LibraryModule {
+  /** The service layer, for other entry points than REST (the MCP tools). */
+  services: LibraryServices;
   /** Mounted at /api/library. */
   library: Router;
   /** Mounted at /api/syllables. */
@@ -95,6 +116,7 @@ export function libraryModule({ sources, objects, mediaLimits = {}, references, 
     references,
     sources: [...sources, ...libraryOwnSources(deps.repository)] });
   return {
+    services: { read, snapshots, syllables, sentences, syllableMedia, sentenceMedia },
     library: createLibraryRouter(read, snapshots),
     syllables: createTextAssetRouter({
       service: syllables,

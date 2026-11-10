@@ -1,23 +1,28 @@
+import { randomUUID } from 'node:crypto';
 import express, { type Express, type RequestHandler, type Router } from 'express';
 import { appsModule, createHttpSchemaFetcher, PUBLIC_CONTENTS_PATH, startUpSync, type SchemaFetcher } from '@/features/apps';
 import { contentItemsModule, type UploadLimits } from '@/features/content-items';
 import { enginesModule } from '@/features/engines';
 import { healthModule } from '@/features/health';
-import { languagesModule } from '@/features/languages';
+import { languagesModule, languagesTools, type LanguagesServiceDeps } from '@/features/languages';
 import { manifestsModule } from '@/features/manifests';
-import { createBearerStrategy, mcpTokensModule } from '@/features/mcp-tokens';
-import { libraryModule } from '@/features/library';
+import { createMcpRegistry, mcpRequestLimiter, mcpRouter, setMcpContext, type McpConfig, type McpRegistry } from '@/features/mcp';
+import { createBearerStrategy, createTokenPrincipalResolver, mcpTokensModule } from '@/features/mcp-tokens';
+import { createApplyGate, libraryModule, libraryTools, type LibraryAssetRecord, type RegistryAsset } from '@/features/library';
 import { phonicsModule, phonicsReferenceProjector, PUBLIC_GRAPHEME_AUDIO_PATH, PUBLIC_WORD_AUDIO_PATH } from '@/features/phonics';
 import { SeedLanguageFromTemplate } from '@/workflows/seed-language-from-template';
 import { previewsModule } from '@/features/previews';
 import { publishingModule } from '@/features/publishing';
 import { sessionModule, type AuthProviderName, type FirebaseAuthOptions } from '@/features/session';
 import { createTestHeaderStrategy, ensureTestAllowlist, usersModule } from '@/features/users';
-import { createAuthProvider, requireAuth, requireSession, type AuthProvider, type AuthStrategy } from '@/shared/auth/auth';
+import { createAuthProvider, headersOf, requireAuth, requireSession, type AuthProvider, type AuthStrategy } from '@/shared/auth/auth';
+import type { AssetType } from '@/shared/data/asset-registry';
 import type { Repositories } from '@/shared/data/repositories';
 import { createCors, type CorsOptions } from '@/shared/http/cors';
 import { errorHandler, notFoundHandler } from '@/shared/http/error-handler';
 import { createLogger, errorFields, requestLogger, type Logger } from '@/shared/http/logging';
+import { NotFoundError, UnauthorizedError } from '@/shared/http/errors';
+import { publicBaseOf } from '@/shared/http/public-base';
 import { createRateLimiter } from '@/shared/http/rate-limit';
 import { securityHeaders } from '@/shared/http/security-headers';
 
@@ -57,6 +62,13 @@ export interface AppDeps {
   schemaFetcher?: SchemaFetcher | undefined;
   /** PUBLIC_API_BASE: the origin of public content and audio URLs (default: the request's origin). */
   publicApiBase?: string | undefined;
+  /** MCP_ENABLED and the MCP rate limits (spec 021); the defaults are on, 120 and 30. Read by the `/api/mcp` mount. */
+  mcp?: McpConfig;
+  /**
+   * MCP_UPSERT_CONCURRENCY (default 1): how many `library_upsert_assets` applies run at once in this process, and how long
+   * one waits for its turn (`waitMs`, default 15 s) before it is refused with CONFLICT (spec 021, research R19).
+   */
+  libraryUpsert?: { concurrency: number; waitMs?: number };
 }
 
 export interface RateLimits {
@@ -68,6 +80,11 @@ export interface RateLimits {
   windowMs?: number;
   now?: () => number;
 }
+
+/** The `/api/mcp` mount's body limit: tool inputs are small, but a batch of audio-less assets is not tiny. */
+export const MCP_JSON_LIMIT = '8mb';
+
+const DEFAULT_MCP_CONFIG: McpConfig = { enabled: true, rateMax: 120, writeRateMax: 30 };
 
 const DEFAULT_RATE_LIMITS: RateLimits = { enabled: true, max: 300, authMax: 10 };
 
@@ -90,9 +107,10 @@ function mountRateLimits(app: Express, { enabled, max, authMax, windowMs = 60_00
 
 /**
  * `public` = no credential; `signed-in` = a session or a bearer token;
- * `session` = a signed-in session only (token and user management).
+ * `session` = a signed-in session only (token and user management); `token` = an MCP token only (a session cookie or
+ * test header does not count), with the caller's tool context left in `res.locals` (spec 021).
  */
-export type Access = 'public' | 'signed-in' | 'session';
+export type Access = 'public' | 'signed-in' | 'session' | 'token';
 
 /** One resource mounted on the app. The contract test compares this table with docs/openapi.yaml. */
 export interface Mount {
@@ -104,6 +122,10 @@ export interface Mount {
    * so only authenticated callers can send large ones.
    */
   jsonLimit?: string;
+  /** With `jsonLimit`: false refuses compressed (`Content-Encoding`) bodies, 415 (the default accepts gzip and deflate). */
+  jsonInflate?: boolean;
+  /** Run after the access guard and before the body is parsed (cheap, per-caller checks such as a rate limit). */
+  beforeBody?: RequestHandler[];
   /** Readable from any origin without credentials (`Access-Control-Allow-Origin: *`), preflights included. */
   anyOrigin?: boolean;
   /**
@@ -111,6 +133,8 @@ export interface Mount {
    * errors carry it too.
    */
   cacheControl?: string;
+  /** false: the mount stays (and stays documented) but answers 404 to every method, before any guard. */
+  enabled?: boolean;
 }
 
 /** Whether `path` is `prefix` or under it; routing ignores case, so this does too. */
@@ -137,13 +161,20 @@ export type CmsDeps = Pick<
   | 'readiness'
   | 'schemaFetcher'
   | 'publicApiBase'
+  | 'mcp'
+  | 'libraryUpsert'
 >;
 
 export interface Cms {
   mounts: Mount[];
   /** Resolves callers from their credentials, in strategy order. */
   auth: AuthProvider;
+  /** The MCP tool registry; feature modules register their tools on it. */
+  mcp: McpRegistry;
 }
+
+const registryAsset = (row: LibraryAssetRecord | undefined): RegistryAsset | undefined =>
+  row ? { id: row.id, key: row.key, type: row.assetType as AssetType, languageCode: row.languageCode } : undefined;
 
 /** Composition root: builds every feature, the auth provider, and wires cross-feature ports. */
 export function buildCms({
@@ -157,7 +188,11 @@ export function buildCms({
   readiness = { isDraining: () => false },
   schemaFetcher = createHttpSchemaFetcher(),
   publicApiBase,
+  mcp: mcpConfig = DEFAULT_MCP_CONFIG,
+  libraryUpsert = { concurrency: 1 },
 }: CmsDeps): Cms {
+  // One gate for the process: only `concurrency` library imports apply at once (research R19).
+  const upsertGate = createApplyGate({ size: libraryUpsert.concurrency, ...(libraryUpsert.waitMs === undefined ? {} : { waitMs: libraryUpsert.waitMs }) });
   const findAllowlisted = (email: string) => repos.users.findByEmail(email);
   const session = sessionModule({
     repository: repos.sessions,
@@ -174,6 +209,10 @@ export function buildCms({
     session.strategy,
   ];
   const auth = createAuthProvider(strategies);
+  const mcp = createMcpRegistry({
+    resolvePrincipal: createTokenPrincipalResolver({ repository: repos.mcpTokens, findAllowlisted }),
+    logger,
+  });
   const sessionRouters = session.routers(auth);
 
   const publishing = publishingModule({
@@ -222,6 +261,46 @@ export function buildCms({
     },
     sources: [{ types: ['grapheme', 'phoneme', 'word'], ...phonics.librarySource }],
   });
+  mcp.register(
+    libraryTools({
+      library: library.services,
+      phonics: {
+        ...phonics.services.phonics,
+        removeGrapheme: phonics.services.media.deleteGrapheme,
+        removeWord: phonics.services.media.deleteWord,
+        removeSound: phonics.services.media.deleteSound,
+        setSoundAudio: phonics.services.media.putSoundAudio,
+        removeSoundAudio: phonics.services.media.deleteSoundAudio,
+        setWordAudio: phonics.services.media.putWordAudio,
+        removeWordAudio: phonics.services.media.deleteWordAudio,
+        setGraphemeImage: phonics.services.media.putGraphemeImage,
+        removeGraphemeImage: phonics.services.media.deleteGraphemeImage,
+      },
+      mediaLimits: { media: uploadLimits?.media, tempRoot: uploadLimits?.tempRoot },
+      logger,
+      listAssets: async (language) =>
+        (await repos.library.listAssets(language))
+          .filter((row) => row.retiredAt === null)
+          .map((row) => ({ id: row.id, key: row.key, type: row.assetType as AssetType, languageCode: row.languageCode, contentFingerprint: row.contentFingerprint, audioFingerprint: row.audioFingerprint })),
+      // The bulk write's ports: the unit of work, the one registry writer, and each repository's batch writes.
+      upsert: {
+        unitOfWork: repos.unitOfWork,
+        gate: upsertGate,
+        registry: repos.registryWriter,
+        phonics: phonics.services.batch,
+        syllables: repos.library.syllables,
+        sentences: repos.library.sentences,
+        now: () => new Date(),
+        generateId: randomUUID,
+      },
+      languageExists: async (code) => (await repos.languages.findByCode(code)) !== undefined,
+      findAssetByKey: async (key) => registryAsset(await repos.library.findAssetByKey(key)),
+      findAssetById: async (id) => {
+        const row = await repos.library.findAsset(id);
+        return row?.retiredAt === null ? registryAsset(row) : undefined;
+      },
+    }),
+  );
   const apps = appsModule({
     repository: repos.apps,
     fetchSchema: schemaFetcher,
@@ -244,6 +323,17 @@ export function buildCms({
     words: phonics.templateWords,
     sentences: library.templateSentences,
   });
+  const languagesDeps: LanguagesServiceDeps = {
+    repository: repos.languages,
+    listLangContent: () => repos.contentItems.findAll({ kind: 'lang' }),
+    countPhonics: phonics.countForLanguage,
+    countLibrary: library.countForLanguage,
+    liveCounts: library.liveCounts,
+    seedFromTemplate: (code) => seedLanguage.run(TEMPLATE_LANGUAGE, code),
+    countAppContents: (code) => repos.apps.countByLanguage(code),
+    onChange,
+  };
+  mcp.register(languagesTools(languagesDeps));
 
   const mounts: Mount[] = [
     {
@@ -264,16 +354,7 @@ export function buildCms({
     {
       path: '/api/languages',
       access: 'signed-in',
-      router: languagesModule({
-        repository: repos.languages,
-        listLangContent: () => repos.contentItems.findAll({ kind: 'lang' }),
-        countPhonics: phonics.countForLanguage,
-        countLibrary: library.countForLanguage,
-        liveCounts: library.liveCounts,
-        seedFromTemplate: (code) => seedLanguage.run(TEMPLATE_LANGUAGE, code),
-        countAppContents: (code) => repos.apps.countByLanguage(code),
-        onChange,
-      }),
+      router: languagesModule(languagesDeps),
     },
     {
       path: '/api/content-items',
@@ -316,6 +397,17 @@ export function buildCms({
     { path: '/api/syllables', access: 'signed-in', router: library.syllables },
     { path: '/api/sentences', access: 'signed-in', router: library.sentences },
     { path: '/api/mcp-tokens', access: 'session', router: mcpTokensModule({ repository: repos.mcpTokens }) },
+    // MCP clients (spec 021): token only, behind its own body limit, stateless JSON-RPC.
+    {
+      path: '/api/mcp',
+      access: 'token',
+      router: mcpRouter({ registry: mcp, config: mcpConfig, logger }),
+      jsonLimit: MCP_JSON_LIMIT,
+      // The request bucket runs before the 8 MB parser (it needs only the guard's context); the write bucket needs the body.
+      beforeBody: [mcpRequestLimiter({ config: mcpConfig, logger })],
+      jsonInflate: false,
+      enabled: mcpConfig.enabled,
+    },
     { path: '/api/apps', access: 'signed-in', router: apps.apps, jsonLimit: APPS_JSON_LIMIT },
     // Public: launched apps fetch their content from their own origin, without the CMS session (spec 010).
     { path: PUBLIC_CONTENTS_PATH, access: 'public', router: apps.publicContents, anyOrigin: true },
@@ -333,11 +425,26 @@ export function buildCms({
     // Public: the unguessable token is the capability, and sandboxed previews cannot send the session.
     { path: '/api/previews', access: 'public', router: previews.router },
   ];
-  return { mounts, auth };
+  return { mounts, auth, mcp };
 }
 
-const guardsFor = (access: Access, auth: AuthProvider): RequestHandler[] => {
+/** The challenge a refused MCP request carries (RFC 6750). */
+export const MCP_WWW_AUTHENTICATE = 'Bearer realm="cl-cms-mcp"';
+
+/** `access: 'token'`: only a valid MCP token passes; the tool context goes to `res.locals` for the router. */
+const requireToken = (mcp: McpRegistry, publicApiBase: string | undefined): RequestHandler => async (req, res, next) => {
+  const ctx = await mcp.authenticate(headersOf(req), { publicBase: publicBaseOf(req, publicApiBase) });
+  if (!ctx) {
+    res.setHeader('WWW-Authenticate', MCP_WWW_AUTHENTICATE);
+    throw new UnauthorizedError();
+  }
+  setMcpContext(res, ctx);
+  next();
+};
+
+const guardsFor = (access: Access, auth: AuthProvider, mcp: McpRegistry, publicApiBase: string | undefined): RequestHandler[] => {
   if (access === 'public') return [];
+  if (access === 'token') return [requireToken(mcp, publicApiBase)];
   const signedIn = requireAuth(auth);
   return access === 'session' ? [signedIn, requireSession()] : [signedIn];
 };
@@ -370,9 +477,17 @@ export async function startCms({
 }
 
 export function createApp(deps: AppDeps): Express {
+  return createAppWithCms(deps).app;
+}
+
+/** `createApp`, also returning the composition (`cms.mcp` for tests that call tools without HTTP). */
+export function createAppWithCms(deps: AppDeps, extra: { extraMounts?: Mount[] } = {}): { app: Express; cms: Cms } {
   const { cors, trustProxy = 0, hsts = false } = deps;
   const logger = deps.logger ?? createLogger();
-  const { mounts, auth } = buildCms({ ...deps, logger });
+  const cms = buildCms({ ...deps, logger });
+  const { auth, mcp } = cms;
+  // Extra mounts are for tests (a probe router behind a guard); `cms.mounts` stays what the server serves.
+  const mounts = [...cms.mounts, ...(extra.extraMounts ?? [])];
   const app = express();
 
   app.disable('x-powered-by');
@@ -420,13 +535,19 @@ export function createApp(deps: AppDeps): Express {
   });
   mountRateLimits(app, deps.rateLimits ?? DEFAULT_RATE_LIMITS);
 
-  for (const { path, access, router, jsonLimit } of mounts) {
-    const bodyParser = jsonLimit === undefined ? [] : [express.json({ limit: jsonLimit })];
-    app.use(path, ...guardsFor(access, auth), ...bodyParser, router);
+  for (const { path, access, router, jsonLimit, jsonInflate, beforeBody = [], enabled = true } of mounts) {
+    if (!enabled) {
+      app.use(path, (req, _res, next) => {
+        next(new NotFoundError(`Route ${req.method} ${req.baseUrl}${req.path} not found`));
+      });
+      continue;
+    }
+    const bodyParser = jsonLimit === undefined ? [] : [express.json({ limit: jsonLimit, ...(jsonInflate === undefined ? {} : { inflate: jsonInflate }) })];
+    app.use(path, ...guardsFor(access, auth, mcp, deps.publicApiBase), ...beforeBody, ...bodyParser, router);
   }
 
   app.use(notFoundHandler);
   app.use(errorHandler);
 
-  return app;
+  return { app, cms };
 }

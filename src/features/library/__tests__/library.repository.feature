@@ -66,6 +66,14 @@ Feature: Asset registry repository (spec 019)
     Then the registry row "book" should be retired
     And the registry key of "again" should be "sw.word.kitabu-2"
 
+  Scenario: A live asset is found by its key, a retired or unknown key is not
+    Given I register the word "kitabu" in "sw" as "book"
+    And I register the word "meza" in "sw" as "table"
+    Then finding the key "sw.word.kitabu" should give "book"
+    And finding the key "sw.word.nothing" should give nothing
+    When I retire "table"
+    Then finding the key "sw.word.meza" should give nothing
+
   Scenario: Retiring an unknown asset fails
     When I retire an unknown asset
     Then the unit should have failed

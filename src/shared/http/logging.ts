@@ -110,10 +110,33 @@ export function redact(value: unknown): unknown {
   return value;
 }
 
-/** Errors become `{ name, message }`; the stack only at debug level. */
+/**
+ * An error from the database driver or the query builder: its message quotes the statement with its parameters
+ * (emails, asset text), so it is never logged. The driver's own errors carry a `severity`, a `routine` or a SQLSTATE
+ * `code`; the builder's wrap them as `DrizzleQueryError`.
+ */
+const isDatabaseError = (error: Error): boolean => {
+  const fields = error as Error & { severity?: unknown; routine?: unknown };
+  return error.name === 'DrizzleQueryError' || error.name === 'DatabaseError' || typeof fields.severity === 'string' || typeof fields.routine === 'string';
+};
+
+/** A stack without its message lines: from the first `    at ` frame on (nothing when there is none). */
+const framesOf = (stack: string): string => {
+  const first = stack.search(/^\s+at /m);
+  return first < 0 ? '' : stack.slice(first);
+};
+
+/** Errors become `{ name, message }` (a database error: `{ name, code }`, never its message); the stack only at debug level. */
 export const errorFields = (error: unknown, withStack: boolean): LogFields => {
   if (!(error instanceof Error)) return { err: { message: String(error) } };
-  return { err: { name: error.name, message: error.message, ...(withStack && error.stack ? { stack: error.stack } : {}) } };
+  const stack = withStack && error.stack ? { stack: error.stack } : {};
+  if (isDatabaseError(error)) {
+    // The stack's first line(s) repeat the message, which is never logged for these errors: keep the frames only.
+    const frames = withStack && error.stack ? { stack: framesOf(error.stack) } : {};
+    const code = (error as Error & { code?: unknown }).code ?? (error.cause as { code?: unknown } | undefined)?.code;
+    return { err: { name: error.name, ...(typeof code === 'string' ? { code } : {}), ...frames } };
+  }
+  return { err: { name: error.name, message: error.message, ...stack } };
 };
 
 export interface LoggerOptions {

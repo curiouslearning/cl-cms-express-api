@@ -1,0 +1,439 @@
+# MCP tools
+
+The CMS API exposes its operations to MCP clients as **tools**. A tool is one function of one feature, described by a
+Zod schema, called through the registry in `src/features/mcp/`. This page is the catalogue and the rules every tool
+follows. A contract test (`src/features/mcp/__tests__/mcp.contract.feature`) fails when a registered tool has no entry
+below, when an entry names a tool that is not registered, when the `Requires` or `Annotations` line differs from the
+tool's definition, or when no scenario carries the tool's `@tool:<name>` tag.
+
+## Conventions
+
+- **Names** are `<domain>_<verb>[_<noun>]` in snake_case, matching `^[a-z][a-z0-9_]{0,63}$`, unique across the server.
+  A released name is public API: to rename a tool, add the new one and deprecate the old one.
+- **Input** is parsed with the tool's Zod schema before the handler runs; the handler only sees parsed input.
+- **Output** is `structuredContent`; URLs inside are absolute.
+- **Annotations**: a `read` tool sets `readOnlyHint`; a delete tool (name `<domain>_delete[_<noun>]`) sets
+  `destructiveHint`; a tool that is safe to repeat sets `idempotentHint`.
+- **Writes** are logged once per call as `mcp tool write` with the tool, the token id, the affected asset ids (a
+  snapshot's id is logged as `snapshotId`) and
+  whether it succeeded. Inputs, emails and tokens are never logged.
+
+## Error codes
+
+A failing call answers `{ isError: true, code, message, details? }`; the message ends with a sentence on what to do next.
+
+| Code | Meaning |
+|---|---|
+| `VALIDATION` | The input is wrong; `details` lists each Zod issue with its path. |
+| `NOT_FOUND` | No such tool, or no such asset. |
+| `CONFLICT` | The state does not allow it (a duplicate, a changed library, a plan with conflicts). |
+| `REFERENCED` | The asset is still used; `details` has `contentCount` and `usages` (at most 50, `truncated: true` when there are more; left out when they cannot be read). |
+| `FORBIDDEN` | The token may not call this tool. A hidden tool and a missing one answer alike. |
+| `INTERNAL` | An unexpected failure; the cause is logged, never returned. |
+
+## Permission matrix
+
+| `Requires` | `upload` token | `edit` token of an admin or user | `edit` token of a contributor |
+|---|---|---|---|
+| `read` | yes | yes | yes |
+| `upload` | yes | yes | yes |
+| `edit` | no | yes | no |
+
+The owner's role is read on every call, so a demoted owner loses write tools at once, and a removed owner's token
+authenticates to nothing.
+
+## Catalogue entry format
+
+Each tool has a heading `### \`tool_name\``, then these two lines (checked by the contract test), then free text:
+
+    ### `domain_verb`
+
+    - **Requires**: `read`
+    - **Annotations**: readOnly=true, destructive=false, idempotent=true
+
+(The example is indented so the contract test does not take it for an entry.)
+
+## Connect a client
+
+The endpoint is `POST /api/mcp` on the API's public origin (for example `https://cms-api.example.org/api/mcp`, or
+`http://localhost:5713/api/mcp` for the standalone dev API). It speaks MCP over Streamable HTTP, statelessly, and
+answers plain JSON. Only an MCP token works: a session cookie does not.
+
+**Get a token.** Sign in to the CMS, open the **MCP & developer tools** page (`/tokens`) and create a token (or `POST /api/mcp-tokens` with a session).
+An `edit` token can call every tool its owner's role allows; an `upload` token sees the read tools only. The raw
+`crmcp_...` value is shown once; keep it out of chat logs and repositories.
+
+**Claude Code**
+
+```sh
+claude mcp add --transport http cl-cms https://cms-api.example.org/api/mcp \
+  --header "Authorization: Bearer crmcp_<your token>"
+```
+
+**Claude Desktop** (`claude_desktop_config.json`; it reaches a remote server through `mcp-remote`)
+
+```json
+{
+  "mcpServers": {
+    "cl-cms": {
+      "command": "npx",
+      "args": ["-y", "mcp-remote", "https://cms-api.example.org/api/mcp", "--header", "Authorization:${CL_CMS_AUTH}"],
+      "env": { "CL_CMS_AUTH": "Bearer crmcp_<your token>" }
+    }
+  }
+}
+```
+
+**Check it by hand**
+
+```sh
+curl -s https://cms-api.example.org/api/mcp \
+  -H "Authorization: Bearer crmcp_<your token>" \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json, text/event-stream" \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
+```
+
+**What the HTTP statuses mean**
+
+| Status | Meaning | What to do |
+|---|---|---|
+| 401 | No token, a malformed or unknown token, a token whose owner was removed, or only a session cookie. Carries `WWW-Authenticate: Bearer realm="cl-cms-mcp"`. | Send `Authorization: Bearer crmcp_...` with a current token. |
+| 405 | `GET` or `DELETE` on the endpoint (`Allow: POST`). There is no event stream and no session. | Use `POST` only. |
+| 406 | `Accept` does not list both `application/json` and `text/event-stream`. | Send `Accept: application/json, text/event-stream`. |
+| 413 | The body is over 8 MB (an audio upload is base64, 5 MB decoded at most). | Send smaller inputs. |
+| 415 | The body is not `application/json`, or it is compressed (`Content-Encoding`). | Send the plain JSON body. |
+| 429 | Over the per-owner limits: `MCP_RATE_MAX` requests (counted on POST only: a GET or DELETE is answered 405 and not charged) and `MCP_WRITE_RATE_MAX` write calls per minute (defaults 120 and 30, per instance). | Wait `Retry-After` seconds. On a write call the `RateLimit-*` headers show the write bucket. |
+| 404 | The server runs with `MCP_ENABLED=false`. | Ask an admin to turn it on. |
+
+A JSON-RPC batch (an array body) is refused with `400` and JSON-RPC code `-32600`: send one request per call.
+
+Which error body you get: 401, 404, 413, 415, 429 and the `400` for a body that is not valid JSON use the API's standard
+error envelope (`{ "error": { "code", "message" } }`), not JSON-RPC; only the batch `400` and the `405` are JSON-RPC
+error bodies. A tool that fails answers `200` with `isError: true` and the tool error codes above.
+
+## Add a tool module
+
+A feature publishes tools as one `ToolModule`; the registry never imports a feature.
+
+1. **Folder.** `src/features/<feature>/mcp/<feature>.tools.ts` exports `<feature>Tools(deps): ToolModule`, with its
+   Zod schemas next to it. Tools call the feature's service layer, never a REST route. Export it from the feature's
+   `index.ts`.
+2. **Define each tool** with `defineTool({ name, title, description, inputSchema, outputSchema, annotations, requires,
+   handler })` from `@/features/mcp`. The handler sees parsed input and a `ToolContext` (`user`, `role`, `tokenId`,
+   `permission`, `publicBase` for absolute URLs, `ownerKey`, `touched`).
+3. **Naming.** `<domain>_<verb>[_<noun>]`, snake_case, unique; a delete is `<domain>_delete[_<noun>]`.
+4. **`requires`.** `read` (any token), `upload` (an `upload` or `edit` token) or `edit` (an `edit` token whose owner is
+   an editor). A write tool never uses `read`.
+5. **Annotations.** `readOnlyHint` for a read tool, `destructiveHint` for a delete, `idempotentHint` when repeating is
+   safe. The registry refuses an inconsistent set at start-up.
+6. **`ctx.touched(ids)`.** Call it with the ids a write changed; the write log line carries them (`ctx.touched([id],
+   'snapshotId')` for a snapshot's id).
+7. **Errors.** Throw the feature's `AppError`s; the registry maps them to the codes above. Never return a cause.
+8. **Register** it in `buildCms` (`src/app.ts`): `mcp.register(<feature>Tools({ ... }))`, with the feature's ports.
+9. **Catalogue.** Add a `### \`tool_name\`` entry below, with the `Requires` and `Annotations` lines the tool really has.
+10. **Scenarios.** Tag at least one scenario per tool `@tool:<name>` in a `*.mcp.feature` file (steps in a
+    `*.mcp.api.steps.ts` so `npm run test:db` runs it too). The contract test (`mcp.contract.feature`) fails for a
+    registered tool without its entry or its tagged scenario, and for an entry without a tool.
+
+Per-feature tool tickets blocked by CLT-155: manifests, gameplay data, game library, review, publish request, and the
+rest of the languages module (CLT-156). The persistent audit log is CLT-145; MCP resources are CLT-131.
+
+## Tools
+
+Every asset is named by `id` (a UUID) or by `key` (for example `sw.word.kitabu`): give exactly one. A key is matched
+after NFC normalisation and trimming, with its type and slug in lower case; its language part is case-sensitive. The
+language parameter is `language` (case-sensitive: use the code as `languages_list` gives it). Audio URLs in results are
+absolute and named `audioUrl` everywhere. A sound is `{ id, graphemeId, graphemeText, phoneme, hasAudio, audioUrl,
+sortOrder }` in reads and writes alike. Every tool shows an asset's audio at the same authenticated route
+(`<origin>/api/words/<id>/audio`, `/api/graphemes/<id>/sounds/<soundId>/audio`, and so on, as REST's `/api/library/*` read
+views do), never the public `/api/public/...` form: MCP audio URLs need the bearer token.
+
+### Library: reads
+
+Read tools answer what the REST library API answers for the same data. An `upload` token can call them.
+
+### `library_get_summary`
+
+- **Requires**: `read`
+- **Annotations**: readOnly=true, destructive=false, idempotent=true
+
+Input `{ language }`. Counts per asset type (grapheme, phoneme, syllable, word, sentence) with how many lack audio, and
+`latestSnapshotId`. Same as `GET /api/library/summary`. An unknown language is `VALIDATION`.
+
+### `library_list_assets`
+
+- **Requires**: `read`
+- **Annotations**: readOnly=true, destructive=false, idempotent=true
+
+Input `{ language, type, q?, tag?, audio? (missing|linked), usedBy? (any|none|<app id>), sort? (text|updatedAt), limit?
+(1-200, default 50), offset? }`. Returns `{ items, total, limit, offset }` as `GET /api/library/assets`; `audioUrl` is
+absolute. A `limit` over 200 is `VALIDATION`.
+
+### `library_get_asset`
+
+- **Requires**: `read`
+- **Annotations**: readOnly=true, destructive=false, idempotent=true
+
+Input `{ id }` or `{ key }`. One asset with its type-specific `detail` (a grapheme's sounds and notes, a word's
+segments, a phoneme's sounds) and `usedBy`, as `GET /api/library/assets/{id}`. Neither or both of `id` and `key` is
+`VALIDATION`; an unknown asset is `NOT_FOUND`.
+
+### `library_get_asset_usages`
+
+- **Requires**: `read`
+- **Annotations**: readOnly=true, destructive=false, idempotent=true
+
+Input `{ id }` or `{ key }`. Returns `{ usages }`: the live app contents that reference the asset (the array
+`GET /api/library/assets/{id}/usages` returns). An empty list means nothing uses it.
+
+### `library_list_snapshots`
+
+- **Requires**: `read`
+- **Annotations**: readOnly=true, destructive=false, idempotent=true
+
+Input `{ language, limit? (1-200, default 50), offset? }`. Snapshots of a language, newest first, with per-type counts
+(`GET /api/library/snapshots`). `createdBy` is the author's email for an `edit` token and `null` for an `upload` token.
+
+### `library_get_snapshot`
+
+- **Requires**: `read`
+- **Annotations**: readOnly=true, destructive=false, idempotent=true
+
+Input `{ id }` or `{ latest: true, language }` (exactly one way). One snapshot with its items, by type then key. Neither
+or both ways is `VALIDATION`; no such snapshot is `NOT_FOUND`. `createdBy` as in `library_list_snapshots`.
+
+### Library: writes
+
+Write tools need an `edit` token whose owner is an admin or a user; they act as role `user`. An `upload` token neither
+sees nor can call them. The generic tools dispatch on `type` to one adapter per asset type, so a new asset type is one
+adapter and the tool list does not change.
+
+### `library_create_asset`
+
+- **Requires**: `edit`
+- **Annotations**: readOnly=false, destructive=false, idempotent=false
+
+Input `{ type, language, ...fields }`. `type` is `phoneme` (`label`, `ipa?`), `grapheme` (`text`, `notes?`), `word`
+(`text`, `segments`, `gloss?`, `tags?`), `syllable` (`text`) or `sentence` (`text`, `gloss?`). Returns the created asset with its stable `key`. A duplicate label or text is
+`CONFLICT`; an unknown language or a field that does not fit the type is `VALIDATION`.
+
+A word's `segments` are an ordered list (at most 100) of sounds, each named in any form the reference resolver accepts:
+a sound id, a grapheme (id or text; a grapheme with one sound stands for it), or `{ "grapheme": "th", "phoneme": "ð" }`
+(`phoneme` is a label or id). A grapheme with several sounds and no `phoneme` is `VALIDATION`, with its phonemes in the
+message; so is an unknown grapheme, naming the segment (`segments.2`). References are looked up in one batch, whatever
+the number of segments. Storage is unchanged: a segment is a sound id.
+
+### `library_update_asset`
+
+- **Requires**: `edit`
+- **Annotations**: readOnly=false, destructive=false, idempotent=true
+
+Input `{ id }` or `{ key }`, plus the fields to change. The id and key never change; passing `language` is `VALIDATION`,
+and so is a field that does not belong to the asset's type. A word's `segments` replace the whole list. Returns the
+updated asset with its `key`.
+
+### `library_delete_asset`
+
+- **Requires**: `edit`
+- **Annotations**: readOnly=false, destructive=true, idempotent=false
+
+Input `{ id }` or `{ key }`. Returns `{ deleted: true, id, key }`. The asset's files go with it and its key stays
+reserved. An asset that app contents use is `REFERENCED`, with `details.contentCount` and `details.usages`; one that
+another asset still uses (a phoneme under a sound, a grapheme whose sound a word uses) is `CONFLICT`, as on REST.
+
+### `library_add_grapheme_sound`
+
+- **Requires**: `edit`
+- **Annotations**: readOnly=false, destructive=false, idempotent=false
+
+Input `{ id }` or `{ key }` (a grapheme), and `phoneme` (a label or an id of a phoneme of the grapheme's language).
+Adds the sound after the grapheme's existing ones and returns it. A phoneme the grapheme already has is `CONFLICT`; an
+unknown phoneme, or a reference that is not a grapheme, is `VALIDATION`.
+
+### `library_update_grapheme_sound`
+
+- **Requires**: `edit`
+- **Annotations**: readOnly=false, destructive=false, idempotent=true
+
+Input `{ id }` or `{ key }` (a grapheme), `soundId`, and `phoneme?` (label or id) and/or `sortOrder?`. Returns the
+sound. A phoneme the grapheme already has is `CONFLICT`; a sound of another grapheme is `NOT_FOUND`.
+
+### `library_remove_grapheme_sound`
+
+- **Requires**: `edit`
+- **Annotations**: readOnly=false, destructive=true, idempotent=false
+
+Input `{ id }` or `{ key }` (a grapheme) and `soundId`. Returns `{ removed: true }` and removes the sound's audio file
+too. Refused with `REFERENCED` (count and `usages`) while an app content uses the sound, and with `CONFLICT` while a
+word segment uses it (change the word first), as on REST.
+
+### `library_create_snapshot`
+
+- **Requires**: `edit`
+- **Annotations**: readOnly=false, destructive=false, idempotent=true
+
+Input `{ language }`. Freezes the language's library as an immutable snapshot and returns it with its items and
+`unchanged: false`. When nothing changed since the latest snapshot, nothing is stored: the latest is returned with
+`unchanged: true`. `createdBy` is the token owner's email. The snapshot id is the affected id in the write log.
+
+### `library_set_audio`
+
+- **Requires**: `edit`
+- **Annotations**: readOnly=false, destructive=false, idempotent=true
+
+Input `{ id }` or `{ key }`, optional `soundId`, `mimeType` (`audio/mpeg`, `audio/wav`, `audio/ogg`, `audio/webm`) and
+`dataBase64` (at most 5 MB decoded; the size is checked before decoding). Sets or replaces the audio of a word, syllable,
+sentence or grapheme sound. A grapheme needs `soundId` (audio belongs to a sound); other types refuse it; a phoneme has no
+audio. The same checks as the REST upload apply: accepted type, not empty, bytes that match the type (a WAV file labelled
+MPEG is refused). Returns the asset as `library_get_asset` does, with `audioState: "linked"` and an absolute `audioUrl`.
+Nothing is stored when a check fails. Example: `{ "key": "sw.word.kitabu", "mimeType": "audio/mpeg", "dataBase64": "SUQz..." }`.
+
+### `library_remove_audio`
+
+- **Requires**: `edit`
+- **Annotations**: readOnly=false, destructive=true, idempotent=true
+
+Input `{ id }` or `{ key }`, and `soundId` for a grapheme. Removes the audio file; nothing happens when there is none.
+Returns `{ removed: true }`.
+
+### `library_set_image`
+
+- **Requires**: `edit`
+- **Annotations**: readOnly=false, destructive=false, idempotent=true
+
+Input `{ id }` or `{ key }` of a grapheme, `mimeType` (`image/png`, `image/jpeg`, `image/webp`) and `dataBase64` (at most
+5 MB decoded). Any other asset type is VALIDATION. Returns the grapheme as `library_get_asset` does, with
+`detail.hasImage: true`.
+
+### `library_remove_image`
+
+- **Requires**: `edit`
+- **Annotations**: readOnly=false, destructive=true, idempotent=true
+
+Input `{ id }` or `{ key }` of a grapheme. Removes its image; nothing happens when there is none. Returns `{ removed: true }`.
+
+### `library_upsert_assets`
+
+- **Requires**: `edit`
+- **Annotations**: readOnly=false, destructive=false, idempotent=true
+
+Input `{ language, type, items, dryRun?, expectedPlanHash? }` (`expectedPlanHash` is required when `dryRun` is false): up to 500 items of one `type` (`phoneme`, `grapheme`,
+`word`, `syllable`, `sentence`). Each item is matched to an asset of the language by its natural key (`text`; `label`
+for a phoneme; exact, case-sensitive, NFC) and created, changed or left alone. It never deletes.
+
+| type | item |
+|---|---|
+| phoneme | `{ label, ipa? }` |
+| grapheme | `{ text, notes?, sounds?: (phoneme label or id)[] }`: sounds are added, never removed |
+| word | `{ text, segments, gloss?, tags? }`: segments in any form `library_create_asset` accepts; `segments: []` removes all of the word's segments (as `PATCH /api/words/{id}` allows) |
+| syllable | `{ text }` |
+| sentence | `{ text, gloss? }` |
+
+**Dry run** (`dryRun` true, the default) reads only and returns `{ dryRun, applied, planHash, created[{index,text}],
+changed[{index,key,before,after}], unchanged, conflicts[{item,index,reason}] }`. `before` and `after` hold only the
+fields that differ. A duplicate natural key in the batch (both items are reported), an item that is invalid, and a
+reference that does not resolve are conflicts. `planHash` is stable for the same batch and library, and changes when
+either does (including an edit of a matched asset).
+
+**Apply** (`dryRun` false) needs `expectedPlanHash`, the `planHash` of a dry run of the same batch; without it the call
+is `VALIDATION` ("run a dry run first and pass its planHash"). The apply plans the batch again inside its transaction,
+under locks (see "The upsert workflow"): a hash that differs is `CONFLICT` ("The library changed since the dry run; run
+the dry run again ..."), any conflict in the plan is `CONFLICT` with `details.conflicts`, and nothing is written (all or
+nothing). Otherwise the `UpsertAssetsWorkflow` applies it in the same transaction and the result has `applied: true`
+and, for each created asset, its `id` and `key`. A busy apply (another import running, see "The upsert workflow") is `CONFLICT` with a message saying so: call again shortly. A repeat of the same call reports everything `unchanged`. The write
+log carries every created and changed asset id.
+
+Import order: phonemes, then graphemes (add their sounds with `sounds`), then words (their segments need graphemes that
+already have sounds), then syllables and sentences.
+
+### Languages
+
+### `languages_list`
+
+- **Requires**: `read`
+- **Annotations**: readOnly=true, destructive=false, idempotent=true
+
+No input. Returns `{ languages }`: the array `GET /api/languages` returns (code, names, games in production and in
+development, `status`, `allowedTransitions`, `script`, `direction` (`ltr` or `rtl`) and the library `counts`). The `code` is what every other tool takes as `language`. An `upload` token can call it.
+
+## The upsert workflow
+
+`library_upsert_assets` applies a plan with `UpsertAssetsWorkflow`
+(`src/features/library/mcp/library.upsert.workflow.ts`), a class that owns one transaction (`UnitOfWork`) and runs these
+steps in order. Reading the class is reading the whole operation; each step names the table it writes.
+
+1. `lockAndReplan`: takes the per-language lock, locks the matched asset rows, plans again on that state and refuses
+   unless it is the plan the client reviewed (below).
+2. `resolveReferences`: reads; the plan's references are resolved again, batched, one lookup per kind.
+3. `writeAssets`: the asset rows of the call's one type (that type's own table only).
+4. `writeSoundsAndSegments`: grapheme sounds or word segments (their own tables only); skipped for other types.
+5. `writeRegistryEntries`: `register` for each created asset and `touch` for each changed one (the registry table only).
+6. `collectTouched`: the affected asset ids for the write log; writes nothing.
+
+Why step 1 exists: the dry run reads without locks, so the library can change between the dry run and the apply. Inside
+the transaction the workflow (a) holds an exclusive lock for the language (Postgres: the transaction-scoped advisory
+lock `pg_try_advisory_xact_lock(hashtext('library-upsert:<language>'))`; mock: a per-language flag), so two applies for
+one language never run at the same time, (b) locks the existing assets the batch matched `FOR UPDATE` (phoneme, grapheme,
+word, syllable or sentence rows), so a REST edit of one waits until the apply commits, and (c) plans again and compares
+the new plan's hash with `expectedPlanHash`. A different hash is `CONFLICT` and nothing is written; steps 3 to 6 write
+from that locked plan, never from one made before the transaction. New sounds of an existing grapheme are numbered after
+its highest `sortOrder` in step 4, from the locked rows.
+
+**One apply at a time, and busy means retry.** An apply needs two database connections at once (its transaction, and the
+reads of its replan), so it must never queue inside a transaction: waiters would pin pooled connections and starve the
+pool (and every REST request with it). Applies therefore wait for an in-process gate before any transaction opens
+(`MCP_UPSERT_CONCURRENCY`, default 1; start-up requires `2 x MCP_UPSERT_CONCURRENCY < PG_POOL_MAX`). One that waits more
+than 15 seconds gets `CONFLICT` ("Another library import is running; try again shortly"). The advisory lock is a try-lock:
+an apply for a language that another instance is importing gets `CONFLICT` ("An import for <language> is already running;
+try again shortly") at once, with its transaction rolled back. Both are safe to retry. Dry runs are not limited.
+
+No repository writes a registry entry or another model as a side effect, and there are no database triggers: a
+repository's batch write touches its own table only. A failure in any step rolls back every write of the earlier steps.
+
+## Examples
+
+One call per tool family, as the arguments of `tools/call`.
+
+**Reads** (any token): `library_get_summary { "language": "sw" }`, then
+`library_list_assets { "language": "sw", "type": "word", "audio": "missing", "limit": 20 }` to find words without audio,
+then `library_get_asset { "key": "sw.word.kitabu" }`.
+
+**Create, update, delete**: `library_create_asset { "type": "word", "language": "sw", "text": "kitabu", "segments":
+["k","i","t","a","b","u"], "gloss": "book" }`, then `library_update_asset { "key": "sw.word.kitabu", "tags": ["noun"] }`.
+`library_delete_asset { "key": "sw.word.kitabu" }` is refused with `REFERENCED` while an app content uses it.
+
+**Grapheme sounds**: `library_add_grapheme_sound { "key": "sw.grapheme.sh", "phoneme": "ʃ" }`.
+
+**Audio and images** (base64, at most 5 MB decoded): `library_set_audio { "key": "sw.word.kitabu", "mimeType":
+"audio/mpeg", "dataBase64": "SUQzBAAA..." }`; for a grapheme add `"soundId"`. `library_set_image { "key":
+"sw.grapheme.sh", "mimeType": "image/png", "dataBase64": "iVBORw0K..." }`.
+
+**Bulk import with a dry run**: `library_upsert_assets { "language": "sw", "type": "word", "items": [ { "text":
+"kitabu", "segments": ["k","i","t","a","b","u"] } ] }` returns the plan and its `planHash`; send the same call with
+`"dryRun": false, "expectedPlanHash": "<planHash>"` to apply it.
+
+**Snapshots**: `library_create_snapshot { "language": "sw" }` returns the latest snapshot unchanged (`unchanged: true`)
+when nothing changed since it.
+
+## Add an asset type
+
+A new library asset type is one `AssetTypeAdapter` (`src/features/library/mcp/asset-types/<type>.ts`, built with
+`defineAdapter`); the tools do not change, and neither does the tool list:
+
+1. **Fields.** `createFields`, `updateFields` and `viewFields` (Zod). `library_create_asset`, `library_update_asset` and
+   `library_delete_asset` build their `type` union and their descriptions from the registered adapters.
+2. **Calls.** `create`, `update` and `remove` call the owning feature's service layer (the adapter's deps are ports
+   wired in `src/app.ts`; the library never imports another feature).
+3. **Media (optional).** An `audio` and/or `image` member (`set`, `remove`) makes `library_set_audio` and
+   `library_set_image` accept the type.
+4. **Bulk import (optional).** An `upsert` member (`UpsertAdapter`): the item fields and natural key, how an item is
+   compared with `existing` assets, `writeAssets` (and `writeDependents`) for the type's own tables through narrow batch
+   writes that take the unit's handle, and `registryFacts`. The `UpsertAssetsWorkflow` does the rest; no repository
+   writes registry entries.
+5. **References (optional).** A new way to name another asset inside an item is one entry in `library.references.ts`
+   (a reference form under a slot): no new tool and no schema change.
+6. **Register.** Add the adapter to the list in `libraryTools`, or pass it as `extraAdapters` in a test.
+7. **Scenarios.** `library.adapters.service.feature` registers a made-up type and proves the three generic tools accept
+   it with the tool list unchanged.
+

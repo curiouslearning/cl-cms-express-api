@@ -136,6 +136,12 @@ export const registryContract =
     then(/^the registry key of "([^"]*)" should be "([^"]*)"$/, async (name: string, key: string) => {
       expect((await rowOf(name)).key).toBe(key);
     });
+    then(/^finding the key "([^"]*)" should give "([^"]*)"$/, async (key: string, name: string) => {
+      expect((await harness.repository.findAssetByKey(key))?.id).toBe(idOf(name));
+    });
+    then(/^finding the key "([^"]*)" should give nothing$/, async (key: string) => {
+      expect(await harness.repository.findAssetByKey(key)).toBeUndefined();
+    });
     then(/^the registry text of "([^"]*)" should be "([^"]*)"$/, async (name: string, text: string) => {
       expect((await rowOf(name)).text).toBe(text);
     });

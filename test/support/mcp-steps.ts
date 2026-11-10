@@ -1,0 +1,583 @@
+import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
+import { type ListedTool, type TokenPermission, type ToolContext, type ToolResult } from '@/features/mcp';
+import { mintToken, registerProbeTool, type TokenOwner } from './mcp-token-fixture';
+import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { sql } from 'drizzle-orm';
+import request from 'supertest';
+import { MOCK_USER_HEADER, MOCK_USERS } from '@/features/users';
+import { SAMPLE_UPLOADS, WRITE_SAMPLES } from './mcp-write-samples';
+import { eventually, testDatabase } from './database';
+import { as, createTestContext, featurePath, type TestContext, type TestContextOptions } from './test-app';
+
+/** Reads `a.b.0.c` out of a JSON value. */
+const pick = (value: unknown, dotted: string): unknown =>
+  dotted === '' ? value : dotted.split('.').reduce<unknown>((v, key) => (v as Record<string, unknown> | undefined)?.[key], value);
+
+/** The first bytes of each kind of media file a scenario can send (the rest is filler). */
+const MAGIC: Record<string, number[]> = {
+  mpeg: [0x49, 0x44, 0x33, 0x04, 0, 0, 0, 0, 0, 0, 0, 0],
+  wav: [0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x41, 0x56, 0x45],
+  png: [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0],
+  jpeg: [0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0, 0, 0, 0, 0],
+  webp: [0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50],
+  text: [0x68, 0x65, 0x6c, 0x6c, 0x6f, 0x20, 0x77, 0x6f, 0x72, 0x6c, 0x64, 0x21],
+};
+
+/**
+ * Steps for scenarios that call MCP tools straight through the registry of a fully wired app (mock or Postgres),
+ * with real tokens minted through `repos.mcpTokens`. Tools are registered in the scenario (probe tools), never in
+ * production code.
+ */
+export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
+  let ctx: TestContext;
+  let headers: string | null;
+  let tool: ToolContext | null;
+  let ownerEmail: string;
+  let result: ToolResult | undefined;
+  let listed: ListedTool[] | undefined;
+  let rest: { status: number; body: unknown } | undefined;
+  const remembered = new Map<string, string>();
+  /** `{{name}}` in a JSON text becomes a remembered value (an id from a REST call or an earlier tool result). */
+  const fill = (text: string): string => text.replace(/\{\{([^}]+)\}\}/g, (_m, name: string) => remembered.get(name) ?? `{{${name}}}`);
+
+  /** Calls into the phonics repository since counting started (the repository object is wrapped once per context). */
+  let phonicsCalls = 0;
+  let uploadTemp: string | undefined;
+  const callCounts = new Map<string, number>();
+
+  beforeEach(async () => {
+    ctx = createTestContext();
+    await ctx.ready;
+    phonicsCalls = 0;
+    callCounts.clear();
+    const repo = ctx.repositories.phonics as unknown as Record<string, unknown>;
+    for (const name of Object.keys(repo)) {
+      const original = repo[name];
+      if (typeof original !== 'function') continue;
+      repo[name] = (...args: unknown[]): unknown => {
+        phonicsCalls += 1;
+        return (original as (...a: unknown[]) => unknown).apply(repo, args);
+      };
+    }
+    headers = null;
+    tool = null;
+    result = undefined;
+    listed = undefined;
+    rest = undefined;
+    remembered.clear();
+  });
+
+  afterEach(() => {
+    ctx.dispose();
+    if (uploadTemp) rmSync(uploadTemp, { recursive: true, force: true });
+    uploadTemp = undefined;
+  });
+
+  const authenticate = async (): Promise<ToolContext | null> => {
+    tool = headers === null ? null : await ctx.mcp.authenticate({ get: (n) => (n.toLowerCase() === 'authorization' ? headers ?? undefined : undefined) }, { publicBase: 'https://api.example.org' });
+    return tool;
+  };
+
+  given(/^an? "(upload|edit)" token owned by an? "(admin|user|contributor)"$/, async (permission: TokenPermission, owner: TokenOwner) => {
+    const minted = await mintToken(ctx, permission, owner);
+    ownerEmail = minted.ownerEmail;
+    headers = `Bearer ${minted.raw}`;
+  });
+
+  /** Media payloads: `{{name}}` in a tool call becomes the base64 text. `size` bytes, the first ones are the type's magic number. */
+  given(/^a base64 "(mpeg|wav|png|jpeg|webp|text)" payload(?: of (\d+) bytes)? remembered as "(.*)"$/, (kind: string, size: string | undefined, name: string) => {
+    const head = MAGIC[kind] ?? [];
+    const bytes = Buffer.alloc(Math.max(Number(size ?? 64), head.length), 7);
+    Buffer.from(head).copy(bytes);
+    remembered.set(name, bytes.toString('base64'));
+  });
+
+  /** Recreates the app with its upload temp folder inside a folder the scenario can look into (before any token is minted). */
+  given('the upload temp folder is watched', async () => {
+    ctx.dispose();
+    uploadTemp = mkdtempSync(path.join(tmpdir(), 'cl-mcp-watch-'));
+    ctx = createTestContext({ uploadLimits: { tempRoot: uploadTemp } });
+    await ctx.ready;
+  });
+
+  then('the upload temp folder is empty', () => {
+    expect(uploadTemp ? readdirSync(uploadTemp) : ['(not watched)']).toEqual([]);
+  });
+
+  given(/^the token's owner is demoted to "(admin|user|contributor)"$/, async (role: 'admin' | 'user' | 'contributor') => {
+    await ctx.repositories.users.update(ownerEmail, { role });
+  });
+
+  given(/^the token's owner is removed$/, async () => {
+    await ctx.repositories.users.deleteByEmail(ownerEmail);
+  });
+
+  given(/^a probe tool "(.*)" that requires "(read|upload|edit)" and echoes its input$/, (name: string, requires: 'read' | 'upload' | 'edit') => {
+    registerProbeTool(ctx, name, requires);
+  });
+
+  when(/^I list the tools$/, async () => {
+    const c = await authenticate();
+    listed = c ? ctx.mcp.listTools(c) : undefined;
+  });
+
+  when(/^I call the tool "(.*)" with (.*)$/, async (name: string, json: string) => {
+    const c = await authenticate();
+    result = c ? await ctx.mcp.callTool(c, name, JSON.parse(fill(json))) : undefined;
+  });
+
+  /** Dry-runs `input`, then applies it with the dry run's planHash (what a client that follows the tool's contract does). */
+  const applyAfterDryRun = async (c: ToolContext, input: Record<string, unknown>): Promise<ToolResult> => {
+    const dry = await ctx.mcp.callTool(c, 'library_upsert_assets', { ...input, dryRun: true });
+    if (dry.isError === true) return dry;
+    return ctx.mcp.callTool(c, 'library_upsert_assets', { ...input, dryRun: false, expectedPlanHash: pick((dry as { structuredContent?: unknown }).structuredContent, 'planHash') });
+  };
+  when(/^I apply the upsert (\{.*\})$/, async (json: string) => {
+    const c = await authenticate();
+    result = c ? await applyAfterDryRun(c, JSON.parse(fill(json)) as Record<string, unknown>) : undefined;
+  });
+
+  let pair: ToolResult[] = [];
+  when(/^I apply these two upserts at once: (\{.*\}) \|\| (\{.*\})$/, async (first: string, second: string) => {
+    const c = await authenticate();
+    if (!c) return;
+    const inputs = [first, second].map((json) => JSON.parse(fill(json)) as Record<string, unknown>);
+    // Both are reviewed (dry run) against the same library before either is applied.
+    const hashes = await Promise.all(inputs.map(async (input) => pick(((await ctx.mcp.callTool(c, 'library_upsert_assets', { ...input, dryRun: true })) as { structuredContent?: unknown }).structuredContent, 'planHash')));
+    pair = await Promise.all(inputs.map((input, n) => ctx.mcp.callTool(c, 'library_upsert_assets', { ...input, dryRun: false, expectedPlanHash: hashes[n] })));
+  });
+  then(/^exactly one of the two upserts applied and the other is an error "(.*)"$/, (code: string) => {
+    const applied = pair.filter((r) => r.isError !== true);
+    const refused = pair.filter((r) => r.isError === true);
+    expect({ applied: applied.length, refused: refused.length }).toEqual({ applied: 1, refused: 1 });
+    expect(refused[0]).toMatchObject({ isError: true, code });
+    remembered.set('winnerGloss', String(pick((applied[0] as { structuredContent?: unknown }).structuredContent, 'changed.0.after.gloss')));
+    result = refused[0];
+  });
+
+  // ---- Applies at once, the gate and the import lock (spec 021 R19) ----
+  given(/^the app is rebuilt with (\{.*\})$/, async (json: string) => {
+    ctx.dispose();
+    ctx = createTestContext(JSON.parse(json) as TestContextOptions);
+    await ctx.ready;
+  });
+
+  /** Every apply spends this long inside its transaction (so another one can be seen waiting for its turn). */
+  given(/^every apply spends (\d+) ms inside its transaction$/, (ms: string) => {
+    const unitOfWork = ctx.repositories.unitOfWork;
+    const run = unitOfWork.run.bind(unitOfWork);
+    unitOfWork.run = (fn, options) =>
+      run(async (unit) => {
+        await new Promise((done) => setTimeout(done, Number(ms)));
+        return fn(unit);
+      }, options);
+  });
+
+  let batch: { results: ToolResult[]; ms: number; readStatus: number | undefined } = { results: [], ms: 0, readStatus: undefined };
+  /** Each input is reviewed (dry run) first; then every apply is sent at once, with a REST read alongside when asked. */
+  const applyAllAtOnce = async (inputs: Record<string, unknown>[], withRead: boolean): Promise<void> => {
+    const c = await authenticate();
+    if (!c) return;
+    const hashes: unknown[] = [];
+    for (const input of inputs) hashes.push(pick(((await ctx.mcp.callTool(c, 'library_upsert_assets', { ...input, dryRun: true })) as { structuredContent?: unknown }).structuredContent, 'planHash'));
+    const started = Date.now();
+    const read = withRead ? as(ctx.app, 'admin').get('/api/languages').then((r) => r.status) : Promise.resolve(undefined);
+    const results = await Promise.all(inputs.map((input, n) => ctx.mcp.callTool(c, 'library_upsert_assets', { ...input, dryRun: false, expectedPlanHash: hashes[n] })));
+    batch = { results, ms: Date.now() - started, readStatus: await read };
+  };
+  when(/^I apply all of these upserts at once(, with a REST read alongside)?: (\[.*\])$/, (alongside: string | undefined, json: string) =>
+    applyAllAtOnce(JSON.parse(fill(json)) as Record<string, unknown>[], alongside !== undefined),
+  );
+  then('every one of those upserts applied or was refused with a CONFLICT', () => {
+    expect(batch.results.map((r) => (r.isError === true ? (r as { code?: string }).code : 'applied'))).toEqual(batch.results.map((r) => (r.isError === true ? 'CONFLICT' : 'applied')));
+    expect(batch.results.filter((r) => r.isError !== true).length).toBeGreaterThan(0);
+  });
+  then(/^exactly one of those upserts applied and the other is a CONFLICT saying "(.*)"$/, (text: string) => {
+    const refused = batch.results.filter((r) => r.isError === true);
+    expect({ applied: batch.results.length - refused.length, refused: refused.length }).toEqual({ applied: 1, refused: 1 });
+    expect(refused[0]).toMatchObject({ code: 'CONFLICT' });
+    expect(JSON.stringify(refused[0])).toContain(text);
+  });
+  then('the REST read answered 200', () => {
+    expect(batch.readStatus).toBe(200);
+  });
+  then(/^those upserts finished within (\d+) ms$/, (ms: string) => {
+    expect(batch.ms).toBeLessThan(Number(ms));
+  });
+
+  // Postgres only: the advisory lock another instance would hold, from a second connection.
+  let releaseLock: (() => void) | undefined;
+  let lockHolder: Promise<void> | undefined;
+  given(/^another connection holds the import lock of "(.*)"$/, async (language: string) => {
+    const db = testDatabase().db;
+    let held!: () => void;
+    const acquired = new Promise<void>((resolve) => (held = resolve));
+    lockHolder = db.transaction(async (tx) => {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`library-upsert:${language}`}))`);
+      held();
+      await new Promise<void>((resolve) => (releaseLock = resolve));
+    });
+    await acquired;
+  });
+  when('the other connection releases the import lock', async () => {
+    releaseLock?.();
+    await lockHolder;
+  });
+
+  // Postgres only: a REST edit started while the apply holds its row locks.
+  let restEdit: Promise<number> | undefined;
+  let editWaited = false;
+  /** Right after `lockAndReplan`, as the apply starts writing: the edit starts, and the apply carries on once it is seen waiting. */
+  given(/^a REST edit of "(.*)" with (.*) arrives while the upsert holds its locks$/, (url: string, json: string) => {
+    const repo = ctx.repositories.phonics;
+    const original = repo.updateWords.bind(repo);
+    let started = false;
+    repo.updateWords = async (updates, unit) => {
+      if (updates.length > 0 && !started) {
+        started = true;
+        restEdit = as(ctx.app, 'admin').patch(fill(url)).send(JSON.parse(fill(json)) as object).then((r) => r.status);
+        await eventually(async () => {
+          const waiting = await testDatabase().db.execute<{ n: number }>(sql`select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`);
+          expect(waiting.rows[0]?.n).toBeGreaterThan(0);
+        });
+        editWaited = true;
+      }
+      return original(updates, unit);
+    };
+  });
+  then('the REST edit waited for the apply and then went through', async () => {
+    expect(editWaited).toBe(true);
+    expect(await restEdit).toBe(200);
+  });
+
+  /** A REST edit that lands after the tool's own hash check and right before its transaction opens (the window a stale plan used to be applied in). */
+  given(/^an admin edits "(.*)" with (.*) when the upsert opens its transaction$/, (url: string, json: string) => {
+    const unitOfWork = ctx.repositories.unitOfWork;
+    const run = unitOfWork.run.bind(unitOfWork);
+    let done = false;
+    unitOfWork.run = async (fn, options) => {
+      if (!done) {
+        done = true;
+        const response = await as(ctx.app, 'admin').patch(fill(url)).send(JSON.parse(fill(json)) as object);
+        expect(response.status).toBeLessThan(300);
+      }
+      return run(fn, options);
+    };
+  });
+
+  // Data set up (or compared against) through the REST API, as an admin: the tools must agree with it.
+  given(/^an admin sends (POST|PATCH) "(.*)" with (.*)$/, async (method: string, url: string, json: string) => {
+    const agent = as(ctx.app, 'admin');
+    const call = (method === 'POST' ? agent.post : agent.patch)(fill(url));
+    const response = await call.send(JSON.parse(fill(json)) as object);
+    rest = { status: response.status, body: response.body as unknown };
+    expect(response.status).toBeLessThan(300);
+  });
+
+  given(/^an admin uploads an MPEG audio file to "(.*)"$/, async (url: string) => {
+    const bytes = Buffer.from([0x49, 0x44, 0x33, 0x04, 0, 0, 0, 0, 0, 0, 0, 0, ...Array.from({ length: 52 }, (_, i) => i)]);
+    const response = await request(ctx.app).put(fill(url)).set(MOCK_USER_HEADER, MOCK_USERS.admin).attach('file', bytes, { filename: 'a.mp3', contentType: 'audio/mpeg' });
+    expect(response.status).toBeLessThan(300);
+  });
+
+  given(/^I remember the REST response field "(.*)" as "(.*)"$/, (dotted: string, name: string) => {
+    remembered.set(name, String(pick(rest?.body, dotted)));
+  });
+
+  given(/^I remember the result field "(.*)" as "(.*)"$/, (dotted: string, name: string) => {
+    remembered.set(name, String(pick((result as { structuredContent?: unknown } | undefined)?.structuredContent, dotted)));
+  });
+
+  then(/^the result equals the REST response of GET "(.*)"$/, async (url: string) => {
+    const response = await as(ctx.app, 'admin').get(fill(url));
+    expect(response.status).toBe(200);
+    expect((result as { structuredContent?: unknown } | undefined)?.structuredContent).toEqual(response.body);
+  });
+
+  then(/^the result "(.*)" matches the REST response of GET "(.*)"$/, async (dotted: string, url: string) => {
+    const response = await as(ctx.app, 'admin').get(fill(url));
+    expect(response.status).toBe(200);
+    expect(pick((result as { structuredContent?: unknown } | undefined)?.structuredContent, dotted)).toEqual(response.body);
+  });
+
+  then(/^the result "(.*)" is an? (string|number|boolean|null)$/, (dotted: string, kind: string) => {
+    const value = pick((result as { structuredContent?: unknown } | undefined)?.structuredContent, dotted);
+    expect(value === null ? 'null' : typeof value).toBe(kind);
+  });
+
+  then(/^the result "(.*)" starts with "(.*)"$/, (dotted: string, prefix: string) => {
+    const value = pick((result as { structuredContent?: unknown } | undefined)?.structuredContent, dotted);
+    expect(String(value).startsWith(fill(prefix))).toBe(true);
+  });
+
+  then(/^the error details should include "(.*)"$/, (text: string) => {
+    expect(JSON.stringify((result as { details?: unknown } | undefined)?.details)).toContain(fill(text));
+  });
+
+  then(/^the error message should include "(.*)"$/, (text: string) => {
+    expect((result as { message?: string } | undefined)?.message).toContain(fill(text));
+  });
+
+  then('the token should authenticate to nothing', async () => {
+    expect(await authenticate()).toBeNull();
+  });
+
+  // ---- Over every registered tool (spec 021, T027): the matrix is read from `registry.tools()`, never listed by hand. ----
+  const registered = (): string[] => ctx.mcp.tools().map((tool) => tool.name).sort();
+  const registeredReads = (): string[] => ctx.mcp.tools().filter((tool) => tool.requires === 'read').map((tool) => tool.name).sort();
+
+  then(/^the listed tools are (all the registered tools|exactly the registered read tools)$/, (which: string) => {
+    expect((listed ?? []).map((t) => t.name).sort()).toEqual(which === 'all the registered tools' ? registered() : registeredReads());
+  });
+
+  then('every registered tool that is not a read tool is refused with FORBIDDEN', async () => {
+    const c = await authenticate();
+    expect(c).not.toBeNull();
+    const refused: string[] = [];
+    for (const tool of ctx.mcp.tools().filter((t) => t.requires !== 'read')) {
+      // `upload` tools are callable by an upload token; only `edit` tools are refused to it.
+      if (tool.requires === 'upload') continue;
+      const answer = c ? await ctx.mcp.callTool(c, tool.name, {}) : undefined;
+      if (!(answer && answer.isError === true && answer.code === 'FORBIDDEN')) refused.push(tool.name);
+    }
+    expect(refused).toEqual([]);
+  });
+
+  let sampleResults: { tool: string; calls: number; ok: boolean; message?: string }[] = [];
+  when('I call every registered write tool once with its sample input', async () => {
+    const c = await authenticate();
+    sampleResults = [];
+    const values = new Map<string, string>();
+    const fillInput = (value: unknown): unknown =>
+      typeof value === 'string' && value.startsWith('$') ? (values.get(value.slice(1)) ?? value) : Array.isArray(value) ? value.map(fillInput) : value !== null && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([k, v]) => [k, fillInput(v)])) : value;
+    for (const sample of WRITE_SAMPLES) {
+      if (!ctx.mcp.tools().some((tool) => tool.name === sample.tool)) continue;
+      const input = fillInput(sample.input) as Record<string, unknown>;
+      // An apply is reviewed first: the dry run's planHash goes with it (and the dry run is a logged call of the tool too).
+      if (sample.dryRunFirst && c) {
+        const dry = await ctx.mcp.callTool(c, sample.tool, { ...input, dryRun: true });
+        input['expectedPlanHash'] = pick((dry as { structuredContent?: unknown }).structuredContent, 'planHash');
+      }
+      const answer = c ? await ctx.mcp.callTool(c, sample.tool, input) : undefined;
+      const failed = !answer || answer.isError === true;
+      sampleResults.push({ tool: sample.tool, calls: sample.dryRunFirst ? 2 : 1, ok: !failed, ...(failed && answer ? { message: JSON.stringify(answer) } : {}) });
+      if (sample.remember && answer && answer.isError !== true) values.set(sample.remember.name, String(pick((answer as { structuredContent?: unknown }).structuredContent, sample.remember.field)));
+    }
+    tool = c;
+  });
+  then('every registered write tool has a sample input', () => {
+    const writes = ctx.mcp.tools().filter((t) => t.requires !== 'read').map((t) => t.name);
+    expect(writes.filter((name) => !WRITE_SAMPLES.some((s) => s.tool === name))).toEqual([]);
+  });
+  then('every call succeeded', () => {
+    expect(sampleResults.filter((r) => !r.ok)).toEqual([]);
+  });
+  then('each write tool was logged once as "mcp tool write" with its name, the token id and its affected ids', () => {
+    const lines = ctx.logs.map((l) => JSON.parse(l) as Record<string, unknown>).filter((l) => l['msg'] === 'mcp tool write');
+    for (const { tool: name, calls } of sampleResults) {
+      const forTool = lines.filter((l) => l['tool'] === name);
+      expect({ tool: name, count: forTool.length }).toEqual({ tool: name, count: calls });
+      const line = forTool[forTool.length - 1] ?? {};
+      expect(line['tokenId']).toBe(tool?.tokenId);
+      expect(line['ok']).toBe(true);
+      const ids = (line['assetIds'] as unknown[] | undefined) ?? [];
+      expect({ tool: name, ids: ids.length > 0 || typeof line['snapshotId'] === 'string' }).toEqual({ tool: name, ids: true });
+    }
+  });
+  then('no log line contains the token or an uploaded file', () => {
+    const raw = headers?.replace('Bearer ', '') ?? '';
+    for (const secret of [raw, ...SAMPLE_UPLOADS]) expect(ctx.logs.filter((l) => l.includes(secret))).toEqual([]);
+  });
+
+  then(/^the listed tool names should be "(.*)"$/, (names: string) => {
+    expect((listed ?? []).map((t) => t.name).filter((n) => n.startsWith('probe_')).sort().join(',')).toBe(names);
+  });
+
+  then(/^the listed tools should include "(.*)"$/, (names: string) => {
+    expect((listed ?? []).map((t) => t.name)).toEqual(expect.arrayContaining(names.split(',')));
+  });
+
+  then(/^the listed tools should not include "(.*)"$/, (names: string) => {
+    expect((listed ?? []).map((t) => t.name)).not.toEqual(expect.arrayContaining(names.split(',')));
+  });
+
+  when('I start counting the phonics repository calls', () => {
+    phonicsCalls = 0;
+  });
+  then(/^I remember the phonics repository call count as "(.*)"$/, (name: string) => {
+    callCounts.set(name, phonicsCalls);
+  });
+  then(/^the phonics repository call counts "(.*)" and "(.*)" should be equal$/, (a: string, b: string) => {
+    expect(callCounts.get(a)).toBeGreaterThan(0);
+    expect(callCounts.get(a)).toBe(callCounts.get(b));
+  });
+
+  then(/^the listed tool "(.*)" should be annotated destructive$/, (name: string) => {
+    expect((listed ?? []).find((t) => t.name === name)?.annotations.destructiveHint).toBe(true);
+  });
+
+  then(/^the listed tool "(.*)" should not be annotated read-only$/, (name: string) => {
+    const found = (listed ?? []).find((t) => t.name === name);
+    expect(found).toBeDefined();
+    expect(found?.annotations.readOnlyHint).toBe(false);
+  });
+
+  then(/^the app should have logged (\d+) "(.*)" lines? touching "(.*)"$/, (count: string, message: string, id: string) => {
+    const lines = ctx.logs.map((l) => JSON.parse(l) as { msg?: string; assetIds?: string[] }).filter((l) => l.msg === message && (l.assetIds ?? []).includes(fill(id)));
+    expect(lines).toHaveLength(Number(count));
+  });
+
+  then(/^the app should have logged (\d+) "(.*)" lines? with the snapshot id "(.*)" and no asset ids$/, (count: string, message: string, id: string) => {
+    const lines = ctx.logs.map((l) => JSON.parse(l) as { msg?: string; assetIds?: string[]; snapshotId?: string }).filter((l) => l.msg === message && l.snapshotId === fill(id));
+    expect(lines).toHaveLength(Number(count));
+    expect(lines.every((l) => (l.assetIds ?? []).length === 0)).toBe(true);
+  });
+
+  then(/^no log line should contain "(.*)"$/, (text: string) => {
+    expect(ctx.logs.filter((l) => l.includes(text))).toEqual([]);
+  });
+
+  then(/^the listed tool "(.*)" should be annotated read-only$/, (name: string) => {
+    expect((listed ?? []).find((t) => t.name === name)?.annotations.readOnlyHint).toBe(true);
+  });
+
+  then(/^the result is an error "(.*)"$/, (code: string) => {
+    expect(result).toMatchObject({ isError: true, code });
+  });
+
+  then('the result is not an error', () => {
+    expect(result).toBeDefined();
+    expect(result?.isError).not.toBe(true);
+  });
+
+  then(/^the result "(.*)" equals (.*)$/, (dotted: string, json: string) => {
+    expect(pick((result as { structuredContent?: unknown } | undefined)?.structuredContent, dotted)).toEqual(JSON.parse(fill(json)));
+  });
+
+  then(/^the result "(.*)" does not equal (.*)$/, (dotted: string, json: string) => {
+    expect(pick((result as { structuredContent?: unknown } | undefined)?.structuredContent, dotted)).not.toEqual(JSON.parse(fill(json)));
+  });
+
+  then(/^the result "(.*)" contains "(.*)"$/, (dotted: string, text: string) => {
+    expect(String(pick((result as { structuredContent?: unknown } | undefined)?.structuredContent, dotted))).toContain(fill(text));
+  });
+
+  when(/^I call the upsert tool with (\d+) generated "(.*)" items in "(.*)"$/, async (count: string, type: string, language: string) => {
+    const c = await authenticate();
+    const items = Array.from({ length: Number(count) }, (_v, i) => ({ text: `g${String(i)}` }));
+    result = c ? await ctx.mcp.callTool(c, 'library_upsert_assets', { language, type, items }) : undefined;
+  });
+
+  then(/^the listed tool "(.*)" description should include "(.*)"$/, (name: string, text: string) => {
+    expect((listed ?? []).find((t) => t.name === name)?.description).toContain(text);
+  });
+
+  /** Makes the registry fail, after its real write, on the n-th registration (what a crash in the middle of an apply looks like). */
+  given(/^the registry fails after registering (\d+) rows$/, (n: string) => {
+    const writer = ctx.repositories.registryWriter;
+    const original = writer.register.bind(writer);
+    let calls = 0;
+    writer.register = async (unit, entry) => {
+      await original(unit, entry);
+      calls += 1;
+      if (calls === Number(n)) throw new Error('the registry failed on purpose');
+    };
+  });
+
+  /**
+   * Makes the library upsert fail right after a named workflow step, from the outside: the repository or unit-of-work
+   * call that step ends with does its real work, then throws.
+   */
+  given(/^the upsert fails after the step "(.*)"$/, (step: string) => {
+    const boom = (): never => {
+      throw new Error(`failed on purpose after ${step}`);
+    };
+    const afterReal = (name: 'insertWords' | 'insertWordSegments'): void => {
+      const repo = ctx.repositories.phonics;
+      const original = (repo[name] as (...a: never[]) => Promise<void>).bind(repo);
+      (repo as unknown as Record<string, unknown>)[name] = async (...args: never[]): Promise<void> => {
+        await original(...args);
+        boom();
+      };
+    };
+    /** Counts only what runs inside the apply's unit of work (the dry run before it reads too). */
+    let inUnit = false;
+    const trackUnit = (): void => {
+      const unitOfWork = ctx.repositories.unitOfWork;
+      const run = unitOfWork.run.bind(unitOfWork);
+      unitOfWork.run = async (fn, options) => {
+        inUnit = true;
+        try {
+          return await run(fn, options);
+        } finally {
+          inUnit = false;
+        }
+      };
+    };
+    if (step === 'lockAndReplan') {
+      // The replan's last read is the registry listing (the planner's final read); the 2nd one inside the unit is the replan's.
+      trackUnit();
+      const library = ctx.repositories.library;
+      const original = library.listAssets.bind(library);
+      let calls = 0;
+      library.listAssets = async (...args) => {
+        const rows = await original(...args);
+        if (inUnit) {
+          calls += 1;
+          if (calls === 2) boom();
+        }
+        return rows;
+      };
+    } else if (step === 'resolveReferences') {
+      // Inside the unit the planner reads the graphemes twice per plan (references, sound ids), once for the pre-lock plan and once
+      // for the replan under the locks (4 reads); step 1 reads them again, and that 5th read fails.
+      trackUnit();
+      const repo = ctx.repositories.phonics;
+      const original = repo.listGraphemes.bind(repo);
+      let calls = 0;
+      repo.listGraphemes = (...args) => {
+        if (inUnit) calls += 1;
+        return inUnit && calls === 5 ? Promise.reject(new Error('failed on purpose after resolveReferences')) : original(...args);
+      };
+    } else if (step === 'writeAssets') afterReal('insertWords');
+    else if (step === 'writeSoundsAndSegments') afterReal('insertWordSegments');
+    else if (step === 'writeRegistryEntries') {
+      // The last registry write of the apply does its real work, then fails: the 2nd registration, or the touch.
+      const writer = ctx.repositories.registryWriter;
+      const register = writer.register.bind(writer);
+      const touch = writer.touch.bind(writer);
+      let registered = 0;
+      writer.register = async (unit, entry) => {
+        await register(unit, entry);
+        registered += 1;
+        if (registered === 2) boom();
+      };
+      writer.touch = async (unit, id, change) => {
+        await touch(unit, id, change);
+        boom();
+      };
+    } else if (step === 'collectTouched') {
+      const unitOfWork = ctx.repositories.unitOfWork;
+      const run = unitOfWork.run.bind(unitOfWork);
+      unitOfWork.run = (fn, options) => run(async (unit) => {
+        await fn(unit);
+        return boom();
+      }, options);
+    } else throw new Error(`Unknown step ${step}`);
+  });
+
+  then(/^the registry has no (syllable|word) rows in "(.*)"$/, async (type: string, language: string) => {
+    expect((await ctx.repositories.library.listAssets(language)).filter((row) => row.assetType === type)).toEqual([]);
+  });
+
+  then(/^the result "(.*)" has (\d+) items?$/, (dotted: string, count: string) => {
+    const value = pick((result as { structuredContent?: unknown } | undefined)?.structuredContent, dotted);
+    expect(Array.isArray(value) ? value.length : -1).toBe(Number(count));
+  });
+};
+
+export function bindMcpFeature(dir: string, file: string): void {
+  autoBindSteps([loadFeature(featurePath(dir, file))], [mcpSteps]);
+}

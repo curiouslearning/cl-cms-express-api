@@ -1,7 +1,7 @@
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
 import { decodeEverything, encodedPath } from '@test/support/encoding';
 import { featurePath } from '@test/support/test-app';
-import { createLogger, LOG_LEVELS, redact, redactPath, UNDECODABLE_PATH, type Logger, type LogLevel } from '../logging';
+import { createLogger, errorFields, LOG_LEVELS, redact, redactPath, UNDECODABLE_PATH, type Logger, type LogLevel } from '../logging';
 
 const asLevel = (value: string): LogLevel => {
   const level = LOG_LEVELS.find((l) => l === value);
@@ -60,6 +60,32 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     const line = JSON.parse(written[0] ?? '{}') as { reqId?: string; note?: string };
     expect(line.reqId).toBe(id);
     expect(line.note).toBe('[redacted]');
+  });
+
+  let thrown: Error | undefined;
+  let logged: { err: { stack?: string } } | undefined;
+  given(/^a database error whose message quotes the statement for "(.*)"$/, (email: string) => {
+    thrown = new Error(`Failed query: select * from users where email = $1\nparams: ${email}`);
+    thrown.name = 'DatabaseError';
+    (thrown as Error & { severity?: string }).severity = 'ERROR';
+  });
+  given(/^an error whose message is "(.*)"$/, (message: string) => {
+    thrown = new Error(message);
+  });
+  when('its log fields are built with the stack', () => {
+    logged = errorFields(thrown, true) as { err: { stack?: string } };
+  });
+  then(/^the logged error should not contain "(.*)"$/, (text: string) => {
+    expect(JSON.stringify(logged)).not.toContain(text);
+  });
+  then(/^the logged error should contain "(.*)"$/, (text: string) => {
+    expect(JSON.stringify(logged)).toContain(text);
+  });
+  then('the logged error should have a stack', () => {
+    expect(logged?.err.stack ?? '').toContain('    at ');
+  });
+  then('the logged error should have a stack that starts at its first frame', () => {
+    expect(logged?.err.stack ?? '').toMatch(/^\s+at /);
   });
 
   given(/^a logger at level "(.*)"$/, (level: string) => {

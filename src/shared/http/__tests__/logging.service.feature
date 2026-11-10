@@ -104,3 +104,15 @@ Feature: Log redaction and levels
       | idToken | not-even-a-jwt     | [redacted]     |
       | idToken |                    | [redacted]     |
       | note    | not-even-a-jwt     | not-even-a-jwt |
+
+  Scenario: The stack of a database error does not carry its message
+    Given a database error whose message quotes the statement for "alice@example.org"
+    When its log fields are built with the stack
+    Then the logged error should not contain "alice@example.org"
+    And the logged error should have a stack that starts at its first frame
+
+  Scenario: An error whose message is logged keeps its stack as it is
+    Given an error whose message is "plain failure"
+    When its log fields are built with the stack
+    Then the logged error should contain "plain failure"
+    And the logged error should have a stack

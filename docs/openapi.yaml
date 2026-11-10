@@ -50,6 +50,8 @@ tags:
   - name: preview
     description: Sandboxed game previews; capability URLs, no session.
   - name: tokens
+  - name: mcp
+    description: The MCP endpoint for MCP clients (spec 021); the tools are catalogued in docs/mcp-tools.md.
   - name: users
   - name: phonics
     description: Graphemes, phonemes, sounds and words per language (spec 009, contract v1).
@@ -1089,6 +1091,63 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
 
+  # ── MCP endpoint (MCP token only) ──────────────────────────────────────────
+  # GET and DELETE on this path answer 405 with `Allow: POST` (see the operation description).
+  /api/mcp:
+    post:
+      tags: [mcp]
+      operationId: callMcp
+      summary: MCP endpoint (Streamable HTTP, stateless JSON-RPC 2.0)
+      description: >-
+        The Model Context Protocol endpoint for MCP clients (Claude Code, Claude Desktop). One JSON-RPC request per
+        call (`initialize`, `tools/list`, `tools/call`); batches are refused. Stateless: no session id, every request
+        stands alone. The answer is plain JSON, so send `Accept: application/json, text/event-stream`. Only an MCP
+        token is accepted (a session cookie is not); what a token may call follows its permission and its owner's
+        current role. GET and DELETE answer 405 (`Allow: POST`). With `MCP_ENABLED=false` every method answers 404.
+        The tools are not part of this document: see `docs/mcp-tools.md`.
+      security:
+        - bearerAuth: []
+      x-roles: [admin, user, contributor]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: A JSON-RPC 2.0 request or notification (opaque here; defined by the MCP specification).
+              required: [jsonrpc, method]
+              properties:
+                jsonrpc: { type: string, const: '2.0' }
+                id: { oneOf: [{ type: string }, { type: integer }] }
+                method: { type: string }
+                params: { type: object }
+      responses:
+        '200':
+          description: A JSON-RPC response (a result, or a JSON-RPC error).
+          content:
+            application/json:
+              schema: { type: object }
+        '202':
+          description: A notification was accepted (no body).
+        '400':
+          description: A JSON-RPC batch (`-32600`), or a body that is not JSON (the standard error body).
+        '401':
+          description: No valid token. Carries `WWW-Authenticate Bearer realm="cl-cms-mcp"`.
+          headers:
+            WWW-Authenticate:
+              schema: { type: string, const: 'Bearer realm="cl-cms-mcp"' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '405':
+          description: Only POST is allowed (this answer is for GET and DELETE, a JSON-RPC error body).
+          headers:
+            Allow:
+              schema: { type: string, const: POST }
+        '406': { description: 'The `Accept` header must list both `application/json` and `text/event-stream`.' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { description: 'The body must be `application/json`.' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
   # ── Personal access tokens (session only) ──────────────────────────────────
   /api/mcp-tokens:
     get:

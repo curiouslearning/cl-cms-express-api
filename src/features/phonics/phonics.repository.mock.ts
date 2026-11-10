@@ -1,4 +1,6 @@
 import { atomic, noRegistry, type AssetRegistryWriter, type MockUnit } from '@/shared/data/asset-registry';
+import { asMockUnit, BatchError } from '@/shared/data/unit-of-work';
+import type { BatchRegistryFacts } from './phonics.batch';
 import { phonicsFixtures } from './phonics.fixtures';
 import { graphemeFacts, phonemeFacts, wordFacts } from './phonics.registry';
 import {
@@ -71,8 +73,9 @@ export function createMockPhonicsRepository(
   const soundUsed = (soundId: string): boolean => segments.some((segment) => segment.soundId === soundId);
 
   /** Runs a write all-or-nothing: if it (or its registry write) throws, the collections go back as they were. */
-  const write = <T>(run: (unit: MockUnit) => Promise<T>): Promise<T> =>
-    atomic((unit) => {
+  /** Puts the undo of every collection on `unit`: what runs when the unit that owns it fails. */
+  const remember = (unit: MockUnit): void => {
+    {
       const saved = {
         graphemes: structuredClone([...graphemes]),
         phonemes: structuredClone([...phonemes]),
@@ -92,6 +95,12 @@ export function createMockPhonicsRepository(
         }
         segments = saved.segments;
       });
+    }
+  };
+
+  const write = <T>(run: (unit: MockUnit) => Promise<T>): Promise<T> =>
+    atomic((unit) => {
+      remember(unit);
       return run(unit);
     });
 
@@ -295,6 +304,100 @@ export function createMockPhonicsRepository(
         languageRows(graphemes, languageCode).length +
           languageRows(phonemes, languageCode).length +
           languageRows(words, languageCode).length,
+      ),
+
+    // ---- batch writes: own collections only, undone with the caller's unit ----
+    insertPhonemes: async (rows, handle) => {
+      remember(asMockUnit(handle));
+      for (const [index, row] of rows.entries()) {
+        if (!(await languageExists(row.languageCode))) throw new BatchError(index, 'no-language');
+        if (phonemes.has(row.id) || phonemeLabelTaken(row.languageCode, row.label)) throw new BatchError(index, 'taken');
+        phonemes.set(row.id, copy(row));
+      }
+    },
+    updatePhonemes: (updates, handle) => {
+      remember(asMockUnit(handle));
+      for (const [index, { id, patch }] of updates.entries()) {
+        const row = phonemes.get(id);
+        if (!row) throw new BatchError(index, 'not-found');
+        if (patch.label !== undefined && phonemeLabelTaken(row.languageCode, patch.label, id)) throw new BatchError(index, 'taken');
+        Object.assign(row, copy(patch));
+      }
+      return Promise.resolve();
+    },
+    insertGraphemes: async (rows, handle) => {
+      remember(asMockUnit(handle));
+      for (const [index, row] of rows.entries()) {
+        if (!(await languageExists(row.languageCode))) throw new BatchError(index, 'no-language');
+        if (graphemes.has(row.id) || graphemeTextTaken(row.languageCode, row.text)) throw new BatchError(index, 'taken');
+        graphemes.set(row.id, copy(row));
+      }
+    },
+    updateGraphemes: (updates, handle) => {
+      remember(asMockUnit(handle));
+      for (const [index, { id, patch }] of updates.entries()) {
+        const row = graphemes.get(id);
+        if (!row) throw new BatchError(index, 'not-found');
+        if (patch.text !== undefined && graphemeTextTaken(row.languageCode, patch.text, id)) throw new BatchError(index, 'taken');
+        Object.assign(row, copy(patch));
+      }
+      return Promise.resolve();
+    },
+    insertGraphemeSounds: (rows, handle) => {
+      remember(asMockUnit(handle));
+      for (const [index, row] of rows.entries()) {
+        if (!graphemes.has(row.graphemeId) || !phonemes.has(row.phonemeId)) throw new BatchError(index, 'missing');
+        if (sounds.has(row.id) || soundPairTaken(row.graphemeId, row.phonemeId)) throw new BatchError(index, 'taken');
+        sounds.set(row.id, copy(row));
+      }
+      return Promise.resolve();
+    },
+    lockAssets: () => Promise.resolve(),
+    nextSoundOrders: (graphemeIds) => {
+      const wanted = new Set(graphemeIds);
+      const next = new Map<string, number>();
+      for (const sound of sounds.values()) if (wanted.has(sound.graphemeId)) next.set(sound.graphemeId, Math.max(next.get(sound.graphemeId) ?? 0, sound.sortOrder + 1));
+      return Promise.resolve(next);
+    },
+    insertWords: async (rows, handle) => {
+      remember(asMockUnit(handle));
+      for (const [index, row] of rows.entries()) {
+        if (!(await languageExists(row.languageCode))) throw new BatchError(index, 'no-language');
+        if (words.has(row.id) || wordTextTaken(row.languageCode, row.text)) throw new BatchError(index, 'taken');
+        words.set(row.id, { ...copy(row), tags: normalizeTags(row.tags) });
+      }
+    },
+    updateWords: (updates, handle) => {
+      remember(asMockUnit(handle));
+      for (const [index, { id, patch }] of updates.entries()) {
+        const row = words.get(id);
+        if (!row) throw new BatchError(index, 'not-found');
+        if (patch.text !== undefined && wordTextTaken(row.languageCode, patch.text, id)) throw new BatchError(index, 'taken');
+        Object.assign(row, copy(patch));
+        if (patch.tags !== undefined) row.tags = normalizeTags(patch.tags);
+      }
+      return Promise.resolve();
+    },
+    insertWordSegments: (items, handle) => {
+      remember(asMockUnit(handle));
+      for (const [index, { wordId, soundIds }] of items.entries()) {
+        if (!words.has(wordId)) throw new BatchError(index, 'not-found');
+        if (!allSoundsExist(soundIds)) throw new BatchError(index, 'missing');
+        setSegments(wordId, soundIds);
+      }
+      return Promise.resolve();
+    },
+    registryFacts: (ids) =>
+      Promise.resolve(
+        ids.flatMap((id): BatchRegistryFacts[] => {
+          const grapheme = graphemes.get(id);
+          if (grapheme) return [{ id, type: 'grapheme', languageCode: grapheme.languageCode, ...graphemeFacts(grapheme, [...sounds.values()].filter((s) => s.graphemeId === id)) }];
+          const phoneme = phonemes.get(id);
+          if (phoneme) return [{ id, type: 'phoneme', languageCode: phoneme.languageCode, ...phonemeFacts(phoneme) }];
+          const word = words.get(id);
+          if (word) return [{ id, type: 'word', languageCode: word.languageCode, ...wordFacts(word, segments.filter((s) => s.wordId === id).sort(byPosition).map((s) => s.soundId)) }];
+          return [];
+        }),
       ),
   };
   unguarded.set(repository, async (graphemeId) => {

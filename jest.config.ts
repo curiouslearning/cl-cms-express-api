@@ -2,6 +2,8 @@ import type { Config } from 'jest';
 
 const config: Config = {
   testEnvironment: 'node',
+  // API and database scenarios build a whole app or a database; under CPU load the 5 s default is too tight.
+  testTimeout: 20000,
   roots: ['<rootDir>/src', '<rootDir>/test'],
   testMatch: ['**/*.steps.ts'],
   // `*.db.steps.ts` need Postgres: they run only in `npm run test:db` (jest.db.config.ts).

@@ -1,0 +1,258 @@
+import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
+import { z } from 'zod';
+import { featurePath } from '@test/support/test-app';
+import type { Role } from '@/shared/auth/auth';
+import {
+  BadRequestError,
+  CodedConflictError,
+  ConflictError,
+  ForbiddenError,
+  NotFoundError,
+  PayloadTooLargeError,
+  ReferencedError,
+  UnauthorizedError,
+  UnprocessableEntityError,
+  UnsupportedMediaTypeError,
+  ValidationError,
+} from '@/shared/http/errors';
+import { createMcpRegistry, type McpRegistry, type Requires, type TokenPermission, type ToolResult } from '../index';
+import { capturingLogger, makeContext, makeTool } from './mcp.test-support';
+
+const THROWERS: Record<string, () => Error> = {
+  ValidationError: () => new ValidationError('Bad value', [{ path: ['x'], message: 'no' }]),
+  BadRequestError: () => new BadRequestError('Bad value'),
+  UnsupportedMediaTypeError: () => new UnsupportedMediaTypeError('Bad value'),
+  PayloadTooLargeError: () => new PayloadTooLargeError('Bad value'),
+  NotFoundError: () => new NotFoundError('Bad value'),
+  ConflictError: () => new ConflictError('Bad value'),
+  CodedConflictError: () => new CodedConflictError('SCHEMA_REVISION_CONFLICT', 'Bad value'),
+  ReferencedError: () => new ReferencedError('This asset', 2),
+  ForbiddenError: () => new ForbiddenError('Bad value'),
+  UnauthorizedError: () => new UnauthorizedError('Bad value'),
+  'plain Error': () => new Error('secret cause'),
+  // What drizzle and pg throw: the message carries the statement and its parameters (emails, asset text).
+  'database error': () => Object.assign(new Error('Failed query: insert into users values ($1) params: alice@example.org'), { name: 'DrizzleQueryError', code: '23505' }),
+  ZodError: () => {
+    const parsed = z.object({ x: z.string('secret cause') }).safeParse({ x: 1 });
+    return parsed.success ? new Error('unreachable') : parsed.error;
+  },
+  UnprocessableEntityError: () => new UnprocessableEntityError('SECRET_CAUSE', 'secret cause'),
+};
+
+const steps: StepDefinitions = ({ given, when, then }) => {
+  let registry: McpRegistry;
+  let logs: ReturnType<typeof capturingLogger>;
+  let result: ToolResult | undefined;
+  let remembered: string;
+  let runs: number;
+  let lastInput: string;
+  let lastEmail: string;
+  let ctxTouched: string[];
+
+  beforeEach(() => {
+    logs = capturingLogger();
+    registry = createMcpRegistry({ resolvePrincipal: () => Promise.resolve(null), logger: logs.logger });
+    result = undefined;
+    remembered = '';
+    runs = 0;
+    lastInput = '';
+    lastEmail = '';
+    ctxTouched = [];
+  });
+
+  const failure = () => {
+    if (!result?.isError) throw new Error(`expected an error, got ${JSON.stringify(result)}`);
+    return result;
+  };
+
+  given(/^a registered tool "(.*)" that requires "(read|upload|edit)" and echoes its input$/, (name: string, requires: Requires) => {
+    registry.register({ tools: [makeTool(name, requires)] });
+  });
+
+  given(/^a registered tool "(.*)" that requires "(read|upload|edit)" and counts its calls$/, (name: string, requires: Requires) => {
+    registry.register({
+      tools: [
+        makeTool(name, requires, {
+          inputSchema: z.object({ text: z.string() }).strict(),
+          handler: () => {
+            runs += 1;
+            return Promise.resolve({ echoed: null });
+          },
+        }),
+      ],
+    });
+  });
+
+  given(/^a registered tool "(.*)" that requires "(read|upload|edit)" and returns the wrong shape$/, (name: string, requires: Requires) => {
+    registry.register({
+      tools: [
+        makeTool(name, requires, {
+          outputSchema: z.object({ name: z.string() }),
+          handler: () => Promise.resolve({ name: 42, internal: 'secret-value' }),
+        }),
+      ],
+    });
+  });
+
+  given(/^a registered tool "(.*)" that requires "(read|upload|edit)" and returns an extra internal field$/, (name: string, requires: Requires) => {
+    registry.register({
+      tools: [
+        makeTool(name, requires, {
+          outputSchema: z.object({ name: z.string() }),
+          handler: () => Promise.resolve({ name: 'kitabu', internalColumn: 'secret-value' }),
+        }),
+      ],
+    });
+  });
+
+  given(/^a registered tool "(.*)" that requires "(read|upload|edit)" whose handler throws an? (.*)$/, (name: string, requires: Requires, kind: string) => {
+    const make = THROWERS[kind];
+    if (!make) throw new Error(`unknown error kind ${kind}`);
+    registry.register({
+      tools: [
+        makeTool(name, requires, {
+          handler: () => {
+            throw make();
+          },
+        }),
+      ],
+    });
+  });
+
+  given(/^a registered tool "(.*)" that requires "(read|upload|edit)" and touches the assets "(.*)" and "(.*)"$/, (name: string, requires: Requires, a: string, b: string) => {
+    registry.register({
+      tools: [
+        makeTool(name, requires, {
+          handler: (ctx) => {
+            ctx.touched([a, b]);
+            return Promise.resolve({ echoed: true });
+          },
+        }),
+      ],
+    });
+  });
+
+  when(
+    /^an? "(upload|edit)" token owned by an? "(admin|user|contributor)" calls "(.*)" with (.*)$/,
+    async (permission: TokenPermission, role: Role, name: string, json: string) => {
+      lastInput = json;
+      const ctx = makeContext(permission, role, { touched: (ids) => ctxTouched.push(...ids) });
+      lastEmail = ctx.user.email;
+      result = await registry.callTool(ctx, name, JSON.parse(json));
+    },
+  );
+
+  then(/^the call should succeed with (.*)$/, (json: string) => {
+    expect(result).toEqual({ structuredContent: JSON.parse(json) as unknown });
+  });
+
+  then(/^the call should fail with "(.*)"$/, (code: string) => {
+    expect(failure().code).toBe(code);
+  });
+
+  then('I remember the failure message', () => {
+    remembered = failure().message;
+  });
+
+  then('the failure message should be the one I remembered', () => {
+    expect(failure().message).toBe(remembered);
+  });
+
+  then(/^the failure message should not contain "(.*)"$/, (text: string) => {
+    expect(failure().message).not.toContain(text);
+  });
+
+  then(/^the failure message should start with "(.*)"$/, (text: string) => {
+    expect(failure().message.startsWith(text)).toBe(true);
+  });
+
+  then('the failure message should end with a hint sentence', () => {
+    const { message } = failure();
+    // "<REST message>. <Hint sentence>." : the hint is the last sentence and is not the REST message itself.
+    const sentences = message.split(/(?<=\.)\s+/);
+    expect(sentences.length).toBeGreaterThanOrEqual(2);
+    expect(message.endsWith('.')).toBe(true);
+  });
+
+  then('the failure details should list a path and a message for each issue', () => {
+    const details = failure().details as { path: unknown[]; message: string }[];
+    expect(details.length).toBeGreaterThanOrEqual(2);
+    for (const issue of details) {
+      expect(Array.isArray(issue.path)).toBe(true);
+      expect(typeof issue.message).toBe('string');
+    }
+  });
+
+  then(/^the failure details should be (.*)$/, (json: string) => {
+    expect(failure().details).toEqual(JSON.parse(json));
+  });
+
+  then(/^the handler should have run (\d+) times$/, (count: string) => {
+    expect(runs).toBe(Number(count));
+  });
+
+  then(/^the cause should be logged at error level with the tool "(.*)" and the token id$/, (tool: string) => {
+    const line = logs.lines.find((entry) => entry['level'] === 'error');
+    expect(line).toMatchObject({ tool, tokenId: 'token-1' });
+    expect(JSON.stringify(line)).toContain('secret cause');
+  });
+
+  then(/^the output mismatch should be logged at error level with the tool "(.*)", the token id and the issue paths$/, (tool: string) => {
+    const line = logs.lines.find((entry) => entry['level'] === 'error');
+    expect(line).toMatchObject({ tool, tokenId: 'token-1', issues: [{ path: ['name'] }] });
+  });
+
+  then(/^the log line should not contain "(.*)"$/, (text: string) => {
+    expect(JSON.stringify(logs.lines.filter((entry) => entry['level'] === 'error'))).not.toContain(text);
+  });
+
+  const deniedLines = () => logs.lines.filter((entry) => entry['msg'] === 'mcp tool denied');
+
+  then(/^there should be exactly (\d+) "mcp tool denied" warnings?$/, (count: string) => {
+    expect(deniedLines()).toHaveLength(Number(count));
+  });
+  then(/^there should be exactly 1 "mcp tool denied" warning with tool "(.*)", the token id and the reason "(.*)"$/, (tool: string, reason: string) => {
+    expect(deniedLines()).toHaveLength(1);
+    expect(deniedLines()[0]).toMatchObject({ level: 'warn', tool, tokenId: 'token-1' });
+    expect(String(deniedLines()[0]?.['reason'])).toContain(reason);
+  });
+  then(/^no log line should contain "(.*)"$/, (text: string) => {
+    expect(JSON.stringify(logs.lines)).not.toContain(text);
+  });
+  then(/^the error should be logged with its name "(.*)" and code "(.*)"$/, (name: string, code: string) => {
+    const line = logs.lines.find((entry) => entry['level'] === 'error');
+    expect(line?.['err']).toMatchObject({ name, code });
+  });
+  then(/^the last denied warning should have the tool "(.*)"$/, (tool: string) => {
+    expect(deniedLines().at(-1)).toMatchObject({ tool });
+  });
+
+  const writeLines = () => logs.lines.filter((entry) => entry['msg'] === 'mcp tool write');
+
+  then(/^there should be exactly (\d+) "mcp tool write" log lines?$/, (count: string) => {
+    expect(writeLines()).toHaveLength(Number(count));
+  });
+
+  then(
+    /^the write log line should have tool "(.*)", the token id, assetIds "(.*)" and ok (true|false)$/,
+    (tool: string, ids: string, ok: string) => {
+      expect(writeLines()[0]).toMatchObject({
+        level: 'info',
+        tool,
+        tokenId: 'token-1',
+        assetIds: ids === '' ? [] : ids.split(','),
+        ok: ok === 'true',
+      });
+    },
+  );
+
+  then("the write log line should not contain the input, the owner's email or a crmcp_ token", () => {
+    const line = JSON.stringify(writeLines()[0]);
+    expect(line).not.toContain('crmcp_');
+    expect(line).not.toContain(lastEmail);
+    expect(line).not.toContain(lastInput);
+    expect(ctxTouched).toEqual(['id-1', 'id-2']);
+  });
+};
+
+autoBindSteps([loadFeature(featurePath(__dirname, 'mcp.errors.service.feature'))], [steps]);

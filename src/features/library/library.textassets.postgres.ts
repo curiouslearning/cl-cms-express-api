@@ -1,7 +1,8 @@
-import { count, eq } from 'drizzle-orm';
+import { count, eq, inArray } from 'drizzle-orm';
 import type { AssetType, AssetRegistryWriter, DbTx } from '@/shared/data/asset-registry';
 import type { Database } from '@/shared/db/client';
 import { isUniqueViolation } from '@/shared/db/rows';
+import { asTransaction, BatchError } from '@/shared/data/unit-of-work';
 import type { RegistryFacts } from './library.facts';
 import { byTextThenId, type NoLanguage, type NotFound, type Referenced, type Taken, type TextAssetRepository } from './library.repository';
 import type { sentencesTable, syllablesTable } from './library.schema';
@@ -75,5 +76,55 @@ export function createPostgresTextAssets<R extends TextRow>(
         return row;
       }),
     count: async (languageCode) => (await db.select({ n: count() }).from(t).where(eq(t.languageCode, languageCode)))[0]?.n ?? 0,
+    insertMany: async (batch, handle) => {
+      const tx = asTransaction(handle);
+      // The language rows are locked FOR SHARE first (code order), then the rows are written one by one so a clash names its item.
+      const first = new Map<string, number>();
+      batch.forEach((row, index) => first.has(row.languageCode) || first.set(row.languageCode, index));
+      for (const code of [...first.keys()].sort()) {
+        if (!(await lockLanguage(tx, code))) throw new BatchError(first.get(code) ?? 0, 'no-language');
+      }
+      const stored: R[] = [];
+      for (const [index, row] of batch.entries()) {
+        const [inserted] = (await tx.insert(t).values(row as typeof t.$inferInsert).onConflictDoNothing().returning()) as unknown as R[];
+        if (!inserted) throw new BatchError(index, 'taken');
+        stored.push(inserted);
+      }
+      return stored;
+    },
+    updateMany: async (updates, handle) => {
+      const tx = asTransaction(handle);
+      // Rows are locked first, in id order, so two batches never wait on each other in a cycle.
+      const ids = [...new Set(updates.map((u) => u.id))].sort();
+      const locked = ids.length === 0 ? [] : ((await tx.select().from(t).where(inArray(t.id, ids)).orderBy(t.id).for('update')) as unknown as R[]);
+      const current = new Map(locked.map((row) => [row.id, row]));
+      const stored: R[] = [];
+      for (const [index, { id, patch }] of updates.entries()) {
+        const row = current.get(id);
+        if (!row) throw new BatchError(index, 'not-found');
+        if (Object.keys(patch).length === 0) {
+          stored.push(row);
+          continue;
+        }
+        try {
+          const [updated] = (await tx.update(t).set(patch as Partial<typeof t.$inferInsert>).where(eq(t.id, id)).returning()) as unknown as R[];
+          if (!updated) throw new BatchError(index, 'not-found');
+          current.set(id, updated);
+          stored.push(updated);
+        } catch (error: unknown) {
+          if (isUniqueViolation(error)) throw new BatchError(index, 'taken');
+          throw error;
+        }
+      }
+      return stored;
+    },
+    lockMany: async (ids, handle) => {
+      const wanted = [...new Set(ids)].sort();
+      if (wanted.length > 0) await asTransaction(handle).select({ id: t.id }).from(t).where(inArray(t.id, wanted)).orderBy(t.id).for('update');
+    },
+    findMany: async (ids, handle) => {
+      const wanted = [...new Set(ids)];
+      return wanted.length === 0 ? [] : ((await asTransaction(handle).select().from(t).where(inArray(t.id, wanted))) as unknown as R[]);
+    },
   };
 }

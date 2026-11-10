@@ -68,6 +68,8 @@ import { createMockUsersRepository, createPostgresUsersRepository, type UsersRep
 import type { Database } from '@/shared/db/client';
 import { createMemoryObjectStore, type ObjectStore } from '@/shared/storage/object-store';
 import { createKeyedLock } from './keyed-lock';
+import type { AssetRegistryWriter } from './asset-registry';
+import { createMockUnitOfWork, createPostgresUnitOfWork, type UnitHandle, type UnitOfWork } from './unit-of-work';
 
 /** The reference kinds a content can hold (the apps feature types them as plain strings). */
 const isReferenceKind = (target: { type: string; id: string }): target is ReferenceTargetKey =>
@@ -90,6 +92,10 @@ export interface Repositories {
   apps: AppsRepository;
   /** The library's asset registry, read side (spec 019). */
   library: LibraryRepository;
+  /** The registry writer of the library's own table, for the one workflow that writes registry entries in a unit (spec 021 R18). */
+  registryWriter: AssetRegistryWriter<UnitHandle>;
+  /** All-or-nothing units over several repositories (spec 021): the transaction a bulk write owns. */
+  unitOfWork: UnitOfWork;
   /** Blob storage (ZIPs, icons). Not a repository, but swapped the same way. */
   objects: ObjectStore;
 }
@@ -148,6 +154,8 @@ export const createMockRepositories = (): Repositories => {
     phonics,
     apps,
     library: registry.repository,
+    unitOfWork: createMockUnitOfWork(lockLanguage),
+    registryWriter: registry.writer as unknown as AssetRegistryWriter<UnitHandle>,
     objects: createMemoryObjectStore(contentItemBlobs()),
   };
 };
@@ -186,6 +194,8 @@ export const createPostgresRepositories = (db: Database): Repositories => ({
     lockLanguage: lockLanguageForShare,
     countReferences: countReferencesIn,
   }),
+  unitOfWork: createPostgresUnitOfWork(db),
+  registryWriter: createPostgresRegistryWriter() as unknown as AssetRegistryWriter<UnitHandle>,
   objects: createMemoryObjectStore(contentItemBlobs()),
 });
 
