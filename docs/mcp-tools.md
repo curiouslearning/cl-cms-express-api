@@ -14,9 +14,9 @@ tool's definition, or when no scenario carries the tool's `@tool:<name>` tag.
 - **Output** is `structuredContent`; URLs inside are absolute.
 - **Annotations**: a `read` tool sets `readOnlyHint`; a delete tool (name `<domain>_delete[_<noun>]`) sets
   `destructiveHint`; a tool that is safe to repeat sets `idempotentHint`.
-- **Writes** are logged once per call as `mcp tool write` with the tool, the token id, the affected asset ids (a
-  snapshot's id is logged as `snapshotId`) and
-  whether it succeeded. Inputs, emails and tokens are never logged.
+- **Writes** are logged once per call as `mcp tool write` with the tool, the token id, the affected asset ids
+  (`assetIds`), any other subject the tool names (a snapshot's id as `snapshotId`, a language as `languageCode`) and
+  whether it succeeded. Inputs, emails and tokens are never logged. This is the operational log, not an audit trail.
 
 ## Error codes
 
@@ -127,8 +127,11 @@ A feature publishes tools as one `ToolModule`; the registry never imports a feat
    an editor). A write tool never uses `read`.
 5. **Annotations.** `readOnlyHint` for a read tool, `destructiveHint` for a delete, `idempotentHint` when repeating is
    safe. The registry refuses an inconsistent set at start-up.
-6. **`ctx.touched(ids)`.** Call it with the ids a write changed; the write log line carries them (`ctx.touched([id],
-   'snapshotId')` for a snapshot's id).
+6. **`ctx.touched(ids, as?)`.** Call it with what a write is about; the write log line carries it. Without `as` the
+   ids are asset ids (`assetIds`). For another subject pass a field name `<x>Id` or `<x>Code` (`TouchedField`):
+   `ctx.touched([id], 'snapshotId')`, `ctx.touched([code], 'languageCode')`, `ctx.touched([id], 'manifestId')`. One
+   value is logged as a string, several as a list. Any other name (`tokenId`, `email`, ...) throws: the call answers
+   `INTERNAL`. No registry change is needed for a new subject.
 7. **Errors.** Throw the feature's `AppError`s; the registry maps them to the codes above. Never return a cause.
 8. **Register** it in `buildCms` (`src/app.ts`): `mcp.register(<feature>Tools({ ... }))`, with the feature's ports.
 9. **Catalogue.** Add a `### \`tool_name\`` entry below, with the `Requires` and `Annotations` lines the tool really has.

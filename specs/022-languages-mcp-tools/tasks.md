@@ -16,7 +16,7 @@ scenarios and (for a write tool) its `WRITE_SAMPLES` entry, or the contract and 
 
 ## Phase 1: Shared infrastructure
 
-- [ ] T001 [US5] Named subjects in the MCP write log (FR-010).
+- [X] T001 [US5] Named subjects in the MCP write log (FR-010).
   - **Red first**: `src/features/mcp/__tests__/mcp.errors.service.feature`: a write tool that records
     `ctx.touched(["de"], "languageCode")` logs one line with `assetIds: []` and `languageCode: "de"`; one that records
     asset ids and two `languageCode` values logs `assetIds` and `languageCode: ["a", "b"]`; a tool that records

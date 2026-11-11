@@ -31,11 +31,19 @@ export interface ToolContext {
   /** The owner's email, lowercased: the rate-limit key (`tokenId` is only logged). */
   ownerKey: string;
   /**
-   * Handlers report the ids they changed, for the write log: asset ids by default, or `'snapshotId'` for the id of a
-   * snapshot (a snapshot is not an asset).
+   * Handlers report what a write is about, for the write log: asset ids by default (`assetIds`), or the ids of another
+   * subject under a field name of their own: `'snapshotId'` for a snapshot, `'languageCode'` for a language, and so on.
+   * A field name must be `<x>Id` or `<x>Code` (and not `tokenId`); any other name throws (a programming error).
    */
-  touched: (ids: readonly string[], as?: 'snapshotId') => void;
+  touched: (ids: readonly string[], as?: TouchedField) => void;
 }
+
+/** The name of a write-log subject field: `snapshotId`, `languageCode`, `manifestId`, ... */
+export type TouchedField = `${string}Id` | `${string}Code`;
+
+const TOUCHED_FIELD = /^[a-z][a-zA-Z0-9]*(Id|Code)$/;
+/** Fields of the write line itself, which a subject must never overwrite. */
+const RESERVED_FIELDS: ReadonlySet<string> = new Set(['tokenId']);
 
 export interface ToolAnnotations {
   readOnlyHint: boolean;
@@ -122,11 +130,29 @@ export function mayCall(ctx: Pick<ToolContext, 'permission' | 'role'>, requires:
   return ctx.permission === 'edit' && EDITOR_ROLES.includes(ctx.role);
 }
 
-/** What a call reported as changed, for the write log. */
+/** What a call reported as changed, for the write log: asset ids, and named subjects in the order they were first recorded. */
 interface Touched {
   assetIds: Set<string>;
-  snapshotIds: Set<string>;
+  subjects: Map<TouchedField, Set<string>>;
 }
+
+/** Records `ids` under `as` (asset ids when absent); throws for a field name the write line cannot carry. */
+function record(touched: Touched, ids: readonly string[], as: TouchedField | undefined): void {
+  if (as === undefined) {
+    for (const id of ids) touched.assetIds.add(id);
+    return;
+  }
+  if (!TOUCHED_FIELD.test(as) || RESERVED_FIELDS.has(as)) {
+    throw new Error(`ctx.touched: "${as}" is not a write-log subject field (<x>Id or <x>Code, not tokenId)`);
+  }
+  const set = touched.subjects.get(as) ?? new Set<string>();
+  for (const id of ids) set.add(id);
+  touched.subjects.set(as, set);
+}
+
+/** A subject with one value is logged as a string (as `snapshotId` always was), with several as a list. */
+const subjectFields = (touched: Touched): Record<string, string | string[]> =>
+  Object.fromEntries([...touched.subjects].filter(([, ids]) => ids.size > 0).map(([field, ids]) => [field, ids.size === 1 ? [...ids][0] ?? '' : [...ids]]));
 
 interface Entry {
   tool: RegisteredTool;
@@ -163,7 +189,7 @@ export function createMcpRegistry({ resolvePrincipal, logger }: McpRegistryDeps)
       tool: tool.name,
       tokenId: ctx.tokenId,
       assetIds: [...touched.assetIds],
-      ...(touched.snapshotIds.size > 0 ? { snapshotId: [...touched.snapshotIds][0] } : {}),
+      ...subjectFields(touched),
       ok,
     });
   };
@@ -180,7 +206,7 @@ export function createMcpRegistry({ resolvePrincipal, logger }: McpRegistryDeps)
     if (!parsed.success) return invalidInput(parsed.error);
     try {
       const output = await tool.handler({ ...ctx, touched: (ids, as) => {
-        for (const id of ids) (as === 'snapshotId' ? touched.snapshotIds : touched.assetIds).add(id);
+        record(touched, ids, as);
         ctx.touched(ids, as);
       } }, parsed.data);
       // A handler's result is checked against its declared shape: a mismatch is a server bug, and fields the schema
@@ -234,7 +260,7 @@ export function createMcpRegistry({ resolvePrincipal, logger }: McpRegistryDeps)
         logDenied(name, ctx, 'forbidden');
         return forbiddenTool();
       }
-      const touched: Touched = { assetIds: new Set(), snapshotIds: new Set() };
+      const touched: Touched = { assetIds: new Set(), subjects: new Map() };
       const result = await run(entry, ctx, input, touched);
       if (entry.tool.requires !== 'read') logWrite(entry.tool, ctx, touched, result.isError !== true);
       return result;
