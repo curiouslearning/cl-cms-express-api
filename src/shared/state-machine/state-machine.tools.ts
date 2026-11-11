@@ -1,5 +1,5 @@
 import type { z } from 'zod';
-import { defineTool, type RegisteredTool, type Requires, type TouchedField } from '@/features/mcp';
+import { defineTool, withNextStep, type RegisteredTool, type Requires, type TouchedField } from '@/features/mcp';
 import { CodedConflictError, ForbiddenError } from '@/shared/http/errors';
 import type { StateMachine } from './state-machine';
 import { InvalidTransitionError } from './state-machine.error';
@@ -20,6 +20,12 @@ export interface ChangeStatusToolOptions<S extends string, Shape extends z.ZodRa
   description?: string;
   /** Targets an AI client may not move a record to: refused with FORBIDDEN and `reason`, without calling the service. */
   blockedTargets?: { states: readonly S[]; reason: string };
+  /**
+   * Optional: throws (the domain's NotFoundError) when the id names no record. Called only when the target is blocked,
+   * before the FORBIDDEN, so an unknown record answers NOT_FOUND first; an allowed move costs no extra read (the service
+   * checks it). Without it a blocked target is FORBIDDEN whether or not the record exists.
+   */
+  assertExists?: (id: z.output<z.ZodObject<Shape>>) => Promise<void>;
   /** Recorded for the write log before the call, so a refused attempt is still attributed to its record. */
   subject?: { field: TouchedField; of: (id: z.output<z.ZodObject<Shape>>) => string };
   /** Default `edit`. */
@@ -42,7 +48,7 @@ interface TransitionDetails {
 export function changeStatusTool<S extends string, Shape extends z.ZodRawShape, O>(
   options: ChangeStatusToolOptions<S, Shape, O>,
 ): RegisteredTool {
-  const { domain, noun, machine, id, changeStatus, output, description, blockedTargets, subject } = options;
+  const { domain, noun, machine, id, changeStatus, output, description, blockedTargets, subject, assertExists } = options;
   if (Object.hasOwn(id.shape, 'status')) throw new Error(`changeStatusTool(${domain}): the id input cannot have a "status" field`);
   const blocked = new Set<string>(blockedTargets?.states ?? []);
   const machineDescription = machine.describe();
@@ -90,7 +96,12 @@ export function changeStatusTool<S extends string, Shape extends z.ZodRawShape, 
       const idValue = Object.fromEntries(idKeys.map((key) => [key, (input as Record<string, unknown>)[key]])) as IdInput;
       if (subject) ctx.touched([subject.of(idValue)], subject.field);
       if (blocked.has(input.status)) {
-        throw new ForbiddenError(`Moving a ${noun} to ${input.status} is not available to AI clients: ${blockedTargets?.reason ?? ''}`);
+        if (assertExists) await assertExists(idValue);
+        // No other token can lift this, so not the generic FORBIDDEN hint ("ask an admin for a token ...").
+        throw withNextStep(
+          new ForbiddenError(`Moving a ${noun} to ${input.status} is not available to AI clients: ${blockedTargets?.reason ?? ''}`),
+          'A person makes this move in the CMS; no token can make it through MCP.',
+        );
       }
       try {
         return await changeStatus(idValue, input.status);

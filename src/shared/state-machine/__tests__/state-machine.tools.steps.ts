@@ -31,12 +31,13 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   let lines: Record<string, unknown>[];
   let reviews: Map<string, ReviewStatus>;
   let calls: { reviewId: string; to: ReviewStatus }[];
+  let existenceChecks: number;
   let listed: ListedTool[];
   let result: ToolResult | undefined;
 
-  const build = (overrides: { requires?: 'upload' | 'edit'; destructive?: boolean } = {}) =>
+  const build = (overrides: { requires?: 'upload' | 'edit'; destructive?: boolean; domain?: string; checkExists?: boolean } = {}) =>
     changeStatusTool({
-      domain: 'reviews',
+      domain: overrides.domain ?? 'reviews',
       noun: 'review',
       machine: reviewStatus,
       id: z.object({ reviewId: z.uuid() }),
@@ -52,6 +53,14 @@ const steps: StepDefinitions = ({ given, when, then }) => {
       description: 'Reviews are checked by a person.',
       blockedTargets: { states: ['published'], reason: 'Publishing is a human decision' },
       subject: { field: 'reviewId', of: ({ reviewId }) => reviewId },
+      ...(overrides.checkExists === false
+        ? {}
+        : {
+            assertExists: ({ reviewId }: { reviewId: string }) => {
+              existenceChecks += 1;
+              return reviews.has(reviewId) ? Promise.resolve() : Promise.reject(new NotFoundError(`Review "${reviewId}" not found`));
+            },
+          }),
       ...(overrides.requires ? { requires: overrides.requires } : {}),
       ...(overrides.destructive === undefined ? {} : { destructive: overrides.destructive }),
     });
@@ -72,6 +81,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     registry = createMcpRegistry({ resolvePrincipal: () => Promise.resolve(null), logger });
     reviews = new Map();
     calls = [];
+    existenceChecks = 0;
     listed = [];
     result = undefined;
   });
@@ -90,6 +100,9 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   given(/^a "(.*)" tool built from the review machine, refusing "(.*)" to AI clients$/, () => {
     registry.register({ tools: [build()] });
   });
+  given(/^an? "(.*)" tool built from the review machine without an existence check$/, (name: string) => {
+    registry.register({ tools: [build({ domain: name.replace(/_change_status$/, ''), checkExists: false })] });
+  });
   given(/^the review "(.*)" is "(.*)"$/, (name: string, status: ReviewStatus) => {
     reviews.set(uuidOf(name), status);
   });
@@ -99,6 +112,9 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   });
   when(/^an? "(upload|edit)" token calls it for the review "(.*)" with status "(.*)"$/, async (permission: TokenPermission, name: string, status: string) => {
     result = await registry.callTool(context(permission), 'reviews_change_status', { reviewId: uuidOf(name), status });
+  });
+  when(/^an "edit" token calls "(.*)" for the review "(.*)" with status "(.*)"$/, async (tool: string, name: string, status: string) => {
+    result = await registry.callTool(context('edit'), tool, { reviewId: uuidOf(name), status });
   });
   when(/^an "edit" token calls it with (\{.*\})$/, async (json: string) => {
     result = await registry.callTool(context('edit'), 'reviews_change_status', JSON.parse(json));
@@ -136,6 +152,15 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   });
   then(/^the failure message should include "(.*)"$/, (text: string) => {
     expect(failure().message).toContain(text);
+  });
+  then(/^the failure message should be "(.*)"$/, (text: string) => {
+    expect(failure().message).toBe(text);
+  });
+  then(/^the failure message should not include "(.*)"$/, (text: string) => {
+    expect(failure().message).not.toContain(text);
+  });
+  then(/^the existence check should have run (\d+) times?$/, (count: string) => {
+    expect(existenceChecks).toBe(Number(count));
   });
   then(/^the failure details should be (.*)$/, (json: string) => {
     expect(failure().details).toEqual(JSON.parse(json));

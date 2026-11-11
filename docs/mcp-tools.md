@@ -136,7 +136,8 @@ A feature publishes tools as one `ToolModule`; the registry never imports a feat
    tool from `changeStatusTool({ domain, noun, machine, id, changeStatus, output, description?, blockedTargets?,
    subject? })`: the `status` enum, the description (states, moves with their labels and confirmation texts, final
    states) and the refusal text come from the machine. `id` is the record's id input (`{ code }`, `{ reviewId }`, ...);
-   `blockedTargets: { states, reason }` refuses some targets to AI clients with `FORBIDDEN` before the service is called;
+   `blockedTargets: { states, reason }` refuses some targets to AI clients with `FORBIDDEN` before the service is called
+   (pass `assertExists` too, so an unknown record is `NOT_FOUND` first);
    `subject: { field, of }` records the record for the write log. A move the machine refuses is `CONFLICT` with
    `details { from, to, allowed }` and a message naming each allowed move and its label. `languages_change_status` is
    the first user.

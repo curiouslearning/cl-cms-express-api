@@ -57,6 +57,9 @@ the ticket requires the tool error to. The details stay as REST sends them.
 <noun> to <state> is not available to AI clients: <reason>`. The `status` enum still lists every state (it is the
 machine's), and the description names the blocked ones.
 
+The FORBIDDEN carries its own next step (`withNextStep`, R10): "A person makes this move in the CMS; no token can make
+it through MCP.", never the generic "ask an admin for a token" hint, since no token lifts it (T009, QA finding 3).
+
 **Rationale**: FORBIDDEN says "this caller may not", which is the truth; CONFLICT would invite a retry after "reading
 the current state". Keeping the full enum keeps the input the machine's and lets the refusal explain itself instead of
 a bare Zod enum error.
@@ -135,3 +138,14 @@ feature) so any tool whose cure is not "call me again" can use it.
 
 **Alternatives**: a `nextStep` field on `AppError` in `src/shared/http/errors.ts` (puts an MCP concern on every HTTP
 error); a new `ToolError` thrown from handlers (a second error path besides `AppError`).
+
+## R11. NOT_FOUND before FORBIDDEN for a blocked target (T009, QA finding 3)
+
+**Decision**: the builder takes an optional `assertExists(id)` port. When the target is blocked it is awaited before
+the FORBIDDEN, so an unknown record answers NOT_FOUND (the domain's own error) and the service is never called. It is
+not called for an allowed move: the service's own read already answers NOT_FOUND there, so no extra read is paid.
+
+**Trade-off**: the ordering needs a read, and the builder only knows the service call. A domain that does not pass
+`assertExists` keeps FORBIDDEN first: an unknown id moved to a blocked target answers FORBIDDEN. That leaks nothing
+(the refusal names only the target state) and is covered by a scenario. Languages blocks no target, so it passes none;
+the review tools should pass one (e.g. `({ reviewId }) => reviews.get(reviewId).then(() => undefined)`).

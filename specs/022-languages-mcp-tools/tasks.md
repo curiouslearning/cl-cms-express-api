@@ -99,7 +99,7 @@ Each is its own commit, scenarios red first, all gates before the commit (run on
     message of the known seeding failure, so the generic CONFLICT hint ("call the tool again", "dry run") is absent.
   - **Add**: `withNextStep` in `src/features/mcp/mcp.errors.ts` (exported from the index); `languages_create` uses it.
 
-- [ ] T009 [US6] A target blocked for AI: no "ask an admin for a token" hint, and an unknown id is NOT_FOUND first
+- [X] T009 [US6] A target blocked for AI: no "ask an admin for a token" hint, and an unknown id is NOT_FOUND first
   (QA 3; research R4, R11).
   - **Red first**: `state-machine.tools.feature`: the blocked-target FORBIDDEN message is the builder's text and a
     next step that names the CMS, without the generic FORBIDDEN hint; with the builder's `assertExists` option an
