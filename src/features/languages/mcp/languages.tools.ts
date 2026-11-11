@@ -1,7 +1,9 @@
 import { z } from 'zod';
 import { defineTool, type ToolContext, type ToolModule } from '@/features/mcp';
 import { AppError, ConflictError } from '@/shared/http/errors';
+import { changeStatusTool } from '@/shared/state-machine';
 import { createLanguagesService, type LanguagesServiceDeps } from '../languages.service';
+import { languageStatus } from '../languages.status';
 import {
   createLanguageInput,
   languageCodeInput,
@@ -17,6 +19,9 @@ const READ = { readOnlyHint: true, destructiveHint: false, idempotentHint: true 
 const touch = (ctx: ToolContext, code: string): void => {
   ctx.touched([code], 'languageCode');
 };
+
+const RETIRING =
+  'Retiring a language hides it from language pickers and new manifests; its content, existing manifests and published output are untouched, and it is reversible (retired → active).';
 
 /** The languages tools (spec 021 D6, spec 022): reads for any token, writes for an `edit` token of an editor. */
 export function languagesTools(deps: LanguagesServiceDeps): ToolModule {
@@ -87,6 +92,17 @@ export function languagesTools(deps: LanguagesServiceDeps): ToolModule {
           touch(ctx, code);
           return service.update(code, input);
         },
+      }),
+      // Every move of the machine is open to AI clients (CLT-156): no blocked targets.
+      changeStatusTool({
+        domain: 'languages',
+        noun: 'language',
+        machine: languageStatus,
+        id: languageCodeInput,
+        changeStatus: ({ code }, to) => service.changeStatus(code, to),
+        output: languageOutputSchema,
+        description: `Moves a language to another status. ${RETIRING}`,
+        subject: { field: 'languageCode', of: ({ code }) => code },
       }),
     ],
   };

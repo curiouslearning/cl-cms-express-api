@@ -32,5 +32,6 @@ export const WRITE_SAMPLES: readonly WriteSample[] = [
   // A language of its own, so the library samples above are not affected (spec 022).
   { tool: 'languages_create', input: { code: 'mcp-sample', displayName: 'MCP sample' } },
   { tool: 'languages_update', input: { code: 'mcp-sample', description: 'Created by the authorization scenario' } },
+  { tool: 'languages_change_status', input: { code: 'mcp-sample', status: 'active' } },
 ];
 export const SAMPLE_UPLOADS: readonly string[] = [MPEG, PNG];

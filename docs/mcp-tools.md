@@ -406,6 +406,19 @@ Input `{ code, displayName?, displayNameNative?, description?, script?, directio
 an empty display name is ignored. `status` or a new code is `VALIDATION` (use `languages_change_status`). Returns the
 language, as `GET /api/languages/:code`.
 
+### `languages_change_status`
+
+- **Requires**: `edit`
+- **Annotations**: readOnly=false, destructive=false, idempotent=false
+
+Built with `changeStatusTool` from the language machine. Input `{ code, status }` (`draft` | `active` | `retired`).
+Every move of the machine is open to AI clients: draft → active (Activate), active → draft (Move to setup), draft /
+active → retired (Retire), retired → active (Reactivate). Retiring hides the language from pickers and new manifests;
+its content, existing manifests and published output are untouched, and it is reversible, so the tool is not
+destructive. Returns the language with its new `status` and `allowedTransitions`. A move the machine refuses is
+`CONFLICT` with `details { from, to, allowed }` and a message naming each allowed move and its label (for example
+`From retired it can move to: active (Reactivate)`).
+
 ## The upsert workflow
 
 `library_upsert_assets` applies a plan with `UpsertAssetsWorkflow`

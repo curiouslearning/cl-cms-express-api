@@ -64,7 +64,7 @@ scenarios and (for a write tool) its `WRITE_SAMPLES` entry, or the contract and 
     "created as a draft"; a seed port that throws a plain `Error` → INTERNAL.
   - **Add**: the two tools, schemas, `WRITE_SAMPLES` entries, catalogue entries.
 
-- [ ] T005 [US3] `languages_change_status` through the builder (FR-006).
+- [X] T005 [US3] `languages_change_status` through the builder (FR-006).
   - **Red first**: `languages.status.mcp.feature`: a created draft walks draft → active → draft → retired → active →
     retired, each answer carrying the new `status` and `allowedTransitions`; retired → draft is CONFLICT whose message
     contains "active (Reactivate)" and details `{"from":"retired","to":"draft","allowed":["active"]}`; unknown status
