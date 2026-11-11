@@ -73,7 +73,7 @@ scenarios and (for a write tool) its `WRITE_SAMPLES` entry, or the contract and 
     an upload token does not list it and is FORBIDDEN calling it.
   - **Add**: the tool via `changeStatusTool`, `WRITE_SAMPLES` entry, catalogue entry.
 
-- [ ] T006 [US4] `languages_seed_from_template` and `languages_delete` (FR-007, FR-008).
+- [X] T006 [US4] `languages_seed_from_template` and `languages_delete` (FR-007, FR-008).
   - **Red first**: in `languages.write.mcp.feature`: seed a created draft twice after adding English words →
     counts, then zeros; seed `es` (active) → CONFLICT "not in setup"; seed an unknown code → NOT_FOUND; delete
     `haitian-creole` → `{deleted: true, code}` then `languages_get` NOT_FOUND; delete `en` → CONFLICT containing

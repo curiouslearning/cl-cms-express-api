@@ -104,6 +104,35 @@ export function languagesTools(deps: LanguagesServiceDeps): ToolModule {
         description: `Moves a language to another status. ${RETIRING}`,
         subject: { field: 'languageCode', of: ({ code }) => code },
       }),
+      defineTool({
+        name: 'languages_seed_from_template',
+        title: 'Seed a language from the template',
+        description:
+          'Copies the English template words and sentences into a language that is in setup (draft); graphemes, phonemes and syllables are never copied. Texts the language already has are skipped, so calling it again is safe. Returns how many words and sentences this call created. A language that is not a draft is refused (CONFLICT).',
+        inputSchema: languageCodeInput,
+        outputSchema: seededSchema,
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+        requires: 'edit',
+        handler: (ctx, { code }) => {
+          touch(ctx, code);
+          return service.seedFromTemplate(code);
+        },
+      }),
+      defineTool({
+        name: 'languages_delete',
+        title: 'Delete a language',
+        description:
+          'Permanently deletes a language that has no content: no games, graphemes, phonemes, words, library assets or app contents. A language in use cannot be deleted (CONFLICT): retire it instead with languages_change_status.',
+        inputSchema: languageCodeInput,
+        outputSchema: z.object({ deleted: z.literal(true), code: z.string() }),
+        annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false },
+        requires: 'edit',
+        handler: async (ctx, { code }) => {
+          touch(ctx, code);
+          await service.remove(code);
+          return { deleted: true as const, code };
+        },
+      }),
     ],
   };
 }

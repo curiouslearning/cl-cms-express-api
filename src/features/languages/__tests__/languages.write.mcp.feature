@@ -1,4 +1,4 @@
-Feature: Languages write tools: create (with seeding), update (spec 022 T004)
+Feature: Languages write tools: create (with seeding), update, seed from the template, delete (spec 022 T004, T006)
   Every write logs one "mcp tool write" line naming the language (languageCode), success or not.
 
   @tool:languages_create
@@ -88,4 +88,77 @@ Feature: Languages write tools: create (with seeding), update (spec 022 T004)
     Then the result is an error "FORBIDDEN"
     Given an "edit" token owned by a "contributor"
     When I call the tool "languages_update" with {"code":"es","displayName":"X"}
+    Then the result is an error "FORBIDDEN"
+
+  @tool:languages_seed_from_template
+  Scenario: A draft language is seeded from the English template, and seeding again creates nothing
+    Given an "edit" token owned by a "user"
+    And an admin sends POST "/api/words" with {"languageCode":"en","text":"cat","segments":[]}
+    And an admin sends POST "/api/sentences" with {"languageCode":"en","text":"I see a cat."}
+    When I call the tool "languages_create" with {"code":"de","displayName":"German"}
+    And I call the tool "languages_seed_from_template" with {"code":"de"}
+    Then the result equals {"words":1,"sentences":1}
+    When I call the tool "languages_seed_from_template" with {"code":"de"}
+    Then the result equals {"words":0,"sentences":0}
+    When I call the tool "languages_get" with {"code":"de"}
+    Then the result "counts" equals {"graphemes":0,"phonemes":0,"words":1,"sentences":1}
+    And the app should have logged 2 "mcp tool write" lines for "languages_seed_from_template" with "languageCode" equal to "de" and ok true
+
+  @tool:languages_seed_from_template
+  Scenario: Only a language in setup is seeded; an unknown one is NOT_FOUND
+    Given an "edit" token owned by an "admin"
+    When I call the tool "languages_seed_from_template" with {"code":"es"}
+    Then the result is an error "CONFLICT"
+    And the error message should include "is not in setup"
+    And the app should have logged 1 "mcp tool write" line for "languages_seed_from_template" with "languageCode" equal to "es" and ok false
+    When I call the tool "languages_seed_from_template" with {"code":"zz"}
+    Then the result is an error "NOT_FOUND"
+
+  @tool:languages_seed_from_template
+  Scenario: Seeding is safe to repeat and is not destructive
+    Given an "edit" token owned by an "admin"
+    When I list the tools
+    Then the listed tool "languages_seed_from_template" should be annotated idempotent
+    And the listed tool "languages_seed_from_template" should not be annotated destructive
+
+  @tool:languages_delete
+  Scenario: A language without content is deleted
+    Given an "edit" token owned by a "user"
+    When I call the tool "languages_delete" with {"code":"haitian-creole"}
+    Then the result equals {"deleted":true,"code":"haitian-creole"}
+    And the app should have logged 1 "mcp tool write" line for "languages_delete" with "languageCode" equal to "haitian-creole" and ok true
+    When I call the tool "languages_get" with {"code":"haitian-creole"}
+    Then the result is an error "NOT_FOUND"
+    When I call the tool "languages_delete" with {"code":"haitian-creole"}
+    Then the result is an error "NOT_FOUND"
+
+  @tool:languages_delete
+  Scenario: A language in use is not deleted: the error says to retire it instead
+    Given an "edit" token owned by an "admin"
+    When I call the tool "languages_delete" with {"code":"en"}
+    Then the result is an error "CONFLICT"
+    And the error message should include "cannot be deleted; retire it instead"
+    And the app should have logged 1 "mcp tool write" line for "languages_delete" with "languageCode" equal to "en" and ok false
+    When I call the tool "languages_get" with {"code":"en"}
+    Then the result is not an error
+
+  @tool:languages_delete
+  Scenario: A language whose library has words is in use too, even while in setup
+    Given an "edit" token owned by an "admin"
+    And an admin sends POST "/api/words" with {"languageCode":"en","text":"cat","segments":[]}
+    When I call the tool "languages_create" with {"code":"de","displayName":"German","seedFromTemplate":true}
+    And I call the tool "languages_delete" with {"code":"de"}
+    Then the result is an error "CONFLICT"
+    And the error message should include "retire it instead"
+
+  @tool:languages_delete
+  Scenario: Deleting is destructive, and an upload token neither sees nor calls it
+    Given an "edit" token owned by an "admin"
+    When I list the tools
+    Then the listed tool "languages_delete" should be annotated destructive
+    Given an "upload" token owned by an "admin"
+    When I list the tools
+    Then the listed tools should not include "languages_delete"
+    And the listed tools should not include "languages_seed_from_template"
+    When I call the tool "languages_delete" with {"code":"haitian-creole"}
     Then the result is an error "FORBIDDEN"

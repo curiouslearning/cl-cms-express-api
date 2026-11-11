@@ -147,8 +147,8 @@ A feature publishes tools as one `ToolModule`; the registry never imports a feat
     `*.mcp.api.steps.ts` so `npm run test:db` runs it too). The contract test (`mcp.contract.feature`) fails for a
     registered tool without its entry or its tagged scenario, and for an entry without a tool.
 
-Per-feature tool tickets blocked by CLT-155: manifests, gameplay data, game library, review, publish request, and the
-rest of the languages module (CLT-156). The persistent audit log is CLT-145; MCP resources are CLT-131.
+Per-feature tool tickets blocked by CLT-155: manifests (CLT-157), gameplay data, game library, review and publish
+request. The persistent audit log is CLT-145; MCP resources are CLT-131.
 
 ## Tools
 
@@ -418,6 +418,24 @@ its content, existing manifests and published output are untouched, and it is re
 destructive. Returns the language with its new `status` and `allowedTransitions`. A move the machine refuses is
 `CONFLICT` with `details { from, to, allowed }` and a message naming each allowed move and its label (for example
 `From retired it can move to: active (Reactivate)`).
+
+### `languages_seed_from_template`
+
+- **Requires**: `edit`
+- **Annotations**: readOnly=false, destructive=false, idempotent=true
+
+Input `{ code }`. Copies the English template words and sentences into a `draft` language (graphemes, phonemes and
+syllables are never copied); texts it already has are skipped, so repeating it is safe. Returns `{ words, sentences }`
+this call created. A language that is not a draft is `CONFLICT` (`is not in setup`); an unknown one `NOT_FOUND`.
+
+### `languages_delete`
+
+- **Requires**: `edit`
+- **Annotations**: readOnly=false, destructive=true, idempotent=false
+
+Input `{ code }`. Permanently deletes a language with no content. Returns `{ deleted: true, code }`. A language in use
+(games, graphemes, phonemes, words, library assets or app contents) is `CONFLICT` with a message ending `; retire it
+instead` (use `languages_change_status`); an unknown one is `NOT_FOUND`.
 
 ## The upsert workflow
 
