@@ -5,8 +5,14 @@ import { assertObjectKey, type ObjectStore, type PutResult } from './object-stor
 
 /** The parts of a `@google-cloud/storage` File the driver uses (a fake implements it in tests). */
 export interface GcsFile {
-  /** The stream emits `metadata` (the stored object's resource, with `md5Hash` in base64) when the upload completes. */
+  /**
+   * The stream finishes once the upload response is in. It does not emit that response to the caller (in
+   * `@google-cloud/storage` 8.3.0 only `uri`, `progress` and `response` are forwarded; `metadata` is consumed
+   * internally): the client stores it on the File as `metadata` instead.
+   */
   createWriteStream: (options: { contentType: string; resumable: boolean }) => NodeJS.WritableStream;
+  /** The object's resource as the client last received it: after an upload, the response, with `md5Hash` in base64. */
+  readonly metadata: { md5Hash?: string | undefined };
   download: () => Promise<[Buffer]>;
   getMetadata: () => Promise<[{ contentType?: string | undefined }, ...unknown[]]>;
   exists: () => Promise<[boolean]>;
@@ -33,14 +39,13 @@ export function createGcsObjectStore(bucket: GcsBucket): ObjectStore {
     return bucket.file(key);
   };
 
-  /** One non-resumable upload; the checksum is the MD5 in the upload response, so nothing is read back. */
+  /**
+   * One non-resumable upload; the checksum is the MD5 in the upload response, which the client sets as the File's
+   * metadata before the stream finishes, so nothing is read back (CLT-189: the stream itself never emits it).
+   */
   const upload = async (target: GcsFile, source: Readable, size: number, contentType: string): Promise<PutResult> => {
-    const sink = target.createWriteStream({ contentType, resumable: false });
-    let md5Hash: unknown;
-    sink.once('metadata', (metadata: { md5Hash?: unknown }) => {
-      md5Hash = metadata.md5Hash;
-    });
-    await pipeline(source, sink);
+    await pipeline(source, target.createWriteStream({ contentType, resumable: false }));
+    const md5Hash: unknown = target.metadata.md5Hash;
     if (typeof md5Hash !== 'string' || md5Hash === '') throw new Error('The storage upload response carried no MD5 checksum');
     return { size, checksum: `md5:${Buffer.from(md5Hash, 'base64').toString('hex')}` };
   };
