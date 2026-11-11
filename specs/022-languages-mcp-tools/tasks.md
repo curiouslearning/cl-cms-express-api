@@ -44,7 +44,7 @@ scenarios and (for a write tool) its `WRITE_SAMPLES` entry, or the contract and 
 
 ## Phase 2: Languages tools
 
-- [ ] T003 [US1] `languages_list` status filter and description; `languages_get` (FR-001..FR-003).
+- [X] T003 [US1] `languages_list` status filter and description; `languages_get` (FR-001..FR-003).
   - **Red first**: `languages.mcp.feature`: `{}` matches `GET /api/languages`; `{ "status": ["draft","active"] }`
     matches `GET /api/languages?status=draft,active`; `status: []` and `status: ["gone"]` are VALIDATION; the listed
     description includes `status: ["draft", "active"]`; the listed output schema describes `status` as draft, active,

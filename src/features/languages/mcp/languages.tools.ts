@@ -1,25 +1,11 @@
 import { z } from 'zod';
 import { defineTool, type ToolModule } from '@/features/mcp';
 import { createLanguagesService, type LanguagesServiceDeps } from '../languages.service';
+import { languageCodeInput, languageOutputSchema, listLanguagesInput } from './languages.tool-schemas';
 
-const languageSchema = z.object({
-  code: z.string(),
-  tagId: z.string(),
-  displayName: z.string(),
-  displayNameNative: z.string(),
-  languageInEnglishName: z.string(),
-  description: z.string(),
-  createdAt: z.string(),
-  gamesInProduction: z.number(),
-  gamesInDevelopment: z.number(),
-  status: z.string().describe('The language\'s state in the status machine (for example in development, or in production).'),
-  allowedTransitions: z.array(z.string()).describe('The states the status may move to.'),
-  script: z.string().describe('The writing system, as the CMS records it.'),
-  direction: z.string().describe('Text direction: "ltr" or "rtl". For "rtl" scripts keep word segments in reading order, never reversed.'),
-  counts: z.object({ graphemes: z.number(), phonemes: z.number(), words: z.number(), sentences: z.number() }),
-});
+const READ = { readOnlyHint: true, destructiveHint: false, idempotentHint: true } as const;
 
-/** The languages tools (spec 021 D6): `languages_list` now; the language library's CLT-156 extends this module. */
+/** The languages tools (spec 021 D6, spec 022): reads for any token. */
 export function languagesTools(deps: LanguagesServiceDeps): ToolModule {
   const service = createLanguagesService(deps);
   return {
@@ -28,12 +14,23 @@ export function languagesTools(deps: LanguagesServiceDeps): ToolModule {
         name: 'languages_list',
         title: 'List languages',
         description:
-          'Every content language, with its code (the value every other tool takes as "language"), names, status, script, text direction (ltr or rtl), library counts and how many games use it. Call this first when you do not know the language code.',
-        inputSchema: z.object({}).strict(),
-        outputSchema: z.object({ languages: z.array(languageSchema) }),
-        annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+          'Every content language, with its code (the value every other tool takes as "language"), names, status (draft = in setup, active, retired), the statuses it may move to, script, text direction (ltr or rtl), library counts and how many games use it. Call this first when you do not know the language code. When you are choosing a language to write content into, pass status: ["draft", "active"] (a retired language is hidden from pickers).',
+        inputSchema: listLanguagesInput,
+        outputSchema: z.object({ languages: z.array(languageOutputSchema) }),
+        annotations: READ,
         requires: 'read',
-        handler: async () => ({ languages: await service.list() }),
+        handler: async (_ctx, { status }) => ({ languages: await service.list(status) }),
+      }),
+      defineTool({
+        name: 'languages_get',
+        title: 'Get a language',
+        description:
+          'One language by code: names, status, the statuses it may move to, script, direction and its completeness counts (graphemes, phonemes, words, sentences).',
+        inputSchema: languageCodeInput,
+        outputSchema: languageOutputSchema,
+        annotations: READ,
+        requires: 'read',
+        handler: (_ctx, { code }) => service.get(code),
       }),
     ],
   };

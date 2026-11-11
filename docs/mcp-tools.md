@@ -360,13 +360,29 @@ already have sounds), then syllables and sentences.
 
 ### Languages
 
+The languages tools call the languages service, so they answer what the REST languages API answers. A language's
+`code` is permanent; its `status` moves through the machine `draft` (In setup) → `active` ⇄ `draft`, `draft` /
+`active` → `retired`, `retired` → `active`. The reads are open to any token; the writes need an `edit` token whose
+owner is an editor, and each logs `languageCode` on its write line.
+
 ### `languages_list`
 
 - **Requires**: `read`
 - **Annotations**: readOnly=true, destructive=false, idempotent=true
 
-No input. Returns `{ languages }`: the array `GET /api/languages` returns (code, names, games in production and in
-development, `status`, `allowedTransitions`, `script`, `direction` (`ltr` or `rtl`) and the library `counts`). The `code` is what every other tool takes as `language`. An `upload` token can call it.
+Input `{ status? }`: a non-empty list of `draft`, `active`, `retired` (left out: every language). Returns
+`{ languages }`: the array `GET /api/languages[?status=…]` returns (code, names, games in production and in
+development, `status`, `allowedTransitions`, `script`, `direction` (`ltr` or `rtl`) and the library `counts`). The
+`code` is what every other tool takes as `language`. The description tells the model to pass
+`status: ["draft", "active"]` when it chooses a language to write into. An `upload` token can call it.
+
+### `languages_get`
+
+- **Requires**: `read`
+- **Annotations**: readOnly=true, destructive=false, idempotent=true
+
+Input `{ code }` (normalised as on REST: trimmed, lower case). Returns the language as `GET /api/languages/:code`
+does, with its completeness `counts`. An unknown code is `NOT_FOUND`.
 
 ## The upsert workflow
 

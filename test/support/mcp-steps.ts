@@ -451,6 +451,37 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
     expect(ctx.logs.filter((l) => l.includes(text))).toEqual([]);
   });
 
+  const listedTool = (name: string): ListedTool => {
+    const found = (listed ?? []).find((t) => t.name === name);
+    if (!found) throw new Error(`${name} is not listed`);
+    return found;
+  };
+  /** A property of a listed JSON Schema by dotted path; array levels are stepped through (`languages.status`). */
+  const schemaField = (schema: unknown, dotted: string): Record<string, unknown> | undefined =>
+    dotted.split('.').reduce<Record<string, unknown> | undefined>((node, key) => {
+      const items = node?.['type'] === 'array' ? (node['items'] as Record<string, unknown> | undefined) : node;
+      return (items?.['properties'] as Record<string, Record<string, unknown>> | undefined)?.[key];
+    }, schema as Record<string, unknown>);
+
+  then(/^the listed tool "(.*)" output field "(.*)" should be described with "(.*)"$/, (name: string, dotted: string, text: string) => {
+    expect(String(schemaField(listedTool(name).outputSchema, dotted)?.['description'])).toContain(text);
+  });
+  then(/^the listed tool "(.*)" output schema should not mention "(.*)"$/, (name: string, text: string) => {
+    expect(JSON.stringify(listedTool(name).outputSchema)).not.toContain(text);
+  });
+  then(/^the listed tool "(.*)" input field "(.*)" should be the enum "(.*)"$/, (name: string, dotted: string, values: string) => {
+    expect(schemaField(listedTool(name).inputSchema, dotted)?.['enum']).toEqual(values.split(','));
+  });
+  then(/^the listed tool "(.*)" should not be annotated destructive$/, (name: string) => {
+    expect(listedTool(name).annotations.destructiveHint).toBe(false);
+  });
+  then(/^the listed tool "(.*)" should be annotated idempotent$/, (name: string) => {
+    expect(listedTool(name).annotations.idempotentHint).toBe(true);
+  });
+  then(/^the result equals (\{.*\})$/, (json: string) => {
+    expect((result as { structuredContent?: unknown } | undefined)?.structuredContent).toEqual(JSON.parse(fill(json)));
+  });
+
   then(/^the listed tool "(.*)" should be annotated read-only$/, (name: string) => {
     expect((listed ?? []).find((t) => t.name === name)?.annotations.readOnlyHint).toBe(true);
   });
