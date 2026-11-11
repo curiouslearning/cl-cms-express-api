@@ -27,7 +27,7 @@ scenarios and (for a write tool) its `WRITE_SAMPLES` entry, or the contract and 
     subject, and a step `the app should have logged N "mcp tool write" lines? with the field "f" equal to "v"`;
     `docs/mcp-tools.md` Conventions and "Add a tool module" step 6 describe subjects.
 
-- [ ] T002 [US6] `changeStatusTool` builder (FR-009).
+- [X] T002 [US6] `changeStatusTool` builder (FR-009).
   - **Red first**: `src/shared/state-machine/__tests__/state-machine.tools.feature` with a dummy review machine
     (`pending → approved | rejected`, `approved → published | pending`, `rejected → pending`, `published` final; labels
     and a confirm text) and id input `{ reviewId: uuid }`, registered on a real `createMcpRegistry`: the tool is

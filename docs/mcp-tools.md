@@ -132,10 +132,18 @@ A feature publishes tools as one `ToolModule`; the registry never imports a feat
    `ctx.touched([id], 'snapshotId')`, `ctx.touched([code], 'languageCode')`, `ctx.touched([id], 'manifestId')`. One
    value is logged as a string, several as a list. Any other name (`tokenId`, `email`, ...) throws: the call answers
    `INTERNAL`. No registry change is needed for a new subject.
-7. **Errors.** Throw the feature's `AppError`s; the registry maps them to the codes above. Never return a cause.
-8. **Register** it in `buildCms` (`src/app.ts`): `mcp.register(<feature>Tools({ ... }))`, with the feature's ports.
-9. **Catalogue.** Add a `### \`tool_name\`` entry below, with the `Requires` and `Annotations` lines the tool really has.
-10. **Scenarios.** Tag at least one scenario per tool `@tool:<name>` in a `*.mcp.feature` file (steps in a
+7. **Status changes.** A record with a state machine (`src/shared/state-machine`) gets its `<domain>_change_status`
+   tool from `changeStatusTool({ domain, noun, machine, id, changeStatus, output, description?, blockedTargets?,
+   subject? })`: the `status` enum, the description (states, moves with their labels and confirmation texts, final
+   states) and the refusal text come from the machine. `id` is the record's id input (`{ code }`, `{ reviewId }`, ...);
+   `blockedTargets: { states, reason }` refuses some targets to AI clients with `FORBIDDEN` before the service is called;
+   `subject: { field, of }` records the record for the write log. A move the machine refuses is `CONFLICT` with
+   `details { from, to, allowed }` and a message naming each allowed move and its label. `languages_change_status` is
+   the first user.
+8. **Errors.** Throw the feature's `AppError`s; the registry maps them to the codes above. Never return a cause.
+9. **Register** it in `buildCms` (`src/app.ts`): `mcp.register(<feature>Tools({ ... }))`, with the feature's ports.
+10. **Catalogue.** Add a `### \`tool_name\`` entry below, with the `Requires` and `Annotations` lines the tool really has.
+11. **Scenarios.** Tag at least one scenario per tool `@tool:<name>` in a `*.mcp.feature` file (steps in a
     `*.mcp.api.steps.ts` so `npm run test:db` runs it too). The contract test (`mcp.contract.feature`) fails for a
     registered tool without its entry or its tagged scenario, and for an entry without a tool.
 
