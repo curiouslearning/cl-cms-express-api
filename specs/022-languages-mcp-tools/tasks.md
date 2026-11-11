@@ -82,6 +82,38 @@ scenarios and (for a write tool) its `WRITE_SAMPLES` entry, or the contract and 
   - **Add**: the two tools, `WRITE_SAMPLES` entries, catalogue entries; drop "the rest of the languages module
     (CLT-156)" from the pending-tickets line in `docs/mcp-tools.md`.
 
+## Phase 3: QA follow-ups (QA verdict: PASS WITH ISSUES)
+
+Each is its own commit, scenarios red first, all gates before the commit (run one at a time).
+
+- [ ] T007 [US2] A 5xx seeding failure after `languages_create` stays INTERNAL and is logged (QA 1; research R6).
+  - **Red first**: `languages.tools.service.feature`: a seed port that throws a `ServiceUnavailableError` (503), and
+    one that throws a `CorruptStateError` (500), make the call INTERNAL, with the cause logged at error level, and the
+    language still exists as a draft.
+  - **Fix**: `languages.tools.ts` wraps a seed failure as CONFLICT only when it is an `AppError` with `status < 500`.
+
+- [ ] T008 [US2] The "created but not seeded" CONFLICT points only to `languages_seed_from_template` (QA 2; research R10).
+  - **Red first**: `mcp.errors.service.feature`: an `AppError` given its own next step with `withNextStep(error,
+    text)` ends with that text instead of the code's hint; with `withNextStep(error, null)` the message is the reason
+    alone; the code, details and the plain mapping are unchanged. `languages.tools.service.feature` asserts the whole
+    message of the known seeding failure, so the generic CONFLICT hint ("call the tool again", "dry run") is absent.
+  - **Add**: `withNextStep` in `src/features/mcp/mcp.errors.ts` (exported from the index); `languages_create` uses it.
+
+- [ ] T009 [US6] A target blocked for AI: no "ask an admin for a token" hint, and an unknown id is NOT_FOUND first
+  (QA 3; research R4, R11).
+  - **Red first**: `state-machine.tools.feature`: the blocked-target FORBIDDEN message is the builder's text and a
+    next step that names the CMS, without the generic FORBIDDEN hint; with the builder's `assertExists` option an
+    unknown id moved to a blocked target is NOT_FOUND and the service is not called; without it the FORBIDDEN comes
+    first (the documented trade-off).
+  - **Fix**: `state-machine.tools.ts`: `withNextStep` on the FORBIDDEN; optional `assertExists(id)`, called only when
+    the target is blocked, before the FORBIDDEN.
+
+- [ ] T010 [US2, US3] Coverage gaps (QA 4), test only.
+  - **Scenarios**: `languages_change_status` to the language's own status → CONFLICT with `details.allowed`;
+    `languages_update` with only `{ code }` → the language unchanged (equals `GET /api/languages/:code`);
+    `languages_create` with a taken code and `seedFromTemplate: true` → CONFLICT "already exists" and (service level)
+    the seeding port is never called.
+
 ## Dependencies
 
 T001 → T002 (the builder records subjects) → T005. T003 → T004 → T006 (shared schemas file and feature file). T005
