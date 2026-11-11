@@ -92,7 +92,7 @@ Each is its own commit, scenarios red first, all gates before the commit (run on
     language still exists as a draft.
   - **Fix**: `languages.tools.ts` wraps a seed failure as CONFLICT only when it is an `AppError` with `status < 500`.
 
-- [ ] T008 [US2] The "created but not seeded" CONFLICT points only to `languages_seed_from_template` (QA 2; research R10).
+- [X] T008 [US2] The "created but not seeded" CONFLICT points only to `languages_seed_from_template` (QA 2; research R10).
   - **Red first**: `mcp.errors.service.feature`: an `AppError` given its own next step with `withNextStep(error,
     text)` ends with that text instead of the code's hint; with `withNextStep(error, null)` the message is the reason
     alone; the code, details and the plain mapping are unchanged. `languages.tools.service.feature` asserts the whole

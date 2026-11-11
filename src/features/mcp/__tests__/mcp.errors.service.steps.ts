@@ -15,7 +15,7 @@ import {
   UnsupportedMediaTypeError,
   ValidationError,
 } from '@/shared/http/errors';
-import { createMcpRegistry, type McpRegistry, type Requires, type TokenPermission, type TouchedField, type ToolResult } from '../index';
+import { createMcpRegistry, withNextStep, type McpRegistry, type Requires, type TokenPermission, type TouchedField, type ToolResult } from '../index';
 import { capturingLogger, makeContext, makeTool } from './mcp.test-support';
 
 const THROWERS: Record<string, () => Error> = {
@@ -37,6 +37,9 @@ const THROWERS: Record<string, () => Error> = {
     return parsed.success ? new Error('unreachable') : parsed.error;
   },
   UnprocessableEntityError: () => new UnprocessableEntityError('SECRET_CAUSE', 'secret cause'),
+  'ConflictError with its own next step': () =>
+    withNextStep(new CodedConflictError('SOME_CONFLICT', 'Bad value', { kept: true }), 'Use the other tool instead.'),
+  'ForbiddenError with no next step': () => withNextStep(new ForbiddenError('Only a person can do this'), null),
 };
 
 const steps: StepDefinitions = ({ given, when, then }) => {
@@ -180,6 +183,10 @@ const steps: StepDefinitions = ({ given, when, then }) => {
 
   then(/^the failure message should not contain "(.*)"$/, (text: string) => {
     expect(failure().message).not.toContain(text);
+  });
+
+  then(/^the failure message should be "(.*)"$/, (text: string) => {
+    expect(failure().message).toBe(text);
   });
 
   then(/^the failure message should start with "(.*)"$/, (text: string) => {

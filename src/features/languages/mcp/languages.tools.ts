@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { defineTool, type ToolContext, type ToolModule } from '@/features/mcp';
+import { defineTool, withNextStep, type ToolContext, type ToolModule } from '@/features/mcp';
 import { AppError, ConflictError } from '@/shared/http/errors';
 import { changeStatusTool } from '@/shared/state-machine';
 import { createLanguagesService, type LanguagesServiceDeps } from '../languages.service';
@@ -73,8 +73,13 @@ export function languagesTools(deps: LanguagesServiceDeps): ToolModule {
             // The language exists now: for a refusal (a 4xx) say so, and how to finish (seeding skips what is there),
             // rather than lose the create. A server-side failure (5xx, or not an AppError) passes through: INTERNAL, logged.
             if (!(error instanceof AppError) || error.status >= 500) throw error;
-            throw new ConflictError(
-              `Language "${language.code}" was created as a draft, but seeding it from the template failed: ${error.message.replace(/\.$/, '')}. Call languages_seed_from_template to retry (seeding skips what is already there)`,
+            // Its own next step only: the generic CONFLICT hint ("call the tool again") would send the model back to
+            // languages_create, which now answers "already exists".
+            throw withNextStep(
+              new ConflictError(
+                `Language "${language.code}" was created as a draft, but seeding it from the template failed: ${error.message.replace(/\.$/, '')}`,
+              ),
+              'Call languages_seed_from_template with this code to finish seeding (it skips what is already there); do not call languages_create again.',
             );
           }
           return { language: await service.get(language.code), seeded };

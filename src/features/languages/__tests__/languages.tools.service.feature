@@ -6,8 +6,8 @@ Feature: languages_create when seeding fails after the language is created (spec
     Given the template seeding fails with a conflict "is not in setup"
     When an editor calls languages_create for "de" with seedFromTemplate true
     Then the call should fail with "CONFLICT"
-    And the failure message should include "was created as a draft, but seeding it from the template failed: is not in setup."
-    And the failure message should include "Call languages_seed_from_template to retry"
+    And the failure message should be "Language "de" was created as a draft, but seeding it from the template failed: is not in setup. Call languages_seed_from_template with this code to finish seeding (it skips what is already there); do not call languages_create again."
+    And the failure message should not include "dry run"
     And the language "de" should exist as a "draft"
     And the write log line should carry the language code "de" with ok false
 

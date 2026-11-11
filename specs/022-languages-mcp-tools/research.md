@@ -118,3 +118,20 @@ MCP scenarios live in `src/features/languages/__tests__/languages.*.mcp.feature`
 builder's reuse scenarios (dummy review machine) are service-level, in `src/shared/state-machine/__tests__/`, against
 a real `createMcpRegistry` with a fake principal resolver. The authorization scenario (`mcp.authorization.mcp.feature`)
 covers the new write tools through `WRITE_SAMPLES`; its log check accepts any named subject.
+
+## R10. Replacing the generic next-step hint (T008, QA finding 2)
+
+**Decision**: `withNextStep(error, nextStep)` in `src/features/mcp/mcp.errors.ts` (exported from the index) marks a
+thrown `AppError` with its own next-step sentence, stored under a private symbol; `mapThrown` passes it to
+`toolError`, which uses it instead of the code's hint (`null`: no sentence is appended). The code, details and the
+REST behaviour are unchanged. `languages_create` uses it for the "created as a draft, seeding failed" CONFLICT, whose
+whole message is now: `Language "<code>" was created as a draft, but seeding it from the template failed: <reason>.
+Call languages_seed_from_template with this code to finish seeding (it skips what is already there); do not call
+languages_create again.`
+
+**Rationale**: the generic CONFLICT hint ("resolve the conflict, then call the tool again") sent the model back to
+`languages_create`, which then answers "already exists". The mechanism is generic (the registry still imports no
+feature) so any tool whose cure is not "call me again" can use it.
+
+**Alternatives**: a `nextStep` field on `AppError` in `src/shared/http/errors.ts` (puts an MCP concern on every HTTP
+error); a new `ToolError` thrown from handlers (a second error path besides `AppError`).

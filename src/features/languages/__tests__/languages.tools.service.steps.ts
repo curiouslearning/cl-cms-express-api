@@ -61,6 +61,9 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   then(/^the failure message should include "(.*)"$/, (text: string) => {
     expect(failure().message).toContain(text);
   });
+  then(/^the failure message should be "(.*)"$/, (text: string) => {
+    expect(failure().message).toBe(text);
+  });
   then(/^the failure message should not include "(.*)"$/, (text: string) => {
     expect(failure().message).not.toContain(text);
   });

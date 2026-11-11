@@ -141,6 +141,9 @@ A feature publishes tools as one `ToolModule`; the registry never imports a feat
    `details { from, to, allowed }` and a message naming each allowed move and its label. `languages_change_status` is
    the first user.
 8. **Errors.** Throw the feature's `AppError`s; the registry maps them to the codes above. Never return a cause.
+   When the code's generic next step would mislead (a `CONFLICT` cured by another tool, a `FORBIDDEN` no other token
+   can lift), throw `withNextStep(error, 'Do this instead.')` (from `@/features/mcp`) to replace it, or
+   `withNextStep(error, null)` when the reason already says what to do.
 9. **Register** it in `buildCms` (`src/app.ts`): `mcp.register(<feature>Tools({ ... }))`, with the feature's ports.
 10. **Catalogue.** Add a `### \`tool_name\`` entry below, with the `Requires` and `Annotations` lines the tool really has.
 11. **Scenarios.** Tag at least one scenario per tool `@tool:<name>` in a `*.mcp.feature` file (steps in a

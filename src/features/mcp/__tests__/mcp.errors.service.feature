@@ -202,3 +202,16 @@ Feature: callTool checks permission, validates input, maps errors and logs write
       | email    |
       | msg      |
       | Bad-Code |
+
+  Scenario: An error can carry its own next step in place of the code's generic hint (spec 022 T008)
+    Given a registered tool "a_edit" that requires "edit" whose handler throws a ConflictError with its own next step
+    When an "edit" token owned by an "admin" calls "a_edit" with {}
+    Then the call should fail with "CONFLICT"
+    And the failure message should be "Bad value. Use the other tool instead."
+    And the failure details should be {"kept":true}
+
+  Scenario: An error can carry no next step at all, when its reason already says what to do
+    Given a registered tool "a_edit" that requires "edit" whose handler throws a ForbiddenError with no next step
+    When an "edit" token owned by an "admin" calls "a_edit" with {}
+    Then the call should fail with "FORBIDDEN"
+    And the failure message should be "Only a person can do this."
