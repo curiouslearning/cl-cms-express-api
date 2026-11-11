@@ -162,3 +162,22 @@ Feature: Languages write tools: create (with seeding), update, seed from the tem
     And the listed tools should not include "languages_seed_from_template"
     When I call the tool "languages_delete" with {"code":"haitian-creole"}
     Then the result is an error "FORBIDDEN"
+
+  @tool:languages_update
+  Scenario: An update with only the code changes nothing and answers the language (T010)
+    Given an "edit" token owned by an "admin"
+    When I call the tool "languages_update" with {"code":"es"}
+    Then the result equals the REST response of GET "/api/languages/es"
+    And the result "displayName" equals "Spanish"
+    And the result "displayNameNative" equals "Español"
+
+  @tool:languages_create
+  Scenario: A taken code with seedFromTemplate is a CONFLICT and nothing is seeded (T010)
+    Given an "edit" token owned by an "admin"
+    And an admin sends POST "/api/words" with {"languageCode":"en","text":"cat","segments":[]}
+    When I call the tool "languages_create" with {"code":"es","displayName":"Spanish again","seedFromTemplate":true}
+    Then the result is an error "CONFLICT"
+    And the error message should include "already exists"
+    And the error message should not include "was created as a draft"
+    When I call the tool "languages_get" with {"code":"es"}
+    Then the result "counts.words" equals 0

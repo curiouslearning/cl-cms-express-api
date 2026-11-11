@@ -320,6 +320,10 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
     expect((result as { message?: string } | undefined)?.message).toContain(fill(text));
   });
 
+  then(/^the error message should not include "(.*)"$/, (text: string) => {
+    expect((result as { message?: string } | undefined)?.message).not.toContain(fill(text));
+  });
+
   then('the token should authenticate to nothing', async () => {
     expect(await authenticate()).toBeNull();
   });

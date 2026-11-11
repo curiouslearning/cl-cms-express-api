@@ -24,12 +24,14 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   let registry: McpRegistry;
   let lines: Record<string, unknown>[];
   let result: ToolResult | undefined;
+  let seedCalls: number;
 
   beforeEach(() => {
     repository = createMockLanguagesRepository();
     lines = [];
     seed = () => Promise.resolve({ words: 0, sentences: 0 });
     result = undefined;
+    seedCalls = 0;
   });
 
   const failure = () => {
@@ -51,7 +53,10 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   when(/^an editor calls languages_create for "(.*)" with seedFromTemplate (true|false)$/, async (code: string, flag: string) => {
     const logger = createLogger({ level: 'debug', write: (line) => lines.push(JSON.parse(line) as Record<string, unknown>) });
     registry = createMcpRegistry({ resolvePrincipal: () => Promise.resolve(null), logger });
-    registry.register(languagesTools({ repository, listLangContent: () => Promise.resolve([]), seedFromTemplate: () => seed() }));
+    registry.register(languagesTools({ repository, listLangContent: () => Promise.resolve([]), seedFromTemplate: () => {
+          seedCalls += 1;
+          return seed();
+        } }));
     result = await registry.callTool(editor, 'languages_create', { code, displayName: 'German', seedFromTemplate: flag === 'true' });
   });
 
@@ -60,6 +65,9 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   });
   then(/^the failure message should include "(.*)"$/, (text: string) => {
     expect(failure().message).toContain(text);
+  });
+  then(/^the seeding port should have been called (\d+) times?$/, (count: string) => {
+    expect(seedCalls).toBe(Number(count));
   });
   then(/^the failure message should be "(.*)"$/, (text: string) => {
     expect(failure().message).toBe(text);

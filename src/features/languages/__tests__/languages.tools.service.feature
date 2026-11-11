@@ -34,3 +34,10 @@ Feature: languages_create when seeding fails after the language is created (spec
       | error                   |
       | ServiceUnavailableError |
       | CorruptStateError       |
+
+  Scenario: A taken code with seedFromTemplate never reaches the seeding port (T010)
+    Given the template seeding fails unexpectedly
+    When an editor calls languages_create for "es" with seedFromTemplate true
+    Then the call should fail with "CONFLICT"
+    And the failure message should include "already exists"
+    And the seeding port should have been called 0 times

@@ -108,7 +108,7 @@ Each is its own commit, scenarios red first, all gates before the commit (run on
   - **Fix**: `state-machine.tools.ts`: `withNextStep` on the FORBIDDEN; optional `assertExists(id)`, called only when
     the target is blocked, before the FORBIDDEN.
 
-- [ ] T010 [US2, US3] Coverage gaps (QA 4), test only.
+- [X] T010 [US2, US3] Coverage gaps (QA 4), test only.
   - **Scenarios**: `languages_change_status` to the language's own status → CONFLICT with `details.allowed`;
     `languages_update` with only `{ code }` → the language unchanged (equals `GET /api/languages/:code`);
     `languages_create` with a taken code and `seedFromTemplate: true` → CONFLICT "already exists" and (service level)

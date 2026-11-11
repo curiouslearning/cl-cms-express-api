@@ -67,3 +67,11 @@ Feature: languages_change_status, built from the language status machine (spec 0
     Then the listed tools should not include "languages_change_status"
     When I call the tool "languages_change_status" with {"code":"es","status":"retired"}
     Then the result is an error "FORBIDDEN"
+
+  @tool:languages_change_status
+  Scenario: Moving a language to the status it already has is a CONFLICT naming the allowed moves (T010)
+    Given an "edit" token owned by an "admin"
+    When I call the tool "languages_change_status" with {"code":"es","status":"active"}
+    Then the result is an error "CONFLICT"
+    And the error message should include "From active it can move to: draft (Move to setup), retired (Retire)"
+    And the error details should include "{"from":"active","to":"active","allowed":["draft","retired"]}"
