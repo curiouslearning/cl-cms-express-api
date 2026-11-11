@@ -1,10 +1,11 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import type { Router } from 'express';
+import { Router } from 'express';
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
 import { parse } from 'yaml';
 import { featurePath } from '@test/support/test-app';
 import { buildCms, type Access } from '@/app';
+import { requireSession } from '@/shared/auth/auth';
 import { createMockRepositories } from '@/shared/data/repositories';
 
 const HTTP_METHODS = ['get', 'post', 'put', 'patch', 'delete'] as const;
@@ -84,6 +85,35 @@ const routeRolesOf = (router: Router): Map<string, string[] | undefined> => {
   return result;
 };
 
+/** True for a handler tagged by `requireSession()`. */
+const isSessionGuard = (handle: unknown): boolean =>
+  typeof handle === 'function' && (handle as { sessionOnly?: unknown }).sessionOnly === true;
+
+/**
+ * The access level each route really has (spec 024): its mount's, raised to `session` on a `signed-in` mount when a
+ * router-level `requireSession()` precedes the route or the route's own handler stack has one.
+ */
+const routeAccessOf = (router: Router, mountAccess: Access): Map<string, Access> => {
+  const result = new Map<string, Access>();
+  const stack: unknown = (router as unknown as { stack?: unknown }).stack;
+  if (!Array.isArray(stack)) return result;
+  let routerLevel = false;
+  for (const layer of stack as unknown[]) {
+    if (!isRecord(layer)) continue;
+    const route = layer['route'];
+    if (!isRecord(route)) {
+      routerLevel ||= isSessionGuard(layer['handle']);
+      continue;
+    }
+    const { path: routePath, methods, stack: routeStack } = route;
+    if (typeof routePath !== 'string' || !isRecord(methods) || !Array.isArray(routeStack)) continue;
+    const guarded = routerLevel || (routeStack as unknown[]).some((inner) => isRecord(inner) && isSessionGuard(inner['handle']));
+    const access: Access = guarded && mountAccess === 'signed-in' ? 'session' : mountAccess;
+    for (const method of Object.keys(methods).filter((m) => m !== '_all')) result.set(`${method.toUpperCase()} ${routePath}`, access);
+  }
+  return result;
+};
+
 /** How the contract classifies an operation's security, to compare with a mount's access level. */
 const accessOf = (security: SecurityRequirement[]): Access | 'unknown' => {
   const schemes = security.map((requirement) => Object.keys(requirement).sort().join('+')).sort();
@@ -129,15 +159,33 @@ const steps: StepDefinitions = ({ given, then }) => {
           const allowed = mount.access === 'public' ? [] : (roles ?? ALL_ROLES);
           guarded.set(`${method} ${toContractPath(mount.path, routePath)}`, [...allowed].sort());
         }
-        for (const route of routesOf(mount.router)) {
-          for (const method of route.methods) {
-            mounted.set(`${method.toUpperCase()} ${toContractPath(mount.path, route.path)}`, mount.access);
-          }
+        for (const [key, access] of routeAccessOf(mount.router, mount.access)) {
+          const [method = '', routePath = ''] = key.split(' ');
+          mounted.set(`${method} ${toContractPath(mount.path, routePath)}`, access);
         }
       }
     }
     // Guard against a vacuous pass if route discovery ever stops working.
     expect(mounted.size).toBeGreaterThan(40);
+  });
+
+  let sample: Map<string, Access>;
+
+  given(
+    'a signed-in mount with a session-guarded route, an unguarded route, and routes after a router-level session guard',
+    () => {
+      const noop = (): void => undefined;
+      const router = Router();
+      router.post('/guarded', requireSession(), noop);
+      router.post('/open', noop);
+      router.use(requireSession());
+      router.get('/after', noop);
+      sample = routeAccessOf(router, 'signed-in');
+    },
+  );
+
+  then('the guarded route and the routes after the router-level guard should be session, the unguarded route signed-in', () => {
+    expect(Object.fromEntries(sample)).toEqual({ 'POST /guarded': 'session', 'POST /open': 'signed-in', 'GET /after': 'session' });
   });
 
   then('every mounted route should be in the contract', () => {

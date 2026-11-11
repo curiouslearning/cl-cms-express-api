@@ -11,7 +11,7 @@ written first and seen to fail (Red) inside each task. Tasks revert newest-first
 
 ## Phase 1: Contract test sees route-level session guards
 
-- [ ] T001 [US1] Tag `requireSession()` and derive route-level session access in the contract test (FR-006, SC-002, D2).
+- [X] T001 [US1] Tag `requireSession()` and derive route-level session access in the contract test (FR-006, SC-002, D2).
   - **Red first**: `contract.feature` scenario "A route-level session guard makes its operation session-only": on a
     `signed-in` mount, a route with `requireSession()` is classified `session`, a route without it stays `signed-in`, and a
     router-level `router.use(requireSession())` applies to the routes after it.
