@@ -21,3 +21,16 @@ Feature: languages_create when seeding fails after the language is created (spec
     Given the template seeding fails unexpectedly
     When an editor calls languages_create for "de" with seedFromTemplate false
     Then the call should succeed with seeded null
+
+  Scenario Outline: A server-side seeding failure (<error>) stays INTERNAL and its cause is logged (T007)
+    Given the template seeding fails with a <error>
+    When an editor calls languages_create for "de" with seedFromTemplate true
+    Then the call should fail with "INTERNAL"
+    And the failure message should not include "was created as a draft"
+    And the cause should be logged at error level for "languages_create"
+    And the language "de" should exist as a "draft"
+
+    Examples:
+      | error                   |
+      | ServiceUnavailableError |
+      | CorruptStateError       |

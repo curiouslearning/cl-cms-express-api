@@ -84,7 +84,8 @@ use, duplicate create) still names its language; `ok` tells success from failure
 and then `service.get(code)` so the returned counts include the seeded rows. Output `{ language, seeded }` with
 `seeded: null` when not asked. If seeding throws an `AppError`, the tool throws a `ConflictError`: `Language "<code>"
 was created as a draft, but seeding it from the template failed: <reason>. Call languages_seed_from_template to retry
-(seeding skips what is already there)`. A non-`AppError` passes through (INTERNAL, logged).
+(seeding skips what is already there)`. A non-`AppError`, or an `AppError` with a 5xx status (`CorruptStateError`, `ServiceUnavailableError`, ...),
+passes through (INTERNAL, cause logged): only a refusal (4xx) is reworded (T007, QA finding 1).
 
 **Rationale**: the create cannot be undone silently and must not be retried into "already exists"; seeding is
 idempotent, so the retry is safe.

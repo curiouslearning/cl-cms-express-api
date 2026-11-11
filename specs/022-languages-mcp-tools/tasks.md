@@ -86,7 +86,7 @@ scenarios and (for a write tool) its `WRITE_SAMPLES` entry, or the contract and 
 
 Each is its own commit, scenarios red first, all gates before the commit (run one at a time).
 
-- [ ] T007 [US2] A 5xx seeding failure after `languages_create` stays INTERNAL and is logged (QA 1; research R6).
+- [X] T007 [US2] A 5xx seeding failure after `languages_create` stays INTERNAL and is logged (QA 1; research R6).
   - **Red first**: `languages.tools.service.feature`: a seed port that throws a `ServiceUnavailableError` (503), and
     one that throws a `CorruptStateError` (500), make the call INTERNAL, with the cause logged at error level, and the
     language still exists as a draft.

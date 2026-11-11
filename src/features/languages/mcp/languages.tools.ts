@@ -70,8 +70,9 @@ export function languagesTools(deps: LanguagesServiceDeps): ToolModule {
           try {
             seeded = await service.seedFromTemplate(language.code);
           } catch (error: unknown) {
-            // The language exists now: say so, and how to finish (seeding skips what is there), rather than lose the create.
-            if (!(error instanceof AppError)) throw error;
+            // The language exists now: for a refusal (a 4xx) say so, and how to finish (seeding skips what is there),
+            // rather than lose the create. A server-side failure (5xx, or not an AppError) passes through: INTERNAL, logged.
+            if (!(error instanceof AppError) || error.status >= 500) throw error;
             throw new ConflictError(
               `Language "${language.code}" was created as a draft, but seeding it from the template failed: ${error.message.replace(/\.$/, '')}. Call languages_seed_from_template to retry (seeding skips what is already there)`,
             );

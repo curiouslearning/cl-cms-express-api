@@ -1,7 +1,8 @@
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
 import { featurePath } from '@test/support/test-app';
 import { createMcpRegistry, type McpRegistry, type ToolContext, type ToolResult } from '@/features/mcp';
-import { ConflictError } from '@/shared/http/errors';
+import { ConflictError, ServiceUnavailableError } from '@/shared/http/errors';
+import { CorruptStateError } from '@/shared/state-machine';
 import { createLogger } from '@/shared/http/logging';
 import type { LanguagesRepository } from '../languages.repository';
 import { createMockLanguagesRepository } from '../languages.repository.mock';
@@ -39,6 +40,10 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   given(/^the template seeding fails with a conflict "(.*)"$/, (message: string) => {
     seed = () => Promise.reject(new ConflictError(message));
   });
+  given(/^the template seeding fails with a (ServiceUnavailableError|CorruptStateError)$/, (kind: string) => {
+    const error = kind === 'ServiceUnavailableError' ? new ServiceUnavailableError() : new CorruptStateError('language "en"', 'bogus');
+    seed = () => Promise.reject(error);
+  });
   given('the template seeding fails unexpectedly', () => {
     seed = () => Promise.reject(new Error('disk on fire'));
   });
@@ -55,6 +60,14 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   });
   then(/^the failure message should include "(.*)"$/, (text: string) => {
     expect(failure().message).toContain(text);
+  });
+  then(/^the failure message should not include "(.*)"$/, (text: string) => {
+    expect(failure().message).not.toContain(text);
+  });
+  then(/^the cause should be logged at error level for "(.*)"$/, (tool: string) => {
+    expect(lines.filter((line) => line['level'] === 'error' && line['msg'] === 'mcp tool failed')).toEqual([
+      expect.objectContaining({ tool, tokenId: 'token-1' }),
+    ]);
   });
   then(/^the language "(.*)" should exist as a "(.*)"$/, async (code: string, status: string) => {
     expect((await repository.findByCode(code))?.status).toBe(status);
