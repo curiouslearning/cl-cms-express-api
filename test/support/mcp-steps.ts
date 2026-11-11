@@ -320,6 +320,10 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
     expect((result as { message?: string } | undefined)?.message).toContain(fill(text));
   });
 
+  then(/^the error message should not include "(.*)"$/, (text: string) => {
+    expect((result as { message?: string } | undefined)?.message).not.toContain(fill(text));
+  });
+
   then('the token should authenticate to nothing', async () => {
     expect(await authenticate()).toBeNull();
   });
@@ -383,7 +387,9 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
       expect(line['tokenId']).toBe(tool?.tokenId);
       expect(line['ok']).toBe(true);
       const ids = (line['assetIds'] as unknown[] | undefined) ?? [];
-      expect({ tool: name, ids: ids.length > 0 || typeof line['snapshotId'] === 'string' }).toEqual({ tool: name, ids: true });
+      // Asset ids, or a named subject (`snapshotId`, `languageCode`, ...: a string, or a list of them).
+      const subjects = Object.entries(line).filter(([key, value]) => key !== 'tokenId' && /(Id|Code)$/.test(key) && (typeof value === 'string' || (Array.isArray(value) && value.length > 0)));
+      expect({ tool: name, ids: ids.length > 0 || subjects.length > 0 }).toEqual({ tool: name, ids: true });
     }
   });
   then('no log line contains the token or an uploaded file', () => {
@@ -435,8 +441,49 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
     expect(lines.every((l) => (l.assetIds ?? []).length === 0)).toBe(true);
   });
 
+  /** Write lines of `tool` whose named subject `field` is `value` (or holds it, when several were recorded). */
+  then(/^the app should have logged (\d+) "mcp tool write" lines? for "(.*)" with "(.*)" equal to "(.*)" and ok (true|false)$/, (count: string, name: string, field: string, value: string, ok: string) => {
+    const lines = ctx.logs
+      .map((l) => JSON.parse(l) as Record<string, unknown>)
+      .filter((l) => l['msg'] === 'mcp tool write' && l['tool'] === name && l['ok'] === (ok === 'true'))
+      .filter((l) => l[field] === fill(value) || (Array.isArray(l[field]) && (l[field] as unknown[]).includes(fill(value))));
+    expect(lines).toHaveLength(Number(count));
+    for (const line of lines) expect(line['tokenId']).toBe(tool?.tokenId);
+  });
+
   then(/^no log line should contain "(.*)"$/, (text: string) => {
     expect(ctx.logs.filter((l) => l.includes(text))).toEqual([]);
+  });
+
+  const listedTool = (name: string): ListedTool => {
+    const found = (listed ?? []).find((t) => t.name === name);
+    if (!found) throw new Error(`${name} is not listed`);
+    return found;
+  };
+  /** A property of a listed JSON Schema by dotted path; array levels are stepped through (`languages.status`). */
+  const schemaField = (schema: unknown, dotted: string): Record<string, unknown> | undefined =>
+    dotted.split('.').reduce<Record<string, unknown> | undefined>((node, key) => {
+      const items = node?.['type'] === 'array' ? (node['items'] as Record<string, unknown> | undefined) : node;
+      return (items?.['properties'] as Record<string, Record<string, unknown>> | undefined)?.[key];
+    }, schema as Record<string, unknown>);
+
+  then(/^the listed tool "(.*)" output field "(.*)" should be described with "(.*)"$/, (name: string, dotted: string, text: string) => {
+    expect(String(schemaField(listedTool(name).outputSchema, dotted)?.['description'])).toContain(text);
+  });
+  then(/^the listed tool "(.*)" output schema should not mention "(.*)"$/, (name: string, text: string) => {
+    expect(JSON.stringify(listedTool(name).outputSchema)).not.toContain(text);
+  });
+  then(/^the listed tool "(.*)" input field "(.*)" should be the enum "(.*)"$/, (name: string, dotted: string, values: string) => {
+    expect(schemaField(listedTool(name).inputSchema, dotted)?.['enum']).toEqual(values.split(','));
+  });
+  then(/^the listed tool "(.*)" should not be annotated destructive$/, (name: string) => {
+    expect(listedTool(name).annotations.destructiveHint).toBe(false);
+  });
+  then(/^the listed tool "(.*)" should be annotated idempotent$/, (name: string) => {
+    expect(listedTool(name).annotations.idempotentHint).toBe(true);
+  });
+  then(/^the result equals (\{.*\})$/, (json: string) => {
+    expect((result as { structuredContent?: unknown } | undefined)?.structuredContent).toEqual(JSON.parse(fill(json)));
   });
 
   then(/^the listed tool "(.*)" should be annotated read-only$/, (name: string) => {

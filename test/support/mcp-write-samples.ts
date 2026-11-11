@@ -29,5 +29,13 @@ export const WRITE_SAMPLES: readonly WriteSample[] = [
   { tool: 'library_upsert_assets', input: { language: 'en', type: 'syllable', dryRun: false, items: [{ text: 'be' }] }, dryRunFirst: true },
   { tool: 'library_create_snapshot', input: { language: 'en' } },
   { tool: 'library_delete_asset', input: { id: '$syllable' } },
+  // A language of its own, so the library samples above are not affected (spec 022).
+  { tool: 'languages_create', input: { code: 'mcp-sample', displayName: 'MCP sample' } },
+  { tool: 'languages_update', input: { code: 'mcp-sample', description: 'Created by the authorization scenario' } },
+  // Seeding needs a draft, so it runs before the status change; the samples create no English words, so the language
+  // stays empty and can be deleted last.
+  { tool: 'languages_seed_from_template', input: { code: 'mcp-sample' } },
+  { tool: 'languages_change_status', input: { code: 'mcp-sample', status: 'active' } },
+  { tool: 'languages_delete', input: { code: 'mcp-sample' } },
 ];
 export const SAMPLE_UPLOADS: readonly string[] = [MPEG, PNG];

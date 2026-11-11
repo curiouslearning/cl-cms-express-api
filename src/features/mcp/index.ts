@@ -13,8 +13,9 @@ export type {
   ToolDefinition,
   ToolModule,
   ToolResult,
+  TouchedField,
 } from './mcp.registry';
-export { TOOL_ERROR_CODES, type ToolError, type ToolErrorCode } from './mcp.errors';
+export { TOOL_ERROR_CODES, withNextStep, type ToolError, type ToolErrorCode } from './mcp.errors';
 export type { JsonSchema } from './mcp.schema';
 export type { McpConfig } from './mcp.config';
 export { mcpContextOf, setMcpContext } from './mcp.locals';

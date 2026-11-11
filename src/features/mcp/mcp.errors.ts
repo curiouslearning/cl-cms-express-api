@@ -40,14 +40,33 @@ const CODES: Record<string, ToolErrorCode> = {
   UNAUTHENTICATED: 'FORBIDDEN',
 };
 
-const withHint = (code: ToolErrorCode, reason: string): string => `${reason.trim().replace(/[.\s]+$/, '')}. ${HINTS[code]}`;
+/** `nextStep` replaces the code's hint; `null` leaves the reason alone (it already says what to do). */
+const withHint = (code: ToolErrorCode, reason: string, nextStep: string | null = HINTS[code]): string => {
+  const trimmed = reason.trim().replace(/[.\s]+$/, '');
+  return nextStep === null ? `${trimmed}.` : `${trimmed}. ${nextStep}`;
+};
 
-export const toolError = (code: ToolErrorCode, reason: string, details?: unknown): ToolError => ({
+export const toolError = (code: ToolErrorCode, reason: string, details?: unknown, nextStep?: string | null): ToolError => ({
   isError: true,
   code,
-  message: withHint(code, reason),
+  message: withHint(code, reason, nextStep),
   ...(details === undefined ? {} : { details }),
 });
+
+const NEXT_STEP = Symbol('mcp.nextStep');
+
+/**
+ * Gives a thrown `AppError` its own next-step sentence in place of its code's generic hint, for an error where that
+ * hint would mislead (a CONFLICT whose cure is another tool, a FORBIDDEN no other token can lift). `null`: no next
+ * step is appended, the reason already says what to do. The error is returned, so `throw withNextStep(new X(...), s)`.
+ */
+export function withNextStep<E extends AppError>(error: E, nextStep: string | null): E {
+  Object.defineProperty(error, NEXT_STEP, { value: nextStep, enumerable: false });
+  return error;
+}
+
+const nextStepOf = (error: AppError): string | null | undefined =>
+  (error as unknown as Partial<Record<typeof NEXT_STEP, string | null>>)[NEXT_STEP];
 
 /** The error a caller without permission for the named tool gets, whether or not the tool exists (no probing). */
 export const forbiddenTool = (): ToolError =>
@@ -66,7 +85,7 @@ export const invalidInput = (error: ZodError): ToolError =>
 export function mapThrown(error: unknown): { error: ToolError; cause?: unknown } {
   if (error instanceof AppError) {
     const known = CODES[error.code] ?? (error.status === 409 ? 'CONFLICT' : undefined);
-    if (known) return { error: toolError(known, error.message, error.details) };
+    if (known) return { error: toolError(known, error.message, error.details, nextStepOf(error)) };
   }
   return { error: toolError('INTERNAL', INTERNAL_REASON), cause: error };
 }

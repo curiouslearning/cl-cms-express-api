@@ -161,3 +161,57 @@ Feature: callTool checks permission, validates input, maps errors and logs write
     When an "edit" token owned by an "admin" calls "alice@example.org" with {}
     Then there should be exactly 2 "mcp tool denied" warnings
     And the last denied warning should have the tool "<invalid>"
+
+  Scenario: A write call can record a named subject, logged next to the asset ids (spec 022)
+    Given a registered tool "a_edit" that requires "edit" and records [[["de"],"languageCode"]]
+    When an "edit" token owned by an "admin" calls "a_edit" with {"text":"crmcp_abcdef0123456789 admin@example.org"}
+    Then there should be exactly 1 "mcp tool write" log line
+    And the write log line should have tool "a_edit", the token id, assetIds "" and ok true
+    And the write log line should have the field "languageCode" equal to "de"
+    And the write log line should not contain the input or the owner's email
+
+  Scenario: Several values of one subject are logged as a list, asset ids alongside
+    Given a registered tool "a_edit" that requires "edit" and records [[["id-1"]],[["a"],"languageCode"],[["b"],"languageCode"]]
+    When an "edit" token owned by an "admin" calls "a_edit" with {}
+    Then the write log line should have tool "a_edit", the token id, assetIds "id-1" and ok true
+    And the write log line should have the field "languageCode" equal to ["a","b"]
+
+  Scenario: A snapshot id is still logged as one string, as before
+    Given a registered tool "a_edit" that requires "edit" and records [[["snap-1"],"snapshotId"]]
+    When an "edit" token owned by an "admin" calls "a_edit" with {}
+    Then the write log line should have tool "a_edit", the token id, assetIds "" and ok true
+    And the write log line should have the field "snapshotId" equal to "snap-1"
+
+  Scenario: A subject recorded before the handler fails is logged with ok false
+    Given a registered tool "a_edit" that requires "edit" and records [[["de"],"languageCode"]] then throws a ConflictError
+    When an "edit" token owned by an "admin" calls "a_edit" with {}
+    Then the call should fail with "CONFLICT"
+    And the write log line should have tool "a_edit", the token id, assetIds "" and ok false
+    And the write log line should have the field "languageCode" equal to "de"
+
+  Scenario Outline: A subject field "<field>" (not named ...Id or ...Code, or reserved) is a server bug
+    Given a registered tool "a_edit" that requires "edit" and records [[["x"],"<field>"]]
+    When an "edit" token owned by an "admin" calls "a_edit" with {}
+    Then the call should fail with "INTERNAL"
+    And the error log line should have the tool "a_edit", the token id and mention "is not a write-log subject field"
+    And the write log line should not have the field "<field>"
+
+    Examples:
+      | field    |
+      | tokenId  |
+      | email    |
+      | msg      |
+      | Bad-Code |
+
+  Scenario: An error can carry its own next step in place of the code's generic hint (spec 022 T008)
+    Given a registered tool "a_edit" that requires "edit" whose handler throws a ConflictError with its own next step
+    When an "edit" token owned by an "admin" calls "a_edit" with {}
+    Then the call should fail with "CONFLICT"
+    And the failure message should be "Bad value. Use the other tool instead."
+    And the failure details should be {"kept":true}
+
+  Scenario: An error can carry no next step at all, when its reason already says what to do
+    Given a registered tool "a_edit" that requires "edit" whose handler throws a ForbiddenError with no next step
+    When an "edit" token owned by an "admin" calls "a_edit" with {}
+    Then the call should fail with "FORBIDDEN"
+    And the failure message should be "Only a person can do this."

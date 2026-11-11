@@ -14,9 +14,9 @@ tool's definition, or when no scenario carries the tool's `@tool:<name>` tag.
 - **Output** is `structuredContent`; URLs inside are absolute.
 - **Annotations**: a `read` tool sets `readOnlyHint`; a delete tool (name `<domain>_delete[_<noun>]`) sets
   `destructiveHint`; a tool that is safe to repeat sets `idempotentHint`.
-- **Writes** are logged once per call as `mcp tool write` with the tool, the token id, the affected asset ids (a
-  snapshot's id is logged as `snapshotId`) and
-  whether it succeeded. Inputs, emails and tokens are never logged.
+- **Writes** are logged once per call as `mcp tool write` with the tool, the token id, the affected asset ids
+  (`assetIds`), any other subject the tool names (a snapshot's id as `snapshotId`, a language as `languageCode`) and
+  whether it succeeded. Inputs, emails and tokens are never logged. This is the operational log, not an audit trail.
 
 ## Error codes
 
@@ -127,17 +127,32 @@ A feature publishes tools as one `ToolModule`; the registry never imports a feat
    an editor). A write tool never uses `read`.
 5. **Annotations.** `readOnlyHint` for a read tool, `destructiveHint` for a delete, `idempotentHint` when repeating is
    safe. The registry refuses an inconsistent set at start-up.
-6. **`ctx.touched(ids)`.** Call it with the ids a write changed; the write log line carries them (`ctx.touched([id],
-   'snapshotId')` for a snapshot's id).
-7. **Errors.** Throw the feature's `AppError`s; the registry maps them to the codes above. Never return a cause.
-8. **Register** it in `buildCms` (`src/app.ts`): `mcp.register(<feature>Tools({ ... }))`, with the feature's ports.
-9. **Catalogue.** Add a `### \`tool_name\`` entry below, with the `Requires` and `Annotations` lines the tool really has.
-10. **Scenarios.** Tag at least one scenario per tool `@tool:<name>` in a `*.mcp.feature` file (steps in a
+6. **`ctx.touched(ids, as?)`.** Call it with what a write is about; the write log line carries it. Without `as` the
+   ids are asset ids (`assetIds`). For another subject pass a field name `<x>Id` or `<x>Code` (`TouchedField`):
+   `ctx.touched([id], 'snapshotId')`, `ctx.touched([code], 'languageCode')`, `ctx.touched([id], 'manifestId')`. One
+   value is logged as a string, several as a list. Any other name (`tokenId`, `email`, ...) throws: the call answers
+   `INTERNAL`. No registry change is needed for a new subject.
+7. **Status changes.** A record with a state machine (`src/shared/state-machine`) gets its `<domain>_change_status`
+   tool from `changeStatusTool({ domain, noun, machine, id, changeStatus, output, description?, blockedTargets?,
+   subject? })`: the `status` enum, the description (states, moves with their labels and confirmation texts, final
+   states) and the refusal text come from the machine. `id` is the record's id input (`{ code }`, `{ reviewId }`, ...);
+   `blockedTargets: { states, reason }` refuses some targets to AI clients with `FORBIDDEN` before the service is called
+   (pass `assertExists` too, so an unknown record is `NOT_FOUND` first);
+   `subject: { field, of }` records the record for the write log. A move the machine refuses is `CONFLICT` with
+   `details { from, to, allowed }` and a message naming each allowed move and its label. `languages_change_status` is
+   the first user.
+8. **Errors.** Throw the feature's `AppError`s; the registry maps them to the codes above. Never return a cause.
+   When the code's generic next step would mislead (a `CONFLICT` cured by another tool, a `FORBIDDEN` no other token
+   can lift), throw `withNextStep(error, 'Do this instead.')` (from `@/features/mcp`) to replace it, or
+   `withNextStep(error, null)` when the reason already says what to do.
+9. **Register** it in `buildCms` (`src/app.ts`): `mcp.register(<feature>Tools({ ... }))`, with the feature's ports.
+10. **Catalogue.** Add a `### \`tool_name\`` entry below, with the `Requires` and `Annotations` lines the tool really has.
+11. **Scenarios.** Tag at least one scenario per tool `@tool:<name>` in a `*.mcp.feature` file (steps in a
     `*.mcp.api.steps.ts` so `npm run test:db` runs it too). The contract test (`mcp.contract.feature`) fails for a
     registered tool without its entry or its tagged scenario, and for an entry without a tool.
 
-Per-feature tool tickets blocked by CLT-155: manifests, gameplay data, game library, review, publish request, and the
-rest of the languages module (CLT-156). The persistent audit log is CLT-145; MCP resources are CLT-131.
+Per-feature tool tickets blocked by CLT-155: manifests (CLT-157), gameplay data, game library, review and publish
+request. The persistent audit log is CLT-145; MCP resources are CLT-131.
 
 ## Tools
 
@@ -349,13 +364,82 @@ already have sounds), then syllables and sentences.
 
 ### Languages
 
+The languages tools call the languages service, so they answer what the REST languages API answers. A language's
+`code` is permanent; its `status` moves through the machine `draft` (In setup) → `active` ⇄ `draft`, `draft` /
+`active` → `retired`, `retired` → `active`. The reads are open to any token; the writes need an `edit` token whose
+owner is an editor, and each logs `languageCode` on its write line.
+
 ### `languages_list`
 
 - **Requires**: `read`
 - **Annotations**: readOnly=true, destructive=false, idempotent=true
 
-No input. Returns `{ languages }`: the array `GET /api/languages` returns (code, names, games in production and in
-development, `status`, `allowedTransitions`, `script`, `direction` (`ltr` or `rtl`) and the library `counts`). The `code` is what every other tool takes as `language`. An `upload` token can call it.
+Input `{ status? }`: a non-empty list of `draft`, `active`, `retired` (left out: every language). Returns
+`{ languages }`: the array `GET /api/languages[?status=…]` returns (code, names, games in production and in
+development, `status`, `allowedTransitions`, `script`, `direction` (`ltr` or `rtl`) and the library `counts`). The
+`code` is what every other tool takes as `language`. The description tells the model to pass
+`status: ["draft", "active"]` when it chooses a language to write into. An `upload` token can call it.
+
+### `languages_get`
+
+- **Requires**: `read`
+- **Annotations**: readOnly=true, destructive=false, idempotent=true
+
+Input `{ code }` (normalised as on REST: trimmed, lower case). Returns the language as `GET /api/languages/:code`
+does, with its completeness `counts`. An unknown code is `NOT_FOUND`.
+
+### `languages_create`
+
+- **Requires**: `edit`
+- **Annotations**: readOnly=false, destructive=false, idempotent=false
+
+Input `{ code, displayName, displayNameNative?, description?, script?, direction?, seedFromTemplate? }`: the REST
+create body (`script` `Latin` | `Bengali` | `Arabic`, default `Latin`; `direction` `ltr` | `rtl`, default `ltr`) plus
+`seedFromTemplate` (default `false`). The language is always created as `draft`; an input with `status` is
+`VALIDATION`. The code can never be changed later. Returns `{ language, seeded }`: `seeded` is `null`, or the
+`{ words, sentences }` that seeding from the English template created, and then `language.counts` include them. A
+taken code is `CONFLICT`. If the language is created but seeding fails, the answer is `CONFLICT` saying so and naming
+`languages_seed_from_template` to retry.
+
+### `languages_update`
+
+- **Requires**: `edit`
+- **Annotations**: readOnly=false, destructive=false, idempotent=true
+
+Input `{ code, displayName?, displayNameNative?, description?, script?, direction? }`. Only the given fields change;
+an empty display name is ignored. `status` or a new code is `VALIDATION` (use `languages_change_status`). Returns the
+language, as `GET /api/languages/:code`.
+
+### `languages_change_status`
+
+- **Requires**: `edit`
+- **Annotations**: readOnly=false, destructive=false, idempotent=false
+
+Built with `changeStatusTool` from the language machine. Input `{ code, status }` (`draft` | `active` | `retired`).
+Every move of the machine is open to AI clients: draft → active (Activate), active → draft (Move to setup), draft /
+active → retired (Retire), retired → active (Reactivate). Retiring hides the language from pickers and new manifests;
+its content, existing manifests and published output are untouched, and it is reversible, so the tool is not
+destructive. Returns the language with its new `status` and `allowedTransitions`. A move the machine refuses is
+`CONFLICT` with `details { from, to, allowed }` and a message naming each allowed move and its label (for example
+`From retired it can move to: active (Reactivate)`).
+
+### `languages_seed_from_template`
+
+- **Requires**: `edit`
+- **Annotations**: readOnly=false, destructive=false, idempotent=true
+
+Input `{ code }`. Copies the English template words and sentences into a `draft` language (graphemes, phonemes and
+syllables are never copied); texts it already has are skipped, so repeating it is safe. Returns `{ words, sentences }`
+this call created. A language that is not a draft is `CONFLICT` (`is not in setup`); an unknown one `NOT_FOUND`.
+
+### `languages_delete`
+
+- **Requires**: `edit`
+- **Annotations**: readOnly=false, destructive=true, idempotent=false
+
+Input `{ code }`. Permanently deletes a language with no content. Returns `{ deleted: true, code }`. A language in use
+(games, graphemes, phonemes, words, library assets or app contents) is `CONFLICT` with a message ending `; retire it
+instead` (use `languages_change_status`); an unknown one is `NOT_FOUND`.
 
 ## The upsert workflow
 

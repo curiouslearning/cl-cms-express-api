@@ -15,7 +15,7 @@ import {
   UnsupportedMediaTypeError,
   ValidationError,
 } from '@/shared/http/errors';
-import { createMcpRegistry, type McpRegistry, type Requires, type TokenPermission, type ToolResult } from '../index';
+import { createMcpRegistry, withNextStep, type McpRegistry, type Requires, type TokenPermission, type TouchedField, type ToolResult } from '../index';
 import { capturingLogger, makeContext, makeTool } from './mcp.test-support';
 
 const THROWERS: Record<string, () => Error> = {
@@ -37,6 +37,9 @@ const THROWERS: Record<string, () => Error> = {
     return parsed.success ? new Error('unreachable') : parsed.error;
   },
   UnprocessableEntityError: () => new UnprocessableEntityError('SECRET_CAUSE', 'secret cause'),
+  'ConflictError with its own next step': () =>
+    withNextStep(new CodedConflictError('SOME_CONFLICT', 'Bad value', { kept: true }), 'Use the other tool instead.'),
+  'ForbiddenError with no next step': () => withNextStep(new ForbiddenError('Only a person can do this'), null),
 };
 
 const steps: StepDefinitions = ({ given, when, then }) => {
@@ -132,6 +135,26 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     });
   });
 
+  /** `records` is a JSON list of `[ids, as?]` calls to `ctx.touched`, made in order before the handler returns (or throws). */
+  given(
+    /^a registered tool "(.*)" that requires "(read|upload|edit)" and records (\[.*\])( then throws a ConflictError)?$/,
+    (name: string, requires: Requires, json: string, throws: string | undefined) => {
+      const calls = JSON.parse(json) as [string[], string?][];
+      registry.register({
+        tools: [
+          makeTool(name, requires, {
+            handler: (ctx) => {
+              // The field names come from the scenario: some are deliberately not `TouchedField`s.
+              for (const [ids, as] of calls) ctx.touched(ids, as as TouchedField | undefined);
+              if (throws) throw new ConflictError('Bad value');
+              return Promise.resolve({ echoed: true });
+            },
+          }),
+        ],
+      });
+    },
+  );
+
   when(
     /^an? "(upload|edit)" token owned by an? "(admin|user|contributor)" calls "(.*)" with (.*)$/,
     async (permission: TokenPermission, role: Role, name: string, json: string) => {
@@ -160,6 +183,10 @@ const steps: StepDefinitions = ({ given, when, then }) => {
 
   then(/^the failure message should not contain "(.*)"$/, (text: string) => {
     expect(failure().message).not.toContain(text);
+  });
+
+  then(/^the failure message should be "(.*)"$/, (text: string) => {
+    expect(failure().message).toBe(text);
   });
 
   then(/^the failure message should start with "(.*)"$/, (text: string) => {
@@ -252,6 +279,30 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     expect(line).not.toContain(lastEmail);
     expect(line).not.toContain(lastInput);
     expect(ctxTouched).toEqual(['id-1', 'id-2']);
+  });
+  then(/^the write log line should have the field "(.*)" equal to (.*)$/, (field: string, json: string) => {
+    expect(writeLines()[0]?.[field]).toEqual(JSON.parse(json));
+  });
+
+  then(/^the error log line should have the tool "(.*)", the token id and mention "(.*)"$/, (tool: string, text: string) => {
+    const line = logs.lines.find((entry) => entry['level'] === 'error');
+    expect(line).toMatchObject({ tool, tokenId: 'token-1' });
+    expect(JSON.stringify(line)).toContain(text);
+  });
+
+  then(/^the write log line should not have the field "(.*)"$/, (field: string) => {
+    expect(writeLines()).toHaveLength(1);
+    // The line's own fields are always there with their own values; a subject must never overwrite them.
+    const own: Record<string, string> = { tokenId: 'token-1', msg: 'mcp tool write' };
+    if (field in own) expect(writeLines()[0]?.[field]).toBe(own[field]);
+    else expect(writeLines()[0]).not.toHaveProperty(field);
+  });
+
+  then("the write log line should not contain the input or the owner's email", () => {
+    const line = JSON.stringify(writeLines()[0]);
+    expect(line).not.toContain('crmcp_');
+    expect(line).not.toContain(lastEmail);
+    expect(line).not.toContain(lastInput);
   });
 };
 
