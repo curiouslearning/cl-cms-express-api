@@ -1,11 +1,24 @@
 import { z } from 'zod';
-import { defineTool, type ToolModule } from '@/features/mcp';
+import { defineTool, type ToolContext, type ToolModule } from '@/features/mcp';
+import { AppError, ConflictError } from '@/shared/http/errors';
 import { createLanguagesService, type LanguagesServiceDeps } from '../languages.service';
-import { languageCodeInput, languageOutputSchema, listLanguagesInput } from './languages.tool-schemas';
+import {
+  createLanguageInput,
+  languageCodeInput,
+  languageOutputSchema,
+  listLanguagesInput,
+  seededSchema,
+  updateLanguageInput,
+} from './languages.tool-schemas';
 
 const READ = { readOnlyHint: true, destructiveHint: false, idempotentHint: true } as const;
 
-/** The languages tools (spec 021 D6, spec 022): reads for any token. */
+/** Every languages write names its language in the write log before the call, so a refused attempt is attributed too. */
+const touch = (ctx: ToolContext, code: string): void => {
+  ctx.touched([code], 'languageCode');
+};
+
+/** The languages tools (spec 021 D6, spec 022): reads for any token, writes for an `edit` token of an editor. */
 export function languagesTools(deps: LanguagesServiceDeps): ToolModule {
   const service = createLanguagesService(deps);
   return {
@@ -31,6 +44,49 @@ export function languagesTools(deps: LanguagesServiceDeps): ToolModule {
         annotations: READ,
         requires: 'read',
         handler: (_ctx, { code }) => service.get(code),
+      }),
+      defineTool({
+        name: 'languages_create',
+        title: 'Create a language',
+        description:
+          'Creates a content language. It always starts as a draft (in setup): a status cannot be given here (use languages_change_status to activate it). The code cannot be changed later, so check it first. script defaults to Latin and direction to ltr. With seedFromTemplate: true the English template words and sentences are copied into it right away, and the result says how many.',
+        inputSchema: createLanguageInput,
+        outputSchema: z.object({
+          language: languageOutputSchema,
+          seeded: seededSchema.nullable().describe('What seeding created, or null when seedFromTemplate was false.'),
+        }),
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+        requires: 'edit',
+        handler: async (ctx, { seedFromTemplate, ...input }) => {
+          touch(ctx, input.code);
+          const language = await service.create(input);
+          if (!seedFromTemplate) return { language, seeded: null };
+          let seeded;
+          try {
+            seeded = await service.seedFromTemplate(language.code);
+          } catch (error: unknown) {
+            // The language exists now: say so, and how to finish (seeding skips what is there), rather than lose the create.
+            if (!(error instanceof AppError)) throw error;
+            throw new ConflictError(
+              `Language "${language.code}" was created as a draft, but seeding it from the template failed: ${error.message.replace(/\.$/, '')}. Call languages_seed_from_template to retry (seeding skips what is already there)`,
+            );
+          }
+          return { language: await service.get(language.code), seeded };
+        },
+      }),
+      defineTool({
+        name: 'languages_update',
+        title: 'Update a language',
+        description:
+          "Changes a language's names, description, script or direction. Only the fields given change; an empty display name is ignored. The code and the status cannot be changed here (use languages_change_status for the status).",
+        inputSchema: updateLanguageInput,
+        outputSchema: languageOutputSchema,
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+        requires: 'edit',
+        handler: (ctx, { code, ...input }) => {
+          touch(ctx, code);
+          return service.update(code, input);
+        },
       }),
     ],
   };

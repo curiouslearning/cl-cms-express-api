@@ -1,0 +1,73 @@
+import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
+import { featurePath } from '@test/support/test-app';
+import { createMcpRegistry, type McpRegistry, type ToolContext, type ToolResult } from '@/features/mcp';
+import { ConflictError } from '@/shared/http/errors';
+import { createLogger } from '@/shared/http/logging';
+import type { LanguagesRepository } from '../languages.repository';
+import { createMockLanguagesRepository } from '../languages.repository.mock';
+import { languagesTools } from '../mcp/languages.tools';
+
+const editor: ToolContext = {
+  user: { email: 'editor@example.org', role: 'user', credential: 'bearer' },
+  role: 'user',
+  tokenId: 'token-1',
+  permission: 'edit',
+  publicBase: 'https://api.example.org',
+  ownerKey: 'editor@example.org',
+  touched: () => undefined,
+};
+
+const steps: StepDefinitions = ({ given, when, then }) => {
+  let repository: LanguagesRepository;
+  let seed: () => Promise<{ words: number; sentences: number }>;
+  let registry: McpRegistry;
+  let lines: Record<string, unknown>[];
+  let result: ToolResult | undefined;
+
+  beforeEach(() => {
+    repository = createMockLanguagesRepository();
+    lines = [];
+    seed = () => Promise.resolve({ words: 0, sentences: 0 });
+    result = undefined;
+  });
+
+  const failure = () => {
+    if (!result?.isError) throw new Error(`expected an error, got ${JSON.stringify(result)}`);
+    return result;
+  };
+
+  given(/^the template seeding fails with a conflict "(.*)"$/, (message: string) => {
+    seed = () => Promise.reject(new ConflictError(message));
+  });
+  given('the template seeding fails unexpectedly', () => {
+    seed = () => Promise.reject(new Error('disk on fire'));
+  });
+
+  when(/^an editor calls languages_create for "(.*)" with seedFromTemplate (true|false)$/, async (code: string, flag: string) => {
+    const logger = createLogger({ level: 'debug', write: (line) => lines.push(JSON.parse(line) as Record<string, unknown>) });
+    registry = createMcpRegistry({ resolvePrincipal: () => Promise.resolve(null), logger });
+    registry.register(languagesTools({ repository, listLangContent: () => Promise.resolve([]), seedFromTemplate: () => seed() }));
+    result = await registry.callTool(editor, 'languages_create', { code, displayName: 'German', seedFromTemplate: flag === 'true' });
+  });
+
+  then(/^the call should fail with "(.*)"$/, (code: string) => {
+    expect(failure().code).toBe(code);
+  });
+  then(/^the failure message should include "(.*)"$/, (text: string) => {
+    expect(failure().message).toContain(text);
+  });
+  then(/^the language "(.*)" should exist as a "(.*)"$/, async (code: string, status: string) => {
+    expect((await repository.findByCode(code))?.status).toBe(status);
+  });
+  then(/^the write log line should carry the language code "(.*)" with ok (true|false)$/, (code: string, ok: string) => {
+    expect(lines.filter((line) => line['msg'] === 'mcp tool write')).toEqual([
+      expect.objectContaining({ tool: 'languages_create', tokenId: 'token-1', languageCode: code, ok: ok === 'true' }),
+    ]);
+  });
+  then('the call should succeed with seeded null', () => {
+    expect(result?.isError).not.toBe(true);
+    expect((result as { structuredContent?: { seeded?: unknown } }).structuredContent?.seeded).toBeNull();
+  });
+};
+
+autoBindSteps([loadFeature(featurePath(__dirname, 'languages.tools.service.feature'))], [steps]);

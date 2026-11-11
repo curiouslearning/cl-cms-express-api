@@ -53,7 +53,7 @@ scenarios and (for a write tool) its `WRITE_SAMPLES` entry, or the contract and 
   - **Add**: `src/features/languages/mcp/languages.tool-schemas.ts` (language output schema with machine enums, list and
     get inputs), the tools; catalogue entries (`languages_list` updated, `languages_get` new).
 
-- [ ] T004 [US2] `languages_create` (with `seedFromTemplate`) and `languages_update` (FR-004, FR-005, FR-011).
+- [X] T004 [US2] `languages_create` (with `seedFromTemplate`) and `languages_update` (FR-004, FR-005, FR-011).
   - **Red first**: `languages.write.mcp.feature`: create `de` without seeding → draft, Latin, ltr, `seeded: null`,
     equals `GET /api/languages/de`; after an admin adds two English words and one sentence, create with
     `seedFromTemplate: true` → `seeded {words: 2, sentences: 1}` and `language.counts.words` 2; `status` in the input

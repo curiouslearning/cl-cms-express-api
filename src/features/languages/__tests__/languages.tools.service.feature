@@ -1,0 +1,23 @@
+Feature: languages_create when seeding fails after the language is created (spec 022 T004, research R6)
+  The create cannot be undone silently, and a retry of the create would only say "already exists": the answer says
+  the language exists as a draft and how to retry the seeding.
+
+  Scenario: A known seeding error is a CONFLICT that says the language was created and how to retry
+    Given the template seeding fails with a conflict "is not in setup"
+    When an editor calls languages_create for "de" with seedFromTemplate true
+    Then the call should fail with "CONFLICT"
+    And the failure message should include "was created as a draft, but seeding it from the template failed: is not in setup."
+    And the failure message should include "Call languages_seed_from_template to retry"
+    And the language "de" should exist as a "draft"
+    And the write log line should carry the language code "de" with ok false
+
+  Scenario: An unexpected seeding failure is INTERNAL, and the language still exists
+    Given the template seeding fails unexpectedly
+    When an editor calls languages_create for "de" with seedFromTemplate true
+    Then the call should fail with "INTERNAL"
+    And the language "de" should exist as a "draft"
+
+  Scenario: Without seedFromTemplate the seeding port is never called
+    Given the template seeding fails unexpectedly
+    When an editor calls languages_create for "de" with seedFromTemplate false
+    Then the call should succeed with seeded null

@@ -384,6 +384,28 @@ development, `status`, `allowedTransitions`, `script`, `direction` (`ltr` or `rt
 Input `{ code }` (normalised as on REST: trimmed, lower case). Returns the language as `GET /api/languages/:code`
 does, with its completeness `counts`. An unknown code is `NOT_FOUND`.
 
+### `languages_create`
+
+- **Requires**: `edit`
+- **Annotations**: readOnly=false, destructive=false, idempotent=false
+
+Input `{ code, displayName, displayNameNative?, description?, script?, direction?, seedFromTemplate? }`: the REST
+create body (`script` `Latin` | `Bengali` | `Arabic`, default `Latin`; `direction` `ltr` | `rtl`, default `ltr`) plus
+`seedFromTemplate` (default `false`). The language is always created as `draft`; an input with `status` is
+`VALIDATION`. The code can never be changed later. Returns `{ language, seeded }`: `seeded` is `null`, or the
+`{ words, sentences }` that seeding from the English template created, and then `language.counts` include them. A
+taken code is `CONFLICT`. If the language is created but seeding fails, the answer is `CONFLICT` saying so and naming
+`languages_seed_from_template` to retry.
+
+### `languages_update`
+
+- **Requires**: `edit`
+- **Annotations**: readOnly=false, destructive=false, idempotent=true
+
+Input `{ code, displayName?, displayNameNative?, description?, script?, direction? }`. Only the given fields change;
+an empty display name is ignored. `status` or a new code is `VALIDATION` (use `languages_change_status`). Returns the
+language, as `GET /api/languages/:code`.
+
 ## The upsert workflow
 
 `library_upsert_assets` applies a plan with `UpsertAssetsWorkflow`
