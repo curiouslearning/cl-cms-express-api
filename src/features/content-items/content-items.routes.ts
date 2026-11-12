@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { currentUser, EDITOR_ROLES, requireRole } from '@/shared/auth/auth';
+import { currentUser, EDITOR_ROLES, requireRole, requireSession } from '@/shared/auth/auth';
 import { ConflictError } from '@/shared/http/errors';
 import { parseMultipart } from '@/shared/http/multipart';
 import type { ContentItemsService } from './content-items.service';
@@ -39,6 +39,8 @@ export function createContentItemsRouter(
   const limits: UploadLimits = { ...DEFAULT_UPLOAD_LIMITS, ...overrides };
   const router = Router();
   const editorOnly = requireRole(EDITOR_ROLES);
+  // Promotion and demotion release content to learners: bearer (MCP) tokens get 403 here (spec 024, CLT-182).
+  const sessionOnly = requireSession();
 
   // Every signed-in role (session or bearer token) may upload; the file streams to a temp file.
   router.post('/', async (req, res) => {
@@ -113,13 +115,13 @@ export function createContentItemsRouter(
     res.json(await service.update(id, updateContentItemSchema.parse(req.body)));
   });
 
-  router.post('/:id/promotion', editorOnly, async (req, res) => {
+  router.post('/:id/promotion', sessionOnly, editorOnly, async (req, res) => {
     const { id } = contentItemIdParamsSchema.parse(req.params);
     res.json(await service.promote(id, currentUser(req).email));
   });
 
   // ?dryRun=true previews the cascade without changing anything.
-  router.post('/:id/demotion', editorOnly, async (req, res) => {
+  router.post('/:id/demotion', sessionOnly, editorOnly, async (req, res) => {
     const { id } = contentItemIdParamsSchema.parse(req.params);
     const { dryRun } = demotionQuerySchema.parse(req.query);
     res.json(await service.demote(id, { dryRun, by: currentUser(req).email }));

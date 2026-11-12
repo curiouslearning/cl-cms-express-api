@@ -26,7 +26,7 @@ written first and seen to fail (Red) inside each task. Tasks revert newest-first
     `/api/publishing/changes` (200); an editor with a real session can still publish (202).
   - **Add**: `requireSession()` before `editorOnly` on the route; `security: [cookieAuth]` on `requestPublish`.
 
-- [ ] T003 [US1, US2] Promotion and demotion are session-only (FR-002, FR-003, FR-004, D4).
+- [X] T003 [US1, US2] Promotion and demotion are session-only (FR-002, FR-003, FR-004, D4).
   - **Red first**: `content-items.api.feature`: an edit token cannot promote (403, item still development), cannot demote
     nor preview a demotion with `dryRun` (403, item still production); an editor with a real session can still promote and
     demote. `mcp-tokens.api.feature` "An edit token acts as a user on content routes" switches to `PATCH` (D4).

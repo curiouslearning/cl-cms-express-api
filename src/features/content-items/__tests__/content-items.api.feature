@@ -108,6 +108,37 @@ Feature: Content items API
     When I GET "/api/content-items/c0000000-0000-4000-8000-000000000009"
     Then the response field "status" should equal "development"
 
+  Scenario: An edit token cannot promote (spec 024, CLT-182)
+    Given I use a bearer "edit" token owned by "admin@curiouslearning.org"
+    When I POST "/api/content-items/c0000000-0000-4000-8000-000000000012/promotion"
+    Then the response status should be 403
+    And the error code should be "FORBIDDEN"
+    And the error message should mention "requires a signed-in session"
+    When I GET "/api/content-items/c0000000-0000-4000-8000-000000000012"
+    Then the response field "status" should equal "development"
+
+  Scenario: An edit token cannot demote nor preview a demotion (spec 024, CLT-182)
+    Given I use a bearer "edit" token owned by "admin@curiouslearning.org"
+    When I POST "/api/content-items/c0000000-0000-4000-8000-000000000008/demotion?dryRun=true"
+    Then the response status should be 403
+    And the error code should be "FORBIDDEN"
+    And the error message should mention "requires a signed-in session"
+    When I POST "/api/content-items/c0000000-0000-4000-8000-000000000008/demotion"
+    Then the response status should be 403
+    And the error code should be "FORBIDDEN"
+    And the error message should mention "requires a signed-in session"
+    When I GET "/api/content-items/c0000000-0000-4000-8000-000000000008"
+    Then the response field "status" should equal "production"
+
+  Scenario: An editor with a real session can still promote and demote (spec 024)
+    Given I sign in with a session as an editor
+    When I POST "/api/content-items/c0000000-0000-4000-8000-000000000012/promotion"
+    Then the response status should be 200
+    And the response field "item.status" should equal "production"
+    When I POST "/api/content-items/c0000000-0000-4000-8000-000000000008/demotion"
+    Then the response status should be 200
+    And the response field "item.status" should equal "development"
+
   Scenario: Only production items can be demoted
     Given I am signed in as an editor
     When I POST "/api/content-items/c0000000-0000-4000-8000-000000000002/demotion"

@@ -81,7 +81,10 @@ Feature: MCP tokens API
     Given I use a bearer "edit" token owned by "admin@curiouslearning.org"
     When I GET "/api/me"
     Then the response field "user.role" should equal "user"
-    When I POST "/api/content-items/c0000000-0000-4000-8000-000000000005/promotion"
+    When I PATCH "/api/content-items/c0000000-0000-4000-8000-000000000005" with:
+      """
+      { "versionNotes": "Edited with a token" }
+      """
     Then the response status should be 200
 
   Scenario: An upload token acts as a contributor whatever its owner's role
