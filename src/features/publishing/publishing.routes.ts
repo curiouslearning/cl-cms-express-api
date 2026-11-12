@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { currentUser, EDITOR_ROLES, requireRole } from '@/shared/auth/auth';
+import { currentUser, EDITOR_ROLES, requireRole, requireSession } from '@/shared/auth/auth';
 import type { PublishingService } from './publishing.service';
 import { rebuildRequestSchema } from './publishing.validation';
 
@@ -7,6 +7,8 @@ import { rebuildRequestSchema } from './publishing.validation';
 export function createPublishingRouter(service: PublishingService): Router {
   const router = Router();
   const editorOnly = requireRole(EDITOR_ROLES);
+  // Releasing to devices is a human decision: bearer (MCP) tokens get 403 here (spec 024, CLT-182).
+  const sessionOnly = requireSession();
 
   router.get('/', async (_req, res) => {
     res.json(await service.status());
@@ -23,7 +25,7 @@ export function createPublishingRouter(service: PublishingService): Router {
     res.status(202).location(req.baseUrl).json(state);
   });
 
-  router.post('/publish-requests', editorOnly, async (req, res) => {
+  router.post('/publish-requests', sessionOnly, editorOnly, async (req, res) => {
     const state = await service.requestPublish(currentUser(req).email);
     res.status(202).location(req.baseUrl).json(state);
   });

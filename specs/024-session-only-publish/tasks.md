@@ -20,7 +20,7 @@ written first and seen to fail (Red) inside each task. Tasks revert newest-first
 
 ## Phase 2: The three routes
 
-- [ ] T002 [US1, US2] `POST /api/publishing/publish-requests` is session-only (FR-001, FR-004, FR-005).
+- [X] T002 [US1, US2] `POST /api/publishing/publish-requests` is session-only (FR-001, FR-004, FR-005).
   - **Red first**: `publishing.api.feature`: an edit token cannot request a publish (403 `FORBIDDEN`, session message,
     `publish.state` unchanged); an edit token can still request a rebuild (202) and read `/api/publishing` and
     `/api/publishing/changes` (200); an editor with a real session can still publish (202).
