@@ -61,6 +61,13 @@ Feature: MCP OAuth rules
     When the member approves with " crmcp_good "
     Then the browser should go to "https://claude.ai/api/mcp/auth_callback" with a code, the state "s-1" and the issuer "https://cms.example.org"
 
+  Scenario: Issuing a code purges the codes that expired
+    Given a client "Claude" registered with "https://claude.ai/api/mcp/auth_callback"
+    And the member approved with "crmcp_good"
+    When 5 minutes pass
+    And the member approves with "crmcp_good"
+    Then the first code should no longer be stored
+
   Scenario: An invalid MCP token issues no code
     Given a client "Claude" registered with "https://claude.ai/api/mcp/auth_callback"
     When the member approves with "crmcp_bad"

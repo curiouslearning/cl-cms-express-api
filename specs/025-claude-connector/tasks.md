@@ -101,6 +101,11 @@ seen red, inside each task.
     for the token endpoint; `temporarily_unavailable` (§4.1.2.1) is the closest and is what clients retry on.
     `POST /api/oauth/authorize` (a browser form) keeps the CMS envelope.
 
+- [X] T011 [US1] Issuing a code purges expired codes and grants (QA MINOR 3; spec edge case "purged when new ones
+  are issued").
+  - **Red first**: `mcp-oauth.service.feature`: an approval five minutes after another removes the first, expired code.
+  - **Add**: `approve` calls `purgeExpired` before storing the new code (the exchange already did).
+
 ## Dependencies
 
 T001 → T003 → T005 → T006; T002 → T003; T004 → T006; T007 last.

@@ -218,6 +218,8 @@ export function createMcpOAuthService({
     approve: async (request, rawMcpToken, endpoints) => {
       const verified = await verifyMcpToken(rawMcpToken.trim());
       if (!verified) return { kind: 'invalid-token' };
+      // Codes that were never exchanged would otherwise stay until the next exchange.
+      await repository.purgeExpired(now());
       const code = OAUTH_CODE_PREFIX + generateSecret();
       await repository.insertCode({
         codeHash: hashSecret(code),

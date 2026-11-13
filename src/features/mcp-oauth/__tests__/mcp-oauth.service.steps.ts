@@ -2,8 +2,9 @@ import { createHash } from 'node:crypto';
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
 import { featurePath } from '@test/support/test-app';
 import { OAuthError } from '@/shared/http/errors';
+import type { McpOAuthRepository } from '../mcp-oauth.repository';
 import { createMockMcpOAuthRepository } from '../mcp-oauth.repository.mock';
-import { createMcpOAuthService, type AuthorizationCheck, type AuthorizationRequest, type McpOAuthService } from '../mcp-oauth.service';
+import { createMcpOAuthService, hashSecret, type AuthorizationCheck, type AuthorizationRequest, type McpOAuthService } from '../mcp-oauth.service';
 import type { RegisteredClient, TokenResponse } from '../mcp-oauth.types';
 import type { AuthorizeParams } from '../mcp-oauth.validation';
 
@@ -29,6 +30,8 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   let code: string;
   let tokens: TokenResponse | undefined;
   let previous: TokenResponse | undefined;
+  let repository: McpOAuthRepository;
+  let firstCode: string | undefined;
 
   beforeEach(() => {
     valid = new Map();
@@ -41,8 +44,10 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     tokens = undefined;
     previous = undefined;
     let sequence = 0;
+    firstCode = undefined;
+    repository = createMockMcpOAuthRepository();
     service = createMcpOAuthService({
-      repository: createMockMcpOAuthRepository(),
+      repository,
       verifyMcpToken: (raw) => {
         const tokenId = valid.get(raw);
         return Promise.resolve(tokenId !== undefined && active.has(tokenId) ? { tokenId } : null);
@@ -103,6 +108,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     }
     location = outcome.location;
     code = new URL(outcome.location).searchParams.get('code') ?? '';
+    firstCode ??= code;
   };
 
   given(/^the time is "(.*)"$/, (at: string) => {
@@ -300,6 +306,10 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   );
 
   when(/^anyone revokes the token "(.*)"$/, (raw: string) => attempt(() => service.revoke({ token: raw })));
+
+  then('the first code should no longer be stored', async () => {
+    expect(await repository.takeCode(hashSecret(firstCode ?? ''))).toBeUndefined();
+  });
 
   then('nothing should have failed', () => {
     expect(failure).toBeUndefined();
