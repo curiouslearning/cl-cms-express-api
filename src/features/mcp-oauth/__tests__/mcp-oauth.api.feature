@@ -180,6 +180,9 @@ Feature: The Claude connector's OAuth endpoints
     Then the last response status should be 429
     When Claude posts to the token endpoint "grant_type=client_credentials" 3 times
     Then the last response status should be 429
+    And the OAuth error should be "temporarily_unavailable"
+    And the response header "Retry-After" should match "^[0-9]+$"
+    And the response header "RateLimit-Limit" should be "3"
 
   Scenario: Claude's OAuth calls are not counted by the general per-IP /api limit (spec 025)
     Given the rate limits are 2 requests, 2 sign-ins and 4 OAuth calls per minute

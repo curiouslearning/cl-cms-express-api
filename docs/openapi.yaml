@@ -1240,7 +1240,7 @@ paths:
                   token_endpoint_auth_method: { type: string, const: none }
         '400': { $ref: '#/components/responses/OAuthError' }
         '404': { description: '`MCP_ENABLED=false`.' }
-        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '429': { $ref: '#/components/responses/OAuthError' }
   /api/oauth/authorize:
     get:
       tags: [oauth]
@@ -1329,7 +1329,7 @@ paths:
         '400': { $ref: '#/components/responses/OAuthError' }
         '401': { $ref: '#/components/responses/OAuthError' }
         '404': { description: '`MCP_ENABLED=false`.' }
-        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '429': { $ref: '#/components/responses/OAuthError' }
   /api/oauth/revoke:
     post:
       tags: [oauth]
@@ -1353,7 +1353,7 @@ paths:
         '200': { description: 'Done (empty object).', content: { application/json: { schema: { type: object } } } }
         '400': { $ref: '#/components/responses/OAuthError' }
         '404': { description: '`MCP_ENABLED=false`.' }
-        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '429': { $ref: '#/components/responses/OAuthError' }
   # ── Personal access tokens (session only) ──────────────────────────────────
   /api/mcp-tokens:
     get:
@@ -3534,7 +3534,7 @@ components:
             type: object
             required: [error, error_description]
             properties:
-              error: { type: string, description: 'e.g. invalid_request, invalid_client, invalid_grant, unsupported_grant_type, invalid_target, invalid_redirect_uri, invalid_client_metadata' }
+              error: { type: string, description: 'e.g. invalid_request, invalid_client, invalid_grant, unsupported_grant_type, invalid_target, invalid_redirect_uri, invalid_client_metadata; temporarily_unavailable with 429 (with Retry-After and RateLimit-* headers)' }
               error_description: { type: string }
     BadRequest:
       description: '`VALIDATION_ERROR` (with `details`), `MALFORMED_JSON`, `MALFORMED_BODY` (body that cannot be read, e.g. corrupt compression) or `BAD_REQUEST`.'

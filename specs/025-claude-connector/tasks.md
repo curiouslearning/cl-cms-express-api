@@ -94,6 +94,13 @@ seen red, inside each task.
   - **Add**: `createRefusalLimiter` in `src/shared/http/rate-limit.ts`; the token guard in `src/app.ts` checks and
     records refusals.
 
+- [X] T010 [US4] OAuth endpoints answer their 429 in the OAuth body (QA MINOR 2).
+  - **Red first**: `mcp-oauth.api.feature`: the token call over `RATE_LIMIT_OAUTH_MAX` answers 429
+    `{ "error": "temporarily_unavailable", "error_description": ... }` with `Retry-After` and `RateLimit-Limit`.
+  - **Add**: the OAuth bucket in `mountRateLimits` rethrows its 429 as an `OAuthError`. RFC 6749 has no rate-limit code
+    for the token endpoint; `temporarily_unavailable` (§4.1.2.1) is the closest and is what clients retry on.
+    `POST /api/oauth/authorize` (a browser form) keeps the CMS envelope.
+
 ## Dependencies
 
 T001 → T003 → T005 → T006; T002 → T003; T004 → T006; T007 last.

@@ -213,6 +213,10 @@ export function oauthApiSteps(extend?: (world: OAuthWorld) => StepDefinitions): 
       expect(String(last().headers[name.toLowerCase()])).toContain(value);
     });
 
+    then(/^the response header "([^"]*)" should match "(.*)"$/, (name: string, pattern: string) => {
+      expect(String(last().headers[name.toLowerCase()])).toMatch(new RegExp(pattern));
+    });
+
     then(/^the response header "([^"]*)" should be absent$/, (name: string) => {
       expect(last().headers[name.toLowerCase()]).toBeUndefined();
     });

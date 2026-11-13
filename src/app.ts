@@ -22,7 +22,7 @@ import type { Repositories } from '@/shared/data/repositories';
 import { createCors, type CorsOptions } from '@/shared/http/cors';
 import { errorHandler, notFoundHandler } from '@/shared/http/error-handler';
 import { createLogger, errorFields, requestLogger, type Logger } from '@/shared/http/logging';
-import { NotFoundError, UnauthorizedError } from '@/shared/http/errors';
+import { NotFoundError, OAuthError, TooManyRequestsError, UnauthorizedError } from '@/shared/http/errors';
 import { publicBaseOf } from '@/shared/http/public-base';
 import { createRateLimiter, createRefusalLimiter, type RefusalLimiter } from '@/shared/http/rate-limit';
 import { securityHeaders } from '@/shared/http/security-headers';
@@ -121,7 +121,16 @@ function mountRateLimits(app: Express, { enabled, max, authMax, oauthMax = 60, w
   app.post('/api/mcp-tokens', auth);
   // Pasting an MCP token on the authorize page is a guessing target, like signing in.
   app.post('/api/oauth/authorize', auth);
-  app.post(OAUTH_CLIENT_PATHS, createRateLimiter({ max: oauthMax, windowMs, ...clock }));
+  // OAuth clients parse RFC 6749 bodies, so this bucket's 429 is an OAuthError (its RateLimit headers are already set).
+  const oauthClients = createRateLimiter({ max: oauthMax, windowMs, ...clock });
+  app.post(OAUTH_CLIENT_PATHS, (req, res, next) => {
+    try {
+      oauthClients(req, res, next);
+    } catch (error: unknown) {
+      if (error instanceof TooManyRequestsError) throw new OAuthError('temporarily_unavailable', 'Too many requests. Retry later', 429);
+      throw error;
+    }
+  });
 }
 
 /**
