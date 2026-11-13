@@ -68,9 +68,10 @@ seen red, inside each task.
 
 ## Phase 3: Documentation
 
-- [ ] T007 [US1] Admin install guide (FR-013, SC-004).
+- [X] T007 [US1] Admin install guide (FR-013, SC-004).
   - **Add**: `docs/claude-connector.md` (the URL to enter, the Owner's steps, the members' steps, revoking, the proxy
-    requirement, troubleshooting); links from `README.md` and `docs/mcp-tools.md`. Docs only (the repository's doc
+    requirement, troubleshooting); links from `README.md` and `docs/mcp-tools.md`; `quickstart.md` rewritten with the
+    Docker steps checked against a running API and CMS. Docs only (the repository's doc
     checks run in `npm test`).
 
 ## Dependencies

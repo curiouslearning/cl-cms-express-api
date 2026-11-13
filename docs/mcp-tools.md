@@ -63,6 +63,10 @@ answers plain JSON. Only an MCP token works: a session cookie does not.
 An `edit` token can call every tool its owner's role allows; an `upload` token sees the read tools only. The raw
 `crmcp_...` value is shown once; keep it out of chat logs and repositories.
 
+**Claude (claude.ai, Desktop, mobile) as a custom connector.** An organization Owner adds the URL above as a custom
+connector; each member then clicks **Connect** and pastes their MCP token on the CMS sign-in page (OAuth, spec 025).
+Steps: `docs/claude-connector.md`.
+
 **Claude Code**
 
 ```sh

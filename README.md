@@ -85,6 +85,7 @@ is re-checked on every request.
 | Manifests | `/api/manifests[/{id}]`, `POST /api/manifests/validation` | writes: editor; all-development is protected |
 | Publishing | `GET /api/publishing[/changes]`, `POST /api/publishing/{rebuild,publish}-requests` | requests: editor, 202 |
 | Tokens | `/api/mcp-tokens[/{id}]` | session only; `?scope=all` for admins |
+| Claude connector | `/.well-known/oauth-protected-resource[/api/mcp]`, `/.well-known/oauth-authorization-server`, `/api/oauth/{register,authorize,token,revoke}` | OAuth for `/api/mcp` with a pasted MCP token (spec 025); install guide [`docs/claude-connector.md`](docs/claude-connector.md) |
 | Phonics | `/api/graphemes[/{id}[/image|/usages|/sounds[/{soundId}[/audio|/usages]]]]`, `/api/phonemes[/{id}]`, `/api/words[/{id}[/audio|/usages]]` | `?language=` on lists; writes and file `PUT`/`DELETE`: editor (spec 009); referenced items cannot be deleted (409 `REFERENCED`, spec 017) |
 | Apps | `/api/apps[/{id}[/schema[/versions[/{revision}[/activate|/readiness]]|/activations|/check|/import]|/contents[/{contentId}[/versions[/prepare|/{versionId}]|/resolve]]]]` | apps and schemas: admin; contents: editor (specs 010, 017) |
 | Public | `/api/public/contents/{id}`, `/api/public/graphemes/{id}/image`, `…/sounds/{soundId}/audio`, `/api/public/words/{id}/audio` | no credential, any origin |
@@ -187,6 +188,7 @@ drizzle/                   # generated SQL migrations (committed)
 scripts/db.ts              # entry for db:migrate | db:seed | db:reset | db:seed:ftm
 docs/openapi.yaml          # the API contract (checked by a test)
 docs/deploy.md             # CI/CD: the GitHub Actions jobs, the test VM, migrations
+docs/claude-connector.md   # adding the CMS to Claude as a custom connector (spec 025)
 .github/, scripts/ci/      # GitHub Actions workflows and their scripts
 deploy/                    # the API settings for the test VM (test-vm.env.example)
 .specify/                  # Spec Kit (constitution, templates, scripts)
