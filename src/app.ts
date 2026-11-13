@@ -7,7 +7,8 @@ import { healthModule } from '@/features/health';
 import { languagesModule, languagesTools, type LanguagesServiceDeps } from '@/features/languages';
 import { manifestsModule } from '@/features/manifests';
 import { createMcpRegistry, mcpRequestLimiter, mcpRouter, setMcpContext, type McpConfig, type McpRegistry } from '@/features/mcp';
-import { createBearerStrategy, createTokenPrincipalResolver, mcpTokensModule } from '@/features/mcp-tokens';
+import { createBearerStrategy, createTokenPrincipalResolver, createTokenVerifier, mcpTokensModule } from '@/features/mcp-tokens';
+import { mcpOAuthModule } from '@/features/mcp-oauth';
 import { createApplyGate, libraryModule, libraryTools, type LibraryAssetRecord, type RegistryAsset } from '@/features/library';
 import { phonicsModule, phonicsReferenceProjector, PUBLIC_GRAPHEME_AUDIO_PATH, PUBLIC_WORD_AUDIO_PATH } from '@/features/phonics';
 import { SeedLanguageFromTemplate } from '@/workflows/seed-language-from-template';
@@ -75,8 +76,13 @@ export interface RateLimits {
   enabled: boolean;
   /** General limit for /api (previews exempt). */
   max: number;
-  /** Strict limit for POST /api/session and POST /api/mcp-tokens (shared bucket). */
+  /** Strict limit for POST /api/session, POST /api/mcp-tokens and POST /api/oauth/authorize (shared bucket). */
   authMax: number;
+  /**
+   * Limit for the OAuth calls MCP clients make from their servers: POST /api/oauth/register, /token and /revoke
+   * (spec 025; default 60). Claude's calls come from Anthropic's shared addresses, so this bucket is separate.
+   */
+  oauthMax?: number;
   windowMs?: number;
   now?: () => number;
 }
@@ -86,10 +92,13 @@ export const MCP_JSON_LIMIT = '8mb';
 
 const DEFAULT_MCP_CONFIG: McpConfig = { enabled: true, rateMax: 120, writeRateMax: 30 };
 
-const DEFAULT_RATE_LIMITS: RateLimits = { enabled: true, max: 300, authMax: 10 };
+const DEFAULT_RATE_LIMITS: RateLimits = { enabled: true, max: 300, authMax: 10, oauthMax: 60 };
+
+/** The OAuth calls of MCP clients' servers (spec 025), limited by `RateLimits.oauthMax`. */
+const OAUTH_CLIENT_PATHS = ['/api/oauth/register', '/api/oauth/token', '/api/oauth/revoke'];
 
 /** Mounts the limiters before the resources. Previews are exempt: a game loads many assets through its capability URL. */
-function mountRateLimits(app: Express, { enabled, max, authMax, windowMs = 60_000, now }: RateLimits): void {
+function mountRateLimits(app: Express, { enabled, max, authMax, oauthMax = 60, windowMs = 60_000, now }: RateLimits): void {
   if (!enabled) return;
   const clock = now ? { now } : {};
   const general = createRateLimiter({ max, windowMs, ...clock });
@@ -103,6 +112,9 @@ function mountRateLimits(app: Express, { enabled, max, authMax, windowMs = 60_00
   });
   app.post('/api/session', auth);
   app.post('/api/mcp-tokens', auth);
+  // Pasting an MCP token on the authorize page is a guessing target, like signing in.
+  app.post('/api/oauth/authorize', auth);
+  app.post(OAUTH_CLIENT_PATHS, createRateLimiter({ max: oauthMax, windowMs, ...clock }));
 }
 
 /**
@@ -209,6 +221,14 @@ export function buildCms({
     session.strategy,
   ];
   const auth = createAuthProvider(strategies);
+  // The Claude connector (spec 025): OAuth in front of /api/mcp, bound to the MCP tokens a member pastes.
+  const tokenVerifier = createTokenVerifier({ repository: repos.mcpTokens, findAllowlisted });
+  const mcpOAuth = mcpOAuthModule({
+    repository: repos.mcpOAuth,
+    verifyMcpToken: tokenVerifier.verifyRaw,
+    mcpTokenActive: tokenVerifier.isActive,
+    publicApiBase,
+  });
   const mcp = createMcpRegistry({
     resolvePrincipal: createTokenPrincipalResolver({ repository: repos.mcpTokens, findAllowlisted }),
     logger,
@@ -408,6 +428,10 @@ export function buildCms({
       jsonInflate: false,
       enabled: mcpConfig.enabled,
     },
+    // The Claude connector (spec 025): discovery documents at their RFC paths, and the OAuth endpoints. Off with MCP.
+    { path: '/.well-known/oauth-protected-resource', access: 'public', router: mcpOAuth.protectedResource, cacheControl: 'no-store', enabled: mcpConfig.enabled },
+    { path: '/.well-known/oauth-authorization-server', access: 'public', router: mcpOAuth.authorizationServer, cacheControl: 'no-store', enabled: mcpConfig.enabled },
+    { path: '/api/oauth', access: 'public', router: mcpOAuth.oauth, enabled: mcpConfig.enabled },
     { path: '/api/apps', access: 'signed-in', router: apps.apps, jsonLimit: APPS_JSON_LIMIT },
     // Public: launched apps fetch their content from their own origin, without the CMS session (spec 010).
     { path: PUBLIC_CONTENTS_PATH, access: 'public', router: apps.publicContents, anyOrigin: true },

@@ -46,7 +46,7 @@ seen red, inside each task.
 
 ## Phase 2: HTTP
 
-- [ ] T005 [US1, US3, US4] OAuth and discovery endpoints (FR-001, FR-002, FR-004..FR-008, FR-012, FR-013).
+- [X] T005 [US1, US3, US4] OAuth and discovery endpoints (FR-001, FR-002, FR-004..FR-008, FR-012, FR-013).
   - **Red first**: `mcp-oauth.api.feature` (steps in `mcp-oauth.api.steps.ts`, mocks and Postgres): both metadata
     documents and their `PUBLIC_API_BASE` form; registration 201/400; the authorize page (200 HTML with the client name,
     redirect host, `/tokens` link, CSP), the HTML 400 page for an unknown client, redirect errors; posting a valid token

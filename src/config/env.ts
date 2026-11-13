@@ -92,8 +92,10 @@ const envShape = z.object({
   RATE_LIMIT_ENABLED: enabledFlag,
   /** General /api requests per IP per minute (previews exempt). */
   RATE_LIMIT_MAX: z.coerce.number().int().positive().default(300),
-  /** Sign-in and token-creation requests per IP per minute. */
+  /** Sign-in, token-creation and token-paste (OAuth authorize) requests per IP per minute. */
   RATE_LIMIT_AUTH_MAX: z.coerce.number().int().positive().default(10),
+  /** OAuth registration, token and revocation calls per IP per minute (spec 025: Claude's servers share addresses). */
+  RATE_LIMIT_OAUTH_MAX: z.coerce.number().int().positive().default(60),
   /**
    * Whether `/api/mcp` serves (spec 021 D15). Unset means true outside production; in production it must be set
    * (checked below). When false the mount stays and answers 404.
