@@ -43,6 +43,18 @@ Feature: MCP OAuth repository contract
     And deleting the grant "g-1" should answer false
     And the access hash "a-1" should find no grant
 
+  Scenario: Pruning removes old clients that no code or grant names
+    Given the client "c-old" registered at "2026-10-01T00:00:00.000Z"
+    And the client "c-code" registered at "2026-10-01T00:00:00.000Z"
+    And the client "c-grant" registered at "2026-10-01T00:00:00.000Z"
+    And the client "c-new" registered at "2026-11-13T00:00:00.000Z"
+    And the code "h-1" for the client "c-code" and the MCP token "t-1" expiring at "2026-11-13T10:05:00.000Z"
+    And the grant "g-1" of the client "c-grant"
+    When I prune the clients registered before "2026-10-14T00:00:00.000Z"
+    Then 1 client should have been pruned
+    And the client "c-old" should not exist
+    And the clients "c-code, c-grant, c-new" should exist
+
   Scenario: Purging removes only what has expired
     Given the code "h-old" for the client "c-1" and the MCP token "t-1" expiring at "2026-11-13T10:00:00.000Z"
     And the code "h-new" for the client "c-1" and the MCP token "t-1" expiring at "2026-11-13T10:10:00.000Z"

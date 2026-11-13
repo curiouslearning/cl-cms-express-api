@@ -30,6 +30,8 @@ export interface McpOAuthRepository {
    */
   rotateGrant: (refreshTokenHash: string, next: McpOAuthGrantRotation) => Promise<McpOAuthGrantRecord | undefined>;
   deleteGrant: (id: string) => Promise<boolean>;
+  /** Removes the clients registered before `createdBefore` that no code or grant names; returns how many went. */
+  pruneClients: (createdBefore: Date) => Promise<number>;
   /** Removes codes past their expiry and grants whose refresh token expired; returns how many rows went. */
   purgeExpired: (now: Date) => Promise<number>;
 }

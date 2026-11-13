@@ -106,6 +106,13 @@ seen red, inside each task.
   - **Red first**: `mcp-oauth.service.feature`: an approval five minutes after another removes the first, expired code.
   - **Add**: `approve` calls `purgeExpired` before storing the new code (the exchange already did).
 
+- [X] T012 [US1] Registration prunes unused old clients (QA MINOR 4).
+  - **Red first**: repository contract (mock and Postgres): `pruneClients(before)` removes only the clients registered
+    before the date that no code or grant names; service: a client unused for 31 days is gone after another
+    registration, one with a live (refreshed) grant stays.
+  - **Add**: `pruneClients` (mock; Postgres as one `DELETE ... WHERE NOT EXISTS`), `CLIENT_RETENTION_MS` (30 days);
+    `register` purges expired codes and grants, then prunes, before storing the new client.
+
 ## Dependencies
 
 T001 → T003 → T005 → T006; T002 → T003; T004 → T006; T007 last.

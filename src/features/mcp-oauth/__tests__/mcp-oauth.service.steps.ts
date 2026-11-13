@@ -307,6 +307,15 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
 
   when(/^anyone revokes the token "(.*)"$/, (raw: string) => attempt(() => service.revoke({ token: raw })));
 
+  then('the first client should be gone', async () => {
+    expect(await repository.findClient(client.client_id)).toBeUndefined();
+  });
+
+  then('the first client should still be known', async () => {
+    expect(failure).toBeUndefined();
+    expect((await repository.findClient(client.client_id))?.id).toBe(client.client_id);
+  });
+
   then('the first code should no longer be stored', async () => {
     expect(await repository.takeCode(hashSecret(firstCode ?? ''))).toBeUndefined();
   });

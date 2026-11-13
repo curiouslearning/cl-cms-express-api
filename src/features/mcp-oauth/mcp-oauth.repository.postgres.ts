@@ -1,4 +1,4 @@
-import { eq, getTableColumns, lte } from 'drizzle-orm';
+import { and, eq, getTableColumns, lt, lte, notExists, sql } from 'drizzle-orm';
 import type { Database } from '@/shared/db/client';
 import { insertMissing, single } from '@/shared/db/rows';
 import { mcpOAuthClientFixtures } from './mcp-oauth.fixtures';
@@ -29,6 +29,21 @@ export function createPostgresMcpOAuthRepository(db: Database): McpOAuthReposito
       (await db.update(mcpOAuthGrantsTable).set(next).where(eq(mcpOAuthGrantsTable.refreshTokenHash, refreshTokenHash)).returning())[0],
     deleteGrant: async (id) =>
       (await db.delete(mcpOAuthGrantsTable).where(eq(mcpOAuthGrantsTable.id, id)).returning({ id: mcpOAuthGrantsTable.id })).length > 0,
+
+    // One statement: a client that gets a code meanwhile is either deleted before or kept.
+    pruneClients: async (createdBefore) =>
+      (
+        await db
+          .delete(mcpOAuthClientsTable)
+          .where(
+            and(
+              lt(mcpOAuthClientsTable.createdAt, createdBefore),
+              notExists(db.select({ one: sql`1` }).from(mcpOAuthCodesTable).where(eq(mcpOAuthCodesTable.clientId, mcpOAuthClientsTable.id))),
+              notExists(db.select({ one: sql`1` }).from(mcpOAuthGrantsTable).where(eq(mcpOAuthGrantsTable.clientId, mcpOAuthClientsTable.id))),
+            ),
+          )
+          .returning({ id: mcpOAuthClientsTable.id })
+      ).length,
 
     purgeExpired: async (now) => {
       const codes = await db.delete(mcpOAuthCodesTable).where(lte(mcpOAuthCodesTable.expiresAt, now)).returning({ hash: mcpOAuthCodesTable.codeHash });

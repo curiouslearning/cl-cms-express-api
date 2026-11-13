@@ -4,6 +4,7 @@ import type { McpOAuthGrantRecord, McpOAuthRepository } from './mcp-oauth.reposi
 import { isAllowedRedirectUri, matchesRegisteredRedirect, withQuery } from './mcp-oauth.redirects';
 import {
   ACCESS_TTL_MS,
+  CLIENT_RETENTION_MS,
   CODE_TTL_MS,
   OAUTH_ACCESS_PREFIX,
   OAUTH_CODE_PREFIX,
@@ -173,6 +174,10 @@ export function createMcpOAuthService({
       if (rejected !== undefined) {
         throw new OAuthError('invalid_redirect_uri', `Redirect URI not allowed: ${rejected}. Only Claude's callback and loopback URIs are accepted`);
       }
+      // Claude registers a new client on every fresh connection: expired codes and grants go first, then the old
+      // registrations nothing uses any more.
+      await repository.purgeExpired(now());
+      await repository.pruneClients(new Date(now().getTime() - CLIENT_RETENTION_MS));
       const row = await repository.insertClient({
         id: generateId(),
         clientName: input.client_name ?? null,

@@ -10,6 +10,8 @@ export const OAUTH_SCOPE = 'mcp';
 export const CODE_TTL_MS = 5 * 60_000;
 export const ACCESS_TTL_MS = 60 * 60_000;
 export const REFRESH_TTL_MS = 30 * 24 * 60 * 60_000;
+/** Unused registrations older than this are pruned when a client registers (Claude registers on every fresh connection). */
+export const CLIENT_RETENTION_MS = 30 * 24 * 60 * 60_000;
 
 /** Where this server lives, derived from the request (or PUBLIC_API_BASE) on every call. */
 export interface OAuthEndpoints {

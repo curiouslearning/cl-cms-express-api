@@ -54,6 +54,7 @@ Index on `expires_at` (purge). Taken atomically (`DELETE ... RETURNING`): single
 | `insertGrant(row)` / `findGrantByAccessHash(hash)` / `findGrantByRefreshHash(hash)` | store / read |
 | `rotateGrant(oldRefreshHash, next)` | atomically replace both hashes and expiries of the grant holding `oldRefreshHash`; undefined if none (already rotated) |
 | `deleteGrant(id)` | true when removed |
+| `pruneClients(createdBefore)` | removes the clients registered before the date that no code or grant names; returns how many (run on registration with now - 30 days) |
 | `purgeExpired(now)` | removes codes past `expires_at` and grants past `refresh_expires_at`; returns how many |
 
 Fixtures are empty (`db:seed` adds nothing).

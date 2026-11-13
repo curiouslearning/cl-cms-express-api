@@ -6,9 +6,9 @@ export type McpOAuthRepositoryFactory = () => Promise<McpOAuthRepository>;
 const AT = new Date('2026-11-13T10:00:00.000Z');
 const list = (text: string): string[] => text.split(',').map((item) => item.trim());
 
-const grant = (id: string, access: string, refresh: string, refreshExpiresAt = new Date('2026-12-13T10:00:00.000Z')): McpOAuthGrantRecord => ({
+const grant = (id: string, access: string, refresh: string, refreshExpiresAt = new Date('2026-12-13T10:00:00.000Z'), clientId = 'c-1'): McpOAuthGrantRecord => ({
   id,
-  clientId: 'c-1',
+  clientId,
   mcpTokenId: 't-1',
   accessTokenHash: access,
   accessExpiresAt: new Date('2026-11-13T11:00:00.000Z'),
@@ -28,6 +28,7 @@ export const mcpOAuthRepositoryContract =
     let taken: McpOAuthCodeRecord | undefined;
     let rotated: McpOAuthGrantRecord | undefined;
     let purged = 0;
+    let pruned = 0;
 
     given('an MCP OAuth repository seeded with the fixtures', async () => {
       repo = await factory();
@@ -130,6 +131,26 @@ export const mcpOAuthRepositoryContract =
 
     then(/^deleting the grant "(.*)" should answer (true|false)$/, async (id: string, answer: string) => {
       expect(await repo.deleteGrant(id)).toBe(answer === 'true');
+    });
+
+    given(/^the client "(.*)" registered at "(.*)"$/, async (id: string, at: string) => {
+      await repo.insertClient({ id, clientName: null, redirectUris: ['http://localhost/cb'], createdAt: new Date(at) });
+    });
+
+    and(/^the grant "(.*)" of the client "(.*)"$/, async (id: string, clientId: string) => {
+      await repo.insertGrant(grant(id, `a-${id}`, `r-${id}`, undefined, clientId));
+    });
+
+    when(/^I prune the clients registered before "(.*)"$/, async (at: string) => {
+      pruned = await repo.pruneClients(new Date(at));
+    });
+
+    then(/^(\d+) clients? should have been pruned$/, (count: string) => {
+      expect(pruned).toBe(Number(count));
+    });
+
+    and(/^the clients "(.*)" should exist$/, async (ids: string) => {
+      for (const id of list(ids)) expect((await repo.findClient(id))?.id).toBe(id);
     });
 
     when(/^I purge what expired by "(.*)"$/, async (at: string) => {
