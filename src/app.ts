@@ -97,6 +97,9 @@ const DEFAULT_RATE_LIMITS: RateLimits = { enabled: true, max: 300, authMax: 10, 
 /** The OAuth calls of MCP clients' servers (spec 025), limited by `RateLimits.oauthMax`. */
 const OAUTH_CLIENT_PATHS = ['/api/oauth/register', '/api/oauth/token', '/api/oauth/revoke'];
 
+/** Paths under /api (relative to it) that the general per-IP limit skips: they have limits of their own. */
+const GENERAL_LIMIT_EXEMPT = ['/previews', '/mcp', ...OAUTH_CLIENT_PATHS.map((path) => path.slice('/api'.length))];
+
 /** Mounts the limiters before the resources. Previews are exempt: a game loads many assets through its capability URL. */
 function mountRateLimits(app: Express, { enabled, max, authMax, oauthMax = 60, windowMs = 60_000, now }: RateLimits): void {
   if (!enabled) return;
@@ -104,7 +107,11 @@ function mountRateLimits(app: Express, { enabled, max, authMax, oauthMax = 60, w
   const general = createRateLimiter({ max, windowMs, ...clock });
   const auth = createRateLimiter({ max: authMax, windowMs, ...clock });
   app.use('/api', (req, res, next) => {
-    if (req.path === '/previews' || req.path.startsWith('/previews/')) {
+    // `req.path` is relative to /api here. Previews load many assets through one capability URL. The MCP endpoint and
+    // the OAuth calls of MCP clients' servers have limits of their own (per owner; RATE_LIMIT_OAUTH_MAX), and all of
+    // Claude's traffic comes from Anthropic's shared addresses, so a per-IP count would throttle every member at once
+    // (spec 025, research R11). The token paste (POST /api/oauth/authorize) stays under both this and the auth limit.
+    if (GENERAL_LIMIT_EXEMPT.some((prefix) => isUnder(req.path, prefix))) {
       next();
       return;
     }

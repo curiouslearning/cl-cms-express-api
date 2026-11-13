@@ -72,7 +72,8 @@ Claude can do exactly what the token allows, and never more than your own role. 
   loopback `http://localhost|127.0.0.1|[::1]` on any port (Claude Code, MCP Inspector).
 - Limits: pasting tokens shares the sign-in limit (`RATE_LIMIT_AUTH_MAX` per IP per minute); registration, token and
   revocation calls have `RATE_LIMIT_OAUTH_MAX` (default 60) per IP per minute. All members' Claude traffic comes from
-  Anthropic's addresses, so it also shares the general `/api` limit (`RATE_LIMIT_MAX`) per IP.
+  Anthropic's addresses, so `/api/mcp` and those OAuth calls are not counted by the general per-IP `/api` limit
+  (`RATE_LIMIT_MAX`); `/api/mcp` keeps its per-owner limits (`MCP_RATE_MAX`, `MCP_WRITE_RATE_MAX`).
 - Contract: `docs/openapi.yaml` (tag `oauth`) and `specs/025-claude-connector/contracts/oauth-endpoints.md`.
 
 ## Troubleshooting

@@ -181,6 +181,13 @@ Feature: The Claude connector's OAuth endpoints
     When Claude posts to the token endpoint "grant_type=client_credentials" 3 times
     Then the last response status should be 429
 
+  Scenario: Claude's OAuth calls are not counted by the general per-IP /api limit (spec 025)
+    Given the rate limits are 2 requests, 2 sign-ins and 4 OAuth calls per minute
+    When Claude posts to the token endpoint "grant_type=client_credentials" 4 times
+    Then the last response status should be 400
+    When Claude posts to the token endpoint "grant_type=client_credentials"
+    Then the response status should be 429
+
   Scenario: With MCP turned off every endpoint is 404
     Given MCP is turned off
     When I GET "/.well-known/oauth-protected-resource/api/mcp"

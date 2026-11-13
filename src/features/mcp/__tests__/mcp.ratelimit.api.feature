@@ -12,6 +12,14 @@ Feature: MCP rate limits per token owner
     And the response header "ratelimit-limit" is "3"
     And the response header "ratelimit-remaining" is "0"
 
+  Scenario: The general per-IP /api limit does not apply to /api/mcp; the per-owner limit still does (spec 025)
+    Given the general /api limit is 3 requests per minute
+    And the MCP limits are 5 requests and 2 writes per minute
+    And an "edit" token owned by an "admin"
+    When I POST the JSON-RPC {"jsonrpc":"2.0","id":1,"method":"tools/list"} to "/api/mcp" 6 times
+    Then the statuses of those requests are "200,200,200,200,200,429"
+    And the response header "ratelimit-limit" is "5"
+
   Scenario: Two tokens of one owner share the bucket, even with the email in another case
     Given the MCP limits are 3 requests and 2 writes per minute
     And an "edit" token owned by an "admin"

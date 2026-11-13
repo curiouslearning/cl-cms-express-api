@@ -55,4 +55,5 @@ docs/openapi.yaml, docs/mcp-tools.md, docs/claude-connector.md
 |---|---|---|
 | OAuth endpoints answer `{ error, error_description }` instead of the CMS envelope | RFC 6749/7591/7009 clients (Claude) parse that shape | The envelope would break every OAuth client |
 | The authorize routes send HTML (page and 400 error page) themselves | It is a browser page; invalid client/redirect must show a page, never redirect | Throwing an AppError would give the member raw JSON |
+| `/api/mcp` and Claude's OAuth calls skip the general per-IP limit (T008) | Every member's Claude traffic shares Anthropic's addresses; these paths have per-owner / per-IP limits of their own | A higher `RATE_LIMIT_MAX` would loosen every other route too |
 | Mounts outside `/api` (`/.well-known/...`) | RFC 8414/9728 fix those paths | Only `resource_metadata` could move; AS discovery could not |

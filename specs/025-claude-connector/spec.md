@@ -51,6 +51,9 @@ Decided by the developer under the full design authority the task grants (no que
   with `POST /api/session` and `POST /api/mcp-tokens`. `register`, `token` and `revoke` are called by Claude's servers
   (a shared egress range), so they get their own per-IP bucket, `RATE_LIMIT_OAUTH_MAX` (default 60 per minute).
 - Q: `MCP_ENABLED=false`? → A: the OAuth and discovery endpoints answer 404 too.
+- Q: (2026-11-14, coordinator) Should Claude's shared addresses count against the general per-IP `/api` limit? → A: No.
+  `/api/mcp` and `POST /api/oauth/register|token|revoke` skip it (they have their own limits); the token paste stays
+  under the sign-in and general limits (FR-014).
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -173,6 +176,8 @@ the redirect, exchange the code with the PKCE verifier, call `tools/list` on `/a
 - **FR-011**: Raw `crmcp_` tokens keep working on `/api/mcp` and on the REST API as before.
 - **FR-012**: Rate limits: `POST /api/oauth/authorize` in the sign-in bucket; register, token and revoke in a per-IP
   bucket `RATE_LIMIT_OAUTH_MAX` (default 60/min).
+- **FR-014**: The general per-IP `/api` limit (`RATE_LIMIT_MAX`) does not count `/api/mcp` or `POST
+  /api/oauth/register|token|revoke`; the per-owner MCP limits and `RATE_LIMIT_OAUTH_MAX` still apply.
 - **FR-013**: The endpoints are in `docs/openapi.yaml`; an admin install guide (`docs/claude-connector.md`) gives the
   URL to enter and the Owner's and members' steps.
 

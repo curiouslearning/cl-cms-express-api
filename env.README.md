@@ -38,7 +38,7 @@ A test (`src/config/__tests__/env-docs.feature`) fails if this file, `.env.examp
 | `CORS_ORIGINS` | only for a cross-origin SPA | (empty) | no | empty (same origin via the dev proxy, D4) | depends on M1: empty for same-origin hosting, else the SPA origin(s), comma-separated |
 | `PUBLIC_API_BASE` | when the API is reached through another origin | (empty: the request's origin) | no | empty | the public API origin, e.g. `https://cms-api.example.org` (absolute http(s); trailing `/` removed). Base of every content's `publicUrl` (spec 010) and every sound's and word's `publicAudioUrl` (spec 011), which launched apps fetch without credentials |
 | `RATE_LIMIT_ENABLED` | no | `true` | no | `true` (`false` only for load tests) | `true` |
-| `RATE_LIMIT_MAX` | no | `300` | no | default | tune from traffic; counters are per instance |
+| `RATE_LIMIT_MAX` | no | `300` | no | default | tune from traffic; counters are per instance. Not counted: previews, `/api/mcp` (per-owner limits) and `POST /api/oauth/register|token|revoke` (`RATE_LIMIT_OAUTH_MAX`) |
 | `RATE_LIMIT_AUTH_MAX` | no | `10` | no | default | default (also limits pasting MCP tokens on the Claude connector's sign-in page) |
 | `RATE_LIMIT_OAUTH_MAX` | no | `60` | no | default | OAuth registration, token and revocation calls per IP per minute (Claude connector, spec 025; all of Claude's calls come from Anthropic's addresses) |
 | `MCP_ENABLED` | **yes in production** | `true` outside production (startup fails in production when unset) | no | default (`true`) | `true` to serve the MCP endpoint `POST /api/mcp` (spec 021); `false` keeps the mount but answers 404 to every method. The Docker image sets `NODE_ENV=production`, so every deployment must set it |

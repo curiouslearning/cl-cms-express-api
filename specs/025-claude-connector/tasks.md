@@ -74,6 +74,17 @@ seen red, inside each task.
     Docker steps checked against a running API and CMS. Docs only (the repository's doc
     checks run in `npm test`).
 
+## Phase 4: Follow-up decision
+
+- [X] T008 [US1] The general per-IP `/api` limit skips `/api/mcp` and Claude's OAuth calls (FR-014, research R11).
+  - **Red first**: `mcp.ratelimit.api.feature`: with a general limit of 3 and an MCP limit of 5, six `tools/list`
+    posts from one IP answer `200` five times, then `429` from the per-owner bucket (`RateLimit-Limit: 5`);
+    `mcp-oauth.api.feature`: with a general limit of 2 and an OAuth limit of 4, four token calls are answered (400),
+    the fifth is 429.
+  - **Add**: the exemption in `mountRateLimits` (`src/app.ts`), the step `the general /api limit is N requests per
+    minute` in `test/support/mcp-http-steps.ts`; research R11, spec FR-014, plan, `docs/claude-connector.md`,
+    `env.README.md`.
+
 ## Dependencies
 
 T001 → T003 → T005 → T006; T002 → T003; T004 → T006; T007 last.

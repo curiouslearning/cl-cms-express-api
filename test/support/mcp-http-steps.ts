@@ -104,6 +104,10 @@ export const mcpHttpSteps: StepDefinitions = ({ given, when, then }) => {
     await rebuild({ mcp: { enabled: true, rateMax: Number(requests), writeRateMax: Number(writes), now: () => clock } });
   });
 
+  given(/^the general \/api limit is (\d+) requests per minute$/, async (max: string) => {
+    await rebuild({ rateLimits: { enabled: true, max: Number(max), authMax: 10, oauthMax: 60, now: () => clock } });
+  });
+
   given(/^the clock advances (\d+) seconds$/, (seconds: string) => {
     clock += Number(seconds) * 1000;
   });

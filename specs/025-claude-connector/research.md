@@ -101,8 +101,11 @@ Metadata lives at the standard root paths. The deployed Caddy stack only forward
 `stack/Caddyfile`). Without that, Claude still finds the resource metadata only if it is reachable, so the change is
 required for production use.
 
-### R11 Known risk outside this feature
+### R11 The general per-IP limit skips `/api/mcp` and Claude's OAuth calls (decided 2026-11-14, T008)
 
 All members' Claude traffic comes from Anthropic's egress range, so the general per-IP limit for `/api`
-(`RATE_LIMIT_MAX`, 300/min) is shared by every member using Claude. The per-owner MCP buckets still apply. Raising it
-or exempting `/api/mcp` from the per-IP limit is a product/ops decision left open.
+(`RATE_LIMIT_MAX`, 300/min) would be shared by every member using Claude. **Decision (coordinator, 2026-11-14):** the
+general limiter skips `/api/mcp` (it has the per-owner `MCP_RATE_MAX` and `MCP_WRITE_RATE_MAX` buckets) and
+`POST /api/oauth/register|token|revoke` (they have `RATE_LIMIT_OAUTH_MAX`). `POST /api/oauth/authorize` (the token
+paste, from the member's browser) stays under the strict sign-in limit and the general limit, as before. The previews
+exemption is unchanged.
