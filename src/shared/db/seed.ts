@@ -4,6 +4,7 @@ import { seedEngines } from '@/features/engines';
 import { seedLanguages } from '@/features/languages';
 import { seedManifests } from '@/features/manifests';
 import { seedMcpTokens } from '@/features/mcp-tokens';
+import { seedMcpOAuth } from '@/features/mcp-oauth';
 import { createPostgresRegistryWriter, seedLibrary } from '@/features/library';
 import { seedPhonics } from '@/features/phonics';
 import { seedPublishing } from '@/features/publishing';
@@ -19,6 +20,7 @@ export async function seedDatabase(db: Database): Promise<void> {
   await seedLanguages(db);
   await seedUsers(db);
   await seedMcpTokens(db);
+  await seedMcpOAuth(db);
   await seedManifests(db);
   await seedContentItems(db);
   await seedPublishing(db);

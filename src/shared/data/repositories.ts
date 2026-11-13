@@ -40,6 +40,7 @@ import {
   createPostgresMcpTokensRepository,
   type McpTokensRepository,
 } from '@/features/mcp-tokens';
+import { createMockMcpOAuthRepository, createPostgresMcpOAuthRepository, type McpOAuthRepository } from '@/features/mcp-oauth';
 import {
   countPhonicsRows,
   createMockPhonicsRepository,
@@ -83,6 +84,8 @@ export interface Repositories {
   manifests: ManifestsRepository;
   users: UsersRepository;
   mcpTokens: McpTokensRepository;
+  /** The Claude connector's OAuth clients, codes and grants (spec 025). */
+  mcpOAuth: McpOAuthRepository;
   publishing: PublishingRepository;
   sessions: SessionsRepository;
   previews: PreviewsRepository;
@@ -148,6 +151,7 @@ export const createMockRepositories = (): Repositories => {
     manifests: createMockManifestsRepository(),
     users: createMockUsersRepository(),
     mcpTokens: createMockMcpTokensRepository(),
+    mcpOAuth: createMockMcpOAuthRepository(),
     publishing: createMockPublishingRepository(),
     sessions: createMockSessionsRepository(),
     previews: createMockPreviewsRepository(),
@@ -175,6 +179,7 @@ export const createPostgresRepositories = (db: Database): Repositories => ({
   manifests: createPostgresManifestsRepository(db),
   users: createPostgresUsersRepository(db),
   mcpTokens: createPostgresMcpTokensRepository(db),
+  mcpOAuth: createPostgresMcpOAuthRepository(db),
   publishing: createPostgresPublishingRepository(db),
   sessions: createPostgresSessionsRepository(db),
   previews: createPostgresPreviewsRepository(db),

@@ -16,14 +16,16 @@ seen red, inside each task.
     `{ "error": "invalid_grant", "error_description": "The code was already used" }` and nothing else.
   - **Add**: `OAuthError` in `src/shared/http/errors.ts`; the error handler writes its body.
 
-- [ ] T002 [US1] Tables, migration and repository (data-model.md).
+- [X] T002 [US1] Tables, migration and repository (data-model.md).
   - **Red first**: `src/features/mcp-oauth/__tests__/mcp-oauth.repository.feature` (mock in `npm test`, Postgres in
     `npm run test:db`): clients stored and found; a code is taken once (second take is undefined); grants found by
     access and refresh hash; rotation replaces both hashes and fails for an old refresh hash; delete; purge removes
     expired codes and grants only.
   - **Add**: `mcp-oauth.schema.ts`, `.repository.ts`, `.repository.mock.ts`, `.repository.postgres.ts`,
     `.fixtures.ts` (empty), `index.ts` exports; `repositories.ts`, `schema.ts`, `seed.ts`; migration
-    `0022_mcp_oauth.sql` and `drizzle/down/0022_mcp_oauth.sql` with guards.
+    `0022_mcp_oauth.sql` and `drizzle/down/0022_mcp_oauth.sql` with guards; the migration head in
+    `rollback.db.feature`/`scripts.db.feature` moves to 0022, plus a scenario: a registered client makes the rollback
+    of 0022 need `--allow-data-loss`.
 
 - [ ] T003 [US1, US3, US4] Service rules (FR-004..FR-010, R3, R5, R6).
   - **Red first**: `mcp-oauth.service.feature` with a fake clock and fake MCP-token ports: registration (allowlist,
