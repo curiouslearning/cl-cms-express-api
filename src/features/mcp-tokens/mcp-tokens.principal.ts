@@ -1,5 +1,5 @@
 import { lowerRole, type CurrentUser, type RequestHeaders, type Role } from '@/shared/auth/auth';
-import type { McpTokensRepository } from './mcp-tokens.repository';
+import type { McpTokenRecord, McpTokensRepository } from './mcp-tokens.repository';
 import { hashToken } from './mcp-tokens.service';
 import { MCP_TOKEN_PREFIX, type TokenPermission } from './mcp-tokens.types';
 
@@ -13,35 +13,59 @@ export interface TokenPrincipal {
   user: CurrentUser;
 }
 
+/**
+ * Bearer tokens another feature issues on behalf of an MCP token (spec 025: the OAuth access tokens of the Claude
+ * connector). A delegated token resolves to the MCP token it stands for, then exactly like that token.
+ */
+export interface DelegatedTokens {
+  /** The prefix of the delegated raw tokens (it must not start with `crmcp_`). */
+  prefix: string;
+  /** The id of the MCP token a delegated raw token stands for; undefined when unknown or expired. */
+  tokenIdOf: (raw: string) => Promise<string | undefined>;
+}
+
 export interface TokenPrincipalDeps {
-  repository: Pick<McpTokensRepository, 'findByHash'>;
+  repository: Pick<McpTokensRepository, 'findByHash' | 'findById'>;
   /** Supplied by the users feature: the owner's current allowlist entry. */
   findAllowlisted: (email: string) => Promise<{ email: string; role: Role } | undefined>;
+  /** Only the MCP endpoint's resolver gets this: the REST bearer strategy keeps refusing delegated tokens. */
+  delegated?: DelegatedTokens | undefined;
 }
 
 export type TokenPrincipalOutcome = { kind: 'none' } | { kind: 'invalid' } | { kind: 'principal'; principal: TokenPrincipal };
+
+/** A stored token of a still-allowlisted owner, as a principal; null otherwise. */
+const principalOf = async (
+  token: McpTokenRecord | undefined,
+  findAllowlisted: TokenPrincipalDeps['findAllowlisted'],
+): Promise<TokenPrincipal | null> => {
+  const owner = token && (await findAllowlisted(token.ownerEmail));
+  if (!token || !owner) return null;
+  return {
+    tokenId: token.id,
+    permission: token.permission,
+    user: { email: owner.email, role: lowerRole(owner.role, TOKEN_ROLE[token.permission]), credential: 'bearer' },
+  };
+};
 
 /**
  * The one place a bearer header becomes a token, its permission and its owner, re-checked on every request.
  * `none` = no Authorization header; `invalid` = a header that names no usable token.
  */
-export function resolveTokenPrincipal({ repository, findAllowlisted }: TokenPrincipalDeps) {
+export function resolveTokenPrincipal({ repository, findAllowlisted, delegated }: TokenPrincipalDeps) {
+  const findToken = async (raw: string): Promise<McpTokenRecord | undefined> => {
+    if (delegated && raw.startsWith(delegated.prefix)) {
+      const id = await delegated.tokenIdOf(raw);
+      return id === undefined ? undefined : repository.findById(id);
+    }
+    return raw.startsWith(MCP_TOKEN_PREFIX) ? repository.findByHash(hashToken(raw)) : undefined;
+  };
   return async (headers: RequestHeaders): Promise<TokenPrincipalOutcome> => {
     const header = headers.get('authorization');
     if (!header) return { kind: 'none' };
     const raw = /^Bearer\s+(\S+)$/i.exec(header.trim())?.[1];
-    if (!raw?.startsWith(MCP_TOKEN_PREFIX)) return { kind: 'invalid' };
-    const token = await repository.findByHash(hashToken(raw));
-    const owner = token && (await findAllowlisted(token.ownerEmail));
-    if (!token || !owner) return { kind: 'invalid' };
-    return {
-      kind: 'principal',
-      principal: {
-        tokenId: token.id,
-        permission: token.permission,
-        user: { email: owner.email, role: lowerRole(owner.role, TOKEN_ROLE[token.permission]), credential: 'bearer' },
-      },
-    };
+    const principal = raw === undefined ? null : await principalOf(await findToken(raw), findAllowlisted);
+    return principal ? { kind: 'principal', principal } : { kind: 'invalid' };
   };
 }
 
@@ -51,5 +75,24 @@ export function createTokenPrincipalResolver(deps: TokenPrincipalDeps): (headers
   return async (headers) => {
     const outcome = await resolve(headers);
     return outcome.kind === 'principal' ? outcome.principal : null;
+  };
+}
+
+export interface TokenVerifier {
+  /** A raw `crmcp_` token (as pasted by a member) → its id, or null when it is not a usable token. */
+  verifyRaw: (raw: string) => Promise<{ tokenId: string } | null>;
+  /** Whether the token still exists and its owner is still on the allowlist. */
+  isActive: (tokenId: string) => Promise<boolean>;
+}
+
+/** For features that bind their own credentials to an MCP token (spec 025), without reading its internals. */
+export function createTokenVerifier({ repository, findAllowlisted }: Omit<TokenPrincipalDeps, 'delegated'>): TokenVerifier {
+  return {
+    verifyRaw: async (raw) => {
+      if (!raw.startsWith(MCP_TOKEN_PREFIX)) return null;
+      const principal = await principalOf(await repository.findByHash(hashToken(raw)), findAllowlisted);
+      return principal ? { tokenId: principal.tokenId } : null;
+    },
+    isActive: async (tokenId) => (await principalOf(await repository.findById(tokenId), findAllowlisted)) !== null,
   };
 }

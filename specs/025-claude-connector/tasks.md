@@ -36,7 +36,7 @@ seen red, inside each task.
     → grant deleted); revoke by access or refresh token; access-token resolution honours expiry.
   - **Add**: `mcp-oauth.service.ts`, `mcp-oauth.redirects.ts`, `mcp-oauth.types.ts`, `mcp-oauth.validation.ts`.
 
-- [ ] T004 [US1, US2] MCP-token principal accepts delegated tokens (FR-010, FR-011, R2).
+- [X] T004 [US1, US2] MCP-token principal accepts delegated tokens (FR-010, FR-011, R2).
   - **Red first**: `mcp-tokens.principal.feature`: with a delegated resolver for the `crmcpat_` prefix, a delegated
     token resolves to its MCP token's principal (permission and capped role); a delegated token of a deleted MCP token
     or of a removed owner is invalid; an unknown delegated token is invalid; without the resolver such a token is
