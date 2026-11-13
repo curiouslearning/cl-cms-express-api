@@ -8,7 +8,7 @@ import { languagesModule, languagesTools, type LanguagesServiceDeps } from '@/fe
 import { manifestsModule } from '@/features/manifests';
 import { createMcpRegistry, mcpRequestLimiter, mcpRouter, setMcpContext, type McpConfig, type McpRegistry } from '@/features/mcp';
 import { createBearerStrategy, createTokenPrincipalResolver, createTokenVerifier, mcpTokensModule } from '@/features/mcp-tokens';
-import { mcpOAuthModule } from '@/features/mcp-oauth';
+import { mcpOAuthModule, OAUTH_ACCESS_PREFIX, resourceMetadataUrl } from '@/features/mcp-oauth';
 import { createApplyGate, libraryModule, libraryTools, type LibraryAssetRecord, type RegistryAsset } from '@/features/library';
 import { phonicsModule, phonicsReferenceProjector, PUBLIC_GRAPHEME_AUDIO_PATH, PUBLIC_WORD_AUDIO_PATH } from '@/features/phonics';
 import { SeedLanguageFromTemplate } from '@/workflows/seed-language-from-template';
@@ -230,7 +230,13 @@ export function buildCms({
     publicApiBase,
   });
   const mcp = createMcpRegistry({
-    resolvePrincipal: createTokenPrincipalResolver({ repository: repos.mcpTokens, findAllowlisted }),
+    // A raw MCP token, or an OAuth access token of the Claude connector standing for one (spec 025). Only this
+    // resolver knows the delegated tokens: the REST bearer strategy above keeps refusing them.
+    resolvePrincipal: createTokenPrincipalResolver({
+      repository: repos.mcpTokens,
+      findAllowlisted,
+      delegated: { prefix: OAUTH_ACCESS_PREFIX, tokenIdOf: mcpOAuth.accessTokenOwner },
+    }),
     logger,
   });
   const sessionRouters = session.routers(auth);
@@ -452,14 +458,18 @@ export function buildCms({
   return { mounts, auth, mcp };
 }
 
-/** The challenge a refused MCP request carries (RFC 6750). */
-export const MCP_WWW_AUTHENTICATE = 'Bearer realm="cl-cms-mcp"';
+/**
+ * The challenge a refused MCP request carries (RFC 6750), naming the protected resource metadata (RFC 9728) so OAuth
+ * clients such as Claude's custom connectors find the authorization server (spec 025).
+ */
+export const mcpWwwAuthenticate = (base: string): string => `Bearer realm="cl-cms-mcp", resource_metadata="${resourceMetadataUrl(base)}"`;
 
 /** `access: 'token'`: only a valid MCP token passes; the tool context goes to `res.locals` for the router. */
 const requireToken = (mcp: McpRegistry, publicApiBase: string | undefined): RequestHandler => async (req, res, next) => {
-  const ctx = await mcp.authenticate(headersOf(req), { publicBase: publicBaseOf(req, publicApiBase) });
+  const publicBase = publicBaseOf(req, publicApiBase);
+  const ctx = await mcp.authenticate(headersOf(req), { publicBase });
   if (!ctx) {
-    res.setHeader('WWW-Authenticate', MCP_WWW_AUTHENTICATE);
+    res.setHeader('WWW-Authenticate', mcpWwwAuthenticate(publicBase));
     throw new UnauthorizedError();
   }
   setMcpContext(res, ctx);

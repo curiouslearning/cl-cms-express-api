@@ -58,10 +58,10 @@ seen red, inside each task.
     rate limits in `src/app.ts`; `RATE_LIMIT_OAUTH_MAX` in `src/config/env.ts`, `app-options.ts`, `.env.example`,
     `env.README.md`; operations in `docs/openapi.yaml`.
 
-- [ ] T006 [US1, US2] `/api/mcp` accepts OAuth access tokens and advertises the metadata (FR-003, FR-010, FR-011).
+- [X] T006 [US1, US2] `/api/mcp` accepts OAuth access tokens and advertises the metadata (FR-003, FR-010, FR-011).
   - **Red first**: `mcp-oauth.flow.api.feature`: full flow to `tools/list` with the access token; an `upload` MCP token
-    hides edit tools; deleting the MCP token → 401 and refresh `invalid_grant`; removing the owner → 401; an expired
-    access token → 401; an access token on `/api/engines` → 401; a raw `crmcp_` token still works. The existing
+    hides edit tools; deleting the MCP token → 401 and refresh `invalid_grant`; removing the owner → 401; after a
+    refresh only the new access token works (expiry itself is covered in T003); an access token on `/api/engines` → 401; a raw `crmcp_` token still works. The existing
     challenge assertions in `mcp.guard.api.feature` and `mcp.http.api.feature` now expect `resource_metadata`.
   - **Add**: the guard's challenge and the delegated resolver wiring in `src/app.ts`; `docs/mcp-tools.md` (401 row,
     "Connect Claude" pointer).

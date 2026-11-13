@@ -98,7 +98,7 @@ curl -s https://cms-api.example.org/api/mcp \
 
 | Status | Meaning | What to do |
 |---|---|---|
-| 401 | No token, a malformed or unknown token, a token whose owner was removed, or only a session cookie. Carries `WWW-Authenticate: Bearer realm="cl-cms-mcp"`. | Send `Authorization: Bearer crmcp_...` with a current token. |
+| 401 | No token, a malformed or unknown token, a token whose owner was removed, an expired or revoked OAuth access token, or only a session cookie. Carries `WWW-Authenticate: Bearer realm="cl-cms-mcp", resource_metadata="<base>/.well-known/oauth-protected-resource/api/mcp"`. | Send `Authorization: Bearer crmcp_...` with a current token (or let an OAuth client refresh). |
 | 405 | `GET` or `DELETE` on the endpoint (`Allow: POST`). There is no event stream and no session. | Use `POST` only. |
 | 406 | `Accept` does not list both `application/json` and `text/event-stream`. | Send `Accept: application/json, text/event-stream`. |
 | 413 | The body is over 8 MB (an audio upload is base64, 5 MB decoded at most). | Send smaller inputs. |

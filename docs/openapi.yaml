@@ -1104,7 +1104,7 @@ paths:
         The Model Context Protocol endpoint for MCP clients (Claude Code, Claude Desktop). One JSON-RPC request per
         call (`initialize`, `tools/list`, `tools/call`); batches are refused. Stateless: no session id, every request
         stands alone. The answer is plain JSON, so send `Accept: application/json, text/event-stream`. Only an MCP
-        token is accepted (a session cookie is not); what a token may call follows its permission and its owner's
+        token, or an OAuth access token bound to one (the Claude connector, spec 025), is accepted (a session cookie is not); what a token may call follows its permission and its owner's
         current role. GET and DELETE answer 405 (`Allow: POST`). With `MCP_ENABLED=false` every method answers 404.
         The tools are not part of this document: see `docs/mcp-tools.md`.
       security:
@@ -1134,10 +1134,13 @@ paths:
         '400':
           description: A JSON-RPC batch (`-32600`), or a body that is not JSON (the standard error body).
         '401':
-          description: No valid token. Carries `WWW-Authenticate Bearer realm="cl-cms-mcp"`.
+          description: >-
+            No valid token. Carries `WWW-Authenticate: Bearer realm="cl-cms-mcp",
+            resource_metadata="<base>/.well-known/oauth-protected-resource/api/mcp"` so OAuth clients (the Claude
+            connector, spec 025) can discover the authorization server.
           headers:
             WWW-Authenticate:
-              schema: { type: string, const: 'Bearer realm="cl-cms-mcp"' }
+              schema: { type: string, pattern: '^Bearer realm="cl-cms-mcp", resource_metadata="[^"]+/\.well-known/oauth-protected-resource/api/mcp"$' }
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
