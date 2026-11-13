@@ -203,5 +203,5 @@ the redirect, exchange the code with the PKCE verifier, call `tools/list` on `/a
 - Claude's servers reach the API over public HTTPS. In the deployed stack only `/api/*` and `/health/*` reach the API
   today; the reverse proxy must also send `/.well-known/oauth-protected-resource*` and
   `/.well-known/oauth-authorization-server*` to it (an infrastructure change outside this repository).
-- One organization uses the CMS. Claude registers a client on every fresh connection, so registrations older than 30
-  days that no code or grant names are pruned whenever a client registers (T012).
+- One organization uses the CMS. Registrations that never got a grant are pruned after 7 days whenever a client
+  registers; clients that ever got a grant are kept (T012, T014).

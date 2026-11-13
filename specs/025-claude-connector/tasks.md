@@ -121,6 +121,17 @@ seen red, inside each task.
     so they pass at once (no red step possible).
   - **Decision**: the `/tokens` link stays relative (research R8); documented in `docs/claude-connector.md`.
 
+## Phase 6: QA re-check
+
+- [X] T014 [US1] Prune only abandoned registrations; index `client_id` (QA re-check 1 and 2, research R13).
+  - **Red first**: repository contract (mock and Postgres): `markGranted` records the first grant time once; pruning
+    keeps a client registered long ago that once got a grant; service: an abandoned registration older than 7 days is
+    pruned, a 6-day-old one is kept, a client that got a grant survives 40 idle days after revoking its tokens.
+  - **Add**: `mcp_oauth_clients.first_granted_at`, set on the first code exchange; `pruneClients` adds
+    `first_granted_at IS NULL`; `ABANDONED_CLIENT_TTL_MS` (7 days) replaces the 30-day retention; indexes
+    `mcp_oauth_codes_client_id_idx` and `mcp_oauth_grants_client_id_idx`; migration `0022_mcp_oauth` regenerated
+    (branch-only); the Postgres comment on pruning now states the race it does not close.
+
 ## Dependencies
 
 T001 → T003 → T005 → T006; T002 → T003; T004 → T006; T007 last.

@@ -1,4 +1,4 @@
-import { and, eq, getTableColumns, lt, lte, notExists, sql } from 'drizzle-orm';
+import { and, eq, getTableColumns, isNull, lt, lte, notExists, sql } from 'drizzle-orm';
 import type { Database } from '@/shared/db/client';
 import { insertMissing, single } from '@/shared/db/rows';
 import { mcpOAuthClientFixtures } from './mcp-oauth.fixtures';
@@ -30,7 +30,17 @@ export function createPostgresMcpOAuthRepository(db: Database): McpOAuthReposito
     deleteGrant: async (id) =>
       (await db.delete(mcpOAuthGrantsTable).where(eq(mcpOAuthGrantsTable.id, id)).returning({ id: mcpOAuthGrantsTable.id })).length > 0,
 
-    // One statement: a client that gets a code meanwhile is either deleted before or kept.
+    markGranted: async (clientId, at) => {
+      await db
+        .update(mcpOAuthClientsTable)
+        .set({ firstGrantedAt: at })
+        .where(and(eq(mcpOAuthClientsTable.id, clientId), isNull(mcpOAuthClientsTable.firstGrantedAt)));
+    },
+
+    // Only registrations that never got a grant, and that no code or grant names when the statement runs. It is not
+    // serialised with a concurrent authorization of the same client: the code is inserted later, so an abandoned
+    // registration older than the retention could still be deleted between its authorize page and the member's Connect
+    // (the member then connects again). Clients that ever got a grant are never deleted.
     pruneClients: async (createdBefore) =>
       (
         await db
@@ -38,6 +48,7 @@ export function createPostgresMcpOAuthRepository(db: Database): McpOAuthReposito
           .where(
             and(
               lt(mcpOAuthClientsTable.createdAt, createdBefore),
+              isNull(mcpOAuthClientsTable.firstGrantedAt),
               notExists(db.select({ one: sql`1` }).from(mcpOAuthCodesTable).where(eq(mcpOAuthCodesTable.clientId, mcpOAuthClientsTable.id))),
               notExists(db.select({ one: sql`1` }).from(mcpOAuthGrantsTable).where(eq(mcpOAuthGrantsTable.clientId, mcpOAuthClientsTable.id))),
             ),

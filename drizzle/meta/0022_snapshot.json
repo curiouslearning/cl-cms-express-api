@@ -1,5 +1,5 @@
 {
-  "id": "35143e44-640b-49de-9b28-d9f7a812041a",
+  "id": "13d27279-1e2d-423b-921f-a7900703a687",
   "prevId": "478ae229-1529-445c-ab81-2153943c8031",
   "version": "7",
   "dialect": "postgresql",
@@ -1669,6 +1669,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "first_granted_at": {
+          "name": "first_granted_at",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "seq": {
           "name": "seq",
           "type": "bigserial",
@@ -1749,6 +1755,21 @@
           "columns": [
             {
               "expression": "expires_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "mcp_oauth_codes_client_id_idx": {
+          "name": "mcp_oauth_codes_client_id_idx",
+          "columns": [
+            {
+              "expression": "client_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -1874,6 +1895,21 @@
           "columns": [
             {
               "expression": "mcp_token_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "mcp_oauth_grants_client_id_idx": {
+          "name": "mcp_oauth_grants_client_id_idx",
+          "columns": [
+            {
+              "expression": "client_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"

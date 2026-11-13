@@ -40,11 +40,17 @@ export function createMockMcpOAuthRepository(seed: McpOAuthClientRecord[] = mcpO
     },
     deleteGrant: (id) => Promise.resolve(grants.delete(id)),
 
+    markGranted: (clientId, at) => {
+      const row = clients.get(clientId);
+      if (row && row.firstGrantedAt === null) row.firstGrantedAt = new Date(at.getTime());
+      return Promise.resolve();
+    },
+
     pruneClients: (createdBefore) => {
       const used = new Set([...[...codes.values()].map((row) => row.clientId), ...[...grants.values()].map((row) => row.clientId)]);
       let removed = 0;
       for (const [id, row] of clients) {
-        if (row.createdAt.getTime() < createdBefore.getTime() && !used.has(id) && clients.delete(id)) removed += 1;
+        if (row.firstGrantedAt === null && row.createdAt.getTime() < createdBefore.getTime() && !used.has(id) && clients.delete(id)) removed += 1;
       }
       return Promise.resolve(removed);
     },

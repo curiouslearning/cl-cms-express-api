@@ -206,11 +206,25 @@ Feature: MCP OAuth rules
       | the other client | access  | the MCP token "t-edit"  |
       | anyone           | access  | nothing                 |
 
-  Scenario: Registering prunes clients older than 30 days that nothing uses
+  Scenario: Registering prunes abandoned registrations older than 7 days
     Given a client "Claude" registered with "https://claude.ai/api/mcp/auth_callback"
-    When 31 days pass
+    When 8 days pass
     And another client "Other" registered with "https://claude.ai/api/mcp/auth_callback"
     Then the first client should be gone
+
+  Scenario: A recent abandoned registration is kept
+    Given a client "Claude" registered with "https://claude.ai/api/mcp/auth_callback"
+    When 6 days pass
+    And another client "Other" registered with "https://claude.ai/api/mcp/auth_callback"
+    Then the first client should still be known
+
+  Scenario: A client that once got a grant is never pruned, even idle for more than 30 days
+    Given a client "Claude" registered with "https://claude.ai/api/mcp/auth_callback"
+    And the client holds tokens for "crmcp_good"
+    When the client revokes its refresh token
+    And 40 days pass
+    And another client "Other" registered with "https://claude.ai/api/mcp/auth_callback"
+    Then the first client should still be known
 
   Scenario: A client with a live grant is kept
     Given a client "Claude" registered with "https://claude.ai/api/mcp/auth_callback"

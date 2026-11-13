@@ -116,6 +116,18 @@ general limiter skips `/api/mcp` (it has the per-owner `MCP_RATE_MAX` and `MCP_W
 paste, from the member's browser) stays under the strict sign-in limit and the general limit, as before. The previews
 exemption is unchanged.
 
+### R13 Only abandoned registrations are pruned (QA re-check, T014)
+
+T012 pruned any client older than 30 days with no code or grant. If Claude keeps a stored `client_id` (not verified
+that it re-registers on every connection), a member idle for more than 30 days would meet "an application the CMS does
+not know" until the connector was removed and added again. Now a client records `first_granted_at` on its first code
+exchange, and only registrations that never got a grant are pruned, once older than 7 days and when no code or grant
+names them. A client that ever got a grant is kept for good (one small row per connection; one organization). The prune
+is a single statement but is not serialised with an authorization in progress: an abandoned registration older than 7
+days could be deleted between its authorize page and the member's Connect, and the member connects again. Indexes on
+`client_id` in `mcp_oauth_codes` and `mcp_oauth_grants` serve the two `NOT EXISTS`. Both changes are folded into
+migration `0022_mcp_oauth`, which has only existed on this branch (never applied to a shared database).
+
 ### R12 Refused `/api/mcp` requests are still limited per IP (QA finding, T009)
 
 T008 left requests that fail authentication on `/api/mcp` with no limit at all (the per-owner buckets run after the

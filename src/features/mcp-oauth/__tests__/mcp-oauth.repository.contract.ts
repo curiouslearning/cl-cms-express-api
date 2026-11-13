@@ -37,16 +37,16 @@ export const mcpOAuthRepositoryContract =
     });
 
     when(/^I register the client "(.*)" named "(.*)" with the redirect URIs "(.*)"$/, async (id: string, name: string, uris: string) => {
-      const row = { id, clientName: name, redirectUris: list(uris), createdAt: AT };
+      const row = { id, clientName: name, redirectUris: list(uris), createdAt: AT, firstGrantedAt: null };
       expect(await repo.insertClient(row)).toEqual(row);
     });
 
     when(/^I register the client "(.*)" without a name$/, async (id: string) => {
-      await repo.insertClient({ id, clientName: null, redirectUris: ['http://localhost/cb'], createdAt: AT });
+      await repo.insertClient({ id, clientName: null, redirectUris: ['http://localhost/cb'], createdAt: AT, firstGrantedAt: null });
     });
 
     then(/^the client "(.*)" should be named "(.*)" with the redirect URIs "(.*)"$/, async (id: string, name: string, uris: string) => {
-      expect(await repo.findClient(id)).toEqual({ id, clientName: name, redirectUris: list(uris), createdAt: AT });
+      expect(await repo.findClient(id)).toEqual({ id, clientName: name, redirectUris: list(uris), createdAt: AT, firstGrantedAt: null });
     });
 
     and(/^the client "(.*)" should not exist$/, async (id: string) => {
@@ -134,7 +134,19 @@ export const mcpOAuthRepositoryContract =
     });
 
     given(/^the client "(.*)" registered at "(.*)"$/, async (id: string, at: string) => {
-      await repo.insertClient({ id, clientName: null, redirectUris: ['http://localhost/cb'], createdAt: new Date(at) });
+      await repo.insertClient({ id, clientName: null, redirectUris: ['http://localhost/cb'], createdAt: new Date(at), firstGrantedAt: null });
+    });
+
+    and(/^the client "(.*)" got its first grant at "(.*)"$/, async (id: string, at: string) => {
+      await repo.markGranted(id, new Date(at));
+    });
+
+    then(/^the client "(.*)" should never have been granted$/, async (id: string) => {
+      expect((await repo.findClient(id))?.firstGrantedAt).toBeNull();
+    });
+
+    then(/^the client "(.*)" should have been first granted at "(.*)"$/, async (id: string, at: string) => {
+      expect((await repo.findClient(id))?.firstGrantedAt?.toISOString()).toBe(at);
     });
 
     and(/^the grant "(.*)" of the client "(.*)"$/, async (id: string, clientId: string) => {

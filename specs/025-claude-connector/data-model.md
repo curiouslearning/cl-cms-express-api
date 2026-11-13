@@ -11,6 +11,7 @@ Three tables, one migration (`drizzle/0022_mcp_oauth.sql`, down `drizzle/down/00
 | `client_name` | text null | as registered (shown escaped) |
 | `redirect_uris` | json `string[]` | allowlisted at registration |
 | `created_at` | timestamptz(3) | |
+| `first_granted_at` | timestamptz(3) null | first code exchange; set once; such clients are never pruned |
 | `seq` | bigserial | insertion order (internal) |
 
 ## `mcp_oauth_codes`
@@ -27,14 +28,14 @@ Three tables, one migration (`drizzle/0022_mcp_oauth.sql`, down `drizzle/down/00
 | `expires_at` | timestamptz(3) | created + 5 min |
 | `created_at` | timestamptz(3) | |
 
-Index on `expires_at` (purge). Taken atomically (`DELETE ... RETURNING`): single use.
+Indexes on `expires_at` (purge) and `client_id` (client pruning). Taken atomically (`DELETE ... RETURNING`): single use.
 
 ## `mcp_oauth_grants`
 
 | Column | Type | Notes |
 |---|---|---|
 | `id` | text PK | UUID |
-| `client_id` | text | |
+| `client_id` | text | indexed (client pruning) |
 | `mcp_token_id` | text | indexed |
 | `access_token_hash` | text | unique index |
 | `access_expires_at` | timestamptz(3) | issued + 1 h |
@@ -54,7 +55,8 @@ Index on `expires_at` (purge). Taken atomically (`DELETE ... RETURNING`): single
 | `insertGrant(row)` / `findGrantByAccessHash(hash)` / `findGrantByRefreshHash(hash)` | store / read |
 | `rotateGrant(oldRefreshHash, next)` | atomically replace both hashes and expiries of the grant holding `oldRefreshHash`; undefined if none (already rotated) |
 | `deleteGrant(id)` | true when removed |
-| `pruneClients(createdBefore)` | removes the clients registered before the date that no code or grant names; returns how many (run on registration with now - 30 days) |
+| `markGranted(clientId, at)` | sets `first_granted_at` if it is still null |
+| `pruneClients(createdBefore)` | removes the clients registered before the date that never got a grant and that no code or grant names; returns how many (run on registration with now - 7 days) |
 | `purgeExpired(now)` | removes codes past `expires_at` and grants past `refresh_expires_at`; returns how many |
 
 Fixtures are empty (`db:seed` adds nothing).
