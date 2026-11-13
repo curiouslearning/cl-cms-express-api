@@ -74,6 +74,9 @@ Claude can do exactly what the token allows, and never more than your own role. 
   revocation calls have `RATE_LIMIT_OAUTH_MAX` (default 60) per IP per minute. All members' Claude traffic comes from
   Anthropic's addresses, so `/api/mcp` and those OAuth calls are not counted by the general per-IP `/api` limit
   (`RATE_LIMIT_MAX`); `/api/mcp` keeps its per-owner limits (`MCP_RATE_MAX`, `MCP_WRITE_RATE_MAX`).
+- The sign-in page links to the Tokens page as `/tokens` on its own origin. That works where the CMS web app and the
+  API share one origin (the deployed stack, the Vite dev proxy); on a standalone API port the link does not reach the
+  web app, and members open **MCP & developer tools** in the CMS themselves.
 - Contract: `docs/openapi.yaml` (tag `oauth`) and `specs/025-claude-connector/contracts/oauth-endpoints.md`.
 
 ## Troubleshooting

@@ -89,6 +89,12 @@ The authorize page is server-rendered HTML with escaped values and its own CSP (
 redirect URI: an HTML error page (400), never a redirect (open-redirect rule). The form carries the request parameters
 as hidden fields and the server validates them again on POST (no server-side state between GET and POST).
 
+**The `/tokens` link (QA note, T013).** The page links to `/tokens` relative to the page's origin. The API has no
+setting for the CMS web app's origin (CORS may list several), and in every deployed stack (and the Vite dev proxy) the
+web app and `/api` share one origin, so the relative link reaches the Tokens page. With the standalone API on its own
+port (`localhost:5713`) the link 404s; the page also names the page ("MCP & developer tools") so a member can find it.
+Decision: keep it relative; documented in `docs/claude-connector.md`.
+
 ### R9 Rate limits
 
 `POST /api/oauth/authorize` joins the sign-in bucket (10/min/IP). `register`, `token`, `revoke` come from Anthropic's

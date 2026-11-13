@@ -24,6 +24,12 @@ Feature: MCP OAuth rules
       | https://localhost/cb                               |
       | http://user:pw@localhost/cb                        |
       | not a url                                          |
+      | https://claude.ai.evil.com/api/mcp/auth_callback   |
+      | https://claude.ai/api/mcp/auth_callback/../x       |
+      | https://CLAUDE.AI/api/mcp/auth_callback            |
+      | http://localhost.evil.com/cb                       |
+      | http://localhost:80@evil.com/cb                    |
+      | http://127.0.0.1.evil.com/cb                       |
 
   Scenario: An unknown client or an unregistered redirect URI is an error page, never a redirect
     Given a client "Claude" registered with "https://claude.ai/api/mcp/auth_callback, http://localhost:3118/callback"
@@ -32,6 +38,14 @@ Feature: MCP OAuth rules
     When the authorization request uses the redirect URI "https://claude.com/api/mcp/auth_callback"
     Then the check should be an error page
     When the authorization request uses the redirect URI "http://localhost:3118/other"
+    Then the check should be an error page
+    When the authorization request uses the redirect URI "http://localhost:3118/callback/../x"
+    Then the check should be an error page
+    When the authorization request uses the redirect URI "http://localhost.evil.com:3118/callback"
+    Then the check should be an error page
+    When the authorization request uses the redirect URI "http://localhost:3118@evil.com/callback"
+    Then the check should be an error page
+    When the authorization request uses the redirect URI "https://claude.ai.evil.com/api/mcp/auth_callback"
     Then the check should be an error page
     When the authorization request uses the redirect URI "http://localhost:50123/callback"
     Then the check should show the page for "Claude"

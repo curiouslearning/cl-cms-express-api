@@ -54,6 +54,22 @@ Feature: Claude reaches the MCP endpoint with OAuth tokens bound to an MCP token
     When Claude calls MCP "tools/list" with its previous access token
     Then the response status should be 401
 
+  Scenario Outline: After Claude revokes its <which> token the access token is refused on /api/mcp; the MCP token still works
+    Given Claude is registered as "Claude"
+    And "editor" holds an "edit" MCP token
+    And Claude has connected with the MCP token
+    When Claude revokes its <which> token
+    Then the response status should be 200
+    When Claude calls MCP "tools/list" with its access token
+    Then the response status should be 401
+    When Claude calls MCP "tools/list" with the MCP token
+    Then the response status should be 200
+
+    Examples:
+      | which   |
+      | refresh |
+      | access  |
+
   Scenario: OAuth access tokens are refused on the REST API; MCP tokens keep working everywhere
     Given Claude is registered as "Claude"
     And "editor" holds an "edit" MCP token

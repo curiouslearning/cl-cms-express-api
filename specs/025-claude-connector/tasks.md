@@ -113,6 +113,14 @@ seen red, inside each task.
   - **Add**: `pruneClients` (mock; Postgres as one `DELETE ... WHERE NOT EXISTS`), `CLIENT_RETENTION_MS` (30 days);
     `register` purges expired codes and grants, then prunes, before storing the new client.
 
+- [X] T013 [US2, US4] Test gaps and the Tokens-page link (QA 5 and 6).
+  - **Tests**: registration refuses `https://claude.ai.evil.com/...`, `.../auth_callback/../x`, an upper-case host,
+    `http://localhost.evil.com`, `http://localhost:80@evil.com`, `http://127.0.0.1.evil.com`; the authorize check refuses
+    the same tricks for a registered loopback URI; through HTTP, after `/revoke` of the refresh or the access token the
+    access token gets 401 on `/api/mcp` while the raw MCP token still works. These pin behaviour that was already right,
+    so they pass at once (no red step possible).
+  - **Decision**: the `/tokens` link stays relative (research R8); documented in `docs/claude-connector.md`.
+
 ## Dependencies
 
 T001 → T003 → T005 → T006; T002 → T003; T004 → T006; T007 last.

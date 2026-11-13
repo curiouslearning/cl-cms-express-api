@@ -183,8 +183,8 @@ export function oauthApiSteps(extend?: (world: OAuthWorld) => StepDefinitions): 
 
     when('Claude refreshes with the previous refresh token', () => doRefresh(previousRefresh));
 
-    when('Claude revokes its refresh token', () =>
-      keep(request(ctx.app).post('/api/oauth/revoke').type('form').send({ token: refresh, client_id: clientId })),
+    when(/^Claude revokes its (refresh|access) token$/, (which: string) =>
+      keep(request(ctx.app).post('/api/oauth/revoke').type('form').send({ token: which === 'access' ? access : refresh, client_id: clientId })),
     );
 
     when(/^Claude posts to the token endpoint "([^"]*)"$/, (form: string) => tokenRequest(fill(form)));
