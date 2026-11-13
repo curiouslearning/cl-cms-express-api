@@ -20,6 +20,37 @@ Feature: MCP rate limits per token owner
     Then the statuses of those requests are "200,200,200,200,200,429"
     And the response header "ratelimit-limit" is "5"
 
+  Scenario Outline: Refused MCP requests from one IP are limited per IP (spec 025)
+    Given the general /api limit is 3 requests per minute
+    And the Authorization header is "<header>"
+    When I POST the JSON-RPC {"jsonrpc":"2.0","id":1,"method":"tools/list"} to "/api/mcp" 5 times
+    Then the statuses of those requests are "401,401,401,429,429"
+    And the response error code is "TOO_MANY_REQUESTS"
+    And the response header "retry-after" matches "^[0-9]+$"
+
+    Examples:
+      | header                                     |
+      | Bearer crmcp_bogus                         |
+      | Bearer crmcpat_bogus                       |
+      | Basic dXNlcjpwYXNz                         |
+
+  Scenario: Valid tokens from an address whose refusals are used up still pass (spec 025)
+    Given the general /api limit is 3 requests per minute
+    And the MCP limits are 10 requests and 2 writes per minute
+    And the Authorization header is "Bearer crmcp_bogus"
+    When I POST the JSON-RPC {"jsonrpc":"2.0","id":1,"method":"tools/list"} to "/api/mcp" 4 times
+    And an "edit" token owned by an "admin"
+    And I POST the JSON-RPC {"jsonrpc":"2.0","id":1,"method":"tools/list"} to "/api/mcp" 4 times
+    Then the statuses of those requests are "200,200,200,200"
+
+  Scenario: After a minute the refused-request bucket is open again
+    Given the general /api limit is 3 requests per minute
+    And the Authorization header is "Bearer crmcp_bogus"
+    When I POST the JSON-RPC {"jsonrpc":"2.0","id":1,"method":"tools/list"} to "/api/mcp" 4 times
+    And the clock advances 61 seconds
+    And I POST the JSON-RPC {"jsonrpc":"2.0","id":1,"method":"tools/list"} to "/api/mcp"
+    Then the statuses of those requests are "401"
+
   Scenario: Two tokens of one owner share the bucket, even with the email in another case
     Given the MCP limits are 3 requests and 2 writes per minute
     And an "edit" token owned by an "admin"

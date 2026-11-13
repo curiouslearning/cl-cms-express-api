@@ -85,6 +85,15 @@ seen red, inside each task.
     minute` in `test/support/mcp-http-steps.ts`; research R11, spec FR-014, plan, `docs/claude-connector.md`,
     `env.README.md`.
 
+## Phase 5: QA findings
+
+- [X] T009 [US4] Refused `/api/mcp` requests are limited per IP (QA MAJOR 1, research R12).
+  - **Red first**: `mcp.ratelimit.api.feature`: with a general limit of 3, five requests with `Bearer crmcp_bogus`,
+    `Bearer crmcpat_bogus` or a Basic header answer `401,401,401,429,429` (`Retry-After` set); valid tokens from that
+    address still answer 200; a minute later the bucket is open again.
+  - **Add**: `createRefusalLimiter` in `src/shared/http/rate-limit.ts`; the token guard in `src/app.ts` checks and
+    records refusals.
+
 ## Dependencies
 
 T001 → T003 → T005 → T006; T002 → T003; T004 → T006; T007 last.

@@ -24,7 +24,7 @@ import { errorHandler, notFoundHandler } from '@/shared/http/error-handler';
 import { createLogger, errorFields, requestLogger, type Logger } from '@/shared/http/logging';
 import { NotFoundError, UnauthorizedError } from '@/shared/http/errors';
 import { publicBaseOf } from '@/shared/http/public-base';
-import { createRateLimiter } from '@/shared/http/rate-limit';
+import { createRateLimiter, createRefusalLimiter, type RefusalLimiter } from '@/shared/http/rate-limit';
 import { securityHeaders } from '@/shared/http/security-headers';
 
 /** The language whose words and sentences seed a new language. */
@@ -472,10 +472,15 @@ export function buildCms({
 export const mcpWwwAuthenticate = (base: string): string => `Bearer realm="cl-cms-mcp", resource_metadata="${resourceMetadataUrl(base)}"`;
 
 /** `access: 'token'`: only a valid MCP token passes; the tool context goes to `res.locals` for the router. */
-const requireToken = (mcp: McpRegistry, publicApiBase: string | undefined): RequestHandler => async (req, res, next) => {
+const requireToken = (mcp: McpRegistry, publicApiBase: string | undefined, refusals: RefusalLimiter | undefined): RequestHandler => async (req, res, next) => {
   const publicBase = publicBaseOf(req, publicApiBase);
   const ctx = await mcp.authenticate(headersOf(req), { publicBase });
   if (!ctx) {
+    // /api/mcp skips the general per-IP limit (T008), so refused requests are counted per IP here. They are checked
+    // after the lookup, not before: Claude's members share Anthropic's addresses, and blocking an address before the
+    // lookup would lock out valid tokens because of someone else's revoked one (research R12).
+    refusals?.check(req, res);
+    refusals?.record(req);
     res.setHeader('WWW-Authenticate', mcpWwwAuthenticate(publicBase));
     throw new UnauthorizedError();
   }
@@ -483,9 +488,15 @@ const requireToken = (mcp: McpRegistry, publicApiBase: string | undefined): Requ
   next();
 };
 
-const guardsFor = (access: Access, auth: AuthProvider, mcp: McpRegistry, publicApiBase: string | undefined): RequestHandler[] => {
+const guardsFor = (
+  access: Access,
+  auth: AuthProvider,
+  mcp: McpRegistry,
+  publicApiBase: string | undefined,
+  refusals: RefusalLimiter | undefined,
+): RequestHandler[] => {
   if (access === 'public') return [];
-  if (access === 'token') return [requireToken(mcp, publicApiBase)];
+  if (access === 'token') return [requireToken(mcp, publicApiBase, refusals)];
   const signedIn = requireAuth(auth);
   return access === 'session' ? [signedIn, requireSession()] : [signedIn];
 };
@@ -574,7 +585,12 @@ export function createAppWithCms(deps: AppDeps, extra: { extraMounts?: Mount[] }
     }
     json(req, res, next);
   });
-  mountRateLimits(app, deps.rateLimits ?? DEFAULT_RATE_LIMITS);
+  const rateLimits = deps.rateLimits ?? DEFAULT_RATE_LIMITS;
+  mountRateLimits(app, rateLimits);
+  // Refused token requests, per IP, sized like the general limit (spec 025, research R12).
+  const refusals = rateLimits.enabled
+    ? createRefusalLimiter({ max: rateLimits.max, windowMs: rateLimits.windowMs ?? 60_000, ...(rateLimits.now ? { now: rateLimits.now } : {}) })
+    : undefined;
 
   for (const { path, access, router, jsonLimit, jsonInflate, beforeBody = [], enabled = true } of mounts) {
     if (!enabled) {
@@ -584,7 +600,7 @@ export function createAppWithCms(deps: AppDeps, extra: { extraMounts?: Mount[] }
       continue;
     }
     const bodyParser = jsonLimit === undefined ? [] : [express.json({ limit: jsonLimit, ...(jsonInflate === undefined ? {} : { inflate: jsonInflate }) })];
-    app.use(path, ...guardsFor(access, auth, mcp, deps.publicApiBase), ...beforeBody, ...bodyParser, router);
+    app.use(path, ...guardsFor(access, auth, mcp, deps.publicApiBase, refusals), ...beforeBody, ...bodyParser, router);
   }
 
   app.use(notFoundHandler);

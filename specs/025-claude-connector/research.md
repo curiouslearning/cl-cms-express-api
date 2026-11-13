@@ -109,3 +109,13 @@ general limiter skips `/api/mcp` (it has the per-owner `MCP_RATE_MAX` and `MCP_W
 `POST /api/oauth/register|token|revoke` (they have `RATE_LIMIT_OAUTH_MAX`). `POST /api/oauth/authorize` (the token
 paste, from the member's browser) stays under the strict sign-in limit and the general limit, as before. The previews
 exemption is unchanged.
+
+### R12 Refused `/api/mcp` requests are still limited per IP (QA finding, T009)
+
+T008 left requests that fail authentication on `/api/mcp` with no limit at all (the per-owner buckets run after the
+guard). The token guard now counts the requests it refuses in a per-IP bucket of `RATE_LIMIT_MAX` per minute (the
+general limit's size, its own counter) and answers 429 once an address has used it up; authenticated requests are never
+counted or refused by it. The check runs after the lookup, not before: all members' Claude traffic shares Anthropic's
+addresses, so blocking an address before the lookup would lock every member out because one member's token was
+revoked and Claude keeps retrying it. Each refused request still costs one indexed hash lookup; a flood beyond that is
+for the reverse proxy. Off with `RATE_LIMIT_ENABLED=false`, like the general limit.
