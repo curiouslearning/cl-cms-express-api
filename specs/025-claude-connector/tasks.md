@@ -27,7 +27,7 @@ seen red, inside each task.
     `rollback.db.feature`/`scripts.db.feature` moves to 0022, plus a scenario: a registered client makes the rollback
     of 0022 need `--allow-data-loss`.
 
-- [ ] T003 [US1, US3, US4] Service rules (FR-004..FR-010, R3, R5, R6).
+- [X] T003 [US1, US3, US4] Service rules (FR-004..FR-010, R3, R5, R6).
   - **Red first**: `mcp-oauth.service.feature` with a fake clock and fake MCP-token ports: registration (allowlist,
     loopback, fragment, bad grant types); authorization checks (unknown client and unregistered redirect → page error;
     loopback port ignored; bad response type, missing/plain PKCE, wrong resource → redirect errors keeping state);
