@@ -123,3 +123,14 @@ export class ServiceUnavailableError extends AppError {
     super(503, 'SERVICE_UNAVAILABLE', message);
   }
 }
+
+/**
+ * An OAuth 2.0 protocol error (RFC 6749 §5.2, RFC 7591 §3.2.2, RFC 7009): `code` is the OAuth `error` value
+ * (`invalid_grant`, `invalid_client`, ...). The error handler answers `{ error, error_description }`, the shape OAuth
+ * clients parse, instead of the CMS envelope.
+ */
+export class OAuthError extends AppError {
+  constructor(code: string, description: string, status = 400) {
+    super(status, code, description);
+  }
+}

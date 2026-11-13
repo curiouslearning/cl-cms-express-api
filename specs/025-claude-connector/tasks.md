@@ -10,9 +10,9 @@ seen red, inside each task.
 
 ## Phase 1: Foundations
 
-- [ ] T001 [US4] OAuth error bodies (R7).
+- [X] T001 [US4] OAuth error bodies (R7).
   - **Red first**: `src/shared/http/__tests__/error-handling.feature`: a route throwing
-    `new OAuthError(400, 'invalid_grant', 'The code was already used')` answers 400
+    `new OAuthError('invalid_grant', 'The code was already used', 400)` answers 400
     `{ "error": "invalid_grant", "error_description": "The code was already used" }` and nothing else.
   - **Add**: `OAuthError` in `src/shared/http/errors.ts`; the error handler writes its body.
 

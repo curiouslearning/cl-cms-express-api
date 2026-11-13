@@ -70,3 +70,8 @@ Feature: HTTP error handling
     When a route fails with a ConflictError
     Then the response status should be 409
     And the error code should be "CONFLICT"
+
+  Scenario: An OAuth error is answered in the OAuth body, not the envelope
+    When a route fails with an OAuth "invalid_grant" error of status 400 saying "The code was already used"
+    Then the response status should be 400
+    And the response body should be exactly the OAuth error "invalid_grant" with "The code was already used"
