@@ -63,6 +63,10 @@ answers plain JSON. Only an MCP token works: a session cookie does not.
 An `edit` token can call every tool its owner's role allows; an `upload` token sees the read tools only. The raw
 `crmcp_...` value is shown once; keep it out of chat logs and repositories.
 
+**Claude (claude.ai, Desktop, mobile) as a custom connector.** An organization Owner adds the URL above as a custom
+connector; each member then clicks **Connect** and pastes their MCP token on the CMS sign-in page (OAuth, spec 025).
+Steps: `docs/claude-connector.md`.
+
 **Claude Code**
 
 ```sh
@@ -98,7 +102,7 @@ curl -s https://cms-api.example.org/api/mcp \
 
 | Status | Meaning | What to do |
 |---|---|---|
-| 401 | No token, a malformed or unknown token, a token whose owner was removed, or only a session cookie. Carries `WWW-Authenticate: Bearer realm="cl-cms-mcp"`. | Send `Authorization: Bearer crmcp_...` with a current token. |
+| 401 | No token, a malformed or unknown token, a token whose owner was removed, an expired or revoked OAuth access token, or only a session cookie. Carries `WWW-Authenticate: Bearer realm="cl-cms-mcp", resource_metadata="<base>/.well-known/oauth-protected-resource/api/mcp"`. | Send `Authorization: Bearer crmcp_...` with a current token (or let an OAuth client refresh). |
 | 405 | `GET` or `DELETE` on the endpoint (`Allow: POST`). There is no event stream and no session. | Use `POST` only. |
 | 406 | `Accept` does not list both `application/json` and `text/event-stream`. | Send `Accept: application/json, text/event-stream`. |
 | 413 | The body is over 8 MB (an audio upload is base64, 5 MB decoded at most). | Send smaller inputs. |

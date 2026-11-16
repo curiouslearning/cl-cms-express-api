@@ -52,6 +52,8 @@ tags:
   - name: tokens
   - name: mcp
     description: The MCP endpoint for MCP clients (spec 021); the tools are catalogued in docs/mcp-tools.md.
+  - name: oauth
+    description: 'OAuth 2.1 in front of the MCP endpoint for the Claude custom connector (spec 025): discovery, client registration, the token page, tokens. Errors are OAuth bodies, not the CMS envelope. Off (404) with MCP_ENABLED=false.'
   - name: users
   - name: phonics
     description: Graphemes, phonemes, sounds and words per language (spec 009, contract v1).
@@ -1112,7 +1114,7 @@ paths:
         The Model Context Protocol endpoint for MCP clients (Claude Code, Claude Desktop). One JSON-RPC request per
         call (`initialize`, `tools/list`, `tools/call`); batches are refused. Stateless: no session id, every request
         stands alone. The answer is plain JSON, so send `Accept: application/json, text/event-stream`. Only an MCP
-        token is accepted (a session cookie is not); what a token may call follows its permission and its owner's
+        token, or an OAuth access token bound to one (the Claude connector, spec 025), is accepted (a session cookie is not); what a token may call follows its permission and its owner's
         current role. GET and DELETE answer 405 (`Allow: POST`). With `MCP_ENABLED=false` every method answers 404.
         The tools are not part of this document: see `docs/mcp-tools.md`.
       security:
@@ -1142,10 +1144,13 @@ paths:
         '400':
           description: A JSON-RPC batch (`-32600`), or a body that is not JSON (the standard error body).
         '401':
-          description: No valid token. Carries `WWW-Authenticate Bearer realm="cl-cms-mcp"`.
+          description: >-
+            No valid token. Carries `WWW-Authenticate: Bearer realm="cl-cms-mcp",
+            resource_metadata="<base>/.well-known/oauth-protected-resource/api/mcp"` so OAuth clients (the Claude
+            connector, spec 025) can discover the authorization server.
           headers:
             WWW-Authenticate:
-              schema: { type: string, const: 'Bearer realm="cl-cms-mcp"' }
+              schema: { type: string, pattern: '^Bearer realm="cl-cms-mcp", resource_metadata="[^"]+/\.well-known/oauth-protected-resource/api/mcp"$' }
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -1158,6 +1163,207 @@ paths:
         '413': { $ref: '#/components/responses/PayloadTooLarge' }
         '415': { description: 'The body must be `application/json`.' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
+  # ── Claude connector: OAuth for the MCP endpoint (spec 025) ────────────────
+  /.well-known/oauth-protected-resource:
+    get:
+      tags: [oauth]
+      operationId: getProtectedResourceMetadataRoot
+      summary: Protected resource metadata (RFC 9728), root fallback
+      description: The same document as the path-specific one below; MCP clients probe it when that one is missing.
+      security: []
+      x-roles: []
+      responses:
+        '200':
+          description: The MCP endpoint's metadata.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProtectedResourceMetadata' }
+        '404': { description: '`MCP_ENABLED=false`.' }
+  /.well-known/oauth-protected-resource/api/mcp:
+    get:
+      tags: [oauth]
+      operationId: getProtectedResourceMetadata
+      summary: Protected resource metadata (RFC 9728) of `/api/mcp`
+      description: Named by `resource_metadata` in the 401 challenge of `/api/mcp`. URLs use `PUBLIC_API_BASE`, else the request origin.
+      security: []
+      x-roles: []
+      responses:
+        '200':
+          description: The MCP endpoint's metadata.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProtectedResourceMetadata' }
+        '404': { description: '`MCP_ENABLED=false`.' }
+  /.well-known/oauth-authorization-server:
+    get:
+      tags: [oauth]
+      operationId: getAuthorizationServerMetadata
+      summary: Authorization server metadata (RFC 8414)
+      security: []
+      x-roles: []
+      responses:
+        '200':
+          description: Issuer, endpoints and capabilities (code flow, PKCE S256, public clients, scope `mcp`).
+          content:
+            application/json:
+              schema: { type: object, required: [issuer, authorization_endpoint, token_endpoint, registration_endpoint], additionalProperties: true }
+        '404': { description: '`MCP_ENABLED=false`.' }
+  /api/oauth/register:
+    post:
+      tags: [oauth]
+      operationId: registerOAuthClient
+      summary: Dynamic Client Registration (RFC 7591), public clients only
+      description: >-
+        Redirect URIs must be Claude's callback (`https://claude.ai/api/mcp/auth_callback`, or the claude.com one) or
+        loopback `http` URIs (`localhost`, `127.0.0.1`, `[::1]`, any port). No secret is issued:
+        `token_endpoint_auth_method` is always `none`. Limited per IP by `RATE_LIMIT_OAUTH_MAX`.
+      security: []
+      x-roles: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [redirect_uris]
+              properties:
+                redirect_uris: { type: array, minItems: 1, maxItems: 10, items: { type: string } }
+                client_name: { type: string, maxLength: 200 }
+                grant_types: { type: array, items: { type: string, enum: [authorization_code, refresh_token] } }
+                response_types: { type: array, items: { type: string, enum: [code] } }
+                token_endpoint_auth_method: { type: string }
+      responses:
+        '201':
+          description: The registered client.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [client_id, client_id_issued_at, redirect_uris, grant_types, response_types, token_endpoint_auth_method]
+                properties:
+                  client_id: { type: string }
+                  client_id_issued_at: { type: integer }
+                  client_name: { type: string }
+                  redirect_uris: { type: array, items: { type: string } }
+                  grant_types: { type: array, items: { type: string } }
+                  response_types: { type: array, items: { type: string } }
+                  token_endpoint_auth_method: { type: string, const: none }
+        '400': { $ref: '#/components/responses/OAuthError' }
+        '404': { description: '`MCP_ENABLED=false`.' }
+        '429': { $ref: '#/components/responses/OAuthError' }
+  /api/oauth/authorize:
+    get:
+      tags: [oauth]
+      operationId: showOAuthAuthorizePage
+      summary: The page where a member pastes an MCP token to connect an MCP client
+      description: >-
+        Authorization request (code flow, PKCE `S256` required, `resource` optional but must be `<base>/api/mcp`).
+        An unknown client or unregistered redirect URI is a 400 HTML page (never a redirect); other bad parameters
+        redirect back with `error` and `state`.
+      security: []
+      x-roles: []
+      parameters:
+        - { name: response_type, in: query, schema: { type: string, const: code } }
+        - { name: client_id, in: query, schema: { type: string } }
+        - { name: redirect_uri, in: query, schema: { type: string } }
+        - { name: code_challenge, in: query, schema: { type: string } }
+        - { name: code_challenge_method, in: query, schema: { type: string, const: S256 } }
+        - { name: state, in: query, schema: { type: string } }
+        - { name: scope, in: query, schema: { type: string } }
+        - { name: resource, in: query, schema: { type: string } }
+      responses:
+        '200': { description: 'The token page (HTML).', content: { text/html: { schema: { type: string } } } }
+        '302': { description: 'Back to the client with `error` (`unsupported_response_type`, `invalid_request`, `invalid_target`), `state` and `iss`.' }
+        '400': { description: 'An error page (HTML).', content: { text/html: { schema: { type: string } } } }
+        '404': { description: '`MCP_ENABLED=false`.' }
+    post:
+      tags: [oauth]
+      operationId: submitOAuthAuthorizePage
+      summary: Connect (with the pasted MCP token) or cancel
+      description: Form fields are the request again plus `mcp_token` and `decision`. Limited with the sign-in bucket (`RATE_LIMIT_AUTH_MAX`).
+      security: []
+      x-roles: []
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [decision]
+              properties:
+                decision: { type: string, enum: [allow, deny] }
+                mcp_token: { type: string }
+      responses:
+        '303': { description: 'Back to the client with `code`, `state` and `iss`, or with `error=access_denied`.' }
+        '400': { description: 'The token page again with an error (invalid token), or an error page (HTML).', content: { text/html: { schema: { type: string } } } }
+        '404': { description: '`MCP_ENABLED=false`.' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/oauth/token:
+    post:
+      tags: [oauth]
+      operationId: issueOAuthToken
+      summary: Exchange a code (PKCE) or rotate a refresh token
+      description: Access tokens last 1 hour and work only on `/api/mcp`; refresh tokens last 30 days and are rotated on every use. Limited per IP by `RATE_LIMIT_OAUTH_MAX`.
+      security: []
+      x-roles: []
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [grant_type, client_id]
+              properties:
+                grant_type: { type: string, enum: [authorization_code, refresh_token] }
+                client_id: { type: string }
+                code: { type: string }
+                redirect_uri: { type: string }
+                code_verifier: { type: string }
+                refresh_token: { type: string }
+                resource: { type: string }
+                scope: { type: string }
+      responses:
+        '200':
+          description: 'New tokens (`Cache-Control: no-store`).'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [access_token, token_type, expires_in, refresh_token, scope]
+                properties:
+                  access_token: { type: string }
+                  token_type: { type: string, const: Bearer }
+                  expires_in: { type: integer }
+                  refresh_token: { type: string }
+                  scope: { type: string }
+        '400': { $ref: '#/components/responses/OAuthError' }
+        '401': { $ref: '#/components/responses/OAuthError' }
+        '404': { description: '`MCP_ENABLED=false`.' }
+        '429': { $ref: '#/components/responses/OAuthError' }
+  /api/oauth/revoke:
+    post:
+      tags: [oauth]
+      operationId: revokeOAuthToken
+      summary: Revoke an access or refresh token (RFC 7009)
+      description: Ends the whole grant. 200 whether or not the token was known. The MCP token itself is not affected.
+      security: []
+      x-roles: []
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token: { type: string }
+                client_id: { type: string }
+                token_type_hint: { type: string }
+      responses:
+        '200': { description: 'Done (empty object).', content: { application/json: { schema: { type: object } } } }
+        '400': { $ref: '#/components/responses/OAuthError' }
+        '404': { description: '`MCP_ENABLED=false`.' }
+        '429': { $ref: '#/components/responses/OAuthError' }
   # ── Personal access tokens (session only) ──────────────────────────────────
   /api/mcp-tokens:
     get:
@@ -3330,6 +3536,16 @@ components:
       schema: { type: string, enum: ['private, no-cache'] }
 
   responses:
+    OAuthError:
+      description: An OAuth error (RFC 6749 §5.2), not the CMS envelope.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error, error_description]
+            properties:
+              error: { type: string, description: 'e.g. invalid_request, invalid_client, invalid_grant, unsupported_grant_type, invalid_target, invalid_redirect_uri, invalid_client_metadata; temporarily_unavailable with 429 (with Retry-After and RateLimit-* headers)' }
+              error_description: { type: string }
     BadRequest:
       description: '`VALIDATION_ERROR` (with `details`), `MALFORMED_JSON`, `MALFORMED_BODY` (body that cannot be read, e.g. corrupt compression) or `BAD_REQUEST`.'
       content:
@@ -3440,6 +3656,15 @@ components:
           schema: { $ref: '#/components/schemas/Error' }
 
   schemas:
+    ProtectedResourceMetadata:
+      type: object
+      required: [resource, authorization_servers]
+      properties:
+        resource: { type: string, description: '`<base>/api/mcp`' }
+        authorization_servers: { type: array, items: { type: string } }
+        scopes_supported: { type: array, items: { type: string } }
+        bearer_methods_supported: { type: array, items: { type: string } }
+        resource_name: { type: string }
     AppSchemaDocument:
       type: object
       description: >-

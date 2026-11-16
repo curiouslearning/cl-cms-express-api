@@ -121,7 +121,7 @@ Feature: POST /api/mcp speaks stateless MCP over HTTP
     And the token's owner is removed
     When I POST the JSON-RPC {"jsonrpc":"2.0","id":1,"method":"tools/list"} to "/api/mcp"
     Then the response status is 401
-    And the response header "www-authenticate" is "Bearer realm=\"cl-cms-mcp\""
+    And the response header "www-authenticate" matches "^Bearer realm=.cl-cms-mcp., resource_metadata=.http://127\.0\.0\.1:\d+/\.well-known/oauth-protected-resource/api/mcp.$"
 
   Scenario: A demoted owner's edit token loses writes at once
     Given a probe tool "probe_write" that requires "edit" and echoes its input

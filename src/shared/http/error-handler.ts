@@ -1,15 +1,21 @@
 import type { ErrorRequestHandler, RequestHandler } from 'express';
 import { ZodError } from 'zod';
-import { AppError, NotFoundError } from './errors';
+import { AppError, NotFoundError, OAuthError } from './errors';
 import { createLogger, errorFields, loggerOf, type Logger } from './logging';
 
 export interface ErrorBody {
   error: { code: string; message: string; details?: unknown };
 }
 
+/** RFC 6749 §5.2: the body OAuth endpoints answer with (see `OAuthError`). */
+export interface OAuthErrorBody {
+  error: string;
+  error_description: string;
+}
+
 interface Translated {
   status: number;
-  body: ErrorBody;
+  body: ErrorBody | OAuthErrorBody;
 }
 
 const envelope = (status: number, code: string, message: string, details?: unknown): Translated => ({
@@ -88,6 +94,7 @@ const translate = (err: unknown, log: Logger): Translated => {
   if (err instanceof ZodError) {
     return envelope(400, 'VALIDATION_ERROR', 'Request validation failed', err.issues);
   }
+  if (err instanceof OAuthError) return { status: err.status, body: { error: err.code, error_description: err.message } };
   if (err instanceof AppError) {
     // A server-side AppError that carries log fields says nothing to the client beyond its code, so the log is where
     // it is found. The fields are nested, so they can never overwrite `err`, `code` or the request id. Expected 5xx

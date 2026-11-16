@@ -3,7 +3,7 @@ import express from 'express';
 import { defineFeature, loadFeature, type DefineStepFunction } from 'jest-cucumber';
 import request, { type Response } from 'supertest';
 import { createTestContext, featurePath, type TestContext } from '@test/support/test-app';
-import { ConflictError } from '../errors';
+import { ConflictError, OAuthError } from '../errors';
 import { errorHandler, type ErrorBody } from '../error-handler';
 
 const feature = loadFeature(featurePath(__dirname, 'error-handling.feature'));
@@ -128,5 +128,21 @@ defineFeature(feature, (test) => {
   });
   test('A 4xx error that is not exposed still maps to 500', ({ when, then, and }) => {
     failureSteps(when, then, and);
+  });
+  test('An OAuth error is answered in the OAuth body, not the envelope', ({ when, then, and }) => {
+    when(/^a route fails with an OAuth "(.*)" error of status (\d+) saying "(.*)"$/, async (code: string, status: string, text: string) => {
+      const app = express();
+      app.get('/fail', (_req, _res, next) => {
+        next(new OAuthError(code, text, Number(status)));
+      });
+      app.use(errorHandler);
+      response = await request(app).get('/fail');
+    });
+    then(/^the response status should be (\d+)$/, (status: string) => {
+      expect(response.status).toBe(Number(status));
+    });
+    and(/^the response body should be exactly the OAuth error "(.*)" with "(.*)"$/, (code: string, text: string) => {
+      expect(response.body).toEqual({ error: code, error_description: text });
+    });
   });
 });

@@ -7,7 +7,7 @@ export { createMockMcpTokensRepository } from './mcp-tokens.repository.mock';
 export { createPostgresMcpTokensRepository, seedMcpTokens } from './mcp-tokens.repository.postgres';
 export { mcpTokensTable } from './mcp-tokens.schema';
 export { hashToken } from './mcp-tokens.service';
-export { createTokenPrincipalResolver, type TokenPrincipal } from './mcp-tokens.principal';
+export { createTokenPrincipalResolver, createTokenVerifier, type DelegatedTokens, type TokenPrincipal, type TokenVerifier } from './mcp-tokens.principal';
 export { createBearerStrategy } from './mcp-tokens.strategy';
 export { MCP_TOKEN_PREFIX, TOKEN_PERMISSIONS } from './mcp-tokens.types';
 export type { CreatedMcpToken, McpToken, TokenPermission } from './mcp-tokens.types';

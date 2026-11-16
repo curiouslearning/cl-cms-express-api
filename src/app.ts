@@ -7,7 +7,8 @@ import { healthModule } from '@/features/health';
 import { languagesModule, languagesTools, type LanguagesServiceDeps } from '@/features/languages';
 import { manifestsModule } from '@/features/manifests';
 import { createMcpRegistry, mcpRequestLimiter, mcpRouter, setMcpContext, type McpConfig, type McpRegistry } from '@/features/mcp';
-import { createBearerStrategy, createTokenPrincipalResolver, mcpTokensModule } from '@/features/mcp-tokens';
+import { createBearerStrategy, createTokenPrincipalResolver, createTokenVerifier, mcpTokensModule } from '@/features/mcp-tokens';
+import { mcpOAuthModule, OAUTH_ACCESS_PREFIX, resourceMetadataUrl } from '@/features/mcp-oauth';
 import { createApplyGate, libraryModule, libraryTools, type LibraryAssetRecord, type RegistryAsset } from '@/features/library';
 import { phonicsModule, phonicsReferenceProjector, PUBLIC_GRAPHEME_AUDIO_PATH, PUBLIC_WORD_AUDIO_PATH } from '@/features/phonics';
 import { SeedLanguageFromTemplate } from '@/workflows/seed-language-from-template';
@@ -21,9 +22,9 @@ import type { Repositories } from '@/shared/data/repositories';
 import { createCors, type CorsOptions } from '@/shared/http/cors';
 import { errorHandler, notFoundHandler } from '@/shared/http/error-handler';
 import { createLogger, errorFields, requestLogger, type Logger } from '@/shared/http/logging';
-import { NotFoundError, UnauthorizedError } from '@/shared/http/errors';
+import { NotFoundError, OAuthError, TooManyRequestsError, UnauthorizedError } from '@/shared/http/errors';
 import { publicBaseOf } from '@/shared/http/public-base';
-import { createRateLimiter } from '@/shared/http/rate-limit';
+import { createRateLimiter, createRefusalLimiter, type RefusalLimiter } from '@/shared/http/rate-limit';
 import { securityHeaders } from '@/shared/http/security-headers';
 
 /** The language whose words and sentences seed a new language. */
@@ -75,8 +76,13 @@ export interface RateLimits {
   enabled: boolean;
   /** General limit for /api (previews exempt). */
   max: number;
-  /** Strict limit for POST /api/session and POST /api/mcp-tokens (shared bucket). */
+  /** Strict limit for POST /api/session, POST /api/mcp-tokens and POST /api/oauth/authorize (shared bucket). */
   authMax: number;
+  /**
+   * Limit for the OAuth calls MCP clients make from their servers: POST /api/oauth/register, /token and /revoke
+   * (spec 025; default 60). Claude's calls come from Anthropic's shared addresses, so this bucket is separate.
+   */
+  oauthMax?: number;
   windowMs?: number;
   now?: () => number;
 }
@@ -86,16 +92,26 @@ export const MCP_JSON_LIMIT = '8mb';
 
 const DEFAULT_MCP_CONFIG: McpConfig = { enabled: true, rateMax: 120, writeRateMax: 30 };
 
-const DEFAULT_RATE_LIMITS: RateLimits = { enabled: true, max: 300, authMax: 10 };
+const DEFAULT_RATE_LIMITS: RateLimits = { enabled: true, max: 300, authMax: 10, oauthMax: 60 };
+
+/** The OAuth calls of MCP clients' servers (spec 025), limited by `RateLimits.oauthMax`. */
+const OAUTH_CLIENT_PATHS = ['/api/oauth/register', '/api/oauth/token', '/api/oauth/revoke'];
+
+/** Paths under /api (relative to it) that the general per-IP limit skips: they have limits of their own. */
+const GENERAL_LIMIT_EXEMPT = ['/previews', '/mcp', ...OAUTH_CLIENT_PATHS.map((path) => path.slice('/api'.length))];
 
 /** Mounts the limiters before the resources. Previews are exempt: a game loads many assets through its capability URL. */
-function mountRateLimits(app: Express, { enabled, max, authMax, windowMs = 60_000, now }: RateLimits): void {
+function mountRateLimits(app: Express, { enabled, max, authMax, oauthMax = 60, windowMs = 60_000, now }: RateLimits): void {
   if (!enabled) return;
   const clock = now ? { now } : {};
   const general = createRateLimiter({ max, windowMs, ...clock });
   const auth = createRateLimiter({ max: authMax, windowMs, ...clock });
   app.use('/api', (req, res, next) => {
-    if (req.path === '/previews' || req.path.startsWith('/previews/')) {
+    // `req.path` is relative to /api here. Previews load many assets through one capability URL. The MCP endpoint and
+    // the OAuth calls of MCP clients' servers have limits of their own (per owner; RATE_LIMIT_OAUTH_MAX), and all of
+    // Claude's traffic comes from Anthropic's shared addresses, so a per-IP count would throttle every member at once
+    // (spec 025, research R11). The token paste (POST /api/oauth/authorize) stays under both this and the auth limit.
+    if (GENERAL_LIMIT_EXEMPT.some((prefix) => isUnder(req.path, prefix))) {
       next();
       return;
     }
@@ -103,6 +119,18 @@ function mountRateLimits(app: Express, { enabled, max, authMax, windowMs = 60_00
   });
   app.post('/api/session', auth);
   app.post('/api/mcp-tokens', auth);
+  // Pasting an MCP token on the authorize page is a guessing target, like signing in.
+  app.post('/api/oauth/authorize', auth);
+  // OAuth clients parse RFC 6749 bodies, so this bucket's 429 is an OAuthError (its RateLimit headers are already set).
+  const oauthClients = createRateLimiter({ max: oauthMax, windowMs, ...clock });
+  app.post(OAUTH_CLIENT_PATHS, (req, res, next) => {
+    try {
+      oauthClients(req, res, next);
+    } catch (error: unknown) {
+      if (error instanceof TooManyRequestsError) throw new OAuthError('temporarily_unavailable', 'Too many requests. Retry later', 429);
+      throw error;
+    }
+  });
 }
 
 /**
@@ -209,8 +237,22 @@ export function buildCms({
     session.strategy,
   ];
   const auth = createAuthProvider(strategies);
+  // The Claude connector (spec 025): OAuth in front of /api/mcp, bound to the MCP tokens a member pastes.
+  const tokenVerifier = createTokenVerifier({ repository: repos.mcpTokens, findAllowlisted });
+  const mcpOAuth = mcpOAuthModule({
+    repository: repos.mcpOAuth,
+    verifyMcpToken: tokenVerifier.verifyRaw,
+    mcpTokenActive: tokenVerifier.isActive,
+    publicApiBase,
+  });
   const mcp = createMcpRegistry({
-    resolvePrincipal: createTokenPrincipalResolver({ repository: repos.mcpTokens, findAllowlisted }),
+    // A raw MCP token, or an OAuth access token of the Claude connector standing for one (spec 025). Only this
+    // resolver knows the delegated tokens: the REST bearer strategy above keeps refusing them.
+    resolvePrincipal: createTokenPrincipalResolver({
+      repository: repos.mcpTokens,
+      findAllowlisted,
+      delegated: { prefix: OAUTH_ACCESS_PREFIX, tokenIdOf: mcpOAuth.accessTokenOwner },
+    }),
     logger,
   });
   const sessionRouters = session.routers(auth);
@@ -408,6 +450,10 @@ export function buildCms({
       jsonInflate: false,
       enabled: mcpConfig.enabled,
     },
+    // The Claude connector (spec 025): discovery documents at their RFC paths, and the OAuth endpoints. Off with MCP.
+    { path: '/.well-known/oauth-protected-resource', access: 'public', router: mcpOAuth.protectedResource, cacheControl: 'no-store', enabled: mcpConfig.enabled },
+    { path: '/.well-known/oauth-authorization-server', access: 'public', router: mcpOAuth.authorizationServer, cacheControl: 'no-store', enabled: mcpConfig.enabled },
+    { path: '/api/oauth', access: 'public', router: mcpOAuth.oauth, enabled: mcpConfig.enabled },
     { path: '/api/apps', access: 'signed-in', router: apps.apps, jsonLimit: APPS_JSON_LIMIT },
     // Public: launched apps fetch their content from their own origin, without the CMS session (spec 010).
     { path: PUBLIC_CONTENTS_PATH, access: 'public', router: apps.publicContents, anyOrigin: true },
@@ -428,23 +474,38 @@ export function buildCms({
   return { mounts, auth, mcp };
 }
 
-/** The challenge a refused MCP request carries (RFC 6750). */
-export const MCP_WWW_AUTHENTICATE = 'Bearer realm="cl-cms-mcp"';
+/**
+ * The challenge a refused MCP request carries (RFC 6750), naming the protected resource metadata (RFC 9728) so OAuth
+ * clients such as Claude's custom connectors find the authorization server (spec 025).
+ */
+export const mcpWwwAuthenticate = (base: string): string => `Bearer realm="cl-cms-mcp", resource_metadata="${resourceMetadataUrl(base)}"`;
 
 /** `access: 'token'`: only a valid MCP token passes; the tool context goes to `res.locals` for the router. */
-const requireToken = (mcp: McpRegistry, publicApiBase: string | undefined): RequestHandler => async (req, res, next) => {
-  const ctx = await mcp.authenticate(headersOf(req), { publicBase: publicBaseOf(req, publicApiBase) });
+const requireToken = (mcp: McpRegistry, publicApiBase: string | undefined, refusals: RefusalLimiter | undefined): RequestHandler => async (req, res, next) => {
+  const publicBase = publicBaseOf(req, publicApiBase);
+  const ctx = await mcp.authenticate(headersOf(req), { publicBase });
   if (!ctx) {
-    res.setHeader('WWW-Authenticate', MCP_WWW_AUTHENTICATE);
+    // /api/mcp skips the general per-IP limit (T008), so refused requests are counted per IP here. They are checked
+    // after the lookup, not before: Claude's members share Anthropic's addresses, and blocking an address before the
+    // lookup would lock out valid tokens because of someone else's revoked one (research R12).
+    refusals?.check(req, res);
+    refusals?.record(req);
+    res.setHeader('WWW-Authenticate', mcpWwwAuthenticate(publicBase));
     throw new UnauthorizedError();
   }
   setMcpContext(res, ctx);
   next();
 };
 
-const guardsFor = (access: Access, auth: AuthProvider, mcp: McpRegistry, publicApiBase: string | undefined): RequestHandler[] => {
+const guardsFor = (
+  access: Access,
+  auth: AuthProvider,
+  mcp: McpRegistry,
+  publicApiBase: string | undefined,
+  refusals: RefusalLimiter | undefined,
+): RequestHandler[] => {
   if (access === 'public') return [];
-  if (access === 'token') return [requireToken(mcp, publicApiBase)];
+  if (access === 'token') return [requireToken(mcp, publicApiBase, refusals)];
   const signedIn = requireAuth(auth);
   return access === 'session' ? [signedIn, requireSession()] : [signedIn];
 };
@@ -533,7 +594,12 @@ export function createAppWithCms(deps: AppDeps, extra: { extraMounts?: Mount[] }
     }
     json(req, res, next);
   });
-  mountRateLimits(app, deps.rateLimits ?? DEFAULT_RATE_LIMITS);
+  const rateLimits = deps.rateLimits ?? DEFAULT_RATE_LIMITS;
+  mountRateLimits(app, rateLimits);
+  // Refused token requests, per IP, sized like the general limit (spec 025, research R12).
+  const refusals = rateLimits.enabled
+    ? createRefusalLimiter({ max: rateLimits.max, windowMs: rateLimits.windowMs ?? 60_000, ...(rateLimits.now ? { now: rateLimits.now } : {}) })
+    : undefined;
 
   for (const { path, access, router, jsonLimit, jsonInflate, beforeBody = [], enabled = true } of mounts) {
     if (!enabled) {
@@ -543,7 +609,7 @@ export function createAppWithCms(deps: AppDeps, extra: { extraMounts?: Mount[] }
       continue;
     }
     const bodyParser = jsonLimit === undefined ? [] : [express.json({ limit: jsonLimit, ...(jsonInflate === undefined ? {} : { inflate: jsonInflate }) })];
-    app.use(path, ...guardsFor(access, auth, mcp, deps.publicApiBase), ...beforeBody, ...bodyParser, router);
+    app.use(path, ...guardsFor(access, auth, mcp, deps.publicApiBase, refusals), ...beforeBody, ...bodyParser, router);
   }
 
   app.use(notFoundHandler);

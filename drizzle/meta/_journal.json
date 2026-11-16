@@ -155,6 +155,13 @@
       "when": 1794199802087,
       "tag": "0021_language-status",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1794602837921,
+      "tag": "0022_mcp_oauth",
+      "breakpoints": true
     }
   ]
 }

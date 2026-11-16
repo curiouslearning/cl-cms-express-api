@@ -33,7 +33,7 @@ export function appOptionsFromEnv(env: Env): ServerAppOptions {
     cors: { allowedOrigins: env.CORS_ORIGINS, allowLocalhost: !isProduction },
     trustProxy: env.TRUST_PROXY,
     hsts: isProduction,
-    rateLimits: { enabled: env.RATE_LIMIT_ENABLED, max: env.RATE_LIMIT_MAX, authMax: env.RATE_LIMIT_AUTH_MAX },
+    rateLimits: { enabled: env.RATE_LIMIT_ENABLED, max: env.RATE_LIMIT_MAX, authMax: env.RATE_LIMIT_AUTH_MAX, oauthMax: env.RATE_LIMIT_OAUTH_MAX },
     publicApiBase: env.PUBLIC_API_BASE,
     mcp: { enabled: env.MCP_ENABLED, rateMax: env.MCP_RATE_MAX, writeRateMax: env.MCP_WRITE_RATE_MAX },
     libraryUpsert: { concurrency: env.MCP_UPSERT_CONCURRENCY },

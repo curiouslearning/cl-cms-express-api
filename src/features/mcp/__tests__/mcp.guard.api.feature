@@ -9,14 +9,14 @@ Feature: The token guard admits only MCP tokens
     When I POST "/api/probe"
     Then the response status is 401
     And the response error code is "UNAUTHENTICATED"
-    And the response header "www-authenticate" is "Bearer realm=\"cl-cms-mcp\""
+    And the response header "www-authenticate" matches "^Bearer realm=.cl-cms-mcp., resource_metadata=.http://127\.0\.0\.1:\d+/\.well-known/oauth-protected-resource/api/mcp.$"
 
   Scenario Outline: A header that names no usable token is 401 with the same challenge
     Given the Authorization header is "<header>"
     When I POST "/api/probe"
     Then the response status is 401
     And the response error code is "UNAUTHENTICATED"
-    And the response header "www-authenticate" is "Bearer realm=\"cl-cms-mcp\""
+    And the response header "www-authenticate" matches "^Bearer realm=.cl-cms-mcp., resource_metadata=.http://127\.0\.0\.1:\d+/\.well-known/oauth-protected-resource/api/mcp.$"
 
     Examples:
       | header                                     |
@@ -30,7 +30,7 @@ Feature: The token guard admits only MCP tokens
     And the token's owner is removed
     When I POST "/api/probe"
     Then the response status is 401
-    And the response header "www-authenticate" is "Bearer realm=\"cl-cms-mcp\""
+    And the response header "www-authenticate" matches "^Bearer realm=.cl-cms-mcp., resource_metadata=.http://127\.0\.0\.1:\d+/\.well-known/oauth-protected-resource/api/mcp.$"
 
   Scenario: A session cookie alone is not a token
     Given I hold only a session cookie of an "admin"

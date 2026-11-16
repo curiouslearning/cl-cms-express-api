@@ -1,4 +1,4 @@
-import type { Request, RequestHandler } from 'express';
+import type { Request, RequestHandler, Response } from 'express';
 import { TooManyRequestsError } from './errors';
 
 export interface RateLimiterOptions {
@@ -49,5 +49,56 @@ export function createRateLimiter({
       throw new TooManyRequestsError();
     }
     next();
+  };
+}
+
+export interface RefusalLimiter {
+  /** Throws 429 (with `Retry-After` and the `RateLimit-*` headers) when this client has used up its refusals. */
+  check: (req: Request, res: Response) => void;
+  /** Counts one refused request of this client. */
+  record: (req: Request) => void;
+}
+
+/**
+ * A fixed-window count of refused requests only (spec 025): when a guard refuses a request it calls `check` (429 once
+ * the client's refusals are used up) and then `record`. Accepted requests are never counted or refused.
+ */
+export function createRefusalLimiter({
+  max,
+  windowMs,
+  now = () => Date.now(),
+  key = (req) => req.ip ?? 'unknown',
+}: RateLimiterOptions): RefusalLimiter {
+  const windows = new Map<string, Window>();
+  const current = (id: string, at: number): Window | undefined => {
+    const window = windows.get(id);
+    if (window && window.resetAt > at) return window;
+    windows.delete(id);
+    return undefined;
+  };
+  return {
+    check: (req, res) => {
+      const at = now();
+      const window = current(key(req), at);
+      if (!window || window.count < max) return;
+      const resetSeconds = String(Math.max(0, Math.ceil((window.resetAt - at) / 1000)));
+      res.setHeader('RateLimit-Limit', String(max));
+      res.setHeader('RateLimit-Remaining', '0');
+      res.setHeader('RateLimit-Reset', resetSeconds);
+      res.setHeader('Retry-After', resetSeconds);
+      throw new TooManyRequestsError();
+    },
+    record: (req) => {
+      const at = now();
+      const id = key(req);
+      const window = current(id, at);
+      if (window) {
+        window.count += 1;
+        return;
+      }
+      // Lazily drop expired windows so the map cannot grow without bound.
+      for (const [other, value] of windows) if (value.resetAt <= at) windows.delete(other);
+      windows.set(id, { count: 1, resetAt: at + windowMs });
+    },
   };
 }
