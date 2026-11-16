@@ -40,7 +40,7 @@ scenario of this feature needs a database or Docker.
 
 ## Phase 3: Drift
 
-- [ ] T004 [US4] Types tested against the schema (FR-012, AC13).
+- [X] T004 [US4] Types tested against the schema (FR-012, AC13).
   - **Red first**: `v2-format.drift.feature`: for each of the 8 objects, property names, `required`, JSON types and
     enums equal the TypeScript side; a deliberately wrong shape is reported (the comparison function is tested on a
     mismatch).

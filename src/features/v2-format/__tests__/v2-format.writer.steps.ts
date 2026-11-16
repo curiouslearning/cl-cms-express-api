@@ -2,8 +2,8 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { defineFeature, loadFeature } from 'jest-cucumber';
 import { featurePath } from '@test/support/test-app';
-import type { V2Index, V2IndexLanguage, V2LanguageFile } from '../v2-format.types';
-import { createV2Validator, type V2Check } from '../v2-format.validate';
+import type { V2Index, V2IndexLanguage, V2LanguageFile } from '..';
+import { createV2Validator, type V2Check } from '..';
 
 const feature = loadFeature(featurePath(__dirname, 'v2-format.writer.feature'));
 

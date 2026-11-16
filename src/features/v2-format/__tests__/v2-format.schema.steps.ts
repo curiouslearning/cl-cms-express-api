@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { defineFeature, loadFeature } from 'jest-cucumber';
 import { featurePath } from '@test/support/test-app';
-import { V2_SCHEMAS, createV2Validator, type V2Check, type V2FileKind } from '../v2-format.validate';
+import { V2_SCHEMAS, createV2Validator, type V2Check, type V2FileKind } from '..';
 
 const feature = loadFeature(featurePath(__dirname, 'v2-format.schema.feature'));
 

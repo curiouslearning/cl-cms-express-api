@@ -1,6 +1,6 @@
 import { defineFeature, loadFeature } from 'jest-cucumber';
 import { featurePath } from '@test/support/test-app';
-import { appId, appKey, iconPath, indexPath, languagePath, packFilePath, packManifestPath } from '../v2-format.paths';
+import { appId, appKey, iconPath, indexPath, languagePath, packFilePath, packManifestPath } from '..';
 
 const feature = loadFeature(featurePath(__dirname, 'v2-format.paths.feature'));
 
