@@ -12,7 +12,7 @@ scenario of this feature needs a database or Docker.
 
 ## Phase 1: Path rules
 
-- [ ] T001 [US3] Path rules and app key/id (FR-008, AC6, AC8).
+- [X] T001 [US3] Path rules and app key/id (FR-008, AC6, AC8).
   - **Red first**: `src/features/v2-format/__tests__/v2-format.paths.feature`: the five paths for `spanish` and a
     UUID; `packFilePath` drops a leading `/` and keeps sub-folders; ids/codes `""`, `a/b`, `..`, `.x` throw; file
     paths `""`, `/`, `a/../b`, `./a`, `a//b`, `a\b` throw; `appKey`/`appId` with and without a book.
