@@ -804,7 +804,11 @@ paths:
       tags: [content]
       operationId: promoteContentItem
       summary: Promote to production (the previous production version returns to development)
-      description: Promoting an item already in production changes nothing and answers 200 with `replaced:null`.
+      description: >-
+        Promoting an item already in production changes nothing and answers 200 with `replaced:null`.
+        Session only (spec 024, CLT-182): a bearer token gets 403 `FORBIDDEN` ("This action requires a signed-in session").
+      security:
+        - cookieAuth: []
       x-roles: [admin, user]
       responses:
         '200':
@@ -823,6 +827,9 @@ paths:
       tags: [content]
       operationId: demoteContentItem
       summary: Demote to development, cascading engine → core/lang and core → lang
+      description: Session only, `dryRun` included (spec 024, CLT-182). A bearer token gets 403 `FORBIDDEN` ("This action requires a signed-in session").
+      security:
+        - cookieAuth: []
       x-roles: [admin, user]
       parameters:
         - name: dryRun
@@ -1011,6 +1018,9 @@ paths:
       tags: [publishing]
       operationId: requestPublish
       summary: Publish the CMS bucket to the PUBLIC bucket (queued and coalesced)
+      description: Session only (spec 024, CLT-182). A bearer token gets 403 `FORBIDDEN` ("This action requires a signed-in session").
+      security:
+        - cookieAuth: []
       x-roles: [admin, user]
       responses:
         '202':

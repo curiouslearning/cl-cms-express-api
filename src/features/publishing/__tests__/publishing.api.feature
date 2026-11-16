@@ -87,6 +87,37 @@ Feature: Publishing API
       | /api/publishing/rebuild-requests  |
       | /api/publishing/publish-requests  |
 
+  Scenario: An edit token cannot request a publish (spec 024, CLT-182)
+    Given I use a bearer "edit" token owned by "admin@curiouslearning.org"
+    When I POST "/api/publishing/rebuild-requests"
+    Then the response status should be 202
+    When I POST "/api/publishing/publish-requests"
+    Then the response status should be 403
+    And the error code should be "FORBIDDEN"
+    And the error message should mention "requires a signed-in session"
+    When I GET "/api/publishing"
+    Then the response field "rebuild.requestId" should equal 4
+    And the response field "publish.intendedRevision" should equal 3
+
+  Scenario: An edit token can still rebuild and read the delivery state (spec 024)
+    Given I use a bearer "edit" token owned by "admin@curiouslearning.org"
+    When I POST "/api/publishing/rebuild-requests" with:
+      """
+      { "mode": "full", "fresh": true }
+      """
+    Then the response status should be 202
+    When I GET "/api/publishing"
+    Then the response status should be 200
+    When I GET "/api/publishing/changes"
+    Then the response status should be 200
+
+  Scenario: An editor with a real session can still publish (spec 024)
+    Given I sign in with a session as an editor
+    When I POST "/api/publishing/rebuild-requests"
+    And I POST "/api/publishing/publish-requests"
+    Then the response status should be 202
+    And the response field "intendedRevision" should equal 4
+
   Scenario: An unknown rebuild mode is a validation error
     Given I am signed in as an editor
     When I POST "/api/publishing/rebuild-requests" with:

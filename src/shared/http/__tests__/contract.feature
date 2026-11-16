@@ -15,6 +15,10 @@ Feature: The published contract matches the server
   Scenario: Each operation's security matches its mount's access level
     Then each operation's security should match the access level of its mount
 
+  Scenario: A route-level session guard makes its operation session-only (spec 024)
+    Given a signed-in mount with a session-guarded route, an unguarded route, and routes after a router-level session guard
+    Then the guarded route and the routes after the router-level guard should be session, the unguarded route signed-in
+
   Scenario: Every operation says which roles may call it
     Then every operation should declare its roles
 

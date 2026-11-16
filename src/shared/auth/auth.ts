@@ -79,14 +79,21 @@ export function requireAuth(provider: AuthProvider): RequestHandler {
   };
 }
 
-/** Must run after `requireAuth`. Refuses bearer credentials (token and user management). */
-export function requireSession(): RequestHandler {
-  return (req, _res, next) => {
+/** A session guard, tagged so the contract test can document its route as `cookieAuth` only (spec 024). */
+export type SessionGuard = RequestHandler & { readonly sessionOnly: true };
+
+/**
+ * Must run after `requireAuth`. Refuses bearer credentials with 403 `FORBIDDEN` (token and user management; publish,
+ * promotion and demotion, spec 024).
+ */
+export function requireSession(): SessionGuard {
+  const guard: RequestHandler = (req, _res, next) => {
     if (currentUser(req).credential !== 'session') {
       throw new ForbiddenError('This action requires a signed-in session');
     }
     next();
   };
+  return Object.assign(guard, { sessionOnly: true as const });
 }
 
 /** A role guard, tagged with the roles it lets through so the contract test can compare them with `x-roles`. */
