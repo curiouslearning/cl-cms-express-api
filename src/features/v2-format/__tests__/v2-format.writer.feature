@@ -1,0 +1,43 @@
+Feature: The writer's checks beyond JSON Schema (spec 026, CLT-202 AC2, AC6)
+
+  Scenario: Languages out of order are refused
+    Given an index with the languages "spanish:Spanish, arabic:Arabic"
+    Then validating the index should fail at "/languages/1" with "sorted by englishName, then code"
+
+  Scenario: Languages with the same English name are sorted by code
+    Given an index with the languages "arabic:Arabic, ar-eg:Arabic"
+    Then validating the index should fail at "/languages/1" with "sorted by englishName, then code"
+    Given an index with the languages "ar-eg:Arabic, arabic:Arabic, spanish:Spanish"
+    Then the index should be valid
+
+  Scenario Outline: An app id must be built from its own fields
+    Given the example language file "spanish"
+    When app <app> has the id "<id>"
+    Then validating the language file should fail at "/apps/<app>/id" with "must be \"<expected>\""
+
+    Examples:
+      | app | id                       | expected                 |
+      | 0   | ftm::french              | ftm::spanish             |
+      | 0   | crwp::spanish            | ftm::spanish             |
+      | 1   | crwp::spanish            | crwp:my-family::spanish  |
+      | 1   | crwp:cat::spanish        | crwp:my-family::spanish  |
+
+  Scenario: Schema problems are reported before the writer's checks
+    Given an index with the languages "spanish:Spanish, arabic:Arabic"
+    When its revision is 0
+    Then validating the index should fail at "/revision" only
+
+  Scenario: English names sort in code-unit order, so uppercase comes before lowercase
+    Given an index with the languages "zu:Zulu, af:afrikaans"
+    Then the index should be valid
+    Given an index with the languages "af:afrikaans, zu:Zulu"
+    Then validating the index should fail at "/languages/1" with "sorted by englishName, then code"
+
+  Scenario: A language code listed twice is refused, even when the copies are apart
+    Given an index with the languages "arabic:Arabic, ar-eg:Egyptian Arabic, arabic:Zulu"
+    Then validating the index should fail at "/languages/2/code" with "duplicate code \"arabic\" (also at /languages/0)"
+
+  Scenario: An app listed twice in a language file is refused, even when the copies are apart
+    Given the example language file "spanish"
+    When app 0 is listed again at the end
+    Then validating the language file should fail at "/apps/2/id" with "duplicate id \"ftm::spanish\" (also at /apps/0)"

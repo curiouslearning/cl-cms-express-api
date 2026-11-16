@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 2,
+  "revision": 42,
+  "langCode": "arabic",
+  "apps": [
+    {
+      "id": "ftm::arabic",
+      "engine": "ftm",
+      "book": null,
+      "title": "Feed The Monster",
+      "url": "https://apps.curiouslearning.org/ftm/?cr_lang=arabic",
+      "orientation": "landscape",
+      "userType": "child",
+      "cacheable": true,
+      "icon": {
+        "path": "static/icons/e4eaaaf2-d142-11e1-b3e4-080027620cdd.png",
+        "size": 13002,
+        "sha256": "594e519ae499312b29433b7dd8a97ff068defcba9755b6d5d00e84c524d67b06"
+      },
+      "packs": [
+        { "kind": "engine", "id": "0f8fad5b-d9cb-469f-a165-70867728950e", "size": 4200000 },
+        { "kind": "lang", "id": "e4eaaaf2-d142-11e1-b3e4-080027620cdd", "size": 2100000 }
+      ]
+    }
+  ]
+}

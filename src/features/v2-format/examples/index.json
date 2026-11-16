@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 2,
+  "revision": 42,
+  "publishedAt": "2026-11-13T10:00:00.000Z",
+  "languages": [
+    {
+      "code": "arabic",
+      "name": "Arabic",
+      "nativeName": "العربية",
+      "englishName": "Arabic",
+      "script": "Arabic",
+      "direction": "rtl",
+      "appCount": 1
+    },
+    {
+      "code": "spanish",
+      "name": "Spanish",
+      "nativeName": "Español",
+      "englishName": "Spanish",
+      "script": "Latin",
+      "direction": "ltr",
+      "appCount": 2
+    }
+  ]
+}

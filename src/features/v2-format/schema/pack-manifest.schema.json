@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://curiouslearning.org/schemas/v2/pack-manifest.schema.json",
+  "title": "Curious Learning pack manifest (static/packs/<id>/manifest.json)",
+  "description": "The extracted files of one pack. Same shape as the app's PackManifest, so its per-file downloader is reused unchanged. Each file is stored at static/packs/<id>/files/<path>, relative to the bucket base URL. A path is relative to the pack folder: no leading '/', no empty, '.' or '..' segment, no '\\', control character, '?' or '#', so installDir + path never leaves the install folder. Pack files are immutable per item id. Tolerant-reader rule: readers MUST ignore fields they do not know. This writer schema is strict (additionalProperties: false).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["itemId", "version", "patchVersion", "indexRel", "files", "totalBytes"],
+  "properties": {
+    "itemId": { "$ref": "#/$defs/itemId", "description": "The content item id (same rule as a pack id in the language file)." },
+    "version": { "type": "integer", "minimum": 1, "description": "The content item version." },
+    "patchVersion": { "type": "string", "description": "Patch version of the pack." },
+    "indexRel": { "$ref": "#/$defs/filePath", "description": "Path of the entry file (e.g. index.html) inside the pack." },
+    "files": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/file" }
+    },
+    "totalBytes": { "type": "integer", "minimum": 0, "description": "Sum of the file sizes." }
+  },
+  "$defs": {
+    "itemId": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$" },
+    "filePath": {
+      "type": "string",
+      "pattern": "^(?!\\.+(?:/|$))[^/\\\\\\u0000-\\u001f\\u007f-\\u009f?#]+(?:/(?!\\.+(?:/|$))[^/\\\\\\u0000-\\u001f\\u007f-\\u009f?#]+)*$",
+      "description": "A file path inside the pack. Segments are separated by '/'; none is empty or only dots, and none has a '\\', control character, '?' or '#'."
+    },
+    "file": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "size", "md5", "sha256"],
+      "properties": {
+        "path": { "$ref": "#/$defs/filePath", "description": "Path inside the pack." },
+        "size": { "type": "integer", "minimum": 0, "description": "Size in bytes." },
+        "md5": { "type": "string", "pattern": "^[0-9a-f]{32}$", "description": "MD5, lowercase hex." },
+        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$", "description": "SHA-256, lowercase hex." }
+      }
+    }
+  }
+}
