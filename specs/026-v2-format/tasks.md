@@ -32,7 +32,7 @@ scenario of this feature needs a database or Docker.
   - **Add**: `schema/*.schema.json`, `v2-format.types.ts`, `v2-format.validate.ts` (`createV2Validator`),
     `examples/**`, index exports.
 
-- [ ] T003 [US2] Writer checks: language order and app id (FR-002, FR-006).
+- [X] T003 [US2] Writer checks: language order and app id (FR-002, FR-006).
   - **Red first**: `v2-format.writer.feature`: an index with Spanish before Arabic fails naming `/languages/1`; equal
     `englishName` sorted by code passes, unsorted fails; an app id `ftm::french` in the Spanish file fails naming
     `/apps/0/id`; `crwp::spanish` for a book app fails; the examples still pass.

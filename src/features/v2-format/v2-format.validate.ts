@@ -6,6 +6,7 @@ import Ajv2020 from 'ajv/dist/2020.js';
 import indexSchema from './schema/index.schema.json';
 import languageSchema from './schema/language.schema.json';
 import packManifestSchema from './schema/pack-manifest.schema.json';
+import { appId } from './v2-format.paths';
 import type { PackManifest, V2Index, V2LanguageFile } from './v2-format.types';
 
 /** The JSON Schemas of the v2 files, keyed by file kind. */
@@ -40,17 +41,47 @@ const issueOf = ({ instancePath, keyword, params, message }: ErrorObject): V2Iss
   };
 };
 
-const checkWith =
-  <T>(validate: ValidateFunction): ((data: unknown) => V2Check<T>) =>
-  (data) =>
-    validate(data) ? { valid: true, value: data as T } : { valid: false, issues: (validate.errors ?? []).map(issueOf) };
+/** Plain code-unit order (locale-independent), the same order the publisher sorts with. */
+const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
-/** Compiles the three schemas once; the returned functions are pure. */
+/** Writer check (research R5): `languages[]` is sorted by `englishName`, then `code`. */
+const languageOrder = (index: V2Index): V2Issue[] => {
+  const outOfOrder = index.languages.findIndex((language, i) => {
+    const previous = index.languages[i - 1];
+    if (previous === undefined) return false;
+    const byName = compare(previous.englishName, language.englishName);
+    return byName > 0 || (byName === 0 && compare(previous.code, language.code) >= 0);
+  });
+  return outOfOrder === -1
+    ? []
+    : [{ path: `/languages/${String(outOfOrder)}`, message: 'languages must be sorted by englishName, then code (no duplicates)' }];
+};
+
+/** Writer check (research R5): every app id is `<engine>[:<book>]::<langCode>` of its own fields. */
+const appIds = (file: V2LanguageFile): V2Issue[] =>
+  file.apps.flatMap((app, i) => {
+    const expected = appId(app.engine, app.book, file.langCode);
+    return app.id === expected ? [] : [{ path: `/apps/${String(i)}/id`, message: `must be "${expected}"` }];
+  });
+
+const checkWith =
+  <T>(validate: ValidateFunction, writerChecks: (value: T) => V2Issue[]): ((data: unknown) => V2Check<T>) =>
+  (data) => {
+    if (!validate(data)) return { valid: false, issues: (validate.errors ?? []).map(issueOf) };
+    const value = data as T;
+    const issues = writerChecks(value);
+    return issues.length === 0 ? { valid: true, value } : { valid: false, issues };
+  };
+
+/**
+ * Compiles the three schemas once. After the schema passes, the index and language files also get the checks JSON
+ * Schema cannot express (language order, app ids); readers never need them.
+ */
 export function createV2Validator(): V2Validator {
   const ajv = new Ajv2020({ strict: true, allErrors: true });
   return {
-    index: checkWith<V2Index>(ajv.compile(indexSchema)),
-    languageFile: checkWith<V2LanguageFile>(ajv.compile(languageSchema)),
-    packManifest: checkWith<PackManifest>(ajv.compile(packManifestSchema)),
+    index: checkWith<V2Index>(ajv.compile(indexSchema), languageOrder),
+    languageFile: checkWith<V2LanguageFile>(ajv.compile(languageSchema), appIds),
+    packManifest: checkWith<PackManifest>(ajv.compile(packManifestSchema), () => []),
   };
 }
