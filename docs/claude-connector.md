@@ -31,6 +31,13 @@ handle @oauth_meta {
 
 Check it: `curl https://<cms host>/.well-known/oauth-authorization-server` must answer JSON (not the CMS web page).
 
+**Deploy requirement: per-IP flood protection for `/api/mcp` belongs at the reverse proxy.** The API does not count
+`/api/mcp` in its general per-IP limit (all members' Claude traffic shares Anthropic's addresses), and authenticated
+requests are limited per token owner. Requests with bad tokens are answered 429 per IP after `RATE_LIMIT_MAX` refusals
+a minute, but every refused request still costs the API one indexed database lookup (research R12). Put a connection
+or request rate limit for `/api/mcp` and `/api/oauth/*` on the proxy (Caddy, a load balancer or a WAF) in front of
+the API, generous enough for Anthropic's `160.79.104.0/21`, which carries every member's Claude traffic.
+
 ## Owner: add the connector (once, for the organization)
 
 1. In Claude, go to **Organization settings > Connectors** (claude.ai/admin-settings/connectors).

@@ -136,4 +136,4 @@ general limit's size, its own counter) and answers 429 once an address has used 
 counted or refused by it. The check runs after the lookup, not before: all members' Claude traffic shares Anthropic's
 addresses, so blocking an address before the lookup would lock every member out because one member's token was
 revoked and Claude keeps retrying it. Each refused request still costs one indexed hash lookup; a flood beyond that is
-for the reverse proxy. Off with `RATE_LIMIT_ENABLED=false`, like the general limit.
+for the reverse proxy, stated as a deploy requirement in `docs/claude-connector.md` (T015). Off with `RATE_LIMIT_ENABLED=false`, like the general limit.

@@ -132,6 +132,10 @@ seen red, inside each task.
     `mcp_oauth_codes_client_id_idx` and `mcp_oauth_grants_client_id_idx`; migration `0022_mcp_oauth` regenerated
     (branch-only); the Postgres comment on pruning now states the race it does not close.
 
+- [X] T015 [US1] Flood protection is a deploy requirement (QA re-check 3, research R12).
+  - **Add**: `docs/claude-connector.md` states that per-IP flood protection for `/api/mcp` (and `/api/oauth/*`)
+    belongs at the reverse proxy, because each refused request still costs one indexed lookup. Docs only.
+
 ## Dependencies
 
 T001 → T003 → T005 → T006; T002 → T003; T004 → T006; T007 last.
