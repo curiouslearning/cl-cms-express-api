@@ -26,3 +26,18 @@ Feature: The writer's checks beyond JSON Schema (spec 026, CLT-202 AC2, AC6)
     Given an index with the languages "spanish:Spanish, arabic:Arabic"
     When its revision is 0
     Then validating the index should fail at "/revision" only
+
+  Scenario: English names sort in code-unit order, so uppercase comes before lowercase
+    Given an index with the languages "zu:Zulu, af:afrikaans"
+    Then the index should be valid
+    Given an index with the languages "af:afrikaans, zu:Zulu"
+    Then validating the index should fail at "/languages/1" with "sorted by englishName, then code"
+
+  Scenario: A language code listed twice is refused, even when the copies are apart
+    Given an index with the languages "arabic:Arabic, ar-eg:Egyptian Arabic, arabic:Zulu"
+    Then validating the index should fail at "/languages/2/code" with "duplicate code \"arabic\" (also at /languages/0)"
+
+  Scenario: An app listed twice in a language file is refused, even when the copies are apart
+    Given the example language file "spanish"
+    When app 0 is listed again at the end
+    Then validating the language file should fail at "/apps/2/id" with "duplicate id \"ftm::spanish\" (also at /apps/0)"

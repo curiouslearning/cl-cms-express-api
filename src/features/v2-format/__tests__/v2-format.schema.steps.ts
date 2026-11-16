@@ -49,10 +49,13 @@ const appById = (doc: Json, id: string): Record<string, unknown> => {
   return app;
 };
 
-/** Every schema node that lists required properties is an object definition; it must refuse unknown fields. */
+/**
+ * Every schema node that lists required properties is an object definition; it must refuse unknown fields. An `if`
+ * node is a condition on an object defined elsewhere, not a definition, so it is skipped.
+ */
 const objectNodes = (node: unknown, where: string): { where: string; node: Record<string, unknown> }[] => {
   if (typeof node !== 'object' || node === null) return [];
-  const entries = Object.entries(node as Record<string, unknown>);
+  const entries = Object.entries(node as Record<string, unknown>).filter(([key]) => key !== 'if');
   const own = Array.isArray((node as Record<string, unknown>)['required']) ? [{ where, node: node as Record<string, unknown> }] : [];
   return [...own, ...entries.flatMap(([key, child]) => objectNodes(child, `${where}/${key}`))];
 };
@@ -164,5 +167,30 @@ defineFeature(feature, (test) => {
       expect(nodes.length).toBeGreaterThanOrEqual(8);
       expect(nodes.filter(({ node }) => node['additionalProperties'] !== false).map(({ where }) => where)).toEqual([]);
     });
+  });
+
+  test('A safe value stays valid', ({ given, when, then }) => {
+    givenExample(given);
+    whenSet(when);
+    then(/^it should still be a valid (.*)$/, (kind: string) => {
+      expect(validate(kindOf(kind), doc)).toEqual({ valid: true, value: doc });
+    });
+  });
+
+  test('A missing book is the only problem reported', ({ given, when, then }) => {
+    givenExample(given);
+    when(/^the field "(.*)" is removed$/, (pointer: string) => {
+      const { parent, key } = parentOf(doc, pointer);
+      // eslint-disable-next-line @typescript-eslint/no-dynamic-delete -- removing the field is the point of the scenario
+      delete (parent as Record<string, unknown>)[key];
+    });
+    then(
+      /^validating it as an? (.*) should fail only at "(.*)" naming "(.*)"$/,
+      (kind: string, where: string, name: string) => {
+        expect(issuesOf(validate(kindOf(kind), doc))).toEqual([
+          { path: where, message: expect.stringContaining(`'${name}'`) as unknown },
+        ]);
+      },
+    );
   });
 });

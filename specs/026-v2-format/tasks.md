@@ -46,6 +46,21 @@ scenario of this feature needs a database or Docker.
     mismatch).
   - **Add**: `__tests__/v2-format.drift.steps.ts` with `ShapeOf<T>` constants and the comparison.
 
+## Phase 4: QA hardening
+
+- [X] T005 Harden schemas and helpers after QA (FR-008, AC8; QA defects on CLT-202).
+  - **Red first**: `v2-format.schema.feature`: pack manifest `files[].path` / `indexRel` with `..`, `.`, `...`, an
+    empty segment, a leading `/`, a `\`, a control character, `?` or `#`, and `itemId` `../x`, fail; `publishedAt`
+    `2026-13-45T99:99:99Z`, hour 24, minute 60, day 00, `02-30`, `04-31` fail; `revision: 0` in the language file
+    fails; empty `languages[]` / `apps[]`, a leap day and safe paths pass; a missing `book` is the only issue reported.
+    `v2-format.writer.feature`: a language code twice (not adjacent) and an app twice (not adjacent) fail naming the
+    duplicate; `Zulu` sorts before `afrikaans`. `v2-format.paths.feature`: `languagePath("Spanish")` throws; `appKey`
+    / `appId` with `:`, uppercase or empty parts throw; `packFilePath` with a control character, `?`, `#` or `...`
+    throws. `v2-format.drift.feature`: the schema patterns equal the path helpers' pattern constants.
+  - **Change**: `schema/pack-manifest.schema.json` (`$defs/filePath`, `$defs/itemId`), `schema/index.schema.json`
+    (`publishedAt` ranges), `schema/language.schema.json` (tier rule only when `book` is present),
+    `v2-format.validate.ts` (duplicates, real day), `v2-format.paths.ts` (shared patterns, slug checks), `index.ts`.
+
 ## Dependencies
 
-T001 → T002 → T003 → T004 (sequential; each touches `index.ts` or the validator).
+T001 → T002 → T003 → T004 → T005 (sequential; each touches `index.ts` or the validator).

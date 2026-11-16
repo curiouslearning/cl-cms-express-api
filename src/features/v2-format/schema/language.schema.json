@@ -164,49 +164,69 @@
           ]
         }
       },
-      "if": {
-        "type": "object",
-        "properties": {
-          "book": {
-            "type": "null"
+      "allOf": [
+        {
+          "if": {
+            "type": "object",
+            "required": [
+              "book"
+            ],
+            "properties": {
+              "book": {
+                "type": "null"
+              }
+            }
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "packs": {
+                "type": "array",
+                "not": {
+                  "type": "array",
+                  "contains": {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "const": "core"
+                      }
+                    }
+                  }
+                }
+              }
+            }
           }
-        }
-      },
-      "then": {
-        "type": "object",
-        "properties": {
-          "packs": {
-            "type": "array",
-            "not": {
-              "type": "array",
-              "contains": {
-                "type": "object",
-                "properties": {
-                  "kind": {
-                    "const": "core"
+        },
+        {
+          "if": {
+            "type": "object",
+            "required": [
+              "book"
+            ],
+            "properties": {
+              "book": {
+                "type": "string"
+              }
+            }
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "packs": {
+                "type": "array",
+                "contains": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "core"
+                    }
                   }
                 }
               }
             }
           }
         }
-      },
-      "else": {
-        "type": "object",
-        "properties": {
-          "packs": {
-            "type": "array",
-            "contains": {
-              "type": "object",
-              "properties": {
-                "kind": {
-                  "const": "core"
-                }
-              }
-            }
-          }
-        }
-      }
+      ]
     },
     "icon": {
       "type": "object",

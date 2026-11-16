@@ -46,7 +46,9 @@ defineFeature(feature, (test) => {
   };
   const thenIndexFails = (then: (m: RegExp, fn: (at: string, text: string) => void) => void): void => {
     then(/^validating the index should fail at "(.*)" with "(.*)"$/, (at, text) => {
-      expect(issuesOf(createV2Validator().index(index))).toEqual([{ path: at, message: expect.stringContaining(text) as unknown }]);
+      expect(issuesOf(createV2Validator().index(index))).toEqual([
+        { path: at, message: expect.stringContaining(text.replaceAll('\\"', '"')) as unknown },
+      ]);
     });
   };
 
@@ -64,20 +66,27 @@ defineFeature(feature, (test) => {
     });
   });
 
-  test('An app id must be built from its own fields', ({ given, when, then }) => {
+  const givenLanguageFile = (given: (m: RegExp, fn: (code: string) => void) => void): void => {
     given(/^the example language file "(.*)"$/, (code: string) => {
       file = JSON.parse(readFileSync(path.join(EXAMPLES, 'languages', `${code}.json`), 'utf8')) as V2LanguageFile;
     });
+  };
+  const thenLanguageFileFails = (then: (m: RegExp, fn: (at: string, text: string) => void) => void): void => {
+    then(/^validating the language file should fail at "(.*)" with "(.*)"$/, (at, text) => {
+      expect(issuesOf(createV2Validator().languageFile(file))).toEqual([
+        { path: at, message: expect.stringContaining(text.replaceAll('\\"', '"')) as unknown },
+      ]);
+    });
+  };
+
+  test('An app id must be built from its own fields', ({ given, when, then }) => {
+    givenLanguageFile(given);
     when(/^app (\d+) has the id "(.*)"$/, (at: string, id: string) => {
       const app = file.apps[Number(at)];
       if (app === undefined) throw new Error(`No app ${at}`);
       app.id = id;
     });
-    then(/^validating the language file should fail at "(.*)" with "(.*)"$/, (at: string, text: string) => {
-      expect(issuesOf(createV2Validator().languageFile(file))).toEqual([
-        { path: at, message: expect.stringContaining(text.replaceAll('\\"', '"')) as unknown },
-      ]);
-    });
+    thenLanguageFileFails(then);
   });
 
   test("Schema problems are reported before the writer's checks", ({ given, when, then }) => {
@@ -88,5 +97,29 @@ defineFeature(feature, (test) => {
     then(/^validating the index should fail at "(.*)" only$/, (at: string) => {
       expect(issuesOf(createV2Validator().index(index)).map((i) => i.path)).toEqual([at]);
     });
+  });
+
+  test('English names sort in code-unit order, so uppercase comes before lowercase', ({ given, then }) => {
+    givenIndex(given);
+    then('the index should be valid', () => {
+      expect(createV2Validator().index(index)).toEqual({ valid: true, value: index });
+    });
+    givenIndex(given);
+    thenIndexFails(then);
+  });
+
+  test('A language code listed twice is refused, even when the copies are apart', ({ given, then }) => {
+    givenIndex(given);
+    thenIndexFails(then);
+  });
+
+  test('An app listed twice in a language file is refused, even when the copies are apart', ({ given, when, then }) => {
+    givenLanguageFile(given);
+    when(/^app (\d+) is listed again at the end$/, (at: string) => {
+      const app = file.apps[Number(at)];
+      if (app === undefined) throw new Error(`No app ${at}`);
+      file.apps.push(structuredClone(app));
+    });
+    thenLanguageFileFails(then);
   });
 });

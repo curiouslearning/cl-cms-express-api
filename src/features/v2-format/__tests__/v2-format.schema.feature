@@ -83,6 +83,31 @@ Feature: The v2 files follow their JSON Schema (spec 026, CLT-202 AC1-AC5, AC7, 
       | languages/spanish.json | language file | /langCode               | "Spanish"                                               |
       | packs/manifest.json    | pack manifest | /files/0/md5            | "xyz"                                                   |
       | packs/manifest.json    | pack manifest | /version                | 0                                                       |
+      | index.json             | index         | /publishedAt            | "2026-13-45T99:99:99Z"                                  |
+      | index.json             | index         | /publishedAt            | "2026-11-13T24:00:00Z"                                  |
+      | index.json             | index         | /publishedAt            | "2026-11-13T12:60:00Z"                                  |
+      | index.json             | index         | /publishedAt            | "2026-11-00T12:00:00Z"                                  |
+      | index.json             | index         | /publishedAt            | "2026-02-30T12:00:00Z"                                  |
+      | index.json             | index         | /publishedAt            | "2026-04-31T12:00:00Z"                                  |
+      | languages/spanish.json | language file | /revision               | 0                                                       |
+      | packs/manifest.json    | pack manifest | /files/0/path           | "../../evil.js"                                         |
+      | packs/manifest.json    | pack manifest | /files/0/path           | "lang/../../x.js"                                       |
+      | packs/manifest.json    | pack manifest | /files/0/path           | "/index.html"                                           |
+      | packs/manifest.json    | pack manifest | /files/0/path           | "./index.html"                                          |
+      | packs/manifest.json    | pack manifest | /files/0/path           | "lang//x.json"                                          |
+      | packs/manifest.json    | pack manifest | /files/0/path           | "lang/"                                                 |
+      | packs/manifest.json    | pack manifest | /files/0/path           | "lang\u005cx.json"                                      |
+      | packs/manifest.json    | pack manifest | /files/0/path           | "lang/\u0000x.json"                                     |
+      | packs/manifest.json    | pack manifest | /files/0/path           | "lang/x\u001f.json"                                     |
+      | packs/manifest.json    | pack manifest | /files/0/path           | "x.js?v=1"                                              |
+      | packs/manifest.json    | pack manifest | /files/0/path           | "x.js#top"                                              |
+      | packs/manifest.json    | pack manifest | /files/0/path           | "..."                                                   |
+      | packs/manifest.json    | pack manifest | /indexRel               | "../x.html"                                             |
+      | packs/manifest.json    | pack manifest | /indexRel               | ""                                                      |
+      | packs/manifest.json    | pack manifest | /indexRel               | "/index.html"                                           |
+      | packs/manifest.json    | pack manifest | /itemId                 | "../x"                                                  |
+      | packs/manifest.json    | pack manifest | /itemId                 | "a/b"                                                   |
+      | packs/manifest.json    | pack manifest | /itemId                 | "-x"                                                    |
 
   Scenario Outline: Packs follow the app's tiers
     Given the example "languages/spanish.json"
@@ -109,3 +134,27 @@ Feature: The v2 files follow their JSON Schema (spec 026, CLT-202 AC1-AC5, AC7, 
     And the "language file" schema at "$defs/app/properties/id" should say "Engine and book slugs never contain ':'"
     And the "language file" schema at "$defs/icon" should say "the engine's default icon, then a general Curious Learning icon"
     And every object in every schema should refuse unknown fields
+
+  Scenario Outline: A safe value stays valid
+    Given the example "<example>"
+    When the field "<field>" is set to <value>
+    Then it should still be a valid <kind>
+
+    Examples:
+      | example                | kind          | field         | value                      |
+      | index.json             | index         | /languages    | []                         |
+      | index.json             | index         | /publishedAt  | "2028-02-29T23:59:59.123Z" |
+      | languages/spanish.json | language file | /apps         | []                         |
+      | packs/manifest.json    | pack manifest | /files/0/path | ".well-known/a.json"       |
+      | packs/manifest.json    | pack manifest | /files/0/path | "img/cat 1 (big).png"      |
+      | packs/manifest.json    | pack manifest | /indexRel     | "game/index.html"          |
+
+  Scenario Outline: A missing book is the only problem reported
+    Given the example "languages/spanish.json"
+    When the field "/apps/<app>/book" is removed
+    Then validating it as a language file should fail only at "/apps/<app>" naming "book"
+
+    Examples:
+      | app |
+      | 0   |
+      | 1   |

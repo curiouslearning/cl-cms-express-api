@@ -8,7 +8,7 @@ All fields are required; every object refuses unknown fields in the writer schem
 | --- | --- | --- |
 | schemaVersion | `2` | const |
 | revision | integer | >= 1 |
-| publishedAt | string | ISO 8601 UTC, ends in `Z` |
+| publishedAt | string | ISO 8601 UTC, ends in `Z`; a real date and time (month 01-12, day valid for the month, hour 00-23) |
 | languages | V2IndexLanguage[] | sorted by `englishName`, then `code` (writer check) |
 
 ## V2IndexLanguage
@@ -64,9 +64,9 @@ All fields are required; every object refuses unknown fields in the writer schem
 
 | Field | Type |
 | --- | --- |
-| itemId | string |
+| itemId | string (`^[A-Za-z0-9][A-Za-z0-9_-]*$`, as a pack id) |
 | version | integer (>= 1) |
 | patchVersion | string |
-| indexRel | string |
-| files | PackFile[] (`path` string, `size` integer >= 0, `md5` 32 hex, `sha256` 64 hex) |
+| indexRel | string (pack file path rule, see the contract) |
+| files | PackFile[] (`path` string with the pack file path rule, `size` integer >= 0, `md5` 32 hex, `sha256` 64 hex) |
 | totalBytes | integer >= 0 |

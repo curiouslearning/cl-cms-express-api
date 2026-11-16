@@ -57,12 +57,54 @@ const languageOrder = (index: V2Index): V2Issue[] => {
     : [{ path: `/languages/${String(outOfOrder)}`, message: 'languages must be sorted by englishName, then code (no duplicates)' }];
 };
 
-/** Writer check (research R5): every app id is `<engine>[:<book>]::<langCode>` of its own fields. */
-const appIds = (file: V2LanguageFile): V2Issue[] =>
-  file.apps.flatMap((app, i) => {
+/**
+ * Writer check: a value listed twice, wherever the copies are (not only next to each other). Each later copy is reported
+ * at `<list>/<i>/<field>`, naming the value and where it first appeared.
+ */
+const duplicates = (list: string, field: string, values: string[]): V2Issue[] => {
+  const first = new Map<string, number>();
+  return values.flatMap((value, i) => {
+    const seen = first.get(value);
+    if (seen === undefined) {
+      first.set(value, i);
+      return [];
+    }
+    return [{ path: `${list}/${String(i)}/${field}`, message: `duplicate ${field} "${value}" (also at ${list}/${String(seen)})` }];
+  });
+};
+
+/** Writer check: `publishedAt` is a real calendar day (the schema pattern allows 02-30 or 04-31). */
+const realDay = (index: V2Index): V2Issue[] => {
+  const [year = 0, month = 0, day = 0] = index.publishedAt.slice(0, 10).split('-').map(Number);
+  const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  if (day <= daysInMonth) return [];
+  const yearMonth = index.publishedAt.slice(0, 7);
+  return [{ path: '/publishedAt', message: `must be a real date (${yearMonth} has ${String(daysInMonth)} days)` }];
+};
+
+/** Writer checks of the index: a real publish date, languages in order, each code once. */
+const indexChecks = (index: V2Index): V2Issue[] => [
+  ...realDay(index),
+  ...languageOrder(index),
+  ...duplicates(
+    '/languages',
+    'code',
+    index.languages.map((language) => language.code),
+  ),
+];
+
+/** Writer check (research R5): every app id is `<engine>[:<book>]::<langCode>` of its own fields, and is used once. */
+const appIds = (file: V2LanguageFile): V2Issue[] => [
+  ...file.apps.flatMap((app, i) => {
     const expected = appId(app.engine, app.book, file.langCode);
     return app.id === expected ? [] : [{ path: `/apps/${String(i)}/id`, message: `must be "${expected}"` }];
-  });
+  }),
+  ...duplicates(
+    '/apps',
+    'id',
+    file.apps.map((app) => app.id),
+  ),
+];
 
 const checkWith =
   <T>(validate: ValidateFunction, writerChecks: (value: T) => V2Issue[]): ((data: unknown) => V2Check<T>) =>
@@ -75,12 +117,13 @@ const checkWith =
 
 /**
  * Compiles the three schemas once. After the schema passes, the index and language files also get the checks JSON
- * Schema cannot express (language order, app ids); readers never need them.
+ * Schema cannot express (a real publish date, language order, duplicate language codes, app ids and duplicate app
+ * ids); readers never need them.
  */
 export function createV2Validator(): V2Validator {
   const ajv = new Ajv2020({ strict: true, allErrors: true });
   return {
-    index: checkWith<V2Index>(ajv.compile(indexSchema), languageOrder),
+    index: checkWith<V2Index>(ajv.compile(indexSchema), indexChecks),
     languageFile: checkWith<V2LanguageFile>(ajv.compile(languageSchema), appIds),
     packManifest: checkWith<PackManifest>(ajv.compile(packManifestSchema), () => []),
   };

@@ -1,6 +1,17 @@
 // The v2 device file format (spec 026, CLT-202): the one definition of the files the app reads from the bucket.
 // JSON Schemas: ./schema/*.schema.json; examples: ./examples/. No routes, no repository.
-export { appId, appKey, iconPath, indexPath, languagePath, packFilePath, packManifestPath } from './v2-format.paths';
+export {
+  ITEM_ID_PATTERN,
+  PACK_FILE_PATH_PATTERN,
+  SLUG_PATTERN,
+  appId,
+  appKey,
+  iconPath,
+  indexPath,
+  languagePath,
+  packFilePath,
+  packManifestPath,
+} from './v2-format.paths';
 export { DIRECTIONS, ORIENTATIONS, PACK_KINDS, SCHEMA_VERSION, USER_TYPES } from './v2-format.types';
 export type {
   Direction,

@@ -2,9 +2,12 @@ import { defineFeature, loadFeature } from 'jest-cucumber';
 import { featurePath } from '@test/support/test-app';
 import {
   DIRECTIONS,
+  ITEM_ID_PATTERN,
   ORIENTATIONS,
+  PACK_FILE_PATH_PATTERN,
   PACK_KINDS,
   SCHEMA_VERSION,
+  SLUG_PATTERN,
   USER_TYPES,
   type PackFile,
   type PackManifest,
@@ -176,5 +179,15 @@ defineFeature(feature, (test) => {
         );
       },
     );
+  });
+
+  test("The schemas use the path helpers' patterns", ({ then }) => {
+    const PATTERNS: Record<string, string> = { ITEM_ID_PATTERN, PACK_FILE_PATH_PATTERN, SLUG_PATTERN };
+    then(/^the "(.*)" schema at "(.*)" should have the pattern (.*)$/, (file: string, at: string, name: string) => {
+      const kind = KINDS[file];
+      const pattern = PATTERNS[name];
+      if (kind === undefined || pattern === undefined) throw new Error(`Unknown file "${file}" or pattern "${name}"`);
+      expect(resolve(V2_SCHEMAS[kind] as Node, at)['pattern']).toBe(pattern);
+    });
   });
 });

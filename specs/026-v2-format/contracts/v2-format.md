@@ -20,16 +20,25 @@ The machine-readable contract is the schema files; this page points at them.
   pack id: `static/packs/<id>/manifest.json`, then `static/packs/<id>/files/<path>`.
 - **Icon**: required. When an app has no icon, the publisher (later ticket) uses the engine's default icon, then a
   general Curious Learning icon.
-- **Order**: `languages[]` by `englishName`, then `code`; `apps[]` in display order.
+- **Order**: `languages[]` by `englishName`, then `code` (plain code-unit order, so `Zulu` sorts before `afrikaans`);
+  `apps[]` in display order. A language code appears once in the index and an app id once in its language file
+  (writer checks).
+- **Pack file paths** (`files[].path`, `indexRel`): relative to the pack folder, so the app's `installDir + path`
+  never leaves the install folder: no leading `/`, no empty segment, no segment made only of dots (`.`, `..`, `...`),
+  no `\`, control character, `?` or `#`. `itemId` uses the same pattern as a pack id. The schema patterns are the
+  `PACK_FILE_PATH_PATTERN`, `ITEM_ID_PATTERN` and `SLUG_PATTERN` strings of `v2-format.paths.ts` (a test keeps them
+  equal).
+- **`publishedAt`**: `YYYY-MM-DDTHH:MM:SS[.fraction]Z` with month 01-12, day 01-31, hour 00-23, minute and second
+  00-59; the writer also refuses a day the month does not have (e.g. `02-30`).
 
 ## Path rules (`src/features/v2-format/v2-format.paths.ts`)
 
 | Function | Result |
 | --- | --- |
 | `indexPath()` | `static/v2/index.json` |
-| `languagePath(code)` | `static/v2/languages/<code>.json` |
+| `languagePath(code)` | `static/v2/languages/<code>.json` (`code` must be a slug) |
 | `packManifestPath(id)` | `static/packs/<id>/manifest.json` |
-| `packFilePath(id, rel)` | `static/packs/<id>/files/<rel>` (leading `/` dropped) |
+| `packFilePath(id, rel)` | `static/packs/<id>/files/<rel>` (leading `/` dropped, then the pack file path rule) |
 | `iconPath(id)` | `static/icons/<id>.png` |
-| `appKey(engine, book)` | `<engine>` or `<engine>:<book>` |
-| `appId(engine, book, langCode)` | `<appKey>::<langCode>` |
+| `appKey(engine, book)` | `<engine>` or `<engine>:<book>` (each a non-empty slug, else it throws) |
+| `appId(engine, book, langCode)` | `<appKey>::<langCode>` (`langCode` a non-empty slug, else it throws) |

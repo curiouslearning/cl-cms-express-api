@@ -23,6 +23,8 @@ Feature: Bucket path rules of the v2 format (spec 026, CLT-202 AC6, AC8)
       | language      |       |
       | language      | a/b   |
       | language      | ..    |
+      | language      | Spanish |
+      | language      | -es   |
       | pack manifest | .x    |
       | icon          | a b   |
       | pack file     | x:y   |
@@ -38,6 +40,30 @@ Feature: Bucket path rules of the v2 format (spec 026, CLT-202 AC6, AC8)
       | ./a      |
       | a//b     |
       | a\\b     |
+      | ...      |
+      | a/.../b  |
+      | x?y      |
+      | x#y      |
+
+  Scenario Outline: A pack file path with a control character is refused
+    Then building the pack file path of "pack-1" and "a/b" with <char> inside should fail
+
+    Examples:
+      | char |
+      | NUL  |
+      | TAB  |
+      | LF   |
+      | DEL  |
+      | NEL  |
+
+  Scenario Outline: Other dots and characters stay allowed in a pack file path
+    Then the pack file path of "pack-1" and "<rel>" should be "<path>"
+
+    Examples:
+      | rel                 | path                                          |
+      | .well-known/a.json  | static/packs/pack-1/files/.well-known/a.json  |
+      | a..b/c.d            | static/packs/pack-1/files/a..b/c.d            |
+      | img/cat 1 (big).png | static/packs/pack-1/files/img/cat 1 (big).png |
 
   Scenario Outline: App key and app id
     Then the app key of "<engine>" and "<book>" should be "<key>"
@@ -47,3 +73,19 @@ Feature: Bucket path rules of the v2 format (spec 026, CLT-202 AC6, AC8)
       | engine | book | key      | id                |
       | ftm    |      | ftm      | ftm::spanish      |
       | crwp   | cat  | crwp:cat | crwp:cat::spanish |
+
+  Scenario Outline: App key and app id refuse parts that are not slugs
+    Then building the app id of "<engine>", "<book>" and "<langCode>" should fail naming the <part>
+
+    Examples:
+      | engine  | book    | langCode | part          |
+      | a:b     |         | x        | engine slug   |
+      | (empty) |         | x        | engine slug   |
+      | Ftm     |         | spanish  | engine slug   |
+      | crwp    | my:cat  | spanish  | book slug     |
+      | crwp    | (empty) | spanish  | book slug     |
+      | ftm     |         | Spanish  | language code |
+      | ftm     |         | (empty)  | language code |
+
+  Scenario: An empty app key is refused
+    Then building the app key of "" and no book should fail naming the engine slug

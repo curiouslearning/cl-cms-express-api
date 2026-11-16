@@ -25,3 +25,15 @@ Feature: The TypeScript types cannot drift from the JSON Schemas (spec 026, CLT-
       | colour: in the type, not in the schema                         |
       | book: type string in the type, string\|null in the schema      |
       | orientation: enum portrait,landscape in the type, portrait,landscape,auto in the schema |
+
+  Scenario Outline: The schemas use the path helpers' patterns
+    Then the "<file>" schema at "<at>" should have the pattern <pattern>
+
+    Examples:
+      | file          | at                              | pattern                |
+      | pack manifest | /$defs/filePath                 | PACK_FILE_PATH_PATTERN |
+      | pack manifest | /$defs/itemId                   | ITEM_ID_PATTERN        |
+      | language file | /$defs/itemId                   | ITEM_ID_PATTERN        |
+      | language file | /$defs/slug                     | SLUG_PATTERN           |
+      | language file | /properties/langCode            | SLUG_PATTERN           |
+      | index         | /$defs/language/properties/code | SLUG_PATTERN           |
