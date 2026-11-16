@@ -20,7 +20,7 @@ scenario of this feature needs a database or Docker.
 
 ## Phase 2: Schemas, types, examples, validator
 
-- [ ] T002 [US1] JSON Schemas, types, examples and validator (FR-001..FR-005, FR-007, FR-009..FR-011, FR-013;
+- [X] T002 [US1] JSON Schemas, types, examples and validator (FR-001..FR-005, FR-007, FR-009..FR-011, FR-013;
   AC1-AC5, AC7, AC9-AC12).
   - **Red first**: `v2-format.schema.feature`: each example passes its schema; removing `title` from an app names
     `title` and `/apps/0`; removing `icon` names `icon`; removing `languages` names it; an extra field names it (also in

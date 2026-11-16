@@ -1,0 +1,268 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://curiouslearning.org/schemas/v2/language.schema.json",
+  "title": "Curious Learning v2 language file (static/v2/languages/<code>.json)",
+  "description": "The apps of one language, in display order. Language data (names, script, direction) is in static/v2/index.json only. URLs and paths: url is a full URL built from the engine's URL template (the hosted game, not the bucket); icon.path and pack paths are relative to the environment's bucket base URL, and no file contains a bucket URL. A pack's files are listed in static/packs/<id>/manifest.json and stored under static/packs/<id>/files/<path>. Tolerant-reader rule: readers MUST ignore fields they do not know. This writer schema is strict (additionalProperties: false) so the CMS never writes an unplanned field. Versioning rule: adding an optional field keeps schemaVersion 2; removing, renaming or changing the meaning of a field means schemaVersion 3.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "revision",
+    "langCode",
+    "apps"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "type": "integer",
+      "const": 2,
+      "description": "Format version. See the versioning rule above."
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Publish revision; the same as index.json's."
+    },
+    "langCode": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]*$",
+      "description": "The language code; equals <code> in the file name."
+    },
+    "apps": {
+      "type": "array",
+      "description": "The apps of the language. The array order is the display order.",
+      "items": {
+        "$ref": "#/$defs/app"
+      }
+    }
+  },
+  "$defs": {
+    "slug": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]*$"
+    },
+    "itemId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
+    },
+    "app": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "engine",
+        "book",
+        "title",
+        "url",
+        "orientation",
+        "userType",
+        "cacheable",
+        "icon",
+        "packs"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*(:[a-z0-9][a-z0-9-]*)?::[a-z0-9][a-z0-9-]*$",
+          "description": "App id = <appKey>::<langCode>, where app key = <engine> or <engine>:<book> (examples: ftm::spanish, crwp:cat::spanish). It has no version and stays the same across publishes. Readers treat it as an opaque label and never parse it; a variant segment may be added later for new apps. Engine and book slugs never contain ':'."
+        },
+        "engine": {
+          "$ref": "#/$defs/slug",
+          "description": "Engine slug (lowercase letters, digits and hyphens; never contains ':')."
+        },
+        "book": {
+          "description": "Book (core) slug of a three-tier app, or null for a two-tier app. Never contains ':'.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/slug"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Display title; defaults to the book or engine name, editors may override it."
+        },
+        "url": {
+          "type": "string",
+          "pattern": "^https?://[^\\s{}]+$",
+          "description": "Full URL of the hosted game, built from the engine's URL template with {lang} and {book} filled in."
+        },
+        "orientation": {
+          "type": "string",
+          "enum": [
+            "portrait",
+            "landscape",
+            "auto"
+          ],
+          "description": "From the engine."
+        },
+        "userType": {
+          "type": "string",
+          "enum": [
+            "child",
+            "parent",
+            "both"
+          ],
+          "description": "From the engine."
+        },
+        "cacheable": {
+          "type": "boolean",
+          "description": "From the engine: whether the app may be played offline."
+        },
+        "icon": {
+          "$ref": "#/$defs/icon"
+        },
+        "packs": {
+          "type": "array",
+          "description": "The packs the app needs; the order carries no meaning. A two-tier app has engine + lang; a three-tier (book) app has engine + core + lang.",
+          "items": {
+            "$ref": "#/$defs/pack"
+          },
+          "allOf": [
+            {
+              "type": "array",
+              "contains": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "const": "engine"
+                  }
+                }
+              },
+              "minContains": 1,
+              "maxContains": 1
+            },
+            {
+              "type": "array",
+              "contains": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "const": "lang"
+                  }
+                }
+              },
+              "minContains": 1,
+              "maxContains": 1
+            },
+            {
+              "type": "array",
+              "contains": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "const": "core"
+                  }
+                }
+              },
+              "minContains": 0,
+              "maxContains": 1
+            }
+          ]
+        }
+      },
+      "if": {
+        "type": "object",
+        "properties": {
+          "book": {
+            "type": "null"
+          }
+        }
+      },
+      "then": {
+        "type": "object",
+        "properties": {
+          "packs": {
+            "type": "array",
+            "not": {
+              "type": "array",
+              "contains": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "const": "core"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "else": {
+        "type": "object",
+        "properties": {
+          "packs": {
+            "type": "array",
+            "contains": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "core"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "icon": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The app icon. Required: when an app has no icon of its own, the publisher writes the engine's default icon, then a general Curious Learning icon.",
+      "required": [
+        "path",
+        "size",
+        "sha256"
+      ],
+      "properties": {
+        "path": {
+          "type": "string",
+          "pattern": "^static/icons/[A-Za-z0-9][A-Za-z0-9_-]*\\.png$",
+          "description": "static/icons/<id>.png, relative to the bucket base URL."
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Size in bytes."
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "SHA-256 of the file, lowercase hex."
+        }
+      }
+    },
+    "pack": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "id",
+        "size"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "engine",
+            "core",
+            "lang"
+          ],
+          "description": "The content kind. For Feed The Monster the runtime is the engine pack."
+        },
+        "id": {
+          "$ref": "#/$defs/itemId",
+          "description": "Content item id; the pack's file list is static/packs/<id>/manifest.json."
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Total bytes of the extracted files."
+        }
+      }
+    }
+  }
+}

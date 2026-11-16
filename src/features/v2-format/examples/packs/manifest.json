@@ -1,0 +1,21 @@
+{
+  "itemId": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+  "version": 3,
+  "patchVersion": "3.0.1",
+  "indexRel": "index.html",
+  "files": [
+    {
+      "path": "index.html",
+      "size": 1,
+      "md5": "9dd4e461268c8034f5c8564e155c67a6",
+      "sha256": "2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881"
+    },
+    {
+      "path": "lang/spanish/ftm_spanish.json",
+      "size": 1,
+      "md5": "415290769594460e2e485922904f345d",
+      "sha256": "a1fce4363854ff888cff4b8e7875d600c2682390412a8cf79b37d0b11148b0fa"
+    }
+  ],
+  "totalBytes": 2
+}
