@@ -360,7 +360,9 @@ const checkContentSettings = (env: ContentSettings, ctx: z.RefinementCtx): void 
   }
   // Already reported by the setting's own rule.
   if (!isHttpUrl(base)) return;
-  const { protocol, hostname, pathname } = new URL(base);
+  const { protocol, hostname: rawHost, pathname } = new URL(base);
+  // `storage.googleapis.com.` is the same host as `storage.googleapis.com` (QA, T003).
+  const hostname = rawHost.replace(/\.+$/, '');
   if (protocol !== 'https:') issue('CONTENT_PUBLIC_BASE_URL', 'must be https when OBJECT_STORE_DRIVER=gcs');
   else if (hostname === 'storage.cloud.google.com') {
     issue(

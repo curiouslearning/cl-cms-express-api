@@ -71,6 +71,15 @@ apply), then the API (plan.md "Rollout and back-out").
   - Known gaps, not fixed here (CLT-204): content key rule and optional `Cache-Control` on put (spec.md "Notes for
     downstream tickets").
 
+## Phase 2b: QA findings on T001 (2026-11-18)
+
+- [X] T003 [API] [US3] A trailing-dot host must not get past the address checks (FR-010; QA).
+  - **Red first** in `src/config/__tests__/env.feature`, outline "The gcs driver refuses missing or mismatched content
+    settings": `https://storage.googleapis.com./cl-cms-prod-content/` fails naming `CONTENT_PUBLIC_BASE_URL` (bucket
+    mismatch); `https://storage.cloud.google.com./cl-cms-test-content/` fails naming `storage.cloud.google.com`.
+  - **Change**: `src/config/env.ts`: strip trailing dots from the host name before comparing it with
+    `storage.googleapis.com` and `storage.cloud.google.com`.
+
 ## Phase 3: Infrastructure (US1, US2): `cl-cms-infra-tofu`, devops agent
 
 - [ ] TF01 [Tofu] [US1] [US2] Content bucket, IAM, CORS and the two VM settings (FR-001..FR-007; AC1..AC6).

@@ -459,6 +459,8 @@ Feature: Environment configuration
       | cl-cms-test-uploads | cl-cms-test-content | https://storage.cloud.google.com/cl-cms-test-content/       | CONTENT_PUBLIC_BASE_URL | storage.cloud.google.com |
       | cl-cms-test-uploads | cl-cms-test-content | https://storage.googleapis.com/cl-cms-prod-content/         | CONTENT_PUBLIC_BASE_URL | cl-cms-test-content     |
       | cl-cms-test-uploads | cl-cms-test-content | https://storage.googleapis.com/cl-cms-test-content/static/  | CONTENT_PUBLIC_BASE_URL | cl-cms-test-content     |
+      | cl-cms-test-uploads | cl-cms-test-content | https://storage.googleapis.com./cl-cms-prod-content/        | CONTENT_PUBLIC_BASE_URL | cl-cms-test-content     |
+      | cl-cms-test-uploads | cl-cms-test-content | https://storage.cloud.google.com./cl-cms-test-content/      | CONTENT_PUBLIC_BASE_URL | storage.cloud.google.com |
 
   Scenario Outline: The gcs driver loads consistent content settings, the base with exactly one trailing slash (spec 027)
     Given the object store driver "gcs" with uploads bucket "cl-cms-test-uploads", content bucket "<bucket>" and public base "<base>"
