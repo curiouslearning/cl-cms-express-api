@@ -58,7 +58,7 @@ apply), then the API (plan.md "Rollout and back-out").
 
 ## Phase 2: API wiring (US4)
 
-- [ ] T002 [API] [US4] A second object store for content (FR-013; technical note of the ticket). Depends on T001.
+- [X] T002 [API] [US4] A second object store for content (FR-013; technical note of the ticket). Depends on T001.
   - **Red first** `src/shared/storage/__tests__/content-store.service.feature` (+ `.steps.ts`):
     - mock repositories have a `contentObjects` store that is empty and separate from `objects` (a key written to one is
       not in the other);
