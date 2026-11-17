@@ -36,6 +36,11 @@ const enabledFlag = z
   .default('true')
   .transform((value) => value === 'true' || value === '1');
 
+const hasCredentials = (value: string): boolean => {
+  const { username, password } = new URL(value);
+  return username !== '' || password !== '';
+};
+
 const CONTENT_URL_RULE =
   'must be an absolute http(s) URL without query or fragment, e.g. https://storage.googleapis.com/<bucket>/';
 
@@ -78,7 +83,12 @@ const envShape = z.object({
     .optional()
     .transform((value) => (value === '' ? undefined : value))
     .refine((value) => value === undefined || (isHttpUrl(value) && !/[?#]/.test(value)), CONTENT_URL_RULE)
-    .transform((value) => (value === undefined ? undefined : `${value.replace(/\/+$/, '')}/`)),
+    .refine(
+      (value) => value === undefined || !isHttpUrl(value) || !hasCredentials(value),
+      'must not contain a user name or password: it would leak into every public content link',
+    )
+    // Stored normalised (QA T004): lower-case host, default port dropped, dot segments resolved; one trailing slash.
+    .transform((value) => (value === undefined ? undefined : `${new URL(value).href.replace(/\/+$/, '')}/`)),
   /** Where CMS data comes from; see src/shared/data/repositories.ts. */
   DATA_SOURCE: z.enum(DATA_SOURCES).default('mock'),
   /** Comma-separated browser origins allowed to call the API with credentials. */

@@ -21,7 +21,7 @@ Exactly two settings. The local folder is fixed (`data/content`), not a setting.
 | Setting | `OBJECT_STORE_DRIVER=gcs` | `OBJECT_STORE_DRIVER=local` |
 | --- | --- | --- |
 | `GCS_CONTENT_BUCKET` | required; not equal to `GCS_CMS_BUCKET` | ignored (content goes to `data/content`) |
-| `CONTENT_PUBLIC_BASE_URL` | required; absolute `https`; no query/fragment; host `storage.cloud.google.com` refused; on host `storage.googleapis.com` the path is exactly `/<GCS_CONTENT_BUCKET>/`; stored with one trailing `/` | optional; absolute `http(s)` when set; stored with one trailing `/` |
+| `CONTENT_PUBLIC_BASE_URL` | required; absolute `https`; no query/fragment; no user name or password; host `storage.cloud.google.com` refused; on host `storage.googleapis.com` the path is exactly `/<GCS_CONTENT_BUCKET>/`; stored normalised (lower-case host, default port dropped, dot segments resolved) with one trailing `/` | optional; absolute `http(s)` when set, no query/fragment, no user name or password; stored normalised with one trailing `/` |
 
 Other hosts (a CDN, CLT-216) and `<bucket>.storage.googleapis.com` are not path-checked.
 

@@ -647,6 +647,12 @@ defineFeature(feature, (test) => {
     failsMentioning(then);
   });
 
+  test('The local driver refuses a public base with a user name or password (spec 027, QA T004)', ({ given, when, then }) => {
+    givenDriver(given);
+    when('the configuration is loaded', whenLoaded);
+    failsMentioning(then);
+  });
+
   test('The content store settings refuse a gcs configuration without its bucket (spec 027)', ({ given, when, then }) => {
     let settings: Parameters<typeof contentConfigOf>[0] | undefined;
     given('loaded settings with the gcs driver and no content bucket', () => {

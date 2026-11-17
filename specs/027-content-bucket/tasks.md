@@ -80,6 +80,15 @@ apply), then the API (plan.md "Rollout and back-out").
   - **Change**: `src/config/env.ts`: strip trailing dots from the host name before comparing it with
     `storage.googleapis.com` and `storage.cloud.google.com`.
 
+- [X] T004 [API] [US3] Store the base address normalised and refuse credentials in it (FR-011; QA).
+  - **Red first** in `src/config/__tests__/env.feature`: `https://user:pw@storage.googleapis.com/cl-cms-test-content/`
+    and `https://user@cdn.example.org/` fail naming `CONTENT_PUBLIC_BASE_URL` (gcs and local); `HTTPS://Storage.GoogleAPIs.com:443/cl-cms-test-content`
+    loads as `https://storage.googleapis.com/cl-cms-test-content/`; `https://cdn.example.org/a/../content` loads as
+    `https://cdn.example.org/content/`.
+  - **Change**: `src/config/env.ts`: refuse a username or password; keep `new URL(value).href` (lower-case host,
+    default port dropped, dot segments resolved) with exactly one trailing `/`. FR-011 and contracts/settings.md
+    wording.
+
 ## Phase 3: Infrastructure (US1, US2): `cl-cms-infra-tofu`, devops agent
 
 - [ ] TF01 [Tofu] [US1] [US2] Content bucket, IAM, CORS and the two VM settings (FR-001..FR-007; AC1..AC6).

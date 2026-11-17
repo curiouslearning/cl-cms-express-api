@@ -253,7 +253,9 @@ Each requirement names the repository that delivers it: **[Tofu]** = `cl-cms-inf
 
   Other hosts (a CDN, CLT-216) are not path-checked. The virtual-host form `<bucket>.storage.googleapis.com` is not
   checked either.
-- **FR-011** [API]: `CONTENT_PUBLIC_BASE_URL` is stored with exactly one trailing `/` and no query or fragment.
+- **FR-011** [API]: `CONTENT_PUBLIC_BASE_URL` is refused when it has a query, a fragment, or a user name or password
+  (credentials would leak into every public link). It is stored normalised (lower-case host, default port dropped, dot
+  segments resolved) with exactly one trailing `/` (QA, T004).
 - **FR-012** [API] (AC5): with the `local` driver, content lives in the fixed folder `data/content` (relative to the
   working directory, like the default `OBJECT_STORE_DIR`). The bucket setting is ignored; the base address is optional
   but, when set, must be an absolute `http(s)` address.
