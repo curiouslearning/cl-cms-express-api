@@ -27,7 +27,7 @@ apply), then the API (plan.md "Rollout and back-out").
 
 ## Phase 1: API settings (US3, US4)
 
-- [ ] T001 [API] [US3] [US4] Content settings and start-up checks (FR-009..FR-012, FR-014, FR-015; AC5, AC6).
+- [X] T001 [API] [US3] [US4] Content settings and start-up checks (FR-009..FR-012, FR-014, FR-015; AC5, AC6).
   - **Red first** in `src/config/__tests__/env.feature` (+ steps as needed):
     - `gcs` driver with `GCS_CMS_BUCKET` set, no `GCS_CONTENT_BUCKET` → fails naming `GCS_CONTENT_BUCKET`; the same
       with it set to `""`;

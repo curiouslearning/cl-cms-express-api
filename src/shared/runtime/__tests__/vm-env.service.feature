@@ -22,6 +22,8 @@ Feature: The single-VM test stack's settings (spec 015)
       | DATA_SOURCE          | postgres                               |
       | OBJECT_STORE_DRIVER  | gcs                                    |
       | GCS_CMS_BUCKET       | example                                |
+      | GCS_CONTENT_BUCKET   | example-content                        |
+      | CONTENT_PUBLIC_BASE_URL | https://storage.googleapis.com/example-content/ |
       | PUBLIC_API_BASE      | https://example.sslip.io               |
       | AUTH_PROVIDER        | firebase                               |
       | CMS_DEPLOYMENT       | test                                   |
