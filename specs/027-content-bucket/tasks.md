@@ -91,7 +91,7 @@ apply), then the API (plan.md "Rollout and back-out").
 
 ## Phase 3: Infrastructure (US1, US2): `cl-cms-infra-tofu`, devops agent
 
-- [ ] TF01 [Tofu] [US1] [US2] Content bucket, IAM, CORS and the two VM settings (FR-001..FR-007; AC1..AC6).
+- [X] TF01 [Tofu] [US1] [US2] Content bucket, IAM, CORS and the two VM settings (FR-001..FR-007; AC1..AC6). Done in cl-cms-infra-tofu ebc4800 (PR #15).
   - **Red first** `modules/cms-vm/tests/content-bucket.tftest.hcl` (new; `mock_provider "google"`; picked up by
     `scripts/ci/check-tofu.sh` automatically). Assert only values known at plan time:
     - bucket name is `<project_id>-content`, `uniform_bucket_level_access = true`,
@@ -110,8 +110,8 @@ apply), then the API (plan.md "Rollout and back-out").
     two organisation policies that can block `allUsers`). No `imports.tf` change (all resources are new).
   - **Gates**: `bash scripts/ci/check-tofu.sh` (fmt, validate, tests).
 
-- [ ] TF02 [Tofu] [US3] Pass the settings to the API (FR-006, FR-008). Independent of TF01 (with `:-` the stack
-  deploys whether or not the metadata has the keys).
+- [X] TF02 [Tofu] [US3] Pass the settings to the API (FR-006, FR-008). Independent of TF01 (with `:-` the stack
+  deploys whether or not the metadata has the keys). Done in cl-cms-infra-tofu af170c8 (PR #15).
   - **Red first**: extend `scripts/check-stack.sh` (or its tests) so it fails unless `stack/compose.yaml`'s
     `x-api-environment` passes `GCS_CONTENT_BUCKET` and `CONTENT_PUBLIC_BASE_URL`, and `stack/api.env` still cannot set
     them (they stay outside `ALLOWED_API_VARS`).
