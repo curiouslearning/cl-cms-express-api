@@ -34,6 +34,8 @@
 - The ticket is a backend storage ticket: its acceptance criteria name the paths, the validator and the store
   behaviour, so the spec keeps those names (they are the product contract with the app, spec 026), but leaves the ZIP
   library, the store API and the module layout to plan.md.
-- No [NEEDS CLARIFICATION] marker: the three points the ticket does not settle are in "Needs Miguel" (A: `indexRel` for
-  packs without `index.html`; B: 0-byte files; C: extracted-size limit), each with a default the plan is built on.
-  Miguel confirms or changes them at spec review, before implementation.
+- No [NEEDS CLARIFICATION] marker: the four points the ticket does not settle are in "Needs Miguel" (A: empty
+  `indexRel` for packs without `index.html`; B: skip 0-byte files; C: 50 000 files / 2 GiB limits; D: refuse case
+  clashes on every store), each with a default the plan is built on. Miguel confirms or changes them at spec review,
+  before implementation.
+- Review fixes (tech lead, analyst, architect) applied 2026-11-18; re-validated: all items still pass.

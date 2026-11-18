@@ -6,16 +6,18 @@ Gates in the `node:22-bookworm-slim` container, one at a time (see `env.README.m
 
 ```bash
 npm run typecheck && npm run lint && npm run test:coverage
-npm run test:db   # T003 migration round-trip, repository contract with the new columns
+npm run test:db   # T005 migration round-trip, repository contract with the new columns
 ```
 
 Scenario files that prove the spec (see tasks.md for the full list):
 
 - `src/shared/storage/__tests__/object-store.service.feature`, `gcs-object-store.service.feature`,
-  `content-store.service.feature`: options, `putStream`, create-only, key rules, local case clash.
-- `src/shared/zip/__tests__/zip-reader.service.feature`: entries, streaming, symlink attributes, bad names.
+  `content-store.service.feature`: options, `putStream`, create-only, key rules.
+- `src/shared/zip/__tests__/zip-reader.service.feature`: entries, streaming, symlink attributes, bad names, CRC32.
+- `src/features/content-items/__tests__/content-items.pack-entries.service.feature`: classification, case clash, limits.
 - `src/features/content-items/__tests__/content-items.pack-rewrites.service.feature`: POC golden files.
-- `src/features/content-items/__tests__/content-items.packs.service.feature`: `extractPack` with fixture ZIPs.
+- `src/features/content-items/__tests__/content-items.packs.service.feature`: `extractPack` and `storePackIcon` with
+  fixture ZIPs.
 - `src/features/content-items/__tests__/content-items.uploads.api.feature`: through HTTP.
 
 ## 2. Producing the POC golden files (T004, once)
@@ -44,18 +46,19 @@ answers 200 and the folder does not change.
 
 ## 4. Memory check (SC-004, by hand, once)
 
-Upload a ~200 MB engine ZIP locally and watch the API process: `ps -o rss= -p <pid>` every second. RSS must stay within
-a few tens of MB of its value before the upload (the 16 write slots), not grow towards the ZIP size.
+Upload a ~200 MB engine ZIP locally and watch the API process: `ps -o rss= -p <pid>` every second. Pass: the highest
+RSS during the extraction is less than 50 MB above the RSS just before the upload.
 
 ## 5. After deploy to test (operational, Miguel or the orchestrator)
 
-- **OA-1**: upload the biggest engine pack; read `durationMs` in the `pack extracted` log line. Over ~60 s: open a job
-  ticket.
+- **OA-1**: upload the biggest engine pack; read `durationMs`, `files` and `bytes` in the `pack extracted` log line and
+  record them as a comment on CLT-204. Over ~60 s, or uploads start failing: open a job ticket. Recheck the
+  `PACK_MAX_FILES` / `PACK_MAX_BYTES` defaults against these numbers.
 - **OA-2** byte-for-byte: for one FTM pack and one CRWP pack, extract the same ZIP with the POC (`ensurePack` output
   in `.data/pack-cache/<id>-v<n>-hp2/`) and download the API's pack
   (`gsutil -m cp -r gs://cl-cms-test-content/static/packs/<itemId>/files ./api`), then
-  `diff -r poc-pack api/files` (ignoring `.cr-pack.json`). Expect no difference. Compare the manifests' `files[]`
-  (`jq -S`), ignoring `itemId`.
+  `diff -r poc-pack api/files` (ignoring `.cr-pack.json`). Expect no difference, except names containing `..` (kept by
+  the API, dropped by the POC; research R8). Compare the manifests' `files[]` (`jq -S`), ignoring `itemId`.
 - Public read: `curl -I https://storage.googleapis.com/cl-cms-test-content/static/packs/<itemId>/manifest.json` shows
   `Cache-Control: public, max-age=31536000, immutable` and `Content-Type: application/json`.
 - `static/ping.txt` is still there.
