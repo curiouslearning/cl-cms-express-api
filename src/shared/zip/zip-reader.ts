@@ -147,8 +147,14 @@ export async function openZip(path: string): Promise<ZipReader> {
             new ZipReadError(`ZIP entry "${entry.name}" cannot be read: ${streamError.message}`, entry.name),
           );
         });
+        // A consumer that stops early (a refused write) closes `checked`. yauzl 3.4.0's file read stream must not be
+        // destroyed then: a read still queued would dereference its released file handle and throw. So the rest of
+        // the entry is drained and dropped instead; the file is released when the entry ends.
         checked.on('close', () => {
-          if (!stream.destroyed) stream.destroy();
+          if (stream.readableEnded || stream.destroyed) return;
+          stream.unpipe(checked);
+          stream.on('error', () => undefined);
+          stream.resume();
         });
         stream.pipe(checked);
         resolve(checked);

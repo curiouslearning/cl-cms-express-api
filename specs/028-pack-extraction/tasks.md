@@ -146,7 +146,7 @@ allowed; B 0-byte files skipped; C limits 2000 files / 300 MiB (env settings); D
   - **Change**: `src/features/content-items/content-items.pack-entries.ts` (new; uses `PACK_FILE_PATH_PATTERN` and
     `packFilePath` from `@/features/v2-format`; no `\` rule of its own: the adapter already refuses it).
 
-- [ ] T008 [US1] [US2] [US3] `extractPack` and `storePackIcon` (contracts/extract-pack.md; research R10, R12, R13;
+- [X] T008 [US1] [US2] [US3] `extractPack` and `storePackIcon` (contracts/extract-pack.md; research R10, R12, R13;
   FR-001..FR-010, FR-013..FR-015, FR-017). Depends on T001, T002, T003, T004, T006, T007. `feat(content-items)`.
   - **Red first** `src/features/content-items/__tests__/content-items.packs.service.feature` (memory content store
     with `assertContentKey` unless stated; fixture ZIPs on a temp folder; default limits unless stated):
