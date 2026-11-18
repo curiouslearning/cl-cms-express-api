@@ -10,7 +10,11 @@
     "itemId": { "$ref": "#/$defs/itemId", "description": "The content item id (same rule as a pack id in the language file)." },
     "version": { "type": "integer", "minimum": 1, "description": "The content item version." },
     "patchVersion": { "type": "string", "description": "Patch version of the pack." },
-    "indexRel": { "$ref": "#/$defs/filePath", "description": "Path of the entry file (e.g. index.html) inside the pack." },
+    "indexRel": {
+      "type": "string",
+      "anyOf": [{ "$ref": "#/$defs/filePath" }, { "maxLength": 0 }],
+      "description": "Path of the entry file (e.g. index.html) inside the pack, or empty when the pack has no entry file (most language packs)."
+    },
     "files": {
       "type": "array",
       "items": { "$ref": "#/$defs/file" }

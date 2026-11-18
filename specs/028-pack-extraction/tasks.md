@@ -81,7 +81,7 @@ allowed; B 0-byte files skipped; C limits 2000 files / 300 MiB (env settings); D
     `src/shared/data/repositories.ts` (both factories: `createMemoryObjectStore({}, { assertKey: assertContentKey })`),
     `src/server.ts` (`createConfiguredObjectStore(contentConfigOf(env).storeConfig, { assertKey: assertContentKey })`).
 
-- [ ] T004 [P] Pack manifest: `indexRel` may be `""` (decision A; FR-008; research R20).
+- [X] T004 [P] Pack manifest: `indexRel` may be `""` (decision A; FR-008; research R20).
   `feat(v2-format)`. Changes CLT-202's shipped schema: must be
   merged before CLT-210 copies spec 026 into the app (`src/shared/contracts/v2/`).
   - **Red first** `src/features/v2-format/__tests__/v2-format.schema.feature`: a pack manifest with `indexRel: ""` is
