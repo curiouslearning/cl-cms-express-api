@@ -250,7 +250,7 @@ allowed; B 0-byte files skipped; C limits 2000 files / 300 MiB (env settings); D
   - **Change**: `src/config/env.ts` (two keys, the rate-limit pattern), `src/config/app-options.ts` (`packLimits`),
     `src/app.ts` (`AppDeps.packLimits` → module), `.env.example`, `env.README.md`.
 
-- [ ] T012 [US4] Stop extractions on shutdown (research R13; FR-017). Depends on T010. `feat(server)`.
+- [X] T012 [US4] Stop extractions on shutdown (research R13; FR-017). Depends on T010. `feat(server)`.
   - **Red first** `content-items.uploads.api.feature` (or the app harness): an app built with a `shutdownSignal` that is
     aborted while a gated extraction runs answers 503 "The server is restarting...", creates no row, and both stores
     are back to what they held. `src/shared/runtime/__tests__` (existing shutdown scenarios) stay green.

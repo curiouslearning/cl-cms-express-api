@@ -659,6 +659,29 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     recorded.seeded = new Set();
   });
 
+  let shutdown: AbortController | undefined;
+  given('the API is told when the server shuts down', async () => {
+    shutdown = new AbortController();
+    ctx.dispose();
+    ctx = createTestContext({ shutdownSignal: shutdown.signal });
+    await ctx.ready;
+  });
+
+  when('a language upload is sent and the server starts shutting down while its pack is being extracted', async () => {
+    const zip = attachments['@zip'];
+    if (!zip || !shutdown) throw new Error('No @zip fixture or shutdown signal');
+    let req = request(ctx.app).post('/api/content-items');
+    if (identity) req = req.set(MOCK_USER_HEADER, identity);
+    const sent = req.field('kind', 'lang').field('engineSlug', 'ftm').field('langCode', 'fr').attach('file', zip.bytes, zip.filename);
+    const answered = sent.then((r) => r);
+    for (let i = 0; i < 200 && contentGate.waiting.length === 0; i += 1) await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(contentGate.waiting.length).toBeGreaterThan(0);
+    shutdown.abort();
+    contentGate.open = true;
+    for (const resolve of contentGate.waiting.splice(0)) resolve();
+    response = await answered;
+  });
+
   given(/^the API allows packs of at most (\d+) files?$/, async (files: string) => {
     ctx.dispose();
     ctx = createTestContext({ packLimits: { maxFiles: Number(files) } });

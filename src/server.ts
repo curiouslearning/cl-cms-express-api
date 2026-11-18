@@ -41,12 +41,15 @@ const repositories = createRepositories(env.DATA_SOURCE, {
 });
 // Set by the shutdown controller; readiness answers 503 from then on.
 let draining = false;
+// Aborted by the shutdown controller too: running pack extractions stop and clean up (spec 028, FR-017).
+const shutdown = new AbortController();
 
 // X-Mock-User is never honoured by the server entry (only the Jest harness enables it): see appOptionsFromEnv.
 const app = createApp({
   repositories,
   ...appOptionsFromEnv(env),
   logger,
+  shutdownSignal: shutdown.signal,
   // Postgres mode: readiness also runs `select 1` (within the 2 s readiness timeout).
   readiness: { isDraining: () => draining, checks: database ? { database: database.ping } : {} },
 });
@@ -77,6 +80,7 @@ const onSignal = createShutdown({
   server,
   drain: () => {
     draining = true;
+    shutdown.abort();
   },
   timeoutMs: env.SHUTDOWN_TIMEOUT_MS,
   exit: (code) => process.exit(code),

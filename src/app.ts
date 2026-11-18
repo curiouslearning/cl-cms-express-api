@@ -72,6 +72,11 @@ export interface AppDeps {
   libraryUpsert?: { concurrency: number; waitMs?: number };
   /** PACK_MAX_FILES / PACK_MAX_BYTES: the size and file-count limits of an uploaded pack (spec 028; default 2000, 300 MiB). */
   packLimits?: { maxFiles?: number; maxBytes?: number } | undefined;
+  /**
+   * Aborted when the server starts shutting down (src/server.ts): running pack extractions stop starting writes,
+   * remove what they wrote and answer 503 (spec 028, FR-017). Never tied to a client connection.
+   */
+  shutdownSignal?: AbortSignal | undefined;
 }
 
 export interface RateLimits {
@@ -194,6 +199,7 @@ export type CmsDeps = Pick<
   | 'mcp'
   | 'libraryUpsert'
   | 'packLimits'
+  | 'shutdownSignal'
 >;
 
 export interface Cms {
@@ -222,6 +228,7 @@ export function buildCms({
   mcp: mcpConfig = DEFAULT_MCP_CONFIG,
   libraryUpsert = { concurrency: 1 },
   packLimits,
+  shutdownSignal,
 }: CmsDeps): Cms {
   // One gate for the process: only `concurrency` library imports apply at once (research R19).
   const upsertGate = createApplyGate({ size: libraryUpsert.concurrency, ...(libraryUpsert.waitMs === undefined ? {} : { waitMs: libraryUpsert.waitMs }) });
@@ -413,6 +420,7 @@ export function buildCms({
         objects: repos.objects,
         contentObjects: repos.contentObjects,
         packLimits,
+        shutdownSignal,
         logger,
         claims: repos.uploadClaims,
         createPreview: previews.create,

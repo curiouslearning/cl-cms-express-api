@@ -105,6 +105,8 @@ export interface TestContextOptions {
   upsert?: { concurrency: number; waitMs?: number };
   /** PACK_MAX_FILES / PACK_MAX_BYTES (default 2000 files, 300 MiB). */
   packLimits?: { maxFiles?: number; maxBytes?: number };
+  /** Stands in for the server's shutdown signal (spec 028, FR-017). */
+  shutdownSignal?: AbortSignal;
 }
 
 /**
@@ -130,6 +132,7 @@ export function createTestContext({
   poolMax,
   upsert,
   packLimits,
+  shutdownSignal,
 }: TestContextOptions = {}): TestContext {
   const firebaseKeys = createFakeKeyServer();
   const firebase =
@@ -173,6 +176,7 @@ export function createTestContext({
     ...(mcp ? { mcp } : {}),
     ...(upsert ? { libraryUpsert: upsert } : {}),
     ...(packLimits ? { packLimits } : {}),
+    ...(shutdownSignal ? { shutdownSignal } : {}),
   }, { extraMounts });
   return {
     app,

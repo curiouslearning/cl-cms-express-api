@@ -678,3 +678,16 @@ Feature: Content uploads API
       | file       | @two-files |
     Then the response status should be 400
     And the error message should mention "The ZIP has 2 files; the limit is 1 (setting PACK_MAX_FILES)."
+
+  Scenario: A server shutdown during the extraction answers 503 and leaves both stores as they were (spec 028, FR-017)
+    Given the API is told when the server shuts down
+    And I am signed in as an editor
+    And the content store holds "static/ping.txt"
+    And the stores record their writes
+    And content store writes wait until released
+    When a language upload is sent and the server starts shutting down while its pack is being extracted
+    Then the response status should be 503
+    And the error message should mention "The server is restarting. Upload again in a minute."
+    And both stores should hold only what they held before
+    When I GET "/api/content-items"
+    Then the response should be a list of 13 items
