@@ -1,5 +1,5 @@
 import { createGcsObjectStore, openGcsBucket, type GcsBucket } from './gcs-object-store';
-import { createLocalObjectStore, type ObjectSeed, type ObjectStore } from './object-store';
+import { createLocalObjectStore, type ObjectKeyRule, type ObjectSeed, type ObjectStore } from './object-store';
 
 /** `OBJECT_STORE_DRIVER` values: files on local disk (development) or in a GCS bucket (deployed environments). */
 export const OBJECT_STORE_DRIVERS = ['local', 'gcs'] as const;
@@ -12,15 +12,18 @@ export interface ConfiguredObjectStoreOptions {
   seed?: ObjectSeed;
   /** Opens a bucket by name (default: the official client with Application Default Credentials). */
   openBucket?: (name: string) => Promise<GcsBucket>;
+  /** The store's key rule (default: the strict uploads rule, `assertObjectKey`). */
+  assertKey?: ObjectKeyRule;
 }
 
 /** The object store the configuration names, for the server and the db scripts alike. */
 export async function createConfiguredObjectStore(
   config: ObjectStoreConfig,
-  { seed = {}, openBucket = openGcsBucket }: ConfiguredObjectStoreOptions = {},
+  { seed = {}, openBucket = openGcsBucket, assertKey }: ConfiguredObjectStoreOptions = {},
 ): Promise<ObjectStore> {
-  if (config.driver === 'gcs') return createGcsObjectStore(await openBucket(config.bucket));
-  return createLocalObjectStore(config.dir, seed);
+  const options = assertKey ? { assertKey } : {};
+  if (config.driver === 'gcs') return createGcsObjectStore(await openBucket(config.bucket), options);
+  return createLocalObjectStore(config.dir, seed, options);
 }
 
 /** "the local directory data/objects" / "the GCS bucket cms-files": names the store in reports. */

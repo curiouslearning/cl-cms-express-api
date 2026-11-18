@@ -59,6 +59,20 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     },
   );
 
+  given(/^a configured (local|gcs) store whose keys must start with "(.*)"$/, async (driver: string, prefix: string) => {
+    const assertKey = (key: string): void => {
+      if (!key.startsWith(prefix)) throw new Error(`Invalid object key "${key}"`);
+    };
+    content = await createConfiguredObjectStore(
+      driver === 'gcs' ? { driver: 'gcs', bucket: 'content' } : { driver: 'local', dir: path.join(scratch, 'content') },
+      { assertKey, openBucket: () => Promise.resolve(fakeGcsBucket(new Map(), {})) },
+    );
+  });
+
+  then(/^writing "(.*)" to the content store should be refused$/, async (key: string) => {
+    await expect(content.putBytes(key, bytes('no'), 'text/plain')).rejects.toThrow('Invalid object key');
+  });
+
   when(/^"(.*)" is written to the content store$/, async (key: string) => {
     await content.putBytes(key, bytes('ok'), 'text/plain');
   });

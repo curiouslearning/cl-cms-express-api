@@ -23,3 +23,14 @@ Feature: A second object store for public content (spec 027, CLT-203)
     Given the configuration with the gcs driver, uploads bucket "cl-cms-test-uploads" and content bucket "cl-cms-test-content"
     When the content store is built from it
     Then the bucket "cl-cms-test-content" should have been opened, and no other
+
+  Scenario Outline: The configured store takes its key rule from the caller, on both drivers (spec 028)
+    Given a configured <driver> store whose keys must start with "static/"
+    When "static/Big File.PNG" is written to the content store
+    Then the content store should have "static/Big File.PNG"
+    And writing "zips/x.zip" to the content store should be refused
+
+    Examples:
+      | driver |
+      | local  |
+      | gcs    |

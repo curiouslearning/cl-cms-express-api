@@ -42,7 +42,7 @@ allowed; B 0-byte files skipped; C limits 2000 files / 300 MiB (env settings); D
     `ZipEntryError`, `ZipReadError`; options `lazyEntries: true, autoClose: false, strictFileNames: true,
     decodeStrings: true, validateEntrySizes: true`; CRC32 pass-through with `node:zlib` `crc32`).
 
-- [ ] T002 Object store write options, streaming put and per-store key rule (research R7; FR-004, FR-007, FR-009,
+- [X] T002 Object store write options, streaming put and per-store key rule (research R7; FR-004, FR-007, FR-009,
   FR-013; contracts/object-store.md). `feat(storage)`.
   - **Red first** `src/shared/storage/__tests__/object-store.service.feature` (memory and local, as an outline over
     both drivers where the behaviour is shared):
