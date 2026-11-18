@@ -335,3 +335,7 @@ Small fixes where the plan met the code or a library; behaviour for editors and 
   sidecar naming stays (QA: do not change it), and no small fix avoids the clash without changing where sidecars live.
   GCS (test and production) has no sidecars and stores such a pack normally; a real pack with a file ending in
   `.type` is not expected. If one appears in development, rename that file in the ZIP or use the GCS driver.
+- **QA D4: a Unicode-form clash has its own message.** Two names that are equal once normalised to NFC (`é` as one
+  character and `e` + combining accent) look identical, so the case-clash message showed the same name twice. They now
+  get `Two files have the same name in different Unicode forms: "é.png". Rename one and upload again.`; names that
+  also differ in case keep the case-clash message.

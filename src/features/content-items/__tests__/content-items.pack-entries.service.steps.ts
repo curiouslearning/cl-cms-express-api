@@ -22,6 +22,7 @@ const unescape = (text: string): string =>
     .replaceAll('\\\\', '\\')
     .replaceAll('<TAB>', '\t')
     .replaceAll('<NFC é>', 'é')
+    .replaceAll('<NFC É>', 'É')
     .replaceAll('<NFD é>', 'é');
 
 const entry = (name: string, size = 10, flags: Partial<PackEntry> = {}): PackEntry => ({

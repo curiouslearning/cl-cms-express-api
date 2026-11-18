@@ -64,6 +64,8 @@ export const packMessages = {
   pathTooLong: (name: string) => `ZIP entry "${name}": the path is too long. Shorten it and upload again.`,
   duplicate: (name: string) => `ZIP entry "${name}" appears twice. Make the ZIP again.`,
   fileAndFolder: (name: string) => `"${name}" is both a file and a folder in the ZIP. Rename one and upload again.`,
+  unicodeClash: (name: string) =>
+    `Two files have the same name in different Unicode forms: "${name}". Rename one and upload again.`,
   caseClash: (first: string, second: string) =>
     `Two files differ only by upper/lower case: "${first}" and "${second}". Rename one and upload again.`,
   tooManyFiles: (files: number, limit: number) =>
@@ -136,7 +138,12 @@ export function classifyEntries<E extends PackEntry>(
   for (const { name } of kept) {
     const key = name.normalize('NFC').toLowerCase();
     const earlier = folded.get(key);
-    if (earlier !== undefined) throw new PackEntryError(packMessages.caseClash(earlier, name), name);
+    if (earlier !== undefined) {
+      // Equal once normalised: only the Unicode form differs (é as one character or e + accent), so both look the same.
+      const message =
+        earlier.normalize('NFC') === name.normalize('NFC') ? packMessages.unicodeClash(earlier) : packMessages.caseClash(earlier, name);
+      throw new PackEntryError(message, name);
+    }
     folded.set(key, name);
   }
 

@@ -43,7 +43,8 @@ Feature: Which ZIP entries become pack files (spec 028 FR-005..FR-007, FR-009, F
     Examples:
       | names                     | outcome                                                                                                          |
       | Img/A.png, img/a.png      | refused with "Two files differ only by upper/lower case: \"Img/A.png\" and \"img/a.png\". Rename one and upload again." |
-      | <NFC é>.png, <NFD é>.png  | refused with "Two files differ only by upper/lower case: \"<NFC é>.png\" and \"<NFD é>.png\". Rename one and upload again." |
+      | <NFC é>.png, <NFD é>.png  | refused with "Two files have the same name in different Unicode forms: \"<NFC é>.png\". Rename one and upload again." |
+      | <NFC É>.png, <NFD é>.png  | refused with "Two files differ only by upper/lower case: \"<NFC É>.png\" and \"<NFD é>.png\". Rename one and upload again." |
       | a.png, b.png              | kept as "a.png, b.png"                                                                                           |
 
   Scenario Outline: A name that is both a file and a folder is refused, in any case or Unicode form (QA D2)
