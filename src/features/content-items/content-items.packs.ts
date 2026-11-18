@@ -262,6 +262,9 @@ export async function extractPack(input: ExtractPackInput, deps: ExtractPackDeps
   const attempted: string[] = [];
   const refused = new Set<string>();
   const stopped = (): boolean => signal?.aborted === true;
+  /** Set by the first failed write: from then on, no write starts (the pool stops, and so do waiting buffers). */
+  const pool = { failed: false };
+  const halted = (): boolean => pool.failed || stopped();
   const buffers = createSemaphore(input.rewriteConcurrency ?? PACK_REWRITE_CONCURRENCY);
 
   /** Runs one write of `name` at `key`: records the key first, maps store errors to domain errors. */
@@ -289,13 +292,14 @@ export async function extractPack(input: ExtractPackInput, deps: ExtractPackDeps
     const type = packContentType(entry.name);
     if (isRewriteCandidate(entry.name, indexRel)) {
       await buffers.run(async () => {
-        if (stopped()) return;
+        if (halted()) return;
         let original: Uint8Array;
         try {
           original = await readAll(await reader.openEntry(entry));
         } catch (error: unknown) {
           throw readerError(error) ?? error;
         }
+        if (halted()) return;
         const bytes = rewritePackFile(entry.name, indexRel, original) ?? original;
         const hashes = await put(entry.name, key, () => store.putBytes(key, bytes, type, options), () => ({
           size: bytes.byteLength,
@@ -311,6 +315,12 @@ export async function extractPack(input: ExtractPackInput, deps: ExtractPackDeps
       source = await reader.openEntry(entry);
     } catch (error: unknown) {
       throw readerError(error) ?? error;
+    }
+    if (halted()) {
+      // Another write failed (or the server is stopping) while this entry was being opened: drop it unread.
+      source.on('error', () => undefined);
+      source.resume();
+      return;
     }
     const hashing = hashingStream();
     source.on('error', (error: Error) => hashing.stream.destroy(error));
@@ -339,7 +349,19 @@ export async function extractPack(input: ExtractPackInput, deps: ExtractPackDeps
 
     try {
       if (stopped()) throw new PackAbortedError();
-      await runPool(ordered, concurrency, (entry) => writeEntry(entry, indexRel, files), stopped);
+      await runPool(
+        ordered,
+        concurrency,
+        async (entry) => {
+          try {
+            await writeEntry(entry, indexRel, files);
+          } catch (error: unknown) {
+            pool.failed = true;
+            throw error;
+          }
+        },
+        halted,
+      );
       if (stopped()) throw new PackAbortedError();
 
       files.sort((a, b) => byPath(a.path, b.path));

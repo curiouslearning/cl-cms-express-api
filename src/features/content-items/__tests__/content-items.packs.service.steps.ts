@@ -73,6 +73,9 @@ const newSpy = (): Spy => ({
 
 interface Behaviour {
   failWriteAt?: number;
+  /** Fails the first `putStream`; `failedAt` records how many writes had started by then. */
+  failFirstStream?: boolean;
+  failedAt?: number;
   failManifest?: boolean;
   failDeletes?: Set<string>;
   wrongChecksum?: boolean;
@@ -114,6 +117,11 @@ function spyStore(inner: ObjectStore, spy: Spy, behaviour: Behaviour, failed: { 
     try {
       await hold();
       const isManifest = key.endsWith('/manifest.json');
+      if (behaviour.failFirstStream && via === 'stream' && behaviour.failedAt === undefined) {
+        behaviour.failedAt = spy.started.length;
+        source?.destroy();
+        throw new Error('storage unavailable');
+      }
       if ((behaviour.failWriteAt === spy.started.length && !isManifest) || (behaviour.failManifest && isManifest)) {
         source?.destroy();
         throw new Error('storage unavailable');
@@ -311,6 +319,16 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   given(/^the store fails its (\d+)(?:st|nd|rd|th) write and fails to delete "(.*)"$/, (n: string, key: string) => {
     behaviour.failWriteAt = Number(n);
     behaviour.failDeletes = new Set([key]);
+  });
+
+  given('the store fails its first streamed write', () => {
+    behaviour.failFirstStream = true;
+  });
+
+  then('no write should have started after the failed one', async () => {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(behaviour.failedAt).toBeDefined();
+    expect(spy.started).toHaveLength(behaviour.failedAt ?? -1);
   });
 
   given('the store reports a wrong checksum', () => {

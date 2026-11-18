@@ -115,6 +115,14 @@ Feature: Pack extraction into the content store (spec 028, contracts/extract-pac
     And no write should land after the extraction failed
     And the failed key should have been deleted
 
+  Scenario: Rewritten files waiting for a buffer start no write once another write failed (QA D1)
+    Given a ZIP of 6 big root JS bundles and 1 images
+    And the store fails its first streamed write
+    When it is extracted as item "pack-1" version 1
+    Then it should fail with a PackStoreError
+    And no write should have started after the failed one
+    And the store should hold only what it held before
+
   Scenario: Clean-up deletes the manifest first and waits for it
     Given a ZIP of 40 files
     And the store fails the manifest write and records its deletes

@@ -320,3 +320,8 @@ Small fixes where the plan met the code or a library; behaviour for editors and 
   216 POC ZIPs in `Curious-Learning-Deploy/assets` holds a root-relative `src`/`href`/`action` or a webpack
   `publicPath = "/"`, so the rewrites change nothing on them; byte parity of the rewrites themselves is shown by the
   golden files (T006), which the POC's code produced. The OA-2 check after deploy (quickstart.md) still applies.
+- **QA D1: a failed write stops the rewritten files waiting for a buffer too.** Before, a rewrite candidate waiting for
+  one of the 2 buffer slots checked only the stop signal, so after an early failure the waiting bundles still started
+  their writes (QA: 7 writes started after write #1 failed). `extractPack` now marks the pool as failed on the first
+  error; the pool, a candidate that gets its buffer slot, and a streamed entry that was just opened all check it, so
+  no write starts after a failure (writes already started are awaited and cleaned up as before).
