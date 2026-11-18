@@ -41,10 +41,6 @@ export interface UploadServiceDeps {
   >;
   /** Supplied by the languages feature. */
   languageExists: (code: string) => Promise<boolean>;
-  /** Reconciles all-development and schedules a rebuild (wired in app.ts). */
-  onContentChange: (reason: string) => Promise<void>;
-  /** Adds a language tile to the uploader's auto-add manifest; returns its id, or null. Never throws. */
-  autoAdd?: (uploaderEmail: string, tile: Tile) => Promise<string | null>;
   present: (row: ContentItemRecord) => Promise<ContentItem>;
   now?: () => Date;
   generateId?: () => string;
@@ -99,8 +95,6 @@ export function createUploadService({
   claims,
   engines,
   languageExists,
-  onContentChange,
-  autoAdd = () => Promise.resolve(null),
   present,
   now = () => new Date(),
   generateId = randomUUID,
@@ -234,12 +228,6 @@ export function createUploadService({
     };
   };
 
-  const REASONS: Record<ContentItemRecord['kind'], string> = {
-    engine: 'engine uploaded',
-    core: 'core uploaded',
-    lang: 'language pack uploaded',
-  };
-
   /**
    * Write-boundary fence: a stale-claim takeover (after 15 minutes) hands the key to a retry. The original
    * request must then store nothing, or the tile would get a duplicate version.
@@ -319,9 +307,9 @@ export function createUploadService({
       await Promise.all(stored.map((key) => objects.delete(key).catch(() => undefined)));
       throw error;
     }
-    await onContentChange(REASONS[kind]);
-    const autoAddedTo = kind === 'lang' ? await autoAdd(uploader.email, tile) : null;
-    return { item: await present(row), autoAddedTo, deduped: false };
+    // Spec 028 (AC12): an upload no longer touches the manifests (no all-development reconcile, no rebuild, no
+    // auto-add); new uploads reach devices through Publish (CLT-209). `autoAddedTo` stays in the answer, always null.
+    return { item: await present(row), autoAddedTo: null, deduped: false };
   };
 
   const replay = async (done: Extract<ClaimResult, { status: 'done' }>, fields: UploadFields): Promise<UploadResult> => {

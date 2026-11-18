@@ -91,7 +91,6 @@ const steps: StepDefinitions = ({ given, when, then }) => {
       claims,
       engines,
       languageExists: () => Promise.resolve(true),
-      onContentChange: () => Promise.resolve(),
       present: items.present,
     });
   });

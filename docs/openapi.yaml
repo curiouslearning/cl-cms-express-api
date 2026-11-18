@@ -652,7 +652,8 @@ paths:
         rules: the engine slug is reserved; `core`/`lang` need an initialized engine; core-level engines need a
         reserved `bookSlug`. The first `engine` upload creates the engine (needs `title` + `urlTemplate`).
         Contributors cannot send engine settings for an initialized engine or change an existing book's title (403).
-        After a `lang` upload the tile is added to the uploader's auto-add manifest (`autoAddedTo`).
+        An upload changes no manifest and schedules no rebuild (spec 028): new versions reach devices through Publish.
+        `autoAddedTo` is always null (kept for compatibility).
       x-roles: [admin, user, contributor]
       parameters:
         - name: Idempotency-Key
@@ -4856,7 +4857,7 @@ components:
       required: [item, autoAddedTo, deduped]
       properties:
         item: { $ref: '#/components/schemas/ContentItem' }
-        autoAddedTo: { type: [string, 'null'], description: Manifest the tile was added to (lang uploads), or null. }
+        autoAddedTo: { type: [string, 'null'], description: 'Always null since spec 028 (uploads no longer auto-add to a manifest); kept for compatibility.' }
         deduped: { type: boolean, description: True when an earlier upload with the same Idempotency-Key was replayed. }
     Preview:
       type: object

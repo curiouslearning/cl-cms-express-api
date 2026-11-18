@@ -171,7 +171,6 @@ defineFeature(feature, (test) => {
         claims: createMockUploadClaimsRepository(),
         engines,
         languageExists: () => Promise.resolve(true),
-        onContentChange: () => Promise.resolve(),
         present: items.present,
         now: () => uploadClock,
       });

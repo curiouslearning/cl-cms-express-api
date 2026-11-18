@@ -37,7 +37,6 @@ export interface ContentItemsModuleDeps extends Omit<ContentItemsServiceDeps, 'e
   objects: ObjectStore;
   claims: UploadServiceDeps['claims'];
   languageExists: UploadServiceDeps['languageExists'];
-  autoAdd?: UploadServiceDeps['autoAdd'];
   uploadLimits?: Partial<UploadLimits> | undefined;
   /** Supplied by the previews feature. */
   createPreview?: CreatePreview;
@@ -46,7 +45,6 @@ export interface ContentItemsModuleDeps extends Omit<ContentItemsServiceDeps, 'e
 /** Composition root for the content-items feature (inventory, lifecycle, uploads, icons). */
 export function contentItemsModule({
   languageExists,
-  autoAdd,
   uploadLimits,
   claims,
   createPreview,
@@ -59,8 +57,6 @@ export function contentItemsModule({
     claims,
     engines: deps.engines,
     languageExists,
-    ...(autoAdd ? { autoAdd } : {}),
-    onContentChange: deps.onChange ?? (() => Promise.resolve()),
     present: service.present,
     ...(deps.now ? { now: deps.now } : {}),
   });

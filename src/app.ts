@@ -21,7 +21,7 @@ import type { AssetType } from '@/shared/data/asset-registry';
 import type { Repositories } from '@/shared/data/repositories';
 import { createCors, type CorsOptions } from '@/shared/http/cors';
 import { errorHandler, notFoundHandler } from '@/shared/http/error-handler';
-import { createLogger, errorFields, requestLogger, type Logger } from '@/shared/http/logging';
+import { createLogger, requestLogger, type Logger } from '@/shared/http/logging';
 import { NotFoundError, OAuthError, TooManyRequestsError, UnauthorizedError } from '@/shared/http/errors';
 import { publicBaseOf } from '@/shared/http/public-base';
 import { createRateLimiter, createRefusalLimiter, type RefusalLimiter } from '@/shared/http/rate-limit';
@@ -411,20 +411,9 @@ export function buildCms({
         claims: repos.uploadClaims,
         createPreview: previews.create,
         languageExists: async (code) => (await repos.languages.findByCode(code)) !== undefined,
-        // POC autoAddUploadedLanguagePack: an allowlisted uploader uses their own target (possibly none).
-        autoAdd: async (email, tile) => {
-          try {
-            const user = await repos.users.findByEmail(email);
-            const target = user ? user.autoAddManifest : await manifests.allDevelopmentId();
-            if (!target) return null;
-            return (await manifests.addDevelopmentEntry(target, tile, email)) ? target : null;
-          } catch (error: unknown) {
-            logger.warn('auto-add after upload failed', errorFields(error, false));
-            return null;
-          }
-        },
         uploadLimits,
-        // Content moving between channels changes what the all-development manifest lists.
+        // Content moving between channels changes what the all-development manifest lists. Uploads no longer call it
+        // (spec 028, AC12): promote, demote, version notes and superseded clean-up do.
         onChange: async (reason) => {
           await manifests.reconcileAllDevelopment();
           await publishing.scheduleRebuild(reason);

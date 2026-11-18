@@ -190,7 +190,7 @@ allowed; B 0-byte files skipped; C limits 2000 files / 300 MiB (env settings); D
 
 ## Phase 3: User Story 4 (P2) — manifests hooks off the upload path
 
-- [ ] T009 [US4] Upload no longer calls the content-change and auto-add hooks (research R18; FR-012).
+- [X] T009 [US4] Upload no longer calls the content-change and auto-add hooks (research R18; FR-012).
   `refactor(content-items)`.
   - **Red first** `content-items.uploads.api.feature`: rewrite "An upload schedules a rebuild" → "An upload schedules no
     rebuild" (`rebuild.requestId` unchanged); the four auto-add scenarios → one outline "An upload adds the tile to no

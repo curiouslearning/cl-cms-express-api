@@ -147,85 +147,7 @@ Feature: Content uploads API
     When I GET "/api/content-items"
     Then the response should be a list of 13 items
 
-  Scenario: An upload schedules a rebuild
-    Given I am signed in as an editor
-    When I upload to "/api/content-items" with:
-      | field      | value |
-      | kind       | lang  |
-      | engineSlug | ftm   |
-      | langCode   | fr    |
-      | file       | @zip  |
-    And I GET "/api/publishing"
-    Then the response field "rebuild.requestId" should equal 4
-
-  Scenario: The tile is added to the uploader's auto-add manifest
-    Given I am signed in as a contributor
-    When I upload to "/api/content-items" with:
-      | field      | value |
-      | kind       | lang  |
-      | engineSlug | ftm   |
-      | langCode   | en    |
-      | file       | @zip  |
-    Then the response status should be 201
-    And the response field "autoAddedTo" should equal "a0000000-0000-4000-8000-000000000004"
-    When I GET "/api/manifests/a0000000-0000-4000-8000-000000000004"
-    Then the response field "entries" should contain a tile "ftm" "" "en"
-    And the response field "entries" should be a list of 3 items
-
-  Scenario: Uploading twice does not add the tile twice
-    Given I am signed in as a contributor
-    When I upload to "/api/content-items" with:
-      | field      | value |
-      | kind       | lang  |
-      | engineSlug | ftm   |
-      | langCode   | en    |
-      | file       | @zip  |
-    And I upload to "/api/content-items" with:
-      | field      | value |
-      | kind       | lang  |
-      | engineSlug | ftm   |
-      | langCode   | en    |
-      | file       | @zip  |
-    And I GET "/api/manifests/a0000000-0000-4000-8000-000000000004"
-    Then the response field "entries" should be a list of 3 items
-
-  Scenario: An uploader auto-adding to all-development sees the tile there
-    Given I am signed in as an admin
-    When I PATCH "/api/users/editor@curiouslearning.org" with:
-      """
-      { "autoAddManifest": "a0000000-0000-4000-8000-000000000001" }
-      """
-    And I am signed in as an editor
-    And I upload to "/api/content-items" with:
-      | field      | value   |
-      | kind       | lang    |
-      | engineSlug | crwp    |
-      | bookSlug   | the-cat |
-      | langCode   | sw      |
-      | file       | @zip    |
-    Then the response field "autoAddedTo" should equal "a0000000-0000-4000-8000-000000000001"
-    When I GET "/api/manifests/a0000000-0000-4000-8000-000000000001"
-    Then the response field "entries" should contain a tile "crwp" "the-cat" "sw"
-
-  Scenario: A language manifest of another language is left alone
-    Given I am signed in as an admin
-    When I PATCH "/api/users/editor@curiouslearning.org" with:
-      """
-      { "autoAddManifest": "a0000000-0000-4000-8000-000000000002" }
-      """
-    And I am signed in as an editor
-    And I upload to "/api/content-items" with:
-      | field      | value |
-      | kind       | lang  |
-      | engineSlug | ftm   |
-      | langCode   | sw    |
-      | file       | @zip  |
-    Then the response status should be 201
-    And the response field "autoAddedTo" should equal null
-    When I GET "/api/manifests/a0000000-0000-4000-8000-000000000002"
-    Then the response field "entries" should not contain a tile "ftm" "" "sw"
-
-  Scenario: An uploader without an auto-add manifest gets none
+  Scenario: An upload schedules no rebuild (spec 028, AC12)
     Given I am signed in as an editor
     When I upload to "/api/content-items" with:
       | field      | value |
@@ -234,7 +156,35 @@ Feature: Content uploads API
       | langCode   | fr    |
       | file       | @zip  |
     Then the response status should be 201
+    When I GET "/api/publishing"
+    Then the response field "rebuild.requestId" should equal 3
+
+  Scenario Outline: An upload adds the tile to no manifest (spec 028, AC12)
+    Given I am signed in as an admin
+    When I PATCH "/api/users/<uploader>" with:
+      """
+      { "autoAddManifest": "<manifest>" }
+      """
+    And I GET "/api/manifests/<manifest>"
+    And I remember the response field "entries" as the JSON "before"
+    And I am signed in as <role>
+    And I upload to "/api/content-items" with:
+      | field      | value       |
+      | kind       | lang        |
+      | engineSlug | <engine>    |
+      | bookSlug   | <book>      |
+      | langCode   | <lang>      |
+      | file       | @zip        |
+    Then the response status should be 201
     And the response field "autoAddedTo" should equal null
+    When I GET "/api/manifests/<manifest>"
+    Then the response field "entries" should be exactly the remembered JSON "before"
+
+    Examples:
+      | uploader                          | role          | manifest                             | engine | book    | lang |
+      | contributor@curiouslearning.org   | a contributor | a0000000-0000-4000-8000-000000000004 | ftm    |         | en   |
+      | editor@curiouslearning.org        | an editor     | a0000000-0000-4000-8000-000000000001 | crwp   | the-cat | sw   |
+      | editor@curiouslearning.org        | an editor     | a0000000-0000-4000-8000-000000000002 | ftm    |         | sw   |
 
   Scenario: The first engine upload initializes a reserved slug
     Given I am signed in as an editor
