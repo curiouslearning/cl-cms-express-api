@@ -23,7 +23,7 @@ allowed; B 0-byte files skipped; C limits 2000 files / 300 MiB (env settings); D
 
 ## Phase 1: Setup and shared infrastructure
 
-- [ ] T001 [P] ZIP reader adapter over `yauzl` (research R6, R6a; FR-005, FR-013). `build(deps)` commit type.
+- [X] T001 [P] ZIP reader adapter over `yauzl` (research R6, R6a; FR-005, FR-013). `build(deps)` commit type.
   - **Install**: `yauzl@3.4.0` (dependencies) and `@types/yauzl@3.4.0` (devDependencies), exact versions; `npm ci`
     still needs no build tools (`install.service.feature` stays green).
   - **Red first** `src/shared/zip/__tests__/zip-reader.service.feature` (+ `.steps.ts`):
