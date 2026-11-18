@@ -107,7 +107,7 @@ allowed; B 0-byte files skipped; C limits 2000 files / 300 MiB (env settings); D
 
 ## Phase 2: User Stories 1 and 3 (P1) — the extraction itself
 
-- [ ] T006 [P] [US1] Port the POC rewrites (research R8; FR-008; SC-002). `feat(content-items)`.
+- [X] T006 [P] [US1] Port the POC rewrites (research R8; FR-008; SC-002). `feat(content-items)`.
   - **Golden files**: `src/features/content-items/__tests__/fixtures/pack-rewrites/input/` (`index.html` with
     root-relative `src`/`href`/`action`, `//cdn`, `https://`, `#frag`, `data:` values, single and double quotes;
     `feedTheMonster.js` with `.p="/"` and `__webpack_require__`; `static/js/main.abc.js` with `.publicPath = '/'`;
