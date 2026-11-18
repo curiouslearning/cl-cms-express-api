@@ -1,6 +1,6 @@
 import { createApp, startCms } from '@/app';
 import { appOptionsFromEnv, startOptionsFromEnv } from '@/config/app-options';
-import { loadEnvOrExit, objectStoreConfigOf } from '@/config/env';
+import { contentConfigOf, loadEnvOrExit, objectStoreConfigOf } from '@/config/env';
 import { contentItemBlobs } from '@/features/content-items';
 import { createRepositories } from '@/shared/data/repositories';
 import { closeDatabase, openDatabase, type DatabaseHandle } from '@/shared/db/client';
@@ -32,7 +32,11 @@ if (env.database) {
 const repositories = createRepositories(env.DATA_SOURCE, {
   db: database?.db,
   // Files live on disk in development (uploads survive restarts; seeds are written once) or in the GCS bucket.
-  overrides: { objects: await createConfiguredObjectStore(objectStoreConfigOf(env), { seed: contentItemBlobs() }) },
+  overrides: {
+    objects: await createConfiguredObjectStore(objectStoreConfigOf(env), { seed: contentItemBlobs() }),
+    // Public content (spec 027): the fixed folder data/content or the bucket GCS_CONTENT_BUCKET; never seeded.
+    contentObjects: await createConfiguredObjectStore(contentConfigOf(env).storeConfig),
+  },
 });
 // Set by the shutdown controller; readiness answers 503 from then on.
 let draining = false;

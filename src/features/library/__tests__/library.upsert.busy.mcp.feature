@@ -9,8 +9,7 @@ Feature: library_upsert_assets applies one at a time per process (spec 021, rese
     And every apply spends 600 ms inside its transaction
     When I apply all of these upserts at once: [{"language":"en","type":"syllable","items":[{"text":"ba"}]},{"language":"es","type":"syllable","items":[{"text":"be"}]}]
     Then exactly one of those upserts applied and the other is a CONFLICT saying "Another library import is running; try again shortly"
-    When I call the tool "library_get_summary" with {"language":"en"}
-    Then the result "counts.syllable.total" equals 1
+    And the applied upsert added 1 "syllable" to its language and the refused one added none
 
   @tool:library_upsert_assets
   Scenario: Applies queue for the gate and all finish when the wait is long enough

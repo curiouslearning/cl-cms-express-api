@@ -62,3 +62,8 @@ Feature: Environment documentation stays in step with the code
 
   Scenario: PUBLIC_API_BASE is read and documented (spec 010)
     Then "PUBLIC_API_BASE" should be a variable the server reads
+
+  Scenario: The content bucket settings are read and documented (spec 027)
+    Then "GCS_CONTENT_BUCKET" should be a variable the server reads
+    And "CONTENT_PUBLIC_BASE_URL" should be a variable the server reads
+    And "CONTENT_STORE_DIR" should not be a variable the server reads

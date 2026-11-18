@@ -117,6 +117,8 @@ Feature: Environment configuration
       | NODE_ENV    | production   | ALLOW_MOCK_AUTH |
       | DATA_SOURCE | sqlite       | DATA_SOURCE     |
       | AUTH_PROVIDER | firebase   | FIREBASE_PROJECT_ID |
+      | OBJECT_STORE_DRIVER | gcs  | GCS_CONTENT_BUCKET  |
+      | OBJECT_STORE_DRIVER | gcs  | CONTENT_PUBLIC_BASE_URL |
 
   Scenario: The server starts on a valid configuration without logging or exiting
     Given an empty environment
@@ -431,3 +433,79 @@ Feature: Environment configuration
       | 2    | 1           |
       | 4    | 2           |
       | 3    | 3           |
+
+  # Public content bucket (spec 027, CLT-203) -----------------------------------------------------------------------
+
+  Scenario: Without a driver, content goes to the fixed local folder and no content setting is needed (spec 027)
+    Given an empty environment
+    When the configuration is loaded
+    Then the content settings should be unset
+    And the content store should be the local folder "data/content" with no public base
+
+  Scenario Outline: The gcs driver refuses missing or mismatched content settings, naming the variable (spec 027)
+    Given the object store driver "gcs" with uploads bucket "<uploads>", content bucket "<bucket>" and public base "<base>"
+    When the configuration is loaded
+    Then loading should fail with a message mentioning "<variable>" and "<reason>"
+
+    Examples:
+      | uploads             | bucket              | base                                                       | variable                | reason                  |
+      | cl-cms-test-uploads |                     | https://storage.googleapis.com/cl-cms-test-content/         | GCS_CONTENT_BUCKET      | required                |
+      | cl-cms-test-uploads | cl-cms-test-content |                                                            | CONTENT_PUBLIC_BASE_URL | required                |
+      | cl-cms-test-uploads | cl-cms-test-uploads | https://storage.googleapis.com/cl-cms-test-uploads/         | GCS_CONTENT_BUCKET      | uploads bucket          |
+      | cl-cms-test-uploads | cl-cms-test-content | http://storage.googleapis.com/cl-cms-test-content/          | CONTENT_PUBLIC_BASE_URL | https                   |
+      | cl-cms-test-uploads | cl-cms-test-content | not a url                                                  | CONTENT_PUBLIC_BASE_URL | absolute http(s) URL    |
+      | cl-cms-test-uploads | cl-cms-test-content | https://storage.googleapis.com/cl-cms-test-content/?x=1     | CONTENT_PUBLIC_BASE_URL | without query           |
+      | cl-cms-test-uploads | cl-cms-test-content | https://storage.googleapis.com/cl-cms-test-content/#a       | CONTENT_PUBLIC_BASE_URL | without query           |
+      | cl-cms-test-uploads | cl-cms-test-content | https://storage.cloud.google.com/cl-cms-test-content/       | CONTENT_PUBLIC_BASE_URL | storage.cloud.google.com |
+      | cl-cms-test-uploads | cl-cms-test-content | https://storage.googleapis.com/cl-cms-prod-content/         | CONTENT_PUBLIC_BASE_URL | cl-cms-test-content     |
+      | cl-cms-test-uploads | cl-cms-test-content | https://storage.googleapis.com/cl-cms-test-content/static/  | CONTENT_PUBLIC_BASE_URL | cl-cms-test-content     |
+      | cl-cms-test-uploads | cl-cms-test-content | https://storage.googleapis.com./cl-cms-prod-content/        | CONTENT_PUBLIC_BASE_URL | cl-cms-test-content     |
+      | cl-cms-test-uploads | cl-cms-test-content | https://storage.cloud.google.com./cl-cms-test-content/      | CONTENT_PUBLIC_BASE_URL | storage.cloud.google.com |
+      | cl-cms-test-uploads | cl-cms-test-content | https://user:pw@storage.googleapis.com/cl-cms-test-content/ | CONTENT_PUBLIC_BASE_URL | user name or password   |
+
+  Scenario Outline: The gcs driver loads consistent content settings, the base with exactly one trailing slash (spec 027)
+    Given the object store driver "gcs" with uploads bucket "cl-cms-test-uploads", content bucket "<bucket>" and public base "<base>"
+    When the configuration is loaded
+    Then the content store should be the bucket "<bucket>" with the public base "<read>"
+
+    Examples:
+      | bucket              | base                                                  | read                                                 |
+      | cl-cms-test-content | https://storage.googleapis.com/cl-cms-test-content/   | https://storage.googleapis.com/cl-cms-test-content/  |
+      | cl-cms-test-content | https://storage.googleapis.com/cl-cms-test-content    | https://storage.googleapis.com/cl-cms-test-content/  |
+      | cl-cms-test-content | https://storage.googleapis.com/cl-cms-test-content/// | https://storage.googleapis.com/cl-cms-test-content/  |
+      | cl-cms-test-content | https://cdn.example.org/content                       | https://cdn.example.org/content/                     |
+      | cl-cms-test-content | HTTPS://Storage.GoogleAPIs.com:443/cl-cms-test-content | https://storage.googleapis.com/cl-cms-test-content/ |
+      | cl-cms-test-content | https://cdn.example.org/a/../content                  | https://cdn.example.org/content/                     |
+
+  Scenario Outline: The local driver ignores the content bucket and only checks a public base that is set (spec 027)
+    Given the object store driver "local" with uploads bucket "", content bucket "<bucket>" and public base "<base>"
+    When the configuration is loaded
+    Then the content store should be the local folder "data/content" with the public base "<read>"
+
+    Examples:
+      | bucket | base                       | read                        |
+      | x      |                            |                             |
+      |        | http://localhost:5710/c    | http://localhost:5710/c/    |
+
+  Scenario: The local driver refuses a public base that is not an http(s) URL (spec 027)
+    Given the object store driver "local" with uploads bucket "", content bucket "" and public base "ftp://x/"
+    When the configuration is loaded
+    Then loading should fail with a message mentioning "CONTENT_PUBLIC_BASE_URL" and "absolute http(s) URL"
+
+  Scenario: The local driver refuses a public base with a user name or password (spec 027, QA T004)
+    Given the object store driver "local" with uploads bucket "", content bucket "" and public base "https://user@cdn.example.org/"
+    When the configuration is loaded
+    Then loading should fail with a message mentioning "CONTENT_PUBLIC_BASE_URL" and "user name or password"
+
+  Scenario: The content store settings refuse a gcs configuration without its bucket (spec 027)
+    Given loaded settings with the gcs driver and no content bucket
+    When the content store settings are taken from them
+    Then that should fail with a message mentioning "GCS_CONTENT_BUCKET"
+
+  Scenario: The db scripts' object store check does not need the content settings (spec 027)
+    Given the environment:
+      | name                | value               |
+      | OBJECT_STORE_DRIVER | gcs                 |
+      | GCS_CMS_BUCKET      | cl-cms-test-uploads |
+    When the object store settings alone are loaded
+    Then the object store should be the bucket "cl-cms-test-uploads"

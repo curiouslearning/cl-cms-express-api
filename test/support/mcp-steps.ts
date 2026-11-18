@@ -175,17 +175,32 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
       }, options);
   });
 
-  let batch: { results: ToolResult[]; ms: number; readStatus: number | undefined } = { results: [], ms: 0, readStatus: undefined };
+  let batch: { inputs: Record<string, unknown>[]; before: unknown[]; results: ToolResult[]; ms: number; readStatus: number | undefined } = {
+    inputs: [],
+    before: [],
+    results: [],
+    ms: 0,
+    readStatus: undefined,
+  };
+  /** How many assets of the input's type its language has now (library_get_summary). */
+  const countFor = async (c: ToolContext, input: Record<string, unknown>): Promise<unknown> =>
+    pick(
+      ((await ctx.mcp.callTool(c, 'library_get_summary', { language: input['language'] })) as { structuredContent?: unknown }).structuredContent,
+      `counts.${String(input['type'])}.total`,
+    );
   /** Each input is reviewed (dry run) first; then every apply is sent at once, with a REST read alongside when asked. */
   const applyAllAtOnce = async (inputs: Record<string, unknown>[], withRead: boolean): Promise<void> => {
     const c = await authenticate();
     if (!c) return;
+    // What each language holds before: which apply wins the gate is up to timing, so the checks look at both.
+    const before: unknown[] = [];
+    for (const input of inputs) before.push(await countFor(c, input));
     const hashes: unknown[] = [];
     for (const input of inputs) hashes.push(pick(((await ctx.mcp.callTool(c, 'library_upsert_assets', { ...input, dryRun: true })) as { structuredContent?: unknown }).structuredContent, 'planHash'));
     const started = Date.now();
     const read = withRead ? as(ctx.app, 'admin').get('/api/languages').then((r) => r.status) : Promise.resolve(undefined);
     const results = await Promise.all(inputs.map((input, n) => ctx.mcp.callTool(c, 'library_upsert_assets', { ...input, dryRun: false, expectedPlanHash: hashes[n] })));
-    batch = { results, ms: Date.now() - started, readStatus: await read };
+    batch = { inputs, before, results, ms: Date.now() - started, readStatus: await read };
   };
   when(/^I apply all of these upserts at once(, with a REST read alongside)?: (\[.*\])$/, (alongside: string | undefined, json: string) =>
     applyAllAtOnce(JSON.parse(fill(json)) as Record<string, unknown>[], alongside !== undefined),
@@ -200,6 +215,22 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
     expect(refused[0]).toMatchObject({ code: 'CONFLICT' });
     expect(JSON.stringify(refused[0])).toContain(text);
   });
+  /**
+   * Whichever apply won the gate (arrival order at the gate is not fixed: each call does its own reads first), the
+   * winner's language gained exactly `n` assets and the refused one's language gained none.
+   */
+  then(/^the applied upsert added (\d+) "(.*)" to its language and the refused one added none$/, async (n: string, type: string) => {
+    const c = await authenticate();
+    if (!c) throw new Error('no token');
+    const applied = batch.results.findIndex((r) => r.isError !== true);
+    const refused = batch.results.findIndex((r) => r.isError === true);
+    const at = (i: number): Record<string, unknown> => ({ ...batch.inputs[i], type });
+    expect({ applied: await countFor(c, at(applied)), refused: await countFor(c, at(refused)) }).toEqual({
+      applied: Number(batch.before[applied] ?? 0) + Number(n),
+      refused: batch.before[refused],
+    });
+  });
+
   then('the REST read answered 200', () => {
     expect(batch.readStatus).toBe(200);
   });
