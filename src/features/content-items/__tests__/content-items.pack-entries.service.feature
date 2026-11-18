@@ -46,6 +46,17 @@ Feature: Which ZIP entries become pack files (spec 028 FR-005..FR-007, FR-009, F
       | <NFC é>.png, <NFD é>.png  | refused with "Two files differ only by upper/lower case: \"<NFC é>.png\" and \"<NFD é>.png\". Rename one and upload again." |
       | a.png, b.png              | kept as "a.png, b.png"                                                                                           |
 
+  Scenario Outline: A name that is both a file and a folder is refused, in any case or Unicode form (QA D2)
+    When the entries "<names>" are classified
+    Then they should be <outcome>
+
+    Examples:
+      | names                    | outcome                                                                                       |
+      | a, a/b.png               | refused with "\"a\" is both a file and a folder in the ZIP. Rename one and upload again."      |
+      | x/y/b.png, x/Y           | refused with "\"x/Y\" is both a file and a folder in the ZIP. Rename one and upload again."    |
+      | Img, img/a.png           | refused with "\"Img\" is both a file and a folder in the ZIP. Rename one and upload again."    |
+      | ab, a/b.png, a.png       | kept as "ab, a/b.png, a.png"                                                                  |
+
   Scenario Outline: The file count and unpacked size limits
     Given the limits of <maxFiles> files and <maxBytes> bytes
     When the entries "<names>" of <size> bytes each are classified

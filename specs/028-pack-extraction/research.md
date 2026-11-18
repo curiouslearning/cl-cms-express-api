@@ -325,3 +325,7 @@ Small fixes where the plan met the code or a library; behaviour for editors and 
   their writes (QA: 7 writes started after write #1 failed). `extractPack` now marks the pool as failed on the first
   error; the pool, a candidate that gets its buffer slot, and a streamed entry that was just opened all check it, so
   no write starts after a failure (writes already started are awaited and cleaned up as before).
+- **QA D2: a name that is both a file and a folder is refused** (`a` and `a/b.png`, compared lower-cased and NFC like
+  decision D). Before, such a ZIP failed with 503 on the local driver (it can never succeed there) and was accepted on
+  GCS, though no device can store both. Now it is a 400 before any write: `"a" is both a file and a folder in the ZIP.
+  Rename one and upload again.` Recorded as a decision in spec.md (Edge Cases).

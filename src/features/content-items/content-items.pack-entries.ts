@@ -63,6 +63,7 @@ export const packMessages = {
     `ZIP entry "${name}": a folder or file name is longer than 255 bytes. Shorten it and upload again.`,
   pathTooLong: (name: string) => `ZIP entry "${name}": the path is too long. Shorten it and upload again.`,
   duplicate: (name: string) => `ZIP entry "${name}" appears twice. Make the ZIP again.`,
+  fileAndFolder: (name: string) => `"${name}" is both a file and a folder in the ZIP. Rename one and upload again.`,
   caseClash: (first: string, second: string) =>
     `Two files differ only by upper/lower case: "${first}" and "${second}". Rename one and upload again.`,
   tooManyFiles: (files: number, limit: number) =>
@@ -137,6 +138,16 @@ export function classifyEntries<E extends PackEntry>(
     const earlier = folded.get(key);
     if (earlier !== undefined) throw new PackEntryError(packMessages.caseClash(earlier, name), name);
     folded.set(key, name);
+  }
+
+  // A file `a` and a file `a/b.png` cannot both exist on a device (or in the local store): refused, with the same
+  // folding as the case clash (QA D2).
+  for (const { name } of kept) {
+    const segments = name.split('/');
+    for (let depth = 1; depth < segments.length; depth += 1) {
+      const file = folded.get(segments.slice(0, depth).join('/').normalize('NFC').toLowerCase());
+      if (file !== undefined) throw new PackEntryError(packMessages.fileAndFolder(file), file);
+    }
   }
 
   if (kept.length > limits.maxFiles) throw new PackEntryError(packMessages.tooManyFiles(kept.length, limits.maxFiles));

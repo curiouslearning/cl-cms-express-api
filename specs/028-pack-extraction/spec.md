@@ -228,6 +228,9 @@ on their own.
 ### Edge Cases
 
 - Two ZIP entries with the same name: the upload fails (400) naming the entry.
+- A name that is both a file and a folder (`a` and `a/b.png`, compared lower-cased and NFC like decision D): the upload
+  fails (400) before anything is written: `"a" is both a file and a folder in the ZIP. Rename one and upload again.`
+  (decided after QA, D2: no device file system can store both).
 - An entry name that is valid only after stripping a leading `/`: refused (an absolute path), not stripped as the POC
   did.
 - A name with `..` inside a segment (`jquery..min.js`): kept. The POC dropped any name *containing* `..`; this is an
