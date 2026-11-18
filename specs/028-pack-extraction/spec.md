@@ -4,7 +4,7 @@
 
 **Created**: 2026-11-18 (review fixes applied 2026-11-18)
 
-**Status**: Draft, waiting for Miguel's review (Needs Miguel A to D)
+**Status**: Decisions A to D confirmed by Miguel 2026-11-18; ready for implementation
 
 **Jira**: [CLT-204](https://curiouslearning.atlassian.net/browse/CLT-204)
 
@@ -50,37 +50,28 @@ hook and the uploader's auto-add manifest). The old format is not written by upl
 - **Write slot**: one of the (at most 16) file writes that run at the same time during an extraction.
 - **Code-unit order**: plain JavaScript string order (`<`), the same everywhere, not language-aware sorting.
 
-## Needs Miguel
+## Decisions confirmed by Miguel 2026-11-18
 
-Four choices the ticket does not settle. Plan and tasks are built on the **defaults** (all "yes"); each alternative is a
-small, local change.
+Four choices the ticket did not settle. Miguel answered yes to all four; nothing is open.
 
-- **A. Packs without a start page.** Most language packs have no `index.html`. *What you'd see if we did nothing: every
-  language pack upload would fail.* The pack's `manifest.json` has a field `indexRel` naming the start page. The POC
-  writes an empty value when there is none, and the parent app already understands that, but the CLT-202 file format
-  (spec 026) does not allow an empty value.
-  - **Default (yes)**: allow an empty `indexRel` in the spec 026 format. This changes CLT-202's shipped schema, so it
-    must be merged before CLT-210 copies spec 026 into the app (`src/shared/contracts/v2/`).
-  - Alternatives: leave the field out when there is no start page (differs from the app's type); or refuse such packs
-    (language packs could not be uploaded).
-- **B. Empty (0-byte) files in a ZIP.** *What you'd see: nothing; the app never downloads them.* The POC skipped them,
-  so the app has only ever received packs without them, and our comparison with POC output expects the same file list.
-  - **Default (yes)**: skip them like the POC; log the count (and each name at debug level).
-  - Alternative: keep them (stored with size 0). The app's handling of a 0-byte pack file has not been tested.
-- **C. A size and file-count limit.** *What an editor would see: a ZIP over the limit is refused at once with a message
-  naming the limit.* A 200 MB ZIP can expand to far more (a "ZIP bomb"), filling the public bucket and taking a long
-  time.
-  - **Default (yes)**: refuse, before anything is written, a ZIP with more than **50 000** files or more than **2 GiB**
-    of files once unpacked. Both limits are settings (`PACK_MAX_FILES`, `PACK_MAX_BYTES`), to be rechecked against the
-    real sizes seen in OA-1.
-  - Alternative: no limit; only the log line shows a runaway upload.
-- **D. File names that differ only by upper/lower case.** *What an editor would see: "Two files differ only by
-  upper/lower case: "Img/A.png" and "img/a.png". Rename one and upload again."* The ticket asks this only for the local
-  development store. But iPhones and Windows PCs usually treat `A.png` and `a.png` as the same file, so such a pack
-  would break on those devices even though the bucket accepts it.
-  - **Default (yes)**: refuse such ZIPs on every store, before anything is written (names compared lower-cased and in
-    the same Unicode form).
-  - Alternative: as the ticket says, refuse only with the local development store; the bucket accepts both files.
+- **A. Packs without a start page.** Most language packs have no `index.html`; without this every language pack upload
+  would fail. The pack's `manifest.json` field `indexRel` (the start page) may be empty, as the POC wrote it and the
+  parent app already reads it. This changes CLT-202's shipped schema (spec 026), so it must be merged before CLT-210
+  copies spec 026 into the app (`src/shared/contracts/v2/`).
+- **B. Empty (0-byte) files are skipped**, like the POC (the app has only ever received packs without them). The count
+  is logged, and each name at debug level.
+- **C. Size and file-count limits.** Before anything is written, a ZIP with more than **2 000** files or more than
+  **300 MiB** of files once unpacked is refused, with a message that names the limit, the pack's own count or size,
+  and the setting to raise. Both are settings (`PACK_MAX_FILES` = 2000, `PACK_MAX_BYTES` = 314572800), kept low on
+  purpose and raised only when a real pack needs it (no code change).
+  - Why these numbers: the 212 POC pack ZIPs in `Curious-Learning-Deploy/assets` have at most 707 files
+    (`crwp-book-my-first-day-at-the-market-lang-hindi`) and at most about 55 MiB unpacked (`crwp-book-the-umbrellas`);
+    `ftm-core` has 169 files and about 27 MiB. The caps are roughly 3× and 5× the largest measured.
+  - Not measured: the ticket expects engine packs with "thousands of files". OA-1 checks the biggest real engine pack
+    against the caps; if it is refused, raise the setting.
+- **D. File names that differ only by upper/lower case are refused on every store**, before anything is written
+  (compared lower-cased and in the same Unicode form): iPhones and Windows PCs usually treat `A.png` and `a.png` as the
+  same file. Wider than the ticket's AC7, which asked for the local development store only.
 
 ## Clarifications
 
@@ -101,7 +92,7 @@ small, local change.
 
 ### Review 2026-11-18 (tech lead, analyst, architect; decided by the orchestrator)
 
-- Case clashes are refused on all stores (Needs Miguel D); size and count limits added (Needs Miguel C).
+- Case clashes are refused on all stores (decision D); size and count limits added (decision C).
 - Clean-up deletes `manifest.json` first, uses the same 16-slot limit, records each key before its write starts and logs
   keys it could not delete.
 - The extraction stops and cleans up on server shutdown, but not when the editor closes the browser tab.
@@ -193,7 +184,7 @@ a store that fails on its Nth write; check the response, the row count and that 
    **Then** they are stored under exactly those names and listed in the manifest.
 5. **Given** a ZIP with two paths that differ only by case (`Img/A.png`, `img/a.png`), **When** it is uploaded to any
    store, **Then** the upload fails (400) before anything is written: `Two files differ only by upper/lower case:
-   "Img/A.png" and "img/a.png". Rename one and upload again.` (Needs Miguel D, default.)
+   "Img/A.png" and "img/a.png". Rename one and upload again.` (decision D)
 6. **Given** an object already at a path the upload would write, **When** it is uploaded, **Then** the existing object
    is not changed and not deleted, the upload fails (409) with a message without internal paths or ids, and only the
    objects this upload wrote are deleted.
@@ -203,8 +194,9 @@ a store that fails on its Nth write; check the response, the row count and that 
    other object, including `static/ping.txt`, is still there.
 8. **Given** a ZIP that cannot be read (corrupt, a file whose checksum does not match, an encrypted entry) or that holds
    no file after skipping, **When** it is uploaded, **Then** the upload fails (400) with a message saying so.
-9. **Given** a ZIP with more than 50 000 files or more than 2 GiB unpacked, **When** it is uploaded, **Then** it fails
-   (400) before anything is written, naming the limit (Needs Miguel C, default).
+9. **Given** a ZIP with more than 2 000 files or more than 300 MiB unpacked (the defaults), **When** it is uploaded,
+   **Then** it fails (400) before anything is written, naming the limit, the pack's count or size and the setting, e.g.
+   `The ZIP has 2 450 files; the limit is 2 000 (setting PACK_MAX_FILES).` (decision C)
 
 ---
 
@@ -288,8 +280,8 @@ on their own.
   control character, `?`, `#`), whose content key would be over 1024 bytes (UTF-8), or with a path segment over 255
   bytes, fails the upload (400), naming the entry. Folder entries and OS clutter (`__MACOSX/` and everything under it,
   files named `.DS_Store` or `Thumbs.db` in any folder) are skipped: not stored, not listed. Zero-byte files are skipped
-  as in the POC (Needs Miguel B). Symbolic links are refused before the 0-byte skip is considered.
-- **FR-007** (AC7, widened by Needs Miguel D): The content store accepts every key spec 026 allows (upper case, spaces
+  as in the POC (decision B). Symbolic links are refused before the 0-byte skip is considered.
+- **FR-007** (AC7, widened by decision D): The content store accepts every key spec 026 allows (upper case, spaces
   and non-ASCII characters in file paths, upper case in item ids). The uploads store keeps its strict key rule
   unchanged. On **every** store, a ZIP with two kept paths that are equal after lower-casing and Unicode NFC
   normalisation fails (400) before anything is written.
@@ -297,7 +289,7 @@ on their own.
   `action` values become document-relative (POC `rewriteHtmlRootPaths`); in root-level `.js` files and `.js` files
   under `static/js/` that mention `__webpack_require__` or `.publicPath`, the webpack public path `"/"` (or `'/'`)
   becomes `"./"` (or `'./'`). `patchVersion` names this rewrite version. `indexRel` is found as the POC found it; a pack
-  without `index.html` gets `""` (Needs Miguel A).
+  without `index.html` gets `""` (decision A).
 - **FR-009** (AC9): Each pack file and icon is stored with a Content-Type from its extension (html, js, css, json,
   png, jpg/jpeg, webp, svg, mp3, ogg, wav, wasm, riv, woff, woff2, ttf, otf; anything else `application/octet-stream`)
   and `Cache-Control: public, max-age=31536000, immutable`. `manifest.json` gets `application/json` and the same
@@ -330,15 +322,17 @@ on their own.
 - **FR-017**: When the server starts shutting down, a running extraction starts no new write, cleans up what it wrote
   and fails (503 "The server is restarting. Upload again in a minute."). A client disconnect does not stop it.
 - **FR-018**: At most 2 extractions run at once in one API process; further uploads wait for a free turn (no error).
-- **FR-019** (Needs Miguel C): Before any write, a ZIP with more kept files than `PACK_MAX_FILES` (default 50 000) or a
-  declared unpacked total over `PACK_MAX_BYTES` (default 2 GiB) fails (400), naming the limit. The declared sizes are
+- **FR-019** (decision C): Before any write, a ZIP with more kept files than `PACK_MAX_FILES` (default 2000) or a
+  declared unpacked total over `PACK_MAX_BYTES` (default 314572800, 300 MiB) fails (400) with a message naming the
+  limit, the pack's own count or size, and the setting. The declared sizes are
   enforced while reading (an entry that inflates to more than declared fails).
 
 ### Operational acceptance (not code)
 
 - **OA-1**: After deploy to test, upload the biggest engine pack and read the extraction log line. Record the time
   (and the pack's file count and bytes) as a comment on CLT-204. If it is over about 60 s, or uploads start failing,
-  open a job-queue ticket. Recheck the C limits against these numbers.
+  open a job-queue ticket. Check the pack against `PACK_MAX_FILES` / `PACK_MAX_BYTES` (2000 / 300 MiB); if it is
+  refused, raise the setting on the VM (no code change).
 - **OA-2**: Byte-for-byte comparison of one FTM pack and one CRWP pack: the rewritten files the API stored equal what
   the POC produced from the same ZIPs (quickstart.md). Expected differences: names containing `..` (kept by us, dropped
   by the POC).

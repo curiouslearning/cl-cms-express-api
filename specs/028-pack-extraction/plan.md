@@ -14,8 +14,8 @@ Every write is create-only with an immutable Cache-Control. A failure, or a serv
 wrote (manifest first). The row records pack bytes, file count, icon size and SHA-256 (new nullable columns). Upload
 stops calling the manifests hooks.
 
-Built on the defaults of spec "Needs Miguel": A empty `indexRel` allowed; B 0-byte files skipped; C limits 50 000 files
-/ 2 GiB; D case clashes refused on every store.
+Built on Miguel's confirmed decisions (2026-11-18): A empty `indexRel` allowed; B 0-byte files skipped; C limits 2000
+files / 300 MiB (env settings); D case clashes refused on every store.
 
 ## Technical Context
 
@@ -32,7 +32,7 @@ GCS through the existing fake bucket; no network
 **Constraints**: RSS growth < 50 MB while extracting a 200 MB ZIP (SC-004); nothing extracted to local disk; <= 16
 concurrent writes (<= 2 buffered rewrites); <= 2 extractions per process; create-only writes; uploads store key rule
 unchanged
-**Scale/Scope**: packs of a few files (lang) to thousands of files (engines); limits 50 000 files / 2 GiB
+**Scale/Scope**: packs of a few files (lang) to thousands of files (engines); limits 2000 files / 300 MiB (raised by setting when a real pack needs it)
 
 ## Constitution Check
 
@@ -99,7 +99,7 @@ Domain errors mapped to 400/409/503. Clean-up (both stores) as in research R10. 
   2-permit semaphore.
 - `src/app.ts`: passes `repos.contentObjects`, `logger`, the limits and the signal from `AppDeps`; removes the auto-add
   closure.
-- `src/config/env.ts`: `PACK_MAX_FILES` (default 50 000), `PACK_MAX_BYTES` (default 2 GiB) → `app-options.ts`
+- `src/config/env.ts`: `PACK_MAX_FILES` (default 2000), `PACK_MAX_BYTES` (default 314572800, 300 MiB) → `app-options.ts`
   (`packLimits`); `.env.example`, `env.README.md` (the env-docs test requires it).
 - `src/server.ts`: one `AbortController`; `drain` calls `abort()`; its signal goes to `createApp`.
 
@@ -135,7 +135,7 @@ src/shared/storage/gcs-object-store.ts        # precondition, cacheControl, putS
 src/shared/storage/object-store-config.ts     # assertKey pass-through
 src/shared/zip/zip-reader.ts                  # yauzl adapter + CRC32 (new)
 src/features/v2-format/v2-format.paths.ts     # assertContentKey (new export)
-src/features/v2-format/schema/pack-manifest.schema.json  # indexRel may be "" (Needs Miguel A)
+src/features/v2-format/schema/pack-manifest.schema.json  # indexRel may be "" (decision A)
 src/features/content-items/content-items.pack-entries.ts   # new
 src/features/content-items/content-items.pack-rewrites.ts  # new
 src/features/content-items/content-items.packs.ts          # new: extractPack, storePackIcon
@@ -154,5 +154,5 @@ docs/openapi.yaml
 | Item | Why needed | Simpler alternative rejected because |
 | --- | --- | --- |
 | New runtime dependency `yauzl` | Streams single entries from the ZIP file on disk, with central-directory metadata (symlinks, sizes) — AC5, AC13 | `fflate` (present) is in-memory (`unzipSync`) or front-to-back local-header streaming without external attributes or random access |
-| Amending the spec 026 schema (`indexRel` may be `""`) | Packs without `index.html` must pass the validator (AC3) | Refusing such packs blocks language uploads (Needs Miguel A) |
-| Case clash refused on every store (wider than AC7) | iOS/Windows device storage is usually case-insensitive | Local-only check lets broken packs reach devices (Needs Miguel D) |
+| Amending the spec 026 schema (`indexRel` may be `""`) | Packs without `index.html` must pass the validator (AC3) | Refusing such packs blocks language uploads (decision A) |
+| Case clash refused on every store (wider than AC7) | iOS/Windows device storage is usually case-insensitive | Local-only check lets broken packs reach devices (decision D) |

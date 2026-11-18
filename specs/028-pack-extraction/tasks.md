@@ -6,9 +6,8 @@
 [contracts/object-store.md](contracts/object-store.md), [contracts/extract-pack.md](contracts/extract-pack.md),
 [quickstart.md](quickstart.md)
 
-12 task commits, one pull request. Built on the defaults of spec.md "Needs Miguel" (A: empty `indexRel` allowed; B:
-0-byte files skipped; C: limits 50 000 files / 2 GiB; D: case clashes refused on every store). **Do not start
-implementation before Miguel confirms them.**
+12 task commits, one pull request. Built on Miguel's confirmed decisions (spec.md, 2026-11-18): A empty `indexRel`
+allowed; B 0-byte files skipped; C limits 2000 files / 300 MiB (env settings); D case clashes refused on every store.
 
 - All tasks: `cl-cms-express-api`, `express-api-dev`, worktree `.ai-workspace/cl-cms-express-api-clt204`, branch
   `feature/CLT-204-pack-extraction`. One commit per task, subject `<type>(pack-extraction): <TaskID> <summary> (CLT-204)`,
@@ -82,8 +81,8 @@ implementation before Miguel confirms them.**
     `src/shared/data/repositories.ts` (both factories: `createMemoryObjectStore({}, { assertKey: assertContentKey })`),
     `src/server.ts` (`createConfiguredObjectStore(contentConfigOf(env).storeConfig, { assertKey: assertContentKey })`).
 
-- [ ] T004 [P] Pack manifest: `indexRel` may be `""` (Needs Miguel A, default; FR-008; research R20).
-  `feat(v2-format)`. **Replace this task if Miguel picks an alternative.** Changes CLT-202's shipped schema: must be
+- [ ] T004 [P] Pack manifest: `indexRel` may be `""` (decision A; FR-008; research R20).
+  `feat(v2-format)`. Changes CLT-202's shipped schema: must be
   merged before CLT-210 copies spec 026 into the app (`src/shared/contracts/v2/`).
   - **Red first** `src/features/v2-format/__tests__/v2-format.schema.feature`: a pack manifest with `indexRel: ""` is
     valid; `"/index.html"`, `"../x"` and `"."` stay invalid; `"index.html"` stays valid.
@@ -127,7 +126,7 @@ implementation before Miguel confirms them.**
   - **Red first** `src/features/content-items/__tests__/content-items.pack-entries.service.feature` (pure functions,
     entries as plain objects like the adapter's `ZipEntry`):
     - outline of names → `keep` / `skip` / `refuse` with the editor message: `img/` skip; `__MACOSX/._a.png` skip;
-      `a/.DS_Store`, `Thumbs.db` skip; a 0-byte `empty.txt` skip (Needs Miguel B); a symlink refuse, **also when its
+      `a/.DS_Store`, `Thumbs.db` skip; a 0-byte `empty.txt` skip (decision B); a symlink refuse, **also when its
       size is 0** (symlinks are checked before the 0-byte skip); an encrypted entry refuse; `a//b`, `./a`, `...`,
       `a?b`, `a#b`, `a<TAB>b` refuse (`ZIP entry "a?b": file names can't contain \ ? # or control characters.` or the
       dot/empty-segment wording); `Sprites/Ñandú 1.PNG` keep; `jquery..min.js` keep;
@@ -136,8 +135,11 @@ implementation before Miguel confirms them.**
     - case clash: `Img/A.png` + `img/a.png` → refuse with `Two files differ only by upper/lower case: "Img/A.png" and
       "img/a.png". Rename one and upload again.`; `é` composed (NFC) + `e` + combining accent (NFD) in the same place →
       refuse; `a.png` + `b.png` keep;
-    - limits (passed in, e.g. `maxFiles: 3`, `maxBytes: 100`): 4 kept files → refuse naming "3"; declared total 101 →
-      refuse naming the byte limit; skipped entries do not count;
+    - limits (passed in, e.g. `maxFiles: 3`, `maxBytes: 100`): 4 kept files → refuse with a message naming the pack's
+      count, the limit and the setting (`The ZIP has 4 files; the limit is 3 (setting PACK_MAX_FILES).`); declared
+      total 101 → refuse naming the size, the limit and `PACK_MAX_BYTES`; skipped entries do not count; exactly at the
+      limit passes;
+    - the default limits are 2000 files and 314572800 bytes (300 MiB);
     - no kept entry → `The ZIP has no files to install.`;
     - content types: the table in contracts/extract-pack.md, case-insensitive extension, unknown →
       `application/octet-stream`; the Cache-Control constant is `public, max-age=31536000, immutable`.
@@ -154,7 +156,7 @@ implementation before Miguel confirms them.**
       .packManifest`, `indexRel` `index.html`, `patchVersion` `"2"`, `files` sorted, sizes/md5/sha256 equal the stored
       bytes, `totalBytes` = sum; result `keys` = files + manifest;
     - **book core ZIP** (`book/index.html`, `static/js/main.js` with `.publicPath='/'`): `indexRel` `book/index.html`;
-    - **lang ZIP** without `index.html`: `indexRel` `""` and the manifest validates (Needs Miguel A);
+    - **lang ZIP** without `index.html`: `indexRel` `""` and the manifest validates (decision A);
     - metadata: each object's Content-Type per extension and the immutable Cache-Control, manifest `application/json`;
     - the manifest is the last write (a recording store sees it after every file write);
     - at most 16 writes in flight (a store whose writes wait on a gate counts the peak with 40 files); `concurrency: 2`
@@ -230,7 +232,7 @@ implementation before Miguel confirms them.**
     - **local uploads driver** (temp folders for both stores): after a successful upload the multipart temp file is
       gone (moved) and the private ZIP is byte-equal to the uploaded bytes; the pack is in the content folder.
   - **Change**: `content-items.uploads.ts` (deps `contentObjects`, `logger`, `extractionTurns`, `packLimits` (default
-    50 000 / 2 GiB), `shutdownSignal?`; the new order; `storePackIcon`; clean-up over both stores per research R10;
+    2000 / 314572800), `shutdownSignal?`; the new order; `storePackIcon`; clean-up over both stores per research R10;
     error mapping; the four row fields), `index.ts` (`contentObjects`, `packLimits`, `shutdownSignal` deps; creates
     the 2-permit semaphore — not module-level state, constitution VII), `src/app.ts` (`contentObjects:
     repos.contentObjects`, `logger`), `__tests__/content-items.fence.service.steps.ts` (new deps),
@@ -238,12 +240,13 @@ implementation before Miguel confirms them.**
 
 ## Phase 5: Configuration and shutdown wiring
 
-- [ ] T011 [US3] Pack limits as settings (Needs Miguel C, default; FR-019; data-model.md "Configuration").
+- [ ] T011 [US3] Pack limits as settings (decision C; FR-019; data-model.md "Configuration").
   Depends on T010. `feat(config)`.
-  - **Red first** `src/config/__tests__/env.feature`: no setting → `PACK_MAX_FILES` 50000 and `PACK_MAX_BYTES`
-    2147483648; `PACK_MAX_FILES=10` loads; `0`, `-1`, `abc` fail naming the variable. `env-docs.feature`: both are
+  - **Red first** `src/config/__tests__/env.feature`: no setting → `PACK_MAX_FILES` 2000 and `PACK_MAX_BYTES`
+    314572800; `PACK_MAX_FILES=10` loads; `0`, `-1`, `abc` fail naming the variable. `env-docs.feature`: both are
     read and documented. `content-items.uploads.api.feature`: an app built with `packLimits: { maxFiles: 1 }` refuses
-    a 2-file ZIP with 400 naming the limit.
+    a 2-file ZIP with 400 naming the limit, the count and `PACK_MAX_FILES`. `.env.example` and `env.README.md` say the
+    defaults are deliberately low (research R0) and to raise them on the VM when a real pack is refused.
   - **Change**: `src/config/env.ts` (two keys, the rate-limit pattern), `src/config/app-options.ts` (`packLimits`),
     `src/app.ts` (`AppDeps.packLimits` → module), `.env.example`, `env.README.md`.
 

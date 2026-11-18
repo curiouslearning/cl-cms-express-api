@@ -3,7 +3,7 @@
 ## `extractPack` (`src/features/content-items/content-items.packs.ts`)
 
 ```ts
-export interface PackLimits { maxFiles: number; maxBytes: number } // defaults 50 000 and 2 GiB
+export interface PackLimits { maxFiles: number; maxBytes: number } // defaults 2000 and 314572800 (300 MiB)
 
 export interface ExtractPackInput {
   zipPath: string;            // the uploaded ZIP's temp file; read, never moved or modified
@@ -19,7 +19,7 @@ export interface ExtractPackInput {
 export interface ExtractedPack {
   manifest: PackManifest;     // spec 026, validated
   keys: string[];             // every content key written (files + manifest), for the caller's clean-up
-  skippedEmpty: string[];     // 0-byte entries skipped (Needs Miguel B)
+  skippedEmpty: string[];     // 0-byte entries skipped (decision B)
   durationMs: number;
 }
 
@@ -83,7 +83,7 @@ export function storePackIcon(input: {
   ids; full list research R15):
   - `400 BAD_REQUEST` (`PackEntryError`): e.g. `ZIP entry "a\b.png": file names can't contain \ ? # or control
     characters.`, `Two files differ only by upper/lower case: "Img/A.png" and "img/a.png". Rename one and upload
-    again.`, `The ZIP has 61 000 files; the limit is 50 000.`
+    again.`, `The ZIP has 2 450 files; the limit is 2 000 (setting PACK_MAX_FILES).`
   - `409 CONFLICT` (`PackConflictError`): `This upload's files already exist in the content store. Upload again.`
   - `503 SERVICE_UNAVAILABLE` (`PackStoreError`, `PackAbortedError`): `Could not store "img/a.png" from the ZIP. Nothing
     was kept; try again.` / `The server is restarting. Upload again in a minute.`

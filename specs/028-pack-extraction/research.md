@@ -36,6 +36,22 @@
 
 ## Agent decisions (reviewed 2026-11-18 by tech lead, analyst and architect)
 
+## Confirmed by Miguel 2026-11-18 (spec.md "Decisions confirmed by Miguel", A to D)
+
+### R0. The four decisions
+
+- **A**: an empty `indexRel` is allowed in the spec 026 pack manifest (schema form R20). Must merge before CLT-210.
+- **B**: 0-byte files are skipped, as the POC did; the count is logged, each name at debug level.
+- **C**: size and count limits, deliberately low: `PACK_MAX_FILES` = 2000, `PACK_MAX_BYTES` = 314572800 (300 MiB), env
+  settings, raised only when a real pack needs it. Measured on the 212 POC pack ZIPs in `Curious-Learning-Deploy/assets`
+  (checked again with Python `zipfile`, 2026-11-18): at most 707 files
+  (`standalone-games/crwp-book-my-first-day-at-the-market-lang-hindi.zip`), at most 57 849 945 bytes ≈ 55 MiB unpacked
+  (`crwp-book-the-umbrellas.zip`); `ftm-core.zip` 169 files, 28 678 823 bytes ≈ 27 MiB. The caps are about 3× and 5×
+  the largest measured. The ticket expects engine packs with "thousands of files" (not measured): OA-1 checks the
+  biggest real engine pack, and if it is refused the setting is raised on the VM (no code change). The refusal names
+  the limit, the pack's own count or size, and the setting.
+- **D**: case clashes (lower case + NFC) are refused on every store, before any write (R11).
+
 ### R6. ZIP library: `yauzl` (new runtime dependency)
 
 - **Checked first**: `package.json` has `fflate` (small in-memory ZIPs: test fixtures and previews, `unzipSync`). No other
@@ -161,14 +177,14 @@ private put. Upload order:
 - **Classification order**: folder → `__MACOSX` / clutter → symlink → encrypted → spec 026 path rule → length limits →
   0-byte skip → duplicate. Symlinks are refused before the 0-byte skip (a symlink entry's data is its target path, but
   an empty one must not slip through as "skipped").
-- **Case clash (Needs Miguel D, default)**: two kept paths whose `path.normalize('NFC').toLowerCase()` are equal →
+- **Case clash (decision D)**: two kept paths whose `path.normalize('NFC').toLowerCase()` are equal →
   `PackEntryError` naming both. Replaces the local driver's per-segment `readdir` check (which raced with concurrent
   writes and only ran on one driver). Wider than the ticket's AC7 (local only); reason: iOS and Windows storage is
   usually case-insensitive, and GCS would accept both.
 - **Length limits**: the content key (`packFilePath(id, path)`) at most 1024 bytes in UTF-8 (GCS object name limit),
   each path segment at most 255 bytes (common file-system name limit on devices).
-- **Size and count limits (Needs Miguel C, default)**: kept entries ≤ `PACK_MAX_FILES` (50 000) and the sum of declared
-  `uncompressedSize` of kept entries ≤ `PACK_MAX_BYTES` (2 GiB). `validateEntrySizes` makes the declared sizes binding.
+- **Size and count limits (decision C, R0)**: kept entries ≤ `PACK_MAX_FILES` (2000) and the sum of declared
+  `uncompressedSize` of kept entries ≤ `PACK_MAX_BYTES` (314572800, 300 MiB). `validateEntrySizes` makes the declared sizes binding.
   Configurable like the rate limits (`src/config/env.ts` → `app-options.ts` → `createApp`), rechecked against OA-1.
 
 ### R12. Concurrency and memory
@@ -201,7 +217,7 @@ private put. Upload order:
 
 | Domain error | HTTP | Example message (short; the CMS toast shows for 2.6 s) |
 | --- | --- | --- |
-| `PackEntryError` (bad ZIP, entry refused, limits) | 400 `BadRequestError` | `ZIP entry "a\b.png": file names can't contain \ ? # or control characters.` / `ZIP entry "../x.js" points outside the pack. Remove it and upload again.` / `ZIP entry "link" is a shortcut (symbolic link). Replace it with the real file.` / `Two files differ only by upper/lower case: "Img/A.png" and "img/a.png". Rename one and upload again.` / `The ZIP has 61 000 files; the limit is 50 000.` / `The ZIP unpacks to 2.4 GiB; the limit is 2 GiB.` / `The ZIP has no files to install.` / `The ZIP is damaged ("img/a.png" fails its checksum). Make the ZIP again.` |
+| `PackEntryError` (bad ZIP, entry refused, limits) | 400 `BadRequestError` | `ZIP entry "a\b.png": file names can't contain \ ? # or control characters.` / `ZIP entry "../x.js" points outside the pack. Remove it and upload again.` / `ZIP entry "link" is a shortcut (symbolic link). Replace it with the real file.` / `Two files differ only by upper/lower case: "Img/A.png" and "img/a.png". Rename one and upload again.` / `The ZIP has 2 450 files; the limit is 2 000 (setting PACK_MAX_FILES).` / `The ZIP unpacks to 412 MiB; the limit is 300 MiB (setting PACK_MAX_BYTES).` / `The ZIP has no files to install.` / `The ZIP is damaged ("img/a.png" fails its checksum). Make the ZIP again.` |
 | `PackConflictError` (object already exists) | 409 `ConflictError` | `This upload's files already exist in the content store. Upload again.` (no key, no id) |
 | `PackStoreError` (write, checksum mismatch, manifest validation) | 503 `ServiceUnavailableError` | `Could not store "img/a.png" from the ZIP. Nothing was kept; try again.` |
 | `PackAbortedError` (shutdown) | 503 | `The server is restarting. Upload again in a minute.` |
@@ -237,7 +253,7 @@ private put. Upload order:
 - Nullable `pack_bytes bigint`, `pack_file_count integer`, `icon_bytes integer`, `icon_sha256 text` on `content_items`.
   Expand-only. Down drops the four columns with a `-- guard: column content_items.<c>` each; row in `docs/migrations.md`.
 
-### R20. Schema form for an empty `indexRel` (Needs Miguel A)
+### R20. Schema form for an empty `indexRel` (decision A)
 
 - `"indexRel": { "type": "string", "anyOf": [ { "$ref": "#/$defs/filePath" }, { "maxLength": 0 } ] }`.
 - Why this form: the drift test (`v2-format.drift.steps.ts`, `typeOf` :122-127) takes `type` first and only joins
@@ -252,7 +268,7 @@ private put. Upload order:
   writes to it. **Confirmed.** It is not yet passed to `contentItemsModule` (`src/app.ts` :402-431).
 - POC `PACK_PATCH_VERSION` is at :48 (ticket ~:42); rewrites at :100-102 and :220. **Close enough.**
 - No lint rule or test enforces a file-size (line) limit; extraction gets its own modules anyway.
-- `indexRel` for packs without `index.html`: POC `""`, spec 026 schema refuses it. **Contradiction** → Needs Miguel A.
+- `indexRel` for packs without `index.html`: POC `""`, spec 026 schema refuses it. **Contradiction** → decision A.
 - The POC skips 0-byte files and names containing `..`, strips a leading `/`, converts `\`. We follow the ticket (fail)
-  for `/` and `\`, the POC for 0-byte files (Needs Miguel B), and keep `..`-containing names (R8).
+  for `/` and `\`, the POC for 0-byte files (decision B), and keep `..`-containing names (R8).
 - The local uploads driver moves the temp file (`renameSync`); extraction must run first (R10). Not in the ticket.

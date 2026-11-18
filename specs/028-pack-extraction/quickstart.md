@@ -52,8 +52,9 @@ RSS during the extraction is less than 50 MB above the RSS just before the uploa
 ## 5. After deploy to test (operational, Miguel or the orchestrator)
 
 - **OA-1**: upload the biggest engine pack; read `durationMs`, `files` and `bytes` in the `pack extracted` log line and
-  record them as a comment on CLT-204. Over ~60 s, or uploads start failing: open a job ticket. Recheck the
-  `PACK_MAX_FILES` / `PACK_MAX_BYTES` defaults against these numbers.
+  record them as a comment on CLT-204. Over ~60 s, or uploads start failing: open a job ticket. The pack must fit the
+  caps `PACK_MAX_FILES` = 2000 and `PACK_MAX_BYTES` = 300 MiB; if the upload is refused with "the limit is ...
+  (setting PACK_MAX_...)", raise that setting on the VM (no code change) and upload again.
 - **OA-2** byte-for-byte: for one FTM pack and one CRWP pack, extract the same ZIP with the POC (`ensurePack` output
   in `.data/pack-cache/<id>-v<n>-hp2/`) and download the API's pack
   (`gsutil -m cp -r gs://cl-cms-test-content/static/packs/<itemId>/files ./api`), then

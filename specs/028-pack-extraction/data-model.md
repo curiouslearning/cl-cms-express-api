@@ -32,7 +32,7 @@ Not part of the `ContentItem` API response (spec FR-016). The repository interfa
 | `itemId` | the content item id (UUID from `generateId`) |
 | `version` | the item version |
 | `patchVersion` | `"2"` (the POC rewrite version, research R8) |
-| `indexRel` | the POC's `findIndexHtml` result; `""` when none (Needs Miguel A; schema form research R20) |
+| `indexRel` | the POC's `findIndexHtml` result; `""` when none (decision A; schema form research R20) |
 | `files[]` | one per stored file: `path` (the entry name), `size`, `md5`, `sha256` (lowercase hex, of the stored bytes); sorted by `path`, code-unit order |
 | `totalBytes` | sum of `files[].size` |
 
@@ -61,7 +61,7 @@ The ZIP is not copied to the content store. The private uploads store keeps its 
 | 5 | encrypted | refuse 400 |
 | 6 | breaks `PACK_FILE_PATH_PATTERN` (empty or dot-only segment, control char, `?`, `#`) | refuse 400 |
 | 7 | `packFilePath(id, path)` over 1024 bytes UTF-8, or a segment over 255 bytes | refuse 400 |
-| 8 | uncompressed size 0 | skip (Needs Miguel B), name logged at debug |
+| 8 | uncompressed size 0 | skip (decision B), name logged at debug |
 | 9 | same name as an earlier kept entry | refuse 400 |
 | 10 | otherwise | keep |
 
@@ -70,14 +70,14 @@ adapter turns it into `ZipEntryError(name, reason)` → 400 naming the entry (re
 
 Then, over the kept entries:
 
-- two paths equal after `normalize('NFC').toLowerCase()` → refuse 400 naming both (Needs Miguel D);
-- count > `PACK_MAX_FILES` (50 000) or sum of `uncompressedSize` > `PACK_MAX_BYTES` (2 GiB) → refuse 400 naming the
-  limit (Needs Miguel C);
+- two paths equal after `normalize('NFC').toLowerCase()` → refuse 400 naming both (decision D);
+- count > `PACK_MAX_FILES` (2000) or sum of `uncompressedSize` > `PACK_MAX_BYTES` (300 MiB) → refuse 400 naming the
+  limit, the pack's count or size, and the setting (decision C);
 - none kept → refuse 400 ("The ZIP has no files to install.").
 
 ## Configuration (new settings, `src/config/env.ts`)
 
 | Variable | Default | Rule |
 | --- | --- | --- |
-| `PACK_MAX_FILES` | `50000` | positive integer |
-| `PACK_MAX_BYTES` | `2147483648` (2 GiB) | positive integer |
+| `PACK_MAX_FILES` | `2000` | positive integer; about 3× the largest measured POC pack (707 files, research R0) |
+| `PACK_MAX_BYTES` | `314572800` (300 MiB) | positive integer; about 5× the largest measured (≈ 55 MiB); raise when a real pack needs it |
