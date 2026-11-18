@@ -121,7 +121,7 @@ allowed; B 0-byte files skipped; C limits 2000 files / 300 MiB (env settings); D
     - `PACK_PATCH_VERSION` is `"2"`.
   - **Change**: `src/features/content-items/content-items.pack-rewrites.ts` (new).
 
-- [ ] T007 [P] [US1] [US3] Entry rules, case clash, limits and content types (data-model.md "Entry classification";
+- [X] T007 [P] [US1] [US3] Entry rules, case clash, limits and content types (data-model.md "Entry classification";
   research R11, R15; FR-005, FR-006, FR-007, FR-009, FR-019). `feat(content-items)`.
   - **Red first** `src/features/content-items/__tests__/content-items.pack-entries.service.feature` (pure functions,
     entries as plain objects like the adapter's `ZipEntry`):
