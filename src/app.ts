@@ -407,6 +407,7 @@ export function buildCms({
         languages: repos.languages,
         listPinnedVersions: manifests.pinnedVersions,
         objects: repos.objects,
+        contentObjects: repos.contentObjects,
         logger,
         claims: repos.uploadClaims,
         createPreview: previews.create,

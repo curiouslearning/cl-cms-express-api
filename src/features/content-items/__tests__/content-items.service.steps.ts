@@ -7,12 +7,14 @@ import { createMemoryObjectStore, type ObjectSeed } from '@/shared/storage/objec
 import { featurePath } from '@test/support/test-app';
 import { createMockEnginesRepository } from '@/features/engines';
 import { createMockLanguagesRepository } from '@/features/languages';
+import { assertContentKey } from '@/features/v2-format';
 import type { ContentItemsRepository } from '../content-items.repository';
 import { contentItemBlobs, fixtureZip } from '../content-items.blobs';
 import { createMockUploadClaimsRepository } from '../content-items.claims.repository.mock';
 import { contentItemsFixtures } from '../content-items.fixtures';
 import { createMockContentItemsRepository } from '../content-items.repository.mock';
 import { createContentItemsService } from '../content-items.service';
+import { createSemaphore } from '../content-items.packs';
 import { createUploadService, type UploadClaim, type UploadService } from '../content-items.uploads';
 import type { ContentItemRecord } from '../content-items.repository';
 import type { DemotionResult, PromotionResult, SupersededReport } from '../content-items.types';
@@ -171,6 +173,9 @@ defineFeature(feature, (test) => {
         claims: createMockUploadClaimsRepository(),
         engines,
         languageExists: () => Promise.resolve(true),
+        contentObjects: createMemoryObjectStore({}, { assertKey: assertContentKey }),
+        logger: { info: () => undefined, warn: () => undefined, debug: () => undefined },
+        extractionTurns: createSemaphore(2),
         present: items.present,
         now: () => uploadClock,
       });

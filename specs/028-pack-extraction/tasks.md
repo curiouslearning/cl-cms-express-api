@@ -205,7 +205,7 @@ allowed; B 0-byte files skipped; C limits 2000 files / 300 MiB (env settings); D
 
 ## Phase 4: User Stories 1–4 — the upload writes the pack and the icon
 
-- [ ] T010 [US1] [US2] [US3] [US4] Upload extracts the pack, stores the icon and records the stats (research R10, R14,
+- [X] T010 [US1] [US2] [US3] [US4] Upload extracts the pack, stores the icon and records the stats (research R10, R14,
   R15; FR-001, FR-010, FR-011, FR-014, FR-016, FR-018). Depends on T005, T008, T009. `feat(content-items)`.
   - **Red first** `content-items.uploads.api.feature` (API harness: memory stores; steps to read `contentObjects` and
     `objects` by key and to count their writes, added to `test/support/api-steps.ts`):

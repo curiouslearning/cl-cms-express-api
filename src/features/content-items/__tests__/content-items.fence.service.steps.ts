@@ -5,6 +5,7 @@ import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber'
 import { featurePath } from '@test/support/test-app';
 import { createMockEnginesRepository, type EnginesRepository } from '@/features/engines';
 import { createMockLanguagesRepository } from '@/features/languages';
+import { assertContentKey } from '@/features/v2-format';
 import { createMemoryObjectStore, type ObjectStore } from '@/shared/storage/object-store';
 import { fixtureZip } from '../content-items.blobs';
 import type { UploadClaimsRepository } from '../content-items.claims.repository';
@@ -12,6 +13,7 @@ import { createMockUploadClaimsRepository } from '../content-items.claims.reposi
 import type { ContentItemRecord, ContentItemsRepository } from '../content-items.repository';
 import { createMockContentItemsRepository } from '../content-items.repository.mock';
 import { createContentItemsService } from '../content-items.service';
+import { createSemaphore } from '../content-items.packs';
 import { createUploadService, type UploadClaim, type UploadService } from '../content-items.uploads';
 import type { UploadFields } from '../content-items.validation';
 
@@ -91,6 +93,9 @@ const steps: StepDefinitions = ({ given, when, then }) => {
       claims,
       engines,
       languageExists: () => Promise.resolve(true),
+      contentObjects: createMemoryObjectStore({}, { assertKey: assertContentKey }),
+      logger: { info: () => undefined, warn: () => undefined, debug: () => undefined },
+      extractionTurns: createSemaphore(2),
       present: items.present,
     });
   });

@@ -553,3 +553,116 @@ Feature: Content uploads API
     Then the first upload should have answered 201
     When a third identical upload with the key "race-1" arrives
     Then it should replay the first upload with 200
+
+  # Spec 028 (CLT-204): every upload also extracts its pack into the public content store.
+
+  Scenario: A language upload stores its pack and icon in the content store and records them
+    Given I am signed in as an editor
+    And the stores record their writes
+    When I upload to "/api/content-items" with:
+      | field      | value |
+      | kind       | lang  |
+      | engineSlug | ftm   |
+      | langCode   | fr    |
+      | file       | @zip  |
+      | icon       | @png  |
+    Then the response status should be 201
+    And the uploaded item's pack manifest should be valid and every listed file stored
+    And the content store should hold the uploaded item's icon as "@png" typed "image/png" with Cache-Control "public, max-age=31536000, immutable"
+    And the content store should hold no ZIP
+    And the uploads store should still hold the uploaded item's ZIP and icon
+    And the uploaded item should record its pack and the icon "@png"
+    And the response item should not show the pack statistics
+
+  Scenario: An engine upload records its pack and no icon
+    Given I am signed in as an editor
+    When I upload to "/api/content-items" with:
+      | field      | value  |
+      | kind       | engine |
+      | engineSlug | ftm    |
+      | file       | @zip   |
+    Then the response status should be 201
+    And the uploaded item's pack manifest should be valid and every listed file stored
+    And the uploaded item should record its pack and no icon
+
+  Scenario Outline: A refused ZIP is answered 400 and leaves both stores as they were
+    Given I am signed in as an editor
+    And the content store holds "static/ping.txt"
+    And the stores record their writes
+    When I upload to "/api/content-items" with:
+      | field      | value  |
+      | kind       | lang   |
+      | engineSlug | ftm    |
+      | langCode   | fr     |
+      | file       | <zip>  |
+      | icon       | @png   |
+    Then the response status should be 400
+    And the error message should mention "<message>"
+    And both stores should hold only what they held before
+    When I GET "/api/content-items"
+    Then the response should be a list of 13 items
+
+    Examples:
+      | zip         | message                                                                     |
+      | @zip-slip   | ZIP entry "../evil.js" points outside the pack. Remove it and upload again. |
+      | @case-clash | Two files differ only by upper/lower case: "Img/A.png" and "img/a.png".     |
+
+  Scenario: A content store failing halfway is answered 503 and leaves both stores as they were
+    Given I am signed in as an editor
+    And the content store holds "static/ping.txt"
+    And the stores record their writes
+    And the content store fails its 1st write
+    When I upload to "/api/content-items" with:
+      | field      | value |
+      | kind       | lang  |
+      | engineSlug | ftm   |
+      | langCode   | fr    |
+      | file       | @zip  |
+      | icon       | @png  |
+    Then the response status should be 503
+    And the error message should be like "^Could not store \".+\" from the ZIP\. Nothing was kept; try again\.$" and name no key or id
+    And both stores should hold only what they held before
+    When I GET "/api/content-items"
+    Then the response should be a list of 13 items
+
+  Scenario: A private ZIP write failing after the extraction removes the pack (manifest first) and the content icon
+    Given I am signed in as an editor
+    And the stores record their writes
+    And the uploads store fails to store ZIPs
+    When I upload to "/api/content-items" with:
+      | field      | value |
+      | kind       | lang  |
+      | engineSlug | ftm   |
+      | langCode   | fr    |
+      | file       | @zip  |
+      | icon       | @png  |
+    Then the response status should be 500
+    And the first content delete should be the pack manifest, and every content write deleted
+    And both stores should hold only what they held before
+
+  Scenario: A replayed upload writes nothing to either store
+    Given I am signed in as an editor
+    And the stores record their writes
+    When I upload to "/api/content-items" with the idempotency key "pack-replay-1":
+      | field      | value |
+      | kind       | lang  |
+      | engineSlug | ftm   |
+      | langCode   | fr    |
+      | file       | @zip  |
+    Then the response status should be 201
+    Given I forget the recorded writes
+    When I upload to "/api/content-items" with the idempotency key "pack-replay-1":
+      | field      | value |
+      | kind       | lang  |
+      | engineSlug | ftm   |
+      | langCode   | fr    |
+      | file       | @zip  |
+    Then the response status should be 200
+    And the response field "deduped" should equal true
+    And no store should have been written
+
+  Scenario: Closing the browser tab during the extraction does not stop the upload
+    Given I am signed in as an editor
+    And content store writes wait until released
+    When a language upload is sent and the client disconnects while its pack is being extracted
+    Then there should eventually be 3 "ftm" "fr" language packs
