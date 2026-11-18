@@ -1,6 +1,6 @@
 import { defineFeature, loadFeature } from 'jest-cucumber';
 import { featurePath } from '@test/support/test-app';
-import { appId, appKey, iconPath, indexPath, languagePath, packFilePath, packManifestPath } from '..';
+import { appId, appKey, assertContentKey, iconPath, indexPath, languagePath, packFilePath, packManifestPath } from '..';
 
 const feature = loadFeature(featurePath(__dirname, 'v2-format.paths.feature'));
 
@@ -99,6 +99,53 @@ defineFeature(feature, (test) => {
   test('An empty app key is refused', ({ then }) => {
     then(/^building the app key of "(.*)" and no book should fail naming the (.*)$/, (engine: string, part: string) => {
       expect(() => appKey(engine, null)).toThrow(`Invalid ${part}`);
+    });
+  });
+
+  test('The content store accepts every key the v2 path helpers build (spec 028)', ({ then }) => {
+    then(/^the content key "(.*)" should be accepted$/, (key: string) => {
+      expect(() => {
+        assertContentKey(key);
+      }).not.toThrow();
+    });
+  });
+
+  test('The content store refuses keys outside static/ or that break the path rule (spec 028)', ({ then }) => {
+    then(/^the content key "(.*)" should be refused$/, (key: string) => {
+      // Gherkin keeps `\\` as two characters; the scenario means one backslash.
+      expect(() => {
+        assertContentKey(key.replaceAll('\\\\', '\\'));
+      }).toThrow(/Invalid object key/);
+    });
+  });
+
+  test('The content store refuses a control character in a key (spec 028)', ({ then }) => {
+    then(/^the content key "(.*)" with (.*) inside should be refused$/, (key: string, name: string) => {
+      const char = CONTROL[name];
+      if (char === undefined) throw new Error(`Unknown control character "${name}"`);
+      expect(() => {
+        assertContentKey(`${key}${char}b`);
+      }).toThrow(/Invalid object key/);
+    });
+  });
+
+  test('The content store accepts keys up to 1024 bytes in UTF-8 (spec 028)', ({ then, and }) => {
+    // `static/` (7 bytes) + `ñ` (2 bytes each) + `a` to pad: the limit counts UTF-8 bytes, not characters.
+    const keyOf = (bytes: number): string => {
+      const rest = bytes - 'static/'.length;
+      return `static/${'ñ'.repeat(Math.floor(rest / 2))}${'a'.repeat(rest % 2)}`;
+    };
+    then(/^a content key of (\d+) bytes in UTF-8 should be accepted$/, (bytes: string) => {
+      expect(Buffer.byteLength(keyOf(Number(bytes)))).toBe(Number(bytes));
+      expect(() => {
+        assertContentKey(keyOf(Number(bytes)));
+      }).not.toThrow();
+    });
+    and(/^a content key of (\d+) bytes in UTF-8 should be refused$/, (bytes: string) => {
+      expect(Buffer.byteLength(keyOf(Number(bytes)))).toBe(Number(bytes));
+      expect(() => {
+        assertContentKey(keyOf(Number(bytes)));
+      }).toThrow(/Invalid object key/);
     });
   });
 });

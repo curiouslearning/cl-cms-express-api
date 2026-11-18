@@ -148,6 +148,13 @@ const envShape = z.object({
    * (checked at start-up in Postgres mode).
    */
   MCP_UPSERT_CONCURRENCY: z.coerce.number().int().positive().default(1),
+  /**
+   * The most files one uploaded pack may have (spec 028, decision C). Deliberately low (about 3x the largest measured
+   * POC pack); raise it on the VM when a real pack is refused.
+   */
+  PACK_MAX_FILES: z.coerce.number().int().positive().default(2000),
+  /** The most bytes one uploaded pack may unpack to (default 300 MiB, about 5x the largest measured POC pack). */
+  PACK_MAX_BYTES: z.coerce.number().int().positive().default(314_572_800),
   /** How long in-flight requests may take to finish after SIGTERM before the process exits 1. */
   SHUTDOWN_TIMEOUT_MS: z.coerce.number().int().positive().default(10_000),
 });

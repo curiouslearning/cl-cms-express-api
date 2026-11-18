@@ -55,3 +55,31 @@ Feature: Object store drivers (spec 009)
   Scenario: The local driver writes seed objects; the GCS driver never does
     Then a local store opened with a seed should hold it
     And a GCS store opened with a seed should not write it
+
+  Scenario: A put without options sends exactly the usual write stream options (spec 028)
+    When I put the bytes "x" as "words/w1/audio.mp3" with the type "audio/mpeg"
+    Then the last write stream options should be exactly content type "audio/mpeg" and not resumable
+
+  Scenario: A create-only put sends the "no object yet" precondition and refuses an existing object (spec 028)
+    When I put the bytes "first" as "words/w1/audio.mp3" with the type "audio/mpeg" only if absent
+    Then the last write stream should carry the precondition ifGenerationMatch 0
+    When I put the bytes "second" as "words/w1/audio.mp3" with the type "text/plain" only if absent
+    Then the put should be refused because the object exists
+    And reading "words/w1/audio.mp3" should give "first" typed "audio/mpeg"
+
+  Scenario: Cache-Control is sent as object metadata and read back (spec 028)
+    When I put the bytes "x" as "words/w1/audio.mp3" with the type "audio/mpeg" and Cache-Control "public, max-age=60"
+    Then the last write stream should carry the metadata Cache-Control "public, max-age=60"
+    And reading "words/w1/audio.mp3" should report Cache-Control "public, max-age=60"
+
+  Scenario: A stream is uploaded and its size and MD5 reported (spec 028)
+    When I put a stream of "hello" as "words/w1/audio.mp3" with the type "audio/mpeg"
+    Then the put should report 5 bytes
+    And the put should report the checksum "md5:5d41402abc4b2a76b9719d911017c592"
+    And reading "words/w1/audio.mp3" should give "hello" typed "audio/mpeg"
+
+  Scenario: A store built with its own key rule uses it (spec 028)
+    Given a GCS object store over a fake bucket that accepts keys starting with "static/"
+    When I put the bytes "x" as "static/Upper Case.png" with the type "image/png"
+    Then reading "static/Upper Case.png" should give "x" typed "image/png"
+    And putting the key "zips/a.zip" should be refused

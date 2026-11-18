@@ -2,7 +2,8 @@ import js from '@eslint/js';
 import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
-  { ignores: ['dist', 'coverage', 'node_modules', '.specify', '.claude'] },
+  // The pack-rewrite golden files are sample game files (input and POC output), not source code.
+  { ignores: ['dist', 'coverage', 'node_modules', '.specify', '.claude', 'src/**/__tests__/fixtures/pack-rewrites/**'] },
   js.configs.recommended,
   ...tseslint.configs.strictTypeChecked,
   {

@@ -1,12 +1,13 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { Readable } from 'node:stream';
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
 import { fakeGcsBucket as fakeBucket, type FakeGcsObject as FakeObject } from '@test/support/fake-gcs-bucket';
 import { featurePath } from '@test/support/test-app';
 import { loadObjectStoreConfig, objectStoreConfigOf } from '@/config/env';
-import { createGcsObjectStore } from '../gcs-object-store';
-import type { ObjectStore, StoredObject } from '../object-store';
+import { createGcsObjectStore, type GcsWriteOptions } from '../gcs-object-store';
+import { ObjectExistsError, type ObjectStore, type StoredObject } from '../object-store';
 import { createConfiguredObjectStore, describeObjectStore } from '../object-store-config';
 
 const parseEnv = (list: string): NodeJS.ProcessEnv =>
@@ -24,6 +25,8 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   let put: { size: number; checksum: string } | undefined;
   let reads: { downloads: number };
   let scratch: string | undefined;
+  let writes: GcsWriteOptions[];
+  let refused: unknown;
 
   afterEach(() => {
     if (scratch) rmSync(scratch, { recursive: true, force: true });
@@ -39,8 +42,57 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     objects = new Map();
     failures = {};
     reads = { downloads: 0 };
-    store = createGcsObjectStore(fakeBucket(objects, failures, reads));
+    writes = [];
+    store = createGcsObjectStore(fakeBucket(objects, failures, reads, writes));
     put = undefined;
+    refused = undefined;
+  });
+
+  given(/^a GCS object store over a fake bucket that accepts keys starting with "(.*)"$/, (prefix: string) => {
+    store = createGcsObjectStore(fakeBucket(objects, failures, reads, writes), {
+      assertKey: (key) => {
+        if (!key.startsWith(prefix)) throw new Error(`Invalid object key "${key}"`);
+      },
+    });
+  });
+
+  when(/^I put the bytes "(.*)" as "(.*)" with the type "(.*)" only if absent$/, async (text: string, key: string, type: string) => {
+    try {
+      put = await store.putBytes(key, new TextEncoder().encode(text), type, { ifAbsent: true });
+    } catch (error: unknown) {
+      refused = error;
+    }
+  });
+
+  when(
+    /^I put the bytes "(.*)" as "(.*)" with the type "(.*)" and Cache-Control "(.*)"$/,
+    async (text: string, key: string, type: string, cacheControl: string) => {
+      put = await store.putBytes(key, new TextEncoder().encode(text), type, { cacheControl });
+    },
+  );
+
+  when(/^I put a stream of "(.*)" as "(.*)" with the type "(.*)"$/, async (text: string, key: string, type: string) => {
+    put = await store.putStream(key, Readable.from([Buffer.from(text)]), type);
+  });
+
+  then(/^the last write stream options should be exactly content type "(.*)" and not resumable$/, (type: string) => {
+    expect(writes.at(-1)).toEqual({ contentType: type, resumable: false });
+  });
+
+  then(/^the last write stream should carry the precondition ifGenerationMatch (\d+)$/, (generation: string) => {
+    expect(writes.at(-1)?.preconditionOpts).toEqual({ ifGenerationMatch: Number(generation) });
+  });
+
+  then(/^the last write stream should carry the metadata Cache-Control "(.*)"$/, (cacheControl: string) => {
+    expect(writes.at(-1)?.metadata).toEqual({ cacheControl });
+  });
+
+  then('the put should be refused because the object exists', () => {
+    expect(refused).toBeInstanceOf(ObjectExistsError);
+  });
+
+  then(/^reading "(.*)" should report Cache-Control "(.*)"$/, async (key: string, cacheControl: string) => {
+    expect((await store.get(key))?.cacheControl).toBe(cacheControl);
   });
 
   given(/^the bucket holds "(.*)" with no content type$/, (key: string) => {
@@ -51,7 +103,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     failures.readCode = Number(code);
   });
 
-  when(/^I put the bytes "(.*)" as "(.*)" with the type "(.*)"$/, async (text: string, key: string, type: string) => {
+  when(/^I put the bytes "(.*)" as "(.*)" with the type "([^"]*)"$/, async (text: string, key: string, type: string) => {
     put = await store.putBytes(key, new TextEncoder().encode(text), type);
   });
 
@@ -99,8 +151,10 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   });
 
   then(/^putting the key "(.*)" should be refused$/, async (key: string) => {
+    const before = objects.size;
     await expect(store.putBytes(key, new Uint8Array(1), 'audio/mpeg')).rejects.toThrow('Invalid object key');
-    expect(objects.size).toBe(0);
+    expect(objects.has(key)).toBe(false);
+    expect(objects.size).toBe(before);
   });
 
   then(/^the configuration "(.*)" should open the bucket "(.*)"$/, async (list: string, bucket: string) => {

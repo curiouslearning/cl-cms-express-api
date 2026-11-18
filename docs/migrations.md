@@ -151,6 +151,7 @@ when the dropped object holds data.
 | 0012_apps_schema_fetched_at | column `apps.schema_fetched_at` | column (refetched on demand) |
 | 0013_session-profile | columns `sessions.picture`, `sessions.name` | both columns (restored at the next sign-in) |
 | 0014_schema_builder | columns `app_contents.synced_at`, `apps.active_schema_id`; tables `app_content_references`, `app_content_versions`, `app_schema_activations`, `app_schema_versions` | all six (spec 017) |
+| 0023_content_item_pack_stats | columns `content_items.pack_bytes`, `pack_file_count`, `icon_bytes`, `icon_sha256` | all four (spec 028; recomputable from the content bucket) |
 
 On a deployed database the API adds rows at start-up (the admins of `CMS_DEPLOYMENT=test`; the publishing state on first use), so
 rolling back past `0002_users` or `0007_publishing` there always needs `--allow-data-loss`: in practice, never. The same

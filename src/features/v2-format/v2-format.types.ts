@@ -87,6 +87,7 @@ export interface PackManifest {
   itemId: string;
   version: number;
   patchVersion: string;
+  /** The entry file (e.g. `index.html`) inside the pack; `""` when the pack has none (spec 028 decision A). */
   indexRel: string;
   files: PackFile[];
   totalBytes: number;

@@ -162,6 +162,13 @@
       "when": 1794602837921,
       "tag": "0022_mcp_oauth",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1794980412251,
+      "tag": "0023_content_item_pack_stats",
+      "breakpoints": true
     }
   ]
 }

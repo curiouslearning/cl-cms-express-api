@@ -89,3 +89,39 @@ Feature: Bucket path rules of the v2 format (spec 026, CLT-202 AC6, AC8)
 
   Scenario: An empty app key is refused
     Then building the app key of "" and no book should fail naming the engine slug
+
+  Scenario Outline: The content store accepts every key the v2 path helpers build (spec 028)
+    Then the content key "<key>" should be accepted
+
+    Examples:
+      | key                                                                  |
+      | static/packs/7c9e6679-7425-40de-944b-e07fc1f90ae7/files/index.html   |
+      | static/packs/AbC/files/Sprites/Ñandú 1.png                           |
+      | static/icons/AbC.png                                                 |
+      | static/ping.txt                                                      |
+      | static/v2/index.json                                                 |
+      | static/v2/languages/spanish.json                                     |
+      | static/packs/pack-1/files/img/cat 1 (big).png                        |
+      | static/packs/3f1c2a9e-0b7d-4c55-9e0a-1b2c3d4e5f60/manifest.json      |
+
+  Scenario Outline: The content store refuses keys outside static/ or that break the path rule (spec 028)
+    Then the content key "<key>" should be refused
+
+    Examples:
+      | key          |
+      | packs/x      |
+      | static/      |
+      | static//x    |
+      | static/../x  |
+      | static/a\\b  |
+      | static/a?b   |
+      | static/a#b   |
+      | static/./x   |
+      | zips/x.zip   |
+
+  Scenario: The content store refuses a control character in a key (spec 028)
+    Then the content key "static/a" with TAB inside should be refused
+
+  Scenario: The content store accepts keys up to 1024 bytes in UTF-8 (spec 028)
+    Then a content key of 1024 bytes in UTF-8 should be accepted
+    And a content key of 1025 bytes in UTF-8 should be refused

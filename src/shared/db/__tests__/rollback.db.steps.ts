@@ -333,6 +333,10 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     await db().execute(sql`update languages set ${sql.identifier(column)} = ${value} where code = ${code}`);
   });
 
+  and(/^a content item records an extracted pack of (\d+) bytes$/, async (bytes: string) => {
+    await db().execute(sql`update content_items set pack_bytes = ${Number(bytes)} where id = (select id from content_items limit 1)`);
+  });
+
   and(/^an OAuth client "(.*)" is registered$/, async (id: string) => {
     await db().execute(sql`insert into mcp_oauth_clients (id, client_name, redirect_uris, created_at) values (${id}, 'Claude', '[]', now())`);
   });
