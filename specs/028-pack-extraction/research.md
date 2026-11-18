@@ -329,3 +329,9 @@ Small fixes where the plan met the code or a library; behaviour for editors and 
   decision D). Before, such a ZIP failed with 503 on the local driver (it can never succeed there) and was accepted on
   GCS, though no device can store both. Now it is a 400 before any write: `"a" is both a file and a folder in the ZIP.
   Rename one and upload again.` Recorded as a decision in spec.md (Edge Cases).
+- **QA D3: known limitation of the local driver (development store only).** The local object store keeps each
+  object's content type in a `<file>.type` sidecar next to it, so a pack holding both `x.png` and `x.png.type` cannot be
+  stored there: the create-only write of one meets the other's sidecar and the upload fails with 409 every time. The
+  sidecar naming stays (QA: do not change it), and no small fix avoids the clash without changing where sidecars live.
+  GCS (test and production) has no sidecars and stores such a pack normally; a real pack with a file ending in
+  `.type` is not expected. If one appears in development, rename that file in the ZIP or use the GCS driver.
