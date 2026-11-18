@@ -51,29 +51,44 @@ const size = (bytes: number, round: (n: number) => number): string =>
 
 const utf8Length = (text: string): number => Buffer.byteLength(text, 'utf8');
 
-/** Editor messages (research R15): short, say what to fix, name the entry. */
+/** The most characters of an entry name an editor message shows (the CMS toast is short). */
+const MAX_SHOWN_NAME = 80;
+
+/**
+ * An entry name as messages show it: whole when short, else its start and end around "…" (80 characters at most), so
+ * an over-long name stays recognisable in a 2.6 s toast (QA D5).
+ */
+export const shownName = (name: string): string => {
+  const chars = Array.from(name);
+  if (chars.length <= MAX_SHOWN_NAME) return name;
+  const head = Math.ceil((MAX_SHOWN_NAME - 1) / 2);
+  const tail = MAX_SHOWN_NAME - 1 - head;
+  return `${chars.slice(0, head).join('')}…${chars.slice(chars.length - tail).join('')}`;
+};
+
+/** Editor messages (research R15): short, say what to fix, name the entry (shortened by `shownName`). */
 export const packMessages = {
-  forbiddenCharacters: (name: string) => `ZIP entry "${name}": file names can't contain \\ ? # or control characters.`,
+  forbiddenCharacters: (name: string) => `ZIP entry "${shownName(name)}": file names can't contain \\ ? # or control characters.`,
   emptySegment: (name: string) =>
-    `ZIP entry "${name}": a folder or file name is empty or only dots. Rename it and upload again.`,
-  outside: (name: string) => `ZIP entry "${name}" points outside the pack. Remove it and upload again.`,
-  symlink: (name: string) => `ZIP entry "${name}" is a shortcut (symbolic link). Replace it with the real file.`,
-  encrypted: (name: string) => `ZIP entry "${name}" is password-protected. Make the ZIP without a password.`,
+    `ZIP entry "${shownName(name)}": a folder or file name is empty or only dots. Rename it and upload again.`,
+  outside: (name: string) => `ZIP entry "${shownName(name)}" points outside the pack. Remove it and upload again.`,
+  symlink: (name: string) => `ZIP entry "${shownName(name)}" is a shortcut (symbolic link). Replace it with the real file.`,
+  encrypted: (name: string) => `ZIP entry "${shownName(name)}" is password-protected. Make the ZIP without a password.`,
   segmentTooLong: (name: string) =>
-    `ZIP entry "${name}": a folder or file name is longer than 255 bytes. Shorten it and upload again.`,
-  pathTooLong: (name: string) => `ZIP entry "${name}": the path is too long. Shorten it and upload again.`,
-  duplicate: (name: string) => `ZIP entry "${name}" appears twice. Make the ZIP again.`,
-  fileAndFolder: (name: string) => `"${name}" is both a file and a folder in the ZIP. Rename one and upload again.`,
+    `ZIP entry "${shownName(name)}": a folder or file name is longer than 255 bytes. Shorten it and upload again.`,
+  pathTooLong: (name: string) => `ZIP entry "${shownName(name)}": the path is too long. Shorten it and upload again.`,
+  duplicate: (name: string) => `ZIP entry "${shownName(name)}" appears twice. Make the ZIP again.`,
+  fileAndFolder: (name: string) => `"${shownName(name)}" is both a file and a folder in the ZIP. Rename one and upload again.`,
   unicodeClash: (name: string) =>
-    `Two files have the same name in different Unicode forms: "${name}". Rename one and upload again.`,
+    `Two files have the same name in different Unicode forms: "${shownName(name)}". Rename one and upload again.`,
   caseClash: (first: string, second: string) =>
-    `Two files differ only by upper/lower case: "${first}" and "${second}". Rename one and upload again.`,
+    `Two files differ only by upper/lower case: "${shownName(first)}" and "${shownName(second)}". Rename one and upload again.`,
   tooManyFiles: (files: number, limit: number) =>
     `The ZIP has ${count(files)} files; the limit is ${count(limit)} (setting PACK_MAX_FILES).`,
   tooManyBytes: (bytes: number, limit: number) =>
     `The ZIP unpacks to ${size(bytes, Math.ceil)}; the limit is ${size(limit, Math.round)} (setting PACK_MAX_BYTES).`,
   noFiles: () => 'The ZIP has no files to install.',
-  damaged: (name: string) => `The ZIP is damaged ("${name}" fails its checksum). Make the ZIP again.`,
+  damaged: (name: string) => `The ZIP is damaged ("${shownName(name)}" fails its checksum). Make the ZIP again.`,
   unreadable: () => 'The ZIP cannot be read. Make the ZIP again.',
 } as const;
 

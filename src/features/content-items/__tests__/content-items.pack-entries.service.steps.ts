@@ -6,6 +6,7 @@ import {
   DEFAULT_PACK_LIMITS,
   PACK_CACHE_CONTROL,
   packContentType,
+  shownName,
   PackEntryError,
   type PackEntry,
   type PackLimits,
@@ -95,6 +96,24 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   then(/^an entry whose content key would be (\d+) bytes should be refused saying "(.*)"$/, (bytes: string, words: string) => {
     const result = classifyEntry(entry(nameForKeyOf(Number(bytes))), ITEM_ID);
     expect(result.outcome === 'refuse' && result.message).toContain(words);
+  });
+
+  then(
+    /^the refusal of an entry whose (name part|content key) is too long should show at most (\d+) characters of its name, with "…" in the middle$/,
+    (part: string, max: string) => {
+      const name = part === 'name part' ? `start-${segmentOf(300)}-end.png` : `start/${nameForKeyOf(1100).slice(6)}`;
+      const result = classifyEntry(entry(name), ITEM_ID);
+      if (result.outcome !== 'refuse') throw new Error('Expected a refusal');
+      const shown = /"(.*)"/.exec(result.message)?.[1] ?? '';
+      expect(Array.from(shown).length).toBeLessThanOrEqual(Number(max));
+      expect(shown).toContain('…');
+      expect(shown.startsWith(name.slice(0, 20))).toBe(true);
+      expect(shown.endsWith(name.slice(-20))).toBe(true);
+    },
+  );
+
+  then(/^the name "(.*)" should be shown as "(.*)"$/, (name: string, shown: string) => {
+    expect(shownName(name)).toBe(shown);
   });
 
   given(/^the limits of (\d+) files and (\d+) bytes$/, (files: string, bytes: string) => {

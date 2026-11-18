@@ -130,3 +130,14 @@ Feature: Which ZIP entries become pack files (spec 028 FR-005..FR-007, FR-009, F
 
   Scenario: Every stored object is immutable
     Then the pack Cache-Control should be "public, max-age=31536000, immutable"
+
+  Scenario Outline: A long entry name is shortened in the message, keeping its start and end (QA D5)
+    Then the refusal of an entry whose <part> is too long should show at most 80 characters of its name, with "…" in the middle
+
+    Examples:
+      | part        |
+      | name part   |
+      | content key |
+
+  Scenario: A short entry name is shown whole
+    Then the name "img/cat.png" should be shown as "img/cat.png"

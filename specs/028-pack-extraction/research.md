@@ -339,3 +339,7 @@ Small fixes where the plan met the code or a library; behaviour for editors and 
   character and `e` + combining accent) look identical, so the case-clash message showed the same name twice. They now
   get `Two files have the same name in different Unicode forms: "é.png". Rename one and upload again.`; names that
   also differ in case keep the case-clash message.
+- **QA D5: long entry names are shortened in editor messages.** Every message that names a ZIP entry (refusals, the
+  damaged-entry message and `Could not store "…" from the ZIP`) shows at most 80 characters of it: the start and the end
+  around "…" (`shownName` in `content-items.pack-entries.ts`), so a 1000-character name stays readable in the 2.6 s
+  toast. Short names are shown whole.

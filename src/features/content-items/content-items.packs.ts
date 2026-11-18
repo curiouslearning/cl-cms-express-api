@@ -22,6 +22,7 @@ import {
   packContentType,
   PackEntryError,
   packMessages,
+  shownName,
   type PackLimits,
 } from './content-items.pack-entries';
 import { findIndexHtml, isRewriteCandidate, PACK_PATCH_VERSION, rewritePackFile } from './content-items.pack-rewrites';
@@ -56,7 +57,7 @@ export class PackAbortedError extends Error {
   }
 }
 
-const storeMessage = (name: string): string => `Could not store "${name}" from the ZIP. Nothing was kept; try again.`;
+const storeMessage = (name: string): string => `Could not store "${shownName(name)}" from the ZIP. Nothing was kept; try again.`;
 const MANIFEST_MESSAGE = "Could not store the pack's file list. Nothing was kept; try again.";
 const ICON_MESSAGE = 'Could not store the icon. Nothing was kept; try again.';
 
