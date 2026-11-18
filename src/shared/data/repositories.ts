@@ -56,6 +56,11 @@ import {
   type PreviewsRepository,
 } from '@/features/previews';
 import {
+  createMockRequirementsRepository,
+  createPostgresRequirementsRepository,
+  type RequirementsRepository,
+} from '@/features/requirements';
+import {
   createMockPublishingRepository,
   createPostgresPublishingRepository,
   type PublishingRepository,
@@ -95,6 +100,8 @@ export interface Repositories {
   apps: AppsRepository;
   /** The library's asset registry, read side (spec 019). */
   library: LibraryRepository;
+  /** Saved game asset requirement lists (CLT-129 POC). */
+  requirements: RequirementsRepository;
   /** The registry writer of the library's own table, for the one workflow that writes registry entries in a unit (spec 021 R18). */
   registryWriter: AssetRegistryWriter<UnitHandle>;
   /** All-or-nothing units over several repositories (spec 021): the transaction a bulk write owns. */
@@ -158,6 +165,7 @@ export const createMockRepositories = (): Repositories => {
     phonics,
     apps,
     library: registry.repository,
+    requirements: createMockRequirementsRepository(),
     unitOfWork: createMockUnitOfWork(lockLanguage),
     registryWriter: registry.writer as unknown as AssetRegistryWriter<UnitHandle>,
     objects: createMemoryObjectStore(contentItemBlobs()),
@@ -199,6 +207,7 @@ export const createPostgresRepositories = (db: Database): Repositories => ({
     lockLanguage: lockLanguageForShare,
     countReferences: countReferencesIn,
   }),
+  requirements: createPostgresRequirementsRepository(db),
   unitOfWork: createPostgresUnitOfWork(db),
   registryWriter: createPostgresRegistryWriter() as unknown as AssetRegistryWriter<UnitHandle>,
   objects: createMemoryObjectStore(contentItemBlobs()),

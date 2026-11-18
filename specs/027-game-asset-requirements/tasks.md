@@ -46,7 +46,7 @@ the repository and API scenarios it lacks.
 
 ## Phase 2: The delivered implementation (US1 to US6)
 
-- [ ] T003 Game asset requirements, as built for CLT-129 (FR-001 to FR-035; US1 to US6), one commit.
+- [X] T003 Game asset requirements, as built for CLT-129 (FR-001 to FR-035; US1 to US6), one commit.
   - **Feature** `src/features/requirements/`: `requirements.types.ts`, `requirements.validation.ts`,
     `requirements.check.ts`, `requirements.merge.ts`, `requirements.sets.ts` (FTM's built-in draft),
     `requirements.package.ts`, `requirements.service.ts`, `requirements.routes.ts`, `requirements.repository.ts`,

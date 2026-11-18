@@ -3,6 +3,7 @@ import express, { type Express, type RequestHandler, type Router } from 'express
 import { appsModule, createHttpSchemaFetcher, PUBLIC_CONTENTS_PATH, startUpSync, type SchemaFetcher } from '@/features/apps';
 import { contentItemsModule, type UploadLimits } from '@/features/content-items';
 import { enginesModule } from '@/features/engines';
+import { requirementsModule } from '@/features/requirements';
 import { healthModule } from '@/features/health';
 import { languagesModule, languagesTools, type LanguagesServiceDeps } from '@/features/languages';
 import { manifestsModule } from '@/features/manifests';
@@ -377,6 +378,25 @@ export function buildCms({
   };
   mcp.register(languagesTools(languagesDeps));
 
+  // POC (CLT-129): game asset requirements, checked against the language library.
+  const requirements = requirementsModule({
+    library: { list: (query) => library.services.read.list(query) },
+    // How many segments (FTM's stones) each word has, from phonics' own view of the library.
+    wordSegments: async (code) =>
+      new Map(
+        (await phonics.librarySource.list(code)).flatMap(({ asset, detail }) =>
+          detail.type === 'word' ? [[asset.id, detail.segments.length] as const] : [],
+        ),
+      ),
+    languageExists: async (code) => (await repos.languages.findByCode(code)) !== undefined,
+    engineExists: async (slug) => (await repos.engines.findBySlug(slug)) !== undefined,
+    coreExists: async (engineSlug, coreSlug) =>
+      (await repos.engines.findCores(engineSlug)).some((core) => core.slug === coreSlug),
+    // Whether a rule's "used by" app exists (finding 2).
+    appExists: (id) => apps.references.appExists(id),
+    repository: repos.requirements,
+  });
+
   const mounts: Mount[] = [
     {
       path: '/health',
@@ -410,6 +430,18 @@ export function buildCms({
         logger,
         claims: repos.uploadClaims,
         createPreview: previews.create,
+        // POC (CLT-129): an engine or book ZIP's asset-requirements.json, read before the ZIP is stored and saved once the
+        // upload is recorded, as a version waiting for an admin. The upload's answer says what became of it.
+        readPackage: async (pkg) => {
+          const save = await requirements.openPackage(pkg);
+          return async () => {
+            const outcome = await save();
+            if (outcome.outcome === 'invalid' || outcome.outcome === 'error') {
+              logger.warn('asset-requirements.json in an upload was not used', { outcome: outcome.outcome, message: outcome.message });
+            }
+            return outcome;
+          };
+        },
         languageExists: async (code) => (await repos.languages.findByCode(code)) !== undefined,
         // POC autoAddUploadedLanguagePack: an allowlisted uploader uses their own target (possibly none).
         autoAdd: async (email, tile) => {
@@ -438,6 +470,12 @@ export function buildCms({
     { path: '/api/library', access: 'signed-in', router: library.library },
     { path: '/api/syllables', access: 'signed-in', router: library.syllables },
     { path: '/api/sentences', access: 'signed-in', router: library.sentences },
+    // POC (CLT-129): game asset requirements, checked against the language library.
+    {
+      path: '/api/requirements',
+      access: 'signed-in',
+      router: requirements.router,
+    },
     { path: '/api/mcp-tokens', access: 'session', router: mcpTokensModule({ repository: repos.mcpTokens }) },
     // MCP clients (spec 021): token only, behind its own body limit, stateless JSON-RPC.
     {

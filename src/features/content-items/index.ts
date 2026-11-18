@@ -41,6 +41,8 @@ export interface ContentItemsModuleDeps extends Omit<ContentItemsServiceDeps, 'e
   uploadLimits?: Partial<UploadLimits> | undefined;
   /** Supplied by the previews feature. */
   createPreview?: CreatePreview;
+  /** POC (CLT-129): supplied by the requirements feature (app.ts). */
+  readPackage?: UploadServiceDeps['readPackage'];
 }
 
 /** Composition root for the content-items feature (inventory, lifecycle, uploads, icons). */
@@ -50,6 +52,7 @@ export function contentItemsModule({
   uploadLimits,
   claims,
   createPreview,
+  readPackage,
   ...deps
 }: ContentItemsModuleDeps): Router {
   const service = createContentItemsService(deps);
@@ -60,6 +63,7 @@ export function contentItemsModule({
     engines: deps.engines,
     languageExists,
     ...(autoAdd ? { autoAdd } : {}),
+    ...(readPackage ? { readPackage } : {}),
     onContentChange: deps.onChange ?? (() => Promise.resolve()),
     present: service.present,
     ...(deps.now ? { now: deps.now } : {}),
