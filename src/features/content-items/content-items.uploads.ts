@@ -309,6 +309,11 @@ export function createUploadService({
         lastPromotedBy: null,
         lastPromotedAt: null,
         createdAt: now(),
+        // Filled once the upload extracts the pack (spec 028, T010).
+        packBytes: null,
+        packFileCount: null,
+        iconBytes: null,
+        iconSha256: null,
       });
     } catch (error: unknown) {
       await Promise.all(stored.map((key) => objects.delete(key).catch(() => undefined)));

@@ -31,6 +31,14 @@ export const contentItemsTable = pgTable(
     lastPromotedBy: text('last_promoted_by'),
     lastPromotedAt: instant('last_promoted_at'),
     createdAt: instant('created_at').notNull(),
+    /** Sum of the extracted pack's file sizes (after the rewrites); null = not extracted (rows from before spec 028). */
+    packBytes: bigint('pack_bytes', { mode: 'number' }),
+    /** Number of files in the extracted pack; null = not extracted. */
+    packFileCount: integer('pack_file_count'),
+    /** Byte length of the icon in the content store (language packs with an icon only). */
+    iconBytes: integer('icon_bytes'),
+    /** SHA-256 of that icon, 64 lowercase hex. */
+    iconSha256: text('icon_sha256'),
     /** Insertion order: items created at the same moment keep the mock's order. */
     seq: bigserial('seq', { mode: 'number' }).notNull(),
   },

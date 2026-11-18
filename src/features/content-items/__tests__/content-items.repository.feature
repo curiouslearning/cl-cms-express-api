@@ -55,3 +55,8 @@ Feature: Content items repository contract
   Scenario: Simultaneous uploads of one item get consecutive versions
     When three uploads of "lang" "ftm" "" "sw" ask for a version at the same time
     Then they should get the versions 1, 2 and 3
+
+  Scenario: Pack and icon statistics are stored as given, or empty (spec 028)
+    When I insert the item "t-pack" created at "2026-11-18T10:00:00.000Z" with icon SHA-256 "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08", pack bytes 3000000000, 1200 files and icon bytes 2048
+    And I insert the item "t-none" created at "2026-11-18T10:00:01.000Z" without pack statistics
+    Then the items "t-pack" and "t-none" should read back exactly as inserted

@@ -92,7 +92,7 @@ allowed; B 0-byte files skipped; C limits 2000 files / 300 MiB (env settings); D
     `PackManifest.indexRel` doc comment in `v2-format.types.ts`; a note in `specs/026-v2-format/contracts/v2-format.md`
     (pack file paths bullet).
 
-- [ ] T005 [P] Pack and icon columns on content items (research R19; data-model.md; FR-001). `feat(content-items)`.
+- [X] T005 [P] Pack and icon columns on content items (research R19; data-model.md; FR-001). `feat(content-items)`.
   - **Red first** `src/features/content-items/__tests__/content-items.repository.feature` (mock and Postgres through
     the contract): an inserted item with `packBytes: 3000000000`, `packFileCount: 1200`, `iconBytes: 2048`,
     `iconSha256: <64 hex>` reads back unchanged; one with all four `null` too.
