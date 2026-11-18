@@ -636,7 +636,8 @@ Feature: Content uploads API
       | langCode   | fr    |
       | file       | @zip  |
       | icon       | @png  |
-    Then the response status should be 500
+    Then the response status should be 503
+    And the error message should be like "^Could not store the uploaded ZIP\. Nothing was kept; try again\.$" and name no key or id
     And the first content delete should be the pack manifest, and every content write deleted
     And both stores should hold only what they held before
 

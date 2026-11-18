@@ -702,7 +702,8 @@ paths:
           description: |
             `SERVICE_UNAVAILABLE` (spec 028): a pack file or the icon could not be stored in the content store (`Could not
             store "<entry>" from the ZIP. Nothing was kept; try again.`), or the server is restarting (`The server is
-            restarting. Upload again in a minute.`). Nothing of the upload is kept.
+            restarting. Upload again in a minute.`), or the uploaded ZIP or icon could not be stored in the uploads store
+            (`Could not store the uploaded ZIP. Nothing was kept; try again.`). Nothing of the upload is kept.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }

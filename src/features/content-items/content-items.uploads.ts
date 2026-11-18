@@ -274,6 +274,22 @@ export function createUploadService({
     }
   };
 
+  /**
+   * A write to the private uploads store; its failure is a 503 with an editor message (QA D6), never a bare 500. The
+   * caller's clean-up still removes what the upload wrote.
+   */
+  const storePrivate = async (key: string, path: string, contentType: string, message: string): Promise<void> => {
+    try {
+      await objects.putFile(key, path, contentType);
+    } catch (error: unknown) {
+      logger.warn('could not store an upload in the uploads store', {
+        key,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      throw new ServiceUnavailableError(message);
+    }
+  };
+
   const store = async (
     fields: UploadFields,
     files: UploadFiles,
@@ -332,10 +348,10 @@ export function createUploadService({
           throw error;
         }
       }
-      await objects.putFile(storageKey, file.path, 'application/zip');
+      await storePrivate(storageKey, file.path, 'application/zip', 'Could not store the uploaded ZIP. Nothing was kept; try again.');
       stored.push(storageKey);
       if (files.icon && iconStorageKey) {
-        await objects.putFile(iconStorageKey, files.icon.path, 'image/png');
+        await storePrivate(iconStorageKey, files.icon.path, 'image/png', 'Could not store the uploaded icon. Nothing was kept; try again.');
         stored.push(iconStorageKey);
       }
       await fence();

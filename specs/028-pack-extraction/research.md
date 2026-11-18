@@ -221,6 +221,7 @@ private put. Upload order:
 | `PackConflictError` (object already exists) | 409 `ConflictError` | `This upload's files already exist in the content store. Upload again.` (no key, no id) |
 | `PackStoreError` (write, checksum mismatch, manifest validation) | 503 `ServiceUnavailableError` | `Could not store "img/a.png" from the ZIP. Nothing was kept; try again.` |
 | `PackAbortedError` (shutdown) | 503 | `The server is restarting. Upload again in a minute.` |
+| private ZIP or icon write failed (uploads store; QA D6) | 503 `ServiceUnavailableError` | `Could not store the uploaded ZIP. Nothing was kept; try again.` / `Could not store the uploaded icon. Nothing was kept; try again.` |
 
 ### R16. Considered and deferred
 
@@ -343,3 +344,7 @@ Small fixes where the plan met the code or a library; behaviour for editors and 
   damaged-entry message and `Could not store "…" from the ZIP`) shows at most 80 characters of it: the start and the end
   around "…" (`shownName` in `content-items.pack-entries.ts`), so a 1000-character name stays readable in the 2.6 s
   toast. Short names are shown whole.
+- **QA D6: a failed private ZIP or icon write answers 503 with an editor message** (`Could not store the uploaded ZIP.
+  Nothing was kept; try again.`, or `... uploaded icon ...`) instead of a bare 500; the cause is logged (`warn`, key and
+  error). The clean-up is unchanged (the pack, manifest first, and the content icon are deleted). Added to the R15 table
+  and to the upload's 503 answer in `docs/openapi.yaml`.
