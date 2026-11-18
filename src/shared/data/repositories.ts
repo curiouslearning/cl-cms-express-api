@@ -66,6 +66,7 @@ import {
   type SessionsRepository,
 } from '@/features/session';
 import { createMockUsersRepository, createPostgresUsersRepository, type UsersRepository } from '@/features/users';
+import { assertContentKey } from '@/features/v2-format';
 import type { Database } from '@/shared/db/client';
 import { createMemoryObjectStore, type ObjectStore } from '@/shared/storage/object-store';
 import { createKeyedLock } from './keyed-lock';
@@ -166,7 +167,7 @@ export const createMockRepositories = (): Repositories => {
     unitOfWork: createMockUnitOfWork(lockLanguage),
     registryWriter: registry.writer as unknown as AssetRegistryWriter<UnitHandle>,
     objects: createMemoryObjectStore(contentItemBlobs()),
-    contentObjects: createMemoryObjectStore(),
+    contentObjects: createMemoryObjectStore({}, { assertKey: assertContentKey }),
   };
 };
 
@@ -208,7 +209,7 @@ export const createPostgresRepositories = (db: Database): Repositories => ({
   unitOfWork: createPostgresUnitOfWork(db),
   registryWriter: createPostgresRegistryWriter() as unknown as AssetRegistryWriter<UnitHandle>,
   objects: createMemoryObjectStore(contentItemBlobs()),
-  contentObjects: createMemoryObjectStore(),
+  contentObjects: createMemoryObjectStore({}, { assertKey: assertContentKey }),
 });
 
 export interface RepositoryOptions {

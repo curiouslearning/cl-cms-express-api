@@ -67,7 +67,7 @@ allowed; B 0-byte files skipped; C limits 2000 files / 300 MiB (env settings); D
     `gcs-object-store.ts` (`GcsFile` option and metadata types, precondition, 412 mapping, `putStream`),
     `object-store-config.ts` (`assertKey`). Any test fake implementing `ObjectStore` gains `putStream`.
 
-- [ ] T003 Content key rule for the content store (research R7c; FR-002, FR-006, FR-007). Depends on T002.
+- [X] T003 Content key rule for the content store (research R7c; FR-002, FR-006, FR-007). Depends on T002.
   `feat(v2-format)`.
   - **Red first** `src/features/v2-format/__tests__/v2-format.paths.feature`: `assertContentKey` accepts
     `static/packs/7c9e6679-7425-40de-944b-e07fc1f90ae7/files/index.html`, `static/packs/AbC/files/Sprites/Ñandú 1.png`,

@@ -2,6 +2,7 @@ import { createApp, startCms } from '@/app';
 import { appOptionsFromEnv, startOptionsFromEnv } from '@/config/app-options';
 import { contentConfigOf, loadEnvOrExit, objectStoreConfigOf } from '@/config/env';
 import { contentItemBlobs } from '@/features/content-items';
+import { assertContentKey } from '@/features/v2-format';
 import { createRepositories } from '@/shared/data/repositories';
 import { closeDatabase, openDatabase, type DatabaseHandle } from '@/shared/db/client';
 import { describeDatabaseError, markDatabaseDeployment } from '@/shared/db/startup';
@@ -35,7 +36,7 @@ const repositories = createRepositories(env.DATA_SOURCE, {
   overrides: {
     objects: await createConfiguredObjectStore(objectStoreConfigOf(env), { seed: contentItemBlobs() }),
     // Public content (spec 027): the fixed folder data/content or the bucket GCS_CONTENT_BUCKET; never seeded.
-    contentObjects: await createConfiguredObjectStore(contentConfigOf(env).storeConfig),
+    contentObjects: await createConfiguredObjectStore(contentConfigOf(env).storeConfig, { assertKey: assertContentKey }),
   },
 });
 // Set by the shutdown controller; readiness answers 503 from then on.

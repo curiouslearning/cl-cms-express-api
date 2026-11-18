@@ -34,3 +34,15 @@ Feature: A second object store for public content (spec 027, CLT-203)
       | driver |
       | local  |
       | gcs    |
+
+  Scenario Outline: The repositories' content store follows the v2 content key rule; the uploads store keeps its own (spec 028)
+    Given the <which>
+    When "static/packs/AbC/files/Big File.PNG" is written to the content store
+    Then the content store should have "static/packs/AbC/files/Big File.PNG"
+    And writing "zips/x.zip" to the content store should be refused
+    And writing "static/packs/AbC/files/Big File.PNG" to the uploads store should be refused
+
+    Examples:
+      | which                                                |
+      | mock repositories                                    |
+      | Postgres repositories over an unused database client |

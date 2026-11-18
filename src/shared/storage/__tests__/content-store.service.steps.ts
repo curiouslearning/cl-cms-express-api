@@ -33,13 +33,13 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     uploads = repositories.objects;
   };
 
-  given('the mock repositories', () => {
-    useRepositories(createRepositories('mock'));
+  given(/^the (mock|Postgres) repositories(?: over an unused database client)?$/, (which: string) => {
+    // Building the repositories never queries; the client is only held for later calls, which this scenario never makes.
+    useRepositories(which === 'mock' ? createRepositories('mock') : createPostgresRepositories({} as unknown as Database));
   });
 
-  given('the Postgres repositories over an unused database client', () => {
-    // Building the repositories never queries; the client is only held for later calls, which this scenario never makes.
-    useRepositories(createPostgresRepositories({} as unknown as Database));
+  then(/^writing "(.*)" to the uploads store should be refused$/, async (key: string) => {
+    await expect(uploads.putBytes(key, bytes('no'), 'text/plain')).rejects.toThrow('Invalid object key');
   });
 
   given('a local content store in a temporary folder and a local uploads store in another', () => {
