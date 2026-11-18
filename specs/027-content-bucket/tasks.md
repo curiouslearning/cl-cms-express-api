@@ -89,6 +89,14 @@ apply), then the API (plan.md "Rollout and back-out").
     default port dropped, dot segments resolved) with exactly one trailing `/`. FR-011 and contracts/settings.md
     wording.
 
+- [X] T005 [QA/CI] Make the "apply that waits too long" scenario deterministic (PR #17 CI `test-db`).
+  - **Found**: `library.upsert.busy.mcp.feature` sends an `en` and an `es` apply at once and then asserted the `en`
+    count. Which apply reaches the gate first is up to timing (each call does its own reads before the gate), so it
+    failed whenever `es` won: measured 1/10 on `main` (0b6a203) and 1/10 on this branch. Not caused by this feature.
+  - **Change**: the scenario now checks both, whichever wins: the applied upsert's language gained 1 syllable and the
+    refused one's language gained none (counts taken before the apply). Same strength, no ordering assumption; no
+    skip, no longer timeout. `test/support/mcp-steps.ts` and the feature file.
+
 ## Phase 3: Infrastructure (US1, US2): `cl-cms-infra-tofu`, devops agent
 
 - [X] TF01 [Tofu] [US1] [US2] Content bucket, IAM, CORS and the two VM settings (FR-001..FR-007; AC1..AC6). Done in cl-cms-infra-tofu ebc4800 (PR #15).
