@@ -825,6 +825,7 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
   });
 
   const contentGate = { open: true, waiting: [] as (() => void)[] };
+  let concurrentUploads: Promise<Response>[] = [];
   /** The server behind a request the client aborted (supertest only closes its own server on a response). */
   let abortedServer: ReturnType<typeof createServer> | undefined;
   const closeAbortedServer = async (): Promise<void> => {
@@ -837,8 +838,15 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
   beforeEach(() => {
     contentGate.open = true;
     contentGate.waiting = [];
+    concurrentUploads = [];
   });
-  afterEach(closeAbortedServer);
+  afterEach(async () => {
+    // A scenario that failed while writes were held must not leave its requests hanging.
+    contentGate.open = true;
+    for (const resolve of contentGate.waiting.splice(0)) resolve();
+    await Promise.allSettled(concurrentUploads);
+    await closeAbortedServer();
+  });
 
   given('content store writes wait until released', () => {
     contentGate.open = false;
@@ -886,6 +894,34 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     }
     expect(found).toBe(Number(count));
     await closeAbortedServer();
+  });
+
+  when('three language uploads are sent at once', async () => {
+    const zip = attachments['@zip'];
+    if (!zip) throw new Error('No @zip fixture');
+    concurrentUploads = [1, 2, 3].map(() => {
+      let req = request(ctx.app).post('/api/content-items');
+      if (identity) req = req.set(MOCK_USER_HEADER, identity);
+      return req.field('kind', 'lang').field('engineSlug', 'ftm').field('langCode', 'fr').attach('file', zip.bytes, zip.filename).then((r) => r);
+    });
+    for (let i = 0; i < 300 && contentGate.waiting.length < 2; i += 1) await new Promise((resolve) => setTimeout(resolve, 10));
+    // Give a third extraction the time it would need to start, were it allowed to.
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  });
+
+  then(/^only (\d+) uploads should have started writing to the content store$/, (count: string) => {
+    const items = new Set(recorded.content.map((key) => /^static\/packs\/([^/]+)\//.exec(key)?.[1]));
+    expect(items.size).toBe(Number(count));
+  });
+
+  when('the content store writes are released', () => {
+    contentGate.open = true;
+    for (const resolve of contentGate.waiting.splice(0)) resolve();
+  });
+
+  then(/^all three uploads should answer (\d+)$/, async (status: string) => {
+    const answers = await Promise.all(concurrentUploads);
+    expect(answers.map((r) => r.status)).toEqual([Number(status), Number(status), Number(status)]);
   });
 
   then('the response item should not show the pack statistics', () => {

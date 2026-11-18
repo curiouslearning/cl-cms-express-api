@@ -348,3 +348,7 @@ Small fixes where the plan met the code or a library; behaviour for editors and 
   Nothing was kept; try again.`, or `... uploaded icon ...`) instead of a bare 500; the cause is logged (`warn`, key and
   error). The clean-up is unchanged (the pack, manifest first, and the content icon are deleted). Added to the R15 table
   and to the upload's 503 answer in `docs/openapi.yaml`.
+- **QA D7: the wired extraction limit is tested.** An API scenario sends three uploads at once through the real
+  `createApp` wiring while content writes are held, and checks that only two of them start writing before the writes
+  are released, then that all three answer 201. Setting `EXTRACTIONS_AT_ONCE` to 3 makes it fail (checked). Gated
+  scenarios release their held writes on teardown, so a failing assertion cannot leave requests hanging.

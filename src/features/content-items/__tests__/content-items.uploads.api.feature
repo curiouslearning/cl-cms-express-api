@@ -692,3 +692,12 @@ Feature: Content uploads API
     And both stores should hold only what they held before
     When I GET "/api/content-items"
     Then the response should be a list of 13 items
+
+  Scenario: The API runs at most 2 extractions at once; a third upload waits, then completes (FR-018, QA D7)
+    Given I am signed in as an editor
+    And content store writes wait until released
+    And the stores record their writes
+    When three language uploads are sent at once
+    Then only 2 uploads should have started writing to the content store
+    When the content store writes are released
+    Then all three uploads should answer 201
