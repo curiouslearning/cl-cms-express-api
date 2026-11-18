@@ -1,7 +1,7 @@
 # Contract: game asset requirements (CLT-129, F26)
 
-**Status**: Draft, written from the POC (branch `poc/clt-129-asset-requirements` in both repos, 2026-11-18). It
-describes exactly what the POC does. Every open product question keeps the POC's answer and is listed in
+**Status**: Draft, written on 2026-11-18 from the CLT-129 code on branch `clt-129` in both repos. It describes
+exactly what that code does. Every open product question keeps the code's current answer and is listed in
 [Open questions](#open-questions-pin) with its PIN.
 
 **Shared by**: `cl-cms-express-api` spec `027-game-asset-requirements` and `cl-cms-react-app` spec
@@ -271,10 +271,10 @@ interface UploadResult { item: ContentItem; autoAddedTo: string | null; deduped:
 
 ## Open questions (PIN)
 
-Each keeps the POC's answer until stakeholders decide. The number is the pin's in the POC's test notes, or the open
+Each keeps the code's current answer until stakeholders decide. The number is the pin's in CLT-129's test notes, or the open
 point's in the ticket's decisions (D) and assessment (A).
 
-| Question | POC answer |
+| Question | Current answer |
 |---|---|
 | Were Miguel's decisions D1-D11 confirmed (2026-11-09)? | Built on them as written |
 | #1 FTM's real numbers | The built-in draft's numbers are guesses: letters at least 32, words 180, at most 8 stones a word |

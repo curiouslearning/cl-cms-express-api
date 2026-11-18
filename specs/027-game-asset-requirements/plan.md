@@ -5,8 +5,9 @@
 **Jira**: [CLT-129](https://curiouslearning.atlassian.net/browse/CLT-129)
 
 **Input**: [spec.md](spec.md), [research.md](research.md), [data-model.md](data-model.md),
-[contracts/game-asset-requirements-contract.md](contracts/game-asset-requirements-contract.md). The design is the POC's
-(`poc/clt-129-asset-requirements`, uncommitted, on `main` as of `0b6a203`); the build reuses its code task by task.
+[contracts/game-asset-requirements-contract.md](contracts/game-asset-requirements-contract.md). This plan describes the
+code built for CLT-129 before the spec was written; tasks.md records it as delivered (T003) and lists what is left
+before merge.
 
 ## Summary
 
@@ -26,8 +27,7 @@ through a port wired in `app.ts`. The content-items upload gets one more port, `
 **Storage**: Postgres 16: `engine_requirement_versions`, `requirement_activations` (one migration); in-memory mock for
 `npm test`
 
-**Testing**: Jest + jest-cucumber (Gherkin) + supertest; repository contract scenarios on the mock and on Postgres
-(`npm run test:db`)
+**Testing**: Jest + jest-cucumber (Gherkin) + supertest; `npm run test:db` on Postgres
 
 **Target Platform**: the CMS API (`cl-cms-express-api`)
 
@@ -43,18 +43,16 @@ one request. The library is read once per rule, 200 items a page; word segments 
 
 ## Constitution Check
 
-*GATE: passed before Phase 0, re-checked after Phase 1.*
-
 | Principle | Status |
 |---|---|
 | I. Feature-driven | PASS. One folder `src/features/requirements/` with `requirementsModule(deps)` in `index.ts`. Cross-feature needs are ports wired in `app.ts`: the library list, word segments, engine, book, language and app existence, and the upload's `readPackage`. No feature imports another's internals |
-| II. Strict types | PASS. No `any`. Record types are inferred from the schema (`$inferSelect`), declared once in `requirements.repository.ts`; request types from Zod. The check's unions are exhaustive |
-| III. BDD, test-first | PASS. Each task carries its Gherkin scenarios: service (`requirements.lists.feature`), pure check (`requirements.check.feature`), ZIP (`requirements.package.feature`, `content-items.package.service.feature`), API (`requirements.api.feature`) and repository contract (`requirements.repository.feature`, mock and Postgres) |
+| II. Strict types | PASS after T006. No `any`; request types from Zod; the check's unions are exhaustive. The two record types are written by hand today; T006 infers them from the tables |
+| III. BDD, test-first | OPEN until T004 and T005. The delivered code has service, check, ZIP and upload scenarios (T003); the repository contract and the API scenarios are T004 and T005 |
 | IV. Validated boundaries | PASS. Params, query and bodies are parsed with Zod in the routes, the import body included; a ZIP's file is parsed with the same file schema. Errors use the envelope (400, 403, 404, 409) |
-| V. Typed persistence | PASS. Two Drizzle tables, one generated migration with a down file (`-- guard:` for both tables) and a round-trip test; mock and Postgres repositories registered in `src/shared/data/repositories.ts`. Expand only: two new tables |
-| VI. Green build | PASS. typecheck, lint and test at every task commit; build before merge |
+| V. Typed persistence | PASS. Two Drizzle tables, one generated migration with a down file (`-- guard:` for both tables), round-tripped by `npm run test:db`; mock and Postgres repositories registered in `src/shared/data/repositories.ts`. Expand only: two new tables |
+| VI. Green build | PASS. typecheck, lint, test, build and test:db pass on the branch (2026-11-18) |
 | VII. Simplicity | PASS. Factory functions with explicit deps; no new dependency; no module-level mutable state (the grapheme segmenter holds none) |
-| VIII. Atomic commits | PASS. One commit per task, see tasks.md |
+| VIII. Atomic commits | DEVIATION for T003 (Complexity Tracking); every other task is one commit |
 
 ## Project Structure
 
@@ -95,8 +93,8 @@ src/features/requirements/
     ├── requirements.check.feature / .steps.ts
     ├── requirements.lists.feature / .steps.ts      # service scenarios
     ├── requirements.package.feature / .steps.ts
-    ├── requirements.api.feature / .steps.ts        # routes, roles, status codes
-    └── requirements.repository.feature / .steps.ts # contract: mock and Postgres
+    ├── requirements.api.feature / .steps.ts        # T005: routes, roles, status codes
+    └── requirements.repository.feature / .steps.ts # T004: the contract, mock and Postgres
 
 src/features/content-items/
 ├── content-items.uploads.ts         # readPackage port: read before the store, save after the record, `requirements`
@@ -108,7 +106,7 @@ src/app.ts                           # wires the ports; mounts /api/requirements
 src/shared/db/schema.ts              # re-exports the two tables
 src/shared/data/repositories.ts      # the requirements repository (mock | postgres)
 src/shared/db/__tests__/             # rollback and scripts scenarios: the new migration head
-drizzle/<NNNN>_requirements.sql, drizzle/down/<NNNN>_requirements.sql, drizzle/meta/*
+drizzle/0023_requirements.sql, drizzle/down/0023_requirements.sql, drizzle/meta/*
 docs/openapi.yaml                    # the routes (tag requirements) and UploadResult.requirements
 ```
 
@@ -155,20 +153,23 @@ requirements }`. `requirements.openPackage` reads and parses at once (`invalid` 
 step, which runs `checkList` (`invalid`), then `importInto` (`saved`, `unchanged`; `error` when the database fails).
 `app.ts` logs `invalid` and `error` as warnings. Neither step throws, so the upload never fails because of the file.
 
-## Where the build differs from the POC code
+## Gaps to close before merge
 
-Engineering only: the behaviour stays exactly as specified. The constitution asks for these, and the POC skipped them:
+No behaviour changes; each is an open task in tasks.md:
 
-| POC | Build | Principle |
-|---|---|---|
-| `RequirementVersionRecord` and `ActivationRecord` written by hand | Inferred from the tables (`$inferSelect`, minus `seq`) | II |
-| Service, check and ZIP scenarios only | Plus `requirements.api.feature` (routes, roles, status codes, on mocks and on Postgres) and `requirements.repository.feature` (the contract both repositories pass) | III |
-| Uncommitted, in one working tree | One commit per task, spec artifacts first | VIII |
-| Migration `0023_requirements` on `main` as of `0b6a203` | The next free migration number when the branch starts, generated again | V |
+| Today | Before merge | Principle | Task |
+|---|---|---|---|
+| No repository contract scenarios | `requirements.repository.feature`, passed by the mock and by Postgres | III, V | T004 |
+| No API scenarios (routes, roles, status codes) | `requirements.api.feature`, on mocks and on Postgres | III | T005 |
+| `RequirementVersionRecord` and `ActivationRecord` written by hand | Inferred from the tables (`$inferSelect`, minus `seq`) | II | T006 |
 
-## Known limitations (kept from the POC; not requirements of this spec)
+The migration is `0023_requirements`, after `main`'s `0022_mcp_oauth`. If `main` gains a migration before this
+merges, it is generated again with the next number: the migration runner skips a migration older than the newest one
+applied.
 
-Found while building and reviewing the POC. Each is a candidate for a later change, not part of this build:
+## Known limitations (not requirements of this spec)
+
+Found while building and reviewing CLT-129. Each is a candidate for a later change:
 
 1. Saving and the first activation are two writes, not one transaction; the stale-save check isn't atomic with the
    insert (the revision's unique constraint only catches two saves of the same revision).
@@ -187,6 +188,7 @@ Found while building and reviewing the POC. Each is a candidate for a later chan
 
 | Deviation | Why needed | Simpler alternative rejected because |
 |---|---|---|
+| The implementation is one commit (T003), not one commit per task (Principle VIII) | CLT-129 was built first, one piece at a time with the product owner, to find out what the spec should say; the spec was written from the finished, tested code | Splitting it afterwards, or rebuilding it task by task from the spec, would redo finished and tested work |
 | FTM's built-in draft in code, and no `requirements.fixtures.ts` (Principle V names fixtures) | Deployed databases are never seeded, so FTM needs its list from code until an admin saves one (PIN #16) | Seed data reaches only local and test databases; FTM would have no list on the VM |
 | A rule list stored as one JSON column | A version is immutable and always read whole | Rule rows add tables and joins that no query needs |
 | No foreign keys to engines or cores | As every table in the API (spec 008); the service checks existence | Foreign keys would differ from the rest of the schema |

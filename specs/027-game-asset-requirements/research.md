@@ -1,7 +1,7 @@
 # Research: Game asset requirements (API)
 
-Decisions behind [spec.md](spec.md), each settled while the POC was built (2026-11-12 to 2026-11-18) and kept as built.
-"Finding N" is from the overseer's review of the POC (2026-11-16); "#N" and "N…" from the Fable assessment
+Decisions behind [spec.md](spec.md), each settled while CLT-129 was built (2026-11-12 to 2026-11-18) and kept as built.
+"Finding N" is from the overseer's review of the first version (2026-11-16); "#N" and "N…" from the Fable assessment
 (`CLT-129-F26.fable-assessment.md`, 2026-11-17); "D…" from Miguel's decisions; "A…" from the ticket's open points.
 
 ## R1 · Mirror app schema versions (D3)
@@ -25,7 +25,7 @@ Decisions behind [spec.md](spec.md), each settled while the POC was built (2026-
 
 - **Decision**: revision 1 activates itself when saved by an admin or imported by hand. Any later version waits, even
   when nothing is active; a ZIP's version never activates itself (PIN A6).
-- **Rationale**: "the first version activates automatically" (D3). The POC first activated any save made while nothing
+- **Rationale**: "the first version activates automatically" (D3). The first version activated any save made while nothing
   was active, so an admin's save on top of a ZIP's unapproved version went live unseen (finding 5). Anyone who can
   upload can bring a ZIP's file in, so it must wait for an admin.
 
@@ -35,7 +35,7 @@ Decisions behind [spec.md](spec.md), each settled while the POC was built (2026-
   JSON; note ignored) saves nothing and names that version.
 - **Rationale**: builds that alternate between two lists would otherwise pile up copies, and break open builders with
   conflicts.
-- **Alternatives**: compare with the latest version only (the POC's first answer, finding 12); a stored fingerprint
+- **Alternatives**: compare with the latest version only (the first version's answer, finding 12); a stored fingerprint
   (better, Known limitations 4).
 
 ## R5 · A ZIP's file is read before the ZIP is stored (finding 7)
@@ -98,7 +98,7 @@ Decisions behind [spec.md](spec.md), each settled while the POC was built (2026-
 - **Decision**: a tag only on word rules, normalised as the library does (NFC, trimmed, 1 to 40 characters); "used by"
   `any`, `none` or the id of an app that exists. An app deleted after the save makes its rule match nothing, with a
   note.
-- **Rationale**: the library filters tags on words only, so a tag elsewhere was silently ignored; the POC accepted
+- **Rationale**: the library filters tags on words only, so a tag elsewhere was silently ignored; the first version accepted
   values the library refuses; a deleted app made the library refuse the whole check for everyone.
 
 ## R14 · At most one of each check; empty lists (N5, N9)

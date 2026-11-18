@@ -8,9 +8,10 @@
 
 **Jira**: [CLT-129](https://curiouslearning.atlassian.net/browse/CLT-129) ("F26 · Game asset requirements")
 
-**Input**: CLT-129; Miguel's decisions D1-D11 (2026-11-09, "to be confirmed with stakeholders"); and the POC built with
-Bernhard on `poc/clt-129-asset-requirements` (2026-11-12 to 2026-11-18). **This spec describes exactly what the POC
-does.** Where a product question is still open, it keeps the POC's answer and is marked PIN (see the contract's
+**Input**: CLT-129; Miguel's decisions D1-D11 (2026-11-09, "to be confirmed with stakeholders"); and the CLT-129 code
+built with Bernhard on this branch (2026-11-12 to 2026-11-18), before this spec. **This spec describes exactly what
+that code does.** Where a product question is still open, it keeps the code's current answer and is marked PIN (see
+the contract's
 [Open questions](contracts/game-asset-requirements-contract.md#open-questions-pin)). The front end is spec
 `018-game-asset-requirements` in `cl-cms-react-app`; both share
 [contracts/game-asset-requirements-contract.md](contracts/game-asset-requirements-contract.md).
@@ -62,9 +63,9 @@ Out of scope, with the reason:
 
 ## Clarifications
 
-### Sessions 2026-11-12 to 2026-11-18 (POC, with Bernhard)
+### Sessions 2026-11-12 to 2026-11-18 (with Bernhard, while CLT-129 was built)
 
-The decisions D1-D11 are taken as written. These answers were settled while the POC was built, or are PIN defaults
+The decisions D1-D11 are taken as written. These answers were settled while CLT-129 was built, or are PIN defaults
 kept until stakeholders answer:
 
 - Q: Whose list is it? → A: the game's (engine). A book's list adds rules or replaces a game rule with the same key; it
@@ -79,7 +80,7 @@ kept until stakeholders answer:
   recorded, a sound when a letter's use of it is, anything else when its own recording is (PIN A4; N6).
 - Q: What does "longest text" count? → A: characters as a reader sees them (grapheme clusters), for every item type.
 - Q: How are FTM's stones limited? → A: a separate check for words only, `maxStones`, counting the library's segments
-  of the word. A word not split yet fails (PIN #5, the POC's addition to D5).
+  of the word. A word not split yet fails (PIN #5, an addition to D5).
 - Q: Tags? → A: a tag filter only on word rules, with the library's own limits (NFC, at most 40 characters).
 - Q: "Used by"? → A: `any`, `none` or an app id, and the app must exist when the list is saved, imported, read from a
   ZIP or dry-run. An app deleted later makes its rule match nothing, with a note, instead of failing the check.
@@ -406,12 +407,12 @@ object store that moves the uploaded file.
 - **SC-003**: Re-uploading builds whose requirements equal any earlier version adds 0 versions.
 - **SC-004**: No requirements file larger than 1 MB, or 64 kB packed, is ever unpacked.
 - **SC-005**: For FTM and FTM's English content (89 letters, 80 words), one check answers with every rule's counts and
-  failing items, as the POC did on 2026-11-17.
+  failing items, as it did on the dev database on 2026-11-17.
 
 ## Assumptions
 
 - The library feature lists items by language, type, tag and "used by", with each item's audio state, through a port
-  wired in `app.ts`; phonics gives each word's segments. The POC uses both as they are.
+  wired in `app.ts`; phonics gives each word's segments. The code uses both as they are.
 - The engines feature says whether a game and a book exist; the apps feature whether an app exists.
 - An upload stays in its temporary file until the object store stores it.
-- What the POC leaves for later (plan.md, "Known limitations") is not a requirement of this spec.
+- What the code leaves for later (plan.md, "Known limitations") is not a requirement of this spec.
