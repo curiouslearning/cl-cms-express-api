@@ -272,3 +272,51 @@ private put. Upload order:
 - The POC skips 0-byte files and names containing `..`, strips a leading `/`, converts `\`. We follow the ticket (fail)
   for `/` and `\`, the POC for 0-byte files (decision B), and keep `..`-containing names (R8).
 - The local uploads driver moves the temp file (`renameSync`); extraction must run first (R10). Not in the ticket.
+
+## Changes during implementation
+
+Small fixes where the plan met the code or a library; behaviour for editors and devices is as specified.
+
+- **`ZipEntryError.entryName`, not `name`** (T001). Every `Error` already has `name` (its class name); overriding it with
+  the ZIP entry name would break logs and `expectErrorNamed`. The adapter's errors carry `entryName` and `reason`.
+- **An abandoned entry stream is drained, not destroyed** (T008, `zip-reader.ts`, `content-items.packs.ts`). yauzl
+  3.4.0's file read stream (`fd-slicer.js`, `ReadStream._read`) throws `Cannot read properties of null (reading 'fd')`
+  when it is destroyed while a read is still queued (its `_cleanup` sets `context` to null first). When a write stops
+  early (for example a create-only write refused at once), the rest of that entry is now read and dropped; the file
+  handle is released when the entry ends. Costs at most the rest of one entry per refused write.
+- **Domain error helpers live in `content-items.packs.ts`** together with the pool (`runPool`), the clean-up
+  (`deleteKeys`, also used by the upload service) and the FIFO semaphore (`createSemaphore`, created once in
+  `contentItemsModule`). `PackEntryError`, `PackLimits` and `DEFAULT_PACK_LIMITS` are defined in
+  `content-items.pack-entries.ts` (the classification needs them) and re-exported by `content-items.packs.ts`.
+- **Editor messages R15 did not spell out** (all short, name the entry, no keys or ids): `ZIP entry "a//b": a folder or
+  file name is empty or only dots. Rename it and upload again.`, `ZIP entry "x" is password-protected. Make the ZIP
+  without a password.`, `ZIP entry "x": a folder or file name is longer than 255 bytes. Shorten it and upload again.`,
+  `ZIP entry "x": the path is too long. Shorten it and upload again.`, `ZIP entry "x" appears twice. Make the ZIP
+  again.`, `The ZIP cannot be read. Make the ZIP again.`, `Could not store the pack's file list. Nothing was kept; try
+  again.` (manifest write or validation) and `Could not store the icon. Nothing was kept; try again.`. Sizes below
+  1 MiB are shown in bytes (`The ZIP unpacks to 102 bytes; the limit is 101 bytes ...`); the pack's own size is rounded
+  up so it never reads as equal to the limit.
+- **The `pack extracted` log line also has `skippedEmpty`** (the count of 0-byte files, decision B); each name is
+  logged at debug level by `extractPack`.
+- **Migration 0023 moved the rollback scenarios' head** (T005): `src/shared/db/__tests__/rollback.db.feature` and
+  `scripts.db.feature` name `0023_content_item_pack_stats` as the head (as the 0022 commit did), the tracking-table
+  counts grew by one, and a new scenario checks that an item with `pack_bytes` makes the rollback of 0023 need
+  `--allow-data-loss`. `docs/migrations.md` had no rows for 0015-0022; the 0023 row was added anyway.
+- **ESLint ignores the pack-rewrite golden files** (`src/**/__tests__/fixtures/pack-rewrites/**`, T006): they are
+  sample game files, not source code.
+- **Client disconnect is tested through HTTP** (T010): the API scenario aborts the request while the extraction waits on
+  the content store and checks that the row is still created; the service has no request signal at all.
+- **The API "content store fails halfway" scenario fails the first write**: the shared `@zip` fixture has one file, so
+  its second write is the manifest. A failure in the middle of a pack is covered by the `extractPack` scenarios (5th of
+  10 writes).
+- **Gates under load**: on the 16-core / 9 GB WSL machine the full `npm run test:coverage` with Jest's default 15
+  workers times out one unrelated API scenario now and then (a different one each run, 30 s timeouts; seen before any
+  of this feature's tests existed too, at T003). Each such suite passes on its own, and the whole suite passes with
+  `--maxWorkers=8`.
+- **OA-2 run locally before deploy** (2026-11-18, local driver, script kept outside the repository): `ftm-core.zip`
+  (169 files, 28 678 823 bytes), `ftm-lang-french.zip` (85 files), `crwp-core.zip` (9 files) and
+  `crwp-book-cicadas-song.zip` (20 files) extracted by `extractPack` and by the POC's own extraction code give the same
+  file list, the same bytes for every file and the same manifest `files[]`, `indexRel` and `totalBytes`. None of the
+  216 POC ZIPs in `Curious-Learning-Deploy/assets` holds a root-relative `src`/`href`/`action` or a webpack
+  `publicPath = "/"`, so the rewrites change nothing on them; byte parity of the rewrites themselves is shown by the
+  golden files (T006), which the POC's code produced. The OA-2 check after deploy (quickstart.md) still applies.
