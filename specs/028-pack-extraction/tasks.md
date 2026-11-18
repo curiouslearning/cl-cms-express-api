@@ -258,6 +258,26 @@ allowed; B 0-byte files skipped; C limits 2000 files / 300 MiB (env settings); D
     callback passed to `createShutdown` sets `draining` and calls `abort()`). `src/shared/runtime/shutdown.ts`
     unchanged.
 
+## Phase 6: QA findings (2026-11-18)
+
+QA's findings, each fixed in its own commit after T012 (constitution: QA findings become tasks).
+
+- [X] T013 QA D1: no write starts after a failed write, including rewritten files waiting for a buffer slot and
+  streamed entries opened meanwhile. `fix(content-items)`, commit 4624994 (guards covered by a further scenario in the
+  QA docs commit).
+- [X] T014 QA D2: a name that is both a file and a folder (`a` and `a/b.png`, lower case + NFC) is refused with 400
+  before any write; spec.md Edge Cases records the decision. `fix(content-items)`, commit 3b2a9f1.
+- [X] T015 QA D3: the local driver's `.type` sidecar clash (`x.png` + `x.png.type`) documented as a known
+  development-store limitation in research.md. `docs(pack-extraction)`, commit 57e2cbe.
+- [X] T016 QA D4: a Unicode-form clash (composed vs decomposed) gets its own message. `fix(content-items)`, commit
+  103bf79.
+- [X] T017 QA D5: entry names in editor messages are shortened to at most 80 characters (start … end).
+  `fix(content-items)`, commit 9a7969d.
+- [X] T018 QA D6: a failed private ZIP or icon write answers 503 with an editor message instead of 500.
+  `fix(content-items)`, commit f81ccec.
+- [X] T019 QA D7: an API scenario checks the wired limit of 2 extractions at once. `test(content-items)`, commit
+  9870f32.
+
 ## Dependencies
 
 ```text

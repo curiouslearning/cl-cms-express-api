@@ -76,6 +76,8 @@ interface Behaviour {
   /** Fails the first `putStream`; `failedAt` records how many writes had started by then. */
   failFirstStream?: boolean;
   failedAt?: number;
+  /** Called once the first streamed write has failed. */
+  onFail?: () => void;
   failManifest?: boolean;
   failDeletes?: Set<string>;
   wrongChecksum?: boolean;
@@ -119,6 +121,7 @@ function spyStore(inner: ObjectStore, spy: Spy, behaviour: Behaviour, failed: { 
       const isManifest = key.endsWith('/manifest.json');
       if (behaviour.failFirstStream && via === 'stream' && behaviour.failedAt === undefined) {
         behaviour.failedAt = spy.started.length;
+        behaviour.onFail?.();
         source?.destroy();
         throw new Error('storage unavailable');
       }
@@ -319,6 +322,46 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   given(/^the store fails its (\d+)(?:st|nd|rd|th) write and fails to delete "(.*)"$/, (n: string, key: string) => {
     behaviour.failWriteAt = Number(n);
     behaviour.failDeletes = new Set([key]);
+  });
+
+  let heldNames: string[] = [];
+  given(
+    /^a ZIP with "(.*)", "(.*)" and "(.*)" where opening "(.*)" and "(.*)" waits for the failed write$/,
+    (a: string, b: string, c: string, heldB: string, heldC: string) => {
+      writeZip([
+        { name: a, data: 'png a' },
+        { name: b, data: 'png b' },
+        { name: c, data: 'var __webpack_require__={};__webpack_require__.p="/";' },
+      ]);
+      heldNames = [heldB, heldC];
+    },
+  );
+
+  when(/^it is extracted as item "(.*)" version (\d+) through the holding ZIP reader$/, async (id: string, version: string) => {
+    let release: () => void = () => undefined;
+    const failedWrite = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    behaviour.onFail = () => {
+      // Let the held entries finish opening only after the failure (a macrotask later, as a slow read would).
+      setTimeout(release, 5);
+    };
+    await extract(id, Number(version), {
+      openZip: async (file) => {
+        const reader = await openZip(file);
+        return {
+          ...reader,
+          openEntry: async (entry) => {
+            if (heldNames.includes(entry.name)) await failedWrite;
+            return reader.openEntry(entry);
+          },
+        };
+      },
+    });
+  });
+
+  then(/^only "(.*)" should have been written to$/, (key: string) => {
+    expect(spy.started).toEqual([key]);
   });
 
   given('the store fails its first streamed write', () => {

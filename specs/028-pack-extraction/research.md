@@ -332,8 +332,9 @@ Small fixes where the plan met the code or a library; behaviour for editors and 
   Rename one and upload again.` Recorded as a decision in spec.md (Edge Cases).
 - **QA D3: known limitation of the local driver (development store only).** The local object store keeps each
   object's content type in a `<file>.type` sidecar next to it, so a pack holding both `x.png` and `x.png.type` cannot be
-  stored there: the create-only write of one meets the other's sidecar and the upload fails with 409 every time. The
-  sidecar naming stays (QA: do not change it), and no small fix avoids the clash without changing where sidecars live.
+  stored there: the create-only write of one meets the other's sidecar and the upload fails with 409 every time.
+  QA suggested refusing such a pack (400) or documenting it; the orchestrator chose documentation, keeping the sidecar
+  naming, since no small fix avoids the clash without changing where sidecars live.
   GCS (test and production) has no sidecars and stores such a pack normally; a real pack with a file ending in
   `.type` is not expected. If one appears in development, rename that file in the ZIP or use the GCS driver.
 - **QA D4: a Unicode-form clash has its own message.** Two names that are equal once normalised to NFC (`é` as one
@@ -352,3 +353,7 @@ Small fixes where the plan met the code or a library; behaviour for editors and 
   `createApp` wiring while content writes are held, and checks that only two of them start writing before the writes
   are released, then that all three answer 201. Setting `EXTRACTIONS_AT_ONCE` to 3 makes it fail (checked). Gated
   scenarios release their held writes on teardown, so a failing assertion cannot leave requests hanging.
+- **QA D1 guards covered by a scenario** (QA re-verification note): `extractPack` scenario "An entry opened while
+  another write fails is dropped, streamed or rewritten" holds the opening of one streamed entry and one rewrite
+  candidate until a streamed write has failed, and checks that neither is written; it runs both D1 guards (after a
+  candidate's read, and after a streamed entry's open).

@@ -123,6 +123,14 @@ Feature: Pack extraction into the content store (spec 028, contracts/extract-pac
     And no write should have started after the failed one
     And the store should hold only what it held before
 
+  Scenario: An entry opened while another write fails is dropped, streamed or rewritten (QA D1)
+    Given a ZIP with "a.png", "b.png" and "app.js" where opening "b.png" and "app.js" waits for the failed write
+    And the store fails its first streamed write
+    When it is extracted as item "pack-1" version 1 through the holding ZIP reader
+    Then it should fail with a PackStoreError
+    And only "static/packs/pack-1/files/a.png" should have been written to
+    And the store should hold only what it held before
+
   Scenario: Clean-up deletes the manifest first and waits for it
     Given a ZIP of 40 files
     And the store fails the manifest write and records its deletes
