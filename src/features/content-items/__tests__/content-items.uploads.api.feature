@@ -666,3 +666,15 @@ Feature: Content uploads API
     And content store writes wait until released
     When a language upload is sent and the client disconnects while its pack is being extracted
     Then there should eventually be 3 "ftm" "fr" language packs
+
+  Scenario: The pack limits come from the settings (spec 028, decision C)
+    Given the API allows packs of at most 1 file
+    And I am signed in as an editor
+    When I upload to "/api/content-items" with:
+      | field      | value      |
+      | kind       | lang       |
+      | engineSlug | ftm        |
+      | langCode   | fr         |
+      | file       | @two-files |
+    Then the response status should be 400
+    And the error message should mention "The ZIP has 2 files; the limit is 1 (setting PACK_MAX_FILES)."

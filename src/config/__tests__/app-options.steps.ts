@@ -63,6 +63,10 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     expect(options.libraryUpsert?.concurrency).toBe(Number(n));
   });
 
+  then(/^the app's pack limits should be (\d+) files and (\d+) bytes$/, (files: string, bytes: string) => {
+    expect(options.packLimits).toEqual({ maxFiles: Number(files), maxBytes: Number(bytes) });
+  });
+
   then('localhost origins should not be allowed', () => {
     expect(options.cors.allowLocalhost).toBe(false);
   });

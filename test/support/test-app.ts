@@ -103,6 +103,8 @@ export interface TestContextOptions {
   poolMax?: number;
   /** MCP_UPSERT_CONCURRENCY and the wait for the gate (default: 1 and 15 s). */
   upsert?: { concurrency: number; waitMs?: number };
+  /** PACK_MAX_FILES / PACK_MAX_BYTES (default 2000 files, 300 MiB). */
+  packLimits?: { maxFiles?: number; maxBytes?: number };
 }
 
 /**
@@ -127,6 +129,7 @@ export function createTestContext({
   mcp,
   poolMax,
   upsert,
+  packLimits,
 }: TestContextOptions = {}): TestContext {
   const firebaseKeys = createFakeKeyServer();
   const firebase =
@@ -169,6 +172,7 @@ export function createTestContext({
     trustProxy,
     ...(mcp ? { mcp } : {}),
     ...(upsert ? { libraryUpsert: upsert } : {}),
+    ...(packLimits ? { packLimits } : {}),
   }, { extraMounts });
   return {
     app,

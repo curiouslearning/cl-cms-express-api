@@ -70,6 +70,8 @@ export interface AppDeps {
    * one waits for its turn (`waitMs`, default 15 s) before it is refused with CONFLICT (spec 021, research R19).
    */
   libraryUpsert?: { concurrency: number; waitMs?: number };
+  /** PACK_MAX_FILES / PACK_MAX_BYTES: the size and file-count limits of an uploaded pack (spec 028; default 2000, 300 MiB). */
+  packLimits?: { maxFiles?: number; maxBytes?: number } | undefined;
 }
 
 export interface RateLimits {
@@ -191,6 +193,7 @@ export type CmsDeps = Pick<
   | 'publicApiBase'
   | 'mcp'
   | 'libraryUpsert'
+  | 'packLimits'
 >;
 
 export interface Cms {
@@ -218,6 +221,7 @@ export function buildCms({
   publicApiBase,
   mcp: mcpConfig = DEFAULT_MCP_CONFIG,
   libraryUpsert = { concurrency: 1 },
+  packLimits,
 }: CmsDeps): Cms {
   // One gate for the process: only `concurrency` library imports apply at once (research R19).
   const upsertGate = createApplyGate({ size: libraryUpsert.concurrency, ...(libraryUpsert.waitMs === undefined ? {} : { waitMs: libraryUpsert.waitMs }) });
@@ -408,6 +412,7 @@ export function buildCms({
         listPinnedVersions: manifests.pinnedVersions,
         objects: repos.objects,
         contentObjects: repos.contentObjects,
+        packLimits,
         logger,
         claims: repos.uploadClaims,
         createPreview: previews.create,

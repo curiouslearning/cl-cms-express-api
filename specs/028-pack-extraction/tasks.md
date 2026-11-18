@@ -240,7 +240,7 @@ allowed; B 0-byte files skipped; C limits 2000 files / 300 MiB (env settings); D
 
 ## Phase 5: Configuration and shutdown wiring
 
-- [ ] T011 [US3] Pack limits as settings (decision C; FR-019; data-model.md "Configuration").
+- [X] T011 [US3] Pack limits as settings (decision C; FR-019; data-model.md "Configuration").
   Depends on T010. `feat(config)`.
   - **Red first** `src/config/__tests__/env.feature`: no setting → `PACK_MAX_FILES` 2000 and `PACK_MAX_BYTES`
     314572800; `PACK_MAX_FILES=10` loads; `0`, `-1`, `abc` fail naming the variable. `env-docs.feature`: both are

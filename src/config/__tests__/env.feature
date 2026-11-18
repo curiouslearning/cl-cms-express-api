@@ -509,3 +509,25 @@ Feature: Environment configuration
       | GCS_CMS_BUCKET      | cl-cms-test-uploads |
     When the object store settings alone are loaded
     Then the object store should be the bucket "cl-cms-test-uploads"
+
+  Scenario: The pack limits default to 2000 files and 300 MiB (spec 028)
+    When the configuration is loaded
+    Then the pack limits should be 2000 files and 314572800 bytes
+
+  Scenario: The pack file limit can be raised (spec 028)
+    Given the environment variable "PACK_MAX_FILES" is set to "10"
+    When the configuration is loaded
+    Then the pack limits should be 10 files and 314572800 bytes
+
+  Scenario Outline: A bad pack limit is refused naming the variable (spec 028)
+    Given the environment variable "<name>" is set to "<value>"
+    When the configuration is loaded
+    Then loading should fail with a message mentioning "<name>"
+
+    Examples:
+      | name           | value |
+      | PACK_MAX_FILES | 0     |
+      | PACK_MAX_FILES | -1    |
+      | PACK_MAX_FILES | abc   |
+      | PACK_MAX_BYTES | 0     |
+      | PACK_MAX_BYTES | 1.5   |

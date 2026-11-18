@@ -680,4 +680,28 @@ defineFeature(feature, (test) => {
       expect(config).toEqual({ driver: 'gcs', bucket });
     });
   });
+
+  const packLimits = (then: (m: RegExp, fn: (files: string, bytes: string) => void) => void): void => {
+    then(/^the pack limits should be (\d+) files and (\d+) bytes$/, (files: string, bytes: string) => {
+      expect(failure).toBeUndefined();
+      expect({ files: env?.PACK_MAX_FILES, bytes: env?.PACK_MAX_BYTES }).toEqual({ files: Number(files), bytes: Number(bytes) });
+    });
+  };
+
+  test('The pack limits default to 2000 files and 300 MiB (spec 028)', ({ when, then }) => {
+    when('the configuration is loaded', whenLoaded);
+    packLimits(then);
+  });
+
+  test('The pack file limit can be raised (spec 028)', ({ given, when, then }) => {
+    givenVariable(given);
+    when('the configuration is loaded', whenLoaded);
+    packLimits(then);
+  });
+
+  test('A bad pack limit is refused naming the variable (spec 028)', ({ given, when, then }) => {
+    givenVariable(given);
+    when('the configuration is loaded', whenLoaded);
+    failsNaming(then);
+  });
 });

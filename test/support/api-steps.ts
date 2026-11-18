@@ -621,6 +621,10 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
       bytes: Buffer.from(buildZip([{ name: 'index.html', data: '<p>ok</p>' }, { name: '../evil.js', placeholder: '__/evil.js', data: 'x' }])),
       filename: 'slip.zip',
     },
+    '@two-files': {
+      bytes: Buffer.from(buildZip([{ name: 'a.txt', data: 'a' }, { name: 'b.txt', data: 'b' }])),
+      filename: 'two.zip',
+    },
     '@case-clash': {
       bytes: Buffer.from(buildZip([{ name: 'Img/A.png', data: 'one' }, { name: 'img/a.png', data: 'two' }])),
       filename: 'clash.zip',
@@ -653,6 +657,12 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
   beforeEach(() => {
     recordedStores = false;
     recorded.seeded = new Set();
+  });
+
+  given(/^the API allows packs of at most (\d+) files?$/, async (files: string) => {
+    ctx.dispose();
+    ctx = createTestContext({ packLimits: { maxFiles: Number(files) } });
+    await ctx.ready;
   });
 
   given(/^the content store holds "(.*)"$/, async (key: string) => {
