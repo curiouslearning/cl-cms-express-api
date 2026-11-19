@@ -148,6 +148,45 @@ so T008 (icon required on language uploads) is in scope.
     version, so no version was allocated (the builder therefore still chooses the earlier, visible version).
   - **Change**: `content-items.uploads.ts` (`checkFiles`), `docs/openapi.yaml` (upload description), scenarios.
 
+## Phase 5: QA fixes (QA round 1, 2026-11-19)
+
+QA verified T001 to T008 at `0fbac0c`: all gates pass; the findings below become tasks, each its own commit.
+
+- [ ] T009 [US2] A visible app's URL always passes the v2 schema (QA MAJOR; FR-005, SC-005; research R15). `fix`.
+  - **Red first** in `language-apps.assemble.feature`: the URL outline gains `HTTPS://apps.example.org/?l={lang}`,
+    `https://apps.example.org/?n=Feed Monster&l={lang}`, `http:/apps.example.org/?l={lang}` and
+    `https:apps.example.org/?l={lang}` → `invalid-engine-settings` / `url`, "not an absolute http(s) URL"; new SC-005
+    scenario: the visible apps of a realistic list (good and bad engines, book and two-tier apps, overrides) mapped to
+    `V2App` (`id`, `engine`, `book`, `title`, `url`, `orientation`, `userType`, `cacheable`, `icon`, `packs` as
+    `{ kind, id, size }`) pass `createV2Validator().languageFile`, and the invalid ones are not visible.
+  - **Change**: `v2-format.paths.ts` exports `APP_URL_PATTERN` (the schema's `app.url` pattern; the drift test row
+    `/$defs/app/properties/url` keeps them equal); `fillUrl` tests the filled string against it (and still parses it).
+
+- [ ] T010 [US2] A refused language upload without an icon leaves the app visible on its earlier version (US2
+  scenario 10; restores the T008 builder assertion). `test`.
+  - **Red first** in `content-items.uploads.service.feature`: with a ready FTM engine pack, a language upload with an
+    icon makes `ftm` visible in the `fr` list on that pack; an upload without an icon is refused (400); the list built
+    over the same mock repositories still shows `ftm` visible on the earlier pack.
+
+- [ ] T011 [US5] The overrides go only when the language delete commits (T003 rollback check, tasks T003). `test`.
+  - **Red first** db-only `src/shared/data/__tests__/language-delete-dependents.db.feature`: a Postgres languages
+    repository whose `deleteDependents` deletes the overrides and then throws; deleting `haitian-creole` fails, and the
+    language and its override rows are both still there.
+
+- [ ] T012 Stronger tests (QA 4a to 4e). `test`.
+  - (a) off and removed apps assert non-empty problems; (b) a saved title with leading/trailing spaces (sent through a
+    quoted step, past Gherkin cell trimming) reads back trimmed; (c) the db override tests assert SQLSTATE `23505`
+    (unique) and `23514` (CHECK); (d) a contributor's refused `PATCH /api/engines/ftm` leaves `cacheable` unchanged;
+    (e) research.md R2 records that the live-version guard is a text heuristic.
+
+- [ ] T013 Down guards of 0024 and 0025 hold data (QA 5, optional). `test`.
+  - **Red first** in `rollback.db.feature`: an untouched 0024/0025 rolls back to 0023 without the flag; an engine with
+    `cacheable` false refuses the rollback of 0024 naming `column engines.cacheable (0024_engine_cacheable)`; an override
+    row refuses the rollback of 0025 naming `table language_app_overrides (0025_language_app_overrides)`; both pass
+    with `--allow-data-loss`.
+
+- [ ] T014 plan.md hand-off: the cl-cms-app impact of T008 (QA 6). `docs`.
+
 ## Dependencies
 
 ```text
