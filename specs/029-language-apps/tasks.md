@@ -117,7 +117,7 @@ so T008 (icon required on language uploads) is in scope.
     `language-apps.assemble.ts` (grouping, slot choice through `pickLiveVersion` only, URL filling, titles,
     ordering), `language-apps.builder.ts`, `index.ts`.
 
-- [ ] T006 [US2] Problems, `visible` and the visible count (AC5, AC7; FR-004, FR-005, FR-006; research R5, R15).
+- [X] T006 [US2] Problems, `visible` and the visible count (AC5, AC7; FR-004, FR-005, FR-006; research R5, R15).
   `feat`. Depends on T005.
   - **Red first** in `language-apps.assemble.feature`, user story 2 scenarios 1 to 10: `missing-runtime` with
     `missing: 'engine-pack'`, and with `'engine-record'` (engine settings null); `invalid-engine-settings` for

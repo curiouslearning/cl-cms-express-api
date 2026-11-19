@@ -155,6 +155,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
         ...item,
         appId: '',
         engine: item.engine && { ...item.engine, url: '' },
+        icon: item.icon && { ...item.icon, path: '' },
         packs: item.packs.map((chosen) => (chosen.kind === 'lang' ? { ...chosen, id: '' } : chosen)),
       })),
       visibleCount: value.visibleCount,

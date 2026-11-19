@@ -7,17 +7,16 @@ import { pickLiveVersion } from './language-apps.live-version';
 import type {
   AppEngineSettings,
   AppIcon,
+  AppProblem,
   ChosenPack,
   LanguageApp,
   LanguageAppList,
+  PackRef,
 } from './language-apps.types';
 
-const chosen = (item: ContentItemRecord): ChosenPack => ({
-  id: item.id,
-  kind: item.kind,
-  version: item.version,
-  size: item.packBytes,
-});
+const ref = (item: ContentItemRecord): PackRef => ({ id: item.id, kind: item.kind, version: item.version });
+
+const chosen = (item: ContentItemRecord): ChosenPack => ({ ...ref(item), size: item.packBytes });
 
 const iconOf = (item: ContentItemRecord): AppIcon | null =>
   item.iconBytes === null || item.iconSha256 === null
@@ -45,9 +44,14 @@ const engineSettings = (
   engine: EngineRecord,
   langCode: string,
   bookSlug: string | null,
-): { settings: AppEngineSettings } => {
+): { settings: AppEngineSettings; problems: AppProblem[] } => {
+  const problems: AppProblem[] = [];
   const userType = isUserType(engine.userType) ? engine.userType : null;
+  if (userType === null) {
+    problems.push({ code: 'invalid-engine-settings', field: 'userType', reason: 'must be child, parent or both' });
+  }
   const filled = fillUrl(engine.urlTemplate, langCode, bookSlug);
+  if ('reason' in filled) problems.push({ code: 'invalid-engine-settings', field: 'url', reason: filled.reason });
   return {
     settings: {
       orientation: engine.orientation,
@@ -56,6 +60,7 @@ const engineSettings = (
       urlTemplate: engine.urlTemplate,
       url: 'url' in filled ? filled.url : null,
     },
+    problems,
   };
 };
 
@@ -100,7 +105,15 @@ export function assembleLanguageApps(inputs: LanguageAppsInputs, langCode: strin
     const packs = [enginePack, corePack, lang].filter((item): item is ContentItemRecord => item !== undefined);
     const icon = iconOf(lang);
 
+    // Problems in a fixed order (spec 029 FR-004): runtime, engine settings, book pack, icon, packs not ready.
+    const problems: AppProblem[] = [];
+    if (engine === undefined) problems.push({ code: 'missing-runtime', missing: 'engine-record' });
+    else if (enginePack === undefined) problems.push({ code: 'missing-runtime', missing: 'engine-pack' });
     const settings = engine === undefined ? undefined : engineSettings(engine, langCode, bookSlug);
+    problems.push(...(settings?.problems ?? []));
+    if (bookSlug !== null && corePack === undefined) problems.push({ code: 'missing-book-pack', bookSlug });
+    if (icon === null) problems.push({ code: 'missing-icon', pack: ref(lang) });
+    for (const item of packs) if (item.packBytes === null) problems.push({ code: 'pack-not-ready', pack: ref(item) });
 
     const defaultTitle =
       bookSlug === null
@@ -120,8 +133,8 @@ export function assembleLanguageApps(inputs: LanguageAppsInputs, langCode: strin
       packs: packs.map(chosen),
       icon,
       engine: settings?.settings ?? null,
-      problems: [],
-      visible: true,
+      problems,
+      visible: problems.length === 0,
     });
   }
 

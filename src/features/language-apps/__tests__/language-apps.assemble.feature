@@ -69,10 +69,10 @@ Feature: Assembling a language's app list (spec 029, CLT-206)
 
   Scenario: Two languages with the same packs get the same list, whatever their status (AC9)
     Given the packs:
-      | kind   | engine | book | lang | version |
-      | engine | ftm    |      |      | 1       |
-      | lang   | ftm    |      | en   | 1       |
-      | lang   | ftm    |      | fr   | 1       |
+      | kind   | engine | book | lang | version | ready | icon  |
+      | engine | ftm    |      |      | 1       | 100   |       |
+      | lang   | ftm    |      | en   | 1       | 10    | 1:abc |
+      | lang   | ftm    |      | fr   | 1       | 10    | 1:abc |
     When the lists of "en" and "fr" are built
     Then they should be equal apart from the language code, app ids, URLs and language pack ids
 
@@ -114,3 +114,145 @@ Feature: Assembling a language's app list (spec 029, CLT-206)
       """
       { "title": "my-family", "isDefaultTitle": true }
       """
+
+  Scenario: A ready app with an icon, valid settings and no override is visible (AC4, AC5)
+    Given the packs:
+      | kind   | engine | book | lang | version | ready | icon       |
+      | engine | ftm    |      |      | 1       | 100   |            |
+      | lang   | ftm    |      | en   | 1       | 10    | 1234:abc1  |
+    When the list of "en" is built
+    Then the app "ftm" should have no problems and be visible
+    And the app "ftm" should match:
+      """
+      { "icon": { "path": "static/icons/lang-ftm-en-v1.png", "size": 1234, "sha256": "abc1" } }
+      """
+    And the visible count should be 1
+
+  Scenario: No engine pack, or no engine record, is a missing runtime (AC5)
+    Given the packs:
+      | kind | engine | book | lang | version | ready | icon   |
+      | lang | ftm    |      | en   | 1       | 10    | 1:abc  |
+    When the list of "en" is built
+    Then the app "ftm" should have the problems:
+      """
+      [ { "code": "missing-runtime", "missing": "engine-pack" } ]
+      """
+    And the app "ftm" should not be visible
+    Given there is no engine record for "ftm"
+    When the list of "en" is built
+    Then the app "ftm" should have the problems:
+      """
+      [ { "code": "missing-runtime", "missing": "engine-record" } ]
+      """
+    And the app "ftm" should match:
+      """
+      { "engine": null, "title": "ftm" }
+      """
+
+  Scenario: A user type the v2 file does not allow blocks the app
+    Given the engine "ftm" has the user type "teacher"
+    And the packs:
+      | kind   | engine | book | lang | version | ready | icon  |
+      | engine | ftm    |      |      | 1       | 100   |       |
+      | lang   | ftm    |      | en   | 1       | 10    | 1:abc |
+    When the list of "en" is built
+    Then the app "ftm" should have the problems:
+      """
+      [ { "code": "invalid-engine-settings", "field": "userType", "reason": "must be child, parent or both" } ]
+      """
+    And the app "ftm" should match:
+      """
+      { "engine": { "userType": null } }
+      """
+    And the app "ftm" should not be visible
+
+  Scenario Outline: A URL that cannot be filled or is not absolute blocks the app
+    Given the engine "ftm" has the URL template "<template>"
+    And the packs:
+      | kind   | engine | book | lang | version | ready | icon  |
+      | engine | ftm    |      |      | 1       | 100   |       |
+      | lang   | ftm    |      | en   | 1       | 10    | 1:abc |
+    When the list of "en" is built
+    Then the app "ftm" should have the problems:
+      """
+      [ { "code": "invalid-engine-settings", "field": "url", "reason": "<reason>" } ]
+      """
+    And the app "ftm" should match:
+      """
+      { "engine": { "url": null } }
+      """
+
+    Examples:
+      | template                                     | reason                                      |
+      | https://apps.example.org/?b={book}&l={lang}  | {book} is not filled: the app has no book   |
+      | https://apps.example.org/?l={lang}&x={x}     | the URL template has an unknown placeholder |
+      | /ftm/?l={lang}                               | not an absolute http(s) URL                 |
+      | ftp://apps.example.org/?l={lang}             | not an absolute http(s) URL                 |
+
+  Scenario: A book app without a core pack for its book is missing its book pack (AC5)
+    Given the packs:
+      | kind   | engine | book      | lang | version | ready | icon  |
+      | engine | crwp   |           |      | 1       | 100   |       |
+      | lang   | crwp   | my-family | en   | 1       | 10    | 1:abc |
+    When the list of "en" is built
+    Then the app "crwp:my-family" should have the problems:
+      """
+      [ { "code": "missing-book-pack", "bookSlug": "my-family" } ]
+      """
+
+  Scenario: A language pack without a content-store icon is missing its icon, even with an old private icon (AC5, Q4)
+    Given the packs:
+      | kind   | engine | book | lang | version | ready | icon | privateIcon |
+      | engine | ftm    |      |      | 1       | 100   |      |             |
+      | lang   | ftm    |      | en   | 1       | 10    |      | yes         |
+    When the list of "en" is built
+    Then the app "ftm" should have the problems:
+      """
+      [ { "code": "missing-icon", "pack": { "id": "lang-ftm-en-v1", "kind": "lang", "version": 1 } } ]
+      """
+    And the app "ftm" should match:
+      """
+      { "icon": null }
+      """
+
+  Scenario: Every chosen pack without public files is not ready, the newest one even when an older one is (AC5, Q5)
+    Given the packs:
+      | kind   | engine | book    | lang | version | ready | icon  |
+      | engine | crwp   |         |      | 1       |       |       |
+      | core   | crwp   | the-cat |      | 1       | 20    |       |
+      | lang   | crwp   | the-cat | en   | 1       | 10    | 1:abc |
+      | lang   | crwp   | the-cat | en   | 2       |       | 1:abc |
+    When the list of "en" is built
+    Then the app "crwp:the-cat" should have the problems:
+      """
+      [ { "code": "pack-not-ready", "pack": { "id": "engine-crwp-v1", "kind": "engine", "version": 1 } },
+        { "code": "pack-not-ready", "pack": { "id": "lang-crwp-the-cat-en-v2", "kind": "lang", "version": 2 } } ]
+      """
+
+  Scenario: Several problems are listed in a fixed order
+    Given the engine "crwp" has the user type "teacher"
+    And the packs:
+      | kind | engine | book      | lang | version |
+      | lang | crwp   | my-family | en   | 1       |
+    When the list of "en" is built
+    Then the app "crwp:my-family" should have the problems:
+      """
+      [ { "code": "missing-runtime", "missing": "engine-pack" },
+        { "code": "invalid-engine-settings", "field": "userType", "reason": "must be child, parent or both" },
+        { "code": "missing-book-pack", "bookSlug": "my-family" },
+        { "code": "missing-icon", "pack": { "id": "lang-crwp-my-family-en-v1", "kind": "lang", "version": 1 } },
+        { "code": "pack-not-ready", "pack": { "id": "lang-crwp-my-family-en-v1", "kind": "lang", "version": 1 } } ]
+      """
+
+  Scenario: The result counts the visible apps (AC7)
+    Given the packs:
+      | kind   | engine | book      | lang | version | ready | icon  |
+      | engine | ftm    |           |      | 1       | 100   |       |
+      | lang   | ftm    |           | en   | 1       | 10    | 1:abc |
+      | engine | crwp   |           |      | 1       | 100   |       |
+      | core   | crwp   | the-cat   |      | 1       | 20    |       |
+      | lang   | crwp   | the-cat   | en   | 1       | 10    | 1:abc |
+      | lang   | crwp   | my-family | en   | 1       | 10    | 1:abc |
+    When the list of "en" is built
+    Then the apps should be "ftm, crwp:my-family, crwp:the-cat"
+    And the visible count should be 2
