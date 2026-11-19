@@ -256,3 +256,137 @@ Feature: Assembling a language's app list (spec 029, CLT-206)
     When the list of "en" is built
     Then the apps should be "ftm, crwp:my-family, crwp:the-cat"
     And the visible count should be 2
+
+  Scenario: Off and removed apps are listed, not visible, and keep their problems (AC6)
+    Given the packs:
+      | kind   | engine | book      | lang | version | ready | icon  |
+      | engine | ftm    |           |      | 1       | 100   |       |
+      | lang   | ftm    |           | en   | 1       | 10    | 1:abc |
+      | lang   | crwp   | my-family | en   | 1       | 10    | 1:abc |
+    And the overrides:
+      | lang | appKey         | state   | title | order |
+      | en   | ftm            | off     |       |       |
+      | en   | crwp:my-family | removed |       |       |
+    When the list of "en" is built
+    Then the app "ftm" should match:
+      """
+      { "state": "off", "problems": [], "visible": false }
+      """
+    And the app "crwp:my-family" should match:
+      """
+      { "state": "removed", "visible": false }
+      """
+    And the app "crwp:my-family" should not be visible
+    And the visible count should be 0
+
+  Scenario: A saved title replaces the default; an empty or blank one does not (AC4)
+    Given the packs:
+      | kind | engine | book      | lang | version |
+      | lang | ftm    |           | en   | 1       |
+      | lang | crwp   | the-cat   | en   | 1       |
+      | lang | crwp   | my-family | en   | 1       |
+    And the overrides:
+      | lang | appKey         | state | title                 | order |
+      | en   | ftm            | on    |  Feed (English)       |       |
+      | en   | crwp:the-cat   | on    |                       |       |
+      | en   | crwp:my-family | on    |                       |       |
+    And the override "en" "crwp:my-family" has the title "   "
+    When the list of "en" is built
+    Then the app "ftm" should match:
+      """
+      { "title": "Feed (English)", "defaultTitle": "Feed The Monster", "isDefaultTitle": false }
+      """
+    And the app "crwp:the-cat" should match:
+      """
+      { "title": "The Cat", "isDefaultTitle": true }
+      """
+    And the app "crwp:my-family" should match:
+      """
+      { "title": "my-family", "isDefaultTitle": true }
+      """
+
+  Scenario: A removed app keeps its saved title and order
+    Given the packs:
+      | kind | engine | book | lang | version |
+      | lang | ftm    |      | en   | 1       |
+    And the overrides:
+      | lang | appKey | state   | title     | order |
+      | en   | ftm    | removed | Old title | 4     |
+    When the list of "en" is built
+    Then the app "ftm" should match:
+      """
+      { "state": "removed", "title": "Old title", "order": 4 }
+      """
+
+  Scenario: An override without a language pack makes no app (AC10)
+    Given the packs:
+      | kind | engine | book | lang | version |
+      | lang | ftm    |      | en   | 1       |
+    And the overrides:
+      | lang | appKey        | state | title | order |
+      | en   | crwp:old-book | off   |       | 1     |
+      | fr   | ftm           | off   |       |       |
+    When the list of "en" is built
+    Then the apps should be "ftm"
+    And the app "ftm" should match:
+      """
+      { "state": "on", "order": null }
+      """
+
+  Scenario: An app whose packs are deleted and come back keeps its saved state, title and order
+    Given the packs:
+      | kind | engine | book | lang | version |
+      | lang | ftm    |      | en   | 1       |
+    And the overrides:
+      | lang | appKey | state | title     | order |
+      | en   | ftm    | off   | My title  | 2     |
+    And the language packs of "ftm" in "en" are deleted
+    When the list of "en" is built
+    Then the apps should be ""
+    Given the packs:
+      | kind | engine | book | lang | version |
+      | lang | ftm    |      | en   | 2       |
+    When the list of "en" is built
+    Then the app "ftm" should match:
+      """
+      { "state": "off", "title": "My title", "order": 2 }
+      """
+
+  Scenario: Saved orders first, then by title, then by app key (AC11)
+    Given the books:
+      | engine | slug | title  |
+      | crwp   | a    | A book |
+      | crwp   | b    | B book |
+      | crwp   | c    | Zebra  |
+      | crwp   | d    | apple  |
+    And the packs:
+      | kind | engine | book | lang | version |
+      | lang | crwp   | a    | en   | 1       |
+      | lang | crwp   | b    | en   | 1       |
+      | lang | crwp   | c    | en   | 1       |
+      | lang | crwp   | d    | en   | 1       |
+    And the overrides:
+      | lang | appKey | state | title | order |
+      | en   | crwp:a | on    |       | 2     |
+      | en   | crwp:b | on    |       | 1     |
+    When the list of "en" is built
+    Then the apps should be "crwp:b, crwp:a, crwp:d, crwp:c"
+
+  Scenario: Equal saved orders fall back to title, then app key
+    Given the books:
+      | engine | slug | title |
+      | crwp   | x    | Same  |
+      | crwp   | w    | Same  |
+      | crwp   | v    | Alpha |
+    And the packs:
+      | kind | engine | book | lang | version |
+      | lang | crwp   | x    | en   | 1       |
+      | lang | crwp   | w    | en   | 1       |
+      | lang | crwp   | v    | en   | 1       |
+    And the overrides:
+      | lang | appKey | state | title | order |
+      | en   | crwp:x | on    |       | 5     |
+      | en   | crwp:w | on    |       | 5     |
+      | en   | crwp:v | on    |       | 5     |
+    When the list of "en" is built
+    Then the apps should be "crwp:v, crwp:w, crwp:x"

@@ -129,7 +129,7 @@ so T008 (icon required on language uploads) is in scope.
     `static/icons/<lang id>.png`; visible count 2 of 3. (US2 scenario 10, the upload refusal, is T008's.)
   - **Change**: `language-apps.assemble.ts` (problems, icon, user type narrowing, `visible`, `visibleCount`).
 
-- [ ] T007 [US3] Overrides: state, title, order (AC4, AC6, AC10, AC11; FR-001, FR-003, FR-005, FR-008; research R7).
+- [X] T007 [US3] Overrides: state, title, order (AC4, AC6, AC10, AC11; FR-001, FR-003, FR-005, FR-008; research R7).
   `feat`. Depends on T006.
   - **Red first** in `language-apps.assemble.feature`, user story 3 scenarios 1 to 7: `off` / `removed` listed, not
     visible, still with their problems; override title used (trimmed) and `isDefaultTitle` false; empty or

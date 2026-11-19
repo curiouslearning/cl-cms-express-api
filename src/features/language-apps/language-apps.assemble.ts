@@ -4,6 +4,7 @@ import { USER_TYPES, appId, appKey, iconPath, type UserType } from '@/features/v
 import { compareText } from '@/shared/data/collation';
 import type { LanguageAppsInputs } from './language-apps.inputs';
 import { pickLiveVersion } from './language-apps.live-version';
+import type { LanguageAppOverrideRecord } from './language-apps.repository';
 import type {
   AppEngineSettings,
   AppIcon,
@@ -64,8 +65,11 @@ const engineSettings = (
   };
 };
 
-/** List order (spec 029 FR-008): title (fixed collation), then app key. */
+/** List order (spec 029 FR-008): saved orders first, ascending; then title (fixed collation); then app key. */
 export const byListOrder = (a: LanguageApp, b: LanguageApp): number => {
+  if (a.order !== null && b.order === null) return -1;
+  if (a.order === null && b.order !== null) return 1;
+  if (a.order !== null && b.order !== null && a.order !== b.order) return a.order - b.order;
   const byTitle = compareText(a.title, b.title);
   if (byTitle !== 0) return byTitle;
   if (a.appKey === b.appKey) return 0;
@@ -87,6 +91,9 @@ export function assembleLanguageApps(inputs: LanguageAppsInputs, langCode: strin
   const bookTitles = new Map(inputs.cores.map((core) => [`${core.engineSlug}|${core.slug}`, core.title]));
   const enginePacks = group(inputs.enginePacks, (item) => item.engineSlug);
   const corePacks = group(inputs.corePacks, (item) => `${item.engineSlug}|${item.bookSlug}`);
+  const overrides = new Map<string, LanguageAppOverrideRecord>(
+    inputs.overrides.filter((row) => row.langCode === langCode).map((row) => [row.appKey, row]),
+  );
   const langPacks = group(
     inputs.langPacks.filter((item) => item.langCode === langCode),
     (item) => `${item.engineSlug}|${item.bookSlug}`,
@@ -119,22 +126,26 @@ export function assembleLanguageApps(inputs: LanguageAppsInputs, langCode: strin
       bookSlug === null
         ? (engine?.title ?? engineSlug)
         : (bookTitles.get(`${engineSlug}|${bookSlug}`) ?? bookSlug);
+    // Overrides (spec 029): state, a non-blank title and a saved order. A row without a language pack makes no app.
+    const override = overrides.get(key);
+    const savedTitle = override?.title?.trim() ?? '';
+    const state = override?.state ?? 'on';
 
     apps.push({
       appKey: key,
       appId: appId(engineSlug, bookSlug, langCode),
       engineSlug,
       bookSlug,
-      state: 'on',
-      title: defaultTitle,
+      state,
+      title: savedTitle === '' ? defaultTitle : savedTitle,
       defaultTitle,
-      isDefaultTitle: true,
-      order: null,
+      isDefaultTitle: savedTitle === '',
+      order: override?.sortOrder ?? null,
       packs: packs.map(chosen),
       icon,
       engine: settings?.settings ?? null,
       problems,
-      visible: problems.length === 0,
+      visible: state === 'on' && problems.length === 0,
     });
   }
 
