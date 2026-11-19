@@ -31,7 +31,7 @@ so T008 (icon required on language uploads) is in scope.
 
 ## Phase 1: Foundation (schema, repositories, engine setting)
 
-- [ ] T001 [US4] Engines gain `cacheable` (AC13; FR-012, FR-013; research R10; contracts/engines-api.md). `feat`.
+- [X] T001 [US4] Engines gain `cacheable` (AC13; FR-012, FR-013; research R10; contracts/engines-api.md). `feat`.
   - **Red first**:
     - `src/features/engines/__tests__/engines.repository.feature` (+ `engines.repository.contract.ts`): seeded engines
       have `cacheable` true; `update(slug, { cacheable: false })` changes only that field; `update(slug, { orientation,

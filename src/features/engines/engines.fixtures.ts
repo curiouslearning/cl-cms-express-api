@@ -24,6 +24,7 @@ export const enginesFixtures = (): EnginesSeed => ({
       userType: 'child',
       hasCoreLevel: true,
       orientation: 'portrait',
+      cacheable: true,
       createdAt: at('2026-03-02T10:00:00.000Z'),
     },
     {
@@ -33,6 +34,7 @@ export const enginesFixtures = (): EnginesSeed => ({
       userType: 'child',
       hasCoreLevel: false,
       orientation: 'landscape',
+      cacheable: true,
       createdAt: at('2026-03-01T10:00:00.000Z'),
     },
   ],

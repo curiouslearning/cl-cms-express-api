@@ -216,6 +216,7 @@ export function createUploadService({
             userType: settings.userType ?? 'child',
             hasCoreLevel: settings.hasCoreLevel ?? false,
             orientation: settings.orientation ?? 'portrait',
+            cacheable: true,
             createdAt: now(),
           });
         },

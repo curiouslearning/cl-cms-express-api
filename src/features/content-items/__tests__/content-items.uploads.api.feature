@@ -205,7 +205,7 @@ Feature: Content uploads API
     Then the response should match:
       """
       { "initialized": true, "engine": { "title": "Letter Trace", "userType": "child", "hasCoreLevel": false,
-        "orientation": "portrait", "urlTemplate": "https://apps.example.org/lt/?cr_lang={lang}" } }
+        "orientation": "portrait", "urlTemplate": "https://apps.example.org/lt/?cr_lang={lang}", "cacheable": true } }
       """
 
   Scenario: A new engine needs a title and a URL template
@@ -260,6 +260,25 @@ Feature: Content uploads API
     Then the response should match:
       """
       { "title": "Feed The Monster 2", "orientation": "landscape", "hasCoreLevel": false }
+      """
+
+  Scenario: Re-uploading an engine with new settings keeps its cacheable setting (spec 029)
+    Given I am signed in as an editor
+    When I PATCH "/api/engines/ftm" with:
+      """
+      { "cacheable": false }
+      """
+    And I upload to "/api/content-items" with:
+      | field      | value                 |
+      | kind       | engine                |
+      | engineSlug | ftm                   |
+      | title      | Feed The Monster 2    |
+      | file       | @zip                  |
+    Then the response status should be 201
+    When I GET "/api/engines/ftm"
+    Then the response should match:
+      """
+      { "title": "Feed The Monster 2", "cacheable": false }
       """
 
   Scenario: A book upload creates the book under its reserved slug

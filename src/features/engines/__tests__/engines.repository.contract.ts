@@ -50,6 +50,7 @@ export const enginesRepositoryContract =
           userType: 'child',
           hasCoreLevel: false,
           orientation: 'landscape',
+          cacheable: true,
           createdAt: new Date(createdAt),
         });
       },
@@ -69,12 +70,32 @@ export const enginesRepositoryContract =
         userType: 'child',
         hasCoreLevel: false,
         orientation: 'landscape',
+        cacheable: true,
         createdAt: new Date('2026-03-02T10:00:00.000Z'),
       });
     });
 
     when(/^I set the orientation of "(.*)" to "(.*)"$/, async (slug: string, orientation: string) => {
-      result = await repo.updateOrientation(slug, orientation as Orientation);
+      result = await repo.update(slug, { orientation: orientation as Orientation });
+    });
+
+    when(/^I set cacheable of "(.*)" to "(true|false)"$/, async (slug: string, value: string) => {
+      result = await repo.update(slug, { cacheable: value === 'true' });
+    });
+
+    when(
+      /^I change "(.*)" to the orientation "(.*)" and cacheable "(true|false)"$/,
+      async (slug: string, orientation: string, value: string) => {
+        result = await repo.update(slug, { orientation: orientation as Orientation, cacheable: value === 'true' });
+      },
+    );
+
+    when(/^I apply an empty patch to "(.*)"$/, async (slug: string) => {
+      result = await repo.update(slug, {});
+    });
+
+    then(/^the engine "(.*)" should be cacheable "(true|false)"$/, async (slug: string, value: string) => {
+      expect((await repo.findBySlug(slug))?.cacheable).toBe(value === 'true');
     });
 
     then(/^the result should be the engine "(.*)" with orientation "(.*)"$/, async (slug: string, orientation: string) => {
