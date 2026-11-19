@@ -168,7 +168,7 @@ QA verified T001 to T008 at `0fbac0c`: all gates pass; the findings below become
     icon makes `ftm` visible in the `fr` list on that pack; an upload without an icon is refused (400); the list built
     over the same mock repositories still shows `ftm` visible on the earlier pack.
 
-- [ ] T011 [US5] The overrides go only when the language delete commits (T003 rollback check, tasks T003). `test`.
+- [X] T011 [US5] The overrides go only when the language delete commits (T003 rollback check, tasks T003). `test`.
   - **Red first** db-only `src/shared/data/__tests__/language-delete-dependents.db.feature`: a Postgres languages
     repository whose `deleteDependents` deletes the overrides and then throws; deleting `haitian-creole` fails, and the
     language and its override rows are both still there.
