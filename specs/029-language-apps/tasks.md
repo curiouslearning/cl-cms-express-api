@@ -144,8 +144,8 @@ so T008 (icon required on language uploads) is in scope.
   `feat`. Independent of T001 to T007; the builder does not change.
   - **Red first** in the content-items upload API feature: a language upload without `icon` → 400 "A language pack
     needs its icon…", no row, nothing written to either store; engine and core uploads without an icon still succeed;
-    existing language-upload scenarios that send no icon are given one; after the refusal the next upload gets the next
-    version, so no version was allocated (the builder therefore still chooses the earlier, visible version).
+    existing language-upload scenarios that send no icon are given one; a visible app stays on its v1 after a refused
+    v2 (builder over the mock repositories; added by QA fix T010).
   - **Change**: `content-items.uploads.ts` (`checkFiles`), `docs/openapi.yaml` (upload description), scenarios.
 
 ## Phase 5: QA fixes (QA round 1, 2026-11-19)
@@ -162,7 +162,7 @@ QA verified T001 to T008 at `0fbac0c`: all gates pass; the findings below become
   - **Change**: `v2-format.paths.ts` exports `APP_URL_PATTERN` (the schema's `app.url` pattern; the drift test row
     `/$defs/app/properties/url` keeps them equal); `fillUrl` tests the filled string against it (and still parses it).
 
-- [ ] T010 [US2] A refused language upload without an icon leaves the app visible on its earlier version (US2
+- [X] T010 [US2] A refused language upload without an icon leaves the app visible on its earlier version (US2
   scenario 10; restores the T008 builder assertion). `test`.
   - **Red first** in `content-items.uploads.service.feature`: with a ready FTM engine pack, a language upload with an
     icon makes `ftm` visible in the `fr` list on that pack; an upload without an icon is refused (400); the list built
