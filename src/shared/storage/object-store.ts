@@ -1,6 +1,20 @@
 import { createHash } from 'node:crypto';
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  createWriteStream,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmdirSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import path from 'node:path';
+import { Transform, type Readable, type TransformCallback } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 
 /**
  * What a put reports: the size and a checksum of the stored bytes, `<algorithm>:<hex>` (`sha256:` for the memory and
@@ -16,6 +30,32 @@ export const sha256Checksum = (bytes: Uint8Array): string => `sha256:${createHas
 export interface StoredObject {
   bytes: Uint8Array;
   contentType: string;
+  /** The object's Cache-Control metadata, when the driver keeps it (memory, GCS; the local driver does not). */
+  cacheControl?: string;
+}
+
+/** Options of `putBytes` and `putStream` (not `putFile`). Without them a put behaves as it always has. */
+export interface PutOptions {
+  /** Stored as object metadata (GCS `cacheControl`; the memory driver keeps it; the local driver ignores it). */
+  cacheControl?: string;
+  /** Create-only: refuse with `ObjectExistsError` when the key exists, leaving that object unchanged. */
+  ifAbsent?: boolean;
+}
+
+/** Thrown by an `ifAbsent` put when the key already exists. The existing object is unchanged. */
+export class ObjectExistsError extends Error {
+  constructor(readonly key: string) {
+    super(`An object already exists at "${key}"`);
+    this.name = 'ObjectExistsError';
+  }
+}
+
+/** Throws on a key the store must not accept. */
+export type ObjectKeyRule = (key: string) => void;
+
+export interface ObjectStoreOptions {
+  /** The store's key rule (default `assertObjectKey`, the strict rule of the uploads store). */
+  assertKey?: ObjectKeyRule;
 }
 
 /** Objects to create when a store opens without them (mock seed data). */
@@ -28,7 +68,9 @@ export type ObjectSeed = Record<string, StoredObject>;
 export interface ObjectStore {
   /** Moves (or copies) a temporary file into the store, so uploads are never held in memory whole. */
   putFile: (key: string, filePath: string, contentType: string) => Promise<PutResult>;
-  putBytes: (key: string, bytes: Uint8Array, contentType: string) => Promise<PutResult>;
+  putBytes: (key: string, bytes: Uint8Array, contentType: string, options?: PutOptions) => Promise<PutResult>;
+  /** Streams `source` into the object; the size is the bytes that went through. */
+  putStream: (key: string, source: Readable, contentType: string, options?: PutOptions) => Promise<PutResult>;
   get: (key: string) => Promise<StoredObject | undefined>;
   /** Idempotent. */
   delete: (key: string) => Promise<void>;
@@ -44,14 +86,45 @@ export function assertObjectKey(key: string): void {
   }
 }
 
-export function createMemoryObjectStore(seed: ObjectSeed = {}): ObjectStore {
-  const objects = new Map<string, StoredObject>(
-    Object.entries(seed).map(([key, object]) => [key, { bytes: object.bytes.slice(), contentType: object.contentType }]),
-  );
+/** Counts and hashes (SHA-256) the bytes that pass through. */
+export function createHashingCounter(): { stream: Transform; result: () => PutResult } {
+  const hash = createHash('sha256');
+  let size = 0;
+  const stream = new Transform({
+    transform(chunk: Buffer, _encoding: BufferEncoding, done: TransformCallback) {
+      hash.update(chunk);
+      size += chunk.byteLength;
+      done(null, chunk);
+    },
+  });
+  return { stream, result: () => ({ size, checksum: `sha256:${hash.digest('hex')}` }) };
+}
 
-  const putBytes = (key: string, bytes: Uint8Array, contentType: string): Promise<PutResult> => {
-    assertObjectKey(key);
-    objects.set(key, { bytes: bytes.slice(), contentType });
+const asError = (error: unknown): Error => (error instanceof Error ? error : new Error(String(error)));
+
+const readWhole = async (source: Readable): Promise<Uint8Array> => {
+  const chunks: Buffer[] = [];
+  for await (const chunk of source) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as Uint8Array));
+  return new Uint8Array(Buffer.concat(chunks));
+};
+
+const copyOf = (object: StoredObject): StoredObject => ({
+  bytes: object.bytes.slice(),
+  contentType: object.contentType,
+  ...(object.cacheControl === undefined ? {} : { cacheControl: object.cacheControl }),
+});
+
+export function createMemoryObjectStore(seed: ObjectSeed = {}, { assertKey = assertObjectKey }: ObjectStoreOptions = {}): ObjectStore {
+  const objects = new Map<string, StoredObject>(Object.entries(seed).map(([key, object]) => [key, copyOf(object)]));
+
+  const putBytes = (key: string, bytes: Uint8Array, contentType: string, options: PutOptions = {}): Promise<PutResult> => {
+    try {
+      assertKey(key);
+    } catch (error: unknown) {
+      return Promise.reject(asError(error));
+    }
+    if (options.ifAbsent && objects.has(key)) return Promise.reject(new ObjectExistsError(key));
+    objects.set(key, copyOf({ bytes, contentType, ...(options.cacheControl === undefined ? {} : { cacheControl: options.cacheControl }) }));
     return Promise.resolve({ size: bytes.byteLength, checksum: sha256Checksum(bytes) });
   };
 
@@ -59,9 +132,20 @@ export function createMemoryObjectStore(seed: ObjectSeed = {}): ObjectStore {
     // The in-memory store is memory by definition; it reads the file only once the upload is complete.
     putFile: (key, filePath, contentType) => putBytes(key, new Uint8Array(readFileSync(filePath)), contentType),
     putBytes,
+    putStream: async (key, source, contentType, options = {}) => {
+      try {
+        assertKey(key);
+        if (options.ifAbsent && objects.has(key)) throw new ObjectExistsError(key);
+      } catch (error: unknown) {
+        source.destroy();
+        throw error;
+      }
+      // Nothing is stored until the whole stream is in: a stream that fails halfway leaves no object.
+      return putBytes(key, await readWhole(source), contentType, options);
+    },
     get: (key) => {
       const object = objects.get(key);
-      return Promise.resolve(object && { bytes: object.bytes.slice(), contentType: object.contentType });
+      return Promise.resolve(object && copyOf(object));
     },
     delete: (key) => {
       objects.delete(key);
@@ -71,11 +155,18 @@ export function createMemoryObjectStore(seed: ObjectSeed = {}): ObjectStore {
   };
 }
 
+const isExists = (error: unknown): boolean =>
+  typeof error === 'object' && error !== null && (error as { code?: unknown }).code === 'EEXIST';
+
 /** Files under `dir`, each with a `<file>.type` sidecar holding its content type. Seeds are written once. */
-export function createLocalObjectStore(dir: string, seed: ObjectSeed = {}): ObjectStore {
+export function createLocalObjectStore(
+  dir: string,
+  seed: ObjectSeed = {},
+  { assertKey = assertObjectKey }: ObjectStoreOptions = {},
+): ObjectStore {
   const root = path.resolve(dir);
   const fileFor = (key: string): string => {
-    assertObjectKey(key);
+    assertKey(key);
     const file = path.resolve(root, key);
     if (!file.startsWith(root + path.sep)) throw new Error(`Invalid object key "${key}"`);
     return file;
@@ -97,6 +188,22 @@ export function createLocalObjectStore(dir: string, seed: ObjectSeed = {}): Obje
   };
   const writeType = (file: string, contentType: string): void => {
     writeFileSync(`${file}.type`, contentType, 'utf8');
+  };
+  /**
+   * The `.type` sidecar of a new file. Create-only puts create it with `wx` too: when it already exists (an object
+   * named `<key>.type`), the new file is removed again and the put refused, so neither object changes.
+   */
+  const finishType = (key: string, file: string, contentType: string, ifAbsent: boolean): void => {
+    if (!ifAbsent) {
+      writeType(file, contentType);
+      return;
+    }
+    try {
+      writeFileSync(`${file}.type`, contentType, { encoding: 'utf8', flag: 'wx' });
+    } catch (error: unknown) {
+      rmSync(file, { force: true });
+      throw isExists(error) ? new ObjectExistsError(key) : error;
+    }
   };
 
   mkdirSync(root, { recursive: true });
@@ -121,12 +228,47 @@ export function createLocalObjectStore(dir: string, seed: ObjectSeed = {}): Obje
       writeType(file, contentType);
       return Promise.resolve({ size: statSync(file).size, checksum: sha256Checksum(readFileSync(file)) });
     },
-    putBytes: (key, bytes, contentType) => {
-      const file = fileFor(key);
-      mkdirSync(path.dirname(file), { recursive: true });
-      writeFileSync(file, bytes);
-      writeType(file, contentType);
-      return Promise.resolve({ size: bytes.byteLength, checksum: sha256Checksum(bytes) });
+    putBytes: (key, bytes, contentType, options = {}) => {
+      try {
+        const file = fileFor(key);
+        const ifAbsent = options.ifAbsent === true;
+        mkdirSync(path.dirname(file), { recursive: true });
+        try {
+          writeFileSync(file, bytes, { flag: ifAbsent ? 'wx' : 'w' });
+        } catch (error: unknown) {
+          throw isExists(error) ? new ObjectExistsError(key) : error;
+        }
+        finishType(key, file, contentType, ifAbsent);
+        return Promise.resolve({ size: bytes.byteLength, checksum: sha256Checksum(bytes) });
+      } catch (error: unknown) {
+        return Promise.reject(asError(error));
+      }
+    },
+    putStream: async (key, source, contentType, options = {}) => {
+      let file: string;
+      try {
+        file = fileFor(key);
+        mkdirSync(path.dirname(file), { recursive: true });
+      } catch (error: unknown) {
+        source.destroy();
+        throw error;
+      }
+      const ifAbsent = options.ifAbsent === true;
+      const target = createWriteStream(file, { flags: ifAbsent ? 'wx' : 'w' });
+      const opened = { created: false };
+      target.once('open', () => {
+        opened.created = true;
+      });
+      const counter = createHashingCounter();
+      try {
+        await pipeline(source, counter.stream, target);
+      } catch (error: unknown) {
+        // Remove the partial file this put created; never a file that was there before (a refused create).
+        if (opened.created) rmSync(file, { force: true });
+        throw isExists(error) ? new ObjectExistsError(key) : error;
+      }
+      finishType(key, file, contentType, ifAbsent);
+      return counter.result();
     },
     get: (key) => {
       const file = fileFor(key);

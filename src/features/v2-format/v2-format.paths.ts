@@ -31,6 +31,24 @@ const check = (rule: RegExp, what: string, value: string): string => {
 const itemId = (what: string, value: string): string => check(ITEM_ID, `${what} for a bucket path`, value);
 const slug = (what: string, value: string): string => check(SLUG, what, value);
 
+/** The longest object name GCS accepts, in UTF-8 bytes. */
+const MAX_CONTENT_KEY_BYTES = 1024;
+
+/**
+ * The key rule of the public content store (spec 028, research R7c): `static/` followed by a path that follows the pack
+ * file path rule ({@link PACK_FILE_PATH_PATTERN}: upper case, spaces and non-ASCII allowed), at most 1024 bytes in
+ * UTF-8. Every path these helpers build passes it. Throws `Invalid object key "<key>"`, like the uploads store's rule.
+ */
+export const assertContentKey = (key: string): void => {
+  if (
+    !key.startsWith('static/') ||
+    !PACK_FILE_PATH.test(key.slice('static/'.length)) ||
+    Buffer.byteLength(key, 'utf8') > MAX_CONTENT_KEY_BYTES
+  ) {
+    throw new Error(`Invalid object key "${key}"`);
+  }
+};
+
 /** `static/v2/index.json`: the list of published languages. */
 export const indexPath = (): string => 'static/v2/index.json';
 

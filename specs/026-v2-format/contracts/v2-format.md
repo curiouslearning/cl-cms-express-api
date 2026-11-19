@@ -27,7 +27,8 @@ The machine-readable contract is the schema files; this page points at them.
   never leaves the install folder: no leading `/`, no empty segment, no segment made only of dots (`.`, `..`, `...`),
   no `\`, control character, `?` or `#`. `itemId` uses the same pattern as a pack id. The schema patterns are the
   `PACK_FILE_PATH_PATTERN`, `ITEM_ID_PATTERN` and `SLUG_PATTERN` strings of `v2-format.paths.ts` (a test keeps them
-  equal).
+  equal). `indexRel` may also be `""` when the pack has no entry file (most language packs; spec 028 decision A,
+  CLT-204).
 - **`publishedAt`**: `YYYY-MM-DDTHH:MM:SS[.fraction]Z` with month 01-12, day 01-31, hour 00-23, minute and second
   00-59; the writer also refuses a day the month does not have (e.g. `02-30`).
 

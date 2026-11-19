@@ -147,85 +147,7 @@ Feature: Content uploads API
     When I GET "/api/content-items"
     Then the response should be a list of 13 items
 
-  Scenario: An upload schedules a rebuild
-    Given I am signed in as an editor
-    When I upload to "/api/content-items" with:
-      | field      | value |
-      | kind       | lang  |
-      | engineSlug | ftm   |
-      | langCode   | fr    |
-      | file       | @zip  |
-    And I GET "/api/publishing"
-    Then the response field "rebuild.requestId" should equal 4
-
-  Scenario: The tile is added to the uploader's auto-add manifest
-    Given I am signed in as a contributor
-    When I upload to "/api/content-items" with:
-      | field      | value |
-      | kind       | lang  |
-      | engineSlug | ftm   |
-      | langCode   | en    |
-      | file       | @zip  |
-    Then the response status should be 201
-    And the response field "autoAddedTo" should equal "a0000000-0000-4000-8000-000000000004"
-    When I GET "/api/manifests/a0000000-0000-4000-8000-000000000004"
-    Then the response field "entries" should contain a tile "ftm" "" "en"
-    And the response field "entries" should be a list of 3 items
-
-  Scenario: Uploading twice does not add the tile twice
-    Given I am signed in as a contributor
-    When I upload to "/api/content-items" with:
-      | field      | value |
-      | kind       | lang  |
-      | engineSlug | ftm   |
-      | langCode   | en    |
-      | file       | @zip  |
-    And I upload to "/api/content-items" with:
-      | field      | value |
-      | kind       | lang  |
-      | engineSlug | ftm   |
-      | langCode   | en    |
-      | file       | @zip  |
-    And I GET "/api/manifests/a0000000-0000-4000-8000-000000000004"
-    Then the response field "entries" should be a list of 3 items
-
-  Scenario: An uploader auto-adding to all-development sees the tile there
-    Given I am signed in as an admin
-    When I PATCH "/api/users/editor@curiouslearning.org" with:
-      """
-      { "autoAddManifest": "a0000000-0000-4000-8000-000000000001" }
-      """
-    And I am signed in as an editor
-    And I upload to "/api/content-items" with:
-      | field      | value   |
-      | kind       | lang    |
-      | engineSlug | crwp    |
-      | bookSlug   | the-cat |
-      | langCode   | sw      |
-      | file       | @zip    |
-    Then the response field "autoAddedTo" should equal "a0000000-0000-4000-8000-000000000001"
-    When I GET "/api/manifests/a0000000-0000-4000-8000-000000000001"
-    Then the response field "entries" should contain a tile "crwp" "the-cat" "sw"
-
-  Scenario: A language manifest of another language is left alone
-    Given I am signed in as an admin
-    When I PATCH "/api/users/editor@curiouslearning.org" with:
-      """
-      { "autoAddManifest": "a0000000-0000-4000-8000-000000000002" }
-      """
-    And I am signed in as an editor
-    And I upload to "/api/content-items" with:
-      | field      | value |
-      | kind       | lang  |
-      | engineSlug | ftm   |
-      | langCode   | sw    |
-      | file       | @zip  |
-    Then the response status should be 201
-    And the response field "autoAddedTo" should equal null
-    When I GET "/api/manifests/a0000000-0000-4000-8000-000000000002"
-    Then the response field "entries" should not contain a tile "ftm" "" "sw"
-
-  Scenario: An uploader without an auto-add manifest gets none
+  Scenario: An upload schedules no rebuild (spec 028, AC12)
     Given I am signed in as an editor
     When I upload to "/api/content-items" with:
       | field      | value |
@@ -234,7 +156,35 @@ Feature: Content uploads API
       | langCode   | fr    |
       | file       | @zip  |
     Then the response status should be 201
+    When I GET "/api/publishing"
+    Then the response field "rebuild.requestId" should equal 3
+
+  Scenario Outline: An upload adds the tile to no manifest (spec 028, AC12)
+    Given I am signed in as an admin
+    When I PATCH "/api/users/<uploader>" with:
+      """
+      { "autoAddManifest": "<manifest>" }
+      """
+    And I GET "/api/manifests/<manifest>"
+    And I remember the response field "entries" as the JSON "before"
+    And I am signed in as <role>
+    And I upload to "/api/content-items" with:
+      | field      | value       |
+      | kind       | lang        |
+      | engineSlug | <engine>    |
+      | bookSlug   | <book>      |
+      | langCode   | <lang>      |
+      | file       | @zip        |
+    Then the response status should be 201
     And the response field "autoAddedTo" should equal null
+    When I GET "/api/manifests/<manifest>"
+    Then the response field "entries" should be exactly the remembered JSON "before"
+
+    Examples:
+      | uploader                          | role          | manifest                             | engine | book    | lang |
+      | contributor@curiouslearning.org   | a contributor | a0000000-0000-4000-8000-000000000004 | ftm    |         | en   |
+      | editor@curiouslearning.org        | an editor     | a0000000-0000-4000-8000-000000000001 | crwp   | the-cat | sw   |
+      | editor@curiouslearning.org        | an editor     | a0000000-0000-4000-8000-000000000002 | ftm    |         | sw   |
 
   Scenario: The first engine upload initializes a reserved slug
     Given I am signed in as an editor
@@ -603,3 +553,151 @@ Feature: Content uploads API
     Then the first upload should have answered 201
     When a third identical upload with the key "race-1" arrives
     Then it should replay the first upload with 200
+
+  # Spec 028 (CLT-204): every upload also extracts its pack into the public content store.
+
+  Scenario: A language upload stores its pack and icon in the content store and records them
+    Given I am signed in as an editor
+    And the stores record their writes
+    When I upload to "/api/content-items" with:
+      | field      | value |
+      | kind       | lang  |
+      | engineSlug | ftm   |
+      | langCode   | fr    |
+      | file       | @zip  |
+      | icon       | @png  |
+    Then the response status should be 201
+    And the uploaded item's pack manifest should be valid and every listed file stored
+    And the content store should hold the uploaded item's icon as "@png" typed "image/png" with Cache-Control "public, max-age=31536000, immutable"
+    And the content store should hold no ZIP
+    And the uploads store should still hold the uploaded item's ZIP and icon
+    And the uploaded item should record its pack and the icon "@png"
+    And the response item should not show the pack statistics
+
+  Scenario: An engine upload records its pack and no icon
+    Given I am signed in as an editor
+    When I upload to "/api/content-items" with:
+      | field      | value  |
+      | kind       | engine |
+      | engineSlug | ftm    |
+      | file       | @zip   |
+    Then the response status should be 201
+    And the uploaded item's pack manifest should be valid and every listed file stored
+    And the uploaded item should record its pack and no icon
+
+  Scenario Outline: A refused ZIP is answered 400 and leaves both stores as they were
+    Given I am signed in as an editor
+    And the content store holds "static/ping.txt"
+    And the stores record their writes
+    When I upload to "/api/content-items" with:
+      | field      | value  |
+      | kind       | lang   |
+      | engineSlug | ftm    |
+      | langCode   | fr     |
+      | file       | <zip>  |
+      | icon       | @png   |
+    Then the response status should be 400
+    And the error message should mention "<message>"
+    And both stores should hold only what they held before
+    When I GET "/api/content-items"
+    Then the response should be a list of 13 items
+
+    Examples:
+      | zip         | message                                                                     |
+      | @zip-slip   | ZIP entry "../evil.js" points outside the pack. Remove it and upload again. |
+      | @case-clash | Two files differ only by upper/lower case: "Img/A.png" and "img/a.png".     |
+
+  Scenario: A content store failing halfway is answered 503 and leaves both stores as they were
+    Given I am signed in as an editor
+    And the content store holds "static/ping.txt"
+    And the stores record their writes
+    And the content store fails its 1st write
+    When I upload to "/api/content-items" with:
+      | field      | value |
+      | kind       | lang  |
+      | engineSlug | ftm   |
+      | langCode   | fr    |
+      | file       | @zip  |
+      | icon       | @png  |
+    Then the response status should be 503
+    And the error message should be like "^Could not store \".+\" from the ZIP\. Nothing was kept; try again\.$" and name no key or id
+    And both stores should hold only what they held before
+    When I GET "/api/content-items"
+    Then the response should be a list of 13 items
+
+  Scenario: A private ZIP write failing after the extraction removes the pack (manifest first) and the content icon
+    Given I am signed in as an editor
+    And the stores record their writes
+    And the uploads store fails to store ZIPs
+    When I upload to "/api/content-items" with:
+      | field      | value |
+      | kind       | lang  |
+      | engineSlug | ftm   |
+      | langCode   | fr    |
+      | file       | @zip  |
+      | icon       | @png  |
+    Then the response status should be 503
+    And the error message should be like "^Could not store the uploaded ZIP\. Nothing was kept; try again\.$" and name no key or id
+    And the first content delete should be the pack manifest, and every content write deleted
+    And both stores should hold only what they held before
+
+  Scenario: A replayed upload writes nothing to either store
+    Given I am signed in as an editor
+    And the stores record their writes
+    When I upload to "/api/content-items" with the idempotency key "pack-replay-1":
+      | field      | value |
+      | kind       | lang  |
+      | engineSlug | ftm   |
+      | langCode   | fr    |
+      | file       | @zip  |
+    Then the response status should be 201
+    Given I forget the recorded writes
+    When I upload to "/api/content-items" with the idempotency key "pack-replay-1":
+      | field      | value |
+      | kind       | lang  |
+      | engineSlug | ftm   |
+      | langCode   | fr    |
+      | file       | @zip  |
+    Then the response status should be 200
+    And the response field "deduped" should equal true
+    And no store should have been written
+
+  Scenario: Closing the browser tab during the extraction does not stop the upload
+    Given I am signed in as an editor
+    And content store writes wait until released
+    When a language upload is sent and the client disconnects while its pack is being extracted
+    Then there should eventually be 3 "ftm" "fr" language packs
+
+  Scenario: The pack limits come from the settings (spec 028, decision C)
+    Given the API allows packs of at most 1 file
+    And I am signed in as an editor
+    When I upload to "/api/content-items" with:
+      | field      | value      |
+      | kind       | lang       |
+      | engineSlug | ftm        |
+      | langCode   | fr         |
+      | file       | @two-files |
+    Then the response status should be 400
+    And the error message should mention "The ZIP has 2 files; the limit is 1 (setting PACK_MAX_FILES)."
+
+  Scenario: A server shutdown during the extraction answers 503 and leaves both stores as they were (spec 028, FR-017)
+    Given the API is told when the server shuts down
+    And I am signed in as an editor
+    And the content store holds "static/ping.txt"
+    And the stores record their writes
+    And content store writes wait until released
+    When a language upload is sent and the server starts shutting down while its pack is being extracted
+    Then the response status should be 503
+    And the error message should mention "The server is restarting. Upload again in a minute."
+    And both stores should hold only what they held before
+    When I GET "/api/content-items"
+    Then the response should be a list of 13 items
+
+  Scenario: The API runs at most 2 extractions at once; a third upload waits, then completes (FR-018, QA D7)
+    Given I am signed in as an editor
+    And content store writes wait until released
+    And the stores record their writes
+    When three language uploads are sent at once
+    Then only 2 uploads should have started writing to the content store
+    When the content store writes are released
+    Then all three uploads should answer 201

@@ -4,7 +4,7 @@
 exactly what that code does. Every open product question keeps the code's current answer and is listed in
 [Open questions](#open-questions-pin) with its PIN.
 
-**Shared by**: `cl-cms-express-api` spec `027-game-asset-requirements` and `cl-cms-react-app` spec
+**Shared by**: `cl-cms-express-api` spec `029-game-asset-requirements` and `cl-cms-react-app` spec
 `018-game-asset-requirements`. The two copies are identical; change both together.
 
 **Base path**: `/api/requirements`. Every route needs a signed-in user (401 otherwise). Request and response bodies are

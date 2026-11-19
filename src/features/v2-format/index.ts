@@ -6,6 +6,7 @@ export {
   SLUG_PATTERN,
   appId,
   appKey,
+  assertContentKey,
   iconPath,
   indexPath,
   languagePath,

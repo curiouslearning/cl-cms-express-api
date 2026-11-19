@@ -36,6 +36,17 @@ const enabledFlag = z
   .default('true')
   .transform((value) => value === 'true' || value === '1');
 
+const hasCredentials = (value: string): boolean => {
+  const { username, password } = new URL(value);
+  return username !== '' || password !== '';
+};
+
+const CONTENT_URL_RULE =
+  'must be an absolute http(s) URL without query or fragment, e.g. https://storage.googleapis.com/<bucket>/';
+
+/** The local driver's content folder (spec 027): fixed, next to the default OBJECT_STORE_DIR `data/objects`. */
+export const CONTENT_STORE_DIR = 'data/content';
+
 /** The AUTH_PROVIDER values the configuration accepts. */
 export const CONFIG_AUTH_PROVIDERS = ['mock', 'firebase'] as const;
 
@@ -52,6 +63,32 @@ const envShape = z.object({
     .trim()
     .optional()
     .transform((value) => (value === '' ? undefined : value)),
+  /**
+   * The public content bucket (spec 027): v2 files, packs and icons the app reads without credentials. Required when
+   * OBJECT_STORE_DRIVER=gcs, and never the uploads bucket. Set per environment by OpenTofu. Empty means unset.
+   */
+  GCS_CONTENT_BUCKET: z
+    .string()
+    .trim()
+    .optional()
+    .transform((value) => (value === '' ? undefined : value)),
+  /**
+   * Where the content bucket is readable from outside, e.g. https://storage.googleapis.com/<bucket>/ (spec 027): the
+   * base of public content links (base + key). Required when OBJECT_STORE_DRIVER=gcs. Kept with exactly one trailing
+   * slash. Empty means unset.
+   */
+  CONTENT_PUBLIC_BASE_URL: z
+    .string()
+    .trim()
+    .optional()
+    .transform((value) => (value === '' ? undefined : value))
+    .refine((value) => value === undefined || (isHttpUrl(value) && !/[?#]/.test(value)), CONTENT_URL_RULE)
+    .refine(
+      (value) => value === undefined || !isHttpUrl(value) || !hasCredentials(value),
+      'must not contain a user name or password: it would leak into every public content link',
+    )
+    // Stored normalised (QA T004): lower-case host, default port dropped, dot segments resolved; one trailing slash.
+    .transform((value) => (value === undefined ? undefined : `${new URL(value).href.replace(/\/+$/, '')}/`)),
   /** Where CMS data comes from; see src/shared/data/repositories.ts. */
   DATA_SOURCE: z.enum(DATA_SOURCES).default('mock'),
   /** Comma-separated browser origins allowed to call the API with credentials. */
@@ -111,6 +148,13 @@ const envShape = z.object({
    * (checked at start-up in Postgres mode).
    */
   MCP_UPSERT_CONCURRENCY: z.coerce.number().int().positive().default(1),
+  /**
+   * The most files one uploaded pack may have (spec 028, decision C). Deliberately low (about 3x the largest measured
+   * POC pack); raise it on the VM when a real pack is refused.
+   */
+  PACK_MAX_FILES: z.coerce.number().int().positive().default(2000),
+  /** The most bytes one uploaded pack may unpack to (default 300 MiB, about 5x the largest measured POC pack). */
+  PACK_MAX_BYTES: z.coerce.number().int().positive().default(314_572_800),
   /** How long in-flight requests may take to finish after SIGTERM before the process exits 1. */
   SHUTDOWN_TIMEOUT_MS: z.coerce.number().int().positive().default(10_000),
 });
@@ -302,8 +346,54 @@ const gcsNeedsBucket = () => ({ path: ['GCS_CMS_BUCKET'], message: GCS_BUCKET_RE
 const needsBucket = (env: { OBJECT_STORE_DRIVER: string; GCS_CMS_BUCKET?: string | undefined }): boolean =>
   env.OBJECT_STORE_DRIVER !== 'gcs' || env.GCS_CMS_BUCKET !== undefined;
 
+const CONTENT_BUCKET_REQUIRED = 'GCS_CONTENT_BUCKET is required when OBJECT_STORE_DRIVER=gcs';
+
+interface ContentSettings {
+  OBJECT_STORE_DRIVER: string;
+  GCS_CMS_BUCKET?: string | undefined;
+  GCS_CONTENT_BUCKET?: string | undefined;
+  CONTENT_PUBLIC_BASE_URL?: string | undefined;
+}
+
+/**
+ * The gcs driver's content rules (spec 027 FR-009, FR-010): both settings present, the content bucket is not the
+ * uploads bucket, and the public base is https and, on storage.googleapis.com, exactly /<GCS_CONTENT_BUCKET>/. Other
+ * hosts (a CDN) and <bucket>.storage.googleapis.com are not path-checked.
+ */
+const checkContentSettings = (env: ContentSettings, ctx: z.RefinementCtx): void => {
+  if (env.OBJECT_STORE_DRIVER !== 'gcs') return;
+  const bucket = env.GCS_CONTENT_BUCKET;
+  const issue = (path: string, message: string): void => {
+    ctx.addIssue({ code: 'custom', path: [path], message });
+  };
+  if (bucket === undefined) issue('GCS_CONTENT_BUCKET', CONTENT_BUCKET_REQUIRED);
+  else if (bucket === env.GCS_CMS_BUCKET) {
+    issue('GCS_CONTENT_BUCKET', 'must not be the uploads bucket (GCS_CMS_BUCKET): raw uploads stay private');
+  }
+  const base = env.CONTENT_PUBLIC_BASE_URL;
+  if (base === undefined) {
+    issue('CONTENT_PUBLIC_BASE_URL', 'CONTENT_PUBLIC_BASE_URL is required when OBJECT_STORE_DRIVER=gcs');
+    return;
+  }
+  // Already reported by the setting's own rule.
+  if (!isHttpUrl(base)) return;
+  const { protocol, hostname: rawHost, pathname } = new URL(base);
+  // `storage.googleapis.com.` is the same host as `storage.googleapis.com` (QA, T003).
+  const hostname = rawHost.replace(/\.+$/, '');
+  if (protocol !== 'https:') issue('CONTENT_PUBLIC_BASE_URL', 'must be https when OBJECT_STORE_DRIVER=gcs');
+  else if (hostname === 'storage.cloud.google.com') {
+    issue(
+      'CONTENT_PUBLIC_BASE_URL',
+      'storage.cloud.google.com needs a Google sign-in; use https://storage.googleapis.com/<bucket>/',
+    );
+  } else if (hostname === 'storage.googleapis.com' && bucket !== undefined && pathname !== `/${bucket}/`) {
+    issue('CONTENT_PUBLIC_BASE_URL', `must be https://storage.googleapis.com/${bucket}/, the bucket in GCS_CONTENT_BUCKET`);
+  }
+};
+
 const envSchema = envShape
   .refine(needsBucket, gcsNeedsBucket())
+  .superRefine(checkContentSettings)
   // Only mock sign-in needs the opt-in: Firebase proves identity on its own.
   .refine((env) => env.NODE_ENV !== 'production' || env.AUTH_PROVIDER !== 'mock' || env.ALLOW_MOCK_AUTH, {
     path: ['AUTH_PROVIDER'],
@@ -394,4 +484,23 @@ export function loadObjectStoreConfig(source: NodeJS.ProcessEnv = process.env): 
   const parsed = objectStoreShape.safeParse(source);
   if (!parsed.success) throw invalid([parsed.error]);
   return objectStoreConfigOf(parsed.data);
+}
+
+/** The content store (spec 027): where content is written, and the public base its links start with. */
+export interface ContentConfig {
+  storeConfig: ObjectStoreConfig;
+  /** Ends with exactly one `/`; links are base + key (keys never start with `/`). Unset with the local driver. */
+  publicBaseUrl: string | undefined;
+}
+
+/** The content store settings of a loaded configuration: the GCS content bucket, or the fixed local folder. */
+export function contentConfigOf(
+  env: Pick<z.infer<typeof envShape>, 'OBJECT_STORE_DRIVER' | 'GCS_CONTENT_BUCKET' | 'CONTENT_PUBLIC_BASE_URL'>,
+): ContentConfig {
+  const publicBaseUrl = env.CONTENT_PUBLIC_BASE_URL;
+  if (env.OBJECT_STORE_DRIVER === 'gcs') {
+    if (env.GCS_CONTENT_BUCKET === undefined) throw new Error(CONTENT_BUCKET_REQUIRED);
+    return { storeConfig: { driver: 'gcs', bucket: env.GCS_CONTENT_BUCKET }, publicBaseUrl };
+  }
+  return { storeConfig: { driver: 'local', dir: CONTENT_STORE_DIR }, publicBaseUrl };
 }

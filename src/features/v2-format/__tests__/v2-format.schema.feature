@@ -103,7 +103,7 @@ Feature: The v2 files follow their JSON Schema (spec 026, CLT-202 AC1-AC5, AC7, 
       | packs/manifest.json    | pack manifest | /files/0/path           | "x.js#top"                                              |
       | packs/manifest.json    | pack manifest | /files/0/path           | "..."                                                   |
       | packs/manifest.json    | pack manifest | /indexRel               | "../x.html"                                             |
-      | packs/manifest.json    | pack manifest | /indexRel               | ""                                                      |
+      | packs/manifest.json    | pack manifest | /indexRel               | "."                                                     |
       | packs/manifest.json    | pack manifest | /indexRel               | "/index.html"                                           |
       | packs/manifest.json    | pack manifest | /itemId                 | "../x"                                                  |
       | packs/manifest.json    | pack manifest | /itemId                 | "a/b"                                                   |
@@ -148,6 +148,8 @@ Feature: The v2 files follow their JSON Schema (spec 026, CLT-202 AC1-AC5, AC7, 
       | packs/manifest.json    | pack manifest | /files/0/path | ".well-known/a.json"       |
       | packs/manifest.json    | pack manifest | /files/0/path | "img/cat 1 (big).png"      |
       | packs/manifest.json    | pack manifest | /indexRel     | "game/index.html"          |
+      | packs/manifest.json    | pack manifest | /indexRel     | "index.html"               |
+      | packs/manifest.json    | pack manifest | /indexRel     | ""                         |
 
   Scenario Outline: A missing book is the only problem reported
     Given the example "languages/spanish.json"

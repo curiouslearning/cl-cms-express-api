@@ -166,8 +166,15 @@
     {
       "idx": 23,
       "version": "7",
-      "when": 1794889212804,
-      "tag": "0023_requirements",
+      "when": 1794980412251,
+      "tag": "0023_content_item_pack_stats",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1795060415943,
+      "tag": "0024_requirements",
       "breakpoints": true
     }
   ]

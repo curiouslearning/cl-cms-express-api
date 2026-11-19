@@ -3,7 +3,8 @@ import { featurePath } from '@test/support/test-app';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { loadDatabaseConfig, loadEnv, loadEnvOrExit, type Env } from '../env';
+import type { ObjectStoreConfig } from '@/shared/storage/object-store-config';
+import { contentConfigOf, loadDatabaseConfig, loadEnv, loadEnvOrExit, loadObjectStoreConfig, type Env } from '../env';
 
 const feature = loadFeature(featurePath(__dirname, 'env.feature'));
 
@@ -553,6 +554,153 @@ defineFeature(feature, (test) => {
 
   test('A library import concurrency that could starve the pool stops start-up', ({ given, when, then }) => {
     givenEnvironment(given);
+    when('the configuration is loaded', whenLoaded);
+    failsNaming(then);
+  });
+
+  // Public content bucket (spec 027) -------------------------------------------------------------------------------
+
+  const givenDriver = (given: (m: RegExp, fn: (...args: string[]) => void) => void): void => {
+    given(
+      /^the object store driver "(.*)" with uploads bucket "(.*)", content bucket "(.*)" and public base "(.*)"$/,
+      (driver, uploads, bucket, base) => {
+        source = {
+          OBJECT_STORE_DRIVER: driver,
+          GCS_CMS_BUCKET: uploads,
+          GCS_CONTENT_BUCKET: bucket,
+          CONTENT_PUBLIC_BASE_URL: base,
+        };
+      },
+    );
+  };
+
+  const localContentStore = (then: (m: RegExp, fn: (...args: string[]) => void) => void): void => {
+    then(/^the content store should be the local folder "(.*)" with the public base "(.*)"$/, (dir, base) => {
+      expect(failure).toBeUndefined();
+      expect(contentConfigOf(env as Env)).toEqual({
+        storeConfig: { driver: 'local', dir },
+        publicBaseUrl: base === '' ? undefined : base,
+      });
+    });
+  };
+
+  const bucketContentStore = (then: (m: RegExp, fn: (...args: string[]) => void) => void): void => {
+    then(/^the content store should be the bucket "(.*)" with the public base "(.*)"$/, (bucket, base) => {
+      expect(failure).toBeUndefined();
+      expect(contentConfigOf(env as Env)).toEqual({ storeConfig: { driver: 'gcs', bucket }, publicBaseUrl: base });
+    });
+  };
+
+  test('Without a driver, content goes to the fixed local folder and no content setting is needed (spec 027)', ({
+    given,
+    when,
+    then,
+    and,
+  }) => {
+    given('an empty environment', () => {
+      source = {};
+    });
+    when('the configuration is loaded', whenLoaded);
+    then('the content settings should be unset', () => {
+      expect(failure).toBeUndefined();
+      expect(env?.GCS_CONTENT_BUCKET).toBeUndefined();
+      expect(env?.CONTENT_PUBLIC_BASE_URL).toBeUndefined();
+    });
+    and(/^the content store should be the local folder "(.*)" with no public base$/, (dir: string) => {
+      expect(contentConfigOf(env as Env)).toEqual({ storeConfig: { driver: 'local', dir }, publicBaseUrl: undefined });
+    });
+  });
+
+  test('The gcs driver refuses missing or mismatched content settings, naming the variable (spec 027)', ({
+    given,
+    when,
+    then,
+  }) => {
+    givenDriver(given);
+    when('the configuration is loaded', whenLoaded);
+    failsMentioning(then);
+  });
+
+  test('The gcs driver loads consistent content settings, the base with exactly one trailing slash (spec 027)', ({
+    given,
+    when,
+    then,
+  }) => {
+    givenDriver(given);
+    when('the configuration is loaded', whenLoaded);
+    bucketContentStore(then);
+  });
+
+  test('The local driver ignores the content bucket and only checks a public base that is set (spec 027)', ({
+    given,
+    when,
+    then,
+  }) => {
+    givenDriver(given);
+    when('the configuration is loaded', whenLoaded);
+    localContentStore(then);
+  });
+
+  test('The local driver refuses a public base that is not an http(s) URL (spec 027)', ({ given, when, then }) => {
+    givenDriver(given);
+    when('the configuration is loaded', whenLoaded);
+    failsMentioning(then);
+  });
+
+  test('The local driver refuses a public base with a user name or password (spec 027, QA T004)', ({ given, when, then }) => {
+    givenDriver(given);
+    when('the configuration is loaded', whenLoaded);
+    failsMentioning(then);
+  });
+
+  test('The content store settings refuse a gcs configuration without its bucket (spec 027)', ({ given, when, then }) => {
+    let settings: Parameters<typeof contentConfigOf>[0] | undefined;
+    given('loaded settings with the gcs driver and no content bucket', () => {
+      settings = { OBJECT_STORE_DRIVER: 'gcs', GCS_CONTENT_BUCKET: undefined, CONTENT_PUBLIC_BASE_URL: undefined };
+    });
+    when('the content store settings are taken from them', () => {
+      try {
+        if (settings) contentConfigOf(settings);
+      } catch (error: unknown) {
+        failure = error as Error;
+      }
+    });
+    then(/^that should fail with a message mentioning "(.*)"$/, (text: string) => {
+      expect(failure?.message).toContain(text);
+    });
+  });
+
+  test("The db scripts' object store check does not need the content settings (spec 027)", ({ given, when, then }) => {
+    let config: ObjectStoreConfig | undefined;
+    givenEnvironment(given);
+    when('the object store settings alone are loaded', () => {
+      config = loadObjectStoreConfig(source);
+    });
+    then(/^the object store should be the bucket "(.*)"$/, (bucket: string) => {
+      expect(config).toEqual({ driver: 'gcs', bucket });
+    });
+  });
+
+  const packLimits = (then: (m: RegExp, fn: (files: string, bytes: string) => void) => void): void => {
+    then(/^the pack limits should be (\d+) files and (\d+) bytes$/, (files: string, bytes: string) => {
+      expect(failure).toBeUndefined();
+      expect({ files: env?.PACK_MAX_FILES, bytes: env?.PACK_MAX_BYTES }).toEqual({ files: Number(files), bytes: Number(bytes) });
+    });
+  };
+
+  test('The pack limits default to 2000 files and 300 MiB (spec 028)', ({ when, then }) => {
+    when('the configuration is loaded', whenLoaded);
+    packLimits(then);
+  });
+
+  test('The pack file limit can be raised (spec 028)', ({ given, when, then }) => {
+    givenVariable(given);
+    when('the configuration is loaded', whenLoaded);
+    packLimits(then);
+  });
+
+  test('A bad pack limit is refused naming the variable (spec 028)', ({ given, when, then }) => {
+    givenVariable(given);
     when('the configuration is loaded', whenLoaded);
     failsNaming(then);
   });

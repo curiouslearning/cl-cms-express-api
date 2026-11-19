@@ -1,9 +1,22 @@
 import { randomUUID } from 'node:crypto';
 import type { EnginesRepository } from '@/features/engines';
+import { createV2Validator, iconPath as contentIconPath, packManifestPath } from '@/features/v2-format';
 import type { CurrentUser } from '@/shared/auth/auth';
-import { BadRequestError, ConflictError, ForbiddenError } from '@/shared/http/errors';
+import { BadRequestError, ConflictError, ForbiddenError, ServiceUnavailableError } from '@/shared/http/errors';
+import type { Logger } from '@/shared/http/logging';
 import type { UploadedFile } from '@/shared/http/multipart';
 import type { ObjectStore } from '@/shared/storage/object-store';
+import { DEFAULT_PACK_LIMITS, PackEntryError, type PackLimits } from './content-items.pack-entries';
+import {
+  deleteKeys,
+  extractPack,
+  PackAbortedError,
+  PackConflictError,
+  PackStoreError,
+  storePackIcon,
+  type ExtractedPack,
+  type Semaphore,
+} from './content-items.packs';
 import type { ClaimResult, UploadClaimsRepository } from './content-items.claims.repository';
 import type { ContentItemRecord, ContentItemsRepository } from './content-items.repository';
 import type { ContentItem, RequirementsNotice, UploadResult } from './content-items.types';
@@ -41,10 +54,15 @@ export interface UploadServiceDeps {
   >;
   /** Supplied by the languages feature. */
   languageExists: (code: string) => Promise<boolean>;
-  /** Reconciles all-development and schedules a rebuild (wired in app.ts). */
-  onContentChange: (reason: string) => Promise<void>;
-  /** Adds a language tile to the uploader's auto-add manifest; returns its id, or null. Never throws. */
-  autoAdd?: (uploaderEmail: string, tile: Tile) => Promise<string | null>;
+  /** The public content store: extracted packs and icons (spec 028). */
+  contentObjects: Pick<ObjectStore, 'putStream' | 'putBytes' | 'delete'>;
+  logger: Pick<Logger, 'info' | 'warn' | 'debug'>;
+  /** At most 2 extractions at once in this process; later uploads wait their turn (FR-018). */
+  extractionTurns: Semaphore;
+  /** `PACK_MAX_FILES` / `PACK_MAX_BYTES` (default 2000 files, 300 MiB). */
+  packLimits?: PackLimits;
+  /** Fires when the server starts shutting down: a running extraction stops and cleans up (FR-017). */
+  shutdownSignal?: AbortSignal | undefined;
   present: (row: ContentItemRecord) => Promise<ContentItem>;
   /**
    * POC (CLT-129): reads an engine or book ZIP's asset-requirements.json while the upload is still in its temporary
@@ -108,19 +126,31 @@ const noSideEffects = (): Promise<void> => Promise.resolve();
 const token = (kind: ContentItemRecord['kind'], bookSlug: string, langCode: string): string =>
   kind === 'engine' ? 'core' : kind === 'core' ? `book-${bookSlug}` : `lang-${langCode}`;
 
+/** Pack domain errors become HTTP errors with the editor's message (research R15); anything else passes through. */
+const toHttpError = (error: unknown): unknown => {
+  if (error instanceof PackEntryError) return new BadRequestError(error.message);
+  if (error instanceof PackConflictError) return new ConflictError(error.message);
+  if (error instanceof PackStoreError || error instanceof PackAbortedError) return new ServiceUnavailableError(error.message);
+  return error;
+};
+
 export function createUploadService({
   repository,
   objects,
   claims,
   engines,
   languageExists,
-  onContentChange,
-  autoAdd = () => Promise.resolve(null),
+  contentObjects,
+  logger,
+  extractionTurns,
+  packLimits = DEFAULT_PACK_LIMITS,
+  shutdownSignal,
   present,
   readPackage,
   now = () => new Date(),
   generateId = randomUUID,
 }: UploadServiceDeps): UploadService {
+  const validator = createV2Validator();
   const requireReservedEngine = async (slug: string) => {
     const reserved = (await engines.findEngineSlugReservations()).some((r) => r.slug === slug);
     if (!reserved) throw new BadRequestError(`Unknown engine slug "${slug}". Reserve it before uploading`);
@@ -250,12 +280,6 @@ export function createUploadService({
     };
   };
 
-  const REASONS: Record<ContentItemRecord['kind'], string> = {
-    engine: 'engine uploaded',
-    core: 'core uploaded',
-    lang: 'language pack uploaded',
-  };
-
   /**
    * Write-boundary fence: a stale-claim takeover (after 15 minutes) hands the key to a retry. The original
    * request must then store nothing, or the tile would get a duplicate version.
@@ -263,6 +287,22 @@ export function createUploadService({
   const fenceFor = (claim: UploadClaim | undefined) => async (): Promise<void> => {
     if (claim && !(await claims.holds(claim.key, claim.owner))) {
       throw new ConflictError('This upload took too long and its Idempotency-Key was taken over by a retry');
+    }
+  };
+
+  /**
+   * A write to the private uploads store; its failure is a 503 with an editor message (QA D6), never a bare 500. The
+   * caller's clean-up still removes what the upload wrote.
+   */
+  const storePrivate = async (key: string, path: string, contentType: string, message: string): Promise<void> => {
+    try {
+      await objects.putFile(key, path, contentType);
+    } catch (error: unknown) {
+      logger.warn('could not store an upload in the uploads store', {
+        key,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      throw new ServiceUnavailableError(message);
     }
   };
 
@@ -298,15 +338,43 @@ export function createUploadService({
       ? `icons/${tile.engineSlug}__${tile.bookSlug || '_'}__${tile.langCode}-v${String(version)}-${id.slice(-8)}.png`
       : null;
 
-    // Only the writes are undone on failure: once the row exists, its files must stay.
+    // Only the writes are undone on failure: once the row exists, its files must stay. Content keys are recorded
+    // before their write starts; a key refused as "already exists" belongs to someone else and is never deleted.
     const stored: string[] = [];
+    const contentKeys: string[] = [];
     let row: ContentItemRecord;
     try {
-      await fence();
-      await objects.putFile(storageKey, file.path, 'application/zip');
+      // The pack is read from the temporary file before the private ZIP write, which may move that file.
+      const pack = await extractionTurns.run(async (): Promise<ExtractedPack> => {
+        await fence();
+        return extractPack(
+          { zipPath: file.path, itemId: id, version, store: contentObjects, limits: packLimits, signal: shutdownSignal },
+          { logger, validator },
+        );
+      });
+      contentKeys.push(...pack.keys);
+      logger.info('pack extracted', {
+        itemId: id,
+        durationMs: pack.durationMs,
+        files: pack.manifest.files.length,
+        bytes: pack.manifest.totalBytes,
+        skippedEmpty: pack.skippedEmpty.length,
+      });
+      let icon: { size: number; sha256: string } | undefined;
+      if (files.icon) {
+        const key = contentIconPath(id);
+        contentKeys.push(key);
+        try {
+          icon = await storePackIcon({ iconPath: files.icon.path, itemId: id, store: contentObjects });
+        } catch (error: unknown) {
+          if (error instanceof PackConflictError) contentKeys.pop();
+          throw error;
+        }
+      }
+      await storePrivate(storageKey, file.path, 'application/zip', 'Could not store the uploaded ZIP. Nothing was kept; try again.');
       stored.push(storageKey);
       if (files.icon && iconStorageKey) {
-        await objects.putFile(iconStorageKey, files.icon.path, 'image/png');
+        await storePrivate(iconStorageKey, files.icon.path, 'image/png', 'Could not store the uploaded icon. Nothing was kept; try again.');
         stored.push(iconStorageKey);
       }
       await fence();
@@ -332,15 +400,23 @@ export function createUploadService({
         lastPromotedBy: null,
         lastPromotedAt: null,
         createdAt: now(),
+        packBytes: pack.manifest.totalBytes,
+        packFileCount: pack.manifest.files.length,
+        iconBytes: icon?.size ?? null,
+        iconSha256: icon?.sha256 ?? null,
       });
     } catch (error: unknown) {
-      await Promise.all(stored.map((key) => objects.delete(key).catch(() => undefined)));
-      throw error;
+      await Promise.all([
+        deleteKeys(contentObjects, contentKeys, { first: packManifestPath(id), logger }),
+        ...stored.map((key) => objects.delete(key).catch(() => undefined)),
+      ]);
+      throw toHttpError(error);
     }
-    await onContentChange(REASONS[kind]);
+    // Spec 028 (AC12): an upload no longer touches the manifests (no all-development reconcile, no rebuild, no
+    // auto-add); new uploads reach devices through Publish (CLT-209). `autoAddedTo` stays in the answer, always null.
+    // CLT-129: the ZIP's requirements file, read before the pack was extracted and the ZIP stored, is saved now.
     const requirements = saveRequirements === undefined ? null : await saveRequirements();
-    const autoAddedTo = kind === 'lang' ? await autoAdd(uploader.email, tile) : null;
-    return { item: await present(row), autoAddedTo, deduped: false, requirements };
+    return { item: await present(row), autoAddedTo: null, deduped: false, requirements };
   };
 
   const replay = async (done: Extract<ClaimResult, { status: 'done' }>, fields: UploadFields): Promise<UploadResult> => {

@@ -5,11 +5,13 @@ import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber'
 import { featurePath } from '@test/support/test-app';
 import { createMockEnginesRepository } from '@/features/engines';
 import { createMockLanguagesRepository } from '@/features/languages';
+import { assertContentKey } from '@/features/v2-format';
 import { createMemoryObjectStore } from '@/shared/storage/object-store';
 import { fixtureZip } from '../content-items.blobs';
 import { createMockUploadClaimsRepository } from '../content-items.claims.repository.mock';
 import type { ContentItemRecord } from '../content-items.repository';
 import { createMockContentItemsRepository } from '../content-items.repository.mock';
+import { createSemaphore } from '../content-items.packs';
 import { createContentItemsService } from '../content-items.service';
 import type { UploadResult } from '../content-items.types';
 import { createUploadService, type UploadService } from '../content-items.uploads';
@@ -63,7 +65,9 @@ const steps: StepDefinitions = ({ given, when, then }) => {
       claims: createMockUploadClaimsRepository(),
       engines,
       languageExists: () => Promise.resolve(true),
-      onContentChange: () => Promise.resolve(),
+      contentObjects: createMemoryObjectStore({}, { assertKey: assertContentKey }),
+      logger: { info: () => undefined, warn: () => undefined, debug: () => undefined },
+      extractionTurns: createSemaphore(2),
       present: items.present,
       readPackage: ({ zipPath }) => {
         readWhileThere = existsSync(zipPath);

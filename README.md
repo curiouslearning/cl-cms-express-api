@@ -149,6 +149,11 @@ Application Default Credentials (deployed environments). The seeded packages are
 tiny but real HTML5 packages that preview and show which engine, book and language they were built from, plus a
 PNG icon per language pack. Tests use the in-memory store.
 
+**Public content (spec 027)** has its own store, `contentObjects`, separate from the uploads: the v2 files, packs and
+icons the app reads without credentials. With `local` it is the fixed folder `data/content` (git-ignored); with `gcs`
+it is the public bucket `GCS_CONTENT_BUCKET`, readable at `CONTENT_PUBLIC_BASE_URL` (both required with `gcs`, set
+per environment by OpenTofu). Nothing writes to it yet (CLT-204).
+
 **Uploads** go to `POST /api/content-items` (multipart, `kind=engine|core|lang`, optional `Idempotency-Key`
 header). **Phonics files** are `PUT` as the multipart field `file` (≤ 5 MB; images PNG/JPEG/WebP, audio
 MP3/WAV/OGG/WebM) and served by authenticated `GET`s with `Cache-Control: private, no-cache`. **Previews** come from `POST /api/content-items/{id}/previews`, whose `entryUrl` is a 30-minute

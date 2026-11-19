@@ -31,6 +31,10 @@ const item = (id: string, createdAt: string, overrides: Partial<ContentItemRecor
   lastPromotedBy: null,
   lastPromotedAt: null,
   createdAt: new Date(createdAt),
+  packBytes: null,
+  packFileCount: null,
+  iconBytes: null,
+  iconSha256: null,
   ...overrides,
 });
 
@@ -81,6 +85,31 @@ export const contentItemsRepositoryContract =
       const row = item(id, at, { versionNotes: `insert ${String(inserted.size)}` });
       inserted.set(id, row);
       expect(await repo.insert(row)).toEqual(row);
+    });
+
+    when(
+      /^I insert the item "(.*)" created at "(.*)" with icon SHA-256 "(.*)", pack bytes (\d+), (\d+) files and icon bytes (\d+)$/,
+      async (id: string, at: string, iconSha256: string, packBytes: string, files: string, iconBytes: string) => {
+        const row = item(id, at, {
+          packBytes: Number(packBytes),
+          packFileCount: Number(files),
+          iconBytes: Number(iconBytes),
+          iconSha256,
+        });
+        inserted.set(id, row);
+        expect(await repo.insert(row)).toEqual(row);
+      },
+    );
+
+    when(/^I insert the item "(.*)" created at "(.*)" without pack statistics$/, async (id: string, at: string) => {
+      const row = item(id, at);
+      inserted.set(id, row);
+      expect(await repo.insert(row)).toEqual(row);
+    });
+
+    then(/^the items "(.*)" and "(.*)" should read back exactly as inserted$/, async (first: string, second: string) => {
+      expect(await repo.findById(first)).toEqual(inserted.get(first));
+      expect(await repo.findById(second)).toEqual(inserted.get(second));
     });
 
     then(/^the first items should be "(.*)"$/, async (expected: string) => {

@@ -654,7 +654,12 @@ paths:
         rules: the engine slug is reserved; `core`/`lang` need an initialized engine; core-level engines need a
         reserved `bookSlug`. The first `engine` upload creates the engine (needs `title` + `urlTemplate`).
         Contributors cannot send engine settings for an initialized engine or change an existing book's title (403).
-        After a `lang` upload the tile is added to the uploader's auto-add manifest (`autoAddedTo`).
+        The ZIP is also extracted file by file into the public content store (`static/packs/<id>/files/`, then
+        `manifest.json`), and a language icon copied to `static/icons/<id>.png` (spec 028). A ZIP with an unsafe or
+        invalid entry, files differing only by case, or over `PACK_MAX_FILES` / `PACK_MAX_BYTES` is refused (400) before
+        anything is stored. At most 2 extractions run at once per API instance; further uploads wait their turn.
+        An upload changes no manifest and schedules no rebuild (spec 028): new versions reach devices through Publish.
+        `autoAddedTo` is always null (kept for compatibility).
       x-roles: [admin, user, contributor]
       parameters:
         - name: Idempotency-Key
@@ -686,9 +691,24 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
-        '409': { $ref: '#/components/responses/Conflict' }
+        '409':
+          description: |
+            `CONFLICT`: the Idempotency-Key is in progress or was used for another upload, or the pack's files already
+            exist in the content store ("This upload's files already exist in the content store. Upload again.").
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
         '413': { $ref: '#/components/responses/PayloadTooLarge' }
         '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '503':
+          description: |
+            `SERVICE_UNAVAILABLE` (spec 028): a pack file or the icon could not be stored in the content store (`Could not
+            store "<entry>" from the ZIP. Nothing was kept; try again.`), or the server is restarting (`The server is
+            restarting. Upload again in a minute.`), or the uploaded ZIP or icon could not be stored in the uploads store
+            (`Could not store the uploaded ZIP. Nothing was kept; try again.`). Nothing of the upload is kept.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
   /api/content-items/superseded:
     get:
       tags: [content]
@@ -5232,7 +5252,7 @@ components:
       required: [item, autoAddedTo, deduped]
       properties:
         item: { $ref: '#/components/schemas/ContentItem' }
-        autoAddedTo: { type: [string, 'null'], description: Manifest the tile was added to (lang uploads), or null. }
+        autoAddedTo: { type: [string, 'null'], description: 'Always null since spec 028 (uploads no longer auto-add to a manifest); kept for compatibility.' }
         deduped: { type: boolean, description: True when an earlier upload with the same Idempotency-Key was replayed. }
         requirements:
           type: [object, 'null']

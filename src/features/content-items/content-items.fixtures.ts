@@ -51,6 +51,11 @@ const item = (seed: Seed): ContentItemRecord => {
     lastPromotedBy: promotedBy,
     lastPromotedAt: promotedAt,
     createdAt,
+    // Seeded items were never extracted (spec 028): their packs are not in the content store.
+    packBytes: null,
+    packFileCount: null,
+    iconBytes: null,
+    iconSha256: null,
   };
 };
 

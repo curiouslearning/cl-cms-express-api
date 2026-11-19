@@ -22,7 +22,7 @@ import type { AssetType } from '@/shared/data/asset-registry';
 import type { Repositories } from '@/shared/data/repositories';
 import { createCors, type CorsOptions } from '@/shared/http/cors';
 import { errorHandler, notFoundHandler } from '@/shared/http/error-handler';
-import { createLogger, errorFields, requestLogger, type Logger } from '@/shared/http/logging';
+import { createLogger, requestLogger, type Logger } from '@/shared/http/logging';
 import { NotFoundError, OAuthError, TooManyRequestsError, UnauthorizedError } from '@/shared/http/errors';
 import { publicBaseOf } from '@/shared/http/public-base';
 import { createRateLimiter, createRefusalLimiter, type RefusalLimiter } from '@/shared/http/rate-limit';
@@ -71,6 +71,13 @@ export interface AppDeps {
    * one waits for its turn (`waitMs`, default 15 s) before it is refused with CONFLICT (spec 021, research R19).
    */
   libraryUpsert?: { concurrency: number; waitMs?: number };
+  /** PACK_MAX_FILES / PACK_MAX_BYTES: the size and file-count limits of an uploaded pack (spec 028; default 2000, 300 MiB). */
+  packLimits?: { maxFiles?: number; maxBytes?: number } | undefined;
+  /**
+   * Aborted when the server starts shutting down (src/server.ts): running pack extractions stop starting writes,
+   * remove what they wrote and answer 503 (spec 028, FR-017). Never tied to a client connection.
+   */
+  shutdownSignal?: AbortSignal | undefined;
 }
 
 export interface RateLimits {
@@ -192,6 +199,8 @@ export type CmsDeps = Pick<
   | 'publicApiBase'
   | 'mcp'
   | 'libraryUpsert'
+  | 'packLimits'
+  | 'shutdownSignal'
 >;
 
 export interface Cms {
@@ -219,6 +228,8 @@ export function buildCms({
   publicApiBase,
   mcp: mcpConfig = DEFAULT_MCP_CONFIG,
   libraryUpsert = { concurrency: 1 },
+  packLimits,
+  shutdownSignal,
 }: CmsDeps): Cms {
   // One gate for the process: only `concurrency` library imports apply at once (research R19).
   const upsertGate = createApplyGate({ size: libraryUpsert.concurrency, ...(libraryUpsert.waitMs === undefined ? {} : { waitMs: libraryUpsert.waitMs }) });
@@ -427,6 +438,9 @@ export function buildCms({
         languages: repos.languages,
         listPinnedVersions: manifests.pinnedVersions,
         objects: repos.objects,
+        contentObjects: repos.contentObjects,
+        packLimits,
+        shutdownSignal,
         logger,
         claims: repos.uploadClaims,
         createPreview: previews.create,
@@ -443,20 +457,9 @@ export function buildCms({
           };
         },
         languageExists: async (code) => (await repos.languages.findByCode(code)) !== undefined,
-        // POC autoAddUploadedLanguagePack: an allowlisted uploader uses their own target (possibly none).
-        autoAdd: async (email, tile) => {
-          try {
-            const user = await repos.users.findByEmail(email);
-            const target = user ? user.autoAddManifest : await manifests.allDevelopmentId();
-            if (!target) return null;
-            return (await manifests.addDevelopmentEntry(target, tile, email)) ? target : null;
-          } catch (error: unknown) {
-            logger.warn('auto-add after upload failed', errorFields(error, false));
-            return null;
-          }
-        },
         uploadLimits,
-        // Content moving between channels changes what the all-development manifest lists.
+        // Content moving between channels changes what the all-development manifest lists. Uploads no longer call it
+        // (spec 028, AC12): promote, demote, version notes and superseded clean-up do.
         onChange: async (reason) => {
           await manifests.reconcileAllDevelopment();
           await publishing.scheduleRebuild(reason);

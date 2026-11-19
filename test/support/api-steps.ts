@@ -21,6 +21,8 @@ import { ROLES } from '@/shared/auth/auth';
 import type { ErrorBody } from '@/shared/http/error-handler';
 import { LOG_LEVELS } from '@/shared/http/logging';
 import { mediaType } from '@/shared/http/media-types';
+import { createV2Validator, type PackManifest } from '@/features/v2-format';
+import { buildZip } from './zip-fixtures';
 import { hasTestDatabase, testDatabase } from './database';
 import { decodeEverything, encodedPath } from './encoding';
 import { createTestContext, featurePath, roleFromPhrase, type TestContext, type TestObjectStore } from './test-app';
@@ -614,6 +616,19 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     '@zip': { bytes: Buffer.from(sampleZip), filename: 'pack.zip' },
     '@png': { bytes: Buffer.from(solidPng('test')), filename: 'icon.png' },
     '@text': { bytes: Buffer.from('this is not binary'), filename: 'notes.txt' },
+    // Spec 028: ZIPs the pack extraction refuses.
+    '@zip-slip': {
+      bytes: Buffer.from(buildZip([{ name: 'index.html', data: '<p>ok</p>' }, { name: '../evil.js', placeholder: '__/evil.js', data: 'x' }])),
+      filename: 'slip.zip',
+    },
+    '@two-files': {
+      bytes: Buffer.from(buildZip([{ name: 'a.txt', data: 'a' }, { name: 'b.txt', data: 'b' }])),
+      filename: 'two.zip',
+    },
+    '@case-clash': {
+      bytes: Buffer.from(buildZip([{ name: 'Img/A.png', data: 'one' }, { name: 'img/a.png', data: 'two' }])),
+      filename: 'clash.zip',
+    },
     '@override': {
       bytes: Buffer.from(zipSync({ 'index.html': strToU8('<html><body>Overridden by the language pack</body></html>') })),
       filename: 'override.zip',
@@ -635,6 +650,295 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     const item: unknown = (response.body as { item?: { id?: unknown } }).item?.id;
     if (typeof item === 'string') uploadedId = item;
   };
+
+  // Spec 028: the public content store next to the uploads store, both recorded.
+  const recorded = { content: [] as string[], uploads: [] as string[], contentDeletes: [] as string[], seeded: new Set<string>() };
+  let recordedStores = false;
+  beforeEach(() => {
+    recordedStores = false;
+    recorded.seeded = new Set();
+  });
+
+  let shutdown: AbortController | undefined;
+  given('the API is told when the server shuts down', async () => {
+    shutdown = new AbortController();
+    ctx.dispose();
+    ctx = createTestContext({ shutdownSignal: shutdown.signal });
+    await ctx.ready;
+  });
+
+  when('a language upload is sent and the server starts shutting down while its pack is being extracted', async () => {
+    const zip = attachments['@zip'];
+    if (!zip || !shutdown) throw new Error('No @zip fixture or shutdown signal');
+    let req = request(ctx.app).post('/api/content-items');
+    if (identity) req = req.set(MOCK_USER_HEADER, identity);
+    const sent = req.field('kind', 'lang').field('engineSlug', 'ftm').field('langCode', 'fr').attach('file', zip.bytes, zip.filename);
+    const answered = sent.then((r) => r);
+    for (let i = 0; i < 200 && contentGate.waiting.length === 0; i += 1) await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(contentGate.waiting.length).toBeGreaterThan(0);
+    shutdown.abort();
+    contentGate.open = true;
+    for (const resolve of contentGate.waiting.splice(0)) resolve();
+    response = await answered;
+  });
+
+  given(/^the API allows packs of at most (\d+) files?$/, async (files: string) => {
+    ctx.dispose();
+    ctx = createTestContext({ packLimits: { maxFiles: Number(files) } });
+    await ctx.ready;
+  });
+
+  given(/^the content store holds "(.*)"$/, async (key: string) => {
+    await ctx.repositories.contentObjects.putBytes(key, Buffer.from('ok'), 'text/plain');
+    recorded.seeded.add(key);
+  });
+
+  given('the stores record their writes', () => {
+    if (recordedStores) return;
+    recordedStores = true;
+    recorded.content = [];
+    recorded.uploads = [];
+    recorded.contentDeletes = [];
+    const content = ctx.repositories.contentObjects;
+    const putBytes = content.putBytes.bind(content);
+    const putStream = content.putStream.bind(content);
+    const remove = content.delete.bind(content);
+    content.putBytes = (key, bytes, type, options) => {
+      recorded.content.push(key);
+      return putBytes(key, bytes, type, options);
+    };
+    content.putStream = (key, source, type, options) => {
+      recorded.content.push(key);
+      return putStream(key, source, type, options);
+    };
+    content.delete = (key) => {
+      recorded.contentDeletes.push(key);
+      return remove(key);
+    };
+    const uploads = ctx.repositories.objects;
+    const putFile = uploads.putFile.bind(uploads);
+    uploads.putFile = (key, file, type) => {
+      recorded.uploads.push(key);
+      return putFile(key, file, type);
+    };
+  });
+
+  given('I forget the recorded writes', () => {
+    recorded.content = [];
+    recorded.uploads = [];
+    recorded.contentDeletes = [];
+  });
+
+  given(/^the content store fails its (\d+)(?:st|nd|rd|th) write$/, (n: string) => {
+    const content = ctx.repositories.contentObjects;
+    const putBytes = content.putBytes.bind(content);
+    const putStream = content.putStream.bind(content);
+    let writes = 0;
+    const failNth = (source?: { destroy: () => void }): void => {
+      writes += 1;
+      if (writes === Number(n)) {
+        source?.destroy();
+        throw new Error('storage unavailable');
+      }
+    };
+    content.putBytes = async (key, bytes, type, options) => {
+      failNth();
+      return putBytes(key, bytes, type, options);
+    };
+    content.putStream = async (key, source, type, options) => {
+      failNth(source);
+      return putStream(key, source, type, options);
+    };
+  });
+
+  given('the uploads store fails to store ZIPs', () => {
+    const uploads = ctx.repositories.objects;
+    const putFile = uploads.putFile.bind(uploads);
+    uploads.putFile = async (key, file, type) => {
+      if (key.endsWith('.zip')) throw new Error('disk full');
+      return putFile(key, file, type);
+    };
+  });
+
+  const uploadedRow = async (): Promise<ContentItemRecord> => {
+    const row = uploadedId === undefined ? undefined : await ctx.repositories.contentItems.findById(uploadedId);
+    if (!row) throw new Error('No uploaded item');
+    return row;
+  };
+
+  const uploadedManifest = async (): Promise<PackManifest> => {
+    const id = (await uploadedRow()).id;
+    const object = await ctx.repositories.contentObjects.get(`static/packs/${id}/manifest.json`);
+    if (!object) throw new Error(`No pack manifest for ${id}`);
+    return JSON.parse(Buffer.from(object.bytes).toString('utf8')) as PackManifest;
+  };
+
+  then("the uploaded item's pack manifest should be valid and every listed file stored", async () => {
+    const manifest = await uploadedManifest();
+    expect(createV2Validator().packManifest(manifest)).toMatchObject({ valid: true });
+    expect(manifest.itemId).toBe(uploadedId);
+    for (const file of manifest.files) {
+      const object = await ctx.repositories.contentObjects.get(`static/packs/${manifest.itemId}/files/${file.path}`);
+      expect(object?.bytes.byteLength).toBe(file.size);
+      expect(createHash('sha256').update(object?.bytes ?? new Uint8Array()).digest('hex')).toBe(file.sha256);
+    }
+  });
+
+  then(/^the content store should hold the uploaded item's icon as "(@\w+)" typed "(.*)" with Cache-Control "(.*)"$/, async (attachment: string, type: string, cacheControl: string) => {
+    const object = await ctx.repositories.contentObjects.get(`static/icons/${(await uploadedRow()).id}.png`);
+    expect(object && Buffer.compare(Buffer.from(object.bytes), attachments[attachment]?.bytes ?? Buffer.alloc(0))).toBe(0);
+    expect(object).toMatchObject({ contentType: type, cacheControl });
+  });
+
+  then('the content store should hold no ZIP', () => {
+    expect(recorded.content.length).toBeGreaterThan(0);
+    expect(recorded.content.filter((key) => key.endsWith('.zip') || key.startsWith('zips/'))).toEqual([]);
+  });
+
+  then("the uploads store should still hold the uploaded item's ZIP and icon", async () => {
+    const row = await uploadedRow();
+    expect(await ctx.repositories.objects.exists(row.storageKey)).toBe(true);
+    expect(row.iconStorageKey && (await ctx.repositories.objects.exists(row.iconStorageKey))).toBe(true);
+  });
+
+  then(/^the uploaded item should record its pack(?: and the icon "(@\w+)"| and no icon)$/, async (attachment: string | undefined) => {
+    const row = await uploadedRow();
+    const manifest = await uploadedManifest();
+    expect(row.packBytes).toBe(manifest.totalBytes);
+    expect(row.packFileCount).toBe(manifest.files.length);
+    const icon = attachment === undefined ? undefined : attachments[attachment]?.bytes;
+    expect(row.iconBytes).toBe(icon ? icon.byteLength : null);
+    expect(row.iconSha256).toBe(icon ? createHash('sha256').update(icon).digest('hex') : null);
+  });
+
+  then('both stores should hold only what they held before', async () => {
+    for (const key of recorded.seeded) expect(await ctx.repositories.contentObjects.exists(key)).toBe(true);
+    for (const key of recorded.content.filter((k) => !recorded.seeded.has(k))) {
+      expect(await ctx.repositories.contentObjects.exists(key)).toBe(false);
+    }
+    for (const key of recorded.uploads) expect(await ctx.repositories.objects.exists(key)).toBe(false);
+  });
+
+  then('the first content delete should be the pack manifest, and every content write deleted', () => {
+    expect(recorded.contentDeletes[0]).toMatch(/^static\/packs\/[^/]+\/manifest\.json$/);
+    expect([...new Set(recorded.contentDeletes)].sort()).toEqual([...new Set(recorded.content)].sort());
+  });
+
+  const contentGate = { open: true, waiting: [] as (() => void)[] };
+  let concurrentUploads: Promise<Response>[] = [];
+  /** The server behind a request the client aborted (supertest only closes its own server on a response). */
+  let abortedServer: ReturnType<typeof createServer> | undefined;
+  const closeAbortedServer = async (): Promise<void> => {
+    const server = abortedServer;
+    abortedServer = undefined;
+    if (!server) return;
+    server.closeAllConnections();
+    await new Promise((resolve) => server.close(resolve));
+  };
+  beforeEach(() => {
+    contentGate.open = true;
+    contentGate.waiting = [];
+    concurrentUploads = [];
+  });
+  afterEach(async () => {
+    // A scenario that failed while writes were held must not leave its requests hanging.
+    contentGate.open = true;
+    for (const resolve of contentGate.waiting.splice(0)) resolve();
+    await Promise.allSettled(concurrentUploads);
+    await closeAbortedServer();
+  });
+
+  given('content store writes wait until released', () => {
+    contentGate.open = false;
+    const content = ctx.repositories.contentObjects;
+    const putBytes = content.putBytes.bind(content);
+    const putStream = content.putStream.bind(content);
+    const wait = (): Promise<void> =>
+      contentGate.open ? Promise.resolve() : new Promise((resolve) => contentGate.waiting.push(resolve));
+    content.putBytes = async (key, bytes, type, options) => {
+      await wait();
+      return putBytes(key, bytes, type, options);
+    };
+    content.putStream = async (key, source, type, options) => {
+      await wait();
+      return putStream(key, source, type, options);
+    };
+  });
+
+  when('a language upload is sent and the client disconnects while its pack is being extracted', async () => {
+    const zip = attachments['@zip'];
+    if (!zip) throw new Error('No @zip fixture');
+    abortedServer = createServer(ctx.app);
+    await new Promise<void>((resolve) => abortedServer?.listen(0, '127.0.0.1', resolve));
+    let req = request(abortedServer).post('/api/content-items');
+    if (identity) req = req.set(MOCK_USER_HEADER, identity);
+    const sent = req.field('kind', 'lang').field('engineSlug', 'ftm').field('langCode', 'fr').attach('file', zip.bytes, zip.filename);
+    void sent.then(
+      () => undefined,
+      () => undefined,
+    );
+    for (let i = 0; i < 200 && contentGate.waiting.length === 0; i += 1) await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(contentGate.waiting.length).toBeGreaterThan(0);
+    sent.abort();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    contentGate.open = true;
+    for (const resolve of contentGate.waiting.splice(0)) resolve();
+  });
+
+  then(/^there should eventually be (\d+) "(.*)" "(.*)" language packs$/, async (count: string, engine: string, lang: string) => {
+    let found = 0;
+    for (let i = 0; i < 200; i += 1) {
+      found = (await ctx.repositories.contentItems.findAll({ kind: 'lang', engineSlug: engine, langCode: lang })).length;
+      if (found === Number(count)) break;
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    expect(found).toBe(Number(count));
+    await closeAbortedServer();
+  });
+
+  when('three language uploads are sent at once', async () => {
+    const zip = attachments['@zip'];
+    if (!zip) throw new Error('No @zip fixture');
+    concurrentUploads = [1, 2, 3].map(() => {
+      let req = request(ctx.app).post('/api/content-items');
+      if (identity) req = req.set(MOCK_USER_HEADER, identity);
+      return req.field('kind', 'lang').field('engineSlug', 'ftm').field('langCode', 'fr').attach('file', zip.bytes, zip.filename).then((r) => r);
+    });
+    for (let i = 0; i < 300 && contentGate.waiting.length < 2; i += 1) await new Promise((resolve) => setTimeout(resolve, 10));
+    // Give a third extraction the time it would need to start, were it allowed to.
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  });
+
+  then(/^only (\d+) uploads should have started writing to the content store$/, (count: string) => {
+    const items = new Set(recorded.content.map((key) => /^static\/packs\/([^/]+)\//.exec(key)?.[1]));
+    expect(items.size).toBe(Number(count));
+  });
+
+  when('the content store writes are released', () => {
+    contentGate.open = true;
+    for (const resolve of contentGate.waiting.splice(0)) resolve();
+  });
+
+  then(/^all three uploads should answer (\d+)$/, async (status: string) => {
+    const answers = await Promise.all(concurrentUploads);
+    expect(answers.map((r) => r.status)).toEqual([Number(status), Number(status), Number(status)]);
+  });
+
+  then('the response item should not show the pack statistics', () => {
+    const item = (last().body as { item: Record<string, unknown> }).item;
+    for (const name of ['packBytes', 'packFileCount', 'iconBytes', 'iconSha256']) expect(Object.keys(item)).not.toContain(name);
+  });
+
+  then('no store should have been written', () => {
+    expect(recorded.content).toEqual([]);
+    expect(recorded.uploads).toEqual([]);
+  });
+
+  then(/^the error message should be like "(.*)" and name no key or id$/, (pattern: string) => {
+    const message = (last().body as ErrorBody).error.message;
+    expect(message).toMatch(new RegExp(pattern));
+    expect(message).not.toMatch(/static\/|zips\/|[0-9a-f]{8}-[0-9a-f]{4}-/);
+  });
 
   when(/^I upload to "([^"]*)" with:$/, async (url: string, rows: { field: string; value: string }[]) => {
     await upload(url, rows);

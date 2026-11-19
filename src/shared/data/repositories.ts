@@ -71,6 +71,7 @@ import {
   type SessionsRepository,
 } from '@/features/session';
 import { createMockUsersRepository, createPostgresUsersRepository, type UsersRepository } from '@/features/users';
+import { assertContentKey } from '@/features/v2-format';
 import type { Database } from '@/shared/db/client';
 import { createMemoryObjectStore, type ObjectStore } from '@/shared/storage/object-store';
 import { createKeyedLock } from './keyed-lock';
@@ -108,6 +109,11 @@ export interface Repositories {
   unitOfWork: UnitOfWork;
   /** Blob storage (ZIPs, icons). Not a repository, but swapped the same way. */
   objects: ObjectStore;
+  /**
+   * Public content (spec 027): v2 files, packs and icons the app reads without credentials. Separate from `objects`
+   * (raw uploads stay private); empty by default, the configured store in the server.
+   */
+  contentObjects: ObjectStore;
 }
 
 /**
@@ -169,6 +175,7 @@ export const createMockRepositories = (): Repositories => {
     unitOfWork: createMockUnitOfWork(lockLanguage),
     registryWriter: registry.writer as unknown as AssetRegistryWriter<UnitHandle>,
     objects: createMemoryObjectStore(contentItemBlobs()),
+    contentObjects: createMemoryObjectStore({}, { assertKey: assertContentKey }),
   };
 };
 
@@ -211,6 +218,7 @@ export const createPostgresRepositories = (db: Database): Repositories => ({
   unitOfWork: createPostgresUnitOfWork(db),
   registryWriter: createPostgresRegistryWriter() as unknown as AssetRegistryWriter<UnitHandle>,
   objects: createMemoryObjectStore(contentItemBlobs()),
+  contentObjects: createMemoryObjectStore({}, { assertKey: assertContentKey }),
 });
 
 export interface RepositoryOptions {
