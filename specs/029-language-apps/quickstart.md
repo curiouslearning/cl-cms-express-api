@@ -26,16 +26,14 @@ Write each down by hand in `drizzle/down/<tag>.sql` with its `-- guard:` line; `
 
 ```ts
 import { createMockRepositories } from '@/shared/data/repositories';
-import { createLanguageAppsBuilder } from '@/features/language-apps';
+import { assembleLanguageApps, loadLanguageAppsInputs } from '@/features/language-apps';
 
 const repos = createMockRepositories();
-const builder = createLanguageAppsBuilder({
-  contentItems: repos.contentItems,
-  engines: repos.engines,
-  overrides: repos.languageAppOverrides,
-});
-console.log(JSON.stringify(await builder.build('en'), null, 2));
+const deps = { contentItems: repos.contentItems, engines: repos.engines, overrides: repos.languageAppOverrides };
+const inputs = await loadLanguageAppsInputs(deps);          // all languages, one load
+console.log(JSON.stringify(assembleLanguageApps(inputs, 'en'), null, 2));
 // Seeded packs predate spec 028: every app shows pack-not-ready and missing-icon; visibleCount 0.
+// Override fixtures exist only in the mock; a seeded Postgres database has no override rows.
 ```
 
 ## Try the engine change (local API, editor session)

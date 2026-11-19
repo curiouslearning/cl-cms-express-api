@@ -33,6 +33,6 @@
 
 - This is a backend building block whose consumers are other services (T6, T12, T19), so the spec names the field
   names, problem codes and endpoints those consumers rely on. That is the contract, not an implementation choice.
-- Five product questions (Q1 to Q5) are written into the spec with a recommended answer instead of
+- Seven product questions (Q1 to Q7) are written into the spec with a recommended answer instead of
   `[NEEDS CLARIFICATION]` markers; the spec follows the recommendations. They wait for Miguel's review (workflow
   step 4) before implementation.
