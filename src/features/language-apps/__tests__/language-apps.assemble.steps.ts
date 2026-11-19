@@ -117,7 +117,9 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   });
 
   given(/^the override "(.*)" "(.*)" has the title "(.*)"$/, (lang: string, key: string, title: string) => {
+    // A quoted step argument keeps leading and trailing spaces (table cells are trimmed by Gherkin).
     inputs.overrides = inputs.overrides.map((row) => (row.langCode === lang && row.appKey === key ? { ...row, title } : row));
+    expect(inputs.overrides.find((row) => row.langCode === lang && row.appKey === key)?.title).toBe(title);
   });
 
   given(/^the engine "(.*)" is not cacheable$/, (slug: string) => {
@@ -221,6 +223,10 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
 
   and(/^the apps "(.*)" should not be visible$/, (keys: string) => {
     for (const key of list(keys)) expect(app(key).visible).toBe(false);
+  });
+
+  and(/^the app "(.*)" should have problems$/, (key: string) => {
+    expect(app(key).problems.length).toBeGreaterThan(0);
   });
 
   and(/^the app "(.*)" should not be visible$/, (key: string) => {

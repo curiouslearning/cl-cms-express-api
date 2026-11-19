@@ -116,6 +116,12 @@ Feature: Engines API
       """
     Then the response status should be 403
     And the error code should be "FORBIDDEN"
+    When I GET "/api/engines/ftm"
+    Then the response status should be 200
+    And the response should match:
+      """
+      { "slug": "ftm", "orientation": "landscape", "cacheable": true }
+      """
 
   Scenario: Contributors cannot change engines
     Given I am signed in as a contributor

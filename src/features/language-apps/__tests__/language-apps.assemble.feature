@@ -267,10 +267,12 @@ Feature: Assembling a language's app list (spec 029, CLT-206)
       | engine | ftm    |           |      | 1       | 100   |       |
       | lang   | ftm    |           | en   | 1       | 10    | 1:abc |
       | lang   | crwp   | my-family | en   | 1       | 10    | 1:abc |
+      | lang   | crwp   | the-cat   | en   | 1       | 10    |       |
     And the overrides:
       | lang | appKey         | state   | title | order |
       | en   | ftm            | off     |       |       |
       | en   | crwp:my-family | removed |       |       |
+      | en   | crwp:the-cat   | off     |       |       |
     When the list of "en" is built
     Then the app "ftm" should match:
       """
@@ -281,6 +283,12 @@ Feature: Assembling a language's app list (spec 029, CLT-206)
       { "state": "removed", "visible": false }
       """
     And the app "crwp:my-family" should not be visible
+    And the app "crwp:my-family" should have problems
+    And the app "crwp:the-cat" should match:
+      """
+      { "state": "off", "visible": false }
+      """
+    And the app "crwp:the-cat" should have problems
     And the visible count should be 0
 
   Scenario: A saved title replaces the default; an empty or blank one does not (AC4)
@@ -291,9 +299,10 @@ Feature: Assembling a language's app list (spec 029, CLT-206)
       | lang | crwp   | my-family | en   | 1       |
     And the overrides:
       | lang | appKey         | state | title                 | order |
-      | en   | ftm            | on    |  Feed (English)       |       |
+      | en   | ftm            | on    | placeholder           |       |
       | en   | crwp:the-cat   | on    |                       |       |
       | en   | crwp:my-family | on    |                       |       |
+    And the override "en" "ftm" has the title "  Feed (English) "
     And the override "en" "crwp:my-family" has the title "   "
     When the list of "en" is built
     Then the app "ftm" should match:

@@ -20,6 +20,10 @@ Each entry: decision, rationale, alternatives. Code references are to `main` at 
   listed folder and fails if any file other than `language-apps.live-version.ts` reads a pack's `.status` or compares
   `.version` (text rules: `.status`, `.version <`, `.version >`, `.version -`, `- a.version`/`- b.version`,
   `Math.max(`). T6 (generator) and T19 (preview) add their folders to the list (plan Hand-offs).
+- **Limit (QA round 1)**: the guard is a text heuristic over source lines, not a type or AST check. It catches the usual
+  forms (`.status`, `a.version - b.version`, `x.version > y.version`, `Math.max(`) but not, say, a destructured
+  `({ version }) => version > n` or a comparison spread over several lines. Review stays the real gate; the guard only
+  stops the obvious slip.
 - **Conflict found**: `src/features/content-items/content-items.active.ts` (`activeItems`) already chooses versions by
   status and version for the v1 manifests and publishing. Spec Q2: leave it alone; it is deleted with the v1 path. The
   ticket's AC3 wording needs Miguel's OK to say "v2 code".

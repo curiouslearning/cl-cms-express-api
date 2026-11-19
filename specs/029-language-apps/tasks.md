@@ -173,7 +173,7 @@ QA verified T001 to T008 at `0fbac0c`: all gates pass; the findings below become
     repository whose `deleteDependents` deletes the overrides and then throws; deleting `haitian-creole` fails, and the
     language and its override rows are both still there.
 
-- [ ] T012 Stronger tests (QA 4a to 4e). `test`.
+- [X] T012 Stronger tests (QA 4a to 4e). `test`.
   - (a) off and removed apps assert non-empty problems; (b) a saved title with leading/trailing spaces (sent through a
     quoted step, past Gherkin cell trimming) reads back trimmed; (c) the db override tests assert SQLSTATE `23505`
     (unique) and `23514` (CHECK); (d) a contributor's refused `PATCH /api/engines/ftm` leaves `cacheable` unchanged;

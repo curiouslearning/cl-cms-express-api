@@ -6,6 +6,22 @@ import type { AppState } from '../language-apps.types';
 
 const feature = loadFeature(featurePath(__dirname, 'language-apps.overrides.db.feature'));
 
+/** The Postgres error under drizzle's wrapper (`cause`), as code and constraint. */
+const pgError = async (attempt: Promise<void>): Promise<{ code?: unknown; constraint?: unknown }> => {
+  try {
+    await attempt;
+  } catch (error: unknown) {
+    let current: unknown = error;
+    for (let depth = 0; depth < 5 && typeof current === 'object' && current !== null; depth += 1) {
+      const { code, constraint, cause } = current as { code?: unknown; constraint?: unknown; cause?: unknown };
+      if (typeof code === 'string') return { code, constraint };
+      current = cause;
+    }
+    throw error;
+  }
+  throw new Error('The insert succeeded');
+};
+
 const insert = async (key: string, state?: string): Promise<void> => {
   const at = key.indexOf('/');
   await testDatabase()
@@ -30,9 +46,12 @@ defineFeature(feature, (test) => {
     when(/^I insert the override "(.*)"$/, async (key: string) => {
       await insert(key);
     });
-    then(/^inserting the override "(.*)" again should fail$/, async (key: string) => {
-      await expect(insert(key)).rejects.toThrow();
-    });
+    then(
+      /^inserting the override "(.*)" again should fail with SQLSTATE "(.*)" on "(.*)"$/,
+      async (key: string, code: string, constraint: string) => {
+        expect(await pgError(insert(key))).toEqual({ code, constraint });
+      },
+    );
     and(/^inserting the override "(.*)" should succeed$/, async (key: string) => {
       await expect(insert(key)).resolves.toBeUndefined();
     });
@@ -43,8 +62,11 @@ defineFeature(feature, (test) => {
     then(/^inserting the override "(.*)" with state "(.*)" should succeed$/, async (key: string, state: string) => {
       await expect(insert(key, state)).resolves.toBeUndefined();
     });
-    and(/^inserting the override "(.*)" with state "(.*)" should fail$/, async (key: string, state: string) => {
-      await expect(insert(key, state)).rejects.toThrow();
-    });
+    and(
+      /^inserting the override "(.*)" with state "(.*)" should fail with SQLSTATE "(.*)" on "(.*)"$/,
+      async (key: string, state: string, code: string, constraint: string) => {
+        expect(await pgError(insert(key, state))).toEqual({ code, constraint });
+      },
+    );
   });
 });
