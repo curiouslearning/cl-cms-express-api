@@ -10,6 +10,8 @@ export interface Engine {
   /** Three-tier engines (engine → core → lang) have a core level; two-tier engines do not. */
   hasCoreLevel: boolean;
   orientation: Orientation;
+  /** Whether devices may cache this engine's packs (spec 029, default true). */
+  cacheable: boolean;
   createdAt: string;
 }
 

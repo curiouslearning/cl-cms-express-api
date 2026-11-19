@@ -56,3 +56,12 @@ Feature: Uploads extract the pack into the content store (spec 028)
     And the temporary file should be gone
     And the private ZIP should be byte-equal to the uploaded ZIP
     And the pack should be in the content folder
+
+  Scenario: A refused language upload without an icon leaves the app visible on its earlier version (spec 029 Q6, US2 scenario 10)
+    Given the "ftm" engine has a ready engine pack
+    When a language pack with an icon is uploaded
+    Then the upload should succeed
+    And the "fr" app list should show "ftm" visible on the uploaded language pack
+    When a language pack without an icon is uploaded
+    Then the upload should be refused with 400 saying "A language pack needs its icon. Attach a PNG as the "icon" field."
+    And the "fr" app list should show "ftm" visible on the uploaded language pack

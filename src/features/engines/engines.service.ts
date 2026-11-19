@@ -44,6 +44,7 @@ export const toEngine = (row: EngineRecord): Engine => ({
   userType: row.userType,
   hasCoreLevel: row.hasCoreLevel,
   orientation: row.orientation,
+  cacheable: row.cacheable,
   createdAt: row.createdAt.toISOString(),
 });
 
@@ -93,9 +94,13 @@ export function createEnginesService({
 
     update: async (slug, input) => {
       await requireEngine(slug);
-      const updated = await repository.updateOrientation(slug, input.orientation);
+      const patch = {
+        ...(input.orientation === undefined ? {} : { orientation: input.orientation }),
+        ...(input.cacheable === undefined ? {} : { cacheable: input.cacheable }),
+      };
+      const updated = await repository.update(slug, patch);
       if (!updated) throw new NotFoundError(`Engine "${slug}" not found`);
-      await onChange('engine orientation changed');
+      await onChange('engine settings changed');
       return toEngine(updated);
     },
 

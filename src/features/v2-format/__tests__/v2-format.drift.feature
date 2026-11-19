@@ -37,3 +37,4 @@ Feature: The TypeScript types cannot drift from the JSON Schemas (spec 026, CLT-
       | language file | /$defs/slug                     | SLUG_PATTERN           |
       | language file | /properties/langCode            | SLUG_PATTERN           |
       | index         | /$defs/language/properties/code | SLUG_PATTERN           |
+      | language file | /$defs/app/properties/url       | APP_URL_PATTERN        |

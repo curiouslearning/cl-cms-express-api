@@ -1,5 +1,6 @@
 import { autoBindSteps, loadFeature } from 'jest-cucumber';
 import { resetTestDatabase, testDatabase } from '@test/support/database';
+import { languageAppOverridesFixtures, languageAppOverridesTable } from '@/features/language-apps';
 import { featurePath } from '@test/support/test-app';
 import { createRepositories } from '../repositories';
 import { languageReferencesContract } from './language-references.contract';
@@ -10,6 +11,8 @@ autoBindSteps(
   [
     languageReferencesContract(async () => {
       await resetTestDatabase();
+      // The overrides fixtures are mock-only (spec 029 R13): insert them so both data sources start alike.
+      await testDatabase().db.insert(languageAppOverridesTable).values(languageAppOverridesFixtures());
       return createRepositories('postgres', { db: testDatabase().db });
     }),
   ],

@@ -10,7 +10,12 @@ export const contentSlugSchema = z
 
 export const engineSlugParamsSchema = z.object({ slug: contentSlugSchema });
 
-export const updateEngineSchema = z.object({ orientation: z.enum(ORIENTATIONS) });
+/** Body of PATCH /api/engines/:slug: orientation and/or cacheable (spec 029), at least one. */
+export const updateEngineSchema = z
+  .object({ orientation: z.enum(ORIENTATIONS).optional(), cacheable: z.boolean().optional() })
+  .refine((body) => body.orientation !== undefined || body.cacheable !== undefined, {
+    message: 'At least one of orientation or cacheable',
+  });
 
 const permanentConfirmation = z.literal(true, {
   error: 'Confirm that this permanent slug cannot be renamed, deleted, or reused',

@@ -24,6 +24,20 @@ Feature: Engines repository contract
     When I set the orientation of "nope" to "auto"
     Then there should be no result
 
+  Scenario: Engines are cacheable by default; the setting changes on its own or with the orientation (spec 029)
+    Then the engine "ftm" should be cacheable "true"
+    And the engine "crwp" should be cacheable "true"
+    When I set cacheable of "ftm" to "false"
+    Then the engine "ftm" should be cacheable "false"
+    And the engine "ftm" should have the orientation "landscape"
+    When I change "crwp" to the orientation "auto" and cacheable "false"
+    Then the engine "crwp" should be cacheable "false"
+    And the engine "crwp" should have the orientation "auto"
+    When I apply an empty patch to "ftm"
+    Then the result should be the engine "ftm" with orientation "landscape"
+    When I set cacheable of "nope" to "false"
+    Then there should be no result
+
   Scenario: Cores are listed by slug, for every engine or one
     Then the cores should be "crwp/my-family, crwp/the-cat"
     And the cores of "crwp" should be "crwp/my-family, crwp/the-cat"

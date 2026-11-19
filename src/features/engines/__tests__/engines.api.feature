@@ -21,7 +21,7 @@ Feature: Engines API
     And the response should be a list of 2 items
     And the response list should contain an item matching:
       """
-      { "slug": "ftm", "title": "Feed The Monster", "hasCoreLevel": false, "orientation": "landscape" }
+      { "slug": "ftm", "title": "Feed The Monster", "hasCoreLevel": false, "orientation": "landscape", "cacheable": true }
       """
 
   Scenario: Fetching an engine that does not exist
@@ -50,6 +50,77 @@ Feature: Engines API
     And the response should match:
       """
       { "slug": "ftm", "orientation": "auto" }
+      """
+
+  Scenario: An engine is cacheable by default (spec 029)
+    Given I am signed in as a contributor
+    When I GET "/api/engines/crwp"
+    Then the response status should be 200
+    And the response should match:
+      """
+      { "slug": "crwp", "cacheable": true }
+      """
+
+  Scenario: An editor turns caching off without touching the orientation (spec 029)
+    Given I am signed in as an editor
+    When I PATCH "/api/engines/ftm" with:
+      """
+      { "cacheable": false }
+      """
+    Then the response status should be 200
+    And the response should match:
+      """
+      { "slug": "ftm", "orientation": "landscape", "cacheable": false }
+      """
+    When I GET "/api/engines/ftm"
+    Then the response should match:
+      """
+      { "slug": "ftm", "orientation": "landscape", "cacheable": false }
+      """
+
+  Scenario: An editor changes orientation and caching together (spec 029)
+    Given I am signed in as an editor
+    When I PATCH "/api/engines/crwp" with:
+      """
+      { "orientation": "auto", "cacheable": false }
+      """
+    Then the response status should be 200
+    And the response should match:
+      """
+      { "slug": "crwp", "orientation": "auto", "cacheable": false }
+      """
+
+  Scenario: An empty engine change is rejected (spec 029)
+    Given I am signed in as an editor
+    When I PATCH "/api/engines/ftm" with:
+      """
+      {}
+      """
+    Then the response status should be 400
+    And the error code should be "VALIDATION_ERROR"
+
+  Scenario: Caching must be a boolean (spec 029)
+    Given I am signed in as an editor
+    When I PATCH "/api/engines/ftm" with:
+      """
+      { "cacheable": "no" }
+      """
+    Then the response status should be 400
+    And the error code should be "VALIDATION_ERROR"
+
+  Scenario: Contributors cannot change caching (spec 029)
+    Given I am signed in as a contributor
+    When I PATCH "/api/engines/ftm" with:
+      """
+      { "cacheable": false }
+      """
+    Then the response status should be 403
+    And the error code should be "FORBIDDEN"
+    When I GET "/api/engines/ftm"
+    Then the response status should be 200
+    And the response should match:
+      """
+      { "slug": "ftm", "orientation": "landscape", "cacheable": true }
       """
 
   Scenario: Contributors cannot change engines

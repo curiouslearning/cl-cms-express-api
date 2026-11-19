@@ -3,7 +3,7 @@ import { captureError, expectErrorNamed } from '@test/support/service-steps';
 import { featurePath } from '@test/support/test-app';
 import { createMockEnginesRepository } from '../engines.repository.mock';
 import { createEnginesService } from '../engines.service';
-import type { EngineSlugReservation } from '../engines.types';
+import type { Engine, EngineSlugReservation } from '../engines.types';
 
 const feature = loadFeature(featurePath(__dirname, 'engines.service.feature'));
 
@@ -53,6 +53,30 @@ defineFeature(feature, (test) => {
     tryReserveCore(when);
     then(/^a "(.*)" should be raised$/, (name: string) => {
       expectErrorNamed(thrown, name);
+    });
+  });
+
+  test("Changing an engine's cacheable setting schedules one rebuild (spec 029)", ({ when, then, and }) => {
+    const reasons: string[] = [];
+    let engine: Engine | undefined;
+    when(/^an editor sets cacheable of "(.*)" to "(true|false)"$/, async (slug: string, value: string) => {
+      const svc = createEnginesService({
+        repository: createMockEnginesRepository(),
+        onChange: (reason) => {
+          reasons.push(reason);
+          return Promise.resolve();
+        },
+      });
+      engine = await svc.update(slug, { cacheable: value === 'true' });
+    });
+    then(
+      /^the engine should be returned with cacheable "(true|false)" and orientation "(.*)"$/,
+      (value: string, orientation: string) => {
+        expect(engine).toMatchObject({ cacheable: value === 'true', orientation });
+      },
+    );
+    and(/^one rebuild should be scheduled for "(.*)"$/, (reason: string) => {
+      expect(reasons).toEqual([reason]);
     });
   });
 });

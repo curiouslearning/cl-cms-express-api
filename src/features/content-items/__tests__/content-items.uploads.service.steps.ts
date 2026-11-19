@@ -6,6 +6,7 @@ import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber'
 import { featurePath } from '@test/support/test-app';
 import { buildZip, createZipScratch, type ZipFixtureEntry } from '@test/support/zip-fixtures';
 import { createMockEnginesRepository } from '@/features/engines';
+import { createLanguageAppsBuilder, createMockLanguageAppOverridesRepository } from '@/features/language-apps';
 import { createMockLanguagesRepository } from '@/features/languages';
 import { assertContentKey } from '@/features/v2-format';
 import { AppError } from '@/shared/http/errors';
@@ -242,6 +243,36 @@ const steps: StepDefinitions = ({ given, when, then }) => {
 
   when(/^a language pack with an icon is uploaded(?: from a temporary file)?$/, async () => {
     await uploadOnce(false);
+  });
+
+  // Spec 029 Q6 (T010): the app list over the same mock repositories.
+  given(/^the "(.*)" engine has a ready engine pack$/, async (engineSlug: string) => {
+    const [seeded] = await repository.findAll({ kind: 'engine', engineSlug });
+    if (!seeded) throw new Error(`No engine pack for "${engineSlug}"`);
+    await repository.insert({ ...seeded, id: `${engineSlug}-engine-ready`, version: 99, packBytes: 100, packFileCount: 1 });
+  });
+
+  when('a language pack without an icon is uploaded', async () => {
+    const uploads = service();
+    failure = undefined;
+    const { file } = filesFor(results.length + 1);
+    try {
+      results.push(await uploads.upload(LANG_FIELDS, { file }, EDITOR));
+    } catch (error: unknown) {
+      failure = error;
+    }
+  });
+
+  then(/^the "(.*)" app list should show "(.*)" visible on the uploaded language pack$/, async (langCode: string, key: string) => {
+    const list = await createLanguageAppsBuilder({
+      contentItems: repository,
+      engines: createMockEnginesRepository(),
+      overrides: createMockLanguageAppOverridesRepository([]),
+    }).build(langCode);
+    const app = list.apps.find((candidate) => candidate.appKey === key);
+    expect(app?.problems).toEqual([]);
+    expect(app?.visible).toBe(true);
+    expect(app?.packs.find((pack) => pack.kind === 'lang')?.id).toBe(results[0]?.item.id);
   });
 
   when('a language pack with an icon is uploaded with a claim', async () => {

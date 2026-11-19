@@ -12,18 +12,59 @@ Feature: Content uploads API
       | langCode     | fr        |
       | versionNotes | New voice |
       | file         | @zip      |
+      | icon         | @png      |
     Then the response status should be 201
     And the response header "Location" should match "^/api/content-items/[0-9a-f-]{36}$"
     And the response should match:
       """
       { "item": { "kind": "lang", "engineSlug": "ftm", "langCode": "fr", "bookSlug": null, "version": 3,
-                  "status": "development", "versionNotes": "New voice", "hasIcon": false,
+                  "status": "development", "versionNotes": "New voice", "hasIcon": true,
                   "uploadedBy": "contributor@curiouslearning.org" },
         "deduped": false }
       """
     When I GET the returned location
     Then the response status should be 200
     And the response field "version" should equal 3
+
+  Scenario: A language pack needs its icon; a refused upload keeps nothing and no new version (spec 029 Q6, T008)
+    Given I am signed in as an editor
+    And the content store holds "static/ping.txt"
+    And the stores record their writes
+    When I upload to "/api/content-items" with:
+      | field      | value |
+      | kind       | lang  |
+      | engineSlug | ftm   |
+      | langCode   | fr    |
+      | file       | @zip  |
+    Then the response status should be 400
+    And the error code should be "BAD_REQUEST"
+    And the error message should mention "A language pack needs its icon"
+    And both stores should hold only what they held before
+    When I upload to "/api/content-items" with:
+      | field      | value |
+      | kind       | lang  |
+      | engineSlug | ftm   |
+      | langCode   | fr    |
+      | file       | @zip  |
+      | icon       | @png  |
+    Then the response status should be 201
+    And the response field "item.version" should equal 3
+
+  Scenario: Engine and book uploads need no icon (spec 029 T008)
+    Given I am signed in as an editor
+    When I upload to "/api/content-items" with:
+      | field      | value  |
+      | kind       | engine |
+      | engineSlug | ftm    |
+      | file       | @zip   |
+    Then the response status should be 201
+    When I upload to "/api/content-items" with:
+      | field      | value   |
+      | kind       | core    |
+      | engineSlug | crwp    |
+      | bookSlug   | the-cat |
+      | file       | @zip    |
+    Then the response status should be 201
 
   Scenario: An uploaded icon is stored and served
     Given I am signed in as an editor
@@ -49,6 +90,7 @@ Feature: Content uploads API
       | engineSlug | ftm   |
       | langCode   | en    |
       | file       | @zip  |
+      | icon       | @png  |
     Then the response status should be 201
     And the response field "item.uploadedBy" should equal "editor@curiouslearning.org"
 
@@ -61,6 +103,7 @@ Feature: Content uploads API
       | langCode   | <lang>       |
       | bookSlug   | <book>       |
       | file       | @zip         |
+      | icon       | @png         |
     Then the response status should be 400
     And the error message should mention "<message>"
 
@@ -82,6 +125,7 @@ Feature: Content uploads API
       | bookSlug   | the-cat   |
       | langCode   | sw        |
       | file       | @zip      |
+      | icon       | @png      |
     Then the response status should be 201
     And the response field "item.bookSlug" should equal "the-cat"
     And the response field "item.bookTitle" should equal "The Cat"
@@ -131,6 +175,7 @@ Feature: Content uploads API
       | engineSlug | ftm   |
       | langCode   | fr    |
       | file       | @zip  |
+      | icon       | @png  |
     Then the response status should be 413
     And the error code should be "PAYLOAD_TOO_LARGE"
 
@@ -142,6 +187,7 @@ Feature: Content uploads API
       | engineSlug | ftm   |
       | langCode   | xx    |
       | file       | @zip  |
+      | icon       | @png  |
     And I GET "/api/content-items?engineSlug=ftm&langCode=xx"
     Then the response should be a list of 0 items
     When I GET "/api/content-items"
@@ -155,6 +201,7 @@ Feature: Content uploads API
       | engineSlug | ftm   |
       | langCode   | fr    |
       | file       | @zip  |
+      | icon       | @png  |
     Then the response status should be 201
     When I GET "/api/publishing"
     Then the response field "rebuild.requestId" should equal 3
@@ -175,6 +222,7 @@ Feature: Content uploads API
       | bookSlug   | <book>      |
       | langCode   | <lang>      |
       | file       | @zip        |
+      | icon       | @png        |
     Then the response status should be 201
     And the response field "autoAddedTo" should equal null
     When I GET "/api/manifests/<manifest>"
@@ -205,7 +253,7 @@ Feature: Content uploads API
     Then the response should match:
       """
       { "initialized": true, "engine": { "title": "Letter Trace", "userType": "child", "hasCoreLevel": false,
-        "orientation": "portrait", "urlTemplate": "https://apps.example.org/lt/?cr_lang={lang}" } }
+        "orientation": "portrait", "urlTemplate": "https://apps.example.org/lt/?cr_lang={lang}", "cacheable": true } }
       """
 
   Scenario: A new engine needs a title and a URL template
@@ -260,6 +308,25 @@ Feature: Content uploads API
     Then the response should match:
       """
       { "title": "Feed The Monster 2", "orientation": "landscape", "hasCoreLevel": false }
+      """
+
+  Scenario: Re-uploading an engine with new settings keeps its cacheable setting (spec 029)
+    Given I am signed in as an editor
+    When I PATCH "/api/engines/ftm" with:
+      """
+      { "cacheable": false }
+      """
+    And I upload to "/api/content-items" with:
+      | field      | value                 |
+      | kind       | engine                |
+      | engineSlug | ftm                   |
+      | title      | Feed The Monster 2    |
+      | file       | @zip                  |
+    Then the response status should be 201
+    When I GET "/api/engines/ftm"
+    Then the response should match:
+      """
+      { "title": "Feed The Monster 2", "cacheable": false }
       """
 
   Scenario: A book upload creates the book under its reserved slug
@@ -357,6 +424,7 @@ Feature: Content uploads API
       | engineSlug | ftm   |
       | langCode   | fr    |
       | file       | @zip  |
+      | icon       | @png  |
     Then the response status should be 201
     When I upload to "/api/content-items" with the idempotency key "retry-1":
       | field      | value |
@@ -364,6 +432,7 @@ Feature: Content uploads API
       | engineSlug | ftm   |
       | langCode   | fr    |
       | file       | @zip  |
+      | icon       | @png  |
     Then the response status should be 200
     And the response field "deduped" should equal true
     And the response field "item.version" should equal 3
@@ -379,6 +448,7 @@ Feature: Content uploads API
       | engineSlug | ftm   |
       | langCode   | fr    |
       | file       | @zip  |
+      | icon       | @png  |
     Then the response status should be 409
     And the response header "Retry-After" should be "5"
 
@@ -390,12 +460,14 @@ Feature: Content uploads API
       | engineSlug | ftm   |
       | langCode   | fr    |
       | file       | @zip  |
+      | icon       | @png  |
     And I upload to "/api/content-items" with the idempotency key "reuse-1":
       | field      | value |
       | kind       | lang  |
       | engineSlug | ftm   |
       | langCode   | en    |
       | file       | @zip  |
+      | icon       | @png  |
     Then the response status should be 409
     And the error message should mention "different upload"
 
@@ -407,6 +479,7 @@ Feature: Content uploads API
       | engineSlug | ftm   |
       | langCode   | xx    |
       | file       | @zip  |
+      | icon       | @png  |
     Then the response status should be 400
     When I upload to "/api/content-items" with the idempotency key "fail-1":
       | field      | value |
@@ -414,6 +487,7 @@ Feature: Content uploads API
       | engineSlug | ftm   |
       | langCode   | fr    |
       | file       | @zip  |
+      | icon       | @png  |
     Then the response status should be 201
 
   Scenario: A malformed Idempotency-Key is a validation error
@@ -424,6 +498,7 @@ Feature: Content uploads API
       | engineSlug | ftm   |
       | langCode   | fr    |
       | file       | @zip  |
+      | icon       | @png  |
     Then the response status should be 400
     And the error code should be "VALIDATION_ERROR"
 
@@ -440,6 +515,7 @@ Feature: Content uploads API
       | engineSlug | ftm   |
       | langCode   | fr    |
       | file       | @zip  |
+      | icon       | @png  |
     Then the response status should be 201
 
   Scenario: An idempotency key belongs to its uploader
@@ -450,6 +526,7 @@ Feature: Content uploads API
       | engineSlug | ftm   |
       | langCode   | fr    |
       | file       | @zip  |
+      | icon       | @png  |
     Then the response status should be 201
     Given I am signed in as an editor
     When I upload to "/api/content-items" with the idempotency key "shared-1":
@@ -458,6 +535,7 @@ Feature: Content uploads API
       | engineSlug | ftm   |
       | langCode   | fr    |
       | file       | @zip  |
+      | icon       | @png  |
     Then the response status should be 201
     And the response field "deduped" should equal false
     And the response field "item.uploadedBy" should equal "editor@curiouslearning.org"
@@ -475,6 +553,7 @@ Feature: Content uploads API
       | engineSlug | ftm   |
       | langCode   | fr    |
       | file       | @zip  |
+      | icon       | @png  |
     Then the response status should be 201
 
   Scenario: Parallel uploads of one tile get consecutive versions
@@ -487,6 +566,7 @@ Feature: Content uploads API
     When I upload to "/api/content-items" with:
       | field      | value |
       | file       | @zip  |
+      | icon       | @png  |
       | kind       | lang  |
       | engineSlug | ftm   |
       | langCode   | fr    |
@@ -502,6 +582,7 @@ Feature: Content uploads API
       | engineSlug | ftm   |
       | langCode   | fr    |
       | file       | @zip  |
+      | icon       | @png  |
     Then the response status should be 413
     And no file should have been stored
     And the scratch temporary directory should become empty
@@ -524,6 +605,7 @@ Feature: Content uploads API
       | engineSlug | ftm   |
       | langCode   | fr    |
       | file       | @zip  |
+      | icon       | @png  |
     Then the response status should be 201
 
   Scenario: A slow claim release after a failure inside the upload service is still awaited
@@ -535,6 +617,7 @@ Feature: Content uploads API
       | engineSlug | no-such |
       | langCode   | fr      |
       | file       | @zip    |
+      | icon       | @png    |
     Then the response status should be 400
     When I upload to "/api/content-items" with the idempotency key "slow-release-2":
       | field      | value |
@@ -542,6 +625,7 @@ Feature: Content uploads API
       | engineSlug | ftm   |
       | langCode   | fr    |
       | file       | @zip  |
+      | icon       | @png  |
     Then the response status should be 201
 
   Scenario: Two requests racing on one key: the second waits its turn, then replays the first
@@ -650,6 +734,7 @@ Feature: Content uploads API
       | engineSlug | ftm   |
       | langCode   | fr    |
       | file       | @zip  |
+      | icon       | @png  |
     Then the response status should be 201
     Given I forget the recorded writes
     When I upload to "/api/content-items" with the idempotency key "pack-replay-1":
@@ -658,6 +743,7 @@ Feature: Content uploads API
       | engineSlug | ftm   |
       | langCode   | fr    |
       | file       | @zip  |
+      | icon       | @png  |
     Then the response status should be 200
     And the response field "deduped" should equal true
     And no store should have been written
@@ -677,6 +763,7 @@ Feature: Content uploads API
       | engineSlug | ftm        |
       | langCode   | fr         |
       | file       | @two-files |
+      | icon       | @png       |
     Then the response status should be 400
     And the error message should mention "The ZIP has 2 files; the limit is 1 (setting PACK_MAX_FILES)."
 

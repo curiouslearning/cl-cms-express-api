@@ -17,8 +17,10 @@ export function createPostgresEnginesRepository(db: Database): EnginesRepository
 
     findBySlug: async (slug) => (await db.select().from(enginesTable).where(eq(enginesTable.slug, slug)))[0],
 
-    updateOrientation: async (slug, orientation) =>
-      (await db.update(enginesTable).set({ orientation }).where(eq(enginesTable.slug, slug)).returning())[0],
+    update: async (slug, patch) =>
+      Object.keys(patch).length === 0
+        ? (await db.select().from(enginesTable).where(eq(enginesTable.slug, slug)))[0]
+        : (await db.update(enginesTable).set(patch).where(eq(enginesTable.slug, slug)).returning())[0],
 
     findCores: async (engineSlug) =>
       (

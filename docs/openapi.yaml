@@ -231,7 +231,7 @@ paths:
     patch:
       tags: [engines]
       operationId: updateEngine
-      summary: Set orientation (schedules a rebuild)
+      summary: Set orientation and/or cacheable (schedules a rebuild)
       x-roles: [admin, user]
       requestBody:
         required: true
@@ -240,9 +240,10 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [orientation]
+              minProperties: 1
               properties:
                 orientation: { $ref: '#/components/schemas/Orientation' }
+                cacheable: { type: boolean }
       responses:
         '200':
           description: The updated engine.
@@ -4436,7 +4437,7 @@ components:
 
     Engine:
       type: object
-      required: [slug, title, urlTemplate, userType, hasCoreLevel, orientation, createdAt]
+      required: [slug, title, urlTemplate, userType, hasCoreLevel, orientation, cacheable, createdAt]
       properties:
         slug: { $ref: '#/components/schemas/ContentSlug' }
         title: { type: string }
@@ -4444,6 +4445,7 @@ components:
         userType: { $ref: '#/components/schemas/UserType' }
         hasCoreLevel: { type: boolean }
         orientation: { $ref: '#/components/schemas/Orientation' }
+        cacheable: { type: boolean, description: 'Whether devices may cache this engine''s packs (default true; spec 029).' }
         createdAt: { $ref: '#/components/schemas/DateTime' }
     Core:
       type: object
@@ -4864,7 +4866,7 @@ components:
         langCode: { $ref: '#/components/schemas/LanguageCode' }
         versionNotes: { type: string, maxLength: 2000 }
         file: { type: string, format: binary, description: 'ZIP, ≤ 200 MB.' }
-        icon: { type: string, format: binary, description: '`lang` only: PNG, ≤ 2 MB.' }
+        icon: { type: string, format: binary, description: '`lang` only and required for `lang` (spec 029): PNG, ≤ 2 MB.' }
         title: { type: string, description: '`engine` only. Required on the first upload.' }
         urlTemplate: { type: string, description: '`engine` only. Required on the first upload; uses `{lang}` and optional `{book}`.' }
         userType: { $ref: '#/components/schemas/UserType' }

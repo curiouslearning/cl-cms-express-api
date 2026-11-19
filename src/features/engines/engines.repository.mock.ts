@@ -20,9 +20,9 @@ export function createMockEnginesRepository(seed: EnginesSeed = enginesFixtures(
       return Promise.resolve(structuredClone(row));
     },
 
-    updateOrientation: (slug, orientation) => {
+    update: (slug, patch) => {
       const engine = data.engines.find((e) => e.slug === slug);
-      if (engine) engine.orientation = orientation;
+      if (engine) Object.assign(engine, patch);
       return Promise.resolve(structuredClone(engine));
     },
 

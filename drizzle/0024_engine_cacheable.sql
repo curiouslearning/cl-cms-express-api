@@ -1,0 +1,1 @@
+ALTER TABLE "engines" ADD COLUMN "cacheable" boolean DEFAULT true NOT NULL;

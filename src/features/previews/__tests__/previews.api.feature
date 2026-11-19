@@ -48,6 +48,7 @@ Feature: Preview serving
       | engineSlug | ftm       |
       | langCode   | en        |
       | file       | @override |
+      | icon       | @png      |
     And I created a preview of the uploaded item
     And I GET the preview entry without credentials
     Then the response status should be 200
@@ -67,6 +68,7 @@ Feature: Preview serving
       | engineSlug | letter-trace |
       | langCode   | en           |
       | file       | @zip         |
+      | icon       | @png         |
     And I created a preview of the uploaded item
     And I GET the preview entry without credentials
     Then the response status should be 409
