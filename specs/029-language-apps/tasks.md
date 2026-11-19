@@ -53,7 +53,7 @@ so T008 (icon required on language uploads) is in scope.
   - **Migration**: `npm run db:generate -- --name engine_cacheable` → `drizzle/0024_engine_cacheable.sql` + meta;
     `drizzle/down/0024_engine_cacheable.sql` with `-- guard: column engines.cacheable default 'true'`.
 
-- [ ] T002 [US3] Overrides table and read-only repository (AC12; FR-010, FR-013; research R8, R9, R13, R14;
+- [X] T002 [US3] Overrides table and read-only repository (AC12; FR-010, FR-013; research R8, R9, R13, R14;
   data-model.md). `feat`.
   - **Red first** `src/features/language-apps/__tests__/language-apps.repository.feature` (contract, bound to the mock
     in `language-apps.repository.steps.ts` and to Postgres in `language-apps.repository.db.steps.ts`, which inserts

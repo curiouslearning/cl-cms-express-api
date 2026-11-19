@@ -2,6 +2,7 @@
 // feature's `<feature>.schema.ts` and re-exported here through the feature's public `index.ts` only (constitution I).
 export { coresTable, coreSlugsTable, enginesTable, engineSlugsTable } from '@/features/engines';
 export { languagesTable } from '@/features/languages';
+export { languageAppOverridesTable } from '@/features/language-apps';
 export { usersTable } from '@/features/users';
 export { mcpTokensTable } from '@/features/mcp-tokens';
 export { mcpOAuthClientsTable, mcpOAuthCodesTable, mcpOAuthGrantsTable } from '@/features/mcp-oauth';

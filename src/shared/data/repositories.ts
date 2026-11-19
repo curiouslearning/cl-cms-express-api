@@ -18,6 +18,11 @@ import {
 } from '@/features/content-items';
 import { createMockEnginesRepository, createPostgresEnginesRepository, type EnginesRepository } from '@/features/engines';
 import {
+  createMockLanguageAppOverridesRepository,
+  createPostgresLanguageAppOverridesRepository,
+  type LanguageAppOverridesRepository,
+} from '@/features/language-apps';
+import {
   createMockLanguagesRepository,
   createPostgresLanguagesRepository,
   lockLanguageForShare,
@@ -80,6 +85,8 @@ const isReferenceKind = (target: { type: string; id: string }): target is Refere
 export interface Repositories {
   engines: EnginesRepository;
   languages: LanguagesRepository;
+  /** Per-language overrides of the automatic app list (spec 029); read-only until the Apps tab (T12). */
+  languageAppOverrides: LanguageAppOverridesRepository;
   contentItems: ContentItemsRepository;
   uploadClaims: UploadClaimsRepository;
   manifests: ManifestsRepository;
@@ -151,6 +158,7 @@ export const createMockRepositories = (): Repositories => {
   });
   return {
     engines: createMockEnginesRepository(),
+    languageAppOverrides: createMockLanguageAppOverridesRepository(),
     languages,
     contentItems: createMockContentItemsRepository(),
     uploadClaims: createMockUploadClaimsRepository(),
@@ -174,6 +182,7 @@ export const createMockRepositories = (): Repositories => {
 /** Every repository on Postgres. Blobs stay in an object store (the server passes the local one). */
 export const createPostgresRepositories = (db: Database): Repositories => ({
   engines: createPostgresEnginesRepository(db),
+  languageAppOverrides: createPostgresLanguageAppOverridesRepository(db),
   // Language deletes and phonics or app content writes lock the language row, so neither can orphan the other
   // (specs 009 and 010).
   languages: createPostgresLanguagesRepository(db, {
