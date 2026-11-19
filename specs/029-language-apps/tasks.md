@@ -179,7 +179,7 @@ QA verified T001 to T008 at `0fbac0c`: all gates pass; the findings below become
     (unique) and `23514` (CHECK); (d) a contributor's refused `PATCH /api/engines/ftm` leaves `cacheable` unchanged;
     (e) research.md R2 records that the live-version guard is a text heuristic.
 
-- [ ] T013 Down guards of 0024 and 0025 hold data (QA 5, optional). `test`.
+- [X] T013 Down guards of 0024 and 0025 hold data (QA 5, optional). `test`.
   - **Red first** in `rollback.db.feature`: an untouched 0024/0025 rolls back to 0023 without the flag; an engine with
     `cacheable` false refuses the rollback of 0024 naming `column engines.cacheable (0024_engine_cacheable)`; an override
     row refuses the rollback of 0025 naming `table language_app_overrides (0025_language_app_overrides)`; both pass

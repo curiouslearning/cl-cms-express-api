@@ -82,6 +82,31 @@ Feature: Rolling migrations back on Postgres (spec 016)
     Then the report should mention "data was dropped from column content_items.pack_bytes (0023_content_item_pack_stats)"
     And the status head should be "0022_mcp_oauth"
 
+  Scenario: An untouched 0024 and 0025 roll back without the flag (spec 029: a default-aware guard, empty overrides)
+    Given the database is migrated and seeded
+    When I roll back to "0023_content_item_pack_stats"
+    Then the report should be "rolled back 0025_language_app_overrides, 0024_engine_cacheable; head is now 0023_content_item_pack_stats"
+
+  Scenario: An engine with caching turned off makes the rollback of 0024 need the flag (spec 029)
+    Given the database is migrated and seeded
+    And the engine "ftm" is not cacheable
+    When I roll back to "0023_content_item_pack_stats"
+    Then it should be refused with exit code 3 and "column engines.cacheable (0024_engine_cacheable)"
+    And the status head should be "0025_language_app_overrides"
+    When I roll back to "0023_content_item_pack_stats" allowing data loss
+    Then the report should mention "data was dropped from column engines.cacheable (0024_engine_cacheable)"
+    And the status head should be "0023_content_item_pack_stats"
+
+  Scenario: A saved app override makes the rollback of 0025 need the flag (spec 029)
+    Given the database is migrated and seeded
+    And an app override for "en" "ftm" is stored
+    When I roll back to "0024_engine_cacheable"
+    Then it should be refused with exit code 3 and "table language_app_overrides (0025_language_app_overrides)"
+    And the status head should be "0025_language_app_overrides"
+    When I roll back to "0024_engine_cacheable" allowing data loss
+    Then the report should mention "data was dropped from table language_app_overrides (0025_language_app_overrides)"
+    And the status head should be "0024_engine_cacheable"
+
   Scenario Outline: A language an editor changed makes the rollback of 0021 need the flag, naming the column
     Given the database is migrated and seeded
     And the language "es" has <column> "<value>"

@@ -337,6 +337,14 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     await db().execute(sql`update content_items set pack_bytes = ${Number(bytes)} where id = (select id from content_items limit 1)`);
   });
 
+  and(/^the engine "(.*)" is not cacheable$/, async (slug: string) => {
+    await db().execute(sql`update engines set cacheable = false where slug = ${slug}`);
+  });
+
+  and(/^an app override for "(.*)" "(.*)" is stored$/, async (langCode: string, appKey: string) => {
+    await db().execute(sql`insert into language_app_overrides (lang_code, app_key, state, updated_at) values (${langCode}, ${appKey}, 'off', now())`);
+  });
+
   and(/^an OAuth client "(.*)" is registered$/, async (id: string) => {
     await db().execute(sql`insert into mcp_oauth_clients (id, client_name, redirect_uris, created_at) values (${id}, 'Claude', '[]', now())`);
   });
