@@ -135,6 +135,10 @@ docs/openapi.yaml                        # Engine.cacheable, PATCH body
 
 - **cl-cms-app** (route via orchestrator): `Engine` gains `cacheable: boolean`; `PATCH /api/engines/:slug` accepts
   `cacheable`. Nothing breaks if the app ignores it.
+- **cl-cms-app, T008 (tracked in [CLT-238](https://curiouslearning.atlassian.net/browse/CLT-238))**: a language pack
+  upload (`POST /api/content-items`, `kind=lang`) now needs the `icon` file and is refused with 400 "A language pack
+  needs its icon. Attach a PNG as the "icon" field." without it. The upload form still marks the icon optional; it
+  should require it and block the submit, because the API only refuses after the whole ZIP has been streamed.
 - **T6 (generator) / T12 / T19**: wire the loader/assembler in `src/app.ts` with `repos.contentItems`, `repos.engines`,
   `repos.languageAppOverrides`. T6 loads once per run and publishes exactly the visible apps. **T6 and T19 add their
   feature folders to `LIVE_VERSION_GUARDED_FOLDERS`.**

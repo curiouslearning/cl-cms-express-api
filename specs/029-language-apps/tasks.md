@@ -185,7 +185,7 @@ QA verified T001 to T008 at `0fbac0c`: all gates pass; the findings below become
     row refuses the rollback of 0025 naming `table language_app_overrides (0025_language_app_overrides)`; both pass
     with `--allow-data-loss`.
 
-- [ ] T014 plan.md hand-off: the cl-cms-app impact of T008 (QA 6). `docs`.
+- [X] T014 plan.md hand-off: the cl-cms-app impact of T008 (QA 6). `docs`.
 
 ## Dependencies
 
