@@ -97,7 +97,7 @@ so T008 (icon required on language uploads) is in scope.
 
 ## Phase 3: The builder
 
-- [ ] T005 [US1] Load and assemble: membership, chosen packs, ids, engine settings with URL, default titles (AC1, AC2,
+- [X] T005 [US1] Load and assemble: membership, chosen packs, ids, engine settings with URL, default titles (AC1, AC2,
   AC4, AC8, AC9, AC14; FR-001, FR-003, FR-006, FR-007, FR-009; research R3 to R7, R11, R12, R15, R16). `feat`.
   Depends on T001, T002, T004.
   - **Red first**:
