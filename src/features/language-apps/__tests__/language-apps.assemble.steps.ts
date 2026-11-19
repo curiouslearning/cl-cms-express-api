@@ -1,6 +1,7 @@
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
 import type { ContentItemRecord, ContentKind } from '@/features/content-items';
 import type { EngineRecord, Orientation } from '@/features/engines';
+import { createV2Validator } from '@/features/v2-format';
 import { featurePath } from '@test/support/test-app';
 import { assembleLanguageApps } from '../language-apps.assemble';
 import type { LanguageAppsInputs } from '../language-apps.inputs';
@@ -189,6 +190,37 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
 
   then(/^the app "(.*)" should have the problems:$/, (key: string, json: string) => {
     expect(app(key).problems).toEqual(JSON.parse(json) as unknown);
+  });
+
+  then('the visible apps should pass the v2 language schema', () => {
+    // The documented renames (data-model.md): appId → id, engineSlug → engine, bookSlug → book, engine settings flat,
+    // packs as { kind, id, size }.
+    const file = {
+      schemaVersion: 2,
+      revision: 1,
+      langCode: result.langCode,
+      apps: result.apps
+        .filter((item) => item.visible)
+        .map((item) => ({
+          id: item.appId,
+          engine: item.engineSlug,
+          book: item.bookSlug,
+          title: item.title,
+          url: item.engine?.url,
+          orientation: item.engine?.orientation,
+          userType: item.engine?.userType,
+          cacheable: item.engine?.cacheable,
+          icon: item.icon,
+          packs: item.packs.map(({ kind, id, size }) => ({ kind, id, size })),
+        })),
+    };
+    const check = createV2Validator().languageFile(file);
+    expect(check.valid ? [] : check.issues).toEqual([]);
+    expect(file.apps.length).toBeGreaterThan(0);
+  });
+
+  and(/^the apps "(.*)" should not be visible$/, (keys: string) => {
+    for (const key of list(keys)) expect(app(key).visible).toBe(false);
   });
 
   and(/^the app "(.*)" should not be visible$/, (key: string) => {

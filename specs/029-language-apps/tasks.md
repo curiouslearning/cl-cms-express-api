@@ -152,7 +152,7 @@ so T008 (icon required on language uploads) is in scope.
 
 QA verified T001 to T008 at `0fbac0c`: all gates pass; the findings below become tasks, each its own commit.
 
-- [ ] T009 [US2] A visible app's URL always passes the v2 schema (QA MAJOR; FR-005, SC-005; research R15). `fix`.
+- [X] T009 [US2] A visible app's URL always passes the v2 schema (QA MAJOR; FR-005, SC-005; research R15). `fix`.
   - **Red first** in `language-apps.assemble.feature`: the URL outline gains `HTTPS://apps.example.org/?l={lang}`,
     `https://apps.example.org/?n=Feed Monster&l={lang}`, `http:/apps.example.org/?l={lang}` and
     `https:apps.example.org/?l={lang}` → `invalid-engine-settings` / `url`, "not an absolute http(s) URL"; new SC-005

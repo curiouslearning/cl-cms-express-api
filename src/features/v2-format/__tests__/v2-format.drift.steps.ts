@@ -1,6 +1,7 @@
 import { defineFeature, loadFeature } from 'jest-cucumber';
 import { featurePath } from '@test/support/test-app';
 import {
+  APP_URL_PATTERN,
   DIRECTIONS,
   ITEM_ID_PATTERN,
   ORIENTATIONS,
@@ -182,7 +183,7 @@ defineFeature(feature, (test) => {
   });
 
   test("The schemas use the path helpers' patterns", ({ then }) => {
-    const PATTERNS: Record<string, string> = { ITEM_ID_PATTERN, PACK_FILE_PATH_PATTERN, SLUG_PATTERN };
+    const PATTERNS: Record<string, string> = { APP_URL_PATTERN, ITEM_ID_PATTERN, PACK_FILE_PATH_PATTERN, SLUG_PATTERN };
     then(/^the "(.*)" schema at "(.*)" should have the pattern (.*)$/, (file: string, at: string, name: string) => {
       const kind = KINDS[file];
       const pattern = PATTERNS[name];

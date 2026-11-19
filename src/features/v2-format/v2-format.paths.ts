@@ -11,6 +11,12 @@ export const ITEM_ID_PATTERN = '^[A-Za-z0-9][A-Za-z0-9_-]*$';
 export const SLUG_PATTERN = '^[a-z0-9][a-z0-9-]*$';
 
 /**
+ * An app's game URL: `http://` or `https://` (lower case) and then no whitespace and no `{` or `}` (an unfilled
+ * placeholder). Schema: `$defs/app/properties/url`.
+ */
+export const APP_URL_PATTERN = String.raw`^https?://[^\s{}]+$`;
+
+/**
  * One segment of a file path inside a pack: not empty, not only dots (`.`, `..`, `...`), and no `/`, `\`, control
  * character (C0, DEL, C1), `?` or `#`.
  */

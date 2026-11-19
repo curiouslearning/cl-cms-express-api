@@ -1,6 +1,6 @@
 import type { ContentItemRecord } from '@/features/content-items';
 import type { EngineRecord } from '@/features/engines';
-import { USER_TYPES, appId, appKey, iconPath, type UserType } from '@/features/v2-format';
+import { APP_URL_PATTERN, USER_TYPES, appId, appKey, iconPath, type UserType } from '@/features/v2-format';
 import { compareText } from '@/shared/data/collation';
 import type { LanguageAppsInputs } from './language-apps.inputs';
 import { pickLiveVersion } from './language-apps.live-version';
@@ -24,6 +24,8 @@ const iconOf = (item: ContentItemRecord): AppIcon | null =>
     ? null
     : { path: iconPath(item.id), size: item.iconBytes, sha256: item.iconSha256 };
 
+const APP_URL = new RegExp(APP_URL_PATTERN, 'u');
+
 const isUserType = (value: string): value is UserType => (USER_TYPES as readonly string[]).includes(value);
 
 /** The engine's URL template filled with the language (and book); a reason when it cannot be (research R15). */
@@ -32,13 +34,9 @@ export function fillUrl(template: string, langCode: string, bookSlug: string | n
   if (bookSlug !== null) url = url.replaceAll('{book}', bookSlug);
   if (url.includes('{book}')) return { reason: '{book} is not filled: the app has no book' };
   if (url.includes('{') || url.includes('}')) return { reason: 'the URL template has an unknown placeholder' };
-  try {
-    const { protocol } = new URL(url);
-    if (protocol === 'http:' || protocol === 'https:') return { url };
-  } catch {
-    // Not an absolute URL: reported below.
-  }
-  return { reason: 'not an absolute http(s) URL' };
+  // The v2 schema's own rule (lower-case http(s)://, no spaces), and a URL the platform can parse.
+  if (!APP_URL.test(url) || !URL.canParse(url)) return { reason: 'not an absolute http(s) URL' };
+  return { url };
 }
 
 const engineSettings = (

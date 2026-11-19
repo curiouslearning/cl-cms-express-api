@@ -188,6 +188,10 @@ Feature: Assembling a language's app list (spec 029, CLT-206)
       | https://apps.example.org/?l={lang}&x={x}     | the URL template has an unknown placeholder |
       | /ftm/?l={lang}                               | not an absolute http(s) URL                 |
       | ftp://apps.example.org/?l={lang}             | not an absolute http(s) URL                 |
+      | HTTPS://apps.example.org/?l={lang}           | not an absolute http(s) URL                 |
+      | https://apps.example.org/?n=Feed Monster&l={lang} | not an absolute http(s) URL            |
+      | http:/apps.example.org/?l={lang}             | not an absolute http(s) URL                 |
+      | https:apps.example.org/?l={lang}             | not an absolute http(s) URL                 |
 
   Scenario: A book app without a core pack for its book is missing its book pack (AC5)
     Given the packs:
@@ -390,3 +394,39 @@ Feature: Assembling a language's app list (spec 029, CLT-206)
       | en   | crwp:v | on    |       | 5     |
     When the list of "en" is built
     Then the apps should be "crwp:v, crwp:w, crwp:x"
+
+  Scenario: Every visible app of a realistic list passes the v2 language schema (SC-005)
+    Given the engines:
+      | slug   | title            | userType | urlTemplate                                                    | cacheable |
+      | ftm    | Feed The Monster | child    | https://apps.curiouslearning.org/ftm/?cr_lang={lang}           | true      |
+      | crwp   | Curious Reader   | both     | https://apps.curiouslearning.org/crwp/?book={book}&lang={lang} | false     |
+      | spaced | Spaced           | child    | https://apps.example.org/?n=Feed Monster&l={lang}              | true      |
+      | upper  | Upper            | child    | HTTPS://apps.example.org/?l={lang}                             | true      |
+      | teach  | Teacher          | teacher  | https://apps.example.org/?l={lang}                             | true      |
+    And the books:
+      | engine | slug      | title     |
+      | crwp   | the-cat   | The Cat   |
+      | crwp   | my-family | My Family |
+    And the packs:
+      | kind   | engine | book      | lang | version | ready | icon      |
+      | engine | ftm    |           |      | 2       | 4200  |           |
+      | lang   | ftm    |           | en   | 3       | 1800  | 12:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa |
+      | engine | crwp   |           |      | 1       | 2500  |           |
+      | core   | crwp   | the-cat   |      | 1       | 3100  |           |
+      | core   | crwp   | my-family |      | 2       | 3200  |           |
+      | lang   | crwp   | the-cat   | en   | 1       | 950   | 9:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  |
+      | lang   | crwp   | my-family | en   | 4       | 960   | 9:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  |
+      | engine | spaced |           |      | 1       | 10    |           |
+      | lang   | spaced |           | en   | 1       | 10    | 9:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  |
+      | engine | upper  |           |      | 1       | 10    |           |
+      | lang   | upper  |           | en   | 1       | 10    | 9:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  |
+      | engine | teach  |           |      | 1       | 10    |           |
+      | lang   | teach  |           | en   | 1       | 10    | 9:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  |
+    And the overrides:
+      | lang | appKey         | state | title              | order |
+      | en   | ftm            | on    | Feed (English)     | 1     |
+      | en   | crwp:my-family | on    |                    | 2     |
+    When the list of "en" is built
+    Then the visible apps should pass the v2 language schema
+    And the visible count should be 3
+    And the apps "spaced, upper, teach" should not be visible
