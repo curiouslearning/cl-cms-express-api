@@ -9,5 +9,6 @@ const at = new Date('2026-11-19T10:00:00.000Z');
 export const languageAppOverridesFixtures = (): LanguageAppOverrideRecord[] => [
   { langCode: 'en', appKey: 'crwp:the-cat', state: 'on', title: null, sortOrder: 2, updatedBy: 'editor@curiouslearning.org', updatedAt: at },
   { langCode: 'en', appKey: 'ftm', state: 'on', title: 'Feed The Monster (English)', sortOrder: 1, updatedBy: 'editor@curiouslearning.org', updatedAt: at },
+  { langCode: 'haitian-creole', appKey: 'ftm', state: 'off', title: null, sortOrder: null, updatedBy: 'editor@curiouslearning.org', updatedAt: at },
   { langCode: 'es', appKey: 'crwp:old-book', state: 'removed', title: null, sortOrder: null, updatedBy: 'admin@curiouslearning.org', updatedAt: at },
 ];

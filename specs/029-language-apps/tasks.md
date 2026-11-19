@@ -74,7 +74,7 @@ so T008 (icon required on language uploads) is in scope.
   - **Migration**: `npm run db:generate -- --name language_app_overrides` → `drizzle/0025_language_app_overrides.sql` +
     meta (no FK); `drizzle/down/0025_language_app_overrides.sql` with `-- guard: table language_app_overrides`.
 
-- [ ] T003 [US5] Overrides are deleted with their language (AC12 cascade, spec Q3; FR-011; research R8). `feat`.
+- [X] T003 [US5] Overrides are deleted with their language (AC12 cascade, spec Q3; FR-011; research R8). `feat`.
   Depends on T002.
   - **Red first** `src/shared/data/__tests__/language-references.feature` (+ `.contract.ts`, mock and db bindings):
     a language with override rows and nothing else is deleted; afterwards `findByLanguages([code])` is `[]` and another

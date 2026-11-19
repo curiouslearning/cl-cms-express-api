@@ -140,6 +140,10 @@ export const languageReferencesContract =
       expect(String(await repos.languages.deleteByCode(code))).toBe(outcome);
     });
 
+    then(/^the language "(.*)" should have (\d+) app overrides?$/, async (code: string, n: string) => {
+      expect(await repos.languageAppOverrides.findByLanguages([code])).toHaveLength(Number(n));
+    });
+
     then(/^the language "(.*)" should still exist$/, async (code: string) => {
       expect(await repos.languages.findByCode(code)).toBeDefined();
     });

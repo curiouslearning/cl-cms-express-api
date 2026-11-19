@@ -3,6 +3,7 @@
 export { APP_STATES } from './language-apps.types';
 export type { AppState } from './language-apps.types';
 export type { LanguageAppOverrideRecord, LanguageAppOverridesRepository } from './language-apps.repository';
+export { languageAppOverridesFixtures } from './language-apps.fixtures';
 export { createMockLanguageAppOverridesRepository } from './language-apps.repository.mock';
 export {
   createPostgresLanguageAppOverridesRepository,

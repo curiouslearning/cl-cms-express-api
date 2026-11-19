@@ -131,7 +131,8 @@ Each entry: decision, rationale, alternatives. Code references are to `main` at 
 ## R13. Fixtures are mock-only
 
 - **Decision**: `languageAppOverridesFixtures()` feed only the mock: `en`/`ftm` title "Feed The Monster (English)"
-  sort 1; `en`/`crwp:the-cat` sort 2; `es`/`crwp:old-book` state `removed` (an orphan row). No Postgres seed function,
+  sort 1; `en`/`crwp:the-cat` sort 2; `haitian-creole`/`ftm` state `off` (the one deletable language, for the
+  delete-with-language scenario, T003); `es`/`crwp:old-book` state `removed` (an orphan row). No Postgres seed function,
   no `src/shared/db/seed.ts` change.
 - **Rationale**: the rollback scenarios in `rollback.db.feature` / `scripts.db.feature` run on a seeded database; an
   empty table means the 0025 table guard never blocks them and their "data was dropped" assertions do not change. T12

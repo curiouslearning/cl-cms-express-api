@@ -20,6 +20,7 @@ import { createMockEnginesRepository, createPostgresEnginesRepository, type Engi
 import {
   createMockLanguageAppOverridesRepository,
   createPostgresLanguageAppOverridesRepository,
+  deleteLanguageAppOverrides,
   type LanguageAppOverridesRepository,
 } from '@/features/language-apps';
 import {
@@ -129,6 +130,7 @@ export type DataSource = (typeof DATA_SOURCES)[number];
  */
 export const createMockRepositories = (): Repositories => {
   const lockLanguage = createKeyedLock();
+  const languageAppOverrides = createMockLanguageAppOverridesRepository();
   const languages = createMockLanguagesRepository(undefined, {
     // Phonics rows, app contents and the library's own rows refer to languages (specs 009, 010 and 019).
     countReferences: async (code) =>
@@ -136,7 +138,11 @@ export const createMockRepositories = (): Repositories => {
       (await registry.repository.snapshots.count(code)),
     // Once nothing refers to the language, its registry rows (all retired) go with it, so a later language of the same
     // code starts with free keys.
-    deleteDependents: (code) => registry.atomically((unit) => registry.writer.deleteByLanguage(unit, code)),
+    // ... and its app overrides (spec 029: no foreign key; they go with their language).
+    deleteDependents: async (code) => {
+      await registry.atomically((unit) => registry.writer.deleteByLanguage(unit, code));
+      await languageAppOverrides.deleteByLanguage(code);
+    },
     lockLanguage,
   });
   const registry = createMockRegistry({
@@ -158,7 +164,7 @@ export const createMockRepositories = (): Repositories => {
   });
   return {
     engines: createMockEnginesRepository(),
-    languageAppOverrides: createMockLanguageAppOverridesRepository(),
+    languageAppOverrides,
     languages,
     contentItems: createMockContentItemsRepository(),
     uploadClaims: createMockUploadClaimsRepository(),
@@ -188,7 +194,11 @@ export const createPostgresRepositories = (db: Database): Repositories => ({
   languages: createPostgresLanguagesRepository(db, {
     countReferences: async (tx, code) =>
       (await countPhonicsRows(tx, code)) + (await countAppContentRows(tx, code)) + (await countLibraryRows(tx, code)),
-    deleteDependents: (tx, code) => createPostgresRegistryWriter().deleteByLanguage(tx, code),
+    // The library's registry rows and the language's app overrides (spec 029), inside the delete's transaction.
+    deleteDependents: async (tx, code) => {
+      await createPostgresRegistryWriter().deleteByLanguage(tx, code);
+      await deleteLanguageAppOverrides(tx, code);
+    },
   }),
   contentItems: createPostgresContentItemsRepository(db),
   uploadClaims: createPostgresUploadClaimsRepository(db),
