@@ -4,7 +4,7 @@
 
 **Created**: 2026-11-19 (review fixes applied 2026-11-19: TL, PM, architect)
 
-**Status**: Draft, waiting for Miguel's review (open questions Q1 to Q7 below carry a recommended answer)
+**Status**: Approved by Miguel 2026-11-19 (Q1 to Q7 accepted as recommended; TL decisions confirmed)
 
 **Jira**: [CLT-206](https://curiouslearning.atlassian.net/browse/CLT-206) (T5 of the manifest v2 plan, epic
 [CLT-198](https://curiouslearning.atlassian.net/browse/CLT-198))
@@ -80,39 +80,38 @@ It also:
   languages feature's `deleteDependents` hook (as the library does, spec 019). See Q3.
 - The v1 manifests still write `cacheable: true` on every entry; the new engine setting only takes effect through v2.
 
-### Open questions for Miguel (recommended answer in bold; the spec is written with it)
+### Questions answered by Miguel (2026-11-19: every recommended answer, in bold, accepted)
 
-- **Q1. Default title.** The ticket says "title (override or default)" but not what the default is. The v2 examples
+- **Q1. [Accepted by Miguel 2026-11-19]** **Default title.** The ticket says "title (override or default)" but not what the default is. The v2 examples
   (spec 026) use the engine title for a two-tier app ("Feed The Monster") and the book title for a book app
   ("My Family"); the old manifests used "Engine — Book — Language". **Recommended: engine title for two-tier, book
   title for three-tier; the book slug when the book has no title yet (its core was never uploaded).**
-- **Q2. Scope of "only `pickLiveVersion` chooses versions" (AC3).** The old v1 path already has its own chooser
+- **Q2. [Accepted by Miguel 2026-11-19]** **Scope of "only `pickLiveVersion` chooses versions" (AC3).** The old v1 path already has its own chooser
   (`activeItems` in content-items, used by the v1 manifests and publishing, which reads `status`). **Recommended: the
   rule applies to all v2 code (a test checks a list of folders that T6 and T19 extend); `activeItems` stays untouched
   and is deleted with the v1 path at cutover, not in this ticket.** If Miguel agrees, AC3's wording on the ticket is
   updated to say "v2 code".
-- **Q3. "FK to languages with delete cascade" (AC12).** The repository has no foreign keys anywhere and the mock cannot
+- **Q3. [Accepted by Miguel 2026-11-19]** **"FK to languages with delete cascade" (AC12).** The repository has no foreign keys anywhere and the mock cannot
   enforce one. **Recommended: no database FK; the overrides are deleted with their language inside the same delete
   transaction through the existing `deleteDependents` hook. The behaviour is the same (delete language → its overrides
   go), on both the mock and Postgres.** If Miguel agrees, AC12's wording on the ticket is updated.
-- **Q4. Icon of an old pack.** A language pack uploaded before spec 028 has an icon only in the private store.
+- **Q4. [Accepted by Miguel 2026-11-19]** **Icon of an old pack.** A language pack uploaded before spec 028 has an icon only in the private store.
   **Recommended: it counts as "missing icon" (and "pack not ready"); the backfill CLT-205 fixes both. No fallback,
   matching the TL decision "missing icon blocks the app".** Consequence: every app built only from pre-028 packs is
   invisible until CLT-205 runs, so T6 publishing must not go live before CLT-205.
-- **Q5. Newest version not ready, older one ready.** **Recommended: the newest is still chosen and the app shows "pack
+- **Q5. [Accepted by Miguel 2026-11-19]** **Newest version not ready, older one ready.** **Recommended: the newest is still chosen and the app shows "pack
   not ready" (no fallback to an older ready version), matching "newest pack wins" (D4). A later status rule can change
   this inside `pickLiveVersion` only.** Since spec 028 this only happens with pre-028 packs (see facts above).
-- **Q6. A new language pack without an icon hides a live app.** With "newest wins" and "missing icon blocks", uploading
+- **Q6. [Accepted by Miguel 2026-11-19]** **A new language pack without an icon hides a live app.** With "newest wins" and "missing icon blocks", uploading
   version 2 of a language pack without an icon hides an app whose version 1 was visible (the icon is optional at upload
   today). A failed extraction cannot cause this any more: spec 028 already fails the whole upload. **Recommended:
-  require the icon for every language pack upload (400 "A language pack needs its icon"), as a small extra task (T008)
-  done only if Miguel agrees.** The builder is the same either way; without T008 the Apps tab shows "missing icon" and
-  the editor re-uploads with an icon.
-- **Q7. Default titles are the engine or book title, usually in English.** **Recommended: accept for now; the Apps tab
+  require the icon for every language pack upload (400 "A language pack needs its icon"), as a small extra task
+  (T008).** Accepted: T008 is in scope. The builder is unchanged by it.
+- **Q7. [Accepted by Miguel 2026-11-19]** **Default titles are the engine or book title, usually in English.** **Recommended: accept for now; the Apps tab
   (T13) labels it "default title" so editors know to set a title in the language.** Translated default titles would
   need per-language titles on books or engines, which is not planned.
 
-### Decisions already taken (TL, to confirm with Miguel on the ticket; the spec uses them)
+### Decisions taken by the TL (confirmed by Miguel 2026-11-19)
 
 - Missing icon blocks the app (no fallback icon).
 - `cacheable` defaults to true for every engine, as the old manifests write today.
@@ -194,8 +193,10 @@ for the Apps tab to say what to fix.
 8. **Given** an app with all packs ready, an icon, valid settings and no override, **Then** it has no problems, state
    `on`, and is visible; its icon has path `static/icons/<lang pack id>.png`, size and SHA-256. (AC4)
 9. **Given** a list with three apps of which two are visible, **Then** the result says 2 visible apps. (AC7)
-10. **Given** a visible FTM app with `en` language pack v1, **When** v2 is uploaded without an icon, **Then** the app
-    uses v2, has `missing-icon` for v2 and is not visible (Q6: the known regression unless T008 is done).
+10. **Given** a visible FTM app with `en` language pack v1, **When** v2 is uploaded without an icon, **Then** the
+    upload is refused (400 "A language pack needs its icon…"), no v2 exists, and the app stays visible on v1 (Q6,
+    T008). The builder still reports `missing-icon` for any chosen language pack without a content-store icon (old
+    packs).
 
 ---
 
@@ -312,7 +313,8 @@ Every engine has a `cacheable` setting (default true) that the app list carries 
   schedules a rebuild like an orientation change. Re-uploading an engine keeps its value.
 - **FR-013**: Every schema change ships as a migration with its down file (`0024`, `0025`), expand-only: the previous
   image keeps working on the new schema.
-- **FR-014** (optional, only if Miguel accepts Q6): a language pack upload without an icon is refused (400).
+- **FR-014** (Q6): a language pack upload without an icon is refused (400 "A language pack needs its icon…"), with
+  nothing stored; engine and book uploads need no icon.
 
 ### Key Entities
 
@@ -352,4 +354,3 @@ Every engine has a `cacheable` setting (default true) that the app list carries 
 - Writing v2 files (T6, T7); status-based version rules (later, inside `pickLiveVersion`); the one-value status
   migration (T21); backfill of old packs (CLT-205).
 - Removing the v1 version chooser `activeItems` (Q2); making v1 manifests honour `cacheable`.
-- Requiring the icon at upload, unless Miguel accepts Q6 (then T008).

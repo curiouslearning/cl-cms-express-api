@@ -6,8 +6,8 @@
 [contracts/language-apps-builder.md](contracts/language-apps-builder.md), [contracts/engines-api.md](contracts/engines-api.md),
 [quickstart.md](quickstart.md)
 
-7 task commits (T001 to T007), plus **optional T008, pending Miguel's answer to Q6**. One pull request. Written with the
-recommended answers to spec Q1 to Q7; if Miguel picks another answer, the affected tasks change before implementation.
+8 task commits (T001 to T008). One pull request. Miguel accepted every recommended answer (Q1 to Q7) on 2026-11-19,
+so T008 (icon required on language uploads) is in scope.
 
 - All tasks: `cl-cms-express-api`, `express-api-dev`, worktree `.ai-workspace/cl-cms-express-api-clt206`, branch
   `feature/029-language-apps`. One commit per task, subject `<type>(language-apps): <TaskID> <summary> (CLT-206)`, body
@@ -126,8 +126,7 @@ recommended answers to spec Q1 to Q7; if Miguel picks another answer, the affect
     pack's id, kind, version (icon null when `iconBytes` or `iconSha256` is null, including an old pack with only
     `iconStorageKey`, Q4); one `pack-not-ready` per unready pack with id, kind, version (newest not ready while an
     older one is: newest chosen, Q5); several problems in the fixed order; healthy app visible with icon
-    `static/icons/<lang id>.png`; visible count 2 of 3; regression: v1 visible, v2 uploaded without icon → v2 chosen,
-    `missing-icon` for v2, not visible (Q6).
+    `static/icons/<lang id>.png`; visible count 2 of 3. (US2 scenario 10, the upload refusal, is T008's.)
   - **Change**: `language-apps.assemble.ts` (problems, icon, user type narrowing, `visible`, `visibleCount`).
 
 - [ ] T007 [US3] Overrides: state, title, order (AC4, AC6, AC10, AC11; FR-001, FR-003, FR-005, FR-008; research R7).
@@ -139,15 +138,15 @@ recommended answers to spec Q1 to Q7; if Miguel picks another answer, the affect
     with its saved state, title and order; order B, A, D, C; equal saved orders → title, then app key.
   - **Change**: `language-apps.assemble.ts` (apply overrides, `byListOrder`).
 
-## Phase 4: Optional, pending Miguel (Q6)
+## Phase 4: Icon required at upload (Q6, accepted)
 
-- [ ] T008 (OPTIONAL, only if Miguel accepts Q6) Require the icon on language pack uploads (FR-014; research R17).
+- [ ] T008 Require the icon on language pack uploads (FR-014; research R17; US2 scenario 10).
   `feat`. Independent of T001 to T007; the builder does not change.
   - **Red first** in the content-items upload API feature: a language upload without `icon` → 400 "A language pack
     needs its icon…", no row, nothing written to either store; engine and core uploads without an icon still succeed;
-    existing language-upload scenarios that send no icon are given one.
+    existing language-upload scenarios that send no icon are given one; a visible app stays on its v1 after a refused
+    v2 (builder over the mock repositories).
   - **Change**: `content-items.uploads.ts` (`checkFiles`), `docs/openapi.yaml` (upload description), scenarios.
-  - Drop this task if Miguel declines Q6.
 
 ## Dependencies
 
@@ -156,7 +155,7 @@ T001 ─┐
 T002 ─┼─> T005 ─> T006 ─> T007
 T004 ─┘
 T002 ─> T003
-T008 (optional) independent
+T008 independent
 ```
 
 T001, T002 and T004 are independent but all of T001/T002 touch the database test files; commit in the order listed.
@@ -180,4 +179,4 @@ T001, T002 and T004 are independent but all of T001/T002 touch the database test
 | 13 `engines.cacheable`, GET/PATCH | T001 |
 | 14 no side effects, mock repositories | T005 |
 | review: visible = publishable (URL, user type) | T005, T006 |
-| Q6 icon at upload (optional) | T008 |
+| Q6 icon at upload | T008 |

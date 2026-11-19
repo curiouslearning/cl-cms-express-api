@@ -159,9 +159,9 @@ Each entry: decision, rationale, alternatives. Code references are to `main` at 
   not ready) where `V2Pack.size` is a number; T6 only writes visible apps, whose sizes are all set. `version` is extra
   (the Apps tab shows it). `PackKind` from `v2-format` is the same three values as `ContentKind`.
 
-## R17. Icon required at upload (Q6, optional T008)
+## R17. Icon required at upload (Q6, T008; accepted 2026-11-19)
 
 - **Current behaviour**: the icon is optional for a language upload (`content-items.uploads.ts` `checkFiles`); a failed
   extraction already fails the whole upload (spec 028 user story 3, FR-004 clean-up).
-- **Proposal** (only if Miguel agrees): refuse a language upload without an icon (400, "A language pack needs its
+- **Decision**: refuse a language upload without an icon (400, "A language pack needs its
   icon. Attach a PNG as the "icon" field."). Builder unchanged either way.

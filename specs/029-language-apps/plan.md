@@ -56,7 +56,7 @@ of the host locale
 | V. Typed persistence | Drizzle schema, generated migrations with downs and guards (0024 default-aware), expand-only, repository-only access, mock and Postgres pass one contract. | Pass |
 | VI. Green build | Every task commit passes typecheck, lint, test:coverage, and test:db where it touches the DB (the head-migration assertions move with each migration). | Pass |
 | VII. Simplicity | Builder deps are injected ports; no route or wiring before a consumer exists (YAGNI). | Pass |
-| VIII. Atomic commits | 7 tasks (+ optional T008 pending Miguel's Q6), each green on its own, one commit each. | Pass |
+| VIII. Atomic commits | 8 tasks, each green on its own, one commit each. | Pass |
 
 Re-check after Phase 1: unchanged.
 
