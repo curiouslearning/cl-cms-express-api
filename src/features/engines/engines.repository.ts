@@ -1,11 +1,13 @@
 import type { coresTable, coreSlugsTable, enginesTable, engineSlugsTable } from './engines.schema';
-import type { Orientation } from './engines.types';
 
 // Stored records are the table rows (constitution II); `seq` is the Postgres insertion order, never exposed.
 export type EngineRecord = typeof enginesTable.$inferSelect;
 export type CoreRecord = Omit<typeof coresTable.$inferSelect, 'seq'>;
 export type SlugReservationRecord = typeof engineSlugsTable.$inferSelect;
 export type CoreSlugReservationRecord = typeof coreSlugsTable.$inferSelect;
+
+/** The engine settings an editor may change in place (PATCH /api/engines/:slug). */
+export type EnginePatch = Partial<Pick<EngineRecord, 'orientation' | 'cacheable'>>;
 
 /** List order shared by every implementation (locale-aware, like the mock always sorted). */
 export const bySlug = (a: { slug: string }, b: { slug: string }): number => a.slug.localeCompare(b.slug);
@@ -21,7 +23,8 @@ export interface EnginesRepository {
   /** By slug. */
   findAll: () => Promise<EngineRecord[]>;
   findBySlug: (slug: string) => Promise<EngineRecord | undefined>;
-  updateOrientation: (slug: string, orientation: Orientation) => Promise<EngineRecord | undefined>;
+  /** Changes only the fields in the patch; an empty patch returns the engine unchanged; undefined when unknown. */
+  update: (slug: string, patch: EnginePatch) => Promise<EngineRecord | undefined>;
   /** By slug; ties keep insertion order (a replaced core counts as inserted last). */
   findCores: (engineSlug?: string) => Promise<CoreRecord[]>;
   /** Creates or replaces an engine (an upload initializes or reconfigures it). */

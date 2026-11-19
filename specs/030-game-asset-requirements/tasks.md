@@ -1,6 +1,6 @@
 ---
 
-description: "Tasks for spec 029, game asset requirements (API)"
+description: "Tasks for spec 030, game asset requirements (API)"
 ---
 
 # Tasks: Game asset requirements (API)
@@ -30,14 +30,14 @@ the repository and API scenarios it lacks.
 - One task = one commit: the task's code, its tests, and its `[X]` in this file. typecheck, lint and test (incl.
   coverage) pass at every commit.
 - Subject: `<type>(requirements): <TaskID> <imperative summary> (CLT-129)`; body line:
-  `Spec: specs/029-game-asset-requirements/tasks.md#<TaskID>`; trailer `Refs: CLT-129`.
+  `Spec: specs/030-game-asset-requirements/tasks.md#<TaskID>`; trailer `Refs: CLT-129`.
 - T003, the delivered implementation, is one commit (plan.md, Complexity Tracking).
 
 ---
 
 ## Phase 1: Spec
 
-- [X] T001 Spec artifacts: `specs/029-game-asset-requirements/` (spec, plan, research, data model, quickstart,
+- [X] T001 Spec artifacts: `specs/030-game-asset-requirements/` (spec, plan, research, data model, quickstart,
   contract, tasks, checklist), one `docs(requirements)` commit (`5d98f11`).
 - [X] T002 Fix T001: the plan and tasks record the CLT-129 code as delivered instead of a rebuild, and every spec file
   speaks of "the code" instead of "the POC". One `docs(requirements)` commit.
@@ -86,7 +86,7 @@ the repository and API scenarios it lacks.
     `$inferSelect` (`seq` left out) instead of written by hand.
 - [ ] T007 QA verification: an independent QA agent checks every acceptance scenario of spec.md against the code and
   the scenarios, and re-runs `npm run lint`, `npm run typecheck`, `npm test`, `npm run test:db` and `npm run build`.
-  Findings become new tasks (T009 onwards), one commit each.
+  Findings become new tasks (T010 onwards), one commit each.
 
 ---
 
@@ -98,16 +98,27 @@ the repository and API scenarios it lacks.
     generated again as `drizzle/0024_requirements.sql` (the same SQL), with its down file. The database scenarios
     name `0024_requirements` as the head, and the requirements rollback scenario rolls back to
     `0023_content_item_pack_stats`.
-  - `main`'s CLT-203 took the spec number 027, so this spec folder is now `specs/029-game-asset-requirements/`.
-    Commits T001 to T003 name the old folder in their `Spec:` lines.
+  - `main`'s CLT-203 took the spec number 027, so this spec folder moved to `specs/029-game-asset-requirements/`
+    (030 since T009). Commits T001 to T003 name the old folder in their `Spec:` lines.
   - The upload still reads the requirements file before the pack is extracted and the ZIP stored, and saves it
     where CLT-204 removed the manifest hooks.
+- [X] T009 Fix T008: merge `main` again (CLT-206, a language's app list, its overrides and engine caching) into
+  `clt-129`, as one merge commit.
+  - `main`'s own migrations took the numbers 0024 and 0025 (`0024_engine_cacheable`, `0025_language_app_overrides`),
+    so the requirements migration is generated again as `drizzle/0026_requirements.sql` (the same SQL), with its down
+    file. The database scenarios name `0026_requirements` as the head, `main`'s new rollback scenarios for 0024 and
+    0025 keep their checks, and the requirements rollback scenario rolls back to `0025_language_app_overrides`.
+  - `main`'s CLT-206 took the spec number 029, so this spec folder is now `specs/030-game-asset-requirements/`.
+    Commits T001 to T008 name the old folders in their `Spec:` lines.
+  - The upload code merges on its own: CLT-206's required icon applies to language packs, which never carry a
+    requirements file. The scenario that uploads a language pack (`content-items.package.service`) now attaches an
+    icon, as CLT-206's own upload scenarios do.
 
 ---
 
 ## Dependencies & Execution Order
 
 - T001 → T002 → T003 → T004, T005, T006 (independent: different files) → T007.
-- T008 (the merge with `main`) came after T003. If `main` gains another migration before this merges,
-  `0024_requirements` is generated again with the next number in its own task, as T008 did (the migration runner
-  skips a migration older than the newest applied one).
+- T008 and T009 (the merges with `main`) came after T003. If `main` gains another migration before this merges,
+  `0026_requirements` is generated again with the next number in its own task, as T008 and T009 did (the migration
+  runner skips a migration older than the newest applied one).

@@ -1,4 +1,4 @@
-# Quickstart: game asset requirements (spec 029)
+# Quickstart: game asset requirements (spec 030)
 
 On the dev API (`http://localhost:5713`, mock sign-in), as an admin:
 

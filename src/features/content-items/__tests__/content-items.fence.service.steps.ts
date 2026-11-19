@@ -7,7 +7,7 @@ import { createMockEnginesRepository, type EnginesRepository } from '@/features/
 import { createMockLanguagesRepository } from '@/features/languages';
 import { assertContentKey } from '@/features/v2-format';
 import { createMemoryObjectStore, type ObjectStore } from '@/shared/storage/object-store';
-import { fixtureZip } from '../content-items.blobs';
+import { fixtureZip, solidPng } from '../content-items.blobs';
 import type { UploadClaimsRepository } from '../content-items.claims.repository';
 import { createMockUploadClaimsRepository } from '../content-items.claims.repository.mock';
 import type { ContentItemRecord, ContentItemsRepository } from '../content-items.repository';
@@ -48,10 +48,23 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     return { field: 'file', path: file, size: zip.byteLength, originalName: 'x.zip', mimeType: 'application/zip', head: zip.slice(0, 8) };
   };
 
+  /** Language packs need an icon (spec 029 T008). */
+  const iconFor = () => {
+    const png = solidPng('fence');
+    const file = path.join(scratch, `icon-${String(Date.now())}.png`);
+    writeFileSync(file, png);
+    return { field: 'icon', path: file, size: png.byteLength, originalName: 'icon.png', mimeType: 'image/png', head: png.slice(0, 8) };
+  };
+
   const run = async (fields: UploadFields): Promise<void> => {
     refused = undefined;
     try {
-      await uploads.upload(fields, { file: fileFor(fields.kind) }, EDITOR, claim);
+      await uploads.upload(
+        fields,
+        { file: fileFor(fields.kind), ...(fields.kind === 'lang' ? { icon: iconFor() } : {}) },
+        EDITOR,
+        claim,
+      );
     } catch (error: unknown) {
       refused = error;
     }

@@ -7,7 +7,7 @@ import { createMockEnginesRepository } from '@/features/engines';
 import { createMockLanguagesRepository } from '@/features/languages';
 import { assertContentKey } from '@/features/v2-format';
 import { createMemoryObjectStore } from '@/shared/storage/object-store';
-import { fixtureZip } from '../content-items.blobs';
+import { fixtureZip, solidPng } from '../content-items.blobs';
 import { createMockUploadClaimsRepository } from '../content-items.claims.repository.mock';
 import type { ContentItemRecord } from '../content-items.repository';
 import { createMockContentItemsRepository } from '../content-items.repository.mock';
@@ -38,6 +38,14 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     const file = path.join(scratch, `${kind}.zip`);
     writeFileSync(file, zip);
     return { field: 'file', path: file, size: zip.byteLength, originalName: 'x.zip', mimeType: 'application/zip', head: zip.slice(0, 8) };
+  };
+
+  // Every language pack upload needs its icon since CLT-206 (its spec 029, T008).
+  const iconFor = () => {
+    const png = solidPng('package');
+    const file = path.join(scratch, 'icon.png');
+    writeFileSync(file, png);
+    return { field: 'icon', path: file, size: png.byteLength, originalName: 'icon.png', mimeType: 'image/png', head: png.slice(0, 8) };
   };
 
   given('an upload service whose object store moves the uploaded file', () => {
@@ -81,7 +89,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   });
 
   when(/^an editor uploads a language pack for "(.*)" in "(.*)"$/, async (engine: string, lang: string) => {
-    result = await uploads.upload({ kind: 'lang', engineSlug: engine, langCode: lang, versionNotes: '' }, { file: fileFor('lang') }, EDITOR);
+    result = await uploads.upload({ kind: 'lang', engineSlug: engine, langCode: lang, versionNotes: '' }, { file: fileFor('lang'), icon: iconFor() }, EDITOR);
   });
 
   then('the requirements file should have been read while the upload was still there', () => {

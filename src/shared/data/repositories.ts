@@ -18,6 +18,12 @@ import {
 } from '@/features/content-items';
 import { createMockEnginesRepository, createPostgresEnginesRepository, type EnginesRepository } from '@/features/engines';
 import {
+  createMockLanguageAppOverridesRepository,
+  createPostgresLanguageAppOverridesRepository,
+  deleteLanguageAppOverrides,
+  type LanguageAppOverridesRepository,
+} from '@/features/language-apps';
+import {
   createMockLanguagesRepository,
   createPostgresLanguagesRepository,
   lockLanguageForShare,
@@ -85,6 +91,8 @@ const isReferenceKind = (target: { type: string; id: string }): target is Refere
 export interface Repositories {
   engines: EnginesRepository;
   languages: LanguagesRepository;
+  /** Per-language overrides of the automatic app list (spec 029); read-only until the Apps tab (T12). */
+  languageAppOverrides: LanguageAppOverridesRepository;
   contentItems: ContentItemsRepository;
   uploadClaims: UploadClaimsRepository;
   manifests: ManifestsRepository;
@@ -129,6 +137,7 @@ export type DataSource = (typeof DATA_SOURCES)[number];
  */
 export const createMockRepositories = (): Repositories => {
   const lockLanguage = createKeyedLock();
+  const languageAppOverrides = createMockLanguageAppOverridesRepository();
   const languages = createMockLanguagesRepository(undefined, {
     // Phonics rows, app contents and the library's own rows refer to languages (specs 009, 010 and 019).
     countReferences: async (code) =>
@@ -136,7 +145,11 @@ export const createMockRepositories = (): Repositories => {
       (await registry.repository.snapshots.count(code)),
     // Once nothing refers to the language, its registry rows (all retired) go with it, so a later language of the same
     // code starts with free keys.
-    deleteDependents: (code) => registry.atomically((unit) => registry.writer.deleteByLanguage(unit, code)),
+    // ... and its app overrides (spec 029: no foreign key; they go with their language).
+    deleteDependents: async (code) => {
+      await registry.atomically((unit) => registry.writer.deleteByLanguage(unit, code));
+      await languageAppOverrides.deleteByLanguage(code);
+    },
     lockLanguage,
   });
   const registry = createMockRegistry({
@@ -158,6 +171,7 @@ export const createMockRepositories = (): Repositories => {
   });
   return {
     engines: createMockEnginesRepository(),
+    languageAppOverrides,
     languages,
     contentItems: createMockContentItemsRepository(),
     uploadClaims: createMockUploadClaimsRepository(),
@@ -182,12 +196,17 @@ export const createMockRepositories = (): Repositories => {
 /** Every repository on Postgres. Blobs stay in an object store (the server passes the local one). */
 export const createPostgresRepositories = (db: Database): Repositories => ({
   engines: createPostgresEnginesRepository(db),
+  languageAppOverrides: createPostgresLanguageAppOverridesRepository(db),
   // Language deletes and phonics or app content writes lock the language row, so neither can orphan the other
   // (specs 009 and 010).
   languages: createPostgresLanguagesRepository(db, {
     countReferences: async (tx, code) =>
       (await countPhonicsRows(tx, code)) + (await countAppContentRows(tx, code)) + (await countLibraryRows(tx, code)),
-    deleteDependents: (tx, code) => createPostgresRegistryWriter().deleteByLanguage(tx, code),
+    // The library's registry rows and the language's app overrides (spec 029), inside the delete's transaction.
+    deleteDependents: async (tx, code) => {
+      await createPostgresRegistryWriter().deleteByLanguage(tx, code);
+      await deleteLanguageAppOverrides(tx, code);
+    },
   }),
   contentItems: createPostgresContentItemsRepository(db),
   uploadClaims: createPostgresUploadClaimsRepository(db),

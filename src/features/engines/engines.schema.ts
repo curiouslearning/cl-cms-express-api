@@ -9,6 +9,8 @@ export const enginesTable = pgTable('engines', {
   userType: text('user_type').notNull(),
   hasCoreLevel: boolean('has_core_level').notNull(),
   orientation: text('orientation').$type<Orientation>().notNull(),
+  /** Whether devices may cache this engine's packs (spec 029); every engine starts cacheable. */
+  cacheable: boolean('cacheable').notNull().default(true),
   createdAt: instant('created_at').notNull(),
 });
 

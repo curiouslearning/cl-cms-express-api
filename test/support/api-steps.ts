@@ -27,6 +27,9 @@ import { hasTestDatabase, testDatabase } from './database';
 import { decodeEverything, encodedPath } from './encoding';
 import { createTestContext, featurePath, roleFromPhrase, type TestContext, type TestObjectStore } from './test-app';
 
+/** Language pack uploads need an icon (spec 029 T008). */
+const LANG_ICON = Buffer.from(solidPng('test'));
+
 /**
  * Generic HTTP steps shared by every `*.api.feature`: sign in as a mock role (test header or a
  * real session cookie), send requests (JSON bodies as doc strings) and assert on status, errors,
@@ -672,7 +675,7 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     if (!zip || !shutdown) throw new Error('No @zip fixture or shutdown signal');
     let req = request(ctx.app).post('/api/content-items');
     if (identity) req = req.set(MOCK_USER_HEADER, identity);
-    const sent = req.field('kind', 'lang').field('engineSlug', 'ftm').field('langCode', 'fr').attach('file', zip.bytes, zip.filename);
+    const sent = req.field('kind', 'lang').field('engineSlug', 'ftm').field('langCode', 'fr').attach('file', zip.bytes, zip.filename).attach('icon', LANG_ICON, 'icon.png');
     const answered = sent.then((r) => r);
     for (let i = 0; i < 200 && contentGate.waiting.length === 0; i += 1) await new Promise((resolve) => setTimeout(resolve, 10));
     expect(contentGate.waiting.length).toBeGreaterThan(0);
@@ -872,7 +875,7 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     await new Promise<void>((resolve) => abortedServer?.listen(0, '127.0.0.1', resolve));
     let req = request(abortedServer).post('/api/content-items');
     if (identity) req = req.set(MOCK_USER_HEADER, identity);
-    const sent = req.field('kind', 'lang').field('engineSlug', 'ftm').field('langCode', 'fr').attach('file', zip.bytes, zip.filename);
+    const sent = req.field('kind', 'lang').field('engineSlug', 'ftm').field('langCode', 'fr').attach('file', zip.bytes, zip.filename).attach('icon', LANG_ICON, 'icon.png');
     void sent.then(
       () => undefined,
       () => undefined,
@@ -902,7 +905,7 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     concurrentUploads = [1, 2, 3].map(() => {
       let req = request(ctx.app).post('/api/content-items');
       if (identity) req = req.set(MOCK_USER_HEADER, identity);
-      return req.field('kind', 'lang').field('engineSlug', 'ftm').field('langCode', 'fr').attach('file', zip.bytes, zip.filename).then((r) => r);
+      return req.field('kind', 'lang').field('engineSlug', 'ftm').field('langCode', 'fr').attach('file', zip.bytes, zip.filename).attach('icon', LANG_ICON, 'icon.png').then((r) => r);
     });
     for (let i = 0; i < 300 && contentGate.waiting.length < 2; i += 1) await new Promise((resolve) => setTimeout(resolve, 10));
     // Give a third extraction the time it would need to start, were it allowed to.
@@ -1047,7 +1050,7 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
       if (identity) req = req.set(MOCK_USER_HEADER, identity);
       const zip = attachments['@zip'];
       if (!zip) throw new Error('No @zip fixture');
-      return req.field('kind', 'lang').field('engineSlug', engine).field('langCode', lang).attach('file', zip.bytes, zip.filename);
+      return req.field('kind', 'lang').field('engineSlug', engine).field('langCode', lang).attach('file', zip.bytes, zip.filename).attach('icon', LANG_ICON, 'icon.png');
     };
     parallelResults = await Promise.all(Array.from({ length: Number(times) }, one));
   });
@@ -1077,7 +1080,7 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     if (identity) req = req.set(MOCK_USER_HEADER, identity);
     const zip = attachments['@zip'];
     if (!zip) throw new Error('No @zip fixture');
-    return req.field('kind', 'lang').field('engineSlug', 'ftm').field('langCode', 'fr').attach('file', zip.bytes, zip.filename);
+    return req.field('kind', 'lang').field('engineSlug', 'ftm').field('langCode', 'fr').attach('file', zip.bytes, zip.filename).attach('icon', LANG_ICON, 'icon.png');
   };
 
   when(/^a first upload with the idempotency key "(.*)" is still storing its file$/, async (key: string) => {

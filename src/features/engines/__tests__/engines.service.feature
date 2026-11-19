@@ -14,3 +14,8 @@ Feature: Engines service
   Scenario: Core slugs are unique per engine
     When "editor@example.org" tries to reserve the core slug "the-cat" under "crwp"
     Then a "ConflictError" should be raised
+
+  Scenario: Changing an engine's cacheable setting schedules one rebuild (spec 029)
+    When an editor sets cacheable of "ftm" to "false"
+    Then the engine should be returned with cacheable "false" and orientation "landscape"
+    And one rebuild should be scheduled for "engine settings changed"

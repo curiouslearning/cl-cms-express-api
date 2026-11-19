@@ -195,6 +195,9 @@ export function createUploadService({
     if (icon) {
       if (fields.kind !== 'lang') throw new BadRequestError('Only language packs have an icon');
       if (!startsWith(icon.head, PNG_MAGIC)) throw new BadRequestError('The icon is not a PNG image');
+    } else if (fields.kind === 'lang') {
+      // Spec 029 Q6: an app without an icon is not published, so a new language version without one would hide it.
+      throw new BadRequestError('A language pack needs its icon. Attach a PNG as the "icon" field.');
     }
     return file;
   };
@@ -232,6 +235,7 @@ export function createUploadService({
             userType: settings.userType ?? 'child',
             hasCoreLevel: settings.hasCoreLevel ?? false,
             orientation: settings.orientation ?? 'portrait',
+            cacheable: true,
             createdAt: now(),
           });
         },

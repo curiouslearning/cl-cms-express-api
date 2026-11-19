@@ -59,7 +59,7 @@ one request. The library is read once per rule, 200 items a page; word segments 
 ### Documentation (this feature)
 
 ```text
-specs/029-game-asset-requirements/
+specs/030-game-asset-requirements/
 ├── spec.md
 ├── plan.md
 ├── research.md
@@ -106,7 +106,7 @@ src/app.ts                           # wires the ports; mounts /api/requirements
 src/shared/db/schema.ts              # re-exports the two tables
 src/shared/data/repositories.ts      # the requirements repository (mock | postgres)
 src/shared/db/__tests__/             # rollback and scripts scenarios: the new migration head
-drizzle/0024_requirements.sql, drizzle/down/0024_requirements.sql, drizzle/meta/*
+drizzle/0026_requirements.sql, drizzle/down/0026_requirements.sql, drizzle/meta/*
 docs/openapi.yaml                    # the routes (tag requirements) and UploadResult.requirements
 ```
 
@@ -163,9 +163,10 @@ No behaviour changes; each is an open task in tasks.md:
 | No API scenarios (routes, roles, status codes) | `requirements.api.feature`, on mocks and on Postgres | III | T005 |
 | `RequirementVersionRecord` and `ActivationRecord` written by hand | Inferred from the tables (`$inferSelect`, minus `seq`) | II | T006 |
 
-The migration is `0024_requirements`, after `main`'s `0023_content_item_pack_stats`: it was generated again in T008,
-when `main`'s own 0023 arrived. If `main` gains another migration before this merges, it is generated again with the
-next number: the migration runner skips a migration older than the newest one applied.
+The migration is `0026_requirements`, after `main`'s `0025_language_app_overrides`: it was generated again in T008,
+when `main`'s own 0023 arrived, and in T009, when `main`'s 0024 and 0025 arrived. If `main` gains another migration
+before this merges, it is generated again with the next number: the migration runner skips a migration older than
+the newest one applied.
 
 ## Known limitations (not requirements of this spec)
 
