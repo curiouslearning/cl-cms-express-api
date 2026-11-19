@@ -86,7 +86,7 @@ so T008 (icon required on language uploads) is in scope.
 
 ## Phase 2: Version choice
 
-- [ ] T004 [P] [US1] `pickLiveVersion` and the one-chooser guard (AC3; FR-002; SC-003; research R1, R2). `feat`.
+- [X] T004 [P] [US1] `pickLiveVersion` and the one-chooser guard (AC3; FR-002; SC-003; research R1, R2). `feat`.
   - **Red first** `src/features/language-apps/__tests__/language-apps.live-version.feature` (+ `.steps.ts`): outline
     from contracts/language-apps-builder.md (`[]` → none; 1,3,2 → 3; production v1 + development v2 → v2; two v2 with
     ids `b…`/`a…` → `b…` in either input order; one item → it); the input array is unchanged; guard: no non-test

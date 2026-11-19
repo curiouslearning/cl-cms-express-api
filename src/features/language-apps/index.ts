@@ -10,3 +10,4 @@ export {
   deleteLanguageAppOverrides,
 } from './language-apps.repository.postgres';
 export { languageAppOverridesTable } from './language-apps.schema';
+export { LIVE_VERSION_GUARDED_FOLDERS, pickLiveVersion } from './language-apps.live-version';
