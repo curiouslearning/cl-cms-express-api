@@ -4866,7 +4866,7 @@ components:
         langCode: { $ref: '#/components/schemas/LanguageCode' }
         versionNotes: { type: string, maxLength: 2000 }
         file: { type: string, format: binary, description: 'ZIP, ≤ 200 MB.' }
-        icon: { type: string, format: binary, description: '`lang` only: PNG, ≤ 2 MB.' }
+        icon: { type: string, format: binary, description: '`lang` only and required for `lang` (spec 029): PNG, ≤ 2 MB.' }
         title: { type: string, description: '`engine` only. Required on the first upload.' }
         urlTemplate: { type: string, description: '`engine` only. Required on the first upload; uses `{lang}` and optional `{book}`.' }
         userType: { $ref: '#/components/schemas/UserType' }

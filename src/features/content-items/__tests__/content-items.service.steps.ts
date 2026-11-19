@@ -9,7 +9,7 @@ import { createMockEnginesRepository } from '@/features/engines';
 import { createMockLanguagesRepository } from '@/features/languages';
 import { assertContentKey } from '@/features/v2-format';
 import type { ContentItemsRepository } from '../content-items.repository';
-import { contentItemBlobs, fixtureZip } from '../content-items.blobs';
+import { contentItemBlobs, fixtureZip, solidPng } from '../content-items.blobs';
 import { createMockUploadClaimsRepository } from '../content-items.claims.repository.mock';
 import { contentItemsFixtures } from '../content-items.fixtures';
 import { createMockContentItemsRepository } from '../content-items.repository.mock';
@@ -142,12 +142,19 @@ defineFeature(feature, (test) => {
     const scratch = mkdtempSync(path.join(tmpdir(), 'cl-fence-'));
     const zip = fixtureZip({ kind: 'lang', engineSlug: 'ftm', bookSlug: '', langCode: 'fr', version: 9 } as ContentItemRecord);
 
+    const png = solidPng('fence');
     const storeWith = async (claim: UploadClaim) => {
       const file = path.join(scratch, `${claim.owner}.zip`);
       writeFileSync(file, zip);
+      // Language packs need an icon (spec 029 T008).
+      const icon = path.join(scratch, `${claim.owner}.png`);
+      writeFileSync(icon, png);
       return uploads.upload(
         { kind: 'lang', engineSlug: 'ftm', langCode: 'fr', versionNotes: '' },
-        { file: { field: 'file', path: file, size: zip.byteLength, originalName: 'fr.zip', mimeType: 'application/zip', head: zip.slice(0, 8) } },
+        {
+          file: { field: 'file', path: file, size: zip.byteLength, originalName: 'fr.zip', mimeType: 'application/zip', head: zip.slice(0, 8) },
+          icon: { field: 'icon', path: icon, size: png.byteLength, originalName: 'fr.png', mimeType: 'image/png', head: png.slice(0, 8) },
+        },
         { email: 'contributor@curiouslearning.org', role: 'contributor', credential: 'session' },
         claim,
       );

@@ -140,12 +140,12 @@ so T008 (icon required on language uploads) is in scope.
 
 ## Phase 4: Icon required at upload (Q6, accepted)
 
-- [ ] T008 Require the icon on language pack uploads (FR-014; research R17; US2 scenario 10).
+- [X] T008 Require the icon on language pack uploads (FR-014; research R17; US2 scenario 10).
   `feat`. Independent of T001 to T007; the builder does not change.
   - **Red first** in the content-items upload API feature: a language upload without `icon` → 400 "A language pack
     needs its icon…", no row, nothing written to either store; engine and core uploads without an icon still succeed;
-    existing language-upload scenarios that send no icon are given one; a visible app stays on its v1 after a refused
-    v2 (builder over the mock repositories).
+    existing language-upload scenarios that send no icon are given one; after the refusal the next upload gets the next
+    version, so no version was allocated (the builder therefore still chooses the earlier, visible version).
   - **Change**: `content-items.uploads.ts` (`checkFiles`), `docs/openapi.yaml` (upload description), scenarios.
 
 ## Dependencies
