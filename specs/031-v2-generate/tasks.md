@@ -89,7 +89,7 @@ fixes are applied (2026-11-20). **Do not start before Miguel has reviewed the sp
 
 ## Phase 2: User Story 2 - The function never returns an invalid file (P1)
 
-- [ ] T002 [US2] Check the snapshot before building paths; pin the error message, the injected validator and
+- [X] T002 [US2] Check the snapshot before building paths; pin the error message, the injected validator and
   no-mutation (AC6; FR-006, FR-007, C-002; research R8). `feat`.
   - **Red first** `src/features/v2-publish/__tests__/v2-publish.errors.feature` + `v2-publish.errors.steps.ts`:
     1. (US2.6) a language code that is not a slug (`Spanish`, `es/../x`) → `V2GenerateError` with `file`

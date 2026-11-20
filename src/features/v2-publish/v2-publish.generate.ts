@@ -1,6 +1,7 @@
 import type { LanguageApp } from '@/features/language-apps';
 import {
   SCHEMA_VERSION,
+  SLUG_PATTERN,
   createV2Validator,
   indexPath,
   languagePath,
@@ -23,6 +24,34 @@ export function isPublishableLanguage(entry: V2SnapshotLanguage): boolean {
   const { status } = entry.language;
   return status === 'active' && entry.apps.apps.some((app) => app.visible);
 }
+
+const SLUG = new RegExp(SLUG_PATTERN, 'u');
+
+/**
+ * Refuses a snapshot no files can be generated from (spec 031 FR-007, research R8), before any path is built: a code
+ * that is not a slug (so `languagePath` never throws a plain error), a code listed twice, an app list of another
+ * language.
+ */
+const checkSnapshot = (snapshot: V2Snapshot): void => {
+  const seen = new Set<string>();
+  for (const { language } of snapshot.languages) {
+    const { code } = language;
+    if (!SLUG.test(code)) {
+      throw new V2GenerateError(indexPath(), [{ path: '/languages', message: `language code "${code}" is not a slug (${SLUG_PATTERN})` }]);
+    }
+    if (seen.has(code)) {
+      throw new V2GenerateError(indexPath(), [{ path: '/languages', message: `language code "${code}" is listed twice` }]);
+    }
+    seen.add(code);
+  }
+  for (const { language, apps } of snapshot.languages) {
+    if (apps.langCode !== language.code) {
+      throw new V2GenerateError(languagePath(language.code), [
+        { path: '/langCode', message: `the app list of "${language.code}" is for "${apps.langCode}"` },
+      ]);
+    }
+  }
+};
 
 /** Plain code-unit order, the v2 validator's rule for `languages[]` (spec 026 research R5). */
 const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
@@ -72,6 +101,7 @@ const checked = <T>(file: string, value: T, check: (data: unknown) => V2Check<T>
  * passes the spec 026 validator, or this throws a `V2GenerateError` naming the first failing file (in output order).
  */
 export function generateV2Files(snapshot: V2Snapshot, validator: V2Validator = createV2Validator()): V2Files {
+  checkSnapshot(snapshot);
   const { revision, publishedAt } = snapshot;
   const published = snapshot.languages.filter(isPublishableLanguage).map((entry) => {
     const { code, displayName, displayNameNative, languageInEnglishName, script, direction } = entry.language;
