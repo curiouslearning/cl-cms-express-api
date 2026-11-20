@@ -6,11 +6,11 @@ No tables. All types are in-process.
 
 ```ts
 import type { LanguageAppList } from '@/features/language-apps';
-import type { Language } from '@/features/languages';
+import type { LanguageRecord } from '@/features/languages';
 
-/** The language fields the generator reads. A `LanguageRecord` row fits as it is. */
+/** The language fields the generator reads: a stored row (from `languages.findAll()`) fits as it is. */
 export type V2SnapshotLanguageFields = Pick<
-  Language,
+  LanguageRecord,
   'code' | 'status' | 'displayName' | 'displayNameNative' | 'languageInEnglishName' | 'script' | 'direction'
 >;
 
@@ -33,8 +33,14 @@ export interface V2Snapshot {
 ## Output: `V2Files`
 
 ```ts
-/** Bucket path → compact JSON text. Order: language files in index order, then `static/v2/index.json`. */
+/**
+ * Bucket path → compact JSON text. The keys are the full published set. Order: language files in index order, then
+ * `static/v2/index.json` (for determinism only; T7 decides write order).
+ */
 export type V2Files = ReadonlyMap<string, string>;
+
+/** The publish rule on its own (D5): status `active` and at least one visible app. */
+export function isPublishableLanguage(entry: V2SnapshotLanguage): boolean;
 ```
 
 ## Error: `V2GenerateError` (`v2-publish.errors.ts`)
@@ -55,12 +61,12 @@ export class V2GenerateError extends Error {
 | --- | --- | --- |
 | `code` | `code` | |
 | `displayName` | `name` | |
-| `displayNameNative` | `nativeName` | empty → schema error (Q4) |
+| `displayNameNative` | `nativeName` | empty (legacy rows only) → schema error (Q4) |
 | `languageInEnglishName` | `englishName` | sort key |
 | `script` | `script` | |
 | `direction` | `direction` | |
 | count of visible apps | `appCount` | ≥ 1 by construction |
-| `status` | — | `active` → may publish; `draft`/`retired` → never |
+| `status` | — | `active` → may publish; `draft`/`retired` → never (read by destructuring, research R10) |
 
 ### Visible `LanguageApp` → `V2App`
 
@@ -84,3 +90,11 @@ export class V2GenerateError extends Error {
 | --- | --- |
 | `static/v2/languages/<code>.json` | `{ schemaVersion: 2, revision, langCode: code, apps: V2App[] }` |
 | `static/v2/index.json` | `{ schemaVersion: 2, revision, publishedAt, languages: V2IndexLanguage[] }` sorted by `englishName`, `code` |
+
+## Snapshot checks (before any path is built; research R8)
+
+| Check | `file` | Issue path |
+| --- | --- | --- |
+| `code` matches `SLUG_PATTERN` | `static/v2/index.json` | `/languages` (names the code) |
+| `code` listed once | `static/v2/index.json` | `/languages` (names the code) |
+| `code === apps.langCode` | `static/v2/languages/<code>.json` | `/langCode` (names both codes) |

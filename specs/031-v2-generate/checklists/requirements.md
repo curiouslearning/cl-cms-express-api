@@ -6,7 +6,8 @@
 
 ## Content Quality
 
-- [X] No implementation details (languages, frameworks, APIs)
+- [X] No implementation details (languages, frameworks, APIs): code references are in research.md; the spec keeps
+  only the "Constraints (technical)" block, labelled as such
 - [X] Focused on user value and business needs
 - [X] Written for non-technical stakeholders
 - [X] All mandatory sections completed
@@ -31,8 +32,8 @@
 
 ## Notes
 
-- This is an internal, in-process function whose consumers are other code (T7 publish, T19 preview), so the spec names
-  the existing types, validator and path helpers it must reuse (spec 026, spec 029). That is deliberate: the ticket
-  requires reusing them rather than redefining them.
-- Four open questions (Q1 to Q4) are recorded in the spec with a recommended answer each, instead of
-  [NEEDS CLARIFICATION] markers; the plan and tasks follow the recommendations and are waiting for Miguel's review.
+- This is an internal, in-process function whose consumers are other code (T7 publish, T19 preview). Code references
+  (file names, functions, types) were moved to research.md R0 after the PM review; the spec keeps the field mapping
+  and a short, labelled "Constraints (technical)" block.
+- Q1 to Q4 are resolved by the TL (recorded in the spec). Q5 (language order on devices) is an open product question
+  for Miguel that does not block this ticket.

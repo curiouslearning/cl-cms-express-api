@@ -1,11 +1,12 @@
 # Contract: v2 file generator (in-process, `@/features/v2-publish`)
 
-Consumers: T7 publish (CLT-209), T19 preview, tests. No HTTP surface.
+Consumers: T7 publish (CLT-209, via its `loadV2Snapshot`), T19 preview, tests. No HTTP surface.
 
 ## Exports from `src/features/v2-publish/index.ts`
 
 ```ts
 export function generateV2Files(snapshot: V2Snapshot, validator?: V2Validator): V2Files;
+export function isPublishableLanguage(entry: V2SnapshotLanguage): boolean;   // status active + >= 1 visible app
 export class V2GenerateError extends Error { readonly file: string; readonly issues: readonly V2Issue[] }
 export type { V2Files, V2Snapshot, V2SnapshotLanguage, V2SnapshotLanguageFields };
 ```
@@ -22,11 +23,17 @@ export type { V2Files, V2Snapshot, V2SnapshotLanguage, V2SnapshotLanguageFields 
 | any | index sorted by `englishName`, `code`; every file `schemaVersion: 2` and the same `revision`; index `publishedAt` |
 | any file fails the spec 026 validator | throws `V2GenerateError` (first failing file in output order, all its issues) |
 | visible app missing engine/url/userType/icon/pack size | throws `V2GenerateError` (language file, `/apps/<i>/<field>`) |
-| `language.code !== apps.langCode` | throws `V2GenerateError` (`file` = language file path, issue `/langCode`) |
+| a code that is not a slug (`SLUG_PATTERN`), checked first | throws `V2GenerateError` (`file` = `static/v2/index.json`, issue `/languages`) |
 | same code twice in the snapshot | throws `V2GenerateError` (`file` = `static/v2/index.json`, issue `/languages`) |
+| `language.code !== apps.langCode` | throws `V2GenerateError` (`file` = language file path, issue `/langCode`) |
+| revision 0 with a publishable language | throws `V2GenerateError` (that language file, `/revision`); with none: the index |
 
 - Never reads a clock, environment, repository or network; does not mutate the snapshot.
-- Map order: language files in index order, then `static/v2/index.json`.
+- Map order: language files in index order, then `static/v2/index.json`. Map order is for determinism only; T7
+  decides write order.
+- The map keys are the full published set: a `static/v2/languages/*.json` in the bucket that is not a key is stale;
+  T7 decides what to do with it.
+- `V2GenerateError` is not an HTTP error; T7 maps it to `UnprocessableEntityError('V2_INVALID_FILE', …)` (422).
 - Texts: compact `JSON.stringify`, keys in the spec 026 example order.
 
 ## Example

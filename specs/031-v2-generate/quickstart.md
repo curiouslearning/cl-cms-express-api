@@ -2,12 +2,14 @@
 
 ## Use it (T7 / T19)
 
+Until T7 adds `loadV2Snapshot` (`v2-publish.snapshot.ts`), a caller builds the snapshot by hand:
+
 ```ts
 import { assembleLanguageApps, loadLanguageAppsInputs } from '@/features/language-apps';
 import { createV2Validator } from '@/features/v2-format';
 import { generateV2Files, V2GenerateError } from '@/features/v2-publish';
 
-const validator = createV2Validator();                     // compile once
+const validator = createV2Validator();                     // compile once per service factory
 const languages = await repos.languages.findAll();
 const inputs = await loadLanguageAppsInputs(appListDeps);  // one load for every language
 const files = generateV2Files(
@@ -18,7 +20,7 @@ const files = generateV2Files(
   },
   validator,
 );
-for (const [path, json] of files) { /* T7: write language files, index.json last */ }
+for (const [path, json] of files) { /* T7 decides the write order and handles stale language files */ }
 ```
 
 ## Check it
