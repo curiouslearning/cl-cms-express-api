@@ -220,7 +220,7 @@ Miguel on 2026-11-20 (Q1 A, Q-a yes, Q-b email only, Q-c yes).
     `RevisionWarning`, `RunningRevision`, `LiveRevision`, `MissingFile`). The existing contract and access scenarios
     pass (the mount is `signed-in` with a route-level session guard).
 
-- [ ] T007 [US1-US3] End-to-end publish scenarios (AC3-AC7, AC9, AC10, AC13; research R10). `test` (a failure here is
+- [X] T007 [US1-US3] End-to-end publish scenarios (AC3-AC7, AC9, AC10, AC13; research R10). `test` (a failure here is
   fixed in this commit and the type becomes `feat`).
   - **Red first** `src/features/revisions/__tests__/revisions.api.feature` + `.steps.ts`, with the remaining R10 steps
     added to `test/support/api-steps.ts`:
