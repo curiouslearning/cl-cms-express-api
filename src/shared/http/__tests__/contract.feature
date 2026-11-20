@@ -39,3 +39,7 @@ Feature: The published contract matches the server
       | security               |
       | bearerAuth, cookieAuth |
       | bearerAuth             |
+
+  Scenario: Every error code the revisions feature answers is in the Error schema's code enum (spec 032)
+    Then the error codes thrown in "src/features/revisions" should be "MISSING_FILES, NOTHING_TO_PUBLISH, PUBLISH_INTERRUPTED, PUBLISH_RUNNING, PUBLISH_TAKEN_OVER, PUBLISH_WRITE_FAILED, STORAGE_UNAVAILABLE, V2_INVALID_FILE"
+    And each of them should be in the Error schema's code enum

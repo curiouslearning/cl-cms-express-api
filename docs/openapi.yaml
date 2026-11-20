@@ -4812,9 +4812,14 @@ components:
             code:
               type: string
               enum: [VALIDATION_ERROR, MALFORMED_JSON, MALFORMED_BODY, BAD_REQUEST, UNAUTHENTICATED, FORBIDDEN, NOT_FOUND, CONFLICT,
-                     PAYLOAD_TOO_LARGE, UNSUPPORTED_MEDIA_TYPE, TOO_MANY_REQUESTS, INTERNAL_ERROR]
+                     PAYLOAD_TOO_LARGE, UNSUPPORTED_MEDIA_TYPE, TOO_MANY_REQUESTS, INTERNAL_ERROR,
+                     PUBLISH_RUNNING, PUBLISH_TAKEN_OVER, NOTHING_TO_PUBLISH, MISSING_FILES, V2_INVALID_FILE, STORAGE_UNAVAILABLE,
+                     PUBLISH_WRITE_FAILED, PUBLISH_INTERRUPTED]
             message: { type: string }
-            details: { description: Validation issues (VALIDATION_ERROR only). }
+            details:
+              description: >-
+                Context for the code: the validation issues of a VALIDATION_ERROR; for other codes, the fields the
+                operation's responses describe (e.g. `revision`, `missing`, `written` for the publish codes of spec 032).
 
     RevisionSummary:
       type: object

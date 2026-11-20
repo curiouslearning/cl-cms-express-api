@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { Router } from 'express';
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
@@ -272,6 +272,30 @@ const steps: StepDefinitions = ({ given, then }) => {
       expect(routesOf(mount?.router as Router).some((route) => route.methods.includes('post'))).toBe(true);
     }
     expect(documented().has(`POST ${mountPath}`)).toBe(true);
+  });
+
+  // Spec 032 (QA T012): the codes a feature throws must be documented. Scoped to revisions; other features are not
+  // checked here yet.
+  let thrownCodes: string[] = [];
+
+  then(/^the error codes thrown in "(.*)" should be "(.*)"$/, (folder: string, expected: string) => {
+    const dir = path.resolve(__dirname, '../../../..', folder);
+    const constructor = /(?:super\(\s*(?:\d{3},\s*)?|CodedConflictError\(\s*|UnprocessableEntityError\(\s*)'([A-Z][A-Z0-9_]+)'/g;
+    const codes = new Set<string>();
+    for (const name of readdirSync(dir).filter((file) => file.endsWith('.ts'))) {
+      for (const match of readFileSync(path.join(dir, name), 'utf8').matchAll(constructor)) if (match[1]) codes.add(match[1]);
+    }
+    thrownCodes = [...codes].sort();
+    expect(thrownCodes).toEqual(expected.split(', '));
+  });
+
+  then("each of them should be in the Error schema's code enum", () => {
+    const doc = contract as unknown as Record<string, unknown>;
+    const at = (value: unknown, key: string): unknown => (isRecord(value) ? value[key] : undefined);
+    const errorProperties = at(at(at(at(at(at(doc['components'], 'schemas'), 'Error'), 'properties'), 'error'), 'properties'), 'code');
+    const documented = at(errorProperties, 'enum');
+    if (!Array.isArray(documented)) throw new Error('The Error schema has no code enum');
+    expect(thrownCodes.filter((code) => !documented.includes(code))).toEqual([]);
   });
 
   then('every operation should declare its roles', () => {

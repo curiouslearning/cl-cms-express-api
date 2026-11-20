@@ -304,3 +304,12 @@ Miguel on 2026-11-20 (Q1 A, Q-a yes, Q-b email only, Q-c yes).
     a wrong body type, as the MCP endpoint does), `test/support/api-steps.ts` (`I POST "<url>" as "<type>" with:`; the
     sender keeps a given `Content-Type`), `docs/openapi.yaml` (`415` on `createRevision`), the contract doc and spec
     FR-015.
+
+- [X] T012 [US5] Document the revisions error codes in the `Error` schema (QA defect 3; FR-016). `fix`.
+  - **Red first** `src/shared/http/__tests__/contract.feature`: "Every error code the revisions feature answers is in
+    the Error schema's code enum": the codes found in `src/features/revisions` (constructors of `AppError` subclasses,
+    `CodedConflictError`, `UnprocessableEntityError`) are the eight of spec 032 and each is in the enum. Scoped to
+    revisions; the older missing codes of other features are listed for a separate ticket.
+  - **Change**: `docs/openapi.yaml` (`Error.error.code` gains PUBLISH_RUNNING, PUBLISH_TAKEN_OVER, NOTHING_TO_PUBLISH,
+    MISSING_FILES, V2_INVALID_FILE, STORAGE_UNAVAILABLE, PUBLISH_WRITE_FAILED, PUBLISH_INTERRUPTED; `details` is no
+    longer described as VALIDATION_ERROR only), `contract.steps.ts`.
