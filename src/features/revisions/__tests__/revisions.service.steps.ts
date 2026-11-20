@@ -1,0 +1,403 @@
+import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
+import { assertContentKey } from '@/features/v2-format';
+import type { V2Snapshot } from '@/features/v2-publish';
+import { AppError } from '@/shared/http/errors';
+import { createMemoryObjectStore, type ObjectStore, type PutOptions } from '@/shared/storage/object-store';
+import { featurePath } from '@test/support/test-app';
+import type { RevisionRecord, RevisionsRepository } from '../revisions.repository';
+import { createMockRevisionsRepository } from '../revisions.repository.mock';
+import { createRevisionsService, type RevisionsService } from '../revisions.service';
+import type { Revision, RevisionState } from '../revisions.types';
+import { referencedPaths, snapshotLanguage, snapshotOf, visibleApp } from './revisions.test-data';
+
+const at = (time: string): Date => new Date(`2026-11-20T${time}:00.000Z`);
+const NOW = at('09:30');
+
+interface Put {
+  key: string;
+  contentType: string;
+  cacheControl: string | undefined;
+}
+
+/** `ftm, crwp:my-family` → visible apps of that language. */
+const appsOf = (lang: string, cell: string, title: string | undefined) =>
+  cell
+    .split(',')
+    .map((part) => part.trim())
+    .filter((part) => part !== '')
+    .map((key, i) => {
+      const [engine = 'ftm', book] = key.split(':');
+      return visibleApp({ lang, engine, book: book ?? null, ...(i === 0 && title !== undefined ? { title } : {}) });
+    });
+
+const steps: StepDefinitions = ({ given, when, then, and }) => {
+  let seed: RevisionRecord[];
+  let snapshotRows: Record<string, string>[];
+  let missing: Set<string>;
+  let preloaded: Map<string, string>;
+  let failWrite: number | undefined;
+  let failExists: boolean;
+  let purgeError: string | undefined;
+  let loaderError: string | undefined;
+  let loseAt: 'first-write' | 'index' | 'finish' | undefined;
+  let shutdownAt: 'first-write' | undefined;
+  let finishFails: boolean;
+  let runningSince: Date | undefined;
+
+  let repository: RevisionsRepository;
+  let store: ObjectStore;
+  let puts: Put[];
+  let existsCalls: string[];
+  let purges: string[][];
+  let loads: { revision: number; publishedAt: string }[];
+  let errorLines: { msg: string; fields: Record<string, unknown> | undefined }[];
+  let service: RevisionsService;
+  let answer: Revision | undefined;
+  let refusal: unknown;
+
+  const reset = (): void => {
+    seed = [];
+    snapshotRows = [];
+    missing = new Set();
+    preloaded = new Map();
+    failWrite = undefined;
+    failExists = false;
+    purgeError = undefined;
+    loaderError = undefined;
+    loseAt = undefined;
+    shutdownAt = undefined;
+    finishFails = false;
+    runningSince = undefined;
+  };
+  reset();
+
+  const snapshot = (revision: number, publishedAt: string): V2Snapshot =>
+    snapshotOf(
+      snapshotRows.map((row) => {
+        const code = row['code'] ?? '';
+        const nativeName = row['nativeName'];
+        return snapshotLanguage(code, appsOf(code, row['apps'] ?? '', row['title']), {
+          status: (row['status'] ?? 'active') as 'active' | 'draft' | 'retired',
+          ...(nativeName === undefined ? {} : { nativeName: nativeName === '(empty)' ? '' : nativeName }),
+        });
+      }),
+      revision,
+      publishedAt,
+    );
+
+  const build = async (): Promise<void> => {
+    const base = createMockRevisionsRepository(seed);
+    let fenceChecks = 0;
+    repository = {
+      ...base,
+      holds: async (number) => {
+        fenceChecks += 1;
+        if (loseAt === 'first-write' && fenceChecks >= 1) return false;
+        if (loseAt === 'index' && fenceChecks >= 2) return false;
+        return base.holds(number);
+      },
+      finish: async (number, outcome) => {
+        if (finishFails) throw new Error('connection to the database was lost');
+        if (loseAt === 'finish') return undefined;
+        return base.finish(number, outcome);
+      },
+    };
+    if (runningSince) {
+      await repository.start({ startedBy: 'admin@curiouslearning.org', bucket: 'memory', startedAt: runningSince, staleBefore: at('00:00') });
+    }
+    const memory = createMemoryObjectStore({}, { assertKey: assertContentKey });
+    for (const [key, text] of preloaded) await memory.putBytes(key, new TextEncoder().encode(text), 'application/json');
+    const referenced = snapshot(1, NOW.toISOString()).languages.flatMap((entry) => entry.apps.apps.flatMap(referencedPaths));
+    for (const key of referenced) if (!missing.has(key)) await memory.putBytes(key, new TextEncoder().encode('{}'), 'application/json');
+    puts = [];
+    existsCalls = [];
+    let writes = 0;
+    store = {
+      ...memory,
+      exists: async (key) => {
+        existsCalls.push(key);
+        if (failExists) throw new Error('storage unavailable');
+        return memory.exists(key);
+      },
+      putBytes: async (key, bytes, contentType, options?: PutOptions) => {
+        writes += 1;
+        if (writes === failWrite) throw new Error('storage unavailable');
+        puts.push({ key, contentType, cacheControl: options?.cacheControl });
+        return memory.putBytes(key, bytes, contentType, options);
+      },
+    };
+    purges = [];
+    loads = [];
+    errorLines = [];
+    const controller = new AbortController();
+    if (shutdownAt === 'first-write') controller.abort();
+    service = createRevisionsService({
+      repository,
+      contentObjects: store,
+      bucket: 'memory',
+      purger: {
+        purge: (paths) => {
+          purges.push([...paths]);
+          return purgeError === undefined ? Promise.resolve() : Promise.reject(new Error(purgeError));
+        },
+      },
+      loadSnapshot: (meta) => {
+        loads.push(meta);
+        if (loaderError !== undefined) return Promise.reject(new Error(loaderError));
+        return Promise.resolve(snapshot(meta.revision, meta.publishedAt));
+      },
+      now: () => new Date(NOW),
+      shutdownSignal: controller.signal,
+      logger: { error: (msg, fields) => errorLines.push({ msg, fields }) },
+    });
+  };
+
+  const stored = async (number: number): Promise<RevisionRecord> => {
+    const row = await repository.findByNumber(number);
+    if (!row) throw new Error(`No revision ${String(number)}`);
+    return row;
+  };
+  const bucketJson = async (key: string): Promise<Record<string, unknown>> => {
+    const object = await store.get(key);
+    if (!object) throw new Error(`The bucket has no ${key}`);
+    return JSON.parse(new TextDecoder().decode(object.bytes)) as Record<string, unknown>;
+  };
+  const appError = (): AppError => {
+    if (!(refusal instanceof AppError)) throw new Error(`Expected an AppError, got ${String(refusal)}`);
+    return refusal;
+  };
+
+  // Arrange -------------------------------------------------------------------------------------------------------
+
+  given('no revision exists', () => {
+    reset();
+  });
+
+  given('revisions exist:', (table: Record<string, string>[]) => {
+    reset();
+    seed = table.map((row) => {
+      const state = (row['state'] ?? 'published') as RevisionState;
+      const startedAt = at(row['startedAt'] ?? '09:00');
+      return {
+        number: Number(row['number']),
+        state,
+        startedBy: row['startedBy'] ?? 'editor@curiouslearning.org',
+        bucket: 'memory',
+        startedAt,
+        finishedAt: state === 'running' ? null : startedAt,
+        files: null,
+        summary: state === 'published' ? { languageCount: 1, appCount: 1 } : null,
+        warnings: [],
+        error: state === 'failed' ? { code: 'NOTHING_TO_PUBLISH', message: 'seeded' } : null,
+      };
+    });
+  });
+
+  given(/^a publish by "admin@curiouslearning.org" has been running since (\S+)$/, (time: string) => {
+    runningSince = at(time);
+  });
+
+  given('the CMS has the languages:', (table: Record<string, string>[]) => {
+    snapshotRows = table;
+  });
+
+  given(/^the content bucket lacks "(.*)"$/, (key: string) => {
+    missing.add(key);
+  });
+
+  given(/^the content bucket already holds "(.*)" as (.*)$/, (key: string, text: string) => {
+    preloaded.set(key, text);
+  });
+
+  given(/^the content bucket fails its (\d+)(?:st|nd|rd|th) write$/, (n: string) => {
+    failWrite = Number(n);
+  });
+
+  given('the content bucket cannot be reached for the existence check', () => {
+    failExists = true;
+  });
+
+  given(/^the CDN purger fails with "(.*)"$/, (message: string) => {
+    purgeError = message;
+  });
+
+  given(/^the snapshot loader fails with "(.*)"$/, (message: string) => {
+    loaderError = message;
+  });
+
+  given(/^the publish is taken over (before the first write|before index.json|after index.json is written)$/, (when: string) => {
+    loseAt = when === 'before the first write' ? 'first-write' : when === 'before index.json' ? 'index' : 'finish';
+  });
+
+  given('the server is shutting down', () => {
+    shutdownAt = 'first-write';
+  });
+
+  given('recording the outcome fails with a database error', () => {
+    finishFails = true;
+  });
+
+  // Act -----------------------------------------------------------------------------------------------------------
+
+  when(/^"(.*)" publishes$/, async (email: string) => {
+    await build();
+    answer = undefined;
+    refusal = undefined;
+    try {
+      answer = await service.publish(email);
+    } catch (error: unknown) {
+      refusal = error;
+    }
+  });
+
+  when(/^"(.*)" publishes again$/, async (email: string) => {
+    answer = undefined;
+    refusal = undefined;
+    try {
+      answer = await service.publish(email);
+    } catch (error: unknown) {
+      refusal = error;
+    }
+  });
+
+  // Assert --------------------------------------------------------------------------------------------------------
+
+  then(/^the publish should answer revision (\d+) "published" with (\d+) languages? and (\d+) apps?$/, (number: string, languages: string, apps: string) => {
+    expect(refusal).toBeUndefined();
+    expect(answer).toEqual({
+      number: Number(number),
+      state: 'published',
+      startedBy: 'editor@curiouslearning.org',
+      startedAt: NOW.toISOString(),
+      finishedAt: NOW.toISOString(),
+      summary: { languageCount: Number(languages), appCount: Number(apps) },
+      warnings: answer?.warnings ?? [],
+    });
+  });
+
+  then(/^the publish should be refused with (\d+) "(.*)"$/, (status: string, code: string) => {
+    expect(appError()).toMatchObject({ status: Number(status), code });
+  });
+
+  and(/^the error message should be "(.*)"$/, (message: string) => {
+    expect(appError().message).toBe(message);
+  });
+
+  and(/^the error message should mention "(.*)"$/, (text: string) => {
+    expect(appError().message).toContain(text);
+  });
+
+  and('the error details should be:', (json: string) => {
+    expect(appError().details).toEqual(JSON.parse(json));
+  });
+
+  and(/^the error details should match the file "(.*)", the field "(.*)" and (?:the language "(.*)"|no language)$/, (file: string, field: string, lang: string | undefined) => {
+    const details = appError().details as { revision: number; file: string; issues: { field: string; message: string; langCode?: string }[] };
+    expect(details).toMatchObject({ revision: 1, file });
+    const issue = details.issues.find((candidate) => candidate.field === field);
+    expect(issue?.message).toEqual(expect.any(String));
+    if (lang === undefined) expect(issue).not.toHaveProperty('langCode');
+    else expect(issue?.langCode).toBe(lang);
+  });
+
+  then(/^the publish should fail with the unexpected error "(.*)"$/, (message: string) => {
+    expect(refusal).toBeInstanceOf(Error);
+    expect(refusal).not.toBeInstanceOf(AppError);
+    expect((refusal as Error).message).toBe(message);
+  });
+
+  and('the content bucket should have been written in order:', (table: { path: string }[]) => {
+    expect(puts.map((put) => put.key)).toEqual(table.map((row) => row.path));
+  });
+
+  and('every write should be JSON with a 60-second public cache', () => {
+    for (const put of puts) expect(put).toMatchObject({ contentType: 'application/json', cacheControl: 'public, max-age=60' });
+  });
+
+  and('nothing should have been written', () => {
+    expect(puts).toEqual([]);
+  });
+
+  and(/^the bucket file "(.*)" should have revision (\d+)$/, async (key: string, revision: string) => {
+    expect((await bucketJson(key))['revision']).toBe(Number(revision));
+  });
+
+  and(/^the bucket index should list "(.*)" and be published at the start time$/, async (codes: string) => {
+    const index = await bucketJson('static/v2/index.json');
+    expect((index['languages'] as { code: string }[]).map((entry) => entry.code)).toEqual(codes.split(', '));
+    expect(index['publishedAt']).toBe(NOW.toISOString());
+  });
+
+  and(/^the bucket file "(.*)" should still be (.*)$/, async (key: string, text: string) => {
+    const object = await store.get(key);
+    expect(object && new TextDecoder().decode(object.bytes)).toBe(text);
+  });
+
+  and('the purger should have been asked once to clear:', (table: { path: string }[]) => {
+    expect(purges).toEqual([table.map((row) => row.path)]);
+  });
+
+  and('the purger should not have been asked', () => {
+    expect(purges).toEqual([]);
+  });
+
+  and(/^the snapshot should have been loaded for revision (\d+) at the start time$/, (revision: string) => {
+    expect(loads).toEqual([{ revision: Number(revision), publishedAt: NOW.toISOString() }]);
+  });
+
+  and(/^the answer and revision (\d+) should carry the warning "(.*)"$/, async (number: string, message: string) => {
+    const warning = { code: 'CDN_PURGE_FAILED', message };
+    expect(answer?.warnings).toEqual([warning]);
+    expect((await stored(Number(number))).warnings).toEqual([warning]);
+  });
+
+  and(/^revision (\d+) should be "(.*)"$/, async (number: string, state: string) => {
+    expect((await stored(Number(number))).state).toBe(state);
+  });
+
+  and(/^revision (\d+) should have the error "(.*)"$/, async (number: string, code: string) => {
+    expect((await stored(Number(number))).error?.code).toBe(code);
+  });
+
+  and(/^revision (\d+) should have recorded the same error details$/, async (number: string) => {
+    expect((await stored(Number(number))).error).toEqual({ code: appError().code, message: appError().message, details: appError().details });
+  });
+
+  and(/^revision (\d+) should hold the files "(.*)" with (\d+) languages? and (\d+) apps?$/, async (number: string, paths: string, languages: string, apps: string) => {
+    const row = await stored(Number(number));
+    expect(row.files?.map((file) => file.path)).toEqual(paths.split(', '));
+    expect(row.summary).toEqual({ languageCount: Number(languages), appCount: Number(apps) });
+  });
+
+  and(/^revision (\d+) should hold no files$/, async (number: string) => {
+    expect((await stored(Number(number))).files).toBeNull();
+  });
+
+  and(/^revision (\d+) should hold the written files as their JSON, by "memory", with no warnings and no error$/, async (number: string) => {
+    const row = await stored(Number(number));
+    const written = await Promise.all(puts.map(async (put) => ({ path: put.key, json: await bucketJson(put.key) })));
+    expect(row.files).toEqual(written);
+    expect(row).toMatchObject({ bucket: 'memory', warnings: [], error: null, finishedAt: NOW });
+  });
+
+  and(/^there should be no revision (\d+)$/, async (number: string) => {
+    expect(await repository.findByNumber(Number(number))).toBeUndefined();
+  });
+
+  and('each referenced path should have been checked once', () => {
+    expect(existsCalls.length).toBe(new Set(existsCalls).size);
+    expect(existsCalls.length).toBeGreaterThan(0);
+  });
+
+  and(/^the logger should have one error line naming revision (\d+)$/, (number: string) => {
+    expect(errorLines).toHaveLength(1);
+    expect(errorLines[0]?.fields?.['revision']).toBe(Number(number));
+  });
+
+  then('the status should be:', async (json: string) => {
+    await build();
+    expect(await service.status()).toEqual(JSON.parse(json));
+  });
+};
+
+autoBindSteps([loadFeature(featurePath(__dirname, 'revisions.service.feature'))], [steps]);

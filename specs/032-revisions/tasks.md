@@ -100,7 +100,7 @@ Miguel on 2026-11-20 (Q1 A, Q-a yes, Q-b email only, Q-c yes).
 
 ## Phase 2: The publish service
 
-- [ ] T003 [US1, US4] Publish happy path, purger and status (AC1, AC2, AC4, AC5, AC7, AC8, AC11; FR-002, FR-003,
+- [X] T003 [US1, US4] Publish happy path, purger and status (AC1, AC2, AC4, AC5, AC7, AC8, AC11; FR-002, FR-003,
   FR-005, FR-009, FR-010, FR-012 to FR-014; research R5, R6 steps 1-2 and 4-9, R8). `feat`.
   - **Red first** `src/features/revisions/__tests__/revisions.service.feature` + `.steps.ts` with fakes: the mock
     repository, an in-memory content store that records `putBytes` calls (key, content type, cache control) and
