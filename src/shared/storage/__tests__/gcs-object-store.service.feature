@@ -83,3 +83,7 @@ Feature: Object store drivers (spec 009)
     When I put the bytes "x" as "static/Upper Case.png" with the type "image/png"
     Then reading "static/Upper Case.png" should give "x" typed "image/png"
     And putting the key "zips/a.zip" should be refused
+
+  Scenario: A publish records the name of the content store it writes to (spec 032)
+    Then the content target of the GCS bucket "cl-cms-test-content" should be "cl-cms-test-content"
+    And the content target of the local directory "data/content" should be "local"

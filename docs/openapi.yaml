@@ -63,6 +63,8 @@ tags:
     description: 'The per-language asset library (spec 019): counts, filtered lists and detail over graphemes, phonemes, syllables, words and sentences, and snapshots.'
   - name: requirements
     description: 'Game asset requirements (POC, CLT-129): what a game, or one of its books, needs from a language library, with versions, activation, a change log and checks of one language.'
+  - name: revisions
+    description: 'Publishing the v2 files to the content bucket and the live revision (spec 032).'
 
 paths:
   /health:
@@ -1057,6 +1059,100 @@ paths:
               schema: { $ref: '#/components/schemas/PublishState' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+
+  /api/revisions:
+    post:
+      tags: [revisions]
+      operationId: createRevision
+      summary: Publish the v2 files to this environment's content bucket and record the revision (spec 032)
+      description: |
+        Session only (spec 032 AC14, the spec 024 rule): a bearer token gets 403 `FORBIDDEN` ("This action requires a
+        signed-in session"), checked before the role. Runs synchronously: generates the v2 files from the CMS, checks
+        every referenced pack manifest and icon exists in the content bucket, writes the language files and then
+        `static/v2/index.json` (`application/json`, `Cache-Control: public, max-age=60`), asks the CDN to clear them and
+        records the revision. The bucket comes only from the server configuration. Send no body or `{}` as
+        `application/json`; any other body is 400 (JSON with a field) or 415 (not JSON).
+        Every 422 and 503 below, and `PUBLISH_TAKEN_OVER`, carry the failed revision's number as `details.revision`.
+      security:
+        - cookieAuth: []
+      x-roles: [admin, user]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false, maxProperties: 0 }
+      responses:
+        '201':
+          description: Published. `Location` is `/api/revisions/live`.
+          headers:
+            Location: { $ref: '#/components/headers/Location' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Revision' }
+              examples:
+                published:
+                  value:
+                    number: 4
+                    state: published
+                    startedBy: editor@curiouslearning.org
+                    startedAt: '2026-11-20T09:30:00.000Z'
+                    finishedAt: '2026-11-20T09:30:02.000Z'
+                    summary: { languageCount: 2, appCount: 3 }
+                    warnings: []
+                cdnNotCleared:
+                  value:
+                    number: 5
+                    state: published
+                    startedBy: editor@curiouslearning.org
+                    startedAt: '2026-11-20T10:00:00.000Z'
+                    finishedAt: '2026-11-20T10:00:02.000Z'
+                    summary: { languageCount: 2, appCount: 3 }
+                    warnings: [{ code: CDN_PURGE_FAILED, message: 'The CDN cache could not be cleared: timeout' }]
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '409':
+          description: >-
+            `PUBLISH_RUNNING`: another publish started less than 10 minutes ago is running (`details { number, startedBy,
+            startedAt, releasesAt }`; no revision is created). `PUBLISH_TAKEN_OVER`: this publish took over 10 minutes and
+            the next one failed it; `details { revision, written, indexWritten }` say what was already written.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '422':
+          description: >-
+            Refused before anything was written; the revision is recorded as failed. `NOTHING_TO_PUBLISH`: no active
+            language has a visible app. `MISSING_FILES`: `details.missing` lists each missing file as a `MissingFile`.
+            `V2_INVALID_FILE`: `details { file, issues: [{ field, message, langCode? }] }` (`langCode` only for a
+            language file).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: >-
+            `STORAGE_UNAVAILABLE`: the bucket could not be read during the existence check; nothing was written.
+            `PUBLISH_WRITE_FAILED`: a write failed; `index.json` was not written, and `details { failedPath, written,
+            liveChanged }` say which language files were already written (they are live when `liveChanged` is true).
+            `PUBLISH_INTERRUPTED`: the server is restarting. The revision is recorded as failed.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /api/revisions/live:
+    get:
+      tags: [revisions]
+      operationId: getLiveRevision
+      summary: The live revision and the running publish, if any (spec 032)
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: >-
+            `live` is the published revision with the highest number (null before the first publish); `running` is a
+            publish started less than 10 minutes ago that is still running (else null).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LiveRevision' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
 
   /api/previews/{token}:
     parameters:
@@ -4716,9 +4812,71 @@ components:
             code:
               type: string
               enum: [VALIDATION_ERROR, MALFORMED_JSON, MALFORMED_BODY, BAD_REQUEST, UNAUTHENTICATED, FORBIDDEN, NOT_FOUND, CONFLICT,
-                     PAYLOAD_TOO_LARGE, UNSUPPORTED_MEDIA_TYPE, TOO_MANY_REQUESTS, INTERNAL_ERROR]
+                     PAYLOAD_TOO_LARGE, UNSUPPORTED_MEDIA_TYPE, TOO_MANY_REQUESTS, INTERNAL_ERROR,
+                     PUBLISH_RUNNING, PUBLISH_TAKEN_OVER, NOTHING_TO_PUBLISH, MISSING_FILES, V2_INVALID_FILE, STORAGE_UNAVAILABLE,
+                     PUBLISH_WRITE_FAILED, PUBLISH_INTERRUPTED]
             message: { type: string }
-            details: { description: Validation issues (VALIDATION_ERROR only). }
+            details:
+              description: >-
+                Context for the code: the validation issues of a VALIDATION_ERROR; for other codes, the fields the
+                operation's responses describe (e.g. `revision`, `missing`, `written` for the publish codes of spec 032).
+
+    RevisionSummary:
+      type: object
+      required: [languageCount, appCount]
+      properties:
+        languageCount: { type: integer, minimum: 0 }
+        appCount: { type: integer, minimum: 0 }
+    RevisionWarning:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: string, enum: [CDN_PURGE_FAILED] }
+        message: { type: string }
+    Revision:
+      type: object
+      required: [number, state, startedBy, startedAt, finishedAt, summary, warnings]
+      properties:
+        number: { type: integer, minimum: 1 }
+        state: { type: string, enum: [running, published, failed] }
+        startedBy: { type: string, description: The editor's email. }
+        startedAt: { type: string, format: date-time }
+        finishedAt: { type: [string, 'null'], format: date-time }
+        summary:
+          oneOf:
+            - $ref: '#/components/schemas/RevisionSummary'
+            - type: 'null'
+        warnings: { type: array, items: { $ref: '#/components/schemas/RevisionWarning' } }
+    RunningRevision:
+      type: object
+      required: [number, startedBy, startedAt, releasesAt]
+      properties:
+        number: { type: integer, minimum: 1 }
+        startedBy: { type: string }
+        startedAt: { type: string, format: date-time }
+        releasesAt: { type: string, format: date-time, description: When the 10-minute rule frees the slot. }
+    LiveRevision:
+      type: object
+      required: [live, running]
+      properties:
+        live:
+          oneOf:
+            - $ref: '#/components/schemas/Revision'
+            - type: 'null'
+        running:
+          oneOf:
+            - $ref: '#/components/schemas/RunningRevision'
+            - type: 'null'
+    MissingFile:
+      type: object
+      required: [path, kind, langCode, appId, engine, packId]
+      properties:
+        path: { type: string, example: static/packs/0b9f…/manifest.json }
+        kind: { type: string, enum: [lang-pack, engine-pack, core-pack, icon] }
+        langCode: { type: string }
+        appId: { type: string, example: 'ftm::es' }
+        engine: { type: string }
+        packId: { type: string, description: The pack the file belongs to; for an icon, the language pack. }
 
     Role: { type: string, enum: [admin, user, contributor] }
     Channel: { type: string, enum: [development, production] }

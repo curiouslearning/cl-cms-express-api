@@ -26,6 +26,9 @@ export async function createConfiguredObjectStore(
   return createLocalObjectStore(config.dir, seed, options);
 }
 
+/** The name a publish records as its revision's bucket (spec 032): the GCS bucket's name, or `local` for a folder. */
+export const contentTargetOf = (config: ObjectStoreConfig): string => (config.driver === 'gcs' ? config.bucket : 'local');
+
 /** "the local directory data/objects" / "the GCS bucket cms-files": names the store in reports. */
 export const describeObjectStore = (config: ObjectStoreConfig): string =>
   config.driver === 'gcs' ? `the GCS bucket ${config.bucket}` : `the local directory ${config.dir}`;

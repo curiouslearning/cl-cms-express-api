@@ -22,6 +22,8 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   let inputs: LanguageAppsInputs;
   let built: LanguageAppList;
   let before: unknown;
+  let reads = 0;
+  let builtAll: LanguageAppList[] = [];
 
   given('the seeded mock repositories', async () => {
     deps = {
@@ -63,6 +65,33 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   then(/^it should equal assembling the loaded inputs of "(.*)"$/, async (code: string) => {
     expect(built).toEqual(assembleLanguageApps(await loadLanguageAppsInputs(deps, [code]), code));
     expect(built.apps.length).toBeGreaterThan(0);
+  });
+
+  given('the content-item reads are counted', () => {
+    const findAll = deps.contentItems.findAll.bind(deps.contentItems);
+    reads = 0;
+    deps = {
+      ...deps,
+      contentItems: {
+        findAll: (filter) => {
+          reads += 1;
+          return findAll(filter);
+        },
+      },
+    };
+  });
+
+  when(/^the lists of "(.*)" are built together$/, async (codes: string) => {
+    builtAll = await createLanguageAppsBuilder(deps).buildAll(list(codes));
+  });
+
+  then(/^the content items should have been read (\d+) times$/, (n: string) => {
+    expect(reads).toBe(Number(n));
+  });
+
+  and(/^the lists should be for "(.*)", each equal to building it alone$/, async (codes: string) => {
+    expect(builtAll.map((built) => built.langCode)).toEqual(list(codes));
+    for (const [i, code] of list(codes).entries()) expect(builtAll[i]).toEqual(await createLanguageAppsBuilder(deps).build(code));
   });
 
   and('the repositories should hold what they held before', async () => {

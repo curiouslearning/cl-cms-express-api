@@ -29,3 +29,5 @@ export {
 } from '@/features/apps';
 // POC (CLT-129): saved game asset requirement lists.
 export { engineRequirementVersionsTable, requirementActivationsTable } from '@/features/requirements';
+// v2 publish attempts (spec 032, CLT-209).
+export { revisionsTable } from '@/features/revisions';

@@ -1,0 +1,55 @@
+import type { revisionsTable } from './revisions.schema';
+import type { RevisionError, RevisionFile, RevisionSummary, RevisionWarning } from './revisions.types';
+
+/** A stored revision (the table row). */
+export type RevisionRecord = typeof revisionsTable.$inferSelect;
+
+/** A revision without its files: what status reads load (research R2). */
+export type RevisionHead = Omit<RevisionRecord, 'files'>;
+
+export type StartResult = { started: true; revision: RevisionHead } | { started: false; running: RevisionHead };
+
+export interface StartInput {
+  startedBy: string;
+  bucket: string;
+  startedAt: Date;
+  /** Running rows started before this are failed (`PUBLISH_TIMED_OUT`) and do not block. */
+  staleBefore: Date;
+}
+
+export interface FinishOutcome {
+  finishedAt: Date;
+  files: RevisionFile[];
+  summary: RevisionSummary;
+  warnings: RevisionWarning[];
+}
+
+export interface FailOutcome {
+  finishedAt: Date;
+  error: RevisionError;
+  files: RevisionFile[] | null;
+  summary: RevisionSummary | null;
+}
+
+/** The error a running row older than the stale limit gets when the next publish starts. */
+export const TIMED_OUT_ERROR: RevisionError = { code: 'PUBLISH_TIMED_OUT', message: 'Did not finish within 10 minutes' };
+
+export interface RevisionsRepository {
+  /** Atomic: fail stale running rows, refuse while one is running, else insert number = highest + 1 as running. */
+  start: (input: StartInput) => Promise<StartResult>;
+  /** True while revision `number` is `running` (the write fence, FR-017). */
+  holds: (number: number) => Promise<boolean>;
+  /** Marks a running revision `published`; undefined when it is no longer running (never overwrites it). */
+  finish: (number: number, outcome: FinishOutcome) => Promise<RevisionHead | undefined>;
+  /** Marks a running revision `failed`; undefined when it is no longer running (never overwrites it). */
+  fail: (number: number, outcome: FailOutcome) => Promise<RevisionHead | undefined>;
+  /** The published revision with the highest number. */
+  findLive: () => Promise<RevisionHead | undefined>;
+  /** The running revision started at or after `staleBefore`. */
+  findRunning: (staleBefore: Date) => Promise<RevisionHead | undefined>;
+  /** A revision with its files. */
+  findByNumber: (number: number) => Promise<RevisionRecord | undefined>;
+}
+
+/** The head of a record (drops `files`). */
+export const headOf = ({ files: _files, ...head }: RevisionRecord): RevisionHead => head;

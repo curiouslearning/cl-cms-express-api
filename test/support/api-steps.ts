@@ -21,11 +21,12 @@ import { ROLES } from '@/shared/auth/auth';
 import type { ErrorBody } from '@/shared/http/error-handler';
 import { LOG_LEVELS } from '@/shared/http/logging';
 import { mediaType } from '@/shared/http/media-types';
-import { createV2Validator, type PackManifest } from '@/features/v2-format';
+import { createV2Validator, iconPath, packManifestPath, type PackManifest } from '@/features/v2-format';
+import { pickLiveVersion } from '@/features/language-apps';
 import { buildZip } from './zip-fixtures';
 import { hasTestDatabase, testDatabase } from './database';
 import { decodeEverything, encodedPath } from './encoding';
-import { createTestContext, featurePath, roleFromPhrase, type TestContext, type TestObjectStore } from './test-app';
+import { createTestContext, featurePath, REVISIONS_TEST_NOW, roleFromPhrase, type TestContext, type TestObjectStore } from './test-app';
 
 /** Language pack uploads need an icon (spec 029 T008). */
 const LANG_ICON = Buffer.from(solidPng('test'));
@@ -116,7 +117,9 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     if (origin) req = req.set('Origin', origin);
     if (withCookie) req = req.set('Cookie', `${SESSION_COOKIE}=${withCookie}`);
     for (const [name, value] of Object.entries(headers)) req = req.set(name, value);
-    response = await (body === undefined ? req : req.set('Content-Type', 'application/json').send(fill(body)));
+    // A step may give its own Content-Type (spec 032: a publish body sent as text); JSON otherwise.
+    const contentType = Object.keys(headers).some((name) => name.toLowerCase() === 'content-type') ? undefined : 'application/json';
+    response = await (body === undefined ? req : (contentType === undefined ? req : req.set('Content-Type', contentType)).send(fill(body)));
     rememberCookie();
     expectNoUnresolvedReference(method, fill(url));
   };
@@ -168,11 +171,13 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     cookie = null;
   });
 
-  given(/^I sign in with a session as (an? \w+)$/, async (phrase: string) => {
+  const signInWithSession = async (phrase: string): Promise<void> => {
     identity = null;
     await send('POST', '/api/session', JSON.stringify({ email: MOCK_USERS[roleFromPhrase(phrase)] }));
     expect(last().status).toBe(201);
-  });
+  };
+
+  given(/^I sign in with a session as (an? \w+)$/, signInWithSession);
 
   given('I sign in with a session as an editor and one character of the cookie is changed', async () => {
     identity = null;
@@ -198,7 +203,7 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     await ctx.repositories.users.update(email, { role: known });
   });
 
-  given(/^I use a bearer "(.*)" token owned by "(.*)"$/, async (permission: string, owner: string) => {
+  const useBearerToken = async (permission: string, owner: string): Promise<void> => {
     const known = TOKEN_PERMISSIONS.find((p) => p === permission);
     if (!known) throw new Error(`Unknown token permission ${permission}`);
     tokenSequence += 1;
@@ -215,11 +220,121 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     });
     identity = null;
     bearer = raw;
-  });
+  };
+
+  given(/^I use a bearer "(.*)" token owned by "(.*)"$/, useBearerToken);
 
   given(/^I use the bearer credential "(.*)"$/, (raw: string) => {
     identity = null;
     bearer = raw;
+  });
+
+  // Revisions (spec 032) -------------------------------------------------------------------------------------------
+
+  /** The credentials of the spec 032 access outlines, by name. */
+  given(/^I present the credential "(.*)"$/, async (name: string) => {
+    if (name === 'none') {
+      identity = null;
+      bearer = null;
+      cookie = null;
+    } else if (name === 'a contributor session') {
+      await signInWithSession('a contributor');
+    } else if (name === 'an upload bearer token of the editor') {
+      await useBearerToken('upload', MOCK_USERS.editor);
+    } else if (name === 'an editor session and an edit token of the editor') {
+      await signInWithSession('an editor');
+      await useBearerToken('edit', MOCK_USERS.editor);
+    } else {
+      throw new Error(`Unknown credential "${name}"`);
+    }
+  });
+
+  /** The live (highest-version) pack of a slot, as the spec 029 builder picks it. */
+  const livePack = async (kind: 'engine' | 'lang', engine: string, lang?: string): Promise<ContentItemRecord> => {
+    const items = (await ctx.repositories.contentItems.findAll({ kind, engineSlug: engine, ...(lang === undefined ? {} : { langCode: lang }) })).filter(
+      (item) => item.bookSlug === '',
+    );
+    const live = pickLiveVersion(items);
+    if (!live) throw new Error(`No ${kind} pack for ${engine}${lang === undefined ? '' : `/${lang}`}`);
+    return live;
+  };
+
+  given(/^the language "(.*)" can be published with the app "(.*)"$/, async (lang: string, engine: string) => {
+    const enginePack = await livePack('engine', engine);
+    const langPack = await livePack('lang', engine, lang);
+    // Packs extracted since spec 028 have their sizes; the language pack has its icon in the content store.
+    await ctx.repositories.contentItems.insert({ ...enginePack, packBytes: 300, packFileCount: 3 });
+    await ctx.repositories.contentItems.insert({ ...langPack, packBytes: 100, packFileCount: 2, iconBytes: 2, iconSha256: 'a'.repeat(64) });
+    for (const key of [packManifestPath(enginePack.id), packManifestPath(langPack.id), iconPath(langPack.id)]) {
+      await ctx.repositories.contentObjects.putBytes(key, Buffer.from('{}'), 'application/json');
+    }
+  });
+
+  given(/^the pack manifest of the "(.*)" "(.*)" (lang|engine) pack is missing from the content store$/, async (lang: string, engine: string, kind: string) => {
+    const pack = kind === 'lang' ? await livePack('lang', engine, lang) : await livePack('engine', engine);
+    await ctx.repositories.contentObjects.delete(packManifestPath(pack.id));
+  });
+
+  given('the CDN purger fails', () => {
+    ctx.cdn.fail('timeout');
+  });
+
+  then('the CDN purger should have been asked to clear:', (rows: { path: string }[]) => {
+    expect(ctx.cdn.purges.at(-1)).toEqual(rows.map((row) => row.path));
+  });
+
+  given(/^a publish started by "(.*)" (?:(\d+) minutes ago )?is running$/, async (email: string, minutes: string | undefined) => {
+    const startedAt = new Date(REVISIONS_TEST_NOW.getTime() - Number(minutes ?? '0') * 60_000);
+    const result = await ctx.repositories.revisions.start({ startedBy: email, bucket: 'memory', startedAt, staleBefore: new Date(0) });
+    expect(result.started).toBe(true);
+  });
+
+  then(/^the content store should hold "(.*)" typed "(.*)" with Cache-Control "(.*)"$/, async (key: string, type: string, cacheControl: string) => {
+    expect(await ctx.repositories.contentObjects.get(key)).toMatchObject({ contentType: type, cacheControl });
+  });
+
+  then(/^the content store file "(.*)" should have revision (\d+)$/, async (key: string, revision: string) => {
+    const object = await ctx.repositories.contentObjects.get(key);
+    if (!object) throw new Error(`The content store has no ${key}`);
+    expect((JSON.parse(Buffer.from(object.bytes).toString('utf8')) as { revision: unknown }).revision).toBe(Number(revision));
+  });
+
+  then(/^the content store should not hold "(.*)"$/, async (key: string) => {
+    expect(await ctx.repositories.contentObjects.exists(key)).toBe(false);
+  });
+
+  then(/^the content store index should list the languages "(.*)"$/, async (codes: string) => {
+    const object = await ctx.repositories.contentObjects.get('static/v2/index.json');
+    if (!object) throw new Error('The content store has no static/v2/index.json');
+    const index = JSON.parse(Buffer.from(object.bytes).toString('utf8')) as { languages: { code: string }[] };
+    expect(index.languages.map((language) => language.code)).toEqual(codes.split(', '));
+  });
+
+  then(
+    /^revision (\d+) should have recorded the error "(.*)" with the failed path "(.*)" and the written files "(.*)"$/,
+    async (number: string, code: string, failedPath: string, written: string) => {
+      const error = (await ctx.repositories.revisions.findByNumber(Number(number)))?.error;
+      expect(error?.code).toBe(code);
+      expect(error?.details).toMatchObject({ failedPath, written: written.split(', ') });
+    },
+  );
+
+  then('the content store should hold no v2 file', async () => {
+    for (const key of ['static/v2/index.json', 'static/v2/languages/en.json', 'static/v2/languages/es.json']) {
+      expect(await ctx.repositories.contentObjects.exists(key)).toBe(false);
+    }
+  });
+
+  then(/^there should be no revision (\d+)$/, async (number: string) => {
+    expect(await ctx.repositories.revisions.findByNumber(Number(number))).toBeUndefined();
+  });
+
+  then('there should be no revision', async () => {
+    expect(await ctx.repositories.revisions.findByNumber(1)).toBeUndefined();
+  });
+
+  then(/^revision (\d+) should be "(running|published|failed)"$/, async (number: string, state: string) => {
+    expect((await ctx.repositories.revisions.findByNumber(Number(number)))?.state).toBe(state);
   });
 
   let notedObjects: string[] = [];
@@ -343,6 +458,10 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
 
   when(/^I (GET|DELETE|POST|PATCH) "([^"]*)"$/, async (method: string, url: string) => {
     await send(method, url);
+  });
+
+  when(/^I (POST|PATCH) "([^"]*)" as "([^"]*)" with:$/, async (method: string, url: string, type: string, body: string) => {
+    await send(method, url, body, undefined, cookie, { 'Content-Type': type });
   });
 
   when(/^I (POST|PATCH) "([^"]*)" with:$/, async (method: string, url: string, body: string) => {

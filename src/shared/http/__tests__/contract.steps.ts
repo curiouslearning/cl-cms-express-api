@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { Router } from 'express';
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
@@ -124,6 +124,30 @@ const accessOf = (security: SecurityRequirement[]): Access | 'unknown' => {
   return 'unknown';
 };
 
+/** Every documented operation of a contract, keyed `METHOD /path`. */
+const documentedIn = (doc: Contract): Map<string, Operation> => {
+  const operations = new Map<string, Operation>();
+  for (const [route, item] of Object.entries(doc.paths)) {
+    for (const method of HTTP_METHODS) {
+      const operation = item[method];
+      if (operation) operations.set(`${method.toUpperCase()} ${route}`, operation);
+    }
+  }
+  return operations;
+};
+
+/** The operations whose documented security differs from the access level the server mounts them with. */
+const securityMismatches = (doc: Contract, mounted: Map<string, Access>): string[] => {
+  const mismatches: string[] = [];
+  for (const [key, operation] of documentedIn(doc)) {
+    const expected = mounted.get(key);
+    if (!expected) continue;
+    const actual = accessOf(operation.security ?? doc.security ?? []);
+    if (actual !== expected) mismatches.push(`${key}: contract says ${actual}, server mounts it as ${expected}`);
+  }
+  return mismatches;
+};
+
 const steps: StepDefinitions = ({ given, then }) => {
   let contract: Contract;
   /** `METHOD path` → access level of the mount that serves it. */
@@ -131,16 +155,7 @@ const steps: StepDefinitions = ({ given, then }) => {
   /** `METHOD path` → roles its guards allow (all roles for signed-in mounts without a guard, none for public). */
   let guarded: Map<string, string[]>;
 
-  const documented = (): Map<string, Operation> => {
-    const operations = new Map<string, Operation>();
-    for (const [route, item] of Object.entries(contract.paths)) {
-      for (const method of HTTP_METHODS) {
-        const operation = item[method];
-        if (operation) operations.set(`${method.toUpperCase()} ${route}`, operation);
-      }
-    }
-    return operations;
-  };
+  const documented = (): Map<string, Operation> => documentedIn(contract);
 
   given(/^the contract in "(.*)"$/, (file: string) => {
     const parsed: unknown = parse(readFileSync(path.resolve(__dirname, '../../../..', file), 'utf8'));
@@ -198,14 +213,21 @@ const steps: StepDefinitions = ({ given, then }) => {
   });
 
   then("each operation's security should match the access level of its mount", () => {
-    const mismatches: string[] = [];
-    for (const [key, operation] of documented()) {
-      const expected = mounted.get(key);
-      if (!expected) continue;
-      const actual = accessOf(operation.security ?? contract.security ?? []);
-      if (actual !== expected) mismatches.push(`${key}: contract says ${actual}, server mounts it as ${expected}`);
-    }
-    expect(mismatches).toEqual([]);
+    expect(securityMismatches(contract, mounted)).toEqual([]);
+  });
+
+  // Spec 032 AC17: documenting a session-only operation with bearer security must fail the check above.
+  let mutated: Contract;
+
+  given(/^the contract documents "(\w+) (\S+)" with (.+)$/, (method: string, route: string, schemes: string) => {
+    mutated = structuredClone(contract);
+    const operation = mutated.paths[route]?.[method.toLowerCase() as (typeof HTTP_METHODS)[number]];
+    if (!operation) throw new Error(`${method} ${route} is not documented`);
+    operation.security = schemes.split(', ').map((name) => ({ [name]: [] }));
+  });
+
+  then(/^the security check should report "(.*)"$/, (key: string) => {
+    expect(securityMismatches(mutated, mounted).filter((mismatch) => mismatch.startsWith(`${key}:`))).toHaveLength(1);
   });
 
   then("each operation's x-roles should equal the roles its mounted guards allow", () => {
@@ -250,6 +272,30 @@ const steps: StepDefinitions = ({ given, then }) => {
       expect(routesOf(mount?.router as Router).some((route) => route.methods.includes('post'))).toBe(true);
     }
     expect(documented().has(`POST ${mountPath}`)).toBe(true);
+  });
+
+  // Spec 032 (QA T012): the codes a feature throws must be documented. Scoped to revisions; other features are not
+  // checked here yet.
+  let thrownCodes: string[] = [];
+
+  then(/^the error codes thrown in "(.*)" should be "(.*)"$/, (folder: string, expected: string) => {
+    const dir = path.resolve(__dirname, '../../../..', folder);
+    const constructor = /(?:super\(\s*(?:\d{3},\s*)?|CodedConflictError\(\s*|UnprocessableEntityError\(\s*)'([A-Z][A-Z0-9_]+)'/g;
+    const codes = new Set<string>();
+    for (const name of readdirSync(dir).filter((file) => file.endsWith('.ts'))) {
+      for (const match of readFileSync(path.join(dir, name), 'utf8').matchAll(constructor)) if (match[1]) codes.add(match[1]);
+    }
+    thrownCodes = [...codes].sort();
+    expect(thrownCodes).toEqual(expected.split(', '));
+  });
+
+  then("each of them should be in the Error schema's code enum", () => {
+    const doc = contract as unknown as Record<string, unknown>;
+    const at = (value: unknown, key: string): unknown => (isRecord(value) ? value[key] : undefined);
+    const errorProperties = at(at(at(at(at(at(doc['components'], 'schemas'), 'Error'), 'properties'), 'error'), 'properties'), 'code');
+    const documented = at(errorProperties, 'enum');
+    if (!Array.isArray(documented)) throw new Error('The Error schema has no code enum');
+    expect(thrownCodes.filter((code) => !documented.includes(code))).toEqual([]);
   });
 
   then('every operation should declare its roles', () => {
