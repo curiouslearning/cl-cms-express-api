@@ -8,9 +8,8 @@
 **Tests**: MANDATORY (constitution Principle III). Each task carries the Gherkin scenarios and step definitions that
 cover its code; no task commits failing scenarios.
 
-9 task commits (T001 to T009). One pull request. TL, PM/analyst and architect review applied (2026-11-20). **Do not
-start before Miguel has reviewed the spec** (defaults: Q1 A, Q-a yes, Q-b email only, Q-c yes; if Miguel picks Q1 B,
-add a task after T005; Q-b "store the name" adds a nullable column to T001 and a field to T003).
+9 task commits (T001 to T009). One pull request. TL, PM/analyst and architect review applied (2026-11-20). Spec approved by
+Miguel on 2026-11-20 (Q1 A, Q-a yes, Q-b email only, Q-c yes).
 
 - All tasks: `cl-cms-express-api`, `express-api-dev`, worktree `.ai-workspace/cl-cms-express-api-clt209`, branch
   `feature/032-revisions`. One commit per task, subject `<type>(revisions): <TaskID> <summary> (CLT-209)`, body

@@ -4,8 +4,8 @@
 
 **Jira**: [CLT-209](https://curiouslearning.atlassian.net/browse/CLT-209)
 
-**Input**: Feature specification from `specs/032-revisions/spec.md`. The docs follow the defaults of Q1 (A), Q-a
-(yes), Q-b (email only) and Q-c (yes).
+**Input**: Feature specification from `specs/032-revisions/spec.md`, approved 2026-11-20. Miguel decided Q1 (A),
+Q-a (yes), Q-b (email only) and Q-c (yes).
 
 ## Summary
 
@@ -168,4 +168,4 @@ added to the spec 029 live-version guard (research R1).
   `rolled_back_from` column added then), re-running `checkReferences` before `writeFiles`; refuse a revision whose
   `bucket` is not the configured one. Restoring language files after a partial failure (Q1 option B) fits there.
 - **CLT-223**: removing `src/features/publishing` does not affect this feature.
-- **Miguel**: Q1, Q-a, Q-b, Q-c (defaults applied).
+- **Miguel**: Q1, Q-a, Q-b, Q-c decided (defaults accepted, 2026-11-20).

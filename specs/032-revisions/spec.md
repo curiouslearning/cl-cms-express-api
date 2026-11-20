@@ -4,8 +4,8 @@
 
 **Created**: 2026-11-20 (TL, PM/analyst and architect review applied 2026-11-20)
 
-**Status**: Draft, waiting for Miguel's review. Four questions for Miguel (Q1, Q-a, Q-b, Q-c) each have a default
-that the docs already follow; none blocks planning.
+**Status**: Approved (2026-11-20). Miguel accepted the default of every open question (Q1 A, Q-a yes, Q-b email
+only, Q-c yes); they are recorded as decisions below.
 
 **Jira**: [CLT-209](https://curiouslearning.atlassian.net/browse/CLT-209) (T7 of the manifest v2 plan, epic
 [CLT-198](https://curiouslearning.atlassian.net/browse/CLT-198))
@@ -85,24 +85,23 @@ tools and agents are refused, as in spec 024.
 - **The request body** is optional and, when sent, must be an empty JSON object. Any field (e.g. a bucket name) is
   refused with `400`, so a caller can never choose where the files go (AC12).
 
-### Needs Miguel (each default is already applied in these docs)
+### Decided by Miguel (2026-11-20)
 
 - **Q1. A write that fails part-way leaves some language files new and `index.json` old.** Language files have fixed
   paths (`static/v2/languages/<code>.json`, spec 026), so writing them first overwrites the live ones. If a later
   write fails, `index.json` is not written (AC6) and the revision is `failed`, but the language files already written
   are live: apps that fetch them see the new app list for those languages.
-  - **A (default)**: accept it. The answer tells the editor how many languages were already updated and to publish
+  - **Decided by Miguel: A** — accept it. The answer tells the editor how many languages were already updated and to publish
     again, which finishes the job. Restoring old files belongs with rollback (CLT-220).
-  - **B**: on a write failure, put back the previous published revision's language files (stored in its revision),
+  - B (not chosen): on a write failure, put back the previous published revision's language files (stored in its revision),
     best effort, before answering. One extra task.
 - **Q-a. Failed and refused attempts take revision numbers**, so live revision numbers can skip (e.g. 3 published,
-  4 failed, 5 published). **Default: yes** (one row per attempt; "previous highest + 1" counts every row). The number
+  4 failed, 5 published). **Decided by Miguel: yes** (one row per attempt; "previous highest + 1" counts every row). The number
   in the files' `revision` is the revision's own number.
 - **Q-b. "Who started it" is the editor's email only.** The users table has no name; the session has a display name
-  from the identity provider (null for mock sign-in). **Default: email only.** Alternative: also store a nullable
-  `startedByName` from the session.
+  from the identity provider (null for mock sign-in). **Decided by Miguel: email only** (no `startedByName`).
 - **Q-c. `GET /api/revisions/live` reports a running publish** (number, who, since when, when the slot frees up).
-  **Default: yes** (applied).
+  **Decided by Miguel: yes**.
 
 ## User Scenarios & Testing *(mandatory)*
 
