@@ -24,6 +24,17 @@ const INDEX = 'static/v2/index.json';
 
 const list = (text: string): string[] => (text === '' ? [] : text.split(', '));
 
+/**
+ * Every module a source loads: `from '…'` / `from "…"`, a side-effect `import '…'`, `import(…)` and `require(…)`.
+ * A dynamic `import(…)` or `require(…)` without a string literal is reported as `<dynamic>`.
+ */
+const importsOf = (text: string): string[] =>
+  [
+    ...text.matchAll(
+      /\bfrom\s*['"]([^'"]+)['"]|\bimport\s*['"]([^'"]+)['"]|\b(?:import|require)\s*\(\s*(?:['"]([^'"]+)['"]\s*\)|[^)'"]*\))/g,
+    ),
+  ].map((match) => match[1] ?? match[2] ?? match[3] ?? '<dynamic>');
+
 const sources = (): string[] =>
   readdirSync(join(ROOT, FEATURE_FOLDER), { withFileTypes: true, recursive: true })
     .filter((entry) => entry.isFile() && entry.name.endsWith('.ts'))
@@ -221,12 +232,20 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     if (named !== undefined) expect(error.message).toContain(named);
   });
 
+  then(/^the import check should find "(.*?)" in the line "(.*)"$/, (source: string, line: string) => {
+    expect(importsOf(line)).toEqual([source]);
+  });
+
+  and(/^the text of "(.*)" should contain "(.*)"$/, (path: string, text: string) => {
+    expect(generate().get(path)).toContain(text);
+  });
+
   then(/^the v2-publish sources should import only "(.*)"$/, (allowed: string) => {
     const permitted = list(allowed);
     const files = sources();
     expect(files.length).toBeGreaterThan(0);
     for (const file of files) {
-      const imports = [...readFileSync(join(ROOT, file), 'utf8').matchAll(/from\s+'([^']+)'/g)].map((match) => match[1] ?? '');
+      const imports = importsOf(readFileSync(join(ROOT, file), 'utf8'));
       for (const source of imports) {
         expect({ file, source, ok: source.startsWith('./') || permitted.includes(source) }).toEqual({ file, source, ok: true });
       }

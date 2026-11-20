@@ -100,6 +100,10 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     if (named !== undefined) expect(thrown.message).toContain(`"${named}"`);
   });
 
+  and(/^the error should also name "(.*)"$/, (named: string) => {
+    expect(error().message).toContain(`"${named}"`);
+  });
+
   then(/^the error should be a "(.*)" whose message is "Invalid v2 file <file>: " followed by every issue$/, (name: string) => {
     const thrown = error();
     expect(thrown.name).toBe(name);

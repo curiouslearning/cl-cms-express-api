@@ -23,7 +23,8 @@ Feature: The generator never returns an invalid file (spec 031 US2, CLT-207)
     Given a snapshot with the active language "es" and one visible app
     And the app list of "es" says it is for "fr"
     When the v2 files are generated
-    Then it should fail for the file "static/v2/languages/es.json" at "/langCode" naming "fr"
+    Then it should fail for the file "static/v2/languages/es.json" at "/langCode" naming "es"
+    And the error should also name "fr"
 
   Scenario Outline: A bad revision or publish time with no publishable language names the index (US2.2)
     Given a snapshot with no publishable language, the revision <revision> and the publish time "<publishedAt>"

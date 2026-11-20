@@ -217,6 +217,8 @@ Feature: Generating the v2 files from a snapshot (spec 031, CLT-207)
     When the v2 files are generated
     Then the file of "en" should have the apps "crwp:the-cat::en, ftm::en"
     And the app "crwp:the-cat::en" of "en" should have the title "The Cat (English)"
+    And the app "crwp:the-cat::en" of "en" should have the URL "https://apps.curiouslearning.org/crwp/?book=the-cat&lang=en"
+    And the text of "static/v2/languages/en.json" should contain "https://apps.curiouslearning.org/crwp/?book=the-cat&lang=en"
     And every file should pass the v2 validator
 
   Scenario Outline: The publish rule on its own (US1.16)
@@ -230,15 +232,21 @@ Feature: Generating the v2 files from a snapshot (spec 031, CLT-207)
       | draft   | 1       | no          |
       | retired | 1       | no          |
 
-  Scenario: An empty native name is refused, naming the index and the field (US2.1, AC6)
+  Scenario Outline: An empty language name is refused, naming the index and the field (US2.1, AC6, edge cases)
     Given the languages:
-      | code | status | nativeName |
-      | en   | active |            |
+      | code | status | name   | nativeName   | englishName   |
+      | en   | active | <name> | <nativeName> | <englishName> |
     And the apps:
       | lang | engine |
       | en   | ftm    |
     When the v2 files are generated
-    Then it should fail for the file "static/v2/index.json" at "/languages/0/nativeName"
+    Then it should fail for the file "static/v2/index.json" at "<path>"
+
+    Examples:
+      | name    | nativeName | englishName | path                    |
+      | English |            | English     | /languages/0/nativeName |
+      |         | English    | English     | /languages/0/name       |
+      | English | English    |             | /languages/0/englishName |
 
   Scenario: An app that breaks the language file schema is refused, naming the file and the field (US2.4, AC6)
     Given the languages:
@@ -269,6 +277,21 @@ Feature: Generating the v2 files from a snapshot (spec 031, CLT-207)
       | user type       | /apps/0/userType     |
       | icon            | /apps/0/icon         |
       | pack size       | /apps/0/packs/1/size |
+
+  Scenario Outline: The import check finds every way of loading a module (C-003)
+    Then the import check should find "<source>" in the line "<line>"
+
+    Examples:
+      | line                                   | source       |
+      | import { a } from 'node:fs';           | node:fs      |
+      | import { a } from "node:fs";           | node:fs      |
+      | export { a } from './x';               | ./x          |
+      | import 'node:fs';                      | node:fs      |
+      | import "node:fs";                      | node:fs      |
+      | const m = await import('node:fs');     | node:fs      |
+      | const m = await import(name);          | <dynamic>    |
+      | const m = require('node:fs');          | node:fs      |
+      | const m = require(name);               | <dynamic>    |
 
   Scenario: The generator uses no database, repository, network, clock or environment (C-003, AC1)
     Then the v2-publish sources should import only "@/features/v2-format, @/features/language-apps, @/features/languages"
