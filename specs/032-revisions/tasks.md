@@ -162,7 +162,7 @@ Miguel on 2026-11-20 (Q1 A, Q-a yes, Q-b email only, Q-c yes).
     `exists`), `revisions.errors.ts` (`StorageUnavailableError`), `revisions.types.ts` (`MissingFile`,
     `InvalidFileIssue`).
 
-- [ ] T005 [US2, US3] Write-time failures: partial write, takeover fence, shutdown, outcome not recorded (AC6;
+- [X] T005 [US2, US3] Write-time failures: partial write, takeover fence, shutdown, outcome not recorded (AC6;
   FR-011, FR-017; research R6 steps 6-9, R7). `feat`.
   - **Red first** more scenarios in `revisions.service.feature` (the fake repository can be told to stop holding the
     revision at a given write; a fake `AbortController`; a recording logger):

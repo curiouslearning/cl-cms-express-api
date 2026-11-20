@@ -4,7 +4,7 @@ import type { CdnPurger } from '@/shared/cdn/cdn-purger';
 import { AppError, CodedConflictError, UnprocessableEntityError } from '@/shared/http/errors';
 import { errorFields, type Logger } from '@/shared/http/logging';
 import type { ObjectStore } from '@/shared/storage/object-store';
-import { StorageUnavailableError } from './revisions.errors';
+import { PublishInterruptedError, PublishTakenOverError, PublishWriteFailedError, StorageUnavailableError } from './revisions.errors';
 import type { RevisionHead, RevisionsRepository } from './revisions.repository';
 import type { V2SnapshotLoader } from './revisions.snapshot';
 import type {
@@ -80,7 +80,7 @@ const byLanguageAppPath = (a: MissingFile, b: MissingFile): number =>
   a.langCode.localeCompare(b.langCode) || a.appId.localeCompare(b.appId) || a.path.localeCompare(b.path);
 
 export function createRevisionsService(deps: RevisionsServiceDeps): RevisionsService {
-  const { repository, contentObjects, bucket, purger, loadSnapshot, now, logger } = deps;
+  const { repository, contentObjects, bucket, purger, loadSnapshot, now, shutdownSignal, logger } = deps;
   const validator = deps.validator ?? createV2Validator();
   const encoder = new TextEncoder();
 
@@ -108,20 +108,32 @@ export function createRevisionsService(deps: RevisionsServiceDeps): RevisionsSer
     return candidates.filter((candidate) => !present.has(candidate.path)).sort(byLanguageAppPath);
   };
 
-  const put = async (file: GeneratedFile): Promise<void> => {
-    await contentObjects.putBytes(file.path, file.bytes, JSON_CONTENT_TYPE, { cacheControl: JSON_CACHE_CONTROL });
+  /** The write fence (FR-017): still holding the revision, and the server not shutting down. */
+  const fence = async (number: number, written: readonly string[]): Promise<void> => {
+    if (shutdownSignal?.aborted) throw new PublishInterruptedError(number, written);
+    if (!(await repository.holds(number))) throw new PublishTakenOverError(number, written, false);
   };
 
-  const writeFiles = async (_number: number, files: readonly GeneratedFile[]): Promise<string[]> => {
+  const put = async (number: number, file: GeneratedFile, written: readonly string[]): Promise<void> => {
+    try {
+      await contentObjects.putBytes(file.path, file.bytes, JSON_CONTENT_TYPE, { cacheControl: JSON_CACHE_CONTROL });
+    } catch {
+      throw new PublishWriteFailedError(number, file.path, written);
+    }
+  };
+
+  const writeFiles = async (number: number, files: readonly GeneratedFile[]): Promise<string[]> => {
     const index = files.find((file) => file.path === indexPath());
     if (index === undefined) throw new Error('The files to write have no index.json');
     const written: string[] = [];
+    await fence(number, written);
     for (const file of files) {
       if (file === index) continue;
-      await put(file);
+      await put(number, file, written);
       written.push(file.path);
     }
-    await put(index);
+    await fence(number, written);
+    await put(number, index, written);
     return written;
   };
 
@@ -221,7 +233,8 @@ export function createRevisionsService(deps: RevisionsServiceDeps): RevisionsSer
       try {
         outcome = await attempt(number, startedAt, record);
       } catch (error: unknown) {
-        // Recorded with the code the caller gets.
+        // A takeover already failed the revision; anything else is recorded with the code the caller gets.
+        if (error instanceof PublishTakenOverError) throw error;
         await failRevision(
           number,
           error instanceof AppError
@@ -232,8 +245,16 @@ export function createRevisionsService(deps: RevisionsServiceDeps): RevisionsSer
         throw error;
       }
       const files = outcome.files.map(({ path, json }) => ({ path, json }));
-      const head = await repository.finish(number, { finishedAt: now(), files, summary: outcome.summary, warnings: outcome.warnings });
-      if (head === undefined) throw new Error(`Revision ${String(number)} is no longer running`);
+      let head: RevisionHead | undefined;
+      try {
+        head = await repository.finish(number, { finishedAt: now(), files, summary: outcome.summary, warnings: outcome.warnings });
+      } catch (error: unknown) {
+        logger.error('a publish wrote its files but its revision could not be recorded', { revision: number, ...errorFields(error, false) });
+        throw error;
+      }
+      if (head === undefined) {
+        throw new PublishTakenOverError(number, outcome.files.slice(0, -1).map((file) => file.path), true);
+      }
       return toRevision(head);
     },
 

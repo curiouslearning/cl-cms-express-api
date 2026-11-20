@@ -267,3 +267,118 @@ Feature: Publishing the v2 files (spec 032, CLT-209)
     Then the publish should fail with the unexpected error "database is down"
     And revision 1 should be "failed"
     And revision 1 should have the error "INTERNAL_ERROR"
+
+  Scenario: A write that fails part-way leaves index.json old and tells the editor what is live (AC6, AC13 partial write failure)
+    Given revisions exist:
+      | number | state     |
+      | 1      | published |
+    And the CMS has the languages:
+      | code | status | apps |
+      | en   | active | ftm  |
+      | es   | active | ftm  |
+    And the content bucket fails its 2nd write
+    When "editor@curiouslearning.org" publishes
+    Then the publish should be refused with 503 "PUBLISH_WRITE_FAILED"
+    And the error message should be "Publish stopped part-way: 1 language(s) were already updated for app users. Publish again to finish."
+    And the error details should be:
+      """
+      { "revision": 2, "failedPath": "static/v2/languages/es.json", "written": ["static/v2/languages/en.json"],
+        "liveChanged": true }
+      """
+    And the content bucket should have been written in order:
+      | path                        |
+      | static/v2/languages/en.json |
+    And revision 2 should be "failed"
+    And the purger should not have been asked
+    And the status should be:
+      """
+      { "live": { "number": 1, "state": "published", "startedBy": "editor@curiouslearning.org",
+                  "startedAt": "2026-11-20T09:00:00.000Z", "finishedAt": "2026-11-20T09:00:00.000Z",
+                  "summary": { "languageCount": 1, "appCount": 1 }, "warnings": [] },
+        "running": null }
+      """
+
+  Scenario: A first write that fails changes nothing live
+    Given no revision exists
+    And the CMS has the languages:
+      | code | status | apps |
+      | es   | active | ftm  |
+    And the content bucket fails its 1st write
+    When "editor@curiouslearning.org" publishes
+    Then the publish should be refused with 503 "PUBLISH_WRITE_FAILED"
+    And the error message should be "Publish failed before anything was written. Publish again."
+    And the error details should be:
+      """
+      { "revision": 1, "failedPath": "static/v2/languages/es.json", "written": [], "liveChanged": false }
+      """
+
+  Scenario: A publish taken over before its first write writes nothing (FR-017)
+    Given no revision exists
+    And the CMS has the languages:
+      | code | status | apps |
+      | es   | active | ftm  |
+    And the publish is taken over before the first write
+    When "editor@curiouslearning.org" publishes
+    Then the publish should be refused with 409 "PUBLISH_TAKEN_OVER"
+    And the error message should be "This publish took longer than 10 minutes and another one took over; nothing was written."
+    And the error details should be:
+      """
+      { "revision": 1, "written": [], "indexWritten": false }
+      """
+    And nothing should have been written
+    And revision 1 should be "running"
+
+  Scenario: A publish taken over after its language files does not write index.json (FR-017)
+    Given no revision exists
+    And the CMS has the languages:
+      | code | status | apps |
+      | es   | active | ftm  |
+    And the publish is taken over before index.json
+    When "editor@curiouslearning.org" publishes
+    Then the publish should be refused with 409 "PUBLISH_TAKEN_OVER"
+    And the error message should mention "1 language file(s) were already written and are live"
+    And the error details should be:
+      """
+      { "revision": 1, "written": ["static/v2/languages/es.json"], "indexWritten": false }
+      """
+    And the content bucket should have been written in order:
+      | path                        |
+      | static/v2/languages/es.json |
+
+  Scenario: A publish taken over after index.json was written says so (FR-017)
+    Given no revision exists
+    And the CMS has the languages:
+      | code | status | apps |
+      | es   | active | ftm  |
+    And the publish is taken over after index.json is written
+    When "editor@curiouslearning.org" publishes
+    Then the publish should be refused with 409 "PUBLISH_TAKEN_OVER"
+    And the error details should be:
+      """
+      { "revision": 1, "written": ["static/v2/languages/es.json"], "indexWritten": true }
+      """
+    And the error message should mention "index.json and 1 language file(s) are live"
+
+  Scenario: A publish during shutdown writes nothing and is recorded as interrupted (FR-017)
+    Given no revision exists
+    And the CMS has the languages:
+      | code | status | apps |
+      | es   | active | ftm  |
+    And the server is shutting down
+    When "editor@curiouslearning.org" publishes
+    Then the publish should be refused with 503 "PUBLISH_INTERRUPTED"
+    And the error message should be "The server is restarting. Publish again in a minute."
+    And nothing should have been written
+    And revision 1 should be "failed"
+    And revision 1 should have the error "PUBLISH_INTERRUPTED"
+
+  Scenario: A database error while recording a written publish is logged with its number
+    Given no revision exists
+    And the CMS has the languages:
+      | code | status | apps |
+      | es   | active | ftm  |
+    And recording the outcome fails with a database error
+    When "editor@curiouslearning.org" publishes
+    Then the publish should fail with the unexpected error "connection to the database was lost"
+    And the logger should have one error line naming revision 1
+    And revision 1 should be "running"
