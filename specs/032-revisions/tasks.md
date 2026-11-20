@@ -248,7 +248,7 @@ Miguel on 2026-11-20 (Q1 A, Q-a yes, Q-b email only, Q-c yes).
     9. (AC11) after a publish, a contributor's `GET /api/revisions/live` → number, `startedBy`, `startedAt`,
        `finishedAt`, summary, warnings; `running` null.
 
-- [ ] T008 [US5] Negative contract test: bearer security on `POST /api/revisions` fails the check (AC17; FR-016;
+- [X] T008 [US5] Negative contract test: bearer security on `POST /api/revisions` fails the check (AC17; FR-016;
   research R9). `test`. Depends on T006 (the openapi entry).
   - **Red first** `src/shared/http/__tests__/contract.feature`: Scenario Outline "Documenting a session-only operation
     with bearer security fails the contract check" — `Given the contract documents "POST /api/revisions" with
