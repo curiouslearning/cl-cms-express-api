@@ -24,3 +24,9 @@ Feature: Loading the inputs of language app lists (spec 029, CLT-206)
     Then it should equal assembling the loaded inputs of "en"
     And the repositories should hold what they held before
     And the override "es/crwp:old-book" should still be stored
+
+  Scenario: Building several languages loads the inputs once (spec 032, the publish snapshot)
+    Given the content-item reads are counted
+    When the lists of "es, en" are built together
+    Then the content items should have been read 3 times
+    And the lists should be for "es, en", each equal to building it alone

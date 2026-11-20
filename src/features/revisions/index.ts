@@ -5,3 +5,5 @@ export { createPostgresRevisionsRepository } from './revisions.repository.postgr
 export { revisionsTable } from './revisions.schema';
 export { REVISION_STATES } from './revisions.types';
 export type { RevisionState } from './revisions.types';
+export { createV2SnapshotLoader } from './revisions.snapshot';
+export type { V2SnapshotLoader, V2SnapshotLoaderDeps } from './revisions.snapshot';

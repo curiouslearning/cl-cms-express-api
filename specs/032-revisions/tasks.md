@@ -84,7 +84,7 @@ Miguel on 2026-11-20 (Q1 A, Q-a yes, Q-b email only, Q-c yes).
     where they name the head, rolled-back lists gain it at the front, `of 27` → `of 28`; lines that roll back to 0026
     on purpose stay, expectations checked).
 
-- [ ] T002 [US1] `buildAll` on the language-apps builder and the snapshot loader (FR-005; research R4). `feat`.
+- [X] T002 [US1] `buildAll` on the language-apps builder and the snapshot loader (FR-005; research R4). `feat`.
   - **Red first**:
     - `src/features/language-apps/__tests__/language-apps.load.feature` (+ steps): `buildAll(['es', 'fr'])` loads the
       inputs once (the content-items fake counts `findAll` calls: 3, one per kind) and returns the two lists in the
