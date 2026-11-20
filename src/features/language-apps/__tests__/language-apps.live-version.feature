@@ -19,6 +19,7 @@ Feature: One function chooses the live version of a pack slot (spec 029, CLT-206
 
   Scenario: The guarded folders choose versions only through pickLiveVersion
     Then the guarded folders should include "src/features/language-apps"
+    And the guarded folders should include "src/features/v2-publish"
     And no source in the guarded folders other than the live-version file should read a status or compare versions
 
   Scenario Outline: The guard recognises a version choice made elsewhere

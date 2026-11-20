@@ -15,7 +15,7 @@ export function pickLiveVersion<T extends { version: number; id: string }>(versi
 
 /**
  * Source folders whose code must not choose versions itself (no reading a pack's `status`, no comparing `version`s):
- * they call {@link pickLiveVersion}. `__tests__/language-apps.live-version.feature` checks them. The v2 generator (T6)
- * and the preview (T19) add their folders here.
+ * they call {@link pickLiveVersion}. `__tests__/language-apps.live-version.feature` checks them. The v2 generator (T6,
+ * spec 031) is here; the preview (T19) adds its folder.
  */
-export const LIVE_VERSION_GUARDED_FOLDERS: readonly string[] = ['src/features/language-apps'];
+export const LIVE_VERSION_GUARDED_FOLDERS: readonly string[] = ['src/features/language-apps', 'src/features/v2-publish'];

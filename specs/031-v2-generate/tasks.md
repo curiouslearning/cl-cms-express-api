@@ -27,7 +27,7 @@ fixes are applied (2026-11-20). **Do not start before Miguel has reviewed the sp
 
 ## Phase 1: User Story 1 - The files to publish come from one function (P1)
 
-- [ ] T001 [US1] Add `generateV2Files` and `isPublishableLanguage`: publish selection, field mapping, validation and
+- [X] T001 [US1] Add `generateV2Files` and `isPublishableLanguage`: publish selection, field mapping, validation and
   the generator's own error paths (AC1-AC6, AC8-AC11; FR-001 to FR-010, C-001 to C-003; research R1 to R7, R9 to
   R11). `feat`.
   - **Red first** `src/features/v2-publish/__tests__/v2-publish.generate.feature` + `v2-publish.generate.steps.ts`
