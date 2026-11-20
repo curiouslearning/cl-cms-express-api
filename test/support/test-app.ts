@@ -65,7 +65,12 @@ export interface TestContext {
   dispose: () => void;
   /** Google's key document as the Firebase verifier sees it (authProvider `firebase` only). */
   firebaseKeys: FakeKeyServer;
+  /** The CDN purger the publish calls (spec 032): what it was asked to clear, and a switch to make it fail. */
+  cdn: { purges: string[][]; fail: (message: string) => void };
 }
+
+/** The publish clock in API scenarios (spec 032): revisions start and finish at this instant. */
+export const REVISIONS_TEST_NOW = new Date('2026-11-20T09:30:00.000Z');
 
 /**
  * The object-store driver behind the app: `memory` (default), `local` (a fresh temporary directory) or `gcs` (the GCS
@@ -145,6 +150,14 @@ export function createTestContext({
       : undefined;
   const logs: string[] = [];
   let draining = false;
+  const purges: string[][] = [];
+  let purgeFailure: string | undefined;
+  const purger = {
+    purge: (paths: readonly string[]): Promise<void> => {
+      purges.push([...paths]);
+      return purgeFailure === undefined ? Promise.resolve() : Promise.reject(new Error(purgeFailure));
+    },
+  };
   const onPostgres = hasTestDatabase();
   const schemas = createStubSchemaServer();
   const ownPool = onPostgres && poolMax !== undefined ? createDatabase({ url: testDatabaseUrl(), poolMax, idleMs: 10_000, connectTimeoutMs: 5_000 }) : undefined;
@@ -177,6 +190,7 @@ export function createTestContext({
     ...(upsert ? { libraryUpsert: upsert } : {}),
     ...(packLimits ? { packLimits } : {}),
     ...(shutdownSignal ? { shutdownSignal } : {}),
+    revisions: { purger, now: () => new Date(REVISIONS_TEST_NOW) },
   }, { extraMounts });
   return {
     app,
@@ -187,6 +201,12 @@ export function createTestContext({
     restart: start,
     logs,
     firebaseKeys,
+    cdn: {
+      purges,
+      fail: (message) => {
+        purgeFailure = message;
+      },
+    },
     drain: () => {
       draining = true;
     },

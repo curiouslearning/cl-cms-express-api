@@ -1,4 +1,13 @@
 // Revisions (spec 032, CLT-209): publish the v2 files to the content bucket and record each attempt as a revision.
+import type { Router } from 'express';
+import { createRevisionsRouter } from './revisions.routes';
+import { createRevisionsService, type RevisionsServiceDeps } from './revisions.service';
+
+/** Composition root of the feature: `POST /api/revisions` (publish) and `GET /api/revisions/live`. */
+export function revisionsModule(deps: RevisionsServiceDeps): Router {
+  return createRevisionsRouter(createRevisionsService(deps));
+}
+
 export type { RevisionHead, RevisionRecord, RevisionsRepository, StartResult } from './revisions.repository';
 export { createMockRevisionsRepository } from './revisions.repository.mock';
 export { createPostgresRevisionsRepository } from './revisions.repository.postgres';

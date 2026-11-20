@@ -9,7 +9,7 @@ import { describeDatabaseError, markDatabaseDeployment } from '@/shared/db/start
 import { createLogger } from '@/shared/http/logging';
 import { loadEnvFile } from '@/shared/runtime/env-file';
 import { createShutdown } from '@/shared/runtime/shutdown';
-import { createConfiguredObjectStore } from '@/shared/storage/object-store-config';
+import { createConfiguredObjectStore, type ObjectStoreConfig } from '@/shared/storage/object-store-config';
 
 // Before validation: `.env` (or ENV_FILE) fills in what the real environment does not set.
 loadEnvFile(process.env['ENV_FILE'] ?? '.env');
@@ -45,11 +45,16 @@ let draining = false;
 const shutdown = new AbortController();
 
 // X-Mock-User is never honoured by the server entry (only the Jest harness enables it): see appOptionsFromEnv.
+/** The name a revision records for the content store it writes to (spec 032). */
+const contentTargetOf = (config: ObjectStoreConfig): string => (config.driver === 'gcs' ? config.bucket : 'local');
+
 const app = createApp({
   repositories,
   ...appOptionsFromEnv(env),
   logger,
   shutdownSignal: shutdown.signal,
+  // Recorded on each revision (spec 032 research R12): the GCS content bucket's name, or `local` for the folder.
+  revisions: { contentTarget: contentTargetOf(contentConfigOf(env).storeConfig) },
   // Postgres mode: readiness also runs `select 1` (within the 2 s readiness timeout).
   readiness: { isDraining: () => draining, checks: database ? { database: database.ping } : {} },
 });

@@ -189,7 +189,7 @@ Miguel on 2026-11-20 (Q1 A, Q-a yes, Q-b email only, Q-c yes).
 
 ## Phase 3: HTTP
 
-- [ ] T006 [US4, US5] Routes, mount, wiring, OpenAPI and access scenarios (AC1, AC10 via the fixtures, AC11, AC12,
+- [X] T006 [US4, US5] Routes, mount, wiring, OpenAPI and access scenarios (AC1, AC10 via the fixtures, AC11, AC12,
   AC14-AC16; FR-001, FR-002, FR-014 to FR-016; research R8, R10, R12; contracts/revisions-api.md). `feat`.
   - **Red first** `src/features/revisions/__tests__/revisions.access.api.feature` + `.steps.ts` (`bindApiFeature`),
     on the fixtures (no language publishable), with the steps `Then there should be no revision` and

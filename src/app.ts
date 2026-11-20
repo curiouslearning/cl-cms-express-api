@@ -10,16 +10,19 @@ import { manifestsModule } from '@/features/manifests';
 import { createMcpRegistry, mcpRequestLimiter, mcpRouter, setMcpContext, type McpConfig, type McpRegistry } from '@/features/mcp';
 import { createBearerStrategy, createTokenPrincipalResolver, createTokenVerifier, mcpTokensModule } from '@/features/mcp-tokens';
 import { mcpOAuthModule, OAUTH_ACCESS_PREFIX, resourceMetadataUrl } from '@/features/mcp-oauth';
+import { createLanguageAppsBuilder } from '@/features/language-apps';
 import { createApplyGate, libraryModule, libraryTools, type LibraryAssetRecord, type RegistryAsset } from '@/features/library';
 import { phonicsModule, phonicsReferenceProjector, PUBLIC_GRAPHEME_AUDIO_PATH, PUBLIC_WORD_AUDIO_PATH } from '@/features/phonics';
 import { SeedLanguageFromTemplate } from '@/workflows/seed-language-from-template';
 import { previewsModule } from '@/features/previews';
 import { publishingModule } from '@/features/publishing';
+import { createV2SnapshotLoader, revisionsModule } from '@/features/revisions';
 import { sessionModule, type AuthProviderName, type FirebaseAuthOptions } from '@/features/session';
 import { createTestHeaderStrategy, ensureTestAllowlist, usersModule } from '@/features/users';
 import { createAuthProvider, headersOf, requireAuth, requireSession, type AuthProvider, type AuthStrategy } from '@/shared/auth/auth';
 import type { AssetType } from '@/shared/data/asset-registry';
 import type { Repositories } from '@/shared/data/repositories';
+import { createNoopCdnPurger, type CdnPurger } from '@/shared/cdn/cdn-purger';
 import { createCors, type CorsOptions } from '@/shared/http/cors';
 import { errorHandler, notFoundHandler } from '@/shared/http/error-handler';
 import { createLogger, requestLogger, type Logger } from '@/shared/http/logging';
@@ -78,6 +81,12 @@ export interface AppDeps {
    * remove what they wrote and answer 503 (spec 028, FR-017). Never tied to a client connection.
    */
   shutdownSignal?: AbortSignal | undefined;
+  /**
+   * Publishing (spec 032): the CDN purger (default: does nothing until CLT-216), the publish clock (default: the real
+   * one) and the name recorded as each revision's bucket (`contentTarget`: the GCS content bucket, `local`, or the
+   * default `memory`). Never decides where files go: that is `repositories.contentObjects`.
+   */
+  revisions?: { purger?: CdnPurger; now?: () => Date; contentTarget?: string } | undefined;
 }
 
 export interface RateLimits {
@@ -201,6 +210,7 @@ export type CmsDeps = Pick<
   | 'libraryUpsert'
   | 'packLimits'
   | 'shutdownSignal'
+  | 'revisions'
 >;
 
 export interface Cms {
@@ -230,6 +240,7 @@ export function buildCms({
   libraryUpsert = { concurrency: 1 },
   packLimits,
   shutdownSignal,
+  revisions: revisionsDeps,
 }: CmsDeps): Cms {
   // One gate for the process: only `concurrency` library imports apply at once (research R19).
   const upsertGate = createApplyGate({ size: libraryUpsert.concurrency, ...(libraryUpsert.waitMs === undefined ? {} : { waitMs: libraryUpsert.waitMs }) });
@@ -509,6 +520,24 @@ export function buildCms({
     },
     { path: PUBLIC_WORD_AUDIO_PATH, access: 'public', router: phonics.publicWordAudio, anyOrigin: true, cacheControl: 'no-cache' },
     { path: '/api/publishing', access: 'signed-in', router: publishing.router },
+    // v2 publish (spec 032): POST is session-only and editor-only on the route; GET /live is for anyone signed in.
+    {
+      path: '/api/revisions',
+      access: 'signed-in',
+      router: revisionsModule({
+        repository: repos.revisions,
+        contentObjects: repos.contentObjects,
+        bucket: revisionsDeps?.contentTarget ?? 'memory',
+        purger: revisionsDeps?.purger ?? createNoopCdnPurger(),
+        now: revisionsDeps?.now ?? (() => new Date()),
+        shutdownSignal,
+        logger,
+        loadSnapshot: createV2SnapshotLoader({
+          languages: repos.languages,
+          apps: createLanguageAppsBuilder({ contentItems: repos.contentItems, engines: repos.engines, overrides: repos.languageAppOverrides }),
+        }),
+      }),
+    },
     // Public: the unguessable token is the capability, and sandboxed previews cannot send the session.
     { path: '/api/previews', access: 'public', router: previews.router },
   ];

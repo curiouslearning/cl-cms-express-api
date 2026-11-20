@@ -168,11 +168,13 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     cookie = null;
   });
 
-  given(/^I sign in with a session as (an? \w+)$/, async (phrase: string) => {
+  const signInWithSession = async (phrase: string): Promise<void> => {
     identity = null;
     await send('POST', '/api/session', JSON.stringify({ email: MOCK_USERS[roleFromPhrase(phrase)] }));
     expect(last().status).toBe(201);
-  });
+  };
+
+  given(/^I sign in with a session as (an? \w+)$/, signInWithSession);
 
   given('I sign in with a session as an editor and one character of the cookie is changed', async () => {
     identity = null;
@@ -198,7 +200,7 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     await ctx.repositories.users.update(email, { role: known });
   });
 
-  given(/^I use a bearer "(.*)" token owned by "(.*)"$/, async (permission: string, owner: string) => {
+  const useBearerToken = async (permission: string, owner: string): Promise<void> => {
     const known = TOKEN_PERMISSIONS.find((p) => p === permission);
     if (!known) throw new Error(`Unknown token permission ${permission}`);
     tokenSequence += 1;
@@ -215,11 +217,41 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     });
     identity = null;
     bearer = raw;
-  });
+  };
+
+  given(/^I use a bearer "(.*)" token owned by "(.*)"$/, useBearerToken);
 
   given(/^I use the bearer credential "(.*)"$/, (raw: string) => {
     identity = null;
     bearer = raw;
+  });
+
+  // Revisions (spec 032) -------------------------------------------------------------------------------------------
+
+  /** The credentials of the spec 032 access outlines, by name. */
+  given(/^I present the credential "(.*)"$/, async (name: string) => {
+    if (name === 'none') {
+      identity = null;
+      bearer = null;
+      cookie = null;
+    } else if (name === 'a contributor session') {
+      await signInWithSession('a contributor');
+    } else if (name === 'an upload bearer token of the editor') {
+      await useBearerToken('upload', MOCK_USERS.editor);
+    } else if (name === 'an editor session and an edit token of the editor') {
+      await signInWithSession('an editor');
+      await useBearerToken('edit', MOCK_USERS.editor);
+    } else {
+      throw new Error(`Unknown credential "${name}"`);
+    }
+  });
+
+  then('there should be no revision', async () => {
+    expect(await ctx.repositories.revisions.findByNumber(1)).toBeUndefined();
+  });
+
+  then(/^revision (\d+) should be "(running|published|failed)"$/, async (number: string, state: string) => {
+    expect((await ctx.repositories.revisions.findByNumber(Number(number)))?.state).toBe(state);
   });
 
   let notedObjects: string[] = [];
