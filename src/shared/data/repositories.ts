@@ -77,6 +77,11 @@ import {
   type SessionsRepository,
 } from '@/features/session';
 import { createMockUsersRepository, createPostgresUsersRepository, type UsersRepository } from '@/features/users';
+import {
+  createMockRevisionsRepository,
+  createPostgresRevisionsRepository,
+  type RevisionsRepository,
+} from '@/features/revisions';
 import { assertContentKey } from '@/features/v2-format';
 import type { Database } from '@/shared/db/client';
 import { createMemoryObjectStore, type ObjectStore } from '@/shared/storage/object-store';
@@ -111,6 +116,8 @@ export interface Repositories {
   library: LibraryRepository;
   /** Saved game asset requirement lists (CLT-129 POC). */
   requirements: RequirementsRepository;
+  /** v2 publish attempts (spec 032): the publish lock and the live revision. */
+  revisions: RevisionsRepository;
   /** The registry writer of the library's own table, for the one workflow that writes registry entries in a unit (spec 021 R18). */
   registryWriter: AssetRegistryWriter<UnitHandle>;
   /** All-or-nothing units over several repositories (spec 021): the transaction a bulk write owns. */
@@ -186,6 +193,7 @@ export const createMockRepositories = (): Repositories => {
     apps,
     library: registry.repository,
     requirements: createMockRequirementsRepository(),
+    revisions: createMockRevisionsRepository(),
     unitOfWork: createMockUnitOfWork(lockLanguage),
     registryWriter: registry.writer as unknown as AssetRegistryWriter<UnitHandle>,
     objects: createMemoryObjectStore(contentItemBlobs()),
@@ -234,6 +242,7 @@ export const createPostgresRepositories = (db: Database): Repositories => ({
     countReferences: countReferencesIn,
   }),
   requirements: createPostgresRequirementsRepository(db),
+  revisions: createPostgresRevisionsRepository(db),
   unitOfWork: createPostgresUnitOfWork(db),
   registryWriter: createPostgresRegistryWriter() as unknown as AssetRegistryWriter<UnitHandle>,
   objects: createMemoryObjectStore(contentItemBlobs()),

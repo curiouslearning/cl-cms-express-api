@@ -16,7 +16,7 @@
 | `error` | `json` | yes | `RevisionError` when `failed`, else null. |
 
 Index: `revisions_one_running` — `UNIQUE (state) WHERE state = 'running'` (at most one running publish, AC9). The
-generated SQL must contain `WHERE "state" = 'running'` (checked in T001).
+generated SQL has `WHERE "revisions"."state" = 'running'` (drizzle qualifies the column; checked in T001).
 
 Down `drizzle/down/0027_revisions.sql`: `-- guard: table revisions` + `DROP TABLE "revisions";` (a rollback past 0027
 after any publish needs `--allow-data-loss`; a seeded database has no revisions). Expand-only: the previous image

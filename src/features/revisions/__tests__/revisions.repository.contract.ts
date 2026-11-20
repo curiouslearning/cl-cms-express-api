@@ -1,0 +1,204 @@
+import type { StepDefinitions } from 'jest-cucumber';
+import type { RevisionHead, RevisionRecord, RevisionsRepository, StartResult } from '../revisions.repository';
+import type { RevisionFile, RevisionState } from '../revisions.types';
+
+/** Builds a fresh repository holding exactly these rows. */
+export type RevisionsRepositoryFactory = (rows: RevisionRecord[]) => Promise<RevisionsRepository>;
+
+/** `09:30` → 2026-11-20T09:30:00.000Z. */
+export const at = (time: string): Date => new Date(`2026-11-20T${time}:00.000Z`);
+
+/** Two files whose JSON key order is not alphabetical, so a store that sorts keys is caught. */
+const TWO_FILES: RevisionFile[] = [
+  { path: 'static/v2/languages/es.json', json: { schemaVersion: 2, revision: 1, langCode: 'es', apps: [{ zeta: 1, alpha: 2 }] } },
+  { path: 'static/v2/index.json', json: { schemaVersion: 2, revision: 1, publishedAt: '2026-11-20T09:25:00.000Z', languages: [] } },
+];
+const MISSING_DETAILS = { revision: 1, missing: [{ path: 'static/icons/x.png', kind: 'icon' }] };
+
+/** A seed row from a table row: only number, state and start time vary; the rest has defaults. */
+const seedRow = (row: Record<string, string>): RevisionRecord => {
+  const state = (row['state'] ?? 'running') as RevisionState;
+  const startedAt = at(row['startedAt'] ?? '09:00');
+  return {
+    number: Number(row['number']),
+    state,
+    startedBy: row['startedBy'] ?? 'editor@curiouslearning.org',
+    bucket: 'memory',
+    startedAt,
+    finishedAt: state === 'running' ? null : new Date(startedAt.getTime() + 60_000),
+    files: null,
+    summary: null,
+    warnings: [],
+    error: state === 'failed' ? { code: 'NOTHING_TO_PUBLISH', message: 'seeded' } : null,
+  };
+};
+
+/** The contract every RevisionsRepository implementation must pass (revisions.repository.feature). */
+export const revisionsRepositoryContract =
+  (factory: RevisionsRepositoryFactory): StepDefinitions =>
+  ({ given, when, then, and }) => {
+    let repo: RevisionsRepository;
+    let started: StartResult | undefined;
+    let pair: StartResult[] = [];
+    let answer: RevisionHead | undefined;
+
+    const stored = async (number: number): Promise<RevisionRecord> => {
+      const row = await repo.findByNumber(number);
+      if (!row) throw new Error(`No revision ${String(number)}`);
+      return row;
+    };
+    const startPublish = async (startedBy: string, bucket: string, time: string, stale: string): Promise<void> => {
+      started = await repo.start({ startedBy, bucket, startedAt: at(time), staleBefore: at(stale) });
+    };
+
+    given('a revisions repository holding no revision', async () => {
+      repo = await factory([]);
+    });
+
+    given('a revisions repository holding:', async (table: Record<string, string>[]) => {
+      repo = await factory(table.map(seedRow));
+    });
+
+    // Bound once: auto-binding refuses a step text that two definitions match (used as Given and as When).
+    when(/^a publish by "(.*)" to "(.*)" starts at (\S+) with stale before (\S+)$/, startPublish);
+
+    when(/^two publishes start at once at (\S+) with stale before (\S+)$/, async (time: string, stale: string) => {
+      pair = await Promise.all(
+        ['editor@curiouslearning.org', 'admin@curiouslearning.org'].map((startedBy) =>
+          repo.start({ startedBy, bucket: 'memory', startedAt: at(time), staleBefore: at(stale) }),
+        ),
+      );
+    });
+
+    when(
+      /^revision (\d+) finishes at (\S+) with two files, (\d+) languages, (\d+) apps and a "(.*)" warning$/,
+      async (number: string, time: string, languages: string, apps: string, code: string) => {
+        answer = await repo.finish(Number(number), {
+          finishedAt: at(time),
+          files: TWO_FILES,
+          summary: { languageCount: Number(languages), appCount: Number(apps) },
+          warnings: [{ code: code as 'CDN_PURGE_FAILED', message: 'The CDN cache could not be cleared: boom' }],
+        });
+      },
+    );
+
+    when(/^revision (\d+) fails at (\S+) with the error "(.*)" and two files$/, async (number: string, time: string, code: string) => {
+      answer = await repo.fail(Number(number), {
+        finishedAt: at(time),
+        error: { code, message: 'Files are missing', details: MISSING_DETAILS },
+        files: TWO_FILES,
+        summary: { languageCount: 1, appCount: 1 },
+      });
+    });
+
+    when(/^I change the files and warnings of revision (\d+) as read back$/, async (number: string) => {
+      const row = await stored(Number(number));
+      row.files?.reverse();
+      row.warnings.push({ code: 'CDN_PURGE_FAILED', message: 'changed' });
+    });
+
+    then(/^it should have started as revision (\d+)$/, (number: string) => {
+      expect(started?.started).toBe(true);
+      if (started?.started) expect(started.revision.number).toBe(Number(number));
+    });
+
+    then(
+      /^it should not have started because revision (\d+) by "(.*)" started at (\S+) is running$/,
+      (number: string, by: string, time: string) => {
+        expect(started?.started).toBe(false);
+        if (started && !started.started) {
+          expect(started.running).toMatchObject({ number: Number(number), startedBy: by, startedAt: at(time), state: 'running' });
+          expect(started.running).not.toHaveProperty('files');
+        }
+      },
+    );
+
+    then(/^exactly one should have started, as revision (\d+), and the other should name revision (\d+) as running$/, (number: string, other: string) => {
+      const winners = pair.flatMap((result) => (result.started ? [result.revision.number] : []));
+      const losers = pair.flatMap((result) => (result.started ? [] : [result.running.number]));
+      expect(winners).toEqual([Number(number)]);
+      expect(losers).toEqual([Number(other)]);
+    });
+
+    then(/^the repository should hold the revisions "(.*)"$/, async (numbers: string) => {
+      const wanted = numbers.split(', ').map(Number);
+      for (const number of wanted) expect(await repo.findByNumber(number)).toBeDefined();
+      expect(await repo.findByNumber(Math.max(...wanted) + 1)).toBeUndefined();
+    });
+
+    then(
+      /^revision (\d+) should be "(.*)" by "(.*)" to "(.*)", started at (\S+) and not finished$/,
+      async (number: string, state: string, by: string, bucket: string, time: string) => {
+        expect(await stored(Number(number))).toMatchObject({ state, startedBy: by, bucket, startedAt: at(time), finishedAt: null });
+      },
+    );
+
+    then(/^revision (\d+) should have no files, no summary, no warnings and no error$/, async (number: string) => {
+      expect(await stored(Number(number))).toMatchObject({ files: null, summary: null, warnings: [], error: null });
+    });
+
+    then(/^revision (\d+) should have no files, no summary, no warnings and no error details$/, async (number: string) => {
+      const row = await stored(Number(number));
+      expect(row).toMatchObject({ files: null, summary: null, warnings: [] });
+      expect(row.error?.details).toBeUndefined();
+    });
+
+    then(/^revision (\d+) should be "(.*)" with the error "(.*)", finished at (\S+)$/, async (number: string, state: string, code: string, time: string) => {
+      const row = await stored(Number(number));
+      expect(row).toMatchObject({ state, finishedAt: at(time) });
+      expect(row.error?.code).toBe(code);
+    });
+
+    then(/^revision (\d+) should (not )?be held$/, async (number: string, not: string | undefined) => {
+      expect(await repo.holds(Number(number))).toBe(not === undefined);
+    });
+
+    then(/^the answer should be revision (\d+) "(.*)" without files$/, (number: string, state: string) => {
+      expect(answer).toMatchObject({ number: Number(number), state });
+      expect(answer).not.toHaveProperty('files');
+    });
+
+    then('the answer should be none', () => {
+      expect(answer).toBeUndefined();
+    });
+
+    then(
+      /^revision (\d+) should be "(.*)", finished at (\S+), with (\d+) languages, (\d+) apps and a "(.*)" warning$/,
+      async (number: string, state: string, time: string, languages: string, apps: string, code: string) => {
+        const row = await stored(Number(number));
+        expect(row).toMatchObject({ state, finishedAt: at(time), summary: { languageCount: Number(languages), appCount: Number(apps) }, error: null });
+        expect(row.warnings).toEqual([{ code, message: 'The CDN cache could not be cleared: boom' }]);
+      },
+    );
+
+    and(/^revision (\d+) should have the two files in order, with their key order kept$/, async (number: string) => {
+      expect(JSON.stringify((await stored(Number(number))).files)).toBe(JSON.stringify(TWO_FILES));
+    });
+
+    and(/^revision (\d+) should have the error details and the two files in order, with their key order kept$/, async (number: string) => {
+      const row = await stored(Number(number));
+      expect(row.error).toEqual({ code: 'MISSING_FILES', message: 'Files are missing', details: MISSING_DETAILS });
+      expect(row.summary).toEqual({ languageCount: 1, appCount: 1 });
+      expect(JSON.stringify(row.files)).toBe(JSON.stringify(TWO_FILES));
+    });
+
+    then(/^the live revision should be (\d+), without files$/, async (number: string) => {
+      const live = await repo.findLive();
+      expect(live?.number).toBe(Number(number));
+      expect(live).not.toHaveProperty('files');
+    });
+
+    then('there should be no live revision', async () => {
+      expect(await repo.findLive()).toBeUndefined();
+    });
+
+    then(/^the running revision since (\S+) should be (\d+), without files$/, async (time: string, number: string) => {
+      const running = await repo.findRunning(at(time));
+      expect(running?.number).toBe(Number(number));
+      expect(running).not.toHaveProperty('files');
+    });
+
+    and(/^there should be no running revision since (\S+)$/, async (time: string) => {
+      expect(await repo.findRunning(at(time))).toBeUndefined();
+    });
+  };

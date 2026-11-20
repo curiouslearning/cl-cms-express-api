@@ -1,0 +1,31 @@
+import { sql } from 'drizzle-orm';
+import { check, integer, json, pgTable, text, uniqueIndex } from 'drizzle-orm/pg-core';
+import { instant } from '@/shared/db/columns';
+import type { RevisionError, RevisionFile, RevisionState, RevisionSummary, RevisionWarning } from './revisions.types';
+
+/**
+ * One row per publish attempt (spec 032, CLT-209). The number orders rows; at most one row is `running` (the partial
+ * unique index is the publish lock). No foreign keys.
+ */
+export const revisionsTable = pgTable(
+  'revisions',
+  {
+    number: integer('number').primaryKey(),
+    state: text('state').$type<RevisionState>().notNull(),
+    /** The editor's email (Q-b: no name). */
+    startedBy: text('started_by').notNull(),
+    /** The content bucket written to: the GCS bucket name, `local` or `memory` (research R12). */
+    bucket: text('bucket').notNull(),
+    startedAt: instant('started_at').notNull(),
+    finishedAt: instant('finished_at'),
+    /** The generated files in write order; null until generated. */
+    files: json('files').$type<RevisionFile[]>(),
+    summary: json('summary').$type<RevisionSummary>(),
+    warnings: json('warnings').$type<RevisionWarning[]>().notNull().default([]),
+    error: json('error').$type<RevisionError>(),
+  },
+  (table) => [
+    check('revisions_state_check', sql`${table.state} in ('running', 'published', 'failed')`),
+    uniqueIndex('revisions_one_running').on(table.state).where(sql`${table.state} = 'running'`),
+  ],
+);

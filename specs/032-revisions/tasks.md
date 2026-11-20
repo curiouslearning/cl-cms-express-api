@@ -45,7 +45,7 @@ Miguel on 2026-11-20 (Q1 A, Q-a yes, Q-b email only, Q-c yes).
 
 ## Phase 1: Foundation
 
-- [ ] T001 [US3] `revisions` table, migration and repository (mock + Postgres), with the start-retry helper (AC2, AC8,
+- [X] T001 [US3] `revisions` table, migration and repository (mock + Postgres), with the start-retry helper (AC2, AC8,
   AC9; FR-003, FR-004, FR-013, FR-017; research R2, R3, R5, R12; data-model.md). `feat`.
   - **Red first** `src/features/revisions/__tests__/revisions.repository.feature` + `revisions.repository.contract.ts`
     (factory-taking steps), bound in `revisions.repository.steps.ts` (mock) and `revisions.repository.db.steps.ts`
@@ -78,7 +78,7 @@ Miguel on 2026-11-20 (Q1 A, Q-a yes, Q-b email only, Q-c yes).
     `files`), `revisions.types.ts` (`REVISION_STATES`), `index.ts` (repository exports and the table only),
     `src/shared/db/schema.ts`, `src/shared/data/repositories.ts` (`revisions: RevisionsRepository` in both factories).
   - **Migration**: `npm run db:generate -- --name revisions` → `drizzle/0027_revisions.sql` + meta; check the SQL
-    contains `WHERE "state" = 'running'` on `revisions_one_running`; `drizzle/down/0027_revisions.sql`
+    has the partial predicate on `revisions_one_running` (drizzle writes `WHERE "revisions"."state" = 'running'`); `drizzle/down/0027_revisions.sql`
     (`-- guard: table revisions`, `DROP TABLE "revisions";`). Update the head lines in
     `src/shared/db/__tests__/rollback.db.feature` and `scripts.db.feature` (`0026_requirements` → `0027_revisions`
     where they name the head, rolled-back lists gain it at the front, `of 27` → `of 28`; lines that roll back to 0026

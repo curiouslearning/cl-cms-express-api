@@ -1,0 +1,7 @@
+// Revisions (spec 032, CLT-209): publish the v2 files to the content bucket and record each attempt as a revision.
+export type { RevisionHead, RevisionRecord, RevisionsRepository, StartResult } from './revisions.repository';
+export { createMockRevisionsRepository } from './revisions.repository.mock';
+export { createPostgresRevisionsRepository } from './revisions.repository.postgres';
+export { revisionsTable } from './revisions.schema';
+export { REVISION_STATES } from './revisions.types';
+export type { RevisionState } from './revisions.types';
