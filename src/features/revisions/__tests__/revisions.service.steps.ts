@@ -51,7 +51,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   let purges: string[][];
   let loads: { revision: number; publishedAt: string }[];
   let errorLines: { msg: string; fields: Record<string, unknown> | undefined }[];
-  let service: RevisionsService;
+  let service: RevisionsService | undefined;
   let answer: Revision | undefined;
   let refusal: unknown;
 
@@ -68,6 +68,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     shutdownAt = undefined;
     finishFails = false;
     runningSince = undefined;
+    service = undefined;
   };
   reset();
 
@@ -85,7 +86,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
       publishedAt,
     );
 
-  const build = async (): Promise<void> => {
+  const build = async (): Promise<RevisionsService> => {
     const base = createMockRevisionsRepository(seed);
     let fenceChecks = 0;
     repository = {
@@ -150,6 +151,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
       shutdownSignal: controller.signal,
       logger: { error: (msg, fields) => errorLines.push({ msg, fields }) },
     });
+    return service;
   };
 
   const stored = async (number: number): Promise<RevisionRecord> => {
@@ -240,21 +242,11 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   // Act -----------------------------------------------------------------------------------------------------------
 
   when(/^"(.*)" publishes$/, async (email: string) => {
-    await build();
+    const built = await build();
     answer = undefined;
     refusal = undefined;
     try {
-      answer = await service.publish(email);
-    } catch (error: unknown) {
-      refusal = error;
-    }
-  });
-
-  when(/^"(.*)" publishes again$/, async (email: string) => {
-    answer = undefined;
-    refusal = undefined;
-    try {
-      answer = await service.publish(email);
+      answer = await built.publish(email);
     } catch (error: unknown) {
       refusal = error;
     }
@@ -394,9 +386,10 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     expect(errorLines[0]?.fields?.['revision']).toBe(Number(number));
   });
 
+  /** After a publish, the status of the same service; else of a fresh one over the arranged revisions. */
   then('the status should be:', async (json: string) => {
-    await build();
-    expect(await service.status()).toEqual(JSON.parse(json));
+    const current = service ?? (await build());
+    expect(await current.status()).toEqual(JSON.parse(json));
   });
 };
 

@@ -131,7 +131,7 @@ Miguel on 2026-11-20 (Q1 A, Q-a yes, Q-b email only, Q-c yes).
     `writeFiles(number, files)` as separate functions, `STALE_AFTER_MS`, `toRevision(head)`), `revisions.types.ts`
     (`Revision`, `RunningRevision`, `LiveRevision`), `index.ts` exports.
 
-- [ ] T004 [US2, US3] Refusals before writing: running publish, stale rule, nothing to publish, invalid file, missing
+- [X] T004 [US2, US3] Refusals before writing: running publish, stale rule, nothing to publish, invalid file, missing
   files, storage unreachable, unexpected error (AC3, AC9, AC10; FR-004, FR-006 to FR-008; research R6 steps 1-5, R7).
   `feat`.
   - **Red first** more scenarios in `revisions.service.feature`:

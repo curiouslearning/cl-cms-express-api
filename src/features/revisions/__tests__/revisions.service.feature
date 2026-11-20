@@ -124,3 +124,146 @@ Feature: Publishing the v2 files (spec 032, CLT-209)
       """
       { "live": null, "running": null }
       """
+
+  Scenario: A running publish blocks a new one (AC9, AC13 concurrent publish)
+    Given no revision exists
+    And a publish by "admin@curiouslearning.org" has been running since 09:25
+    And the CMS has the languages:
+      | code | status | apps |
+      | es   | active | ftm  |
+    When "editor@curiouslearning.org" publishes
+    Then the publish should be refused with 409 "PUBLISH_RUNNING"
+    And the error message should be "A publish started by admin@curiouslearning.org at 2026-11-20T09:25:00.000Z is still running; try again after 2026-11-20T09:35:00.000Z."
+    And the error details should be:
+      """
+      { "number": 1, "startedBy": "admin@curiouslearning.org", "startedAt": "2026-11-20T09:25:00.000Z",
+        "releasesAt": "2026-11-20T09:35:00.000Z" }
+      """
+    And there should be no revision 2
+    And nothing should have been written
+
+  Scenario: A running publish older than 10 minutes is failed and does not block (AC9)
+    Given no revision exists
+    And a publish by "admin@curiouslearning.org" has been running since 09:15
+    And the CMS has the languages:
+      | code | status | apps |
+      | es   | active | ftm  |
+    When "editor@curiouslearning.org" publishes
+    Then the publish should answer revision 2 "published" with 1 language and 1 app
+    And revision 1 should be "failed"
+    And revision 1 should have the error "PUBLISH_TIMED_OUT"
+
+  Scenario Outline: Nothing to publish is refused and recorded (AC10, AC13 nothing to publish)
+    Given no revision exists
+    And the CMS has the languages:
+      | code | status   | apps   |
+      | es   | <status> | <apps> |
+    When "editor@curiouslearning.org" publishes
+    Then the publish should be refused with 422 "NOTHING_TO_PUBLISH"
+    And the error message should be "Nothing to publish: make at least one language Active and give it an app whose packs are ready."
+    And the error details should be:
+      """
+      { "revision": 1 }
+      """
+    And nothing should have been written
+    And the purger should not have been asked
+    And revision 1 should be "failed"
+    And revision 1 should have recorded the same error details
+    And revision 1 should hold the files "static/v2/index.json" with 0 languages and 0 apps
+
+    Examples:
+      | status | apps |
+      | draft  | ftm  |
+      | active |      |
+
+  Scenario: An invalid language file is refused, naming the file, field and language
+    Given no revision exists
+    And the CMS has the languages:
+      | code | status | apps | title |
+      | es   | active | ftm  |       |
+    When "editor@curiouslearning.org" publishes
+    Then the publish should be refused with 422 "V2_INVALID_FILE"
+    And the error details should match the file "static/v2/languages/es.json", the field "/apps/0/title" and the language "es"
+    And nothing should have been written
+    And revision 1 should be "failed"
+    And revision 1 should hold no files
+
+  Scenario: An invalid index is refused, naming the field without a language
+    Given no revision exists
+    And the CMS has the languages:
+      | code | status | apps | nativeName |
+      | es   | active | ftm  | (empty)    |
+    When "editor@curiouslearning.org" publishes
+    Then the publish should be refused with 422 "V2_INVALID_FILE"
+    And the error details should match the file "static/v2/index.json", the field "/languages/0/nativeName" and no language
+    And nothing should have been written
+    And revision 1 should be "failed"
+
+  Scenario: A missing pack manifest is refused before anything is written (AC3, AC13 missing pack)
+    Given no revision exists
+    And the CMS has the languages:
+      | code | status | apps |
+      | es   | active | ftm  |
+    And the content bucket lacks "static/packs/lang-ftm-es/manifest.json"
+    When "editor@curiouslearning.org" publishes
+    Then the publish should be refused with 422 "MISSING_FILES"
+    And the error message should be "1 file(s) the published apps need are missing from the content bucket. Re-upload the pack in the Library."
+    And the error details should be:
+      """
+      { "revision": 1, "missing": [
+        { "path": "static/packs/lang-ftm-es/manifest.json", "kind": "lang-pack", "langCode": "es", "appId": "ftm::es",
+          "engine": "ftm", "packId": "lang-ftm-es" } ] }
+      """
+    And nothing should have been written
+    And revision 1 should be "failed"
+    And revision 1 should have recorded the same error details
+    And revision 1 should hold the files "static/v2/languages/es.json, static/v2/index.json" with 1 language and 1 app
+
+  Scenario: Every missing file is listed, once per app, sorted; each path is checked once (AC3)
+    Given no revision exists
+    And the CMS has the languages:
+      | code | status | apps                |
+      | es   | active | ftm                 |
+      | en   | active | ftm, crwp:my-family |
+    And the content bucket lacks "static/packs/engine-ftm/manifest.json"
+    And the content bucket lacks "static/packs/core-crwp-my-family/manifest.json"
+    And the content bucket lacks "static/icons/lang-ftm-es.png"
+    When "editor@curiouslearning.org" publishes
+    Then the publish should be refused with 422 "MISSING_FILES"
+    And the error details should be:
+      """
+      { "revision": 1, "missing": [
+        { "path": "static/packs/core-crwp-my-family/manifest.json", "kind": "core-pack", "langCode": "en",
+          "appId": "crwp:my-family::en", "engine": "crwp", "packId": "core-crwp-my-family" },
+        { "path": "static/packs/engine-ftm/manifest.json", "kind": "engine-pack", "langCode": "en", "appId": "ftm::en",
+          "engine": "ftm", "packId": "engine-ftm" },
+        { "path": "static/icons/lang-ftm-es.png", "kind": "icon", "langCode": "es", "appId": "ftm::es", "engine": "ftm",
+          "packId": "lang-ftm-es" },
+        { "path": "static/packs/engine-ftm/manifest.json", "kind": "engine-pack", "langCode": "es", "appId": "ftm::es",
+          "engine": "ftm", "packId": "engine-ftm" } ] }
+      """
+    And each referenced path should have been checked once
+    And nothing should have been written
+
+  Scenario: An unreachable bucket during the existence check is a 503 and nothing is written
+    Given no revision exists
+    And the CMS has the languages:
+      | code | status | apps |
+      | es   | active | ftm  |
+    And the content bucket cannot be reached for the existence check
+    When "editor@curiouslearning.org" publishes
+    Then the publish should be refused with 503 "STORAGE_UNAVAILABLE"
+    And the error details should be:
+      """
+      { "revision": 1 }
+      """
+    And nothing should have been written
+    And revision 1 should be "failed"
+
+  Scenario: An unexpected error fails the revision and is passed on unchanged
+    Given no revision exists
+    And the snapshot loader fails with "database is down"
+    When "editor@curiouslearning.org" publishes
+    Then the publish should fail with the unexpected error "database is down"
+    And revision 1 should be "failed"
+    And revision 1 should have the error "INTERNAL_ERROR"
