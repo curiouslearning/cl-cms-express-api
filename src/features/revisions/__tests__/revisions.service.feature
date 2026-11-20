@@ -386,3 +386,20 @@ Feature: Publishing the v2 files (spec 032, CLT-209)
     Then the publish should fail with the unexpected error "connection to the database was lost"
     And the logger should have one error line naming revision 1
     And revision 1 should be "running"
+
+  Scenario: A shutdown seen before index.json stops there and says what is live (FR-017)
+    Given no revision exists
+    And the CMS has the languages:
+      | code | status | apps |
+      | es   | active | ftm  |
+    And the server starts shutting down once the language files are written
+    When "editor@curiouslearning.org" publishes
+    Then the publish should be refused with 503 "PUBLISH_INTERRUPTED"
+    And the error details should be:
+      """
+      { "revision": 1, "written": ["static/v2/languages/es.json"], "liveChanged": true }
+      """
+    And the content bucket should have been written in order:
+      | path                        |
+      | static/v2/languages/es.json |
+    And revision 1 should have the error "PUBLISH_INTERRUPTED"

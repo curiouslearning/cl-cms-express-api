@@ -303,6 +303,22 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     expect(await ctx.repositories.contentObjects.exists(key)).toBe(false);
   });
 
+  then(/^the content store index should list the languages "(.*)"$/, async (codes: string) => {
+    const object = await ctx.repositories.contentObjects.get('static/v2/index.json');
+    if (!object) throw new Error('The content store has no static/v2/index.json');
+    const index = JSON.parse(Buffer.from(object.bytes).toString('utf8')) as { languages: { code: string }[] };
+    expect(index.languages.map((language) => language.code)).toEqual(codes.split(', '));
+  });
+
+  then(
+    /^revision (\d+) should have recorded the error "(.*)" with the failed path "(.*)" and the written files "(.*)"$/,
+    async (number: string, code: string, failedPath: string, written: string) => {
+      const error = (await ctx.repositories.revisions.findByNumber(Number(number)))?.error;
+      expect(error?.code).toBe(code);
+      expect(error?.details).toMatchObject({ failedPath, written: written.split(', ') });
+    },
+  );
+
   then('the content store should hold no v2 file', async () => {
     for (const key of ['static/v2/index.json', 'static/v2/languages/en.json', 'static/v2/languages/es.json']) {
       expect(await ctx.repositories.contentObjects.exists(key)).toBe(false);

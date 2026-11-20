@@ -36,6 +36,7 @@ Feature: Publishing v2 content through the API (spec 032, CLT-209)
     And I am signed in as an editor
     When I POST "/api/revisions"
     Then the response field "summary.languageCount" should equal 2
+    And the content store index should list the languages "en, es"
     When I POST "/api/languages/en/status" with:
       """
       { "status": "retired" }
@@ -43,6 +44,7 @@ Feature: Publishing v2 content through the API (spec 032, CLT-209)
     And I POST "/api/revisions"
     Then the response status should be 201
     And the response field "summary.languageCount" should equal 1
+    And the content store index should list the languages "es"
     And the content store file "static/v2/languages/en.json" should have revision 1
     And the content store file "static/v2/languages/es.json" should have revision 2
 
@@ -71,6 +73,7 @@ Feature: Publishing v2 content through the API (spec 032, CLT-209)
     Then the response status should be 503
     And the error code should be "PUBLISH_WRITE_FAILED"
     And the response field "error.details.liveChanged" should equal true
+    And revision 2 should have recorded the error "PUBLISH_WRITE_FAILED" with the failed path "static/v2/languages/es.json" and the written files "static/v2/languages/en.json"
     And the content store file "static/v2/index.json" should have revision 1
     When I GET "/api/revisions/live"
     Then the response field "live.number" should equal 1

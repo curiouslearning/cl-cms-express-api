@@ -8,7 +8,7 @@ import { featurePath } from '@test/support/test-app';
 import { loadObjectStoreConfig, objectStoreConfigOf } from '@/config/env';
 import { createGcsObjectStore, type GcsWriteOptions } from '../gcs-object-store';
 import { ObjectExistsError, type ObjectStore, type StoredObject } from '../object-store';
-import { createConfiguredObjectStore, describeObjectStore } from '../object-store-config';
+import { contentTargetOf, createConfiguredObjectStore, describeObjectStore } from '../object-store-config';
 
 const parseEnv = (list: string): NodeJS.ProcessEnv =>
   Object.fromEntries(
@@ -169,6 +169,14 @@ const steps: StepDefinitions = ({ given, when, then }) => {
       },
     });
     expect(opened).toEqual([bucket]);
+  });
+
+  then(/^the content target of the GCS bucket "(.*)" should be "(.*)"$/, (bucket: string, target: string) => {
+    expect(contentTargetOf({ driver: 'gcs', bucket })).toBe(target);
+  });
+
+  then(/^the content target of the local directory "(.*)" should be "(.*)"$/, (dir: string, target: string) => {
+    expect(contentTargetOf({ driver: 'local', dir })).toBe(target);
   });
 
   then(/^the configuration "(.*)" should use the local directory "(.*)"$/, (list: string, dir: string) => {

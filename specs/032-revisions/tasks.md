@@ -313,3 +313,12 @@ Miguel on 2026-11-20 (Q1 A, Q-a yes, Q-b email only, Q-c yes).
   - **Change**: `docs/openapi.yaml` (`Error.error.code` gains PUBLISH_RUNNING, PUBLISH_TAKEN_OVER, NOTHING_TO_PUBLISH,
     MISSING_FILES, V2_INVALID_FILE, STORAGE_UNAVAILABLE, PUBLISH_WRITE_FAILED, PUBLISH_INTERRUPTED; `details` is no
     longer described as VALIDATION_ERROR only), `contract.steps.ts`.
+
+- [X] T013 [US2, US3] Close the QA test gaps; no behaviour change. `test`.
+  - (a) `revisions.service.feature`: a shutdown seen at the check before `index.json` → 503 `PUBLISH_INTERRUPTED`
+    with `written` = the language files and `liveChanged: true`; `index.json` not written.
+  - (b) After a partial write, the stored `error` holds `failedPath` and `written` (the service scenario since T010;
+    now also `revisions.api.feature`).
+  - (c) `revisions.api.feature` AC5: the index's language list, not only its count, before and after the retire.
+  - (d) `contentTargetOf` moves from `src/server.ts` to `src/shared/storage/object-store-config.ts`, with a scenario in
+    `gcs-object-store.service.feature` (GCS bucket name; `local`).

@@ -40,7 +40,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   let purgeError: string | undefined;
   let loaderError: string | undefined;
   let loseAt: 'first-write' | 'index' | 'finish' | undefined;
-  let shutdownAt: 'first-write' | undefined;
+  let shutdownAt: 'first-write' | 'after-language-files' | undefined;
   let finishFails: boolean;
   let runningSince: Date | undefined;
 
@@ -114,6 +114,8 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     puts = [];
     existsCalls = [];
     let writes = 0;
+    const controller = new AbortController();
+    if (shutdownAt === 'first-write') controller.abort();
     store = {
       ...memory,
       exists: async (key) => {
@@ -125,15 +127,15 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
         writes += 1;
         if (writes === failWrite) throw new Error('storage unavailable');
         puts.push({ key, contentType, cacheControl: options?.cacheControl });
-        return memory.putBytes(key, bytes, contentType, options);
+        const result = await memory.putBytes(key, bytes, contentType, options);
+        if (shutdownAt === 'after-language-files' && key.startsWith('static/v2/languages/')) controller.abort();
+        return result;
       },
     };
     purges = [];
     loads = [];
     errorLines = [];
     warnLines = [];
-    const controller = new AbortController();
-    if (shutdownAt === 'first-write') controller.abort();
     service = createRevisionsService({
       repository,
       contentObjects: store,
@@ -238,6 +240,10 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
 
   given('the server is shutting down', () => {
     shutdownAt = 'first-write';
+  });
+
+  given('the server starts shutting down once the language files are written', () => {
+    shutdownAt = 'after-language-files';
   });
 
   given('recording the outcome fails with a database error', () => {
