@@ -349,6 +349,13 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     await db().execute(sql`insert into mcp_oauth_clients (id, client_name, redirect_uris, created_at) values (${id}, 'Claude', '[]', now())`);
   });
 
+  // CLT-129 POC: a game's list and a book's list at the same revision, the case one unique (engine, revision) could not hold.
+  and(/^requirements lists are saved for the engine "(.*)" and its book "(.*)"$/, async (engine: string, core: string) => {
+    await db().execute(
+      sql`insert into engine_requirement_versions (id, engine_slug, core_slug, revision, note, rules, source, created_at, created_by) values ('r-engine', ${engine}, '', 1, '', '[]', 'admin', now(), 'ada@example.org'), ('r-core', ${engine}, ${core}, 1, '', '[]', 'admin', now(), 'ada@example.org')`,
+    );
+  });
+
   and(/^a session with the name "(.*)" is stored$/, async (name: string) => {
     await db().execute(sql`insert into sessions (id, email, created_at, name) values ('s1', 'ada@example.org', now(), ${name})`);
   });

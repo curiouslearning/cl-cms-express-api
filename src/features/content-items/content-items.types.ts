@@ -42,12 +42,24 @@ export interface DemotionResult {
   cascaded: ContentItem[];
 }
 
+/**
+ * POC (CLT-129): what became of an engine or book ZIP's asset-requirements.json, as the requirements feature reports it:
+ * none in the ZIP; saved as a version waiting for an admin; unchanged (it equals the version named); invalid, or an
+ * error while saving it (why).
+ */
+export type RequirementsNotice =
+  | { outcome: 'none' }
+  | { outcome: 'saved' | 'unchanged'; revision: number }
+  | { outcome: 'invalid' | 'error'; message: string };
+
 /** Answer to an upload. `deduped` = an earlier upload with the same Idempotency-Key was replayed. */
 export interface UploadResult {
   item: ContentItem;
   /** Manifest the language tile was added to, or null. */
   autoAddedTo: string | null;
   deduped: boolean;
+  /** POC (CLT-129): an engine or book ZIP's requirements file; null for a language pack or a replay. */
+  requirements: RequirementsNotice | null;
 }
 
 export interface SupersededReport {

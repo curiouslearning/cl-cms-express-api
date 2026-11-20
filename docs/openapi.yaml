@@ -61,6 +61,8 @@ tags:
     description: Apps (games), their content schemas and their per-language contents (spec 010).
   - name: library
     description: 'The per-language asset library (spec 019): counts, filtered lists and detail over graphemes, phonemes, syllables, words and sentences, and snapshots.'
+  - name: requirements
+    description: 'Game asset requirements (POC, CLT-129): what a game, or one of its books, needs from a language library, with versions, activation, a change log and checks of one language.'
 
 paths:
   /health:
@@ -3476,6 +3478,380 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
 
+  /api/requirements/{slug}:
+    parameters:
+      - $ref: '#/components/parameters/EngineSlug'
+    get:
+      tags: [requirements]
+      operationId: getEngineRequirements
+      summary: 'POC (CLT-129): engine the list in use (the active version; for an engine with none, its built-in draft)'
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema: { type: object }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [requirements]
+      operationId: saveEngineRequirements
+      summary: 'POC (CLT-129): engine save `{ note, rules, baseRevision? }` as the next version (the first one becomes active)'
+      x-roles: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '201':
+          description: OK.
+          content:
+            application/json:
+              schema: { type: object }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/requirements/{slug}/versions:
+    parameters:
+      - $ref: '#/components/parameters/EngineSlug'
+    get:
+      tags: [requirements]
+      operationId: listEngineRequirementVersions
+      summary: 'POC (CLT-129): engine every version, newest first, with which one is active'
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema: { type: object }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/requirements/{slug}/versions/{revision}:
+    parameters:
+      - $ref: '#/components/parameters/EngineSlug'
+      - { name: revision, in: path, required: true, schema: { type: integer, minimum: 1 } }
+    get:
+      tags: [requirements]
+      operationId: getEngineRequirementVersion
+      summary: 'POC (CLT-129): engine one version'
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema: { type: object }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/requirements/{slug}/versions/{revision}/activate:
+    parameters:
+      - $ref: '#/components/parameters/EngineSlug'
+      - { name: revision, in: path, required: true, schema: { type: integer, minimum: 1 } }
+    post:
+      tags: [requirements]
+      operationId: activateEngineRequirementVersion
+      summary: 'POC (CLT-129): engine make a version the active one (logged)'
+      x-roles: [admin]
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema: { type: object }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/requirements/{slug}/log:
+    parameters:
+      - $ref: '#/components/parameters/EngineSlug'
+    get:
+      tags: [requirements]
+      operationId: getEngineRequirementsLog
+      summary: 'POC (CLT-129): engine every save and activation, newest first'
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema: { type: object }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/requirements/{slug}/check:
+    parameters:
+      - $ref: '#/components/parameters/EngineSlug'
+    get:
+      tags: [requirements]
+      operationId: checkEngineRequirements
+      summary: 'POC (CLT-129): engine check one language against the list in use'
+      description: >-
+        Answers 200 with `status: no-requirements` and no rules when the engine has no list in use. An unknown
+        engine or language is 404.
+      x-roles: [admin, user, contributor]
+      parameters:
+        - $ref: '#/components/parameters/LanguageQuery'
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema: { type: object }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/requirements/{slug}/dry-run:
+    parameters:
+      - $ref: '#/components/parameters/EngineSlug'
+    post:
+      tags: [requirements]
+      operationId: dryRunEngineRequirements
+      summary: 'POC (CLT-129): engine check `{ language, rules }` without saving anything'
+      x-roles: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema: { type: object }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/requirements/{slug}/import:
+    parameters:
+      - $ref: '#/components/parameters/EngineSlug'
+    post:
+      tags: [requirements]
+      operationId: importEngineRequirements
+      summary: 'POC (CLT-129): engine import an asset-requirements.json file `{ formatVersion: 1, note?, rules }` (200 when its rules equal the latest version)'
+      x-roles: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '201':
+          description: OK.
+          content:
+            application/json:
+              schema: { type: object }
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema: { type: object }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/requirements/{slug}/cores/{core}:
+    parameters:
+      - $ref: '#/components/parameters/EngineSlug'
+      - { name: core, in: path, required: true, description: The book (core) slug., schema: { $ref: '#/components/schemas/ContentSlug' } }
+    get:
+      tags: [requirements]
+      operationId: getBookRequirements
+      summary: 'POC (CLT-129): book the list in use (the active version; for an engine with none, its built-in draft)'
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema: { type: object }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [requirements]
+      operationId: saveBookRequirements
+      summary: 'POC (CLT-129): book save `{ note, rules, baseRevision? }` as the next version (the first one becomes active)'
+      x-roles: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '201':
+          description: OK.
+          content:
+            application/json:
+              schema: { type: object }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/requirements/{slug}/cores/{core}/versions:
+    parameters:
+      - $ref: '#/components/parameters/EngineSlug'
+      - { name: core, in: path, required: true, description: The book (core) slug., schema: { $ref: '#/components/schemas/ContentSlug' } }
+    get:
+      tags: [requirements]
+      operationId: listBookRequirementVersions
+      summary: 'POC (CLT-129): book every version, newest first, with which one is active'
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema: { type: object }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/requirements/{slug}/cores/{core}/versions/{revision}:
+    parameters:
+      - $ref: '#/components/parameters/EngineSlug'
+      - { name: core, in: path, required: true, description: The book (core) slug., schema: { $ref: '#/components/schemas/ContentSlug' } }
+      - { name: revision, in: path, required: true, schema: { type: integer, minimum: 1 } }
+    get:
+      tags: [requirements]
+      operationId: getBookRequirementVersion
+      summary: 'POC (CLT-129): book one version'
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema: { type: object }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/requirements/{slug}/cores/{core}/versions/{revision}/activate:
+    parameters:
+      - $ref: '#/components/parameters/EngineSlug'
+      - { name: core, in: path, required: true, description: The book (core) slug., schema: { $ref: '#/components/schemas/ContentSlug' } }
+      - { name: revision, in: path, required: true, schema: { type: integer, minimum: 1 } }
+    post:
+      tags: [requirements]
+      operationId: activateBookRequirementVersion
+      summary: 'POC (CLT-129): book make a version the active one (logged)'
+      x-roles: [admin]
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema: { type: object }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/requirements/{slug}/cores/{core}/log:
+    parameters:
+      - $ref: '#/components/parameters/EngineSlug'
+      - { name: core, in: path, required: true, description: The book (core) slug., schema: { $ref: '#/components/schemas/ContentSlug' } }
+    get:
+      tags: [requirements]
+      operationId: getBookRequirementsLog
+      summary: 'POC (CLT-129): book every save and activation, newest first'
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema: { type: object }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/requirements/{slug}/cores/{core}/check:
+    parameters:
+      - $ref: '#/components/parameters/EngineSlug'
+      - { name: core, in: path, required: true, description: The book (core) slug., schema: { $ref: '#/components/schemas/ContentSlug' } }
+    get:
+      tags: [requirements]
+      operationId: checkBookRequirements
+      summary: 'POC (CLT-129): book check one language against the list in use'
+      description: >-
+        The engine's list with the book's on top. Answers 200 with `status: no-requirements` and no rules when
+        neither has a list in use. An unknown engine, book or language is 404. A book rule with an engine rule's key
+        takes its place (`origin: core`, `replaces: true`); the book's other rules are added (`replaces: false`).
+      x-roles: [admin, user, contributor]
+      parameters:
+        - $ref: '#/components/parameters/LanguageQuery'
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema: { type: object }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/requirements/{slug}/cores/{core}/dry-run:
+    parameters:
+      - $ref: '#/components/parameters/EngineSlug'
+      - { name: core, in: path, required: true, description: The book (core) slug., schema: { $ref: '#/components/schemas/ContentSlug' } }
+    post:
+      tags: [requirements]
+      operationId: dryRunBookRequirements
+      summary: 'POC (CLT-129): book check `{ language, rules }` without saving anything'
+      x-roles: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema: { type: object }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/requirements/{slug}/cores/{core}/import:
+    parameters:
+      - $ref: '#/components/parameters/EngineSlug'
+      - { name: core, in: path, required: true, description: The book (core) slug., schema: { $ref: '#/components/schemas/ContentSlug' } }
+    post:
+      tags: [requirements]
+      operationId: importBookRequirements
+      summary: 'POC (CLT-129): book import an asset-requirements.json file `{ formatVersion: 1, note?, rules }` (200 when its rules equal the latest version)'
+      x-roles: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '201':
+          description: OK.
+          content:
+            application/json:
+              schema: { type: object }
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema: { type: object }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
 components:
   securitySchemes:
     cookieAuth:
@@ -4880,6 +5256,9 @@ components:
         item: { $ref: '#/components/schemas/ContentItem' }
         autoAddedTo: { type: [string, 'null'], description: 'Always null since spec 028 (uploads no longer auto-add to a manifest); kept for compatibility.' }
         deduped: { type: boolean, description: True when an earlier upload with the same Idempotency-Key was replayed. }
+        requirements:
+          type: [object, 'null']
+          description: 'POC (CLT-129): what became of an engine or book ZIP asset-requirements.json. `outcome` is none, saved or unchanged (with `revision`), or invalid or error (with `message`); null for language packs and replays.'
     Preview:
       type: object
       required: [token, title, engineTitle, bookSlug, langCode, channel, orientation, entryQuery, entryUrl, expiresAt, zips]

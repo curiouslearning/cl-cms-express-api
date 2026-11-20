@@ -195,6 +195,8 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
       mcp_oauth_clients: 0,
       mcp_oauth_codes: 0,
       mcp_oauth_grants: 0,
+      engine_requirement_versions: 0,
+      requirement_activations: 0,
       manifests: 4,
       content_items: 13,
       content_item_versions: 0,

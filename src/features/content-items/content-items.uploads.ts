@@ -19,7 +19,7 @@ import {
 } from './content-items.packs';
 import type { ClaimResult, UploadClaimsRepository } from './content-items.claims.repository';
 import type { ContentItemRecord, ContentItemsRepository } from './content-items.repository';
-import type { ContentItem, UploadResult } from './content-items.types';
+import type { ContentItem, RequirementsNotice, UploadResult } from './content-items.types';
 import type { UploadFields } from './content-items.validation';
 
 const ZIP_MAGIC = [0x50, 0x4b];
@@ -64,8 +64,23 @@ export interface UploadServiceDeps {
   /** Fires when the server starts shutting down: a running extraction stops and cleans up (FR-017). */
   shutdownSignal?: AbortSignal | undefined;
   present: (row: ContentItemRecord) => Promise<ContentItem>;
+  /**
+   * POC (CLT-129): reads an engine or book ZIP's asset-requirements.json while the upload is still in its temporary
+   * file, before the store may move it (finding 7), and returns what to do once the upload is recorded: save it. The
+   * upload's answer carries what became of it (finding 9). Neither step throws (wired in app.ts).
+   */
+  readPackage?: (pkg: PackageUpload) => Promise<() => Promise<RequirementsNotice>>;
   now?: () => Date;
   generateId?: () => string;
+}
+
+/** An engine or book ZIP being uploaded, still in its temporary file. */
+export interface PackageUpload {
+  kind: 'engine' | 'core';
+  engineSlug: string;
+  bookSlug: string;
+  zipPath: string;
+  uploadedBy: string;
 }
 
 /** An Idempotency-Key claimed for one request. */
@@ -131,6 +146,7 @@ export function createUploadService({
   packLimits = DEFAULT_PACK_LIMITS,
   shutdownSignal,
   present,
+  readPackage,
   now = () => new Date(),
   generateId = randomUUID,
 }: UploadServiceDeps): UploadService {
@@ -309,6 +325,13 @@ export function createUploadService({
           ? await prepareCore(fields, uploader)
           : { tile: await checkLang(fields), apply: noSideEffects };
 
+    // POC (CLT-129): read the ZIP's requirements file now, while the upload is still in its temporary file (the store
+    // may move it); it is saved once the upload is recorded.
+    const saveRequirements =
+      kind === 'lang' || readPackage === undefined
+        ? undefined
+        : await readPackage({ kind, engineSlug: tile.engineSlug, bookSlug: tile.bookSlug, zipPath: file.path, uploadedBy: uploader.email });
+
     const id = generateId();
     // First fence: before allocating a version, so a taken-over upload leaves no gap in the version numbers.
     await fence();
@@ -395,7 +418,9 @@ export function createUploadService({
     }
     // Spec 028 (AC12): an upload no longer touches the manifests (no all-development reconcile, no rebuild, no
     // auto-add); new uploads reach devices through Publish (CLT-209). `autoAddedTo` stays in the answer, always null.
-    return { item: await present(row), autoAddedTo: null, deduped: false };
+    // CLT-129: the ZIP's requirements file, read before the pack was extracted and the ZIP stored, is saved now.
+    const requirements = saveRequirements === undefined ? null : await saveRequirements();
+    return { item: await present(row), autoAddedTo: null, deduped: false, requirements };
   };
 
   const replay = async (done: Extract<ClaimResult, { status: 'done' }>, fields: UploadFields): Promise<UploadResult> => {
@@ -404,7 +429,7 @@ export function createUploadService({
     }
     const row = await repository.findById(done.itemId);
     if (!row) throw new ConflictError('The upload recorded for this Idempotency-Key no longer exists');
-    return { item: await present(row), autoAddedTo: null, deduped: true };
+    return { item: await present(row), autoAddedTo: null, deduped: true, requirements: null };
   };
 
   return {

@@ -51,6 +51,8 @@ export interface ContentItemsModuleDeps extends Omit<ContentItemsServiceDeps, 'e
   shutdownSignal?: AbortSignal | undefined;
   /** Supplied by the previews feature. */
   createPreview?: CreatePreview;
+  /** POC (CLT-129): supplied by the requirements feature (app.ts). */
+  readPackage?: UploadServiceDeps['readPackage'];
 }
 
 /** At most this many pack extractions run at once (FR-018); more uploads wait their turn. */
@@ -68,6 +70,7 @@ export function contentItemsModule({
   uploadLimits,
   claims,
   createPreview,
+  readPackage,
   contentObjects,
   packLimits,
   shutdownSignal,
@@ -86,6 +89,7 @@ export function contentItemsModule({
     extractionTurns: createSemaphore(EXTRACTIONS_AT_ONCE),
     packLimits: { ...DEFAULT_PACK_LIMITS, ...packLimits },
     shutdownSignal,
+    ...(readPackage ? { readPackage } : {}),
     present: service.present,
     ...(deps.now ? { now: deps.now } : {}),
   });

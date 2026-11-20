@@ -183,6 +183,13 @@
       "when": 1795079267808,
       "tag": "0025_language_app_overrides",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1795092316424,
+      "tag": "0026_requirements",
+      "breakpoints": true
     }
   ]
 }
