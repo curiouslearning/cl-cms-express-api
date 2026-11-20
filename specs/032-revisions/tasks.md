@@ -259,7 +259,7 @@ Miguel on 2026-11-20 (Q1 A, Q-a yes, Q-b email only, Q-c yes).
     level of its mount" into `securityMismatches(contract)` (same result for the real document), used by both
     scenarios.
 
-- [ ] T009 [US5] Record that the AC14-AC17 scenarios fail without the session guard (AC17 last sentence; SC-004;
+- [X] T009 [US5] Record that the AC14-AC17 scenarios fail without the session guard (AC17 last sentence; SC-004;
   research R9). `docs`.
   - In the working tree only, never committed: (a) remove `sessionOnly` from `POST /api/revisions`; run
     `npx jest src/features/revisions/__tests__/revisions.access.api.steps.ts src/shared/http/__tests__/contract.steps.ts`;
