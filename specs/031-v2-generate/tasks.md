@@ -115,7 +115,7 @@ fixes are applied (2026-11-20). **Do not start before Miguel has reviewed the sp
 
 ## Phase 3: User Story 3 - Same input, same bytes (P1)
 
-- [ ] T003 [US3] Lock byte-identical output and reproduce the spec 026 examples (AC7; FR-009; research R3, R4).
+- [X] T003 [US3] Lock byte-identical output and reproduce the spec 026 examples (AC7; FR-009; research R3, R4).
   `test`: locks behaviour delivered in T001; a failure here means a fix in this commit (type becomes `feat`).
   - **Red first** `src/features/v2-publish/__tests__/v2-publish.determinism.feature` +
     `v2-publish.determinism.steps.ts`:
