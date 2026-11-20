@@ -117,7 +117,9 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     if (origin) req = req.set('Origin', origin);
     if (withCookie) req = req.set('Cookie', `${SESSION_COOKIE}=${withCookie}`);
     for (const [name, value] of Object.entries(headers)) req = req.set(name, value);
-    response = await (body === undefined ? req : req.set('Content-Type', 'application/json').send(fill(body)));
+    // A step may give its own Content-Type (spec 032: a publish body sent as text); JSON otherwise.
+    const contentType = Object.keys(headers).some((name) => name.toLowerCase() === 'content-type') ? undefined : 'application/json';
+    response = await (body === undefined ? req : (contentType === undefined ? req : req.set('Content-Type', contentType)).send(fill(body)));
     rememberCookie();
     expectNoUnresolvedReference(method, fill(url));
   };
@@ -440,6 +442,10 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
 
   when(/^I (GET|DELETE|POST|PATCH) "([^"]*)"$/, async (method: string, url: string) => {
     await send(method, url);
+  });
+
+  when(/^I (POST|PATCH) "([^"]*)" as "([^"]*)" with:$/, async (method: string, url: string, type: string, body: string) => {
+    await send(method, url, body, undefined, cookie, { 'Content-Type': type });
   });
 
   when(/^I (POST|PATCH) "([^"]*)" with:$/, async (method: string, url: string, body: string) => {

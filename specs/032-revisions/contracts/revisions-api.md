@@ -5,7 +5,8 @@ Documented in `docs/openapi.yaml` (tag `revisions`). For `cl-cms-app` (CLT-211).
 ## `POST /api/revisions` — publish (operationId `createRevision`)
 
 - Security: `cookieAuth` only (session-only; bearer tokens get 403). `x-roles: [admin, user]`.
-- Body: the client sends **no body or `{}`**. Any field → `400 VALIDATION_ERROR`.
+- Body: the client sends **no body or `{}`** as `application/json`. Any field → `400 VALIDATION_ERROR`; a body that
+  is not JSON (any other `Content-Type`) → `415 UNSUPPORTED_MEDIA_TYPE`.
 - Runs synchronously; answers when done.
 
 `201 Created`, `Location: /api/revisions/live`:
@@ -45,6 +46,7 @@ revision's number (`details.number`); no revision was created for the refused re
 | 400 | `VALIDATION_ERROR` | issues |
 | 401 | `UNAUTHENTICATED` | — |
 | 403 | `FORBIDDEN` | — ("This action requires a signed-in session" for bearer tokens; role message for contributors) |
+| 415 | `UNSUPPORTED_MEDIA_TYPE` | — (a body that is not `application/json`) |
 | 409 | `PUBLISH_RUNNING` | `{ "number": 3, "startedBy": "…", "startedAt": "…", "releasesAt": "…" }` |
 | 409 | `PUBLISH_TAKEN_OVER` | `{ "revision": 4, "written": ["static/v2/languages/en.json"], "indexWritten": false }` |
 | 422 | `NOTHING_TO_PUBLISH` | `{ "revision": 4 }` — message "Nothing to publish: make at least one language Active and give it an app whose packs are ready." |

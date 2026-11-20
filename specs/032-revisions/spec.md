@@ -311,7 +311,8 @@ their owner is an editor.
   null) and `running` (number, who, start time and slot release time of a running revision started less than 10
   minutes ago, or null).
 - **FR-015** (AC12): The bucket is the content bucket of the server configuration (spec 027). The request cannot
-  choose it: a body other than an empty object is refused with `400`.
+  choose it: a JSON body other than an empty object is refused with `400`, and a body that is not JSON with `415`
+  `UNSUPPORTED_MEDIA_TYPE` (QA T011).
 - **FR-016** (AC17): The API contract document declares `POST /api/revisions` as session-only (cookie security) and
   editor roles; `GET /api/revisions/live` as signed-in with every role. The contract check fails if `POST
   /api/revisions` is documented with bearer security.

@@ -1070,7 +1070,8 @@ paths:
         signed-in session"), checked before the role. Runs synchronously: generates the v2 files from the CMS, checks
         every referenced pack manifest and icon exists in the content bucket, writes the language files and then
         `static/v2/index.json` (`application/json`, `Cache-Control: public, max-age=60`), asks the CDN to clear them and
-        records the revision. The bucket comes only from the server configuration. Send no body or `{}`.
+        records the revision. The bucket comes only from the server configuration. Send no body or `{}` as
+        `application/json`; any other body is 400 (JSON with a field) or 415 (not JSON).
         Every 422 and 503 below, and `PUBLISH_TAKEN_OVER`, carry the failed revision's number as `details.revision`.
       security:
         - cookieAuth: []
@@ -1110,6 +1111,7 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
         '409':
           description: >-
             `PUBLISH_RUNNING`: another publish started less than 10 minutes ago is running (`details { number, startedBy,

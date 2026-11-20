@@ -295,3 +295,12 @@ Miguel on 2026-11-20 (Q1 A, Q-a yes, Q-b email only, Q-c yes).
   - **Change**: `revisions.service.ts` (`put` and the existence check log `logger.warn` with `key` and `error`, as
     `content-items.uploads.ts` does; the logger port gains `warn`), `revisions.errors.ts` (the two 503 errors carry
     the cause's message for the record only; a `ContentCheckError` names the key that failed), spec FR-011 note.
+
+- [X] T011 [US5] Refuse a publish request whose body is not JSON (QA defect 2; FR-015). `fix`.
+  - **Red first** `revisions.access.api.feature`: Scenario Outline, an editor POSTs `{"bucket":"other-bucket"}` as
+    `text/plain` and as `application/x-www-form-urlencoded` → 415 `UNSUPPORTED_MEDIA_TYPE`, no revision. Today it
+    publishes (the JSON parser skips the body, so `req.body` is empty).
+  - **Change**: `revisions.routes.ts` (a request with a body that is not `application/json` → 415, the repo's answer for
+    a wrong body type, as the MCP endpoint does), `test/support/api-steps.ts` (`I POST "<url>" as "<type>" with:`; the
+    sender keeps a given `Content-Type`), `docs/openapi.yaml` (`415` on `createRevision`), the contract doc and spec
+    FR-015.

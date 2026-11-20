@@ -33,6 +33,21 @@ Feature: Who may publish and read the live revision (spec 032, CLT-209)
     Then the response status should be 422
     And the error code should be "NOTHING_TO_PUBLISH"
 
+  Scenario Outline: A body that is not JSON is refused (FR-015)
+    Given I am signed in as an editor
+    When I POST "/api/revisions" as "<type>" with:
+      """
+      {"bucket":"other-bucket"}
+      """
+    Then the response status should be 415
+    And the error code should be "UNSUPPORTED_MEDIA_TYPE"
+    And there should be no revision
+
+    Examples:
+      | type                              |
+      | text/plain                        |
+      | application/x-www-form-urlencoded |
+
   Scenario Outline: Only a session publishes (AC15)
     Given I present the credential "<credential>"
     When I POST "/api/revisions"
