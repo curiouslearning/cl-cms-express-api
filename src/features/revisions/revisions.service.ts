@@ -4,7 +4,14 @@ import type { CdnPurger } from '@/shared/cdn/cdn-purger';
 import { AppError, CodedConflictError, UnprocessableEntityError } from '@/shared/http/errors';
 import { errorFields, type Logger } from '@/shared/http/logging';
 import type { ObjectStore } from '@/shared/storage/object-store';
-import { PublishInterruptedError, PublishTakenOverError, PublishWriteFailedError, StorageUnavailableError } from './revisions.errors';
+import {
+  ContentCheckError,
+  hasStorageCause,
+  PublishInterruptedError,
+  PublishTakenOverError,
+  PublishWriteFailedError,
+  StorageUnavailableError,
+} from './revisions.errors';
 import type { RevisionHead, RevisionsRepository } from './revisions.repository';
 import type { V2SnapshotLoader } from './revisions.snapshot';
 import type {
@@ -36,7 +43,7 @@ export interface RevisionsServiceDeps {
   loadSnapshot: V2SnapshotLoader;
   now: () => Date;
   shutdownSignal?: AbortSignal | undefined;
-  logger: Pick<Logger, 'error'>;
+  logger: Pick<Logger, 'error' | 'warn'>;
   /** Compiled once per service when not given. */
   validator?: V2Validator;
 }
@@ -75,6 +82,12 @@ const releasesAt = (head: RevisionHead): string => iso(new Date(head.startedAt.g
 
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
+/** The details a failed revision records: what the caller got, plus the storage error's message when there is one. */
+const recordedDetails = (error: AppError): { details?: unknown } => {
+  if (!hasStorageCause(error)) return error.details === undefined ? {} : { details: error.details };
+  return { details: { ...(error.details as Record<string, unknown>), cause: error.storageError } };
+};
+
 /** The order of a missing-file list: language, app id, path. */
 const byLanguageAppPath = (a: MissingFile, b: MissingFile): number =>
   a.langCode.localeCompare(b.langCode) || a.appId.localeCompare(b.appId) || a.path.localeCompare(b.path);
@@ -100,7 +113,13 @@ export function createRevisionsService(deps: RevisionsServiceDeps): RevisionsSer
     const present = new Set<string>();
     for (let start = 0; start < paths.length; start += CHECKS_AT_ONCE) {
       const batch = paths.slice(start, start + CHECKS_AT_ONCE);
-      const answers = await Promise.all(batch.map((path) => contentObjects.exists(path)));
+      const answers = await Promise.all(
+        batch.map((path) =>
+          contentObjects.exists(path).catch((error: unknown) => {
+            throw new ContentCheckError(path, messageOf(error));
+          }),
+        ),
+      );
       batch.forEach((path, i) => {
         if (answers[i] === true) present.add(path);
       });
@@ -117,8 +136,9 @@ export function createRevisionsService(deps: RevisionsServiceDeps): RevisionsSer
   const put = async (number: number, file: GeneratedFile, written: readonly string[]): Promise<void> => {
     try {
       await contentObjects.putBytes(file.path, file.bytes, JSON_CONTENT_TYPE, { cacheControl: JSON_CACHE_CONTROL });
-    } catch {
-      throw new PublishWriteFailedError(number, file.path, written);
+    } catch (error: unknown) {
+      logger.warn('could not write a v2 file to the content bucket', { key: file.path, error: messageOf(error) });
+      throw new PublishWriteFailedError(number, file.path, written, messageOf(error));
     }
   };
 
@@ -187,8 +207,11 @@ export function createRevisionsService(deps: RevisionsServiceDeps): RevisionsSer
     let missing: MissingFile[];
     try {
       missing = await checkReferences(files.slice(0, -1));
-    } catch {
-      throw new StorageUnavailableError(number);
+    } catch (error: unknown) {
+      const key = error instanceof ContentCheckError ? error.key : undefined;
+      const cause = error instanceof ContentCheckError ? error.storageError : messageOf(error);
+      logger.warn('could not check the content bucket before a publish', { ...(key === undefined ? {} : { key }), error: cause });
+      throw new StorageUnavailableError(number, cause);
     }
     if (missing.length > 0) {
       throw new UnprocessableEntityError(
@@ -238,7 +261,7 @@ export function createRevisionsService(deps: RevisionsServiceDeps): RevisionsSer
         await failRevision(
           number,
           error instanceof AppError
-            ? { code: error.code, message: error.message, ...(error.details === undefined ? {} : { details: error.details }) }
+            ? { code: error.code, message: error.message, ...recordedDetails(error) }
             : { code: 'INTERNAL_ERROR', message: 'The publish failed unexpectedly' },
           record,
         );

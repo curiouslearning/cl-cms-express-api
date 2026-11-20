@@ -259,6 +259,8 @@ Feature: Publishing the v2 files (spec 032, CLT-209)
       """
     And nothing should have been written
     And revision 1 should be "failed"
+    And the logger should have one warning with the key "static/packs/engine-ftm/manifest.json" and the error "storage unavailable"
+    And revision 1 should have recorded the answered details and the cause "storage unavailable"
 
   Scenario: An unexpected error fails the revision and is passed on unchanged
     Given no revision exists
@@ -289,6 +291,8 @@ Feature: Publishing the v2 files (spec 032, CLT-209)
       | path                        |
       | static/v2/languages/en.json |
     And revision 2 should be "failed"
+    And the logger should have one warning with the key "static/v2/languages/es.json" and the error "storage unavailable"
+    And revision 2 should have recorded the answered details and the cause "storage unavailable"
     And the purger should not have been asked
     And the status should be:
       """

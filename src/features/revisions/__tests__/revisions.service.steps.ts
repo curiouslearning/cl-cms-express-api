@@ -51,6 +51,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   let purges: string[][];
   let loads: { revision: number; publishedAt: string }[];
   let errorLines: { msg: string; fields: Record<string, unknown> | undefined }[];
+  let warnLines: { msg: string; fields: Record<string, unknown> | undefined }[];
   let service: RevisionsService | undefined;
   let answer: Revision | undefined;
   let refusal: unknown;
@@ -130,6 +131,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     purges = [];
     loads = [];
     errorLines = [];
+    warnLines = [];
     const controller = new AbortController();
     if (shutdownAt === 'first-write') controller.abort();
     service = createRevisionsService({
@@ -149,7 +151,10 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
       },
       now: () => new Date(NOW),
       shutdownSignal: controller.signal,
-      logger: { error: (msg, fields) => errorLines.push({ msg, fields }) },
+      logger: {
+        error: (msg, fields) => errorLines.push({ msg, fields }),
+        warn: (msg, fields) => warnLines.push({ msg, fields }),
+      },
     });
     return service;
   };
@@ -379,6 +384,17 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   and('each referenced path should have been checked once', () => {
     expect(existsCalls.length).toBe(new Set(existsCalls).size);
     expect(existsCalls.length).toBeGreaterThan(0);
+  });
+
+  and(/^the logger should have one warning with the key "(.*)" and the error "(.*)"$/, (key: string, message: string) => {
+    expect(warnLines).toHaveLength(1);
+    expect(warnLines[0]?.fields).toMatchObject({ key, error: message });
+  });
+
+  and(/^revision (\d+) should have recorded the answered details and the cause "(.*)"$/, async (number: string, cause: string) => {
+    const answered = appError().details as Record<string, unknown>;
+    expect(answered).not.toHaveProperty('cause');
+    expect((await stored(Number(number))).error).toEqual({ code: appError().code, message: appError().message, details: { ...answered, cause } });
   });
 
   and(/^the logger should have one error line naming revision (\d+)$/, (number: string) => {

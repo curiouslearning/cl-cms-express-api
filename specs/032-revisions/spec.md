@@ -299,7 +299,8 @@ their owner is an editor.
   the error (which file failed, which were written), the live revision stays the previous one, and the answer is
   `503`. When language files were already written, the answer says that many languages were already updated for app
   users and to publish again (`liveChanged: true`). A storage failure during the existence check is answered `503`
-  with nothing written.
+  with nothing written. In both cases the storage error's message is logged as a warning with the key, and kept in
+  the failed revision's `error.details.cause`; the answer does not carry it (QA T010).
 - **FR-012** (AC7): After all writes, the purger is called once with `static/v2/index.json` and every language file
   written. If it fails, the revision is still `published`, and a warning is stored and returned.
 - **FR-013** (AC8): A revision stores: number, who started it (email), the content bucket it writes to, start time,

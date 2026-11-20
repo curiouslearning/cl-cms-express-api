@@ -284,3 +284,14 @@ Miguel on 2026-11-20 (Q1 A, Q-a yes, Q-b email only, Q-c yes).
 
 - QA agent pass (spec ACs, gates, commit hygiene, the evidence file); findings become tasks T010+.
 - Jira comment with the plan and decisions (orchestrator step).
+
+## Phase 4: QA findings (2026-11-21)
+
+- [X] T010 [US2] Log and record the storage error behind a failed write or existence check (QA defect 1). `fix`.
+  - **Red first** `revisions.service.feature`: the partial write failure and the unreachable-bucket scenarios also
+    assert one `warn` log line with the key and the storage error's message, and that the stored revision's
+    `error.details.cause` holds that message while the answered details do not (no internal detail in responses,
+    constitution IV).
+  - **Change**: `revisions.service.ts` (`put` and the existence check log `logger.warn` with `key` and `error`, as
+    `content-items.uploads.ts` does; the logger port gains `warn`), `revisions.errors.ts` (the two 503 errors carry
+    the cause's message for the record only; a `ContentCheckError` names the key that failed), spec FR-011 note.
