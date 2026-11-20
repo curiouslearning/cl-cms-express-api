@@ -7,7 +7,7 @@
 curl -c jar -X POST localhost:5713/api/session -H 'content-type: application/json' \
   -d '{"email":"editor@curiouslearning.org"}'
 curl -b jar -X POST localhost:5713/api/revisions        # 201, or 422 NOTHING_TO_PUBLISH on fixture data
-curl -b jar localhost:5713/api/revisions/live            # { "live": … } or { "live": null }
+curl -b jar localhost:5713/api/revisions/live            # { "live": …or null, "running": …or null }
 ```
 
 With the fixtures no language is publishable (every seeded pack predates spec 028), so a fresh local stack answers

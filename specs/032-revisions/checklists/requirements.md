@@ -15,7 +15,7 @@
 
 ## Requirement Completeness
 
-- [X] No [NEEDS CLARIFICATION] markers remain (Q1 is a "Needs Miguel" question with a recommended default)
+- [X] No [NEEDS CLARIFICATION] markers remain (Q1, Q-a, Q-b, Q-c are "Needs Miguel" questions with defaults applied)
 - [X] Requirements are testable and unambiguous
 - [X] Success criteria are measurable
 - [X] Success criteria are technology-agnostic (no implementation details)
@@ -36,6 +36,8 @@
 - All 17 ticket ACs are carried into the spec (AC numbers in the scenarios and FRs) and traced to tasks in tasks.md.
 - Interpretations of the ticket (failed attempts take numbers, refusals are recorded as failed, 503 for storage, 200
   with `live: null`) are listed under Clarifications so Miguel can overturn any of them at review.
-- Analyze pass (2026-11-20): spec, plan, research, data-model, contract and tasks agree on codes, statuses, the
-  revision shape and the write order; every FR has a task; no constitution conflict (two deviations recorded in the
-  plan's Complexity Tracking).
+- Analyze pass (2026-11-20, after the TL/PM/architect review): spec, plan, research, data-model, contract and tasks
+  agree on error codes and statuses (incl. `PUBLISH_TAKEN_OVER`, `PUBLISH_INTERRUPTED`, `liveChanged`), the revision
+  shape (incl. `bucket`, heads), the live status (`live` + `running`), the deps shape (`AppDeps.revisions`) and task
+  numbers (T001-T009); every FR (FR-001 to FR-017) has a task; no constitution conflict (three deviations recorded in
+  the plan's Complexity Tracking).
