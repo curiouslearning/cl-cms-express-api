@@ -2,11 +2,11 @@ Feature: The writer's checks beyond JSON Schema (spec 026, CLT-202 AC2, AC6)
 
   Scenario: Languages out of order are refused
     Given an index with the languages "spanish:Spanish, arabic:Arabic"
-    Then validating the index should fail at "/languages/1" with "sorted by englishName, then code"
+    Then validating the index should fail at "/languages/1" with "sorted by englishName (ignoring case and accents), then code"
 
   Scenario: Languages with the same English name are sorted by code
     Given an index with the languages "arabic:Arabic, ar-eg:Arabic"
-    Then validating the index should fail at "/languages/1" with "sorted by englishName, then code"
+    Then validating the index should fail at "/languages/1" with "sorted by englishName (ignoring case and accents), then code"
     Given an index with the languages "ar-eg:Arabic, arabic:Arabic, spanish:Spanish"
     Then the index should be valid
 
@@ -27,11 +27,27 @@ Feature: The writer's checks beyond JSON Schema (spec 026, CLT-202 AC2, AC6)
     When its revision is 0
     Then validating the index should fail at "/revision" only
 
-  Scenario: English names sort in code-unit order, so uppercase comes before lowercase
-    Given an index with the languages "zu:Zulu, af:afrikaans"
-    Then the index should be valid
+  Scenario: English names sort alphabetically, whatever their case (spec 033 US2.1, CLT-264)
     Given an index with the languages "af:afrikaans, zu:Zulu"
-    Then validating the index should fail at "/languages/1" with "sorted by englishName, then code"
+    Then the index should be valid
+    Given an index with the languages "zu:Zulu, af:afrikaans"
+    Then validating the index should fail at "/languages/1" with "sorted by englishName (ignoring case and accents), then code"
+
+  Scenario: An accented first letter sorts with its plain letter (spec 033 US2.2, US2.3, CLT-264)
+    Given an index with the languages "en:English, ee:Éwé, zu:Zulu"
+    Then the index should be valid
+    Given an index with the languages "or:Odia, frr:Öömrang, om:Oromo"
+    Then the index should be valid
+    Given an index with the languages "en:English, zu:Zulu, ee:Éwé"
+    Then validating the index should fail at "/languages/2" with "sorted by englishName (ignoring case and accents), then code"
+
+  Scenario: English names that differ only by case or accents are sorted by code (spec 033 US2.5, CLT-264)
+    Given an index with the languages "ee-b:Ewe, ee-a:Éwé"
+    Then validating the index should fail at "/languages/1" with "sorted by englishName (ignoring case and accents), then code"
+    Given an index with the languages "ee-a:Éwé, ee-b:Ewe, zu-a:zulu, zu-b:Zulu"
+    Then the index should be valid
+    Given an index with the languages "zu-b:Zulu, zu-a:zulu"
+    Then validating the index should fail at "/languages/1" with "sorted by englishName (ignoring case and accents), then code"
 
   Scenario: A language code listed twice is refused, even when the copies are apart
     Given an index with the languages "arabic:Arabic, ar-eg:Egyptian Arabic, arabic:Zulu"

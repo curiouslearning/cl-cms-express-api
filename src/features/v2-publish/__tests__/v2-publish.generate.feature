@@ -209,6 +209,49 @@ Feature: Generating the v2 files from a snapshot (spec 031, CLT-207)
     Then the index should list "ar:1, en:1, sw:1, a:1, b:1"
     And the files should be "static/v2/languages/ar.json, static/v2/languages/en.json, static/v2/languages/sw.json, static/v2/languages/a.json, static/v2/languages/b.json, static/v2/index.json"
 
+  Scenario: The index is alphabetical, whatever the case and accents of the English names (spec 033 US1.1, US1.2, CLT-264 AC1)
+    Given the languages:
+      | code | status | englishName |
+      | zu   | active | Zulu        |
+      | xh   | active | isiZulu     |
+      | om   | active | Oromo       |
+      | af   | active | afrikaans   |
+      | frr  | active | Öömrang     |
+      | en   | active | English     |
+      | ee   | active | Éwé         |
+    And the apps:
+      | lang | engine |
+      | zu   | ftm    |
+      | xh   | ftm    |
+      | om   | ftm    |
+      | af   | ftm    |
+      | frr  | ftm    |
+      | en   | ftm    |
+      | ee   | ftm    |
+    When the v2 files are generated
+    Then the index should list "af:1, en:1, ee:1, xh:1, frr:1, om:1, zu:1"
+    And the files should be "static/v2/languages/af.json, static/v2/languages/en.json, static/v2/languages/ee.json, static/v2/languages/xh.json, static/v2/languages/frr.json, static/v2/languages/om.json, static/v2/languages/zu.json, static/v2/index.json"
+
+  Scenario: English names that differ only by case are listed by code (spec 033 US1.4, CLT-264 AC1)
+    Given the languages:
+      | code | status | englishName |
+      | zu-b | active | Zulu        |
+      | zu-a | active | zulu        |
+      | ee-b | active | Ewe         |
+      | ee-a | active | Éwé         |
+    And the apps:
+      | lang | engine |
+      | zu-b | ftm    |
+      | zu-a | ftm    |
+      | ee-b | ftm    |
+      | ee-a | ftm    |
+    When the v2 files are generated
+    Then the index should list "ee-a:1, ee-b:1, zu-a:1, zu-b:1"
+
+  Scenario: The generator has no order rule of its own (spec 033 US3.2, CLT-264 AC3)
+    Then the source "src/features/v2-publish/v2-publish.generate.ts" should mention "compareIndexLanguages("
+    And no v2-publish source should mention "localeCompare, Collator, a < b, a > b"
+
   Scenario: Title and order overrides from the real spec 029 builder reach the file (US1.15, AC11 title and order override)
     Given the languages:
       | code | status |

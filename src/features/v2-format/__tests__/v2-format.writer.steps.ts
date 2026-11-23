@@ -99,11 +99,33 @@ defineFeature(feature, (test) => {
     });
   });
 
-  test('English names sort in code-unit order, so uppercase comes before lowercase', ({ given, then }) => {
-    givenIndex(given);
+  const thenIndexIsValid = (then: (m: string, fn: () => void) => void): void => {
     then('the index should be valid', () => {
       expect(createV2Validator().index(index)).toEqual({ valid: true, value: index });
     });
+  };
+
+  test('English names sort alphabetically, whatever their case (spec 033 US2.1, CLT-264)', ({ given, then }) => {
+    givenIndex(given);
+    thenIndexIsValid(then);
+    givenIndex(given);
+    thenIndexFails(then);
+  });
+
+  test('An accented first letter sorts with its plain letter (spec 033 US2.2, US2.3, CLT-264)', ({ given, then }) => {
+    givenIndex(given);
+    thenIndexIsValid(then);
+    givenIndex(given);
+    thenIndexIsValid(then);
+    givenIndex(given);
+    thenIndexFails(then);
+  });
+
+  test('English names that differ only by case or accents are sorted by code (spec 033 US2.5, CLT-264)', ({ given, then }) => {
+    givenIndex(given);
+    thenIndexFails(then);
+    givenIndex(given);
+    thenIndexIsValid(then);
     givenIndex(given);
     thenIndexFails(then);
   });

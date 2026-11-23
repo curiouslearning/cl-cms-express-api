@@ -252,6 +252,11 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     }
   });
 
+  then(/^the source "(.*)" should mention "(.*)"$/, (file: string, text: string) => {
+    expect(sources()).toContain(file);
+    expect(readFileSync(join(ROOT, file), 'utf8')).toContain(text);
+  });
+
   and(/^no v2-publish source should mention "(.*)"$/, (words: string) => {
     for (const file of sources()) {
       const text = readFileSync(join(ROOT, file), 'utf8');

@@ -28,7 +28,7 @@ cover its code; no task commits failing scenarios.
 
 ## Phase 1: User Stories 1 to 3 - one alphabetical order rule (P1)
 
-- [ ] T001 [US1] [US2] [US3] Add `compareIndexLanguages` and use it in the validator and the generator (AC1, AC2,
+- [X] T001 [US1] [US2] [US3] Add `compareIndexLanguages` and use it in the validator and the generator (AC1, AC2,
   AC3, AC5, and the code part of AC4; FR-001 to FR-010; research R1 to R5). `feat`.
   - **Red first**
     1. `src/features/v2-format/__tests__/v2-format.order.feature` + `v2-format.order.steps.ts` (new):

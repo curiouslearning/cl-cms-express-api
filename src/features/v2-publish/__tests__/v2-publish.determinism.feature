@@ -13,6 +13,7 @@ Feature: Same snapshot, same bytes (spec 031 US3, CLT-207)
     Then all three results should have the same paths in the same order and identical texts
 
   Scenario: The spec 026 examples are reproduced byte for byte (US3.3, AC7 golden test)
+    # The examples list Arabic then Spanish: the alphabetical order of spec 033 (CLT-264 AC4), unchanged from before.
     Given the snapshot that describes the spec 026 examples
     When the v2 files are generated
     Then the files should be "static/v2/languages/arabic.json, static/v2/languages/spanish.json, static/v2/index.json"

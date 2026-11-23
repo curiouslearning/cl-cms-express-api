@@ -20,7 +20,7 @@
     },
     "languages": {
       "type": "array",
-      "description": "Published languages, sorted by englishName, then code.",
+      "description": "Published languages, sorted by englishName (alphabetically, ignoring case and accents), then code.",
       "items": { "$ref": "#/$defs/language" }
     }
   },

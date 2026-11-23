@@ -6,6 +6,7 @@ import Ajv2020 from 'ajv/dist/2020.js';
 import indexSchema from './schema/index.schema.json';
 import languageSchema from './schema/language.schema.json';
 import packManifestSchema from './schema/pack-manifest.schema.json';
+import { compareIndexLanguages } from './v2-format.order';
 import { appId } from './v2-format.paths';
 import type { PackManifest, V2Index, V2LanguageFile } from './v2-format.types';
 
@@ -41,20 +42,20 @@ const issueOf = ({ instancePath, keyword, params, message }: ErrorObject): V2Iss
   };
 };
 
-/** Plain code-unit order (locale-independent), the same order the publisher sorts with. */
-const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
-
-/** Writer check (research R5): `languages[]` is sorted by `englishName`, then `code`. */
+/** Writer check (spec 033): `languages[]` is strictly in the `compareIndexLanguages` order. */
 const languageOrder = (index: V2Index): V2Issue[] => {
   const outOfOrder = index.languages.findIndex((language, i) => {
     const previous = index.languages[i - 1];
-    if (previous === undefined) return false;
-    const byName = compare(previous.englishName, language.englishName);
-    return byName > 0 || (byName === 0 && compare(previous.code, language.code) >= 0);
+    return previous !== undefined && compareIndexLanguages(previous, language) >= 0;
   });
   return outOfOrder === -1
     ? []
-    : [{ path: `/languages/${String(outOfOrder)}`, message: 'languages must be sorted by englishName, then code (no duplicates)' }];
+    : [
+        {
+          path: `/languages/${String(outOfOrder)}`,
+          message: 'languages must be sorted by englishName (ignoring case and accents), then code (no duplicates)',
+        },
+      ];
 };
 
 /**
