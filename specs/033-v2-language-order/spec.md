@@ -163,8 +163,9 @@ produces it.
 
 ### Constraints (technical)
 
-- **C-001**: The comparison is the platform's English collation with base sensitivity (case and accents ignored),
-  created once with the locale fixed to `en`.
+- **C-001**: The comparison is the platform's English collation with base sensitivity, created once with the locale
+  fixed to `en`. Base sensitivity ignores case and accents, and also width variants, ligatures and invisible
+  characters ("ß" and "ss" are the same name); such names are ordered by code like any other same name.
 - **C-002**: A test fails if the runtime cannot provide the English collation (so a build without it is noticed).
 
 ### Key Entities

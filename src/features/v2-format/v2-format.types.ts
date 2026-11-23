@@ -24,7 +24,7 @@ export interface V2IndexLanguage {
   appCount: number;
 }
 
-/** `static/v2/index.json`. `languages` is sorted by `englishName`, then `code`. */
+/** `static/v2/index.json`. `languages` is sorted with `compareIndexLanguages` (`englishName` ignoring case and accents, then `code`). */
 export interface V2Index {
   schemaVersion: typeof SCHEMA_VERSION;
   revision: number;

@@ -1,8 +1,10 @@
 import type { V2IndexLanguage } from './v2-format.types';
 
 /**
- * English alphabetical rules with case and accents ignored ("a" = "A" = "á"). The locale is fixed, so the server's
- * language settings play no part and the order is the same on every machine (spec 033 research R1).
+ * English alphabetical rules at base strength: letters that differ only by case or accents are equal ("a" = "A" =
+ * "á"), and so are width variants, ligatures and invisible characters ("ß" = "ss"). The locale is fixed, so the server's
+ * language settings play no part; the order depends only on the runtime's ICU data, which the image's Node version pins
+ * (spec 033 research R1). Not `textCollator` of `@/shared/data/collation`: that one keeps case and accents distinct.
  */
 const BY_NAME = new Intl.Collator('en', { sensitivity: 'base' });
 

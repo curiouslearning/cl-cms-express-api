@@ -40,7 +40,8 @@ Confirmed by Miguel on 2026-11-16; they replace every "(confirm)" in the ticket:
 - Q: Pack kinds? → A: exactly `engine`, `core`, `lang` (FTM's runtime is its `engine` pack).
 - Q: `url`? → A: a full URL built from the engine's URL template (the hosted game, not the bucket). Icon and pack
   paths are relative to the environment's bucket base URL; no file contains a bucket URL.
-- Q: Order of `languages[]`? → A: by `englishName`, then `code`. An editor-set order may come later as an optional
+- Q: Order of `languages[]`? → A: by `englishName`, then `code` (since spec 033, CLT-264: ignoring case
+  and accents). An editor-set order may come later as an optional
   field without a new `schemaVersion`.
 - Q: Where does the format live? → A: in this API repo (schema + types + path rules + examples). The Expo repo copies
   it later.

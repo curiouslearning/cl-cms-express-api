@@ -85,7 +85,8 @@ Q1 to Q4 are resolved by the TL (spec "Questions resolved by the TL"); the decis
 
 ## R6. Language order in `index.json`
 
-- **Decision**: sort by `englishName`, then `code`, with a plain code-unit comparison (`a < b`), the validator's rule.
+- **Decision** (replaced by spec 033, see the last point): sort by `englishName`, then `code`, with a plain code-unit
+  comparison (`a < b`), the validator's rule.
   The comparator is local; the validator catches drift. (`compareText` from `@/shared/data/collation` is
   locale-aware and would be refused.) Q5 asks Miguel whether this order is right for learners.
 - **Replaced by spec 033 (CLT-264)**: the generator now sorts with the format's exported `compareIndexLanguages`

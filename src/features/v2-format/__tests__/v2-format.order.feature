@@ -28,6 +28,7 @@ Feature: The order of the index's languages (spec 033, CLT-264)
       | ee-a:Ewe              | ee-b:Éwé  |
       | ee-a:E\u0301we\u0301  | ee-b:Éwé  |
       | frr-a:Öömrang         | frr-b:oomrang |
+      | de-a:Straße           | de-b:Strasse  |
 
   Scenario: The same name and the same code are equal (FR-006)
     Then the order rule should find "zu:Zulu" and "zu:ZÛLU" equal

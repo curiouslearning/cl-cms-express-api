@@ -7,7 +7,7 @@
 **Tests**: MANDATORY (constitution Principle III). Each task carries the Gherkin scenarios and step definitions that
 cover its code; no task commits failing scenarios.
 
-2 task commits (T001, T002). One pull request.
+2 task commits (T001, T002), then T003 from the QA and code review pass (2026-11-23). One pull request.
 
 - All tasks: `cl-cms-express-api`, branch `feature/033-v2-language-order`. One commit per task, subject
   `<type>(v2-format): <TaskID> <summary> (CLT-264)`, body `Spec: specs/033-v2-language-order/tasks.md#<TaskID>` and
@@ -81,3 +81,21 @@ cover its code; no task commits failing scenarios.
   - No code and no test changes; the gates are run all the same.
   - **Done when**: `grep -rn "code-unit\|code unit" specs/026-v2-format specs/031-v2-generate src/features/v2-format
     src/features/v2-publish` finds only lines that name spec 033 or the `code` tie-break.
+
+## Phase 3: QA and code review findings (2026-11-23)
+
+Independent QA and code review found no defect; these are the places that still stated the old rule or overstated the
+new one.
+
+- [X] T003 [US3] State the rule in the two places the review found, and say exactly what the comparison ignores
+  (FR-008, C-001). `fix`.
+  - `src/features/v2-format/schema/index.schema.json`: the top-level description (line 5) still said "sorted by
+    englishName, then code".
+  - `src/features/v2-format/v2-format.types.ts`: the `V2Index` comment names `compareIndexLanguages`.
+  - `src/features/v2-format/v2-format.order.ts`: the comment says the order depends on the runtime's ICU data (pinned by
+    the image), not "the same on every machine", lists what base strength also treats as equal, and points to the
+    shared `textCollator`.
+  - `src/features/v2-format/__tests__/v2-format.order.feature`: one more same-name row, `Straße` / `Strasse`, pinning
+    that behaviour.
+  - `specs/026-v2-format/spec.md` (clarification "Order of `languages[]`"), `specs/031-v2-generate/research.md` (R6
+    decision), `specs/033-v2-language-order/spec.md` (C-001): wording.
