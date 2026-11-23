@@ -42,5 +42,10 @@
         { "kind": "lang", "id": "16fd2706-8baf-433b-82eb-8c7fada847da", "size": 950000 }
       ]
     }
+  ],
+  "assets": [
+    { "key": "spanish.grapheme.a", "type": "grapheme", "size": 21480 },
+    { "key": "spanish.grapheme.ch", "type": "grapheme", "size": 18233 },
+    { "key": "spanish.word.casa", "type": "word", "size": null }
   ]
 }

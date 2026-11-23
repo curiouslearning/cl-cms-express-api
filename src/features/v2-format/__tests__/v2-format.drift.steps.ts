@@ -4,6 +4,7 @@ import {
   APP_URL_PATTERN,
   DIRECTIONS,
   ITEM_ID_PATTERN,
+  LANGUAGE_ASSET_TYPES,
   ORIENTATIONS,
   PACK_FILE_PATH_PATTERN,
   PACK_KINDS,
@@ -16,6 +17,7 @@ import {
   type V2Icon,
   type V2Index,
   type V2IndexLanguage,
+  type V2LanguageAsset,
   type V2LanguageFile,
   type V2Pack,
 } from '..';
@@ -32,12 +34,14 @@ type JsonKind<V> = [V] extends [boolean]
       ? 'string'
       : [V] extends [string | null]
         ? 'string|null'
-        : [V] extends [readonly unknown[]]
-          ? 'array'
-          : 'object';
+        : [V] extends [number | null]
+          ? 'integer|null'
+          : [V] extends [readonly unknown[]]
+            ? 'array'
+            : 'object';
 
 /** Exactly the keys of T (a missing or extra key fails `npm run typecheck`), each with its computed JSON type. */
-type ShapeOf<T> = { [K in keyof T]-?: JsonKind<T[K]> };
+type ShapeOf<T> = { [K in keyof T]-?: JsonKind<Exclude<T[K], undefined>> };
 
 interface TypeSpec {
   shape: Record<string, string>;
@@ -47,7 +51,12 @@ interface TypeSpec {
   consts?: Record<string, unknown>;
   /** For arrays of objects: the `$ref` of their items. */
   items?: Record<string, string>;
+  /** The type's optional properties: the schema lists them without requiring them (CLT-130). */
+  optional?: readonly string[];
 }
+
+/** The optional keys of T: `optional` lists only those, so the compiler refuses a required key there. */
+type OptionalKey<T> = { [K in keyof T]-?: object extends Pick<T, K> ? K : never }[keyof T] & string;
 
 const index = {
   schemaVersion: 'integer',
@@ -69,7 +78,10 @@ const languageFile = {
   revision: 'integer',
   langCode: 'string',
   apps: 'array',
+  assets: 'array',
 } satisfies ShapeOf<V2LanguageFile>;
+const languageFileOptional: readonly OptionalKey<V2LanguageFile>[] = ['assets'];
+const asset = { key: 'string', type: 'string', size: 'integer|null' } satisfies ShapeOf<V2LanguageAsset>;
 const app = {
   id: 'string',
   engine: 'string',
@@ -97,7 +109,13 @@ const packFile = { path: 'string', size: 'integer', md5: 'string', sha256: 'stri
 const TYPES: Record<string, TypeSpec> = {
   V2Index: { shape: index, consts: { schemaVersion: SCHEMA_VERSION }, items: { languages: '#/$defs/language' } },
   V2IndexLanguage: { shape: indexLanguage, enums: { direction: DIRECTIONS } },
-  V2LanguageFile: { shape: languageFile, consts: { schemaVersion: SCHEMA_VERSION }, items: { apps: '#/$defs/app' } },
+  V2LanguageFile: {
+    shape: languageFile,
+    consts: { schemaVersion: SCHEMA_VERSION },
+    items: { apps: '#/$defs/app', assets: '#/$defs/asset' },
+    optional: languageFileOptional,
+  },
+  V2LanguageAsset: { shape: asset, enums: { type: LANGUAGE_ASSET_TYPES } },
   V2App: {
     shape: app,
     enums: { orientation: ORIENTATIONS, userType: USER_TYPES },
@@ -139,7 +157,9 @@ const differences = (spec: TypeSpec, root: Node, object: Node): string[] => {
     if (property === undefined) return [`${key}: in the type, not in the schema`];
     if (kind === undefined) return [`${key}: in the schema, not in the type`];
     const found: string[] = [];
-    if (!required.has(key)) found.push(`${key}: not required in the schema`);
+    const optional = spec.optional?.includes(key) === true;
+    if (!optional && !required.has(key)) found.push(`${key}: not required in the schema`);
+    if (optional && required.has(key)) found.push(`${key}: required in the schema, optional in the type`);
     const schemaType = typeOf(root, property);
     if (schemaType !== kind) found.push(`${key}: type ${kind} in the type, ${schemaType} in the schema`);
     const typeEnum = spec.enums?.[key]?.join(',') ?? '';
@@ -162,6 +182,18 @@ defineFeature(feature, (test) => {
       const object = resolve(root, at);
       expect(object['type']).toBe('object');
       expect(differences(spec, root, object)).toEqual([]);
+    });
+  });
+
+  test('An optional field must be optional in the schema, and a required one required', ({ then, and }) => {
+    const root = V2_SCHEMAS.languageFile as Node;
+    const spec = TYPES['V2LanguageFile'];
+    if (spec === undefined) throw new Error('No V2LanguageFile spec');
+    then(/^comparing the language file shape with "(.*)" required to the schema should report "(.*)"$/, (key: string, expected: string) => {
+      expect(differences({ ...spec, optional: (spec.optional ?? []).filter((name) => name !== key) }, root, root)).toEqual([expected]);
+    });
+    and(/^comparing the language file shape with "(.*)" optional to the schema should report "(.*)"$/, (key: string, expected: string) => {
+      expect(differences({ ...spec, optional: [...(spec.optional ?? []), key] }, root, root)).toEqual([expected]);
     });
   });
 

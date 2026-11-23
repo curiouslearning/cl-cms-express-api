@@ -38,6 +38,8 @@ export const syllablesTable = pgTable(
     audioKey: text('audio_key'),
     audioType: text('audio_type'),
     audioFingerprint: text('audio_fingerprint'),
+    /** Bytes of the stored audio (CLT-130), written with `audio_key`; null without one, or for one stored before sizes were kept. */
+    audioBytes: integer('audio_bytes'),
     createdAt: instant('created_at').notNull(),
     updatedAt: instant('updated_at').notNull(),
   },
@@ -56,6 +58,8 @@ export const sentencesTable = pgTable(
     audioKey: text('audio_key'),
     audioType: text('audio_type'),
     audioFingerprint: text('audio_fingerprint'),
+    /** Bytes of the stored audio (CLT-130), written with `audio_key`; null without one, or for one stored before sizes were kept. */
+    audioBytes: integer('audio_bytes'),
     createdAt: instant('created_at').notNull(),
     updatedAt: instant('updated_at').notNull(),
   },

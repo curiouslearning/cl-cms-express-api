@@ -33,6 +33,8 @@ Feature: The v2 files follow their JSON Schema (spec 026, CLT-202 AC1-AC5, AC7, 
       | languages/spanish.json | language file | /apps/1/book           | /apps/1         | book          |
       | languages/spanish.json | language file | /apps/0/icon/sha256    | /apps/0/icon    | sha256        |
       | languages/spanish.json | language file | /apps/0/packs/1/size   | /apps/0/packs/1 | size          |
+      | languages/spanish.json | language file | /assets/0/size         | /assets/0       | size          |
+      | languages/spanish.json | language file | /assets/1/key          | /assets/1       | key           |
       | packs/manifest.json    | pack manifest | /files/0/sha256        | /files/0        | sha256        |
       | packs/manifest.json    | pack manifest | /patchVersion          | /               | patchVersion  |
 
@@ -48,6 +50,7 @@ Feature: The v2 files follow their JSON Schema (spec 026, CLT-202 AC1-AC5, AC7, 
       | languages/spanish.json | language file | /apps/0/status        | "live"    | /apps/0         | status  |
       | languages/spanish.json | language file | /apps/0/packs/0/url   | "x"       | /apps/0/packs/0 | url     |
       | languages/spanish.json | language file | /apps/0/icon/url      | "x"       | /apps/0/icon    | url     |
+      | languages/spanish.json | language file | /assets/0/url         | "x"       | /assets/0       | url     |
       | packs/manifest.json    | pack manifest | /files/0/mtime        | 1         | /files/0        | mtime   |
 
   Scenario Outline: A value outside its rule is refused
@@ -58,6 +61,11 @@ Feature: The v2 files follow their JSON Schema (spec 026, CLT-202 AC1-AC5, AC7, 
     Examples:
       | example                | kind          | field                   | value                                                   |
       | index.json             | index         | /schemaVersion          | 3                                                       |
+      | languages/spanish.json | language file | /assets/0/type          | "picture"                                               |
+      | languages/spanish.json | language file | /assets/0/size          | -1                                                      |
+      | languages/spanish.json | language file | /assets/0/size          | 1.5                                                     |
+      | languages/spanish.json | language file | /assets/0/key           | ""                                                      |
+      | languages/spanish.json | language file | /assets                 | {}                                                      |
       | index.json             | index         | /revision               | 0                                                       |
       | index.json             | index         | /revision               | 1.5                                                     |
       | index.json             | index         | /publishedAt            | "2026-11-13T12:00:00+02:00"                             |
@@ -145,6 +153,9 @@ Feature: The v2 files follow their JSON Schema (spec 026, CLT-202 AC1-AC5, AC7, 
       | index.json             | index         | /languages    | []                         |
       | index.json             | index         | /publishedAt  | "2028-02-29T23:59:59.123Z" |
       | languages/spanish.json | language file | /apps         | []                         |
+      | languages/spanish.json | language file | /assets       | []                         |
+      | languages/spanish.json | language file | /assets/0/size | null                      |
+      | languages/spanish.json | language file | /assets/0/size | 0                         |
       | packs/manifest.json    | pack manifest | /files/0/path | ".well-known/a.json"       |
       | packs/manifest.json    | pack manifest | /files/0/path | "img/cat 1 (big).png"      |
       | packs/manifest.json    | pack manifest | /indexRel     | "game/index.html"          |

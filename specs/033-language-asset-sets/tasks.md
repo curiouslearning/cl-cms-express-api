@@ -43,7 +43,7 @@ the workflow asks for before merge.
 
 ## Phase 2: The delivered implementation (US1 to US4)
 
-- [ ] T002 Language asset sets, as built for CLT-130 (FR-001 to FR-030; US1 to US4), one commit.
+- [X] T002 Language asset sets, as built for CLT-130 (FR-001 to FR-030; US1 to US4), one commit.
   - **New feature** `src/features/language-assets/`: `language-assets.types.ts`, `language-assets.resolve.ts`,
     `language-assets.service.ts`, `language-assets.routes.ts`, `index.ts` (`languageAssetsModule`).
   - **CLT-129's check**: `requirements.types.ts` (`MatchedItem`, `AssetCheck`, `CheckReader`, `LibraryItemsQuery`),

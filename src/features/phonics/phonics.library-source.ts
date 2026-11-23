@@ -1,6 +1,7 @@
 // What the language library (spec 019) reads from phonics: graphemes, phonemes and words as library assets, with
 // audio state, pronunciation and the reference targets "used by" follows. Read-only; the library feature declares the
 // same shapes as its source port and `src/app.ts` wires this in.
+import { totalFiles, type FileBytes } from '@/shared/data/file-bytes';
 import type { GraphemeRecord, PhonemeRecord, PhonicsRepository, SoundRecord, WordSegmentRecord } from './phonics.repository';
 import { bySortOrder } from './phonics.repository';
 
@@ -27,6 +28,8 @@ export interface LibrarySourceAsset {
   soundsTotal: number | null;
   /** The reference targets that count as a use of this asset (research R6). */
   targets: LibrarySourceTarget[];
+  /** Its stored files (CLT-130): a grapheme's image and its sounds' audio, a word's audio; a phoneme has none. */
+  files: FileBytes;
 }
 
 export interface LibrarySourceSound {
@@ -120,6 +123,7 @@ export function phonicsLibrarySource(repository: PhonicsRepository): PhonicsLibr
           soundsWithAudio: withAudio,
           soundsTotal: own.length,
           targets: [{ type: 'grapheme', id: grapheme.id }, ...own.map((s): LibrarySourceTarget => ({ type: 'sound', id: s.id }))],
+          files: totalFiles([{ key: grapheme.imageKey, bytes: grapheme.imageBytes }, ...own.map((s) => ({ key: s.audioKey, bytes: s.audioBytes }))]),
         },
         detail: { type: 'grapheme', notes: grapheme.notes, hasImage: grapheme.imageKey !== null, sounds: own.map(view) },
       });
@@ -141,6 +145,8 @@ export function phonicsLibrarySource(repository: PhonicsRepository): PhonicsLibr
           soundsWithAudio: null,
           soundsTotal: null,
           targets: using.map((s): LibrarySourceTarget => ({ type: 'sound', id: s.id })),
+          // A phoneme has no file of its own: its recordings belong to the sounds (PIN P10).
+          files: totalFiles([]),
         },
         detail: { type: 'phoneme', ipa: phoneme.ipa, sounds: using.map(view) },
       });
@@ -173,6 +179,7 @@ export function phonicsLibrarySource(repository: PhonicsRepository): PhonicsLibr
           soundsWithAudio: null,
           soundsTotal: null,
           targets: [{ type: 'word', id: word.id }],
+          files: totalFiles([{ key: word.audioKey, bytes: word.audioBytes }]),
         },
         detail: {
           type: 'word',

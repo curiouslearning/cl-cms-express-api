@@ -41,3 +41,13 @@ Feature: The writer's checks beyond JSON Schema (spec 026, CLT-202 AC2, AC6)
     Given the example language file "spanish"
     When app 0 is listed again at the end
     Then validating the language file should fail at "/apps/2/id" with "duplicate id \"ftm::spanish\" (also at /apps/0)"
+
+  Scenario: Assets out of order are refused (CLT-130)
+    Given the example language file "spanish"
+    When asset 0 is moved to the end
+    Then validating the language file should fail at "/assets/2" with "assets must be sorted by key"
+
+  Scenario: An asset listed twice is refused, even when the copies are apart (CLT-130)
+    Given the example language file "spanish"
+    When asset 0 is listed again at the end
+    Then validating the language file should fail at "/assets/3/key" with "duplicate key \"spanish.grapheme.a\" (also at /assets/0)"

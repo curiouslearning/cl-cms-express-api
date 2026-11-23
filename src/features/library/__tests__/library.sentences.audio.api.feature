@@ -16,6 +16,7 @@ Feature: Sentence audio and usages (spec 019, contract §5)
     Then the response status should be 200
     And the response field "hasAudio" should equal true
     And the stored fingerprint of the sentence "{{ba}}" should be set
+    And the stored size of the sentence "{{ba}}" should be 1000
     And the object store should hold "sentences/{{ba}}/audio.mp3"
     When I GET "/api/library/assets?language=en&type=sentence&audio=linked"
     Then the response field "total" should equal 1
@@ -45,6 +46,7 @@ Feature: Sentence audio and usages (spec 019, contract §5)
     And I DELETE "/api/sentences/{{ba}}/audio"
     Then the response status should be 204
     And the stored fingerprint of the sentence "{{ba}}" should be none
+    And the stored size of the sentence "{{ba}}" should be none
     And the object store should not hold "sentences/{{ba}}/audio.mp3"
     When I DELETE "/api/sentences/{{ba}}/audio"
     Then the response status should be 204

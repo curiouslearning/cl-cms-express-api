@@ -10,7 +10,7 @@ import {
   type RequirementsService,
 } from '../requirements.service';
 import { REQUIREMENT_SETS } from '../requirements.sets';
-import type { CheckResult, LibraryItem, RequirementList, Rule, Scope, VersionView } from '../requirements.types';
+import type { AssetCheck, CheckResult, LibraryItem, RequirementList, Rule, Scope, VersionView } from '../requirements.types';
 import { parseRequirementsFile } from '../requirements.validation';
 
 const ADMIN = 'admin@example.com';
@@ -64,6 +64,8 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   let words: { item: LibraryItem; stones: number }[] = [];
   let apps = new Set<string>();
   let checkError: unknown;
+  let assetCheck: AssetCheck;
+  let ownLibraryReads = 0;
 
   const attempt = async (save: () => Promise<VersionView>) => {
     error = undefined;
@@ -106,6 +108,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     apps = new Set([KNOWN_APP]);
     const library: LibraryItemsPort = {
       list: ({ type, offset, limit }) => {
+        ownLibraryReads += 1;
         const matching = type === 'grapheme' ? items : type === 'word' ? words.map(({ item }) => item) : [];
         return Promise.resolve({ items: matching.slice(offset, offset + limit), total: matching.length });
       },
@@ -360,6 +363,47 @@ const steps: StepDefinitions = ({ given, when, then }) => {
 
   then(/^the "(\w+)" list should still be the built-in draft$/, async (slug: string) => {
     expect(await service.get(engine(slug))).toMatchObject({ source: 'built-in', revision: null });
+  });
+
+  when(/^"(\w+)" is checked for assets in English with a library opened for it holding the letter "(\w+)"$/, async (slug: string, text: string) => {
+    const held: LibraryItem = { id: text, key: `en.grapheme.${text}`, text, audioState: 'linked' };
+    ownLibraryReads = 0;
+    assetCheck = await service.checkAssets(engine(slug), 'en', {
+      list: ({ type, offset, limit }) => {
+        const matching = type === 'grapheme' ? [held] : [];
+        return Promise.resolve({ items: matching.slice(offset, offset + limit), total: matching.length });
+      },
+      wordSegments: () => new Map(),
+    });
+  });
+
+  then("the service's own library should not have been read for that check", () => {
+    expect(ownLibraryReads).toBe(0);
+  });
+
+  when(/^"(\w+)" is checked for assets in English$/, async (slug: string) => {
+    assetCheck = await service.checkAssets(engine(slug), 'en');
+  });
+
+  then(/^the rule "(\w+)" should have matched "(.+)"$/, (key: string, expected: string) => {
+    const matched = assetCheck.rules.find((checked) => checked.key === key)?.matched ?? [];
+    expect(matched.map((item) => `${item.id} ${item.key}`).join(', ')).toBe(expected);
+  });
+
+  then(/^the rule "(\w+)" should have matched nothing$/, (key: string) => {
+    expect(assetCheck.rules.find((checked) => checked.key === key)?.matched).toEqual([]);
+  });
+
+  then(/^the dry run of "(\w+)" in English should name no matched items$/, async (slug: string) => {
+    const dry: CheckResult = await service.dryRun(engine(slug), 'en', rulesOf('letters:grapheme:1, words:word:0'));
+    expect(dry.rules.length).toBeGreaterThan(0);
+    for (const checked of dry.rules) expect(checked).not.toHaveProperty('matched');
+  });
+
+  then(/^the plain check of "(\w+)" in English should name no matched items$/, async (slug: string) => {
+    const plain: CheckResult = await service.check(engine(slug), 'en');
+    expect(plain.rules.length).toBeGreaterThan(0);
+    for (const checked of plain.rules) expect(checked).not.toHaveProperty('matched');
   });
 };
 

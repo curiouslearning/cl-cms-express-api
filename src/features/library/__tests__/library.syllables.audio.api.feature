@@ -16,6 +16,7 @@ Feature: Syllable audio and usages (spec 019, contract §4)
     Then the response status should be 200
     And the response field "hasAudio" should equal true
     And the stored fingerprint of the syllable "{{ba}}" should be set
+    And the stored size of the syllable "{{ba}}" should be 1000
     And the object store should hold "syllables/{{ba}}/audio.mp3"
     When I GET "/api/library/assets?language=en&type=syllable&audio=linked"
     Then the response field "total" should equal 1
@@ -45,6 +46,7 @@ Feature: Syllable audio and usages (spec 019, contract §4)
     And I DELETE "/api/syllables/{{ba}}/audio"
     Then the response status should be 204
     And the stored fingerprint of the syllable "{{ba}}" should be none
+    And the stored size of the syllable "{{ba}}" should be none
     And the object store should not hold "syllables/{{ba}}/audio.mp3"
     When I DELETE "/api/syllables/{{ba}}/audio"
     Then the response status should be 204

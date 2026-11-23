@@ -356,6 +356,12 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     );
   });
 
+  and(/^the image of the letter "(.*)" in "(.*)" is stored with (\d+) bytes$/, async (text: string, language: string, bytes: string) => {
+    await db().execute(
+      sql`update graphemes set image_key = 'graphemes/x/image.png', image_type = 'image/png', image_bytes = ${Number(bytes)} where language_code = ${language} and text = ${text}`,
+    );
+  });
+
   and(/^a session with the name "(.*)" is stored$/, async (name: string) => {
     await db().execute(sql`insert into sessions (id, email, created_at, name) values ('s1', 'ada@example.org', now(), ${name})`);
   });

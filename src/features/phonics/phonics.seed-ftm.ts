@@ -159,6 +159,7 @@ export async function seedFtm({
       imageKey: null,
       imageType: null,
       imageFingerprint: null,
+      imageBytes: null,
       createdAt: at,
       updatedAt: at,
     });
@@ -196,6 +197,7 @@ export async function seedFtm({
       audioKey: null,
       audioType: null,
       audioFingerprint: null,
+      audioBytes: null,
       sortOrder: existing.reduce((max, s) => Math.max(max, s.sortOrder + 1), 0),
       createdAt: at,
       updatedAt: at,
@@ -217,7 +219,7 @@ export async function seedFtm({
     const key = soundAudioKey(g.id, s.id, 'mp3');
     const stored = await objects.putBytes(key, bytes, AUDIO_TYPE);
     const audioFingerprint = fileFingerprint('audio', { key, contentType: AUDIO_TYPE, ...stored });
-    await repository.updateSound(s.id, { audioKey: key, audioType: AUDIO_TYPE, audioFingerprint, updatedAt: now() });
+    await repository.updateSound(s.id, { audioKey: key, audioType: AUDIO_TYPE, audioFingerprint, audioBytes: stored.size, updatedAt: now() });
     report.soundAudioAttached += 1;
   }
 
@@ -240,6 +242,7 @@ export async function seedFtm({
           audioKey: null,
           audioType: null,
           audioFingerprint: null,
+          audioBytes: null,
           createdAt: at,
           updatedAt: at,
         },
@@ -255,7 +258,7 @@ export async function seedFtm({
     const key = wordAudioKey(row.id, 'mp3');
     const stored = await objects.putBytes(key, bytes, AUDIO_TYPE);
     const audioFingerprint = fileFingerprint('audio', { key, contentType: AUDIO_TYPE, ...stored });
-    await repository.updateWord(row.id, { audioKey: key, audioType: AUDIO_TYPE, audioFingerprint, updatedAt: now() });
+    await repository.updateWord(row.id, { audioKey: key, audioType: AUDIO_TYPE, audioFingerprint, audioBytes: stored.size, updatedAt: now() });
     report.wordAudioAttached += 1;
   }
   return report;

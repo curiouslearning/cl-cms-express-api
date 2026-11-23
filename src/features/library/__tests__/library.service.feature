@@ -47,3 +47,15 @@ Feature: Library read service (spec 019)
   Scenario: The summary asks each source once, not once per asset type
     When I read the summary
     Then every source should have been listed exactly once
+
+  Scenario: A language opened once answers its lists like the plain list, from one read of each source (CLT-130)
+    When I open the "en" library
+    Then its list of "word" assets with the tag "noun" should equal the plain list
+    And its list of "sentence" assets should equal the plain list
+    And its list of "word" assets with limit 2 and offset 1 should equal the plain list
+    And every source should have been listed exactly once by the opened library
+
+  Scenario: A language opened once answers its sizes and word segments too (CLT-130)
+    When I open the "en" library
+    Then its sizes should cover "en.word.apple, en.word.apple-2, en.word.banana, en.sentence.i-eat"
+    And its word segments should cover "w1, w2, w3"

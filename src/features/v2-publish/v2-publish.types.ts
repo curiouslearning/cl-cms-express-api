@@ -1,5 +1,6 @@
 import type { LanguageAppList } from '@/features/language-apps';
 import type { LanguageRecord } from '@/features/languages';
+import type { V2LanguageAsset } from '@/features/v2-format';
 
 /** The language fields the generator reads (spec 031): a stored language row fits as it is. */
 export type V2SnapshotLanguageFields = Pick<
@@ -11,6 +12,8 @@ export interface V2SnapshotLanguage {
   language: V2SnapshotLanguageFields;
   /** The spec 029 builder's list for this language; `apps.langCode` must equal `language.code`. */
   apps: LanguageAppList;
+  /** The language's asset set (CLT-130), sorted by key; written as `assets` when given, left out when not. */
+  assets?: readonly V2LanguageAsset[];
 }
 
 /** Everything one publish (or preview) is generated from. Plain data: no reads, no clock. */

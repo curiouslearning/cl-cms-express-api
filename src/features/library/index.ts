@@ -34,7 +34,7 @@ export { LIBRARY_OBJECT_PREFIXES } from './library.media';
 export type { AssetSource, SourceItem } from './library.source';
 export type { TemplateSentence, TemplateSentences } from './library.template';
 export type { LibraryAssetSummary, LibraryPage, LibrarySummary } from './library.types';
-export type { LibraryReadService, LibraryReferences, UsageLike } from './library.read.service';
+export type { LibraryReadService, LibraryReferences, OpenedLibrary, UsageLike } from './library.read.service';
 export type { SnapshotsService } from './library.snapshots.service';
 export type { SentencesService, SyllablesService } from './library.service';
 

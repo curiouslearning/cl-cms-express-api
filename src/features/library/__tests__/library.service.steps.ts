@@ -13,6 +13,8 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   let summary: Awaited<ReturnType<LibraryReadService['summary']>>;
   let thrown: unknown;
   let listCalls = 0;
+  let opened: Awaited<ReturnType<LibraryReadService['open']>>;
+  let openedCalls = 0;
   let registry: ReturnType<typeof createMockRegistry>;
   const idOf = new Map<string, string>();
 
@@ -43,6 +45,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
           audioUrl: null,
           soundsWithAudio: null,
           soundsTotal: null,
+          files: { bytes: 0, unknown: 0 },
           targets: [],
         },
         detail: type === 'word' ? { type: 'word', segments: [] } : { type: 'sentence' },
@@ -92,6 +95,42 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   when('I read the summary', async () => {
     listCalls = 0;
     summary = await service.summary('en');
+  });
+
+  when(/^I open the "(.*)" library$/, async (language: string) => {
+    listCalls = 0;
+    opened = await service.open(language);
+    openedCalls = listCalls;
+  });
+
+  const queryOf = (type: string, tag?: string, limit = 50, offset = 0): Parameters<LibraryReadService['list']>[0] => ({
+    language: 'en',
+    type: type as AssetType,
+    sort: 'text',
+    limit,
+    offset,
+    ...(tag === undefined ? {} : { tag }),
+  });
+
+  then(/^its list of "(.*)" assets with the tag "(.*)" should equal the plain list$/, async (type: string, tag: string) => {
+    expect(await opened.list(queryOf(type, tag))).toEqual(await service.list(queryOf(type, tag)));
+  });
+  then(/^its list of "(.*)" assets should equal the plain list$/, async (type: string) => {
+    expect(await opened.list(queryOf(type))).toEqual(await service.list(queryOf(type)));
+  });
+  then(/^its list of "(.*)" assets with limit (\d+) and offset (\d+) should equal the plain list$/, async (type: string, limit: string, offset: string) => {
+    const query = queryOf(type, undefined, Number(limit), Number(offset));
+    expect(await opened.list(query)).toEqual(await service.list(query));
+  });
+  then('every source should have been listed exactly once by the opened library', () => {
+    // The open read each source once; its lists read nothing more (the plain lists the steps compared with did).
+    expect(openedCalls).toBe(1);
+  });
+  then(/^its sizes should cover "(.*)"$/, (keys: string) => {
+    expect([...opened.files().keys()].sort()).toEqual(keys.split(', ').sort());
+  });
+  then(/^its word segments should cover "(.*)"$/, (ids: string) => {
+    expect([...opened.wordSegments().keys()].sort()).toEqual(ids.split(', ').sort());
   });
 
   then(/^the texts should be "(.*)"$/, (texts: string) => {

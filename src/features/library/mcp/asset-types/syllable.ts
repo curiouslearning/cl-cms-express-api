@@ -38,7 +38,7 @@ export const syllableAdapter = ({ library, upsert: batch }: Pick<LibraryToolDeps
       lockExisting: (unit, ids) => batch.syllables.lockMany(ids, unit),
       writeAssets: async (unit, language, creates) => {
         const at = batch.now();
-        const rows = creates.map((c) => ({ id: batch.generateId(), languageCode: language, text: c.fields['text'] as string, audioKey: null, audioType: null, audioFingerprint: null, createdAt: at, updatedAt: at }));
+        const rows = creates.map((c) => ({ id: batch.generateId(), languageCode: language, text: c.fields['text'] as string, audioKey: null, audioType: null, audioFingerprint: null, audioBytes: null, createdAt: at, updatedAt: at }));
         await batch.syllables.insertMany(rows, unit);
         return rows.map((row) => row.id);
       },

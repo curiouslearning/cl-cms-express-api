@@ -1,14 +1,15 @@
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { ZodError } from 'zod';
-import type { AssetType } from '@/shared/data/asset-registry';
 import { CodedConflictError, NotFoundError, ValidationError } from '@/shared/http/errors';
 import { checkRule, overallStatus } from './requirements.check';
 import { mergeRules } from './requirements.merge';
 import type { RequirementsRepository, RequirementVersionRecord, ScopeKey } from './requirements.repository';
 import type {
-  CheckedRule,
+  AssetCheck,
+  CheckReader,
   CheckItem,
+  LibraryItemsQuery,
   CheckResult,
   LibraryItem,
   ListRef,
@@ -23,16 +24,8 @@ import type {
 } from './requirements.types';
 import { parseRequirementsFile } from './requirements.validation';
 
-/** One page of the library list, as the check reads it (the library port, D6). */
-export interface LibraryItemsQuery {
-  language: string;
-  type: AssetType;
-  tag?: string;
-  usedBy?: string;
-  sort: 'text';
-  limit: number;
-  offset: number;
-}
+/** One page of the library list, as the check reads it (the library port, D6; the type lives in requirements.types). */
+export type { LibraryItemsQuery } from './requirements.types';
 
 export interface LibraryItemsPort {
   list: (query: LibraryItemsQuery) => Promise<{ items: LibraryItem[]; total: number }>;
@@ -101,6 +94,11 @@ export interface RequirementsService {
   activate: (scope: Scope, revision: number, activatedBy: string) => Promise<VersionView>;
   log: (scope: Scope) => Promise<LogEntry[]>;
   check: (scope: Scope, languageCode: string) => Promise<CheckResult>;
+  /**
+   * The same check with every rule's matched items (id and key), for other features (CLT-130). Given a library already
+   * read for the language, it lists and counts stones from that instead of reading again. Stores nothing.
+   */
+  checkAssets: (scope: Scope, languageCode: string, reader?: CheckReader) => Promise<AssetCheck>;
   /** Checks an unsaved list in place of the scope's own; stores nothing (D6). */
   dryRun: (scope: Scope, languageCode: string, rules: Rule[]) => Promise<CheckResult>;
   /** Imports a requirements file by hand (D4); the route parses it first. */
@@ -144,6 +142,12 @@ const viewOf = (row: RequirementVersionRecord, activeRevision: number | null): V
 });
 
 const refOf = (list: RequirementList): ListRef => ({ revision: list.revision, source: list.source });
+
+/** The check as the routes answer it (the CLT-129 contract): without the matched items. */
+const withoutMatches = ({ rules, ...result }: AssetCheck): CheckResult => ({
+  ...result,
+  rules: rules.map(({ matched: _matched, ...rule }) => rule),
+});
 
 /** Rule keys are unique within a list. */
 const checkKeys = (rules: readonly Rule[]): void => {
@@ -283,10 +287,11 @@ export function createRequirementsService({
     return { version: viewOf(row, activeNow), created: true };
   };
 
-  /** Every library item that matches the rule's type and filter, read page by page. */
-  const itemsFor = async (rule: Rule, language: string): Promise<LibraryItem[]> => {
+  /** Every library item that matches the rule's type and filter, read page by page (from `reader` when given). */
+  const itemsFor = async (rule: Rule, language: string, reader?: CheckReader): Promise<LibraryItem[]> => {
+    const source = reader ?? library;
     const page = (offset: number) =>
-      library.list({
+      source.list({
         language,
         type: rule.assetType,
         ...(rule.filter.tag === undefined ? {} : { tag: rule.filter.tag }),
@@ -302,13 +307,14 @@ export function createRequirementsService({
     return [first, ...rest].flatMap(({ items }) => items);
   };
 
-  /** Checks a language against an engine's list, with a book's list on top (D2). */
+  /** Checks a language against an engine's list, with a book's list on top (D2); each rule keeps its matched items. */
   const run = async (
     scope: Scope,
     languageCode: string,
     engine: (ListRef & { rules: Rule[] }) | undefined,
     core: (ListRef & { rules: Rule[] }) | undefined,
-  ): Promise<CheckResult> => {
+    reader?: CheckReader,
+  ): Promise<AssetCheck> => {
     // An unknown language is an error even when there is nothing to check (finding 15).
     if (!(await languageExists(languageCode))) throw new NotFoundError(`Unknown language "${languageCode}"`);
     // No list in use is the normal state for most games: an answer, not an error (finding 15).
@@ -318,19 +324,20 @@ export function createRequirementsService({
     const merged = mergeRules(engine?.rules ?? [], core?.rules ?? []);
     // Words' stones are read once per check, and only when a rule counts them.
     const counted = merged.some(({ rule }) => rule.validations.some((validation) => validation.type === 'maxStones'));
-    const stones: ReadonlyMap<string, number> = counted ? await wordSegments(languageCode) : new Map();
+    const stones: ReadonlyMap<string, number> = counted ? (reader?.wordSegments() ?? (await wordSegments(languageCode))) : new Map();
     const rules = await Promise.all(
-      merged.map(async ({ rule, origin, replaces }): Promise<CheckedRule> => {
+      merged.map(async ({ rule, origin, replaces }): Promise<AssetCheck['rules'][number]> => {
         // Finding 2: an app deleted since the list was saved matches nothing, and the rule says why, instead of the
         // library refusing the whole check for everyone.
         if (!(await usedByExists(rule))) {
           const note = `App "${rule.filter.usedBy ?? ''}" in "used by" no longer exists, so no item matches`;
-          return { ...checkRule(rule, []), origin, replaces, note };
+          return { ...checkRule(rule, []), origin, replaces, note, matched: [] };
         }
-        const items = (await itemsFor(rule, languageCode)).map(
+        const found = await itemsFor(rule, languageCode, reader);
+        const items = found.map(
           (item): CheckItem => ({ ...item, segments: rule.assetType === 'word' ? (stones.get(item.id) ?? 0) : null }),
         );
-        return { ...checkRule(rule, items), origin, replaces, note: null };
+        return { ...checkRule(rule, items), origin, replaces, note: null, matched: found.map(({ id, key }) => ({ id, key })) };
       }),
     );
     return {
@@ -341,6 +348,20 @@ export function createRequirementsService({
       status: overallStatus(rules),
       rules,
     };
+  };
+
+  /** The scope's lists in use, checked in one language, with each rule's matched items. */
+  const checkScope = async (scope: Scope, languageCode: string, reader?: CheckReader): Promise<AssetCheck> => {
+    await ensureScope(scope);
+    const engine = await engineList(scope.engineSlug);
+    const core = scope.coreSlug === null ? undefined : await activeVersion(scope);
+    return run(
+      scope,
+      languageCode,
+      engine && { ...refOf(engine), rules: engine.rules },
+      core && { ...refOf(listOf(core)), rules: core.rules },
+      reader,
+    );
   };
 
   return {
@@ -436,25 +457,17 @@ export function createRequirementsService({
       return entries.sort((a, b) => b.at.getTime() - a.at.getTime() || rank(a) - rank(b));
     },
 
-    check: async (scope, languageCode) => {
-      await ensureScope(scope);
-      const engine = await engineList(scope.engineSlug);
-      const core = scope.coreSlug === null ? undefined : await activeVersion(scope);
-      return run(
-        scope,
-        languageCode,
-        engine && { ...refOf(engine), rules: engine.rules },
-        core && { ...refOf(listOf(core)), rules: core.rules },
-      );
-    },
+    check: async (scope, languageCode) => withoutMatches(await checkScope(scope, languageCode)),
+
+    checkAssets: checkScope,
 
     dryRun: async (scope, languageCode, rules) => {
       await ensureScope(scope);
       await checkList(scope, rules);
       const unsaved = { revision: null, source: 'dry-run' as const, rules };
-      if (scope.coreSlug === null) return run(scope, languageCode, unsaved, undefined);
+      if (scope.coreSlug === null) return withoutMatches(await run(scope, languageCode, unsaved, undefined));
       const engine = await engineList(scope.engineSlug);
-      return run(scope, languageCode, engine && { ...refOf(engine), rules: engine.rules }, unsaved);
+      return withoutMatches(await run(scope, languageCode, engine && { ...refOf(engine), rules: engine.rules }, unsaved));
     },
 
     importFile: async (scope, { note, rules }, importedBy) => {

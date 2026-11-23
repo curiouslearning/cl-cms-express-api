@@ -1,0 +1,104 @@
+import type { LanguageApp, LanguageAppList, LanguageAppsBuilder } from '@/features/language-apps';
+import type { AssetCheck, CheckReader } from '@/features/requirements';
+import { isPublishableLanguage, type V2SnapshotLanguageFields } from '@/features/v2-publish';
+import type { AssetType } from '@/shared/data/asset-registry';
+import type { FileBytes } from '@/shared/data/file-bytes';
+import { AppError, NotFoundError } from '@/shared/http/errors';
+import { resolveLanguageAssets, type AssetRef, type CheckedApp } from './language-assets.resolve';
+import type { LanguageAssets, LanguageAssetSet } from './language-assets.types';
+
+export type { FileBytes } from '@/shared/data/file-bytes';
+/** An item as the library's list names it: its key and its type. */
+export type LanguageAssetRef = AssetRef;
+
+/** One page of the library's list, as this feature reads it: the items any live content document points at. */
+export interface LibraryListQuery {
+  language: string;
+  type: AssetType;
+  usedBy: 'any';
+  sort: 'text';
+  limit: number;
+  offset: number;
+}
+
+/**
+ * A language's library read once (review #3): its list and every live asset's stored files by key (AC5), and what
+ * CLT-129's check reads (its list and the words' stones), so each app's check reads the same copy.
+ */
+export interface OpenLibrary extends CheckReader {
+  list: ((query: LibraryListQuery) => Promise<{ items: LanguageAssetRef[]; total: number }>) & CheckReader['list'];
+  files: () => ReadonlyMap<string, FileBytes>;
+}
+
+/** Read-only ports of other features (wired in src/app.ts). */
+export interface LanguageAssetsDeps {
+  /** The language's fields, for the publish rule (review #8); undefined for an unknown language. */
+  language: (code: string) => Promise<V2SnapshotLanguageFields | undefined>;
+  /** The spec 029 builder: exactly the apps Publish ships (CLT-129 D17). */
+  apps: Pick<LanguageAppsBuilder, 'build'>;
+  /** CLT-129's check of one game or book in one language, with every rule's matched items, read from `library`. */
+  checkApp: (scope: { engineSlug: string; coreSlug: string | null }, languageCode: string, library: CheckReader) => Promise<AssetCheck>;
+  /** Opens one language's library: read once, then every list and the sizes come from memory. */
+  library: { open: (languageCode: string) => Promise<OpenLibrary> };
+}
+
+export interface LanguageAssetsService {
+  /**
+   * One language's asset set, the check of each visible app, and whether Publish ships the language; 404 for an
+   * unknown language. Stores nothing.
+   */
+  get: (langCode: string) => Promise<LanguageAssets>;
+  /** The set for an app list that is already built (Publish passes the lists it publishes). */
+  forList: (list: LanguageAppList) => Promise<LanguageAssetSet>;
+}
+
+/**
+ * The library types a content document can point at. A reference to one sound of a letter counts as that letter
+ * (PIN P9): the library lists a letter as used when any of its sounds is.
+ */
+const REFERENCED_TYPES: readonly AssetType[] = ['grapheme', 'word'];
+
+/** The library list's largest page. */
+const PAGE = 200;
+
+export function createLanguageAssetsService({ language: findLanguage, apps, checkApp, library }: LanguageAssetsDeps): LanguageAssetsService {
+  /** Every item of one type that a live content document of the language points at (PIN P2), page by page. */
+  const referencedOf = async (opened: OpenLibrary, language: string, type: AssetType): Promise<LanguageAssetRef[]> => {
+    const page = (offset: number) => opened.list({ language, type, usedBy: 'any', sort: 'text', limit: PAGE, offset });
+    const first = await page(0);
+    const offsets: number[] = [];
+    for (let offset = PAGE; offset < first.total; offset += PAGE) offsets.push(offset);
+    const rest = await Promise.all(offsets.map(page));
+    return [first, ...rest].flatMap(({ items }) => items);
+  };
+
+  /** A check that can't run (its game or book gone meanwhile) is reported, never thrown: it informs only (D18). */
+  const check = async (app: LanguageApp, langCode: string, opened: OpenLibrary): Promise<CheckedApp> => {
+    try {
+      return { app, check: await checkApp({ engineSlug: app.engineSlug, coreSlug: app.bookSlug }, langCode, opened) };
+    } catch (error: unknown) {
+      if (!(error instanceof AppError)) throw error;
+      return { app, error: error.message };
+    }
+  };
+
+  const forList = async (list: LanguageAppList): Promise<LanguageAssetSet> => {
+    // Read once for the whole language: every app's check, the content references and the sizes use it (review #3).
+    const opened = await library.open(list.langCode);
+    const visible = list.apps.filter((app) => app.visible);
+    const checked = await Promise.all(visible.map((app) => check(app, list.langCode, opened)));
+    const referenced = (await Promise.all(REFERENCED_TYPES.map((type) => referencedOf(opened, list.langCode, type)))).flat();
+    return resolveLanguageAssets(list.langCode, checked, referenced, opened.files());
+  };
+
+  return {
+    get: async (langCode) => {
+      const language = await findLanguage(langCode);
+      if (language === undefined) throw new NotFoundError(`Unknown language "${langCode}"`);
+      const list = await apps.build(langCode);
+      const { assets, estimate, apps: checks } = await forList(list);
+      return { langCode, published: isPublishableLanguage({ language, apps: list }), assets, estimate, apps: checks };
+    },
+    forList,
+  };
+}
