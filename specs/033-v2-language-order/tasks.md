@@ -71,7 +71,7 @@ cover its code; no task commits failing scenarios.
 
 ## Phase 2: Documents
 
-- [ ] T002 [US3] State the new rule where the old one is written (AC4; FR-008; research R5). `docs`.
+- [X] T002 [US3] State the new rule where the old one is written (AC4; FR-008; research R5). `docs`.
   - `specs/026-v2-format/spec.md` (US2 scenarios 1 and 3, Key Entities), `research.md` (R5), `data-model.md`,
     `contracts/v2-format.md`: the rule becomes "by `englishName` ignoring case and accents, then `code`", the worked
     example becomes "`afrikaans` sorts before `Zulu`, `Éwé` with the E names", each with "(spec 033, CLT-264)".

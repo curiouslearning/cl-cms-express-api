@@ -27,7 +27,8 @@ Q1 to Q4 are resolved by the TL (spec "Questions resolved by the TL"); the decis
 - **Native name (Q4)**: `languages.service.ts` create writes `input.displayNameNative || input.displayName`, and update
   ignores an empty `displayNameNative`. An empty native name exists only in legacy rows or rows written straight to the
   database; the v2 schema requires `nativeName` minLength 1.
-- **Index order**: `englishName`, then `code`, plain code-unit order; the T1 validator refuses any other order
+- **Index order**: `englishName`, then `code`, plain code-unit order (replaced by spec 033: alphabetical, ignoring
+  case and accents); the T1 validator refuses any other order
   (spec 026 R5).
 - **Validator**: `createV2Validator()` returns `index(data)` / `languageFile(data)` →
   `{ valid: true, value } | { valid: false, issues: [{ path, message }] }` (JSON Pointer paths). The pack store
@@ -87,6 +88,8 @@ Q1 to Q4 are resolved by the TL (spec "Questions resolved by the TL"); the decis
 - **Decision**: sort by `englishName`, then `code`, with a plain code-unit comparison (`a < b`), the validator's rule.
   The comparator is local; the validator catches drift. (`compareText` from `@/shared/data/collation` is
   locale-aware and would be refused.) Q5 asks Miguel whether this order is right for learners.
+- **Replaced by spec 033 (CLT-264)**: the generator now sorts with the format's exported `compareIndexLanguages`
+  (alphabetical, ignoring case and accents), and has no comparator of its own.
 
 ## R7. Mapping a visible app (and refusing a broken one)
 

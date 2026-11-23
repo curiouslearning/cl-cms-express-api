@@ -20,7 +20,8 @@ The machine-readable contract is the schema files; this page points at them.
   pack id: `static/packs/<id>/manifest.json`, then `static/packs/<id>/files/<path>`.
 - **Icon**: required. When an app has no icon, the publisher (later ticket) uses the engine's default icon, then a
   general Curious Learning icon.
-- **Order**: `languages[]` by `englishName`, then `code` (plain code-unit order, so `Zulu` sorts before `afrikaans`);
+- **Order**: `languages[]` alphabetically by `englishName`, ignoring case and accents, then `code` (so `afrikaans`
+  sorts before `Zulu`, and `Éwé` with the E names; spec 033, CLT-264);
   `apps[]` in display order. A language code appears once in the index and an app id once in its language file
   (writer checks).
 - **Pack file paths** (`files[].path`, `indexRel`): relative to the pack folder, so the app's `installDir + path`

@@ -14,7 +14,7 @@ plain snapshot (`revision`, `publishedAt`, and per language: seven `LanguageReco
 `LanguageAppList`) and returns an ordered `ReadonlyMap<bucketPath, compactJsonText>`: one
 `static/v2/languages/<code>.json` per `active` language with at least one visible app, then `static/v2/index.json`.
 It keeps the builder's visible apps in the builder's order, maps fields to the spec 026 types with object literals in a
-fixed key order, sorts the index by `englishName` then `code`, validates every file with `createV2Validator()` and
+fixed key order, sorts the index by `englishName` then `code` (since spec 033 with the format's `compareIndexLanguages`), validates every file with `createV2Validator()` and
 throws a `V2GenerateError { file, issues }` on any failure or broken snapshot. It also exports the publish rule on its
 own, `isPublishableLanguage(entry)`. No repository, clock, network, route or `app.ts` wiring.
 

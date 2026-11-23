@@ -89,7 +89,7 @@ export class V2GenerateError extends Error {
 | Path | Content |
 | --- | --- |
 | `static/v2/languages/<code>.json` | `{ schemaVersion: 2, revision, langCode: code, apps: V2App[] }` |
-| `static/v2/index.json` | `{ schemaVersion: 2, revision, publishedAt, languages: V2IndexLanguage[] }` sorted by `englishName`, `code` |
+| `static/v2/index.json` | `{ schemaVersion: 2, revision, publishedAt, languages: V2IndexLanguage[] }` sorted by `englishName`, `code` (spec 033 order rule) |
 
 ## Snapshot checks (before any path is built; research R8)
 

@@ -82,8 +82,9 @@ language shows exactly the apps editors switched on, in the editors' order, with
 
 ### Open product question for Miguel (does not block this ticket)
 
-- **Q5. Language order on devices.** The index is sorted by English name, then code, comparing characters by code
-  unit, so case and accents change the order (for example "isiZulu" sorts after every name that starts with a capital
+- **Q5. Language order on devices.** *Resolved by CLT-264 (spec 033): the index is now sorted alphabetically, ignoring
+  case and accents. The original question follows.* The index is sorted by English name, then code, comparing
+  characters by code unit, so case and accents change the order (for example "isiZulu" sorts after every name that starts with a capital
   letter). Does the Expo app re-sort the language list? If not, the follow-up is the editor-set language order already
   planned in spec 026 (an optional field, no new format version).
 
@@ -235,8 +236,9 @@ As the publisher and the preview, I want the same snapshot always to give byte-i
   twice, or a visible app missing data a v2 app needs (engine settings, URL, user type, icon, a pack size).
 - **FR-008** (AC8): The index carries the snapshot's revision and publish time; every language file carries the same
   revision; every file has `schemaVersion: 2` (Q2).
-- **FR-009** (AC7): The output is deterministic: index languages sorted by English name, then code (plain code-unit
-  order, the validator's rule); apps in the app list's order; keys in a fixed order (the spec 026 examples' order);
+- **FR-009** (AC7): The output is deterministic: index languages sorted by English name, then code (the validator's rule:
+  plain code-unit order when this was written, alphabetical ignoring case and accents since spec 033);
+  apps in the app list's order; keys in a fixed order (the spec 026 examples' order);
   compact JSON text; map entries in a fixed order (the language files in index order, then the index). Map order is
   for determinism only; T7 decides write order.
 - **FR-010** (AC10): Paths are built only with the spec 026 path rules; icon paths come from the app list. No file

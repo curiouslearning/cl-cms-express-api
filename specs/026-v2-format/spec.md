@@ -92,7 +92,8 @@ As the publisher (a later ticket), I want the checks JSON Schema cannot express,
 
 **Acceptance Scenarios**:
 
-1. **Given** an index whose `languages[]` is not sorted by `englishName` then `code`, **When** validated, **Then** it
+1. **Given** an index whose `languages[]` is not sorted by `englishName` (ignoring case and accents)
+   then `code` (spec 033, CLT-264), **When** validated, **Then** it
    fails naming the first language out of order.
 2. **Given** an app whose `id` is not `<engine>[:<book>]::<langCode>` for its own fields and the file's `langCode`,
    **When** validated, **Then** it fails naming the app.
@@ -135,7 +136,8 @@ As any code that writes or reads bucket objects, I want one exported module for 
   `additionalProperties: false`; the root description states the tolerant-reader and versioning rules.
 - **FR-002** (AC2): `index.json` = `schemaVersion`, `revision` (integer >= 1), `publishedAt` (ISO 8601 UTC, `Z`) and
   `languages[]`; each language = `code`, `name`, `nativeName`, `englishName`, `script`, `direction` (`ltr`|`rtl`),
-  `appCount` (integer >= 1). `languages[]` is sorted by `englishName`, then `code` (writer check).
+  `appCount` (integer >= 1). `languages[]` is sorted by `englishName` ignoring case and accents, then `code`
+  (writer check; spec 033, CLT-264).
 - **FR-003** (AC3): `languages/<code>.json` = `schemaVersion`, `revision`, `langCode`, `apps[]`; each app = `id`,
   `engine`, `book` (string or `null`), `title`, `url`, `orientation` (`portrait`|`landscape`|`auto`), `userType`
   (`child`|`parent`|`both`), `cacheable` (boolean), `icon`, `packs[]`. The order of `apps[]` is the display order.
