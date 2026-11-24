@@ -15,6 +15,9 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   let listCalls = 0;
   let opened: Awaited<ReturnType<LibraryReadService['open']>>;
   let openedCalls = 0;
+  /** Reads of the sources, the registry and the app index, to tell what an opened library's lists read. */
+  let reads = 0;
+  let openedListReads = 0;
   let registry: ReturnType<typeof createMockRegistry>;
   const idOf = new Map<string, string>();
 
@@ -55,14 +58,29 @@ const steps: StepDefinitions = ({ given, when, then }) => {
       types: ['word', 'sentence'],
       list: (code) => {
         listCalls += 1;
+        reads += 1;
         return Promise.resolve(items.filter((item) => item.asset.languageCode === code));
       },
       find: (id) => Promise.resolve(items.find((item) => item.asset.id === id)),
     };
+    const repository = registry.repository;
     service = createLibraryReadService({
-      registry: registry.repository,
+      registry: {
+        ...repository,
+        listAssets: (code) => {
+          reads += 1;
+          return repository.listAssets(code);
+        },
+      },
       sources: [source],
-      references: { usages: () => Promise.resolve([]), targetApps: () => Promise.resolve([]), appExists: () => Promise.resolve(true) },
+      references: {
+        usages: () => Promise.resolve([]),
+        targetApps: () => {
+          reads += 1;
+          return Promise.resolve([]);
+        },
+        appExists: () => Promise.resolve(true),
+      },
     });
   });
 
@@ -99,6 +117,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
 
   when(/^I open the "(.*)" library$/, async (language: string) => {
     listCalls = 0;
+    openedListReads = 0;
     opened = await service.open(language);
     openedCalls = listCalls;
   });
@@ -112,19 +131,29 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     ...(tag === undefined ? {} : { tag }),
   });
 
+  /** An opened library's list, adding up what it reads on the way. */
+  const openedList = async (query: Parameters<LibraryReadService['list']>[0]): Promise<LibraryPage> => {
+    const before = reads;
+    const result = await opened.list(query);
+    openedListReads += reads - before;
+    return result;
+  };
+
   then(/^its list of "(.*)" assets with the tag "(.*)" should equal the plain list$/, async (type: string, tag: string) => {
-    expect(await opened.list(queryOf(type, tag))).toEqual(await service.list(queryOf(type, tag)));
+    expect(await openedList(queryOf(type, tag))).toEqual(await service.list(queryOf(type, tag)));
   });
   then(/^its list of "(.*)" assets should equal the plain list$/, async (type: string) => {
-    expect(await opened.list(queryOf(type))).toEqual(await service.list(queryOf(type)));
+    expect(await openedList(queryOf(type))).toEqual(await service.list(queryOf(type)));
   });
   then(/^its list of "(.*)" assets with limit (\d+) and offset (\d+) should equal the plain list$/, async (type: string, limit: string, offset: string) => {
     const query = queryOf(type, undefined, Number(limit), Number(offset));
-    expect(await opened.list(query)).toEqual(await service.list(query));
+    expect(await openedList(query)).toEqual(await service.list(query));
   });
-  then('every source should have been listed exactly once by the opened library', () => {
-    // The open read each source once; its lists read nothing more (the plain lists the steps compared with did).
+  then('every source should have been listed exactly once by the opened library, and its lists should have read nothing more', () => {
+    // The open read each source once. Its lists then read no source, registry row or app index again (the plain lists
+    // they were compared with did).
     expect(openedCalls).toBe(1);
+    expect(openedListReads).toBe(0);
   });
   then(/^its sizes should cover "(.*)"$/, (keys: string) => {
     expect([...opened.files().keys()].sort()).toEqual(keys.split(', ').sort());

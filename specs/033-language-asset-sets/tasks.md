@@ -96,7 +96,7 @@ The QA pass (T003, 2026-11-23) found these; one commit each. The security pass (
   malformed code is 400 as the contract and `docs/openapi.yaml` say. Two scenarios in `language-assets.api.feature`.
 - [X] T007 Remove `LibraryReadService.files(lang)`, which nothing calls (`open().files()` is what the set uses), and
   its mentions in spec.md (FR-016), plan.md and data-model.md.
-- [ ] T008 Close three test gaps: the "read once" scenario measures what `opened.list` reads after `open()`; an API
+- [X] T008 Close three test gaps: the "read once" scenario measures what `opened.list` reads after `open()`; an API
   scenario where a word that live content points at joins the set while an unreferenced word stays out (AC1, FR-004,
   PIN P2); the set of a language with no published app.
 - [ ] T009 The quickstart uses the repo's own steps, not a personal workspace script.

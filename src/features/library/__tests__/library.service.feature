@@ -53,7 +53,7 @@ Feature: Library read service (spec 019)
     Then its list of "word" assets with the tag "noun" should equal the plain list
     And its list of "sentence" assets should equal the plain list
     And its list of "word" assets with limit 2 and offset 1 should equal the plain list
-    And every source should have been listed exactly once by the opened library
+    And every source should have been listed exactly once by the opened library, and its lists should have read nothing more
 
   Scenario: A language opened once answers its sizes and word segments too (CLT-130)
     When I open the "en" library

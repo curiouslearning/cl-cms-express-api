@@ -38,6 +38,55 @@ Feature: GET /api/languages/{code}/assets (CLT-130, F25)
     Then the response status should be 200
     And the response field "apps" should be a list of 0 items
     And the response field "published" should equal false
+    And the response field "assets" should be a list of 0 items
+
+  Scenario: Without a published app, the set holds what the language's live content points at, and nothing else
+    Live content points at the word "ed", the letter h and a sound of the letter i (a sound counts as its letter, PIN
+    P9). The word "be" and the other letters are in the library, but nothing points at them.
+    Given I am signed in as an admin
+    When I POST "/api/apps" with:
+      """
+      {
+        "name": "Reference Game", "url": "https://refs.example.org/",
+        "definition": {
+          "format": "cms-definition/1", "schemaVersion": "1.0.0",
+          "root": { "type": "object", "fields": [
+            { "key": "letter", "node": { "type": "reference", "to": ["grapheme"] } },
+            { "key": "word", "node": { "type": "reference", "to": ["word"] } },
+            { "key": "sound", "node": { "type": "reference", "to": ["sound"] } }
+          ] }
+        }
+      }
+      """
+    Then the response status should be 201
+    And I remember the response field "id" as "refs"
+    When I POST "/api/words" with:
+      """
+      { "languageCode": "en", "text": "ed", "segments": ["30000000-0000-4000-8000-000000000005", "30000000-0000-4000-8000-000000000004"] }
+      """
+    And I remember the response field "id" as "ed"
+    When I POST "/api/words" with:
+      """
+      { "languageCode": "en", "text": "be", "segments": ["30000000-0000-4000-8000-000000000002", "30000000-0000-4000-8000-000000000005"] }
+      """
+    Then the response status should be 201
+    When I POST "/api/apps/{{refs}}/contents" with:
+      """
+      {
+        "name": "Levels", "langCode": "en",
+        "data": {
+          "letter": { "type": "grapheme", "id": "10000000-0000-4000-8000-000000000008" },
+          "word": { "type": "word", "id": "{{ed}}" },
+          "sound": { "type": "sound", "id": "30000000-0000-4000-8000-000000000009" }
+        }
+      }
+      """
+    Then the response status should be 201
+    Given I am signed in as a contributor
+    When I GET "/api/languages/en/assets"
+    Then the response status should be 200
+    And the response field "apps" should be a list of 0 items
+    And the response field "assets" should equal [ { "key": "en.grapheme.h", "type": "grapheme", "size": 0 }, { "key": "en.grapheme.i", "type": "grapheme", "size": 0 }, { "key": "en.word.ed", "type": "word", "size": 0 } ]
 
   Scenario: A code in capitals reads the language, as on the other language routes
     Given I am signed in as a contributor
