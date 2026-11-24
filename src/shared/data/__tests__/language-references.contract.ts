@@ -31,6 +31,7 @@ export const languageReferencesContract =
       imageKey: null,
       imageType: null,
       imageFingerprint: null,
+      imageBytes: null,
       createdAt: at,
       updatedAt: at,
     });
@@ -51,6 +52,7 @@ export const languageReferencesContract =
       audioKey: null,
       audioType: null,
       audioFingerprint: null,
+      audioBytes: null,
       createdAt: at,
       updatedAt: at,
     });

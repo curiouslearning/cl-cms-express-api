@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
@@ -144,6 +144,8 @@ const steps: StepDefinitions = ({ given, when, then }) => {
       const sound = await soundOf(tile);
       expect(sound.audioKey).toBe(soundAudioKey(sound.graphemeId, sound.id, 'mp3'));
       expect(await stored(sound.audioKey)).toBe(mp3(`${tile}.mp3`));
+      // CLT-130: the size of the stored file is kept with its key.
+      expect(sound.audioBytes).toBe(statSync(path.join(AUDIOS, `${tile}.mp3`)).size);
     }
   });
 
@@ -173,6 +175,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     const row = await word(value);
     expect(row.audioKey).toBe(`words/${row.id}/audio.mp3`);
     expect(await stored(row.audioKey)).toBe(mp3(file));
+    expect(row.audioBytes).toBe(statSync(path.join(AUDIOS, file)).size);
   });
 
   then(/^the word "(.*)" should have no audio$/, async (value: string) => {
@@ -236,7 +239,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   given(/^the word "(.*)" already exists without segments$/, async (value: string) => {
     const at = new Date('2026-10-14T00:00:00.000Z');
     await repository.insertWord(
-      { id: '77777777-0000-4000-8000-000000000001', languageCode: 'en', text: value, gloss: null, tags: null, audioKey: null, audioType: null, audioFingerprint: null, createdAt: at, updatedAt: at },
+      { id: '77777777-0000-4000-8000-000000000001', languageCode: 'en', text: value, gloss: null, tags: null, audioKey: null, audioType: null, audioFingerprint: null, audioBytes: null, createdAt: at, updatedAt: at },
       [],
     );
   });

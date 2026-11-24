@@ -56,7 +56,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   when('a seed with a new grapheme runs against a registry that fails', async () => {
     const seed = phonicsFixtures();
     const at = new Date('2026-11-06T00:00:00.000Z');
-    seed.graphemes.push({ id: NEW_ID, languageCode: 'en', text: 'zzq', notes: '', imageKey: null, imageType: null, imageFingerprint: null, createdAt: at, updatedAt: at });
+    seed.graphemes.push({ id: NEW_ID, languageCode: 'en', text: 'zzq', notes: '', imageKey: null, imageType: null, imageFingerprint: null, imageBytes: null, createdAt: at, updatedAt: at });
     const real = createPostgresRegistryWriter();
     const failing = { ...real, register: () => Promise.reject(new Error('registry down')) };
     try {

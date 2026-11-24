@@ -2,6 +2,7 @@
 // words (wired in src/app.ts, structurally compatible with phonics' `PhonicsLibrarySource`); the library supplies its
 // own syllables and sentences. Read-only.
 import type { AssetType } from '@/shared/data/asset-registry';
+import type { FileBytes } from '@/shared/data/file-bytes';
 
 /** A thing a content can reference that counts as a use of the asset (phonics: grapheme, word, sound). */
 export interface SourceTarget {
@@ -22,6 +23,8 @@ export interface SourceAsset {
   soundsWithAudio: number | null;
   soundsTotal: number | null;
   targets: SourceTarget[];
+  /** Its stored files and their size (CLT-130). */
+  files: FileBytes;
 }
 
 export interface SourceSound {

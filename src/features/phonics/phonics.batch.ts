@@ -58,7 +58,7 @@ export function createPhonicsBatchWriter({ repository, now = () => new Date(), g
       repository.updatePhonemes(items.map(({ id, ...fields }): { id: string; patch: PhonemePatch } => ({ id, patch: { ...optional(fields), updatedAt: now() } })), unit),
     insertGraphemes: async (unit, language, items) => {
       const rows = items.map((item) => ({
-        id: generateId(), languageCode: language, text: item.text, notes: item.notes, imageKey: null, imageType: null, imageFingerprint: null, ...stamp(),
+        id: generateId(), languageCode: language, text: item.text, notes: item.notes, imageKey: null, imageType: null, imageFingerprint: null, imageBytes: null, ...stamp(),
       }));
       await repository.insertGraphemes(rows, unit);
       return rows.map((row) => row.id);
@@ -67,7 +67,7 @@ export function createPhonicsBatchWriter({ repository, now = () => new Date(), g
       repository.updateGraphemes(items.map(({ id, ...fields }): { id: string; patch: GraphemePatch } => ({ id, patch: { ...optional(fields), updatedAt: now() } })), unit),
     insertGraphemeSounds: async (unit, items) => {
       const rows = items.map((item) => ({
-        id: generateId(), graphemeId: item.graphemeId, phonemeId: item.phonemeId, audioKey: null, audioType: null, audioFingerprint: null, sortOrder: item.sortOrder, ...stamp(),
+        id: generateId(), graphemeId: item.graphemeId, phonemeId: item.phonemeId, audioKey: null, audioType: null, audioFingerprint: null, audioBytes: null, sortOrder: item.sortOrder, ...stamp(),
       }));
       await repository.insertGraphemeSounds(rows, unit);
       return rows.map((row) => row.id);
@@ -76,7 +76,7 @@ export function createPhonicsBatchWriter({ repository, now = () => new Date(), g
     nextSoundOrders: (unit, graphemeIds) => repository.nextSoundOrders(graphemeIds, unit),
     insertWords: async (unit, language, items) => {
       const rows = items.map((item) => ({
-        id: generateId(), languageCode: language, text: item.text, gloss: item.gloss, tags: [...item.tags], audioKey: null, audioType: null, audioFingerprint: null, ...stamp(),
+        id: generateId(), languageCode: language, text: item.text, gloss: item.gloss, tags: [...item.tags], audioKey: null, audioType: null, audioFingerprint: null, audioBytes: null, ...stamp(),
       }));
       await repository.insertWords(rows, unit);
       return rows.map((row) => row.id);

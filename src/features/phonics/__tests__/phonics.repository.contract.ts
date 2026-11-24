@@ -17,6 +17,7 @@ const grapheme = (languageCode: string, text: string): GraphemeRecord => ({
   imageKey: null,
   imageType: null,
   imageFingerprint: null,
+  imageBytes: null,
   createdAt: nextTime(),
   updatedAt: nextTime(),
 });
@@ -37,6 +38,7 @@ const sound = (graphemeId: string, phonemeId: string, sortOrder: number): SoundR
   audioKey: null,
   audioType: null,
   audioFingerprint: null,
+  audioBytes: null,
   sortOrder,
   createdAt: nextTime(),
   updatedAt: nextTime(),
@@ -51,6 +53,7 @@ const word = (languageCode: string, text: string): WordRecord => ({
   audioKey: null,
   audioType: null,
   audioFingerprint: null,
+  audioBytes: null,
   createdAt: nextTime(),
   updatedAt: nextTime(),
 });
@@ -407,11 +410,11 @@ export const phonicsRepositoryContract =
       async (kind: string, name: string, languageCode: string) => {
         const at = nextTime();
         if (kind === 'word') {
-          result = await repo.updateWord((await wordNamed(name, languageCode)).id, { audioKey: null, audioType: null, audioFingerprint: null, updatedAt: at });
+          result = await repo.updateWord((await wordNamed(name, languageCode)).id, { audioKey: null, audioType: null, audioFingerprint: null, audioBytes: null, updatedAt: at });
         } else if (kind === 'sound') {
-          result = await repo.updateSound((await soundNamed(name, name, languageCode)).id, { audioKey: null, audioType: null, audioFingerprint: null, updatedAt: at });
+          result = await repo.updateSound((await soundNamed(name, name, languageCode)).id, { audioKey: null, audioType: null, audioFingerprint: null, audioBytes: null, updatedAt: at });
         } else {
-          result = await repo.updateGrapheme((await graphemeNamed(name, languageCode)).id, { imageKey: null, imageType: null, imageFingerprint: null, updatedAt: at });
+          result = await repo.updateGrapheme((await graphemeNamed(name, languageCode)).id, { imageKey: null, imageType: null, imageFingerprint: null, imageBytes: null, updatedAt: at });
         }
       },
     );

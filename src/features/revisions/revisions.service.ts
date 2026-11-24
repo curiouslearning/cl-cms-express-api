@@ -97,6 +97,8 @@ export function createRevisionsService(deps: RevisionsServiceDeps): RevisionsSer
   const validator = deps.validator ?? createV2Validator();
   const encoder = new TextEncoder();
 
+  // CLT-130 PIN P1: a language file's `assets` stay out of this check. They hold no bucket paths, and the asset check
+  // informs only (CLT-129 D18), so a missing library file never stops a publish.
   const checkReferences = async (languageFiles: readonly RevisionFile[]): Promise<MissingFile[]> => {
     const candidates: MissingFile[] = [];
     for (const file of languageFiles) {

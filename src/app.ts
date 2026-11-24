@@ -11,6 +11,7 @@ import { createMcpRegistry, mcpRequestLimiter, mcpRouter, setMcpContext, type Mc
 import { createBearerStrategy, createTokenPrincipalResolver, createTokenVerifier, mcpTokensModule } from '@/features/mcp-tokens';
 import { mcpOAuthModule, OAUTH_ACCESS_PREFIX, resourceMetadataUrl } from '@/features/mcp-oauth';
 import { createLanguageAppsBuilder } from '@/features/language-apps';
+import { languageAssetsModule } from '@/features/language-assets';
 import { createApplyGate, libraryModule, libraryTools, type LibraryAssetRecord, type RegistryAsset } from '@/features/library';
 import { phonicsModule, phonicsReferenceProjector, PUBLIC_GRAPHEME_AUDIO_PATH, PUBLIC_WORD_AUDIO_PATH } from '@/features/phonics';
 import { SeedLanguageFromTemplate } from '@/workflows/seed-language-from-template';
@@ -419,6 +420,17 @@ export function buildCms({
     repository: repos.requirements,
   });
 
+  // The spec 029 builder: the apps each language publishes, for Publish and for the asset sets.
+  const languageApps = createLanguageAppsBuilder({ contentItems: repos.contentItems, engines: repos.engines, overrides: repos.languageAppOverrides });
+  // CLT-130 (F25): each language's asset set and its visible apps' checks, from exactly what Publish ships.
+  const languageAssets = languageAssetsModule({
+    language: (code) => repos.languages.findByCode(code),
+    apps: languageApps,
+    // Each app's check reads the library the asset set opened for the language (review #3).
+    checkApp: (scope, code, opened) => requirements.checkAssets(scope, code, opened),
+    library: { open: (code) => library.services.read.open(code) },
+  });
+
   const mounts: Mount[] = [
     {
       path: '/health',
@@ -440,6 +452,8 @@ export function buildCms({
       access: 'signed-in',
       router: languagesModule(languagesDeps),
     },
+    // CLT-130: GET /api/languages/{code}/assets, next to the languages feature's own routes.
+    { path: '/api/languages', access: 'signed-in', router: languageAssets.router },
     {
       path: '/api/content-items',
       access: 'signed-in',
@@ -534,7 +548,9 @@ export function buildCms({
         logger,
         loadSnapshot: createV2SnapshotLoader({
           languages: repos.languages,
-          apps: createLanguageAppsBuilder({ contentItems: repos.contentItems, engines: repos.engines, overrides: repos.languageAppOverrides }),
+          apps: languageApps,
+          // CLT-130: each published language file lists its asset set (it informs only, never blocks).
+          assets: { forList: languageAssets.forList, logger },
         }),
       }),
     },

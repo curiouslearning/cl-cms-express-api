@@ -563,6 +563,31 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+  /api/languages/{code}/assets:
+    parameters:
+      - name: code
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/LanguageCode' }
+    get:
+      tags: [languages]
+      operationId: getLanguageAssets
+      summary: "CLT-130: the language-library assets the language's published apps use, and each app's check"
+      description: >-
+        The asset set: every library item that a visible app's requirement rules match, plus every item a live
+        content document of the language points at, each key once, sorted by key. `apps` holds required versus
+        available for each visible app (CLT-129's check; `check-failed` when it could not run). It informs only:
+        nothing here blocks Publish. An unknown language is 404.
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LanguageAssets' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /api/languages/{code}:
     parameters:
       - name: code
@@ -4897,6 +4922,84 @@ components:
       description: '`UserType` or null. Known values: `child`, `parent`, `both`.'
     ContentSlug: { type: string, pattern: '^[a-z0-9][a-z0-9-]*$', maxLength: 64 }
     LanguageCode: { type: string, pattern: '^[a-z0-9][a-z0-9-]*$', maxLength: 64 }
+    LanguageAssets:
+      type: object
+      description: 'CLT-130: one language''s asset set and the check of each visible app.'
+      required: [langCode, published, assets, estimate, apps]
+      properties:
+        langCode: { $ref: '#/components/schemas/LanguageCode' }
+        published:
+          type: boolean
+          description: True when Publish writes this language's file (the language is Active with at least one published app).
+        assets:
+          type: array
+          description: Sorted by key, each key once.
+          items:
+            type: object
+            required: [key, type, size]
+            properties:
+              key: { type: string, description: 'The library key, `<language>.<type>.<slug>`.' }
+              type: { type: string, enum: [grapheme, phoneme, syllable, word, sentence] }
+              size:
+                type: [integer, 'null']
+                minimum: 0
+                description: >-
+                  Bytes of its stored files (a letter: its picture and all its sounds). 0 without a file; null when a
+                  file's size is not known (stored before sizes were kept).
+        estimate:
+          type: object
+          required: [bytes, unknownSizes, note]
+          properties:
+            bytes: { type: integer, minimum: 0, description: The sum of the known sizes (assets only; packs list their own). }
+            unknownSizes: { type: integer, minimum: 0, description: 'Assets whose size is not known: counted, never guessed.' }
+            note: { type: string, description: What the estimate leaves out. }
+        apps:
+          type: array
+          description: The visible apps, in display order.
+          items:
+            type: object
+            required: [appId, engine, book, title, status, message, rules]
+            properties:
+              appId: { type: string }
+              engine: { type: string }
+              book: { type: [string, 'null'] }
+              title: { type: string }
+              status: { type: string, enum: [complete, warnings, blocking, no-requirements, check-failed] }
+              message: { type: [string, 'null'], description: 'Why the check could not run; null otherwise.' }
+              rules:
+                type: array
+                description: CLT-129's rule results (empty when the check couldn't run), with the failing items by key.
+                items:
+                  type: object
+                  required: [key, label, assetType, needed, matching, passing, short, status, note, failing]
+                  properties:
+                    key: { type: string }
+                    label: { type: string }
+                    assetType: { type: string, enum: [grapheme, phoneme, syllable, word, sentence] }
+                    needed: { type: integer, minimum: 0 }
+                    matching: { type: integer, minimum: 0 }
+                    passing: { type: integer, minimum: 0 }
+                    short: { type: integer, minimum: 0 }
+                    status: { type: string, enum: [complete, warnings, blocking] }
+                    note: { type: [string, 'null'], description: "Why the rule matched nothing (its \"used by\" app is gone); null otherwise." }
+                    failing:
+                      type: array
+                      description: Matching items that fail at least one check.
+                      items:
+                        type: object
+                        required: [key, text, failed]
+                        properties:
+                          key: { type: string }
+                          text: { type: string }
+                          failed:
+                            type: array
+                            items:
+                              type: object
+                              required: [type, severity, measured]
+                              properties:
+                                type: { type: string, enum: [audioRequired, maxTextLength, maxStones] }
+                                severity: { type: string, enum: [blocking, warning] }
+                                measured: { type: [integer, 'null'], description: 'Characters or stones measured; null for audio.' }
     DateTime: { type: string, format: date-time }
     NullableDateTime: { type: [string, 'null'], format: date-time }
 

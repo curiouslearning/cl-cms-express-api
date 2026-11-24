@@ -296,3 +296,47 @@ Feature: Generating the v2 files from a snapshot (spec 031, CLT-207)
   Scenario: The generator uses no database, repository, network, clock or environment (C-003, AC1)
     Then the v2-publish sources should import only "@/features/v2-format, @/features/language-apps, @/features/languages"
     And no v2-publish source should mention "Date, fetch, process.env, @/shared/db, Repository"
+
+  Scenario: A language's asset set is written as given, after the apps (CLT-130)
+    Given the languages:
+      | code | status |
+      | en   | active |
+    And the apps:
+      | lang | engine |
+      | en   | ftm    |
+    And the language "en" has the assets "en.grapheme.a:grapheme:1300, en.grapheme.b:grapheme:0, en.word.cat:word:unknown"
+    When the v2 files are generated
+    Then the file of "en" should have the assets "en.grapheme.a:grapheme:1300, en.grapheme.b:grapheme:0, en.word.cat:word:unknown"
+    And the keys of the file of "en" should be "schemaVersion, revision, langCode, apps, assets"
+
+  Scenario: Without an asset set, the file has no assets field (CLT-130)
+    Given the languages:
+      | code | status |
+      | en   | active |
+    And the apps:
+      | lang | engine |
+      | en   | ftm    |
+    When the v2 files are generated
+    Then the keys of the file of "en" should be "schemaVersion, revision, langCode, apps"
+
+  Scenario: An asset set out of order is written in key order (CLT-130 review #9)
+    Given the languages:
+      | code | status |
+      | en   | active |
+    And the apps:
+      | lang | engine |
+      | en   | ftm    |
+    And the language "en" has the assets "en.grapheme.b:grapheme:0, en.word.cat:word:5, en.grapheme.a:grapheme:7"
+    When the v2 files are generated
+    Then the file of "en" should have the assets "en.grapheme.a:grapheme:7, en.grapheme.b:grapheme:0, en.word.cat:word:5"
+
+  Scenario: An asset set that lists a key twice is refused, naming the file (CLT-130)
+    Given the languages:
+      | code | status |
+      | en   | active |
+    And the apps:
+      | lang | engine |
+      | en   | ftm    |
+    And the language "en" has the assets "en.grapheme.a:grapheme:0, en.grapheme.a:grapheme:0"
+    When the v2 files are generated
+    Then it should fail for the file "static/v2/languages/en.json" at "/assets/1/key"

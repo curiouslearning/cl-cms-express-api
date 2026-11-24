@@ -314,6 +314,7 @@ export function createPhonicsService({
         imageKey: null,
         imageType: null,
         imageFingerprint: null,
+        imageBytes: null,
         createdAt: at,
         updatedAt: at,
       });
@@ -356,6 +357,7 @@ export function createPhonicsService({
         audioKey: null,
         audioType: null,
         audioFingerprint: null,
+        audioBytes: null,
         sortOrder: existing.reduce((max, sound) => Math.max(max, sound.sortOrder + 1), 0),
         createdAt: at,
         updatedAt: at,
@@ -411,6 +413,7 @@ export function createPhonicsService({
           audioKey: null,
           audioType: null,
           audioFingerprint: null,
+          audioBytes: null,
           createdAt: at,
           updatedAt: at,
         },

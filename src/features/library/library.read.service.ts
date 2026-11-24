@@ -1,5 +1,6 @@
 import { NotFoundError, ValidationError } from '@/shared/http/errors';
 import { ASSET_TYPES, type AssetType } from '@/shared/data/asset-registry';
+import type { FileBytes } from '@/shared/data/file-bytes';
 import { compareText } from '@/shared/data/collation';
 import type { LibraryAssetRecord, LibraryRepository } from './library.repository';
 import type { AssetSource, SourceItem, SourceTarget } from './library.source';
@@ -43,6 +44,20 @@ export interface LibraryReadService {
   usages: (id: string) => Promise<UsageLike[]>;
   /** One live asset with its type-specific part (404 for an unknown or retired id). */
   detail: (id: string) => Promise<LibraryAssetDetail>;
+  /**
+   * One language's library read once (CLT-130): every source, the live registry rows and the app index, so several
+   * lists, the sizes and the word segments are answered from memory. A list of another language is read as usual.
+   */
+  open: (languageCode: string) => Promise<OpenedLibrary>;
+}
+
+/** A language's library loaded once (CLT-130): answers like the read service, without reading again. */
+export interface OpenedLibrary {
+  list: (query: ListQuery) => Promise<LibraryPage>;
+  /** Every live asset's stored files and their size, by key. */
+  files: () => Map<string, FileBytes>;
+  /** Words: how many segments (FTM's stones) each word has, by word id. */
+  wordSegments: () => Map<string, number>;
 }
 
 /** The shared collation order of the text (not the host's locale), then id. */
@@ -114,6 +129,29 @@ export function createLibraryReadService({ registry, sources, references, latest
       .sort((a, b) => byName({ name: a.appName, id: a.appId }, { name: b.appName, id: b.appId }));
   };
 
+  /** What a list of one language reads: the live registry rows, the app index and the source items. */
+  interface Loaded {
+    rows: Map<string, LibraryAssetRecord>;
+    index: AppIndex;
+    items: SourceItem[];
+  }
+
+  /** A "used by" that names an app which doesn't exist is a 400, before anything is read. */
+  const checkUsedBy = async (usedBy: string | undefined): Promise<void> => {
+    if (usedBy !== undefined && usedBy !== 'any' && usedBy !== 'none' && !(await references.appExists(usedBy))) {
+      throw new ValidationError(`Unknown app "${usedBy}"`, [{ path: ['usedBy'], message: `Unknown app "${usedBy}"` }]);
+    }
+  };
+
+  /** Every live asset's files by key, from loaded rows and items. */
+  const filesOf = (rows: Map<string, LibraryAssetRecord>, items: readonly SourceItem[]): Map<string, FileBytes> =>
+    new Map(
+      items.flatMap(({ asset }) => {
+        const row = rows.get(asset.id);
+        return row ? [[row.key, asset.files] as const] : [];
+      }),
+    );
+
   const summaryOf = ({ asset }: SourceItem, rows: Map<string, LibraryAssetRecord>, usedByApps: { appId: string; appName: string }[]): LibraryAssetSummary => {
     const row = rows.get(asset.id);
     // An asset without a registry row is a defect (written outside the transactional path): fail loudly, never hide it.
@@ -135,6 +173,20 @@ export function createLibraryReadService({ registry, sources, references, latest
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),
     };
+  };
+
+  /** One page of a list, filtered, sorted and paged in memory from what was read (no reads of its own). */
+  const listFrom = ({ rows, index, items }: Loaded, { type, q, tag, audio, usedBy, sort, limit, offset }: ListQuery): LibraryPage => {
+    const needle = q?.normalize('NFC').toLowerCase();
+    const matches = items
+      .filter(({ asset }) => asset.type === type)
+      .filter(({ asset }) => needle === undefined || needle === '' || asset.text.normalize('NFC').toLowerCase().includes(needle))
+      .filter(({ asset }) => type !== 'word' || tag === undefined || tag === '' || asset.tags.some((t) => t.normalize('NFC') === tag))
+      .filter(({ asset }) => audio === undefined || asset.audioState === audio)
+      .map((item) => summaryOf(item, rows, appsUsing(index, item.asset.targets)))
+      .filter((summary) => usedBy === undefined || (usedBy === 'any' ? summary.usedByApps.length > 0 : usedBy === 'none' ? summary.usedByApps.length === 0 : summary.usedByApps.some((app) => app.appId === usedBy)))
+      .sort(sort === 'updatedAt' ? byUpdated : byText);
+    return { items: matches.slice(offset, offset + limit), total: matches.length, limit, offset };
   };
 
   /** A live asset's registry row and source item (404 for an unknown or retired id). */
@@ -162,21 +214,28 @@ export function createLibraryReadService({ registry, sources, references, latest
       return { languageCode, counts, latestSnapshotId: await latestSnapshotId(languageCode) };
     },
 
-    list: async ({ language, type, q, tag, audio, usedBy, sort, limit, offset }) => {
-      if (usedBy !== undefined && usedBy !== 'any' && usedBy !== 'none' && !(await references.appExists(usedBy))) {
-        throw new ValidationError(`Unknown app "${usedBy}"`, [{ path: ['usedBy'], message: `Unknown app "${usedBy}"` }]);
-      }
-      const rows = await liveRows(language);
+    list: async (query) => {
+      await checkUsedBy(query.usedBy);
+      const rows = await liveRows(query.language);
       const index = await appIndex();
-      const needle = q?.normalize('NFC').toLowerCase();
-      const matches = (await itemsOf(language, type))
-        .filter(({ asset }) => needle === undefined || needle === '' || asset.text.normalize('NFC').toLowerCase().includes(needle))
-        .filter(({ asset }) => type !== 'word' || tag === undefined || tag === '' || asset.tags.some((t) => t.normalize('NFC') === tag))
-        .filter(({ asset }) => audio === undefined || asset.audioState === audio)
-        .map((item) => summaryOf(item, rows, appsUsing(index, item.asset.targets)))
-        .filter((summary) => usedBy === undefined || (usedBy === 'any' ? summary.usedByApps.length > 0 : usedBy === 'none' ? summary.usedByApps.length === 0 : summary.usedByApps.some((app) => app.appId === usedBy)))
-        .sort(sort === 'updatedAt' ? byUpdated : byText);
-      return { items: matches.slice(offset, offset + limit), total: matches.length, limit, offset };
+      return listFrom({ rows, index, items: await itemsOf(query.language, query.type) }, query);
+    },
+
+    open: async (languageCode) => {
+      const rows = await liveRows(languageCode);
+      const index = await appIndex();
+      const items = (await Promise.all(sources.map((source) => source.list(languageCode)))).flat();
+      const loaded: Loaded = { rows, index, items };
+      return {
+        list: async (query) => {
+          await checkUsedBy(query.usedBy);
+          if (query.language !== languageCode) return listFrom({ rows: await liveRows(query.language), index, items: await itemsOf(query.language, query.type) }, query);
+          return listFrom(loaded, query);
+        },
+        files: () => filesOf(rows, items),
+        wordSegments: () =>
+          new Map(items.flatMap(({ asset, detail }) => (detail.type === 'word' ? [[asset.id, detail.segments.length] as const] : []))),
+      };
     },
 
     detail: async (id) => {

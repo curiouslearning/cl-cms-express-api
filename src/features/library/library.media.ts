@@ -9,7 +9,7 @@ import type { TextAssetService } from './library.service';
 /** Top-level key prefixes of every library file (db:reset clears them from a local store). */
 export const LIBRARY_OBJECT_PREFIXES = ['syllables', 'sentences'] as const;
 
-type AudioRow = { id: string; audioKey: string | null; audioType: string | null };
+type AudioRow = { id: string; audioKey: string | null; audioType: string | null; audioBytes: number | null };
 
 export interface TextAssetMediaDeps<R extends AudioRow, V> {
   /** `syllables` or `sentences`: the key prefix `<prefix>/<id>/audio.<ext>`. */
@@ -67,9 +67,10 @@ export function createTextAssetMedia<R extends AudioRow, V>({
       const row = await requireRow(id);
       const key = `${prefix}/${id}/audio.${type.extension}`;
       const { size, checksum } = await objects.putFile(key, file.path, type.contentType);
-      // The fingerprint comes from the object store's metadata (never from reading the file back) and is written with the key.
+      // The fingerprint and the size (CLT-130) come from the object store's metadata (never from reading the file back)
+      // and are written with the key.
       const fingerprint = fileFingerprint('audio', { key, contentType: type.contentType, size, checksum });
-      const updated = await store.update(id, patch({ audioKey: key, audioType: type.contentType, audioFingerprint: fingerprint, updatedAt: now() }));
+      const updated = await store.update(id, patch({ audioKey: key, audioType: type.contentType, audioFingerprint: fingerprint, audioBytes: size, updatedAt: now() }));
       if (typeof updated === 'string') {
         await discard([key]);
         throw notFound(id);
@@ -88,7 +89,7 @@ export function createTextAssetMedia<R extends AudioRow, V>({
     deleteAudio: async (id) => {
       const row = await requireRow(id);
       if (row.audioKey === null) return;
-      await store.update(id, patch({ audioKey: null, audioType: null, audioFingerprint: null, updatedAt: now() }));
+      await store.update(id, patch({ audioKey: null, audioType: null, audioFingerprint: null, audioBytes: null, updatedAt: now() }));
       await discard([row.audioKey]);
     },
 

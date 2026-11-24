@@ -78,7 +78,7 @@ export const batchWritesContract =
             unit,
           );
         case 'insertGraphemes': {
-          const rows = items.map((i): GraphemeRecord => ({ id: randomUUID(), languageCode: language(i), text: i['text'] as string, notes: (i['notes'] as string | undefined) ?? '', imageKey: null, imageType: null, imageFingerprint: null, ...base }));
+          const rows = items.map((i): GraphemeRecord => ({ id: randomUUID(), languageCode: language(i), text: i['text'] as string, notes: (i['notes'] as string | undefined) ?? '', imageKey: null, imageType: null, imageFingerprint: null, imageBytes: null, ...base }));
           await rig.phonics.insertGraphemes(rows, unit);
           for (const r of rows) ids.set(`grapheme:${r.text}`, r.id);
           return;
@@ -93,7 +93,7 @@ export const batchWritesContract =
             id: randomUUID(),
             graphemeId: id('grapheme', i['grapheme'] as string),
             phonemeId: i['missingPhoneme'] === true ? randomUUID() : id('phoneme', i['phoneme'] as string),
-            audioKey: null, audioType: null, audioFingerprint: null, sortOrder: n, ...base,
+            audioKey: null, audioType: null, audioFingerprint: null, audioBytes: null, sortOrder: n, ...base,
           }));
           await rig.phonics.insertGraphemeSounds(rows, unit);
           items.forEach((i, n) => {
@@ -102,7 +102,7 @@ export const batchWritesContract =
           return;
         }
         case 'insertWords': {
-          const rows = items.map((i): WordRecord => ({ id: randomUUID(), languageCode: language(i), text: i['text'] as string, gloss: null, tags: null, audioKey: null, audioType: null, audioFingerprint: null, ...base }));
+          const rows = items.map((i): WordRecord => ({ id: randomUUID(), languageCode: language(i), text: i['text'] as string, gloss: null, tags: null, audioKey: null, audioType: null, audioFingerprint: null, audioBytes: null, ...base }));
           await rig.phonics.insertWords(rows, unit);
           for (const r of rows) ids.set(`word:${r.text}`, r.id);
           return;
@@ -121,7 +121,7 @@ export const batchWritesContract =
             unit,
           );
         case 'insertSyllables': {
-          const rows = items.map((i): SyllableRecord => ({ id: randomUUID(), languageCode: language(i), text: i['text'] as string, audioKey: null, audioType: null, audioFingerprint: null, ...base }));
+          const rows = items.map((i): SyllableRecord => ({ id: randomUUID(), languageCode: language(i), text: i['text'] as string, audioKey: null, audioType: null, audioFingerprint: null, audioBytes: null, ...base }));
           await rig.library.syllables.insertMany(rows, unit);
           for (const r of rows) ids.set(`syllable:${r.text}`, r.id);
           return;
@@ -131,7 +131,7 @@ export const batchWritesContract =
           for (const i of items) if (i['text'] !== undefined && i['syllable'] !== undefined) ids.set(`syllable:${i['text'] as string}`, id('syllable', i['syllable'] as string));
           return;
         case 'insertSentences': {
-          const rows = items.map((i): SentenceRecord => ({ id: randomUUID(), languageCode: language(i), text: i['text'] as string, gloss: null, audioKey: null, audioType: null, audioFingerprint: null, ...base }));
+          const rows = items.map((i): SentenceRecord => ({ id: randomUUID(), languageCode: language(i), text: i['text'] as string, gloss: null, audioKey: null, audioType: null, audioFingerprint: null, audioBytes: null, ...base }));
           await rig.library.sentences.insertMany(rows, unit);
           for (const r of rows) ids.set(`sentence:${r.text}`, r.id);
           return;
@@ -247,7 +247,7 @@ export const batchWritesContract =
       await rig.unitOfWork.run(async (unit) => {
         await apply(unit, 'insertGraphemes', [{ text: bare }]);
         await apply(unit, 'insertPhonemes', [{ label: 'ʒ' }]);
-        const row: SoundRecord = { id: randomUUID(), graphemeId: id('grapheme', text), phonemeId: id('phoneme', 'ʒ'), audioKey: null, audioType: null, audioFingerprint: null, sortOrder: Number(order), ...base };
+        const row: SoundRecord = { id: randomUUID(), graphemeId: id('grapheme', text), phonemeId: id('phoneme', 'ʒ'), audioKey: null, audioType: null, audioFingerprint: null, audioBytes: null, sortOrder: Number(order), ...base };
         await rig.phonics.insertGraphemeSounds([row], unit);
       });
     });

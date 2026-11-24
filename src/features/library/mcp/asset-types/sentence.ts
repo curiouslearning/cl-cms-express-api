@@ -41,7 +41,7 @@ export const sentenceAdapter = ({ library, upsert: batch }: Pick<LibraryToolDeps
       lockExisting: (unit, ids) => batch.sentences.lockMany(ids, unit),
       writeAssets: async (unit, language, creates, updates) => {
         const at = batch.now();
-        const rows = creates.map((c) => ({ id: batch.generateId(), languageCode: language, text: c.fields['text'] as string, gloss: c.fields['gloss'] as string | null, audioKey: null, audioType: null, audioFingerprint: null, createdAt: at, updatedAt: at }));
+        const rows = creates.map((c) => ({ id: batch.generateId(), languageCode: language, text: c.fields['text'] as string, gloss: c.fields['gloss'] as string | null, audioKey: null, audioType: null, audioFingerprint: null, audioBytes: null, createdAt: at, updatedAt: at }));
         await batch.sentences.insertMany(rows, unit);
         await batch.sentences.updateMany(updates.map((u) => ({ id: u.id, patch: { ...(u.fields['gloss'] === undefined ? {} : { gloss: u.fields['gloss'] as string | null }), updatedAt: at } })), unit);
         return rows.map((row) => row.id);

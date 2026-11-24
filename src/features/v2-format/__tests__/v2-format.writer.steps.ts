@@ -122,4 +122,30 @@ defineFeature(feature, (test) => {
     });
     thenLanguageFileFails(then);
   });
+
+  /** The example's asset list (CLT-130): the spanish example has one. */
+  const assetsOf = (): NonNullable<V2LanguageFile['assets']> => {
+    if (file.assets === undefined) throw new Error('The example has no assets');
+    return file.assets;
+  };
+
+  test('Assets out of order are refused (CLT-130)', ({ given, when, then }) => {
+    givenLanguageFile(given);
+    when(/^asset (\d+) is moved to the end$/, (at: string) => {
+      const [moved] = assetsOf().splice(Number(at), 1);
+      if (moved === undefined) throw new Error(`No asset ${at}`);
+      assetsOf().push(moved);
+    });
+    thenLanguageFileFails(then);
+  });
+
+  test('An asset listed twice is refused, even when the copies are apart (CLT-130)', ({ given, when, then }) => {
+    givenLanguageFile(given);
+    when(/^asset (\d+) is listed again at the end$/, (at: string) => {
+      const asset = assetsOf()[Number(at)];
+      if (asset === undefined) throw new Error(`No asset ${at}`);
+      assetsOf().push(structuredClone(asset));
+    });
+    thenLanguageFileFails(then);
+  });
 });
