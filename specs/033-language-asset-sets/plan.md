@@ -47,7 +47,7 @@ six library reads per language)
 
 | Principle | Status |
 |---|---|
-| I. Feature-driven | PASS. One new folder `src/features/language-assets/` with `languageAssetsModule(deps)` in `index.ts`. Cross-feature needs are ports wired in `app.ts`: the language, the app list builder, CLT-129's `checkAssets`, the library's `open`. Other features change only through their own files and public `index.ts` (requirements' `checkAssets`, library's `files` and `open`, v2-format's types, revisions' snapshot loader) |
+| I. Feature-driven | PASS. One new folder `src/features/language-assets/` with `languageAssetsModule(deps)` in `index.ts`. Cross-feature needs are ports wired in `app.ts`: the language, the app list builder, CLT-129's `checkAssets`, the library's `open`. Other features change only through their own files and public `index.ts` (requirements' `checkAssets`, library's `open`, v2-format's types, revisions' snapshot loader) |
 | II. Strict types | PASS. No `any`; the route's param through Zod; the record types still come from the tables (the new columns join them); the v2 types match the schema (the drift test) |
 | III. BDD, test-first | PASS. Service and API scenarios for the new feature; service scenarios for the port, the library's `open`, the snapshot loader and the generator; schema, writer and drift scenarios for the format; API scenarios for the stored sizes; the migration's head and guard in the database scenarios. Each piece's scenarios were seen to fail first |
 | IV. Validated boundaries | PASS. The route's param is parsed with Zod; errors use the envelope (400, 401, 404) |

@@ -44,8 +44,6 @@ export interface LibraryReadService {
   usages: (id: string) => Promise<UsageLike[]>;
   /** One live asset with its type-specific part (404 for an unknown or retired id). */
   detail: (id: string) => Promise<LibraryAssetDetail>;
-  /** Every live asset of a language: its stored files and their size, by key (CLT-130). */
-  files: (languageCode: string) => Promise<Map<string, FileBytes>>;
   /**
    * One language's library read once (CLT-130): every source, the live registry rows and the app index, so several
    * lists, the sizes and the word segments are answered from memory. A list of another language is read as usual.
@@ -251,10 +249,5 @@ export function createLibraryReadService({ registry, sources, references, latest
     },
 
     usages: async (id) => references.usages((await liveItem(id)).item.asset.targets),
-
-    files: async (languageCode) => {
-      const rows = await liveRows(languageCode);
-      return filesOf(rows, (await Promise.all(sources.map((source) => source.list(languageCode)))).flat());
-    },
   };
 }

@@ -94,7 +94,7 @@ The QA pass (T003, 2026-11-23) found these; one commit each. The security pass (
 - [X] T006 Parse the route's language code as the languages routes do (`languageCodeParamsSchema`, now exported by
   `src/features/languages/index.ts`): trimmed, lower-cased, letters, digits and hyphens. `EN` reads English, and a
   malformed code is 400 as the contract and `docs/openapi.yaml` say. Two scenarios in `language-assets.api.feature`.
-- [ ] T007 Remove `LibraryReadService.files(lang)`, which nothing calls (`open().files()` is what the set uses), and
+- [X] T007 Remove `LibraryReadService.files(lang)`, which nothing calls (`open().files()` is what the set uses), and
   its mentions in spec.md (FR-016), plan.md and data-model.md.
 - [ ] T008 Close three test gaps: the "read once" scenario measures what `opened.list` reads after `open()`; an API
   scenario where a word that live content points at joins the set while an unreferenced word stays out (AC1, FR-004,

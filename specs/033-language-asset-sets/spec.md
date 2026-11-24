@@ -33,7 +33,7 @@ In this repository:
 - `src/features/requirements/`: CLT-129's check gives other features its matched items, and can read a library
   already read for the language. Its HTTP answers don't change.
 - File sizes: one migration (`0028_library_file_sizes`) and every place a library file is stored or removed
-  (`src/features/phonics/`, `src/features/library/`), plus the library's read service (`files`, `open`).
+  (`src/features/phonics/`, `src/features/library/`), plus the library's read service (`open`).
 - The v2 format (`src/features/v2-format/`): the optional `assets` field; the generator (`src/features/v2-publish/`)
   writes it; Publish (`src/features/revisions/`) works it out and never fails because of it.
 - `docs/openapi.yaml` (the route) and `docs/language-asset-sets.md` (the developer-spec update, AC6).
@@ -192,8 +192,8 @@ contract says.
 - **FR-014**: The estimate MUST say what it leaves out (audio with no library type).
 - **FR-015**: Migration `0028_library_file_sizes` MUST add the five nullable columns, with a down file whose guards
   refuse to drop stored sizes without `--allow-data-loss`.
-- **FR-016**: The library's read service MUST give every live item's files by key (`files`), and open a language once
-  (`open`) answering lists, files and word segments from memory, the same as its plain answers.
+- **FR-016**: The library's read service MUST open a language once (`open`) and answer its lists, every live item's
+  files by key and its word segments from memory, the lists the same as its plain answers.
 
 **The language file and Publish**
 
