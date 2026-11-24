@@ -99,7 +99,7 @@ The QA pass (T003, 2026-11-23) found these; one commit each. The security pass (
 - [X] T008 Close three test gaps: the "read once" scenario measures what `opened.list` reads after `open()`; an API
   scenario where a word that live content points at joins the set while an unreferenced word stays out (AC1, FR-004,
   PIN P2); the set of a language with no published app.
-- [ ] T009 The quickstart uses the repo's own steps, not a personal workspace script.
+- [X] T009 The quickstart uses the repo's own steps, not a personal workspace script.
 
 ---
 

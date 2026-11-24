@@ -1,7 +1,7 @@
 # Quickstart: Language asset sets (API)
 
-Local, in WSL, with the dev API on 5713 (`bash ~/projects/curiouslearning/scripts/api-dev-up.sh`: it migrates to
-`0028`).
+Local, with the standalone API on 5713 and its own Postgres (`env.README.md`, "Local Postgres"): `cp .env.example .env`,
+`npm run db:migrate` (up to `0028_library_file_sizes`), `npm run db:seed`, then `npm run dev`.
 
 1. Make a language publish an app: upload an engine ZIP and a language ZIP with its icon for the same game (the CMS's
    Upload page, or `POST /api/content-items`), so the spec 029 builder marks the app visible.
