@@ -74,9 +74,12 @@ the workflow asks for before merge.
 
 ## Phase 3: Before merge
 
-- [ ] T003 QA verification: an independent QA agent checks every acceptance scenario of spec.md against the code and
+- [X] T003 QA verification: an independent QA agent checks every acceptance scenario of spec.md against the code and
   the scenarios, and re-runs `npm run lint`, `npm run typecheck`, `npm run test:coverage`, `npm run test:db` and
   `npm run build`. Findings become new tasks (T006 onwards), one commit each.
+  - **Done** 2026-11-23 (report: `Ticket MDs/To Do/CLT-130/qa-api.md`): PASS WITH ISSUES, no blocker or major. Its
+    findings are T006 to T009. Gates after them, at `2f05393` (2026-11-24): typecheck, lint, test:coverage
+    3452/3452, build, test:db 1761/1761, all pass.
 - [ ] T004 [P] Security review (the `curiouslearning/claude` template's workflow, step 9): `/security-review` on the
   branch diff. HIGH findings become new tasks; MEDIUM ones are fixed or recorded with a reason in the pull request.
 - [ ] T005 [P] Optional: time a Publish with many published languages (the contract's Known limitation 4), and record
