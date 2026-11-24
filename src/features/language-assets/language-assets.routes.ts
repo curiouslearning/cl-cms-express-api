@@ -1,15 +1,16 @@
 import { Router } from 'express';
-import { z } from 'zod';
+import { languageCodeParamsSchema } from '@/features/languages';
 import type { LanguageAssetsService } from './language-assets.service';
 
-const paramsSchema = z.object({ code: z.string().trim().min(1).max(64) });
-
-/** Mounted at /api/languages (signed-in), next to the languages feature's own routes (CLT-130, PIN P8). */
+/**
+ * Mounted at /api/languages (signed-in), next to the languages feature's own routes (CLT-130, PIN P8). The code is
+ * parsed as those routes parse it: trimmed, lower-cased, then letters, digits and hyphens only.
+ */
 export function createLanguageAssetsRouter(service: Pick<LanguageAssetsService, 'get'>): Router {
   const router = Router();
 
   router.get('/:code/assets', async (req, res) => {
-    const { code } = paramsSchema.parse(req.params);
+    const { code } = languageCodeParamsSchema.parse(req.params);
     res.json(await service.get(code));
   });
 

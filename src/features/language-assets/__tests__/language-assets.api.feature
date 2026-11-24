@@ -39,6 +39,18 @@ Feature: GET /api/languages/{code}/assets (CLT-130, F25)
     And the response field "apps" should be a list of 0 items
     And the response field "published" should equal false
 
+  Scenario: A code in capitals reads the language, as on the other language routes
+    Given I am signed in as a contributor
+    When I GET "/api/languages/EN/assets"
+    Then the response status should be 200
+    And the response field "langCode" should equal "en"
+
+  Scenario: A malformed code is refused before any language is looked up
+    Given I am signed in as a contributor
+    When I GET "/api/languages/a_b/assets"
+    Then the response status should be 400
+    And the error code should be "VALIDATION_ERROR"
+
   Scenario: An unknown language is not found
     Given I am signed in as an editor
     When I GET "/api/languages/xx/assets"

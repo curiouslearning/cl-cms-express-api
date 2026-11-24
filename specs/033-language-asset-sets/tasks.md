@@ -87,6 +87,22 @@ The code review the template asks for (step 8) was done before this spec: an ind
 
 ---
 
+## Phase 4: Findings from T003 and T004
+
+The QA pass (T003, 2026-11-23) found these; one commit each. The security pass (T004) found nothing to fix.
+
+- [X] T006 Parse the route's language code as the languages routes do (`languageCodeParamsSchema`, now exported by
+  `src/features/languages/index.ts`): trimmed, lower-cased, letters, digits and hyphens. `EN` reads English, and a
+  malformed code is 400 as the contract and `docs/openapi.yaml` say. Two scenarios in `language-assets.api.feature`.
+- [ ] T007 Remove `LibraryReadService.files(lang)`, which nothing calls (`open().files()` is what the set uses), and
+  its mentions in spec.md (FR-016), plan.md and data-model.md.
+- [ ] T008 Close three test gaps: the "read once" scenario measures what `opened.list` reads after `open()`; an API
+  scenario where a word that live content points at joins the set while an unreferenced word stays out (AC1, FR-004,
+  PIN P2); the set of a language with no published app.
+- [ ] T009 The quickstart uses the repo's own steps, not a personal workspace script.
+
+---
+
 ## Dependencies & Execution Order
 
 - T001 → T002 → T003 and T004 (independent) → findings as new tasks. T005 any time after T002.
