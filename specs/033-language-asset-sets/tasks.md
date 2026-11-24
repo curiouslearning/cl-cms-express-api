@@ -80,8 +80,14 @@ the workflow asks for before merge.
   - **Done** 2026-11-23 (report: `Ticket MDs/To Do/CLT-130/qa-api.md`): PASS WITH ISSUES, no blocker or major. Its
     findings are T006 to T009. Gates after them, at `2f05393` (2026-11-24): typecheck, lint, test:coverage
     3452/3452, build, test:db 1761/1761, all pass.
-- [ ] T004 [P] Security review (the `curiouslearning/claude` template's workflow, step 9): `/security-review` on the
+- [X] T004 [P] Security review (the `curiouslearning/claude` template's workflow, step 9): `/security-review` on the
   branch diff. HIGH findings become new tasks; MEDIUM ones are fixed or recorded with a reason in the pull request.
+  - **Done** 2026-11-23, by hand (report: `Ticket MDs/To Do/CLT-130/security-review.md`). `/security-review` must
+    run inside the checkout, which the session couldn't reach, so a security-engineer reviewer applied its method to
+    `5764f6a..b8a65b9` (the T002 tree), then every category of the security guidance. PASS: nothing HIGH, MEDIUM or
+    LOW with a concrete exploit. T006 to T009 came after it: they tighten the route's check and change tests and
+    docs only. Noted for the P2 pin review: keys of library words that live content points at (slugs of the word's
+    text) reach the public language file.
 - [ ] T005 [P] Optional: time a Publish with many published languages (the contract's Known limitation 4), and record
   the result in plan.md.
 
