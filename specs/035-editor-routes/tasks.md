@@ -49,7 +49,7 @@ written first and seen to fail.
     files add nothing.
   - **Change**: `revisions.repository.ts` (+ mock, Postgres), `revisions.references.ts`, `index.ts`.
 
-- [ ] T003 [US1, US2] Override writes in the repository (data-model). `feat`.
+- [X] T003 [US1, US2] Override writes in the repository (data-model). `feat`.
   - **Red first** `language-apps.repository.feature` (contract, mock and Postgres): `find` → the row or undefined;
     `put` inserts, and replaces an existing row; `remove` → true and the row is gone, false for none; `putMany` writes
     every row; a `putMany` whose row breaks the state check writes none (atomic).

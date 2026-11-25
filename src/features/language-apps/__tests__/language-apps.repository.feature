@@ -34,3 +34,34 @@ Feature: Language app overrides repository contract (spec 029)
   Scenario: Returned rows are copies
     When I change the title of a returned "en/ftm" row
     Then the override "en/ftm" should have state "on", title "Feed (English)", order 1, updated by "editor@example.org"
+
+  Scenario: One row is found by language and app key (spec 035)
+    Then finding "en/ftm" should give a row with state "on"
+    And finding "en/letter-trace" should give nothing
+    And finding "es/crwp:the-cat" should give nothing
+
+  Scenario: Put inserts a row, and replaces an existing one (spec 035)
+    When I put "en/letter-trace" with state "off", title "Trace", order 4, by "admin@example.org" at 11:00
+    And I put "en/ftm" with state "removed", no title, no order, by "admin@example.org" at 11:05
+    Then the override "en/letter-trace" should have state "off", title "Trace", order 4, by "admin@example.org" at 11:00
+    And the override "en/ftm" should have state "removed", no title and no order
+    And all overrides should be "en/crwp:the-cat, en/ftm, en/letter-trace, es/ftm, fr/crwp:a-book"
+
+  Scenario: Remove deletes one row and says whether there was one (spec 035)
+    When I remove "en/ftm"
+    Then the removal should say true
+    And all overrides should be "en/crwp:the-cat, es/ftm, fr/crwp:a-book"
+    When I remove "en/ftm"
+    Then the removal should say false
+
+  Scenario: Put many writes every row (spec 035)
+    When I put many: "en/ftm" order 2, "en/crwp:the-cat" order 1, "en/letter-trace" order 3
+    Then the override "en/crwp:the-cat" should have state "off", no title and order 1
+    And the override "en/ftm" should have state "on", title "Feed (English)" and order 2
+    And the override "en/letter-trace" should have state "on", no title and order 3
+
+  Scenario: Put many writes nothing when one row cannot be stored (spec 035)
+    When I put many where the second row has the state "hidden"
+    Then the put should have failed
+    And the override "en/ftm" should have state "on", title "Feed (English)", order 1, updated by "editor@example.org"
+    And all overrides should be "en/crwp:the-cat, en/ftm, es/ftm, fr/crwp:a-book"
