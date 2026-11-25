@@ -18,7 +18,8 @@
     "db:seed:ftm": "tsx --tsconfig tsconfig.json scripts/db.ts seed:ftm",
     "db:status": "tsx --tsconfig tsconfig.json scripts/db.ts status",
     "db:rollback": "tsx --tsconfig tsconfig.json scripts/db.ts rollback",
-    "db:register-library": "tsx --tsconfig tsconfig.json scripts/db.ts register-library"
+    "db:register-library": "tsx --tsconfig tsconfig.json scripts/db.ts register-library",
+    "db:backfill-packs": "tsx --tsconfig tsconfig.json scripts/db.ts backfill-packs"
   },
   "dependencies": {
     "@google-cloud/cloud-sql-connector": "1.12.0",
