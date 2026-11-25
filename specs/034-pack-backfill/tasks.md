@@ -84,8 +84,29 @@ pass, and committed with the code.
   - Minor 1 (the stderr line differs from the contract) → T010. Minor 2 (a dry run cannot see a ZIP the real run will
     refuse), minor 4 (two runs at once) and residual risks: documented; minor 4 is fixed by T008. Minor 3 (VM commands
     unverified): Miguel action. Minor 5 (T005 uncommitted at the time): committed as `5a41447`.
-- [ ] T007 Code review of the branch diff by an independent reviewer; real findings become new tasks.
+- [X] T007 Code review of the branch diff by an independent reviewer; real findings become new tasks.
+  - **Done** 2026-11-25 by an independent code-reviewer agent (`/code-review` high, as a backend-operations
+    specialist): CHANGES REQUESTED, 2 Important and 7 nits. All Important findings and the nits that point at real
+    behaviour are fixed below; the reviewer's two "no change needed" points (each ZIP held in memory; the uploads store
+    opened before the checks, as register-library does) stay as documented.
+
+## Phase 7: Review and QA findings
+
+- [ ] T008 Review Important 1: two runs at once could delete a pack the other run was completing (the clean step), leaving
+  a manifest over missing files that every later run skips. The command now runs under a transaction-level Postgres
+  advisory lock on a connection of its own (`runExclusively`, two pool connections for this command); a second run
+  exits 1 before anything is done. The only other writer of a pack's keys is that item's own upload, which finishes
+  before its row exists. Scenario (`backfill-packs.db.feature`): a run while another session holds the lock.
+- [ ] T009 Review Important 2: the command's content-store settings skipped the API's checks, so
+  `GCS_CONTENT_BUCKET` = the uploads bucket would have written public packs into the private bucket.
+  `loadContentStoreConfig` now runs `checkContentSettings`. Scenarios (`env.feature`): same bucket, http public base.
+- [ ] T010 Review nits and QA minor 1, in `content-items.backfill.ts`, `backfill-packs.ts`, `cli.ts` and the
+  contract: the dry run plans the row step only for empty values and checks a stored manifest it would use; a stored
+  manifest must name the item's id and version; an icon write that fails after landing is removed; row values that
+  differ from the content store fail the item (the row is left as it is); a row deleted during the run fails the
+  item; clean-up warnings go to stderr; the contract's stderr wording matches the code. Scenarios: 6 in
+  `content-items.backfill.service.feature`.
 
 ## Dependencies
 
-T002 → T003 → T004 → T005 → T006/T007. T003 needs T002's patch type; T004 calls T003; T005 documents T004.
+T002 → T003 → T004 → T005 → T006/T007 → T008, T009, T010. T003 needs T002's patch type; T004 calls T003; T005 documents T004.
