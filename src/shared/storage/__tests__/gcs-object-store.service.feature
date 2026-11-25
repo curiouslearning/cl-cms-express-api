@@ -87,3 +87,10 @@ Feature: Object store drivers (spec 009)
   Scenario: A publish records the name of the content store it writes to (spec 032)
     Then the content target of the GCS bucket "cl-cms-test-content" should be "cl-cms-test-content"
     And the content target of the local directory "data/content" should be "local"
+
+  Scenario: Listing a prefix answers the bucket's names under it, sorted (spec 035)
+    When I put the bytes "b" as "static/packs/p1/files/b.png" with the type "image/png"
+    And I put the bytes "m" as "static/packs/p1/manifest.json" with the type "application/json"
+    And I put the bytes "o" as "static/packs/p10/manifest.json" with the type "application/json"
+    Then listing "static/packs/p1/" should give "static/packs/p1/files/b.png, static/packs/p1/manifest.json"
+    And the bucket should have been asked for the prefix "static/packs/p1/"

@@ -11,13 +11,21 @@ export const byLanguageThenAppKey = (a: LanguageAppOverrideRecord, b: LanguageAp
 };
 
 /**
- * Read side of the language app overrides (spec 029; writes come with the Apps tab, T12). Implementations:
+ * The language app overrides (spec 029; the writes are spec 035, CLT-213). Implementations:
  * `language-apps.repository.mock.ts` and `language-apps.repository.postgres.ts`; both pass
  * `__tests__/language-apps.repository.feature`.
  */
 export interface LanguageAppOverridesRepository {
   /** The rows of the given languages (every language when omitted; none for `[]`), by language then app key. */
   findByLanguages: (langCodes?: readonly string[]) => Promise<LanguageAppOverrideRecord[]>;
+  /** The row of one app in one language. */
+  find: (langCode: string, appKey: string) => Promise<LanguageAppOverrideRecord | undefined>;
+  /** Inserts the row, or replaces the row of the same language and app key. */
+  put: (row: LanguageAppOverrideRecord) => Promise<void>;
+  /** Deletes one row; whether there was one. */
+  remove: (langCode: string, appKey: string) => Promise<boolean>;
+  /** `put` for every row, atomically: when one cannot be stored, none is. */
+  putMany: (rows: readonly LanguageAppOverrideRecord[]) => Promise<void>;
   /** Deletes a language's rows (when the language is deleted); how many were deleted. */
   deleteByLanguage: (langCode: string) => Promise<number>;
 }

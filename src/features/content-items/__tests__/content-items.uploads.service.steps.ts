@@ -12,6 +12,7 @@ import { assertContentKey } from '@/features/v2-format';
 import { AppError } from '@/shared/http/errors';
 import type { UploadedFile } from '@/shared/http/multipart';
 import { createLocalObjectStore, createMemoryObjectStore, type ObjectStore } from '@/shared/storage/object-store';
+import { createMockPendingPackDeletionsRepository } from '../content-items.pending.repository.mock';
 import { solidPng } from '../content-items.blobs';
 import type { UploadClaimsRepository } from '../content-items.claims.repository';
 import { createMockUploadClaimsRepository } from '../content-items.claims.repository.mock';
@@ -143,7 +144,8 @@ const steps: StepDefinitions = ({ given, when, then }) => {
       repository,
       engines,
       languages: createMockLanguagesRepository(),
-      listPinnedVersions: () => Promise.resolve(new Set()),
+      packReferences: () => Promise.resolve({ liveRevision: null, live: new Set<string>(), recent: new Set<string>(), publishRunning: false }),
+      pendingDeletions: createMockPendingPackDeletionsRepository(),
     });
     const record = (level: string) => (msg: string, fields?: Record<string, unknown>) => lines.push({ level, msg, fields });
     return createUploadService({

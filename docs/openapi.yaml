@@ -588,6 +588,151 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /api/languages/{code}/apps:
+    parameters:
+      - name: code
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/LanguageCode' }
+    get:
+      tags: [languages]
+      operationId: listLanguageApps
+      summary: "CLT-213: the language's app list (spec 029), with each app's state, title, order, packs and problems"
+      description: An unknown language is 404.
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LanguageAppList' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/languages/{code}/apps/order:
+    parameters:
+      - name: code
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/LanguageCode' }
+    put:
+      tags: [languages]
+      operationId: setLanguageAppOrder
+      summary: "CLT-213: save the order of the language's apps that are not removed"
+      description: >-
+        `appKeys` names each of the language's apps that are not removed exactly once; they get the saved orders 1, 2,
+        3 … (only rows whose order changes are written). A missing, unknown, removed or repeated key is a 400
+        `VALIDATION_ERROR` and nothing changes. Removed apps keep their saved order. Answers the app list.
+      x-roles: [admin, user]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [appKeys]
+              properties:
+                appKeys: { type: array, maxItems: 500, items: { $ref: '#/components/schemas/AppKey' } }
+      responses:
+        '200':
+          description: The app list after the change.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LanguageAppList' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/languages/{code}/apps/{appKey}/state:
+    parameters:
+      - name: code
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/LanguageCode' }
+      - $ref: '#/components/parameters/AppKey'
+    put:
+      tags: [languages]
+      operationId: setLanguageAppState
+      summary: "CLT-213: turn an app on or off, or remove it, in one language"
+      description: >-
+        Overrides are kept by language and app key, so new pack versions keep them. Setting `on` on an app with no
+        title and no saved order deletes its override. A key that is neither in the list nor has an override is 404;
+        a removed app can always be set back to `on`. Answers the app list.
+      x-roles: [admin, user]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [state]
+              properties:
+                state: { $ref: '#/components/schemas/AppState' }
+      responses:
+        '200':
+          description: The app list after the change.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LanguageAppList' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/languages/{code}/apps/{appKey}/title:
+    parameters:
+      - name: code
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/LanguageCode' }
+      - $ref: '#/components/parameters/AppKey'
+    put:
+      tags: [languages]
+      operationId: setLanguageAppTitle
+      summary: "CLT-213: set or clear an app's title in one language"
+      description: >-
+        The title is trimmed; null, empty or whitespace only clears it and the default title (the book's or engine's)
+        applies. Answers the app list.
+      x-roles: [admin, user]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [title]
+              properties:
+                title: { type: [string, 'null'], maxLength: 200 }
+      responses:
+        '200':
+          description: The app list after the change.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LanguageAppList' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/languages/{code}/apps/{appKey}/override:
+    parameters:
+      - name: code
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/LanguageCode' }
+      - $ref: '#/components/parameters/AppKey'
+    delete:
+      tags: [languages]
+      operationId: resetLanguageApp
+      summary: "CLT-213: reset an app to automatic in one language (deletes its override)"
+      x-roles: [admin, user]
+      responses:
+        '204': { description: The app is automatic. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /api/languages/{code}:
     parameters:
       - name: code
@@ -741,7 +886,8 @@ paths:
     get:
       tags: [content]
       operationId: previewSupersededContent
-      summary: Older development versions that clean-up would remove (never production or pinned)
+      summary: "Versions the clean-up would remove (CLT-213): development, older than the newest 2 of their slot, unused by the last 10 revisions"
+      description: Production versions stay until the old publishing flow is removed (CLT-223). Manifest pins play no part.
       x-roles: [admin, user, contributor]
       responses:
         '200':
@@ -753,7 +899,10 @@ paths:
     delete:
       tags: [content]
       operationId: removeSupersededContent
-      summary: Remove superseded development versions (reconciles all-development; schedules a rebuild)
+      summary: "Remove superseded versions with their stored and public files (CLT-213; reconciles all-development; schedules a rebuild)"
+      description: >-
+        Removes what the preview lists. It also deletes the kept public files of earlier version deletes once no
+        revision in the last 10 uses them.
       x-roles: [admin, user]
       responses:
         '204': { description: Removed. }
@@ -800,6 +949,43 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [content]
+      operationId: deleteContentItemVersion
+      summary: "CLT-213: delete one pack version: its row, its ZIP and icon, and its public pack files and icon"
+      description: >-
+        A version the live revision uses is refused (409 `VERSION_IS_LIVE`, `details.liveRevision`) unless
+        `force=true`. The public files (`static/packs/<id>/`, `static/icons/<id>.png`) stay while any of the last 10
+        revisions uses the version; the superseded clean-up deletes them later. A forced delete of a live version
+        answers 200 with a message to publish again; every other delete answers 204.
+      x-roles: [admin, user]
+      parameters:
+        - name: force
+          in: query
+          required: false
+          schema: { type: string, enum: ['true', 'false', '1', '0'] }
+      responses:
+        '200':
+          description: Deleted, but the live revision still uses it (only with `force=true`). Publish again.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [item, publicFilesKept, message]
+                properties:
+                  item: { $ref: '#/components/schemas/ContentItem' }
+                  publicFilesKept: { type: boolean, const: true }
+                  message: { type: string }
+        '204': { description: Deleted. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: '`VERSION_IS_LIVE`: the live revision uses the version; `details.liveRevision` is its number.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
   /api/content-items/{id}/icon:
     parameters:
       - $ref: '#/components/parameters/Id'
@@ -3986,6 +4172,12 @@ components:
       description: Personal access token `crmcp_` + 48 hex. Never accepted on session-only operations.
 
   parameters:
+    AppKey:
+      name: appKey
+      in: path
+      required: true
+      description: '`<engine>` or `<engine>:<book>` (the `:` may be sent as `%3A`).'
+      schema: { $ref: '#/components/schemas/AppKey' }
     Id:
       name: id
       in: path
@@ -4839,7 +5031,7 @@ components:
               enum: [VALIDATION_ERROR, MALFORMED_JSON, MALFORMED_BODY, BAD_REQUEST, UNAUTHENTICATED, FORBIDDEN, NOT_FOUND, CONFLICT,
                      PAYLOAD_TOO_LARGE, UNSUPPORTED_MEDIA_TYPE, TOO_MANY_REQUESTS, INTERNAL_ERROR,
                      PUBLISH_RUNNING, PUBLISH_TAKEN_OVER, NOTHING_TO_PUBLISH, MISSING_FILES, V2_INVALID_FILE, STORAGE_UNAVAILABLE,
-                     PUBLISH_WRITE_FAILED, PUBLISH_INTERRUPTED]
+                     PUBLISH_WRITE_FAILED, PUBLISH_INTERRUPTED, VERSION_IS_LIVE]
             message: { type: string }
             details:
               description: >-
@@ -4922,6 +5114,59 @@ components:
       description: '`UserType` or null. Known values: `child`, `parent`, `both`.'
     ContentSlug: { type: string, pattern: '^[a-z0-9][a-z0-9-]*$', maxLength: 64 }
     LanguageCode: { type: string, pattern: '^[a-z0-9][a-z0-9-]*$', maxLength: 64 }
+    AppKey: { type: string, pattern: '^[a-z0-9][a-z0-9-]*(:[a-z0-9][a-z0-9-]*)?$', maxLength: 200 }
+    AppState: { type: string, enum: [on, off, removed], description: '`off` and `removed` are both unpublished; a removed app is hidden from the order.' }
+    LanguageAppList:
+      type: object
+      description: "Spec 029: one language's apps, in list order (saved orders first, then title, then app key)."
+      required: [langCode, apps, visibleCount]
+      properties:
+        langCode: { $ref: '#/components/schemas/LanguageCode' }
+        visibleCount: { type: integer, minimum: 0, description: Apps Publish will ship (state on and no problem). }
+        apps:
+          type: array
+          items:
+            type: object
+            required: [appKey, appId, engineSlug, bookSlug, state, title, defaultTitle, isDefaultTitle, order, packs, icon, engine, problems, visible]
+            properties:
+              appKey: { $ref: '#/components/schemas/AppKey' }
+              appId: { type: string, description: '`<appKey>::<langCode>`' }
+              engineSlug: { type: string }
+              bookSlug: { type: [string, 'null'] }
+              state: { $ref: '#/components/schemas/AppState' }
+              title: { type: string }
+              defaultTitle: { type: string }
+              isDefaultTitle: { type: boolean }
+              order: { type: [integer, 'null'] }
+              packs:
+                type: array
+                items:
+                  type: object
+                  required: [kind, id, version, size]
+                  properties:
+                    kind: { type: string, enum: [engine, core, lang] }
+                    id: { type: string }
+                    version: { type: integer }
+                    size: { type: [integer, 'null'] }
+              icon:
+                type: [object, 'null']
+                properties:
+                  path: { type: string }
+                  size: { type: integer }
+                  sha256: { type: string }
+              engine:
+                type: [object, 'null']
+                properties:
+                  orientation: { type: string }
+                  userType: { type: [string, 'null'] }
+                  cacheable: { type: boolean }
+                  urlTemplate: { type: string }
+                  url: { type: [string, 'null'] }
+              problems:
+                type: array
+                description: Why the app cannot be published; an open list of codes (spec 029).
+                items: { type: object, required: [code], properties: { code: { type: string } } }
+              visible: { type: boolean }
     LanguageAssets:
       type: object
       description: 'CLT-130: one language''s asset set and the check of each visible app.'

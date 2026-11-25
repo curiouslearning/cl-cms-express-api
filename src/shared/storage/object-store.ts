@@ -75,7 +75,12 @@ export interface ObjectStore {
   /** Idempotent. */
   delete: (key: string) => Promise<void>;
   exists: (key: string) => Promise<boolean>;
+  /** Every key that starts with `prefix` (plain string prefix), sorted (spec 035). */
+  list: (prefix: string) => Promise<string[]>;
 }
+
+/** Plain string order, so every driver lists in the same order. */
+export const byKey = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 const KEY = /^[a-z0-9][a-z0-9/_.-]*$/;
 
@@ -152,6 +157,7 @@ export function createMemoryObjectStore(seed: ObjectSeed = {}, { assertKey = ass
       return Promise.resolve();
     },
     exists: (key) => Promise.resolve(objects.has(key)),
+    list: (prefix) => Promise.resolve([...objects.keys()].filter((key) => key.startsWith(prefix)).sort(byKey)),
   };
 }
 
@@ -284,5 +290,24 @@ export function createLocalObjectStore(
       return Promise.resolve();
     },
     exists: (key) => Promise.resolve(existsSync(fileFor(key))),
+    list: (prefix) => {
+      // Walk the deepest folder the prefix names, then keep the keys that start with it.
+      const folder = path.resolve(root, prefix.slice(0, prefix.lastIndexOf('/') + 1));
+      if (folder !== root && !folder.startsWith(root + path.sep)) return Promise.resolve([]);
+      const keys: string[] = [];
+      const walk = (dir: string): void => {
+        if (!existsSync(dir)) return;
+        for (const entry of readdirSync(dir, { withFileTypes: true })) {
+          const full = path.join(dir, entry.name);
+          if (entry.isDirectory()) walk(full);
+          // A `<file>.type` next to its file is the file's content type, not an object.
+          else if (!(entry.name.endsWith('.type') && existsSync(full.slice(0, -'.type'.length)))) {
+            keys.push(path.relative(root, full).split(path.sep).join('/'));
+          }
+        }
+      };
+      walk(folder);
+      return Promise.resolve(keys.filter((key) => key.startsWith(prefix)).sort(byKey));
+    },
   };
 }

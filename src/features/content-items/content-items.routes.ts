@@ -8,6 +8,7 @@ import type { UploadService } from './content-items.uploads';
 import {
   contentItemFilterSchema,
   contentItemIdParamsSchema,
+  deleteVersionQuerySchema,
   demotionQuerySchema,
   updateContentItemSchema,
   createPreviewSchema,
@@ -79,13 +80,14 @@ export function createContentItemsRouter(
     res.json(await service.list(contentItemFilterSchema.parse(req.query)));
   });
 
-  // Superseded development versions: GET previews, DELETE removes them.
+  // Superseded versions (spec 035): GET previews, DELETE removes them. Older than the newest 2 of their slot, development,
+  // and unused by the last 10 revisions.
   router.get('/superseded', async (_req, res) => {
     res.json(await service.findSuperseded());
   });
 
-  router.delete('/superseded', editorOnly, async (_req, res) => {
-    await service.removeSuperseded();
+  router.delete('/superseded', editorOnly, async (req, res) => {
+    await service.removeSuperseded(currentUser(req).email);
     res.status(204).end();
   });
 
@@ -113,6 +115,24 @@ export function createContentItemsRouter(
   router.patch('/:id', editorOnly, async (req, res) => {
     const { id } = contentItemIdParamsSchema.parse(req.params);
     res.json(await service.update(id, updateContentItemSchema.parse(req.body)));
+  });
+
+  // Spec 035 (CLT-213): one version. 204, or 200 with a "publish again" message after a forced delete of a live version.
+  router.delete('/:id', editorOnly, async (req, res) => {
+    const { id } = contentItemIdParamsSchema.parse(req.params);
+    const { force } = deleteVersionQuerySchema.parse(req.query);
+    const result = await service.deleteVersion(id, { force, by: currentUser(req).email });
+    if (!result.usedByLiveRevision) {
+      res.status(204).end();
+      return;
+    }
+    res.json({
+      item: result.item,
+      publicFilesKept: true,
+      message:
+        `Version ${String(result.item.version)} was deleted, but the live revision still uses it. Publish again so app ` +
+        'users stop using it; its public files are kept until no recent revision uses them.',
+    });
   });
 
   router.post('/:id/promotion', sessionOnly, editorOnly, async (req, res) => {

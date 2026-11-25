@@ -75,6 +75,8 @@ export function createPostgresRevisionsRepository(db: Database): RevisionsReposi
 
     findRunning,
 
+    findRecent: async (limit) => db.select().from(revisions).orderBy(desc(revisions.number)).limit(limit),
+
     findByNumber: async (number) => (await db.select().from(revisions).where(eq(revisions.number, number)))[0],
   };
 }

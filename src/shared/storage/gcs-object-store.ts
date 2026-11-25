@@ -1,7 +1,7 @@
 import { createReadStream, statSync } from 'node:fs';
 import { Readable, Transform, type TransformCallback } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import { assertObjectKey, ObjectExistsError, type ObjectStore, type ObjectStoreOptions, type PutOptions, type PutResult } from './object-store';
+import { assertObjectKey, byKey, ObjectExistsError, type ObjectStore, type ObjectStoreOptions, type PutOptions, type PutResult } from './object-store';
 
 /** The write stream options the driver sends; `metadata` and `preconditionOpts` only when a put asks for them. */
 export interface GcsWriteOptions {
@@ -31,6 +31,8 @@ export interface GcsFile {
 /** The parts of a `@google-cloud/storage` Bucket the driver uses. */
 export interface GcsBucket {
   file: (name: string) => GcsFile;
+  /** The objects whose names start with `prefix`, every page (`autoPaginate`). */
+  getFiles: (query: { prefix: string; autoPaginate: boolean }) => Promise<[{ name: string }[], ...unknown[]]>;
 }
 
 const codeOf = (error: unknown): unknown =>
@@ -129,6 +131,10 @@ export function createGcsObjectStore(bucket: GcsBucket, { assertKey = assertObje
       await file(key).delete({ ignoreNotFound: true });
     },
     exists: async (key) => (await file(key).exists())[0],
+    list: async (prefix) => {
+      const [files] = await bucket.getFiles({ prefix, autoPaginate: true });
+      return files.map((found) => found.name).sort(byKey);
+    },
   };
 }
 

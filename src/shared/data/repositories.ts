@@ -10,10 +10,13 @@ import {
 import {
   contentItemBlobs,
   createMockContentItemsRepository,
+  createMockPendingPackDeletionsRepository,
   createMockUploadClaimsRepository,
   createPostgresContentItemsRepository,
+  createPostgresPendingPackDeletionsRepository,
   createPostgresUploadClaimsRepository,
   type ContentItemsRepository,
+  type PendingPackDeletionsRepository,
   type UploadClaimsRepository,
 } from '@/features/content-items';
 import { createMockEnginesRepository, createPostgresEnginesRepository, type EnginesRepository } from '@/features/engines';
@@ -96,10 +99,12 @@ const isReferenceKind = (target: { type: string; id: string }): target is Refere
 export interface Repositories {
   engines: EnginesRepository;
   languages: LanguagesRepository;
-  /** Per-language overrides of the automatic app list (spec 029); read-only until the Apps tab (T12). */
+  /** Per-language overrides of the automatic app list (spec 029); edited through /api/languages/:code/apps (spec 035). */
   languageAppOverrides: LanguageAppOverridesRepository;
   contentItems: ContentItemsRepository;
   uploadClaims: UploadClaimsRepository;
+  /** Deleted versions whose public files are not all deleted yet (spec 035). */
+  pendingPackDeletions: PendingPackDeletionsRepository;
   manifests: ManifestsRepository;
   users: UsersRepository;
   mcpTokens: McpTokensRepository;
@@ -182,6 +187,7 @@ export const createMockRepositories = (): Repositories => {
     languages,
     contentItems: createMockContentItemsRepository(),
     uploadClaims: createMockUploadClaimsRepository(),
+    pendingPackDeletions: createMockPendingPackDeletionsRepository(),
     manifests: createMockManifestsRepository(),
     users: createMockUsersRepository(),
     mcpTokens: createMockMcpTokensRepository(),
@@ -218,6 +224,7 @@ export const createPostgresRepositories = (db: Database): Repositories => ({
   }),
   contentItems: createPostgresContentItemsRepository(db),
   uploadClaims: createPostgresUploadClaimsRepository(db),
+  pendingPackDeletions: createPostgresPendingPackDeletionsRepository(db),
   manifests: createPostgresManifestsRepository(db),
   users: createPostgresUsersRepository(db),
   mcpTokens: createPostgresMcpTokensRepository(db),

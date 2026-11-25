@@ -147,6 +147,10 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     storedChecksum = put.checksum;
   });
 
+  then(/^listing "(.*)" should give (nothing|"(.*)")$/, async (prefix: string, nothing: string, keys: string | undefined) => {
+    expect(await store.list(prefix)).toEqual(nothing === 'nothing' ? [] : (keys ?? '').split(', '));
+  });
+
   when(/^I delete "(.*)" twice$/, async (key: string) => {
     await store.delete(key);
     await store.delete(key);

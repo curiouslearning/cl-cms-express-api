@@ -27,6 +27,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   let scratch: string | undefined;
   let writes: GcsWriteOptions[];
   let refused: unknown;
+  let prefixes: string[] = [];
 
   afterEach(() => {
     if (scratch) rmSync(scratch, { recursive: true, force: true });
@@ -43,7 +44,8 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     failures = {};
     reads = { downloads: 0 };
     writes = [];
-    store = createGcsObjectStore(fakeBucket(objects, failures, reads, writes));
+    prefixes = [];
+    store = createGcsObjectStore(fakeBucket(objects, failures, reads, writes, prefixes));
     put = undefined;
     refused = undefined;
   });
@@ -111,6 +113,14 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     const file = path.join(tempDir(), 'upload');
     writeFileSync(file, text);
     put = await store.putFile(key, file, type);
+  });
+
+  then(/^listing "(.*)" should give "(.*)"$/, async (prefix: string, keys: string) => {
+    expect(await store.list(prefix)).toEqual(keys.split(', '));
+  });
+
+  then(/^the bucket should have been asked for the prefix "(.*)"$/, (prefix: string) => {
+    expect(prefixes).toEqual([prefix]);
   });
 
   when(/^I delete "(.*)"$/, async (key: string) => {

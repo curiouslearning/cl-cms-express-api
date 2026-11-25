@@ -1,5 +1,15 @@
-// Language app lists (spec 029, CLT-206): which apps a language has, with which packs, and what blocks them.
-// No routes yet: the generator (T6) and the Apps tab (T12) wire it in src/app.ts.
+// Language app lists (spec 029, CLT-206): which apps a language has, with which packs, and what blocks them. Spec 035
+// (CLT-213) adds the editor routes under /api/languages/:code/apps.
+import type { Router } from 'express';
+import { createLanguageAppOverridesService, type LanguageAppOverridesDeps } from './language-apps.overrides';
+import { createLanguageAppsRouter } from './language-apps.routes';
+
+/** Composition root of the editor routes: `GET /:code/apps` and the override changes, mounted at /api/languages. */
+export function languageAppsModule(deps: LanguageAppOverridesDeps): Router {
+  return createLanguageAppsRouter(createLanguageAppOverridesService(deps));
+}
+
+export type { LanguageAppOverridesDeps } from './language-apps.overrides';
 export { assembleLanguageApps } from './language-apps.assemble';
 export { createLanguageAppsBuilder } from './language-apps.builder';
 export type { LanguageAppsBuilder } from './language-apps.builder';

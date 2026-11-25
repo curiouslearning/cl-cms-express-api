@@ -70,3 +70,14 @@ export const uploadClaimsTable = pgTable('upload_claims', {
   itemId: text('item_id'),
   fingerprint: text('fingerprint'),
 });
+
+/**
+ * Deleted versions whose public files (`static/packs/<id>/`, `static/icons/<id>.png`) are not all deleted yet (spec
+ * 035, CLT-213 AC11): kept while a recent revision uses them, or a delete failed. The superseded clean-up deletes them
+ * once no revision in the last 10 uses them. No foreign key: the content item row is already gone.
+ */
+export const pendingPackDeletionsTable = pgTable('pending_pack_deletions', {
+  itemId: text('item_id').primaryKey(),
+  deletedBy: text('deleted_by').notNull(),
+  deletedAt: instant('deleted_at').notNull(),
+});

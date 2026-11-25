@@ -26,7 +26,7 @@ const seedRow = (row: Record<string, string>): RevisionRecord => {
     bucket: 'memory',
     startedAt,
     finishedAt: state === 'running' ? null : new Date(startedAt.getTime() + 60_000),
-    files: null,
+    files: row['files'] === 'two files' ? structuredClone(TWO_FILES) : null,
     summary: null,
     warnings: [],
     error: state === 'failed' ? { code: 'NOTHING_TO_PUBLISH', message: 'seeded' } : null,
@@ -41,6 +41,7 @@ export const revisionsRepositoryContract =
     let started: StartResult | undefined;
     let pair: StartResult[] = [];
     let answer: RevisionHead | undefined;
+    let recent: RevisionRecord[] = [];
 
     const stored = async (number: number): Promise<RevisionRecord> => {
       const row = await repo.findByNumber(number);
@@ -50,6 +51,19 @@ export const revisionsRepositoryContract =
     const startPublish = async (startedBy: string, bucket: string, time: string, stale: string): Promise<void> => {
       started = await repo.start({ startedBy, bucket, startedAt: at(time), staleBefore: at(stale) });
     };
+
+    when(/^the (\d+) most recent revisions are read$/, async (limit: string) => {
+      recent = await repo.findRecent(Number(limit));
+    });
+
+    then(/^they should be the revisions "(.*)", each with the two files in order$/, (numbers: string) => {
+      expect(recent.map((row) => row.number)).toEqual(numbers.split(', ').map(Number));
+      for (const row of recent) expect(JSON.stringify(row.files)).toBe(JSON.stringify(TWO_FILES));
+    });
+
+    then('there should be no recent revision', () => {
+      expect(recent).toEqual([]);
+    });
 
     given('a revisions repository holding no revision', async () => {
       repo = await factory([]);

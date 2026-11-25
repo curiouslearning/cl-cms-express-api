@@ -1,0 +1,84 @@
+import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
+import { createMockEnginesRepository } from '@/features/engines';
+import { createMockLanguagesRepository } from '@/features/languages';
+import { assertContentKey, iconPath, packManifestPath } from '@/features/v2-format';
+import { createMemoryObjectStore, type ObjectStore } from '@/shared/storage/object-store';
+import { featurePath } from '@test/support/test-app';
+import type { PendingPackDeletionsRepository } from '../content-items.pending.repository';
+import { createMockPendingPackDeletionsRepository } from '../content-items.pending.repository.mock';
+import type { ContentItemsRepository } from '../content-items.repository';
+import { createMockContentItemsRepository } from '../content-items.repository.mock';
+import { createContentItemsService } from '../content-items.service';
+import type { PackReferences } from '../content-items.types';
+
+const publicKeys = (id: string): string[] => [packManifestPath(id), `static/packs/${id}/files/a.png`, iconPath(id)];
+const nothingUsed = (): PackReferences => ({ liveRevision: null, live: new Set(), recent: new Set(), publishRunning: false });
+
+const steps: StepDefinitions = ({ given, when, then }) => {
+  let repository: ContentItemsRepository;
+  let pending: PendingPackDeletionsRepository;
+  let store: ObjectStore;
+  let failing: Set<string>;
+  let reads: PackReferences[];
+  let id = '';
+
+  given(/^the mock content with the public files of "(.*)"$/, async (itemId: string) => {
+    id = itemId;
+    repository = createMockContentItemsRepository();
+    pending = createMockPendingPackDeletionsRepository();
+    failing = new Set();
+    reads = [nothingUsed(), nothingUsed()];
+    const inner = createMemoryObjectStore({}, { assertKey: assertContentKey });
+    store = {
+      ...inner,
+      delete: async (key) => {
+        if (failing.has(key)) throw new Error('permission denied');
+        await inner.delete(key);
+      },
+    };
+    for (const key of publicKeys(itemId)) await store.putBytes(key, Buffer.from('x'), 'application/octet-stream');
+  });
+
+  given('the second read says a publish is running', () => {
+    reads[1] = { ...nothingUsed(), publishRunning: true };
+  });
+
+  given(/^the second read says the recent revisions use "(.*)"$/, (used: string) => {
+    reads[1] = { ...nothingUsed(), recent: new Set([used]) };
+  });
+
+  given(/^the content store fails to delete the icon of "(.*)"$/, (itemId: string) => {
+    failing.add(iconPath(itemId));
+  });
+
+  when(/^"(.*)" deletes "(.*)"$/, async (by: string, itemId: string) => {
+    let read = 0;
+    const service = createContentItemsService({
+      repository,
+      engines: createMockEnginesRepository(),
+      languages: createMockLanguagesRepository(),
+      packReferences: () => Promise.resolve(reads[Math.min(read++, reads.length - 1)] ?? nothingUsed()),
+      pendingDeletions: pending,
+      contentObjects: store,
+    });
+    await service.deleteVersion(itemId, { force: false, by });
+  });
+
+  then(/^its public files should (be gone|still be there)$/, async (how: string) => {
+    for (const key of publicKeys(id)) expect(await store.exists(key)).toBe(how === 'still be there');
+  });
+
+  then('nothing should be pending', async () => {
+    expect(await pending.findAll()).toEqual([]);
+  });
+
+  then(/^"(.*)" should be pending$/, async (itemId: string) => {
+    expect((await pending.findAll()).map((row) => row.itemId)).toEqual([itemId]);
+  });
+
+  then('the version should no longer exist', async () => {
+    expect(await repository.findById(id)).toBeUndefined();
+  });
+};
+
+autoBindSteps([loadFeature(featurePath(__dirname, 'content-items.delete.service.feature'))], [steps]);

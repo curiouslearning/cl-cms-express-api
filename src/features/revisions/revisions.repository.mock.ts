@@ -68,6 +68,14 @@ export function createMockRevisionsRepository(seed: RevisionRecord[] = revisions
       return Promise.resolve(row && row.startedAt >= staleBefore ? head(row) : undefined);
     },
 
+    findRecent: (limit) =>
+      Promise.resolve(
+        [...rows.values()]
+          .sort((a, b) => b.number - a.number)
+          .slice(0, limit)
+          .map((row) => structuredClone(row)),
+      ),
+
     findByNumber: (number) => {
       const row = rows.get(number);
       return Promise.resolve(row && structuredClone(row));

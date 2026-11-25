@@ -29,6 +29,16 @@ export const languageAppOverridesRepositoryContract =
   ({ given, when, then, and }) => {
     let repo: LanguageAppOverridesRepository;
     let deleted = 0;
+    let removal: boolean | undefined;
+    let putError: unknown;
+
+    const at = (time: string): Date => new Date(`2026-11-25T${time}:00.000Z`);
+    const current = async (key: string): Promise<LanguageAppOverrideRecord> => {
+      const row = await find(key);
+      if (row) return row;
+      const [langCode, appKey] = split(key);
+      return { langCode, appKey, state: 'on', title: null, sortOrder: null, updatedBy: 'admin@example.org', updatedAt: at('11:00') };
+    };
 
     const find = async (key: string): Promise<LanguageAppOverrideRecord | undefined> => {
       const [langCode, appKey] = split(key);
@@ -84,6 +94,75 @@ export const languageAppOverridesRepositoryContract =
 
     then(/^(\d+) overrides should have been deleted$/, (count: string) => {
       expect(deleted).toBe(Number(count));
+    });
+
+    then(/^finding "(.*)" should give (a row with state "(.*)"|nothing)$/, async (key: string, what: string, state: string | undefined) => {
+      const [langCode, appKey] = split(key);
+      const row = await repo.find(langCode, appKey);
+      if (what === 'nothing') expect(row).toBeUndefined();
+      else expect(row).toMatchObject({ langCode, appKey, state });
+    });
+
+    when(
+      /^I put "(.*)" with state "(.*)", (?:title "(.*)"|no title), (?:order (\d+)|no order), by "(.*)" at (\S+)$/,
+      async (key: string, state: string, title: string | undefined, order: string | undefined, by: string, time: string) => {
+        const [langCode, appKey] = split(key);
+        await repo.put({
+          langCode,
+          appKey,
+          state: state as AppState,
+          title: title ?? null,
+          sortOrder: order === undefined ? null : Number(order),
+          updatedBy: by,
+          updatedAt: at(time),
+        });
+      },
+    );
+
+    then(
+      /^the override "(.*)" should have state "(.*)", title "(.*)", order (\d+), by "(.*)" at (\S+)$/,
+      async (key: string, state: string, title: string, order: string, by: string, time: string) => {
+        const [langCode, appKey] = split(key);
+        expect(await find(key)).toEqual({ langCode, appKey, state, title, sortOrder: Number(order), updatedBy: by, updatedAt: at(time) });
+      },
+    );
+
+    when(/^I remove "(.*)"$/, async (key: string) => {
+      const [langCode, appKey] = split(key);
+      removal = await repo.remove(langCode, appKey);
+    });
+
+    then(/^the removal should say (true|false)$/, (answer: string) => {
+      expect(removal).toBe(answer === 'true');
+    });
+
+    when(/^I put many: (.*)$/, async (list: string) => {
+      const rows = await Promise.all(
+        list.split(', ').map(async (part) => {
+          const [, key = '', order = ''] = /^"(.*)" order (\d+)$/.exec(part) ?? [];
+          return { ...(await current(key)), sortOrder: Number(order), updatedAt: at('11:30') };
+        }),
+      );
+      await repo.putMany(rows);
+    });
+
+    then(/^the override "(.*)" should have state "(.*)", (?:title "(.*)"|no title) and order (\d+)$/, async (key: string, state: string, title: string | undefined, order: string) => {
+      expect(await find(key)).toMatchObject({ state, title: title ?? null, sortOrder: Number(order) });
+    });
+
+    when(/^I put many where the second row has the state "(.*)"$/, async (state: string) => {
+      putError = undefined;
+      const first = { ...(await current('en/ftm')), sortOrder: 9 };
+      const second = { ...(await current('en/crwp:the-cat')), state: state as AppState };
+      try {
+        await repo.putMany([first, second]);
+      } catch (error: unknown) {
+        putError = error;
+      }
+    });
+
+    then('the put should have failed', () => {
+      expect(putError).toBeInstanceOf(Error);
     });
 
     when(/^I change the title of a returned "(.*)" row$/, async (key: string) => {

@@ -202,6 +202,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
       content_items: 13,
       content_item_versions: 0,
       upload_claims: 0,
+      pending_pack_deletions: 0,
       publishing_state: 1,
       sessions: 0,
       previews: 0,

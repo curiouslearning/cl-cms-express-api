@@ -7,7 +7,7 @@ export { usersTable } from '@/features/users';
 export { mcpTokensTable } from '@/features/mcp-tokens';
 export { mcpOAuthClientsTable, mcpOAuthCodesTable, mcpOAuthGrantsTable } from '@/features/mcp-oauth';
 export { manifestsTable } from '@/features/manifests';
-export { contentItemsTable, contentItemVersionsTable, uploadClaimsTable } from '@/features/content-items';
+export { contentItemsTable, contentItemVersionsTable, pendingPackDeletionsTable, uploadClaimsTable } from '@/features/content-items';
 export { publishingStateTable } from '@/features/publishing';
 export { sessionsTable } from '@/features/session';
 export { previewsTable } from '@/features/previews';

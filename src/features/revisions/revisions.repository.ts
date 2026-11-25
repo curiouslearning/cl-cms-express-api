@@ -47,6 +47,8 @@ export interface RevisionsRepository {
   findLive: () => Promise<RevisionHead | undefined>;
   /** The running revision started at or after `staleBefore`. */
   findRunning: (staleBefore: Date) => Promise<RevisionHead | undefined>;
+  /** The `limit` revisions with the highest numbers, whatever their state, with their files; highest first (spec 035). */
+  findRecent: (limit: number) => Promise<RevisionRecord[]>;
   /** A revision with its files. */
   findByNumber: (number: number) => Promise<RevisionRecord | undefined>;
 }

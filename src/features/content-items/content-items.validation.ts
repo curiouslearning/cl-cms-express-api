@@ -22,6 +22,9 @@ export const updateContentItemSchema = z.object({ versionNotes: z.string().trim(
 
 export const demotionQuerySchema = z.object({ dryRun: queryBoolean });
 
+/** `?force=true` deletes a version the live revision uses (spec 035, CLT-213 AC11). */
+export const deleteVersionQuerySchema = z.object({ force: queryBoolean });
+
 /** Body of POST /api/content-items/:id/previews; absent = development. */
 export const createPreviewSchema = z.object({ channel: z.enum(CHANNELS).default('development') }).strict();
 

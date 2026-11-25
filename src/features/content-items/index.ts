@@ -17,13 +17,16 @@ export { logicalKey } from './content-items.repository';
 export type { ContentItemRecord, ContentItemsRepository } from './content-items.repository';
 export { createMockContentItemsRepository } from './content-items.repository.mock';
 export { createPostgresContentItemsRepository, seedContentItems } from './content-items.repository.postgres';
-export { contentItemsTable, contentItemVersionsTable, uploadClaimsTable } from './content-items.schema';
+export { contentItemsTable, contentItemVersionsTable, pendingPackDeletionsTable, uploadClaimsTable } from './content-items.schema';
+export type { PendingPackDeletionRecord, PendingPackDeletionsRepository } from './content-items.pending.repository';
+export { createMockPendingPackDeletionsRepository } from './content-items.pending.repository.mock';
+export { createPostgresPendingPackDeletionsRepository } from './content-items.pending.repository.postgres';
 export type { UploadClaimsRepository } from './content-items.claims.repository';
 export { createMockUploadClaimsRepository } from './content-items.claims.repository.mock';
 export { createPostgresUploadClaimsRepository } from './content-items.claims.repository.postgres';
 export { pinKey } from './content-items.service';
 export { CHANNELS } from './content-items.types';
-export type { Channel, ContentItem, ContentKind, ContentStatus } from './content-items.types';
+export type { Channel, ContentItem, ContentKind, ContentStatus, PackReferences } from './content-items.types';
 
 export type { Tile } from './content-items.uploads';
 export type { UploadLimits } from './content-items.routes';
@@ -79,7 +82,7 @@ export function contentItemsModule({
   shutdownSignal,
   ...deps
 }: ContentItemsModuleDeps): Router {
-  const service = createContentItemsService(deps);
+  const service = createContentItemsService({ ...deps, contentObjects });
   const uploads = createUploadService({
     repository: deps.repository,
     objects: deps.objects,

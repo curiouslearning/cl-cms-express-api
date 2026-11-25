@@ -111,3 +111,17 @@ Feature: Revisions repository contract
     And I change the files and warnings of revision 1 as read back
     Then revision 1 should have the two files in order, with their key order kept
     And revision 1 should be "published", finished at 09:31, with 2 languages, 3 apps and a "CDN_PURGE_FAILED" warning
+
+  Scenario: The most recent revisions come with their files, highest number first, whatever their state (spec 035)
+    Given a revisions repository holding:
+      | number | state     | startedAt | files     |
+      | 1      | published | 09:00     | two files |
+      | 2      | failed    | 09:10     | two files |
+      | 3      | published | 09:20     | two files |
+    When the 2 most recent revisions are read
+    Then they should be the revisions "3, 2", each with the two files in order
+
+  Scenario: No recent revision in an empty table (spec 035)
+    Given a revisions repository holding no revision
+    When the 10 most recent revisions are read
+    Then there should be no recent revision

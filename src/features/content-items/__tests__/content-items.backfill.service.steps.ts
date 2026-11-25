@@ -26,7 +26,7 @@ const toId = (label: string): string => (/^\d\d$/.test(label) ? `${FIXTURE_PREFI
 const sha256 = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
 const packPrefix = (id: string): string => `static/packs/${id}/`;
 
-/** A content store that remembers its keys (the memory store cannot list) and records every write and delete. */
+/** A content store that remembers its keys and records every write and delete. */
 interface RecordingStore extends ObjectStore {
   keys: Set<string>;
   writes: string[];
@@ -61,6 +61,7 @@ const recordingStore = (inner: ObjectStore): RecordingStore => {
     },
     get: inner.get,
     exists: inner.exists,
+    list: inner.list,
     delete: async (key) => {
       store.deletes.push(key);
       if (store.failDeletesUnder !== undefined && key.startsWith(store.failDeletesUnder)) throw new Error('delete refused');
