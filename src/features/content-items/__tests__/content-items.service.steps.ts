@@ -33,7 +33,7 @@ defineFeature(feature, (test) => {
       repository,
       engines: createMockEnginesRepository(),
       languages: createMockLanguagesRepository(),
-      packReferences: () => Promise.resolve({ liveRevision: null, live: new Set<string>(), recent: new Set<string>() }),
+      packReferences: () => Promise.resolve({ liveRevision: null, live: new Set<string>(), recent: new Set<string>(), publishRunning: false }),
       pendingDeletions: createMockPendingPackDeletionsRepository(),
       now: () => clock,
     });
@@ -158,7 +158,7 @@ defineFeature(feature, (test) => {
         repository: uploadRepository,
         engines,
         languages: createMockLanguagesRepository(),
-        packReferences: () => Promise.resolve({ liveRevision: null, live: new Set<string>(), recent: new Set<string>() }),
+        packReferences: () => Promise.resolve({ liveRevision: null, live: new Set<string>(), recent: new Set<string>(), publishRunning: false }),
         pendingDeletions: createMockPendingPackDeletionsRepository(),
       });
       uploads = createUploadService({

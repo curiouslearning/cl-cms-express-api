@@ -45,3 +45,13 @@ Feature: Pack versions the live and the recent revisions use (spec 035, CLT-213)
       | 2      | published | en: lang-ftm-en   |
     And revision 2 also recorded an index that names the pack "not-a-pack"
     Then the recent revisions should use "lang-ftm-en"
+
+  Scenario: A publish running for less than 10 minutes is reported; an older one is not (T010)
+    Given the revisions:
+      | number | state     | packs           |
+      | 1      | published | en: lang-ftm-en |
+      | 2      | running   |                 |
+    And the clock reads 09:05
+    Then a publish should be reported as running
+    Given the clock reads 09:11
+    Then no publish should be reported as running

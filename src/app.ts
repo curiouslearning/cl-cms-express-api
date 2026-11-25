@@ -473,7 +473,7 @@ export function buildCms({
         engines: repos.engines,
         languages: repos.languages,
         // Spec 035 (CLT-213): deletes keep what the live and the last 10 revisions use.
-        packReferences: createRevisionPackReferences(repos.revisions),
+        packReferences: createRevisionPackReferences(repos.revisions, revisionsDeps?.now ?? (() => new Date())),
         pendingDeletions: repos.pendingPackDeletions,
         objects: repos.objects,
         contentObjects: repos.contentObjects,

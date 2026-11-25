@@ -87,8 +87,9 @@ state `on`, title null, sortOrder null — so set-state, set-title and set-order
 
 ## R9. Known limits (for Miguel)
 
-- A delete racing a publish that has already checked the version's files can publish a reference to a deleted file;
-  the window is the publish's write phase. Not guarded (the ticket names no rule; a guard would need a lock shared
-  with publish).
+- A delete or clean-up racing a publish (review finding, T010): the references are read again after the rows are
+  deleted, and public files are kept (left pending) while a publish is running or when any recent revision uses them.
+  A publish that starts after the row delete cannot list the version. The remaining edge: a publish running longer
+  than the 10-minute stale rule is no longer seen as running.
 - Single-version delete does not look at status or manifest pins (old flow); a v1 manifest pinning a deleted version
   is not repaired. CLT-223 removes the old flow.

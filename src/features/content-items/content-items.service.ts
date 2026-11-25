@@ -137,7 +137,7 @@ export function createContentItemsService({
    * old flow), not among the newest 2 versions of its slot, and unused by the last 10 revisions. Manifest pins play no
    * part any more.
    */
-  const superseded = async (): Promise<{ scanned: number; rows: ContentItemRecord[]; all: ContentItemRecord[]; references: PackReferences }> => {
+  const superseded = async (): Promise<{ scanned: number; rows: ContentItemRecord[]; all: ContentItemRecord[] }> => {
     const [all, references] = await Promise.all([repository.findAll(), packReferences()]);
     const slots = new Map<string, ContentItemRecord[]>();
     for (const row of all) slots.set(logicalKey(row), [...(slots.get(logicalKey(row)) ?? []), row]);
@@ -148,7 +148,7 @@ export function createContentItemsService({
       for (const row of ordered.slice(0, KEEP_NEWEST)) newest.add(row.id);
     }
     const rows = all.filter((row) => row.status === 'development' && !newest.has(row.id) && !references.recent.has(row.id));
-    return { scanned: all.length, rows, all, references };
+    return { scanned: all.length, rows, all };
   };
 
   /** Best effort: a file that cannot be deleted is logged, never surfaced to the caller (FR-011). */
@@ -258,7 +258,10 @@ export function createContentItemsService({
       await pendingDeletions.add({ itemId: id, deletedBy: by, deletedAt: now() });
       await repository.deleteByIds([id]);
       await deleteObjects([row]);
-      const publicFilesKept = references.recent.has(id);
+      // Read again now the row is gone (T010): a publish that started later cannot list the version, but one that is
+      // running, or that finished since the first read, may.
+      const after = await packReferences();
+      const publicFilesKept = after.publishRunning || after.recent.has(id) || references.recent.has(id);
       if (!publicFilesKept) await clearPublicFiles(id);
       await onChange('version deleted');
       return { item, publicFilesKept, usedByLiveRevision };
@@ -272,7 +275,7 @@ export function createContentItemsService({
     },
 
     removeSuperseded: async (by) => {
-      const { scanned, rows, all, references } = await superseded();
+      const { scanned, rows, all } = await superseded();
       const result = await report(scanned, rows);
       const at = now();
       // Recorded first, like a single delete, so public files that cannot be deleted now are tried again next time.
@@ -280,7 +283,13 @@ export function createContentItemsService({
       await repository.deleteByIds(rows.map((row) => row.id));
       await deleteObjects(rows);
       const removed = new Set(rows.map((row) => row.id));
-      for (const row of rows) await clearPublicFiles(row.id);
+      // Read again now the rows are gone (T010). While a publish runs, every public file stays pending for next time.
+      const references = await packReferences();
+      if (references.publishRunning) {
+        if (rows.length > 0) await onChange('superseded versions removed');
+        return result;
+      }
+      for (const row of rows) if (!references.recent.has(row.id)) await clearPublicFiles(row.id);
       // Kept public files of earlier deletes (spec 035 FR-014): gone once the row is gone and no recent revision uses them.
       const remaining = new Set(all.map((row) => row.id));
       for (const deletion of await pendingDeletions.findAll()) {

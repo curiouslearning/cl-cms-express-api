@@ -108,7 +108,7 @@ written first and seen to fail.
     `content-items.cleanup.service.feature`: slots `lang ftm fr`, `lang ftm es`, `lang crwp/the-cat en`, `core crwp/the-cat`
     with 3 versions each, plus `engine ftm` with 2 → each slot keeps its own newest 2.
 
-- [ ] T010 [US4, US5] Never delete public files a publish may still list (review finding "important", QA findings 2 and
+- [X] T010 [US4, US5] Never delete public files a publish may still list (review finding "important", QA findings 2 and
   4; FR-012, FR-014). `fix`.
   - **Red first** `revisions.references.feature`: a running publish (within 10 minutes) is reported, a stale one is not.
     `content-items.cleanup.service.feature` and a new `content-items.delete.service.feature`: while a publish runs, a

@@ -20,9 +20,10 @@ const filesOf = (packs: string): RevisionFile[] | null =>
 const steps: StepDefinitions = ({ given, then }) => {
   let rows: RevisionRecord[] = [];
   let answer: RevisionPackReferences | undefined;
+  let clock = new Date('2026-11-25T09:05:00.000Z');
 
   const references = async (): Promise<RevisionPackReferences> => {
-    answer ??= await createRevisionPackReferences(createMockRevisionsRepository(rows))();
+    answer ??= await createRevisionPackReferences(createMockRevisionsRepository(rows), () => clock)();
     return answer;
   };
 
@@ -45,6 +46,15 @@ const steps: StepDefinitions = ({ given, then }) => {
   given(/^revision (\d+) also recorded an index that names the pack "(.*)"$/, (number: string, id: string) => {
     const row = rows.find((candidate) => candidate.number === Number(number));
     row?.files?.push({ path: 'static/v2/index.json', json: { apps: [{ packs: [{ id }] }] } });
+  });
+
+  given(/^the clock reads (\S+)$/, (time: string) => {
+    clock = new Date(`2026-11-25T${time}:00.000Z`);
+    answer = undefined;
+  });
+
+  then(/^(a|no) publish should be reported as running$/, async (which: string) => {
+    expect((await references()).publishRunning).toBe(which === 'a');
   });
 
   then('there should be no live revision number', async () => {

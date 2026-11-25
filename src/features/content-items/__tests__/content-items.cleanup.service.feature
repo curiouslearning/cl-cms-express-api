@@ -102,3 +102,16 @@ Feature: Which versions the clean-up removes (spec 035, CLT-213 AC13, FR-013, FR
     When the clean-up runs
     Then the versions left should be "cat-2, cat-3, core-2, core-3, dog-1, dog-2, eng-1, eng-2, es-2, es-3, fr-2, fr-3"
 
+  Scenario: While a publish runs, the clean-up removes the rows but keeps every public file pending (T010)
+    Given the "ftm" "fr" language pack versions:
+      | id | version |
+      | v1 | 1       |
+      | v2 | 2       |
+      | v3 | 3       |
+    And every version has public files
+    And the deleted versions "gone-1" are pending with public files
+    And a publish is running
+    When the clean-up runs
+    Then the versions left should be "v2, v3"
+    And the public files of "v1, gone-1" should still be there
+    And the pending deletions should be "gone-1, v1"

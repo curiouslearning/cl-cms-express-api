@@ -58,7 +58,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
       repository,
       engines,
       languages: createMockLanguagesRepository(),
-      packReferences: () => Promise.resolve({ liveRevision: null, live: new Set<string>(), recent: new Set<string>() }),
+      packReferences: () => Promise.resolve({ liveRevision: null, live: new Set<string>(), recent: new Set<string>(), publishRunning: false }),
       pendingDeletions: createMockPendingPackDeletionsRepository(),
     });
     uploads = createUploadService({

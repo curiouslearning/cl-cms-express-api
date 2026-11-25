@@ -74,6 +74,8 @@ export interface PackReferences {
   live: ReadonlySet<string>;
   /** The last 10 revisions, plus the live one. */
   recent: ReadonlySet<string>;
+  /** A publish is running: it may list any version that still had a row when it read the CMS (spec 035 T010). */
+  publishRunning: boolean;
 }
 
 /** What deleting one version did (spec 035). */

@@ -21,6 +21,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   let store: ObjectStore;
   let failing: Set<string>;
   let recent: Set<string>;
+  let publishRunning = false;
   let ids: string[];
   let preview: SupersededReport | undefined;
 
@@ -29,7 +30,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
       repository,
       engines: createMockEnginesRepository(),
       languages: createMockLanguagesRepository(),
-      packReferences: () => Promise.resolve({ liveRevision: null, live: new Set<string>(), recent }),
+      packReferences: () => Promise.resolve({ liveRevision: null, live: new Set<string>(), recent, publishRunning }),
       pendingDeletions: pending,
       contentObjects: store,
       now: () => new Date('2026-11-25T12:00:00.000Z'),
@@ -45,6 +46,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     pending = createMockPendingPackDeletionsRepository();
     failing = new Set();
     recent = new Set();
+    publishRunning = false;
     const inner = createMemoryObjectStore({}, { assertKey: assertContentKey });
     store = {
       ...inner,
@@ -85,6 +87,10 @@ const steps: StepDefinitions = ({ given, when, then }) => {
         }),
       ),
     );
+  });
+
+  given('a publish is running', () => {
+    publishRunning = true;
   });
 
   given('every version has public files', async () => {
