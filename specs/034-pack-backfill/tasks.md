@@ -70,7 +70,7 @@ pass, and committed with the code.
 
 ## Phase 5: Docs
 
-- [ ] T005 [US5] README: "Backfilling packs (CLT-205)" (what it does, the test VM commands, local use, exit codes, the
+- [X] T005 [US5] README: "Backfilling packs (CLT-205)" (what it does, the test VM commands, local use, exit codes, the
   report) and the Operations row (FR-011, AC6).
 
 ## Phase 6: Before merge

@@ -52,11 +52,68 @@ is annotated in `.env.example`; where to get each value (local and production) i
 | `npm run db:status`    | The schema's head, applied and pending migrations, deployment marker |
 | `npm run db:rollback`  | Roll migrations back with their downs (`-- --to <tag>` or `-- --steps <n>`; [`docs/migrations.md`](docs/migrations.md)) |
 | `npm run db:register-library` | One-off catch-up for a deployed database: register existing phonics rows with the library registry (`-- --dry-run` first; [`env.README.md`](env.README.md)) |
+| `npm run db:backfill-packs` | One-off catch-up: put the packs and icons of items uploaded before spec 028 in the content store and set their pack values (`-- --dry-run` first; [Backfilling packs](#backfilling-packs-clt-205)) |
 | `npm run db:generate`  | Generate a migration from the schema code (`-- --name <change>`); write its down in `drizzle/down/` |
 | `npm run typecheck`    | `tsc --noEmit` with strict settings             |
 | `npm run lint`         | ESLint (typescript-eslint strictTypeChecked)    |
 | `npm run build`        | Typecheck + Vite SSR build → `dist/server.js` and the db CLI `dist/db.js` (`node dist/db.js migrate`) |
 | `npm start`            | Run the built server                            |
+
+
+### Backfilling packs (CLT-205)
+
+Content items uploaded before spec 028 (CLT-204) have their ZIP and icon only in the private uploads store: no pack
+under `static/packs/<id>/` in the content store, no public icon, and no `packBytes`, so the app list treats them as not
+ready and Publish cannot ship them. `backfill-packs` gives each of them what a new upload gets, with the upload's own
+code (`extractPack`, `storePackIcon`): versions and history stay as they are (spec
+[034](specs/034-pack-backfill/spec.md)).
+
+```
+node dist/db.js backfill-packs [--dry-run] [--deployment <name>]     # in the image
+npm run db:backfill-packs -- [--dry-run] [--deployment <name>]      # from a checkout (tsx)
+```
+
+- For every content item, each step runs only when it is missing: **extract** the stored ZIP (when the item has no
+  `manifest.json` in the content store), **copy the icon** (language items with a stored icon and no public icon), and
+  **set the row** (`packBytes`, `packFileCount`, `iconBytes`, `iconSha256`, only where empty). A complete pack is never
+  rewritten. A half-written pack (files without a manifest, from a run or upload that stopped half-way) is deleted and
+  extracted again. So it can be run again at any time; a second run reports every item `skipped`.
+- It never writes or deletes in the uploads store, never deletes outside an item's own pack folder, and changes no
+  other column. Writes are create-only and immutable, as at upload.
+- `--dry-run` reads only and prints what a real run would do (it does not open the ZIPs, so a ZIP a real run would
+  refuse shows as "would extract").
+- The report: one line per item (`<id> lang ftm/es v1: done (extracted the pack, copied the icon, set the row)`,
+  `skipped (already complete)`, `failed: <reason>`, `missing: the stored ZIP "…" is not in the uploads store`), then the
+  **language packs with no icon** (the app list hides them until they get one; CLT-238), then
+  `done: n, skipped: n, failed: n, missing: n`.
+- Settings: the database (`DATABASE_URL` or Cloud SQL), the uploads store (`OBJECT_STORE_DRIVER`, `OBJECT_STORE_DIR`,
+  `GCS_CMS_BUCKET`), the content store as the API uses it (`data/content`, or `GCS_CONTENT_BUCKET`), and
+  `PACK_MAX_FILES`/`PACK_MAX_BYTES` (an item over them fails naming the setting; raise it for the run, e.g.
+  `-e PACK_MAX_FILES=4000`, and run again).
+- Exit codes: `0` every item done or skipped; `1` an item failed or is missing its stored ZIP or icon (the others are
+  still backfilled; the report is printed; a rerun retries them); `2` usage; `5` `--deployment` missing, not the
+  marker, or given for an unmarked database; `6` the database has a migration this image does not know; `7` a
+  migration is pending (run migrate first). `2`, `5`, `6` and `7` change nothing.
+- Run one at a time per environment. Items are done one after the other; each stored ZIP is held in memory and in a
+  temporary file while it is extracted.
+
+**On test (a Miguel action: it needs the VM's database and buckets).** After deploying an image that has the command
+and migrating, run it in the stack's one-off `migrate` container, which has the API's settings and the VM's
+credentials. The database is marked, so both runs carry `--deployment test`. Dry run first, read the report, then the
+real run:
+
+```sh
+cd /mnt/data/stack && sudo docker compose --project-directory . -f compose.yaml --env-file versions.env --env-file /run/cl-cms/stack.env --profile migrate run --rm --no-deps -T migrate node dist/db.js backfill-packs --dry-run --deployment test
+cd /mnt/data/stack && sudo docker compose --project-directory . -f compose.yaml --env-file versions.env --env-file /run/cl-cms/stack.env --profile migrate run --rm --no-deps -T migrate node dist/db.js backfill-packs --deployment test
+```
+
+Expected: every item `done` (or `skipped`), exit 0, and a second run all `skipped`. Items reported `missing` have lost
+their stored ZIP or icon (re-upload them); items `failed` name the reason (a ZIP spec 028 now refuses: fix and
+re-upload as a new version).
+
+**Locally**: inside the gates container (see "Local Postgres" in [`env.README.md`](env.README.md#local-postgres)), on a
+migrated and seeded database: `npm run db:backfill-packs -- --dry-run`, then `npm run db:backfill-packs`. The seeded
+items' ZIPs are written to `OBJECT_STORE_DIR` when the API first starts (otherwise they are reported `missing`).
 
 ## API
 
