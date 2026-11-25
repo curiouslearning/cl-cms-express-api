@@ -22,7 +22,7 @@ import type { ErrorBody } from '@/shared/http/error-handler';
 import { LOG_LEVELS } from '@/shared/http/logging';
 import { mediaType } from '@/shared/http/media-types';
 import { createV2Validator, iconPath, packManifestPath, type PackManifest } from '@/features/v2-format';
-import { pickLiveVersion } from '@/features/language-apps';
+import { languageAppOverridesFixtures, pickLiveVersion } from '@/features/language-apps';
 import { buildZip } from './zip-fixtures';
 import { hasTestDatabase, testDatabase } from './database';
 import { decodeEverything, encodedPath } from './encoding';
@@ -258,6 +258,47 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     if (!live) throw new Error(`No ${kind} pack for ${engine}${lang === undefined ? '' : `/${lang}`}`);
     return live;
   };
+
+  // Language app overrides (spec 035) ------------------------------------------------------------------------------
+
+  given('the language app overrides of the mock data are stored', async () => {
+    for (const row of languageAppOverridesFixtures()) await ctx.repositories.languageAppOverrides.put(row);
+  });
+
+  given(
+    /^a new version of the "([^"]*)"(?: "([^"]*)")? language pack of "(.*)" is uploaded$/,
+    async (engine: string, book: string | undefined, lang: string) => {
+      const versions = (await ctx.repositories.contentItems.findAll({ kind: 'lang', engineSlug: engine, langCode: lang })).filter(
+        (item) => item.bookSlug === (book ?? ''),
+      );
+      const live = pickLiveVersion(versions);
+      if (!live) throw new Error(`No language pack for ${engine} ${book ?? ''} ${lang}`);
+      const id = randomUUID();
+      // Its own (absent) stored ZIP, so deleting an older version never touches this one's.
+      await ctx.repositories.contentItems.insert({ ...live, id, version: live.version + 1, storageKey: `zips/${id}.zip`, iconStorageKey: null, createdAt: new Date() });
+    },
+  );
+
+  const storedOverride = (key: string) => {
+    const slash = key.indexOf('/');
+    return ctx.repositories.languageAppOverrides.find(key.slice(0, slash), key.slice(slash + 1));
+  };
+
+  then(
+    /^the stored override "(.*)" should be state "(.*)", (?:title "(.*)"|no title), (?:order (\d+)|no order), by "(.*)"$/,
+    async (key: string, state: string, title: string | undefined, order: string | undefined, by: string) => {
+      expect(await storedOverride(key)).toMatchObject({
+        state,
+        title: title ?? null,
+        sortOrder: order === undefined ? null : Number(order),
+        updatedBy: by,
+      });
+    },
+  );
+
+  then(/^there should be no stored override "(.*)"$/, async (key: string) => {
+    expect(await storedOverride(key)).toBeUndefined();
+  });
 
   given(/^the language "(.*)" can be published with the app "(.*)"$/, async (lang: string, engine: string) => {
     const enginePack = await livePack('engine', engine);

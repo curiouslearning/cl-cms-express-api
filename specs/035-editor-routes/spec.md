@@ -196,8 +196,8 @@ revision uses (refused, then forced), and one an older revision uses; check rows
 - **FR-003**: `PUT /api/languages/:code/apps/:appKey/title` with `{ title: string | null }` MUST store the trimmed title,
   or clear it when null, empty or whitespace only (at most 200 characters after trimming).
 - **FR-004**: `PUT /api/languages/:code/apps/order` with `{ appKeys: string[] }` MUST store orders 1…n for exactly the
-  language's non-removed apps; any other list → 400 `VALIDATION_ERROR` naming the missing, unknown and repeated keys,
-  with no write. The writes of one order MUST be atomic.
+  language's non-removed apps; any other list → 400 `VALIDATION_ERROR` with one issue per missing, unknown (or removed) and
+  repeated key, and no write. The writes of one order MUST be atomic.
 - **FR-005**: `DELETE /api/languages/:code/apps/:appKey/override` MUST delete the row (204); a known key with no row is
   already automatic (204).
 - **FR-006**: Unknown language → 404 on every route; unknown app key (not in the list and no row) → 404 on the state,

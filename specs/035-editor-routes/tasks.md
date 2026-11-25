@@ -66,7 +66,7 @@ written first and seen to fail.
     listed key with no row → fine; reset unknown key → not found.
   - **Change**: `language-apps.overrides.ts`.
 
-- [ ] T005 [US1, US2, US3] Override routes, mount and API docs (AC1-AC9, AC14). `feat`.
+- [X] T005 [US1, US2, US3] Override routes, mount and API docs (AC1-AC9, AC14). `feat`.
   - **Red first** `language-apps.api.feature` (+ `.api.steps.ts`) on the mock data: GET as contributor; each PUT and the
     reset as editor; contributor writes → 403; bearer edit token may write; unknown language 404; unknown key 404;
     malformed code, key and bodies 400; percent-encoded `crwp%3Athe-cat`; order happy path and 400 with nothing

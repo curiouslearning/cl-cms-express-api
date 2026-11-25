@@ -13,8 +13,10 @@ All routes need a signed-in user (session or bearer token). Errors use the stand
 | `PUT /api/languages/{code}/apps/order` | admin, user | `{ "appKeys": string[] }` | 200 `LanguageAppList` |
 | `DELETE /api/languages/{code}/apps/{appKey}/override` | admin, user | — | 204 |
 
-- 400: malformed code, app key or body; an order that is not exactly the non-removed apps (details
-  `{ missing: [], unknown: [], repeated: [] }`).
+- 400 `VALIDATION_ERROR`: malformed code, app key or body; an order that is not exactly the non-removed apps. An
+  order's `details` are the usual validation issues, one per problem: `{ "path": ["appKeys", 2], "message": "\"zz\" is
+  not one of the language's apps" }`, `… is named more than once`, or `{ "path": ["appKeys"], "message": "\"ftm\" is
+  missing" }`.
 - 403: contributor on a write. 404: unknown language; unknown app key (state, title, reset).
 
 `LanguageAppList` (spec 029):

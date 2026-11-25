@@ -10,7 +10,7 @@ import { manifestsModule } from '@/features/manifests';
 import { createMcpRegistry, mcpRequestLimiter, mcpRouter, setMcpContext, type McpConfig, type McpRegistry } from '@/features/mcp';
 import { createBearerStrategy, createTokenPrincipalResolver, createTokenVerifier, mcpTokensModule } from '@/features/mcp-tokens';
 import { mcpOAuthModule, OAUTH_ACCESS_PREFIX, resourceMetadataUrl } from '@/features/mcp-oauth';
-import { createLanguageAppsBuilder } from '@/features/language-apps';
+import { createLanguageAppsBuilder, languageAppsModule } from '@/features/language-apps';
 import { languageAssetsModule } from '@/features/language-assets';
 import { createApplyGate, libraryModule, libraryTools, type LibraryAssetRecord, type RegistryAsset } from '@/features/library';
 import { phonicsModule, phonicsReferenceProjector, PUBLIC_GRAPHEME_AUDIO_PATH, PUBLIC_WORD_AUDIO_PATH } from '@/features/phonics';
@@ -454,6 +454,17 @@ export function buildCms({
     },
     // CLT-130: GET /api/languages/{code}/assets, next to the languages feature's own routes.
     { path: '/api/languages', access: 'signed-in', router: languageAssets.router },
+    // Spec 035 (CLT-213): a language's app list and its overrides; editors change, anyone signed in reads.
+    {
+      path: '/api/languages',
+      access: 'signed-in',
+      router: languageAppsModule({
+        repository: repos.languageAppOverrides,
+        builder: languageApps,
+        languageExists: async (code) => (await repos.languages.findByCode(code)) !== undefined,
+        now: revisionsDeps?.now ?? (() => new Date()),
+      }),
+    },
     {
       path: '/api/content-items',
       access: 'signed-in',
