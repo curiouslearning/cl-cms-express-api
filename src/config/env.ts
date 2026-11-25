@@ -486,6 +486,30 @@ export function loadObjectStoreConfig(source: NodeJS.ProcessEnv = process.env): 
   return objectStoreConfigOf(parsed.data);
 }
 
+// The API's own content rules (checkContentSettings): never the uploads bucket, the public base set (code review, T009).
+const contentStoreShape = envShape
+  .pick({ OBJECT_STORE_DRIVER: true, GCS_CMS_BUCKET: true, GCS_CONTENT_BUCKET: true, CONTENT_PUBLIC_BASE_URL: true })
+  .superRefine(checkContentSettings);
+
+/**
+ * The content store settings alone, for the db scripts (backfill-packs writes packs where the API writes them; spec
+ * 034), checked as the API checks them at start-up.
+ */
+export function loadContentStoreConfig(source: NodeJS.ProcessEnv = process.env): ObjectStoreConfig {
+  const parsed = contentStoreShape.safeParse(source);
+  if (!parsed.success) throw invalid([parsed.error]);
+  return contentConfigOf(parsed.data).storeConfig;
+}
+
+const packLimitsShape = envShape.pick({ PACK_MAX_FILES: true, PACK_MAX_BYTES: true });
+
+/** PACK_MAX_FILES and PACK_MAX_BYTES alone, for the db scripts (spec 034), with the API's defaults. */
+export function loadPackLimits(source: NodeJS.ProcessEnv = process.env): { maxFiles: number; maxBytes: number } {
+  const parsed = packLimitsShape.safeParse(source);
+  if (!parsed.success) throw invalid([parsed.error]);
+  return { maxFiles: parsed.data.PACK_MAX_FILES, maxBytes: parsed.data.PACK_MAX_BYTES };
+}
+
 /** The content store (spec 027): where content is written, and the public base its links start with. */
 export interface ContentConfig {
   storeConfig: ObjectStoreConfig;

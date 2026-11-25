@@ -9,6 +9,9 @@ import { createContentItemsService, type ContentItemsServiceDeps } from './conte
 import { createUploadService, type UploadServiceDeps } from './content-items.uploads';
 
 export { activeItems } from './content-items.active';
+export { backfillNeedsAttention, backfillPacks, formatBackfillReport } from './content-items.backfill';
+export type { BackfillItemReport, BackfillPacksDeps, BackfillReport } from './content-items.backfill';
+export type { PackLimits } from './content-items.pack-entries';
 export { contentItemBlobs, fixtureZip, solidPng } from './content-items.blobs';
 export { logicalKey } from './content-items.repository';
 export type { ContentItemRecord, ContentItemsRepository } from './content-items.repository';

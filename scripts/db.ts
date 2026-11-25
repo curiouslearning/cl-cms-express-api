@@ -1,4 +1,4 @@
-// Entry for `npm run db:migrate`, `db:seed`, `db:reset` (spec 008), `db:seed:ftm` (spec 009), `db:register-library` (spec 019), `db:status` and
+// Entry for `npm run db:migrate`, `db:seed`, `db:reset` (spec 008), `db:seed:ftm` (spec 009), `db:register-library` (spec 019), `db:backfill-packs` (spec 034), `db:status` and
 // `db:rollback` (spec 016). The work is in src/shared/db/cli.ts; exit codes in src/shared/db/exit-codes.ts.
 import { describeFailure, runDbCommand } from '@/shared/db/cli';
 import { loadEnvFile } from '@/shared/runtime/env-file';

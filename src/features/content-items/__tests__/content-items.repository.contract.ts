@@ -154,6 +154,31 @@ export const contentItemsRepositoryContract =
       expect(row).toEqual(await repo.findById(toId(label)));
     });
 
+    let remembered: ContentItemRecord | undefined;
+    const packValues = { packBytes: 0, packFileCount: 0, iconBytes: 0, iconSha256: '' };
+
+    given(/^I remember the item "(.*)"$/, async (label: string) => {
+      remembered = await repo.findById(toId(label));
+      expect(remembered?.packBytes).toBeNull();
+    });
+
+    when(
+      /^I record pack bytes (\d+), (\d+) files, icon bytes (\d+) and icon SHA-256 "(.*)" on the item "(.*)"$/,
+      async (bytes: string, files: string, iconBytes: string, sha256: string, label: string) => {
+        Object.assign(packValues, { packBytes: Number(bytes), packFileCount: Number(files), iconBytes: Number(iconBytes), iconSha256: sha256 });
+        result = await repo.update(toId(label), packValues);
+      },
+    );
+
+    then(/^the update should return the item "(.*)" with those pack values and every other value as remembered$/, (label: string) => {
+      expect((result as ContentItemRecord | undefined)?.id).toBe(toId(label));
+      expect(result).toEqual({ ...remembered, ...packValues });
+    });
+
+    and(/^reading the item "(.*)" should give the same$/, async (label: string) => {
+      expect(await repo.findById(toId(label))).toEqual(result);
+    });
+
     then('the update should return nothing', () => {
       expect(result).toBeUndefined();
     });

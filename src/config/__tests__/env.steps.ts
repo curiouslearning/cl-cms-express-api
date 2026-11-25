@@ -4,7 +4,16 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { ObjectStoreConfig } from '@/shared/storage/object-store-config';
-import { contentConfigOf, loadDatabaseConfig, loadEnv, loadEnvOrExit, loadObjectStoreConfig, type Env } from '../env';
+import {
+  contentConfigOf,
+  loadContentStoreConfig,
+  loadDatabaseConfig,
+  loadEnv,
+  loadEnvOrExit,
+  loadObjectStoreConfig,
+  loadPackLimits,
+  type Env,
+} from '../env';
 
 const feature = loadFeature(featurePath(__dirname, 'env.feature'));
 
@@ -678,6 +687,46 @@ defineFeature(feature, (test) => {
     });
     then(/^the object store should be the bucket "(.*)"$/, (bucket: string) => {
       expect(config).toEqual({ driver: 'gcs', bucket });
+    });
+  });
+
+  let scriptConfig: { store: ObjectStoreConfig; limits: { maxFiles: number; maxBytes: number } } | undefined;
+  let scriptRefusal: Error | undefined;
+  const whenScriptSettings = (when: (m: string, fn: () => void) => void): void => {
+    when('the content store settings and the pack limits alone are loaded', () => {
+      scriptConfig = undefined;
+      scriptRefusal = undefined;
+      try {
+        scriptConfig = { store: loadContentStoreConfig(source), limits: loadPackLimits(source) };
+      } catch (error: unknown) {
+        scriptRefusal = error as Error;
+      }
+    });
+  };
+  const scriptStores: Parameters<typeof test>[1] = ({ given, when, then }) => {
+    givenEnvironment(given);
+    whenScriptSettings(when);
+    then(/^the content store should be "(\S+) (.*)" and the pack limits (\d+) files and (\d+) bytes$/, (driver: string, where: string, files: string, bytes: string) => {
+      expect(scriptRefusal).toBeUndefined();
+      expect(scriptConfig?.store).toEqual(driver === 'gcs' ? { driver, bucket: where } : { driver, dir: where });
+      expect(scriptConfig?.limits).toEqual({ maxFiles: Number(files), maxBytes: Number(bytes) });
+    });
+  };
+
+  test('The db scripts load the content store and the pack limits alone (spec 034)', scriptStores);
+  test("The db scripts' content store is the local folder with the local driver (spec 034)", scriptStores);
+  test("The db scripts' content store is checked as the API checks it (code review, T009)", ({ given, when, then }) => {
+    givenEnvironment(given);
+    whenScriptSettings(when);
+    then(/^that should fail with a message mentioning "(.*)"$/, (text: string) => {
+      expect(scriptRefusal?.message).toContain(text);
+    });
+  });
+  test('The db scripts refuse bad content store or pack limit settings (spec 034)', ({ given, when, then }) => {
+    givenEnvironment(given);
+    whenScriptSettings(when);
+    then(/^that should fail with a message mentioning "(.*)"$/, (text: string) => {
+      expect(scriptRefusal?.message).toContain(text);
     });
   });
 
