@@ -67,3 +67,21 @@ export interface SupersededReport {
   freedBytes: number;
   items: ContentItem[];
 }
+
+/** The pack versions the live and the recent revisions use, by item id (spec 035; from the revisions feature). */
+export interface PackReferences {
+  liveRevision: number | null;
+  live: ReadonlySet<string>;
+  /** The last 10 revisions, plus the live one. */
+  recent: ReadonlySet<string>;
+}
+
+/** What deleting one version did (spec 035). */
+export interface DeleteVersionResult {
+  /** The deleted version, as it was. */
+  item: ContentItem;
+  /** True when a recent revision uses it, so its public files stay (a pending pack deletion). */
+  publicFilesKept: boolean;
+  /** True when the live revision uses it (only possible with `force`): publish again. */
+  usedByLiveRevision: boolean;
+}

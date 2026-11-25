@@ -17,7 +17,7 @@ import { phonicsModule, phonicsReferenceProjector, PUBLIC_GRAPHEME_AUDIO_PATH, P
 import { SeedLanguageFromTemplate } from '@/workflows/seed-language-from-template';
 import { previewsModule } from '@/features/previews';
 import { publishingModule } from '@/features/publishing';
-import { createV2SnapshotLoader, revisionsModule } from '@/features/revisions';
+import { createRevisionPackReferences, createV2SnapshotLoader, revisionsModule } from '@/features/revisions';
 import { sessionModule, type AuthProviderName, type FirebaseAuthOptions } from '@/features/session';
 import { createTestHeaderStrategy, ensureTestAllowlist, usersModule } from '@/features/users';
 import { createAuthProvider, headersOf, requireAuth, requireSession, type AuthProvider, type AuthStrategy } from '@/shared/auth/auth';
@@ -473,6 +473,9 @@ export function buildCms({
         engines: repos.engines,
         languages: repos.languages,
         listPinnedVersions: manifests.pinnedVersions,
+        // Spec 035 (CLT-213): deletes keep what the live and the last 10 revisions use.
+        packReferences: createRevisionPackReferences(repos.revisions),
+        pendingDeletions: repos.pendingPackDeletions,
         objects: repos.objects,
         contentObjects: repos.contentObjects,
         packLimits,

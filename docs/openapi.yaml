@@ -945,6 +945,43 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [content]
+      operationId: deleteContentItemVersion
+      summary: "CLT-213: delete one pack version: its row, its ZIP and icon, and its public pack files and icon"
+      description: >-
+        A version the live revision uses is refused (409 `VERSION_IS_LIVE`, `details.liveRevision`) unless
+        `force=true`. The public files (`static/packs/<id>/`, `static/icons/<id>.png`) stay while any of the last 10
+        revisions uses the version; the superseded clean-up deletes them later. A forced delete of a live version
+        answers 200 with a message to publish again; every other delete answers 204.
+      x-roles: [admin, user]
+      parameters:
+        - name: force
+          in: query
+          required: false
+          schema: { type: string, enum: ['true', 'false', '1', '0'] }
+      responses:
+        '200':
+          description: Deleted, but the live revision still uses it (only with `force=true`). Publish again.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [item, publicFilesKept, message]
+                properties:
+                  item: { $ref: '#/components/schemas/ContentItem' }
+                  publicFilesKept: { type: boolean, const: true }
+                  message: { type: string }
+        '204': { description: Deleted. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: '`VERSION_IS_LIVE`: the live revision uses the version; `details.liveRevision` is its number.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
   /api/content-items/{id}/icon:
     parameters:
       - $ref: '#/components/parameters/Id'
@@ -4990,7 +5027,7 @@ components:
               enum: [VALIDATION_ERROR, MALFORMED_JSON, MALFORMED_BODY, BAD_REQUEST, UNAUTHENTICATED, FORBIDDEN, NOT_FOUND, CONFLICT,
                      PAYLOAD_TOO_LARGE, UNSUPPORTED_MEDIA_TYPE, TOO_MANY_REQUESTS, INTERNAL_ERROR,
                      PUBLISH_RUNNING, PUBLISH_TAKEN_OVER, NOTHING_TO_PUBLISH, MISSING_FILES, V2_INVALID_FILE, STORAGE_UNAVAILABLE,
-                     PUBLISH_WRITE_FAILED, PUBLISH_INTERRUPTED]
+                     PUBLISH_WRITE_FAILED, PUBLISH_INTERRUPTED, VERSION_IS_LIVE]
             message: { type: string }
             details:
               description: >-

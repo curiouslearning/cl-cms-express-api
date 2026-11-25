@@ -8,6 +8,7 @@ import type { UploadService } from './content-items.uploads';
 import {
   contentItemFilterSchema,
   contentItemIdParamsSchema,
+  deleteVersionQuerySchema,
   demotionQuerySchema,
   updateContentItemSchema,
   createPreviewSchema,
@@ -113,6 +114,24 @@ export function createContentItemsRouter(
   router.patch('/:id', editorOnly, async (req, res) => {
     const { id } = contentItemIdParamsSchema.parse(req.params);
     res.json(await service.update(id, updateContentItemSchema.parse(req.body)));
+  });
+
+  // Spec 035 (CLT-213): one version. 204, or 200 with a "publish again" message after a forced delete of a live version.
+  router.delete('/:id', editorOnly, async (req, res) => {
+    const { id } = contentItemIdParamsSchema.parse(req.params);
+    const { force } = deleteVersionQuerySchema.parse(req.query);
+    const result = await service.deleteVersion(id, { force, by: currentUser(req).email });
+    if (!result.usedByLiveRevision) {
+      res.status(204).end();
+      return;
+    }
+    res.json({
+      item: result.item,
+      publicFilesKept: true,
+      message:
+        `Version ${String(result.item.version)} was deleted, but the live revision still uses it. Publish again so app ` +
+        'users stop using it; its public files are kept until no recent revision uses them.',
+    });
   });
 
   router.post('/:id/promotion', sessionOnly, editorOnly, async (req, res) => {

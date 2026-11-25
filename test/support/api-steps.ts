@@ -279,6 +279,33 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     },
   );
 
+  /** The public files a version's upload would have written (spec 028): its manifest, two files and its icon. */
+  const publicFilesOf = (id: string): string[] => [
+    packManifestPath(id),
+    `static/packs/${id}/files/a.png`,
+    `static/packs/${id}/files/b/c.png`,
+    iconPath(id),
+  ];
+
+  given(/^the content store holds the public files of content item "(.*)"$/, async (id: string) => {
+    for (const key of publicFilesOf(id)) await ctx.repositories.contentObjects.putBytes(key, Buffer.from('x'), 'application/octet-stream');
+  });
+
+  then(/^the public files of content item "(.*)" should be gone$/, async (id: string) => {
+    for (const key of publicFilesOf(id)) expect(await ctx.repositories.contentObjects.exists(key)).toBe(false);
+    expect(await ctx.repositories.contentObjects.list(`static/packs/${id}/`)).toEqual([]);
+  });
+
+  then(/^the content store should still hold "(.*)"$/, async (key: string) => {
+    expect(await ctx.repositories.contentObjects.exists(key)).toBe(true);
+  });
+
+  then(/^content item "(.*)" should (not be|be) a pending pack deletion(?: by "(.*)")?$/, async (id: string, how: string, by: string | undefined) => {
+    const row = (await ctx.repositories.pendingPackDeletions.findAll()).find((candidate) => candidate.itemId === id);
+    if (how === 'not be') expect(row).toBeUndefined();
+    else expect(row).toMatchObject({ itemId: id, ...(by === undefined ? {} : { deletedBy: by }) });
+  });
+
   const storedOverride = (key: string) => {
     const slash = key.indexOf('/');
     return ctx.repositories.languageAppOverrides.find(key.slice(0, slash), key.slice(slash + 1));

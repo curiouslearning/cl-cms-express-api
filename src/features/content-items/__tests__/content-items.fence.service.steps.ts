@@ -7,6 +7,7 @@ import { createMockEnginesRepository, type EnginesRepository } from '@/features/
 import { createMockLanguagesRepository } from '@/features/languages';
 import { assertContentKey } from '@/features/v2-format';
 import { createMemoryObjectStore, type ObjectStore } from '@/shared/storage/object-store';
+import { createMockPendingPackDeletionsRepository } from '../content-items.pending.repository.mock';
 import { fixtureZip, solidPng } from '../content-items.blobs';
 import type { UploadClaimsRepository } from '../content-items.claims.repository';
 import { createMockUploadClaimsRepository } from '../content-items.claims.repository.mock';
@@ -99,6 +100,8 @@ const steps: StepDefinitions = ({ given, when, then }) => {
       engines,
       languages: createMockLanguagesRepository(),
       listPinnedVersions: () => Promise.resolve(new Set()),
+      packReferences: () => Promise.resolve({ liveRevision: null, live: new Set<string>(), recent: new Set<string>() }),
+      pendingDeletions: createMockPendingPackDeletionsRepository(),
     });
     uploads = createUploadService({
       repository,

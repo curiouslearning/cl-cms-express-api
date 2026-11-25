@@ -23,7 +23,7 @@ export { createMockUploadClaimsRepository } from './content-items.claims.reposit
 export { createPostgresUploadClaimsRepository } from './content-items.claims.repository.postgres';
 export { pinKey } from './content-items.service';
 export { CHANNELS } from './content-items.types';
-export type { Channel, ContentItem, ContentKind, ContentStatus } from './content-items.types';
+export type { Channel, ContentItem, ContentKind, ContentStatus, PackReferences } from './content-items.types';
 
 export type { Tile } from './content-items.uploads';
 export type { UploadLimits } from './content-items.routes';
@@ -79,7 +79,7 @@ export function contentItemsModule({
   shutdownSignal,
   ...deps
 }: ContentItemsModuleDeps): Router {
-  const service = createContentItemsService(deps);
+  const service = createContentItemsService({ ...deps, contentObjects });
   const uploads = createUploadService({
     repository: deps.repository,
     objects: deps.objects,

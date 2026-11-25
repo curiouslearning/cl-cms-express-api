@@ -83,7 +83,7 @@ written first and seen to fail.
     `index.ts`, `src/shared/db/schema.ts`, `src/shared/data/repositories.ts`; migration `0029_pending_pack_deletions`
     with its down.
 
-- [ ] T007 [US4] `DELETE /api/content-items/:id` (AC10-AC12, AC14; research R3, R6). `feat`.
+- [X] T007 [US4] `DELETE /api/content-items/:id` (AC10-AC12, AC14; research R3, R6). `feat`.
   - **Red first** `content-items.delete.service.feature` (fakes): public files deleted manifest first, then the rest,
     then the icon; a failing delete is logged and leaves the deletion pending.
     `content-items.delete.api.feature`: unused version → 204, row, private and public files gone, not pending; live

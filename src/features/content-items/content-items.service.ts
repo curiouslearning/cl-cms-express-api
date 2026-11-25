@@ -2,14 +2,23 @@ import type { EnginesRepository } from '@/features/engines';
 import type { LanguagesRepository } from '@/features/languages';
 import type { Logger } from '@/shared/http/logging';
 import type { ObjectStore, StoredObject } from '@/shared/storage/object-store';
-import { ConflictError, NotFoundError } from '@/shared/http/errors';
+import { CodedConflictError, ConflictError, NotFoundError } from '@/shared/http/errors';
+import type { PendingPackDeletionsRepository } from './content-items.pending.repository';
+import { deletePublicFiles } from './content-items.public-files';
 import {
   logicalKey,
   type ContentItemFilter,
   type ContentItemRecord,
   type ContentItemsRepository,
 } from './content-items.repository';
-import type { ContentItem, DemotionResult, PromotionResult, SupersededReport } from './content-items.types';
+import type {
+  ContentItem,
+  DeleteVersionResult,
+  DemotionResult,
+  PackReferences,
+  PromotionResult,
+  SupersededReport,
+} from './content-items.types';
 import type { UpdateContentItemInput } from './content-items.validation';
 
 export interface ContentItemsService {
@@ -20,6 +29,11 @@ export interface ContentItemsService {
   demote: (id: string, options: { dryRun: boolean; by: string }) => Promise<DemotionResult>;
   findSuperseded: () => Promise<SupersededReport>;
   removeSuperseded: () => Promise<SupersededReport>;
+  /**
+   * Deletes one version (spec 035, CLT-213 AC10-AC12): refused (409 `VERSION_IS_LIVE`) when the live revision uses it,
+   * unless `force`; its public files stay while a recent revision uses them.
+   */
+  deleteVersion: (id: string, options: { force: boolean; by: string }) => Promise<DeleteVersionResult>;
   /** The language pack's PNG icon. */
   icon: (id: string) => Promise<StoredObject>;
   /** Adds display titles to a record (used by uploads). */
@@ -32,8 +46,14 @@ export interface ContentItemsServiceDeps {
   languages: Pick<LanguagesRepository, 'findAll'>;
   /** `engine|book|lang|version` keys pinned by manifest entries; supplied by the manifests feature. */
   listPinnedVersions: () => Promise<Set<string>>;
+  /** Spec 035: the pack versions the live and the recent revisions use; supplied by the revisions feature. */
+  packReferences: () => Promise<PackReferences>;
+  /** Spec 035: deleted versions whose public files are not all deleted yet. */
+  pendingDeletions: Pick<PendingPackDeletionsRepository, 'add' | 'findAll' | 'remove'>;
   /** Blob storage; superseded clean-up deletes the removed versions' files. */
   objects?: Pick<ObjectStore, 'delete' | 'get'>;
+  /** The public content store (spec 027): deleted versions' pack folders and icons. */
+  contentObjects?: Pick<ObjectStore, 'list' | 'delete'>;
   logger?: Pick<Logger, 'warn'>;
   /** Called after a successful editorial change, e.g. to schedule a rebuild. */
   onChange?: (reason: string) => Promise<void>;
@@ -48,7 +68,10 @@ export function createContentItemsService({
   engines,
   languages,
   listPinnedVersions,
+  packReferences,
+  pendingDeletions,
   objects,
+  contentObjects,
   logger,
   onChange = () => Promise.resolve(),
   now = () => new Date(),
@@ -134,6 +157,14 @@ export function createContentItemsService({
     }
   };
 
+  const silent: Pick<Logger, 'warn'> = { warn: () => undefined };
+
+  /** Deletes a version's public files unless a recent revision uses it; forgets the pending deletion once all are gone. */
+  const clearPublicFiles = async (itemId: string): Promise<void> => {
+    if (contentObjects === undefined) return;
+    if (await deletePublicFiles(contentObjects, itemId, { logger: logger ?? silent })) await pendingDeletions.remove([itemId]);
+  };
+
   const report = async (scanned: number, rows: ContentItemRecord[]): Promise<SupersededReport> => {
     const present = await presenter();
     return { scanned, freedBytes: rows.reduce((sum, row) => sum + row.size, 0), items: rows.map(present) };
@@ -204,6 +235,28 @@ export function createContentItemsService({
     },
 
     present: async (row) => (await presenter())(row),
+
+    deleteVersion: async (id, { force, by }) => {
+      const row = await requireItem(id);
+      const references = await packReferences();
+      const usedByLiveRevision = references.live.has(id);
+      if (usedByLiveRevision && !force) {
+        throw new CodedConflictError(
+          'VERSION_IS_LIVE',
+          `Version ${String(row.version)} is used by the live revision ${String(references.liveRevision)}. Publish without it first, or delete it with force=true and publish again.`,
+          { liveRevision: references.liveRevision },
+        );
+      }
+      const item = (await presenter())(row);
+      // Recorded before the row goes, so a crash in between never leaves public files nobody knows about (research R4).
+      await pendingDeletions.add({ itemId: id, deletedBy: by, deletedAt: now() });
+      await repository.deleteByIds([id]);
+      await deleteObjects([row]);
+      const publicFilesKept = references.recent.has(id);
+      if (!publicFilesKept) await clearPublicFiles(id);
+      await onChange('version deleted');
+      return { item, publicFilesKept, usedByLiveRevision };
+    },
 
     icon: async (id) => {
       const row = await requireItem(id);

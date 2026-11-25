@@ -8,6 +8,7 @@ import { featurePath } from '@test/support/test-app';
 import { createMockEnginesRepository } from '@/features/engines';
 import { createMockLanguagesRepository } from '@/features/languages';
 import { assertContentKey } from '@/features/v2-format';
+import { createMockPendingPackDeletionsRepository } from '../content-items.pending.repository.mock';
 import type { ContentItemsRepository } from '../content-items.repository';
 import { contentItemBlobs, fixtureZip, solidPng } from '../content-items.blobs';
 import { createMockUploadClaimsRepository } from '../content-items.claims.repository.mock';
@@ -35,6 +36,8 @@ defineFeature(feature, (test) => {
       engines: createMockEnginesRepository(),
       languages: createMockLanguagesRepository(),
       listPinnedVersions: () => Promise.resolve(pinned),
+      packReferences: () => Promise.resolve({ liveRevision: null, live: new Set<string>(), recent: new Set<string>() }),
+      pendingDeletions: createMockPendingPackDeletionsRepository(),
       now: () => clock,
     });
 
@@ -173,6 +176,8 @@ defineFeature(feature, (test) => {
         engines,
         languages: createMockLanguagesRepository(),
         listPinnedVersions: () => Promise.resolve(new Set()),
+        packReferences: () => Promise.resolve({ liveRevision: null, live: new Set<string>(), recent: new Set<string>() }),
+        pendingDeletions: createMockPendingPackDeletionsRepository(),
       });
       uploads = createUploadService({
         repository: uploadRepository,
