@@ -97,7 +97,7 @@ pass, and committed with the code.
   advisory lock on a connection of its own (`runExclusively`, two pool connections for this command); a second run
   exits 1 before anything is done. The only other writer of a pack's keys is that item's own upload, which finishes
   before its row exists. Scenario (`backfill-packs.db.feature`): a run while another session holds the lock.
-- [ ] T009 Review Important 2: the command's content-store settings skipped the API's checks, so
+- [X] T009 Review Important 2: the command's content-store settings skipped the API's checks, so
   `GCS_CONTENT_BUCKET` = the uploads bucket would have written public packs into the private bucket.
   `loadContentStoreConfig` now runs `checkContentSettings`. Scenarios (`env.feature`): same bucket, http public base.
 - [ ] T010 Review nits and QA minor 1, in `content-items.backfill.ts`, `backfill-packs.ts`, `cli.ts` and the

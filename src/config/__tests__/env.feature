@@ -516,6 +516,7 @@ Feature: Environment configuration
       | OBJECT_STORE_DRIVER | gcs                 |
       | GCS_CMS_BUCKET      | cl-cms-test-uploads |
       | GCS_CONTENT_BUCKET  | cl-cms-test-content |
+      | CONTENT_PUBLIC_BASE_URL | https://storage.googleapis.com/cl-cms-test-content/ |
       | PACK_MAX_FILES      | 10                  |
     When the content store settings and the pack limits alone are loaded
     Then the content store should be "gcs cl-cms-test-content" and the pack limits 10 files and 314572800 bytes
@@ -539,6 +540,21 @@ Feature: Environment configuration
       | OBJECT_STORE_DRIVER | gcs   | GCS_CONTENT_BUCKET  |
       | OBJECT_STORE_DRIVER | s3    | OBJECT_STORE_DRIVER |
       | PACK_MAX_BYTES      | 0     | PACK_MAX_BYTES      |
+
+  Scenario Outline: The db scripts' content store is checked as the API checks it (code review, T009)
+    Given the environment:
+      | name                    | value                     |
+      | OBJECT_STORE_DRIVER     | gcs                       |
+      | GCS_CMS_BUCKET          | cl-cms-test-uploads       |
+      | GCS_CONTENT_BUCKET      | <content>                 |
+      | CONTENT_PUBLIC_BASE_URL | <base>                    |
+    When the content store settings and the pack limits alone are loaded
+    Then that should fail with a message mentioning "<message>"
+
+    Examples:
+      | content             | base                                                | message                        |
+      | cl-cms-test-uploads | https://storage.googleapis.com/cl-cms-test-uploads/ | must not be the uploads bucket |
+      | cl-cms-test-content | http://cdn.example.org/                             | must be https                  |
 
   Scenario: The pack limits default to 2000 files and 300 MiB (spec 028)
     When the configuration is loaded

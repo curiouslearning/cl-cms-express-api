@@ -486,9 +486,15 @@ export function loadObjectStoreConfig(source: NodeJS.ProcessEnv = process.env): 
   return objectStoreConfigOf(parsed.data);
 }
 
-const contentStoreShape = envShape.pick({ OBJECT_STORE_DRIVER: true, GCS_CONTENT_BUCKET: true, CONTENT_PUBLIC_BASE_URL: true });
+// The API's own content rules (checkContentSettings): never the uploads bucket, the public base set (code review, T009).
+const contentStoreShape = envShape
+  .pick({ OBJECT_STORE_DRIVER: true, GCS_CMS_BUCKET: true, GCS_CONTENT_BUCKET: true, CONTENT_PUBLIC_BASE_URL: true })
+  .superRefine(checkContentSettings);
 
-/** The content store settings alone, for the db scripts (backfill-packs writes packs where the API writes them; spec 034). */
+/**
+ * The content store settings alone, for the db scripts (backfill-packs writes packs where the API writes them; spec
+ * 034), checked as the API checks them at start-up.
+ */
 export function loadContentStoreConfig(source: NodeJS.ProcessEnv = process.env): ObjectStoreConfig {
   const parsed = contentStoreShape.safeParse(source);
   if (!parsed.success) throw invalid([parsed.error]);

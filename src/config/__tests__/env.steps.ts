@@ -715,6 +715,13 @@ defineFeature(feature, (test) => {
 
   test('The db scripts load the content store and the pack limits alone (spec 034)', scriptStores);
   test("The db scripts' content store is the local folder with the local driver (spec 034)", scriptStores);
+  test("The db scripts' content store is checked as the API checks it (code review, T009)", ({ given, when, then }) => {
+    givenEnvironment(given);
+    whenScriptSettings(when);
+    then(/^that should fail with a message mentioning "(.*)"$/, (text: string) => {
+      expect(scriptRefusal?.message).toContain(text);
+    });
+  });
   test('The db scripts refuse bad content store or pack limit settings (spec 034)', ({ given, when, then }) => {
     givenEnvironment(given);
     whenScriptSettings(when);
