@@ -2,7 +2,7 @@ import { rmSync } from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { z } from 'zod';
-import { loadDatabaseConfig, loadObjectStoreConfig } from '@/config/env';
+import { loadContentStoreConfig, loadDatabaseConfig, loadObjectStoreConfig, loadPackLimits } from '@/config/env';
 import { createPostgresRegistryWriter, LIBRARY_OBJECT_PREFIXES } from '@/features/library';
 import { createPostgresLanguagesRepository, lockLanguageForShare } from '@/features/languages';
 import {
@@ -12,8 +12,10 @@ import {
   PHONICS_OBJECT_PREFIXES,
   seedFtm,
 } from '@/features/phonics';
+import { assertContentKey } from '@/features/v2-format';
 import type { ObjectStore } from '@/shared/storage/object-store';
 import { createConfiguredObjectStore, type ObjectStoreConfig } from '@/shared/storage/object-store-config';
+import { BACKFILL_PACKS_USAGE, runBackfillPacks } from './backfill-packs';
 import { isCloudSqlDatabase, openDatabase, type CloudSqlConnector, type Database } from './client';
 import { deploymentNameProblem, deploymentOf as markedDeploymentOf, markDeployment } from './deployment';
 import { DB_EXIT, DbCommandError, exitCodeOf, outcomeOf } from './exit-codes';
@@ -242,18 +244,57 @@ export function registerLibraryCommand({ status = migrationStatus, deploymentOf 
         confirm: async (database, given) => {
           confirmDeployment(await deploymentOf(database), given);
         },
-        assertAtHead: async (database) => {
-          const current = await status(database);
-          if (current.head === 'unknown') {
-            throw new DbCommandError('the database has a migration this image does not know (a newer image applied it); use that image', DB_EXIT.unknownMigration);
-          }
-          if (current.pending.length > 0 || current.head === 'none') {
-            throw new DbCommandError(
-              `the schema is not at head (head: ${current.head}; pending: ${current.pending.join(', ') || 'all'}); run migrate first; ${REGISTER_LIBRARY_USAGE}`,
-              DB_EXIT.notAtHead,
-            );
-          }
+        assertAtHead: schemaAtHead(status, REGISTER_LIBRARY_USAGE),
+      }),
+  };
+}
+
+/**
+ * Refuses a schema that is not at this image's head: 6 when the database has a migration this image does not know, 7
+ * when one is pending (the one-off catch-up commands need the newest tables and columns).
+ */
+export const schemaAtHead =
+  (status: (db: Database) => Promise<MigrationStatus>, usage: string) =>
+  async (database: Database): Promise<void> => {
+    const current = await status(database);
+    if (current.head === 'unknown') {
+      throw new DbCommandError('the database has a migration this image does not know (a newer image applied it); use that image', DB_EXIT.unknownMigration);
+    }
+    if (current.pending.length > 0 || current.head === 'none') {
+      throw new DbCommandError(
+        `the schema is not at head (head: ${current.head}; pending: ${current.pending.join(', ') || 'all'}); run migrate first; ${usage}`,
+        DB_EXIT.notAtHead,
+      );
+    }
+  };
+
+export interface BackfillPacksCommandDeps {
+  status?: (db: Database) => Promise<MigrationStatus>;
+  deploymentOf?: DeploymentOf;
+  /** The public content store (default: the one the configuration names, as the API opens it). */
+  openContent?: (env: NodeJS.ProcessEnv) => Promise<ObjectStore>;
+}
+
+/**
+ * Gives the content items uploaded before spec 028 their public pack, icon and pack values (spec 034, CLT-205): the
+ * one-off catch-up for a deployed database and its buckets, so not local-only, guarded like register-library.
+ */
+export function backfillPacksCommand({
+  status = migrationStatus,
+  deploymentOf = markedDeploymentOf,
+  openContent = (env) => createConfiguredObjectStore(loadContentStoreConfig(env), { assertKey: assertContentKey }),
+}: BackfillPacksCommandDeps = {}): DbCommand {
+  return {
+    local: false,
+    objects: true,
+    run: ({ db, objects, env, args }) =>
+      runBackfillPacks(db, args, objects, {
+        confirm: async (database, given) => {
+          confirmDeployment(await deploymentOf(database), given);
         },
+        assertAtHead: schemaAtHead(status, BACKFILL_PACKS_USAGE),
+        openContent: () => openContent(env),
+        limits: () => loadPackLimits(env),
       }),
   };
 }
@@ -298,6 +339,8 @@ export const DB_COMMANDS: Record<string, DbCommand> = {
   rollback: rollbackCommand(),
   /** Registers existing phonics rows that predate the library registry (spec 019 T025); idempotent. */
   'register-library': registerLibraryCommand(),
+  /** Puts the packs and icons of items uploaded before spec 028 in the content store (spec 034); idempotent. */
+  'backfill-packs': backfillPacksCommand(),
 };
 
 /** Stands in for the object store of a command that did not ask for one. */

@@ -510,6 +510,36 @@ Feature: Environment configuration
     When the object store settings alone are loaded
     Then the object store should be the bucket "cl-cms-test-uploads"
 
+  Scenario: The db scripts load the content store and the pack limits alone (spec 034)
+    Given the environment:
+      | name                | value               |
+      | OBJECT_STORE_DRIVER | gcs                 |
+      | GCS_CMS_BUCKET      | cl-cms-test-uploads |
+      | GCS_CONTENT_BUCKET  | cl-cms-test-content |
+      | PACK_MAX_FILES      | 10                  |
+    When the content store settings and the pack limits alone are loaded
+    Then the content store should be "gcs cl-cms-test-content" and the pack limits 10 files and 314572800 bytes
+
+  Scenario: The db scripts' content store is the local folder with the local driver (spec 034)
+    Given the environment:
+      | name                | value |
+      | OBJECT_STORE_DRIVER | local |
+    When the content store settings and the pack limits alone are loaded
+    Then the content store should be "local data/content" and the pack limits 2000 files and 314572800 bytes
+
+  Scenario Outline: The db scripts refuse bad content store or pack limit settings (spec 034)
+    Given the environment:
+      | name   | value   |
+      | <name> | <value> |
+    When the content store settings and the pack limits alone are loaded
+    Then that should fail with a message mentioning "<message>"
+
+    Examples:
+      | name                | value | message             |
+      | OBJECT_STORE_DRIVER | gcs   | GCS_CONTENT_BUCKET  |
+      | OBJECT_STORE_DRIVER | s3    | OBJECT_STORE_DRIVER |
+      | PACK_MAX_BYTES      | 0     | PACK_MAX_BYTES      |
+
   Scenario: The pack limits default to 2000 files and 300 MiB (spec 028)
     When the configuration is loaded
     Then the pack limits should be 2000 files and 314572800 bytes

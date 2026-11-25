@@ -60,7 +60,7 @@ pass, and committed with the code.
 
 ## Phase 4: The command (US5)
 
-- [ ] T004 [US5] `db backfill-packs` (`src/shared/db/backfill-packs.ts`, registered in `cli.ts`; the at-head check
+- [X] T004 [US5] `db backfill-packs` (`src/shared/db/backfill-packs.ts`, registered in `cli.ts`; the at-head check
   shared with `register-library`), `loadContentStoreConfig` and `loadPackLimits` in `src/config/env.ts`,
   `npm run db:backfill-packs` in `package.json` (FR-009, US5).
   - Scenarios: `src/config/__tests__/env.feature` (the two loaders); new `src/shared/db/__tests__/backfill-packs.service.feature`

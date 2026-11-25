@@ -53,7 +53,7 @@ Feature: Database scripts (npm run db:migrate, db:seed, db:reset, db:status, db:
 
   Scenario: An unknown command is refused with the usage
     When I run "drop-everything"
-    Then it should fail with "usage: db <migrate|seed|reset|seed:ftm|status|rollback|register-library>"
+    Then it should fail with "usage: db <migrate|seed|reset|seed:ftm|status|rollback|register-library|backfill-packs>"
 
   Scenario: Reset also removes the local phonics and library files and keeps every other file (spec 009, spec 019)
     Given the database is migrated and seeded
@@ -183,7 +183,7 @@ Feature: Database scripts (npm run db:migrate, db:seed, db:reset, db:status, db:
       | rollback        | --steps two              | 2    | --steps takes a positive whole number                   |
       | rollback        |                          | 2    | give exactly one of --to and --steps                    |
       | rollback        | --to 0011_apps --steps 1 | 2    | give exactly one of --to and --steps                    |
-      | drop-everything |                          | 2    | usage: db <migrate\|seed\|reset\|seed:ftm\|status\|rollback\|register-library> |
+      | drop-everything |                          | 2    | usage: db <migrate\|seed\|reset\|seed:ftm\|status\|rollback\|register-library\|backfill-packs> |
 
   Scenario: The same rollback with valid flags fails because nothing listens: exit code 1 (spec 016 T020)
     When I run "rollback" with the arguments "--to 0011_apps" where nothing listens
