@@ -299,6 +299,14 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     expect((JSON.parse(Buffer.from(object.bytes).toString('utf8')) as { revision: unknown }).revision).toBe(Number(revision));
   });
 
+  then(/^the content store file "(.*)" should list (\d+) assets, the first (.+)$/, async (key: string, count: string, first: string) => {
+    const object = await ctx.repositories.contentObjects.get(key);
+    if (!object) throw new Error(`The content store has no ${key}`);
+    const { assets } = JSON.parse(Buffer.from(object.bytes).toString('utf8')) as { assets?: unknown[] };
+    expect(assets).toHaveLength(Number(count));
+    expect(assets?.[0]).toEqual(JSON.parse(first) as unknown);
+  });
+
   then(/^the content store should not hold "(.*)"$/, async (key: string) => {
     expect(await ctx.repositories.contentObjects.exists(key)).toBe(false);
   });
@@ -700,6 +708,19 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     const value = await storedFingerprint(kind, id);
     if (state === 'none') expect(value).toBeNull();
     else expect(value).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  /** The stored byte size (CLT-130) of a word's audio, a sound's audio, a syllable's or sentence's audio or a grapheme's image. */
+  const storedSize = async (kind: string, id: string): Promise<number | null | undefined> => {
+    if (kind === 'word') return (await ctx.repositories.phonics.findWord(fill(id)))?.audioBytes;
+    if (kind === 'sound') return (await ctx.repositories.phonics.findSound(fill(id)))?.audioBytes;
+    if (kind === 'syllable') return (await ctx.repositories.library.syllables.find(fill(id)))?.audioBytes;
+    if (kind === 'sentence') return (await ctx.repositories.library.sentences.find(fill(id)))?.audioBytes;
+    return (await ctx.repositories.phonics.findGrapheme(fill(id)))?.imageBytes;
+  };
+
+  then(/^the stored size of the (word|sound|grapheme|syllable|sentence) "([^"]*)" should be (none|\d+)$/, async (kind: string, id: string, size: string) => {
+    expect(await storedSize(kind, id)).toBe(size === 'none' ? null : Number(size));
   });
 
   when(/^I remember the stored fingerprint of the (word|sound|grapheme|syllable|sentence) "([^"]*)" as "([^"]*)"$/, async (kind: string, id: string, name: string) => {

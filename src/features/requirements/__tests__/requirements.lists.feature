@@ -62,6 +62,26 @@ Feature: Saving, activating and checking requirements lists (CLT-129 POC)
     When the book "my-family" of "crwp" is checked in English
     Then the checked rules should be "letters from the engine needing 1"
 
+  Scenario: The asset check names each rule's matched items by id and key, and the plain check does not (CLT-130)
+    Given the "crwp" list has the rules "letters:grapheme:1, words:word:0"
+    When "crwp" is checked for assets in English
+    Then the rule "letters" should have matched "g0 en.grapheme.g0, g1 en.grapheme.g1"
+    And the rule "words" should have matched nothing
+    And the plain check of "crwp" in English should name no matched items
+    And the dry run of "crwp" in English should name no matched items
+
+  Scenario: The asset check reads a library already opened for the language, not its own (CLT-130 review #3)
+    Given the "crwp" list has the rules "letters:grapheme:1"
+    When "crwp" is checked for assets in English with a library opened for it holding the letter "r0"
+    Then the rule "letters" should have matched "r0 en.grapheme.r0"
+    And the service's own library should not have been read for that check
+
+  Scenario: A rule whose "used by" app is gone matches nothing for the asset check either (CLT-130)
+    Given the "ftm" list has a letters rule used by the app "40000000-0000-4000-8000-000000000001"
+    And the app "40000000-0000-4000-8000-000000000001" is deleted
+    When "ftm" is checked for assets in English
+    Then the rule "letters" should have matched nothing
+
   Scenario: An imported file is saved, and importing the same rules again saves nothing
     When an admin imports a file for "ftm" needing 2 letters
     Then the import should have saved version 1 from "import", active

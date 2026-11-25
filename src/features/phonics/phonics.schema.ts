@@ -16,6 +16,8 @@ export const graphemesTable = pgTable(
     imageType: text('image_type'),
     /** Fingerprint of the stored image (spec 019), written with `image_key`. */
     imageFingerprint: text('image_fingerprint'),
+    /** Bytes of the stored image (CLT-130), written with `image_key`; null without one, or for one stored before sizes were kept. */
+    imageBytes: integer('image_bytes'),
     createdAt: instant('created_at').notNull(),
     updatedAt: instant('updated_at').notNull(),
   },
@@ -47,6 +49,8 @@ export const graphemeSoundsTable = pgTable(
     audioType: text('audio_type'),
     /** Fingerprint of the stored audio (spec 019), written with `audio_key`. */
     audioFingerprint: text('audio_fingerprint'),
+    /** Bytes of the stored audio (CLT-130), written with `audio_key`; null without one, or for one stored before sizes were kept. */
+    audioBytes: integer('audio_bytes'),
     sortOrder: integer('sort_order').notNull(),
     createdAt: instant('created_at').notNull(),
     updatedAt: instant('updated_at').notNull(),
@@ -73,6 +77,8 @@ export const wordsTable = pgTable(
     audioType: text('audio_type'),
     /** Fingerprint of the stored audio (spec 019), written with `audio_key`. */
     audioFingerprint: text('audio_fingerprint'),
+    /** Bytes of the stored audio (CLT-130), written with `audio_key`; null without one, or for one stored before sizes were kept. */
+    audioBytes: integer('audio_bytes'),
     createdAt: instant('created_at').notNull(),
     updatedAt: instant('updated_at').notNull(),
   },

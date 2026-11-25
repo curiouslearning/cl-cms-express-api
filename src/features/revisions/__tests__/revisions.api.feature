@@ -141,3 +141,16 @@ Feature: Publishing v2 content through the API (spec 032, CLT-209)
                   "summary": { "languageCount": 1, "appCount": 1 }, "warnings": [] },
         "running": null }
       """
+
+  Scenario: The language file lists its asset set with sizes, and a missing recording informs but never blocks (CLT-130)
+    Given the language "en" can be published with the app "ftm"
+    And I am signed in as an editor
+    When I PUT a "audio/mpeg" file of 1000 bytes to "/api/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio"
+    And I POST "/api/revisions"
+    Then the response status should be 201
+    And the content store file "static/v2/languages/en.json" should list 26 assets, the first { "key": "en.grapheme.a", "type": "grapheme", "size": 1000 }
+    When I DELETE "/api/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio"
+    And I POST "/api/revisions"
+    Then the response status should be 201
+    And the response field "number" should equal 2
+    And the content store file "static/v2/languages/en.json" should list 26 assets, the first { "key": "en.grapheme.a", "type": "grapheme", "size": 0 }

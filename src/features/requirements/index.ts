@@ -9,12 +9,14 @@ export { createMockRequirementsRepository } from './requirements.repository.mock
 export { createPostgresRequirementsRepository } from './requirements.repository.postgres';
 export type { RequirementsRepository } from './requirements.repository';
 export type { LibraryItemsPort, LibraryItemsQuery, PackageOutcome, StoredPackage } from './requirements.service';
-export type { CheckResult, RequirementList, RequirementSet } from './requirements.types';
+export type { AssetCheck, CheckReader, CheckResult, MatchedItem, RequirementList, RequirementSet } from './requirements.types';
 
 export interface RequirementsModule {
   router: Router;
   /** For the content-items feature: reads an uploaded engine or book ZIP's requirements file, and saves it later (D4). */
   openPackage: RequirementsService['openPackage'];
+  /** For other features (CLT-130): the check of one game or book in one language, with every rule's matched items. */
+  checkAssets: RequirementsService['checkAssets'];
 }
 
 /**
@@ -23,5 +25,5 @@ export interface RequirementsModule {
  */
 export function requirementsModule(deps: Omit<RequirementsServiceDeps, 'drafts' | 'readPackage'>): RequirementsModule {
   const service = createRequirementsService({ ...deps, drafts: REQUIREMENT_SETS, readPackage: readRequirementsFile });
-  return { router: createRequirementsRouter(service), openPackage: service.openPackage };
+  return { router: createRequirementsRouter(service), openPackage: service.openPackage, checkAssets: service.checkAssets };
 }

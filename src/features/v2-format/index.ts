@@ -14,10 +14,11 @@ export {
   packFilePath,
   packManifestPath,
 } from './v2-format.paths';
-export { compareIndexLanguages } from './v2-format.order';
-export { DIRECTIONS, ORIENTATIONS, PACK_KINDS, SCHEMA_VERSION, USER_TYPES } from './v2-format.types';
+export { compareCodeUnits, compareIndexLanguages } from './v2-format.order';
+export { DIRECTIONS, LANGUAGE_ASSET_TYPES, ORIENTATIONS, PACK_KINDS, SCHEMA_VERSION, USER_TYPES } from './v2-format.types';
 export type {
   Direction,
+  LanguageAssetType,
   Orientation,
   PackFile,
   PackKind,
@@ -27,6 +28,7 @@ export type {
   V2Icon,
   V2Index,
   V2IndexLanguage,
+  V2LanguageAsset,
   V2LanguageFile,
   V2Pack,
 } from './v2-format.types';

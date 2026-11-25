@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://curiouslearning.org/schemas/v2/language.schema.json",
   "title": "Curious Learning v2 language file (static/v2/languages/<code>.json)",
-  "description": "The apps of one language, in display order. Language data (names, script, direction) is in static/v2/index.json only. URLs and paths: url is a full URL built from the engine's URL template (the hosted game, not the bucket); icon.path and pack paths are relative to the environment's bucket base URL, and no file contains a bucket URL. A pack's files are listed in static/packs/<id>/manifest.json and stored under static/packs/<id>/files/<path>. Tolerant-reader rule: readers MUST ignore fields they do not know. This writer schema is strict (additionalProperties: false) so the CMS never writes an unplanned field. Versioning rule: adding an optional field keeps schemaVersion 2; removing, renaming or changing the meaning of a field means schemaVersion 3.",
+  "description": "The apps of one language, in display order. Language data (names, script, direction) is in static/v2/index.json only. URLs and paths: url is a full URL built from the engine's URL template (the hosted game, not the bucket); icon.path and pack paths are relative to the environment's bucket base URL, and no file contains a bucket URL. A pack's files are listed in static/packs/<id>/manifest.json and stored under static/packs/<id>/files/<path>. Tolerant-reader rule: readers MUST ignore fields they do not know. This writer schema is strict (additionalProperties: false) so the CMS never writes an unplanned field. Versioning rule: adding an optional field keeps schemaVersion 2; removing, renaming or changing the meaning of a field means schemaVersion 3. Asset set (optional, CLT-130): `assets` lists the language-library assets the apps use, each with its key, type and size; it holds no download paths, and readers may ignore it.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -32,6 +32,13 @@
       "description": "The apps of the language. The array order is the display order.",
       "items": {
         "$ref": "#/$defs/app"
+      }
+    },
+    "assets": {
+      "type": "array",
+      "description": "Optional. The language-library assets the file's apps use: every library item their requirement rules match, plus every item a live content document of the language points at. Each key once, sorted by key (plain code-unit order). Informational: no download paths.",
+      "items": {
+        "$ref": "#/$defs/asset"
       }
     }
   },
@@ -281,6 +288,46 @@
           "type": "integer",
           "minimum": 0,
           "description": "Total bytes of the extracted files."
+        }
+      }
+    },
+    "asset": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One language-library asset.",
+      "required": [
+        "key",
+        "type",
+        "size"
+      ],
+      "properties": {
+        "key": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The library key, <langCode>.<type>.<slug>: stable, never reused."
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "grapheme",
+            "phoneme",
+            "syllable",
+            "word",
+            "sentence"
+          ],
+          "description": "The library type."
+        },
+        "size": {
+          "description": "Bytes of the asset's stored files (a letter: its picture and all its sounds); 0 when it has none; null when a size is not known.",
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       }
     }

@@ -8,6 +8,9 @@ import type { V2IndexLanguage } from './v2-format.types';
  */
 const BY_NAME = new Intl.Collator('en', { sensitivity: 'base' });
 
+/** Plain code-unit order: language codes and the language file's asset keys (CLT-130) are sorted with it. */
+export const compareCodeUnits = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
 /**
  * The one order rule of the index's `languages[]` (spec 033, CLT-264): by `englishName` ignoring case and accents,
  * then by `code` (plain code units; codes are lowercase slugs). The validator checks it and the generator sorts with
@@ -16,4 +19,4 @@ const BY_NAME = new Intl.Collator('en', { sensitivity: 'base' });
 export const compareIndexLanguages = (
   a: Pick<V2IndexLanguage, 'englishName' | 'code'>,
   b: Pick<V2IndexLanguage, 'englishName' | 'code'>,
-): number => BY_NAME.compare(a.englishName, b.englishName) || (a.code < b.code ? -1 : a.code > b.code ? 1 : 0);
+): number => BY_NAME.compare(a.englishName, b.englishName) || compareCodeUnits(a.code, b.code);

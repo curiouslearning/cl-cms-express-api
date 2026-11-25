@@ -2,6 +2,7 @@ import type { LanguageApp } from '@/features/language-apps';
 import {
   SCHEMA_VERSION,
   SLUG_PATTERN,
+  compareCodeUnits,
   compareIndexLanguages,
   createV2Validator,
   indexPath,
@@ -110,19 +111,21 @@ export function generateV2Files(snapshot: V2Snapshot, validator: V2Validator = c
       direction,
       appCount: apps.length,
     };
-    return { indexEntry, apps };
+    return { indexEntry, apps, assets: entry.assets };
   });
   // The format's own order rule (spec 033): the validator below checks the same one.
   published.sort((a, b) => compareIndexLanguages(a.indexEntry, b.indexEntry));
 
   const files = new Map<string, string>();
-  for (const { indexEntry, apps } of published) {
+  for (const { indexEntry, apps, assets } of published) {
     const path = languagePath(indexEntry.code);
     const file: V2LanguageFile = {
       schemaVersion: SCHEMA_VERSION,
       revision,
       langCode: indexEntry.code,
       apps: apps.map((app, i) => toV2App(app, path, i)),
+      // CLT-130: the asset set in key order (the writer check refuses any other), copied so the snapshot is not shared.
+      ...(assets === undefined ? {} : { assets: [...assets].sort((a, b) => compareCodeUnits(a.key, b.key)).map(({ key, type, size }) => ({ key, type, size })) }),
     };
     files.set(path, checked(path, file, validator.languageFile));
   }

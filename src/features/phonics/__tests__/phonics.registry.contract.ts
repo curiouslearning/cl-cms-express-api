@@ -66,6 +66,7 @@ export const phonicsRegistryContract =
       audioKey: null,
       audioType: null,
       audioFingerprint: null,
+      audioBytes: null,
       createdAt: nextTime(),
       updatedAt: nextTime(),
     });
@@ -77,7 +78,7 @@ export const phonicsRegistryContract =
 
     const operations: Record<string, () => Promise<unknown>> = {
       'create a grapheme': () =>
-        rig.repo.insertGrapheme({ id: randomUUID(), languageCode: 'en', text: 'ng', notes: '', imageKey: null, imageType: null, imageFingerprint: null, createdAt: nextTime(), updatedAt: nextTime() }),
+        rig.repo.insertGrapheme({ id: randomUUID(), languageCode: 'en', text: 'ng', notes: '', imageKey: null, imageType: null, imageFingerprint: null, imageBytes: null, createdAt: nextTime(), updatedAt: nextTime() }),
       'create a phoneme': () =>
         rig.repo.insertPhoneme({ id: randomUUID(), languageCode: 'en', label: '/ng/', ipa: null, createdAt: nextTime(), updatedAt: nextTime() }),
       'create a word': () => rig.repo.insertWord(word('dog'), [BASE_SOUND]),
@@ -85,13 +86,13 @@ export const phonicsRegistryContract =
       'rename a phoneme': () => rig.repo.updatePhoneme(BASE_PHONEME, { label: 'see', updatedAt: nextTime() }),
       'rename a word': async () => rig.repo.updateWord((await wordNamed('cat')).id, { text: 'cats', updatedAt: nextTime() }),
       'add a sound': () =>
-        rig.repo.insertSound({ id: randomUUID(), graphemeId: BASE_GRAPHEME, phonemeId: OTHER_PHONEME, audioKey: null, audioType: null, audioFingerprint: null, sortOrder: 1, createdAt: nextTime(), updatedAt: nextTime() }),
+        rig.repo.insertSound({ id: randomUUID(), graphemeId: BASE_GRAPHEME, phonemeId: OTHER_PHONEME, audioKey: null, audioType: null, audioFingerprint: null, audioBytes: null, sortOrder: 1, createdAt: nextTime(), updatedAt: nextTime() }),
       'link audio to a sound': () =>
         rig.repo.updateSound(BASE_SOUND, { audioKey: 'graphemes/g/sounds/s/audio.mp3', audioType: 'audio/mpeg', audioFingerprint: 'fp', updatedAt: nextTime() }),
       'link an image to a grapheme': () =>
         rig.repo.updateGrapheme(BASE_GRAPHEME, { imageKey: 'graphemes/g/image.png', imageType: 'image/png', imageFingerprint: 'fp', updatedAt: nextTime() }),
       'delete a sound': async () => {
-        const extra: SoundRecord = { id: randomUUID(), graphemeId: BASE_GRAPHEME, phonemeId: OTHER_PHONEME, audioKey: null, audioType: null, audioFingerprint: null, sortOrder: 1, createdAt: nextTime(), updatedAt: nextTime() };
+        const extra: SoundRecord = { id: randomUUID(), graphemeId: BASE_GRAPHEME, phonemeId: OTHER_PHONEME, audioKey: null, audioType: null, audioFingerprint: null, audioBytes: null, sortOrder: 1, createdAt: nextTime(), updatedAt: nextTime() };
         const wasFailing = rig.failAfter.call;
         rig.failAfter.call = null;
         await rig.repo.insertSound(extra);
@@ -165,7 +166,7 @@ export const phonicsRegistryContract =
       await rig.repo.updateGrapheme(BASE_GRAPHEME, { imageKey: 'graphemes/g/image.png', imageType: 'image/png', imageFingerprint: 'fp-i', updatedAt: nextTime() });
     });
     when(/^I add a sound to the grapheme "([^"]*)"$/, async () => {
-      await rig.repo.insertSound({ id: randomUUID(), graphemeId: BASE_GRAPHEME, phonemeId: OTHER_PHONEME, audioKey: null, audioType: null, audioFingerprint: null, sortOrder: 1, createdAt: nextTime(), updatedAt: nextTime() });
+      await rig.repo.insertSound({ id: randomUUID(), graphemeId: BASE_GRAPHEME, phonemeId: OTHER_PHONEME, audioKey: null, audioType: null, audioFingerprint: null, audioBytes: null, sortOrder: 1, createdAt: nextTime(), updatedAt: nextTime() });
     });
     when(/^I rename the phoneme "([^"]*)" to "([^"]*)"$/, async (_label: string, to: string) => {
       await rig.repo.updatePhoneme(BASE_PHONEME, { label: to, updatedAt: nextTime() });
@@ -204,7 +205,7 @@ export const phonicsRegistryContract =
 
     let raceFailures: string[] = [];
     when(/^two sounds of the grapheme "([^"]*)" get new audio at the same moment, (\d+) rounds in a row$/, async (_text: string, rounds: string) => {
-      const second: SoundRecord = { id: randomUUID(), graphemeId: BASE_GRAPHEME, phonemeId: OTHER_PHONEME, audioKey: null, audioType: null, audioFingerprint: null, sortOrder: 1, createdAt: nextTime(), updatedAt: nextTime() };
+      const second: SoundRecord = { id: randomUUID(), graphemeId: BASE_GRAPHEME, phonemeId: OTHER_PHONEME, audioKey: null, audioType: null, audioFingerprint: null, audioBytes: null, sortOrder: 1, createdAt: nextTime(), updatedAt: nextTime() };
       await rig.repo.insertSound(second);
       raceFailures = [];
       for (let round = 0; round < Number(rounds); round += 1) {

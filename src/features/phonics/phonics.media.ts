@@ -55,19 +55,23 @@ export function createPhonicsMedia({ repository, objects, service, now = () => n
     await Promise.allSettled(keys.flatMap((key) => (key === null ? [] : [objects.delete(key)])));
   };
 
-  /** Stores a new file; after `link` records it, the replaced file is removed. If the row vanished, so does the file. */
+  /**
+   * Stores a new file; after `link` records it (with its fingerprint and its size, CLT-130), the replaced file is
+   * removed. If the row vanished, so does the file.
+   */
   const replace = async (
     key: string,
     file: UploadedFile,
     type: MediaType,
     previous: string | null,
     kind: MediaKind,
-    link: (fingerprint: string) => Promise<boolean>,
+    link: (fingerprint: string, bytes: number) => Promise<boolean>,
     notFound: () => NotFoundError,
   ): Promise<void> => {
     const { size, checksum } = await objects.putFile(key, file.path, type.contentType);
-    // The fingerprint comes from the object store's metadata (never from reading the file back) and is written with the key.
-    if (!(await link(fileFingerprint(kind, { key, contentType: type.contentType, size, checksum })))) {
+    // The fingerprint and the size come from the object store's metadata (never from reading the file back) and are
+    // written with the key.
+    if (!(await link(fileFingerprint(kind, { key, contentType: type.contentType, size, checksum }), size))) {
       await discard([key]);
       throw notFound();
     }
@@ -105,8 +109,8 @@ export function createPhonicsMedia({ repository, objects, service, now = () => n
       const type = accept('image', file);
       const grapheme = await requireGrapheme(graphemeId);
       const key = graphemeImageKey(graphemeId, type.extension);
-      await replace(key, file, type, grapheme.imageKey, 'image', async (fingerprint) => {
-        const row = await repository.updateGrapheme(graphemeId, { imageKey: key, imageType: type.contentType, imageFingerprint: fingerprint, updatedAt: now() });
+      await replace(key, file, type, grapheme.imageKey, 'image', async (fingerprint, bytes) => {
+        const row = await repository.updateGrapheme(graphemeId, { imageKey: key, imageType: type.contentType, imageFingerprint: fingerprint, imageBytes: bytes, updatedAt: now() });
         return typeof row !== 'string';
       }, graphemeNotFound(graphemeId));
       return service.getGrapheme(graphemeId, base);
@@ -120,7 +124,7 @@ export function createPhonicsMedia({ repository, objects, service, now = () => n
     deleteGraphemeImage: async (graphemeId) => {
       const grapheme = await requireGrapheme(graphemeId);
       if (grapheme.imageKey === null) return;
-      await repository.updateGrapheme(graphemeId, { imageKey: null, imageType: null, imageFingerprint: null, updatedAt: now() });
+      await repository.updateGrapheme(graphemeId, { imageKey: null, imageType: null, imageFingerprint: null, imageBytes: null, updatedAt: now() });
       await discard([grapheme.imageKey]);
     },
 
@@ -128,8 +132,8 @@ export function createPhonicsMedia({ repository, objects, service, now = () => n
       const type = accept('audio', file);
       const sound = await requireSound(graphemeId, soundId);
       const key = soundAudioKey(graphemeId, soundId, type.extension);
-      await replace(key, file, type, sound.audioKey, 'audio', async (fingerprint) => {
-        const row = await repository.updateSound(soundId, { audioKey: key, audioType: type.contentType, audioFingerprint: fingerprint, updatedAt: now() });
+      await replace(key, file, type, sound.audioKey, 'audio', async (fingerprint, bytes) => {
+        const row = await repository.updateSound(soundId, { audioKey: key, audioType: type.contentType, audioFingerprint: fingerprint, audioBytes: bytes, updatedAt: now() });
         return typeof row !== 'string';
       }, soundNotFound(soundId));
       return service.getSound(graphemeId, soundId, base);
@@ -143,7 +147,7 @@ export function createPhonicsMedia({ repository, objects, service, now = () => n
     deleteSoundAudio: async (graphemeId, soundId) => {
       const sound = await requireSound(graphemeId, soundId);
       if (sound.audioKey === null) return;
-      await repository.updateSound(soundId, { audioKey: null, audioType: null, audioFingerprint: null, updatedAt: now() });
+      await repository.updateSound(soundId, { audioKey: null, audioType: null, audioFingerprint: null, audioBytes: null, updatedAt: now() });
       await discard([sound.audioKey]);
     },
 
@@ -151,8 +155,8 @@ export function createPhonicsMedia({ repository, objects, service, now = () => n
       const type = accept('audio', file);
       const word = await requireWord(wordId);
       const key = wordAudioKey(wordId, type.extension);
-      await replace(key, file, type, word.audioKey, 'audio', async (fingerprint) => {
-        const row = await repository.updateWord(wordId, { audioKey: key, audioType: type.contentType, audioFingerprint: fingerprint, updatedAt: now() });
+      await replace(key, file, type, word.audioKey, 'audio', async (fingerprint, bytes) => {
+        const row = await repository.updateWord(wordId, { audioKey: key, audioType: type.contentType, audioFingerprint: fingerprint, audioBytes: bytes, updatedAt: now() });
         return typeof row !== 'string';
       }, wordNotFound(wordId));
       return service.getWord(wordId, base);
@@ -166,7 +170,7 @@ export function createPhonicsMedia({ repository, objects, service, now = () => n
     deleteWordAudio: async (wordId) => {
       const word = await requireWord(wordId);
       if (word.audioKey === null) return;
-      await repository.updateWord(wordId, { audioKey: null, audioType: null, audioFingerprint: null, updatedAt: now() });
+      await repository.updateWord(wordId, { audioKey: null, audioType: null, audioFingerprint: null, audioBytes: null, updatedAt: now() });
       await discard([word.audioKey]);
     },
 

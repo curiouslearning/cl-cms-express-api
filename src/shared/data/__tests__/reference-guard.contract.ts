@@ -27,7 +27,7 @@ export const referenceGuardContract =
     /** The word "cat" the background creates (the base seed has no words). */
     let catId = '';
     const newWord = (text: string) => ({
-      id: randomUUID(), languageCode: 'en', text, gloss: null, tags: null, audioKey: null, audioType: null, audioFingerprint: null, createdAt: AT, updatedAt: AT,
+      id: randomUUID(), languageCode: 'en', text, gloss: null, tags: null, audioKey: null, audioType: null, audioFingerprint: null, audioBytes: null, createdAt: AT, updatedAt: AT,
     });
 
     const idOf = async (kind: Kind, name: string): Promise<string> => {

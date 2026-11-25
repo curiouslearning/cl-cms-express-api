@@ -19,6 +19,7 @@ const base = (languageCode: string, text: string) => ({
   audioKey: null,
   audioType: null,
   audioFingerprint: null,
+  audioBytes: null,
   createdAt: nextTime(),
   updatedAt: nextTime(),
 });

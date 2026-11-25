@@ -179,3 +179,38 @@ export interface CheckResult extends Scope {
   status: CheckStatus;
   rules: CheckedRule[];
 }
+
+/** One library item a rule matched: its id, and its stable key (what other features publish, D16). */
+export interface MatchedItem {
+  id: string;
+  key: string;
+}
+
+/**
+ * The check with every rule's matched items: the internal port other features use (CLT-130, Miguel's review point 9).
+ * The HTTP check answers without them, as the CLT-129 contract says.
+ */
+export interface AssetCheck extends Omit<CheckResult, 'rules'> {
+  rules: (CheckedRule & { matched: MatchedItem[] })[];
+}
+
+/**
+ * A language's library already read once (CLT-130 review #3): the asset check lists from it and counts stones from
+ * it, so checking several apps of one language reads the library once.
+ */
+export interface CheckReader {
+  list: (query: LibraryItemsQuery) => Promise<{ items: LibraryItem[]; total: number }>;
+  /** Words: how many segments each word has, by word id. */
+  wordSegments: () => ReadonlyMap<string, number>;
+}
+
+/** One page of the library list, as the check reads it (the library port, D6). */
+export interface LibraryItemsQuery {
+  language: string;
+  type: AssetType;
+  tag?: string;
+  usedBy?: string;
+  sort: 'text';
+  limit: number;
+  offset: number;
+}

@@ -18,10 +18,10 @@ export interface PhonicsSeed {
   segments: WordSegmentRecord[];
 }
 
-export type GraphemePatch = Partial<Pick<GraphemeRecord, 'text' | 'notes' | 'imageKey' | 'imageType' | 'imageFingerprint' | 'updatedAt'>>;
+export type GraphemePatch = Partial<Pick<GraphemeRecord, 'text' | 'notes' | 'imageKey' | 'imageType' | 'imageFingerprint' | 'imageBytes' | 'updatedAt'>>;
 export type PhonemePatch = Partial<Pick<PhonemeRecord, 'label' | 'ipa' | 'updatedAt'>>;
-export type SoundPatch = Partial<Pick<SoundRecord, 'phonemeId' | 'sortOrder' | 'audioKey' | 'audioType' | 'audioFingerprint' | 'updatedAt'>>;
-export type WordPatch = Partial<Pick<WordRecord, 'text' | 'gloss' | 'tags' | 'audioKey' | 'audioType' | 'audioFingerprint' | 'updatedAt'>>;
+export type SoundPatch = Partial<Pick<SoundRecord, 'phonemeId' | 'sortOrder' | 'audioKey' | 'audioType' | 'audioFingerprint' | 'audioBytes' | 'updatedAt'>>;
+export type WordPatch = Partial<Pick<WordRecord, 'text' | 'gloss' | 'tags' | 'audioKey' | 'audioType' | 'audioFingerprint' | 'audioBytes' | 'updatedAt'>>;
 
 /**
  * Write outcomes (research R3): `taken` = a unique key (text, label, grapheme+phoneme) is in use; `missing` = a row

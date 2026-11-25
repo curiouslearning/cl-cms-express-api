@@ -14,6 +14,7 @@ export { languagesTable } from './languages.schema';
 export type { LanguagesServiceDeps, SeedFromTemplateResult } from './languages.service';
 export { languagesTools } from './mcp/languages.tools';
 export type { LangContentRef, Language, LanguageCounts } from './languages.types';
+export { languageCodeParamsSchema } from './languages.validation';
 
 /** Composition root for the languages feature. */
 export function languagesModule(deps: LanguagesServiceDeps): Router {

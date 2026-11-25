@@ -2,8 +2,8 @@ Feature: The TypeScript types cannot drift from the JSON Schemas (spec 026, CLT-
 
   Each TypeScript type has a shape in the step file, keyed by exactly its own keys (the compiler refuses a missing or
   extra key) and valued with the JSON type computed from each property's TypeScript type. The schema must list the same
-  properties, require all of them, give each the same JSON type, use the same enums and point arrays at the right
-  definition.
+  properties, require all of them except the type's optional ones (and not require those), give each the same JSON
+  type, use the same enums and point arrays at the right definition.
 
   Scenario Outline: A type matches its schema object
     Then the type "<type>" should match the "<file>" schema at "<at>"
@@ -16,8 +16,13 @@ Feature: The TypeScript types cannot drift from the JSON Schemas (spec 026, CLT-
       | V2App           | language file | /$defs/app        |
       | V2Icon          | language file | /$defs/icon       |
       | V2Pack          | language file | /$defs/pack       |
+      | V2LanguageAsset | language file | /$defs/asset      |
       | PackManifest    | pack manifest |                   |
       | PackFile        | pack manifest | /$defs/file       |
+
+  Scenario: An optional field must be optional in the schema, and a required one required
+    Then comparing the language file shape with "assets" required to the schema should report "assets: not required in the schema"
+    And comparing the language file shape with "apps" optional to the schema should report "apps: required in the schema, optional in the type"
 
   Scenario: A difference is reported
     Then comparing a shape with an extra "colour", a "book" typed "string" and an "orientation" enum without "auto" to the app schema should report:

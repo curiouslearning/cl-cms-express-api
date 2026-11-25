@@ -110,6 +110,12 @@ const SPANISH: V2SnapshotLanguage = {
       ],
     }),
   ]),
+  // CLT-130: the example's asset set (arabic has none, so its file has no `assets`).
+  assets: [
+    { key: 'spanish.grapheme.a', type: 'grapheme', size: 21480 },
+    { key: 'spanish.grapheme.ch', type: 'grapheme', size: 18233 },
+    { key: 'spanish.word.casa', type: 'word', size: null },
+  ],
 };
 
 const DRAFT: V2SnapshotLanguage = {

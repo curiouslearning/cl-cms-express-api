@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
 import type { LanguageApp } from '@/features/language-apps';
-import { createV2Validator, type V2App, type V2Index, type V2LanguageFile } from '@/features/v2-format';
+import { createV2Validator, type V2App, type V2Index, type V2LanguageFile, type V2LanguageAsset } from '@/features/v2-format';
 import { featurePath } from '@test/support/test-app';
 import { V2GenerateError } from '../v2-publish.errors';
 import { generateV2Files, isPublishableLanguage } from '../v2-publish.generate';
@@ -132,6 +132,28 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
           return { ...value, packs: value.packs.map((item) => (item.kind === 'lang' ? { ...item, size: null } : item)) };
       }
     });
+  });
+
+  /** "key:type:size, …" (`unknown` = a null size) as asset entries. */
+  const assetsOf = (spec: string): V2LanguageAsset[] =>
+    list(spec).map((entry) => {
+      const [key = '', type = '', size = ''] = entry.split(':');
+      return { key, type: type as V2LanguageAsset['type'], size: size === 'unknown' ? null : Number(size) };
+    });
+
+  and(/^the language "(.*)" has the assets "(.*)"$/, (code: string, spec: string) => {
+    edits.push((value) => ({
+      ...value,
+      languages: value.languages.map((item) => (item.language.code === code ? { ...item, assets: assetsOf(spec) } : item)),
+    }));
+  });
+
+  then(/^the file of "(.*)" should have the assets "(.*)"$/, (code: string, spec: string) => {
+    expect(languageFile(code).assets).toEqual(assetsOf(spec));
+  });
+
+  then(/^the keys of the file of "(.*)" should be "(.*)"$/, (code: string, keys: string) => {
+    expect(Object.keys(languageFile(code))).toEqual(list(keys));
   });
 
   when('the v2 files are generated', () => {

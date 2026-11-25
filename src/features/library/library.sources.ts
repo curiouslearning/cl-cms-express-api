@@ -1,3 +1,4 @@
+import { totalFiles } from '@/shared/data/file-bytes';
 import type { LibraryRepository, SentenceRecord, SyllableRecord } from './library.repository';
 import type { AssetSource, SourceItem } from './library.source';
 
@@ -15,6 +16,7 @@ const syllableItem = (row: SyllableRecord): SourceItem => ({
     soundsWithAudio: null,
     soundsTotal: null,
     targets: [{ type: 'syllable', id: row.id }],
+    files: totalFiles([{ key: row.audioKey, bytes: row.audioBytes }]),
   },
   detail: { type: 'syllable' },
 });
@@ -33,6 +35,7 @@ const sentenceItem = (row: SentenceRecord): SourceItem => ({
     soundsWithAudio: null,
     soundsTotal: null,
     targets: [{ type: 'sentence', id: row.id }],
+    files: totalFiles([{ key: row.audioKey, bytes: row.audioBytes }]),
   },
   detail: { type: 'sentence' },
 });

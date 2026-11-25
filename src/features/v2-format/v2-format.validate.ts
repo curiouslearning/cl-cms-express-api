@@ -6,7 +6,7 @@ import Ajv2020 from 'ajv/dist/2020.js';
 import indexSchema from './schema/index.schema.json';
 import languageSchema from './schema/language.schema.json';
 import packManifestSchema from './schema/pack-manifest.schema.json';
-import { compareIndexLanguages } from './v2-format.order';
+import { compareCodeUnits, compareIndexLanguages } from './v2-format.order';
 import { appId } from './v2-format.paths';
 import type { PackManifest, V2Index, V2LanguageFile } from './v2-format.types';
 
@@ -94,6 +94,37 @@ const indexChecks = (index: V2Index): V2Issue[] => [
   ),
 ];
 
+/**
+ * Writer check (CLT-130): the asset set is sorted by key in plain code-unit order. A later copy of a key is the
+ * duplicate check's to report, so it is skipped here.
+ */
+const assetOrder = (assets: readonly { key: string }[]): V2Issue[] => {
+  const seen = new Set<string>();
+  let previous: string | undefined;
+  for (const [i, { key }] of assets.entries()) {
+    if (seen.has(key)) continue;
+    seen.add(key);
+    if (previous !== undefined && compareCodeUnits(previous, key) > 0) {
+      return [{ path: `/assets/${String(i)}`, message: 'assets must be sorted by key (plain code-unit order)' }];
+    }
+    previous = key;
+  }
+  return [];
+};
+
+/** Writer check (CLT-130): the asset set, when there is one, is in key order and lists each key once. */
+const assetChecks = (file: V2LanguageFile): V2Issue[] =>
+  file.assets === undefined
+    ? []
+    : [
+        ...assetOrder(file.assets),
+        ...duplicates(
+          '/assets',
+          'key',
+          file.assets.map((asset) => asset.key),
+        ),
+      ];
+
 /** Writer check (research R5): every app id is `<engine>[:<book>]::<langCode>` of its own fields, and is used once. */
 const appIds = (file: V2LanguageFile): V2Issue[] => [
   ...file.apps.flatMap((app, i) => {
@@ -119,13 +150,13 @@ const checkWith =
 /**
  * Compiles the three schemas once. After the schema passes, the index and language files also get the checks JSON
  * Schema cannot express (a real publish date, language order, duplicate language codes, app ids and duplicate app
- * ids); readers never need them.
+ * ids, the asset set's key order and duplicate keys); readers never need them.
  */
 export function createV2Validator(): V2Validator {
   const ajv = new Ajv2020({ strict: true, allErrors: true });
   return {
     index: checkWith<V2Index>(ajv.compile(indexSchema), indexChecks),
-    languageFile: checkWith<V2LanguageFile>(ajv.compile(languageSchema), appIds),
+    languageFile: checkWith<V2LanguageFile>(ajv.compile(languageSchema), (file) => [...appIds(file), ...assetChecks(file)]),
     packManifest: checkWith<PackManifest>(ajv.compile(packManifestSchema), () => []),
   };
 }
