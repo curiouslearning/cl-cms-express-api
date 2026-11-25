@@ -40,7 +40,7 @@ written first and seen to fail.
   - **Change**: `ObjectStore.list` in `object-store.ts` (memory, local), `gcs-object-store.ts` (`GcsBucket.getFiles`),
     `test/support/fake-gcs-bucket.ts`, every other `ObjectStore` implementation in tests.
 
-- [ ] T002 [US4, US5] Pack ids the live and the last 10 revisions use (research R2). `feat`.
+- [X] T002 [US4, US5] Pack ids the live and the last 10 revisions use (research R2). `feat`.
   - **Red first** `revisions.repository.feature` (contract, mock and Postgres): `findRecent(2)` answers the 2 highest
     numbers with their files, highest first, any state; `findRecent` on an empty table → `[]`.
   - **Red first** `revisions.references.feature` (service, fake repository): no revision → `liveRevision` null and empty
