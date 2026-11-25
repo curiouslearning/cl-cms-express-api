@@ -57,7 +57,7 @@ written first and seen to fail.
 
 ## Phase 2: App overrides
 
-- [ ] T004 [US1, US2] Overrides service (AC2-AC6, AC8, AC9; research R7). `feat`.
+- [X] T004 [US1, US2] Overrides service (AC2-AC6, AC8, AC9; research R7). `feat`.
   - **Red first** `language-apps.overrides.service.feature` with fakes (builder, repository, clock, languageExists):
     unknown language → not found for each operation; set state off → row stored with by and at; set on with nothing
     else → row deleted; title trimmed; empty/blank/null title clears and deletes a default row; unknown key → not
