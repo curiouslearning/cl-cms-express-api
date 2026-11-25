@@ -9,7 +9,7 @@ All fields are required; every object refuses unknown fields in the writer schem
 | schemaVersion | `2` | const |
 | revision | integer | >= 1 |
 | publishedAt | string | ISO 8601 UTC, ends in `Z`; a real date and time (month 01-12, day valid for the month, hour 00-23) |
-| languages | V2IndexLanguage[] | sorted by `englishName`, then `code` (writer check) |
+| languages | V2IndexLanguage[] | sorted by `englishName` ignoring case and accents, then `code` (writer check; spec 033) |
 
 ## V2IndexLanguage
 

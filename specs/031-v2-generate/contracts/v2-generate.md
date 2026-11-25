@@ -20,7 +20,7 @@ export type { V2Files, V2Snapshot, V2SnapshotLanguage, V2SnapshotLanguageFields 
 | `draft` / `retired` language | no file, no index entry |
 | no publishable language | only `static/v2/index.json`, `languages: []` |
 | visible + blocked apps | only the visible ones |
-| any | index sorted by `englishName`, `code`; every file `schemaVersion: 2` and the same `revision`; index `publishedAt` |
+| any | index sorted by `englishName` (ignoring case and accents, spec 033), `code`; every file `schemaVersion: 2` and the same `revision`; index `publishedAt` |
 | any file fails the spec 026 validator | throws `V2GenerateError` (first failing file in output order, all its issues) |
 | visible app missing engine/url/userType/icon/pack size | throws `V2GenerateError` (language file, `/apps/<i>/<field>`) |
 | a code that is not a slug (`SLUG_PATTERN`), checked first | throws `V2GenerateError` (`file` = `static/v2/index.json`, issue `/languages`) |

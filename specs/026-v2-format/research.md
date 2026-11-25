@@ -41,8 +41,10 @@
 
 ## R5. Checks JSON Schema cannot express (writer only)
 
-- `languages[]` sorted by `englishName`, then `code` (plain code-unit comparison, the same order a JS `<` gives, so the
-  publisher and the check agree and the result is locale-independent).
+- `languages[]` sorted by `englishName` ignoring case and accents, then `code`: the exported
+  `compareIndexLanguages` (`Intl.Collator('en', { sensitivity: 'base' })`, then code units on `code`), used by the
+  check and by the publisher, so they agree and the result does not depend on the server's locale. Changed by spec 033
+  (CLT-264); before, both used a plain code-unit comparison, which listed `isiZulu` and `Éwé` after `Zulu`.
 - `apps[i].id === appId(engine, book, langCode)`.
 - Both run in `validateV2Index` / `validateV2LanguageFile` after the schema passes, with the same `{ path, message }`
   issue shape. Readers (the app) never need them.

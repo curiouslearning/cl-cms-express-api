@@ -14,6 +14,7 @@ export {
   packFilePath,
   packManifestPath,
 } from './v2-format.paths';
+export { compareCodeUnits, compareIndexLanguages } from './v2-format.order';
 export { DIRECTIONS, LANGUAGE_ASSET_TYPES, ORIENTATIONS, PACK_KINDS, SCHEMA_VERSION, USER_TYPES } from './v2-format.types';
 export type {
   Direction,

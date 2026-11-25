@@ -2,6 +2,8 @@ import type { LanguageApp } from '@/features/language-apps';
 import {
   SCHEMA_VERSION,
   SLUG_PATTERN,
+  compareCodeUnits,
+  compareIndexLanguages,
   createV2Validator,
   indexPath,
   languagePath,
@@ -52,12 +54,6 @@ const checkSnapshot = (snapshot: V2Snapshot): void => {
     }
   }
 };
-
-/** Plain code-unit order, the v2 validator's rule for `languages[]` (spec 026 research R5). */
-const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
-
-const byIndexOrder = (a: V2IndexLanguage, b: V2IndexLanguage): number =>
-  compare(a.englishName, b.englishName) || compare(a.code, b.code);
 
 /**
  * One visible app as a v2 app, keys in the spec 026 example order. The builder never marks an app visible without
@@ -117,7 +113,8 @@ export function generateV2Files(snapshot: V2Snapshot, validator: V2Validator = c
     };
     return { indexEntry, apps, assets: entry.assets };
   });
-  published.sort((a, b) => byIndexOrder(a.indexEntry, b.indexEntry));
+  // The format's own order rule (spec 033): the validator below checks the same one.
+  published.sort((a, b) => compareIndexLanguages(a.indexEntry, b.indexEntry));
 
   const files = new Map<string, string>();
   for (const { indexEntry, apps, assets } of published) {
@@ -128,7 +125,7 @@ export function generateV2Files(snapshot: V2Snapshot, validator: V2Validator = c
       langCode: indexEntry.code,
       apps: apps.map((app, i) => toV2App(app, path, i)),
       // CLT-130: the asset set in key order (the writer check refuses any other), copied so the snapshot is not shared.
-      ...(assets === undefined ? {} : { assets: [...assets].sort((a, b) => compare(a.key, b.key)).map(({ key, type, size }) => ({ key, type, size })) }),
+      ...(assets === undefined ? {} : { assets: [...assets].sort((a, b) => compareCodeUnits(a.key, b.key)).map(({ key, type, size }) => ({ key, type, size })) }),
     };
     files.set(path, checked(path, file, validator.languageFile));
   }
