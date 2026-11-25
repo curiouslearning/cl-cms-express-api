@@ -76,7 +76,7 @@ written first and seen to fail.
 
 ## Phase 3: Delete one version and clean-up
 
-- [ ] T006 [US4] Pending pack deletions table, migration and repository (research R4). `feat`.
+- [X] T006 [US4] Pending pack deletions table, migration and repository (research R4). `feat`.
   - **Red first** `content-items.pending.repository.feature` (contract, mock and Postgres): `add` stores; a second
     `add` of the id keeps the first; `findAll` by time then id; `remove` → count.
   - **Change**: `content-items.pending.schema.ts`, `.repository.ts`, `.repository.mock.ts`, `.repository.postgres.ts`,
