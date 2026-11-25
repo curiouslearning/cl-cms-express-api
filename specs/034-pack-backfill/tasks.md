@@ -40,7 +40,7 @@ pass, and committed with the code.
 
 ## Phase 3: The backfill (US1 to US4)
 
-- [ ] T003 [US1–US4] `backfillPacks`, `formatBackfillReport` and `backfillNeedsAttention` in
+- [X] T003 [US1–US4] `backfillPacks`, `formatBackfillReport` and `backfillNeedsAttention` in
   `src/features/content-items/content-items.backfill.ts`, exported from `index.ts` (plan "Backfill"; FR-001 to FR-008,
   FR-010, FR-012).
   - New `__tests__/content-items.backfill.service.feature` + `.steps.ts` (mock repository, memory stores seeded with
