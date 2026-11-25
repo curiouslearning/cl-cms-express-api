@@ -37,7 +37,10 @@ done: 3, skipped: 1, failed: 1, missing: 1                     ← dry run: "wou
 ```
 
 When any item failed or is missing: exit 1; stderr `db:backfill-packs: failed: <n> item(s) failed or are missing a
-stored file; nothing else was stopped (see the report)`; the report lines above on stdout. Otherwise exit 0.
+stored file; the other items were backfilled (see the report)` (a dry run: `...; dry run: nothing was written (see the
+report)`); the report lines above on stdout. Otherwise exit 0. Clean-up problems (a delete that failed) are logged on
+stderr as JSON lines. Another run holding the lock: exit 1, `another backfill-packs is running on this database`,
+nothing done (T008).
 
 ## Guarantees
 

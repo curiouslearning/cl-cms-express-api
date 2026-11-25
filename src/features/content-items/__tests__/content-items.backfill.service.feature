@@ -99,7 +99,7 @@ Feature: Pack backfill (spec 034, CLT-205)
   Scenario: A stored manifest that is not valid fails the item and is left as it is
     Given the item "01" has a manifest "not json" in the content store
     When the backfill runs
-    Then the report should mention "<01> engine ftm v1: failed: the stored manifest.json is missing or not valid; it was left as it is"
+    Then the report should mention "<01> engine ftm v1: failed: the stored manifest.json is missing, not valid, or not this item's (id and version); it was left as it is"
     And the manifest of "01" should still be "not json"
 
   Scenario: Files that are still there after cleaning fail the item
@@ -130,3 +130,40 @@ Feature: Pack backfill (spec 034, CLT-205)
     And the report should mention "<03> lang ftm/en v1: would extract the pack, copy the icon, set the row"
     And the report should mention "<07> engine crwp v1: missing: the stored ZIP"
     And the report should end with "would do: 11, skipped: 1, failed: 0, missing: 1"
+
+  Scenario: A dry run plans only the steps the real run takes, and checks a stored manifest it would use (T010)
+    Given the row of "02" records pack bytes 5 and 1 files
+    And the item "01" has a manifest "not json" in the content store
+    When the backfill runs as a dry run
+    Then the report should have the line "<02> engine ftm v2: would extract the pack"
+    And the report should mention "<01> engine ftm v1: failed: the stored manifest.json is missing, not valid"
+
+  Scenario: Row values that differ from the new pack fail the item and the row is left as it is (T010)
+    Given the row of "02" records pack bytes 5 and 1 files
+    When the backfill runs
+    Then the report should mention "<02> engine ftm v2: failed: the row's packBytes (5) differs from the content store's"
+    And the row of "02" should still record pack bytes 5 and 1 files
+
+  Scenario: A stored manifest of another item is not used (T010)
+    Given the item "01" has the manifest of the item "02" in the content store
+    When the backfill runs
+    Then the report should mention "<01> engine ftm v1: failed: the stored manifest.json is missing, not valid, or not this item's"
+    And the row of "01" should have no pack values
+
+  Scenario: An icon write the store reports wrongly is removed again (T010)
+    Given the content store reports a wrong checksum for the icon of "03"
+    When the backfill runs
+    Then the report should mention "<03> lang ftm/en v1: failed: Could not store the icon"
+    And the item "03" should have no public icon
+
+  Scenario: An item deleted while the backfill runs is reported (T010)
+    Given the item "05" is deleted while the backfill runs
+    When the backfill runs
+    Then the report should mention "<05> lang ftm/fr v1: failed: the item was deleted while the backfill ran"
+
+  Scenario: A delete that fails while cleaning a half-written pack is logged (T010)
+    Given the item "03" has a half-written pack: its files without its manifest, one of them with other bytes
+    And the content store fails every delete under the pack of "03"
+    When the backfill runs
+    Then the report should mention "<03> lang ftm/en v1: failed: the content store still holds files of this pack after cleaning it"
+    And a warning "could not delete an object while cleaning up a failed upload" should have been logged

@@ -13,6 +13,7 @@ import {
   seedFtm,
 } from '@/features/phonics';
 import { assertContentKey } from '@/features/v2-format';
+import { createLogger } from '@/shared/http/logging';
 import type { ObjectStore } from '@/shared/storage/object-store';
 import { createConfiguredObjectStore, type ObjectStoreConfig } from '@/shared/storage/object-store-config';
 import { BACKFILL_PACKS_USAGE, runBackfillPacks } from './backfill-packs';
@@ -298,6 +299,7 @@ export function backfillPacksCommand({
         assertAtHead: schemaAtHead(status, BACKFILL_PACKS_USAGE),
         openContent: () => openContent(env),
         limits: () => loadPackLimits(env),
+        logger: createLogger({ level: 'warn', write: (line) => process.stderr.write(`${line}\n`) }),
       }),
   };
 }

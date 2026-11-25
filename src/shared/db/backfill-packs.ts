@@ -8,6 +8,7 @@ import {
   formatBackfillReport,
   type PackLimits,
 } from '@/features/content-items';
+import type { Logger } from '@/shared/http/logging';
 import type { ObjectStore } from '@/shared/storage/object-store';
 import type { Database } from './client';
 import { DB_EXIT, DbCommandError } from './exit-codes';
@@ -79,6 +80,8 @@ export interface BackfillPacksDeps {
   openContent: () => Promise<ObjectStore>;
   /** PACK_MAX_FILES / PACK_MAX_BYTES. */
   limits: () => PackLimits;
+  /** Where clean-up problems go (a failed delete): stderr in the command, so the operator sees the real cause. */
+  logger: Pick<Logger, 'warn' | 'debug'>;
 }
 
 /**
@@ -89,7 +92,7 @@ export async function runBackfillPacks(
   db: Database,
   args: readonly string[],
   uploads: ObjectStore,
-  { confirm, assertAtHead, openContent, limits }: BackfillPacksDeps,
+  { confirm, assertAtHead, openContent, limits, logger }: BackfillPacksDeps,
 ): Promise<string> {
   const flags = parseBackfillPacksArgs(args);
   await confirm(db, flags.deployment);
@@ -102,6 +105,7 @@ export async function runBackfillPacks(
       content,
       limits: limits(),
       dryRun: flags.dryRun,
+      logger,
     }),
   );
   if (!run.locked) {

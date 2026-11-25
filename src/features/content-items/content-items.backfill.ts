@@ -63,7 +63,10 @@ class MissingStoredFile extends Error {
   }
 }
 
-const STORED_MANIFEST_INVALID = 'the stored manifest.json is missing or not valid; it was left as it is';
+const STORED_MANIFEST_INVALID = "the stored manifest.json is missing, not valid, or not this item's (id and version); it was left as it is";
+const ICON_APPEARED = 'the public icon appeared while the backfill ran; run it again';
+const ITEM_DELETED = 'the item was deleted while the backfill ran; its public files stay, unreferenced';
+const PATCH_FIELDS = ['packBytes', 'packFileCount', 'iconBytes', 'iconSha256'] as const;
 const STILL_CONFLICTS =
   "the content store still holds files of this pack after cleaning it (another run at the same time?); run the backfill again";
 
@@ -101,8 +104,9 @@ export async function backfillPacks(deps: BackfillPacksDeps): Promise<BackfillRe
     return file;
   };
 
-  const storedManifest = async (itemId: string): Promise<PackManifest> => {
-    const stored = await content.get(packManifestPath(itemId));
+  /** The stored manifest, valid and naming this item's id and version (code review, T010), or an error. */
+  const storedManifest = async (item: ContentItemRecord): Promise<PackManifest> => {
+    const stored = await content.get(packManifestPath(item.id));
     let parsed: unknown;
     try {
       parsed = stored === undefined ? undefined : JSON.parse(Buffer.from(stored.bytes).toString('utf8'));
@@ -110,7 +114,9 @@ export async function backfillPacks(deps: BackfillPacksDeps): Promise<BackfillRe
       parsed = undefined;
     }
     if (parsed === undefined || !validator.packManifest(parsed).valid) throw new Error(STORED_MANIFEST_INVALID);
-    return parsed as PackManifest;
+    const manifest = parsed as PackManifest;
+    if (manifest.itemId !== item.id || manifest.version !== item.version) throw new Error(STORED_MANIFEST_INVALID);
+    return manifest;
   };
 
   const backfillItem = async (item: ContentItemRecord, report: BackfillItemReport): Promise<void> => {
@@ -119,10 +125,13 @@ export async function backfillPacks(deps: BackfillPacksDeps): Promise<BackfillRe
     const needIcon = iconKey !== null && !(await content.exists(iconPath(item.id)));
     const packValuesMissing = item.packBytes === null || item.packFileCount === null;
     const iconValuesMissing = iconKey !== null && (item.iconBytes === null || item.iconSha256 === null);
-    const needRow = needPack || needIcon || packValuesMissing || iconValuesMissing;
+    // The row step runs only for empty values, so the dry run plans exactly what the real run does (code review, T010).
+    const needRow = packValuesMissing || iconValuesMissing;
 
     if (needPack && !(await uploads.exists(item.storageKey))) throw new MissingStoredFile('ZIP', item.storageKey);
     if (needIcon && !(await uploads.exists(iconKey))) throw new MissingStoredFile('icon', iconKey);
+    // Read only, so a dry run checks it too: a manifest the real run would refuse fails here as well.
+    const kept = !needPack && packValuesMissing ? await storedManifest(item) : undefined;
 
     const planned: BackfillStep[] = [...(needPack ? ['extract' as const] : []), ...(needIcon ? ['icon' as const] : []), ...(needRow ? ['row' as const] : [])];
     if (planned.length === 0) {
@@ -158,13 +167,20 @@ export async function backfillPacks(deps: BackfillPacksDeps): Promise<BackfillRe
         report.steps.push('extract');
         patch.packBytes = extracted.manifest.totalBytes;
         patch.packFileCount = extracted.manifest.files.length;
-      } else if (packValuesMissing) {
-        const manifest = await storedManifest(item.id);
-        patch.packBytes = manifest.totalBytes;
-        patch.packFileCount = manifest.files.length;
+      } else if (kept !== undefined) {
+        patch.packBytes = kept.totalBytes;
+        patch.packFileCount = kept.files.length;
       }
       if (needIcon) {
-        const icon = await storePackIcon({ iconPath: await fetchToFile(folder, 'icon', iconKey), itemId: item.id, store: content });
+        let icon: Awaited<ReturnType<typeof storePackIcon>>;
+        try {
+          icon = await storePackIcon({ iconPath: await fetchToFile(folder, 'icon', iconKey), itemId: item.id, store: content });
+        } catch (error: unknown) {
+          if (error instanceof PackConflictError) throw new Error(ICON_APPEARED, { cause: error });
+          // The write may have landed before it failed (a checksum that disagrees): remove it, as the upload does.
+          if (!(error instanceof MissingStoredFile)) await deleteKeys(content, [iconPath(item.id)], { logger });
+          throw error;
+        }
         report.steps.push('icon');
         patch.iconBytes = icon.size;
         patch.iconSha256 = icon.sha256;
@@ -174,12 +190,20 @@ export async function backfillPacks(deps: BackfillPacksDeps): Promise<BackfillRe
         patch.iconBytes = icon.bytes.byteLength;
         patch.iconSha256 = sha256(icon.bytes);
       }
-      // Only the values that were empty: a value already on the row is never overwritten.
-      const changes: ContentItemPatch = Object.fromEntries(
-        Object.entries(patch).filter(([field]) => item[field as keyof ContentItemPatch] === null),
-      );
+      // Only the values that were empty: a value already on the row is never overwritten. One that disagrees with the
+      // pack or icon now in the content store is reported instead, and the row is left as it is (code review, T010).
+      const changes: ContentItemPatch = {};
+      for (const field of PATCH_FIELDS) {
+        const value = patch[field];
+        if (value === undefined) continue;
+        const current = item[field];
+        if (current === null) Object.assign(changes, { [field]: value });
+        else if (current !== value) {
+          throw new Error(`the row's ${field} (${String(current)}) differs from the content store's (${String(value)}); the row was left as it is: check the item by hand`);
+        }
+      }
       if (Object.keys(changes).length > 0) {
-        await repository.update(item.id, changes);
+        if ((await repository.update(item.id, changes)) === undefined) throw new Error(ITEM_DELETED);
         report.steps.push('row');
       }
       report.outcome = 'done';

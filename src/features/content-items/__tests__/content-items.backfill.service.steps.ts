@@ -32,6 +32,8 @@ interface RecordingStore extends ObjectStore {
   writes: string[];
   deletes: string[];
   failUnder?: string;
+  failDeletesUnder?: string;
+  wrongChecksumFor?: string;
 }
 
 const recordingStore = (inner: ObjectStore): RecordingStore => {
@@ -45,7 +47,7 @@ const recordingStore = (inner: ObjectStore): RecordingStore => {
       if (store.failUnder !== undefined && key.startsWith(store.failUnder)) throw new Error('store unavailable');
       const result = await inner.putBytes(key, bytes, contentType, options);
       store.keys.add(key);
-      return result;
+      return key === store.wrongChecksumFor ? { ...result, checksum: 'sha256:0' } : result;
     },
     putStream: async (key, source, contentType, options) => {
       store.writes.push(key);
@@ -61,6 +63,7 @@ const recordingStore = (inner: ObjectStore): RecordingStore => {
     exists: inner.exists,
     delete: async (key) => {
       store.deletes.push(key);
+      if (store.failDeletesUnder !== undefined && key.startsWith(store.failDeletesUnder)) throw new Error('delete refused');
       await inner.delete(key);
       store.keys.delete(key);
     },
@@ -80,6 +83,8 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   let rememberedRows: ContentItemRecord[] = [];
   let seededUploads: Record<string, StoredObject> = {};
   let rows: ContentItemRecord[] = [];
+  let warnings: string[] = [];
+  let deleteDuringRun: string | undefined;
 
   afterEach(() => {
     if (scratch !== '') rmSync(scratch, { recursive: true, force: true });
@@ -96,8 +101,19 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   const run = async (dryRun: boolean): Promise<void> => {
     content.writes = [];
     content.deletes = [];
+    warnings = [];
+    const listed = repository;
+    const repo: BackfillPacksDeps['repository'] = {
+      findAll: async (filter) => {
+        const all = await listed.findAll(filter);
+        if (deleteDuringRun !== undefined) await listed.deleteByIds([deleteDuringRun]);
+        return all;
+      },
+      update: (id, patch) => listed.update(id, patch),
+    };
     report = await backfillPacks({
-      repository,
+      repository: repo,
+      logger: { warn: (msg) => warnings.push(msg), debug: () => undefined },
       uploads,
       content,
       limits: DEFAULT_PACK_LIMITS,
@@ -141,6 +157,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     rows = await repository.findAll();
     extract = undefined;
     report = undefined;
+    deleteDuringRun = undefined;
   });
 
   and(/^a content store holding only "(.*)"$/, async (key: string) => {
@@ -215,6 +232,27 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
       rows = await repository.findAll();
     },
   );
+
+  given(/^the row of "(.*)" records pack bytes (\d+) and (\d+) files$/, async (label: string, bytes: string, files: string) => {
+    await repository.update(toId(label), { packBytes: Number(bytes), packFileCount: Number(files) });
+  });
+
+  given(/^the item "(.*)" has the manifest of the item "(.*)" in the content store$/, async (label: string, other: string) => {
+    const manifest = (await reference(await item(other))).manifest;
+    await content.putBytes(packManifestPath(toId(label)), new Uint8Array(Buffer.from(JSON.stringify(manifest))), 'application/json');
+  });
+
+  given(/^the content store reports a wrong checksum for the icon of "(.*)"$/, (label: string) => {
+    content.wrongChecksumFor = iconPath(toId(label));
+  });
+
+  given(/^the item "(.*)" is deleted while the backfill runs$/, (label: string) => {
+    deleteDuringRun = toId(label);
+  });
+
+  given(/^the content store fails every delete under the pack of "(.*)"$/, (label: string) => {
+    content.failDeletesUnder = packPrefix(toId(label));
+  });
 
   when('the backfill runs', async () => {
     await run(false);
@@ -298,6 +336,19 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     expect(lines.some((line) => line.startsWith(wanted))).toBe(true);
   });
 
+  and(/^the report should have the line "(.*)"$/, async (text: string) => {
+    expect(lines).toContain(await expand(text));
+  });
+
+  and(/^the row of "(.*)" should still record pack bytes (\d+) and (\d+) files$/, async (label: string, bytes: string, files: string) => {
+    const row = await item(label);
+    expect([row.packBytes, row.packFileCount]).toEqual([Number(bytes), Number(files)]);
+  });
+
+  and(/^a warning "(.*)" should have been logged$/, (text: string) => {
+    expect(warnings).toContain(text);
+  });
+
   and(/^the report should start with "(.*)"$/, (text: string) => {
     expect(lines[0]).toBe(text);
   });
@@ -333,7 +384,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   });
 
   and(/^the item "(.*)" should have no public icon$/, async (id: string) => {
-    expect(await content.exists(iconPath(id))).toBe(false);
+    expect(await content.exists(iconPath(toId(id)))).toBe(false);
   });
 };
 

@@ -100,7 +100,7 @@ pass, and committed with the code.
 - [X] T009 Review Important 2: the command's content-store settings skipped the API's checks, so
   `GCS_CONTENT_BUCKET` = the uploads bucket would have written public packs into the private bucket.
   `loadContentStoreConfig` now runs `checkContentSettings`. Scenarios (`env.feature`): same bucket, http public base.
-- [ ] T010 Review nits and QA minor 1, in `content-items.backfill.ts`, `backfill-packs.ts`, `cli.ts` and the
+- [X] T010 Review nits and QA minor 1, in `content-items.backfill.ts`, `backfill-packs.ts`, `cli.ts` and the
   contract: the dry run plans the row step only for empty values and checks a stored manifest it would use; a stored
   manifest must name the item's id and version; an icon write that fails after landing is removed; row values that
   differ from the content store fail the item (the row is left as it is); a row deleted during the run fails the
