@@ -33,7 +33,7 @@ written first and seen to fail.
 
 ## Phase 1: Foundation
 
-- [ ] T001 [US4] Object store `list(prefix)` (FR-015; research R3). `feat`.
+- [X] T001 [US4] Object store `list(prefix)` (FR-015; research R3). `feat`.
   - **Red first** `src/shared/storage/__tests__/object-store.service.feature` (memory and local drivers): keys under a
     prefix, sorted; none for an unknown prefix; `.type` sidecars never listed (local); a deleted key is no longer
     listed. `gcs-object-store.service.feature`: the driver asks the bucket for the prefix and answers the names sorted.

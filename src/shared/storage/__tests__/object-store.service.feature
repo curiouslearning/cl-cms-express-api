@@ -171,3 +171,20 @@ Feature: Object store
     Given a in-memory object store
     When I store the bytes "x" as "static/packs/AbC/files/a.png" with type "image/png"
     Then the store should refuse the key
+
+  Scenario Outline: Listing a prefix answers its keys, sorted (spec 035)
+    Given a <kind> object store
+    When I store the bytes "m" as "static/packs/p1/manifest.json" with type "application/json"
+    And I store the bytes "b" as "static/packs/p1/files/b/2.png" with type "image/png"
+    And I store the bytes "a" as "static/packs/p1/files/a.png" with type "image/png"
+    And I store the bytes "o" as "static/packs/p10/manifest.json" with type "application/json"
+    And I store the bytes "i" as "static/icons/p1.png" with type "image/png"
+    Then listing "static/packs/p1/" should give "static/packs/p1/files/a.png, static/packs/p1/files/b/2.png, static/packs/p1/manifest.json"
+    And listing "static/packs/none/" should give nothing
+    When I delete "static/packs/p1/files/a.png" twice
+    Then listing "static/packs/p1/" should give "static/packs/p1/files/b/2.png, static/packs/p1/manifest.json"
+
+    Examples:
+      | kind      |
+      | in-memory |
+      | local     |

@@ -16,9 +16,14 @@ export function fakeGcsBucket(
   failures: { readCode?: number },
   reads: { downloads: number } = { downloads: 0 },
   writes: GcsWriteOptions[] = [],
+  prefixes: string[] = [],
 ): GcsBucket {
   const notFound = (): Error => Object.assign(new Error('No such object'), { code: 404 });
   return {
+    getFiles: ({ prefix }) => {
+      prefixes.push(prefix);
+      return Promise.resolve([[...objects.keys()].filter((name) => name.startsWith(prefix)).map((name) => ({ name }))]);
+    },
     file: (name): GcsFile => {
       // A fresh File knows nothing about its object until a call fills this in (as in the real client).
       let metadata: { md5Hash?: string } = {};
