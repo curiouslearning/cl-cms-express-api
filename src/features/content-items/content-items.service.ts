@@ -28,7 +28,8 @@ export interface ContentItemsService {
   promote: (id: string, by: string) => Promise<PromotionResult>;
   demote: (id: string, options: { dryRun: boolean; by: string }) => Promise<DemotionResult>;
   findSuperseded: () => Promise<SupersededReport>;
-  removeSuperseded: () => Promise<SupersededReport>;
+  /** Removes the superseded versions and deletes kept public files nobody uses any more (spec 035); `by` is recorded. */
+  removeSuperseded: (by: string) => Promise<SupersededReport>;
   /**
    * Deletes one version (spec 035, CLT-213 AC10-AC12): refused (409 `VERSION_IS_LIVE`) when the live revision uses it,
    * unless `force`; its public files stay while a recent revision uses them.
@@ -44,8 +45,6 @@ export interface ContentItemsServiceDeps {
   repository: ContentItemsRepository;
   engines: Pick<EnginesRepository, 'findAll' | 'findCores'>;
   languages: Pick<LanguagesRepository, 'findAll'>;
-  /** `engine|book|lang|version` keys pinned by manifest entries; supplied by the manifests feature. */
-  listPinnedVersions: () => Promise<Set<string>>;
   /** Spec 035: the pack versions the live and the recent revisions use; supplied by the revisions feature. */
   packReferences: () => Promise<PackReferences>;
   /** Spec 035: deleted versions whose public files are not all deleted yet. */
@@ -60,6 +59,9 @@ export interface ContentItemsServiceDeps {
   now?: () => Date;
 }
 
+/** How many of the newest versions of a slot the clean-up always keeps (spec 035, CLT-213 AC13). */
+export const KEEP_NEWEST = 2;
+
 export const pinKey = (engineSlug: string, bookSlug: string, langCode: string, version: number): string =>
   `${engineSlug}|${bookSlug}|${langCode}|${String(version)}`;
 
@@ -67,7 +69,6 @@ export function createContentItemsService({
   repository,
   engines,
   languages,
-  listPinnedVersions,
   packReferences,
   pendingDeletions,
   objects,
@@ -131,18 +132,23 @@ export function createContentItemsService({
       : rows.filter((row) => row.kind === 'lang' && row.bookSlug === item.bookSlug);
   };
 
-  const superseded = async (): Promise<{ scanned: number; rows: ContentItemRecord[] }> => {
-    const [all, pinned] = await Promise.all([repository.findAll(), listPinnedVersions()]);
-    const latest = new Map<string, number>();
-    for (const row of all) latest.set(logicalKey(row), Math.max(latest.get(logicalKey(row)) ?? 0, row.version));
-    // Only older development versions go; production rows and manifest-pinned versions always stay.
-    const rows = all.filter(
-      (row) =>
-        row.status === 'development' &&
-        row.version < (latest.get(logicalKey(row)) ?? 0) &&
-        !pinned.has(pinKey(row.engineSlug, row.bookSlug, row.langCode, row.version)),
-    );
-    return { scanned: all.length, rows };
+  /**
+   * Spec 035 (CLT-213 AC13): a version is superseded when it is development (production stays until CLT-223 retires the
+   * old flow), not among the newest 2 versions of its slot, and unused by the last 10 revisions. Manifest pins play no
+   * part any more.
+   */
+  const superseded = async (): Promise<{ scanned: number; rows: ContentItemRecord[]; all: ContentItemRecord[]; references: PackReferences }> => {
+    const [all, references] = await Promise.all([repository.findAll(), packReferences()]);
+    const slots = new Map<string, ContentItemRecord[]>();
+    for (const row of all) slots.set(logicalKey(row), [...(slots.get(logicalKey(row)) ?? []), row]);
+    const newest = new Set<string>();
+    for (const versions of slots.values()) {
+      // Newest first, the greater id winning a tie: the order pickLiveVersion uses (spec 029).
+      const ordered = [...versions].sort((a, b) => b.version - a.version || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0));
+      for (const row of ordered.slice(0, KEEP_NEWEST)) newest.add(row.id);
+    }
+    const rows = all.filter((row) => row.status === 'development' && !newest.has(row.id) && !references.recent.has(row.id));
+    return { scanned: all.length, rows, all, references };
   };
 
   /** Best effort: a file that cannot be deleted is logged, never surfaced to the caller (FR-011). */
@@ -265,11 +271,22 @@ export function createContentItemsService({
       return icon;
     },
 
-    removeSuperseded: async () => {
-      const { scanned, rows } = await superseded();
+    removeSuperseded: async (by) => {
+      const { scanned, rows, all, references } = await superseded();
       const result = await report(scanned, rows);
+      const at = now();
+      // Recorded first, like a single delete, so public files that cannot be deleted now are tried again next time.
+      for (const row of rows) await pendingDeletions.add({ itemId: row.id, deletedBy: by, deletedAt: at });
       await repository.deleteByIds(rows.map((row) => row.id));
       await deleteObjects(rows);
+      const removed = new Set(rows.map((row) => row.id));
+      for (const row of rows) await clearPublicFiles(row.id);
+      // Kept public files of earlier deletes (spec 035 FR-014): gone once the row is gone and no recent revision uses them.
+      const remaining = new Set(all.map((row) => row.id));
+      for (const deletion of await pendingDeletions.findAll()) {
+        if (removed.has(deletion.itemId) || remaining.has(deletion.itemId) || references.recent.has(deletion.itemId)) continue;
+        await clearPublicFiles(deletion.itemId);
+      }
       if (rows.length > 0) await onChange('superseded versions removed');
       return result;
     },

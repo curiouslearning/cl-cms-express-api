@@ -144,7 +144,6 @@ const steps: StepDefinitions = ({ given, when, then }) => {
       repository,
       engines,
       languages: createMockLanguagesRepository(),
-      listPinnedVersions: () => Promise.resolve(new Set()),
       packReferences: () => Promise.resolve({ liveRevision: null, live: new Set<string>(), recent: new Set<string>() }),
       pendingDeletions: createMockPendingPackDeletionsRepository(),
     });

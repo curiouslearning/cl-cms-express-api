@@ -18,24 +18,21 @@ import { createContentItemsService } from '../content-items.service';
 import { createSemaphore } from '../content-items.packs';
 import { createUploadService, type UploadClaim, type UploadService } from '../content-items.uploads';
 import type { ContentItemRecord } from '../content-items.repository';
-import type { DemotionResult, PromotionResult, SupersededReport } from '../content-items.types';
+import type { DemotionResult, PromotionResult } from '../content-items.types';
 
 const feature = loadFeature(featurePath(__dirname, 'content-items.service.feature'));
 
 defineFeature(feature, (test) => {
   let repository: ContentItemsRepository;
   let clock: Date;
-  let pinned: Set<string>;
   let promotion: PromotionResult;
   let demotion: DemotionResult;
-  let removed: SupersededReport;
 
   const service = () =>
     createContentItemsService({
       repository,
       engines: createMockEnginesRepository(),
       languages: createMockLanguagesRepository(),
-      listPinnedVersions: () => Promise.resolve(pinned),
       packReferences: () => Promise.resolve({ liveRevision: null, live: new Set<string>(), recent: new Set<string>() }),
       pendingDeletions: createMockPendingPackDeletionsRepository(),
       now: () => clock,
@@ -44,7 +41,6 @@ defineFeature(feature, (test) => {
   beforeEach(() => {
     repository = createMockContentItemsRepository();
     clock = new Date();
-    pinned = new Set();
   });
 
   test('Promotion stamps who promoted and when, and demotes the previous production version', ({ given, when, then, and }) => {
@@ -65,19 +61,6 @@ defineFeature(feature, (test) => {
       expect(row?.status).toBe(status);
       expect(row?.demotedAt?.toISOString()).toBe(iso);
       expect(row?.promotedAt).toBeNull();
-    });
-  });
-
-  test('Cleanup never deletes a manifest-pinned version', ({ given, when, then }) => {
-    given(/^manifests pin "(.*)" and "(.*)"$/, (first: string, second: string) => {
-      pinned = new Set([first, second]);
-    });
-    when('I remove superseded development versions', async () => {
-      removed = await service().removeSuperseded();
-    });
-    then('no items should have been removed', async () => {
-      expect(removed.items).toHaveLength(0);
-      expect(await repository.findAll()).toHaveLength(13);
     });
   });
 
@@ -175,7 +158,6 @@ defineFeature(feature, (test) => {
         repository: uploadRepository,
         engines,
         languages: createMockLanguagesRepository(),
-        listPinnedVersions: () => Promise.resolve(new Set()),
         packReferences: () => Promise.resolve({ liveRevision: null, live: new Set<string>(), recent: new Set<string>() }),
         pendingDeletions: createMockPendingPackDeletionsRepository(),
       });

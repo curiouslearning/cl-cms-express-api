@@ -80,13 +80,14 @@ export function createContentItemsRouter(
     res.json(await service.list(contentItemFilterSchema.parse(req.query)));
   });
 
-  // Superseded development versions: GET previews, DELETE removes them.
+  // Superseded versions (spec 035): GET previews, DELETE removes them. Older than the newest 2 of their slot, development,
+  // and unused by the last 10 revisions.
   router.get('/superseded', async (_req, res) => {
     res.json(await service.findSuperseded());
   });
 
-  router.delete('/superseded', editorOnly, async (_req, res) => {
-    await service.removeSuperseded();
+  router.delete('/superseded', editorOnly, async (req, res) => {
+    await service.removeSuperseded(currentUser(req).email);
     res.status(204).end();
   });
 

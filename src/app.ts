@@ -472,7 +472,6 @@ export function buildCms({
         repository: repos.contentItems,
         engines: repos.engines,
         languages: repos.languages,
-        listPinnedVersions: manifests.pinnedVersions,
         // Spec 035 (CLT-213): deletes keep what the live and the last 10 revisions use.
         packReferences: createRevisionPackReferences(repos.revisions),
         pendingDeletions: repos.pendingPackDeletions,

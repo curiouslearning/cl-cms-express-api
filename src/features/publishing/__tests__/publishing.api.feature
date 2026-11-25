@@ -153,7 +153,7 @@ Feature: Publishing API
       | PATCH  | /api/content-items/c0000000-0000-4000-8000-000000000005            | {"versionNotes": "Checked"}                            | 200    |
       | POST   | /api/content-items/c0000000-0000-4000-8000-000000000005/promotion  | none                                                   | 200    |
       | POST   | /api/content-items/c0000000-0000-4000-8000-000000000003/demotion   | none                                                   | 200    |
-      | DELETE | /api/content-items/superseded                                      | none                                                   | 204    |
+      | DELETE | /api/content-items/c0000000-0000-4000-8000-000000000006            | none                                                   | 204    |
 
   Scenario: Reading data does not schedule a rebuild
     Given I am signed in as an editor

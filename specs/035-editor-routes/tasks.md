@@ -94,7 +94,7 @@ written first and seen to fail.
     `pending`, `contentObjects`), `content-items.routes.ts`, `content-items.validation.ts`, `index.ts`, `src/app.ts`
     (wire `createRevisionPackReferences`), `docs/openapi.yaml`, `test/support/api-steps.ts`.
 
-- [ ] T008 [US5] Clean-up keeps the newest 2 and the last 10 revisions, sweeps kept public files (AC13). `feat`.
+- [X] T008 [US5] Clean-up keeps the newest 2 and the last 10 revisions, sweeps kept public files (AC13). `feat`.
   - **Red first** `content-items.service.feature` / `content-items.cleanup.api.feature`: 4 development versions → 1-2 go
     with private and public files; one used by a recent revision stays; pins play no part; production stays; pending
     deletion no longer used → public files deleted, no longer pending; still used → stays pending; GET previews the

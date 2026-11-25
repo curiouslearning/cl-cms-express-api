@@ -886,7 +886,8 @@ paths:
     get:
       tags: [content]
       operationId: previewSupersededContent
-      summary: Older development versions that clean-up would remove (never production or pinned)
+      summary: "Versions the clean-up would remove (CLT-213): development, older than the newest 2 of their slot, unused by the last 10 revisions"
+      description: Production versions stay until the old publishing flow is removed (CLT-223). Manifest pins play no part.
       x-roles: [admin, user, contributor]
       responses:
         '200':
@@ -898,7 +899,10 @@ paths:
     delete:
       tags: [content]
       operationId: removeSupersededContent
-      summary: Remove superseded development versions (reconciles all-development; schedules a rebuild)
+      summary: "Remove superseded versions with their stored and public files (CLT-213; reconciles all-development; schedules a rebuild)"
+      description: >-
+        Removes what the preview lists. It also deletes the kept public files of earlier version deletes once no
+        revision in the last 10 uses them.
       x-roles: [admin, user]
       responses:
         '204': { description: Removed. }

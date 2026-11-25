@@ -7,11 +7,6 @@ Feature: Content items service
     Then the promoted item should be in production, promoted by "editor@example.org" at "2026-10-01T09:00:00.000Z"
     And the item "c0000000-0000-4000-8000-000000000003" should be stored as "development" demoted at "2026-10-01T09:00:00.000Z"
 
-  Scenario: Cleanup never deletes a manifest-pinned version
-    Given manifests pin "ftm||fr|1" and "crwp|my-family|sw|1"
-    When I remove superseded development versions
-    Then no items should have been removed
-
   Scenario: Demoting a language pack cascades to nothing
     When "editor@example.org" demotes the item "c0000000-0000-4000-8000-000000000004"
     Then no dependent items should have been demoted
