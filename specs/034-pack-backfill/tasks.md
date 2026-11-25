@@ -33,7 +33,7 @@ pass, and committed with the code.
 
 ## Phase 2: Foundation
 
-- [ ] T002 [US1] The repository's update accepts the pack values: `ContentItemPatch` gains `packBytes`,
+- [X] T002 [US1] The repository's update accepts the pack values: `ContentItemPatch` gains `packBytes`,
   `packFileCount`, `iconBytes`, `iconSha256` (`src/features/content-items/content-items.repository.ts`).
   - Scenario (`content-items.repository.feature` + `.contract.ts`, mock in `npm test`, Postgres in `test:db`):
     "Updating an item records its pack values and keeps the rest".

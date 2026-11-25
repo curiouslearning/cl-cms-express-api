@@ -15,6 +15,11 @@ export type ContentItemPatch = Partial<
     | 'demotedAt'
     | 'lastPromotedBy'
     | 'lastPromotedAt'
+    // Set by the pack backfill (spec 034) on items uploaded before spec 028.
+    | 'packBytes'
+    | 'packFileCount'
+    | 'iconBytes'
+    | 'iconSha256'
   >
 >;
 

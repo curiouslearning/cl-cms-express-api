@@ -60,3 +60,9 @@ Feature: Content items repository contract
     When I insert the item "t-pack" created at "2026-11-18T10:00:00.000Z" with icon SHA-256 "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08", pack bytes 3000000000, 1200 files and icon bytes 2048
     And I insert the item "t-none" created at "2026-11-18T10:00:01.000Z" without pack statistics
     Then the items "t-pack" and "t-none" should read back exactly as inserted
+
+  Scenario: Updating an item records its pack values and keeps the rest (spec 034)
+    Given I remember the item "04"
+    When I record pack bytes 3000000000, 1200 files, icon bytes 2048 and icon SHA-256 "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08" on the item "04"
+    Then the update should return the item "04" with those pack values and every other value as remembered
+    And reading the item "04" should give the same
