@@ -75,8 +75,15 @@ pass, and committed with the code.
 
 ## Phase 6: Before merge
 
-- [ ] T006 QA verification by an independent agent: every acceptance scenario against code and tests, the four gates
+- [X] T006 QA verification by an independent agent: every acceptance scenario against code and tests, the four gates
   and the build. Findings become new tasks (T008 onward), one commit each.
+  - **Done** 2026-11-25 by an independent verifier agent (not the implementer): **PASS WITH ISSUES**, no blocker or
+    major. Re-ran the backfill service scenarios (14/14), the backfill-packs Postgres scenarios (17/17) and
+    `npm run build` (`dist/server.js`, `dist/db.js`); every AC and FR verified, AC6 partial only because the VM commands
+    cannot run here (they are the register-library commands with the command name changed; Miguel runs them).
+  - Minor 1 (the stderr line differs from the contract) → T010. Minor 2 (a dry run cannot see a ZIP the real run will
+    refuse), minor 4 (two runs at once) and residual risks: documented; minor 4 is fixed by T008. Minor 3 (VM commands
+    unverified): Miguel action. Minor 5 (T005 uncommitted at the time): committed as `5a41447`.
 - [ ] T007 Code review of the branch diff by an independent reviewer; real findings become new tasks.
 
 ## Dependencies
