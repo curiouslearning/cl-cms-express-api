@@ -57,6 +57,17 @@ Feature: db backfill-packs on Postgres (spec 034, CLT-205)
     Then it should fail with exit code 7 naming "the schema is not at head"
     And the content store should be empty
 
+  Scenario: A second run while one holds the lock refuses, exit code 1, before anything is written (code review, T008)
+    Given another session holds the backfill-packs lock
+    When I run backfill-packs with the arguments ""
+    Then it should fail with exit code 1 naming "another backfill-packs is running on this database"
+    And the content store should be empty
+    And no row should have pack values
+    When that session releases the lock
+    And I run backfill-packs with the arguments ""
+    Then it should not have failed
+    And the report should mention "done: 13, skipped: 0, failed: 0, missing: 0"
+
   Scenario: Wrong flags are a usage error, exit code 2
     When I run backfill-packs with the arguments "--force"
     Then it should fail with exit code 2 naming "usage: db backfill-packs"

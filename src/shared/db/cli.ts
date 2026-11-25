@@ -43,6 +43,8 @@ export interface DbCommand {
   local: boolean;
   /** Open the configured object store (otherwise touching `objects` is a programming error). */
   objects: boolean;
+  /** Connections the command's pool may open (default 1; backfill-packs holds its lock on a second one). */
+  connections?: number;
   /** Does the work; a returned string is appended to the report. */
   run: (context: DbCommandContext) => Promise<string | undefined>;
 }
@@ -287,6 +289,7 @@ export function backfillPacksCommand({
   return {
     local: false,
     objects: true,
+    connections: 2,
     run: ({ db, objects, env, args }) =>
       runBackfillPacks(db, args, objects, {
         confirm: async (database, given) => {
@@ -386,7 +389,7 @@ export async function runDbCommand(
   const config = loadDatabaseConfig(source);
   if (entry.local) assertLocalDatabase(config, `db:${command}`);
   const objects = entry.objects ? await createConfiguredObjectStore(loadObjectStoreConfig(source)) : NO_OBJECTS;
-  const database = await openDatabase({ ...config, poolMax: 1 }, createConnector ? { createConnector } : {});
+  const database = await openDatabase({ ...config, poolMax: entry.connections ?? 1 }, createConnector ? { createConnector } : {});
   let detail: string | undefined;
   try {
     // The authoritative check, before any write: a proxy can make a Cloud SQL instance look local, on any port.

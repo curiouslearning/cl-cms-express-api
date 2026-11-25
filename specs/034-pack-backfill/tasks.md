@@ -92,7 +92,7 @@ pass, and committed with the code.
 
 ## Phase 7: Review and QA findings
 
-- [ ] T008 Review Important 1: two runs at once could delete a pack the other run was completing (the clean step), leaving
+- [X] T008 Review Important 1: two runs at once could delete a pack the other run was completing (the clean step), leaving
   a manifest over missing files that every later run skips. The command now runs under a transaction-level Postgres
   advisory lock on a connection of its own (`runExclusively`, two pool connections for this command); a second run
   exits 1 before anything is done. The only other writer of a pack's keys is that item's own upload, which finishes

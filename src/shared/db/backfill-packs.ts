@@ -1,4 +1,5 @@
 import { parseArgs } from 'node:util';
+import { sql } from 'drizzle-orm';
 import { z } from 'zod';
 import {
   backfillNeedsAttention,
@@ -52,6 +53,23 @@ export function parseBackfillPacksArgs(args: readonly string[]): BackfillPacksFl
   };
 }
 
+/** The advisory lock every backfill-packs run holds on its database: one run at a time (code review, T008). */
+export const BACKFILL_PACKS_LOCK = 'cl-cms:backfill-packs';
+
+/**
+ * Runs `work` while holding a transaction-level advisory lock on `name`, or returns `{ locked: false }` at once when
+ * another session holds it. The lock lives on the transaction's own connection, which stays checked out for the whole
+ * run (the pool's idle timeout cannot close it), and ends with the transaction, also when the process dies. Needs a
+ * pool of at least two connections: `work` uses the other one.
+ */
+export async function runExclusively<T>(db: Database, name: string, work: () => Promise<T>): Promise<{ locked: false } | { locked: true; value: T }> {
+  return db.transaction(async (tx) => {
+    const result = await tx.execute<{ locked: boolean }>(sql`select pg_try_advisory_xact_lock(hashtext(${name})) as locked`);
+    if (result.rows[0]?.locked !== true) return { locked: false as const };
+    return { locked: true as const, value: await work() };
+  });
+}
+
 export interface BackfillPacksDeps {
   /** The `--deployment` check (the command wires confirmDeployment). */
   confirm: (db: Database, given: string | undefined) => Promise<void>;
@@ -64,8 +82,8 @@ export interface BackfillPacksDeps {
 }
 
 /**
- * Runs the command: flags (2), deployment (5), schema at head (6, 7), then the backfill over the uploads store and the
- * content store. Returns the report; when an item failed or misses a stored file, throws exit 1 with the report.
+ * Runs the command: flags (2), deployment (5), schema at head (6, 7), the lock (1 when another run holds it), then the
+ * backfill over the uploads store and the content store. Returns the report; when an item failed or misses a stored file, throws exit 1 with the report.
  */
 export async function runBackfillPacks(
   db: Database,
@@ -76,13 +94,20 @@ export async function runBackfillPacks(
   const flags = parseBackfillPacksArgs(args);
   await confirm(db, flags.deployment);
   await assertAtHead(db);
-  const report = await backfillPacks({
-    repository: createPostgresContentItemsRepository(db),
-    uploads,
-    content: await openContent(),
-    limits: limits(),
-    dryRun: flags.dryRun,
-  });
+  const content = await openContent();
+  const run = await runExclusively(db, BACKFILL_PACKS_LOCK, () =>
+    backfillPacks({
+      repository: createPostgresContentItemsRepository(db),
+      uploads,
+      content,
+      limits: limits(),
+      dryRun: flags.dryRun,
+    }),
+  );
+  if (!run.locked) {
+    throw new DbCommandError('another backfill-packs is running on this database; nothing was done (run it again once that one ends)', DB_EXIT.failed);
+  }
+  const report = run.value;
   const lines = formatBackfillReport(report).join('\n');
   if (backfillNeedsAttention(report)) {
     const count = report.items.filter((item) => item.outcome === 'failed' || item.outcome === 'missing').length;

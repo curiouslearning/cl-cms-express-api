@@ -9,6 +9,7 @@ import { featurePath } from '@test/support/test-app';
 import { contentItemBlobs, seedContentItems } from '@/features/content-items';
 import { assertContentKey, iconPath, packManifestPath, type PackManifest } from '@/features/v2-format';
 import { createLocalObjectStore, type ObjectStore } from '@/shared/storage/object-store';
+import { BACKFILL_PACKS_LOCK, runExclusively } from '../backfill-packs';
 import { backfillPacksCommand, runDbCommand } from '../cli';
 import { createDatabase, type DatabaseHandle } from '../client';
 import { markDeployment } from '../deployment';
@@ -40,8 +41,12 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   let report = '';
   let failure: string | undefined;
   let thrown: unknown;
+  let holder: { release: () => void; done: Promise<unknown> } | undefined;
 
   afterEach(async () => {
+    holder?.release();
+    await holder?.done;
+    holder = undefined;
     await handle?.close();
     await scratch?.drop();
     handle = undefined;
@@ -84,6 +89,29 @@ const steps: StepDefinitions = ({ given, when, then }) => {
 
   given(/^the database is marked as "(.*)"$/, async (name: string) => {
     if (name !== '') await markDeployment(db(), name);
+  });
+
+  given('another session holds the backfill-packs lock', async () => {
+    let release = (): void => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let acquired = (): void => undefined;
+    const ready = new Promise<void>((resolve) => {
+      acquired = resolve;
+    });
+    const done = runExclusively(db(), BACKFILL_PACKS_LOCK, async () => {
+      acquired();
+      await held;
+    });
+    holder = { release, done };
+    await Promise.race([ready, done]);
+  });
+
+  when('that session releases the lock', async () => {
+    holder?.release();
+    expect(await holder?.done).toEqual({ locked: true, value: undefined });
+    holder = undefined;
   });
 
   given('the schema is rolled back one migration', async () => {
