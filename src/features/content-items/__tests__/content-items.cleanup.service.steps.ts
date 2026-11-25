@@ -39,20 +39,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     for (const key of publicKeys(id)) await store.putBytes(key, Buffer.from('x'), 'application/octet-stream');
   };
 
-  given(/^the "(.*)" "(.*)" language pack versions:$/, (engine: string, lang: string, table: Record<string, string>[]) => {
-    const base = contentItemsFixtures().find((row) => row.id === CONTENT_ITEM_IDS.ftmFrV1);
-    if (!base) throw new Error('No French fixture');
-    const rows: ContentItemRecord[] = table.map((row, i) => ({
-      ...base,
-      id: row['id'] ?? '',
-      engineSlug: engine,
-      langCode: lang,
-      version: Number(row['version']),
-      status: (row['status'] || 'development') as ContentStatus,
-      storageKey: `zips/${row['id'] ?? ''}.zip`,
-      iconStorageKey: null,
-      createdAt: new Date(Date.UTC(2026, 10, 1 + i)),
-    }));
+  const seed = (rows: ContentItemRecord[]): void => {
     ids = rows.map((row) => row.id);
     repository = createMockContentItemsRepository(rows);
     pending = createMockPendingPackDeletionsRepository();
@@ -66,6 +53,38 @@ const steps: StepDefinitions = ({ given, when, then }) => {
         await inner.delete(key);
       },
     };
+  };
+
+  const record = (row: Record<string, string>, i: number, slot: Pick<ContentItemRecord, 'kind' | 'engineSlug' | 'bookSlug' | 'langCode'>): ContentItemRecord => {
+    const base = contentItemsFixtures().find((candidate) => candidate.id === CONTENT_ITEM_IDS.ftmFrV1);
+    if (!base) throw new Error('No French fixture');
+    return {
+      ...base,
+      ...slot,
+      id: row['id'] ?? '',
+      version: Number(row['version']),
+      status: (row['status'] || 'development') as ContentStatus,
+      storageKey: `zips/${row['id'] ?? ''}.zip`,
+      iconStorageKey: null,
+      createdAt: new Date(Date.UTC(2026, 10, 1 + i)),
+    };
+  };
+
+  given(/^the "(.*)" "(.*)" language pack versions:$/, (engine: string, lang: string, table: Record<string, string>[]) => {
+    seed(table.map((row, i) => record(row, i, { kind: 'lang', engineSlug: engine, bookSlug: '', langCode: lang })));
+  });
+
+  given('the pack versions:', (table: Record<string, string>[]) => {
+    seed(
+      table.map((row, i) =>
+        record(row, i, {
+          kind: row['kind'] as ContentItemRecord['kind'],
+          engineSlug: row['engine'] ?? '',
+          bookSlug: row['book'] ?? '',
+          langCode: row['lang'] ?? '',
+        }),
+      ),
+    );
   });
 
   given('every version has public files', async () => {

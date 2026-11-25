@@ -100,3 +100,20 @@ written first and seen to fail.
     deletion no longer used → public files deleted, no longer pending; still used → stays pending; GET previews the
     same set.
   - **Change**: `content-items.service.ts` (drop `listPinnedVersions`), `src/app.ts`, `docs/openapi.yaml` summaries.
+
+## Phase 4: QA and review findings
+
+- [X] T009 [US5] Prove the clean-up's "newest 2" is per slot (QA finding 1, AC13). `test`.
+  - **Red first** (the check: a service scenario that fails when the slot key drops the language, book or kind)
+    `content-items.cleanup.service.feature`: slots `lang ftm fr`, `lang ftm es`, `lang crwp/the-cat en`, `core crwp/the-cat`
+    with 3 versions each, plus `engine ftm` with 2 → each slot keeps its own newest 2.
+
+- [ ] T010 [US4, US5] Never delete public files a publish may still list (review finding "important", QA findings 2 and
+  4; FR-012, FR-014). `fix`.
+  - **Red first** `revisions.references.feature`: a running publish (within 10 minutes) is reported, a stale one is not.
+    `content-items.cleanup.service.feature` and a new `content-items.delete.service.feature`: while a publish runs, a
+    delete or the clean-up keeps the public files and the deletion pending; a revision published between the first
+    read and the row delete keeps them too (the references are read again after the row is deleted); a public file that
+    cannot be deleted in a single delete leaves it pending.
+  - **Change**: `PackReferences.publishRunning`; `createRevisionPackReferences(repository, now)`; `deleteVersion` and
+    `removeSuperseded` re-read the references after deleting rows; `src/app.ts`; research R9.

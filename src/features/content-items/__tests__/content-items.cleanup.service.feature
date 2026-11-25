@@ -79,3 +79,26 @@ Feature: Which versions the clean-up removes (spec 035, CLT-213 AC13, FR-013, FR
     Then the versions left should be "v2, v3"
     And the pending deletions should be "v1"
     And "v1" should be pending as deleted by "editor@curiouslearning.org"
+
+  Scenario: Each slot keeps its own newest 2: language, book and kind all count (T009)
+    Given the pack versions:
+      | id      | kind   | engine | book    | lang | version |
+      | fr-1    | lang   | ftm    |         | fr   | 1       |
+      | fr-2    | lang   | ftm    |         | fr   | 2       |
+      | fr-3    | lang   | ftm    |         | fr   | 3       |
+      | es-1    | lang   | ftm    |         | es   | 1       |
+      | es-2    | lang   | ftm    |         | es   | 2       |
+      | es-3    | lang   | ftm    |         | es   | 3       |
+      | cat-1   | lang   | crwp   | the-cat | en   | 1       |
+      | cat-2   | lang   | crwp   | the-cat | en   | 2       |
+      | cat-3   | lang   | crwp   | the-cat | en   | 3       |
+      | dog-1   | lang   | crwp   | the-dog | en   | 1       |
+      | dog-2   | lang   | crwp   | the-dog | en   | 2       |
+      | core-1  | core   | crwp   | the-cat |      | 1       |
+      | core-2  | core   | crwp   | the-cat |      | 2       |
+      | core-3  | core   | crwp   | the-cat |      | 3       |
+      | eng-1   | engine | ftm    |         |      | 1       |
+      | eng-2   | engine | ftm    |         |      | 2       |
+    When the clean-up runs
+    Then the versions left should be "cat-2, cat-3, core-2, core-3, dog-1, dog-2, eng-1, eng-2, es-2, es-3, fr-2, fr-3"
+
