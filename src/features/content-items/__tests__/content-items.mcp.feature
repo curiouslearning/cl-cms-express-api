@@ -3,7 +3,8 @@ Feature: Inventory tools: game library versions and their notes (CLT-159)
   live fields (PIN P1): `newest` (the newest version of its slot, what the next Publish ships, from pickLiveVersion)
   and `inLiveRevision` (the live revision uses it, what devices get now). In the mock data Feed The Monster's French
   pack has versions 1 (c0000000-0000-4000-8000-000000000005) and 2 (…006); English has 1 (…003) and 2 (…012); the FTM
-  engine has 1 (…001) and 2 (…002).
+  engine has 1 (…001) and 2 (…002). Curious Reader (crwp) has two books, each a slot of its own: the-cat (core v1 …008,
+  English v1 …009) and my-family (core v1 …010, Swahili v1 …011 and v2 …013).
 
   @tool:content_items_list
   Scenario: The tool returns what GET /api/content-items returns, plus the live fields
@@ -76,6 +77,18 @@ Feature: Inventory tools: game library versions and their notes (CLT-159)
     When I call the tool "content_items_get" with {"id":"c0000000-0000-4000-8000-000000000002"}
     Then the result "inLiveRevision" equals true
 
+  @tool:content_items_list @tool:content_items_get
+  Scenario: Each book is a slot of its own, in the list and for one version
+    Given an "upload" token owned by a "contributor"
+    When I call the tool "content_items_list" with {"engineSlug":"crwp"}
+    Then the version "c0000000-0000-4000-8000-000000000008" in the result "contentItems" has "newest" equal to true
+    And the version "c0000000-0000-4000-8000-000000000010" in the result "contentItems" has "newest" equal to true
+    And the version "c0000000-0000-4000-8000-000000000009" in the result "contentItems" has "newest" equal to true
+    And the version "c0000000-0000-4000-8000-000000000013" in the result "contentItems" has "newest" equal to true
+    And the version "c0000000-0000-4000-8000-000000000011" in the result "contentItems" has "newest" equal to false
+    When I call the tool "content_items_get" with {"id":"c0000000-0000-4000-8000-000000000008"}
+    Then the result "newest" equals true
+
   @tool:content_items_list
   Scenario: The listing explains status, newest and inLiveRevision
     Given an "upload" token owned by a "contributor"
@@ -141,6 +154,22 @@ Feature: Inventory tools: game library versions and their notes (CLT-159)
     Given an "edit" token owned by an "admin"
     When I call the tool "content_items_update_notes" with {"id":"c0000000-0000-4000-8000-000000000006","versionNotes":""}
     Then the result "versionNotes" equals ""
+
+  @tool:content_items_update_notes
+  Scenario: A notes edit schedules the same rebuild as PATCH /api/content-items/:id (FR-011)
+    Given an "edit" token owned by a "user"
+    And the rebuild request id is read before the call
+    When I call the tool "content_items_update_notes" with {"id":"c0000000-0000-4000-8000-000000000005","versionNotes":"Checked"}
+    Then the result is not an error
+    And the rebuild request id should have gone up by one
+
+  @tool:content_items_update_notes
+  Scenario: Notes of 2,000 characters are stored; 2,001 is a VALIDATION error (FR-011)
+    Given an "edit" token owned by an "admin"
+    When notes of 2000 characters are sent to "content_items_update_notes" for the version "c0000000-0000-4000-8000-000000000006"
+    Then the result is not an error
+    When notes of 2001 characters are sent to "content_items_update_notes" for the version "c0000000-0000-4000-8000-000000000006"
+    Then the result is an error "VALIDATION"
 
   @tool:content_items_update_notes
   Scenario Outline: Missing notes, or anything besides them, is a VALIDATION error

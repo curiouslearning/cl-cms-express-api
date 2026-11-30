@@ -99,6 +99,16 @@ refactor (one `steered` helper instead of one in each of the three tool files) i
   scenario now fails on any `upload` or `edit` tool whose name starts with `revisions_`, `publishing_` or
   `v2_publish_`; a fixture scenario shows `revisions_create` caught (and missed by the name check) and the read
   `revisions_list` let through. 1 step in `mcp.contract.steps.ts`; FR-018, US5, contract section 6.
+- [X] T008 Close QA's three scenario gaps (findings 2 to 4) and its four smaller ones. `engines_update` and
+  `content_items_update_notes` each raise `GET /api/publishing`'s `rebuild.requestId` by one, as their REST routes do
+  (FR-006, FR-011: the tools are built from the REST deps). The live-version scenario pins
+  `src/features/content-items/mcp` among the guarded folders (FR-009). Curious Reader's two books are slots of their
+  own in `content_items_list` and `content_items_get` (`newest` per book). Smaller: notes of 2,000 characters are
+  stored and 2,001 refused; `core_slugs_create` says a slug is permanent and logs a refused reservation; a book with no
+  list whose engine has none answers `no-requirements`; an `upload` token's `engines_list` equals REST. Steps: 3 in
+  `test/support/mcp-steps.ts`, 1 in `language-apps.live-version.steps.ts`. Each new main check fails on a matching
+  throwaway mutation (the tools built without the rebuild; the folder left out of the guard; `slotOf` without the
+  book), tried in the working tree only.
 
 ---
 

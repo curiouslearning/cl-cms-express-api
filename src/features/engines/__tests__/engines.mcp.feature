@@ -17,12 +17,13 @@ Feature: Engine tools: engines, books and permanent slugs (CLT-159)
     And the result "engines" has 2 items
 
   @tool:engines_list
-  Scenario: An upload token can call it, and it is read-only
+  Scenario: An upload token can call it, gets what REST answers, and it is read-only
     Given an "upload" token owned by a "contributor"
     When I list the tools
     Then the listed tool "engines_list" should be annotated read-only
     When I call the tool "engines_list" with {}
     Then the result is not an error
+    And the result "engines" matches the REST response of GET "/api/engines"
 
   @tool:engines_list
   Scenario: An unexpected input field is a VALIDATION error
@@ -109,6 +110,14 @@ Feature: Engine tools: engines, books and permanent slugs (CLT-159)
     Then the result "orientation" equals "auto"
     And the result "cacheable" equals false
     And the result equals the REST response of GET "/api/engines/crwp"
+
+  @tool:engines_update
+  Scenario: A change schedules the same rebuild as PATCH /api/engines/:slug (FR-006)
+    Given an "edit" token owned by a "user"
+    And the rebuild request id is read before the call
+    When I call the tool "engines_update" with {"slug":"ftm","cacheable":false}
+    Then the result is not an error
+    And the rebuild request id should have gone up by one
 
   @tool:engines_update
   Scenario Outline: A change without a setting, or with anything else, is a VALIDATION error
@@ -227,12 +236,21 @@ Feature: Engine tools: engines, books and permanent slugs (CLT-159)
       | {"engineSlug":"crwp","slug":"the-cat","confirmed":true}      | CONFLICT   | already reserved                 |
 
   @tool:core_slugs_create
-  Scenario: A taken book slug points to core_slugs_list, not to a dry run
+  Scenario: A taken book slug points to core_slugs_list, not to a dry run, and the refused write is logged
     Given an "upload" token owned by a "contributor"
     When I call the tool "core_slugs_create" with {"engineSlug":"crwp","slug":"the-cat","confirmed":true}
     Then the result is an error "CONFLICT"
     And the error message should include "Choose another slug (core_slugs_list shows the reserved ones)"
     And the error message should not include "dry run"
+    And the app should have logged 1 "mcp tool write" line for "core_slugs_create" with "coreSlug" equal to "the-cat" and ok false
+
+  @tool:core_slugs_create
+  Scenario: The tool says a book slug is permanent, and is neither read-only nor destructive
+    Given an "upload" token owned by a "contributor"
+    When I list the tools
+    Then the listed tool "core_slugs_create" description should include "can never be renamed, deleted or reused"
+    And the listed tool "core_slugs_create" should not be annotated read-only
+    And the listed tool "core_slugs_create" should not be annotated destructive
 
   @tool:core_slugs_create
   Scenario: A book reservation without the confirmation is a VALIDATION error

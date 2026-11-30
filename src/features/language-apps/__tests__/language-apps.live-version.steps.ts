@@ -71,6 +71,9 @@ defineFeature(feature, (test) => {
     and(/^the guarded folders should include "(.*)"$/, (folder: string) => {
       expect(LIVE_VERSION_GUARDED_FOLDERS).toContain(folder);
     });
+    and(/^the guarded folders should include "(.*)"$/, (folder: string) => {
+      expect(LIVE_VERSION_GUARDED_FOLDERS).toContain(folder);
+    });
     and(
       'no source in the guarded folders other than the live-version file should read a status or compare versions',
       () => {

@@ -64,11 +64,16 @@ Feature: Requirements read tools: a game's list in force and its check in one la
     And the result "engineList.source" equals "built-in"
 
   @tool:requirements_check
-  Scenario: A game without a list answers no-requirements, not an error
+  Scenario Outline: A game, or a book, without any list answers no-requirements, not an error
     Given an "upload" token owned by a "contributor"
-    When I call the tool "requirements_check" with {"engineSlug":"crwp","language":"en"}
+    When I call the tool "requirements_check" with <input>
     Then the result "status" equals "no-requirements"
-    And the result equals the REST response of GET "/api/requirements/crwp/check?language=en"
+    And the result equals the REST response of GET "<url>"
+
+    Examples:
+      | input                                                        | url                                                    |
+      | {"engineSlug":"crwp","language":"en"}                        | /api/requirements/crwp/check?language=en               |
+      | {"engineSlug":"crwp","coreSlug":"the-cat","language":"en"}   | /api/requirements/crwp/cores/the-cat/check?language=en |
 
   @tool:requirements_check
   Scenario: A book without a list of its own is checked against its engine's list
