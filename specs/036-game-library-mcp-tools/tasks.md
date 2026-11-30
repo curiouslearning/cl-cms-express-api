@@ -67,14 +67,18 @@ The open tasks are the passes the workflow asks for before merge.
 
 ## Phase 3: Before merge
 
-- [ ] T003 QA verification: an independent QA agent checks every acceptance scenario of spec.md against the code and
+- [X] T003 QA verification: an independent QA agent checks every acceptance scenario of spec.md against the code and
   the scenarios, and re-runs `npm run lint`, `npm run typecheck`, `npm run test:coverage`, `npm run test:db` and
   `npm run build`. Findings become new tasks (T005 onwards), one commit each.
+  - **Done** 2026-11-30 (report: `Ticket MDs/To Do/CLT-159/qa-api.md`): PASS WITH ISSUES, no blocker or major. Its
+    findings are T007 to T010; the optional one (one `steered` helper for the three tool files) is not done. Gates
+    after T005 to T010, at `8bbd8c0` (2026-11-30): typecheck, lint, test:coverage 3712/3712, build, test:db 1937/1937, all
+    pass.
 - [ ] T004 [P] Security review (the `curiouslearning/claude` template's workflow, step 9): `/security-review` on the
   branch diff. HIGH findings become new tasks; MEDIUM ones are fixed or recorded with a reason in the pull request.
 
 The code review the template asks for (step 8) is part of T003 for this ticket: each piece was reviewed against the
-ticket's scope and tried on a local API while it was built, but no independent reviewer has read the diff yet.
+ticket's scope and tried on a local API while it was built, and QA (T003) then read the whole diff.
 
 ---
 
@@ -124,7 +128,7 @@ refactor (one `steered` helper instead of one in each of the three tool files) i
 
 ## Dependencies & Execution Order
 
-- T001 → T002 → T003 and T004 (independent) → findings as new tasks.
+- T001 → T002 → T003 and T004 (independent) → findings as new tasks (T005 to T010).
 - If `main` takes spec number 036 before this merges, this folder moves to the next free number (as CLT-129 did).
 - If `main` registers another tool before this merges, the contract test, the authorization scenarios and the counts in
   spec.md SC-001 follow it; the write samples need the other tool's sample too.
