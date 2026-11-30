@@ -109,6 +109,10 @@ refactor (one `steered` helper instead of one in each of the three tool files) i
   `test/support/mcp-steps.ts`, 1 in `language-apps.live-version.steps.ts`. Each new main check fails on a matching
   throwaway mutation (the tools built without the rebuild; the folder left out of the guard; `slotOf` without the
   book), tried in the working tree only.
+- [X] T009 `core_slugs_create` steers its `VALIDATION` too (QA, finding 8): for an engine without books, or one not
+  uploaded yet, the next step names `engines_list` and the REST upload (`POST /api/content-items`) instead of the
+  generic "fix the input". `engines.tools.ts` (`steered` takes `badRequest`); 1 outline (2 examples); FR-004, the docs
+  entry, contract section 4.
 
 ---
 

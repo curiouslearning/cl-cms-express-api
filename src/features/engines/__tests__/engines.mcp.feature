@@ -236,6 +236,20 @@ Feature: Engine tools: engines, books and permanent slugs (CLT-159)
       | {"engineSlug":"crwp","slug":"the-cat","confirmed":true}      | CONFLICT   | already reserved                 |
 
   @tool:core_slugs_create
+  Scenario Outline: An engine without books, or not uploaded yet, points to engines_list and the REST upload
+    Given an "upload" token owned by a "contributor"
+    When I call the tool "core_slugs_create" with <input>
+    Then the result is an error "VALIDATION"
+    And the error message should include "Pick an engine with hasCoreLevel true from engines_list"
+    And the error message should include "POST /api/content-items"
+    And the error message should not include "Fix the input named"
+
+    Examples:
+      | input                                                           |
+      | {"engineSlug":"ftm","slug":"the-dog","confirmed":true}          |
+      | {"engineSlug":"letter-trace","slug":"the-dog","confirmed":true} |
+
+  @tool:core_slugs_create
   Scenario: A taken book slug points to core_slugs_list, not to a dry run, and the refused write is logged
     Given an "upload" token owned by a "contributor"
     When I call the tool "core_slugs_create" with {"engineSlug":"crwp","slug":"the-cat","confirmed":true}

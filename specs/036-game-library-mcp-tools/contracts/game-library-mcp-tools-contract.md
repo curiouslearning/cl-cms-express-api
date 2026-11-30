@@ -64,7 +64,7 @@ REST's `langCode` filter. `versionNotes` is trimmed, at most 2,000 characters.
 |---|---|---|
 | `engines_update` | `engineSlug` | NOT_FOUND: "Call engines_list for the engine slugs." |
 | `engine_slugs_create` | `engineSlug` | CONFLICT: "Choose another slug (engine_slugs_list shows the reserved ones); a reserved slug is never freed." |
-| `core_slugs_create` | `engineSlug`, `coreSlug` | CONFLICT: the same, naming `core_slugs_list` |
+| `core_slugs_create` | `engineSlug`, `coreSlug` | CONFLICT: the same, naming `core_slugs_list`. VALIDATION for an engine without books or not uploaded yet (T009): "Pick an engine with hasCoreLevel true from engines_list; one that isn't uploaded yet needs its engine ZIP uploaded through POST /api/content-items first (REST, not a tool)." |
 | `content_items_update_notes` | `contentItemId` | NOT_FOUND: "Call content_items_list for the version ids." |
 
 The reads replace the generic NOT_FOUND hint too: `engines_get` and `engines_list_cores` name `engines_list`,

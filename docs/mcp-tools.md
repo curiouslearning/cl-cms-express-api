@@ -573,7 +573,8 @@ Input `{ engineSlug? }`. Returns `{ coreSlugs }`: the array `GET /api/core-slugs
 
 Input `{ engineSlug, slug, confirmed: true }`, the `POST /api/core-slugs` body. Reserves a book slug for an engine that
 has been uploaded and has books (`hasCoreLevel`), and returns it. An engine that is not uploaded yet, or has no books,
-is `VALIDATION`; a slug the engine already has is `CONFLICT`. The write line carries `engineSlug` and `coreSlug`.
+is `VALIDATION`, and the message points to `engines_list` and the REST upload; a slug the engine already has is
+`CONFLICT`. The write line carries `engineSlug` and `coreSlug`.
 
 ### Game library: inventory
 

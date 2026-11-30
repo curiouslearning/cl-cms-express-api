@@ -203,7 +203,8 @@ No tool promotes, demotes, publishes or uploads a pack; the docs show the REST u
   `GET /api/core-slugs[?engineSlug=]` return (`{ engineSlugs }`, `{ coreSlugs }`).
 - **FR-004**: `engine_slugs_create` and `core_slugs_create` MUST be `requires: upload`, take the REST bodies with
   `confirmed: true`, record the token owner's email as `createdBy`, say in their descriptions that a slug can never be
-  renamed, deleted or reused, and answer a taken slug with `CONFLICT` naming their list tool.
+  renamed, deleted or reused, and answer a taken slug with `CONFLICT` naming their list tool; `core_slugs_create`
+  MUST answer an engine without books, or not uploaded yet, with `VALIDATION` naming `engines_list` and the REST upload.
 - **FR-005**: `engines_update` MUST be `requires: edit`, take `{ slug, orientation?, cacheable? }` with at least one
   setting and nothing else, and change only the given settings, as `PATCH /api/engines/:slug` does.
 - **FR-006**: The engine tools MUST be built from the same deps as the REST routes, so a change schedules the same
