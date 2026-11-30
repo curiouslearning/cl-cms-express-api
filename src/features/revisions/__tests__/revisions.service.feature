@@ -403,3 +403,30 @@ Feature: Publishing the v2 files (spec 032, CLT-209)
       | path                        |
       | static/v2/languages/es.json |
     And revision 1 should have the error "PUBLISH_INTERRUPTED"
+
+  # Preview (spec 036, CLT-220): the cases the API scenarios can't reach easily.
+
+  Scenario: A language no longer in the CMS is dropped as deleted, a draft one as not active (spec 036 I6)
+    Given no revision exists
+    And revision 1 published the languages "de, en, es"
+    And the CMS has the languages:
+      | code | status | apps |
+      | en   | draft  | ftm  |
+      | es   | active | ftm  |
+    When the preview is asked for
+    Then the preview should match:
+      """
+      { "comparedTo": { "number": 1, "rollbackOf": null }, "anythingToPublish": true,
+        "summary": { "languageCount": 1, "appCount": 1 },
+        "changes": [{ "langCode": "de", "change": "dropped", "reason": "deleted" },
+                    { "langCode": "en", "change": "dropped", "reason": "not-active" }] }
+      """
+
+  Scenario: A preview of data the generator refuses names no revision and records none (spec 036 edge case)
+    Given no revision exists
+    And revision 1 published the languages "es"
+    And the CMS has the languages:
+      | code | status | apps | nativeName |
+      | es   | active | ftm  | (empty)    |
+    When the preview is asked for
+    Then the preview should be refused with 422 "V2_INVALID_FILE", naming no revision and recording none

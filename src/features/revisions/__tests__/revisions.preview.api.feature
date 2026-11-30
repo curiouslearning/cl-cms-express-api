@@ -117,6 +117,50 @@ Feature: Preview what a publish would change (spec 036, CLT-220)
       """
     And no problem of the response should be for the language "es"
 
+  Scenario: An app added to a published language is listed under it (AC2, spec 036 QA finding)
+    Given the language "en" can be published with the app "ftm"
+    And I am signed in as an editor
+    And I send PUT "/api/languages/en/apps/crwp:the-cat/state" with the body { "state": "off" }
+    When I POST "/api/revisions"
+    Then the response field "summary.appCount" should equal 1
+    Given the language "en" can be published with the app "crwp:the-cat"
+    When I send PUT "/api/languages/en/apps/crwp:the-cat/state" with the body { "state": "on" }
+    And I GET "/api/revisions/preview"
+    Then the response should match:
+      """
+      { "anythingToPublish": true, "summary": { "languageCount": 1, "appCount": 2 },
+        "changes": [{ "langCode": "en", "change": "changed", "reason": null, "order": null,
+                      "apps": [{ "appId": "crwp:the-cat::en", "change": "added" }] }] }
+      """
+
+  Scenario: An app dropped from a published language is listed under it (AC2, spec 036 QA finding)
+    Given the language "en" can be published with the app "ftm"
+    And the language "en" can be published with the app "crwp:the-cat"
+    And I am signed in as an editor
+    When I POST "/api/revisions"
+    Then the response field "summary.appCount" should equal 2
+    When I send PUT "/api/languages/en/apps/crwp:the-cat/state" with the body { "state": "off" }
+    And I GET "/api/revisions/preview"
+    Then the response should match:
+      """
+      { "changes": [{ "langCode": "en", "change": "changed", "order": null,
+                      "apps": [{ "appId": "crwp:the-cat::en", "change": "dropped" }] }] }
+      """
+
+  Scenario: A new order of a language's apps shows the old and the new order (AC2, spec 036 QA finding)
+    Given the language "en" can be published with the app "ftm"
+    And the language "en" can be published with the app "crwp:the-cat"
+    And I am signed in as an editor
+    When I send PUT "/api/languages/en/apps/order" with the body { "appKeys": ["ftm", "crwp:the-cat"] }
+    And I POST "/api/revisions"
+    And I send PUT "/api/languages/en/apps/order" with the body { "appKeys": ["crwp:the-cat", "ftm"] }
+    And I GET "/api/revisions/preview"
+    Then the response should match:
+      """
+      { "changes": [{ "langCode": "en", "change": "changed", "apps": [],
+                      "order": { "from": ["ftm::en", "crwp:the-cat::en"], "to": ["crwp:the-cat::en", "ftm::en"] } }] }
+      """
+
   Scenario: An anonymous caller cannot preview
     Given I am not signed in
     When I GET "/api/revisions/preview"

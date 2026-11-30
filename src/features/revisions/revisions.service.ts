@@ -1,4 +1,4 @@
-import type { LanguagesRepository } from '@/features/languages';
+import type { LanguageRecord } from '@/features/languages';
 import {
   createV2Validator,
   indexPath,
@@ -66,8 +66,8 @@ export interface RevisionsServiceDeps {
   logger: Pick<Logger, 'error' | 'warn'>;
   /** Compiled once per service when not given. */
   validator?: V2Validator;
-  /** The languages now: a rollback warns for each restored language that is not active (spec 036 I10). */
-  languages: Pick<LanguagesRepository, 'findAll'>;
+  /** The languages now (the languages repository fits): a rollback warns for each restored one not active (I10). */
+  languages: { findAll: () => Promise<readonly Pick<LanguageRecord, 'code' | 'status'>[]> };
   /** The version of a pack (content item) id, or null when the CMS no longer has it (spec 036 I7). */
   packVersion: (id: string) => Promise<number | null>;
 }

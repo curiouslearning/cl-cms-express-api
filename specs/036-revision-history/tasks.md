@@ -55,6 +55,24 @@ Each task is one commit with its scenarios (written first, seen red), its code a
   contributor session gets the role message; each asserts no revision was created. Spec: AC8–AC13, FR-006, FR-007,
   FR-009, I3, I9, I10, I13.
 
+## Phase 4: QA and security findings (2026-11-30)
+
+The independent QA pass (verifier) found no code defect and four test gaps; the security review found nothing
+exploitable, one existing CSRF weakness (app-wide, not changed here; reported in the PR) and three informational
+items, one of which is hardened below.
+
+- [X] T008 Cover the preview end to end for an app added to or dropped from a published language and for a new app
+  order (a book app `crwp:the-cat` next to `ftm` in `en`), and at service level the drop reasons `deleted` and
+  draft (`not-active`) and the generator's refusal (422 `V2_INVALID_FILE` naming no revision, recording none). The
+  service's `languages` port narrows to what it reads (`code`, `status`). QA finding 1.
+- [ ] T009 Cover rollback further: the `RESTORED_INACTIVE_LANGUAGE` warnings for a draft language and for one no longer
+  in the CMS; the written files equal the target's stored JSON with only `revision` (and the index's `publishedAt`)
+  changed, key order kept; the access scenarios also assert the live files are untouched. QA findings 2–4.
+- [ ] T010 Harden rollback's restamp (defence in depth): only `static/v2/index.json` and
+  `static/v2/languages/<code>.json` whose `langCode` matches the path are written back, and a stored set must hold
+  exactly one index; otherwise 422 `V2_INVALID_FILE`, recorded as failed. Security review (stored paths written
+  unchecked) and QA nit 5.
+
 ## Dependencies
 
 T001 → T002 → T003 → T004 → T005 → T006 → T007 (T004 is independent of T001–T003 but kept in order for one queue).
