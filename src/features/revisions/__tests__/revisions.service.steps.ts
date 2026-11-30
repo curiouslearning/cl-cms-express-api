@@ -147,6 +147,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
         },
       },
       packVersion: () => Promise.resolve(null),
+      languages: { findAll: () => Promise.resolve([]) },
       loadSnapshot: (meta) => {
         loads.push(meta);
         if (loaderError !== undefined) return Promise.reject(new Error(loaderError));

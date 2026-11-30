@@ -18,8 +18,11 @@ export interface RevisionSummary {
 }
 
 export interface RevisionWarning {
-  code: 'CDN_PURGE_FAILED';
+  /** `RESTORED_INACTIVE_LANGUAGE`: a rollback put back a language that is not active in the CMS now (spec 036 I10). */
+  code: 'CDN_PURGE_FAILED' | 'RESTORED_INACTIVE_LANGUAGE';
   message: string;
+  /** The restored language, for `RESTORED_INACTIVE_LANGUAGE`. */
+  langCode?: string;
 }
 
 /** Why a revision failed: the same code and details the failed request answered with. */

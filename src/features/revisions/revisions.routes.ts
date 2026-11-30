@@ -11,8 +11,8 @@ const hasBody = (req: Request): boolean =>
 /** Mounted at /api/revisions (signed-in). `/live` and `/preview` are declared before `/:number`. */
 export function createRevisionsRouter(service: RevisionsService): Router {
   const router = Router();
-  // Publishing to app users is a human decision: bearer (MCP) tokens get 403 here, before the role check (spec 032 AC14,
-  // AC16; the spec 024 rule).
+  // Publishing and rolling back are human decisions: bearer (MCP) tokens get 403 here, before the role check (spec 032
+  // AC14, AC16; spec 036 AC13; the spec 024 rule).
   const sessionOnly = requireSession();
   const editorOnly = requireRole(EDITOR_ROLES);
 
@@ -23,6 +23,17 @@ export function createRevisionsRouter(service: RevisionsService): Router {
     }
     publishRequestSchema.parse(req.body ?? {});
     const revision = await service.publish(currentUser(req).email);
+    res.status(201).location(`${req.baseUrl}/${String(revision.number)}`).json(revision);
+  });
+
+  // Rollback (spec 036): the same guards in the same order as publish (session, then role), then the number.
+  router.post('/:number/rollback', sessionOnly, editorOnly, async (req, res) => {
+    if (hasBody(req) && req.is('application/json') !== 'application/json') {
+      throw new UnsupportedMediaTypeError('Send no body, or an empty JSON object ({}) as application/json');
+    }
+    publishRequestSchema.parse(req.body ?? {});
+    const { number } = revisionNumberParamsSchema.parse(req.params);
+    const revision = await service.rollback(number, currentUser(req).email);
     res.status(201).location(`${req.baseUrl}/${String(revision.number)}`).json(revision);
   });
 

@@ -43,7 +43,7 @@ Each task is one commit with its scenarios (written first, seen red), its code a
   language added; dropped not-active; dropped no-visible-apps; app title changed; pack version changed; problems
   listed; nothing written or recorded. "Live is a rollback" (AC5) is tested in T007, once rollbacks exist. Spec:
   AC1–AC4, I4, I6–I8.
-- [ ] T007 Rollback: service `rollback(number, startedBy)` through `run` (restamp, validate, inactive-language
+- [X] T007 Rollback: service `rollback(number, startedBy)` through `run` (restamp, validate, inactive-language
   warnings via the `languages` port); errors `ROLLBACK_TARGET_LIVE`, `ROLLBACK_TARGET_NOT_PUBLISHED`; route
   `POST /api/revisions/:number/rollback` (session → editor → params); `rollbackRevision` (cookieAuth) in
   `docs/openapi.yaml` with the new error codes; contract-test error-code list and a negative scenario for rollback with

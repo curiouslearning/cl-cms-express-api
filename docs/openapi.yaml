@@ -1437,6 +1437,78 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /api/revisions/{number}/rollback:
+    parameters:
+      - $ref: '#/components/parameters/RevisionNumber'
+    post:
+      tags: [revisions]
+      operationId: rollbackRevision
+      summary: Put an earlier published revision's files back as a new revision (spec 036)
+      description: |
+        Session only, like publish (spec 036 AC8, AC13): a bearer token gets 403 `FORBIDDEN` ("This action requires a
+        signed-in session"), checked before the role. Refused with no revision created: an unknown number (404), a
+        target that failed or is still running (409 `ROLLBACK_TARGET_NOT_PUBLISHED`, `details { number, state }`), the
+        live revision (409 `ROLLBACK_TARGET_LIVE`, `details { number }`), a running publish (409 `PUBLISH_RUNNING`).
+        Otherwise the target's stored files are written again with the new revision's number (and `publishedAt` in
+        `static/v2/index.json`), through the same steps as publish: every referenced pack manifest and icon must exist,
+        the language files then the index are written, the CDN is asked to clear them, and the revision is recorded with
+        `rollbackOf`. A refusal after that point (`MISSING_FILES`, `V2_INVALID_FILE`, a 503) is recorded as a failed
+        revision, as for publish. A restored language that is not active in the CMS now gives a
+        `RESTORED_INACTIVE_LANGUAGE` warning. Send no body or `{}` as `application/json`.
+      security:
+        - cookieAuth: []
+      x-roles: [admin, user]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false, maxProperties: 0 }
+      responses:
+        '201':
+          description: Rolled back. `Location` is `/api/revisions/{number}` of the new revision.
+          headers:
+            Location: { $ref: '#/components/headers/Location' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Revision' }
+              examples:
+                rolledBack:
+                  value:
+                    number: 6
+                    state: published
+                    startedBy: editor@curiouslearning.org
+                    startedAt: '2026-11-20T11:00:00.000Z'
+                    finishedAt: '2026-11-20T11:00:02.000Z'
+                    summary: { languageCount: 2, appCount: 3 }
+                    warnings:
+                      - code: RESTORED_INACTIVE_LANGUAGE
+                        langCode: en
+                        message: 'The language "en" is retired in the CMS, but the rollback put it back for app users.'
+                    rollbackOf: 4
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '409':
+          description: >-
+            `ROLLBACK_TARGET_NOT_PUBLISHED`, `ROLLBACK_TARGET_LIVE` or `PUBLISH_RUNNING` (no revision is created), or
+            `PUBLISH_TAKEN_OVER` as for publish.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '422':
+          description: >-
+            `MISSING_FILES` (each missing file with its language and app) or `V2_INVALID_FILE` (a stored file no longer
+            passes the format check); the new revision is recorded as failed with `rollbackOf`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: '`STORAGE_UNAVAILABLE`, `PUBLISH_WRITE_FAILED` or `PUBLISH_INTERRUPTED`, as for publish.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
 
   /api/previews/{token}:
     parameters:
@@ -5110,7 +5182,8 @@ components:
               enum: [VALIDATION_ERROR, MALFORMED_JSON, MALFORMED_BODY, BAD_REQUEST, UNAUTHENTICATED, FORBIDDEN, NOT_FOUND, CONFLICT,
                      PAYLOAD_TOO_LARGE, UNSUPPORTED_MEDIA_TYPE, TOO_MANY_REQUESTS, INTERNAL_ERROR,
                      PUBLISH_RUNNING, PUBLISH_TAKEN_OVER, NOTHING_TO_PUBLISH, MISSING_FILES, V2_INVALID_FILE, STORAGE_UNAVAILABLE,
-                     PUBLISH_WRITE_FAILED, PUBLISH_INTERRUPTED, VERSION_IS_LIVE]
+                     PUBLISH_WRITE_FAILED, PUBLISH_INTERRUPTED, VERSION_IS_LIVE, ROLLBACK_TARGET_LIVE,
+                     ROLLBACK_TARGET_NOT_PUBLISHED]
             message: { type: string }
             details:
               description: >-
@@ -5127,8 +5200,12 @@ components:
       type: object
       required: [code, message]
       properties:
-        code: { type: string, enum: [CDN_PURGE_FAILED] }
+        code:
+          type: string
+          enum: [CDN_PURGE_FAILED, RESTORED_INACTIVE_LANGUAGE]
+          description: '`RESTORED_INACTIVE_LANGUAGE`: a rollback put back a language that is not active in the CMS now (spec 036).'
         message: { type: string }
+        langCode: { type: string, description: 'The restored language (`RESTORED_INACTIVE_LANGUAGE` only).' }
     Revision:
       type: object
       required: [number, state, startedBy, startedAt, finishedAt, summary, warnings, rollbackOf]

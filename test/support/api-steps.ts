@@ -375,6 +375,16 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     expect(assets?.[0]).toEqual(JSON.parse(first) as unknown);
   });
 
+  then(/^the content store file "(.*)" field "(.*)" should equal (.+)$/, async (key: string, path: string, json: string) => {
+    const object = await ctx.repositories.contentObjects.get(key);
+    if (!object) throw new Error(`The content store has no ${key}`);
+    const value = path.split('.').reduce<unknown>(
+      (at, part) => (at !== null && typeof at === 'object' ? (at as Record<string, unknown>)[part] : undefined),
+      JSON.parse(Buffer.from(object.bytes).toString('utf8')),
+    );
+    expect(value).toEqual(JSON.parse(json) as unknown);
+  });
+
   then(/^the content store should not hold "(.*)"$/, async (key: string) => {
     expect(await ctx.repositories.contentObjects.exists(key)).toBe(false);
   });

@@ -555,6 +555,7 @@ export function buildCms({
       router: revisionsModule({
         repository: repos.revisions,
         packVersion: async (id) => (await repos.contentItems.findById(id))?.version ?? null,
+        languages: repos.languages,
         contentObjects: repos.contentObjects,
         bucket: revisionsDeps?.contentTarget ?? 'memory',
         purger: revisionsDeps?.purger ?? createNoopCdnPurger(),

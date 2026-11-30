@@ -1,4 +1,14 @@
-import { createV2Validator, indexPath, packManifestPath, type V2Index, type V2LanguageFile, type V2Validator } from '@/features/v2-format';
+import type { LanguagesRepository } from '@/features/languages';
+import {
+  createV2Validator,
+  indexPath,
+  packManifestPath,
+  type V2Check,
+  type V2Index,
+  type V2Issue,
+  type V2LanguageFile,
+  type V2Validator,
+} from '@/features/v2-format';
 import { generateV2Files, V2GenerateError, type V2Snapshot, type V2SnapshotLanguage } from '@/features/v2-publish';
 import type { CdnPurger } from '@/shared/cdn/cdn-purger';
 import { AppError, CodedConflictError, NotFoundError, UnprocessableEntityError } from '@/shared/http/errors';
@@ -10,6 +20,8 @@ import {
   PublishInterruptedError,
   PublishTakenOverError,
   PublishWriteFailedError,
+  RollbackTargetLiveError,
+  RollbackTargetNotPublishedError,
   StorageUnavailableError,
 } from './revisions.errors';
 import type { RevisionHead, RevisionsRepository } from './revisions.repository';
@@ -54,6 +66,8 @@ export interface RevisionsServiceDeps {
   logger: Pick<Logger, 'error' | 'warn'>;
   /** Compiled once per service when not given. */
   validator?: V2Validator;
+  /** The languages now: a rollback warns for each restored language that is not active (spec 036 I10). */
+  languages: Pick<LanguagesRepository, 'findAll'>;
   /** The version of a pack (content item) id, or null when the CMS no longer has it (spec 036 I7). */
   packVersion: (id: string) => Promise<number | null>;
 }
@@ -70,6 +84,11 @@ export interface RevisionsService {
   status: () => Promise<LiveRevision>;
   /** One page of the history, highest number first (spec 036). */
   list: (page: { limit: number; offset: number }) => Promise<RevisionList>;
+  /**
+   * Puts revision `number`'s files back as a new revision through the same steps as publish (spec 036); answers the new
+   * revision or throws an `AppError` (404 unknown, 409 not published, live or a publish running).
+   */
+  rollback: (number: number, startedBy: string) => Promise<Revision>;
   /** What a publish now would change (spec 036); writes and records nothing. */
   preview: () => Promise<RevisionPreview>;
   /** One revision with its file paths, and their stored JSON when `includeJson`; 404 when there is none. */
@@ -131,7 +150,7 @@ const byLanguageAppPath = (a: MissingFile, b: MissingFile): number =>
   a.langCode.localeCompare(b.langCode) || a.appId.localeCompare(b.appId) || a.path.localeCompare(b.path);
 
 export function createRevisionsService(deps: RevisionsServiceDeps): RevisionsService {
-  const { repository, contentObjects, bucket, purger, loadSnapshot, now, shutdownSignal, logger, packVersion } = deps;
+  const { repository, contentObjects, bucket, purger, loadSnapshot, now, shutdownSignal, logger, packVersion, languages } = deps;
   const validator = deps.validator ?? createV2Validator();
   const encoder = new TextEncoder();
 
@@ -197,6 +216,17 @@ export function createRevisionsService(deps: RevisionsServiceDeps): RevisionsSer
     return written;
   };
 
+  /** 422 `V2_INVALID_FILE` naming the file and its issues (`langCode` only for a language file). */
+  const invalidFile = (file: string, fileIssues: readonly V2Issue[], message: string, revision: number | undefined): UnprocessableEntityError => {
+    const langCode = LANGUAGE_FILE.exec(file)?.[1];
+    const issues: InvalidFileIssue[] = fileIssues.map((issue) => ({
+      field: issue.path,
+      message: issue.message,
+      ...(langCode === undefined ? {} : { langCode }),
+    }));
+    return new UnprocessableEntityError('V2_INVALID_FILE', message, { ...(revision === undefined ? {} : { revision }), file, issues });
+  };
+
   /**
    * The generated files in write order: language files in index order, then the index. A refusal names the revision
    * being recorded; a preview records none (`recorded` false).
@@ -207,17 +237,7 @@ export function createRevisionsService(deps: RevisionsServiceDeps): RevisionsSer
       generated = generateV2Files(snapshot, validator);
     } catch (error: unknown) {
       if (!(error instanceof V2GenerateError)) throw error;
-      const langCode = LANGUAGE_FILE.exec(error.file)?.[1];
-      const issues: InvalidFileIssue[] = error.issues.map((issue) => ({
-        field: issue.path,
-        message: issue.message,
-        ...(langCode === undefined ? {} : { langCode }),
-      }));
-      throw new UnprocessableEntityError('V2_INVALID_FILE', `The generated file ${error.file} is invalid: ${error.message}`, {
-        ...(recorded ? { revision: number } : {}),
-        file: error.file,
-        issues,
-      });
+      throw invalidFile(error.file, error.issues, `The generated file ${error.file} is invalid: ${error.message}`, recorded ? number : undefined);
     }
     const toFile = (path: string): GeneratedFile => {
       const text = generated.get(path);
@@ -251,6 +271,40 @@ export function createRevisionsService(deps: RevisionsServiceDeps): RevisionsSer
     }
     return { files, summary, warnings: [] };
   };
+
+  /** One stored file with `revision` (and the index's `publishedAt`) set to the new revision's, keys kept in place (R2). */
+  const restamp = (file: RevisionFile, number: number, publishedAt: string): GeneratedFile => {
+    const json = { ...(file.json as Record<string, unknown>), revision: number, ...(file.path === indexPath() ? { publishedAt } : {}) };
+    const check: V2Check<unknown> = file.path === indexPath() ? validator.index(json) : validator.languageFile(json);
+    if (!check.valid) {
+      throw invalidFile(file.path, check.issues, `The stored file ${file.path} no longer passes the v2 format check`, number);
+    }
+    return { path: file.path, json, bytes: encoder.encode(JSON.stringify(json)) };
+  };
+
+  /** A warning for each restored language that is not active in the CMS now (spec 036 AC10, I10). */
+  const inactiveLanguages = async (index: V2Index): Promise<RevisionWarning[]> => {
+    const statuses = new Map((await languages.findAll()).map((row) => [row.code, row.status]));
+    return index.languages.flatMap(({ code }): RevisionWarning[] => {
+      const status = statuses.get(code);
+      if (status === 'active') return [];
+      const now = status === undefined ? 'no longer in the CMS' : `${status} in the CMS`;
+      return [{ code: 'RESTORED_INACTIVE_LANGUAGE', langCode: code, message: `The language "${code}" is ${now}, but the rollback put it back for app users.` }];
+    });
+  };
+
+  /** Rollback's producer: the target's stored files, restamped with the new number and time, index last (R2). */
+  const fromRevision =
+    (stored: readonly RevisionFile[]): Producer =>
+    async (number, startedAt, record) => {
+      const ordered = [...stored.filter((file) => file.path !== indexPath()), ...stored.filter((file) => file.path === indexPath())];
+      const files = ordered.map((file) => restamp(file, number, iso(startedAt)));
+      record.files = files.map(({ path, json }) => ({ path, json }));
+      const index = files[files.length - 1]?.json as V2Index;
+      const summary = summaryOf(index);
+      record.summary = summary;
+      return { files, summary, warnings: await inactiveLanguages(index) };
+    };
 
   /**
    * Everything between taking the slot and recording the outcome, shared by publish and rollback (spec 036 FR-008):
@@ -403,6 +457,15 @@ export function createRevisionsService(deps: RevisionsServiceDeps): RevisionsSer
           ? { number: running.number, startedBy: running.startedBy, startedAt: iso(running.startedAt), releasesAt: releasesAt(running) }
           : null,
       };
+    },
+
+    rollback: async (number, startedBy) => {
+      const target = await repository.findByNumber(number);
+      if (target === undefined) throw new NotFoundError(`There is no revision ${String(number)}`);
+      if (target.state !== 'published' || target.files === null) throw new RollbackTargetNotPublishedError(number, target.state);
+      // A target that is not live now cannot become live before the rollback starts: only higher numbers go live.
+      if ((await repository.findLive())?.number === number) throw new RollbackTargetLiveError(number);
+      return run(startedBy, number, fromRevision(target.files));
     },
 
     preview: async () => {
