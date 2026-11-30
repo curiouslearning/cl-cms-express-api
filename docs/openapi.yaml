@@ -1310,6 +1310,7 @@ paths:
                     finishedAt: '2026-11-20T09:30:02.000Z'
                     summary: { languageCount: 2, appCount: 3 }
                     warnings: []
+                    rollbackOf: null
                 cdnNotCleared:
                   value:
                     number: 5
@@ -1319,6 +1320,7 @@ paths:
                     finishedAt: '2026-11-20T10:00:02.000Z'
                     summary: { languageCount: 2, appCount: 3 }
                     warnings: [{ code: CDN_PURGE_FAILED, message: 'The CDN cache could not be cleared: timeout' }]
+                    rollbackOf: null
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -5052,10 +5054,14 @@ components:
         message: { type: string }
     Revision:
       type: object
-      required: [number, state, startedBy, startedAt, finishedAt, summary, warnings]
+      required: [number, state, startedBy, startedAt, finishedAt, summary, warnings, rollbackOf]
       properties:
         number: { type: integer, minimum: 1 }
         state: { type: string, enum: [running, published, failed] }
+        rollbackOf:
+          type: [integer, 'null']
+          minimum: 1
+          description: The revision a rollback put back (spec 036); null for a publish.
         startedBy: { type: string, description: The editor's email. }
         startedAt: { type: string, format: date-time }
         finishedAt: { type: [string, 'null'], format: date-time }

@@ -198,6 +198,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
         summary: state === 'published' ? { languageCount: 1, appCount: 1 } : null,
         warnings: [],
         error: state === 'failed' ? { code: 'NOTHING_TO_PUBLISH', message: 'seeded' } : null,
+        rollbackOf: null,
       };
     });
   });
@@ -275,6 +276,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
       finishedAt: NOW.toISOString(),
       summary: { languageCount: Number(languages), appCount: Number(apps) },
       warnings: answer?.warnings ?? [],
+      rollbackOf: null,
     });
   });
 

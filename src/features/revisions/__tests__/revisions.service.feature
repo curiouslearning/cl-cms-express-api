@@ -111,7 +111,7 @@ Feature: Publishing the v2 files (spec 032, CLT-209)
       {
         "live": { "number": 1, "state": "published", "startedBy": "editor@curiouslearning.org",
                   "startedAt": "2026-11-20T09:00:00.000Z", "finishedAt": "2026-11-20T09:00:00.000Z",
-                  "summary": { "languageCount": 1, "appCount": 1 }, "warnings": [] },
+                  "summary": { "languageCount": 1, "appCount": 1 }, "warnings": [], "rollbackOf": null },
         "running": { "number": 3, "startedBy": "admin@curiouslearning.org", "startedAt": "2026-11-20T09:25:00.000Z",
                      "releasesAt": "2026-11-20T09:35:00.000Z" }
       }
@@ -298,7 +298,7 @@ Feature: Publishing the v2 files (spec 032, CLT-209)
       """
       { "live": { "number": 1, "state": "published", "startedBy": "editor@curiouslearning.org",
                   "startedAt": "2026-11-20T09:00:00.000Z", "finishedAt": "2026-11-20T09:00:00.000Z",
-                  "summary": { "languageCount": 1, "appCount": 1 }, "warnings": [] },
+                  "summary": { "languageCount": 1, "appCount": 1 }, "warnings": [], "rollbackOf": null },
         "running": null }
       """
 

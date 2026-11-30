@@ -13,7 +13,7 @@ Feature: Publishing v2 content through the API (spec 032, CLT-209)
       """
       { "number": 1, "state": "published", "startedBy": "editor@curiouslearning.org",
         "startedAt": "2026-11-20T09:30:00.000Z", "finishedAt": "2026-11-20T09:30:00.000Z",
-        "summary": { "languageCount": 1, "appCount": 1 }, "warnings": [] }
+        "summary": { "languageCount": 1, "appCount": 1 }, "warnings": [], "rollbackOf": null }
       """
     And the content store should hold "static/v2/index.json" typed "application/json" with Cache-Control "public, max-age=60"
     And the content store should hold "static/v2/languages/es.json" typed "application/json" with Cache-Control "public, max-age=60"
@@ -138,7 +138,7 @@ Feature: Publishing v2 content through the API (spec 032, CLT-209)
       """
       { "live": { "number": 1, "state": "published", "startedBy": "editor@curiouslearning.org",
                   "startedAt": "2026-11-20T09:30:00.000Z", "finishedAt": "2026-11-20T09:30:00.000Z",
-                  "summary": { "languageCount": 1, "appCount": 1 }, "warnings": [] },
+                  "summary": { "languageCount": 1, "appCount": 1 }, "warnings": [], "rollbackOf": null },
         "running": null }
       """
 

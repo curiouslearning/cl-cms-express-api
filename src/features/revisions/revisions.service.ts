@@ -76,6 +76,7 @@ const toRevision = (head: RevisionHead): Revision => ({
   finishedAt: head.finishedAt ? iso(head.finishedAt) : null,
   summary: head.summary,
   warnings: head.warnings,
+  rollbackOf: head.rollbackOf,
 });
 
 const releasesAt = (head: RevisionHead): string => iso(new Date(head.startedAt.getTime() + STALE_AFTER_MS));

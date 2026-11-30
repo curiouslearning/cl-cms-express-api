@@ -1,0 +1,1 @@
+ALTER TABLE "revisions" ADD COLUMN "rollback_of" integer;

@@ -36,6 +36,8 @@ export interface Revision {
   finishedAt: string | null;
   summary: RevisionSummary | null;
   warnings: RevisionWarning[];
+  /** The revision a rollback put back (spec 036); null for a publish. */
+  rollbackOf: number | null;
 }
 
 /** A publish that is running (started less than 10 minutes ago). */

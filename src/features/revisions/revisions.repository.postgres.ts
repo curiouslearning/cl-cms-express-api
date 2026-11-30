@@ -16,6 +16,7 @@ const headColumns = {
   summary: revisions.summary,
   warnings: revisions.warnings,
   error: revisions.error,
+  rollbackOf: revisions.rollbackOf,
 };
 
 const isRunning = eq(revisions.state, 'running');
@@ -25,7 +26,7 @@ export function createPostgresRevisionsRepository(db: Database): RevisionsReposi
   const findRunning = async (staleBefore: Date): Promise<RevisionHead | undefined> =>
     (await db.select(headColumns).from(revisions).where(and(isRunning, gte(revisions.startedAt, staleBefore))))[0];
 
-  const attempt = ({ startedBy, bucket, startedAt, staleBefore }: StartInput): Promise<StartResult> =>
+  const attempt = ({ startedBy, bucket, startedAt, staleBefore, rollbackOf }: StartInput): Promise<StartResult> =>
     db.transaction(async (tx) => {
       await tx
         .update(revisions)
@@ -36,7 +37,7 @@ export function createPostgresRevisionsRepository(db: Database): RevisionsReposi
       const next = sql<number>`(select coalesce(max(${revisions.number}), 0) + 1 from ${revisions})`;
       const [row] = await tx
         .insert(revisions)
-        .values({ number: next, state: 'running', startedBy, bucket, startedAt, warnings: [] })
+        .values({ number: next, state: 'running', startedBy, bucket, startedAt, warnings: [], rollbackOf: rollbackOf ?? null })
         .returning(headColumns);
       if (row === undefined) throw new Error('Expected one revision row, got none');
       return { started: true, revision: row };

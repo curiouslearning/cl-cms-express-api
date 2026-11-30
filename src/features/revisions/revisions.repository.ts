@@ -15,6 +15,8 @@ export interface StartInput {
   startedAt: Date;
   /** Running rows started before this are failed (`PUBLISH_TIMED_OUT`) and do not block. */
   staleBefore: Date;
+  /** A rollback records the revision it puts back (spec 036); a publish leaves it out. */
+  rollbackOf?: number | null;
 }
 
 export interface FinishOutcome {

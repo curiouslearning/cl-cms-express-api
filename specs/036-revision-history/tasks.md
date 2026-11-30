@@ -5,7 +5,7 @@ Each task is one commit with its scenarios (written first, seen red), its code a
 
 ## Phase 1: Storage
 
-- [ ] T001 Record `rollbackOf` on a revision and answer it everywhere: `revisions.rollback_of` (migration
+- [X] T001 Record `rollbackOf` on a revision and answer it everywhere: `revisions.rollback_of` (migration
   `0030_revision_rollback_of` + down), `StartInput.rollbackOf` in the mock and Postgres repositories, `rollbackOf` in
   `Revision` (publish answer, live status) and in `docs/openapi.yaml`'s `Revision` schema; schema head in
   `scripts.db.feature` / `rollback.db.feature`. Scenarios: repository contract (a start with `rollbackOf` keeps it;
