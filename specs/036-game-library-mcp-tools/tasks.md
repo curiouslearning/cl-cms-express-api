@@ -74,8 +74,14 @@ The open tasks are the passes the workflow asks for before merge.
     findings are T007 to T010; the optional one (one `steered` helper for the three tool files) is not done. Gates
     after T005 to T010, at `8bbd8c0` (2026-11-30): typecheck, lint, test:coverage 3712/3712, build, test:db 1937/1937, all
     pass.
-- [ ] T004 [P] Security review (the `curiouslearning/claude` template's workflow, step 9): `/security-review` on the
+- [X] T004 [P] Security review (the `curiouslearning/claude` template's workflow, step 9): `/security-review` on the
   branch diff. HIGH findings become new tasks; MEDIUM ones are fixed or recorded with a reason in the pull request.
+  - **Done** 2026-11-30, by hand (report: `Ticket MDs/To Do/CLT-159/security-review.md`). `/security-review` isn't
+    available to the session, so a security-engineer reviewer applied its method to `5f5c811..f1cd56b` (the T002
+    tree), then every category of the security guidance. Two LOW findings, nothing HIGH or MEDIUM, both fixed: T005
+    (the curl example's text fields) and T006 (text people typed marked as data). Noted for the P10 pin review: the
+    library's snapshot tools hide their author from non-editors; the same pattern would keep staff emails from
+    non-editors' AI clients here.
 
 The code review the template asks for (step 8) is part of T003 for this ticket: each piece was reviewed against the
 ticket's scope and tried on a local API while it was built, and QA (T003) then read the whole diff.
