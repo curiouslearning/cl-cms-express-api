@@ -430,3 +430,23 @@ Feature: Publishing the v2 files (spec 032, CLT-209)
       | es   | active | ftm  | (empty)    |
     When the preview is asked for
     Then the preview should be refused with 422 "V2_INVALID_FILE", naming no revision and recording none
+
+  # Rollback (spec 036, CLT-220): the warnings and the exact files written.
+
+  Scenario: A rollback warns for each restored language that is not active now, and writes the stored files restamped (spec 036 AC10, I3, I10)
+    Given no revision exists
+    And revision 1 published the languages "de, en, es"
+    And revision 2 published the languages "es"
+    And the CMS has the languages:
+      | code | status | apps |
+      | en   | draft  | ftm  |
+      | es   | active | ftm  |
+    When "editor@curiouslearning.org" rolls back to revision 1
+    Then the rollback should answer revision 3, a rollback of 1, with the warnings:
+      | langCode | message                                                                                 |
+      | de       | The language "de" is no longer in the CMS, but the rollback put it back for app users. |
+      | en       | The language "en" is draft in the CMS, but the rollback put it back for app users.     |
+    And the bucket file "static/v2/languages/de.json" should be revision 1's stored file with revision 3
+    And the bucket file "static/v2/languages/en.json" should be revision 1's stored file with revision 3
+    And the bucket file "static/v2/languages/es.json" should be revision 1's stored file with revision 3
+    And the bucket file "static/v2/index.json" should be revision 1's stored file with revision 3

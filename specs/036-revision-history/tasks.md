@@ -65,7 +65,7 @@ items, one of which is hardened below.
   order (a book app `crwp:the-cat` next to `ftm` in `en`), and at service level the drop reasons `deleted` and
   draft (`not-active`) and the generator's refusal (422 `V2_INVALID_FILE` naming no revision, recording none). The
   service's `languages` port narrows to what it reads (`code`, `status`). QA finding 1.
-- [ ] T009 Cover rollback further: the `RESTORED_INACTIVE_LANGUAGE` warnings for a draft language and for one no longer
+- [X] T009 Cover rollback further: the `RESTORED_INACTIVE_LANGUAGE` warnings for a draft language and for one no longer
   in the CMS; the written files equal the target's stored JSON with only `revision` (and the index's `publishedAt`)
   changed, key order kept; the access scenarios also assert the live files are untouched. QA findings 2–4.
 - [ ] T010 Harden rollback's restamp (defence in depth): only `static/v2/index.json` and

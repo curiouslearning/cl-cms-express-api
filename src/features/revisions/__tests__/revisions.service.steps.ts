@@ -311,6 +311,36 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     expect(puts).toEqual([]);
   });
 
+  when(/^"(.*)" rolls back to revision (\d+)$/, async (email: string, number: string) => {
+    const built = await build();
+    answer = undefined;
+    refusal = undefined;
+    try {
+      answer = await built.rollback(Number(number), email);
+    } catch (error: unknown) {
+      refusal = error;
+    }
+  });
+
+  then(
+    /^the rollback should answer revision (\d+), a rollback of (\d+), with the warnings:$/,
+    (number: string, target: string, table: Record<string, string>[]) => {
+      expect(refusal).toBeUndefined();
+      expect(answer).toMatchObject({ number: Number(number), state: 'published', rollbackOf: Number(target) });
+      expect(answer?.warnings).toEqual(
+        table.map((row) => ({ code: 'RESTORED_INACTIVE_LANGUAGE', langCode: row['langCode'], message: row['message'] })),
+      );
+    },
+  );
+
+  then(/^the bucket file "(.*)" should be revision (\d+)'s stored file with revision (\d+)$/, async (key: string, from: string, number: string) => {
+    const stored = seed.find((row) => row.number === Number(from))?.files?.find((file) => file.path === key)?.json as Record<string, unknown>;
+    const expected = { ...stored, revision: Number(number), ...(key === indexPath() ? { publishedAt: NOW.toISOString() } : {}) };
+    const object = await store.get(key);
+    // Compared as text: same keys, same values, same key order.
+    expect(object && new TextDecoder().decode(object.bytes)).toBe(JSON.stringify(expected));
+  });
+
   when(/^"(.*)" publishes$/, async (email: string) => {
     const built = await build();
     answer = undefined;

@@ -115,6 +115,7 @@ Feature: Who may publish and read the live revision (spec 032, CLT-209)
     And the error code should be "<code>"
     And the error message should mention "<message>"
     And there should be no revision 2
+    And the content store file "static/v2/index.json" should have revision 1
 
     Examples:
       | credential                                        | status | code            | message                      |
@@ -132,6 +133,7 @@ Feature: Who may publish and read the live revision (spec 032, CLT-209)
     Then the response status should be 403
     And the error message should mention "requires a signed-in session"
     And there should be no revision 2
+    And the content store file "static/v2/index.json" should have revision 1
 
     Examples:
       | scope  | owner                           |
@@ -150,6 +152,7 @@ Feature: Who may publish and read the live revision (spec 032, CLT-209)
     And the error code should be "FORBIDDEN"
     And the error message should mention "You do not have permission"
     And there should be no revision 2
+    And the content store file "static/v2/index.json" should have revision 1
 
   Scenario: An editor in a session rolls back (CLT-220 AC8)
     Given the language "es" can be published with the app "ftm"
