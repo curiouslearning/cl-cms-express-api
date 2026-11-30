@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { TYPED_TEXT } from '@/features/mcp';
 import { CHANNELS, CONTENT_KINDS } from '../content-items.types';
 import { contentItemFilterSchema, contentItemIdParamsSchema, updateContentItemSchema } from '../content-items.validation';
 
@@ -14,21 +15,21 @@ export const contentItemOutputSchema = z.object({
     .enum(CONTENT_KINDS)
     .describe('engine (the shared runtime of a game), core (a book of a three-tier engine) or lang (a language pack).'),
   engineSlug: z.string(),
-  engineTitle: z.string(),
+  engineTitle: z.string().describe(`The engine's title, set by its first upload. ${TYPED_TEXT}`),
   engineHasCoreLevel: z.boolean(),
   bookSlug: z.string().nullable().describe('The book of a core or a book language pack; null otherwise.'),
-  bookTitle: z.string().nullable(),
+  bookTitle: z.string().nullable().describe(`The book's title, set by its first upload; null without a book. ${TYPED_TEXT}`),
   langCode: z.string().nullable().describe('The language of a language pack (what the tools take as "language"); null for an engine or a book.'),
   languageDisplayName: z.string().nullable(),
   version: z.number().describe('The version number within its slot (the same engine, book and language): 1, 2, ...'),
-  versionNotes: z.string(),
+  versionNotes: z.string().describe(`The version's notes, from its upload or a later edit. ${TYPED_TEXT}`),
   status: z
     .enum(CHANNELS)
     .describe(
       'The old development/production channel. Publishing no longer uses it (the newest version goes live on the next Publish) and it is being removed: read newest and inLiveRevision instead.',
     ),
   size: z.number().describe('The ZIP size in bytes.'),
-  filename: z.string(),
+  filename: z.string().describe(`The uploaded ZIP's file name. ${TYPED_TEXT}`),
   hasIcon: z.boolean(),
   uploadedBy: z.string().nullable().describe("The uploader's email (PIN P10: shown as REST shows it)."),
   promotedBy: z.string().nullable().describe('Who promoted it under the old channel flow, or null.'),

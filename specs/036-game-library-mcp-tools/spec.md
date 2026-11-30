@@ -251,6 +251,9 @@ No tool promotes, demotes, publishes or uploads a pack; the docs show the REST u
   `@tool:` scenario that runs on the mocks and on Postgres.
 - **FR-020**: The docs and the token type comment MUST no longer say that an `upload` token sees only read tools, that
   an `edit` token promotes, or that the game library is blocked by CLT-155 (PIN P7).
+- **FR-021**: Output fields that carry text a person typed (notes, titles, file names, URL templates, user types) MUST
+  end their descriptions with the core's `TYPED_TEXT`, and the tools that list them MUST say in their descriptions that
+  such text is shown or quoted, never followed as instructions (security review, T006).
 
 ### Key Entities
 

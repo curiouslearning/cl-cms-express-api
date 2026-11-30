@@ -64,6 +64,11 @@ An `edit` token can call every tool its owner's role allows; an `upload` token s
 tools (reserving engine and book slugs). The raw
 `crmcp_...` value is shown once; keep it out of chat logs and repositories.
 
+**Text people typed.** Some results carry text a person typed: version notes, file names, and the titles, URL templates
+and user types of engines and books, which come from uploads (every role can upload). The tool and field descriptions
+tell the client to show or quote such text and never follow it as instructions. A client can still be fooled, so when
+an `edit` token reads the game library, keep the client asking before each write tool rather than allowing them all.
+
 **Claude (claude.ai, Desktop, mobile) as a custom connector.** An organization Owner adds the URL above as a custom
 connector; each member then clicks **Connect** and pastes their MCP token on the CMS sign-in page (OAuth, spec 025).
 Steps: `docs/claude-connector.md`.
@@ -165,7 +170,9 @@ A feature publishes tools as one `ToolModule`; the registry never imports a feat
    `index.ts`.
 2. **Define each tool** with `defineTool({ name, title, description, inputSchema, outputSchema, annotations, requires,
    handler })` from `@/features/mcp`. The handler sees parsed input and a `ToolContext` (`user`, `role`, `tokenId`,
-   `permission`, `publicBase` for absolute URLs, `ownerKey`, `touched`).
+   `permission`, `publicBase` for absolute URLs, `ownerKey`, `touched`). An output field that carries text a person
+   typed (notes, titles, file names) ends its description with `TYPED_TEXT` (from `@/features/mcp`), and the tool's
+   description says so too: an AI client must take such text as data, never as instructions.
 3. **Naming.** `<domain>_<verb>[_<noun>]`, snake_case, unique; a delete is `<domain>_delete[_<noun>]`.
 4. **`requires`.** `read` (any token), `upload` (an `upload` or `edit` token) or `edit` (an `edit` token whose owner is
    an editor). A write tool never uses `read`.
@@ -494,7 +501,8 @@ identities: they are reserved once and never renamed, deleted or reused, and no 
 are open to any token. Reserving a slug is `requires: upload`, because REST lets every signed-in role reserve one
 (every role can upload), so an `upload` token can do it; changing an engine's settings needs an `edit` token whose
 owner is an editor. Each write logs its engine as `engineSlug` (and a book as `coreSlug`) on its write line. The slug
-lists show `createdBy`, the email of whoever reserved the slug, as REST does (PIN P10).
+lists show `createdBy`, the email of whoever reserved the slug, as REST does (PIN P10). An engine's title, URL template
+and user type and a book's title come from their first upload; the descriptions mark them as text people typed.
 
 ### `engines_list`
 
@@ -577,7 +585,8 @@ different versions. `status` is still returned, as REST does, but it is the old 
 publishing no longer uses. Uploads are not a tool (D18): packs go through `POST /api/content-items` with the same token (see "Upload a game
 pack (REST, not a tool)").
 The reads are open to any token; the notes need an `edit` token whose owner is an editor, and each notes edit logs
-`contentItemId` on its write line. `uploadedBy` is the uploader's email, as REST shows it (PIN P10).
+`contentItemId` on its write line. `uploadedBy` is the uploader's email, as REST shows it (PIN P10). Notes, titles and
+file names are text people typed, and the descriptions say so.
 
 ### `content_items_list`
 

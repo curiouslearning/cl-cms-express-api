@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { TYPED_TEXT } from '@/features/mcp';
 import { ORIENTATIONS } from '../engines.types';
 import { contentSlugSchema, reserveCoreSlugRequestSchema, reserveEngineSlugSchema } from '../engines.validation';
 
@@ -19,9 +20,11 @@ const cacheable = z.boolean().describe("Whether devices may cache this engine's 
 /** One engine, as `GET /api/engines/:slug` answers it. */
 export const engineOutputSchema = z.object({
   slug: z.string().describe('The engine slug: what every other tool takes as "slug" or "engineSlug". It never changes.'),
-  title: z.string(),
-  urlTemplate: z.string().describe('The app URL, with {lang} (and {book} for an engine with books) filled in per app.'),
-  userType: z.string(),
+  title: z.string().describe(`The engine's title, set by its first upload. ${TYPED_TEXT}`),
+  urlTemplate: z
+    .string()
+    .describe(`The app URL, with {lang} (and {book} for an engine with books) filled in per app; set by the engine's first upload. ${TYPED_TEXT}`),
+  userType: z.string().describe(`Set by the engine's first upload. ${TYPED_TEXT}`),
   hasCoreLevel: z
     .boolean()
     .describe('True for a three-tier engine (engine, then books, then language packs); false for a two-tier one (engine, then language packs).'),
@@ -34,7 +37,7 @@ export const engineOutputSchema = z.object({
 const coreOutputSchema = z.object({
   engineSlug: z.string(),
   slug: z.string().describe('The book slug.'),
-  title: z.string(),
+  title: z.string().describe(`The book's title, set by its first upload. ${TYPED_TEXT}`),
   createdAt: z.string(),
 });
 
