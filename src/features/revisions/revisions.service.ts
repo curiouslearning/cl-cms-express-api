@@ -293,10 +293,39 @@ export function createRevisionsService(deps: RevisionsServiceDeps): RevisionsSer
     });
   };
 
+  /**
+   * Only the server writes revision rows, but a rollback writes their paths to the bucket, so they are checked first
+   * (spec 036 T010, defence in depth): exactly one `index.json`, and otherwise only language files whose `langCode` is
+   * the code in their path.
+   */
+  const checkStoredSet = (stored: readonly RevisionFile[], number: number): void => {
+    const indexes = stored.filter((file) => file.path === indexPath()).length;
+    if (indexes !== 1) {
+      throw invalidFile(indexPath(), [{ path: '/', message: `the stored revision has ${String(indexes)} index files, not 1` }], 'The stored revision cannot be put back: it has no single index.json', number);
+    }
+    for (const file of stored) {
+      if (file.path === indexPath()) continue;
+      const code = LANGUAGE_FILE.exec(file.path)?.[1];
+      if (code === undefined) {
+        throw invalidFile(file.path, [{ path: '/', message: 'not a v2 file path' }], `The stored revision cannot be put back: ${file.path} is not a v2 file`, number);
+      }
+      const { langCode } = file.json as { langCode?: unknown };
+      if (langCode !== code) {
+        throw invalidFile(
+          file.path,
+          [{ path: '/langCode', message: `is ${JSON.stringify(langCode)}, not "${code}" as in the path` }],
+          `The stored revision cannot be put back: ${file.path} is not the file of its language`,
+          number,
+        );
+      }
+    }
+  };
+
   /** Rollback's producer: the target's stored files, restamped with the new number and time, index last (R2). */
   const fromRevision =
     (stored: readonly RevisionFile[]): Producer =>
     async (number, startedAt, record) => {
+      checkStoredSet(stored, number);
       const ordered = [...stored.filter((file) => file.path !== indexPath()), ...stored.filter((file) => file.path === indexPath())];
       const files = ordered.map((file) => restamp(file, number, iso(startedAt)));
       record.files = files.map(({ path, json }) => ({ path, json }));

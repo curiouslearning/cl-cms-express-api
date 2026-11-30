@@ -1500,7 +1500,8 @@ paths:
         '422':
           description: >-
             `MISSING_FILES` (each missing file with its language and app) or `V2_INVALID_FILE` (a stored file no longer
-            passes the format check); the new revision is recorded as failed with `rollbackOf`.
+            passes the format check, or the stored set is not one index plus language files of their own paths); the new
+            revision is recorded as failed with `rollbackOf`.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }

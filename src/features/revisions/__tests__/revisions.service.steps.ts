@@ -242,6 +242,24 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     for (const key of published.languages.flatMap((entry) => entry.apps.apps.flatMap(referencedPaths))) preloaded.set(key, '{}');
   });
 
+  /** Damages a seeded revision's stored files (spec 036 T010). */
+  given(/^revision (\d+)'s stored files (also hold "(.*)"|hold "(.*)" for the language "(.*)"|have no index|have two indexes)$/, (number: string, damage: string) => {
+    const row = seed.find((candidate) => candidate.number === Number(number));
+    if (!row?.files) throw new Error(`No stored files for revision ${number}`);
+    const [first] = row.files;
+    if (!first) throw new Error(`Revision ${number} stored no file`);
+    const index = row.files.find((file) => file.path === indexPath());
+    const extra = /^also hold "(.*)"$/.exec(damage);
+    const relabel = /^hold "(.*)" for the language "(.*)"$/.exec(damage);
+    if (extra?.[1] !== undefined) row.files.splice(0, 0, { path: extra[1], json: structuredClone(first.json) });
+    else if (relabel?.[1] !== undefined) {
+      const file = row.files.find((candidate) => candidate.path === relabel[1]);
+      if (!file) throw new Error(`Revision ${number} has no ${relabel[1]}`);
+      file.json = { ...(file.json as Record<string, unknown>), langCode: relabel[2] };
+    } else if (damage === 'have no index') row.files = row.files.filter((file) => file.path !== indexPath());
+    else if (index) row.files.push(structuredClone(index));
+  });
+
   given('the CMS has the languages:', (table: Record<string, string>[]) => {
     snapshotRows = table;
   });
@@ -391,6 +409,12 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     expect(issue?.message).toEqual(expect.any(String));
     if (lang === undefined) expect(issue).not.toHaveProperty('langCode');
     else expect(issue?.langCode).toBe(lang);
+  });
+
+  and(/^the error details should name revision (\d+), the file "(.*)" and the field "(.*)"$/, (number: string, file: string, field: string) => {
+    const details = appError().details as { revision: number; file: string; issues: { field: string; message: string }[] };
+    expect(details).toMatchObject({ revision: Number(number), file });
+    expect(details.issues.find((issue) => issue.field === field)?.message).toEqual(expect.any(String));
   });
 
   then(/^the publish should fail with the unexpected error "(.*)"$/, (message: string) => {

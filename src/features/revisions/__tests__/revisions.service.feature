@@ -450,3 +450,27 @@ Feature: Publishing the v2 files (spec 032, CLT-209)
     And the bucket file "static/v2/languages/en.json" should be revision 1's stored file with revision 3
     And the bucket file "static/v2/languages/es.json" should be revision 1's stored file with revision 3
     And the bucket file "static/v2/index.json" should be revision 1's stored file with revision 3
+
+  # Rollback hardening (spec 036 T010): only v2 files of their own path are written back, from a set with one index.
+
+  Scenario Outline: A stored file set that is not a v2 publish is refused and recorded, and nothing is written (spec 036 T010)
+    Given no revision exists
+    And revision 1 published the languages "en, es"
+    And revision 2 published the languages "es"
+    And the CMS has the languages:
+      | code | status | apps |
+      | es   | active | ftm  |
+    And revision 1's stored files <damage>
+    When "editor@curiouslearning.org" rolls back to revision 1
+    Then the publish should be refused with 422 "V2_INVALID_FILE"
+    And the error details should name revision 3, the file "<file>" and the field "<field>"
+    And nothing should have been written
+    And revision 3 should be "failed"
+    And revision 3 should have the error "V2_INVALID_FILE"
+
+    Examples:
+      | damage                                                  | file                                | field     |
+      | also hold "static/packs/x/manifest.json"                | static/packs/x/manifest.json        | /         |
+      | hold "static/v2/languages/es.json" for the language "en" | static/v2/languages/es.json         | /langCode |
+      | have no index                                           | static/v2/index.json                | /         |
+      | have two indexes                                        | static/v2/index.json                | /         |
