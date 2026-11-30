@@ -19,10 +19,11 @@ Each task is one commit with its scenarios (written first, seen red), its code a
 
 ## Phase 2: Service
 
-- [ ] T003 Share the check / write / purge / record step: `run(startedBy, rollbackOf, produce)` in
-  `revisions.service.ts`; publish becomes a `produce`. No behaviour change: every spec 032 service and API scenario
-  stays green; one new service scenario shows a producer's files are checked, written, purged and recorded with its
-  `rollbackOf`. Spec: FR-008, technical note.
+- [X] T003 Share the check / write / purge / record step: `run(startedBy, rollbackOf, produce)` in
+  `revisions.service.ts`; publish becomes a `produce`. No behaviour change, so no new scenario: every spec 032 service
+  and API scenario stays green (the refactor's check), and T007's rollback scenarios exercise the second producer.
+  `checkReferences` and `writeFiles` leave the service's public interface (only `run` uses them). Spec: FR-008,
+  technical note.
 - [ ] T004 Compare two file sets: pure `revisions.diff.ts` (`diffRevisionFiles(before, after)`). Scenarios in
   `revisions.diff.feature`: never published (all added); no change; language added; language dropped; app added; app
   dropped; title changed; order changed; pack changed; other app field changed; language field / assets changed;

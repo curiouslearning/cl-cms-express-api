@@ -58,11 +58,26 @@ export interface RevisionsService {
   publish: (startedBy: string) => Promise<Revision>;
   /** The live revision and the running publish, if any. */
   status: () => Promise<LiveRevision>;
-  /** Every referenced pack manifest and icon of these language files that is not in the bucket (CLT-220 reuses it). */
-  checkReferences: (languageFiles: readonly RevisionFile[]) => Promise<MissingFile[]>;
-  /** Writes the language files, then the index (last), fenced; answers the language paths written (CLT-220 reuses it). */
-  writeFiles: (number: number, files: readonly GeneratedFile[]) => Promise<string[]>;
 }
+
+/** What a revision's attempt records when it fails: whatever was produced before the failure. */
+interface Recorded {
+  files: RevisionFile[] | null;
+  summary: RevisionSummary | null;
+}
+
+/** The files one revision writes, in write order (language files, then the index), with its summary and warnings. */
+interface Produced {
+  files: GeneratedFile[];
+  summary: RevisionSummary;
+  warnings: RevisionWarning[];
+}
+
+/**
+ * Makes the files of revision `number` (spec 036 R1): publish generates them from the CMS, rollback restamps a stored
+ * revision's. It fills `record` with what it has before refusing, so the failed revision keeps it.
+ */
+type Producer = (number: number, startedAt: Date, record: Recorded) => Promise<Produced>;
 
 const iso = (date: Date): string => date.toISOString();
 const LANGUAGE_FILE = /^static\/v2\/languages\/(.+)\.json$/;
@@ -188,17 +203,19 @@ export function createRevisionsService(deps: RevisionsServiceDeps): RevisionsSer
     return [...languagePaths.map(toFile), toFile(indexPath())];
   };
 
-  /** Everything between taking the slot and recording the outcome; a refusal fails the revision on its way out. */
-  const attempt = async (
-    number: number,
-    startedAt: Date,
-    record: { files: RevisionFile[] | null; summary: RevisionSummary | null },
-  ): Promise<{ files: GeneratedFile[]; summary: RevisionSummary; warnings: RevisionWarning[] }> => {
+  /** A summary from an index: its languages and the sum of their app counts. */
+  const summaryOf = (index: V2Index): RevisionSummary => ({
+    languageCount: index.languages.length,
+    appCount: index.languages.reduce((sum, entry) => sum + entry.appCount, 0),
+  });
+
+  /** Publish's producer: the current CMS data through the generator; an empty index is refused (AC10). */
+  const fromCms: Producer = async (number, startedAt, record) => {
     const snapshot = await loadSnapshot({ revision: number, publishedAt: iso(startedAt) });
     const files = generate(number, snapshot);
     record.files = files.map(({ path, json }) => ({ path, json }));
     const index = files[files.length - 1]?.json as V2Index;
-    const summary = { languageCount: index.languages.length, appCount: index.languages.reduce((sum, entry) => sum + entry.appCount, 0) };
+    const summary = summaryOf(index);
     record.summary = summary;
     if (index.languages.length === 0) {
       throw new UnprocessableEntityError(
@@ -207,6 +224,19 @@ export function createRevisionsService(deps: RevisionsServiceDeps): RevisionsSer
         { revision: number },
       );
     }
+    return { files, summary, warnings: [] };
+  };
+
+  /**
+   * Everything between taking the slot and recording the outcome, shared by publish and rollback (spec 036 FR-008):
+   * produce the files, check every referenced file exists, write them under the fence, ask the CDN to clear them.
+   * A refusal fails the revision on its way out.
+   */
+  const attempt = async (number: number, startedAt: Date, record: Recorded, produce: Producer): Promise<Produced> => {
+    const produced = await produce(number, startedAt, record);
+    const { files } = produced;
+    record.files = files.map(({ path, json }) => ({ path, json }));
+    record.summary = produced.summary;
     let missing: MissingFile[];
     try {
       missing = await checkReferences(files.slice(0, -1));
@@ -224,16 +254,16 @@ export function createRevisionsService(deps: RevisionsServiceDeps): RevisionsSer
       );
     }
     const written = await writeFiles(number, files);
-    const warnings: RevisionWarning[] = [];
+    const warnings: RevisionWarning[] = [...produced.warnings];
     try {
       await purger.purge([indexPath(), ...written]);
     } catch (error: unknown) {
       warnings.push({ code: 'CDN_PURGE_FAILED', message: `The CDN cache could not be cleared: ${messageOf(error)}` });
     }
-    return { files, summary, warnings };
+    return { files, summary: produced.summary, warnings };
   };
 
-  const failRevision = async (number: number, error: RevisionError, record: { files: RevisionFile[] | null; summary: RevisionSummary | null }): Promise<void> => {
+  const failRevision = async (number: number, error: RevisionError, record: Recorded): Promise<void> => {
     try {
       await repository.fail(number, { finishedAt: now(), error, files: record.files, summary: record.summary });
     } catch (failure: unknown) {
@@ -241,48 +271,57 @@ export function createRevisionsService(deps: RevisionsServiceDeps): RevisionsSer
     }
   };
 
+  /** Takes the one running slot, runs the attempt and records its outcome (publish and rollback, spec 036 R1). */
+  const run = async (startedBy: string, rollbackOf: number | null, produce: Producer): Promise<Revision> => {
+    const startedAt = now();
+    const started = await repository.start({
+      startedBy,
+      bucket,
+      startedAt,
+      staleBefore: new Date(startedAt.getTime() - STALE_AFTER_MS),
+      rollbackOf,
+    });
+    if (!started.started) {
+      const { running } = started;
+      throw new CodedConflictError(
+        'PUBLISH_RUNNING',
+        `A publish started by ${running.startedBy} at ${iso(running.startedAt)} is still running; try again after ${releasesAt(running)}.`,
+        { number: running.number, startedBy: running.startedBy, startedAt: iso(running.startedAt), releasesAt: releasesAt(running) },
+      );
+    }
+    const { number } = started.revision;
+    const record: Recorded = { files: null, summary: null };
+    let outcome: Produced;
+    try {
+      outcome = await attempt(number, startedAt, record, produce);
+    } catch (error: unknown) {
+      // A takeover already failed the revision; anything else is recorded with the code the caller gets.
+      if (error instanceof PublishTakenOverError) throw error;
+      await failRevision(
+        number,
+        error instanceof AppError
+          ? { code: error.code, message: error.message, ...recordedDetails(error) }
+          : { code: 'INTERNAL_ERROR', message: 'The publish failed unexpectedly' },
+        record,
+      );
+      throw error;
+    }
+    const files = outcome.files.map(({ path, json }) => ({ path, json }));
+    let head: RevisionHead | undefined;
+    try {
+      head = await repository.finish(number, { finishedAt: now(), files, summary: outcome.summary, warnings: outcome.warnings });
+    } catch (error: unknown) {
+      logger.error('a publish wrote its files but its revision could not be recorded', { revision: number, ...errorFields(error, false) });
+      throw error;
+    }
+    if (head === undefined) {
+      throw new PublishTakenOverError(number, outcome.files.slice(0, -1).map((file) => file.path), true);
+    }
+    return toRevision(head);
+  };
+
   return {
-    publish: async (startedBy) => {
-      const startedAt = now();
-      const started = await repository.start({ startedBy, bucket, startedAt, staleBefore: new Date(startedAt.getTime() - STALE_AFTER_MS) });
-      if (!started.started) {
-        const { running } = started;
-        throw new CodedConflictError(
-          'PUBLISH_RUNNING',
-          `A publish started by ${running.startedBy} at ${iso(running.startedAt)} is still running; try again after ${releasesAt(running)}.`,
-          { number: running.number, startedBy: running.startedBy, startedAt: iso(running.startedAt), releasesAt: releasesAt(running) },
-        );
-      }
-      const { number } = started.revision;
-      const record: { files: RevisionFile[] | null; summary: RevisionSummary | null } = { files: null, summary: null };
-      let outcome: Awaited<ReturnType<typeof attempt>>;
-      try {
-        outcome = await attempt(number, startedAt, record);
-      } catch (error: unknown) {
-        // A takeover already failed the revision; anything else is recorded with the code the caller gets.
-        if (error instanceof PublishTakenOverError) throw error;
-        await failRevision(
-          number,
-          error instanceof AppError
-            ? { code: error.code, message: error.message, ...recordedDetails(error) }
-            : { code: 'INTERNAL_ERROR', message: 'The publish failed unexpectedly' },
-          record,
-        );
-        throw error;
-      }
-      const files = outcome.files.map(({ path, json }) => ({ path, json }));
-      let head: RevisionHead | undefined;
-      try {
-        head = await repository.finish(number, { finishedAt: now(), files, summary: outcome.summary, warnings: outcome.warnings });
-      } catch (error: unknown) {
-        logger.error('a publish wrote its files but its revision could not be recorded', { revision: number, ...errorFields(error, false) });
-        throw error;
-      }
-      if (head === undefined) {
-        throw new PublishTakenOverError(number, outcome.files.slice(0, -1).map((file) => file.path), true);
-      }
-      return toRevision(head);
-    },
+    publish: (startedBy) => run(startedBy, null, fromCms),
 
     status: async () => {
       const [live, running] = await Promise.all([
@@ -296,8 +335,5 @@ export function createRevisionsService(deps: RevisionsServiceDeps): RevisionsSer
           : null,
       };
     },
-
-    checkReferences,
-    writeFiles,
   };
 }
