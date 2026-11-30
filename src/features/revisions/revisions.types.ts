@@ -41,6 +41,24 @@ export interface Revision {
   rollbackOf: number | null;
 }
 
+/** A revision in the history (spec 036): its error's code and message when it failed, never the stored details. */
+export interface RevisionListItem extends Revision {
+  error: { code: string; message: string } | null;
+}
+
+/** `GET /api/revisions`: one page, highest number first. */
+export interface RevisionList {
+  items: RevisionListItem[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+/** `GET /api/revisions/{number}`: the files in write order; `json` only when an admin asks for it (spec 036 I1). */
+export interface RevisionDetail extends RevisionListItem {
+  files: { path: string; json?: unknown }[];
+}
+
 /** A publish that is running (started less than 10 minutes ago). */
 export interface RunningRevision {
   number: number;

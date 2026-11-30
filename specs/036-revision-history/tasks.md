@@ -31,7 +31,7 @@ Each task is one commit with its scenarios (written first, seen red), its code a
 
 ## Phase 3: Routes
 
-- [ ] T005 History and one revision: service `list(page)` and `get(number, includeJson)`; routes `GET /api/revisions`
+- [X] T005 History and one revision: service `list(page)` and `get(number, includeJson)`; routes `GET /api/revisions`
   and `GET /api/revisions/:number` (`include=json` admin only); publish's `Location` becomes `/api/revisions/{n}`;
   `listRevisions` and `getRevision` in `docs/openapi.yaml`. Scenarios in `revisions.history.api.feature`: newest first
   with total; paging and bad paging 400; detail without JSON; admin with JSON; editor and contributor 403 with JSON;

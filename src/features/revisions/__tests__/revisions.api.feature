@@ -8,7 +8,7 @@ Feature: Publishing v2 content through the API (spec 032, CLT-209)
     And I am signed in as an editor
     When I POST "/api/revisions"
     Then the response status should be 201
-    And the response header "Location" should be "/api/revisions/live"
+    And the response header "Location" should be "/api/revisions/1"
     And the response should match:
       """
       { "number": 1, "state": "published", "startedBy": "editor@curiouslearning.org",

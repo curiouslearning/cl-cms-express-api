@@ -1,14 +1,14 @@
 import { Router, type Request } from 'express';
-import { currentUser, EDITOR_ROLES, requireRole, requireSession } from '@/shared/auth/auth';
-import { UnsupportedMediaTypeError } from '@/shared/http/errors';
+import { ADMIN_ROLES, currentUser, EDITOR_ROLES, hasRole, requireRole, requireSession } from '@/shared/auth/auth';
+import { ForbiddenError, UnsupportedMediaTypeError } from '@/shared/http/errors';
 import type { RevisionsService } from './revisions.service';
-import { publishRequestSchema } from './revisions.validation';
+import { publishRequestSchema, revisionDetailQuerySchema, revisionListQuerySchema, revisionNumberParamsSchema } from './revisions.validation';
 
 /** True when the request carries a body: a `Transfer-Encoding`, or a `Content-Length` other than 0. */
 const hasBody = (req: Request): boolean =>
   req.headers['transfer-encoding'] !== undefined || (req.headers['content-length'] ?? '0') !== '0';
 
-/** Mounted at /api/revisions (signed-in). */
+/** Mounted at /api/revisions (signed-in). `/live` is declared before `/:number`. */
 export function createRevisionsRouter(service: RevisionsService): Router {
   const router = Router();
   // Publishing to app users is a human decision: bearer (MCP) tokens get 403 here, before the role check (spec 032 AC14,
@@ -23,12 +23,25 @@ export function createRevisionsRouter(service: RevisionsService): Router {
     }
     publishRequestSchema.parse(req.body ?? {});
     const revision = await service.publish(currentUser(req).email);
-    // The created revision is the live one; there is no per-number route yet (CLT-220).
-    res.status(201).location(`${req.baseUrl}/live`).json(revision);
+    res.status(201).location(`${req.baseUrl}/${String(revision.number)}`).json(revision);
+  });
+
+  router.get('/', async (req, res) => {
+    res.json(await service.list(revisionListQuerySchema.parse(req.query)));
   });
 
   router.get('/live', async (_req, res) => {
     res.json(await service.status());
+  });
+
+  // Read-only for anyone signed in; the stored JSON is for admins only (spec 036 I1: the CMS has no developer role).
+  router.get('/:number', async (req, res) => {
+    const { number } = revisionNumberParamsSchema.parse(req.params);
+    const { include } = revisionDetailQuerySchema.parse(req.query);
+    if (include === 'json' && !hasRole(currentUser(req), ADMIN_ROLES)) {
+      throw new ForbiddenError("Only an admin can read a revision's stored JSON");
+    }
+    res.json(await service.get(number, include === 'json'));
   });
 
   return router;

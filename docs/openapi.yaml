@@ -1272,6 +1272,29 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
 
   /api/revisions:
+    get:
+      tags: [revisions]
+      operationId: listRevisions
+      summary: The revisions, highest number first, a page at a time (spec 036)
+      description: >-
+        Every revision (published, failed or running) without its files. A failed revision gives its error's code and
+        message only.
+      x-roles: [admin, user, contributor]
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+        - name: offset
+          in: query
+          schema: { type: integer, minimum: 0, maximum: 2147483647, default: 0 }
+      responses:
+        '200':
+          description: The page; `total` counts every revision.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RevisionList' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
     post:
       tags: [revisions]
       operationId: createRevision
@@ -1294,7 +1317,7 @@ paths:
             schema: { type: object, additionalProperties: false, maxProperties: 0 }
       responses:
         '201':
-          description: Published. `Location` is `/api/revisions/live`.
+          description: Published. `Location` is `/api/revisions/{number}` (spec 036; it was `/api/revisions/live` in spec 032).
           headers:
             Location: { $ref: '#/components/headers/Location' }
           content:
@@ -1366,6 +1389,31 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/LiveRevision' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/revisions/{number}:
+    parameters:
+      - $ref: '#/components/parameters/RevisionNumber'
+    get:
+      tags: [revisions]
+      operationId: getRevision
+      summary: One revision with its file list; its stored JSON for admins (spec 036)
+      description: >-
+        The files in write order (language files, then `static/v2/index.json`); a failed revision lists the files it
+        generated, if any. `include=json` adds each file's stored JSON and is for the `admin` role only (others get 403).
+      x-roles: [admin, user, contributor]
+      parameters:
+        - name: include
+          in: query
+          schema: { type: string, enum: [json] }
+      responses:
+        '200':
+          description: The revision.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RevisionDetail' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
 
   /api/previews/{token}:
     parameters:
@@ -4174,6 +4222,12 @@ components:
       description: Personal access token `crmcp_` + 48 hex. Never accepted on session-only operations.
 
   parameters:
+    RevisionNumber:
+      name: number
+      in: path
+      required: true
+      description: A revision number (a positive whole number).
+      schema: { type: string, pattern: '^[1-9][0-9]{0,8}$' }
     AppKey:
       name: appKey
       in: path
@@ -5070,6 +5124,43 @@ components:
             - $ref: '#/components/schemas/RevisionSummary'
             - type: 'null'
         warnings: { type: array, items: { $ref: '#/components/schemas/RevisionWarning' } }
+    RevisionListItem:
+      allOf:
+        - $ref: '#/components/schemas/Revision'
+        - type: object
+          required: [error]
+          properties:
+            error:
+              description: The code and message a failed revision answered with; null otherwise.
+              oneOf:
+                - type: object
+                  required: [code, message]
+                  properties:
+                    code: { type: string }
+                    message: { type: string }
+                - type: 'null'
+    RevisionList:
+      type: object
+      required: [items, total, limit, offset]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/RevisionListItem' } }
+        total: { type: integer, minimum: 0 }
+        limit: { type: integer, minimum: 1 }
+        offset: { type: integer, minimum: 0 }
+    RevisionDetail:
+      allOf:
+        - $ref: '#/components/schemas/RevisionListItem'
+        - type: object
+          required: [files]
+          properties:
+            files:
+              type: array
+              items:
+                type: object
+                required: [path]
+                properties:
+                  path: { type: string }
+                  json: { description: The stored JSON of the file (only with `include=json`). }
     RunningRevision:
       type: object
       required: [number, startedBy, startedAt, releasesAt]

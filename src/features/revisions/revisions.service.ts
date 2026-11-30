@@ -1,7 +1,7 @@
 import { createV2Validator, indexPath, packManifestPath, type V2Index, type V2LanguageFile, type V2Validator } from '@/features/v2-format';
 import { generateV2Files, V2GenerateError, type V2Snapshot } from '@/features/v2-publish';
 import type { CdnPurger } from '@/shared/cdn/cdn-purger';
-import { AppError, CodedConflictError, UnprocessableEntityError } from '@/shared/http/errors';
+import { AppError, CodedConflictError, NotFoundError, UnprocessableEntityError } from '@/shared/http/errors';
 import { errorFields, type Logger } from '@/shared/http/logging';
 import type { ObjectStore } from '@/shared/storage/object-store';
 import {
@@ -19,7 +19,10 @@ import type {
   LiveRevision,
   MissingFile,
   Revision,
+  RevisionDetail,
   RevisionError,
+  RevisionList,
+  RevisionListItem,
   RevisionFile,
   RevisionSummary,
   RevisionWarning,
@@ -58,6 +61,10 @@ export interface RevisionsService {
   publish: (startedBy: string) => Promise<Revision>;
   /** The live revision and the running publish, if any. */
   status: () => Promise<LiveRevision>;
+  /** One page of the history, highest number first (spec 036). */
+  list: (page: { limit: number; offset: number }) => Promise<RevisionList>;
+  /** One revision with its file paths, and their stored JSON when `includeJson`; 404 when there is none. */
+  get: (number: number, includeJson: boolean) => Promise<RevisionDetail>;
 }
 
 /** What a revision's attempt records when it fails: whatever was produced before the failure. */
@@ -92,6 +99,12 @@ const toRevision = (head: RevisionHead): Revision => ({
   summary: head.summary,
   warnings: head.warnings,
   rollbackOf: head.rollbackOf,
+});
+
+const toListItem = (head: RevisionHead): RevisionListItem => ({
+  ...toRevision(head),
+  // The stored details may hold a storage error's text (constitution IV): only the code and the message are answered.
+  error: head.error ? { code: head.error.code, message: head.error.message } : null,
 });
 
 const releasesAt = (head: RevisionHead): string => iso(new Date(head.startedAt.getTime() + STALE_AFTER_MS));
@@ -333,6 +346,21 @@ export function createRevisionsService(deps: RevisionsServiceDeps): RevisionsSer
         running: running
           ? { number: running.number, startedBy: running.startedBy, startedAt: iso(running.startedAt), releasesAt: releasesAt(running) }
           : null,
+      };
+    },
+
+    list: async ({ limit, offset }) => {
+      const page = await repository.findPage({ limit, offset });
+      return { items: page.rows.map(toListItem), total: page.total, limit, offset };
+    },
+
+    get: async (number, includeJson) => {
+      const row = await repository.findByNumber(number);
+      if (row === undefined) throw new NotFoundError(`There is no revision ${String(number)}`);
+      const { files, ...head } = row;
+      return {
+        ...toListItem(head),
+        files: (files ?? []).map(({ path, json }) => (includeJson ? { path, json } : { path })),
       };
     },
   };
