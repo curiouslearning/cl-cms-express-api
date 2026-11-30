@@ -1,4 +1,5 @@
 // Public types of the revisions feature (spec 032, CLT-209): what the routes send back and what a revision stores.
+import type { AppProblem } from '@/features/language-apps';
 import type { PackKind } from '@/features/v2-format';
 
 /** A publish attempt's state. Only `running → published | failed` happens, by conditional updates (research R2). */
@@ -135,4 +136,23 @@ export interface LanguageChange {
   apps: AppChange[];
   /** The full old and new app order, when the apps on both sides are in a different order. */
   order: { from: string[]; to: string[] } | null;
+}
+
+/** An app switched on in an active language that cannot be published, and why (spec 036 AC4, I4). */
+export interface PreviewProblem {
+  langCode: string;
+  appId: string;
+  problem: AppProblem;
+}
+
+/** `GET /api/revisions/preview`: what a publish now would change; nothing is written or recorded. */
+export interface RevisionPreview {
+  /** The live revision compared against; null before the first publish. */
+  comparedTo: { number: number; rollbackOf: number | null } | null;
+  /** What a publish now would publish. */
+  summary: RevisionSummary;
+  /** At least one language would be published and something changed (spec 036 I8). */
+  anythingToPublish: boolean;
+  changes: LanguageChange[];
+  problems: PreviewProblem[];
 }

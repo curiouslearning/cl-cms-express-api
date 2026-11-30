@@ -547,12 +547,14 @@ export function buildCms({
     },
     { path: PUBLIC_WORD_AUDIO_PATH, access: 'public', router: phonics.publicWordAudio, anyOrigin: true, cacheControl: 'no-cache' },
     { path: '/api/publishing', access: 'signed-in', router: publishing.router },
-    // v2 publish (spec 032): POST is session-only and editor-only on the route; GET /live is for anyone signed in.
+    // v2 publish (spec 032) and rollback (spec 036): session-only and editor-only on the route; the reads (live,
+    // preview, history, one revision) are for anyone signed in.
     {
       path: '/api/revisions',
       access: 'signed-in',
       router: revisionsModule({
         repository: repos.revisions,
+        packVersion: async (id) => (await repos.contentItems.findById(id))?.version ?? null,
         contentObjects: repos.contentObjects,
         bucket: revisionsDeps?.contentTarget ?? 'memory',
         purger: revisionsDeps?.purger ?? createNoopCdnPurger(),

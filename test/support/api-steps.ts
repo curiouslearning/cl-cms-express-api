@@ -1781,6 +1781,19 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     expect(field(path)).toEqual(field(other));
   });
 
+  then(/^the response field "(.*)" should include an item matching:$/, (path: string, json: string) => {
+    expect(field(path)).toEqual(expect.arrayContaining([expect.objectContaining(JSON.parse(json) as object)]));
+  });
+
+  then(/^no problem of the response should be for the language "(.*)"$/, (lang: string) => {
+    expect((field('problems') as { langCode: string }[]).filter((problem) => problem.langCode === lang)).toEqual([]);
+  });
+
+  then(/^the response field "(.*)" should be one more than the response field "(.*)"$/, (path: string, other: string) => {
+    expect(typeof field(other)).toBe('number');
+    expect(field(path)).toBe(Number(field(other)) + 1);
+  });
+
   then(/^the response field "(.*)" should be absent$/, (path: string) => {
     expect(field(path)).toBeUndefined();
   });

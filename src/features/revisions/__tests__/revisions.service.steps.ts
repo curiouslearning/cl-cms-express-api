@@ -146,6 +146,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
           return purgeError === undefined ? Promise.resolve() : Promise.reject(new Error(purgeError));
         },
       },
+      packVersion: () => Promise.resolve(null),
       loadSnapshot: (meta) => {
         loads.push(meta);
         if (loaderError !== undefined) return Promise.reject(new Error(loaderError));

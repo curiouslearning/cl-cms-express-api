@@ -1,5 +1,5 @@
 import { createV2Validator, indexPath, packManifestPath, type V2Index, type V2LanguageFile, type V2Validator } from '@/features/v2-format';
-import { generateV2Files, V2GenerateError, type V2Snapshot } from '@/features/v2-publish';
+import { generateV2Files, V2GenerateError, type V2Snapshot, type V2SnapshotLanguage } from '@/features/v2-publish';
 import type { CdnPurger } from '@/shared/cdn/cdn-purger';
 import { AppError, CodedConflictError, NotFoundError, UnprocessableEntityError } from '@/shared/http/errors';
 import { errorFields, type Logger } from '@/shared/http/logging';
@@ -13,6 +13,7 @@ import {
   StorageUnavailableError,
 } from './revisions.errors';
 import type { RevisionHead, RevisionsRepository } from './revisions.repository';
+import { diffRevisionFiles } from './revisions.diff';
 import type { V2SnapshotLoader } from './revisions.snapshot';
 import type {
   InvalidFileIssue,
@@ -23,6 +24,10 @@ import type {
   RevisionError,
   RevisionList,
   RevisionListItem,
+  RevisionPreview,
+  LanguageChange,
+  PackSide,
+  PreviewProblem,
   RevisionFile,
   RevisionSummary,
   RevisionWarning,
@@ -49,6 +54,8 @@ export interface RevisionsServiceDeps {
   logger: Pick<Logger, 'error' | 'warn'>;
   /** Compiled once per service when not given. */
   validator?: V2Validator;
+  /** The version of a pack (content item) id, or null when the CMS no longer has it (spec 036 I7). */
+  packVersion: (id: string) => Promise<number | null>;
 }
 
 /** A generated file: its parsed JSON for the revision, its bytes (encoded once) for the write. */
@@ -63,6 +70,8 @@ export interface RevisionsService {
   status: () => Promise<LiveRevision>;
   /** One page of the history, highest number first (spec 036). */
   list: (page: { limit: number; offset: number }) => Promise<RevisionList>;
+  /** What a publish now would change (spec 036); writes and records nothing. */
+  preview: () => Promise<RevisionPreview>;
   /** One revision with its file paths, and their stored JSON when `includeJson`; 404 when there is none. */
   get: (number: number, includeJson: boolean) => Promise<RevisionDetail>;
 }
@@ -122,7 +131,7 @@ const byLanguageAppPath = (a: MissingFile, b: MissingFile): number =>
   a.langCode.localeCompare(b.langCode) || a.appId.localeCompare(b.appId) || a.path.localeCompare(b.path);
 
 export function createRevisionsService(deps: RevisionsServiceDeps): RevisionsService {
-  const { repository, contentObjects, bucket, purger, loadSnapshot, now, shutdownSignal, logger } = deps;
+  const { repository, contentObjects, bucket, purger, loadSnapshot, now, shutdownSignal, logger, packVersion } = deps;
   const validator = deps.validator ?? createV2Validator();
   const encoder = new TextEncoder();
 
@@ -188,8 +197,11 @@ export function createRevisionsService(deps: RevisionsServiceDeps): RevisionsSer
     return written;
   };
 
-  /** The generated files in write order: language files in index order, then the index. */
-  const generate = (number: number, snapshot: V2Snapshot): GeneratedFile[] => {
+  /**
+   * The generated files in write order: language files in index order, then the index. A refusal names the revision
+   * being recorded; a preview records none (`recorded` false).
+   */
+  const generate = (number: number, snapshot: V2Snapshot, recorded = true): GeneratedFile[] => {
     let generated: ReadonlyMap<string, string>;
     try {
       generated = generateV2Files(snapshot, validator);
@@ -202,7 +214,7 @@ export function createRevisionsService(deps: RevisionsServiceDeps): RevisionsSer
         ...(langCode === undefined ? {} : { langCode }),
       }));
       throw new UnprocessableEntityError('V2_INVALID_FILE', `The generated file ${error.file} is invalid: ${error.message}`, {
-        revision: number,
+        ...(recorded ? { revision: number } : {}),
         file: error.file,
         issues,
       });
@@ -276,6 +288,50 @@ export function createRevisionsService(deps: RevisionsServiceDeps): RevisionsSer
     return { files, summary: produced.summary, warnings };
   };
 
+  /** Why a language would leave the index, from the current data (spec 036 I6). */
+  const dropReason = (entry: V2SnapshotLanguage | undefined): LanguageChange['reason'] => {
+    if (entry === undefined) return 'deleted';
+    const { status } = entry.language;
+    return status === 'active' ? 'no-visible-apps' : 'not-active';
+  };
+
+  /** Fills the drop reasons and the pack versions the pure diff leaves null. */
+  const explain = async (changes: LanguageChange[], snapshot: V2Snapshot): Promise<LanguageChange[]> => {
+    const byCode = new Map(snapshot.languages.map((entry) => [entry.language.code, entry]));
+    const versions = new Map<string, Promise<number | null>>();
+    const side = async (pack: PackSide | null): Promise<PackSide | null> => {
+      if (pack === null) return null;
+      let version = versions.get(pack.id);
+      if (version === undefined) {
+        version = packVersion(pack.id);
+        versions.set(pack.id, version);
+      }
+      return { id: pack.id, version: await version };
+    };
+    return Promise.all(
+      changes.map(async (change) => ({
+        ...change,
+        reason: change.change === 'dropped' ? dropReason(byCode.get(change.langCode)) : null,
+        apps: await Promise.all(
+          change.apps.map(async (app) => ({
+            ...app,
+            packs: await Promise.all(app.packs.map(async (pack) => ({ ...pack, from: await side(pack.from), to: await side(pack.to) }))),
+          })),
+        ),
+      })),
+    );
+  };
+
+  /** The apps switched on in active languages that cannot be published (spec 036 I4). */
+  const problemsOf = (snapshot: V2Snapshot): PreviewProblem[] =>
+    snapshot.languages
+      .filter((entry) => entry.language.status === 'active')
+      .flatMap((entry) =>
+        entry.apps.apps
+          .filter((app) => app.state === 'on')
+          .flatMap((app) => app.problems.map((problem) => ({ langCode: entry.language.code, appId: app.appId, problem }))),
+      );
+
   const failRevision = async (number: number, error: RevisionError, record: Recorded): Promise<void> => {
     try {
       await repository.fail(number, { finishedAt: now(), error, files: record.files, summary: record.summary });
@@ -346,6 +402,23 @@ export function createRevisionsService(deps: RevisionsServiceDeps): RevisionsSer
         running: running
           ? { number: running.number, startedBy: running.startedBy, startedAt: iso(running.startedAt), releasesAt: releasesAt(running) }
           : null,
+      };
+    },
+
+    preview: async () => {
+      const live = await repository.findLive();
+      const liveRow = live === undefined ? undefined : await repository.findByNumber(live.number);
+      // Any revision number and time will do: neither is ever a change (spec 036 I5).
+      const snapshot = await loadSnapshot({ revision: (live?.number ?? 0) + 1, publishedAt: iso(now()) });
+      const files = generate((live?.number ?? 0) + 1, snapshot, false);
+      const summary = summaryOf(files[files.length - 1]?.json as V2Index);
+      const changes = await explain(diffRevisionFiles(liveRow?.files ?? null, files), snapshot);
+      return {
+        comparedTo: live === undefined ? null : { number: live.number, rollbackOf: live.rollbackOf },
+        summary,
+        anythingToPublish: summary.languageCount > 0 && changes.length > 0,
+        changes,
+        problems: problemsOf(snapshot),
       };
     },
 

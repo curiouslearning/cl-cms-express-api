@@ -37,19 +37,20 @@ Each task is one commit with its scenarios (written first, seen red), its code a
   with total; paging and bad paging 400; detail without JSON; admin with JSON; editor and contributor 403 with JSON;
   bad number 400; unknown 404; failed revision shows its error code and message but not its internal cause. Spec: AC6,
   AC7, FR-004, FR-005, I11, I12.
-- [ ] T006 Preview: service `preview()` (snapshot → generate → diff against the live revision's files → drop reasons,
+- [X] T006 Preview: service `preview()` (snapshot → generate → diff against the live revision's files → drop reasons,
   pack versions, problems, counts, anything to publish); `packVersion` port wired in `src/app.ts`; route
   `GET /api/revisions/preview`; `previewRevision` in `docs/openapi.yaml`. Scenarios (API): first time; no change;
   language added; dropped not-active; dropped no-visible-apps; app title changed; pack version changed; problems
-  listed; nothing written or recorded; live is a rollback (after T007's data via the repository). Spec: AC1–AC5, I4,
-  I6–I8.
+  listed; nothing written or recorded. "Live is a rollback" (AC5) is tested in T007, once rollbacks exist. Spec:
+  AC1–AC4, I4, I6–I8.
 - [ ] T007 Rollback: service `rollback(number, startedBy)` through `run` (restamp, validate, inactive-language
   warnings via the `languages` port); errors `ROLLBACK_TARGET_LIVE`, `ROLLBACK_TARGET_NOT_PUBLISHED`; route
   `POST /api/revisions/:number/rollback` (session → editor → params); `rollbackRevision` (cookieAuth) in
   `docs/openapi.yaml` with the new error codes; contract-test error-code list and a negative scenario for rollback with
   bearer security. Scenarios (API): rollback normal (new number, files restamped, CDN cleared, live says rollback of
   N); missing pack (422, failed revision with rollbackOf); live target 409; failed target 409; during a running publish
-  409; retired language restored with a warning; unknown 404; bad number 400. Access (AC13): upload bearer 403 session
+  409; retired language restored with a warning; unknown 404; bad number 400; the preview then compares against the
+  rollback (AC5). Access (AC13): upload bearer 403 session
   message; anonymous 401; session + bearer 403 session message; contributor-owned bearer gets the session message;
   contributor session gets the role message; each asserts no revision was created. Spec: AC8–AC13, FR-006, FR-007,
   FR-009, I3, I9, I10, I13.

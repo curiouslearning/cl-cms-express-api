@@ -8,7 +8,7 @@ import { publishRequestSchema, revisionDetailQuerySchema, revisionListQuerySchem
 const hasBody = (req: Request): boolean =>
   req.headers['transfer-encoding'] !== undefined || (req.headers['content-length'] ?? '0') !== '0';
 
-/** Mounted at /api/revisions (signed-in). `/live` is declared before `/:number`. */
+/** Mounted at /api/revisions (signed-in). `/live` and `/preview` are declared before `/:number`. */
 export function createRevisionsRouter(service: RevisionsService): Router {
   const router = Router();
   // Publishing to app users is a human decision: bearer (MCP) tokens get 403 here, before the role check (spec 032 AC14,
@@ -32,6 +32,11 @@ export function createRevisionsRouter(service: RevisionsService): Router {
 
   router.get('/live', async (_req, res) => {
     res.json(await service.status());
+  });
+
+  // Read-only for anyone signed in: generates the files as a publish would, writes and records nothing (spec 036).
+  router.get('/preview', async (_req, res) => {
+    res.json(await service.preview());
   });
 
   // Read-only for anyone signed in; the stored JSON is for admins only (spec 036 I1: the CMS has no developer role).

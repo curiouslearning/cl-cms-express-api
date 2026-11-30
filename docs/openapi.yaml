@@ -1389,6 +1389,29 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/LiveRevision' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/revisions/preview:
+    get:
+      tags: [revisions]
+      operationId: previewRevision
+      summary: What a publish now would change for app users (spec 036)
+      description: >-
+        Generates the v2 files from the current CMS data as a publish would, writes nothing and records no revision, and
+        compares them with the live revision's stored files (a rollback's when the live revision is one): languages by
+        code, apps by id. The revision number and the publish time are never a change. `problems` lists the apps
+        switched on in active languages that cannot be published.
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: The preview.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RevisionPreview' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422':
+          description: '`V2_INVALID_FILE`: the generator refuses the current data (`details { file, issues }`, no `revision`).'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
   /api/revisions/{number}:
     parameters:
       - $ref: '#/components/parameters/RevisionNumber'
@@ -5161,6 +5184,97 @@ components:
                 properties:
                   path: { type: string }
                   json: { description: The stored JSON of the file (only with `include=json`). }
+    RevisionPackSide:
+      type: object
+      required: [id, version]
+      properties:
+        id: { type: string, description: The pack's content item id. }
+        version: { type: [integer, 'null'], description: Null when the CMS no longer has that pack. }
+    RevisionAppChange:
+      type: object
+      required: [appId, title, change, titleChange, packs, fields]
+      properties:
+        appId: { type: string }
+        title: { type: string, description: The title app users get (the old one for a dropped app). }
+        change: { type: string, enum: [added, dropped, changed] }
+        titleChange:
+          oneOf:
+            - type: object
+              required: [from, to]
+              properties:
+                from: { type: string }
+                to: { type: string }
+            - type: 'null'
+        packs:
+          type: array
+          items:
+            type: object
+            required: [kind, from, to]
+            properties:
+              kind: { type: string, enum: [engine, core, lang] }
+              from:
+                oneOf:
+                  - $ref: '#/components/schemas/RevisionPackSide'
+                  - type: 'null'
+              to:
+                oneOf:
+                  - $ref: '#/components/schemas/RevisionPackSide'
+                  - type: 'null'
+        fields:
+          type: array
+          description: Other fields that changed (engine, book, url, orientation, userType, cacheable, icon).
+          items: { type: string }
+    RevisionLanguageChange:
+      type: object
+      required: [langCode, change, reason, fields, apps, order]
+      properties:
+        langCode: { $ref: '#/components/schemas/LanguageCode' }
+        change: { type: string, enum: [added, dropped, changed] }
+        reason:
+          description: Why a dropped language leaves the index; null otherwise.
+          oneOf:
+            - { type: string, enum: [not-active, no-visible-apps, deleted] }
+            - type: 'null'
+        fields:
+          type: array
+          description: Index fields that changed (name, nativeName, englishName, script, direction) and `assets`.
+          items: { type: string }
+        apps: { type: array, items: { $ref: '#/components/schemas/RevisionAppChange' } }
+        order:
+          description: The full old and new app order, when the apps on both sides are in another order.
+          oneOf:
+            - type: object
+              required: [from, to]
+              properties:
+                from: { type: array, items: { type: string } }
+                to: { type: array, items: { type: string } }
+            - type: 'null'
+    RevisionPreview:
+      type: object
+      required: [comparedTo, summary, anythingToPublish, changes, problems]
+      properties:
+        comparedTo:
+          oneOf:
+            - type: object
+              required: [number, rollbackOf]
+              properties:
+                number: { type: integer, minimum: 1 }
+                rollbackOf: { type: [integer, 'null'] }
+            - type: 'null'
+        summary: { $ref: '#/components/schemas/RevisionSummary' }
+        anythingToPublish:
+          type: boolean
+          description: At least one language would be published and something changed.
+        changes: { type: array, items: { $ref: '#/components/schemas/RevisionLanguageChange' } }
+        problems:
+          type: array
+          items:
+            type: object
+            required: [langCode, appId, problem]
+            properties:
+              langCode: { type: string }
+              appId: { type: string }
+              problem: { type: object, description: 'A spec 029 app problem: `code` plus its own fields.' }
     RunningRevision:
       type: object
       required: [number, startedBy, startedAt, releasesAt]
