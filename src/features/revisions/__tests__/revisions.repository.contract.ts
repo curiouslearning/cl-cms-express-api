@@ -1,5 +1,5 @@
 import type { StepDefinitions } from 'jest-cucumber';
-import type { RevisionHead, RevisionRecord, RevisionsRepository, StartResult } from '../revisions.repository';
+import type { RevisionHead, RevisionPage, RevisionRecord, RevisionsRepository, StartResult } from '../revisions.repository';
 import type { RevisionFile, RevisionState } from '../revisions.types';
 
 /** Builds a fresh repository holding exactly these rows. */
@@ -43,6 +43,7 @@ export const revisionsRepositoryContract =
     let pair: StartResult[] = [];
     let answer: RevisionHead | undefined;
     let recent: RevisionRecord[] = [];
+    let page: RevisionPage | undefined;
 
     const stored = async (number: number): Promise<RevisionRecord> => {
       const row = await repo.findByNumber(number);
@@ -52,6 +53,20 @@ export const revisionsRepositoryContract =
     const startPublish = async (startedBy: string, bucket: string, time: string, stale: string): Promise<void> => {
       started = await repo.start({ startedBy, bucket, startedAt: at(time), staleBefore: at(stale) });
     };
+
+    when(/^the page of (\d+) revisions from (\d+) is read$/, async (limit: string, offset: string) => {
+      page = await repo.findPage({ limit: Number(limit), offset: Number(offset) });
+    });
+
+    then(/^the page should hold the revisions "(.*)" of (\d+), without files$/, (numbers: string, total: string) => {
+      expect(page?.rows.map((row) => row.number)).toEqual(numbers.split(', ').map(Number));
+      expect(page?.total).toBe(Number(total));
+      for (const row of page?.rows ?? []) expect(row).not.toHaveProperty('files');
+    });
+
+    then(/^the page should hold no revision of (\d+)$/, (total: string) => {
+      expect(page).toEqual({ rows: [], total: Number(total) });
+    });
 
     when(/^the (\d+) most recent revisions are read$/, async (limit: string) => {
       recent = await repo.findRecent(Number(limit));

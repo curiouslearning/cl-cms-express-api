@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, lt, sql } from 'drizzle-orm';
+import { and, count, desc, eq, gte, lt, sql } from 'drizzle-orm';
 import type { Database } from '@/shared/db/client';
 import { isUniqueViolation } from '@/shared/db/rows';
 import { TIMED_OUT_ERROR, type RevisionHead, type RevisionsRepository, type StartInput, type StartResult } from './revisions.repository';
@@ -77,6 +77,14 @@ export function createPostgresRevisionsRepository(db: Database): RevisionsReposi
     findRunning,
 
     findRecent: async (limit) => db.select().from(revisions).orderBy(desc(revisions.number)).limit(limit),
+
+    findPage: async ({ limit, offset }) => {
+      const [rows, totals] = await Promise.all([
+        db.select(headColumns).from(revisions).orderBy(desc(revisions.number)).limit(limit).offset(offset),
+        db.select({ total: count() }).from(revisions),
+      ]);
+      return { rows, total: totals[0]?.total ?? 0 };
+    },
 
     findByNumber: async (number) => (await db.select().from(revisions).where(eq(revisions.number, number)))[0],
   };

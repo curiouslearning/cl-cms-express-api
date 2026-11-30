@@ -135,3 +135,21 @@ Feature: Revisions repository contract
     Then it should have started as revision 2, a rollback of 1
     And revision 2 should be a rollback of 1
     And the live revision should be 1, without files
+
+  Scenario: Revisions are read a page at a time, highest number first, without files (spec 036)
+    Given a revisions repository holding:
+      | number | state     | startedAt | files     |
+      | 1      | published | 09:00     | two files |
+      | 2      | failed    | 09:10     | two files |
+      | 3      | published | 09:20     | two files |
+    When the page of 2 revisions from 0 is read
+    Then the page should hold the revisions "3, 2" of 3, without files
+    When the page of 2 revisions from 2 is read
+    Then the page should hold the revisions "1" of 3, without files
+    When the page of 2 revisions from 5 is read
+    Then the page should hold no revision of 3
+
+  Scenario: An empty table gives an empty page (spec 036)
+    Given a revisions repository holding no revision
+    When the page of 50 revisions from 0 is read
+    Then the page should hold no revision of 0

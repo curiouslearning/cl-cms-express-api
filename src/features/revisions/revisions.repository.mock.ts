@@ -77,6 +77,11 @@ export function createMockRevisionsRepository(seed: RevisionRecord[] = revisions
           .map((row) => structuredClone(row)),
       ),
 
+    findPage: ({ limit, offset }) => {
+      const all = [...rows.values()].sort((a, b) => b.number - a.number);
+      return Promise.resolve({ rows: all.slice(offset, offset + limit).map(head), total: all.length });
+    },
+
     findByNumber: (number) => {
       const row = rows.get(number);
       return Promise.resolve(row && structuredClone(row));

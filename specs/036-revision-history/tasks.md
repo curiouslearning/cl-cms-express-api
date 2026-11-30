@@ -13,7 +13,7 @@ Each task is one commit with its scenarios (written first, seen red), its code a
   `revisions.schema.ts`, `revisions.repository*.ts`, `revisions.service.ts`, `revisions.types.ts`, `drizzle/`,
   `src/shared/db/__tests__/*.db.feature`, `docs/openapi.yaml`, `__tests__/revisions.repository.*`,
   `__tests__/revisions.api.feature`.
-- [ ] T002 Page the revisions: `findPage({ limit, offset })` → `{ rows, total }` (heads, highest number first) in the
+- [X] T002 Page the revisions: `findPage({ limit, offset })` → `{ rows, total }` (heads, highest number first) in the
   mock and Postgres repositories. Scenarios: repository contract (empty; first page; second page; offset past the
   end). Spec: FR-004 (storage).
 
