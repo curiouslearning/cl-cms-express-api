@@ -67,6 +67,16 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   then(/^its Claude Desktop snippet should name "(.*)" and "(.*)"$/, (endpoint: string, token: string) => {
     snippetNames('mcpServers', endpoint, token);
   });
+  then(/^the section "(.*)" should have a snippet naming "(.*)", "(.*)", "(.*)" and "(.*)"$/, (heading: string, ...names: string[]) => {
+    const blocks = codeBlocks(sectionOf(readCatalogue(), heading) ?? '');
+    expect(blocks.filter((block) => names.every((name) => block.includes(name)))).toHaveLength(1);
+  });
+  /** The names of the tools (real or fixture) that contain any of the comma-separated words, sorted and joined. */
+  then(/^the registered tool names containing any of "(.*)" should be "(.*)"$/, (words: string, expected: string) => {
+    const parts = words.split(',');
+    const found = tools.map((tool) => tool.name).filter((name) => parts.some((part) => name.includes(part)));
+    expect(found.sort().join(',')).toBe(expected);
+  });
   then('there should be no problems', () => {
     expect(problems).toEqual([]);
   });

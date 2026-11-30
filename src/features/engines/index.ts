@@ -2,6 +2,9 @@ import type { Router } from 'express';
 import { createCoreSlugsRouter, createEngineSlugsRouter, createEnginesRouter } from './engines.routes';
 import { createEnginesService, type EnginesServiceDeps } from './engines.service';
 
+export type { EnginesServiceDeps } from './engines.service';
+export { enginesTools } from './mcp/engines.tools';
+
 export type { CoreRecord, EngineRecord, EnginesRepository } from './engines.repository';
 export { createMockEnginesRepository } from './engines.repository.mock';
 export { createPostgresEnginesRepository, seedEngines } from './engines.repository.postgres';

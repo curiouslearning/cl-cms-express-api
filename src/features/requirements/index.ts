@@ -10,6 +10,7 @@ export { createPostgresRequirementsRepository } from './requirements.repository.
 export type { RequirementsRepository } from './requirements.repository';
 export type { LibraryItemsPort, LibraryItemsQuery, PackageOutcome, StoredPackage } from './requirements.service';
 export type { AssetCheck, CheckReader, CheckResult, MatchedItem, RequirementList, RequirementSet } from './requirements.types';
+export { requirementsTools } from './mcp/requirements.tools';
 
 export interface RequirementsModule {
   router: Router;
@@ -17,6 +18,9 @@ export interface RequirementsModule {
   openPackage: RequirementsService['openPackage'];
   /** For other features (CLT-130): the check of one game or book in one language, with every rule's matched items. */
   checkAssets: RequirementsService['checkAssets'];
+  /** For the MCP tools (CLT-159): the list in force, and its check in one language, as the REST reads answer them. */
+  get: RequirementsService['get'];
+  check: RequirementsService['check'];
 }
 
 /**
@@ -25,5 +29,11 @@ export interface RequirementsModule {
  */
 export function requirementsModule(deps: Omit<RequirementsServiceDeps, 'drafts' | 'readPackage'>): RequirementsModule {
   const service = createRequirementsService({ ...deps, drafts: REQUIREMENT_SETS, readPackage: readRequirementsFile });
-  return { router: createRequirementsRouter(service), openPackage: service.openPackage, checkAssets: service.checkAssets };
+  return {
+    router: createRequirementsRouter(service),
+    openPackage: service.openPackage,
+    checkAssets: service.checkAssets,
+    get: service.get,
+    check: service.check,
+  };
 }

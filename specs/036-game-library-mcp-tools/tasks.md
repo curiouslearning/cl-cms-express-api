@@ -43,7 +43,7 @@ The open tasks are the passes the workflow asks for before merge.
 
 ## Phase 2: The delivered implementation (US1 to US5)
 
-- [ ] T002 Game library MCP tools, as built for CLT-159 (FR-001 to FR-020; US1 to US5), one commit.
+- [X] T002 Game library MCP tools, as built for CLT-159 (FR-001 to FR-020; US1 to US5), one commit.
   - **Engines** `src/features/engines/mcp/`: `engines.tools.ts` (`enginesTools`, 8 tools, the steered next steps),
     `engines.tool-schemas.ts`; `index.ts` exports them and `EnginesServiceDeps`.
   - **Inventory** `src/features/content-items/mcp/`: `content-items.tools.ts` (`contentItemsTools`, 3 tools, the live

@@ -32,16 +32,20 @@ export interface ToolContext {
   ownerKey: string;
   /**
    * Handlers report what a write is about, for the write log: asset ids by default (`assetIds`), or the ids of another
-   * subject under a field name of their own: `'snapshotId'` for a snapshot, `'languageCode'` for a language, and so on.
-   * A field name must be `<x>Id` or `<x>Code` (and not `tokenId`); any other name throws (a programming error).
+   * subject under a field name of their own: `'snapshotId'` for a snapshot, `'languageCode'` for a language,
+   * `'engineSlug'` for an engine, and so on. A field name must be `<x>Id`, `<x>Code` or `<x>Slug` (and not `tokenId`);
+   * any other name throws (a programming error).
    */
   touched: (ids: readonly string[], as?: TouchedField) => void;
 }
 
-/** The name of a write-log subject field: `snapshotId`, `languageCode`, `manifestId`, ... */
-export type TouchedField = `${string}Id` | `${string}Code`;
+/**
+ * The name of a write-log subject field: `snapshotId`, `languageCode`, `manifestId`, `engineSlug`, ... PIN P4 (CLT-159):
+ * `<x>Slug` joined `<x>Id` and `<x>Code` for subjects named by a permanent slug (engines, books).
+ */
+export type TouchedField = `${string}Id` | `${string}Code` | `${string}Slug`;
 
-const TOUCHED_FIELD = /^[a-z][a-zA-Z0-9]*(Id|Code)$/;
+const TOUCHED_FIELD = /^[a-z][a-zA-Z0-9]*(Id|Code|Slug)$/;
 /** Fields of the write line itself, which a subject must never overwrite. */
 const RESERVED_FIELDS: ReadonlySet<string> = new Set(['tokenId']);
 
@@ -143,7 +147,7 @@ function record(touched: Touched, ids: readonly string[], as: TouchedField | und
     return;
   }
   if (!TOUCHED_FIELD.test(as) || RESERVED_FIELDS.has(as)) {
-    throw new Error(`ctx.touched: "${as}" is not a write-log subject field (<x>Id or <x>Code, not tokenId)`);
+    throw new Error(`ctx.touched: "${as}" is not a write-log subject field (<x>Id, <x>Code or <x>Slug, not tokenId)`);
   }
   const set = touched.subjects.get(as) ?? new Set<string>();
   for (const id of ids) set.add(id);

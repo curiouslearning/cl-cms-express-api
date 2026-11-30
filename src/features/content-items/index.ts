@@ -9,6 +9,8 @@ import { createContentItemsService, type ContentItemsServiceDeps } from './conte
 import { createUploadService, type UploadServiceDeps } from './content-items.uploads';
 
 export { activeItems } from './content-items.active';
+export { contentItemsTools } from './mcp/content-items.tools';
+export type { ContentItemsToolsDeps } from './mcp/content-items.tools';
 export { backfillNeedsAttention, backfillPacks, formatBackfillReport } from './content-items.backfill';
 export type { BackfillItemReport, BackfillPacksDeps, BackfillReport } from './content-items.backfill';
 export type { PackLimits } from './content-items.pack-entries';

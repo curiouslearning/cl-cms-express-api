@@ -10,6 +10,10 @@ import { MOCK_USER_HEADER, MOCK_USERS } from '@/features/users';
 import { SAMPLE_UPLOADS, WRITE_SAMPLES } from './mcp-write-samples';
 import { eventually, testDatabase } from './database';
 import { as, createTestContext, featurePath, type TestContext, type TestContextOptions } from './test-app';
+import { randomUUID } from 'node:crypto';
+import type { ContentItemRecord } from '@/features/content-items';
+import { pickLiveVersion } from '@/features/language-apps';
+import { iconPath, packManifestPath } from '@/features/v2-format';
 
 /** Reads `a.b.0.c` out of a JSON value. */
 const pick = (value: unknown, dotted: string): unknown =>
@@ -333,6 +337,58 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
     expect(pick((result as { structuredContent?: unknown } | undefined)?.structuredContent, dotted)).toEqual(response.body);
   });
 
+  // ---- Publishing, for the inventory tools' live fields (CLT-159): the set-up the REST revisions scenarios use ----
+  /** The newest version of a slot without a book, as the spec 029 builder picks it. */
+  const newestPack = async (kind: 'engine' | 'lang', engine: string, lang?: string): Promise<ContentItemRecord> => {
+    const versions = (await ctx.repositories.contentItems.findAll({ kind, engineSlug: engine, ...(lang === undefined ? {} : { langCode: lang }) })).filter(
+      (item) => item.bookSlug === '',
+    );
+    const newest = pickLiveVersion(versions);
+    if (!newest) throw new Error(`No ${kind} pack for ${engine}${lang === undefined ? '' : `/${lang}`}`);
+    return newest;
+  };
+
+  given(/^an admin publishes the language "(.*)" with the app "(.*)"$/, async (lang: string, engine: string) => {
+    const enginePack = await newestPack('engine', engine);
+    const langPack = await newestPack('lang', engine, lang);
+    // Packs extracted since spec 028 have their sizes; the language pack has its icon in the content store.
+    await ctx.repositories.contentItems.insert({ ...enginePack, packBytes: 300, packFileCount: 3 });
+    await ctx.repositories.contentItems.insert({ ...langPack, packBytes: 100, packFileCount: 2, iconBytes: 2, iconSha256: 'a'.repeat(64) });
+    for (const key of [packManifestPath(enginePack.id), packManifestPath(langPack.id), iconPath(langPack.id)]) {
+      await ctx.repositories.contentObjects.putBytes(key, Buffer.from('{}'), 'application/json');
+    }
+    const response = await as(ctx.app, 'admin').post('/api/revisions');
+    expect(response.status).toBeLessThan(300);
+  });
+
+  given(/^a new version of the "(.*)" language pack of "(.*)" is uploaded, remembered as "(.*)"$/, async (engine: string, lang: string, name: string) => {
+    const newest = await newestPack('lang', engine, lang);
+    const id = randomUUID();
+    await ctx.repositories.contentItems.insert({ ...newest, id, version: newest.version + 1, storageKey: `zips/${id}.zip`, iconStorageKey: null, createdAt: new Date() });
+    remembered.set(name, id);
+  });
+
+  /** REST parity for tools that add fields of their own (CLT-159's `newest`, `inLiveRevision`): those are left out first. */
+  then(/^apart from "(.*)", the result(?: "(.*)")? matches the REST response of GET "(.*)"$/, async (fields: string, dotted: string | undefined, url: string) => {
+    const response = await as(ctx.app, 'admin').get(fill(url));
+    expect(response.status).toBe(200);
+    const extra = new Set(fields.split(','));
+    const strip = (value: unknown): unknown =>
+      Array.isArray(value)
+        ? value.map(strip)
+        : value !== null && typeof value === 'object'
+          ? Object.fromEntries(Object.entries(value).filter(([key]) => !extra.has(key)))
+          : value;
+    expect(strip(pick((result as { structuredContent?: unknown } | undefined)?.structuredContent, dotted ?? ''))).toEqual(response.body);
+  });
+
+  then(/^the version "(.*)" in the result "(.*)" has "(.*)" equal to (.*)$/, (id: string, dotted: string, field: string, json: string) => {
+    const list = pick((result as { structuredContent?: unknown } | undefined)?.structuredContent, dotted);
+    const found = Array.isArray(list) ? (list as Record<string, unknown>[]).find((item) => item['id'] === fill(id)) : undefined;
+    expect(found).toBeDefined();
+    expect(found?.[field]).toEqual(JSON.parse(fill(json)));
+  });
+
   then(/^the result "(.*)" is an? (string|number|boolean|null)$/, (dotted: string, kind: string) => {
     const value = pick((result as { structuredContent?: unknown } | undefined)?.structuredContent, dotted);
     expect(value === null ? 'null' : typeof value).toBe(kind);
@@ -361,19 +417,19 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
 
   // ---- Over every registered tool (spec 021, T027): the matrix is read from `registry.tools()`, never listed by hand. ----
   const registered = (): string[] => ctx.mcp.tools().map((tool) => tool.name).sort();
-  const registeredReads = (): string[] => ctx.mcp.tools().filter((tool) => tool.requires === 'read').map((tool) => tool.name).sort();
+  /** What any token may call: the `read` and `upload` tools (CLT-159 added the first `upload` ones). */
+  const registeredReadsAndUploads = (): string[] => ctx.mcp.tools().filter((tool) => tool.requires !== 'edit').map((tool) => tool.name).sort();
 
-  then(/^the listed tools are (all the registered tools|exactly the registered read tools)$/, (which: string) => {
-    expect((listed ?? []).map((t) => t.name).sort()).toEqual(which === 'all the registered tools' ? registered() : registeredReads());
+  then(/^the listed tools are (all the registered tools|exactly the registered read and upload tools)$/, (which: string) => {
+    expect((listed ?? []).map((t) => t.name).sort()).toEqual(which === 'all the registered tools' ? registered() : registeredReadsAndUploads());
   });
 
-  then('every registered tool that is not a read tool is refused with FORBIDDEN', async () => {
+  then('every registered edit tool is refused with FORBIDDEN', async () => {
     const c = await authenticate();
     expect(c).not.toBeNull();
     const refused: string[] = [];
-    for (const tool of ctx.mcp.tools().filter((t) => t.requires !== 'read')) {
-      // `upload` tools are callable by an upload token; only `edit` tools are refused to it.
-      if (tool.requires === 'upload') continue;
+    // `upload` tools are callable by every token; only `edit` tools are refused to an upload token or a contributor.
+    for (const tool of ctx.mcp.tools().filter((t) => t.requires === 'edit')) {
       const answer = c ? await ctx.mcp.callTool(c, tool.name, {}) : undefined;
       if (!(answer && answer.isError === true && answer.code === 'FORBIDDEN')) refused.push(tool.name);
     }
@@ -418,8 +474,8 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
       expect(line['tokenId']).toBe(tool?.tokenId);
       expect(line['ok']).toBe(true);
       const ids = (line['assetIds'] as unknown[] | undefined) ?? [];
-      // Asset ids, or a named subject (`snapshotId`, `languageCode`, ...: a string, or a list of them).
-      const subjects = Object.entries(line).filter(([key, value]) => key !== 'tokenId' && /(Id|Code)$/.test(key) && (typeof value === 'string' || (Array.isArray(value) && value.length > 0)));
+      // Asset ids, or a named subject (`snapshotId`, `languageCode`, `engineSlug`, ...: a string, or a list of them).
+      const subjects = Object.entries(line).filter(([key, value]) => key !== 'tokenId' && /(Id|Code|Slug)$/.test(key) && (typeof value === 'string' || (Array.isArray(value) && value.length > 0)));
       expect({ tool: name, ids: ids.length > 0 || subjects.length > 0 }).toEqual({ tool: name, ids: true });
     }
   });

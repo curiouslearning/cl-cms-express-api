@@ -1,0 +1,106 @@
+Feature: Requirements read tools: a game's list in force and its check in one language (CLT-159, PIN P3)
+  The two tools call the requirements service, so they answer what the REST reads answer. Saving, activating, dry runs
+  and imports stay REST-only, for admins: an MCP token never acts as an admin. In the mock data Feed The Monster (ftm)
+  has its built-in draft list and Curious Reader (crwp) has none until an admin saves one.
+
+  @tool:requirements_get
+  Scenario: FTM's built-in draft, as GET /api/requirements/ftm answers it
+    Given an "upload" token owned by a "contributor"
+    When I call the tool "requirements_get" with {"engineSlug":"ftm"}
+    Then the result equals the REST response of GET "/api/requirements/ftm"
+    And the result "source" equals "built-in"
+    And the result "revision" equals null
+
+  @tool:requirements_get
+  Scenario: An upload token can call it, and it is read-only
+    Given an "upload" token owned by a "contributor"
+    When I list the tools
+    Then the listed tool "requirements_get" should be annotated read-only
+    And the listed tool "requirements_check" should be annotated read-only
+
+  @tool:requirements_get
+  Scenario: A list an admin saved, with its version, date and author, as REST answers it
+    Given an "upload" token owned by a "contributor"
+    And an admin sends POST "/api/requirements/crwp" with {"note":"Reader books","rules":[{"key":"letters","label":"Letters","assetType":"grapheme","filter":{},"minCount":1}]}
+    When I call the tool "requirements_get" with {"engineSlug":"crwp"}
+    Then the result equals the REST response of GET "/api/requirements/crwp"
+    And the result "revision" equals 1
+    And the result "source" equals "admin"
+    And the result "savedAt" is a string
+    And the result "savedBy" equals "admin@curiouslearning.org"
+
+  @tool:requirements_get
+  Scenario Outline: No list, or an unknown engine or book, is NOT_FOUND with a next step
+    Given an "upload" token owned by a "contributor"
+    When I call the tool "requirements_get" with <input>
+    Then the result is an error "NOT_FOUND"
+    And the error message should include "engines_list"
+    And the error message should not include "assets"
+
+    Examples:
+      | input                                       |
+      | {"engineSlug":"crwp"}                       |
+      | {"engineSlug":"crwp","coreSlug":"the-cat"}  |
+      | {"engineSlug":"nope"}                       |
+
+  @tool:requirements_get
+  Scenario Outline: A missing engine, or anything else, is a VALIDATION error
+    Given an "upload" token owned by a "contributor"
+    When I call the tool "requirements_get" with <input>
+    Then the result is an error "VALIDATION"
+
+    Examples:
+      | input                                   |
+      | {}                                      |
+      | {"engineSlug":""}                       |
+      | {"engineSlug":"ftm","language":"en"}    |
+
+  @tool:requirements_check
+  Scenario: FTM English, as GET /api/requirements/ftm/check?language=en answers it
+    Given an "upload" token owned by a "contributor"
+    When I call the tool "requirements_check" with {"engineSlug":"ftm","language":"en"}
+    Then the result equals the REST response of GET "/api/requirements/ftm/check?language=en"
+    And the result "languageCode" equals "en"
+    And the result "engineList.source" equals "built-in"
+
+  @tool:requirements_check
+  Scenario: A game without a list answers no-requirements, not an error
+    Given an "upload" token owned by a "contributor"
+    When I call the tool "requirements_check" with {"engineSlug":"crwp","language":"en"}
+    Then the result "status" equals "no-requirements"
+    And the result equals the REST response of GET "/api/requirements/crwp/check?language=en"
+
+  @tool:requirements_check
+  Scenario: A book without a list of its own is checked against its engine's list
+    Given an "upload" token owned by a "contributor"
+    And an admin sends POST "/api/requirements/crwp" with {"note":"Reader books","rules":[{"key":"letters","label":"Letters","assetType":"grapheme","filter":{},"minCount":1}]}
+    When I call the tool "requirements_check" with {"engineSlug":"crwp","coreSlug":"the-cat","language":"en"}
+    Then the result equals the REST response of GET "/api/requirements/crwp/cores/the-cat/check?language=en"
+    And the result "engineList.revision" equals 1
+    And the result "coreList" equals null
+    And the result "rules.0.origin" equals "engine"
+
+  @tool:requirements_check
+  Scenario Outline: An unknown engine, book or language is NOT_FOUND with a next step
+    Given an "upload" token owned by a "contributor"
+    When I call the tool "requirements_check" with <input>
+    Then the result is an error "NOT_FOUND"
+    And the error message should include "languages_list"
+
+    Examples:
+      | input                                                        |
+      | {"engineSlug":"ftm","language":"xx"}                         |
+      | {"engineSlug":"nope","language":"en"}                        |
+      | {"engineSlug":"crwp","coreSlug":"no-such-book","language":"en"} |
+
+  @tool:requirements_check
+  Scenario Outline: A missing or empty language, or anything else, is a VALIDATION error
+    Given an "upload" token owned by a "contributor"
+    When I call the tool "requirements_check" with <input>
+    Then the result is an error "VALIDATION"
+
+    Examples:
+      | input                                               |
+      | {"engineSlug":"ftm"}                                |
+      | {"engineSlug":"ftm","language":""}                  |
+      | {"engineSlug":"ftm","language":"en","rules":[]}     |
