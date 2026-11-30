@@ -81,7 +81,7 @@ connector's OAuth tokens are refused there). Fields: `kind` and the slot's slugs
 ASCII, kept per person) makes a retry safe: the same upload again answers `200` with `deduped: true`; while the first
 is in progress, `409` with `Retry-After: 5`; the key remembers only the slot, so the same key for another slot is `409`
 and for the same slot with a changed file replays the first upload. Example: `docs/mcp-tools.md`, "Upload a game pack
-(REST, not a tool)".
+(REST, not a tool)"; its text fields go with curl's `--form-string`, so a value is never read as a local file (T005).
 
 ## 6. No release tools
 

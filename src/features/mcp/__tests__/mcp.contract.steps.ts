@@ -71,6 +71,19 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     const blocks = codeBlocks(sectionOf(readCatalogue(), heading) ?? '');
     expect(blocks.filter((block) => names.every((name) => block.includes(name)))).toHaveLength(1);
   });
+  /**
+   * Security review (CLT-159, T005): with `-F`, curl reads a value that starts with `<` from a local file and attaches
+   * one that starts with `@`, so a copied snippet sends its text with `--form-string` and only its files with `-F`.
+   */
+  then(/^the section "(.*)" should send its text fields with --form-string and only files with -F$/, (heading: string) => {
+    const blocks = codeBlocks(sectionOf(readCatalogue(), heading) ?? '').filter((block) => block.includes('curl'));
+    expect(blocks.length).toBeGreaterThan(0);
+    for (const block of blocks) {
+      const sent = [...block.matchAll(/(?:^|\s)-F\s+"?([^\s"]+)/g)].map((match) => match[1] ?? '');
+      expect(sent.filter((field) => !/^[A-Za-z]+=@/.test(field))).toEqual([]);
+      expect(block).toContain('--form-string');
+    }
+  });
   /** The names of the tools (real or fixture) that contain any of the comma-separated words, sorted and joined. */
   then(/^the registered tool names containing any of "(.*)" should be "(.*)"$/, (words: string, expected: string) => {
     const parts = words.split(',');

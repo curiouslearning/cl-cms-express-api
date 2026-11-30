@@ -54,6 +54,7 @@ Feature: The tool catalogue and the scenarios cover every registered tool
     Then the catalogue should have the headings "Connect a client" and "Add a tool module"
     And the catalogue should have the headings "Upload a game pack (REST, not a tool)" and "Tools"
     And the section "Upload a game pack (REST, not a tool)" should have a snippet naming "/api/content-items", "crmcp_", "Idempotency-Key" and "file=@"
+    And the section "Upload a game pack (REST, not a tool)" should send its text fields with --form-string and only files with -F
     And its Claude Code snippet should name "/api/mcp" and "crmcp_"
     And its Claude Desktop snippet should name "/api/mcp" and "crmcp_"
 

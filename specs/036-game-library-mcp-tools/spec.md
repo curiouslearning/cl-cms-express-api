@@ -243,7 +243,8 @@ No tool promotes, demotes, publishes or uploads a pack; the docs show the REST u
 **Release tools, docs**
 
 - **FR-017**: No tool MUST upload a pack; `docs/mcp-tools.md` MUST show the REST upload with curl (streaming
-  `-F file=@`, `Idempotency-Key`, a long `--max-time`), its fields, answer, retries and the server's time limit.
+  `-F file=@`, the text fields with `--form-string`, `Idempotency-Key`, a long `--max-time`), its fields, answer,
+  retries and the server's time limit.
 - **FR-018**: A contract scenario MUST fail if a registered tool's name contains `promot`, `demot`, `publish` or
   `upload`, with the Manifest v2 reason beside it.
 - **FR-019**: Every tool MUST have a catalogue entry with its real `Requires` and `Annotations`, and at least one

@@ -128,11 +128,15 @@ read into memory:
 curl --fail-with-body -sS --max-time 900 https://cms-api.example.org/api/content-items \
   -H "Authorization: Bearer crmcp_<your token>" \
   -H "Idempotency-Key: ftm-fr-2026-11-30-1" \
-  -F kind=lang -F engineSlug=ftm -F langCode=fr \
-  -F "versionNotes=Fixed audio for level 12" \
+  --form-string kind=lang --form-string engineSlug=ftm --form-string langCode=fr \
+  --form-string "versionNotes=Fixed audio for level 12" \
   -F "file=@ftm-fr.zip;type=application/zip" \
   -F "icon=@ftm-fr-icon.png;type=image/png"
 ```
+
+Send the text fields with `--form-string` and only the two files with `-F`. With `-F`, curl reads a value that starts
+with `<` from a local file, attaches one that starts with `@`, and takes `;type=` in a value as an option, so notes
+filled in from a changelog, a commit message or an AI agent's request could send a file from your computer as the notes.
 
 - **Fields.** `kind` is `engine` (with `engineSlug`, and optionally `title`, `urlTemplate`, `userType`, `hasCoreLevel`,
   `orientation`), `core` (a book: `engineSlug`, `bookSlug`, optionally `bookTitle`) or `lang` (`engineSlug`, `langCode`,

@@ -78,6 +78,18 @@ ticket's scope and tried on a local API while it was built, but no independent r
 
 ---
 
+## Phase 4: Findings from T003 and T004
+
+The QA pass (T003) and the security review (T004), both 2026-11-30, found these; one commit each. QA's optional
+refactor (one `steered` helper instead of one in each of the three tool files) is not done.
+
+- [X] T005 The REST upload's curl example in `docs/mcp-tools.md` sends `kind`, `engineSlug`, `langCode` and
+  `versionNotes` with `--form-string` and keeps `-F` for the two files, with the reason under it: with `-F`, a value
+  that starts with `<` or `@` makes curl read or attach a local file (security review, finding 1). The contract
+  scenario checks the snippet (1 step in `mcp.contract.steps.ts`); contract section 5 and FR-017 say so.
+
+---
+
 ## Dependencies & Execution Order
 
 - T001 → T002 → T003 and T004 (independent) → findings as new tasks.
