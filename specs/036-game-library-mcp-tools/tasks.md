@@ -1,0 +1,86 @@
+---
+
+description: "Tasks for spec 036, game library MCP tools (API)"
+---
+
+# Tasks: Game library MCP tools (API)
+
+**Jira**: [CLT-159](https://curiouslearning.atlassian.net/browse/CLT-159)
+
+**Input**: [spec.md](spec.md), [plan.md](plan.md), [research.md](research.md), [data-model.md](data-model.md),
+[contracts/game-library-mcp-tools-contract.md](contracts/game-library-mcp-tools-contract.md), [quickstart.md](quickstart.md)
+
+**Prerequisites**: branch `clt-159` from `main` (`5f5c811`).
+
+**How this feature was built**: CLT-159 was built first, in four pieces with the product owner (an assessment, the
+engine tools, the inventory tools, the requirements reads with the guard and the docs), each tried on a local API; this
+spec was written from that code. The implementation is therefore recorded as delivered (T002), not redone task by task.
+The open tasks are the passes the workflow asks for before merge.
+
+**Tests**: MANDATORY (constitution Principle III). T002 lists the scenarios the delivered code has.
+
+## Format: `[ID] [P?] [Story] Description`
+
+- **[P]**: can run in parallel (different files, no dependencies)
+- **[Story]**: the user story (US1 to US5)
+
+## Commits (constitution Principle VIII)
+
+- One task = one commit: the task's code, its tests, and its `[X]` in this file. typecheck, lint and test (incl.
+  coverage) pass at every commit.
+- Subject: `<type>(game-library-mcp): <TaskID> <imperative summary> (CLT-159)`; body line:
+  `Spec: specs/036-game-library-mcp-tools/tasks.md#<TaskID>`; trailer `Refs: CLT-159`.
+- T002, the delivered implementation, is one commit (plan.md, Complexity Tracking).
+
+---
+
+## Phase 1: Spec
+
+- [X] T001 Spec artifacts: `specs/036-game-library-mcp-tools/` (spec, plan, research, data model, quickstart, contract,
+  tasks, checklist), one `docs(game-library-mcp)` commit.
+
+---
+
+## Phase 2: The delivered implementation (US1 to US5)
+
+- [ ] T002 Game library MCP tools, as built for CLT-159 (FR-001 to FR-020; US1 to US5), one commit.
+  - **Engines** `src/features/engines/mcp/`: `engines.tools.ts` (`enginesTools`, 8 tools, the steered next steps),
+    `engines.tool-schemas.ts`; `index.ts` exports them and `EnginesServiceDeps`.
+  - **Inventory** `src/features/content-items/mcp/`: `content-items.tools.ts` (`contentItemsTools`, 3 tools, the live
+    fields over whole slots), `content-items.tool-schemas.ts`; `index.ts` exports them.
+  - **Requirements** `src/features/requirements/mcp/`: `requirements.tools.ts` (`requirementsTools`, 2 tools),
+    `requirements.tool-schemas.ts`; `index.ts` (`RequirementsModule.get`, `check`; the export).
+  - **Core and guards**: `mcp.registry.ts` (`<x>Slug` subjects, PIN P4); `language-apps.live-version.ts` (the
+    inventory tools' folder guarded); `mcp-tokens.types.ts` (the comment, PIN P7).
+  - **Wiring and docs**: `src/app.ts` (`enginesDeps`, `contentItemsDeps`, `pickLiveVersion`, three `mcp.register`);
+    `docs/mcp-tools.md` (the three catalogue sections, "Upload a game pack (REST, not a tool)", the stale lines about
+    `upload` tokens, subjects and CLT-155). `docs/openapi.yaml` unchanged.
+  - **Scenarios**: new `engines.mcp.feature` (24 scenarios and outlines), `content-items.mcp.feature` (15),
+    `requirements.mcp.feature` (10), each with its `*.mcp.api.steps.ts`; added to `mcp.errors.service.feature` (1
+    scenario, 2 examples: slug subjects), `mcp.contract.feature` (the release-tool guard and its fixture, the upload
+    section's snippet); `mcp.authorization.mcp.feature` says "read and upload tools"; `test/support/mcp-steps.ts`
+    (the listing, the subject suffix, the publish and newer-version set-up, "apart from" parity, one version in a list);
+    `mcp-write-samples.ts` (4 samples); `mcp.contract.steps.ts` (2 steps).
+  - **Gates at the commit**: see the commit message.
+
+---
+
+## Phase 3: Before merge
+
+- [ ] T003 QA verification: an independent QA agent checks every acceptance scenario of spec.md against the code and
+  the scenarios, and re-runs `npm run lint`, `npm run typecheck`, `npm run test:coverage`, `npm run test:db` and
+  `npm run build`. Findings become new tasks (T005 onwards), one commit each.
+- [ ] T004 [P] Security review (the `curiouslearning/claude` template's workflow, step 9): `/security-review` on the
+  branch diff. HIGH findings become new tasks; MEDIUM ones are fixed or recorded with a reason in the pull request.
+
+The code review the template asks for (step 8) is part of T003 for this ticket: each piece was reviewed against the
+ticket's scope and tried on a local API while it was built, but no independent reviewer has read the diff yet.
+
+---
+
+## Dependencies & Execution Order
+
+- T001 → T002 → T003 and T004 (independent) → findings as new tasks.
+- If `main` takes spec number 036 before this merges, this folder moves to the next free number (as CLT-129 did).
+- If `main` registers another tool before this merges, the contract test, the authorization scenarios and the counts in
+  spec.md SC-001 follow it; the write samples need the other tool's sample too.
