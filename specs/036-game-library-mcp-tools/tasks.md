@@ -94,6 +94,11 @@ refactor (one `steered` helper instead of one in each of the three tool files) i
   their descriptions. `docs/mcp-tools.md`: "Text people typed" under "Connect a client" (keep the client asking before
   each write tool), a line in "Add a tool module" and in both catalogue sections. FR-021; contract section 3. Scenarios:
   2 outlines (9 examples) and 1 scenario.
+- [X] T007 The release-tool guard also checks features, not only names (QA, finding 1): in Manifest v2 a Publish is
+  `POST /api/revisions`, so a write tool named `revisions_create` would publish and pass the name check. A contract
+  scenario now fails on any `upload` or `edit` tool whose name starts with `revisions_`, `publishing_` or
+  `v2_publish_`; a fixture scenario shows `revisions_create` caught (and missed by the name check) and the read
+  `revisions_list` let through. 1 step in `mcp.contract.steps.ts`; FR-018, US5, contract section 6.
 
 ---
 

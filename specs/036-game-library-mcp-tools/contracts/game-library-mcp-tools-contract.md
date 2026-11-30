@@ -89,9 +89,11 @@ and for the same slot with a changed file replays the first upload. Example: `do
 
 ## 6. No release tools
 
-No registered tool's name contains `promot`, `demot`, `publish` or `upload` (a contract scenario asserts it). Manifest
-v2 has no promote or demote (the newest version goes live on the next Publish; CLT-223 removes the old routes), and
-Publish needs a signed-in person (CLT-182).
+No registered tool's name contains `promot`, `demot`, `publish` or `upload`, and no write tool (`upload` or `edit`) has a
+name starting with `revisions_`, `publishing_` or `v2_publish_`: in Manifest v2 a Publish is `POST /api/revisions`,
+whatever a tool would be called (contract scenarios assert both; T007). Manifest v2 has no promote or demote (the
+newest version goes live on the next Publish; CLT-223 removes the old routes), and Publish needs a signed-in person
+(CLT-182).
 
 ## 7. Open questions (PIN)
 

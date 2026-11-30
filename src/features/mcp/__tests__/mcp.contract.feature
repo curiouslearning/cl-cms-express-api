@@ -45,10 +45,19 @@ Feature: The tool catalogue and the scenarios cover every registered tool
   Scenario: No registered tool promotes, demotes, publishes or uploads a pack (CLT-159)
     Given the app is built with its real tool modules
     Then the registered tool names containing any of "promot,demot,publish,upload" should be ""
+    And the registered write tools whose names start with any of "revisions_,publishing_,v2_publish_" should be ""
 
   Scenario: The guard names a tool that would promote
     Given a fixture tool "content_items_promote" that requires "edit"
     Then the registered tool names containing any of "promot,demot,publish,upload" should be "content_items_promote"
+
+  # In Manifest v2 a Publish is POST /api/revisions, so a write tool of the revisions or publishing features would
+  # publish whatever its name says (QA, CLT-159 T007). Their read tools are allowed.
+  Scenario: The guard names a write tool of the revisions feature that the name check misses, and lets its reads through
+    Given a fixture tool "revisions_create" that requires "edit"
+    And a fixture tool "revisions_list" that requires "read"
+    Then the registered tool names containing any of "promot,demot,publish,upload" should be ""
+    And the registered write tools whose names start with any of "revisions_,publishing_,v2_publish_" should be "revisions_create"
 
   Scenario: The catalogue explains how to connect a client and how to add a tool module
     Then the catalogue should have the headings "Connect a client" and "Add a tool module"

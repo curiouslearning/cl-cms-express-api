@@ -173,7 +173,8 @@ No tool promotes, demotes, publishes or uploads a pack; the docs show the REST u
 **Acceptance Scenarios**:
 
 1. **Given** the app with its real tool modules, **When** the tool names are checked, **Then** none contains
-   `promot`, `demot`, `publish` or `upload`; a fixture `content_items_promote` is caught.
+   `promot`, `demot`, `publish` or `upload`, and no write tool's name starts with `revisions_`, `publishing_` or
+   `v2_publish_`; fixtures `content_items_promote` and `revisions_create` are caught, `revisions_list` (a read) is not.
 2. **Given** `docs/mcp-tools.md`, **When** it is read, **Then** "Upload a game pack (REST, not a tool)" has a curl
    snippet naming `/api/content-items`, `crmcp_`, `Idempotency-Key` and `file=@`.
 
@@ -246,7 +247,8 @@ No tool promotes, demotes, publishes or uploads a pack; the docs show the REST u
   `-F file=@`, the text fields with `--form-string`, `Idempotency-Key`, a long `--max-time`), its fields, answer,
   retries and the server's time limit.
 - **FR-018**: A contract scenario MUST fail if a registered tool's name contains `promot`, `demot`, `publish` or
-  `upload`, with the Manifest v2 reason beside it.
+  `upload`, or if a write tool (`upload` or `edit`) has a name starting with `revisions_`, `publishing_` or
+  `v2_publish_` (in Manifest v2 a Publish is `POST /api/revisions`), with the Manifest v2 reason beside it (T007).
 - **FR-019**: Every tool MUST have a catalogue entry with its real `Requires` and `Annotations`, and at least one
   `@tool:` scenario that runs on the mocks and on Postgres.
 - **FR-020**: The docs and the token type comment MUST no longer say that an `upload` token sees only read tools, that

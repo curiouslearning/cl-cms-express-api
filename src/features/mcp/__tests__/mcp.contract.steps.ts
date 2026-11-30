@@ -90,6 +90,16 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     const found = tools.map((tool) => tool.name).filter((name) => parts.some((part) => name.includes(part)));
     expect(found.sort().join(',')).toBe(expected);
   });
+  /**
+   * The write tools (`upload` or `edit`) whose names start with any of the comma-separated prefixes, sorted and joined:
+   * in Manifest v2 a Publish is `POST /api/revisions`, so a write tool of the revisions or publishing features would
+   * publish whatever its name says (QA, CLT-159 T007). Their read tools pass.
+   */
+  then(/^the registered write tools whose names start with any of "(.*)" should be "(.*)"$/, (prefixes: string, expected: string) => {
+    const parts = prefixes.split(',');
+    const found = tools.filter((tool) => tool.requires !== 'read' && parts.some((part) => tool.name.startsWith(part))).map((tool) => tool.name);
+    expect(found.sort().join(',')).toBe(expected);
+  });
   then('there should be no problems', () => {
     expect(problems).toEqual([]);
   });
