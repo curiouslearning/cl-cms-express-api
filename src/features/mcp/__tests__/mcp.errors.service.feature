@@ -189,7 +189,14 @@ Feature: callTool checks permission, validates input, maps errors and logs write
     And the write log line should have tool "a_edit", the token id, assetIds "" and ok false
     And the write log line should have the field "languageCode" equal to "de"
 
-  Scenario Outline: A subject field "<field>" (not named ...Id or ...Code, or reserved) is a server bug
+  Scenario: An engine and a book are logged by their slugs (CLT-159, PIN P4)
+    Given a registered tool "a_edit" that requires "edit" and records [[["crwp"],"engineSlug"],[["the-dog"],"coreSlug"]]
+    When an "edit" token owned by an "admin" calls "a_edit" with {}
+    Then the write log line should have tool "a_edit", the token id, assetIds "" and ok true
+    And the write log line should have the field "engineSlug" equal to "crwp"
+    And the write log line should have the field "coreSlug" equal to "the-dog"
+
+  Scenario Outline: A subject field "<field>" (not named ...Id, ...Code or ...Slug, or reserved) is a server bug
     Given a registered tool "a_edit" that requires "edit" and records [[["x"],"<field>"]]
     When an "edit" token owned by an "admin" calls "a_edit" with {}
     Then the call should fail with "INTERNAL"
@@ -202,6 +209,8 @@ Feature: callTool checks permission, validates input, maps errors and logs write
       | email    |
       | msg      |
       | Bad-Code |
+      | slug     |
+      | Bad-Slug |
 
   Scenario: An error can carry its own next step in place of the code's generic hint (spec 022 T008)
     Given a registered tool "a_edit" that requires "edit" whose handler throws a ConflictError with its own next step

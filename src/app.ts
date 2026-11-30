@@ -1,16 +1,16 @@
 import { randomUUID } from 'node:crypto';
 import express, { type Express, type RequestHandler, type Router } from 'express';
 import { appsModule, createHttpSchemaFetcher, PUBLIC_CONTENTS_PATH, startUpSync, type SchemaFetcher } from '@/features/apps';
-import { contentItemsModule, type UploadLimits } from '@/features/content-items';
-import { enginesModule } from '@/features/engines';
-import { requirementsModule } from '@/features/requirements';
+import { contentItemsModule, contentItemsTools, type ContentItemsModuleDeps, type UploadLimits } from '@/features/content-items';
+import { enginesModule, enginesTools, type EnginesServiceDeps } from '@/features/engines';
+import { requirementsModule, requirementsTools } from '@/features/requirements';
 import { healthModule } from '@/features/health';
 import { languagesModule, languagesTools, type LanguagesServiceDeps } from '@/features/languages';
 import { manifestsModule } from '@/features/manifests';
 import { createMcpRegistry, mcpRequestLimiter, mcpRouter, setMcpContext, type McpConfig, type McpRegistry } from '@/features/mcp';
 import { createBearerStrategy, createTokenPrincipalResolver, createTokenVerifier, mcpTokensModule } from '@/features/mcp-tokens';
 import { mcpOAuthModule, OAUTH_ACCESS_PREFIX, resourceMetadataUrl } from '@/features/mcp-oauth';
-import { createLanguageAppsBuilder, languageAppsModule } from '@/features/language-apps';
+import { createLanguageAppsBuilder, languageAppsModule, pickLiveVersion } from '@/features/language-apps';
 import { languageAssetsModule } from '@/features/language-assets';
 import { createApplyGate, libraryModule, libraryTools, type LibraryAssetRecord, type RegistryAsset } from '@/features/library';
 import { phonicsModule, phonicsReferenceProjector, PUBLIC_GRAPHEME_AUDIO_PATH, PUBLIC_WORD_AUDIO_PATH } from '@/features/phonics';
@@ -304,7 +304,9 @@ export function buildCms({
     languages: repos.languages,
     objects: repos.objects,
   });
-  const engines = enginesModule({ repository: repos.engines, onChange });
+  // The REST routes and the MCP tools share these deps, so an engine change through either schedules the same rebuild.
+  const enginesDeps: EnginesServiceDeps = { repository: repos.engines, onChange };
+  const engines = enginesModule(enginesDeps);
   const phonics = phonicsModule({
     repository: repos.phonics,
     languageExists: async (code) => (await repos.languages.findByCode(code)) !== undefined,
@@ -400,6 +402,8 @@ export function buildCms({
     onChange,
   };
   mcp.register(languagesTools(languagesDeps));
+  // CLT-159: the game library's engine and slug tools.
+  mcp.register(enginesTools(enginesDeps));
 
   // POC (CLT-129): game asset requirements, checked against the language library.
   const requirements = requirementsModule({
@@ -420,6 +424,9 @@ export function buildCms({
     repository: repos.requirements,
   });
 
+  // CLT-159: the requirements read tools (the list in force and its check); every write stays REST-only, for admins.
+  mcp.register(requirementsTools(requirements));
+
   // The spec 029 builder: the apps each language publishes, for Publish and for the asset sets.
   const languageApps = createLanguageAppsBuilder({ contentItems: repos.contentItems, engines: repos.engines, overrides: repos.languageAppOverrides });
   // CLT-130 (F25): each language's asset set and its visible apps' checks, from exactly what Publish ships.
@@ -430,6 +437,46 @@ export function buildCms({
     checkApp: (scope, code, opened) => requirements.checkAssets(scope, code, opened),
     library: { open: (code) => library.services.read.open(code) },
   });
+
+  // The REST routes and the MCP tools share these deps (CLT-159), so a notes edit through either schedules the same
+  // manifest check and rebuild.
+  const contentItemsDeps: ContentItemsModuleDeps = {
+    repository: repos.contentItems,
+    engines: repos.engines,
+    languages: repos.languages,
+    // Spec 035 (CLT-213): deletes keep what the live and the last 10 revisions use.
+    packReferences: createRevisionPackReferences(repos.revisions, revisionsDeps?.now ?? (() => new Date())),
+    pendingDeletions: repos.pendingPackDeletions,
+    objects: repos.objects,
+    contentObjects: repos.contentObjects,
+    packLimits,
+    shutdownSignal,
+    logger,
+    claims: repos.uploadClaims,
+    createPreview: previews.create,
+    // POC (CLT-129): an engine or book ZIP's asset-requirements.json, read before the ZIP is stored and saved once the
+    // upload is recorded, as a version waiting for an admin. The upload's answer says what became of it.
+    readPackage: async (pkg) => {
+      const save = await requirements.openPackage(pkg);
+      return async () => {
+        const outcome = await save();
+        if (outcome.outcome === 'invalid' || outcome.outcome === 'error') {
+          logger.warn('asset-requirements.json in an upload was not used', { outcome: outcome.outcome, message: outcome.message });
+        }
+        return outcome;
+      };
+    },
+    languageExists: async (code) => (await repos.languages.findByCode(code)) !== undefined,
+    uploadLimits,
+    // Content moving between channels changes what the all-development manifest lists. Uploads no longer call it
+    // (spec 028, AC12): promote, demote, version notes and superseded clean-up do.
+    onChange: async (reason) => {
+      await manifests.reconcileAllDevelopment();
+      await publishing.scheduleRebuild(reason);
+    },
+  };
+  // CLT-159: the game library's inventory tools; `newest` comes from the one live-version rule (spec 029, CLT-206).
+  mcp.register(contentItemsTools({ ...contentItemsDeps, pickLiveVersion }));
 
   const mounts: Mount[] = [
     {
@@ -465,45 +512,7 @@ export function buildCms({
         now: revisionsDeps?.now ?? (() => new Date()),
       }),
     },
-    {
-      path: '/api/content-items',
-      access: 'signed-in',
-      router: contentItemsModule({
-        repository: repos.contentItems,
-        engines: repos.engines,
-        languages: repos.languages,
-        // Spec 035 (CLT-213): deletes keep what the live and the last 10 revisions use.
-        packReferences: createRevisionPackReferences(repos.revisions, revisionsDeps?.now ?? (() => new Date())),
-        pendingDeletions: repos.pendingPackDeletions,
-        objects: repos.objects,
-        contentObjects: repos.contentObjects,
-        packLimits,
-        shutdownSignal,
-        logger,
-        claims: repos.uploadClaims,
-        createPreview: previews.create,
-        // POC (CLT-129): an engine or book ZIP's asset-requirements.json, read before the ZIP is stored and saved once the
-        // upload is recorded, as a version waiting for an admin. The upload's answer says what became of it.
-        readPackage: async (pkg) => {
-          const save = await requirements.openPackage(pkg);
-          return async () => {
-            const outcome = await save();
-            if (outcome.outcome === 'invalid' || outcome.outcome === 'error') {
-              logger.warn('asset-requirements.json in an upload was not used', { outcome: outcome.outcome, message: outcome.message });
-            }
-            return outcome;
-          };
-        },
-        languageExists: async (code) => (await repos.languages.findByCode(code)) !== undefined,
-        uploadLimits,
-        // Content moving between channels changes what the all-development manifest lists. Uploads no longer call it
-        // (spec 028, AC12): promote, demote, version notes and superseded clean-up do.
-        onChange: async (reason) => {
-          await manifests.reconcileAllDevelopment();
-          await publishing.scheduleRebuild(reason);
-        },
-      }),
-    },
+    { path: '/api/content-items', access: 'signed-in', router: contentItemsModule(contentItemsDeps) },
     { path: '/api/manifests', access: 'signed-in', router: manifests.router },
     { path: '/api/graphemes', access: 'signed-in', router: phonics.graphemes },
     { path: '/api/phonemes', access: 'signed-in', router: phonics.phonemes },

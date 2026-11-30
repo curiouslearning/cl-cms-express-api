@@ -37,5 +37,10 @@ export const WRITE_SAMPLES: readonly WriteSample[] = [
   { tool: 'languages_seed_from_template', input: { code: 'mcp-sample' } },
   { tool: 'languages_change_status', input: { code: 'mcp-sample', status: 'active' } },
   { tool: 'languages_delete', input: { code: 'mcp-sample' } },
+  // The engine tools (CLT-159). Slugs are permanent, so these reserve slugs of their own.
+  { tool: 'engines_update', input: { slug: 'ftm', cacheable: true } },
+  { tool: 'engine_slugs_create', input: { slug: 'mcp-sample-engine', confirmed: true } },
+  { tool: 'core_slugs_create', input: { engineSlug: 'crwp', slug: 'mcp-sample-book', confirmed: true } },
+  { tool: 'content_items_update_notes', input: { id: 'c0000000-0000-4000-8000-000000000006', versionNotes: 'Notes from the authorization scenario' } },
 ];
 export const SAMPLE_UPLOADS: readonly string[] = [MPEG, PNG];

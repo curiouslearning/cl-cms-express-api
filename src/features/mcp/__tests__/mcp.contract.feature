@@ -40,8 +40,30 @@ Feature: The tool catalogue and the scenarios cover every registered tool
     When the fixture is checked
     Then there should be no problems
 
+  # Manifest v2 has no promote or demote: the newest pack version goes live on the next Publish, and CLT-223 removes
+  # the old routes. Publish needs a signed-in person (CLT-182), and packs are uploaded through REST, not a tool (D18).
+  Scenario: No registered tool promotes, demotes, publishes or uploads a pack (CLT-159)
+    Given the app is built with its real tool modules
+    Then the registered tool names containing any of "promot,demot,publish,upload" should be ""
+    And the registered write tools whose names start with any of "revisions_,publishing_,v2_publish_" should be ""
+
+  Scenario: The guard names a tool that would promote
+    Given a fixture tool "content_items_promote" that requires "edit"
+    Then the registered tool names containing any of "promot,demot,publish,upload" should be "content_items_promote"
+
+  # In Manifest v2 a Publish is POST /api/revisions, so a write tool of the revisions or publishing features would
+  # publish whatever its name says (QA, CLT-159 T007). Their read tools are allowed.
+  Scenario: The guard names a write tool of the revisions feature that the name check misses, and lets its reads through
+    Given a fixture tool "revisions_create" that requires "edit"
+    And a fixture tool "revisions_list" that requires "read"
+    Then the registered tool names containing any of "promot,demot,publish,upload" should be ""
+    And the registered write tools whose names start with any of "revisions_,publishing_,v2_publish_" should be "revisions_create"
+
   Scenario: The catalogue explains how to connect a client and how to add a tool module
     Then the catalogue should have the headings "Connect a client" and "Add a tool module"
+    And the catalogue should have the headings "Upload a game pack (REST, not a tool)" and "Tools"
+    And the section "Upload a game pack (REST, not a tool)" should have a snippet naming "/api/content-items", "crmcp_", "Idempotency-Key" and "file=@"
+    And the section "Upload a game pack (REST, not a tool)" should send its text fields with --form-string and only files with -F
     And its Claude Code snippet should name "/api/mcp" and "crmcp_"
     And its Claude Desktop snippet should name "/api/mcp" and "crmcp_"
 

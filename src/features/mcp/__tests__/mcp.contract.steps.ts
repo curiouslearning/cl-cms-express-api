@@ -67,6 +67,39 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   then(/^its Claude Desktop snippet should name "(.*)" and "(.*)"$/, (endpoint: string, token: string) => {
     snippetNames('mcpServers', endpoint, token);
   });
+  then(/^the section "(.*)" should have a snippet naming "(.*)", "(.*)", "(.*)" and "(.*)"$/, (heading: string, ...names: string[]) => {
+    const blocks = codeBlocks(sectionOf(readCatalogue(), heading) ?? '');
+    expect(blocks.filter((block) => names.every((name) => block.includes(name)))).toHaveLength(1);
+  });
+  /**
+   * Security review (CLT-159, T005): with `-F`, curl reads a value that starts with `<` from a local file and attaches
+   * one that starts with `@`, so a copied snippet sends its text with `--form-string` and only its files with `-F`.
+   */
+  then(/^the section "(.*)" should send its text fields with --form-string and only files with -F$/, (heading: string) => {
+    const blocks = codeBlocks(sectionOf(readCatalogue(), heading) ?? '').filter((block) => block.includes('curl'));
+    expect(blocks.length).toBeGreaterThan(0);
+    for (const block of blocks) {
+      const sent = [...block.matchAll(/(?:^|\s)-F\s+"?([^\s"]+)/g)].map((match) => match[1] ?? '');
+      expect(sent.filter((field) => !/^[A-Za-z]+=@/.test(field))).toEqual([]);
+      expect(block).toContain('--form-string');
+    }
+  });
+  /** The names of the tools (real or fixture) that contain any of the comma-separated words, sorted and joined. */
+  then(/^the registered tool names containing any of "(.*)" should be "(.*)"$/, (words: string, expected: string) => {
+    const parts = words.split(',');
+    const found = tools.map((tool) => tool.name).filter((name) => parts.some((part) => name.includes(part)));
+    expect(found.sort().join(',')).toBe(expected);
+  });
+  /**
+   * The write tools (`upload` or `edit`) whose names start with any of the comma-separated prefixes, sorted and joined:
+   * in Manifest v2 a Publish is `POST /api/revisions`, so a write tool of the revisions or publishing features would
+   * publish whatever its name says (QA, CLT-159 T007). Their read tools pass.
+   */
+  then(/^the registered write tools whose names start with any of "(.*)" should be "(.*)"$/, (prefixes: string, expected: string) => {
+    const parts = prefixes.split(',');
+    const found = tools.filter((tool) => tool.requires !== 'read' && parts.some((part) => tool.name.startsWith(part))).map((tool) => tool.name);
+    expect(found.sort().join(',')).toBe(expected);
+  });
   then('there should be no problems', () => {
     expect(problems).toEqual([]);
   });

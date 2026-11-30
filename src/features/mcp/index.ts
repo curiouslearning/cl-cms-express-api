@@ -1,4 +1,4 @@
-export { createMcpRegistry, defineTool, mayCall } from './mcp.registry';
+export { createMcpRegistry, defineTool, mayCall, TYPED_TEXT } from './mcp.registry';
 export type {
   ListedTool,
   McpRegistry,
