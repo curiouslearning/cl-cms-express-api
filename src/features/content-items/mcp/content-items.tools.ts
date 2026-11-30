@@ -47,9 +47,9 @@ export function contentItemsTools({ pickLiveVersion, ...deps }: ContentItemsTool
   const service = createContentItemsService(deps);
 
   /**
-   * PIN P1: each version with `newest` (the newest of its slot: what the next Publish ships) and `inLiveRevision` (the
-   * live revision uses it: what devices get now). `versions` must hold whole slots: the list's filters (kind, engine,
-   * language) never split one, which is one reason it has no `status` filter (PIN P5).
+   * PIN P1: each version with `newest` (the newest of its slot: what the next Publish would ship, if its app is
+   * published) and `inLiveRevision` (the live revision uses it: what devices get now). `versions` must hold whole slots:
+   * the list's filters (kind, engine, language) never split one, which is one reason it has no `status` filter (PIN P5).
    */
   const liveFields = async (versions: readonly ContentItem[]) => {
     const { live } = await deps.packReferences();
@@ -70,7 +70,7 @@ export function contentItemsTools({ pickLiveVersion, ...deps }: ContentItemsTool
       defineTool({
         name: 'content_items_list',
         title: 'List game library versions',
-        description: `The inventory of uploaded game packs, newest first: every version of every engine, book (core) and language pack, with its version number, notes, size and uploader. newest marks the version the next Publish ships; inLiveRevision marks what devices get now. Filter by kind, engineSlug and/or language. Uploads are not a tool: packs go through the REST upload (POST /api/content-items). ${TYPED}`,
+        description: `The inventory of uploaded game packs, newest first: every version of every engine, book (core) and language pack, with its version number, notes, size and uploader. newest marks the version the next Publish would ship for its slot, if its app is published; inLiveRevision marks what devices get now. Filter by kind, engineSlug and/or language. Uploads are not a tool: packs go through the REST upload (POST /api/content-items). ${TYPED}`,
         inputSchema: listContentItemsInput,
         outputSchema: contentItemsOutput,
         annotations: READ,

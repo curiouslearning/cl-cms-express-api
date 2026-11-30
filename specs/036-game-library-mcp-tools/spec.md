@@ -19,7 +19,7 @@ Where a product question is still open, it keeps the code's current answer and i
 
 The old Curious-Learning-Deploy MCP server let an AI client list and reserve engine and book slugs, read the content
 inventory and edit version notes. This feature brings those to the CMS's own MCP server, for Manifest v2: the inventory
-says which version of each pack the next Publish ships and which one devices get now, an engine's settings include
+says which version of each pack the next Publish would ship and which one devices have, an engine's settings include
 `cacheable`, and a game's asset requirements (CLT-129) can be read and checked. Game packs are still uploaded through the
 REST upload with the same token (D18); nothing that promotes, demotes or publishes becomes a tool.
 
@@ -67,7 +67,7 @@ Out of scope: the contract's [section 9](contracts/game-library-mcp-tools-contra
 - Q: How are the open questions handled? → A: Each takes its simplest default inside the ticket's scope, marked PIN,
   and is reviewed after a first working version (P1 to P10). Bernhard kept them as built (2026-11-30); the ones Miguel
   decides stay PIN.
-- Q: What does "live" mean for the inventory? → A: Two fields: `newest` (what the next Publish ships) and
+- Q: What does "live" mean for the inventory? → A: Two fields: `newest` (what the next Publish would ship) and
   `inLiveRevision` (what devices get now); `status` stays, described as the old channel (P1, P2).
 - Q: Who may reserve a slug? → A: Any token (`requires: upload`), as REST lets every signed-in role reserve one.
 - Q: How are writes named by slug logged? → A: `ctx.touched` also accepts `<x>Slug` fields (P4).
@@ -104,8 +104,8 @@ book slug before a first upload. An editor's `edit` token can change an engine's
 
 ### User Story 2 - An AI client reads the inventory and edits version notes (Priority: P1)
 
-Any token lists the uploaded versions with which one the next Publish ships and which one devices get now; an editor's
-`edit` token changes a version's notes.
+Any token lists the uploaded versions with which one the next Publish would ship and which one devices get now; an
+editor's `edit` token changes a version's notes.
 
 **Why this priority**: the old server's inventory and notes tools, with Manifest v2's idea of "live" (Comment 1).
 

@@ -39,7 +39,7 @@ A failing call answers `{ isError: true, code, message, details? }`; the message
 | `upload` | yes | yes | yes |
 | `edit` | no | yes | no |
 
-The owner's role is read on every call, so a demoted owner loses write tools at once, and a removed owner's token
+The owner's role is read on every call, so a demoted owner loses the edit tools at once, and a removed owner's token
 authenticates to nothing.
 
 ## Catalogue entry format
@@ -210,7 +210,8 @@ game library's tools are CLT-159. The persistent audit log is CLT-145; MCP resou
 
 Every asset is named by `id` (a UUID) or by `key` (for example `sw.word.kitabu`): give exactly one. A key is matched
 after NFC normalisation and trimming, with its type and slug in lower case; its language part is case-sensitive. The
-language parameter is `language` (case-sensitive: use the code as `languages_list` gives it). Audio URLs in results are
+language parameter is `language` (case-sensitive: use the code as `languages_list` gives it; only `content_items_list`
+lower-cases it, as REST's `langCode` filter does). Audio URLs in results are
 absolute and named `audioUrl` everywhere. A sound is `{ id, graphemeId, graphemeText, phoneme, hasAudio, audioUrl,
 sortOrder }` in reads and writes alike. Every tool shows an asset's audio at the same authenticated route
 (`<origin>/api/words/<id>/audio`, `/api/graphemes/<id>/sounds/<soundId>/audio`, and so on, as REST's `/api/library/*` read
@@ -580,8 +581,9 @@ is `VALIDATION`, and the message points to `engines_list` and the REST upload; a
 
 The inventory tools call the content-items service, so they answer what `GET /api/content-items` answers for the same
 filters, plus two fields (PIN P1, P2). `newest` is true for the newest version of its slot (the same engine, book and
-language): the one the next Publish ships, as `pickLiveVersion` decides (spec 029). `inLiveRevision` is true when the
-live revision's language files list the version: what devices get now. Before the next Publish they can point at
+language): the one the next Publish would ship for that slot, as `pickLiveVersion` decides (spec 029), if its app is
+published (Publish skips an app that is switched off or blocked). `inLiveRevision` is true when the live revision's
+language files list the version: what devices get now. Before the next Publish they can point at
 different versions. `status` is still returned, as REST does, but it is the old development/production channel, which
 publishing no longer uses. Uploads are not a tool (D18): packs go through `POST /api/content-items` with the same token (see "Upload a game
 pack (REST, not a tool)").
@@ -596,7 +598,8 @@ file names are text people typed, and the descriptions say so.
 
 Input `{ kind?, engineSlug?, language? }`: REST's filters, with `language` for `langCode` (case-insensitive, as on REST).
 There is no `status` filter (PIN P5). Returns `{ contentItems }`, newest upload first: the array `GET /api/content-items`
-returns, each version with `newest` and `inLiveRevision`. Any other input field is `VALIDATION`.
+returns, each version with `newest` and `inLiveRevision`. Any other input field is `VALIDATION`. `engineSlug` is
+matched exactly, as on REST: `"FTM"` answers an empty list, not `VALIDATION`.
 
 ### `content_items_get`
 

@@ -31,9 +31,11 @@ Annotations are readOnly, destructive, idempotent.
 | `requirements_get` | read | true, false, true | `{ engineSlug, coreSlug? }` | `RequirementList` | VALIDATION, NOT_FOUND |
 | `requirements_check` | read | true, false, true | `{ engineSlug, coreSlug?, language }` | `CheckResult` | VALIDATION, NOT_FOUND |
 
-Slugs are lowercase letters, digits and hyphens, at most 64 (`contentSlugSchema`); the requirements tools take any
-trimmed 1-64 character slug, as their REST routes do. `language` in `content_items_list` is trimmed and lower-cased, as
-REST's `langCode` filter. `versionNotes` is trimmed, at most 2,000 characters.
+Slugs are lowercase letters, digits and hyphens, at most 64 (`contentSlugSchema`), with two exceptions that follow
+their REST routes (T010): the requirements tools take any trimmed 1-64 character slug, and `content_items_list`'s
+`engineSlug` is REST's loose filter (any trimmed text: `"FTM"` matches nothing and answers an empty list, not
+VALIDATION). `language` in `content_items_list` is trimmed and lower-cased, as REST's `langCode` filter, though every
+other tool takes it case-sensitively. `versionNotes` is trimmed, at most 2,000 characters.
 
 ## 3. Shapes
 
@@ -46,7 +48,8 @@ REST's `langCode` filter. `versionNotes` is trimmed, at most 2,000 characters.
   `engineTitle`, `engineHasCoreLevel`, `bookSlug`, `bookTitle`, `langCode`, `languageDisplayName`, `version`,
   `versionNotes`, `status`, `size`, `filename`, `hasIcon`, `uploadedBy`, `promotedBy`, `promotedAt`, `createdAt`), plus:
   - `newest`: the newest version of its slot (the same `kind`, engine, book and language), from `pickLiveVersion`: what
-    the next Publish ships.
+    the next Publish would ship for that slot, if its app is published (Publish skips an app that is switched off or
+    blocked; T010).
   - `inLiveRevision`: the live revision's language files list it: what devices get now.
   - `status` is described as the old development/production channel that publishing no longer uses.
 - **Text people typed** (security review, T006): `versionNotes`, `filename`, `engineTitle`, `bookTitle`, an engine's

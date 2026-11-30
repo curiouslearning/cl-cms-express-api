@@ -1,6 +1,6 @@
 Feature: Inventory tools: game library versions and their notes (CLT-159)
   The inventory tools call the content-items service, so they answer what GET /api/content-items answers, plus two
-  live fields (PIN P1): `newest` (the newest version of its slot, what the next Publish ships, from pickLiveVersion)
+  live fields (PIN P1): `newest` (the newest version of its slot, what the next Publish would ship if its app is on)
   and `inLiveRevision` (the live revision uses it, what devices get now). In the mock data Feed The Monster's French
   pack has versions 1 (c0000000-0000-4000-8000-000000000005) and 2 (…006); English has 1 (…003) and 2 (…012); the FTM
   engine has 1 (…001) and 2 (…002). Curious Reader (crwp) has two books, each a slot of its own: the-cat (core v1 …008,
@@ -35,6 +35,7 @@ Feature: Inventory tools: game library versions and their notes (CLT-159)
       | {"language":"en"}                                     | /api/content-items?langCode=en                       | 3     |
       | {"language":"EN"}                                     | /api/content-items?langCode=en                       | 3     |
       | {"kind":"lang","engineSlug":"ftm","language":"fr"}    | /api/content-items?kind=lang&engineSlug=ftm&langCode=fr | 2  |
+      | {"engineSlug":"FTM"}                                  | /api/content-items?engineSlug=FTM                    | 0     |
 
   @tool:content_items_list
   Scenario Outline: A status filter, REST's langCode name or an unknown kind is a VALIDATION error (PIN P5)
@@ -94,7 +95,7 @@ Feature: Inventory tools: game library versions and their notes (CLT-159)
     Given an "upload" token owned by a "contributor"
     When I list the tools
     Then the listed tool "content_items_list" output field "contentItems.status" should be described with "read newest and inLiveRevision instead"
-    And the listed tool "content_items_list" output field "contentItems.newest" should be described with "the next Publish ships"
+    And the listed tool "content_items_list" output field "contentItems.newest" should be described with "the next Publish would ship for that slot, if its app is published"
     And the listed tool "content_items_list" output field "contentItems.inLiveRevision" should be described with "what devices get now"
 
   @tool:content_items_list @tool:content_items_get

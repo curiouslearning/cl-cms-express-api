@@ -37,7 +37,7 @@ export const contentItemOutputSchema = z.object({
   createdAt: z.string(),
   newest: z
     .boolean()
-    .describe('True for the newest version of its slot: the one the next Publish ships.'),
+    .describe('True for the newest version of its slot: the one the next Publish would ship for that slot, if its app is published (Publish skips an app that is switched off or blocked).'),
   inLiveRevision: z
     .boolean()
     .describe('True when the live (last published) revision uses this version: what devices get now. Before the next Publish it may differ from newest.'),

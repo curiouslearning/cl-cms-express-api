@@ -113,6 +113,12 @@ refactor (one `steered` helper instead of one in each of the three tool files) i
   uploaded yet, the next step names `engines_list` and the REST upload (`POST /api/content-items`) instead of the
   generic "fix the input". `engines.tools.ts` (`steered` takes `badRequest`); 1 outline (2 examples); FR-004, the docs
   entry, contract section 4.
+- [X] T010 Wording (QA, findings 5 to 7). `newest` is what the next Publish would ship for its slot, if its app is
+  published (Publish skips an app that is switched off or blocked), in the field and tool descriptions, the docs, the
+  contract, spec and research. A demoted owner loses the edit tools (`docs/mcp-tools.md`), and an `upload` token also
+  reserves slugs (`docs/claude-connector.md`). The two general rules name their exceptions: `content_items_list`
+  lower-cases `language`, and its `engineSlug` is REST's loose filter (`"FTM"` answers an empty list, 1 more example
+  in the filter outline).
 
 ---
 

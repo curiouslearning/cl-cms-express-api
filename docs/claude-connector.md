@@ -51,8 +51,8 @@ the API, generous enough for Anthropic's `160.79.104.0/21`, which carries every 
 ## Members: connect
 
 1. In the CMS, open **MCP & developer tools** (`/tokens`) and create a token. Pick **edit** if you edit content, or
-   **upload** for upload and read only (contributors can only create upload tokens). Copy the `crmcp_...` value: it is
-   shown once.
+   **upload** to upload, reserve engine and book slugs, and read (contributors can only create upload tokens). Copy
+   the `crmcp_...` value: it is shown once.
 2. In Claude, go to **Customize > Connectors**, find **Curious Learning CMS** (label **Custom**) and click **Connect**.
 3. A CMS page opens: "Connect Claude to the Curious Learning CMS". Paste the token and click **Connect**.
 4. You are back in Claude, connected. In a chat, turn the connector on from the **+** menu > **Connectors**.

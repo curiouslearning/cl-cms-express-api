@@ -22,7 +22,7 @@ Decisions made while CLT-159 was built (2026-11-30), with what was considered.
 
 ## R3. Two live fields beside `status` (PIN P1, P2)
 
-- **Decision**: `newest` (what the next Publish ships) and `inLiveRevision` (what devices get now), REST's fields kept.
+- **Decision**: `newest` (what the next Publish would ship) and `inLiveRevision` (what devices get now), REST's fields kept.
 - **Why**: before a Publish the two differ, and both questions are real ("what will go out?", "what is out?"). Keeping
   REST's fields keeps "results equal REST" true apart from the additions; REST doesn't change.
 - **Considered**: one `liveVersion` field (hides one of the two answers); dropping `status` (breaks REST parity before
