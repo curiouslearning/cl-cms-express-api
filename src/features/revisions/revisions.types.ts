@@ -1,4 +1,5 @@
 // Public types of the revisions feature (spec 032, CLT-209): what the routes send back and what a revision stores.
+import type { PackKind } from '@/features/v2-format';
 
 /** A publish attempt's state. Only `running → published | failed` happens, by conditional updates (research R2). */
 export const REVISION_STATES = ['running', 'published', 'failed'] as const;
@@ -71,4 +72,49 @@ export interface InvalidFileIssue {
   field: string;
   message: string;
   langCode?: string;
+}
+
+// Preview (spec 036, CLT-220) ---------------------------------------------------------------------------------------
+
+/** How a language or an app differs between the live files and the files a publish would write. */
+export type ChangeKind = 'added' | 'dropped' | 'changed';
+
+/** Why a published language would leave the index (spec 036 I6). */
+export type DropReason = 'not-active' | 'no-visible-apps' | 'deleted';
+
+/** One side of a pack change: the content item id and, when the CMS still has it, its version (spec 036 I7). */
+export interface PackSide {
+  id: string;
+  version: number | null;
+}
+
+/** The pack of one kind that an app uses changed; `from` or `to` is null when the app had or has no pack of that kind. */
+export interface PackChange {
+  kind: PackKind;
+  from: PackSide | null;
+  to: PackSide | null;
+}
+
+export interface AppChange {
+  appId: string;
+  /** The title app users get (the old one for a dropped app). */
+  title: string;
+  change: ChangeKind;
+  titleChange: { from: string; to: string } | null;
+  packs: PackChange[];
+  /** Other fields that changed: `engine`, `book`, `url`, `orientation`, `userType`, `cacheable`, `icon` (I5). */
+  fields: string[];
+}
+
+export interface LanguageChange {
+  langCode: string;
+  change: ChangeKind;
+  /** Only for a dropped language. */
+  reason: DropReason | null;
+  /** Index fields that changed (`name`, `nativeName`, `englishName`, `script`, `direction`) and `assets` (I5). */
+  fields: string[];
+  /** Added, dropped and changed apps: new order first, then the dropped ones. */
+  apps: AppChange[];
+  /** The full old and new app order, when the apps on both sides are in a different order. */
+  order: { from: string[]; to: string[] } | null;
 }
