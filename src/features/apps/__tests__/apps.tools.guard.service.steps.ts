@@ -55,7 +55,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   given('the gameplay data tools on services that record each call', () => {
     calls = [];
     perTool.clear();
-    const deps = { apps: recording(calls), versions: recording(calls), maxResultBytes: 262_144 } as unknown as AppsToolsDeps;
+    const deps = { apps: recording(calls), versions: recording(calls), maxResultBytes: 262_144, maxDocumentBytes: 5_242_880 } as unknown as AppsToolsDeps;
     module = appsTools(deps);
   });
 

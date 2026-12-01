@@ -83,6 +83,19 @@ ticket's scope and tried on a local API while it was built, and QA (T003) then r
 
 ---
 
+## Phase 4: Findings from T003 and T004
+
+The QA pass (T003) and the security review (T004), both 2026-12-01, found these; one commit each.
+
+- [X] T005 A document a write saves is at most REST's 5 MB (QA finding 1, security finding 2): `/api/mcp` takes 8 MB
+  bodies, so `app_contents_create` stored a 5.8 MB document REST refuses with 413, and its public URL served it; a
+  path change could grow a document past the limit. `appsTools` takes `maxDocumentBytes` (`APPS_DOCUMENT_MAX_BYTES`,
+  `app.ts`, next to `APPS_JSON_LIMIT`), and the create and the update refuse a bigger document with `VALIDATION`
+  before the service runs. FR-023; contract section 5; the docs. 2 scenarios over HTTP in `apps.large.mcp.feature`
+  (a 6 MB create, refused as REST refuses it; a 4 MB document grown past 5 MB by a path change, refused, no version).
+
+---
+
 ## Dependencies & Execution Order
 
 - T001 → T002 → T003 and T004 (independent) → findings as new tasks (T005 onwards).

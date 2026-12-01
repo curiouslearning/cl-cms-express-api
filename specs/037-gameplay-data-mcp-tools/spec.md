@@ -205,6 +205,7 @@ revision, re-resolves it and deletes it, with REST's rules.
 - Keys with `/` or `~` get escaped pointers in an outline (`/a~1b`, `/m~0n`); `constructor` and `__proto__` are never
   the prototype's.
 - An answer carries its data twice (structured content and its JSON text), so it can be about twice the limit.
+- A document above 5 MB is refused, as REST refuses its body, also when a path change would make it that big.
 
 ## Requirements *(mandatory)*
 
@@ -286,6 +287,9 @@ revision, re-resolves it and deletes it, with REST's rules.
   the path change, the 1 MB case and the deferred version tools.
 - **FR-022**: A document of at least 1 MB MUST go in with one `app_contents_create` through `POST /api/mcp` and come
   back, following the outlines, equal to what was sent (PIN P4).
+- **FR-023**: A create or an update MUST refuse to save a document whose compact JSON is above REST's body limit for
+  `/api/apps` (5 MB, 5,242,880 bytes), with `VALIDATION`, whether it came whole as `data` or from a path change
+  (T005: `/api/mcp` takes 8 MB bodies, so without it MCP could save what REST refuses).
 
 ### Key Entities
 

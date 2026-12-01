@@ -1,5 +1,5 @@
 import { defineTool, withNextStep, type ToolContext, type ToolModule } from '@/features/mcp';
-import { AppError, ConflictError, NotFoundError } from '@/shared/http/errors';
+import { AppError, ConflictError, NotFoundError, ValidationError } from '@/shared/http/errors';
 import type { SchemaVersionsService } from '../apps.schema-versions.service';
 import type { AppsService } from '../apps.service';
 import type { AppContent } from '../apps.types';
@@ -36,6 +36,8 @@ export interface AppsToolsDeps {
   versions: Pick<SchemaVersionsService, 'getActive'>;
   /** MCP_MAX_RESULT_BYTES (PIN P2): the largest value `app_contents_get` returns whole. */
   maxResultBytes: number;
+  /** REST's body limit for `/api/apps` in bytes (`APPS_DOCUMENT_MAX_BYTES`): the largest document a write may save (T005). */
+  maxDocumentBytes: number;
 }
 
 const READ = { readOnlyHint: true, destructiveHint: false, idempotentHint: true } as const;
@@ -95,7 +97,19 @@ const written = ({ data, ...content }: AppContent) => ({ ...content, bytes: json
  * the services the REST routes use (`buildCms`), so every rule is REST's. Reads are open to any token; writes need an
  * `edit` token whose owner is an editor, as the REST routes need an editor.
  */
-export function appsTools({ apps, versions, maxResultBytes }: AppsToolsDeps): ToolModule {
+export function appsTools({ apps, versions, maxResultBytes, maxDocumentBytes }: AppsToolsDeps): ToolModule {
+  /**
+   * T005 (QA 1, security 2): REST refuses a body above 5 MB, and `/api/mcp` takes 8 MB, so a write here could save a
+   * document REST never would, and a path change could grow one past it. The document to save is measured as compact
+   * JSON and refused above REST's limit.
+   */
+  const withinLimit = (document: Record<string, unknown>): Record<string, unknown> => {
+    const bytes = jsonBytes(document);
+    if (bytes <= maxDocumentBytes) return document;
+    const message = `The document is ${String(bytes)} bytes; a document can be at most ${String(maxDocumentBytes)} bytes, as on REST`;
+    throw new ValidationError(message, [{ path: ['data'], message }]);
+  };
+
   return {
     tools: [
       defineTool({
@@ -153,7 +167,7 @@ export function appsTools({ apps, versions, maxResultBytes }: AppsToolsDeps): To
         requires: 'edit',
         handler: async (ctx, { appId, name, language, data, schemaRevision }) => {
           touch(ctx, appId);
-          const input = { name, langCode: language, data, ...(schemaRevision === undefined ? {} : { schemaRevision }) };
+          const input = { name, langCode: language, data: withinLimit(data), ...(schemaRevision === undefined ? {} : { schemaRevision }) };
           const created = await refused(apps.createContent(appId, input, ctx.user.email, ctx.publicBase), APP_IDS);
           touch(ctx, appId, created.id);
           return written(created);
@@ -180,7 +194,7 @@ export function appsTools({ apps, versions, maxResultBytes }: AppsToolsDeps): To
           const input: UpdateContentInput = {
             ...(name === undefined ? {} : { name }),
             ...(language === undefined ? {} : { langCode: language }),
-            ...(document === undefined ? {} : { data: document }),
+            ...(document === undefined ? {} : { data: withinLimit(document) }),
             ...(schemaRevision === undefined ? {} : { schemaRevision }),
             ...(basedOn === undefined ? {} : { basedOnVersionId: basedOn }),
           };

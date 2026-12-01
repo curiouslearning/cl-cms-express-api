@@ -72,6 +72,8 @@ Undeclared fields never leave the server (the registry checks every output again
   PATCH path with `basedOnVersionId` set to the version it read. With `path`, `data` and `basedOnVersionId` are refused,
   and `value` is required (null is a value). `basedOnVersionId` with `data` is recorded, not checked: the later of two
   edits wins.
+- **Size (T005)**: a document a create or an update would save is at most 5 MB as compact JSON (5,242,880 bytes),
+  REST's body limit for `/api/apps`; a bigger one, whole or after a path change, is `VALIDATION` and nothing is saved.
 - **Delete**: the document and all its versions; its public URL answers 404. `destructiveHint` is set by hand (PIN P6):
   the registry asks for it only for `<one-word domain>_delete` names.
 - **Prepare** (`POST .../versions/prepare`): a copy of a version (the shown one, or `fromVersionId`) checked against
@@ -96,6 +98,7 @@ Undeclared fields never leave the server (the registry checks every output again
 | Unknown revision (`SCHEMA_REVISION_UNKNOWN`) | VALIDATION | Leave `schemaRevision` out, or call `apps_list` for `schemaRevision` and `latestSchemaRevision` |
 | Unknown base or source version (`CONTENT_VERSION_UNKNOWN`) | VALIDATION | Call `app_contents_get` for `version.id`, or leave it out |
 | Unknown language | VALIDATION | (the generic hint) |
+| A document above 5 MB (5,242,880 bytes as compact JSON), whole or after a path change (T005) | VALIDATION | (the generic hint) |
 | Name taken in that language | CONFLICT | Choose another name, or change the existing document (`app_contents_list` shows the names) |
 | No live version for the revision (resolve) | CONFLICT | `app_contents_prepare_version`, then `app_contents_update` with its data |
 | An `upload` token, or a contributor's `edit` token, on an edit tool | FORBIDDEN | (the core's) |

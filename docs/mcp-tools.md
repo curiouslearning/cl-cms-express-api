@@ -721,7 +721,9 @@ public URL: gameplay data has no separate publish step (PIN P1, CLT-226). The se
 schema; a refusal it answers with a 422 (`CONTENT_INVALID`, `SCHEMA_REVISION_UNKNOWN`, `CONTENT_VERSION_UNKNOWN`) is
 `VALIDATION` with REST's message and details (PIN P11), and a name already used in that language is `CONFLICT`. The
 results of create, update and resolve leave the document out, with its size as `bytes` (PIN P3): read it with
-`app_contents_get`.
+`app_contents_get`. A document is at most 5 MB as compact JSON (5,242,880 bytes), REST's body limit for
+`/api/apps`: a create or an update that would save a bigger one, after a path change too, is `VALIDATION`, and
+nothing is saved (`/api/mcp` itself takes 8 MB bodies).
 
 ### `app_contents_create`
 

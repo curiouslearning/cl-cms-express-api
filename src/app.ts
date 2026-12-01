@@ -205,6 +205,8 @@ const isUnder = (path: string, prefix: string): boolean => {
 export const DEFAULT_JSON_LIMIT = '100kb';
 /** Bodies under /api/apps: content documents (a full FTM language file is about 0.7–2 MB) and schemas. */
 export const APPS_JSON_LIMIT = '5mb';
+/** `APPS_JSON_LIMIT` in bytes: also the largest document the gameplay data tools save (CLT-158 T005). */
+export const APPS_DOCUMENT_MAX_BYTES = 5 * 1024 * 1024;
 
 export type CmsDeps = Pick<
   AppDeps,
@@ -389,7 +391,12 @@ export function buildCms({
   });
   // CLT-158: the gameplay data tools, on the services the REST routes use (PIN P9), with the read limit (PIN P2).
   mcp.register(
-    appsTools({ apps: apps.service, versions: apps.versions, maxResultBytes: mcpConfig.maxResultBytes ?? DEFAULT_MAX_RESULT_BYTES }),
+    appsTools({
+      apps: apps.service,
+      versions: apps.versions,
+      maxResultBytes: mcpConfig.maxResultBytes ?? DEFAULT_MAX_RESULT_BYTES,
+      maxDocumentBytes: APPS_DOCUMENT_MAX_BYTES,
+    }),
   );
   const users = usersModule({
     repository: repos.users,
