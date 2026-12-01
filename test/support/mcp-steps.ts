@@ -15,6 +15,7 @@ import type { ContentItemRecord } from '@/features/content-items';
 import { pickLiveVersion } from '@/features/language-apps';
 import { iconPath, packManifestPath } from '@/features/v2-format';
 import { childPointer, getAt, replaceAt } from '@/shared/json-pointer';
+import { FTM_APP_ID, ftmDefinitionFixture } from '@/features/apps';
 
 /** Reads `a.b.0.c` out of a JSON value. */
 const pick = (value: unknown, dotted: string): unknown =>
@@ -764,8 +765,21 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
   });
 
   /** The REST document's JSON text, so `{{name}}` puts the whole document into a tool call. */
-  given(/^I remember the REST document of GET "(.*)" as "(.*)"$/, async (url: string, name: string) => {
-    remembered.set(name, JSON.stringify(await restDocument(url)));
+  given(/^I remember the REST document of GET "([^"]*)"(?: with "([^"]*)" set to (.*))? as "([^"]*)"$/, async (url: string, pointer: string | undefined, json: string | undefined, name: string) => {
+    const document = await restDocument(url);
+    remembered.set(name, JSON.stringify(pointer === undefined ? document : replaceAt(document, pointer, JSON.parse(json ?? 'null'))));
+  });
+
+  /** A second FTM schema version (only the root title differs, so every FTM document still passes it); not activated. */
+  given(/^an admin saves FTM's schema with a new title at "(.*)" as revision (\d+)$/, async (version: string, revision: string) => {
+    const definition = ftmDefinitionFixture();
+    definition.schemaVersion = version;
+    definition.root.title = 'Feed The Monster content (retitled)';
+    const response = await as(ctx.app, 'admin')
+      .post(`/api/apps/${FTM_APP_ID}/schema/versions`)
+      .send({ definition, baseRevision: Number(revision) - 1 });
+    expect(response.status).toBe(201);
+    expect((response.body as { revision: number; active: boolean })).toMatchObject({ revision: Number(revision), active: false });
   });
 
   then(/^the REST document of GET "(.*)" equals the remembered "([^"]*)"(?: with "([^"]*)" set to (.*))?$/, async (url: string, name: string, pointer: string | undefined, json: string | undefined) => {

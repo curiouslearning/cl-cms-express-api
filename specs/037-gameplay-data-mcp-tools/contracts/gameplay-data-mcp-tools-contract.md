@@ -91,7 +91,7 @@ Undeclared fields never leave the server (the registry checks every output again
 |---|---|---|
 | Unknown app | NOT_FOUND | Call `apps_list` for the schema app ids |
 | Unknown app or no schema (`apps_get_schema`) | NOT_FOUND | Call `apps_list` (each app's `schemaRevision`, null without a schema; only an admin saves one) |
-| Unknown document, or no version for a revision | NOT_FOUND | Call `app_contents_list` with the app id |
+| Unknown document, or no version for a revision | NOT_FOUND | Call `app_contents_list` with the app id; for a path change that names a revision, also: prepare a version for it, then update with its data (T007) |
 | A read pointer that names nothing | NOT_FOUND | Call the same tool with a shorter path and take one from its outline |
 | A path change that names nothing | NOT_FOUND | Call `app_contents_get` to see what is there; to add, send the whole document as `data` |
 | Document refused by the schema (`CONTENT_INVALID`) | VALIDATION | Fix the document where the details point; `apps_get_schema` gives the schema |

@@ -162,6 +162,50 @@ Feature: Gameplay data tools: creating, changing, preparing, re-resolving and de
       | no version for revision 2 | {"appId":"40000000-0000-4000-8000-000000000001","contentId":"50000000-0000-4000-8000-000000000001","path":"/title","value":"Hi","schemaRevision":2}                              | NOT_FOUND  | has no version for schema revision 2. Call app_contents_list |
       | unknown document          | {"appId":"40000000-0000-4000-8000-000000000001","contentId":"50000000-0000-4000-8000-000000000099","name":"X"}                                                                   | NOT_FOUND  | Call app_contents_list |
 
+  # QA 3: with a second schema revision saved (not active), a revision named in a call is the one written, and the
+  # game is still served the active one.
+  @tool:app_contents_prepare_version @tool:app_contents_update @tool:app_contents_get
+  Scenario: A document prepared for revision 2 and saved for it gets a version for revision 2, and the game is still served revision 1
+    Given an admin saves FTM's schema with a new title at "2.2.0" as revision 2
+    And an "edit" token owned by a "user"
+    And I remember the REST document of GET "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001" with "/title" set to "Feed the Monster (revision 2)" as "next"
+    When I call the tool "app_contents_prepare_version" with {"appId":"40000000-0000-4000-8000-000000000001","contentId":"50000000-0000-4000-8000-000000000001","schemaRevision":2}
+    Then the result "ok" equals true
+    And the result "schemaRevision" equals 2
+    When I call the tool "app_contents_update" with {"appId":"40000000-0000-4000-8000-000000000001","contentId":"50000000-0000-4000-8000-000000000001","data":{{next}},"schemaRevision":2}
+    Then the result is not an error
+    And the result "version.schemaRevision" equals 2
+    And the result "version.served" equals false
+    And the result "schemaRevision" equals 1
+    And the REST response of GET "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001/versions" has 2 items
+    And the public document of GET "/api/public/contents/50000000-0000-4000-8000-000000000001" has "Feed the Monster" at "/title"
+    When I call the tool "app_contents_update" with {"appId":"40000000-0000-4000-8000-000000000001","contentId":"50000000-0000-4000-8000-000000000001","path":"/title","value":"Feed the Monster (revision 2, changed)","schemaRevision":2}
+    Then the result "version.schemaRevision" equals 2
+    And the result "version.served" equals false
+    When I call the tool "app_contents_get" with {"appId":"40000000-0000-4000-8000-000000000001","contentId":"50000000-0000-4000-8000-000000000001","schemaRevision":2,"path":"/title"}
+    Then the result "data" equals "Feed the Monster (revision 2, changed)"
+    And the public document of GET "/api/public/contents/50000000-0000-4000-8000-000000000001" has "Feed the Monster" at "/title"
+
+  @tool:app_contents_resolve
+  Scenario: Re-resolving for a revision the document has no version for is a CONFLICT that points to prepare
+    Given an admin saves FTM's schema with a new title at "2.2.0" as revision 2
+    And an "edit" token owned by a "user"
+    When I call the tool "app_contents_resolve" with {"appId":"40000000-0000-4000-8000-000000000001","contentId":"50000000-0000-4000-8000-000000000001","schemaRevision":2}
+    Then the result is an error "CONFLICT"
+    And the error message should include "has no version for schema revision 2"
+    And the error message should include "Call app_contents_prepare_version for that revision, then app_contents_update with its data and that schemaRevision"
+    And the error message should not include "dry run"
+
+  @tool:app_contents_update
+  Scenario: A path change for a revision the document has no version for yet is NOT_FOUND and points to prepare
+    Given an admin saves FTM's schema with a new title at "2.2.0" as revision 2
+    And an "edit" token owned by a "user"
+    When I call the tool "app_contents_update" with {"appId":"40000000-0000-4000-8000-000000000001","contentId":"50000000-0000-4000-8000-000000000001","path":"/title","value":"X","schemaRevision":2}
+    Then the result is an error "NOT_FOUND"
+    And the error message should include "has no version for schema revision 2"
+    And the error message should include "call app_contents_prepare_version for it, then app_contents_update with its data and that schemaRevision"
+    And the REST response of GET "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001/versions" has 1 item
+
   @tool:app_contents_delete
   Scenario: Deleting a document removes it and its public URL at once; a second delete is NOT_FOUND
     Given an "edit" token owned by a "user"

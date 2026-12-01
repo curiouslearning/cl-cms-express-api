@@ -97,6 +97,13 @@ The QA pass (T003) and the security review (T004), both 2026-12-01, found these;
   `apps_list` and `apps_get_schema` did, and the scenario checked unrelated text for two of its four rows. The seven
   other descriptions end with `NOT_A_LANGUAGE_APP` too, and the P8 outline in `apps.mcp.feature` checks all nine
   tools for it; its two old rows (the public URL, the read limit) are an outline of their own.
+- [X] T007 Scenarios with a second schema revision (QA findings 3 and 8): the seed has one revision, so the missing-version
+  next step and an update for a named revision never ran. A new step saves FTM's schema with a new title as revision 2
+  (not active), as an admin through REST. Three scenarios in `apps.write.mcp.feature`: a document prepared for revision
+  2 and saved for it (whole, then by path) gets versions for revision 2 while the public URL still serves revision 1;
+  re-resolving for revision 2 without a version is `CONFLICT` naming `app_contents_prepare_version`; a path change for
+  revision 2 without a version is `NOT_FOUND`, and its next step now names `app_contents_prepare_version` too
+  (`apps.tools.ts`, the path branch). The remembered-document step can set one value first. Contract section 5.
 
 ---
 

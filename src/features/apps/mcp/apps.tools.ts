@@ -52,6 +52,8 @@ const SCHEMA_IDS = 'Call apps_list: it gives each schema app\'s id and its activ
 const CONTENT_IDS = 'Call app_contents_list with the app id for its documents\' ids and the schema revisions each one has a version for.';
 const NAME_TAKEN = 'Choose another name, or change the existing document with app_contents_update (app_contents_list shows the names in use).';
 const VERSION_MISSING = 'Call app_contents_prepare_version for that revision, then app_contents_update with its data and that schemaRevision.';
+/** QA 8: a path change names a revision the document may have no version for yet; the cure is to prepare one. */
+const CONTENT_IDS_OR_PREPARE = `${CONTENT_IDS} For a revision the document has no version for yet, call app_contents_prepare_version for it, then app_contents_update with its data and that schemaRevision.`;
 
 /** PIN P11: the next step for each 422 the apps service answers, now a VALIDATION refusal. */
 const INVALID_NEXT: Record<string, string> = {
@@ -187,7 +189,8 @@ export function appsTools({ apps, versions, maxResultBytes, maxDocumentBytes }: 
           let basedOn = basedOnVersionId;
           if (path !== undefined) {
             // PIN P5: the change starts from what app_contents_get shows for the same revision, and records that version.
-            const shown = await refused(apps.getContent(appId, contentId, ctx.publicBase, schemaRevision), CONTENT_IDS);
+            const notFound = schemaRevision === undefined ? CONTENT_IDS : CONTENT_IDS_OR_PREPARE;
+            const shown = await refused(apps.getContent(appId, contentId, ctx.publicBase, schemaRevision), notFound);
             document = replacedIn(shown.data, path, value);
             basedOn = shown.version?.id;
           }
