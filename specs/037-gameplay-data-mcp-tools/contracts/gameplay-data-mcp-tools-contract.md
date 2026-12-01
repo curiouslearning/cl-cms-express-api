@@ -147,6 +147,9 @@ Each is on its default; Bernhard kept them all as built on 2026-12-01. The ones 
    own code would again get `INTERNAL` unless it maps it too.
 7. An input the schema refuses is logged without its subject (the registry's behaviour for every tool).
 8. The registry's delete check misses names with a two-word domain such as `app_contents_delete` (P6).
+9. An outline lists at most 1,000 children. An array's other items can be read by index (the hint gives the range),
+   but an object's keys past the first 1,000 can't be found through MCP, and the hint says so (T008). No FTM document
+   comes near it.
 
 ## 9. Out of scope
 

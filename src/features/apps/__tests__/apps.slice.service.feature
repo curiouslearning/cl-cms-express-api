@@ -33,7 +33,14 @@ Feature: Document slices for the gameplay data tools (CLT-158, PIN P2)
     When I slice "/items" with a limit of 100 bytes
     Then the slice is truncated with 1500 children
     And the outline has 1000 entries, the last one "/items/999"
-    And the hint includes "The outline lists the first 1000 of 1500 children; any other one can be read by its pointer"
+    And the hint includes "The outline lists the first 1000 of 1500 items; any other one can be read by its index (0 to 1499)"
+
+  Scenario: An object's keys past the first 1,000 can't be listed, and the hint says so (T008)
+    Given a document whose "words" is an object of 1500 keys
+    When I slice "/words" with a limit of 100 bytes
+    Then the slice is truncated with 1500 children
+    And the outline has 1000 entries, the last one "/words/w999"
+    And the hint includes "The outline lists the first 1000 of 1500 keys; the other keys can't be listed through MCP"
 
   Scenario: A single value above the limit has nothing to outline
     Given the document {"story":"once upon a time"}

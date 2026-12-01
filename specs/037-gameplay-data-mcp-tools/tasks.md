@@ -104,6 +104,10 @@ The QA pass (T003) and the security review (T004), both 2026-12-01, found these;
   re-resolving for revision 2 without a version is `CONFLICT` naming `app_contents_prepare_version`; a path change for
   revision 2 without a version is `NOT_FOUND`, and its next step now names `app_contents_prepare_version` too
   (`apps.tools.ts`, the path branch). The remembered-document step can set one value first. Contract section 5.
+- [X] T008 The hint for an outline cut at 1,000 children (QA finding 4): it said any other child "can be read by its
+  pointer", which is true of an array's items but not of an object's unlisted keys. It now gives an array's index
+  range, and says an object's other keys can't be listed through MCP (`apps.slice.ts`); contract section 8, item 9.
+  `apps.slice.service.feature`: the array hint, and a scenario with an object of 1,500 keys.
 
 ---
 

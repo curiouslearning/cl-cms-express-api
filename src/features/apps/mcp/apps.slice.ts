@@ -88,7 +88,14 @@ export function sliceOf(document: unknown, path: string, limitBytes: number, too
     hint = `${where(path)} is ${size}. It is a single ${type} with no parts to read one at a time, so it cannot be read through MCP under the current limit.`;
   } else {
     const first = outline[0]?.path ?? '';
-    const more = children.length > outline.length ? ` The outline lists the first ${String(outline.length)} of ${String(children.length)} children; any other one can be read by its pointer.` : '';
+    // T008 (QA 4): an array's other items can be named by index; an object's other keys can't be found through MCP.
+    const listed = `The outline lists the first ${String(outline.length)} of ${String(children.length)}`;
+    let more = '';
+    if (children.length > outline.length) {
+      more = isArray
+        ? ` ${listed} items; any other one can be read by its index (0 to ${String(children.length - 1)}).`
+        : ` ${listed} keys; the other keys can't be listed through MCP.`;
+    }
     hint = `${where(path)} is ${size}. Call ${tool} again with path set to one of the outline's paths (for example "${first}") to read that part.${more}`;
   }
   return { path, type, bytes, limitBytes, truncated: true, outline, count: children.length, hint };

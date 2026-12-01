@@ -19,6 +19,10 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     document = { [key]: Array.from({ length: Number(count) }, (_, i) => i) };
   });
 
+  given(/^a document whose "(.*)" is an object of (\d+) keys$/, (key: string, count: string) => {
+    document = { [key]: Object.fromEntries(Array.from({ length: Number(count) }, (_, i) => [`w${String(i)}`, i])) };
+  });
+
   when(/^I slice "(.*)" with a limit of (\d+) bytes$/, (path: string, limit: string) => {
     slice = undefined;
     refused = undefined;
