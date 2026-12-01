@@ -1,0 +1,93 @@
+---
+
+description: "Tasks for spec 037, gameplay data MCP tools (API)"
+---
+
+# Tasks: Gameplay data MCP tools (API)
+
+**Jira**: [CLT-158](https://curiouslearning.atlassian.net/browse/CLT-158)
+
+**Input**: [spec.md](spec.md), [plan.md](plan.md), [research.md](research.md), [data-model.md](data-model.md),
+[contracts/gameplay-data-mcp-tools-contract.md](contracts/gameplay-data-mcp-tools-contract.md), [quickstart.md](quickstart.md)
+
+**Prerequisites**: branch `clt-158` from `main` (`91feac1`).
+
+**How this feature was built**: CLT-158 was built first, in four pieces with the product owner (an assessment and
+plan; the pointer helper, the module and the four reads with the size limit; the five edits; the 1 MB round trip, the
+guards and the docs), each tried on a local API; this spec was written from that code. The implementation is therefore
+recorded as delivered (T002), not redone task by task. The open tasks are the passes the workflow asks for before merge.
+
+**Tests**: MANDATORY (constitution Principle III). T002 lists the scenarios the delivered code has.
+
+## Format: `[ID] [P?] [Story] Description`
+
+- **[P]**: can run in parallel (different files, no dependencies)
+- **[Story]**: the user story (US1 to US5)
+
+## Commits (constitution Principle VIII)
+
+- One task = one commit: the task's code, its tests, and its `[X]` in this file. typecheck, lint and test (incl.
+  coverage) pass at every commit.
+- Subject: `<type>(gameplay-data-mcp): <TaskID> <imperative summary> (CLT-158)`; body line:
+  `Spec: specs/037-gameplay-data-mcp-tools/tasks.md#<TaskID>`; trailer `Refs: CLT-158`.
+- T002, the delivered implementation, is one commit (plan.md, Complexity Tracking).
+
+---
+
+## Phase 1: Spec
+
+- [X] T001 Spec artifacts: `specs/037-gameplay-data-mcp-tools/` (spec, plan, research, data model, quickstart, contract,
+  tasks, checklist), one `docs(gameplay-data-mcp)` commit.
+
+---
+
+## Phase 2: The delivered implementation (US1 to US5)
+
+- [X] T002 Gameplay data MCP tools, as built for CLT-158 (FR-001 to FR-022; US1 to US5), one commit.
+  - **Pointer helper** `src/shared/json-pointer.ts` (`parsePointer`, `getAt`, `replaceAt`, `childPointer`,
+    `isJsonPointer`; PIN P7).
+  - **The module** `src/features/apps/mcp/`: `apps.tools.ts` (`appsTools`, 9 tools, `refused` with the next steps and
+    the 422 mapping, PIN P11), `apps.tool-schemas.ts` (inputs from `apps.validation.ts`, `data` as a record; REST's
+    outputs; the slice shape), `apps.slice.ts` (`sliceOf`, the limit and the outline, PIN P2; `replacedIn`, PIN P5);
+    `src/features/apps/index.ts` (`AppsModule.service` and `versions`, PIN P9; the export).
+  - **The setting** `MCP_MAX_RESULT_BYTES`: `mcp.config.ts` (`maxResultBytes`, `DEFAULT_MAX_RESULT_BYTES`, exported
+    from the core's `index.ts`), `src/config/env.ts`, `app-options.ts`, `env.README.md`, `.env.example`.
+  - **Wiring and docs**: `src/app.ts` (`mcp.register(appsTools(...))`, the `mcp` option's comment);
+    `docs/mcp-tools.md` (the "Gameplay data" section with 9 entries, the write-log subjects, `NOT_FOUND`, the
+    per-feature ticket line); `docs/claude-connector.md` (the tool families). `docs/openapi.yaml` unchanged.
+  - **Scenarios**: new `json-pointer.service.feature` (12 scenarios and outlines), `apps.mcp.feature` (19),
+    `apps.write.mcp.feature` (22), `apps.large.mcp.feature` (1, over HTTP), `apps.slice.service.feature` (10),
+    `apps.tools.guard.service.feature` (1), each with its steps file; added to `mcp.contract.feature` (no app or schema
+    management), `app-options.feature` (1) and `env.feature` (1 outline, 3 examples in the bad-setting outline);
+    `test/support/mcp-steps.ts` (11 steps: REST-document slices, sizes and outlines, remembered documents, REST lists,
+    statuses and errors, the public document); `mcp-write-samples.ts` (5 samples).
+  - **Gates** (2026-12-01, on the finished tree; `api-checks.sh`): typecheck, lint, test:coverage 3,894/3,894 (216
+    suites; statements 95.40%, branches 87.69%, functions 92.41%, lines 96.88%; `src/features/apps/mcp` 99.4% of
+    statements, `json-pointer.ts` 100%), build, test:db 2,052/2,052 (116 suites; the
+    repositories at 97.18% of statements, 89.04% of branches). All pass; about 45 minutes in all.
+
+---
+
+## Phase 3: Before merge
+
+- [ ] T003 QA verification: an independent QA agent checks every acceptance scenario of spec.md against the code and
+  the scenarios, and re-runs `npm run lint`, `npm run typecheck`, `npm run test:coverage`, `npm run test:db` and
+  `npm run build`. Findings become new tasks (T005 onwards), one commit each.
+- [ ] T004 [P] Security review (the `curiouslearning/claude` template's workflow, step 9): `/security-review` on the
+  branch diff. HIGH findings become new tasks; MEDIUM ones are fixed or recorded with a reason in the pull request.
+  Worth a look: the documents are text people typed reaching editors' AI clients (FR-020), and a write is served at once
+  on a public URL (PIN P1, CLT-226).
+
+The code review the template asks for (step 8) is part of T003 for this ticket: each piece was reviewed against the
+ticket's scope and tried on a local API while it was built, and QA (T003) then reads the whole diff.
+
+---
+
+## Dependencies & Execution Order
+
+- T001 → T002 → T003 and T004 (independent) → findings as new tasks (T005 onwards).
+- If `main` takes spec number 037 before this merges, this folder moves to the next free number (as CLT-129 did).
+  CLT-220's open branch carries a spec numbered `036-revision-history`, which clashes with `main`'s 036 and may land
+  as 037.
+- If `main` registers another tool before this merges, the contract test, the authorization scenarios and the counts in
+  spec.md SC-001 follow it; the write samples need the other tool's sample too.
