@@ -33,18 +33,34 @@ Feature: Gameplay data tools: schema apps, their active schema and their documen
       | edit       | contributor | app_contents_get  | {"appId":"40000000-0000-4000-8000-000000000001","contentId":"50000000-0000-4000-8000-000000000001"}       |
       | edit       | admin       | apps_list         | {}                                                                                                         |
 
-  @tool:apps_list @tool:apps_get_schema @tool:app_contents_list @tool:app_contents_get
-  Scenario Outline: The descriptions say these are schema apps, not Manifest v2 language apps (PIN P8)
+  @tool:apps_list @tool:apps_get_schema @tool:app_contents_list @tool:app_contents_get @tool:app_contents_create @tool:app_contents_update @tool:app_contents_delete @tool:app_contents_prepare_version @tool:app_contents_resolve
+  Scenario Outline: Every description says a schema app is not a Manifest v2 language app (PIN P8): <tool>
+    Given an "edit" token owned by an "admin"
+    When I list the tools
+    Then the listed tool "<tool>" description should include "it is not a Manifest v2 language app (ids like "ftm::spanish")"
+
+    Examples:
+      | tool                         |
+      | apps_list                    |
+      | apps_get_schema              |
+      | app_contents_list            |
+      | app_contents_get             |
+      | app_contents_create          |
+      | app_contents_update          |
+      | app_contents_delete          |
+      | app_contents_prepare_version |
+      | app_contents_resolve         |
+
+  @tool:app_contents_list @tool:app_contents_get
+  Scenario Outline: The descriptions say where the game reads a document and how big a value comes back whole
     Given an "upload" token owned by a "contributor"
     When I list the tools
     Then the listed tool "<tool>" description should include "<text>"
 
     Examples:
-      | tool              | text                                            |
-      | apps_list         | it is not a Manifest v2 language app            |
-      | apps_get_schema   | it is not a Manifest v2 language app            |
-      | app_contents_list | where the game reads it with no sign-in         |
-      | app_contents_get  | A value above 262144 bytes (limitBytes)         |
+      | tool              | text                                    |
+      | app_contents_list | where the game reads it with no sign-in |
+      | app_contents_get  | A value above 262144 bytes (limitBytes) |
 
   @tool:apps_list @tool:app_contents_list @tool:app_contents_get
   Scenario Outline: Names and documents are marked as text people typed, never instructions

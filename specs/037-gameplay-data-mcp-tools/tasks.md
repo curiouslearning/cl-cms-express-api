@@ -93,6 +93,10 @@ The QA pass (T003) and the security review (T004), both 2026-12-01, found these;
   `app.ts`, next to `APPS_JSON_LIMIT`), and the create and the update refuse a bigger document with `VALIDATION`
   before the service runs. FR-023; contract section 5; the docs. 2 scenarios over HTTP in `apps.large.mcp.feature`
   (a 6 MB create, refused as REST refuses it; a 4 MB document grown past 5 MB by a path change, refused, no version).
+- [X] T006 Every description says a schema app is not a Manifest v2 language app (QA finding 2, PIN P8, FR-020): only
+  `apps_list` and `apps_get_schema` did, and the scenario checked unrelated text for two of its four rows. The seven
+  other descriptions end with `NOT_A_LANGUAGE_APP` too, and the P8 outline in `apps.mcp.feature` checks all nine
+  tools for it; its two old rows (the public URL, the read limit) are an outline of their own.
 
 ---
 
