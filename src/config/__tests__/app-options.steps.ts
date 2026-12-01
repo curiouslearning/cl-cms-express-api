@@ -55,8 +55,8 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     expect(options.publicApiBase).toBe(base);
   });
 
-  then(/^the app's MCP settings should be enabled (true|false), rate (\d+) and write rate (\d+)$/, (enabled: string, rate: string, write: string) => {
-    expect(options.mcp).toEqual({ enabled: enabled === 'true', rateMax: Number(rate), writeRateMax: Number(write) });
+  then(/^the app's MCP settings should be enabled (true|false), rate (\d+), write rate (\d+) and result limit (\d+)$/, (enabled: string, rate: string, write: string, limit: string) => {
+    expect(options.mcp).toEqual({ enabled: enabled === 'true', rateMax: Number(rate), writeRateMax: Number(write), maxResultBytes: Number(limit) });
   });
 
   then(/^the app's library import concurrency should be (\d+)$/, (n: string) => {

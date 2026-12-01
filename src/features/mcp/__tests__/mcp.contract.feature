@@ -47,6 +47,15 @@ Feature: The tool catalogue and the scenarios cover every registered tool
     Then the registered tool names containing any of "promot,demot,publish,upload" should be ""
     And the registered write tools whose names start with any of "revisions_,publishing_,v2_publish_" should be ""
 
+  # App and schema management (create, update or delete an app; save, activate, check, import or reload a schema) is
+  # admin-only on REST, and an MCP token never acts as an admin: no tool of the apps feature writes anything but documents
+  # (CLT-158). apps.tools.guard.service.feature checks the services the tools call.
+  Scenario: No registered tool manages schema apps or their schemas (CLT-158)
+    Given the app is built with its real tool modules
+    Then the registered write tools whose names start with any of "apps_" should be ""
+    And the registered tool names containing any of "activate,import,reload,schema_version" should be ""
+    And the registered write tools whose names start with any of "app_contents_" should be "app_contents_create,app_contents_delete,app_contents_prepare_version,app_contents_resolve,app_contents_update"
+
   Scenario: The guard names a tool that would promote
     Given a fixture tool "content_items_promote" that requires "edit"
     Then the registered tool names containing any of "promot,demot,publish,upload" should be "content_items_promote"

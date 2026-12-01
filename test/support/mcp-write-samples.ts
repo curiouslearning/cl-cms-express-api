@@ -1,3 +1,5 @@
+import { FTM_APP_ID, ftmEnglishStarterFixture } from '@/features/apps';
+
 /**
  * One valid call per write tool, in an order that satisfies their dependencies, for scenarios that run every registered
  * write tool (spec 021, T027). A new write tool adds its sample here; the authorization scenario fails, naming it, until
@@ -42,5 +44,15 @@ export const WRITE_SAMPLES: readonly WriteSample[] = [
   { tool: 'engine_slugs_create', input: { slug: 'mcp-sample-engine', confirmed: true } },
   { tool: 'core_slugs_create', input: { engineSlug: 'crwp', slug: 'mcp-sample-book', confirmed: true } },
   { tool: 'content_items_update_notes', input: { id: 'c0000000-0000-4000-8000-000000000006', versionNotes: 'Notes from the authorization scenario' } },
+  // The gameplay data tools (CLT-158): a document of its own in FTM, so the seeded one is not changed.
+  {
+    tool: 'app_contents_create',
+    input: { appId: FTM_APP_ID, name: 'MCP sample', language: 'en', data: ftmEnglishStarterFixture() },
+    remember: { name: 'appContent', field: 'id' },
+  },
+  { tool: 'app_contents_update', input: { appId: FTM_APP_ID, contentId: '$appContent', path: '/title', value: 'MCP sample' } },
+  { tool: 'app_contents_prepare_version', input: { appId: FTM_APP_ID, contentId: '$appContent', schemaRevision: 1 } },
+  { tool: 'app_contents_resolve', input: { appId: FTM_APP_ID, contentId: '$appContent' } },
+  { tool: 'app_contents_delete', input: { appId: FTM_APP_ID, contentId: '$appContent' } },
 ];
 export const SAMPLE_UPLOADS: readonly string[] = [MPEG, PNG];

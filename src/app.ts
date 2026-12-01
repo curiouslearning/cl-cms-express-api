@@ -1,13 +1,21 @@
 import { randomUUID } from 'node:crypto';
 import express, { type Express, type RequestHandler, type Router } from 'express';
-import { appsModule, createHttpSchemaFetcher, PUBLIC_CONTENTS_PATH, startUpSync, type SchemaFetcher } from '@/features/apps';
+import { appsModule, appsTools, createHttpSchemaFetcher, PUBLIC_CONTENTS_PATH, startUpSync, type SchemaFetcher } from '@/features/apps';
 import { contentItemsModule, contentItemsTools, type ContentItemsModuleDeps, type UploadLimits } from '@/features/content-items';
 import { enginesModule, enginesTools, type EnginesServiceDeps } from '@/features/engines';
 import { requirementsModule, requirementsTools } from '@/features/requirements';
 import { healthModule } from '@/features/health';
 import { languagesModule, languagesTools, type LanguagesServiceDeps } from '@/features/languages';
 import { manifestsModule } from '@/features/manifests';
-import { createMcpRegistry, mcpRequestLimiter, mcpRouter, setMcpContext, type McpConfig, type McpRegistry } from '@/features/mcp';
+import {
+  createMcpRegistry,
+  DEFAULT_MAX_RESULT_BYTES,
+  mcpRequestLimiter,
+  mcpRouter,
+  setMcpContext,
+  type McpConfig,
+  type McpRegistry,
+} from '@/features/mcp';
 import { createBearerStrategy, createTokenPrincipalResolver, createTokenVerifier, mcpTokensModule } from '@/features/mcp-tokens';
 import { mcpOAuthModule, OAUTH_ACCESS_PREFIX, resourceMetadataUrl } from '@/features/mcp-oauth';
 import { createLanguageAppsBuilder, languageAppsModule, pickLiveVersion } from '@/features/language-apps';
@@ -68,7 +76,10 @@ export interface AppDeps {
   schemaFetcher?: SchemaFetcher | undefined;
   /** PUBLIC_API_BASE: the origin of public content and audio URLs (default: the request's origin). */
   publicApiBase?: string | undefined;
-  /** MCP_ENABLED and the MCP rate limits (spec 021); the defaults are on, 120 and 30. Read by the `/api/mcp` mount. */
+  /**
+   * MCP_ENABLED and the MCP rate limits (spec 021), and MCP_MAX_RESULT_BYTES (CLT-158); the defaults are on, 120, 30
+   * and 256 KB. Read by the `/api/mcp` mount and the gameplay data tools.
+   */
   mcp?: McpConfig;
   /**
    * MCP_UPSERT_CONCURRENCY (default 1): how many `library_upsert_assets` applies run at once in this process, and how long
@@ -376,6 +387,10 @@ export function buildCms({
     projectReferences: phonics.projectReferences,
     publicApiBase,
   });
+  // CLT-158: the gameplay data tools, on the services the REST routes use (PIN P9), with the read limit (PIN P2).
+  mcp.register(
+    appsTools({ apps: apps.service, versions: apps.versions, maxResultBytes: mcpConfig.maxResultBytes ?? DEFAULT_MAX_RESULT_BYTES }),
+  );
   const users = usersModule({
     repository: repos.users,
     manifestExists: manifests.exists,

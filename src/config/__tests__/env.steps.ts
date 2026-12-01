@@ -549,6 +549,15 @@ defineFeature(feature, (test) => {
     failsNaming(then);
   });
 
+  test('The MCP result limit defaults to 256 KB and can be set (CLT-158)', ({ given, when, then }) => {
+    givenVariable(given);
+    when('the configuration is loaded', whenLoaded);
+    then(/^the MCP result limit should be (\d+)$/, (limit: string) => {
+      expect(failure).toBeUndefined();
+      expect(env?.MCP_MAX_RESULT_BYTES).toBe(Number(limit));
+    });
+  });
+
   test('The library import concurrency defaults to 1 and can be set', ({ given, when, then }) => {
     givenVariable(given);
     when('the configuration is loaded', whenLoaded);

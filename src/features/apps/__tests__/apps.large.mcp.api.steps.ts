@@ -1,0 +1,124 @@
+import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
+import request from 'supertest';
+import { FTM_APP_ID, ftmEnglishStarterFixture } from '@/features/apps';
+import { DEFAULT_MAX_RESULT_BYTES, type TokenPermission } from '@/features/mcp';
+import { mintToken, type TokenOwner } from '@test/support/mcp-token-fixture';
+import { as, createTestContext, featurePath, type TestContext } from '@test/support/test-app';
+
+// A 1 MB create and 15 reads of it: on Postgres this takes longer than the 20 s default.
+jest.setTimeout(60_000);
+
+const MB = 1024 * 1024;
+const jsonBytes = (value: unknown): number => Buffer.byteLength(JSON.stringify(value), 'utf8');
+
+interface Read {
+  path: string;
+  truncated: boolean;
+  bytes: number;
+  limitBytes: number;
+}
+
+const steps: StepDefinitions = ({ given, when, then }) => {
+  let ctx: TestContext;
+  let bearer = '';
+  let document: Record<string, unknown> = {};
+  let created: Record<string, unknown> = {};
+  let rebuilt: unknown;
+  let reads: Read[] = [];
+
+  beforeEach(async () => {
+    ctx = createTestContext();
+    await ctx.ready;
+    reads = [];
+  });
+
+  afterEach(() => {
+    ctx.dispose();
+  });
+
+  /** One `tools/call` over HTTP, as a client sends it; its structured result (a tool error fails the step). */
+  const call = async (name: string, args: Record<string, unknown>): Promise<Record<string, unknown>> => {
+    const response = await request(ctx.app)
+      .post('/api/mcp')
+      .set('Authorization', bearer)
+      .set('Accept', 'application/json, text/event-stream')
+      .set('Content-Type', 'application/json')
+      .send(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }));
+    expect(response.status).toBe(200);
+    const result = (response.body as { result?: { isError?: boolean; structuredContent?: Record<string, unknown>; content?: { text: string }[] } }).result;
+    if (result?.isError === true) throw new Error(`${name} failed: ${result.content?.[0]?.text ?? ''}`);
+    return result?.structuredContent ?? {};
+  };
+
+  /** The value at `path`, read whole, or put together from the parts its outline names (what a client does). */
+  const readBack = async (path: string): Promise<unknown> => {
+    const result = await call('app_contents_get', { appId: FTM_APP_ID, contentId: created['id'], path });
+    const read: Read = { path, truncated: result['truncated'] === true, bytes: Number(result['bytes']), limitBytes: Number(result['limitBytes']) };
+    reads.push(read);
+    if (!read.truncated) return result['data'];
+    const outline = result['outline'] as { path: string; key: string }[];
+    expect(outline).toHaveLength(Number(result['count']));
+    if (result['type'] === 'array') {
+      const items: unknown[] = [];
+      for (const entry of outline) items.push(await readBack(entry.path));
+      return items;
+    }
+    const object: Record<string, unknown> = {};
+    for (const entry of outline) object[entry.key] = await readBack(entry.path);
+    return object;
+  };
+
+  given(/^an? "(upload|edit)" token owned by an? "(admin|user|contributor)"$/, async (permission: TokenPermission, owner: TokenOwner) => {
+    bearer = `Bearer ${(await mintToken(ctx, permission, owner)).raw}`;
+  });
+
+  given(/^a document of at least (\d+) MB built from the starter levels, with (\d+) levels under the read limit$/, (mb: string, count: string) => {
+    const starter = ftmEnglishStarterFixture();
+    const first = (starter['Levels'] as { LevelMeta: Record<string, unknown>; Puzzles: Record<string, unknown>[] }[])[0];
+    if (!first) throw new Error('The starter levels have no level');
+    const perLevel = Math.ceil((Number(mb) * MB) / Number(count));
+    const puzzles = Math.ceil(perLevel / jsonBytes(first.Puzzles)) * first.Puzzles.length;
+    const levels = Array.from({ length: Number(count) }, (_, level) => ({
+      LevelMeta: { ...first.LevelMeta, LevelNumber: level },
+      Puzzles: Array.from({ length: puzzles }, (_p, i) => ({ ...first.Puzzles[i % first.Puzzles.length], SegmentNumber: i })),
+    }));
+    document = { ...starter, Levels: levels };
+    expect(jsonBytes(document)).toBeGreaterThanOrEqual(Number(mb) * MB);
+    for (const level of levels) expect(jsonBytes(level)).toBeLessThanOrEqual(DEFAULT_MAX_RESULT_BYTES);
+  });
+
+  when('I create it over HTTP with app_contents_create', async () => {
+    created = await call('app_contents_create', { appId: FTM_APP_ID, name: 'English – 1 MB', language: 'en', data: document });
+  });
+
+  then('the create answered without the document, giving its size', () => {
+    expect(created).not.toHaveProperty('data');
+    expect(created['bytes']).toBe(jsonBytes(document));
+  });
+
+  then('REST holds the whole document', async () => {
+    const response = await as(ctx.app, 'admin').get(`/api/apps/${FTM_APP_ID}/contents/${String(created['id'])}`);
+    expect(response.status).toBe(200);
+    expect((response.body as { data: unknown }).data).toEqual(document);
+  });
+
+  when('I read it back over HTTP with app_contents_get, following the outlines', async () => {
+    rebuilt = await readBack('');
+  });
+
+  then('the parts put together equal the document', () => {
+    expect(rebuilt).toEqual(document);
+  });
+
+  then(/^it took (\d+) reads, (\d+) of them outlines$/, (total: string, outlines: string) => {
+    expect(reads).toHaveLength(Number(total));
+    expect(reads.filter((r) => r.truncated).map((r) => r.path)).toHaveLength(Number(outlines));
+  });
+
+  then('every part that came back whole was at most the read limit', () => {
+    for (const read of reads.filter((r) => !r.truncated)) expect(read.bytes).toBeLessThanOrEqual(read.limitBytes);
+    expect(reads.every((r) => r.limitBytes === DEFAULT_MAX_RESULT_BYTES)).toBe(true);
+  });
+};
+
+autoBindSteps([loadFeature(featurePath(__dirname, 'apps.large.mcp.feature'))], [steps]);

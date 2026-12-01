@@ -16,7 +16,7 @@ tool's definition, or when no scenario carries the tool's `@tool:<name>` tag.
   `destructiveHint`; a tool that is safe to repeat sets `idempotentHint`.
 - **Writes** are logged once per call as `mcp tool write` with the tool, the token id, the affected asset ids
   (`assetIds`), any other subject the tool names (a snapshot's id as `snapshotId`, a language as `languageCode`, an
-  engine as `engineSlug`) and whether it succeeded. Inputs, emails and tokens are never logged. This is the operational log, not an audit trail.
+  engine as `engineSlug`, a schema app as `appId` and its document as `contentId`) and whether it succeeded. Inputs, emails and tokens are never logged. This is the operational log, not an audit trail.
 
 ## Error codes
 
@@ -25,7 +25,7 @@ A failing call answers `{ isError: true, code, message, details? }`; the message
 | Code | Meaning |
 |---|---|
 | `VALIDATION` | The input is wrong; `details` lists each Zod issue with its path. |
-| `NOT_FOUND` | No such tool, or no such asset. |
+| `NOT_FOUND` | No such tool, asset, app or document, or nothing at a JSON pointer. |
 | `CONFLICT` | The state does not allow it (a duplicate, a changed library, a plan with conflicts). |
 | `REFERENCED` | The asset is still used; `details` has `contentCount` and `usages` (at most 50, `truncated: true` when there are more; left out when they cannot be read). |
 | `FORBIDDEN` | The token may not call this tool. A hidden tool and a missing one answer alike. |
@@ -203,8 +203,8 @@ A feature publishes tools as one `ToolModule`; the registry never imports a feat
     `*.mcp.api.steps.ts` so `npm run test:db` runs it too). The contract test (`mcp.contract.feature`) fails for a
     registered tool without its entry or its tagged scenario, and for an entry without a tool.
 
-Per-feature tool tickets after CLT-155: manifests (CLT-157), gameplay data (CLT-158), review and publish request; the
-game library's tools are CLT-159. The persistent audit log is CLT-145; MCP resources are CLT-131.
+Per-feature tool tickets after CLT-155: manifests (CLT-157), review and publish request; the game library's tools are
+CLT-159, the gameplay data tools CLT-158. The persistent audit log is CLT-145; MCP resources are CLT-131.
 
 ## Tools
 
@@ -648,6 +648,132 @@ own on top. Returns `{ engineSlug, coreSlug, languageCode, engineList, coreList,
 failed). `status` is the worst rule's (`complete`, `warnings`, `blocking`), or `no-requirements` when neither the
 engine nor the book has a list: an answer, not an error. An unknown engine, book or language is `NOT_FOUND`. It stores
 nothing.
+
+### Gameplay data: schema apps and their documents
+
+The gameplay data tools (CLT-158) call the services the `/api/apps` routes use, so they answer what those routes
+answer. A **schema app** is a game whose gameplay data (levels, feedback texts and the like: one document per name and
+language, "app contents") the CMS checks against a JSON Schema. It is not a Manifest v2 language app (`ftm::spanish`,
+the language-apps feature), and every description says so (PIN P8). Inputs say `language`; results keep REST's
+`langCode`. App names, document names and the documents are text people typed, and the descriptions say so. URLs are
+absolute (`PUBLIC_API_BASE`, else the `/api/mcp` request's origin). App and schema management (creating an app, saving,
+importing or activating a schema) stays REST-only, for admins: an MCP token never acts as an admin.
+
+**Large documents (D16, PIN P2).** `app_contents_get` takes an optional `path`, a JSON pointer (RFC 6901): `/Levels/0`
+is the first level, `""` (or no `path`) the whole document. When the value at `path` is above `MCP_MAX_RESULT_BYTES`
+(default 262,144 bytes, measured as compact JSON in UTF-8) the answer leaves `data` out: `truncated` is true, and
+`outline` lists the value's children in order, each with its `path`, `key`, `type`, `bytes` and, for an object or an
+array, `count`. The outline holds at most 1,000 children (`count` gives the total), and `hint` names the next call.
+FTM's English language file is about 260 KB as compact JSON: whole, it comes back as an outline, and each level whole.
+A result carries its data twice (as structured content and as its JSON text), so an answer can be about twice the
+limit.
+
+**A 1 MB document (PIN P4)** goes in with one `app_contents_create` or `app_contents_update` (`data`): the
+`/api/mcp` body limit is 8 MB. It comes back in parts, following the outlines: the whole document, then each part
+that fits whole. A part is one value (a pointer has no ranges), so a document whose big array holds many small items
+takes one call per item: FTM English's 150 levels are 150 reads, against `MCP_RATE_MAX` (120 requests a minute).
+Editing one level is three calls (the outline, the level, a `{ path, value }` update).
+
+**Not tools:** the document's versions and history (`app_contents_list_versions`, `app_contents_get_version`) are
+deferred to the iteration with versioning (Nov 20 audit); `GET /api/apps/:id/contents/:contentId/versions` lists
+them on REST. JSON Patch is deferred too (D16).
+
+### `apps_list`
+
+- **Requires**: `read`
+- **Annotations**: readOnly=true, destructive=false, idempotent=true
+
+Input `{}`. Returns `{ apps }`: the array `GET /api/apps` returns, each app with its `id` (what the other tools take as
+`appId`), its active `schemaRevision` and its `contentCount`.
+
+### `apps_get_schema`
+
+- **Requires**: `read`
+- **Annotations**: readOnly=true, destructive=false, idempotent=true
+
+Input `{ appId }`. The active schema version, as `GET /api/apps/:id/schema` returns it: `compiled` is the JSON Schema
+every save is checked against, `definition` the CMS's own form of it, `publicSchema` the schema of the document the
+game is served. An unknown app, or one without a schema yet, is `NOT_FOUND`, pointing to `apps_list`.
+
+### `app_contents_list`
+
+- **Requires**: `read`
+- **Annotations**: readOnly=true, destructive=false, idempotent=true
+
+Input `{ appId, language? }`: REST's `?lang=`, named `language`, matched exactly. Returns `{ contents }`: the array
+`GET /api/apps/:id/contents` returns, without the documents. An unknown app is `NOT_FOUND`, pointing to `apps_list`.
+
+### `app_contents_get`
+
+- **Requires**: `read`
+- **Annotations**: readOnly=true, destructive=false, idempotent=true
+
+Input `{ appId, contentId, schemaRevision?, path? }`. The document as `GET /api/apps/:id/contents/:contentId` returns it:
+the version the game is served, else the newest live one (`schemaRevision` picks that revision's live version). `data`
+is the value at `path`, and `path`, `type`, `bytes`, `limitBytes` and `truncated` are added; above the limit, `outline`,
+`count` and `hint` take the place of `data`. A pointer that names nothing is `NOT_FOUND`, saying what is there instead;
+one that is not a pointer is `VALIDATION`. An unknown document, or one without a version for `schemaRevision`, is
+`NOT_FOUND`, pointing to `app_contents_list`.
+
+The edit tools below need an `edit` token whose owner is an editor, as the REST routes need an editor. Each write logs
+`appId` and `contentId` on its write line. A write for the active schema revision is served at once on the document's
+public URL: gameplay data has no separate publish step (PIN P1, CLT-226). The service checks every save against the
+schema; a refusal it answers with a 422 (`CONTENT_INVALID`, `SCHEMA_REVISION_UNKNOWN`, `CONTENT_VERSION_UNKNOWN`) is
+`VALIDATION` with REST's message and details (PIN P11), and a name already used in that language is `CONFLICT`. The
+results of create, update and resolve leave the document out, with its size as `bytes` (PIN P3): read it with
+`app_contents_get`.
+
+### `app_contents_create`
+
+- **Requires**: `edit`
+- **Annotations**: readOnly=false, destructive=false, idempotent=false
+
+Input `{ appId, name, language, data, schemaRevision? }`: the `POST /api/apps/:id/contents` body, with `language` for
+`langCode`. `data` is the whole document; it gets its first version for the target revision (the active one by
+default). Returns the new document as `GET .../contents/:contentId` would, without `data`, with `bytes`.
+
+### `app_contents_update`
+
+- **Requires**: `edit`
+- **Annotations**: readOnly=false, destructive=false, idempotent=false
+
+Input `{ appId, contentId, name?, language?, data?, path?, value?, schemaRevision?, basedOnVersionId? }`: REST's PATCH
+rules. `data` (or a language change) writes one new version for the target revision; a rename alone writes none.
+Instead of `data`, `path` and `value` change one value (D16, PIN P5): the tool reads the document as `app_contents_get`
+shows it for the same `schemaRevision`, replaces the value at `path` (which must already be there: a path change never
+adds; `""` is refused, send `data`), and saves the whole document, checked like any save, with `basedOnVersionId` set
+to the version it read. `basedOnVersionId` goes with `data` only; it is recorded, not checked, so the later of two
+edits wins, as on REST. Returns the document without `data`; `version` is the new version.
+
+### `app_contents_delete`
+
+- **Requires**: `edit`
+- **Annotations**: readOnly=false, destructive=true, idempotent=false
+
+Input `{ appId, contentId }`. Deletes the document and all its versions, as `DELETE .../contents/:contentId` does; its
+public URL answers 404 from then on, and there is no undo. Returns `{ appId, contentId, deleted: true }`. The
+`destructiveHint` is set by hand (PIN P6): the registry's check covers `<domain>_delete` names with a one-word domain.
+
+### `app_contents_prepare_version`
+
+- **Requires**: `edit`
+- **Annotations**: readOnly=false, destructive=false, idempotent=true
+
+Input `{ appId, contentId, schemaRevision, fromVersionId?, path? }`: `POST .../versions/prepare`. Copies a version (the
+one `app_contents_get` shows, or `fromVersionId`) and checks the copy against `schemaRevision`; it stores nothing.
+Returns `schemaRevision`, `schemaVersion`, `basedOnVersionId`, `ok`, every problem as `issues`, and the copy under the
+same limit as `app_contents_get` (`path` reads a part). It is an `edit` tool because REST keeps it for editors, so it
+is logged as a write.
+
+### `app_contents_resolve`
+
+- **Requires**: `edit`
+- **Annotations**: readOnly=false, destructive=false, idempotent=false
+
+Input `{ appId, contentId, schemaRevision? }`: `POST .../resolve`. Re-resolves the references of the live version for
+the revision (the active one by default) and saves the result as a new version (`source: "re-resolve"`). A document
+with no live version for that revision is `CONFLICT`, pointing to `app_contents_prepare_version`. Returns the
+document without `data`; `version` is the new version.
 
 ## The upsert workflow
 

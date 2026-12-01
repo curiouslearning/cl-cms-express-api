@@ -14,6 +14,7 @@ import { randomUUID } from 'node:crypto';
 import type { ContentItemRecord } from '@/features/content-items';
 import { pickLiveVersion } from '@/features/language-apps';
 import { iconPath, packManifestPath } from '@/features/v2-format';
+import { childPointer, getAt, replaceAt } from '@/shared/json-pointer';
 
 /** Reads `a.b.0.c` out of a JSON value. */
 const pick = (value: unknown, dotted: string): unknown =>
@@ -729,6 +730,85 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
   then(/^the result "(.*)" has (\d+) items?$/, (dotted: string, count: string) => {
     const value = pick((result as { structuredContent?: unknown } | undefined)?.structuredContent, dotted);
     expect(Array.isArray(value) ? value.length : -1).toBe(Number(count));
+  });
+
+  // ---- Gameplay data documents (CLT-158): parts read by JSON pointer, compared with the REST document ----
+  const structured = (): unknown => (result as { structuredContent?: unknown } | undefined)?.structuredContent;
+  /** The document (`data`) of a REST content detail. */
+  const restDocument = async (url: string): Promise<unknown> => {
+    const response = await as(ctx.app, 'admin').get(fill(url));
+    expect(response.status).toBe(200);
+    return (response.body as { data: unknown }).data;
+  };
+  const jsonSize = (value: unknown): number => Buffer.byteLength(JSON.stringify(value), 'utf8');
+
+  then(/^the result has no "(.*)"$/, (field: string) => {
+    expect(structured()).not.toHaveProperty(field);
+  });
+
+  then(/^the slice "(.*)" of the REST document of GET "(.*)" equals the result "(.*)"$/, async (pointer: string, url: string, dotted: string) => {
+    expect(pick(structured(), dotted)).toEqual(getAt(await restDocument(url), pointer));
+  });
+
+  then(/^the size of the slice "(.*)" of the REST document of GET "(.*)" is the result "(.*)"$/, async (pointer: string, url: string, dotted: string) => {
+    expect(pick(structured(), dotted)).toBe(jsonSize(getAt(await restDocument(url), pointer)));
+  });
+
+  then(/^the outline lists every child of "(.*)" in the REST document of GET "(.*)", in order, with its size$/, async (pointer: string, url: string) => {
+    const value = getAt(await restDocument(url), pointer);
+    const children: [string | number, unknown][] = Array.isArray(value) ? value.map((child, index) => [index, child]) : Object.entries(value as Record<string, unknown>);
+    const outline = pick(structured(), 'outline') as { path: string; key: string; bytes: number }[];
+    expect(outline.map(({ path, key, bytes }) => ({ path, key, bytes }))).toEqual(
+      children.map(([key, child]) => ({ path: childPointer(pointer, key), key: String(key), bytes: jsonSize(child) })),
+    );
+  });
+
+  /** The REST document's JSON text, so `{{name}}` puts the whole document into a tool call. */
+  given(/^I remember the REST document of GET "(.*)" as "(.*)"$/, async (url: string, name: string) => {
+    remembered.set(name, JSON.stringify(await restDocument(url)));
+  });
+
+  then(/^the REST document of GET "(.*)" equals the remembered "([^"]*)"(?: with "([^"]*)" set to (.*))?$/, async (url: string, name: string, pointer: string | undefined, json: string | undefined) => {
+    const before = JSON.parse(remembered.get(name) ?? 'null') as unknown;
+    const expected = pointer === undefined ? before : replaceAt(before, pointer, JSON.parse(fill(json ?? 'null')));
+    expect(await restDocument(url)).toEqual(expected);
+  });
+
+  then(/^the REST response of GET "(.*)" has (\d+) items?$/, async (url: string, count: string) => {
+    const response = await as(ctx.app, 'admin').get(fill(url));
+    expect(response.status).toBe(200);
+    expect((response.body as unknown[]).length).toBe(Number(count));
+  });
+
+  /** REST parity for a result that leaves a REST field out (`data`) and adds its own (`bytes`). */
+  then(/^the REST response of GET "(.*)" without "(.*)" matches the result apart from "(.*)"$/, async (url: string, left: string, extra: string) => {
+    const response = await as(ctx.app, 'admin').get(fill(url));
+    expect(response.status).toBe(200);
+    const without = (value: unknown, keys: string[]): Record<string, unknown> =>
+      Object.fromEntries(Object.entries(value as Record<string, unknown>).filter(([key]) => !keys.includes(key)));
+    expect(without(structured(), extra.split(','))).toEqual(without(response.body, left.split(',')));
+  });
+
+  then(/^the REST status of GET "(.*)" is (\d+)$/, async (url: string, status: string) => {
+    expect((await as(ctx.app, 'admin').get(fill(url))).status).toBe(Number(status));
+  });
+
+  /** The tool's refusal carries REST's message (before its next step) and REST's details (PIN P11). */
+  then(/^the REST answer to (POST|PATCH) "(.*)" with (.*) is a (\d+) with the error's message and details$/, async (method: string, url: string, json: string, status: string) => {
+    const agent = as(ctx.app, 'admin');
+    const response = await (method === 'POST' ? agent.post : agent.patch)(fill(url)).send(JSON.parse(fill(json)) as object);
+    expect(response.status).toBe(Number(status));
+    const restError = (response.body as { error: { message: string; details?: unknown } }).error;
+    const refusal = result as { message?: string; details?: unknown } | undefined;
+    expect(refusal?.message?.startsWith(restError.message.trim().replace(/[.\s]+$/, ''))).toBe(true);
+    expect(refusal?.details).toEqual(restError.details);
+  });
+
+  /** What the game reads: the public, credential-free document. */
+  then(/^the public document of GET "(.*)" has (.*) at "(.*)"$/, async (url: string, json: string, pointer: string) => {
+    const response = await request(ctx.app).get(fill(url));
+    expect(response.status).toBe(200);
+    expect(getAt(response.body, pointer)).toEqual(JSON.parse(json));
   });
 };
 
