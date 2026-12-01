@@ -199,7 +199,10 @@ revision, re-resolves it and deletes it, with REST's rules.
 
 - An input the schema refuses is logged with `ok: false` but without its subject (the handler that names it never runs;
   the registry's behaviour for every tool).
-- Two edits at the same time: the later one wins, as on REST (`basedOnVersionId` is recorded, not checked).
+- Two edits at the same time: the later one wins, as on REST (`basedOnVersionId` must be a version of the document,
+  but isn't checked to be the newest).
+- A path change without `schemaRevision` is saved for the active revision, even when `get` shows an older revision's
+  version (a document with `schemaOutdated`).
 - A document with no version for a schema revision can't be changed by path for that revision (`NOT_FOUND`): prepare
   it and send the copy as `data`.
 - Keys with `/` or `~` get escaped pointers in an outline (`/a~1b`, `/m~0n`); `constructor` and `__proto__` are never
@@ -251,7 +254,8 @@ revision, re-resolves it and deletes it, with REST's rules.
   `{ path, value }` instead of `data`, it MUST read the document as `app_contents_get` shows it for the same
   `schemaRevision`, replace that existing value, and save the whole document through the same PATCH path with
   `basedOnVersionId` set to the version it read (PIN P5); `path` with `data`, `path` without `value`, `value` without
-  `path`, `""` as `path`, and `basedOnVersionId` with `path` MUST be `VALIDATION`. It returns as FR-009.
+  `path`, `""` as `path`, and `basedOnVersionId` with `path` MUST be `VALIDATION`. Without `schemaRevision`, a path change is saved for the active
+  revision. It returns as FR-009.
 - **FR-011**: `app_contents_delete` (`edit`, `{ appId, contentId }`) MUST delete as REST does, return
   `{ appId, contentId, deleted: true }`, and set `destructiveHint` by hand (PIN P6).
 - **FR-012**: `app_contents_prepare_version` (`edit`, idempotent, `{ appId, contentId, schemaRevision, fromVersionId?,
@@ -266,7 +270,8 @@ revision, re-resolves it and deletes it, with REST's rules.
 - **FR-015**: Every write MUST log `appId` and `contentId` on its `mcp tool write` line (the create adds the new id once
   it exists).
 - **FR-016**: The create, update and resolve descriptions MUST say that a write for the active revision is served at
-  once on the document's public URL (PIN P1).
+  once on the document's public URL (PIN P1), and `docs/mcp-tools.md` MUST tell people to keep the client asking
+  before each such write and to read its `path` and `value` (security review, finding 1).
 
 **Permissions and guards**
 

@@ -108,6 +108,15 @@ The QA pass (T003) and the security review (T004), both 2026-12-01, found these;
   pointer", which is true of an array's items but not of an object's unlisted keys. It now gives an array's index
   range, and says an object's other keys can't be listed through MCP (`apps.slice.ts`); contract section 8, item 9.
   `apps.slice.service.feature`: the array hint, and a scenario with an object of 1,500 keys.
+- [X] T009 Wording (QA findings 5, 6, 7, 9 and 10; the security review's finding 1). A save refusal lists the first 50
+  problems, not every one (the create and update descriptions, `data`'s, the contract). `basedOnVersionId` must be a
+  version of the document and isn't checked to be the newest (its description, the docs, the contract, the spec). A
+  path change without `schemaRevision` is saved for the active revision even when `get` shows an older one (the update
+  description, FR-010, the contract's section 8). `MCP_MAX_RESULT_BYTES` limits `app_contents_prepare_version` too
+  (`env.ts`, `mcp.config.ts`, `env.README.md`, `.env.example`, `AppsToolsDeps`). `docs/mcp-tools.md`'s "Text people
+  typed" covers gameplay data, and the gameplay data section says to keep the client asking before each write and to
+  read its `path` and `value`, since a write reaches games at once (security finding 1, which stays MEDIUM for
+  CLT-226: FR-016).
 
 ---
 

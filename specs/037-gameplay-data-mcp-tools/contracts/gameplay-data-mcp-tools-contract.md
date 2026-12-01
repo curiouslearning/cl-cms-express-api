@@ -70,8 +70,9 @@ Undeclared fields never leave the server (the registry checks every output again
   P5)**: with `{ path, value }` the tool reads the document as `app_contents_get` shows it for the same `schemaRevision`,
   replaces the value at `path` (it must be there: never adds; `""` refused), and saves the whole document through the
   PATCH path with `basedOnVersionId` set to the version it read. With `path`, `data` and `basedOnVersionId` are refused,
-  and `value` is required (null is a value). `basedOnVersionId` with `data` is recorded, not checked: the later of two
-  edits wins.
+  and `value` is required (null is a value). `basedOnVersionId` with `data` must be a version of the document and is
+  recorded, but isn't checked to be the newest: the later of two edits wins. Without `schemaRevision`, a path change is
+  saved for the active revision, even when `get` shows an older revision's version (`schemaOutdated`).
 - **Size (T005)**: a document a create or an update would save is at most 5 MB as compact JSON (5,242,880 bytes),
   REST's body limit for `/api/apps`; a bigger one, whole or after a path change, is `VALIDATION` and nothing is saved.
 - **Delete**: the document and all its versions; its public URL answers 404. `destructiveHint` is set by hand (PIN P6):
@@ -83,7 +84,7 @@ Undeclared fields never leave the server (the registry checks every output again
   (`source: "re-resolve"`).
 - **Served at once (PIN P1)**: a write for the active revision changes what the document's public URL serves straight
   away, as the same write through REST does. The create, update and resolve descriptions say so.
-- **Refusals (PIN P11)**: the service's 422s (`CONTENT_INVALID` with every problem as `{ path, message }`,
+- **Refusals (PIN P11)**: the service's 422s (`CONTENT_INVALID` with its first 50 problems as `{ path, message }` and the total in the message,
   `SCHEMA_REVISION_UNKNOWN`, `CONTENT_VERSION_UNKNOWN`) are `VALIDATION` with REST's message and details unchanged. The
   MCP core maps only codes it knows and would answer `INTERNAL`; the mapping lives in the apps tools.
 
@@ -138,7 +139,8 @@ Each is on its default; Bernhard kept them all as built on 2026-12-01. The ones 
    `MCP_RATE_MAX` allows in a minute (P2). Editing one level is three calls.
 2. A document can't be moved to a new schema revision with `{ path, value }` before it has a version for that revision
    (the change reads what `get` shows for it): send the prepared copy as `data`, which the client must put together
-   whole (P5).
+   whole (P5). And without `schemaRevision`, a path change on a document with no version for the active revision
+   reads the newest older one and saves for the active one (T009).
 3. No lock: of two edits at the same time the later wins, as on REST (P5).
 4. An answer carries its data twice, so it can be about twice `MCP_MAX_RESULT_BYTES` on the wire.
 5. `app_contents_prepare_version` is logged as a write and counts towards `MCP_WRITE_RATE_MAX` though it stores

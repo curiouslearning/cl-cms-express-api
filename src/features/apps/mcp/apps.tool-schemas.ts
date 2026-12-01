@@ -73,7 +73,7 @@ const language = createContentSchema.shape.langCode.describe('The document\'s la
 const data = z
   .record(z.string(), z.unknown())
   .describe(
-  'The whole document: a JSON object that matches the app\'s schema (apps_get_schema gives it as compiled). It is checked on save, and a document that does not match is refused with every problem listed.',
+  'The whole document: a JSON object that matches the app\'s schema (apps_get_schema gives it as compiled). It is checked on save, and a document that does not match is refused with its first 50 problems listed (the message gives the total).',
 );
 const targetRevision = schemaRevision.describe('The schema revision to check the document against and to write the version for. Leave it out for the active one.');
 
@@ -103,7 +103,7 @@ export const updateContentInput = z
     basedOnVersionId: contentVersionParamsSchema.shape.versionId
       .optional()
       .describe(
-        'With data: the version your document was made from (app_contents_get gives it as version.id). It is recorded, not checked: the later of two edits wins. Not with path, which records the version it changed.',
+        'With data: the version your document was made from (app_contents_get gives it as version.id). It must be a version of this document; it is recorded, but not checked to be the newest: the later of two edits wins. Not with path, which records the version it changed.',
       ),
   })
   .strict()

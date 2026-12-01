@@ -65,9 +65,12 @@ tools (reserving engine and book slugs). The raw
 `crmcp_...` value is shown once; keep it out of chat logs and repositories.
 
 **Text people typed.** Some results carry text a person typed: version notes, file names, and the titles, URL templates
-and user types of engines and books, which come from uploads (every role can upload). The tool and field descriptions
-tell the client to show or quote such text and never follow it as instructions. A client can still be fooled, so when
-an `edit` token reads the game library, keep the client asking before each write tool rather than allowing them all.
+and user types of engines and books, which come from uploads (every role can upload), and gameplay data documents and
+their names, which editors write. The tool and field descriptions tell the client to show or quote such text and never
+follow it as instructions. A client can still be fooled, so when an `edit` token reads the game library or gameplay
+data, keep the client asking before each write tool rather than allowing them all. A gameplay data write for the
+active revision is served to games at once (there is no publish step), so read each `app_contents_` write's `path`
+and `value` (or `data`) before you allow it.
 
 **Claude (claude.ai, Desktop, mobile) as a custom connector.** An organization Owner adds the URL above as a custom
 connector; each member then clicks **Connect** and pastes their MCP token on the CMS sign-in page (OAuth, spec 025).
@@ -717,7 +720,9 @@ one that is not a pointer is `VALIDATION`. An unknown document, or one without a
 
 The edit tools below need an `edit` token whose owner is an editor, as the REST routes need an editor. Each write logs
 `appId` and `contentId` on its write line. A write for the active schema revision is served at once on the document's
-public URL: gameplay data has no separate publish step (PIN P1, CLT-226). The service checks every save against the
+public URL: gameplay data has no separate publish step (PIN P1, CLT-226). Keep the client asking before each of these
+writes, and read its `path` and `value` (or `data`) before you allow it: nothing stands between a write and the game
+(security review, finding 1). The service checks every save against the
 schema; a refusal it answers with a 422 (`CONTENT_INVALID`, `SCHEMA_REVISION_UNKNOWN`, `CONTENT_VERSION_UNKNOWN`) is
 `VALIDATION` with REST's message and details (PIN P11), and a name already used in that language is `CONFLICT`. The
 results of create, update and resolve leave the document out, with its size as `bytes` (PIN P3): read it with
@@ -744,8 +749,8 @@ rules. `data` (or a language change) writes one new version for the target revis
 Instead of `data`, `path` and `value` change one value (D16, PIN P5): the tool reads the document as `app_contents_get`
 shows it for the same `schemaRevision`, replaces the value at `path` (which must already be there: a path change never
 adds; `""` is refused, send `data`), and saves the whole document, checked like any save, with `basedOnVersionId` set
-to the version it read. `basedOnVersionId` goes with `data` only; it is recorded, not checked, so the later of two
-edits wins, as on REST. Returns the document without `data`; `version` is the new version.
+to the version it read. `basedOnVersionId` goes with `data` only; it must be a version of the document and is recorded, but it isn't
+checked to be the newest, so the later of two edits wins, as on REST. Returns the document without `data`; `version` is the new version.
 
 ### `app_contents_delete`
 

@@ -13,8 +13,8 @@ export interface McpConfig {
   /** `tools/call` of a non-read tool per owner per minute. */
   writeRateMax: number;
   /**
-   * The largest value (compact JSON, UTF-8 bytes) `app_contents_get` returns whole; above it, an outline of its parts
-   * (CLT-158, PIN P2). Default `DEFAULT_MAX_RESULT_BYTES`.
+   * The largest value (compact JSON, UTF-8 bytes) `app_contents_get` and `app_contents_prepare_version` return whole;
+   * above it, an outline of its parts (CLT-158, PIN P2). Default `DEFAULT_MAX_RESULT_BYTES`.
    */
   maxResultBytes?: number;
   /** Clock in milliseconds for the rate-limit windows (tests inject one). */

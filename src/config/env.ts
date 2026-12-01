@@ -143,8 +143,8 @@ const envShape = z.object({
   /** MCP `tools/call` requests of a non-read tool per owner per minute. */
   MCP_WRITE_RATE_MAX: z.coerce.number().int().positive().default(30),
   /**
-   * The largest value (compact JSON, UTF-8 bytes) the gameplay data tool `app_contents_get` returns whole; above it,
-   * an outline of its parts (CLT-158, PIN P2).
+   * The largest value (compact JSON, UTF-8 bytes) the gameplay data tools `app_contents_get` and
+   * `app_contents_prepare_version` return whole; above it, an outline of its parts (CLT-158, PIN P2).
    */
   MCP_MAX_RESULT_BYTES: z.coerce.number().int().positive().default(262144),
   /**

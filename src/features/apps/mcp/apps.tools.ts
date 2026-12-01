@@ -34,7 +34,7 @@ export interface AppsToolsDeps {
   >;
   /** The schema versions service the REST routes use. */
   versions: Pick<SchemaVersionsService, 'getActive'>;
-  /** MCP_MAX_RESULT_BYTES (PIN P2): the largest value `app_contents_get` returns whole. */
+  /** MCP_MAX_RESULT_BYTES (PIN P2): the largest value `app_contents_get` and `app_contents_prepare_version` return whole. */
   maxResultBytes: number;
   /** REST's body limit for `/api/apps` in bytes (`APPS_DOCUMENT_MAX_BYTES`): the largest document a write may save (T005). */
   maxDocumentBytes: number;
@@ -162,7 +162,7 @@ export function appsTools({ apps, versions, maxResultBytes, maxDocumentBytes }: 
       defineTool({
         name: 'app_contents_create',
         title: 'Create a gameplay data document',
-        description: `Creates a gameplay data document for a schema app, as POST /api/apps/:id/contents does: a name (unique per app and language), a language code and the whole document as data, checked against the app's schema (apps_get_schema gives it as compiled; schemaRevision picks another revision than the active one). A document that does not match is refused with VALIDATION and every problem listed. ${SERVED_AT_ONCE} The answer is the new document without its data (read it with app_contents_get). ${NOT_A_LANGUAGE_APP} ${TYPED}`,
+        description: `Creates a gameplay data document for a schema app, as POST /api/apps/:id/contents does: a name (unique per app and language), a language code and the whole document as data, checked against the app's schema (apps_get_schema gives it as compiled; schemaRevision picks another revision than the active one). A document that does not match is refused with VALIDATION, its first 50 problems listed (the message gives how many there are). ${SERVED_AT_ONCE} The answer is the new document without its data (read it with app_contents_get). ${NOT_A_LANGUAGE_APP} ${TYPED}`,
         inputSchema: createContentInput,
         outputSchema: contentWrittenOutputSchema,
         annotations: WRITE,
@@ -178,7 +178,7 @@ export function appsTools({ apps, versions, maxResultBytes, maxDocumentBytes }: 
       defineTool({
         name: 'app_contents_update',
         title: 'Change a gameplay data document',
-        description: `Changes a gameplay data document, as PATCH /api/apps/:id/contents/:contentId does. Send the whole new document as data, or change one value with path (a JSON pointer to a value that is already there) and value: the tool reads the document as app_contents_get shows it, replaces that value and saves the whole document. Either way the document is checked against the schema and saved as one new version; a document that does not match is refused with VALIDATION, every problem listed, and nothing is saved. A rename alone writes no version. There is no lock: the later of two edits wins. ${SERVED_AT_ONCE} The answer is the document without its data; version is the new version. ${NOT_A_LANGUAGE_APP} ${TYPED}`,
+        description: `Changes a gameplay data document, as PATCH /api/apps/:id/contents/:contentId does. Send the whole new document as data, or change one value with path (a JSON pointer to a value that is already there) and value: the tool reads the document as app_contents_get shows it, replaces that value and saves the whole document. Without schemaRevision the change is saved for the active revision, even when app_contents_get shows an older revision's version (schemaOutdated). Either way the document is checked against the schema and saved as one new version; a document that does not match is refused with VALIDATION, its first 50 problems listed, and nothing is saved. A rename alone writes no version. There is no lock: the later of two edits wins. ${SERVED_AT_ONCE} The answer is the document without its data; version is the new version. ${NOT_A_LANGUAGE_APP} ${TYPED}`,
         inputSchema: updateContentInput,
         outputSchema: contentWrittenOutputSchema,
         annotations: WRITE,
