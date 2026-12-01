@@ -78,10 +78,17 @@ recorded as delivered (T002), not redone task by task. The open tasks are the pa
     core scenarios on the mocks (636 tests) and the tool and authorization scenarios on Postgres (122), all passing,
     and took the full gates as given for the T002 tree (2026-12-01): typecheck, lint, test:coverage 3,894/3,894,
     build, test:db 2,052/2,052.
-- [ ] T004 [P] Security review (the `curiouslearning/claude` template's workflow, step 9): `/security-review` on the
+- [X] T004 [P] Security review (the `curiouslearning/claude` template's workflow, step 9): `/security-review` on the
   branch diff. HIGH findings become new tasks; MEDIUM ones are fixed or recorded with a reason in the pull request.
-  Worth a look: the documents are text people typed reaching editors' AI clients (FR-020), and a write is served at once
-  on a public URL (PIN P1, CLT-226).
+  - **Done** 2026-12-01, by hand (report `security-review.md`, kept with the ticket's notes): `/security-review` can't
+    run on the WSL checkout, so the method was applied by hand: each tool's data flow to its sinks, each tool against
+    its REST route for the same token, then every category of the security guidance. Two leads were run: the
+    `__proto__` key through the tools' `data` schema (dropped safely, nothing polluted) and a 5.8 MB document (REST
+    413, MCP stored and served it, then deleted). One MEDIUM, one LOW, no HIGH. Finding 2 (LOW, the size; QA's
+    finding 1) is fixed as T005. Finding 1 (MEDIUM: text another person typed can steer an AI client on an editor's
+    token into a write that games get at once, PIN P1) is recorded for the pull request with its reason: the fix is a
+    release step for gameplay data, CLT-226's, Miguel's call; its wording part (keep the client asking, read the
+    `path` and `value`) is in T009.
 
 The code review the template asks for (step 8) is part of T003 for this ticket: each piece was reviewed against the
 ticket's scope and tried on a local API while it was built, and QA (T003) then reads the whole diff.
@@ -90,7 +97,10 @@ ticket's scope and tried on a local API while it was built, and QA (T003) then r
 
 ## Phase 4: Findings from T003 and T004
 
-The QA pass (T003) and the security review (T004), both 2026-12-01, found these; one commit each.
+The QA pass (T003) and the security review (T004), both 2026-12-01, found these; one commit each. Each passes
+typecheck, lint and its own scenarios on its own tree. Gates on the final tree (after T004, 2026-12-01): typecheck,
+lint, test:coverage 3,907/3,907 (statements 95.41%, branches 87.73%, functions 92.41%, lines 96.89%), build, test:db
+2,064/2,064: all pass.
 
 - [X] T005 A document a write saves is at most REST's 5 MB (QA finding 1, security finding 2): `/api/mcp` takes 8 MB
   bodies, so `app_contents_create` stored a 5.8 MB document REST refuses with 413, and its public URL served it; a
