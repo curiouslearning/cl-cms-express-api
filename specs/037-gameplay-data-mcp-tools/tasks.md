@@ -70,9 +70,14 @@ recorded as delivered (T002), not redone task by task. The open tasks are the pa
 
 ## Phase 3: Before merge
 
-- [ ] T003 QA verification: an independent QA agent checks every acceptance scenario of spec.md against the code and
+- [X] T003 QA verification: an independent QA agent checks every acceptance scenario of spec.md against the code and
   the scenarios, and re-runs `npm run lint`, `npm run typecheck`, `npm run test:coverage`, `npm run test:db` and
   `npm run build`. Findings become new tasks (T005 onwards), one commit each.
+  - **Done** 2026-12-01 (report `qa-api.md`, kept with the ticket's notes): PASS WITH ISSUES, no blocker or major;
+    4 minor findings and 6 nits, all fixed as T005 to T009. QA ran the tool, pointer, slice, guard, config and MCP
+    core scenarios on the mocks (636 tests) and the tool and authorization scenarios on Postgres (122), all passing,
+    and took the full gates as given for the T002 tree (2026-12-01): typecheck, lint, test:coverage 3,894/3,894,
+    build, test:db 2,052/2,052.
 - [ ] T004 [P] Security review (the `curiouslearning/claude` template's workflow, step 9): `/security-review` on the
   branch diff. HIGH findings become new tasks; MEDIUM ones are fixed or recorded with a reason in the pull request.
   Worth a look: the documents are text people typed reaching editors' AI clients (FR-020), and a write is served at once
