@@ -26,7 +26,9 @@ Every tool returns the language's app list (after the change, for a write), as t
 
 ## 3. Write log
 
-One `mcp tool write` line per write call: `tool`, `tokenId`, `languageCode`, `appKey` (list for the order), `ok`.
+One `mcp tool write` line per write call: `tool`, `tokenId` and `ok`; once the input is valid, also `languageCode` and
+`appKey` (a list for the order), recorded before the service runs. An input the schema refuses is logged without them
+(inputs are never logged). Long app keys stay readable (slug-shaped runs are not masked).
 
 ## 4. Guarantees
 

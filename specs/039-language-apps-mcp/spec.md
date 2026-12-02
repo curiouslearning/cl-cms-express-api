@@ -126,8 +126,8 @@ The editor asks Claude to undo every override of FTM in English. Claude calls `l
 1. **Given** an `upload` token (any owner), **When** it lists the tools, **Then** of these five it sees only
    `language_apps_list`; calling a write tool is `FORBIDDEN`.
 2. **Given** an `edit` token of a contributor, **When** it calls a write tool, **Then** the answer is `FORBIDDEN`.
-3. **Given** a write call, success or not, **Then** one `mcp tool write` line names the tool, the token id, the
-   `languageCode` and the `appKey`(s), never the email or the input.
+3. **Given** a write call with a valid input, success or not, **Then** one `mcp tool write` line names the tool, the
+   token id, the `languageCode` and the `appKey`(s), never the email or the input.
 
 ### Edge Cases
 
@@ -162,9 +162,11 @@ The editor asks Claude to undo every override of FTM in English. Claude calls `l
   editor). An `upload` token therefore sees only the list tool of this module.
 - **FR-010**: No tool of this module publishes, previews, rolls back or changes pack versions; the contract scenario
   MUST pin the module's write tools to exactly the four above.
-- **FR-011**: Every write call MUST log one `mcp tool write` line with the tool, the token id, `languageCode` and
-  `appKey` (a list for the order), success or failure, recorded before the service is called. The write-log subject
-  pattern MUST accept `<x>Key`.
+- **FR-011**: Every write call MUST log one `mcp tool write` line with the tool, the token id and success or failure.
+  Once the input is valid, the line also names `languageCode` and `appKey` (a list for the order), recorded before the
+  service is called, so a refusal by the service is attributed too. An input the schema refuses reaches no handler and
+  inputs are never logged, so its line names neither. The write-log subject pattern MUST accept `<x>Key` (but not
+  `ownerKey`), and the log MUST keep a long app key readable.
 - **FR-012**: `docs/mcp-tools.md` MUST have an entry per tool, with its `Requires` and `Annotations` lines, and each
   tool MUST have at least one `@tool:` scenario; the CLT-155 contract test MUST pass.
 - **FR-013**: The descriptions MUST say that a change reaches learners only at the next human Publish, that a language

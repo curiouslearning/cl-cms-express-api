@@ -80,7 +80,7 @@ description: "Tasks for spec 039, language app list MCP tools (API)"
   in `logging.service.feature`).
 - [X] T010 (nit) Tests: a contributor's `edit` token is refused all four writes (SC-003, literal); the new
   `an admin sends PUT` step is used (a title saved through REST is reset by the tool).
-- [ ] T011 (nit) FR-011 and the contract say the write line names the language and app once the input is valid (an
+- [X] T011 (nit) FR-011 and the contract say the write line names the language and app once the input is valid (an
   input refused by the schema reaches no handler, and inputs are never logged).
 - Not taken: `language_apps_set_order` logs every key given, up to 500 (low). FR-011 asks for them; the keys passed
   REST's key pattern, and the write rate limit bounds the volume.
