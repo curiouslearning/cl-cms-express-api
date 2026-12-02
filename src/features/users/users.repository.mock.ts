@@ -1,5 +1,5 @@
 import { usersFixtures } from './users.fixtures';
-import { byEmail, type UserRecord, type UsersRepository } from './users.repository';
+import { byEmail, isActive, type UserRecord, type UsersRepository } from './users.repository';
 
 /** In-memory allowlist over a private copy of the seed. */
 export function createMockUsersRepository(seed: UserRecord[] = usersFixtures()): UsersRepository {
@@ -11,6 +11,11 @@ export function createMockUsersRepository(seed: UserRecord[] = usersFixtures()):
 
     findByEmail: (email) => Promise.resolve(structuredClone(rows.get(email.toLowerCase()))),
 
+    findByIds: (ids) => {
+      const wanted = new Set(ids);
+      return Promise.resolve(structuredClone([...rows.values()].filter((row) => wanted.has(row.id))).sort(byEmail));
+    },
+
     insert: (row) => {
       if (rows.has(row.email) || [...rows.values()].some((other) => other.id === row.id)) return Promise.resolve(undefined);
       rows.set(row.email, structuredClone(row));
@@ -19,7 +24,22 @@ export function createMockUsersRepository(seed: UserRecord[] = usersFixtures()):
 
     update: (email, patch) => {
       const row = rows.get(email.toLowerCase());
-      if (row) Object.assign(row, patch);
+      if (!row || !isActive(row)) return Promise.resolve(undefined);
+      Object.assign(row, patch);
+      return Promise.resolve(structuredClone(row));
+    },
+
+    deactivate: (email, { at, by }) => {
+      const row = rows.get(email.toLowerCase());
+      if (!row || !isActive(row)) return Promise.resolve(undefined);
+      Object.assign(row, { deactivatedAt: new Date(at), deactivatedBy: by });
+      return Promise.resolve(structuredClone(row));
+    },
+
+    reactivate: (email, entry) => {
+      const row = rows.get(email.toLowerCase());
+      if (!row || isActive(row)) return Promise.resolve(undefined);
+      Object.assign(row, structuredClone(entry), { deactivatedAt: null, deactivatedBy: null });
       return Promise.resolve(structuredClone(row));
     },
 

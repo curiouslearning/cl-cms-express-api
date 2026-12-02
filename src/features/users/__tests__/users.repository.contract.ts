@@ -111,6 +111,83 @@ export const usersRepositoryContract =
       expect(result).toBe(expected === 'true');
     });
 
+    const ADMIN_ID = 'b1000000-0000-4000-8000-000000000001';
+    const entry = (role: Role, addedBy: string, at: string) => ({
+      role,
+      note: null,
+      autoAddManifest: null,
+      addedBy,
+      createdAt: new Date(at),
+    });
+
+    when(/^I deactivate "(.*)" at "(.*)" by "(.*)"$/, async (email: string, at: string, by: string) => {
+      result = await repo.deactivate(email, { at: new Date(at), by });
+    });
+
+    given(/^"(.*)" is deactivated$/, async (email: string) => {
+      expect(await repo.deactivate(email, { at: new Date('2026-12-02T09:00:00.000Z'), by: ADMIN_ID })).toBeDefined();
+    });
+
+    then(/^the deactivation should return "(.*)" deactivated at "(.*)" by "(.*)"$/, async (email: string, at: string, by: string) => {
+      expect(result).toEqual(await repo.findByEmail(email));
+      expect(result).toMatchObject({ email, deactivatedBy: by });
+      expect((result as UserRecord).deactivatedAt?.toISOString()).toBe(at);
+    });
+
+    then('the deactivation should return nothing', () => {
+      expect(result).toBeUndefined();
+    });
+
+    and(/^"(.*)" should be deactivated at "(.*)" by "(.*)"$/, async (email: string, at: string, by: string) => {
+      const row = await repo.findByEmail(email);
+      expect(row?.deactivatedAt?.toISOString()).toBe(at);
+      expect(row?.deactivatedBy).toBe(by);
+    });
+
+    when(/^I look up the ids "(.*)"$/, async (ids: string) => {
+      result = await repo.findByIds(ids.split(', '));
+    });
+
+    when('I look up no ids', async () => {
+      result = await repo.findByIds([]);
+    });
+
+    then(/^the users found should be "(.*)"$/, (emails: string) => {
+      expect((result as UserRecord[]).map((row) => row.email).join(', ')).toBe(emails);
+    });
+
+    when(
+      /^I reactivate "(.*)" as "(.*)" added by "(.*)" at "(.*)"$/,
+      async (email: string, role: string, addedBy: string, at: string) => {
+        result = await repo.reactivate(email, entry(role as Role, addedBy, at));
+      },
+    );
+
+    then(/^the reactivation should return "(.*)" with the role "(.*)"$/, async (email: string, role: string) => {
+      expect(result).toEqual(await repo.findByEmail(email));
+      expect(result).toMatchObject({ email, role, deactivatedAt: null, deactivatedBy: null });
+    });
+
+    then('the reactivation should return nothing', () => {
+      expect(result).toBeUndefined();
+    });
+
+    when(/^two requests deactivate "(.*)" at the same time$/, async (email: string) => {
+      const at = new Date('2026-12-02T10:00:00.000Z');
+      outcomes = await Promise.all([repo.deactivate(email, { at, by: ADMIN_ID }), repo.deactivate(email, { at, by: ADMIN_ID })]);
+    });
+
+    when(/^two requests reactivate "(.*)" at the same time$/, async (email: string) => {
+      outcomes = await Promise.all([
+        repo.reactivate(email, entry('user', 'admin@curiouslearning.org', '2026-12-02T10:00:00.000Z')),
+        repo.reactivate(email, entry('admin', 'admin@curiouslearning.org', '2026-12-02T10:00:00.000Z')),
+      ]);
+    });
+
+    then('exactly one write should succeed', () => {
+      expect(outcomes.filter((outcome) => outcome !== undefined)).toHaveLength(1);
+    });
+
     when(/^I reassign the auto-add target "(.*)" to "(.*)"$/, async (from: string, to: string) => {
       await repo.reassignAutoAddManifest(from, to);
     });

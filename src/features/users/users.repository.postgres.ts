@@ -1,12 +1,13 @@
-import { eq } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, isNull } from 'drizzle-orm';
 import type { Database } from '@/shared/db/client';
 import { insertMissing } from '@/shared/db/rows';
 import { usersFixtures } from './users.fixtures';
-import { byEmail, type UserRecord, type UsersRepository } from './users.repository';
+import { byEmail, isActive, type UserRecord, type UsersRepository } from './users.repository';
 import { usersTable } from './users.schema';
 
 /** Postgres implementation of UsersRepository; behaves like the mock (users.repository.feature). */
 export function createPostgresUsersRepository(db: Database): UsersRepository {
+  const activeRow = (email: string) => and(eq(usersTable.email, email.toLowerCase()), isNull(usersTable.deactivatedAt));
   const findByEmail = async (email: string) =>
     (await db.select().from(usersTable).where(eq(usersTable.email, email.toLowerCase())))[0];
 
@@ -15,12 +16,31 @@ export function createPostgresUsersRepository(db: Database): UsersRepository {
 
     findByEmail,
 
+    findByIds: async (ids) =>
+      ids.length === 0 ? [] : (await db.select().from(usersTable).where(inArray(usersTable.id, [...new Set(ids)]))).sort(byEmail),
+
     insert: async (row) => (await db.insert(usersTable).values(row).onConflictDoNothing().returning())[0],
 
-    update: async (email, patch) =>
-      Object.keys(patch).length === 0
-        ? findByEmail(email)
-        : (await db.update(usersTable).set(patch).where(eq(usersTable.email, email.toLowerCase())).returning())[0],
+    update: async (email, patch) => {
+      if (Object.keys(patch).length > 0) {
+        return (await db.update(usersTable).set(patch).where(activeRow(email)).returning())[0];
+      }
+      const row = await findByEmail(email);
+      return row && isActive(row) ? row : undefined;
+    },
+
+    // One conditional UPDATE each: of two concurrent calls exactly one matches the row (research R6).
+    deactivate: async (email, { at, by }) =>
+      (await db.update(usersTable).set({ deactivatedAt: at, deactivatedBy: by }).where(activeRow(email)).returning())[0],
+
+    reactivate: async (email, entry) =>
+      (
+        await db
+          .update(usersTable)
+          .set({ ...entry, deactivatedAt: null, deactivatedBy: null })
+          .where(and(eq(usersTable.email, email.toLowerCase()), isNotNull(usersTable.deactivatedAt)))
+          .returning()
+      )[0],
 
     deleteByEmail: async (email) =>
       (await db.delete(usersTable).where(eq(usersTable.email, email.toLowerCase())).returning()).length > 0,

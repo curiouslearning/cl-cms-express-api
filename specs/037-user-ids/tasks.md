@@ -46,7 +46,7 @@ first and seen to fail.
 
 ## Phase 3: Behaviour
 
-- [ ] T003 [US2, US3] Repository: `findByIds`, `deactivate`, `reactivate`; `update` touches active rows only
+- [X] T003 [US2, US3] Repository: `findByIds`, `deactivate`, `reactivate`; `update` touches active rows only
   (FR-014; research R6). `feat`.
   - **Red first** `users.repository.feature`: findByIds (unknown left out, any state, by email); deactivate records
     time and by, answers undefined for unknown or already deactivated; reactivate restores the entry and keeps the id,

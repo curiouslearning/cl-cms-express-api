@@ -5,22 +5,44 @@ export type UserRecord = typeof usersTable.$inferSelect;
 
 export type UserPatch = Partial<Pick<UserRecord, 'role' | 'note' | 'autoAddManifest'>>;
 
+/** What a removal records (spec 037-user-ids): when, and the removing admin's user id. */
+export interface Deactivation {
+  at: Date;
+  by: string;
+}
+
+/** The allowlist entry a re-added user gets; their id and email stay. */
+export type Reactivation = Pick<UserRecord, 'role' | 'note' | 'autoAddManifest' | 'addedBy' | 'createdAt'>;
+
+/** Whether the user is on the allowlist (not removed). */
+export const isActive = (row: Pick<UserRecord, 'deactivatedAt'>): boolean => row.deactivatedAt === null;
+
 /** List order shared by every implementation (locale-aware, like the mock always sorted). */
 export const byEmail = (a: UserRecord, b: UserRecord): number => a.email.localeCompare(b.email);
 
 /**
- * Data-access port for the CMS allowlist. Emails are stored lower-cased; lookups, updates and deletes lower-case
- * the email they are given. Implementations: `users.repository.mock.ts` and `users.repository.postgres.ts`; both pass
+ * Data-access port for the CMS users. Emails are stored lower-cased; lookups and writes lower-case the email they are
+ * given. Reads answer every row, active or deactivated (`isActive`); users are never deleted (spec 037-user-ids). Implementations: `users.repository.mock.ts` and `users.repository.postgres.ts`; both pass
  * `__tests__/users.repository.feature`.
  */
 export interface UsersRepository {
-  /** By email. */
+  /** Every user, active or not, by email. */
   findAll: () => Promise<UserRecord[]>;
+  /** Active or not. */
   findByEmail: (email: string) => Promise<UserRecord | undefined>;
+  /** The users with these ids, active or not, by email; unknown ids are left out. */
+  findByIds: (ids: readonly string[]) => Promise<UserRecord[]>;
   /** Returns undefined when the email or the id is already taken. */
   insert: (row: UserRecord) => Promise<UserRecord | undefined>;
-  /** An empty patch returns the user unchanged; undefined when the email is unknown. */
+  /** An empty patch returns the user unchanged; undefined when the email is unknown or deactivated. */
   update: (email: string, patch: UserPatch) => Promise<UserRecord | undefined>;
+  /** Deactivates an active user, atomically; undefined when the email is unknown or already deactivated. */
+  deactivate: (email: string, deactivation: Deactivation) => Promise<UserRecord | undefined>;
+  /**
+   * Gives a deactivated user a new allowlist entry and makes them active again, on the same row and id, atomically;
+   * undefined when the email is unknown or active.
+   */
+  reactivate: (email: string, entry: Reactivation) => Promise<UserRecord | undefined>;
   deleteByEmail: (email: string) => Promise<boolean>;
   /** Points every user whose auto-add target is `fromId` at `toId`. */
   reassignAutoAddManifest: (fromId: string, toId: string | null) => Promise<void>;
