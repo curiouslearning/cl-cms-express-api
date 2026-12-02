@@ -81,7 +81,7 @@ Commit subjects: `<type>(game-developer-spec): <TaskID> <summary> (CLT-131)`, bo
 - [X] T013 [Nit 5] `src/server.ts`: a `DeveloperSpecLoadError` at start-up is one `start-up failed` log line and exit 1,
   like configuration and database failures, not a stack trace. Targeted tests: the container scenarios (static
   check of the server entry).
-- [ ] T014 [Nit 6] Retitle the API scenario "A malformed id is 400 …": the safety comes from the catalogue design, not
+- [X] T014 [Nit 6] Retitle the API scenario "A malformed id is 400 …": the safety comes from the catalogue design, not
   from what the scenario checks. Targeted tests: the feature's tests.
 
 ## Dependencies

@@ -42,7 +42,8 @@ Feature: Anyone can read the game developer spec, without signing in (CLT-131, F
     Then the response status should be 404
     And the response field "error.code" should equal "NOT_FOUND"
 
-  Scenario Outline: A malformed id is 400 and never reaches the file system
+  # Requests never name a file: ids map to files through a fixed catalogue in code, read once at start-up.
+  Scenario Outline: A malformed id is 400
     When I GET "/api/public/developer-spec/<id>" without credentials
     Then the response status should be 400
     And the response body should not contain "package.json"
