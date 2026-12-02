@@ -21,6 +21,7 @@ Feature: Container image
   Scenario: The image carries the game developer spec the server reads at start-up (CLT-131)
     Given the repository's Dockerfile
     Then the build stage should copy "docs/game-developer-spec" from the repository
+    And the build stage should copy "docs/game-developer-spec" after "RUN npm run build", so a spec edit does not rebuild
     And the runtime stage should copy "docs/game-developer-spec" from the build stage to "./docs/game-developer-spec"
 
   Scenario: The server closes its database when it shuts down (spec 015 T006)

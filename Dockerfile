@@ -9,8 +9,9 @@ COPY tsconfig.json vite.config.ts ./
 COPY src ./src
 COPY scripts/db.ts ./scripts/db.ts
 COPY drizzle ./drizzle
-COPY docs/game-developer-spec ./docs/game-developer-spec
 RUN npm run build
+# After the build: the spec (CLT-131) is read at run time only, so editing it never re-runs the build.
+COPY docs/game-developer-spec ./docs/game-developer-spec
 
 FROM node:22-bookworm-slim AS runtime
 # TRUST_PROXY=1: Cloud Run's front end is one proxy hop; without it every client shares one rate-limit bucket.

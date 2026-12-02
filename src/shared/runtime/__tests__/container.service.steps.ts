@@ -56,6 +56,12 @@ const steps: StepDefinitions = ({ given, then }) => {
     expect(build).toMatch(new RegExp(`^COPY ${dir} \\./${dir}$`, 'm'));
   });
 
+  then(/^the build stage should copy "([^"]*)" after "([^"]*)", so a spec edit does not rebuild$/, (dir: string, step: string) => {
+    const build = text.slice(0, text.lastIndexOf('\nFROM ')).split('\n');
+    expect(build.indexOf(`COPY ${dir} ./${dir}`)).toBeGreaterThan(build.indexOf(step));
+    expect(build.indexOf(step)).toBeGreaterThan(-1);
+  });
+
   then(/^the runtime stage should copy "(.*)" from the build stage to "(.*)"$/, (dir: string, target: string) => {
     expect(runtime()).toMatch(new RegExp(`^COPY --from=build /app/${dir} ${target.replace(/\./g, '\\.')}$`, 'm'));
   });
