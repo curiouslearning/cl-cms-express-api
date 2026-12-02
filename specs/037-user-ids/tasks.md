@@ -115,6 +115,39 @@ first and seen to fail.
     removal takes full effect only at 100% of traffic; sessions and tokens are deleted either way), `quickstart.md`,
     `users.repository.ts` and `users.test-seed.ts` comments.
 
+## Phase 6: Second review
+
+- [X] T010 Second independent review (a fresh `code-reviewer`, security focus on T007–T009: deactivation, re-adding,
+  deleting sessions and tokens, the token-during-removal race, the allowlist directory). `docs`.
+  - **Done** 2026-12-02 on 96400b0..0c9e177: PASS WITH FINDINGS, no high or medium; 3 low, 2 nits. Confirmed: every
+    credential path (mock, Firebase, session resolve, REST bearer, MCP raw and delegated, OAuth approve, exchange and
+    refresh, test header) reads the directory; removal and re-add fail closed; no old role, token, session or OAuth
+    grant comes back; mock/Postgres parity; T007 correct by reading `rollback.ts`.
+  - LOW: a session or token whose insert was already under way when the removal ran can land after a re-add's
+    clean-up and come back → T011.
+  - LOW: two admins re-adding one removed email at once: the losing request (409) still runs the clean-up and can sign
+    out the user the winner just brought back → T012.
+  - LOW (no fix): a concurrent remove's late clean-up can delete credentials made after a re-add; it fails closed.
+  - NITs and notes: `deleteByOwner` matches the email exactly while `sessions.deleteByEmail` ignores case; the Postgres
+    `lower(email)` delete scans the table; a clean-up that fails after a removal answers 500 and a retry 404; a long
+    line in research.md → T013.
+
+- [ ] T011 Credentials older than the user's current allowlist entry are refused: a session or MCP token created
+  before the owner's `createdAt` (which a re-add resets) no longer resolves (T010 LOW). `fix`.
+  - **Red first** `session.service.feature`: a session stored before the user's entry was added no longer resolves.
+    `mcp-tokens.principal.feature`: a token created before its owner's entry gives no principal.
+  - **Change**: `session.service.ts` (`AllowlistedUser.createdAt`, `resolve`), `mcp-tokens.principal.ts`
+    (`principalOf`), the test fakes; research R6.
+
+- [ ] T012 Only the re-add that wins cleans up: reactivate first (one conditional write decides the winner), then
+  delete the tokens and sessions; a 409 deletes nothing (T010 LOW). `fix`.
+  - **Red first** `users.service.feature`: re-adding runs the clean-up after the reactivation; two concurrent re-adds of
+    one removed email run it once.
+  - **Change**: `users.service.ts`; spec Clarifications, research R6.
+
+- [ ] T013 Docs: the clean-up's failure modes and races, the email case contract of the delete-by-email ports, the
+  sessions delete's scan, research line widths (T010 LOW, NITs). `docs`.
+
 ## Dependencies
 
-T002 → T003 → T004 → T005 → T006 → T007 → T008 → T009. Sequential (shared files).
+T002 → T003 → T004 → T005 → T006 → T007 → T008 → T009 → T010 → T011 → T012 → T013. Sequential (shared files).
