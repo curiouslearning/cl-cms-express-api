@@ -12,7 +12,7 @@ import { eventually, testDatabase } from './database';
 import { as, createTestContext, featurePath, type TestContext, type TestContextOptions } from './test-app';
 import { randomUUID } from 'node:crypto';
 import type { ContentItemRecord } from '@/features/content-items';
-import { pickLiveVersion } from '@/features/language-apps';
+import { languageAppOverridesFixtures, pickLiveVersion } from '@/features/language-apps';
 import { iconPath, packManifestPath } from '@/features/v2-format';
 import { childPointer, getAt, replaceAt } from '@/shared/json-pointer';
 import { FTM_APP_ID, ftmDefinitionFixture } from '@/features/apps';
@@ -503,8 +503,8 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
       expect(line['tokenId']).toBe(tool?.tokenId);
       expect(line['ok']).toBe(true);
       const ids = (line['assetIds'] as unknown[] | undefined) ?? [];
-      // Asset ids, or a named subject (`snapshotId`, `languageCode`, `engineSlug`, ...: a string, or a list of them).
-      const subjects = Object.entries(line).filter(([key, value]) => key !== 'tokenId' && /(Id|Code|Slug)$/.test(key) && (typeof value === 'string' || (Array.isArray(value) && value.length > 0)));
+      // Asset ids, or a named subject (`snapshotId`, `languageCode`, `engineSlug`, `appKey`, ...: a string, or a list of them).
+      const subjects = Object.entries(line).filter(([key, value]) => key !== 'tokenId' && /(Id|Code|Slug|Key)$/.test(key) && (typeof value === 'string' || (Array.isArray(value) && value.length > 0)));
       expect({ tool: name, ids: ids.length > 0 || subjects.length > 0 }).toEqual({ tool: name, ids: true });
     }
   });
@@ -823,6 +823,60 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
     const refusal = result as { message?: string; details?: unknown } | undefined;
     expect(refusal?.message?.startsWith(restError.message.trim().replace(/[.\s]+$/, ''))).toBe(true);
     expect(refusal?.details).toEqual(restError.details);
+  });
+
+  // ---- The language app tools (spec 039, CLT-236): REST's PUT and DELETE twins, and the stored override rows ----
+  const sendAsAdmin = (method: string, url: string, json: string): request.Test => {
+    const agent = request(ctx.app);
+    return (method === 'PUT' ? agent.put(fill(url)) : agent.delete(fill(url))).set(MOCK_USER_HEADER, MOCK_USERS.admin).send(JSON.parse(fill(json)) as object);
+  };
+
+  given(/^an admin sends (PUT|DELETE) "(.*)" with (.*)$/, async (method: string, url: string, json: string) => {
+    const response = await sendAsAdmin(method, url, json);
+    rest = { status: response.status, body: response.body as unknown };
+    expect(response.status).toBeLessThan(300);
+  });
+
+  /** A service refusal: the tool's message starts with REST's, and the details are REST's. */
+  then(/^the REST answer to (PUT|DELETE) "(.*)" with (.*) is a (\d+) with the error's message and details$/, async (method: string, url: string, json: string, status: string) => {
+    const response = await sendAsAdmin(method, url, json);
+    expect(response.status).toBe(Number(status));
+    const restError = (response.body as { error: { message: string; details?: unknown } }).error;
+    const refusal = result as { message?: string; details?: unknown } | undefined;
+    expect(refusal?.message?.startsWith(restError.message.trim().replace(/[.\s]+$/, ''))).toBe(true);
+    expect(refusal?.details).toEqual(restError.details);
+  });
+
+  /** An input refusal: the tool's Zod issues carry the messages REST's 400 carries for the same body. */
+  then(/^the error's issue messages are those of the REST answer to (PUT|DELETE) "(.*)" with (.*)$/, async (method: string, url: string, json: string) => {
+    const response = await sendAsAdmin(method, url, json);
+    expect(response.status).toBe(400);
+    const messages = (issues: unknown): string[] => ((issues ?? []) as { message: string }[]).map((issue) => issue.message).sort();
+    const restMessages = messages((response.body as { error: { details?: unknown } }).error.details);
+    expect(restMessages.length).toBeGreaterThan(0);
+    expect(messages((result as { details?: unknown } | undefined)?.details)).toEqual(restMessages);
+  });
+
+  // The mock's override rows are mock-only (`db:seed` loads none), so a scenario that relies on them stores them first,
+  // as the REST scenarios do: they then run the same on Postgres (`npm run test:db`).
+  given('the language app overrides of the mock data are stored', async () => {
+    for (const row of languageAppOverridesFixtures()) await ctx.repositories.languageAppOverrides.put(row);
+  });
+
+  const storedOverride = (key: string) => {
+    const slash = key.indexOf('/');
+    return ctx.repositories.languageAppOverrides.find(key.slice(0, slash), key.slice(slash + 1));
+  };
+
+  then(
+    /^the stored override "(.*)" is state "(.*)", (?:title "(.*)"|no title), (?:order (\d+)|no order), by "(.*)"$/,
+    async (key: string, state: string, title: string | undefined, order: string | undefined, by: string) => {
+      expect(await storedOverride(key)).toMatchObject({ state, title: title ?? null, sortOrder: order === undefined ? null : Number(order), updatedBy: by });
+    },
+  );
+
+  then(/^there is no stored override "(.*)"$/, async (key: string) => {
+    expect(await storedOverride(key)).toBeUndefined();
   });
 
   /** What the game reads: the public, credential-free document. */

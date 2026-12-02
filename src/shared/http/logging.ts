@@ -50,13 +50,15 @@ const redactText = (text: string, inPath = false): string =>
 /**
  * Fields with a known shape. `reqId` is validated by `requestLogger` (an incoming id must match `REQUEST_ID`, else
  * a UUID is used), so only the explicit secret patterns apply: W3C trace ids and similar must stay readable.
- * `path` is a request path from `redactPath`, where long slugs stay readable.
+ * `path` is a request path from `redactPath`, where long slugs stay readable; so is `appKey`.
  */
 const FIELD_RULES: Record<string, (text: string) => string> = {
   reqId: redactSecrets,
   // A sign-in body's ID token: hidden whole, whatever it holds (spec 012).
   idToken: () => '[redacted]',
   path: (text) => redactText(text, true),
+  // A language app key (`<engine>:<book>`) in an MCP write line (CLT-236): its slugs may be 64 characters long.
+  appKey: (text) => redactText(text, true),
 };
 
 /** Decoding passes before giving up on a path that keeps changing (double, triple … encoding). */
@@ -103,7 +105,10 @@ export function redact(value: unknown): unknown {
     return Object.fromEntries(
       Object.entries(value).map(([key, inner]) => {
         const rule = FIELD_RULES[key];
-        return [key, rule && typeof inner === 'string' ? rule(inner) : redact(inner)];
+        if (rule && typeof inner === 'string') return [key, rule(inner)];
+        // Several app keys in one write line: each gets the rule. Other fields' lists keep the default redaction.
+        if (rule && key === 'appKey' && Array.isArray(inner)) return [key, inner.map((item) => (typeof item === 'string' ? rule(item) : redact(item)))];
+        return [key, redact(inner)];
       }),
     );
   }

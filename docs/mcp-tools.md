@@ -16,7 +16,7 @@ tool's definition, or when no scenario carries the tool's `@tool:<name>` tag.
   `destructiveHint`; a tool that is safe to repeat sets `idempotentHint`.
 - **Writes** are logged once per call as `mcp tool write` with the tool, the token id, the affected asset ids
   (`assetIds`), any other subject the tool names (a snapshot's id as `snapshotId`, a language as `languageCode`, an
-  engine as `engineSlug`, a schema app as `appId` and its document as `contentId`) and whether it succeeded. Inputs, emails and tokens are never logged. This is the operational log, not an audit trail.
+  engine as `engineSlug`, a schema app as `appId` and its document as `contentId`, a language app as `appKey`) and whether it succeeded. Inputs, emails and tokens are never logged. This is the operational log, not an audit trail.
 
 ## Error codes
 
@@ -182,10 +182,10 @@ A feature publishes tools as one `ToolModule`; the registry never imports a feat
 5. **Annotations.** `readOnlyHint` for a read tool, `destructiveHint` for a delete, `idempotentHint` when repeating is
    safe. The registry refuses an inconsistent set at start-up.
 6. **`ctx.touched(ids, as?)`.** Call it with what a write is about; the write log line carries it. Without `as` the
-   ids are asset ids (`assetIds`). For another subject pass a field name `<x>Id`, `<x>Code` or `<x>Slug`
+   ids are asset ids (`assetIds`). For another subject pass a field name `<x>Id`, `<x>Code`, `<x>Slug` or `<x>Key`
    (`TouchedField`): `ctx.touched([id], 'snapshotId')`, `ctx.touched([code], 'languageCode')`,
-   `ctx.touched([slug], 'engineSlug')`. One
-   value is logged as a string, several as a list. Any other name (`tokenId`, `email`, ...) throws: the call answers
+   `ctx.touched([slug], 'engineSlug')`, `ctx.touched([key], 'appKey')`. One
+   value is logged as a string, several as a list. Any other name (`tokenId`, `ownerKey`, `email`, ...) throws: the call answers
    `INTERNAL`. No registry change is needed for a new subject.
 7. **Status changes.** A record with a state machine (`src/shared/state-machine`) gets its `<domain>_change_status`
    tool from `changeStatusTool({ domain, noun, machine, id, changeStatus, output, description?, blockedTargets?,
@@ -802,6 +802,64 @@ Input `{ appId, contentId, schemaRevision? }`: `POST .../resolve`. Re-resolves t
 the revision (the active one by default) and saves the result as a new version (`source: "re-resolve"`). A document
 with no live version for that revision is `CONFLICT`, pointing to `app_contents_prepare_version`. Returns the
 document without `data`; `version` is the new version.
+
+### Language apps
+
+The language app tools (spec 039, CLT-236) call the overrides service of the Apps tab's routes
+(`/api/languages/:code/apps`, CLT-213), so they answer what REST answers and apply the same rules. A language app is one
+game (`ftm`) or one book of a game (`crwp:the-cat`) in one language; it is not a schema app of `apps_list`. Each tool
+takes `language` (the code, trimmed and lower-cased as on REST) and returns the language's app list as
+`GET /api/languages/:code/apps` does: `{ langCode, apps, visibleCount }`, each app with its `appKey`, `state`, `title`,
+`defaultTitle`, `isDefaultTitle`, `order`, `packs`, `icon`, `engine`, `problems` and `visible`. Titles are text a person
+typed, and the descriptions say so. No tool publishes, rolls back or changes a pack version: a change reaches learners at
+the next Publish, which a person starts in the CMS. The list is open to any token; the writes need an `edit` token whose
+owner is an editor, stamp the row with the owner's email, and log `languageCode` and `appKey` on their write line.
+
+### `language_apps_list`
+
+- **Requires**: `read`
+- **Annotations**: readOnly=true, destructive=false, idempotent=true
+
+Input `{ language }`. Returns the language's app list, as `GET /api/languages/:code/apps`. An unknown language is
+`NOT_FOUND`; a malformed code is `VALIDATION`. An `upload` token can call it (and no other tool of this section).
+
+### `language_apps_set_state`
+
+- **Requires**: `edit`
+- **Annotations**: readOnly=false, destructive=false, idempotent=true
+
+Input `{ language, appKey, state }`: `state` is `on`, `off` (kept in the list, not published) or `removed` (dropped from
+the list and its order; it can be set back to `on`). The body and the rules of `PUT /api/languages/:code/apps/:appKey/state`.
+Returns the app list after the change. `on` with no saved title and no order deletes the row. An unknown language, or a
+key that is neither in the list nor has a row, is `NOT_FOUND`.
+
+### `language_apps_set_title`
+
+- **Requires**: `edit`
+- **Annotations**: readOnly=false, destructive=false, idempotent=true
+
+Input `{ language, appKey, title }`: `title` is trimmed and at most 200 characters; `null`, `""` or blank clears it and
+the default title comes back (`PUT /api/languages/:code/apps/:appKey/title`). Returns the app list after the change.
+
+### `language_apps_set_order`
+
+- **Requires**: `edit`
+- **Annotations**: readOnly=false, destructive=false, idempotent=true
+
+Input `{ language, appKeys }`: every app of the language that is not removed, each exactly once, in the new order
+(`PUT /api/languages/:code/apps/order`). A list that misses, repeats or names an unknown app is `VALIDATION` with
+REST's message and details (one issue per key), and nothing changes. Returns the app list after the change. The write
+line lists every key given as `appKey`.
+
+### `language_apps_reset`
+
+- **Requires**: `edit`
+- **Annotations**: readOnly=false, destructive=true, idempotent=true
+
+Input `{ language, appKey }`. Deletes the app's row of overrides (`DELETE /api/languages/:code/apps/:appKey/override`):
+its state goes back to `on`, its title to the default and its saved order away. The saved values are not kept anywhere.
+Returns the app list after it (REST answers `204`). An app with no row that is in the list is reset without change; a
+key that is neither in the list nor has a row is `NOT_FOUND`.
 
 ## The upsert workflow
 
