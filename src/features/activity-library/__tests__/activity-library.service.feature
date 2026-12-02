@@ -272,3 +272,11 @@ Feature: The activity library (CLT-132, F6)
     And the "ftm" "en" lang version 1 is stored again with the id "zz-later"
     When the tree is read
     Then the newest version of "ftm" "en" should have the id "zz-later"
+
+  Scenario: A detail reads only its engine's uploads and books (review T012)
+    Given the engine "ftm" titled "Feed The Monster" without a core level
+    And "ftm" has "en" lang versions 1
+    And the engine "crwp" titled "Curious Reader" with a core level
+    And "crwp" book "the-cat" has "en" lang versions 1
+    When the "ftm" "en" language tier is read
+    Then the uploads and books should have been read for "ftm" only

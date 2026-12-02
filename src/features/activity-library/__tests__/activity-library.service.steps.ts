@@ -45,17 +45,32 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   let checks = new Map<string, AppAssetCheck['status']>();
   let checked: string[] = [];
   let tier: ActivityLangDetail | undefined;
+  let reads: string[] = [];
 
   const deps = (): ActivityLibraryDeps => ({
     engines: {
       findAll: () => Promise.resolve([...engines]),
-      findCores: () => Promise.resolve([...cores]),
+      findCores: (engineSlug) => {
+        reads.push(`cores ${engineSlug ?? 'all'}`);
+        return Promise.resolve(cores.filter((core) => engineSlug === undefined || core.engineSlug === engineSlug));
+      },
       findEngineSlugReservations: () =>
         Promise.resolve(engineSlugs.map((slug) => ({ slug, createdBy: null, createdAt: new Date(AT) }))),
-      findCoreSlugReservations: () =>
-        Promise.resolve(coreSlugs.map((reservation) => ({ ...reservation, createdBy: null, createdAt: new Date(AT) }))),
+      findCoreSlugReservations: (engineSlug) => {
+        reads.push(`core slugs ${engineSlug ?? 'all'}`);
+        return Promise.resolve(
+          coreSlugs
+            .filter((reservation) => engineSlug === undefined || reservation.engineSlug === engineSlug)
+            .map((reservation) => ({ ...reservation, createdBy: null, createdAt: new Date(AT) })),
+        );
+      },
     },
-    contentItems: { findAll: () => Promise.resolve([...items]) },
+    contentItems: {
+      findAll: (filter) => {
+        reads.push(`items ${filter?.engineSlug ?? 'all'}`);
+        return Promise.resolve(items.filter((item) => filter?.engineSlug === undefined || item.engineSlug === filter.engineSlug));
+      },
+    },
     languageNames: () => Promise.resolve(new Map(names)),
     requirementsOf: ({ engineSlug, coreSlug }) => {
       const key = coreSlug === null ? engineSlug : `${engineSlug}:${coreSlug}`;
@@ -134,6 +149,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     checks = new Map();
     checked = [];
     tier = undefined;
+    reads = [];
     names = new Map(listOf(spec).map((pair) => pair.split(' ') as [string, string]));
   });
 
@@ -318,6 +334,10 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   then(/^the newest version of "(.+)" "(.+)" should have the id "(.+)"$/, (engineSlug: string, langCode: string, id: string) => {
     const language = tree?.engines.find((entry) => entry.slug === engineSlug)?.languages.find((entry) => entry.langCode === langCode);
     expect(language?.lang.newest?.id).toBe(id);
+  });
+
+  then(/^the uploads and books should have been read for "(.+)" only$/, (slug: string) => {
+    expect([...reads].sort()).toEqual([`core slugs ${slug}`, `cores ${slug}`, `items ${slug}`]);
   });
 
   when('the tree is read', async () => {

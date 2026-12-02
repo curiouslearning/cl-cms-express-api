@@ -64,7 +64,7 @@ checked. Full suite, coverage and `test:db` run in CI. Each commit body carries 
   uses (exported by the language-apps feature).
 - [X] T011 (low, nit) Spec: US3 scenario 6 and its clarification follow research R6 (the app comes from the builder
   even for a language outside the list; only the check is null); FR-032 says `x-roles` lists every role.
-- [ ] T012 (low, performance) A detail reads only the requested engine's rows: organize the sources filtered to that
+- [X] T012 (low, performance) A detail reads only the requested engine's rows: organize the sources filtered to that
   engine, and group items once instead of filtering per node.
 
 ## Dependencies

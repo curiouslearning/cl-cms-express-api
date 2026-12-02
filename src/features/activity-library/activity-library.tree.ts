@@ -91,6 +91,18 @@ const languagesOf = (items: readonly ContentItemRecord[], names: ReadonlyMap<str
     .sort(byLanguage);
 };
 
+/** Rows by key, each group in input order. */
+const groupBy = <T>(rows: readonly T[], keyOf: (row: T) => string): Map<string, T[]> => {
+  const groups = new Map<string, T[]>();
+  for (const row of rows) {
+    const key = keyOf(row);
+    const group = groups.get(key);
+    if (group === undefined) groups.set(key, [row]);
+    else group.push(row);
+  }
+  return groups;
+};
+
 /**
  * The engines with every tier's versions (CLT-132 data model "Rules"): engine records, reserved slugs and uploads,
  * each once; its books (core records, reserved core slugs and uploads under a book slug) and its engine-level
@@ -103,12 +115,16 @@ export function organize(sources: LibrarySources): EngineNode[] {
     ...sources.engineSlugs.map((reservation) => reservation.slug),
     ...sources.items.map((item) => item.engineSlug),
   ]);
+  // Grouped once by engine, so each engine looks only at its own rows.
+  const itemsOf = groupBy(sources.items, (item) => item.engineSlug);
+  const coresOf = groupBy(sources.cores, (core) => core.engineSlug);
+  const coreSlugsOf = groupBy(sources.coreSlugs, (reservation) => reservation.engineSlug);
   return [...slugs]
     .map((slug): EngineNode => {
       const record = records.get(slug);
-      const items = sources.items.filter((item) => item.engineSlug === slug);
-      const cores = sources.cores.filter((core) => core.engineSlug === slug);
-      const coreSlugs = sources.coreSlugs.filter((reservation) => reservation.engineSlug === slug);
+      const items = itemsOf.get(slug) ?? [];
+      const cores = coresOf.get(slug) ?? [];
+      const coreSlugs = coreSlugsOf.get(slug) ?? [];
       const hasBooks = cores.length > 0 || coreSlugs.length > 0 || items.some((item) => item.bookSlug !== '');
       const kind: ActivityKind = (record?.hasCoreLevel ?? hasBooks) ? 'book-player' : 'game';
       const coreRecords = new Map(cores.map((core) => [core.slug, core]));

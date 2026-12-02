@@ -36,21 +36,22 @@ export interface ActivityLibraryService {
 }
 
 export function createActivityLibraryService(deps: ActivityLibraryDeps): ActivityLibraryService {
-  /** One read of each source, organized into the tree. */
-  const load = async (): Promise<EngineNode[]> => {
+  /** One read of each source, organized into the tree; for one engine, only that engine's books and uploads (T012). */
+  const load = async (slug?: string): Promise<EngineNode[]> => {
     const [engines, cores, engineSlugs, coreSlugs, items, languageNames] = await Promise.all([
       deps.engines.findAll(),
-      deps.engines.findCores(),
+      deps.engines.findCores(slug),
       deps.engines.findEngineSlugReservations(),
-      deps.engines.findCoreSlugReservations(),
-      deps.contentItems.findAll(),
+      deps.engines.findCoreSlugReservations(slug),
+      deps.contentItems.findAll(slug === undefined ? undefined : { engineSlug: slug }),
       deps.languageNames(),
     ]);
-    return organize({ engines, cores, engineSlugs, coreSlugs, items, languageNames });
+    const mine = <T extends { slug: string }>(rows: readonly T[]): readonly T[] => (slug === undefined ? rows : rows.filter((row) => row.slug === slug));
+    return organize({ engines: mine(engines), cores, engineSlugs: mine(engineSlugs), coreSlugs, items, languageNames });
   };
 
   const find = async (slug: string): Promise<EngineNode> => {
-    const node = (await load()).find((entry) => entry.slug === slug);
+    const node = (await load(slug)).find((entry) => entry.slug === slug);
     if (node === undefined) throw new NotFoundError(`Unknown engine "${slug}"`);
     return node;
   };
