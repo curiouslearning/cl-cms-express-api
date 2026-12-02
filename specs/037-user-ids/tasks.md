@@ -31,7 +31,7 @@ first and seen to fail.
 
 ## Phase 2: Schema and migration
 
-- [ ] T002 [US1] `users.id`, `deactivated_at`, `deactivated_by` with migration `0030_user_ids` and its guarded down
+- [X] T002 [US1] `users.id`, `deactivated_at`, `deactivated_by` with migration `0030_user_ids` and its guarded down
   (FR-001–004; research R1–R3). `feat`.
   - **Red first** `users.repository.feature` (contract, mock and Postgres): the seeded users have their fixture ids,
     all distinct; an inserted user keeps its id and starts active (no deactivation).

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { BadRequestError, ConflictError, NotFoundError } from '@/shared/http/errors';
 import type { UserPatch, UserRecord, UsersRepository } from './users.repository';
 import type { User } from './users.types';
@@ -20,6 +21,8 @@ export interface UsersServiceDeps {
   /** Runs before a user is removed, e.g. to remove their tokens. */
   onRemoved?: (email: string) => Promise<void>;
   now?: () => Date;
+  /** A new user's id (a UUID). */
+  generateId?: () => string;
 }
 
 const toUser = (row: UserRecord): User => ({
@@ -37,6 +40,7 @@ export function createUsersService({
   defaultAutoAddManifest = () => Promise.resolve(null),
   onRemoved = () => Promise.resolve(),
   now = () => new Date(),
+  generateId = randomUUID,
 }: UsersServiceDeps): UsersService {
   const assertManifest = async (id: string | null | undefined): Promise<void> => {
     if (id && !(await manifestExists(id))) throw new BadRequestError(`Unknown manifest ${id}`);
@@ -57,7 +61,15 @@ export function createUsersService({
       const autoAddManifest =
         input.autoAddManifest === undefined ? await defaultAutoAddManifest() : input.autoAddManifest;
       await assertManifest(autoAddManifest);
-      const row = await repository.insert({ ...input, autoAddManifest, addedBy: by, createdAt: now() });
+      const row = await repository.insert({
+        ...input,
+        id: generateId(),
+        autoAddManifest,
+        addedBy: by,
+        createdAt: now(),
+        deactivatedAt: null,
+        deactivatedBy: null,
+      });
       if (!row) throw new ConflictError(`${input.email} is already allowlisted`);
       return toUser(row);
     },

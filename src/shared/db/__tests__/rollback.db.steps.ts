@@ -315,6 +315,11 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     },
   );
 
+  and('the users are removed', async () => {
+    // CLT-185: every user has an id, guarded by the down of 0030_user_ids; without users it holds no data.
+    await db().execute(sql`delete from users`);
+  });
+
   and('the seeded schema versions and activations are removed', async () => {
     // Spec 017: the seed holds Feed The Monster's version 1 (app_schema_versions, app_schema_activations and the
     // apps.active_schema_id pointer) and the starter's content version (app_content_versions, app_contents.synced_at),

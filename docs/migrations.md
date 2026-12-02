@@ -152,6 +152,7 @@ when the dropped object holds data.
 | 0013_session-profile | columns `sessions.picture`, `sessions.name` | both columns (restored at the next sign-in) |
 | 0014_schema_builder | columns `app_contents.synced_at`, `apps.active_schema_id`; tables `app_content_references`, `app_content_versions`, `app_schema_activations`, `app_schema_versions` | all six (spec 017) |
 | 0023_content_item_pack_stats | columns `content_items.pack_bytes`, `pack_file_count`, `icon_bytes`, `icon_sha256` | all four (spec 028; recomputable from the content bucket) |
+| 0030_user_ids | columns `users.id`, `deactivated_at`, `deactivated_by`; index `users_id_unique` | the three columns (spec 037-user-ids): any user makes it need the flag |
 
 On a deployed database the API adds rows at start-up (the admins of `CMS_DEPLOYMENT=test`; the publishing state on first use), so
 rolling back past `0002_users` or `0007_publishing` there always needs `--allow-data-loss`: in practice, never. The same
@@ -163,3 +164,10 @@ served content version), and its writes are adopted at the next start (spec 017,
 **Status columns (spec 020).** A column that holds a model's state is declared with `statusColumn(name, machine, default)` from
 `src/shared/state-machine/` and moved only through that machine's `assertTransition`; add it with a default so the previous image
 keeps working (see `0021_language-status`: `status`, `script`, `direction`, with a down guarded, by default value, on all three columns).
+
+**User ids and deactivation (spec 037-user-ids, CLT-185).** `0030_user_ids` gives every user a stable `id` (a database
+default fills existing rows and the previous image's inserts) and turns removal into deactivation (`deactivated_at`,
+`deactivated_by`). Every database with users holds ids, so rolling it back always needs `--allow-data-loss`: keep the schema
+forward. The previous image does not read `deactivated_at`: after an **image** rollback over this migration, users the new
+image removed are allowlisted again on the old image, so remove each of them again there (`DELETE /api/users/{email}`, which
+deletes the row). A schema rollback with the flag has the same effect, and needs the same clean-up.

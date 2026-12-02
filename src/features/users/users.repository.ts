@@ -17,7 +17,7 @@ export interface UsersRepository {
   /** By email. */
   findAll: () => Promise<UserRecord[]>;
   findByEmail: (email: string) => Promise<UserRecord | undefined>;
-  /** Returns undefined when the email is already allowlisted. */
+  /** Returns undefined when the email or the id is already taken. */
   insert: (row: UserRecord) => Promise<UserRecord | undefined>;
   /** An empty patch returns the user unchanged; undefined when the email is unknown. */
   update: (email: string, patch: UserPatch) => Promise<UserRecord | undefined>;

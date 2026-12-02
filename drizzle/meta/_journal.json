@@ -211,6 +211,13 @@
       "when": 1795609253150,
       "tag": "0029_pending_pack_deletions",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1796208507595,
+      "tag": "0030_user_ids",
+      "breakpoints": true
     }
   ]
 }

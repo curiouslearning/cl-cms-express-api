@@ -12,7 +12,7 @@ export function createMockUsersRepository(seed: UserRecord[] = usersFixtures()):
     findByEmail: (email) => Promise.resolve(structuredClone(rows.get(email.toLowerCase()))),
 
     insert: (row) => {
-      if (rows.has(row.email)) return Promise.resolve(undefined);
+      if (rows.has(row.email) || [...rows.values()].some((other) => other.id === row.id)) return Promise.resolve(undefined);
       rows.set(row.email, structuredClone(row));
       return Promise.resolve(structuredClone(row));
     },
