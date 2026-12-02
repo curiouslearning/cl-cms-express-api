@@ -10,6 +10,8 @@ export interface AllowlistedUser {
   id: string;
   email: string;
   role: Role;
+  /** When the current allowlist entry was added; a re-added user gets a new one (spec 037-user-ids). */
+  createdAt: Date;
 }
 
 export interface SessionService {
@@ -109,7 +111,8 @@ export function createSessionService({
       const row = await repository.findById(sessionId);
       if (!row) return null;
       const user = await findAllowlisted(row.email);
-      return user
+      // A session older than the user's current entry was made before a removal and does not come back with a re-add.
+      return user && row.createdAt.getTime() >= user.createdAt.getTime()
         ? { id: user.id, email: user.email, role: user.role, credential: 'session', profile: { name: row.name, picture: row.picture } }
         : null;
     },

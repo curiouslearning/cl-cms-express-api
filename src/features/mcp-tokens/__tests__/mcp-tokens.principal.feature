@@ -32,3 +32,9 @@ Feature: A bearer header resolves to a token principal
     Given "gone@example.org" owns an "edit" token
     When the principal is resolved from that token as a Bearer header
     Then there should be no principal
+
+  Scenario: A token created before its owner's current allowlist entry resolves to nothing (CLT-185)
+    Given "ed@example.org" owns an "edit" token
+    And the allowlist entry of "ed@example.org" was added after that token
+    When the principal is resolved from that token as a Bearer header
+    Then there should be no principal

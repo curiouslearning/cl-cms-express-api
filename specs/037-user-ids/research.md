@@ -66,6 +66,10 @@
   Deactivating first refuses every credential at once and stops new sign-ins and new tokens; a failure after it leaves
   refused leftovers. Re-adding a removed email runs `onRemoved` again before `reactivate`, so nothing made before or
   during the removal comes back. Adding an active email (a 409) deletes nothing.
+- **Credentials older than the entry** (second review, T011): a session or token whose insert was already under way
+  when the removal ran could still land after a re-add's clean-up. Session `resolve` and the token principal therefore
+  refuse a session or token created before the user's current `createdAt`, which a re-add resets. The clean-up keeps
+  the tables tidy; this check is what guarantees nothing from before a re-add works again.
 
 ## R7 · The caller's id
 

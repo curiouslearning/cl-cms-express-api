@@ -132,7 +132,7 @@ first and seen to fail.
     `lower(email)` delete scans the table; a clean-up that fails after a removal answers 500 and a retry 404; a long
     line in research.md → T013.
 
-- [ ] T011 Credentials older than the user's current allowlist entry are refused: a session or MCP token created
+- [X] T011 Credentials older than the user's current allowlist entry are refused: a session or MCP token created
   before the owner's `createdAt` (which a re-add resets) no longer resolves (T010 LOW). `fix`.
   - **Red first** `session.service.feature`: a session stored before the user's entry was added no longer resolves.
     `mcp-tokens.principal.feature`: a token created before its owner's entry gives no principal.

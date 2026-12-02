@@ -10,6 +10,8 @@ const feature = loadFeature(featurePath(__dirname, 'mcp-tokens.principal.feature
 
 defineFeature(feature, (test) => {
   let allowlist: Map<string, Role>;
+  /** When each owner's current allowlist entry was added (default 2025-01-01, before every token). */
+  let entryAddedAt: Map<string, Date>;
   let repository: ReturnType<typeof createMockMcpTokensRepository>;
   let raw = '';
   let tokenId = '';
@@ -20,13 +22,18 @@ defineFeature(feature, (test) => {
     const resolver = createTokenPrincipalResolver({
       repository,
       findAllowlisted: (email) =>
-        Promise.resolve(allowlist.has(email) ? { id: `id-${email}`, email, role: allowlist.get(email) as Role } : undefined),
+        Promise.resolve(
+          allowlist.has(email)
+            ? { id: `id-${email}`, email, role: allowlist.get(email) as Role, createdAt: entryAddedAt.get(email) ?? new Date('2025-01-01T00:00:00Z') }
+            : undefined,
+        ),
     });
     principal = await resolver({ get: (name) => (name.toLowerCase() === 'authorization' ? authorization : undefined) });
   };
 
   const background = ({ given }: { given: (m: RegExp, f: (...a: string[]) => void) => void }) => {
     given(/^the allowlist has (.*)$/, (list: string) => {
+      entryAddedAt = new Map();
       allowlist = new Map([...list.matchAll(/"([^"]+)" as "([^"]+)"/g)].map((m): [string, Role] => [m[1] ?? '', m[2] as Role]));
       repository = createMockMcpTokensRepository([]);
     });
@@ -82,6 +89,19 @@ defineFeature(feature, (test) => {
   test('An owner who is off the allowlist resolves to nothing', (steps) => {
     background(steps);
     owns(steps);
+    steps.when(/^the principal is resolved from that token as a Bearer header$/, () => resolve(`Bearer ${raw}`));
+    steps.then('there should be no principal', () => {
+      expect(principal).toBeNull();
+    });
+  });
+
+  test("A token created before its owner's current allowlist entry resolves to nothing (CLT-185)", (steps) => {
+    background(steps);
+    owns(steps);
+    steps.and(/^the allowlist entry of "(.*)" was added after that token$/, (email: string) => {
+      // The token was created at 2026-01-01; a re-add resets the entry's createdAt.
+      entryAddedAt.set(email, new Date('2026-02-01T00:00:00Z'));
+    });
     steps.when(/^the principal is resolved from that token as a Bearer header$/, () => resolve(`Bearer ${raw}`));
     steps.then('there should be no principal', () => {
       expect(principal).toBeNull();

@@ -49,7 +49,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     (...args: string[]) => {
       for (let i = 0; i < args.length; i += 2) {
         const email = args[i] ?? '';
-        allowlist.set(email, { id: `id-${email}`, email, role: asRole(args[i + 1] ?? '') });
+        allowlist.set(email, { id: `id-${email}`, email, role: asRole(args[i + 1] ?? ''), createdAt: new Date('2026-01-01T00:00:00.000Z') });
       }
     },
   );
@@ -73,6 +73,13 @@ const steps: StepDefinitions = ({ given, when, then }) => {
 
   when(/^"(.*)" is removed from the allowlist$/, (email: string) => {
     allowlist.delete(email);
+  });
+
+  when(/^the allowlist entry of "(.*)" is added again after that session$/, (email: string) => {
+    const user = allowlist.get(email);
+    if (!user) throw new Error(`${email} is not on the test allowlist`);
+    // The service's clock reads 2026-10-02T08:00, so the session was stored then; a re-add resets createdAt.
+    allowlist.set(email, { ...user, createdAt: new Date('2026-10-02T09:00:00.000Z') });
   });
 
   when('the session is signed out', async () => {
