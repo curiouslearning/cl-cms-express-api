@@ -139,7 +139,7 @@ first and seen to fail.
   - **Change**: `session.service.ts` (`AllowlistedUser.createdAt`, `resolve`), `mcp-tokens.principal.ts`
     (`principalOf`), the test fakes; research R6.
 
-- [ ] T012 Only the re-add that wins cleans up: reactivate first (one conditional write decides the winner), then
+- [X] T012 Only the re-add that wins cleans up: reactivate first (one conditional write decides the winner), then
   delete the tokens and sessions; a 409 deletes nothing (T010 LOW). `fix`.
   - **Red first** `users.service.feature`: re-adding runs the clean-up after the reactivation; two concurrent re-adds of
     one removed email run it once.

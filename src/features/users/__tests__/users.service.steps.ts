@@ -22,6 +22,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   let service: UsersService;
   let created: User | undefined;
   let error: unknown;
+  let outcomes: PromiseSettledResult<User>[] = [];
   /** For each email, whether it was active at each onRemoved call. */
   let removals: Map<string, boolean[]>;
 
@@ -81,9 +82,20 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     expect(removals.get(email)).toEqual([false]);
   });
 
-  and(/^the tokens and sessions of "(.*)" should have been removed again before the reactivation$/, (email: string) => {
-    // Once by the removal (after deactivating), once by the re-add (while still deactivated).
-    expect(removals.get(email)).toEqual([false, false]);
+  and(/^the tokens and sessions of "(.*)" should have been removed again after the reactivation$/, (email: string) => {
+    // Once by the removal (after deactivating), once by the re-add that won (after reactivating): never by a 409.
+    expect(removals.get(email)).toEqual([false, true]);
+  });
+
+  when(/^two admins add "(.*)" as a "(.*)" at the same time$/, async (email: string, role: string) => {
+    const input = { email, role: asRole(role), note: null, autoAddManifest: null };
+    outcomes = await Promise.allSettled([service.create(input, ADMIN), service.create(input, ADMIN)]);
+  });
+
+  then('one should be added and the other should fail as a conflict', () => {
+    expect(outcomes.filter((outcome) => outcome.status === 'fulfilled')).toHaveLength(1);
+    const rejected = outcomes.find((outcome): outcome is PromiseRejectedResult => outcome.status === 'rejected');
+    expectErrorNamed(rejected?.reason, 'ConflictError');
   });
 
   and(/^the tokens and sessions of "(.*)" should not have been removed$/, (email: string) => {

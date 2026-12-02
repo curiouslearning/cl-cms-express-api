@@ -29,7 +29,7 @@ Feature: Users service
     And the clock reads "2026-12-02T12:00:00.000Z"
     When "admin@curiouslearning.org" adds "editor@curiouslearning.org" as a "contributor"
     Then the user should have the id "b1000000-0000-4000-8000-000000000002"
-    And the tokens and sessions of "editor@curiouslearning.org" should have been removed again before the reactivation
+    And the tokens and sessions of "editor@curiouslearning.org" should have been removed again after the reactivation
     And the user should have been added by "admin@curiouslearning.org" at "2026-12-02T12:00:00.000Z"
     And the allowlist should be "admin@curiouslearning.org, contributor@curiouslearning.org, editor@curiouslearning.org"
 
@@ -37,3 +37,9 @@ Feature: Users service
     When "admin@curiouslearning.org" adds "editor@curiouslearning.org" as a "user"
     Then it should fail as a conflict
     And the tokens and sessions of "editor@curiouslearning.org" should not have been removed
+
+  Scenario: Two admins re-adding one removed email at once: only the one that wins cleans up (CLT-185)
+    Given "editor@curiouslearning.org" has been removed
+    When two admins add "editor@curiouslearning.org" as a "user" at the same time
+    Then one should be added and the other should fail as a conflict
+    And the tokens and sessions of "editor@curiouslearning.org" should have been removed again after the reactivation

@@ -58,8 +58,9 @@ through a small `usersById` port.
 - Q: Are sessions deleted on deactivation? → A: Yes (revised by the review, T008). Every request re-checks the
   session's email against the allowlist, so a deactivated user's sessions stop at once; but sessions do not expire, so
   without deleting them a re-add would revive every session from before the removal. Removal deactivates first (every
-  credential is refused from then on), then deletes the user's MCP tokens and sessions; re-adding a removed email
-  deletes them once more before reactivating, so a token or session made while the removal ran cannot come back.
+  credential is refused from then on), then deletes the user's MCP tokens and sessions. A re-add that wins the
+  reactivation deletes them once more (a 409 deletes nothing), and any session or token created before the user's
+  current entry is refused (T011, T012), so nothing made before or during the removal comes back.
   OAuth access tokens of the Claude connector stand for MCP tokens and stop with them.
 - Q: The id of a test-header (mock) caller? → A: The allowlisted row's id, like a session.
 - Q: The test deployment's M23 admins (spec 012) when one of them was removed? → A: The start-up seed leaves an

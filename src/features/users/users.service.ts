@@ -65,14 +65,15 @@ export function createUsersService({
   };
 
   /**
-   * The email is taken: a removed user comes back on the same row and id (spec 037-user-ids), after their tokens and
-   * sessions are deleted once more (any made while the removal ran); an active one answers undefined (a conflict).
+   * The email is taken: a removed user comes back on the same row and id (spec 037-user-ids); an active one answers
+   * undefined (a conflict). The conditional write picks one winner among concurrent re-adds, and only the winner then
+   * deletes the tokens and sessions left from before (tidying: anything older than the new entry is refused anyway,
+   * research R6), so a losing request never signs out the user the winner brought back.
    */
   const reactivate = async (email: string, entry: Reactivation): Promise<UserRecord | undefined> => {
-    const existing = await repository.findByEmail(email);
-    if (!existing || isActive(existing)) return undefined;
-    await onRemoved(email);
-    return repository.reactivate(email, entry);
+    const row = await repository.reactivate(email, entry);
+    if (row) await onRemoved(email);
+    return row;
   };
 
   return {
