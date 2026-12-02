@@ -80,6 +80,23 @@ description: "Tasks for spec 040, one gameplay data schema per engine (API)"
   the engine read) and the Engines row of the API table; spec follow-ups referenced. No code. Targeted tests: none
   (docs only); typecheck.
 
+## Phase 6: Review findings (code-reviewer, 2026-12-02: PASS, 3 low, 2 nits)
+
+- [ ] T006 Postgres `insertApp`: report `engine-taken` only when the new app asks for an engine; a conflict without a
+  link is always `taken` (a racing delete of the name's row could otherwise answer `ENGINE_ALREADY_LINKED` to a create
+  that never asked for one). `apps.repository.postgres.ts`. Targeted tests: `apps.repository.steps.ts`.
+- [ ] T007 The engine read reports one consistent version: `app.schemaRevision` is the returned schema's revision, and an
+  app deleted (or its version gone) between the reads gives `schema: null`, never a 404 about the app.
+  `apps.service.ts`; a service scenario in `apps.service.feature`. Targeted tests: `apps.service.steps.ts`, `src/features/engines`.
+- [ ] T008 SC-004: a seeded database with a linked app rolls 0030 back only with `--allow-data-loss`
+  (`src/shared/db/__tests__/rollback.db.feature` + a step in `rollback.db.steps.ts`). Runs in `test:db` (CI only in fast
+  mode). Targeted tests: typecheck of the steps file.
+- [ ] T009 A trimmed engine slug is linked as trimmed (scenario in `apps.engine-link.api.feature`), and
+  `ENGINE_ALREADY_LINKED` is in the Error code enum and the `Conflict` response's description (`docs/openapi.yaml`).
+  Targeted tests: `apps.engine-link.api.steps.ts`, `src/shared/http/__tests__/contract`.
+- Not fixed (nit, recorded): on create, a taken engine is reported before a taken name (the service checks the link
+  first); the contract fixes no order for create.
+
 ## Analyze (2026-12-02)
 
 Cross-checked spec ↔ plan ↔ contract ↔ tasks: every FR maps to a task (FR-001/002/008 T001–T002, FR-003/004/005
