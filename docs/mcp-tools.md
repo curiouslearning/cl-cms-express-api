@@ -185,7 +185,7 @@ A feature publishes tools as one `ToolModule`; the registry never imports a feat
    ids are asset ids (`assetIds`). For another subject pass a field name `<x>Id`, `<x>Code`, `<x>Slug` or `<x>Key`
    (`TouchedField`): `ctx.touched([id], 'snapshotId')`, `ctx.touched([code], 'languageCode')`,
    `ctx.touched([slug], 'engineSlug')`, `ctx.touched([key], 'appKey')`. One
-   value is logged as a string, several as a list. Any other name (`tokenId`, `email`, ...) throws: the call answers
+   value is logged as a string, several as a list. Any other name (`tokenId`, `ownerKey`, `email`, ...) throws: the call answers
    `INTERNAL`. No registry change is needed for a new subject.
 7. **Status changes.** A record with a state machine (`src/shared/state-machine`) gets its `<domain>_change_status`
    tool from `changeStatusTool({ domain, noun, machine, id, changeStatus, output, description?, blockedTargets?,

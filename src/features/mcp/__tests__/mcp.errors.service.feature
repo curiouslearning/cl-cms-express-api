@@ -220,6 +220,7 @@ Feature: callTool checks permission, validates input, maps errors and logs write
       | Bad-Slug |
       | key      |
       | Bad-Key  |
+      | ownerKey |
 
   Scenario: An error can carry its own next step in place of the code's generic hint (spec 022 T008)
     Given a registered tool "a_edit" that requires "edit" whose handler throws a ConflictError with its own next step

@@ -55,8 +55,11 @@ export type TouchedField = `${string}Id` | `${string}Code` | `${string}Slug` | `
 
 /** CLT-236: `<x>Key` joined them for a subject named by a composite key (a language app's `appKey`). */
 const TOUCHED_FIELD = /^[a-z][a-zA-Z0-9]*(Id|Code|Slug|Key)$/;
-/** Fields of the write line itself, which a subject must never overwrite. */
-const RESERVED_FIELDS: ReadonlySet<string> = new Set(['tokenId']);
+/**
+ * Fields of the write line itself, which a subject must never overwrite, and `ownerKey`: the owner's email, which the
+ * write line never carries (CLT-236 review: `<x>Key` would otherwise admit it).
+ */
+const RESERVED_FIELDS: ReadonlySet<string> = new Set(['tokenId', 'ownerKey']);
 
 export interface ToolAnnotations {
   readOnlyHint: boolean;
@@ -156,7 +159,7 @@ function record(touched: Touched, ids: readonly string[], as: TouchedField | und
     return;
   }
   if (!TOUCHED_FIELD.test(as) || RESERVED_FIELDS.has(as)) {
-    throw new Error(`ctx.touched: "${as}" is not a write-log subject field (<x>Id, <x>Code, <x>Slug or <x>Key, not tokenId)`);
+    throw new Error(`ctx.touched: "${as}" is not a write-log subject field (<x>Id, <x>Code, <x>Slug or <x>Key, not tokenId or ownerKey)`);
   }
   const set = touched.subjects.get(as) ?? new Set<string>();
   for (const id of ids) set.add(id);

@@ -71,6 +71,20 @@ description: "Tasks for spec 039, language app list MCP tools (API)"
 - [ ] T007 Independent review (code-reviewer agent, incl. a security look at edit vs upload scopes); its real findings
   become tasks T008+, each its own commit; the verdict recorded here.
 
+## Phase 8: Review findings (code-reviewer, 2026-12-02: PASS WITH FINDINGS, 0 high, 0 medium, 3 low, 2 nits)
+
+- [X] T008 (low) `<x>Key` admitted `ownerKey`, the owner's email: `ownerKey` is reserved in
+  `src/features/mcp/mcp.registry.ts`, with an example row in `mcp.errors.service.feature`.
+- [ ] T009 (low) An app key whose book slug is 32+ characters was masked in the write log as token-shaped: the log keeps
+  slug-shaped runs in `appKey` (one or a list), as it does in request paths (`src/shared/http/logging.ts`, scenarios
+  in `logging.service.feature`).
+- [ ] T010 (nit) Tests: a contributor's `edit` token is refused all four writes (SC-003, literal); the new
+  `an admin sends PUT` step is used (a title saved through REST is reset by the tool).
+- [ ] T011 (nit) FR-011 and the contract say the write line names the language and app once the input is valid (an
+  input refused by the schema reaches no handler, and inputs are never logged).
+- Not taken: `language_apps_set_order` logs every key given, up to 500 (low). FR-011 asks for them; the keys passed
+  REST's key pattern, and the write rate limit bounds the volume.
+
 ## Dependencies
 
 T001 → T002 → T003 → T004 → T005 → T006 → T007. T004 to T006 touch the same files (tools, feature, samples, catalogue),
