@@ -1,7 +1,7 @@
 # Connect Claude to the CMS (custom connector)
 
 The CMS can be added to Claude as a **custom connector**. Once an organization Owner has added it, every member can
-connect it with their own **CMS MCP token** and use the CMS tools (languages, library, phonics, ...) from Claude.
+connect it with their own **CMS MCP token** and use the CMS tools (languages, library, phonics, the game library, gameplay data, ...) from Claude.
 Design and decisions: `specs/025-claude-connector/`.
 
 ## The URL to enter

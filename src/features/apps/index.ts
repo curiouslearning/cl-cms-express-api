@@ -1,13 +1,14 @@
 // Apps: games with a saved content schema, their per-language contents, and the public content documents (spec 010).
 import type { Router } from 'express';
 import { createAppsRouter, createPublicContentsRouter } from './apps.routes';
-import { createAppsService, type AppsServiceDeps } from './apps.service';
-import { createSchemaVersionsService } from './apps.schema-versions.service';
+import { createAppsService, type AppsService, type AppsServiceDeps } from './apps.service';
+import { createSchemaVersionsService, type SchemaVersionsService } from './apps.schema-versions.service';
 import { toUsage } from './apps.service';
 import type { Usage } from './apps.types';
 
 export { PUBLIC_CONTENTS_PATH } from './apps.service';
 export { startUpSync, type StartUpSyncDeps, type StartUpSyncReport } from './apps.startup';
+export { appsTools, type AppsToolsDeps } from './mcp/apps.tools';
 
 export type {
   AppContentRecord,
@@ -79,6 +80,13 @@ export interface AppsModule {
   };
   /** Mounted at PUBLIC_CONTENTS_PATH: public, any origin. */
   publicContents: Router;
+  /**
+   * The service behind the routes, for the gameplay data tools (CLT-158, PIN P9): REST and MCP share one service, so
+   * one validator cache and one write path.
+   */
+  service: AppsService;
+  /** The schema versions service behind the routes (the tools read the active schema). */
+  versions: SchemaVersionsService;
 }
 
 /** Composition root for the apps feature. */
@@ -93,6 +101,8 @@ export function appsModule({ publicApiBase, ...deps }: AppsModuleDeps): AppsModu
   return {
     apps: createAppsRouter(service, versions, publicApiBase),
     publicContents: createPublicContentsRouter(service),
+    service,
+    versions,
     references: {
       count: (targets) => deps.repository.countReferences(targets),
       usages: async (targets) => (await deps.repository.findUsages(targets)).map(toUsage),

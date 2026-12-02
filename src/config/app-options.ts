@@ -35,7 +35,7 @@ export function appOptionsFromEnv(env: Env): ServerAppOptions {
     hsts: isProduction,
     rateLimits: { enabled: env.RATE_LIMIT_ENABLED, max: env.RATE_LIMIT_MAX, authMax: env.RATE_LIMIT_AUTH_MAX, oauthMax: env.RATE_LIMIT_OAUTH_MAX },
     publicApiBase: env.PUBLIC_API_BASE,
-    mcp: { enabled: env.MCP_ENABLED, rateMax: env.MCP_RATE_MAX, writeRateMax: env.MCP_WRITE_RATE_MAX },
+    mcp: { enabled: env.MCP_ENABLED, rateMax: env.MCP_RATE_MAX, writeRateMax: env.MCP_WRITE_RATE_MAX, maxResultBytes: env.MCP_MAX_RESULT_BYTES },
     libraryUpsert: { concurrency: env.MCP_UPSERT_CONCURRENCY },
     packLimits: { maxFiles: env.PACK_MAX_FILES, maxBytes: env.PACK_MAX_BYTES },
   };

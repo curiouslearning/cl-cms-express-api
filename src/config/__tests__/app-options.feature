@@ -60,7 +60,12 @@ Feature: App options derived from the environment
   Scenario: The MCP settings reach the app (spec 021)
     Given the environment "MCP_RATE_MAX=7" and "MCP_WRITE_RATE_MAX=3"
     When the server's app options are derived
-    Then the app's MCP settings should be enabled true, rate 7 and write rate 3
+    Then the app's MCP settings should be enabled true, rate 7, write rate 3 and result limit 262144
+
+  Scenario: The MCP result limit reaches the app (CLT-158)
+    Given the environment "MCP_MAX_RESULT_BYTES=4096" and "MCP_RATE_MAX=7"
+    When the server's app options are derived
+    Then the app's MCP settings should be enabled true, rate 7, write rate 30 and result limit 4096
 
   Scenario: The pack limits reach the app (spec 028)
     Given the environment "PACK_MAX_FILES=10" and "PACK_MAX_BYTES=2048"

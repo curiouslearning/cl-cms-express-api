@@ -402,6 +402,19 @@ Feature: Environment configuration
       | MCP_UPSERT_CONCURRENCY | 0     |
       | MCP_UPSERT_CONCURRENCY | 1.5   |
       | MCP_UPSERT_CONCURRENCY | many  |
+      | MCP_MAX_RESULT_BYTES | 0     |
+      | MCP_MAX_RESULT_BYTES | 1.5   |
+      | MCP_MAX_RESULT_BYTES | many  |
+
+  Scenario Outline: The MCP result limit defaults to 256 KB and can be set (CLT-158)
+    Given the environment variable "<name>" is set to "<value>"
+    When the configuration is loaded
+    Then the MCP result limit should be <limit>
+
+    Examples:
+      | name                 | value       | limit  |
+      | NODE_ENV             | development | 262144 |
+      | MCP_MAX_RESULT_BYTES | 4096        | 4096   |
 
   Scenario: The library import concurrency defaults to 1 and can be set
     Given the environment variable "MCP_UPSERT_CONCURRENCY" is set to "2"
