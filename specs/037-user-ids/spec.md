@@ -55,10 +55,12 @@ through a small `usersById` port.
   index (the ticket allows "primary key or unique not-null"). Moving the key is a contract step with no benefit here.
 - Q: What does `deactivated_by` hold, and `addedBy`? → A: `deactivated_by` is the removing admin's **user id** (the
   ticket). `added_by` keeps holding an email: the existing `*_by` columns are not migrated here (CLT-183).
-- Q: Are sessions deleted on deactivation? → A: Not needed: every request re-checks the session's email against the
-  allowlist (as today after a delete), so a deactivated user's sessions stop working at once and sign-in is refused.
-  Their MCP tokens are deleted first, as today; OAuth access tokens of the Claude connector stand for those tokens and
-  stop with them.
+- Q: Are sessions deleted on deactivation? → A: Yes (revised by the review, T008). Every request re-checks the
+  session's email against the allowlist, so a deactivated user's sessions stop at once; but sessions do not expire, so
+  without deleting them a re-add would revive every session from before the removal. Removal deactivates first (every
+  credential is refused from then on), then deletes the user's MCP tokens and sessions; re-adding a removed email
+  deletes them once more before reactivating, so a token or session made while the removal ran cannot come back.
+  OAuth access tokens of the Claude connector stand for MCP tokens and stop with them.
 - Q: The id of a test-header (mock) caller? → A: The allowlisted row's id, like a session.
 - Q: The test deployment's M23 admins (spec 012) when one of them was removed? → A: The start-up seed leaves an
   existing row exactly as it is, deactivated or not (a removal is deliberate, like a role change).

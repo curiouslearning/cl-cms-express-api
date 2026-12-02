@@ -571,6 +571,21 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     await send('GET', url, undefined, undefined, null, { Cookie: `${name}=${value}` });
   });
 
+  given(/^I remember the session cookie as "([^"]*)"$/, (name: string) => {
+    if (!cookie) throw new Error('No session cookie to remember');
+    remembered[name] = cookie;
+  });
+
+  when(/^I (GET|DELETE|POST|PATCH) "([^"]*)" with only the session cookie "([^"]*)"$/, async (method: string, url: string, name: string) => {
+    const [savedIdentity, savedBearer] = [identity, bearer];
+    [identity, bearer] = [null, null];
+    try {
+      await send(method, url, undefined, undefined, remembered[name] ?? null);
+    } finally {
+      [identity, bearer] = [savedIdentity, savedBearer];
+    }
+  });
+
   when(/^I (GET|DELETE|POST|PATCH) "([^"]*)" with the previous session cookie$/, async (method: string, url: string) => {
     await send(method, url, undefined, undefined, previousCookie);
   });

@@ -406,8 +406,10 @@ export function buildCms({
     repository: repos.users,
     manifestExists: manifests.exists,
     defaultAutoAddManifest: manifests.allDevelopmentId,
+    // A removed user's tokens and sessions are deleted, so nothing from before a removal comes back on a re-add.
     onRemoved: async (email) => {
       await repos.mcpTokens.deleteByOwner(email);
+      await session.deleteSessionsOf(email);
     },
   });
 

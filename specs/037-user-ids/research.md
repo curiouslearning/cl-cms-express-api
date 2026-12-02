@@ -62,6 +62,10 @@
   `UPDATE … WHERE email = $1 AND deactivated_at IS [NOT] NULL RETURNING *`; the mock checks and sets synchronously.
 - **Why**: two concurrent removals or re-adds of one email: exactly one wins, the other sees "not found" (remove) or
   "already allowlisted" (re-add, after its insert also conflicted). `update` likewise touches only active rows.
+- **Order of the clean-up** (review, T008): removal deactivates, then deletes the tokens and sessions (`onRemoved`).
+  Deactivating first refuses every credential at once and stops new sign-ins and new tokens; a failure after it leaves
+  refused leftovers. Re-adding a removed email runs `onRemoved` again before `reactivate`, so nothing made before or
+  during the removal comes back. Adding an active email (a 409) deletes nothing.
 
 ## R7 · The caller's id
 

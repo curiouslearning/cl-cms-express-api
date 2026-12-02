@@ -260,3 +260,20 @@ Feature: Users API
     When I GET "/api/me"
     Then the response field "user.id" should equal "b1000000-0000-4000-8000-000000000002"
     And the response field "user.role" should equal "contributor"
+
+  Scenario: A session from before a removal stays signed out after the user is added again (CLT-185)
+    Given I sign in with a session as an editor
+    And I remember the session cookie as "old"
+    And I am signed in as an admin
+    When I DELETE "/api/users/editor@curiouslearning.org"
+    Then the response status should be 204
+    When I POST "/api/users" with:
+      """
+      { "email": "editor@curiouslearning.org" }
+      """
+    Then the response status should be 201
+    When I GET "/api/engines" with only the session cookie "old"
+    Then the response status should be 401
+    Given I sign in with a session as an editor
+    When I GET "/api/me"
+    Then the response field "user.id" should equal "b1000000-0000-4000-8000-000000000002"

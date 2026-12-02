@@ -12,4 +12,6 @@ export interface SessionsRepository {
   insert: (row: SessionRecord) => Promise<SessionRecord>;
   findById: (id: string) => Promise<SessionRecord | undefined>;
   deleteById: (id: string) => Promise<boolean>;
+  /** Deletes every session of the email (any case): a removed user is signed out everywhere (spec 037-user-ids). */
+  deleteByEmail: (email: string) => Promise<void>;
 }

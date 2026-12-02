@@ -100,7 +100,7 @@ first and seen to fail.
   - **Change**: `rollback.db.feature`: "And the users are removed" in the 0014, 0021 (outline), 0022, 0023, 0024, 0025,
     0026 and 0028 data-loss scenarios. test:db runs in CI.
 
-- [ ] T008 Nothing from before a removal comes back on re-add: removal deactivates first, then deletes the user's
+- [X] T008 Nothing from before a removal comes back on re-add: removal deactivates first, then deletes the user's
   tokens and sessions; re-adding a removed email deletes them again before reactivating (T006 MEDIUM, LOW). `fix`.
   - **Red first** `session.repository.feature` (contract, mock and Postgres): `deleteByEmail` removes every session of
     the email (any case) and no other. `users.service.feature`: removal deactivates before `onRemoved` runs; re-adding

@@ -22,20 +22,21 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   let service: UsersService;
   let created: User | undefined;
   let error: unknown;
-  /** Whether each email was still active when onRemoved ran for it. */
-  let tokensRemoved: Map<string, boolean>;
+  /** For each email, whether it was active at each onRemoved call. */
+  let removals: Map<string, boolean[]>;
 
   beforeEach(() => {
     clock = new Date();
     created = undefined;
     error = undefined;
-    tokensRemoved = new Map();
+    removals = new Map();
     repository = createMockUsersRepository();
     service = createUsersService({
       repository,
       manifestExists: () => Promise.resolve(true),
       onRemoved: async (email) => {
-        tokensRemoved.set(email, (await repository.findByEmail(email))?.deactivatedAt === null);
+        const active = (await repository.findByEmail(email))?.deactivatedAt === null;
+        removals.set(email, [...(removals.get(email) ?? []), active]);
       },
       now: () => clock,
       generateId: () => 'c3000000-0000-4000-8000-000000000001',
@@ -75,9 +76,18 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     expect(created?.id).toBe(id);
   });
 
-  then(/^the tokens of "(.*)" should have been removed while they were still active$/, (email: string) => {
+  then(/^the tokens and sessions of "(.*)" should have been removed once, after the deactivation$/, (email: string) => {
     expect(error).toBeUndefined();
-    expect(tokensRemoved.get(email)).toBe(true);
+    expect(removals.get(email)).toEqual([false]);
+  });
+
+  and(/^the tokens and sessions of "(.*)" should have been removed again before the reactivation$/, (email: string) => {
+    // Once by the removal (after deactivating), once by the re-add (while still deactivated).
+    expect(removals.get(email)).toEqual([false, false]);
+  });
+
+  and(/^the tokens and sessions of "(.*)" should not have been removed$/, (email: string) => {
+    expect(removals.get(email)).toBeUndefined();
   });
 
   and(/^"(.*)" should be deactivated at "(.*)" by "(.*)"$/, async (email: string, iso: string, by: string) => {

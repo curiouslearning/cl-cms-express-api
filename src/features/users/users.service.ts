@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { CurrentUser } from '@/shared/auth/auth';
 import { BadRequestError, ConflictError, NotFoundError } from '@/shared/http/errors';
-import { isActive, type UserPatch, type UserRecord, type UsersRepository } from './users.repository';
+import { isActive, type Reactivation, type UserPatch, type UserRecord, type UsersRepository } from './users.repository';
 import type { User } from './users.types';
 import type { CreateUserInput, UpdateUserInput } from './users.validation';
 
@@ -26,7 +26,10 @@ export interface UsersServiceDeps {
   manifestExists: (id: string) => Promise<boolean>;
   /** Auto-add target for new users who do not name one (the all-development manifest). */
   defaultAutoAddManifest?: () => Promise<string | null>;
-  /** Runs before a user is deactivated, e.g. to remove their tokens. */
+  /**
+   * Deletes what a user signs in or calls with (their tokens and sessions). Runs after a user is deactivated, and again
+   * before a removed user is added back, so nothing from before the removal comes back.
+   */
   onRemoved?: (email: string) => Promise<void>;
   now?: () => Date;
   /** A new user's id (a UUID). */
@@ -61,6 +64,17 @@ export function createUsersService({
     return row;
   };
 
+  /**
+   * The email is taken: a removed user comes back on the same row and id (spec 037-user-ids), after their tokens and
+   * sessions are deleted once more (any made while the removal ran); an active one answers undefined (a conflict).
+   */
+  const reactivate = async (email: string, entry: Reactivation): Promise<UserRecord | undefined> => {
+    const existing = await repository.findByEmail(email);
+    if (!existing || isActive(existing)) return undefined;
+    await onRemoved(email);
+    return repository.reactivate(email, entry);
+  };
+
   return {
     list: async () => (await repository.findAll()).filter(isActive).map(toUser),
 
@@ -73,8 +87,7 @@ export function createUsersService({
       const entry = { role: input.role, note: input.note, autoAddManifest, addedBy: by.email, createdAt: now() };
       const row =
         (await repository.insert({ ...entry, id: generateId(), email: input.email, deactivatedAt: null, deactivatedBy: null })) ??
-        // The email is taken: a removed user comes back on the same row and id (spec 037-user-ids), an active one conflicts.
-        (await repository.reactivate(input.email, entry));
+        (await reactivate(input.email, entry));
       if (!row) throw new ConflictError(`${input.email} is already allowlisted`);
       return toUser(row);
     },
@@ -98,10 +111,11 @@ export function createUsersService({
     remove: async (email, by) => {
       if (email === by.email) throw new BadRequestError('You cannot remove yourself from the allowlist');
       await requireUser(email);
-      // Tokens go first: a failure in between leaves fewer tokens, never live tokens of a removed user.
-      await onRemoved(email);
-      // The row stays, deactivated, so the user's id keeps resolving (spec 037-user-ids).
+      // The row stays, deactivated, so the user's id keeps resolving (spec 037-user-ids). Deactivating first refuses
+      // every credential at once and stops new sign-ins and tokens; what is left is then deleted. Should that fail, the
+      // leftovers stay refused, and a re-add deletes them before the user comes back.
       if (!(await repository.deactivate(email, { at: now(), by: by.id }))) throw new NotFoundError(`User ${email} not found`);
+      await onRemoved(email);
     },
   };
 }
