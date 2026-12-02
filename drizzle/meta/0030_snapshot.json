@@ -1,5 +1,5 @@
 {
-  "id": "5beadc6b-1d88-4a97-8ddc-af1a092d0854",
+  "id": "08b5f139-b1f9-4633-b1a4-74e39043796b",
   "prevId": "3073513b-391e-438c-b603-1884a2504410",
   "version": "7",
   "dialect": "postgresql",
@@ -2732,6 +2732,12 @@
           "type": "json",
           "primaryKey": false,
           "notNull": false
+        },
+        "rollback_of": {
+          "name": "rollback_of",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -3018,13 +3024,6 @@
           "primaryKey": true,
           "notNull": true
         },
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "gen_random_uuid()::text"
-        },
         "role": {
           "name": "role",
           "type": "text",
@@ -3054,18 +3053,6 @@
           "type": "timestamp (3) with time zone",
           "primaryKey": false,
           "notNull": true
-        },
-        "deactivated_at": {
-          "name": "deactivated_at",
-          "type": "timestamp (3) with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "deactivated_by": {
-          "name": "deactivated_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {
@@ -3080,21 +3067,6 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "users_id_unique": {
-          "name": "users_id_unique",
-          "columns": [
-            {
-              "expression": "id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
           "concurrently": false,
           "method": "btree",
           "with": {}

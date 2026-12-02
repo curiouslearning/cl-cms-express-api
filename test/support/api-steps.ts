@@ -260,12 +260,12 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
   });
 
   /** The live (highest-version) pack of a slot, as the spec 029 builder picks it. */
-  const livePack = async (kind: 'engine' | 'lang', engine: string, lang?: string): Promise<ContentItemRecord> => {
+  const livePack = async (kind: 'engine' | 'core' | 'lang', engine: string, lang?: string, book = ''): Promise<ContentItemRecord> => {
     const items = (await ctx.repositories.contentItems.findAll({ kind, engineSlug: engine, ...(lang === undefined ? {} : { langCode: lang }) })).filter(
-      (item) => item.bookSlug === '',
+      (item) => item.bookSlug === book,
     );
     const live = pickLiveVersion(items);
-    if (!live) throw new Error(`No ${kind} pack for ${engine}${lang === undefined ? '' : `/${lang}`}`);
+    if (!live) throw new Error(`No ${kind} pack for ${engine}${book === '' ? '' : `:${book}`}${lang === undefined ? '' : `/${lang}`}`);
     return live;
   };
 
@@ -337,15 +337,19 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     expect(await storedOverride(key)).toBeUndefined();
   });
 
-  given(/^the language "(.*)" can be published with the app "(.*)"$/, async (lang: string, engine: string) => {
+  /** `ftm`, or a book app `crwp:the-cat` (spec 036 adds books: its core pack is made ready too). */
+  given(/^the language "(.*)" can be published with the app "(.*)"$/, async (lang: string, app: string) => {
+    const [engine = '', book = ''] = app.split(':');
     const enginePack = await livePack('engine', engine);
-    const langPack = await livePack('lang', engine, lang);
+    const corePack = book === '' ? undefined : await livePack('core', engine, undefined, book);
+    const langPack = await livePack('lang', engine, lang, book);
     // Packs extracted since spec 028 have their sizes; the language pack has its icon in the content store.
     await ctx.repositories.contentItems.insert({ ...enginePack, packBytes: 300, packFileCount: 3 });
+    if (corePack) await ctx.repositories.contentItems.insert({ ...corePack, packBytes: 200, packFileCount: 2 });
     await ctx.repositories.contentItems.insert({ ...langPack, packBytes: 100, packFileCount: 2, iconBytes: 2, iconSha256: 'a'.repeat(64) });
-    for (const key of [packManifestPath(enginePack.id), packManifestPath(langPack.id), iconPath(langPack.id)]) {
-      await ctx.repositories.contentObjects.putBytes(key, Buffer.from('{}'), 'application/json');
-    }
+    const keys = [packManifestPath(enginePack.id), packManifestPath(langPack.id), iconPath(langPack.id)];
+    if (corePack) keys.push(packManifestPath(corePack.id));
+    for (const key of keys) await ctx.repositories.contentObjects.putBytes(key, Buffer.from('{}'), 'application/json');
   });
 
   given(/^the pack manifest of the "(.*)" "(.*)" (lang|engine) pack is missing from the content store$/, async (lang: string, engine: string, kind: string) => {
@@ -383,6 +387,16 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     const { assets } = JSON.parse(Buffer.from(object.bytes).toString('utf8')) as { assets?: unknown[] };
     expect(assets).toHaveLength(Number(count));
     expect(assets?.[0]).toEqual(JSON.parse(first) as unknown);
+  });
+
+  then(/^the content store file "(.*)" field "(.*)" should equal (.+)$/, async (key: string, path: string, json: string) => {
+    const object = await ctx.repositories.contentObjects.get(key);
+    if (!object) throw new Error(`The content store has no ${key}`);
+    const value = path.split('.').reduce<unknown>(
+      (at, part) => (at !== null && typeof at === 'object' ? (at as Record<string, unknown>)[part] : undefined),
+      JSON.parse(Buffer.from(object.bytes).toString('utf8')),
+    );
+    expect(value).toEqual(JSON.parse(json) as unknown);
   });
 
   then(/^the content store should not hold "(.*)"$/, async (key: string) => {
@@ -1806,6 +1820,19 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     expect(field(path)).toEqual(field(other));
   });
 
+  then(/^the response field "(.*)" should include an item matching:$/, (path: string, json: string) => {
+    expect(field(path)).toEqual(expect.arrayContaining([expect.objectContaining(JSON.parse(json) as object)]));
+  });
+
+  then(/^no problem of the response should be for the language "(.*)"$/, (lang: string) => {
+    expect((field('problems') as { langCode: string }[]).filter((problem) => problem.langCode === lang)).toEqual([]);
+  });
+
+  then(/^the response field "(.*)" should be one more than the response field "(.*)"$/, (path: string, other: string) => {
+    expect(typeof field(other)).toBe('number');
+    expect(field(path)).toBe(Number(field(other)) + 1);
+  });
+
   then(/^the response field "(.*)" should be absent$/, (path: string) => {
     expect(field(path)).toBeUndefined();
   });
@@ -1852,6 +1879,20 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
   given(/^the public API base is "(.*)"$/, async (base: string) => {
     ctx = createTestContext({ publicApiBase: base });
     await ctx.ready;
+  });
+
+  // CLT-131: the game developer spec's public routes, checked against the repository's own files.
+  given('the API runs with the MCP endpoint turned off', async () => {
+    ctx = createTestContext({ mcp: { enabled: false, rateMax: 120, writeRateMax: 30 } });
+    await ctx.ready;
+  });
+
+  then(/^the response field "(.*)" should be the size of the file "(.*)"$/, (path: string, file: string) => {
+    expect(field(path)).toBe(readFileSync(file).byteLength);
+  });
+
+  then(/^the response body should be the bytes of the file "(.*)"$/, (file: string) => {
+    expect(Buffer.compare(last().body as Buffer, readFileSync(file))).toBe(0);
   });
 
   then(/^the response field "(.*)" should be exactly the English starter fixture$/, (path: string) => {

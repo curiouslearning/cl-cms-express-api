@@ -4,8 +4,8 @@ import { isPublishableLanguage, type V2SnapshotLanguageFields } from '@/features
 import type { AssetType } from '@/shared/data/asset-registry';
 import type { FileBytes } from '@/shared/data/file-bytes';
 import { AppError, NotFoundError } from '@/shared/http/errors';
-import { resolveLanguageAssets, type AssetRef, type CheckedApp } from './language-assets.resolve';
-import type { LanguageAssets, LanguageAssetSet } from './language-assets.types';
+import { crossCheck, resolveLanguageAssets, type AssetRef, type CheckedApp } from './language-assets.resolve';
+import type { AppAssetCheck, LanguageAssets, LanguageAssetSet } from './language-assets.types';
 
 export type { FileBytes } from '@/shared/data/file-bytes';
 /** An item as the library's list names it: its key and its type. */
@@ -50,6 +50,11 @@ export interface LanguageAssetsService {
   get: (langCode: string) => Promise<LanguageAssets>;
   /** The set for an app list that is already built (Publish passes the lists it publishes). */
   forList: (list: LanguageAppList) => Promise<LanguageAssetSet>;
+  /**
+   * One app's check in one language, whatever its state (CLT-132: the activity library's lang tier). Opens the
+   * language's library once; a check that answers an API error is `check-failed`, any other error is thrown.
+   */
+  checkOne: (app: LanguageApp, langCode: string) => Promise<AppAssetCheck>;
 }
 
 /**
@@ -100,5 +105,6 @@ export function createLanguageAssetsService({ language: findLanguage, apps, chec
       return { langCode, published: isPublishableLanguage({ language, apps: list }), assets, estimate, apps: checks };
     },
     forList,
+    checkOne: async (app, langCode) => crossCheck(await check(app, langCode, await library.open(langCode))),
   };
 }

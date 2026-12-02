@@ -333,6 +333,13 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
     expect((result as { structuredContent?: unknown } | undefined)?.structuredContent).toEqual(response.body);
   });
 
+  // CLT-131: a text (not JSON) REST answer, read without credentials, against a result field.
+  then(/^the result "(.*)" is the text of GET "(.*)"$/, async (dotted: string, url: string) => {
+    const response = await request(ctx.app).get(fill(url));
+    expect(response.status).toBe(200);
+    expect(pick((result as { structuredContent?: unknown } | undefined)?.structuredContent, dotted)).toBe(response.text);
+  });
+
   then(/^the result "(.*)" matches the REST response of GET "(.*)"$/, async (dotted: string, url: string) => {
     const response = await as(ctx.app, 'admin').get(fill(url));
     expect(response.status).toBe(200);

@@ -111,7 +111,7 @@ Feature: Publishing the v2 files (spec 032, CLT-209)
       {
         "live": { "number": 1, "state": "published", "startedBy": "editor@curiouslearning.org",
                   "startedAt": "2026-11-20T09:00:00.000Z", "finishedAt": "2026-11-20T09:00:00.000Z",
-                  "summary": { "languageCount": 1, "appCount": 1 }, "warnings": [] },
+                  "summary": { "languageCount": 1, "appCount": 1 }, "warnings": [], "rollbackOf": null },
         "running": { "number": 3, "startedBy": "admin@curiouslearning.org", "startedAt": "2026-11-20T09:25:00.000Z",
                      "releasesAt": "2026-11-20T09:35:00.000Z" }
       }
@@ -298,7 +298,7 @@ Feature: Publishing the v2 files (spec 032, CLT-209)
       """
       { "live": { "number": 1, "state": "published", "startedBy": "editor@curiouslearning.org",
                   "startedAt": "2026-11-20T09:00:00.000Z", "finishedAt": "2026-11-20T09:00:00.000Z",
-                  "summary": { "languageCount": 1, "appCount": 1 }, "warnings": [] },
+                  "summary": { "languageCount": 1, "appCount": 1 }, "warnings": [], "rollbackOf": null },
         "running": null }
       """
 
@@ -403,3 +403,74 @@ Feature: Publishing the v2 files (spec 032, CLT-209)
       | path                        |
       | static/v2/languages/es.json |
     And revision 1 should have the error "PUBLISH_INTERRUPTED"
+
+  # Preview (spec 036, CLT-220): the cases the API scenarios can't reach easily.
+
+  Scenario: A language no longer in the CMS is dropped as deleted, a draft one as not active (spec 036 I6)
+    Given no revision exists
+    And revision 1 published the languages "de, en, es"
+    And the CMS has the languages:
+      | code | status | apps |
+      | en   | draft  | ftm  |
+      | es   | active | ftm  |
+    When the preview is asked for
+    Then the preview should match:
+      """
+      { "comparedTo": { "number": 1, "rollbackOf": null }, "anythingToPublish": true,
+        "summary": { "languageCount": 1, "appCount": 1 },
+        "changes": [{ "langCode": "de", "change": "dropped", "reason": "deleted" },
+                    { "langCode": "en", "change": "dropped", "reason": "not-active" }] }
+      """
+
+  Scenario: A preview of data the generator refuses names no revision and records none (spec 036 edge case)
+    Given no revision exists
+    And revision 1 published the languages "es"
+    And the CMS has the languages:
+      | code | status | apps | nativeName |
+      | es   | active | ftm  | (empty)    |
+    When the preview is asked for
+    Then the preview should be refused with 422 "V2_INVALID_FILE", naming no revision and recording none
+
+  # Rollback (spec 036, CLT-220): the warnings and the exact files written.
+
+  Scenario: A rollback warns for each restored language that is not active now, and writes the stored files restamped (spec 036 AC10, I3, I10)
+    Given no revision exists
+    And revision 1 published the languages "de, en, es"
+    And revision 2 published the languages "es"
+    And the CMS has the languages:
+      | code | status | apps |
+      | en   | draft  | ftm  |
+      | es   | active | ftm  |
+    When "editor@curiouslearning.org" rolls back to revision 1
+    Then the rollback should answer revision 3, a rollback of 1, with the warnings:
+      | langCode | message                                                                                 |
+      | de       | The language "de" is no longer in the CMS, but the rollback put it back for app users. |
+      | en       | The language "en" is draft in the CMS, but the rollback put it back for app users.     |
+    And the bucket file "static/v2/languages/de.json" should be revision 1's stored file with revision 3
+    And the bucket file "static/v2/languages/en.json" should be revision 1's stored file with revision 3
+    And the bucket file "static/v2/languages/es.json" should be revision 1's stored file with revision 3
+    And the bucket file "static/v2/index.json" should be revision 1's stored file with revision 3
+
+  # Rollback hardening (spec 036 T010): only v2 files of their own path are written back, from a set with one index.
+
+  Scenario Outline: A stored file set that is not a v2 publish is refused and recorded, and nothing is written (spec 036 T010)
+    Given no revision exists
+    And revision 1 published the languages "en, es"
+    And revision 2 published the languages "es"
+    And the CMS has the languages:
+      | code | status | apps |
+      | es   | active | ftm  |
+    And revision 1's stored files <damage>
+    When "editor@curiouslearning.org" rolls back to revision 1
+    Then the publish should be refused with 422 "V2_INVALID_FILE"
+    And the error details should name revision 3, the file "<file>" and the field "<field>"
+    And nothing should have been written
+    And revision 3 should be "failed"
+    And revision 3 should have the error "V2_INVALID_FILE"
+
+    Examples:
+      | damage                                                  | file                                | field     |
+      | also hold "static/packs/x/manifest.json"                | static/packs/x/manifest.json        | /         |
+      | hold "static/v2/languages/es.json" for the language "en" | static/v2/languages/es.json         | /langCode |
+      | have no index                                           | static/v2/index.json                | /         |
+      | have two indexes                                        | static/v2/index.json                | /         |

@@ -6,7 +6,7 @@ import { NotFoundError } from '@/shared/http/errors';
 import { featurePath } from '@test/support/test-app';
 import { createLanguageAssetsService, type LanguageAssetsService } from '../language-assets.service';
 import type { FileBytes, LanguageAssetRef } from '../language-assets.service';
-import type { LanguageAssets } from '../language-assets.types';
+import type { AppAssetCheck, LanguageAssets } from '../language-assets.types';
 
 type CheckedRule = AssetCheck['rules'][number];
 
@@ -30,6 +30,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   let readers: unknown[] = [];
   let status: 'active' | 'draft' = 'active';
   let result: LanguageAssets | undefined;
+  let one: AppAssetCheck | undefined;
   let error: unknown;
 
   const ruleOf = (assetType: AssetType, keys: string[]): CheckedRule => {
@@ -163,6 +164,27 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   });
 
   when('the English asset set is worked out', () => workOut('en'));
+
+  when(/^the check of the app "(.+)" alone is worked out in English$/, async (appKey: string) => {
+    one = undefined;
+    error = undefined;
+    const app = apps.find((entry) => entry.appKey === appKey);
+    if (app === undefined) throw new Error(`No app ${appKey} in the background`);
+    try {
+      one = await service().checkOne(app, 'en');
+    } catch (caught) {
+      error = caught;
+    }
+  });
+
+  then(/^that check should be "(.+)" for "(.+)", with "(.+)" failing "(\w+)"$/, (status: string, appId: string, key: string, type: string) => {
+    expect(one).toMatchObject({ appId, status, message: null });
+    expect(one?.rules.flatMap((rule) => rule.failing)).toEqual([{ key, text: key, failed: [{ type, severity: 'blocking', measured: null }] }]);
+  });
+
+  then(/^that check should be "check-failed" with the message "(.*)"$/, (message: string) => {
+    expect(one).toMatchObject({ status: 'check-failed', message, rules: [] });
+  });
 
   when(/^the asset set of "(.*)" is worked out$/, (code: string) => workOut(code));
 

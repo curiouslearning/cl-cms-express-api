@@ -207,7 +207,8 @@ A feature publishes tools as one `ToolModule`; the registry never imports a feat
     registered tool without its entry or its tagged scenario, and for an entry without a tool.
 
 Per-feature tool tickets after CLT-155: manifests (CLT-157), review and publish request; the game library's tools are
-CLT-159, the gameplay data tools CLT-158. The persistent audit log is CLT-145; MCP resources are CLT-131.
+CLT-159, the gameplay data tools CLT-158. The persistent audit log is CLT-145. CLT-131 serves the game developer spec as
+the read tool `developer_spec_get` (below); MCP resources are not built yet (a resource for the spec is a follow-up).
 
 ## Tools
 
@@ -651,6 +652,26 @@ own on top. Returns `{ engineSlug, coreSlug, languageCode, engineList, coreList,
 failed). `status` is the worst rule's (`complete`, `warnings`, `blocking`), or `no-requirements` when neither the
 engine nor the book has a list: an answer, not an error. An unknown engine, book or language is `NOT_FOUND`. It stores
 nothing.
+
+### Game developer spec
+
+The game developer spec (CLT-131) is Markdown in this repository, `docs/game-developer-spec/`, served publicly at
+`GET /api/public/developer-spec` (the index) and `GET /api/public/developer-spec/{id}` (a document), and returned whole
+by the tool below. It is Curious Learning's own text, reviewed in pull requests, not text an uploader typed. **A feature
+that changes how games are built, packaged, uploaded, checked or delivered (upload fields, ZIP checks, slugs, Publish,
+the Manifest v2 files, requirements, the tools a game team uses) updates the spec in the same pull request**, and bumps
+its version (the spec's section 15).
+
+### `developer_spec_get`
+
+- **Requires**: `read`
+- **Annotations**: readOnly=true, destructive=false, idempotent=true
+
+Input `{ id? }`: `game-developer-spec` (the default) or `asset-requirements`. Returns `{ id, title, version, updated,
+url, markdown, documents }`: the document's front matter fields, its absolute public URL (`PUBLIC_API_BASE`, else the
+`/api/mcp` request's origin), its whole Markdown (each document is kept below half of `MCP_MAX_RESULT_BYTES`'s default,
+so it is never cut), and every document's `{ id, title, version, updated, bytes, url }`. An unknown id is `NOT_FOUND`
+naming the ids that exist; a malformed one, or any other field, is `VALIDATION`.
 
 ### Gameplay data: schema apps and their documents
 
