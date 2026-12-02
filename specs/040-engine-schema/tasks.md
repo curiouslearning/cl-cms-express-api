@@ -76,7 +76,7 @@ description: "Tasks for spec 040, one gameplay data schema per engine (API)"
 
 ## Phase 5: Polish
 
-- [ ] T005 Document it: README "Apps, schema versions and content versions" (the engine link, how existing apps map,
+- [X] T005 Document it: README "Apps, schema versions and content versions" (the engine link, how existing apps map,
   the engine read) and the Engines row of the API table; spec follow-ups referenced. No code. Targeted tests: none
   (docs only); typecheck.
 
