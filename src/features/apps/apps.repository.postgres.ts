@@ -302,8 +302,9 @@ export function createPostgresAppsRepository(
       orTaken(() =>
         db.transaction(async (tx): Promise<AppRecord | Taken | EngineTaken> => {
           const [inserted] = await tx.insert(appsTable).values(row).onConflictDoNothing().returning();
-          // Refused: a taken id or name wins over a taken engine (spec 040), as in the mock.
-          if (!inserted) return (await keyTaken(tx, row)) ? TAKEN : ENGINE_TAKEN;
+          // Refused: a taken id or name wins over a taken engine (spec 040), as in the mock. Without a link the conflict
+          // can only be the id or name, even if that row was deleted since (review T006).
+          if (!inserted) return row.engineSlug !== null && !(await keyTaken(tx, row)) ? ENGINE_TAKEN : TAKEN;
           if (!first) return inserted;
           const write = await writeSchemaVersion(tx, { ...first.version, appId: row.id }, null, first);
           // Cannot happen for a new app; throwing rolls the app back with it.

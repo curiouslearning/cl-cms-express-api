@@ -82,7 +82,7 @@ description: "Tasks for spec 040, one gameplay data schema per engine (API)"
 
 ## Phase 6: Review findings (code-reviewer, 2026-12-02: PASS, 3 low, 2 nits)
 
-- [ ] T006 Postgres `insertApp`: report `engine-taken` only when the new app asks for an engine; a conflict without a
+- [X] T006 Postgres `insertApp`: report `engine-taken` only when the new app asks for an engine; a conflict without a
   link is always `taken` (a racing delete of the name's row could otherwise answer `ENGINE_ALREADY_LINKED` to a create
   that never asked for one). `apps.repository.postgres.ts`. Targeted tests: `apps.repository.steps.ts`.
 - [ ] T007 The engine read reports one consistent version: `app.schemaRevision` is the returned schema's revision, and an
