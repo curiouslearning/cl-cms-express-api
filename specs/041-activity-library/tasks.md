@@ -48,12 +48,28 @@ checked. Full suite, coverage and `test:db` run in CI. Each commit body carries 
 
 ## Phase 6: Review
 
-- [ ] T006 Independent review (code-reviewer agent), including read-for-all / edit-for-editors on every route; real
+- [X] T006 Independent review (code-reviewer agent), including read-for-all / edit-for-editors on every route; real
   findings become new tasks below, each its own commit.
+
+### Review findings (T006: PASS WITH FINDINGS, no high; 2 medium, 4 low, 1 nit)
+
+- [ ] T007 [US1] (medium) Never drop tiers that do not fit the engine's kind: build books from every book slug and a
+  game-level language list from every engine-level lang pack, whatever `hasCoreLevel` says (an engine re-uploaded with
+  another core level must not hide uploads Publish still ships). `kind` stays a label. Service scenario; spec edge case.
+- [ ] T008 [US2] (medium) Requirements as CLT-129 applies them: the engine's list in force is shown for every engine
+  (a book player's too), and each book shows its own list (additions and replacements on top of the engine's).
+  Service and API scenarios; spec, data model and OpenAPI descriptions.
+- [ ] T009 [US1] (low) Sort with the shared root collation (`compareText`), not the host's locale.
+- [ ] T010 [US1] (low) Pick each tier's newest version with `pickLiveVersion`, the one place that decides what Publish
+  uses (exported by the language-apps feature).
+- [ ] T011 (low, nit) Spec: US3 scenario 6 and its clarification follow research R6 (the app comes from the builder
+  even for a language outside the list; only the check is null); FR-032 says `x-roles` lists every role.
+- [ ] T012 (low, performance) A detail reads only the requested engine's rows: organize the sources filtered to that
+  engine, and group items once instead of filtering per node.
 
 ## Dependencies
 
-T001 → T004; T002 → T003 → T004 → T005 → T006. No parallel tasks (one session, shared files).
+T001 → T004; T002 → T003 → T004 → T005 → T006 → T007–T012 (in order). No parallel tasks (one session, shared files).
 
 ## Analysis (2026-12-02, before implementing)
 
