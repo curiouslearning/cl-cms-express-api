@@ -1,5 +1,6 @@
 import type { ContentItemRecord } from '@/features/content-items';
 import type { CoreRecord, EngineRecord, EnginesRepository } from '@/features/engines';
+import { pickLiveVersion } from '@/features/language-apps';
 import { compareText } from '@/shared/data/collation';
 import type { ActivityBook, ActivityEngine, ActivityKind, ActivityLanguage, TierSummary, TierVersion } from './activity-library.types';
 
@@ -55,10 +56,14 @@ export const versionOf = (item: ContentItemRecord): TierVersion => ({
   createdAt: item.createdAt.toISOString(),
 });
 
-/** Newest first: the highest version is the newest upload of a slot. */
+/** For display, newest first (highest version). Which version is live is `pickLiveVersion`'s call, not this order's. */
 const versionsOf = (items: readonly ContentItemRecord[]): TierVersion[] => items.map(versionOf).sort((a, b) => b.version - a.version);
 
-export const summaryOf = (versions: readonly TierVersion[]): TierSummary => ({ count: versions.length, newest: versions[0] ?? null });
+/** The count, and the version the next Publish uses: chosen by `pickLiveVersion`, the one place that decides (T010). */
+export const summaryOf = (versions: readonly TierVersion[]): TierSummary => ({
+  count: versions.length,
+  newest: pickLiveVersion(versions) ?? null,
+});
 
 /** The API's shared text order (`compareText`) on the shown text, ties broken by the stable key in plain order. */
 const byText =

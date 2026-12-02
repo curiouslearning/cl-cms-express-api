@@ -60,7 +60,7 @@ checked. Full suite, coverage and `test:db` run in CI. Each commit body carries 
   (a book player's too), and each book shows its own list (additions and replacements on top of the engine's).
   Service and API scenarios; spec, data model and OpenAPI descriptions.
 - [X] T009 [US1] (low) Sort with the shared root collation (`compareText`), not the host's locale.
-- [ ] T010 [US1] (low) Pick each tier's newest version with `pickLiveVersion`, the one place that decides what Publish
+- [X] T010 [US1] (low) Pick each tier's newest version with `pickLiveVersion`, the one place that decides what Publish
   uses (exported by the language-apps feature).
 - [ ] T011 (low, nit) Spec: US3 scenario 6 and its clarification follow research R6 (the app comes from the builder
   even for a language outside the list; only the check is null); FR-032 says `x-roles` lists every role.

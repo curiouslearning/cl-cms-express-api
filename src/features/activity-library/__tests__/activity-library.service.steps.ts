@@ -307,6 +307,19 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     expect(checked).toEqual([]);
   });
 
+  given(/^the "(.+)" "(.+)" lang version (\d+) is stored again with the id "(.+)"$/, (engineSlug: string, langCode: string, version: string, id: string) => {
+    const item = items.find(
+      (entry) => entry.kind === 'lang' && entry.engineSlug === engineSlug && entry.langCode === langCode && entry.version === Number(version),
+    );
+    if (item === undefined) throw new Error('No such version in the scenario');
+    items.push({ ...item, id });
+  });
+
+  then(/^the newest version of "(.+)" "(.+)" should have the id "(.+)"$/, (engineSlug: string, langCode: string, id: string) => {
+    const language = tree?.engines.find((entry) => entry.slug === engineSlug)?.languages.find((entry) => entry.langCode === langCode);
+    expect(language?.lang.newest?.id).toBe(id);
+  });
+
   when('the tree is read', async () => {
     tree = await service().tree();
   });

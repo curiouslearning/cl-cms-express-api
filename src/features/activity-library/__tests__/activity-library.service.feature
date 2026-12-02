@@ -264,3 +264,11 @@ Feature: The activity library (CLT-132, F6)
         lang ja Japanese 1/v1
         lang yo Yoruba 1/v1
       """
+
+  Scenario: The newest version is the one Publish picks, even on a tie (review T010)
+    pickLiveVersion decides what goes live; on equal versions the greater id wins.
+    Given the engine "ftm" titled "Feed The Monster" without a core level
+    And "ftm" has "en" lang versions 1
+    And the "ftm" "en" lang version 1 is stored again with the id "zz-later"
+    When the tree is read
+    Then the newest version of "ftm" "en" should have the id "zz-later"
