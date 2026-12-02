@@ -12,7 +12,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   let delegated: Map<string, string>;
 
   const findAllowlisted = (email: string) =>
-    Promise.resolve(allowlist.has(email) ? { email, role: allowlist.get(email) as Role } : undefined);
+    Promise.resolve(allowlist.has(email) ? { id: `id-${email}`, email, role: allowlist.get(email) as Role } : undefined);
   const headers = (raw: string) => ({ get: (name: string) => (name.toLowerCase() === 'authorization' ? `Bearer ${raw}` : undefined) });
   const resolveWith = (withPort: boolean, raw: string): Promise<TokenPrincipal | null> =>
     createTokenPrincipalResolver({

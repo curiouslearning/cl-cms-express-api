@@ -16,7 +16,7 @@ import { fixtureZip, solidPng, type ContentItemRecord } from '@/features/content
 import { hashToken, MCP_TOKEN_PREFIX, TOKEN_PERMISSIONS } from '@/features/mcp-tokens';
 import { SESSION_COOKIE } from '@/features/session';
 import { signToken, tokenWith, validClaims } from './firebase-tokens';
-import { MOCK_USER_HEADER, MOCK_USERS } from '@/features/users';
+import { MOCK_USER_HEADER, MOCK_USER_IDS, MOCK_USERS } from '@/features/users';
 import { ROLES } from '@/shared/auth/auth';
 import type { ErrorBody } from '@/shared/http/error-handler';
 import { LOG_LEVELS } from '@/shared/http/logging';
@@ -194,7 +194,7 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
   });
 
   given(/^"(.*)" is removed from the allowlist$/, async (email: string) => {
-    await ctx.repositories.users.deleteByEmail(email);
+    await ctx.repositories.users.deactivate(email, { at: new Date(), by: MOCK_USER_IDS.admin });
   });
 
   given(/^"(.*)" now has the role "(.*)"$/, async (email: string, role: string) => {

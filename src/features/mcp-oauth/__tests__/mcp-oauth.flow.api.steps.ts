@@ -1,7 +1,7 @@
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
 import request from 'supertest';
 import { hashToken } from '@/features/mcp-tokens';
-import { MOCK_USER_HEADER, MOCK_USERS } from '@/features/users';
+import { MOCK_USER_HEADER, MOCK_USER_IDS, MOCK_USERS } from '@/features/users';
 import { featurePath } from '@test/support/test-app';
 import { oauthApiSteps, type OAuthWorld } from './mcp-oauth.api.support';
 
@@ -49,7 +49,7 @@ const flowSteps =
 
     when("the token's owner is removed from the allowlist", async () => {
       const token = await world.ctx().repositories.mcpTokens.findByHash(hashToken(world.mcpToken()));
-      await world.ctx().repositories.users.deleteByEmail(token?.ownerEmail ?? '');
+      await world.ctx().repositories.users.deactivate(token?.ownerEmail ?? '', { at: new Date(), by: MOCK_USER_IDS.admin });
     });
   };
 

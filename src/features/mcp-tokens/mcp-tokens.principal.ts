@@ -26,8 +26,8 @@ export interface DelegatedTokens {
 
 export interface TokenPrincipalDeps {
   repository: Pick<McpTokensRepository, 'findByHash' | 'findById'>;
-  /** Supplied by the users feature: the owner's current allowlist entry. */
-  findAllowlisted: (email: string) => Promise<{ email: string; role: Role } | undefined>;
+  /** Supplied by the users feature: the owner's current allowlist entry; undefined once they are removed. */
+  findAllowlisted: (email: string) => Promise<{ id: string; email: string; role: Role } | undefined>;
   /** Only the MCP endpoint's resolver gets this: the REST bearer strategy keeps refusing delegated tokens. */
   delegated?: DelegatedTokens | undefined;
 }
@@ -44,7 +44,7 @@ const principalOf = async (
   return {
     tokenId: token.id,
     permission: token.permission,
-    user: { email: owner.email, role: lowerRole(owner.role, TOKEN_ROLE[token.permission]), credential: 'bearer' },
+    user: { id: owner.id, email: owner.email, role: lowerRole(owner.role, TOKEN_ROLE[token.permission]), credential: 'bearer' },
   };
 };
 

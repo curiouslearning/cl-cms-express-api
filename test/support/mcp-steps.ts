@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { sql } from 'drizzle-orm';
 import request from 'supertest';
-import { MOCK_USER_HEADER, MOCK_USERS } from '@/features/users';
+import { MOCK_USER_HEADER, MOCK_USER_IDS, MOCK_USERS } from '@/features/users';
 import { SAMPLE_UPLOADS, WRITE_SAMPLES } from './mcp-write-samples';
 import { eventually, testDatabase } from './database';
 import { as, createTestContext, featurePath, type TestContext, type TestContextOptions } from './test-app';
@@ -117,7 +117,7 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
   });
 
   given(/^the token's owner is removed$/, async () => {
-    await ctx.repositories.users.deleteByEmail(ownerEmail);
+    await ctx.repositories.users.deactivate(ownerEmail, { at: new Date(), by: MOCK_USER_IDS.admin });
   });
 
   given(/^a probe tool "(.*)" that requires "(read|upload|edit)" and echoes its input$/, (name: string, requires: 'read' | 'upload' | 'edit') => {

@@ -7,6 +7,7 @@ import type { AuthProviderName, FirebaseWebConfig, Session } from './session.typ
 import type { SignInInput } from './session.validation';
 
 export interface AllowlistedUser {
+  id: string;
   email: string;
   role: Role;
 }
@@ -28,7 +29,7 @@ export interface SessionService {
 export interface SessionServiceDeps {
   repository: SessionsRepository;
   provider: AuthProviderName;
-  /** Supplied by the users feature. */
+  /** Supplied by the users feature: active users only (a removed user cannot sign in or keep a session). */
   findAllowlisted: (email: string) => Promise<AllowlistedUser | undefined>;
   listAllowlisted: () => Promise<AllowlistedUser[]>;
   /** Required when `provider` is `firebase`: the public web config and the ID token verifier. */
@@ -53,6 +54,7 @@ export function createSessionService({
     authenticated: user !== null,
     provider,
     user: user && {
+      id: user.id,
       email: user.email,
       name: user.profile?.name ?? null,
       picture: user.profile?.picture ?? null,
@@ -83,7 +85,7 @@ export function createSessionService({
   const startSession = async (user: AllowlistedUser, profile: UserProfile, previousId?: string) => {
     if (previousId) await repository.deleteById(previousId);
     const row = await repository.insert({ id: generateId(), email: user.email, createdAt: now(), ...profile });
-    return { sessionId: row.id, session: whoAmI({ email: user.email, role: user.role, credential: 'session', profile }) };
+    return { sessionId: row.id, session: whoAmI({ id: user.id, email: user.email, role: user.role, credential: 'session', profile }) };
   };
 
   return {
@@ -108,7 +110,7 @@ export function createSessionService({
       if (!row) return null;
       const user = await findAllowlisted(row.email);
       return user
-        ? { email: user.email, role: user.role, credential: 'session', profile: { name: row.name, picture: row.picture } }
+        ? { id: user.id, email: user.email, role: user.role, credential: 'session', profile: { name: row.name, picture: row.picture } }
         : null;
     },
   };

@@ -49,7 +49,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     (...args: string[]) => {
       for (let i = 0; i < args.length; i += 2) {
         const email = args[i] ?? '';
-        allowlist.set(email, { email, role: asRole(args[i + 1] ?? '') });
+        allowlist.set(email, { id: `id-${email}`, email, role: asRole(args[i + 1] ?? '') });
       }
     },
   );
@@ -81,7 +81,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
 
   then(/^the session should resolve to "(.*)" with role "(.*)"$/, async (email: string, role: string) => {
     expect(error).toBeUndefined();
-    expect(await resolve(sessionId)).toEqual({ email, role, credential: 'session', profile: { name: null, picture: null } });
+    expect(await resolve(sessionId)).toEqual({ id: `id-${email}`, email, role, credential: 'session', profile: { name: null, picture: null } });
   });
 
   given(
@@ -97,7 +97,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   then(
     /^who-am-I for that session should report "(.*)" named "(.*)" with the picture "(.*)"$/,
     async (email: string, name: string, picture: string) => {
-      expect(await whoAmIForSession()).toMatchObject({ email, name, picture });
+      expect(await whoAmIForSession()).toMatchObject({ id: `id-${email}`, email, name, picture });
     },
   );
 

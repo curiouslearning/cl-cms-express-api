@@ -23,7 +23,7 @@ import { createSemaphore } from '../content-items.packs';
 import { createUploadService, type UploadService } from '../content-items.uploads';
 import type { UploadResult } from '../content-items.types';
 
-const EDITOR = { email: 'editor@curiouslearning.org', role: 'user', credential: 'session' } as const;
+const EDITOR = { id: 'c2000000-0000-4000-8000-000000000001', email: 'editor@curiouslearning.org', role: 'user', credential: 'session' } as const;
 const LANG_FIELDS = { kind: 'lang', engineSlug: 'ftm', langCode: 'fr', versionNotes: '' } as const;
 const PACK: ZipFixtureEntry[] = [
   { name: 'index.html', data: '<script src="/main.js"></script>' },

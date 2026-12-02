@@ -183,3 +183,17 @@ Feature: Users API
       """
       { "email": "miguelc@codev.com" }
       """
+
+  Scenario: Every caller carries their user id, whatever the credential (CLT-185)
+    Given I am signed in as an editor
+    When I GET "/api/me"
+    Then the response field "user.id" should equal "b1000000-0000-4000-8000-000000000002"
+    Given I sign in with a session as a contributor
+    When I GET "/api/me"
+    Then the response field "user.id" should equal "b1000000-0000-4000-8000-000000000003"
+
+  Scenario: A deactivated user's test identity is refused (CLT-185)
+    Given "editor@curiouslearning.org" is removed from the allowlist
+    And I am signed in as an editor
+    When I GET "/api/engines"
+    Then the response status should be 401

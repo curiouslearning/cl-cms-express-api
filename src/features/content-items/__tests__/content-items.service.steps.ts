@@ -141,7 +141,7 @@ defineFeature(feature, (test) => {
           file: { field: 'file', path: file, size: zip.byteLength, originalName: 'fr.zip', mimeType: 'application/zip', head: zip.slice(0, 8) },
           icon: { field: 'icon', path: icon, size: png.byteLength, originalName: 'fr.png', mimeType: 'image/png', head: png.slice(0, 8) },
         },
-        { email: 'contributor@curiouslearning.org', role: 'contributor', credential: 'session' },
+        { id: 'c2000000-0000-4000-8000-000000000001', email: 'contributor@curiouslearning.org', role: 'contributor', credential: 'session' },
         claim,
       );
     };

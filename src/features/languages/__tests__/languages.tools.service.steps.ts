@@ -9,7 +9,7 @@ import { createMockLanguagesRepository } from '../languages.repository.mock';
 import { languagesTools } from '../mcp/languages.tools';
 
 const editor: ToolContext = {
-  user: { email: 'editor@example.org', role: 'user', credential: 'bearer' },
+  user: { id: 'c2000000-0000-4000-8000-000000000001', email: 'editor@example.org', role: 'user', credential: 'bearer' },
   role: 'user',
   tokenId: 'token-1',
   permission: 'edit',

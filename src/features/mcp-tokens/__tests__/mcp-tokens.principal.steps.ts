@@ -13,12 +13,14 @@ defineFeature(feature, (test) => {
   let repository: ReturnType<typeof createMockMcpTokensRepository>;
   let raw = '';
   let tokenId = '';
+  let ownerEmail = '';
   let principal: TokenPrincipal | null;
 
   const resolve = async (authorization?: string) => {
     const resolver = createTokenPrincipalResolver({
       repository,
-      findAllowlisted: (email) => Promise.resolve(allowlist.has(email) ? { email, role: allowlist.get(email) as Role } : undefined),
+      findAllowlisted: (email) =>
+        Promise.resolve(allowlist.has(email) ? { id: `id-${email}`, email, role: allowlist.get(email) as Role } : undefined),
     });
     principal = await resolver({ get: (name) => (name.toLowerCase() === 'authorization' ? authorization : undefined) });
   };
@@ -34,6 +36,7 @@ defineFeature(feature, (test) => {
     given(/^"(.*)" owns an? "(upload|edit)" token$/, async (owner: string, permission: string) => {
       raw = 'crmcp_0123456789abcdef0123456789abcdef';
       tokenId = `tok-${owner}-${permission}`;
+      ownerEmail = owner;
       await repository.insert({
         id: tokenId,
         ownerEmail: owner,
@@ -54,7 +57,7 @@ defineFeature(feature, (test) => {
       expect(principal).toEqual({
         tokenId,
         permission,
-        user: expect.objectContaining({ role, credential: 'bearer' }) as unknown,
+        user: expect.objectContaining({ id: `id-${ownerEmail}`, email: ownerEmail, role, credential: 'bearer' }) as unknown,
       });
     });
   });

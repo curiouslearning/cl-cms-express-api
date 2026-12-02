@@ -12,7 +12,7 @@ import {
 
 /** Builds a tool context as the HTTP layer would for a token of `permission` owned by someone of `role`. */
 export function makeContext(permission: TokenPermission, role: Role, overrides: Partial<ToolContext> = {}): ToolContext {
-  const user: CurrentUser = { email: `${role}@example.org`, role, credential: 'bearer' };
+  const user: CurrentUser = { id: 'c2000000-0000-4000-8000-000000000001', email: `${role}@example.org`, role, credential: 'bearer' };
   return {
     user,
     role,

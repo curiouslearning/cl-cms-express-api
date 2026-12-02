@@ -27,8 +27,8 @@ import { previewsModule } from '@/features/previews';
 import { publishingModule } from '@/features/publishing';
 import { createRevisionPackReferences, createV2SnapshotLoader, revisionsModule } from '@/features/revisions';
 import { sessionModule, type AuthProviderName, type FirebaseAuthOptions } from '@/features/session';
-import { createTestHeaderStrategy, ensureTestAllowlist, usersModule } from '@/features/users';
-import { createAuthProvider, headersOf, requireAuth, requireSession, type AuthProvider, type AuthStrategy } from '@/shared/auth/auth';
+import { createTestHeaderStrategy, createUserDirectory, ensureTestAllowlist, usersModule } from '@/features/users';
+import { createAuthProvider, headersOf, requireAuth, requireSession, type AuthProvider, type AuthStrategy, type UsersById } from '@/shared/auth/auth';
 import type { AssetType } from '@/shared/data/asset-registry';
 import type { Repositories } from '@/shared/data/repositories';
 import { createNoopCdnPurger, type CdnPurger } from '@/shared/cdn/cdn-purger';
@@ -233,6 +233,8 @@ export interface Cms {
   auth: AuthProvider;
   /** The MCP tool registry; feature modules register their tools on it. */
   mcp: McpRegistry;
+  /** Who stored user ids stand for, removed users included (spec 037-user-ids): the port CLT-180 and CLT-187 wire. */
+  usersById: UsersById;
 }
 
 const registryAsset = (row: LibraryAssetRecord | undefined): RegistryAsset | undefined =>
@@ -258,19 +260,21 @@ export function buildCms({
 }: CmsDeps): Cms {
   // One gate for the process: only `concurrency` library imports apply at once (research R19).
   const upsertGate = createApplyGate({ size: libraryUpsert.concurrency, ...(libraryUpsert.waitMs === undefined ? {} : { waitMs: libraryUpsert.waitMs }) });
-  const findAllowlisted = (email: string) => repos.users.findByEmail(email);
+  // Every credential reads the allowlist through the directory, so a removed user is refused in one place (spec 037).
+  const userDirectory = createUserDirectory(repos.users);
+  const { findAllowlisted } = userDirectory;
   const session = sessionModule({
     repository: repos.sessions,
     provider: authProvider,
     findAllowlisted,
-    listAllowlisted: () => repos.users.findAll(),
+    listAllowlisted: userDirectory.listAllowlisted,
     secureCookies,
     firebase,
   });
   // Order matters: a bearer header decides on its own, so session-only routes can refuse it.
   const strategies: AuthStrategy[] = [
     createBearerStrategy({ repository: repos.mcpTokens, findAllowlisted }),
-    ...(testIdentity ? [createTestHeaderStrategy({ users: repos.users, defaultEmail: testIdentity.defaultEmail })] : []),
+    ...(testIdentity ? [createTestHeaderStrategy({ users: userDirectory, defaultEmail: testIdentity.defaultEmail })] : []),
     session.strategy,
   ];
   const auth = createAuthProvider(strategies);
@@ -601,7 +605,7 @@ export function buildCms({
     // Public: the unguessable token is the capability, and sandboxed previews cannot send the session.
     { path: '/api/previews', access: 'public', router: previews.router },
   ];
-  return { mounts, auth, mcp };
+  return { mounts, auth, mcp, usersById: userDirectory.usersById };
 }
 
 /**

@@ -54,7 +54,7 @@ first and seen to fail.
     refused; two simultaneous deactivations or reactivations: exactly one wins.
   - **Change**: `users.repository.ts`, `.mock.ts`, `.postgres.ts`.
 
-- [ ] T004 [US2, US4] The allowlist directory, `usersById` and the caller's id (FR-006, FR-009–011; research R5, R7,
+- [X] T004 [US2, US4] The allowlist directory, `usersById` and the caller's id (FR-006, FR-009–011; research R5, R7,
   R8). `feat`.
   - **Red first** `users.directory.service.feature`: findAllowlisted/listAllowlisted leave deactivated users out;
     usersById answers `{ id, email, active }` per known distinct id. `session.service.feature`: the resolved caller

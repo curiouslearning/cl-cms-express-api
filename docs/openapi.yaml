@@ -5285,8 +5285,9 @@ components:
           description: The CMS tenant in a shared Identity Platform project; null in a dedicated project.
     SessionUser:
       type: object
-      required: [email, name, picture, role, permissions]
+      required: [id, email, name, picture, role, permissions]
       properties:
+        id: { type: string, format: uuid, description: The user's stable id (spec 037-user-ids). }
         email: { type: string, format: email }
         name: { type: [string, 'null'], description: From the Firebase ID token; null for mock sign-in. }
         picture: { type: [string, 'null'], description: From the Firebase ID token; null for mock sign-in. }

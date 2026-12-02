@@ -17,7 +17,7 @@ import { createContentItemsService } from '../content-items.service';
 import type { UploadResult } from '../content-items.types';
 import { createUploadService, type UploadService } from '../content-items.uploads';
 
-const EDITOR = { email: 'editor@curiouslearning.org', role: 'user', credential: 'session' } as const;
+const EDITOR = { id: 'c2000000-0000-4000-8000-000000000001', email: 'editor@curiouslearning.org', role: 'user', credential: 'session' } as const;
 
 const steps: StepDefinitions = ({ given, when, then }) => {
   let scratch: string;
