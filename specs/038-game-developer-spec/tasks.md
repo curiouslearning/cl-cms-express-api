@@ -67,7 +67,7 @@ Commit subjects: `<type>(game-developer-spec): <TaskID> <summary> (CLT-131)`, bo
 
 ## Phase 8: Review findings
 
-- [ ] T008 [Should fix] Section 11.4: the CMS does not check `urlTemplate` or `userType` at upload (a bad value hides
+- [X] T008 [Should fix] Section 11.4: the CMS does not check `urlTemplate` or `userType` at upload (a bad value hides
   every app of the engine at Publish, and only staff can fix it), and later uploads with an `upload` token MUST NOT
   send any engine setting, even unchanged (403). Docs only.
 - [ ] T009 [Nit 1] Section 7.5: the 1,024-byte limit is on the stored path `static/packs/<packId>/files/<path>`

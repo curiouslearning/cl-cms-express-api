@@ -832,8 +832,15 @@ curl --fail-with-body -sS --max-time 900 https://<cms-api>/api/content-items \
 - **First upload of an engine**: `title` (at most 200 characters) and `urlTemplate` (at most 500; an absolute http(s)
   URL using `{lang}`, and `{book}` for Layout B) are required. Optional: `hasCoreLevel` (`true`/`false`, default
   `false`), `orientation` (`portrait` default, `landscape`, `auto`), `userType` (`child` default; `parent`, `both`).
-- **Later uploads**: only `kind`, `engineSlug` and `file` are needed. An `upload` token cannot change engine settings;
-  ask Curious Learning staff.
+- **Get the settings right the first time.** The CMS checks only their length at upload. A `urlTemplate` it cannot
+  fill into an absolute URL starting with lowercase `http://` or `https://`, without spaces (a placeholder other than
+  `{lang}` and `{book}`, such as `{language}`, or a `{book}` in a Layout A template), or a `userType` other than
+  `child`, `parent` or `both`, is accepted with `201`, and then **every app of the engine is left out of every
+  Publish**. A Layout B template without `{book}` is not refused either: it ships, and the game cannot tell which book
+  to open. Only Curious Learning staff can change the settings afterwards.
+- **Later uploads**: send only `kind`, `engineSlug`, `file` (and `versionNotes`). With an `upload` token you MUST NOT
+  send `title`, `urlTemplate`, `userType`, `hasCoreLevel` or `orientation` again, even unchanged: the upload is refused
+  with `403`. To change a setting, ask Curious Learning staff.
 - `versionNotes` (optional, at most 2,000 characters) describes the version.
 - **Retries**: send an `Idempotency-Key` (1 to 200 visible ASCII characters), a new one for every new file. Sending the
   same upload again with the same key never stores a second version: it answers `200` with `deduped: true`. While the
