@@ -386,6 +386,8 @@ export function buildCms({
     repository: repos.apps,
     fetchSchema: schemaFetcher,
     languageExists: async (code) => (await repos.languages.findByCode(code)) !== undefined,
+    // Spec 040: only initialized engines can hold a gameplay data schema.
+    engineExists: async (slug) => (await repos.engines.findBySlug(slug)) !== undefined,
     projectReferences: phonics.projectReferences,
     publicApiBase,
   });

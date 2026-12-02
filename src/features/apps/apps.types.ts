@@ -22,6 +22,8 @@ export interface AppSummary {
   /** The highest revision; null when the app has no version. */
   latestSchemaRevision: number | null;
   schemaStatus: SchemaStatus;
+  /** The engine whose gameplay data schema this app holds (spec 040); null when it is not linked. */
+  engineSlug: string | null;
 }
 
 /** What the public content endpoint answers for a content (contract §6.6, §8.3). */

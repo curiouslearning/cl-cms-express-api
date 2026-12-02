@@ -41,7 +41,7 @@ description: "Tasks for spec 040, one gameplay data schema per engine (API)"
 
 ## Phase 2: User Story 1 — an admin ties a game's schema to its engine (P1)
 
-- [ ] T002 [US1] Link apps to engines over REST: `engineSlug` in `createAppSchema` (optional string) and
+- [X] T002 [US1] Link apps to engines over REST: `engineSlug` in `createAppSchema` (optional string) and
   `updateAppSchema` (string or null) in `apps.validation.ts`; `engineExists` port in `AppsServiceDeps`, wired in
   `src/app.ts` from the engines repository; the rules in `apps.service.ts` (unknown engine 400 at `engineSlug`; taken
   409 `ENGINE_ALREADY_LINKED` with `{ engineSlug, appId, appName }`, checked before the deprecated schema import and
@@ -52,6 +52,10 @@ description: "Tasks for spec 040, one gameplay data schema per engine (API)"
   `apps.service.feature`: the link is checked before a deprecated schema import (no version saved on a refused link).
   Targeted tests: `src/features/apps/__tests__/apps.engine-link.api.steps.ts`, `apps.api.steps.ts`, `apps.service.steps.ts`,
   `src/shared/http/__tests__/contract`.
+  *As built*: the "refused link saves no version" check is an API scenario (`apps.engine-link.api.feature`), not a
+  service one; and `engineSlug` joined the MCP `apps_list` output schema here, because the existing CLT-158 scenario
+  "the tool returns what GET /api/apps returns" fails without it. T004 keeps the description, catalogue and its own
+  scenario.
 
 ## Phase 3: User Story 2 — anyone signed in reads an engine's schema (P1)
 

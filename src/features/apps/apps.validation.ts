@@ -44,14 +44,18 @@ const schema = jsonObject('The schema');
  * `definition`: the app's first schema version (spec 017). Deprecated: `schema` (imported), or neither (fetched from
  * the app, contract v2 §4).
  */
+/** An engine's slug (spec 040): trimmed, 1 to 64 characters; the service checks that the engine exists. */
+const engineSlug = z.string().trim().min(1, 'Engine slug is required').max(64);
+
 export const createAppSchema = z
-  .object({ name, url, schema: schema.optional(), definition: definitionSchema.optional() })
+  .object({ name, url, schema: schema.optional(), definition: definitionSchema.optional(), engineSlug: engineSlug.optional() })
   .strict()
   .refine((body) => body.schema === undefined || body.definition === undefined, {
     message: 'Send either a definition or a schema, not both',
     path: ['definition'],
   });
-export const updateAppSchema = z.object({ name, url, schema }).partial().strict();
+/** `engineSlug: null` unlinks the app from its engine (spec 040). */
+export const updateAppSchema = z.object({ name, url, schema, engineSlug: engineSlug.nullable() }).partial().strict();
 
 export type CreateAppInput = z.infer<typeof createAppSchema>;
 export type UpdateAppInput = z.infer<typeof updateAppSchema>;

@@ -164,6 +164,10 @@ export const appSummaryOutputSchema = z.object({
     .describe('The active schema revision: the one documents are checked against when saved and the one the game is served. null while the app has no schema yet.'),
   latestSchemaRevision: z.number().nullable().describe('The newest schema revision (an admin may not have activated it yet).'),
   schemaStatus: z.enum(['current', 'needs-import']).describe('needs-import: the app\'s stored schema could not become a schema version; an admin must import it.'),
+  engineSlug: z
+    .string()
+    .nullable()
+    .describe('The game engine (e.g. "ftm") whose gameplay data schema this app holds; null when an admin has not linked it to an engine yet. An engine has at most one app.'),
 });
 
 /** A problem found when a schema was checked. */

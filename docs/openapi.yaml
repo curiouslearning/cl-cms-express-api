@@ -3046,7 +3046,9 @@ paths:
         or imports one (`POST …/schema/import`, upload or a one-time fetch from the app URL). Deprecated:
         `{ name, url, schema }` imports the schema (422 `IMPORT_FAILED` or `SCHEMA_DEFINITION_INVALID`) and saves it as
         revision 1 (`source: import-upload`), active, answering `Deprecation` and `Link` headers. Bodies under /api/apps
-        may be up to 5 MB and are parsed only after authentication.
+        may be up to 5 MB and are parsed only after authentication. Spec 040: `engineSlug` links the new app to an
+        initialized engine (400 `VALIDATION_ERROR` at `engineSlug` for an unknown one; 409 `ENGINE_ALREADY_LINKED`,
+        `details: { engineSlug, appId, appName }`, when another app has it).
       x-roles: [admin]
       requestBody:
         required: true
@@ -3064,6 +3066,7 @@ paths:
                   deprecated: true
                   description: 'Deprecated: a JSON Schema imported as revision 1.'
                 definition: { $ref: '#/components/schemas/Definition' }
+                engineSlug: { $ref: '#/components/schemas/AppEngineSlug' }
       responses:
         '201':
           description: Created.
@@ -3104,6 +3107,9 @@ paths:
         `SCHEMA_DEFINITION_INVALID`) and saved as a new version on the latest revision (`source: import-upload`; 409
         `SCHEMA_VERSION_TAKEN` / `SCHEMA_VERSION_NOT_GREATER`), not activated unless it is the app's first; an unchanged
         schema saves nothing. Such answers carry `Deprecation` and `Link` headers; use `POST …/schema/versions`.
+        Spec 040: `engineSlug` links the app to an initialized engine, or unlinks it (null); 400 `VALIDATION_ERROR` at
+        `engineSlug` for an unknown engine, 409 `ENGINE_ALREADY_LINKED` (`details: { engineSlug, appId, appName }`) when
+        another app has it. The link is checked before anything is written.
       x-roles: [admin]
       requestBody:
         required: true
@@ -3119,6 +3125,11 @@ paths:
                   allOf: [{ $ref: '#/components/schemas/AppSchemaDocument' }]
                   deprecated: true
                   description: 'Deprecated: a JSON Schema imported as a new, inactive version.'
+                engineSlug:
+                  oneOf:
+                    - $ref: '#/components/schemas/AppEngineSlug'
+                    - type: 'null'
+                  description: 'Spec 040: link the app to this engine; null unlinks it. Checked before a deprecated `schema` is imported.'
       responses:
         '200':
           description: The updated app.
@@ -4341,7 +4352,8 @@ components:
       description: >-
         `SCHEMA_REVISION_CONFLICT` (`details.latestRevision`), `SCHEMA_VERSION_TAKEN` (`details.revision`) or
         `SCHEMA_VERSION_NOT_GREATER` (`details.latestSchemaVersion`, `details.suggested`), contract §7.2; `CONFLICT` for
-        a taken app name.
+        a taken app name; `ENGINE_ALREADY_LINKED` (`details.engineSlug`, `appId`, `appName`) for an engine another app
+        holds (spec 040).
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
@@ -4385,9 +4397,14 @@ components:
       properties:
         x-schema-version: { type: string, minLength: 1 }
       additionalProperties: true
+    AppEngineSlug:
+      type: string
+      minLength: 1
+      maxLength: 64
+      description: An initialized engine's slug (spec 040), trimmed.
     AppSummary:
       type: object
-      required: [id, name, url, schemaVersion, contentCount, createdAt, updatedAt, schemaRevision, latestSchemaRevision, schemaStatus]
+      required: [id, name, url, schemaVersion, contentCount, createdAt, updatedAt, schemaRevision, latestSchemaRevision, schemaStatus, engineSlug]
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
@@ -4402,6 +4419,11 @@ components:
           type: string
           enum: [current, needs-import]
           description: '`needs-import` when the stored schema could not become a schema version (`schemaProblems` says why).'
+        engineSlug:
+          type: [string, 'null']
+          description: >-
+            Spec 040: the engine whose gameplay data schema this app holds (`GET /api/engines/{slug}/schema`); null when
+            the app is not linked. An engine has at most one app. Existing apps start unlinked; an admin links them.
     AppContentSummary:
       type: object
       required: [id, appId, name, langCode, schemaVersion, createdAt, updatedAt, publicUrl, schemaRevision, versions, schemaOutdated, referencesOutdated, previousReleaseEdit, publicStatus]
