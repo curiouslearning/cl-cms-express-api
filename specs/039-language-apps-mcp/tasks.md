@@ -89,6 +89,11 @@ description: "Tasks for spec 039, language app list MCP tools (API)"
   `an admin sends PUT` step is used (a title saved through REST is reset by the tool).
 - [X] T011 (nit) FR-011 and the contract say the write line names the language and app once the input is valid (an
   input refused by the schema reaches no handler, and inputs are never logged).
+- [X] T012 (CI, test-db) The MCP scenarios relied on the mock's override rows, which `db:seed` does not load: on
+  Postgres 13 of them failed (no saved FTM title, no orders). Both features now store them in a Background (`the
+  language app overrides of the mock data are stored`, added to `test/support/mcp-steps.ts`), as
+  `language-apps.api.feature` does. Checked without Postgres by starting the mock with no override rows: the same 13
+  failed, and all passed with the Background.
 - Not taken: `language_apps_set_order` logs every key given, up to 500 (low). FR-011 asks for them; the keys passed
   REST's key pattern, and the write rate limit bounds the volume.
 

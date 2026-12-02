@@ -12,7 +12,7 @@ import { eventually, testDatabase } from './database';
 import { as, createTestContext, featurePath, type TestContext, type TestContextOptions } from './test-app';
 import { randomUUID } from 'node:crypto';
 import type { ContentItemRecord } from '@/features/content-items';
-import { pickLiveVersion } from '@/features/language-apps';
+import { languageAppOverridesFixtures, pickLiveVersion } from '@/features/language-apps';
 import { iconPath, packManifestPath } from '@/features/v2-format';
 import { childPointer, getAt, replaceAt } from '@/shared/json-pointer';
 import { FTM_APP_ID, ftmDefinitionFixture } from '@/features/apps';
@@ -848,6 +848,12 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
     const restMessages = messages((response.body as { error: { details?: unknown } }).error.details);
     expect(restMessages.length).toBeGreaterThan(0);
     expect(messages((result as { details?: unknown } | undefined)?.details)).toEqual(restMessages);
+  });
+
+  // The mock's override rows are mock-only (`db:seed` loads none), so a scenario that relies on them stores them first,
+  // as the REST scenarios do: they then run the same on Postgres (`npm run test:db`).
+  given('the language app overrides of the mock data are stored', async () => {
+    for (const row of languageAppOverridesFixtures()) await ctx.repositories.languageAppOverrides.put(row);
   });
 
   const storedOverride = (key: string) => {

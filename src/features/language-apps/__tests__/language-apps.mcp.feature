@@ -1,7 +1,11 @@
 Feature: Language app list read tool: language_apps_list (spec 039, CLT-236)
   The tool calls the spec 035 overrides service, so it answers what GET /api/languages/{code}/apps answers. In the mock
   data English has "ftm" (saved title, order 1) and "crwp:the-cat" (order 2); Spanish has "ftm" and a removed
-  "crwp:old-book".
+  "crwp:old-book". The Background stores those overrides, so the scenarios run the same on Postgres (`db:seed` loads
+  none).
+
+  Background:
+    Given the language app overrides of the mock data are stored
 
   @tool:language_apps_list
   Scenario: The tool returns what GET /api/languages/:code/apps returns, the code normalised as on REST (AC2)

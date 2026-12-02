@@ -2,7 +2,11 @@ Feature: Language app list write tools: set state, title and order, reset (spec 
   The writes call the spec 035 overrides service, as PUT/DELETE /api/languages/{code}/apps/... do, and answer the
   language's app list. In the mock data English has "ftm" (saved title "Feed The Monster (English)", order 1, by
   editor@curiouslearning.org) and "crwp:the-cat" (order 2); Spanish has a removed "crwp:old-book" whose packs are gone.
+  The Background stores those overrides, so the scenarios run the same on Postgres (`db:seed` loads none).
   Every write logs one "mcp tool write" line naming the language (languageCode) and the app (appKey), success or not.
+
+  Background:
+    Given the language app overrides of the mock data are stored
 
   @tool:language_apps_set_state
   Scenario: An app is switched off; the row records the token's owner (AC3)
