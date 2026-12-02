@@ -411,6 +411,12 @@ export function buildCms({
       await repos.mcpTokens.deleteByOwner(email);
       await session.deleteSessionsOf(email);
     },
+    onCleanupFailed: (email, error) => {
+      logger.warn('a re-added user\'s old tokens and sessions were not deleted (they are refused)', {
+        email,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    },
   });
 
   // The workflow that seeds a language from the English template: ordered steps, no triggers (src/workflows).

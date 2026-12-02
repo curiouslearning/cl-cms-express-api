@@ -80,6 +80,11 @@
     because they are older than the new entry (T011).
   - A removal and a re-add of one email at once: the removal's late clean-up can delete a session or token made after
     the re-add. The user signs in again; nothing is let through. No fix.
+  - A re-add's clean-up failing is logged and the re-add still answers 201 (T014): it only tidies, since T011 refuses
+    what it would delete. The winner's clean-up can also delete a session or token the user made in the same instant
+    (signed out once; accepted).
+  - A sign-in or token request that passed its checks before a removal but stores its row after a re-add resolves:
+    the user is allowlisted again and the role is read live, so nothing is gained (accepted).
 - **Delete-by-email ports**: `mcp_tokens.deleteByOwner` matches the email exactly and `sessions.deleteByEmail` ignores
   case. Both are called with the allowlist's canonical, lower-cased email, and both tables store that form, so they
   delete the same sessions and tokens. The Postgres sessions delete compares `lower(email)` for parity with the mock,

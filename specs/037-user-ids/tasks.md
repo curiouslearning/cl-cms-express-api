@@ -148,7 +148,16 @@ first and seen to fail.
 - [X] T013 Docs: the clean-up's failure modes and races, the email case contract of the delete-by-email ports, the
   sessions delete's scan, research line widths (T010 LOW, NITs). `docs`.
 
+- [X] T014 A re-add whose clean-up fails still answers the user (201), logging the failure: the clean-up only tidies
+  now (T011 refuses what it would delete), and a 500 made the admin's retry a misleading 409. Comments in
+  `users.service.ts` say the clean-up runs after the reactivation (re-check of T011–T012, LOW and NIT). `fix`.
+  - **Red first** `users.service.feature`: re-adding a removed email whose clean-up fails answers the user, reports the
+    failure, and the user is active.
+  - **Change**: `users.service.ts` (`onCleanupFailed` dep), `src/app.ts` (logs a warning); research R6 notes the
+    accepted lows (the winner's clean-up can sign out a session made in the same instant; a credential authorized
+    before a removal but stored after the re-add resolves with the live role).
+
 ## Dependencies
 
-T002 → T003 → T004 → T005 → T006 → T007 → T008 → T009 → T010 → T011 → T012 → T013. Sequential (shared
-files).
+T002 → T003 → T004 → T005 → T006 → T007 → T008 → T009 → T010 → T011 → T012 → T013 → T014.
+Sequential (shared files).

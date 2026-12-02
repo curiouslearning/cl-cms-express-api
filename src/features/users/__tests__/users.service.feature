@@ -43,3 +43,11 @@ Feature: Users service
     When two admins add "editor@curiouslearning.org" as a "user" at the same time
     Then one should be added and the other should fail as a conflict
     And the tokens and sessions of "editor@curiouslearning.org" should have been removed again after the reactivation
+
+  Scenario: A re-add whose clean-up fails still answers the user, and reports the failure (CLT-185)
+    Given "editor@curiouslearning.org" has been removed
+    And the clean-up of tokens and sessions fails
+    When "admin@curiouslearning.org" adds "editor@curiouslearning.org" as a "contributor"
+    Then the user should have the id "b1000000-0000-4000-8000-000000000002"
+    And the clean-up failure for "editor@curiouslearning.org" should have been reported
+    And the allowlist should be "admin@curiouslearning.org, contributor@curiouslearning.org, editor@curiouslearning.org"

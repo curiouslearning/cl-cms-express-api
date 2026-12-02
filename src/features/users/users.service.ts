@@ -28,9 +28,11 @@ export interface UsersServiceDeps {
   defaultAutoAddManifest?: () => Promise<string | null>;
   /**
    * Deletes what a user signs in or calls with (their tokens and sessions). Runs after a user is deactivated, and again
-   * before a removed user is added back, so nothing from before the removal comes back.
+   * after a removed user is reactivated, to tidy what is left from before (it is refused anyway, research R6).
    */
   onRemoved?: (email: string) => Promise<void>;
+  /** A re-add's clean-up failed; the re-add still succeeds (the leftovers are refused). Default: ignored. */
+  onCleanupFailed?: (email: string, error: unknown) => void;
   now?: () => Date;
   /** A new user's id (a UUID). */
   generateId?: () => string;
@@ -51,6 +53,7 @@ export function createUsersService({
   manifestExists,
   defaultAutoAddManifest = () => Promise.resolve(null),
   onRemoved = () => Promise.resolve(),
+  onCleanupFailed = () => undefined,
   now = () => new Date(),
   generateId = randomUUID,
 }: UsersServiceDeps): UsersService {
@@ -72,7 +75,12 @@ export function createUsersService({
    */
   const reactivate = async (email: string, entry: Reactivation): Promise<UserRecord | undefined> => {
     const row = await repository.reactivate(email, entry);
-    if (row) await onRemoved(email);
+    if (row) {
+      // Only tidying: a 500 here would hide that the user is back, and turn the admin's retry into a 409.
+      await onRemoved(email).catch((error: unknown) => {
+        onCleanupFailed(email, error);
+      });
+    }
     return row;
   };
 
@@ -114,7 +122,7 @@ export function createUsersService({
       await requireUser(email);
       // The row stays, deactivated, so the user's id keeps resolving (spec 037-user-ids). Deactivating first refuses
       // every credential at once and stops new sign-ins and tokens; what is left is then deleted. Should that fail, the
-      // leftovers stay refused, and a re-add deletes them before the user comes back.
+      // leftovers stay refused (and older than any later re-add's entry), and a re-add tidies them after reactivating.
       if (!(await repository.deactivate(email, { at: now(), by: by.id }))) throw new NotFoundError(`User ${email} not found`);
       await onRemoved(email);
     },

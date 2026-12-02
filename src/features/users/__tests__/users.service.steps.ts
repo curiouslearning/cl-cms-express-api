@@ -23,6 +23,8 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   let created: User | undefined;
   let error: unknown;
   let outcomes: PromiseSettledResult<User>[] = [];
+  let cleanupFails: boolean;
+  let reported: string[];
   /** For each email, whether it was active at each onRemoved call. */
   let removals: Map<string, boolean[]>;
 
@@ -31,6 +33,8 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     created = undefined;
     error = undefined;
     removals = new Map();
+    cleanupFails = false;
+    reported = [];
     repository = createMockUsersRepository();
     service = createUsersService({
       repository,
@@ -38,10 +42,22 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
       onRemoved: async (email) => {
         const active = (await repository.findByEmail(email))?.deactivatedAt === null;
         removals.set(email, [...(removals.get(email) ?? []), active]);
+        if (cleanupFails) throw new Error('the token store is down');
+      },
+      onCleanupFailed: (email) => {
+        reported.push(email);
       },
       now: () => clock,
       generateId: () => 'c3000000-0000-4000-8000-000000000001',
     });
+  });
+
+  given('the clean-up of tokens and sessions fails', () => {
+    cleanupFails = true;
+  });
+
+  and(/^the clean-up failure for "(.*)" should have been reported$/, (email: string) => {
+    expect(reported).toEqual([email]);
   });
 
   given(/^the clock reads "(.*)"$/, (iso: string) => {
