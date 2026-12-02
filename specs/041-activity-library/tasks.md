@@ -56,7 +56,7 @@ checked. Full suite, coverage and `test:db` run in CI. Each commit body carries 
 - [X] T007 [US1] (medium) Never drop tiers that do not fit the engine's kind: build books from every book slug and a
   game-level language list from every engine-level lang pack, whatever `hasCoreLevel` says (an engine re-uploaded with
   another core level must not hide uploads Publish still ships). `kind` stays a label. Service scenario; spec edge case.
-- [ ] T008 [US2] (medium) Requirements as CLT-129 applies them: the engine's list in force is shown for every engine
+- [X] T008 [US2] (medium) Requirements as CLT-129 applies them: the engine's list in force is shown for every engine
   (a book player's too), and each book shows its own list (additions and replacements on top of the engine's).
   Service and API scenarios; spec, data model and OpenAPI descriptions.
 - [ ] T009 [US1] (low) Sort with the shared root collation (`compareText`), not the host's locale.

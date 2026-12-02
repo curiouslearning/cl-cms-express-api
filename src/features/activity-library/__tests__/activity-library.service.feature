@@ -111,11 +111,13 @@ Feature: The activity library (CLT-132, F6)
       { "source": "built-in", "revision": null, "ruleCount": 4 }
       """
 
-  Scenario: A book player's detail gives each book its core versions and its own requirements
+  Scenario: A book player's detail gives the engine's list, and each book its core versions and its own list
+    CLT-129 checks a book against the engine's list plus the book's own additions and replacements (review T008).
     Given the engine "crwp" titled "Curious Reader" with a core level
     And "crwp" has the book "the-cat" titled "The Cat"
     And "crwp" has the book "my-family" titled "My Family"
     And "crwp" book "the-cat" has core versions 1, 2
+    And the requirements in force for "crwp" are "admin" revision "5" with 6 rules
     And the requirements in force for "crwp:the-cat" are "package" revision "3" with 2 rules
     When the detail of "crwp" is read
     Then the detail's book "the-cat" should have the core versions "v2, v1" and the requirements:
@@ -128,9 +130,8 @@ Feature: The activity library (CLT-132, F6)
       """
     And the detail's requirements should be:
       """
-      null
+      { "source": "admin", "revision": 5, "ruleCount": 6 }
       """
-    And the requirements should not have been asked for "crwp"
 
   Scenario: An engine with no list in force has no requirements; a reserved one has no settings
     Given the engine slug "letter-trace" is reserved

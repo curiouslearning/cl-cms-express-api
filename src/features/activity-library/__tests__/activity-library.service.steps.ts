@@ -41,7 +41,6 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   let detail: ActivityEngineDetail | undefined;
   let error: unknown;
   let requirements = new Map<string, RequirementsSummary>();
-  let asked: string[] = [];
   let languageApps = new Map<string, LanguageApp>();
   let checks = new Map<string, AppAssetCheck['status']>();
   let checked: string[] = [];
@@ -60,7 +59,6 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     languageNames: () => Promise.resolve(new Map(names)),
     requirementsOf: ({ engineSlug, coreSlug }) => {
       const key = coreSlug === null ? engineSlug : `${engineSlug}:${coreSlug}`;
-      asked.push(key);
       return Promise.resolve(requirements.get(key) ?? null);
     },
     appOf: (langCode, appKey) => Promise.resolve(languageApps.get(`${langCode}|${appKey}`)),
@@ -132,7 +130,6 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     detail = undefined;
     error = undefined;
     requirements = new Map();
-    asked = [];
     languageApps = new Map();
     checks = new Map();
     checked = [];
@@ -235,10 +232,6 @@ const steps: StepDefinitions = ({ given, when, then }) => {
       expect(book?.requirements).toEqual(JSON.parse(expected));
     },
   );
-
-  then(/^the requirements should not have been asked for "(.+)"$/, (key: string) => {
-    expect(asked).not.toContain(key);
-  });
 
   then(/^it should fail as "(.+)" with "(.+)"$/, (name: string, message: string) => {
     expectErrorNamed(error, name);

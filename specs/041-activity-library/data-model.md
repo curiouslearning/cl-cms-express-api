@@ -27,7 +27,8 @@ EngineSettings    { orientation, userType, cacheable, urlTemplate }
 ActivityBookDetail   ActivityBook + { versions: TierVersion[], requirements: RequirementsSummary|null }
 ActivityEngineDetail ActivityEngine (books replaced by ActivityBookDetail[]) +
                      { settings: EngineSettings|null, versions: TierVersion[], requirements: RequirementsSummary|null }
-                     (requirements: the engine's list for a game; null for a book player, whose lists are per book)
+                     (requirements: the engine's list in force, for every engine; a book's `requirements` is its own
+                      list, which CLT-129 applies on top of the engine's: review T008)
 ActivityLangApp   { appKey, state, title, visible, problems, packs }   (from LanguageApp)
 ActivityLangDetail {
   engine: { slug, title, kind }, book: { slug, title }|null,

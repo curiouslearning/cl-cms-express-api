@@ -5378,7 +5378,7 @@ components:
         engines: { type: array, items: { $ref: '#/components/schemas/ActivityEngine' } }
     RequirementsSummary:
       type: [object, 'null']
-      description: "CLT-129's list in force for an engine or a book; null when none is."
+      description: "A CLT-129 requirements list: where it comes from, its revision and its rule count; null when there is none."
       required: [source, revision, ruleCount]
       properties:
         source: { type: string, enum: [admin, import, package, built-in, dry-run] }
@@ -5404,7 +5404,10 @@ components:
             cacheable: { type: boolean }
             urlTemplate: { type: string }
         versions: { type: array, description: Every engine version, newest first., items: { $ref: '#/components/schemas/TierVersion' } }
-        requirements: { $ref: '#/components/schemas/RequirementsSummary' }
+        requirements:
+          description: "The engine's list in force (active version or built-in draft), for a game and a book player alike; null when none."
+          oneOf:
+            - $ref: '#/components/schemas/RequirementsSummary'
         books:
           type: array
           items:
@@ -5414,7 +5417,10 @@ components:
                 required: [versions, requirements]
                 properties:
                   versions: { type: array, description: Every core version, newest first., items: { $ref: '#/components/schemas/TierVersion' } }
-                  requirements: { $ref: '#/components/schemas/RequirementsSummary' }
+                  requirements:
+                    description: "The book's own active list, which CLT-129 applies on top of the engine's; null when the book has none."
+                    oneOf:
+                      - $ref: '#/components/schemas/RequirementsSummary'
     ActivityLangDetail:
       type: object
       required: [engine, book, language, versions, app, library]

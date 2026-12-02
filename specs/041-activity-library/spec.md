@@ -140,8 +140,8 @@ book player) each book with its core versions and requirements.
    first, each with its notes, size, file count, uploader and date, plus the engine settings and the requirements
    summary (its source, revision and rule count).
 2. **Given** an engine with no requirements list in force, **When** its detail is read, **Then** `requirements` is null.
-3. **Given** Curious Reader, **When** its detail is read, **Then** each book lists its core versions and its own
-   requirements summary, and the engine's languages list is empty.
+3. **Given** Curious Reader, **When** its detail is read, **Then** it gives the engine's list in force, and each book
+   lists its core versions and its own list (applied on top of the engine's), and the engine's languages list is empty.
 4. **Given** an unknown engine slug, **When** it is read, **Then** 404; a malformed slug, 400.
 
 ### User Story 3 - A language tier and how it uses the language library (Priority: P1)
@@ -213,7 +213,8 @@ needs from that language's library against what the library has.
 
 - **FR-010**: `GET /api/activity-library/{engine}` MUST answer the tree node plus: the engine settings (orientation,
   user type, cacheable, URL template; null when not initialized), the engine tier's versions newest first, each book's
-  core versions newest first, and the requirements summary of the engine (game) and of each book (book-player).
+  core versions newest first, the requirements summary of the engine's list in force (every engine, a book player's
+  too) and of each book's own list (CLT-129 checks a book against both together; review T008).
 - **FR-011**: A version MUST give id, version, notes, the ZIP's size in bytes, the extracted pack's bytes and file
   count (each null while unknown), whether it has an icon, the uploader and the date.
 - **FR-012**: A requirements summary MUST give the source, revision (null for a built-in draft) and rule count; null

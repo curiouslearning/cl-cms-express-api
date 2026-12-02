@@ -12,7 +12,10 @@ export interface ActivityLibraryDeps {
   contentItems: Pick<ContentItemsRepository, 'findAll'>;
   /** Display name by language code (the languages list). */
   languageNames: () => Promise<ReadonlyMap<string, string>>;
-  /** CLT-129's list in force for an engine (coreSlug null) or a book; null when none is. */
+  /**
+   * CLT-129's list for an engine (coreSlug null: the list in force) or a book (its own active list, applied on top of
+   * the engine's); null when there is none.
+   */
   requirementsOf: (scope: { engineSlug: string; coreSlug: string | null }) => Promise<RequirementsSummary | null>;
   /** The language's app-list entry (spec 029) for an app key (`engine` or `engine:book`); undefined when none. */
   appOf: (langCode: string, appKey: string) => Promise<LanguageApp | undefined>;
@@ -71,7 +74,8 @@ export function createActivityLibraryService(deps: ActivityLibraryDeps): Activit
             ? null
             : { orientation: record.orientation, userType: record.userType, cacheable: record.cacheable, urlTemplate: record.urlTemplate },
         versions: node.versions,
-        requirements: node.kind === 'game' ? await deps.requirementsOf({ engineSlug: slug, coreSlug: null }) : null,
+        // Every engine's list: CLT-129 checks a book against it plus the book's own list (review T008).
+        requirements: await deps.requirementsOf({ engineSlug: slug, coreSlug: null }),
         books,
       };
     },

@@ -84,9 +84,13 @@ export interface EngineSettings {
   urlTemplate: string;
 }
 
-/** A book with every core version and its requirements list in force. */
+/** A book with every core version and its own requirements list. */
 export interface ActivityBookDetail extends ActivityBook {
   versions: TierVersion[];
+  /**
+   * The book's own active list: additions and replacements CLT-129 applies on top of the engine's list (both together
+   * are what the book is checked against); null when the book has none.
+   */
   requirements: RequirementsSummary | null;
 }
 
@@ -96,7 +100,7 @@ export interface ActivityEngineDetail extends Omit<ActivityEngine, 'books'> {
   settings: EngineSettings | null;
   /** Every engine version, newest first. */
   versions: TierVersion[];
-  /** The engine's list in force (a game); null for a book player, whose lists are per book, or when none is in force. */
+  /** The engine's list in force (its active version or built-in draft), for a game and a book player; null when none. */
   requirements: RequirementsSummary | null;
   books: ActivityBookDetail[];
 }
