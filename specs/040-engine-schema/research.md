@@ -38,8 +38,9 @@
 
 ## R5. Fixtures
 
-- **Decision**: the FTM fixture app is linked to the `ftm` fixture engine. Local and mock data only (`db:seed` refuses
-  a non-local database); it lets the engine read be tried on a fresh local API. Production apps are linked by an admin.
+- **Decision**: the fixtures stay unlinked. A linked seed app would trip the down's guard, so every seeded-database
+  rollback scenario (spec 016) would need `--allow-data-loss`; and a seed must not pretend production is linked. The
+  scenarios link the FTM app to `ftm` themselves.
 
 ## R6. What stays out (spec follow-ups)
 

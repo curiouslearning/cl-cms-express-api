@@ -74,7 +74,7 @@ src/shared/db/rows.ts                         # uniqueViolationConstraint(error)
 src/features/apps/
   apps.schema.ts                              # engineSlug column + apps_engine_slug_unique
   apps.repository.ts / .mock.ts / .postgres.ts # 'engine-taken' outcome, findAppByEngine
-  apps.fixtures.ts                            # FTM app linked to ftm (local data)
+  apps.fixtures.ts                            # engineSlug: null (fixtures stay unlinked)
   apps.validation.ts                          # engineSlug on create/patch
   apps.service.ts                             # engineExists port, link rules, engineSchema(slug)
   apps.types.ts                               # AppSummary.engineSlug, EngineGameplaySchema

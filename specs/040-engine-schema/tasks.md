@@ -31,9 +31,10 @@ description: "Tasks for spec 040, one gameplay data schema per engine (API)"
   in `src/features/apps/apps.schema.ts`; generate the migration (`npm run db:generate -- --name app_engine_link`) with its
   down `drizzle/down/<tag>.sql` (drop constraint and column, `-- guard: column apps.engine_slug`); `uniqueViolationConstraint`
   in `src/shared/db/rows.ts`; `EngineTaken` outcome on `insertApp`/`updateApp` and `findAppByEngine` in
-  `apps.repository.ts`, `.mock.ts` and `.postgres.ts`; the FTM fixture linked to `ftm` in `apps.fixtures.ts`; every place that builds a whole `AppRecord`
+  `apps.repository.ts`, `.mock.ts` and `.postgres.ts`; `engineSlug: null` in `apps.fixtures.ts` (fixtures stay unlinked, research R5); the schema head in
+  `src/shared/db/__tests__/rollback.db.feature` and `scripts.db.feature`; every place that builds a whole `AppRecord`
   (`createApp`, test helpers) sets `engineSlug: null`.
-  Scenarios first in `apps.repository.feature` (+ `apps.repository.contract.ts`): the seed's FTM app is linked to `ftm`;
+  Scenarios first in `apps.repository.feature` (+ `apps.repository.contract.ts`): the seed links no app;
   a new app is unlinked; linking, re-linking to the same engine, unlinking; a second app on the same engine is
   `engine-taken` on insert and update and nothing is written; `findAppByEngine`; deleting the app frees the engine.
   Targeted tests: `src/features/apps/__tests__/apps.repository.steps.ts`, `src/shared/db/__tests__/migrations.service.steps.ts`.
@@ -65,7 +66,7 @@ description: "Tasks for spec 040, one gameplay data schema per engine (API)"
 ## Phase 4: User Story 3 — AI clients see an app's engine (P2)
 
 - [ ] T004 [P] [US3] `engineSlug` in the MCP `apps_list` output schema and description (`src/features/apps/mcp/`),
-  `docs/mcp-tools.md`. Scenario first in `apps.mcp.feature`: `apps_list` returns the FTM app with `engineSlug: "ftm"`.
+  `docs/mcp-tools.md`. Scenario first in `apps.mcp.feature`: `apps_list` returns `engineSlug` (null, then `"ftm"` once linked).
   Targeted tests: `src/features/apps/__tests__/apps.mcp.api.steps.ts`, the MCP catalogue test
   (`src/features/mcp/__tests__`).
 

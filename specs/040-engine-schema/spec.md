@@ -72,8 +72,8 @@ Not in this repository: the web app (Game library schema panel, the link in the 
   activations, documents and public URLs. A nullable `engineSlug` on the app links it to one engine; an engine has at
   most one app. Existing apps start unlinked (`engineSlug: null`); an admin links each once (`PATCH /api/apps/{id}`).
   Nothing is linked automatically: app names ("Feed The Monster") and engine slugs (`ftm`) do not reliably match, and a
-  wrong link would show an engine the wrong schema. The local fixtures link the FTM fixture app to `ftm` (development
-  data only).
+  wrong link would show an engine the wrong schema. The fixtures stay unlinked too, so a seeded database still rolls
+  back without `--allow-data-loss` (the down's guard).
 - Q: Can a link change? → A: Yes. An admin can move an app to another (free) engine or unlink it (`engineSlug: null`);
   the schemas and documents do not move or change. Deleting an app frees its engine. Engines cannot be deleted
   (no route), so a link never points at a missing engine through this API.
@@ -135,7 +135,7 @@ by app id.
 
 **Why this priority**: The engine-level read is what clients of F8, F7 and F28 call; without it the link is invisible.
 
-**Independent Test**: `GET /api/engines/ftm/schema` with the seeded link returns the FTM app and its active schema
+**Independent Test**: after linking the seeded FTM app to `ftm`, `GET /api/engines/ftm/schema` returns the FTM app and its active schema
 version.
 
 **Acceptance Scenarios**:
@@ -163,7 +163,7 @@ app.
 
 **Acceptance Scenarios**:
 
-1. **Given** the seeded link, **When** an MCP client calls `apps_list`, **Then** each app carries `engineSlug` (a slug or
+1. **Given** the FTM app linked to `ftm`, **When** an MCP client calls `apps_list`, **Then** each app carries `engineSlug` (a slug or
    null), and the tool's description says what it means.
 
 ### Edge Cases

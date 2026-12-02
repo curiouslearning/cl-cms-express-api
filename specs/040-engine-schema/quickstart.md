@@ -1,9 +1,12 @@
 # Quickstart: One gameplay data schema per engine
 
-On a local API with the mocks (`DATA_SOURCE=mock npm run dev`, mock sign-in) the FTM fixture app is already linked to
-`ftm`.
+On a local API with the mocks (`DATA_SOURCE=mock npm run dev`, mock sign-in, as an admin):
 
 ```bash
+# Admin: link the seeded FTM app to the ftm engine
+curl -b cookies.txt -X PATCH http://localhost:5713/api/apps/40000000-0000-4000-8000-000000000001 \
+  -H 'content-type: application/json' -d '{ "engineSlug": "ftm" }'
+
 # Any signed-in role: the engine's schema
 curl -b cookies.txt http://localhost:5713/api/engines/ftm/schema
 # → { "engineSlug": "ftm", "app": { "name": "Feed The Monster", … }, "schema": { "revision": 1, … } }
