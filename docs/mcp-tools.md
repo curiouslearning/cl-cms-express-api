@@ -16,7 +16,7 @@ tool's definition, or when no scenario carries the tool's `@tool:<name>` tag.
   `destructiveHint`; a tool that is safe to repeat sets `idempotentHint`.
 - **Writes** are logged once per call as `mcp tool write` with the tool, the token id, the affected asset ids
   (`assetIds`), any other subject the tool names (a snapshot's id as `snapshotId`, a language as `languageCode`, an
-  engine as `engineSlug`, a schema app as `appId` and its document as `contentId`) and whether it succeeded. Inputs, emails and tokens are never logged. This is the operational log, not an audit trail.
+  engine as `engineSlug`, a schema app as `appId` and its document as `contentId`, a language app as `appKey`) and whether it succeeded. Inputs, emails and tokens are never logged. This is the operational log, not an audit trail.
 
 ## Error codes
 
@@ -182,9 +182,9 @@ A feature publishes tools as one `ToolModule`; the registry never imports a feat
 5. **Annotations.** `readOnlyHint` for a read tool, `destructiveHint` for a delete, `idempotentHint` when repeating is
    safe. The registry refuses an inconsistent set at start-up.
 6. **`ctx.touched(ids, as?)`.** Call it with what a write is about; the write log line carries it. Without `as` the
-   ids are asset ids (`assetIds`). For another subject pass a field name `<x>Id`, `<x>Code` or `<x>Slug`
+   ids are asset ids (`assetIds`). For another subject pass a field name `<x>Id`, `<x>Code`, `<x>Slug` or `<x>Key`
    (`TouchedField`): `ctx.touched([id], 'snapshotId')`, `ctx.touched([code], 'languageCode')`,
-   `ctx.touched([slug], 'engineSlug')`. One
+   `ctx.touched([slug], 'engineSlug')`, `ctx.touched([key], 'appKey')`. One
    value is logged as a string, several as a list. Any other name (`tokenId`, `email`, ...) throws: the call answers
    `INTERNAL`. No registry change is needed for a new subject.
 7. **Status changes.** A record with a state machine (`src/shared/state-machine`) gets its `<domain>_change_status`

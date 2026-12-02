@@ -496,8 +496,8 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
       expect(line['tokenId']).toBe(tool?.tokenId);
       expect(line['ok']).toBe(true);
       const ids = (line['assetIds'] as unknown[] | undefined) ?? [];
-      // Asset ids, or a named subject (`snapshotId`, `languageCode`, `engineSlug`, ...: a string, or a list of them).
-      const subjects = Object.entries(line).filter(([key, value]) => key !== 'tokenId' && /(Id|Code|Slug)$/.test(key) && (typeof value === 'string' || (Array.isArray(value) && value.length > 0)));
+      // Asset ids, or a named subject (`snapshotId`, `languageCode`, `engineSlug`, `appKey`, ...: a string, or a list of them).
+      const subjects = Object.entries(line).filter(([key, value]) => key !== 'tokenId' && /(Id|Code|Slug|Key)$/.test(key) && (typeof value === 'string' || (Array.isArray(value) && value.length > 0)));
       expect({ tool: name, ids: ids.length > 0 || subjects.length > 0 }).toEqual({ tool: name, ids: true });
     }
   });

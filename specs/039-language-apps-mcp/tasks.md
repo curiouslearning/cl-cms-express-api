@@ -33,7 +33,7 @@ description: "Tasks for spec 039, language app list MCP tools (API)"
 
 ## Phase 2: Foundation
 
-- [ ] T002 The write log accepts an `<x>Key` subject (FR-011, research R4): a scenario in
+- [X] T002 The write log accepts an `<x>Key` subject (FR-011, research R4): a scenario in
   `src/features/mcp/__tests__/mcp.registry.service.feature` (a handler records `appKey`; the line carries it; `email`
   still throws), then widen `TOUCHED_FIELD`/`TouchedField` in `src/features/mcp/mcp.registry.ts`; the subject check in
   `test/support/mcp-steps.ts` accepts `Key`; `docs/mcp-tools.md` (Conventions, "Add a tool module" step 6) names it.
