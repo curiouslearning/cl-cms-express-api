@@ -197,6 +197,16 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     await ctx.repositories.users.deactivate(email, { at: new Date(), by: MOCK_USER_IDS.admin });
   });
 
+  then(/^the user id "(.*)" should stand for "(.*)", (active|removed)$/, async (id: string, email: string, state: string) => {
+    expect(await ctx.usersById([id])).toEqual([{ id, email, active: state === 'active' }]);
+  });
+
+  then(/^the response field "([^"]*)" should be a new user id$/, (path: string) => {
+    const value = field(path);
+    expect(value).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    expect(Object.values(MOCK_USER_IDS)).not.toContain(value);
+  });
+
   given(/^"(.*)" now has the role "(.*)"$/, async (email: string, role: string) => {
     const known = ROLES.find((r) => r === role);
     if (!known) throw new Error(`Unknown role ${role}`);

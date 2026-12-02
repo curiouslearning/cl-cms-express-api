@@ -43,8 +43,6 @@ export function createMockUsersRepository(seed: UserRecord[] = usersFixtures()):
       return Promise.resolve(structuredClone(row));
     },
 
-    deleteByEmail: (email) => Promise.resolve(rows.delete(email.toLowerCase())),
-
     reassignAutoAddManifest: (fromId, toId) => {
       for (const row of rows.values()) {
         if (row.autoAddManifest === fromId) row.autoAddManifest = toId;

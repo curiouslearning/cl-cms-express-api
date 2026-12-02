@@ -103,14 +103,6 @@ export const usersRepositoryContract =
       expect(result).toBeUndefined();
     });
 
-    when(/^I remove "(.*)"$/, async (email: string) => {
-      result = await repo.deleteByEmail(email);
-    });
-
-    then(/^the removal should report (true|false)$/, (expected: string) => {
-      expect(result).toBe(expected === 'true');
-    });
-
     const ADMIN_ID = 'b1000000-0000-4000-8000-000000000001';
     const entry = (role: Role, addedBy: string, at: string) => ({
       role,

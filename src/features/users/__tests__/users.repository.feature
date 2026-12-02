@@ -45,13 +45,6 @@ Feature: Users (allowlist) repository contract
     When I change the role of "nobody@example.org" to "admin"
     Then the update should return nothing
 
-  Scenario: Removing a user, whatever the case of the email
-    When I remove "CONTRIBUTOR@curiouslearning.org"
-    Then the removal should report true
-    And the allowlisted emails should be "admin@curiouslearning.org, editor@curiouslearning.org"
-    When I remove "contributor@curiouslearning.org"
-    Then the removal should report false
-
   Scenario: Auto-add targets are reassigned when a manifest goes away
     When I reassign the auto-add target "a0000000-0000-4000-8000-000000000004" to "a0000000-0000-4000-8000-000000000001"
     Then "contributor@curiouslearning.org" should auto-add to "a0000000-0000-4000-8000-000000000001"

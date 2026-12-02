@@ -42,9 +42,6 @@ export function createPostgresUsersRepository(db: Database): UsersRepository {
           .returning()
       )[0],
 
-    deleteByEmail: async (email) =>
-      (await db.delete(usersTable).where(eq(usersTable.email, email.toLowerCase())).returning()).length > 0,
-
     reassignAutoAddManifest: async (fromId, toId) => {
       await db.update(usersTable).set({ autoAddManifest: toId }).where(eq(usersTable.autoAddManifest, fromId));
     },

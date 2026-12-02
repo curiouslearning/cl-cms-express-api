@@ -5,3 +5,33 @@ Feature: Users service
     Given the clock reads "2026-10-01T09:00:00.000Z"
     When "admin@example.org" adds "new@example.org" as a "contributor"
     Then the user should have been added by "admin@example.org" at "2026-10-01T09:00:00.000Z"
+
+  Scenario: A new user gets a new id (CLT-185)
+    When "admin@curiouslearning.org" adds "new@example.org" as a "user"
+    Then the user should have the id "c3000000-0000-4000-8000-000000000001"
+
+  Scenario: Removing a user deletes their tokens first, then deactivates them with when and by whom (CLT-185)
+    Given the clock reads "2026-12-02T10:00:00.000Z"
+    When the admin removes "editor@curiouslearning.org"
+    Then the tokens of "editor@curiouslearning.org" should have been removed while they were still active
+    And "editor@curiouslearning.org" should be deactivated at "2026-12-02T10:00:00.000Z" by "b1000000-0000-4000-8000-000000000001"
+    And the allowlist should be "admin@curiouslearning.org, contributor@curiouslearning.org"
+
+  Scenario: A removed user is not found, and cannot be removed twice (CLT-185)
+    Given "editor@curiouslearning.org" has been removed
+    When the admin reads "editor@curiouslearning.org"
+    Then it should fail as not found
+    When the admin removes "editor@curiouslearning.org"
+    Then it should fail as not found
+
+  Scenario: Re-adding a removed email brings back the same user with the new entry (CLT-185)
+    Given "editor@curiouslearning.org" has been removed
+    And the clock reads "2026-12-02T12:00:00.000Z"
+    When "admin@curiouslearning.org" adds "editor@curiouslearning.org" as a "contributor"
+    Then the user should have the id "b1000000-0000-4000-8000-000000000002"
+    And the user should have been added by "admin@curiouslearning.org" at "2026-12-02T12:00:00.000Z"
+    And the allowlist should be "admin@curiouslearning.org, contributor@curiouslearning.org, editor@curiouslearning.org"
+
+  Scenario: Adding an active email conflicts (CLT-185)
+    When "admin@curiouslearning.org" adds "editor@curiouslearning.org" as a "user"
+    Then it should fail as a conflict

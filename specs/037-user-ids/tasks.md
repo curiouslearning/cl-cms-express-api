@@ -65,7 +65,7 @@ first and seen to fail.
     `users.auth.mock.ts`, `users/index.ts`, session service/types, `mcp-tokens.principal.ts`, `src/app.ts` (directory,
     `Cms.usersById`), test fixtures that build a `CurrentUser`; `docs/openapi.yaml` (`SessionUser.id`).
 
-- [ ] T005 [US2, US3] Remove deactivates, re-add reactivates; the `User` read model's id (FR-005, FR-007, FR-008,
+- [X] T005 [US2, US3] Remove deactivates, re-add reactivates; the `User` read model's id (FR-005, FR-007, FR-008,
   FR-011, FR-012). `feat`.
   - **Red first** `users.service.feature`: remove records the caller's id and time and runs `onRemoved` first;
     removing a removed user is not found; re-adding a removed email answers the old id with the new entry; adding an
