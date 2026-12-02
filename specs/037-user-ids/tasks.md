@@ -95,7 +95,7 @@ first and seen to fail.
 
 ## Phase 5: Review fixes
 
-- [ ] T007 Seeded rollback scenarios past 0030 remove the users first, so each still checks its own guard (T006 HIGH).
+- [X] T007 Seeded rollback scenarios past 0030 remove the users first, so each still checks its own guard (T006 HIGH).
   `test`.
   - **Change**: `rollback.db.feature`: "And the users are removed" in the 0014, 0021 (outline), 0022, 0023, 0024, 0025,
     0026 and 0028 data-loss scenarios. test:db runs in CI.

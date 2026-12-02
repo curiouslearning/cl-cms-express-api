@@ -46,6 +46,7 @@ Feature: Rolling migrations back on Postgres (spec 016)
 
   Scenario: A seeded database rolls back past 0014 only with data loss allowed (spec 017, research R15)
     Given the database is migrated and seeded
+    And the users are removed
     When I roll back to "0013_session-profile"
     Then it should be refused with exit code 3 and "column apps.active_schema_id (0014_schema_builder)"
     And the refusal should mention "table app_schema_versions (0014_schema_builder)"
@@ -66,6 +67,7 @@ Feature: Rolling migrations back on Postgres (spec 016)
 
   Scenario: Once Claude has registered, rolling 0022 back needs the flag (spec 025)
     Given the database is migrated and seeded
+    And the users are removed
     And an OAuth client "c-1" is registered
     When I roll back to "0021_language-status"
     Then it should be refused with exit code 3 and "table mcp_oauth_clients (0022_mcp_oauth)"
@@ -76,6 +78,7 @@ Feature: Rolling migrations back on Postgres (spec 016)
 
   Scenario: Once an upload recorded its pack, rolling 0023 back needs the flag (spec 028)
     Given the database is migrated and seeded
+    And the users are removed
     And a content item records an extracted pack of 1200 bytes
     When I roll back to "0022_mcp_oauth"
     Then it should be refused with exit code 3 and "column content_items.pack_bytes (0023_content_item_pack_stats)"
@@ -92,6 +95,7 @@ Feature: Rolling migrations back on Postgres (spec 016)
 
   Scenario: An engine with caching turned off makes the rollback of 0024 need the flag (spec 029)
     Given the database is migrated and seeded
+    And the users are removed
     And the engine "ftm" is not cacheable
     When I roll back to "0023_content_item_pack_stats"
     Then it should be refused with exit code 3 and "column engines.cacheable (0024_engine_cacheable)"
@@ -102,6 +106,7 @@ Feature: Rolling migrations back on Postgres (spec 016)
 
   Scenario: A saved app override makes the rollback of 0025 need the flag (spec 029)
     Given the database is migrated and seeded
+    And the users are removed
     And an app override for "en" "ftm" is stored
     When I roll back to "0024_engine_cacheable"
     Then it should be refused with exit code 3 and "table language_app_overrides (0025_language_app_overrides)"
@@ -112,6 +117,7 @@ Feature: Rolling migrations back on Postgres (spec 016)
 
   Scenario: Once a game and a book have a requirements list, rolling 0026 back needs the flag (CLT-129)
     Given the database is migrated and seeded
+    And the users are removed
     And requirements lists are saved for the engine "crwp" and its book "my-family"
     When I roll back to "0025_language_app_overrides"
     Then it should be refused with exit code 3 and "table engine_requirement_versions (0026_requirements)"
@@ -122,6 +128,7 @@ Feature: Rolling migrations back on Postgres (spec 016)
 
   Scenario: Once a library file's size is kept, rolling 0028 back needs the flag (CLT-130)
     Given the database is migrated and seeded
+    And the users are removed
     And the image of the letter "a" in "en" is stored with 300 bytes
     When I roll back to "0027_revisions"
     Then it should be refused with exit code 3 and "column graphemes.image_bytes (0028_library_file_sizes)"
@@ -158,6 +165,7 @@ Feature: Rolling migrations back on Postgres (spec 016)
 
   Scenario Outline: A language an editor changed makes the rollback of 0021 need the flag, naming the column
     Given the database is migrated and seeded
+    And the users are removed
     And the language "es" has <column> "<value>"
     When I roll back to "0020_library_snapshots"
     Then it should be refused with exit code 3 and "column languages.<column> (0021_language-status)"
