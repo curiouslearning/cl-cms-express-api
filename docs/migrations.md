@@ -170,4 +170,6 @@ default fills existing rows and the previous image's inserts) and turns removal 
 `deactivated_by`). Every database with users holds ids, so rolling it back always needs `--allow-data-loss`: keep the schema
 forward. The previous image does not read `deactivated_at`: after an **image** rollback over this migration, users the new
 image removed are allowlisted again on the old image, so remove each of them again there (`DELETE /api/users/{email}`, which
-deletes the row). A schema rollback with the flag has the same effect, and needs the same clean-up.
+deletes the row). A schema rollback with the flag has the same effect, and needs the same clean-up. The same holds while old
+and new images serve side by side during a rollout: removing a user through the new image deletes their tokens and sessions at
+once, but the old image would still let them sign in again, so remove users only once the new image takes all traffic.

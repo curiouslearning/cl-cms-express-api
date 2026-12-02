@@ -41,7 +41,7 @@
 - It does **not** know `deactivated_at`: a user deactivated by the new image would be treated as allowlisted again if
   the image were rolled back while the schema stays forward. This is accepted (an emergency path, a small staff list)
   and documented in `docs/migrations.md`: after an image rollback over this migration, remove deactivated users again
-  through the previous image. Making deactivation visible to the old code (e.g. rewriting the email or role) was
+  through the previous image; during a rollout, remove users only once the new image takes all traffic (review, T009). Making deactivation visible to the old code (e.g. rewriting the email or role) was
   rejected: it would break re-adding by email and the role model.
 
 ## R5 · Where "active" is decided

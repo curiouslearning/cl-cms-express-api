@@ -11,7 +11,8 @@ export const TEST_SEED_NOTE = 'Test environment admin (MIGRATION.md M23)';
 
 /**
  * Adds every test admin that is not on the allowlist yet. An existing entry is left exactly as it is (its role may
- * have been changed on purpose, or it may have been removed on purpose: a deactivated row stays deactivated). Returns the emails it added; a second run adds nothing.
+ * have been changed on purpose, or it may have been removed on purpose: a deactivated row stays deactivated).
+ * Returns the emails it added; a second run adds nothing.
  */
 export async function ensureTestAllowlist(
   repository: UsersRepository,

@@ -109,7 +109,7 @@ first and seen to fail.
   - **Change**: `session.repository.ts` (+ mock, Postgres), the session module's `deleteSessionsOf`, `users.service.ts`,
     `src/app.ts` (`onRemoved` also deletes sessions); spec Clarifications and research R6.
 
-- [ ] T009 Docs: removing users during a rollout, the seed's ids on an existing database, long comment lines (T006
+- [X] T009 Docs: removing users during a rollout, the seed's ids on an existing database, long comment lines (T006
   LOW, NITs). `docs`.
   - **Change**: `docs/migrations.md` (old and new images side by side: the old one ignores `deactivated_at`, so a
     removal takes full effect only at 100% of traffic; sessions and tokens are deleted either way), `quickstart.md`,

@@ -22,7 +22,8 @@ export const byEmail = (a: UserRecord, b: UserRecord): number => a.email.localeC
 
 /**
  * Data-access port for the CMS users. Emails are stored lower-cased; lookups and writes lower-case the email they are
- * given. Reads answer every row, active or deactivated (`isActive`); users are never deleted (spec 037-user-ids). Implementations: `users.repository.mock.ts` and `users.repository.postgres.ts`; both pass
+ * given. Reads answer every row, active or deactivated (`isActive`); users are never deleted (spec 037-user-ids).
+ * Implementations: `users.repository.mock.ts` and `users.repository.postgres.ts`; both pass
  * `__tests__/users.repository.feature`.
  */
 export interface UsersRepository {
