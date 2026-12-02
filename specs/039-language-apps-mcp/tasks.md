@@ -78,7 +78,7 @@ description: "Tasks for spec 039, language app list MCP tools (API)"
 - [X] T009 (low) An app key whose book slug is 32+ characters was masked in the write log as token-shaped: the log keeps
   slug-shaped runs in `appKey` (one or a list), as it does in request paths (`src/shared/http/logging.ts`, scenarios
   in `logging.service.feature`).
-- [ ] T010 (nit) Tests: a contributor's `edit` token is refused all four writes (SC-003, literal); the new
+- [X] T010 (nit) Tests: a contributor's `edit` token is refused all four writes (SC-003, literal); the new
   `an admin sends PUT` step is used (a title saved through REST is reset by the tool).
 - [ ] T011 (nit) FR-011 and the contract say the write line names the language and app once the input is valid (an
   input refused by the schema reaches no handler, and inputs are never logged).

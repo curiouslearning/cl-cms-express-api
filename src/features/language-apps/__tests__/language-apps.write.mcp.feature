@@ -100,13 +100,24 @@ Feature: Language app list write tools: set state, title and order, reset (spec 
     Then the result is an error "FORBIDDEN"
     And the stored override "en/ftm" is state "on", title "Feed The Monster (English)", order 1, by "editor@curiouslearning.org"
 
-  @tool:language_apps_set_state
-  Scenario: A contributor's edit token is refused the writes
+  @tool:language_apps_set_state @tool:language_apps_set_title @tool:language_apps_set_order @tool:language_apps_reset
+  Scenario: A contributor's edit token sees none of the four writes and is refused each (SC-003)
     Given an "edit" token owned by a "contributor"
     When I list the tools
-    Then the listed tools should not include "language_apps_set_state"
+    Then the listed tools should include "language_apps_list"
+    And the listed tools should not include "language_apps_set_state"
+    And the listed tools should not include "language_apps_set_title"
+    And the listed tools should not include "language_apps_set_order"
+    And the listed tools should not include "language_apps_reset"
     When I call the tool "language_apps_set_state" with {"language":"en","appKey":"ftm","state":"off"}
     Then the result is an error "FORBIDDEN"
+    When I call the tool "language_apps_set_title" with {"language":"en","appKey":"ftm","title":"X"}
+    Then the result is an error "FORBIDDEN"
+    When I call the tool "language_apps_set_order" with {"language":"en","appKeys":["crwp:the-cat","ftm"]}
+    Then the result is an error "FORBIDDEN"
+    When I call the tool "language_apps_reset" with {"language":"en","appKey":"ftm"}
+    Then the result is an error "FORBIDDEN"
+    And the stored override "en/ftm" is state "on", title "Feed The Monster (English)", order 1, by "editor@curiouslearning.org"
 
   @tool:language_apps_set_order
   Scenario: A new order of every app that is not removed is saved (AC5)
@@ -179,3 +190,14 @@ Feature: Language app list write tools: set state, title and order, reset (spec 
     When I call the tool "language_apps_reset" with {"language":"en","appKey":"ftm"}
     Then the result is an error "FORBIDDEN"
     And the stored override "en/ftm" is state "on", title "Feed The Monster (English)", order 1, by "editor@curiouslearning.org"
+
+  @tool:language_apps_reset
+  Scenario: A title saved through the Apps tab's route is reset by the tool, and both agree on the result
+    Given an "edit" token owned by a "user"
+    And an admin sends PUT "/api/languages/en/apps/crwp:the-cat/title" with {"title":"The Cat Book"}
+    When I call the tool "language_apps_list" with {"language":"en"}
+    Then the result "apps.1.title" equals "The Cat Book"
+    When I call the tool "language_apps_reset" with {"language":"en","appKey":"crwp:the-cat"}
+    Then the result equals the REST response of GET "/api/languages/en/apps"
+    And the result "apps.1.title" equals "The Cat"
+    And there is no stored override "en/crwp:the-cat"
