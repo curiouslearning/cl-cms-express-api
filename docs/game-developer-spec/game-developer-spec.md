@@ -877,7 +877,8 @@ curl --fail-with-body -sS --max-time 900 https://<cms-api>/api/content-items \
 - `icon` is **required** (true PNG, at most 2 MB, 4.3).
 - `langCode` MUST already exist in the CMS; an unknown code is refused (ask Curious Learning to add the language).
 - Layout B: add `--form-string bookSlug=<coreSlug>` (required for a 3-tier engine, refused for a 2-tier one).
-- The engine (and, for Layout B, the core) MUST have been uploaded first.
+- The engine MUST have been uploaded first, and, for Layout B, the core slug reserved. A language pack uploaded before
+  its core ZIP is accepted, but its app is left out of Publish until the core ZIP is there: upload the core first.
 
 ### 11.7 Check your upload
 

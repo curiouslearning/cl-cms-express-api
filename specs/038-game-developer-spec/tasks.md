@@ -72,7 +72,7 @@ Commit subjects: `<type>(game-developer-spec): <TaskID> <summary> (CLT-131)`, bo
   send any engine setting, even unchanged (403). Docs only.
 - [X] T009 [Nit 1] Section 7.5: the 1,024-byte limit is on the stored path `static/packs/<packId>/files/<path>`
   (about 968 bytes of ZIP path), not on the ZIP path itself. Docs only.
-- [ ] T010 [Nit 2] Section 11.6: a language pack needs the engine uploaded and the core slug reserved; the core ZIP
+- [X] T010 [Nit 2] Section 11.6: a language pack needs the engine uploaded and the core slug reserved; the core ZIP
   must be there before Publish, not before the language upload. Docs only.
 - [ ] T011 [Nit 3] A scenario checks that each document's body version line and first changelog entry match its front
   matter, so a version bump cannot leave a stale copy. Targeted tests: the feature's tests.
