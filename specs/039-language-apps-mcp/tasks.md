@@ -68,8 +68,15 @@ description: "Tasks for spec 039, language app list MCP tools (API)"
 
 ## Phase 7: Review
 
-- [ ] T007 Independent review (code-reviewer agent, incl. a security look at edit vs upload scopes); its real findings
+- [X] T007 Independent review (code-reviewer agent, incl. a security look at edit vs upload scopes); its real findings
   become tasks T008+, each its own commit; the verdict recorded here.
+  - **Verdict (2026-12-02)**: PASS WITH FINDINGS: no high or medium. Scopes hold: `mayCall` needs an `edit` token and
+    an editor role for every write, `compile()` refuses a write marked read-only, `callTool` re-checks on each call, and
+    an `upload` token or a contributor's `edit` token gets `FORBIDDEN` on all four writes. The row is stamped with the
+    token owner's email (strict inputs carry no identity). Inputs are REST's schemas; the output schema matches
+    `LanguageApp` (open `problems`, nullable `icon`/`engine`/`userType`). Titles carry `TYPED_TEXT`; nothing reaches
+    Publish, rollback or pack versions. Findings: 3 low, 2 nits, fixed in T008 to T011 except the order's key list
+    (not taken, below).
 
 ## Phase 8: Review findings (code-reviewer, 2026-12-02: PASS WITH FINDINGS, 0 high, 0 medium, 3 low, 2 nits)
 
