@@ -59,9 +59,32 @@ Commit subjects: `<type>(game-developer-spec): <TaskID> <summary> (CLT-131)`, bo
 
 ## Phase 7: Review
 
-- [ ] T007 Independent review (code-reviewer agent); each real finding becomes its own task below, one commit each.
+- [X] T007 Independent review (code-reviewer agent); each real finding becomes its own task below, one commit each.
+  Verdict 2026-12-02: changes requested, no blocking finding. Code, security (no request-derived path), error mapping,
+  caching, the image and the shared test files clean; the spec text matches `src/` on every claim checked, and no
+  MUST / MUST NOT rule of the three parent-app documents was dropped. One should-fix and six nits; the browser check
+  of `text/markdown` (nit 7) is left as a manual check for the PR.
+
+## Phase 8: Review findings
+
+- [ ] T008 [Should fix] Section 11.4: the CMS does not check `urlTemplate` or `userType` at upload (a bad value hides
+  every app of the engine at Publish, and only staff can fix it), and later uploads with an `upload` token MUST NOT
+  send any engine setting, even unchanged (403). Docs only.
+- [ ] T009 [Nit 1] Section 7.5: the 1,024-byte limit is on the stored path `static/packs/<packId>/files/<path>`
+  (about 968 bytes of ZIP path), not on the ZIP path itself. Docs only.
+- [ ] T010 [Nit 2] Section 11.6: a language pack needs the engine uploaded and the core slug reserved; the core ZIP
+  must be there before Publish, not before the language upload. Docs only.
+- [ ] T011 [Nit 3] A scenario checks that each document's body version line and first changelog entry match its front
+  matter, so a version bump cannot leave a stale copy. Targeted tests: the feature's tests.
+- [ ] T012 [Nit 4] Dockerfile: copy the spec folder into the build stage after `npm run build`, so a spec edit no
+  longer re-runs the Vite build. Targeted tests: the container scenarios.
+- [ ] T013 [Nit 5] `src/server.ts`: a `DeveloperSpecLoadError` at start-up is one `start-up failed` log line and exit 1,
+  like configuration and database failures, not a stack trace. Targeted tests: the container scenarios (static
+  check of the server entry).
+- [ ] T014 [Nit 6] Retitle the API scenario "A malformed id is 400 …": the safety comes from the catalogue design, not
+  from what the scenario checks. Targeted tests: the feature's tests.
 
 ## Dependencies
 
-T001 → T002 → T003 → T004 → T005 → T006 → T007. T003 loads the real documents, so it follows T002; T004 and T005
+T001 → T002 → T003 → T004 → T005 → T006 → T007 → T008 … T014 (independent of each other). T003 loads the real documents, so it follows T002; T004 and T005
 both need the loader.
