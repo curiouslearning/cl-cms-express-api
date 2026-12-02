@@ -91,7 +91,7 @@ description: "Tasks for spec 040, one gameplay data schema per engine (API)"
 - [X] T008 SC-004: a seeded database with a linked app rolls 0030 back only with `--allow-data-loss`
   (`src/shared/db/__tests__/rollback.db.feature` + a step in `rollback.db.steps.ts`). Runs in `test:db` (CI only in fast
   mode). Targeted tests: typecheck of the steps file.
-- [ ] T009 A trimmed engine slug is linked as trimmed (scenario in `apps.engine-link.api.feature`), and
+- [X] T009 A trimmed engine slug is linked as trimmed (scenario in `apps.engine-link.api.feature`), and
   `ENGINE_ALREADY_LINKED` is in the Error code enum and the `Conflict` response's description (`docs/openapi.yaml`).
   Targeted tests: `apps.engine-link.api.steps.ts`, `src/shared/http/__tests__/contract`.
 - Not fixed (nit, recorded): on create, a taken engine is reported before a taken name (the service checks the link

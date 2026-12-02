@@ -45,6 +45,17 @@ Feature: Linking a schema app to its engine (spec 040, CLT-133)
       { "name": "Cat books", "engineSlug": "crwp", "schemaStatus": "needs-import" }
       """
 
+  Scenario: An engine slug is trimmed before it is checked and stored
+    Given I am signed in as an admin
+    When I PATCH "/api/apps/40000000-0000-4000-8000-000000000001" with:
+      """
+      { "engineSlug": "  ftm  " }
+      """
+    Then the response status should be 200
+    And the response field "engineSlug" should equal "ftm"
+    When I GET "/api/engines/ftm/schema"
+    Then the response field "app.name" should equal "Feed The Monster"
+
   Scenario: An engine linked to an app cannot be linked to another; nothing changes
     Given I am signed in as an admin
     When I PATCH "/api/apps/40000000-0000-4000-8000-000000000001" with:
