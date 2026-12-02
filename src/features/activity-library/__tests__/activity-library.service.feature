@@ -249,3 +249,18 @@ Feature: The activity library (CLT-132, F6)
     Then the tier's versions should be "v1"
     When the "ff" "en" language tier is read
     Then the tier's versions should be "v1"
+
+  Scenario: Names sort in the API's shared text order, as the language library does (review T009)
+    Given the languages are named "ig Igbo, ja Japanese, yo Yoruba"
+    And the engine "ftm" titled "Feed The Monster" without a core level
+    And "ftm" has "yo" lang versions 1
+    And "ftm" has "ja" lang versions 1
+    And "ftm" has "ig" lang versions 1
+    When the tree is read
+    Then the tree should be:
+      """
+      ftm Feed The Monster game initialized engine 0/-
+        lang ig Igbo 1/v1
+        lang ja Japanese 1/v1
+        lang yo Yoruba 1/v1
+      """

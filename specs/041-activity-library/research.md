@@ -51,9 +51,12 @@
 
 ## R7. Order
 
-- **Decision**: `localeCompare` on titles/display names, ties by slug/code; versions newest first by `version`
+- **Decision**: the shared root collation (`compareText`, `src/shared/data/collation.ts`) on titles/display names,
+  as the language library and the app lists sort (review T009), ties by slug/code; versions newest first by `version`
   (descending), which is upload order within a slot.
-- **Rationale**: matches the repositories' locale-aware `bySlug` and the inventory's newest-first.
+- **Rationale**: one text order across the API. Found while testing T009: `compareText`'s `Intl.Collator('und')`
+  resolves to the host's ICU locale (e.g. `lt-LT` under `LC_ALL=lt_LT.UTF-8`), so it is not yet host-independent;
+  that shared fix is a follow-up outside this feature.
 
 ## R8. Parameters
 

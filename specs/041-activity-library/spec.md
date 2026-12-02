@@ -83,8 +83,8 @@ change anything.
   Recorded as decision D1 for George/Miguel to confirm; it needs no change now.
 - Q: Are reserved slugs with no upload shown? → A: Yes, as not initialized ("Story Bus engine (new)" in the mockup),
   with empty tiers.
-- Q: What order? → A: Engines by title, books by title, languages by display name then code (locale-aware compare,
-  ties by slug/code), so the tree reads the same every time.
+- Q: What order? → A: Engines by title, books by title, languages by display name then code (the API's shared text
+  order, `compareText`, as the language library sorts; ties by slug/code), so the tree reads the same every time.
 - Q: Is the library check run for an app that is off, removed or has problems? → A: Yes. The detail informs editors;
   CLT-130 only skips such apps for Publish's asset set. A check that cannot run answers `check-failed` with its reason
   (CLT-130's rule), and the rest of the detail stands.
@@ -206,7 +206,7 @@ needs from that language's library against what the library has.
 - **FR-003**: A book MUST give its slug, title, `initialized`, its core tier summary and its languages.
 - **FR-004**: A language entry MUST give the code, the display name (or null) and its lang tier summary.
 - **FR-005**: Order: engines by title, books by title, languages by display name (code when none), each compare
-  locale-aware with ties broken by slug or code.
+  in the API's shared text order (`compareText`), with ties broken by slug or code.
 - **FR-006**: The route reads only; it MUST answer the same for every signed-in role.
 
 **Engine detail (US2)**

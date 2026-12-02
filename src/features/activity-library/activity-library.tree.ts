@@ -1,5 +1,6 @@
 import type { ContentItemRecord } from '@/features/content-items';
 import type { CoreRecord, EngineRecord, EnginesRepository } from '@/features/engines';
+import { compareText } from '@/shared/data/collation';
 import type { ActivityBook, ActivityEngine, ActivityKind, ActivityLanguage, TierSummary, TierVersion } from './activity-library.types';
 
 type SlugReservationRecord = Awaited<ReturnType<EnginesRepository['findEngineSlugReservations']>>[number];
@@ -59,11 +60,11 @@ const versionsOf = (items: readonly ContentItemRecord[]): TierVersion[] => items
 
 export const summaryOf = (versions: readonly TierVersion[]): TierSummary => ({ count: versions.length, newest: versions[0] ?? null });
 
-/** Locale-aware on the shown text, ties broken by the stable key (plain order), so every read sorts the same. */
+/** The API's shared text order (`compareText`) on the shown text, ties broken by the stable key in plain order. */
 const byText =
   <T>(text: (value: T) => string, key: (value: T) => string) =>
   (a: T, b: T): number =>
-    text(a).localeCompare(text(b)) || (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0);
+    compareText(text(a), text(b)) || (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0);
 
 const byTitle = byText<{ title: string; slug: string }>(
   (value) => value.title,
