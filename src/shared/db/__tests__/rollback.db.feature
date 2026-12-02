@@ -97,6 +97,19 @@ Feature: Rolling migrations back on Postgres (spec 016)
     Then the report should mention "data was dropped from column engines.cacheable (0024_engine_cacheable)"
     And the status head should be "0023_content_item_pack_stats"
 
+  Scenario: An app linked to its engine makes the rollback of 0030 need the flag (spec 040, SC-004)
+    Given the database is migrated and seeded
+    When I roll back to "0029_pending_pack_deletions"
+    Then the report should be "rolled back 0030_app_engine_link; head is now 0029_pending_pack_deletions"
+    When I migrate
+    And the app "Feed The Monster" is linked to the engine "ftm"
+    When I roll back to "0029_pending_pack_deletions"
+    Then it should be refused with exit code 3 and "column apps.engine_slug (0030_app_engine_link)"
+    And the status head should be "0030_app_engine_link"
+    When I roll back to "0029_pending_pack_deletions" allowing data loss
+    Then the report should mention "data was dropped from column apps.engine_slug (0030_app_engine_link)"
+    And the status head should be "0029_pending_pack_deletions"
+
   Scenario: A saved app override makes the rollback of 0025 need the flag (spec 029)
     Given the database is migrated and seeded
     And an app override for "en" "ftm" is stored

@@ -88,7 +88,7 @@ description: "Tasks for spec 040, one gameplay data schema per engine (API)"
 - [X] T007 The engine read reports one consistent version: `app.schemaRevision` is the returned schema's revision, and an
   app deleted (or its version gone) between the reads gives `schema: null`, never a 404 about the app.
   `apps.service.ts`; a service scenario in `apps.service.feature`. Targeted tests: `apps.service.steps.ts`, `src/features/engines`.
-- [ ] T008 SC-004: a seeded database with a linked app rolls 0030 back only with `--allow-data-loss`
+- [X] T008 SC-004: a seeded database with a linked app rolls 0030 back only with `--allow-data-loss`
   (`src/shared/db/__tests__/rollback.db.feature` + a step in `rollback.db.steps.ts`). Runs in `test:db` (CI only in fast
   mode). Targeted tests: typecheck of the steps file.
 - [ ] T009 A trimmed engine slug is linked as trimmed (scenario in `apps.engine-link.api.feature`), and
