@@ -26,7 +26,7 @@ Commit subjects: `<type>(game-developer-spec): <TaskID> <summary> (CLT-131)`, bo
 
 ## Phase 3: Loader (US4 · FR-002, FR-011)
 
-- [ ] T003 [US4] Scenarios first in `src/features/developer-spec/__tests__/developer-spec.service.feature` (the real
+- [X] T003 [US4] Scenarios first in `src/features/developer-spec/__tests__/developer-spec.service.feature` (the real
   folder loads both documents in catalogue order with their versions; each is below half the MCP result limit; a
   missing folder, a missing file, missing front matter, an unknown or missing key, a bad version or date and an id
   mismatch each fail naming the file), then `developer-spec.documents.ts`, `developer-spec.types.ts`,
