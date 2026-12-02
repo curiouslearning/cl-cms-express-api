@@ -9,12 +9,14 @@ export interface LanguageAssetsModule {
   router: Router;
   /** For Publish: the asset set of an app list it has already built. */
   forList: LanguageAssetsService['forList'];
+  /** For the activity library (CLT-132): one app's check in one language, whatever the app's state. */
+  checkOne: LanguageAssetsService['checkOne'];
 }
 
 /** Composition root of the feature. */
 export function languageAssetsModule(deps: LanguageAssetsDeps): LanguageAssetsModule {
   const service = createLanguageAssetsService(deps);
-  return { router: createLanguageAssetsRouter(service), forList: service.forList };
+  return { router: createLanguageAssetsRouter(service), forList: service.forList, checkOne: service.checkOne };
 }
 
 export type { LanguageAssetsDeps } from './language-assets.service';

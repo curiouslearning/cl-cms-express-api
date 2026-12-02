@@ -12,7 +12,7 @@ checked. Full suite, coverage and `test:db` run in CI. Each commit body carries 
 
 ## Phase 1: Foundation
 
-- [ ] T001 [US3] language-assets: add `checkOne(app, langCode)` to the service and `checkApp` to the module (one
+- [X] T001 [US3] language-assets: add `checkOne(app, langCode)` to the service and to the module (one
   library open, CLT-129's check for the app's scope, shaped by `crossCheck`; an `AppError` → `check-failed`), run for
   any app state. Scenarios in `src/features/language-assets/__tests__/language-assets.service.feature`. Files:
   `language-assets.service.ts`, `index.ts`.

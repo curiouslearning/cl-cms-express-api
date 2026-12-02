@@ -97,3 +97,20 @@ Feature: A language's asset set and its apps' checks (CLT-130, F25)
   Scenario: An unknown language is not found
     When the asset set of "xx" is worked out
     Then it should fail with "Unknown language"
+
+  Scenario: One app's check, whatever its state, reads the library once (CLT-132)
+    Given "crwp:my-family" matches the word items "en.word.dog"
+    And "en.word.dog" has no recording
+    When the check of the app "crwp:my-family" alone is worked out in English
+    Then that check should be "blocking" for "crwp:my-family::en", with "en.word.dog" failing "audioRequired"
+    And the library should have been opened once, for "en"
+
+  Scenario: One app's check that can't run is reported, not thrown (CLT-132)
+    Given the check of "crwp:the-cat" fails with "Unknown book"
+    When the check of the app "crwp:the-cat" alone is worked out in English
+    Then that check should be "check-failed" with the message "Unknown book"
+
+  Scenario: One app's check does not hide any other error (CLT-132)
+    Given the check of "ftm" breaks with "connection lost"
+    When the check of the app "ftm" alone is worked out in English
+    Then it should fail with "connection lost"
