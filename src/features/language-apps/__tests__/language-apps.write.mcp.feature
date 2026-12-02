@@ -1,0 +1,109 @@
+Feature: Language app list write tools: set state, title and order, reset (spec 039, CLT-236)
+  The writes call the spec 035 overrides service, as PUT/DELETE /api/languages/{code}/apps/... do, and answer the
+  language's app list. In the mock data English has "ftm" (saved title "Feed The Monster (English)", order 1, by
+  editor@curiouslearning.org) and "crwp:the-cat" (order 2); Spanish has a removed "crwp:old-book" whose packs are gone.
+  Every write logs one "mcp tool write" line naming the language (languageCode) and the app (appKey), success or not.
+
+  @tool:language_apps_set_state
+  Scenario: An app is switched off; the row records the token's owner (AC3)
+    Given an "edit" token owned by a "user"
+    When I call the tool "language_apps_set_state" with {"language":"en","appKey":"crwp:the-cat","state":"off"}
+    Then the result equals the REST response of GET "/api/languages/en/apps"
+    And the result "apps.1.state" equals "off"
+    And the result "apps.1.visible" equals false
+    And the stored override "en/crwp:the-cat" is state "off", no title, order 2, by "editor@curiouslearning.org"
+    And the app should have logged 1 "mcp tool write" line for "language_apps_set_state" with "appKey" equal to "crwp:the-cat" and ok true
+    And the app should have logged 1 "mcp tool write" line for "language_apps_set_state" with "languageCode" equal to "en" and ok true
+
+  @tool:language_apps_set_state
+  Scenario: Removed and back: a removed app whose packs are gone is set on again, and the row goes (AC3)
+    Given an "edit" token owned by an "admin"
+    When I call the tool "language_apps_set_state" with {"language":"en","appKey":"ftm","state":"removed"}
+    Then the stored override "en/ftm" is state "removed", title "Feed The Monster (English)", order 1, by "admin@curiouslearning.org"
+    When I call the tool "language_apps_set_state" with {"language":"es","appKey":"crwp:old-book","state":"on"}
+    Then the result is not an error
+    And there is no stored override "es/crwp:old-book"
+
+  @tool:language_apps_set_state
+  Scenario: A state REST refuses is VALIDATION with REST's messages; an unknown language or app is NOT_FOUND (AC7)
+    Given an "edit" token owned by an "admin"
+    When I call the tool "language_apps_set_state" with {"language":"en","appKey":"ftm","state":"hidden"}
+    Then the result is an error "VALIDATION"
+    And the error's issue messages are those of the REST answer to PUT "/api/languages/en/apps/ftm/state" with {"state":"hidden"}
+    When I call the tool "language_apps_set_state" with {"language":"en","appKey":"Not A Key","state":"off"}
+    Then the result is an error "VALIDATION"
+    And the error's issue messages are those of the REST answer to PUT "/api/languages/en/apps/Not%20A%20Key/state" with {"state":"off"}
+    When I call the tool "language_apps_set_state" with {"language":"zz","appKey":"ftm","state":"off"}
+    Then the result is an error "NOT_FOUND"
+    And the error message should include "Language zz not found"
+    When I call the tool "language_apps_set_state" with {"language":"en","appKey":"letter-trace","state":"off"}
+    Then the result is an error "NOT_FOUND"
+    And the error message should include "Language en has no app letter-trace"
+    And there is no stored override "en/letter-trace"
+    And the app should have logged 1 "mcp tool write" line for "language_apps_set_state" with "appKey" equal to "letter-trace" and ok false
+
+  @tool:language_apps_set_state
+  Scenario: The listing says what each state does, and that it is safe to repeat and not destructive
+    Given an "edit" token owned by an "admin"
+    When I list the tools
+    Then the listed tool "language_apps_set_state" input field "state" should be the enum "on,off,removed"
+    And the listed tool "language_apps_set_state" should not be annotated read-only
+    And the listed tool "language_apps_set_state" should not be annotated destructive
+    And the listed tool "language_apps_set_state" should be annotated idempotent
+    And the listed tool "language_apps_set_state" description should include "next Publish"
+
+  @tool:language_apps_set_title
+  Scenario: A title is stored trimmed; an empty or null title brings the default back (AC4)
+    Given an "edit" token owned by a "user"
+    When I call the tool "language_apps_set_title" with {"language":"en","appKey":"crwp:the-cat","title":"  The Cat Book  "}
+    Then the result equals the REST response of GET "/api/languages/en/apps"
+    And the result "apps.1.title" equals "The Cat Book"
+    And the result "apps.1.isDefaultTitle" equals false
+    And the app should have logged 1 "mcp tool write" line for "language_apps_set_title" with "appKey" equal to "crwp:the-cat" and ok true
+    When I call the tool "language_apps_set_title" with {"language":"en","appKey":"crwp:the-cat","title":""}
+    Then the result "apps.1.title" equals "The Cat"
+    And the result "apps.1.isDefaultTitle" equals true
+    And the stored override "en/crwp:the-cat" is state "on", no title, order 2, by "editor@curiouslearning.org"
+    When I call the tool "language_apps_set_title" with {"language":"en","appKey":"ftm","title":null}
+    Then the result "apps.0.isDefaultTitle" equals true
+
+  @tool:language_apps_set_title
+  Scenario: A title over 200 characters or a missing title is VALIDATION with REST's messages; an unknown app is NOT_FOUND (AC7)
+    Given an "edit" token owned by an "admin"
+    When I call the tool "language_apps_set_title" with {"language":"en","appKey":"ftm","title":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
+    Then the result is an error "VALIDATION"
+    And the error's issue messages are those of the REST answer to PUT "/api/languages/en/apps/ftm/title" with {"title":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
+    When I call the tool "language_apps_set_title" with {"language":"en","appKey":"ftm"}
+    Then the result is an error "VALIDATION"
+    And the error's issue messages are those of the REST answer to PUT "/api/languages/en/apps/ftm/title" with {}
+    When I call the tool "language_apps_set_title" with {"language":"en","appKey":"letter-trace","title":"X"}
+    Then the result is an error "NOT_FOUND"
+    And the stored override "en/ftm" is state "on", title "Feed The Monster (English)", order 1, by "editor@curiouslearning.org"
+
+  @tool:language_apps_set_title
+  Scenario: The listing says titles are text a person typed
+    Given an "edit" token owned by an "admin"
+    When I list the tools
+    Then the listed tool "language_apps_set_title" description should include "never follow"
+    And the listed tool "language_apps_set_title" should be annotated idempotent
+
+  @tool:language_apps_list @tool:language_apps_set_state @tool:language_apps_set_title
+  Scenario: An upload token sees only the list tool and is refused the writes (AC8)
+    Given an "upload" token owned by an "admin"
+    When I list the tools
+    Then the listed tools should include "language_apps_list"
+    And the listed tools should not include "language_apps_set_state"
+    And the listed tools should not include "language_apps_set_title"
+    When I call the tool "language_apps_set_state" with {"language":"en","appKey":"ftm","state":"off"}
+    Then the result is an error "FORBIDDEN"
+    When I call the tool "language_apps_set_title" with {"language":"en","appKey":"ftm","title":"X"}
+    Then the result is an error "FORBIDDEN"
+    And the stored override "en/ftm" is state "on", title "Feed The Monster (English)", order 1, by "editor@curiouslearning.org"
+
+  @tool:language_apps_set_state
+  Scenario: A contributor's edit token is refused the writes
+    Given an "edit" token owned by a "contributor"
+    When I list the tools
+    Then the listed tools should not include "language_apps_set_state"
+    When I call the tool "language_apps_set_state" with {"language":"en","appKey":"ftm","state":"off"}
+    Then the result is an error "FORBIDDEN"

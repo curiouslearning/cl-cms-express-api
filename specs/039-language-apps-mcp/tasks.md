@@ -48,7 +48,7 @@ description: "Tasks for spec 039, language app list MCP tools (API)"
 
 ## Phase 4: User Stories 2 and 5 - state and title, permissions, write log (P1)
 
-- [ ] T004 [US2] [US5] `language_apps_set_state` and `language_apps_set_title`: scenarios in
+- [X] T004 [US2] [US5] `language_apps_set_state` and `language_apps_set_title`: scenarios in
   `language-apps.write.mcp.feature` (+ steps): the change equals REST's list, the stored row and its `updatedBy`,
   trimming and clearing, REST's issue messages for a bad state and a long title, `NOT_FOUND` for a language and an app,
   `FORBIDDEN` and hidden for an upload token and a contributor, one write line with `languageCode` and `appKey` (ok

@@ -818,6 +818,54 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
     expect(refusal?.details).toEqual(restError.details);
   });
 
+  // ---- The language app tools (spec 039, CLT-236): REST's PUT and DELETE twins, and the stored override rows ----
+  const sendAsAdmin = (method: string, url: string, json: string): request.Test => {
+    const agent = request(ctx.app);
+    return (method === 'PUT' ? agent.put(fill(url)) : agent.delete(fill(url))).set(MOCK_USER_HEADER, MOCK_USERS.admin).send(JSON.parse(fill(json)) as object);
+  };
+
+  given(/^an admin sends (PUT|DELETE) "(.*)" with (.*)$/, async (method: string, url: string, json: string) => {
+    const response = await sendAsAdmin(method, url, json);
+    rest = { status: response.status, body: response.body as unknown };
+    expect(response.status).toBeLessThan(300);
+  });
+
+  /** A service refusal: the tool's message starts with REST's, and the details are REST's. */
+  then(/^the REST answer to (PUT|DELETE) "(.*)" with (.*) is a (\d+) with the error's message and details$/, async (method: string, url: string, json: string, status: string) => {
+    const response = await sendAsAdmin(method, url, json);
+    expect(response.status).toBe(Number(status));
+    const restError = (response.body as { error: { message: string; details?: unknown } }).error;
+    const refusal = result as { message?: string; details?: unknown } | undefined;
+    expect(refusal?.message?.startsWith(restError.message.trim().replace(/[.\s]+$/, ''))).toBe(true);
+    expect(refusal?.details).toEqual(restError.details);
+  });
+
+  /** An input refusal: the tool's Zod issues carry the messages REST's 400 carries for the same body. */
+  then(/^the error's issue messages are those of the REST answer to (PUT|DELETE) "(.*)" with (.*)$/, async (method: string, url: string, json: string) => {
+    const response = await sendAsAdmin(method, url, json);
+    expect(response.status).toBe(400);
+    const messages = (issues: unknown): string[] => ((issues ?? []) as { message: string }[]).map((issue) => issue.message).sort();
+    const restMessages = messages((response.body as { error: { details?: unknown } }).error.details);
+    expect(restMessages.length).toBeGreaterThan(0);
+    expect(messages((result as { details?: unknown } | undefined)?.details)).toEqual(restMessages);
+  });
+
+  const storedOverride = (key: string) => {
+    const slash = key.indexOf('/');
+    return ctx.repositories.languageAppOverrides.find(key.slice(0, slash), key.slice(slash + 1));
+  };
+
+  then(
+    /^the stored override "(.*)" is state "(.*)", (?:title "(.*)"|no title), (?:order (\d+)|no order), by "(.*)"$/,
+    async (key: string, state: string, title: string | undefined, order: string | undefined, by: string) => {
+      expect(await storedOverride(key)).toMatchObject({ state, title: title ?? null, sortOrder: order === undefined ? null : Number(order), updatedBy: by });
+    },
+  );
+
+  then(/^there is no stored override "(.*)"$/, async (key: string) => {
+    expect(await storedOverride(key)).toBeUndefined();
+  });
+
   /** What the game reads: the public, credential-free document. */
   then(/^the public document of GET "(.*)" has (.*) at "(.*)"$/, async (url: string, json: string, pointer: string) => {
     const response = await request(ctx.app).get(fill(url));
