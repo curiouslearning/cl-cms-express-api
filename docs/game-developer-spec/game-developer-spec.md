@@ -1048,7 +1048,8 @@ Statements Curious Learning has not verified against the current CMS and parent 
   /api/public/developer-spec/<id>` (Markdown), and the MCP tool `developer_spec_get`.
 - **Versioning**: the front matter's `version` (major.minor) and `updated` date, and a changelog entry below for every
   change. Bump the minor version for additions and corrections, the major version for a change that makes a compliant
-  game non-compliant. The front matter is checked at start-up: the API refuses to start with a malformed header.
+  game non-compliant. The front matter is checked at start-up: the API refuses to start with a malformed header, a
+  `**Version X · date**` line that differs from it, or no changelog entry `- **X — date**` for it.
 - **Definition of done**: a feature that changes how games are built, packaged, uploaded, checked or delivered (upload
   fields, ZIP checks, slugs, Publish, the Manifest v2 files, requirements, the MCP tools listed in 11.9, launch
   parameters) updates this document in the same pull request.

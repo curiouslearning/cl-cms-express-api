@@ -6,7 +6,8 @@ import { DEFAULT_MAX_RESULT_BYTES } from '@/features/mcp';
 import { featurePath } from '@test/support/test-app';
 import { loadDeveloperSpec, type DeveloperSpec } from '..';
 
-const VALID = (id: string): string => `---\nid: ${id}\ntitle: A document\nversion: 1.0\nupdated: 2026-12-02\n---\n\n# Text\n`;
+const VALID = (id: string): string =>
+  `---\nid: ${id}\ntitle: A document\nversion: 1.0\nupdated: 2026-12-02\n---\n\n**Version 1.0 · 2026-12-02**\n\n- **1.0 — 2026-12-02** — First.\n`;
 
 const steps: StepDefinitions = ({ given, when, then }) => {
   let folder: string | undefined;
@@ -53,6 +54,15 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   given(/^a spec folder whose "([^"]*)" starts with "([\s\S]*)"$/, (file: string, start: string) => {
     tempFolder({ 'game-developer-spec.md': VALID('game-developer-spec'), [file]: `${start.replace(/\\n/g, '\n')}\n\n# Text\n` });
   });
+
+  given(
+    /^a spec folder whose "([^"]*)" has the front matter version "([^"]*)" dated "([^"]*)" and the body "([\s\S]*)"$/,
+    (file: string, version: string, updated: string, body: string) => {
+      const id = file.replace(/\.md$/, '');
+      const text = `---\nid: ${id}\ntitle: A document\nversion: ${version}\nupdated: ${updated}\n---\n\n${body.replace(/\\n/g, '\n')}\n`;
+      tempFolder({ 'game-developer-spec.md': VALID('game-developer-spec'), [file]: text });
+    },
+  );
 
   when('the spec folder is loaded', () => {
     load(folder);

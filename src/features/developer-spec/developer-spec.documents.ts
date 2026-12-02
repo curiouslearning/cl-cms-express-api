@@ -51,6 +51,22 @@ export function parseFrontMatter(markdown: string, file: string): ReturnType<typ
   return parsed.data;
 }
 
+const VERSION_LINE = /\*\*Version (\S+) · (\S+)\*\*/;
+
+/**
+ * The body repeats the version: its `**Version X · date**` line and its changelog's entry `- **X — date**`. A bump of
+ * the front matter that misses either would serve a document that contradicts itself (review T011), so it stops
+ * start-up like a bad header.
+ */
+function checkVersionCopies(markdown: string, { version, updated }: { version: string; updated: string }, file: string): void {
+  const line = VERSION_LINE.exec(markdown);
+  if (line && (line[1] !== version || line[2] !== updated)) {
+    throw new DeveloperSpecLoadError(`${file}: the body says "Version ${line[1] ?? ''} · ${line[2] ?? ''}", the front matter ${version} · ${updated}`);
+  }
+  const entry = `- **${version} — ${updated}**`;
+  if (!markdown.includes(entry)) throw new DeveloperSpecLoadError(`${file}: no changelog entry "${entry}" for the front matter's version`);
+}
+
 /**
  * Reads every catalogue document from `dir` once. Throws `DeveloperSpecLoadError` naming the folder or file when one
  * is missing or its front matter is wrong, so a broken document stops start-up instead of shipping (FR-011).
@@ -70,6 +86,7 @@ export function loadDeveloperSpec(
     const markdown = readFileSync(full, 'utf8');
     const header = parseFrontMatter(markdown, shown);
     if (header.id !== id) throw new DeveloperSpecLoadError(`${shown}: front matter id "${header.id}" should be "${id}"`);
+    checkVersionCopies(markdown, header, shown);
     return { ...header, markdown, bytes: Buffer.byteLength(markdown, 'utf8') };
   });
   const [main] = documents;

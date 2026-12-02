@@ -74,7 +74,7 @@ Commit subjects: `<type>(game-developer-spec): <TaskID> <summary> (CLT-131)`, bo
   (about 968 bytes of ZIP path), not on the ZIP path itself. Docs only.
 - [X] T010 [Nit 2] Section 11.6: a language pack needs the engine uploaded and the core slug reserved; the core ZIP
   must be there before Publish, not before the language upload. Docs only.
-- [ ] T011 [Nit 3] A scenario checks that each document's body version line and first changelog entry match its front
+- [X] T011 [Nit 3] A scenario checks that each document's body version line and first changelog entry match its front
   matter, so a version bump cannot leave a stale copy. Targeted tests: the feature's tests.
 - [ ] T012 [Nit 4] Dockerfile: copy the spec folder into the build stage after `npm run build`, so a spec edit no
   longer re-runs the Vite build. Targeted tests: the container scenarios.

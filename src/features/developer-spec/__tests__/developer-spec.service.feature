@@ -58,3 +58,18 @@ Feature: The game developer spec documents load once, or start-up stops (CLT-131
       | README.md         | updates the spec in the same pull request                               |
       | docs/mcp-tools.md | updates the spec in the same pull request                               |
       | docs/game-developer-spec/game-developer-spec.md | updates this document in the same pull request |
+
+  Scenario Outline: A version bump must reach the body's version line and the changelog (review T011)
+    Given a spec folder whose "asset-requirements.md" has the front matter version "1.1" dated "2026-12-03" and the body <body>
+    When the spec folder is loaded
+    Then loading should fail with a message containing "asset-requirements.md: <problem>"
+
+    Examples:
+      | body                                                                   | problem                                                          |
+      | "**Version 1.0 · 2026-12-02**\n\n- **1.1 — 2026-12-03** — Changed."    | the body says "Version 1.0 · 2026-12-02", the front matter 1.1 · 2026-12-03 |
+      | "**Version 1.1 · 2026-12-03**\n\n- **1.0 — 2026-12-02** — First."      | no changelog entry "- **1.1 — 2026-12-03**"                      |
+
+  Scenario: A document whose version line and changelog match its front matter loads
+    Given a spec folder whose "asset-requirements.md" has the front matter version "1.1" dated "2026-12-03" and the body "**Version 1.1 · 2026-12-03**\n\n- **1.1 — 2026-12-03** — Changed."
+    When the spec folder is loaded
+    Then the document "asset-requirements" should have version "1.1"
