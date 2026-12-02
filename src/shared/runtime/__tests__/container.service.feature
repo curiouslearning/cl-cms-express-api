@@ -18,6 +18,17 @@ Feature: Container image
     Given the repository's Vite config
     Then it should build the entries "server" from "src/server.ts" and "db" from "scripts/db.ts"
 
+  Scenario: The image carries the game developer spec the server reads at start-up (CLT-131)
+    Given the repository's Dockerfile
+    Then the build stage should copy "docs/game-developer-spec" from the repository
+    And the build stage should copy "docs/game-developer-spec" after "RUN npm run build", so a spec edit does not rebuild
+    And the runtime stage should copy "docs/game-developer-spec" from the build stage to "./docs/game-developer-spec"
+
+  Scenario: A broken game developer spec stops the server with one log line, not a stack trace (CLT-131 T013)
+    Given the server entry "src/server.ts"
+    Then it should call "if (!(error instanceof DeveloperSpecLoadError)) throw error;"
+    And it should call "logger.error('start-up failed', { err: error.message });"
+
   Scenario: The server closes its database when it shuts down (spec 015 T006)
     Given the server entry "src/server.ts"
     Then it should pass "close: closeDatabase(database)" to createShutdown

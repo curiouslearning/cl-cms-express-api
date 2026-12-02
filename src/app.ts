@@ -3,6 +3,7 @@ import express, { type Express, type RequestHandler, type Router } from 'express
 import { activityLibraryModule } from '@/features/activity-library';
 import { appsModule, appsTools, createHttpSchemaFetcher, PUBLIC_CONTENTS_PATH, startUpSync, type SchemaFetcher } from '@/features/apps';
 import { contentItemsModule, contentItemsTools, type ContentItemsModuleDeps, type UploadLimits } from '@/features/content-items';
+import { DEVELOPER_SPEC_PATH, developerSpecModule, developerSpecTools, loadDeveloperSpec } from '@/features/developer-spec';
 import { enginesModule, enginesTools, type EnginesServiceDeps } from '@/features/engines';
 import { requirementsModule, requirementsTools } from '@/features/requirements';
 import { healthModule } from '@/features/health';
@@ -311,6 +312,8 @@ export function buildCms({
     publicBaseUrl: publishing.publicBaseUrl,
   });
   const onChange = publishing.scheduleRebuild;
+  // CLT-131: the game developer spec, read once here; a missing or broken document stops start-up.
+  const developerSpec = loadDeveloperSpec();
   const previews = previewsModule({
     repository: repos.previews,
     contentItems: repos.contentItems,
@@ -500,6 +503,8 @@ export function buildCms({
   };
   // CLT-159: the game library's inventory tools; `newest` comes from the one live-version rule (spec 029, CLT-206).
   mcp.register(contentItemsTools({ ...contentItemsDeps, pickLiveVersion }));
+  // CLT-131: the game developer spec, for every token.
+  mcp.register(developerSpecTools(developerSpec));
 
   const mounts: Mount[] = [
     {
@@ -626,6 +631,14 @@ export function buildCms({
     },
     // Public: the unguessable token is the capability, and sandboxed previews cannot send the session.
     { path: '/api/previews', access: 'public', router: previews.router },
+    // Public (CLT-131): the game developer spec, for anyone, revalidated on every read so a deploy shows at once.
+    {
+      path: DEVELOPER_SPEC_PATH,
+      access: 'public',
+      router: developerSpecModule({ spec: developerSpec, publicApiBase }),
+      anyOrigin: true,
+      cacheControl: 'no-cache',
+    },
   ];
   return { mounts, auth, mcp };
 }

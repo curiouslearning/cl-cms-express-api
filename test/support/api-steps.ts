@@ -1856,6 +1856,20 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     await ctx.ready;
   });
 
+  // CLT-131: the game developer spec's public routes, checked against the repository's own files.
+  given('the API runs with the MCP endpoint turned off', async () => {
+    ctx = createTestContext({ mcp: { enabled: false, rateMax: 120, writeRateMax: 30 } });
+    await ctx.ready;
+  });
+
+  then(/^the response field "(.*)" should be the size of the file "(.*)"$/, (path: string, file: string) => {
+    expect(field(path)).toBe(readFileSync(file).byteLength);
+  });
+
+  then(/^the response body should be the bytes of the file "(.*)"$/, (file: string) => {
+    expect(Buffer.compare(last().body as Buffer, readFileSync(file))).toBe(0);
+  });
+
   then(/^the response field "(.*)" should be exactly the English starter fixture$/, (path: string) => {
     // Same keys in the same order, strings unchanged.
     expect(JSON.stringify(field(path))).toBe(JSON.stringify(ftmEnglishStarterFixture()));

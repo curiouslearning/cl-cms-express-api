@@ -2,6 +2,7 @@ import { createApp, startCms } from '@/app';
 import { appOptionsFromEnv, startOptionsFromEnv } from '@/config/app-options';
 import { contentConfigOf, loadEnvOrExit, objectStoreConfigOf } from '@/config/env';
 import { contentItemBlobs } from '@/features/content-items';
+import { DeveloperSpecLoadError } from '@/features/developer-spec';
 import { assertContentKey } from '@/features/v2-format';
 import { createRepositories } from '@/shared/data/repositories';
 import { closeDatabase, openDatabase, type DatabaseHandle } from '@/shared/db/client';
@@ -45,16 +46,25 @@ let draining = false;
 const shutdown = new AbortController();
 
 // X-Mock-User is never honoured by the server entry (only the Jest harness enables it): see appOptionsFromEnv.
-const app = createApp({
-  repositories,
-  ...appOptionsFromEnv(env),
-  logger,
-  shutdownSignal: shutdown.signal,
-  // Recorded on each revision (spec 032 research R12): the GCS content bucket's name, or `local` for the folder.
-  revisions: { contentTarget: contentTargetOf(contentConfigOf(env).storeConfig) },
-  // Postgres mode: readiness also runs `select 1` (within the 2 s readiness timeout).
-  readiness: { isDraining: () => draining, checks: database ? { database: database.ping } : {} },
-});
+let app: ReturnType<typeof createApp>;
+try {
+  app = createApp({
+    repositories,
+    ...appOptionsFromEnv(env),
+    logger,
+    shutdownSignal: shutdown.signal,
+    // Recorded on each revision (spec 032 research R12): the GCS content bucket's name, or `local` for the folder.
+    revisions: { contentTarget: contentTargetOf(contentConfigOf(env).storeConfig) },
+    // Postgres mode: readiness also runs `select 1` (within the 2 s readiness timeout).
+    readiness: { isDraining: () => draining, checks: database ? { database: database.ping } : {} },
+  });
+} catch (error: unknown) {
+  // A missing or broken game developer spec document (CLT-131): say which in one line (no stack trace) and stop.
+  if (!(error instanceof DeveloperSpecLoadError)) throw error;
+  logger.error('start-up failed', { err: error.message });
+  await database?.close();
+  process.exit(1);
+}
 
 try {
   // CMS_DEPLOYMENT=test also adds the M23 test admins to the allowlist.
