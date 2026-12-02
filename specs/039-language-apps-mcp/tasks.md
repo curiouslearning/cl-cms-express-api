@@ -57,7 +57,7 @@ description: "Tasks for spec 039, language app list MCP tools (API)"
 
 ## Phase 5: User Story 3 - order (P2)
 
-- [ ] T005 [US3] `language_apps_set_order`: scenarios (the new order, refusals with REST's message and details and
+- [X] T005 [US3] `language_apps_set_order`: scenarios (the new order, refusals with REST's message and details and
   nothing changed, the log line with every key), the tool, its sample and entry.
 
 ## Phase 6: User Story 4 - reset, and the guard (P2)

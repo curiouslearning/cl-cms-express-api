@@ -820,6 +820,16 @@ key that is neither in the list nor has a row, is `NOT_FOUND`.
 Input `{ language, appKey, title }`: `title` is trimmed and at most 200 characters; `null`, `""` or blank clears it and
 the default title comes back (`PUT /api/languages/:code/apps/:appKey/title`). Returns the app list after the change.
 
+### `language_apps_set_order`
+
+- **Requires**: `edit`
+- **Annotations**: readOnly=false, destructive=false, idempotent=true
+
+Input `{ language, appKeys }`: every app of the language that is not removed, each exactly once, in the new order
+(`PUT /api/languages/:code/apps/order`). A list that misses, repeats or names an unknown app is `VALIDATION` with
+REST's message and details (one issue per key), and nothing changes. Returns the app list after the change. The write
+line lists every key given as `appKey`.
+
 ## The upsert workflow
 
 `library_upsert_assets` applies a plan with `UpsertAssetsWorkflow`

@@ -57,5 +57,6 @@ export const WRITE_SAMPLES: readonly WriteSample[] = [
   // The language app tools (CLT-236): the cat book in English, so FTM's seeded title and order are not changed.
   { tool: 'language_apps_set_state', input: { language: 'en', appKey: 'crwp:the-cat', state: 'off' } },
   { tool: 'language_apps_set_title', input: { language: 'en', appKey: 'crwp:the-cat', title: 'MCP sample' } },
+  { tool: 'language_apps_set_order', input: { language: 'en', appKeys: ['crwp:the-cat', 'ftm'] } },
 ];
 export const SAMPLE_UPLOADS: readonly string[] = [MPEG, PNG];

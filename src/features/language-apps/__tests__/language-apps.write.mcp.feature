@@ -107,3 +107,47 @@ Feature: Language app list write tools: set state, title and order, reset (spec 
     Then the listed tools should not include "language_apps_set_state"
     When I call the tool "language_apps_set_state" with {"language":"en","appKey":"ftm","state":"off"}
     Then the result is an error "FORBIDDEN"
+
+  @tool:language_apps_set_order
+  Scenario: A new order of every app that is not removed is saved (AC5)
+    Given an "edit" token owned by a "user"
+    When I call the tool "language_apps_set_order" with {"language":"en","appKeys":["crwp:the-cat","ftm"]}
+    Then the result equals the REST response of GET "/api/languages/en/apps"
+    And the result "apps.0.appKey" equals "crwp:the-cat"
+    And the result "apps.1.appKey" equals "ftm"
+    And the stored override "en/crwp:the-cat" is state "on", no title, order 1, by "editor@curiouslearning.org"
+    And the stored override "en/ftm" is state "on", title "Feed The Monster (English)", order 2, by "editor@curiouslearning.org"
+    And the app should have logged 1 "mcp tool write" line for "language_apps_set_order" with "languageCode" equal to "en" and ok true
+    And the app should have logged 1 "mcp tool write" line for "language_apps_set_order" with "appKey" equal to "crwp:the-cat" and ok true
+    And the app should have logged 1 "mcp tool write" line for "language_apps_set_order" with "appKey" equal to "ftm" and ok true
+
+  @tool:language_apps_set_order
+  Scenario Outline: An order that misses, repeats or invents an app is VALIDATION with REST's message and details, and nothing changes (AC5, AC7)
+    Given an "edit" token owned by an "admin"
+    When I call the tool "language_apps_set_order" with {"language":"en","appKeys":<keys>}
+    Then the result is an error "VALIDATION"
+    And the error message should include "exactly once"
+    And the REST answer to PUT "/api/languages/en/apps/order" with {"appKeys":<keys>} is a 400 with the error's message and details
+    And the stored override "en/ftm" is state "on", title "Feed The Monster (English)", order 1, by "editor@curiouslearning.org"
+    And the app should have logged 1 "mcp tool write" line for "language_apps_set_order" with "languageCode" equal to "en" and ok false
+
+    Examples:
+      | keys                                  |
+      | ["ftm"]                               |
+      | ["ftm","crwp:the-cat","ftm"]          |
+      | ["ftm","crwp:the-cat","letter-trace"] |
+
+  @tool:language_apps_set_order
+  Scenario: A malformed key is VALIDATION with REST's messages; an unknown language is NOT_FOUND; an upload token is refused
+    Given an "edit" token owned by an "admin"
+    When I call the tool "language_apps_set_order" with {"language":"en","appKeys":["FTM"]}
+    Then the result is an error "VALIDATION"
+    And the error's issue messages are those of the REST answer to PUT "/api/languages/en/apps/order" with {"appKeys":["FTM"]}
+    When I call the tool "language_apps_set_order" with {"language":"zz","appKeys":[]}
+    Then the result is an error "NOT_FOUND"
+    When I list the tools
+    Then the listed tool "language_apps_set_order" description should include "each exactly once"
+    And the listed tool "language_apps_set_order" should be annotated idempotent
+    Given an "upload" token owned by an "admin"
+    When I call the tool "language_apps_set_order" with {"language":"en","appKeys":["crwp:the-cat","ftm"]}
+    Then the result is an error "FORBIDDEN"

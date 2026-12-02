@@ -1,6 +1,6 @@
 import { defineTool, type ToolContext, type ToolModule } from '@/features/mcp';
 import { createLanguageAppOverridesService, type LanguageAppOverridesDeps } from '../language-apps.overrides';
-import { languageAppListSchema, languageInput, setStateInput, setTitleInput } from './language-apps.tool-schemas';
+import { languageAppListSchema, languageInput, setOrderInput, setStateInput, setTitleInput } from './language-apps.tool-schemas';
 
 const READ = { readOnlyHint: true, destructiveHint: false, idempotentHint: true } as const;
 /** A change that is safe to repeat and can be undone by another change. */
@@ -55,6 +55,19 @@ export function languageAppsTools(deps: LanguageAppOverridesDeps): ToolModule {
         handler: (ctx, { language, appKey, title }) => {
           touch(ctx, language, [appKey]);
           return service.setTitle(language, appKey, title, ctx.user.email);
+        },
+      }),
+      defineTool({
+        name: 'language_apps_set_order',
+        title: "Set the order of a language's apps",
+        description: `Saves the order of a language's apps, as the Apps tab's drag and drop does. Give the full list: every app of the language that is not removed, each exactly once, first = first on the device (take the keys from language_apps_list). A list that misses, repeats or names an unknown app is refused and nothing changes. Returns the language's app list after the change. ${ABOUT}`,
+        inputSchema: setOrderInput,
+        outputSchema: languageAppListSchema,
+        annotations: EDIT,
+        requires: 'edit',
+        handler: (ctx, { language, appKeys }) => {
+          touch(ctx, language, appKeys);
+          return service.setOrder(language, appKeys, ctx.user.email);
         },
       }),
     ],
