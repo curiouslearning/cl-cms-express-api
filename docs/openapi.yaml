@@ -42,6 +42,7 @@ tags:
   - name: health
   - name: session
   - name: engines
+  - name: activity-library
   - name: slugs
   - name: languages
   - name: content
@@ -271,6 +272,70 @@ paths:
           content:
             application/json:
               schema: { type: array, items: { $ref: '#/components/schemas/Core' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/activity-library:
+    get:
+      tags: [activity-library]
+      operationId: getActivityLibrary
+      summary: 'CLT-132 (F6): every engine, book and language tier as a three-tier tree'
+      description: >-
+        Engines (records, reserved slugs and uploads) by title; a book player's books by title; each language tier by
+        language name. Each tier gives its version count and newest version (the one the next Publish uses). Reads
+        only; every signed-in role.
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ActivityLibrary' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/activity-library/{engine}:
+    parameters:
+      - $ref: '#/components/parameters/ActivityEngineSlug'
+    get:
+      tags: [activity-library]
+      operationId: getActivityLibraryEngine
+      summary: 'CLT-132: one engine with every engine and core version, its settings and requirements in force'
+      description: An unknown engine (no record, no reserved slug, no upload) is 404.
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ActivityEngineDetail' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/activity-library/{engine}/languages/{code}:
+    parameters:
+      - $ref: '#/components/parameters/ActivityEngineSlug'
+      - name: code
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/LanguageCode' }
+      - name: book
+        in: query
+        required: false
+        description: The book, for a book player's language tier; omitted for a game's.
+        schema: { $ref: '#/components/schemas/ContentSlug' }
+    get:
+      tags: [activity-library]
+      operationId: getActivityLibraryLanguage
+      summary: "CLT-132: one language tier: its versions, the language app and the language-library check"
+      description: >-
+        The library check is CLT-130's per-app check, run whatever the app's state; null when the language is not in
+        the languages list or has no entry for the app. A tier with no version (or an unknown engine) is 404.
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ActivityLangDetail' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -4189,6 +4254,11 @@ components:
       required: true
       description: A schema version's revision (an integer ≥ 1; 400 otherwise).
       schema: { type: integer, minimum: 1 }
+    ActivityEngineSlug:
+      name: engine
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/ContentSlug' }
     EngineSlug:
       name: slug
       in: path
@@ -5202,49 +5272,198 @@ components:
           type: array
           description: The visible apps, in display order.
           items:
+            $ref: '#/components/schemas/AppAssetCheck'
+    AppAssetCheck:
+      description: "CLT-130: required versus available for one app in one language (CLT-129's check; `check-failed` when it could not run)."
+      type: object
+      required: [appId, engine, book, title, status, message, rules]
+      properties:
+        appId: { type: string }
+        engine: { type: string }
+        book: { type: [string, 'null'] }
+        title: { type: string }
+        status: { type: string, enum: [complete, warnings, blocking, no-requirements, check-failed] }
+        message: { type: [string, 'null'], description: 'Why the check could not run; null otherwise.' }
+        rules:
+          type: array
+          description: CLT-129's rule results (empty when the check couldn't run), with the failing items by key.
+          items:
             type: object
-            required: [appId, engine, book, title, status, message, rules]
+            required: [key, label, assetType, needed, matching, passing, short, status, note, failing]
             properties:
-              appId: { type: string }
-              engine: { type: string }
-              book: { type: [string, 'null'] }
-              title: { type: string }
-              status: { type: string, enum: [complete, warnings, blocking, no-requirements, check-failed] }
-              message: { type: [string, 'null'], description: 'Why the check could not run; null otherwise.' }
-              rules:
+              key: { type: string }
+              label: { type: string }
+              assetType: { type: string, enum: [grapheme, phoneme, syllable, word, sentence] }
+              needed: { type: integer, minimum: 0 }
+              matching: { type: integer, minimum: 0 }
+              passing: { type: integer, minimum: 0 }
+              short: { type: integer, minimum: 0 }
+              status: { type: string, enum: [complete, warnings, blocking] }
+              note: { type: [string, 'null'], description: "Why the rule matched nothing (its \"used by\" app is gone); null otherwise." }
+              failing:
                 type: array
-                description: CLT-129's rule results (empty when the check couldn't run), with the failing items by key.
+                description: Matching items that fail at least one check.
                 items:
                   type: object
-                  required: [key, label, assetType, needed, matching, passing, short, status, note, failing]
+                  required: [key, text, failed]
                   properties:
                     key: { type: string }
-                    label: { type: string }
-                    assetType: { type: string, enum: [grapheme, phoneme, syllable, word, sentence] }
-                    needed: { type: integer, minimum: 0 }
-                    matching: { type: integer, minimum: 0 }
-                    passing: { type: integer, minimum: 0 }
-                    short: { type: integer, minimum: 0 }
-                    status: { type: string, enum: [complete, warnings, blocking] }
-                    note: { type: [string, 'null'], description: "Why the rule matched nothing (its \"used by\" app is gone); null otherwise." }
-                    failing:
+                    text: { type: string }
+                    failed:
                       type: array
-                      description: Matching items that fail at least one check.
                       items:
                         type: object
-                        required: [key, text, failed]
+                        required: [type, severity, measured]
                         properties:
-                          key: { type: string }
-                          text: { type: string }
-                          failed:
-                            type: array
-                            items:
-                              type: object
-                              required: [type, severity, measured]
-                              properties:
-                                type: { type: string, enum: [audioRequired, maxTextLength, maxStones] }
-                                severity: { type: string, enum: [blocking, warning] }
-                                measured: { type: [integer, 'null'], description: 'Characters or stones measured; null for audio.' }
+                          type: { type: string, enum: [audioRequired, maxTextLength, maxStones] }
+                          severity: { type: string, enum: [blocking, warning] }
+                          measured: { type: [integer, 'null'], description: 'Characters or stones measured; null for audio.' }
+    TierVersion:
+      type: object
+      description: 'CLT-132: one uploaded version of a tier (one content item).'
+      required: [id, version, versionNotes, size, packBytes, fileCount, hasIcon, uploadedBy, createdAt]
+      properties:
+        id: { type: string }
+        version: { type: integer, minimum: 1 }
+        versionNotes: { type: string }
+        size: { type: integer, minimum: 0, description: "The ZIP's size in bytes." }
+        packBytes: { type: [integer, 'null'], minimum: 0, description: 'The extracted pack, in bytes; null while not known.' }
+        fileCount: { type: [integer, 'null'], minimum: 0, description: "The extracted pack's file count; null while not known." }
+        hasIcon: { type: boolean }
+        uploadedBy: { type: [string, 'null'] }
+        createdAt: { $ref: '#/components/schemas/DateTime' }
+    TierSummary:
+      type: object
+      required: [count, newest]
+      properties:
+        count: { type: integer, minimum: 0 }
+        newest:
+          description: The highest version (what the next Publish uses); null when the tier has none.
+          oneOf:
+            - $ref: '#/components/schemas/TierVersion'
+            - type: 'null'
+    ActivityLanguage:
+      type: object
+      required: [langCode, languageDisplayName, lang]
+      properties:
+        langCode: { $ref: '#/components/schemas/LanguageCode' }
+        languageDisplayName: { type: [string, 'null'], description: Null when the language is not in the languages list. }
+        lang: { $ref: '#/components/schemas/TierSummary' }
+    ActivityBook:
+      type: object
+      description: "A book of the book player: a core record, a reserved core slug, or uploads under its slug."
+      required: [slug, title, initialized, core, languages]
+      properties:
+        slug: { $ref: '#/components/schemas/ContentSlug' }
+        title: { type: string, description: "The core record's title, else the slug." }
+        initialized: { type: boolean, description: True when it has a core record. }
+        core: { $ref: '#/components/schemas/TierSummary' }
+        languages: { type: array, items: { $ref: '#/components/schemas/ActivityLanguage' } }
+    ActivityKind: { type: string, enum: [game, book-player], description: '`book-player` for an engine with a core level (its cores are books).' }
+    ActivityEngine:
+      type: object
+      required: [slug, title, kind, initialized, engine, books, languages]
+      properties:
+        slug: { $ref: '#/components/schemas/ContentSlug' }
+        title: { type: string, description: "The engine record's title, else the slug." }
+        kind: { $ref: '#/components/schemas/ActivityKind' }
+        initialized: { type: boolean, description: True when it has an engine record. }
+        engine: { $ref: '#/components/schemas/TierSummary' }
+        books: { type: array, description: "A book player's books, by title; empty for a game.", items: { $ref: '#/components/schemas/ActivityBook' } }
+        languages: { type: array, description: "A game's languages, by name; empty for a book player.", items: { $ref: '#/components/schemas/ActivityLanguage' } }
+    ActivityLibrary:
+      type: object
+      required: [engines]
+      properties:
+        engines: { type: array, items: { $ref: '#/components/schemas/ActivityEngine' } }
+    RequirementsSummary:
+      type: [object, 'null']
+      description: "CLT-129's list in force for an engine or a book; null when none is."
+      required: [source, revision, ruleCount]
+      properties:
+        source: { type: string, enum: [admin, import, package, built-in, dry-run] }
+        revision: { type: [integer, 'null'], description: Null for the built-in draft. }
+        ruleCount: { type: integer, minimum: 0 }
+    ActivityEngineDetail:
+      type: object
+      required: [slug, title, kind, initialized, engine, books, languages, settings, versions, requirements]
+      properties:
+        slug: { $ref: '#/components/schemas/ContentSlug' }
+        title: { type: string }
+        kind: { $ref: '#/components/schemas/ActivityKind' }
+        initialized: { type: boolean }
+        engine: { $ref: '#/components/schemas/TierSummary' }
+        languages: { type: array, items: { $ref: '#/components/schemas/ActivityLanguage' } }
+        settings:
+          type: [object, 'null']
+          description: Null while the engine is not initialized. Editors change it with PATCH /api/engines/{slug}.
+          required: [orientation, userType, cacheable, urlTemplate]
+          properties:
+            orientation: { type: string, enum: [portrait, landscape, auto] }
+            userType: { type: string }
+            cacheable: { type: boolean }
+            urlTemplate: { type: string }
+        versions: { type: array, description: Every engine version, newest first., items: { $ref: '#/components/schemas/TierVersion' } }
+        requirements: { $ref: '#/components/schemas/RequirementsSummary' }
+        books:
+          type: array
+          items:
+            allOf:
+              - $ref: '#/components/schemas/ActivityBook'
+              - type: object
+                required: [versions, requirements]
+                properties:
+                  versions: { type: array, description: Every core version, newest first., items: { $ref: '#/components/schemas/TierVersion' } }
+                  requirements: { $ref: '#/components/schemas/RequirementsSummary' }
+    ActivityLangDetail:
+      type: object
+      required: [engine, book, language, versions, app, library]
+      properties:
+        engine:
+          type: object
+          required: [slug, title, kind]
+          properties:
+            slug: { $ref: '#/components/schemas/ContentSlug' }
+            title: { type: string }
+            kind: { $ref: '#/components/schemas/ActivityKind' }
+        book:
+          type: [object, 'null']
+          required: [slug, title]
+          properties:
+            slug: { $ref: '#/components/schemas/ContentSlug' }
+            title: { type: string }
+        language:
+          type: object
+          required: [code, displayName]
+          properties:
+            code: { $ref: '#/components/schemas/LanguageCode' }
+            displayName: { type: [string, 'null'] }
+        versions: { type: array, description: Every lang version, newest first., items: { $ref: '#/components/schemas/TierVersion' } }
+        app:
+          type: [object, 'null']
+          description: "The language's app-list entry (spec 029) for the app key; null when it has none."
+          required: [appKey, state, title, visible, problems, packs]
+          properties:
+            appKey: { $ref: '#/components/schemas/AppKey' }
+            state: { $ref: '#/components/schemas/AppState' }
+            title: { type: string }
+            visible: { type: boolean }
+            problems: { type: array, items: { type: object, required: [code], properties: { code: { type: string } } } }
+            packs:
+              type: array
+              items:
+                type: object
+                required: [kind, id, version, size]
+                properties:
+                  kind: { type: string, enum: [engine, core, lang] }
+                  id: { type: string }
+                  version: { type: integer }
+                  size: { type: [integer, 'null'] }
+        library:
+          description: CLT-130's check of the app in the language; null when the language is unknown or has no entry for the app.
+          oneOf:
+            - $ref: '#/components/schemas/AppAssetCheck'
+            - type: 'null'
     DateTime: { type: string, format: date-time }
     NullableDateTime: { type: [string, 'null'], format: date-time }
 

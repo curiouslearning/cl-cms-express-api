@@ -39,7 +39,7 @@ checked. Full suite, coverage and `test:db` run in CI. Each commit body carries 
 
 ## Phase 5: Routes, wiring and docs (US1–US4)
 
-- [ ] T005 [US4] Routes (`activity-library.routes.ts`, `.validation.ts`, `activityLibraryModule` in `index.ts`), export
+- [X] T005 [US4] Routes (`activity-library.routes.ts`, `.validation.ts`, `activityLibraryModule` in `index.ts`), export
   `contentSlugSchema` from the engines feature, wire the ports and mount `/api/activity-library` (`signed-in`) in
   `src/app.ts`, document the three operations in `docs/openapi.yaml`. API scenarios
   (`activity-library.api.feature` + steps) through the whole app on the mock data: the tree, the engine detail, a game's

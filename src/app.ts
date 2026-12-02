@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import express, { type Express, type RequestHandler, type Router } from 'express';
+import { activityLibraryModule } from '@/features/activity-library';
 import { appsModule, appsTools, createHttpSchemaFetcher, PUBLIC_CONTENTS_PATH, startUpSync, type SchemaFetcher } from '@/features/apps';
 import { contentItemsModule, contentItemsTools, type ContentItemsModuleDeps, type UploadLimits } from '@/features/content-items';
 import { enginesModule, enginesTools, type EnginesServiceDeps } from '@/features/engines';
@@ -535,6 +536,28 @@ export function buildCms({
       }),
     },
     { path: '/api/content-items', access: 'signed-in', router: contentItemsModule(contentItemsDeps) },
+    // CLT-132 (F6): the uploads as a three-tier tree, with each engine's and language tier's detail. Reads only, every
+    // signed-in role; the page's changes go through the existing editor-only routes.
+    {
+      path: '/api/activity-library',
+      access: 'signed-in',
+      router: activityLibraryModule({
+        engines: repos.engines,
+        contentItems: repos.contentItems,
+        languageNames: async () => new Map((await repos.languages.findAll()).map((language) => [language.code, language.displayName])),
+        requirementsOf: async (scope) => {
+          try {
+            const list = await requirements.get(scope);
+            return { source: list.source, revision: list.revision, ruleCount: list.rules.length };
+          } catch (error: unknown) {
+            if (error instanceof NotFoundError) return null;
+            throw error;
+          }
+        },
+        appOf: async (code, appKey) => (await languageApps.build(code)).apps.find((app) => app.appKey === appKey),
+        checkApp: (app, code) => languageAssets.checkOne(app, code),
+      }),
+    },
     { path: '/api/manifests', access: 'signed-in', router: manifests.router },
     { path: '/api/graphemes', access: 'signed-in', router: phonics.graphemes },
     { path: '/api/phonemes', access: 'signed-in', router: phonics.phonemes },
