@@ -192,7 +192,7 @@ Feature: Rolling migrations back on Postgres (spec 016)
     Given the database is migrated
     And I remember the schema
     When I roll back to "0011_apps" as a dry run
-    Then the report should be "dry run: would roll back 0029_pending_pack_deletions, 0028_library_file_sizes, 0027_revisions, 0026_requirements, 0025_language_app_overrides, 0024_engine_cacheable, 0023_content_item_pack_stats, 0022_mcp_oauth, 0021_language-status, 0020_library_snapshots, 0019_sentences, 0018_syllables, 0017_library_registry, 0016_phonics_fingerprints, 0015_words_gloss_tags, 0014_schema_builder, 0013_session-profile, 0012_apps_schema_fetched_at; head would be 0011_apps"
+    Then the report should be "dry run: would roll back 0030_app_engine_link, 0029_pending_pack_deletions, 0028_library_file_sizes, 0027_revisions, 0026_requirements, 0025_language_app_overrides, 0024_engine_cacheable, 0023_content_item_pack_stats, 0022_mcp_oauth, 0021_language-status, 0020_library_snapshots, 0019_sentences, 0018_syllables, 0017_library_registry, 0016_phonics_fingerprints, 0015_words_gloss_tags, 0014_schema_builder, 0013_session-profile, 0012_apps_schema_fetched_at; head would be 0011_apps"
     And the schema should equal the remembered schema
     And the status head should be "0030_app_engine_link"
 
@@ -214,7 +214,7 @@ Feature: Rolling migrations back on Postgres (spec 016)
     When I roll back to "0030_app_engine_link" with that folder
     Then it should be refused with exit code 1 and "rolling back 0090_probe failed, so nothing was changed"
     And the schema should equal the remembered schema
-    And the tracking table should hold 32 rows
+    And the tracking table should hold 33 rows
 
   Scenario: A database migrated by a newer image is refused, and its status head is unknown
     Given a migrations folder with an extra migration "0090_probe" whose down works
@@ -224,9 +224,9 @@ Feature: Rolling migrations back on Postgres (spec 016)
     And the status head should be "unknown"
 
   Scenario: The status of an empty and of a migrated database
-    Then the status should be head "none", 0 applied of 30, pending "0000_engines … 0029_pending_pack_deletions"
+    Then the status should be head "none", 0 applied of 31, pending "0000_engines … 0030_app_engine_link"
     When I migrate
-    Then the status should be head "0030_app_engine_link", 30 applied of 30, pending ""
+    Then the status should be head "0030_app_engine_link", 31 applied of 31, pending ""
 
   Scenario: Two rollbacks at once: one rolls back, the other finds nothing to do
     Given the database is migrated
@@ -267,7 +267,7 @@ Feature: Rolling migrations back on Postgres (spec 016)
     When I migrate with that folder
     Then migrating should have failed with "division by zero"
     And the schema should equal the remembered schema
-    And the tracking table should hold 30 rows
+    And the tracking table should hold 31 rows
     And the migrations lock should be free
 
   Scenario: Migrate over a single client connection, as the test:db global setup does (spec 016 T016)

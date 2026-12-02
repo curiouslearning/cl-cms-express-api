@@ -94,6 +94,10 @@ description: "Tasks for spec 040, one gameplay data schema per engine (API)"
 - [X] T009 A trimmed engine slug is linked as trimmed (scenario in `apps.engine-link.api.feature`), and
   `ENGINE_ALREADY_LINKED` is in the Error code enum and the `Conflict` response's description (`docs/openapi.yaml`).
   Targeted tests: `apps.engine-link.api.steps.ts`, `src/shared/http/__tests__/contract`.
+- [X] T010 CI's test-db: the remaining spec 016 expectations in `rollback.db.feature` still assumed 0029 as head (the
+  dry-run list, the tracking-table counts 32→33 and 30→31, the status "applied of 30"→31 with pending up to
+  `0030_app_engine_link`). They change again when this migration is renumbered after #28 and #30. Targeted tests: none
+  locally (Postgres-only, fast mode); test-db in CI.
 - Not fixed (nit, recorded): on create, a taken engine is reported before a taken name (the service checks the link
   first); the contract fixes no order for create.
 
