@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
+import { NotFoundError } from '@/shared/http/errors';
 import type { DeveloperSpec, DeveloperSpecDocument } from './developer-spec.types';
 import { frontMatterSchema } from './developer-spec.validation';
 
@@ -82,3 +83,7 @@ export function loadDeveloperSpec(
       documents.map(({ id, title, version, updated, bytes }) => ({ id, title, version, updated, bytes, url: `${publicBase}${DEVELOPER_SPEC_PATH}/${id}` })),
   };
 }
+
+/** The message of an unknown id, listing the ids that exist (REST and the MCP tool say the same). */
+export const unknownDocument = (spec: DeveloperSpec, id: string): NotFoundError =>
+  new NotFoundError(`No developer spec document "${id}". The documents are: ${spec.documents.map((document) => document.id).join(', ')}.`);

@@ -1,6 +1,6 @@
 import { Router } from 'express';
-import { NotFoundError } from '@/shared/http/errors';
 import { publicBaseOf } from '@/shared/http/public-base';
+import { unknownDocument } from './developer-spec.documents';
 import type { DeveloperSpec } from './developer-spec.types';
 import { documentParamsSchema } from './developer-spec.validation';
 
@@ -9,10 +9,6 @@ export interface DeveloperSpecRoutesDeps {
   /** PUBLIC_API_BASE: the origin of the URLs in the index (else the request's origin). */
   publicApiBase?: string | undefined;
 }
-
-/** The message of an unknown id, listing the ids that exist (REST and the MCP tool say the same). */
-export const unknownDocument = (spec: DeveloperSpec, id: string): NotFoundError =>
-  new NotFoundError(`No developer spec document "${id}". The documents are: ${spec.documents.map((document) => document.id).join(', ')}.`);
 
 /** Mounted at /api/public/developer-spec, public (CLT-131): the index and each document's Markdown. */
 export function createDeveloperSpecRouter({ spec, publicApiBase }: DeveloperSpecRoutesDeps): Router {

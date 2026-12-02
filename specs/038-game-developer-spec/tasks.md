@@ -44,7 +44,7 @@ Commit subjects: `<type>(game-developer-spec): <TaskID> <summary> (CLT-131)`, bo
 
 ## Phase 5: MCP tool (US1 · FR-009, FR-010, FR-014)
 
-- [ ] T005 [US1] Scenarios first in `developer-spec.mcp.feature` tagged `@tool:developer_spec_get` (listed for upload
+- [X] T005 [US1] Scenarios first in `developer-spec.mcp.feature` tagged `@tool:developer_spec_get` (listed for upload
   and edit tokens as read-only; no id → main spec with absolute URL equal to the REST index's; `asset-requirements`;
   the text equals the REST body; unknown id `NOT_FOUND` naming the valid ids; malformed id and extra keys
   `VALIDATION`), then `mcp/developer-spec.tools.ts`, the registration in `buildCms` and the catalogue entry in

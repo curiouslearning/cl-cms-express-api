@@ -10,6 +10,7 @@ export {
 } from './developer-spec.documents';
 export type { DeveloperSpec, DeveloperSpecDocument, DeveloperSpecSummary } from './developer-spec.types';
 export type { DeveloperSpecRoutesDeps } from './developer-spec.routes';
+export { developerSpecTools } from './mcp/developer-spec.tools';
 
 /** Composition root (CLT-131): the public read of the game developer spec, mounted at DEVELOPER_SPEC_PATH. */
 export function developerSpecModule(deps: DeveloperSpecRoutesDeps): Router {

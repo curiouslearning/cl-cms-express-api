@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import express, { type Express, type RequestHandler, type Router } from 'express';
 import { appsModule, appsTools, createHttpSchemaFetcher, PUBLIC_CONTENTS_PATH, startUpSync, type SchemaFetcher } from '@/features/apps';
 import { contentItemsModule, contentItemsTools, type ContentItemsModuleDeps, type UploadLimits } from '@/features/content-items';
-import { DEVELOPER_SPEC_PATH, developerSpecModule, loadDeveloperSpec } from '@/features/developer-spec';
+import { DEVELOPER_SPEC_PATH, developerSpecModule, developerSpecTools, loadDeveloperSpec } from '@/features/developer-spec';
 import { enginesModule, enginesTools, type EnginesServiceDeps } from '@/features/engines';
 import { requirementsModule, requirementsTools } from '@/features/requirements';
 import { healthModule } from '@/features/health';
@@ -502,6 +502,8 @@ export function buildCms({
   };
   // CLT-159: the game library's inventory tools; `newest` comes from the one live-version rule (spec 029, CLT-206).
   mcp.register(contentItemsTools({ ...contentItemsDeps, pickLiveVersion }));
+  // CLT-131: the game developer spec, for every token.
+  mcp.register(developerSpecTools(developerSpec));
 
   const mounts: Mount[] = [
     {
