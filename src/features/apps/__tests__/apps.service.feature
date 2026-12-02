@@ -70,3 +70,9 @@ Feature: Apps service rules
     When the clock reads "2026-11-05T00:00:00.000Z"
     And "admin@curiouslearning.org" renames the content to "Hi"
     Then the content should be "Hi", updated at "2026-11-05T00:00:00.000Z" by "admin@curiouslearning.org" and stamped "1.0.0"
+
+  Scenario: An engine's schema whose active version disappears while it is read is no schema, not a 404 (spec 040, T007)
+    Given an admin registers the app "Garden" for the engine "ftm" with a schema at version "1.0.0"
+    And the app's active schema version can no longer be found
+    When the gameplay data schema of the engine "ftm" is read
+    Then it should name the app "Garden" and have no schema

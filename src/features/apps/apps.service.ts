@@ -45,6 +45,7 @@ import type {
   LiveContentVersion,
   OutdatedReference,
   PreparedContentVersion,
+  SchemaVersion,
   Usage,
 } from './apps.types';
 import type {
@@ -578,15 +579,25 @@ export function createAppsService({
       const row = await repository.findAppByEngine(engineSlug);
       if (!row) return { app: null, schema: null };
       const state = await versions.stateOf(row);
+      // Two reads: a version activated in between is the one returned (its revision wins), and an app or version gone
+      // in between is no schema, never a 404 about the app on an engine route (review T007).
+      let schema: SchemaVersion | null = null;
+      if (row.activeSchemaId !== null) {
+        try {
+          schema = await versions.getActive(row.id);
+        } catch (error: unknown) {
+          if (!(error instanceof NotFoundError)) throw error;
+        }
+      }
       return {
         app: {
           id: row.id,
           name: row.name,
           schemaStatus: state.schemaStatus,
-          schemaRevision: state.schemaRevision,
+          schemaRevision: schema?.revision ?? state.schemaRevision,
           latestSchemaRevision: state.latestSchemaRevision,
         },
-        schema: row.activeSchemaId === null ? null : await versions.getActive(row.id),
+        schema,
       };
     },
 

@@ -85,7 +85,7 @@ description: "Tasks for spec 040, one gameplay data schema per engine (API)"
 - [X] T006 Postgres `insertApp`: report `engine-taken` only when the new app asks for an engine; a conflict without a
   link is always `taken` (a racing delete of the name's row could otherwise answer `ENGINE_ALREADY_LINKED` to a create
   that never asked for one). `apps.repository.postgres.ts`. Targeted tests: `apps.repository.steps.ts`.
-- [ ] T007 The engine read reports one consistent version: `app.schemaRevision` is the returned schema's revision, and an
+- [X] T007 The engine read reports one consistent version: `app.schemaRevision` is the returned schema's revision, and an
   app deleted (or its version gone) between the reads gives `schema: null`, never a 404 about the app.
   `apps.service.ts`; a service scenario in `apps.service.feature`. Targeted tests: `apps.service.steps.ts`, `src/features/engines`.
 - [ ] T008 SC-004: a seeded database with a linked app rolls 0030 back only with `--allow-data-loss`
