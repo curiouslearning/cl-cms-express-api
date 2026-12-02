@@ -151,3 +151,31 @@ Feature: Language app list write tools: set state, title and order, reset (spec 
     Given an "upload" token owned by an "admin"
     When I call the tool "language_apps_set_order" with {"language":"en","appKeys":["crwp:the-cat","ftm"]}
     Then the result is an error "FORBIDDEN"
+
+  @tool:language_apps_reset
+  Scenario: Reset deletes the app's overrides: the default title comes back and its saved order goes (AC6)
+    Given an "edit" token owned by a "user"
+    When I call the tool "language_apps_reset" with {"language":"en","appKey":"ftm"}
+    Then the result equals the REST response of GET "/api/languages/en/apps"
+    And there is no stored override "en/ftm"
+    And the result "apps.0.appKey" equals "crwp:the-cat"
+    And the result "apps.1.isDefaultTitle" equals true
+    And the result "apps.1.order" equals null
+    And the app should have logged 1 "mcp tool write" line for "language_apps_reset" with "appKey" equal to "ftm" and ok true
+    When I call the tool "language_apps_reset" with {"language":"en","appKey":"ftm"}
+    Then the result is not an error
+
+  @tool:language_apps_reset
+  Scenario: Reset is marked destructive; an unknown app or language is NOT_FOUND; an upload token is refused (AC6, AC7, AC8)
+    Given an "edit" token owned by an "admin"
+    When I list the tools
+    Then the listed tool "language_apps_reset" should be annotated destructive
+    When I call the tool "language_apps_reset" with {"language":"en","appKey":"letter-trace"}
+    Then the result is an error "NOT_FOUND"
+    And the app should have logged 1 "mcp tool write" line for "language_apps_reset" with "languageCode" equal to "en" and ok false
+    When I call the tool "language_apps_reset" with {"language":"zz","appKey":"ftm"}
+    Then the result is an error "NOT_FOUND"
+    Given an "upload" token owned by an "admin"
+    When I call the tool "language_apps_reset" with {"language":"en","appKey":"ftm"}
+    Then the result is an error "FORBIDDEN"
+    And the stored override "en/ftm" is state "on", title "Feed The Monster (English)", order 1, by "editor@curiouslearning.org"

@@ -56,6 +56,12 @@ Feature: The tool catalogue and the scenarios cover every registered tool
     And the registered tool names containing any of "activate,import,reload,schema_version" should be ""
     And the registered write tools whose names start with any of "app_contents_" should be "app_contents_create,app_contents_delete,app_contents_prepare_version,app_contents_resolve,app_contents_update"
 
+  # A language's app list changes only through these four writes, and none publishes, rolls back or touches a pack
+  # version: a change reaches learners at the next Publish, which a person starts (CLT-236, AC9).
+  Scenario: The language app tools write only the app list (CLT-236)
+    Given the app is built with its real tool modules
+    Then the registered write tools whose names start with any of "language_apps_" should be "language_apps_reset,language_apps_set_order,language_apps_set_state,language_apps_set_title"
+
   Scenario: The guard names a tool that would promote
     Given a fixture tool "content_items_promote" that requires "edit"
     Then the registered tool names containing any of "promot,demot,publish,upload" should be "content_items_promote"

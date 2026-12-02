@@ -62,7 +62,7 @@ description: "Tasks for spec 039, language app list MCP tools (API)"
 
 ## Phase 6: User Story 4 - reset, and the guard (P2)
 
-- [ ] T006 [US4] `language_apps_reset`: scenarios (row gone, default title back, destructive annotation, unknown app
+- [X] T006 [US4] `language_apps_reset`: scenarios (row gone, default title back, destructive annotation, unknown app
   `NOT_FOUND`, the log line), the tool, its sample and entry; `mcp.contract.feature` pins the module's write tools to
   the four (FR-010).
 

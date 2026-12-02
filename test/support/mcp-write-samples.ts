@@ -58,5 +58,6 @@ export const WRITE_SAMPLES: readonly WriteSample[] = [
   { tool: 'language_apps_set_state', input: { language: 'en', appKey: 'crwp:the-cat', state: 'off' } },
   { tool: 'language_apps_set_title', input: { language: 'en', appKey: 'crwp:the-cat', title: 'MCP sample' } },
   { tool: 'language_apps_set_order', input: { language: 'en', appKeys: ['crwp:the-cat', 'ftm'] } },
+  { tool: 'language_apps_reset', input: { language: 'en', appKey: 'crwp:the-cat' } },
 ];
 export const SAMPLE_UPLOADS: readonly string[] = [MPEG, PNG];

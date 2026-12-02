@@ -1,6 +1,6 @@
 import { defineTool, type ToolContext, type ToolModule } from '@/features/mcp';
 import { createLanguageAppOverridesService, type LanguageAppOverridesDeps } from '../language-apps.overrides';
-import { languageAppListSchema, languageInput, setOrderInput, setStateInput, setTitleInput } from './language-apps.tool-schemas';
+import { appInput, languageAppListSchema, languageInput, setOrderInput, setStateInput, setTitleInput } from './language-apps.tool-schemas';
 
 const READ = { readOnlyHint: true, destructiveHint: false, idempotentHint: true } as const;
 /** A change that is safe to repeat and can be undone by another change. */
@@ -68,6 +68,21 @@ export function languageAppsTools(deps: LanguageAppOverridesDeps): ToolModule {
         handler: (ctx, { language, appKeys }) => {
           touch(ctx, language, appKeys);
           return service.setOrder(language, appKeys, ctx.user.email);
+        },
+      }),
+      defineTool({
+        name: 'language_apps_reset',
+        title: 'Reset a language app to automatic',
+        description: `Deletes every saved override of one app of a language: its state goes back to on, its title to the default and its saved order away (it then follows the ordered apps). The saved values cannot be got back, except by setting them again. Resetting an app that has nothing saved changes nothing. Returns the language's app list after it. ${ABOUT}`,
+        inputSchema: appInput,
+        outputSchema: languageAppListSchema,
+        // Destructive (CLT-236 AC6): the saved title, state and order are thrown away. Repeating it changes nothing more.
+        annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
+        requires: 'edit',
+        handler: async (ctx, { language, appKey }) => {
+          touch(ctx, language, [appKey]);
+          await service.reset(language, appKey);
+          return service.list(language);
         },
       }),
     ],

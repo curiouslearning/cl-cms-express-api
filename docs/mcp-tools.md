@@ -830,6 +830,16 @@ Input `{ language, appKeys }`: every app of the language that is not removed, ea
 REST's message and details (one issue per key), and nothing changes. Returns the app list after the change. The write
 line lists every key given as `appKey`.
 
+### `language_apps_reset`
+
+- **Requires**: `edit`
+- **Annotations**: readOnly=false, destructive=true, idempotent=true
+
+Input `{ language, appKey }`. Deletes the app's row of overrides (`DELETE /api/languages/:code/apps/:appKey/override`):
+its state goes back to `on`, its title to the default and its saved order away. The saved values are not kept anywhere.
+Returns the app list after it (REST answers `204`). An app with no row that is in the list is reset without change; a
+key that is neither in the list nor has a row is `NOT_FOUND`.
+
 ## The upsert workflow
 
 `library_upsert_assets` applies a plan with `UpsertAssetsWorkflow`
