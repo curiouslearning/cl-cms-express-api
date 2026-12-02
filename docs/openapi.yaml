@@ -5369,8 +5369,8 @@ components:
         kind: { $ref: '#/components/schemas/ActivityKind' }
         initialized: { type: boolean, description: True when it has an engine record. }
         engine: { $ref: '#/components/schemas/TierSummary' }
-        books: { type: array, description: "A book player's books, by title; empty for a game.", items: { $ref: '#/components/schemas/ActivityBook' } }
-        languages: { type: array, description: "A game's languages, by name; empty for a book player.", items: { $ref: '#/components/schemas/ActivityLanguage' } }
+        books: { type: array, description: "Its books, by title (a book player's; uploads that do not fit the core level are still listed).", items: { $ref: '#/components/schemas/ActivityBook' } }
+        languages: { type: array, description: "Its engine-level languages, by name (a game's; uploads that do not fit the core level are still listed).", items: { $ref: '#/components/schemas/ActivityLanguage' } }
     ActivityLibrary:
       type: object
       required: [engines]

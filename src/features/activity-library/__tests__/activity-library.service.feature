@@ -225,3 +225,26 @@ Feature: The activity library (CLT-132, F6)
       | crwp    | -       | en   | No language pack  |
       | crwp    | the-dog | en   | No language pack  |
       | nothing | -       | en   | Unknown engine    |
+
+  Scenario: Uploads that do not fit the engine's core level are still listed (review T007)
+    An engine re-uploaded with another core level keeps its earlier uploads, and Publish still ships them.
+    Given the engine "crwp" titled "Curious Reader" without a core level
+    And "crwp" book "the-cat" has core versions 1
+    And "crwp" book "the-cat" has "en" lang versions 1
+    And "crwp" has "sw" lang versions 1
+    And the engine "ff" titled "Flip Flop" with a core level
+    And "ff" has "en" lang versions 1
+    When the tree is read
+    Then the tree should be:
+      """
+      crwp Curious Reader game initialized engine 0/-
+        book the-cat the-cat new core 1/v1
+          lang en English 1/v1
+        lang sw Swahili 1/v1
+      ff Flip Flop book-player initialized engine 0/-
+        lang en English 1/v1
+      """
+    When the "crwp" book "the-cat" "en" language tier is read
+    Then the tier's versions should be "v1"
+    When the "ff" "en" language tier is read
+    Then the tier's versions should be "v1"

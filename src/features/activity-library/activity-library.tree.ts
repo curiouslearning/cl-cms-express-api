@@ -87,8 +87,8 @@ const languagesOf = (items: readonly ContentItemRecord[], names: ReadonlyMap<str
 
 /**
  * The engines with every tier's versions (CLT-132 data model "Rules"): engine records, reserved slugs and uploads,
- * each once; a book player's books (core records, reserved core slugs and uploads under a book slug); a game's
- * languages. Sorted: engines and books by title, languages by name. Pure.
+ * each once; its books (core records, reserved core slugs and uploads under a book slug) and its engine-level
+ * languages, whatever its kind. Sorted: engines and books by title, languages by name. Pure.
  */
 export function organize(sources: LibrarySources): EngineNode[] {
   const records = new Map(sources.engines.map((record) => [record.slug, record]));
@@ -111,25 +111,24 @@ export function organize(sources: LibrarySources): EngineNode[] {
         ...coreSlugs.map((reservation) => reservation.slug),
         ...items.filter((item) => item.bookSlug !== '').map((item) => item.bookSlug),
       ]);
-      const books =
-        kind === 'book-player'
-          ? [...bookSlugs]
-              .map((bookSlug): BookNode => {
-                const core = coreRecords.get(bookSlug);
-                const ofBook = items.filter((item) => item.bookSlug === bookSlug);
-                return {
-                  slug: bookSlug,
-                  title: core?.title ?? bookSlug,
-                  record: core,
-                  versions: versionsOf(ofBook.filter((item) => item.kind === 'core')),
-                  languages: languagesOf(
-                    ofBook.filter((item) => item.kind === 'lang'),
-                    sources.languageNames,
-                  ),
-                };
-              })
-              .sort(byTitle)
-          : [];
+      // Every tier is listed whatever the kind says: an engine re-uploaded with another core level keeps its earlier
+      // uploads, and the app lists (spec 029) still build apps from them (review T007).
+      const books = [...bookSlugs]
+        .map((bookSlug): BookNode => {
+          const core = coreRecords.get(bookSlug);
+          const ofBook = items.filter((item) => item.bookSlug === bookSlug);
+          return {
+            slug: bookSlug,
+            title: core?.title ?? bookSlug,
+            record: core,
+            versions: versionsOf(ofBook.filter((item) => item.kind === 'core')),
+            languages: languagesOf(
+              ofBook.filter((item) => item.kind === 'lang'),
+              sources.languageNames,
+            ),
+          };
+        })
+        .sort(byTitle);
       return {
         slug,
         title: record?.title ?? slug,
@@ -137,13 +136,10 @@ export function organize(sources: LibrarySources): EngineNode[] {
         record,
         versions: versionsOf(items.filter((item) => item.kind === 'engine')),
         books,
-        languages:
-          kind === 'game'
-            ? languagesOf(
-                items.filter((item) => item.kind === 'lang' && item.bookSlug === ''),
-                sources.languageNames,
-              )
-            : [],
+        languages: languagesOf(
+          items.filter((item) => item.kind === 'lang' && item.bookSlug === ''),
+          sources.languageNames,
+        ),
       };
     })
     .sort(byTitle);

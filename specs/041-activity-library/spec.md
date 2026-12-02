@@ -185,7 +185,9 @@ needs from that language's library against what the library has.
 - A content item whose engine has no record (data from before reservations): it appears under an engine titled by
   its slug, marked not initialized.
 - A core upload of a book with no core record: the book is listed, titled by its slug.
-- Lang packs of a book-player engine never appear under the engine itself; lang packs of a game never under a book.
+- An engine re-uploaded with another core level (review T007): its earlier uploads stay listed where they were
+  uploaded (books, or engine-level languages), since the app lists still build apps from them; `kind` follows the
+  engine record.
 - A language display name missing: the code is shown and used to sort.
 - Many versions: the tree carries counts and the newest version only; the full lists are in the details.
 
@@ -197,7 +199,8 @@ needs from that language's library against what the library has.
 
 - **FR-001**: `GET /api/activity-library` MUST answer every engine (engine records, plus reserved slugs and content
   items whose engine has no record) with: slug, title, kind (`game` | `book-player`), `initialized`, its engine tier
-  summary, its books (book-player) and its languages (game).
+  summary, its books and its engine-level languages (normally only a book player has books and only a game has
+  engine-level languages; uploads that do not fit are still listed).
 - **FR-002**: A tier summary MUST give the version count and the newest version (id, version, size, uploader, date),
   or `newest: null` and count 0 when the tier has no version.
 - **FR-003**: A book MUST give its slug, title, `initialized`, its core tier summary and its languages.

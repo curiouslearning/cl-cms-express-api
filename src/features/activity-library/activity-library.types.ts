@@ -57,9 +57,9 @@ export interface ActivityEngine {
   /** True when it has an engine record. */
   initialized: boolean;
   engine: TierSummary;
-  /** A book player's books, by title; empty for a game. */
+  /** Its books, by title: a book player's; a game has none unless uploaded before its core level changed. */
   books: ActivityBook[];
-  /** A game's languages, by name; empty for a book player (its languages are under its books). */
+  /** Its engine-level languages, by name: a game's; a book player has none unless uploaded before its core level changed. */
   languages: ActivityLanguage[];
 }
 
