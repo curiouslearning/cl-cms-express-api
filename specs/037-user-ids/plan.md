@@ -14,7 +14,7 @@ models; offer `usersById` as a shared port.
 ## Technical Context
 
 TypeScript 5 / Node 22, Express 5, Drizzle on PostgreSQL 16, in-memory mocks, Jest + jest-cucumber. No new
-dependency. Migration `0030_user_ids` (PR #28, CLT-220, also adds a 0030: whichever merges second renumbers).
+dependency. Migration `0031_user_ids` (first generated as 0030; renumbered after main's CLT-220 0030 merged, T015).
 
 ## Constitution Check
 
@@ -32,14 +32,14 @@ dependency. Migration `0030_user_ids` (PR #28, CLT-220, also adds a 0030: whiche
 ## Project Structure (touched)
 
 ```
-drizzle/0030_user_ids.sql, drizzle/down/0030_user_ids.sql, drizzle/meta/*
+drizzle/0031_user_ids.sql, drizzle/down/0031_user_ids.sql, drizzle/meta/*
 src/features/users/  users.schema.ts, users.repository*.ts, users.fixtures.ts, users.service.ts, users.routes.ts,
                      users.types.ts, users.test-seed.ts, users.auth.mock.ts, users.directory.ts (new), index.ts, __tests__/
 src/shared/auth/auth.ts                       CurrentUser.id, UserRef, UsersById
 src/features/session/                         id on the caller and on SessionUser
 src/features/mcp-tokens/mcp-tokens.principal.ts  owner id on the principal
 src/app.ts                                    the directory, Cms.usersById
-src/shared/db/__tests__/rollback.db.*, scripts.db.feature   head 0030, seeded rollbacks
+src/shared/db/__tests__/rollback.db.*, scripts.db.feature   head 0031, seeded rollbacks
 test/support/*.ts                             "removed" steps deactivate
 docs/openapi.yaml, docs/migrations.md
 ```

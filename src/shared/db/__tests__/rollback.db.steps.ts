@@ -316,7 +316,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   );
 
   and('the users are removed', async () => {
-    // CLT-185: every user has an id, guarded by the down of 0030_user_ids; without users it holds no data.
+    // CLT-185: every user has an id, guarded by the down of 0031_user_ids; without users it holds no data.
     await db().execute(sql`delete from users`);
   });
 

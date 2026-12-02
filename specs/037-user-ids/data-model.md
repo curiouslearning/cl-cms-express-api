@@ -1,6 +1,6 @@
 # Data model: user ids and deactivation (spec 037-user-ids)
 
-## `users` (changed; migration `0030_user_ids`)
+## `users` (changed; migration `0031_user_ids`)
 
 | Column | Type | Notes |
 | --- | --- | --- |

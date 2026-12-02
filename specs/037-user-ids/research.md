@@ -29,7 +29,7 @@
   handles exit 3: the schema stays forward and the previous image runs on it (expand-only).
 - **Consequence for the tests**: `rollback.db.feature`'s scenarios that roll a **seeded** database back past this
   migration and expect success without the flag now remove the seeded users first (a new step), and a new scenario
-  shows that users make the rollback need the flag. The heads and "rolled back …" reports gain `0030_user_ids`.
+  shows that users make the rollback need the flag. The heads and "rolled back …" reports gain `0031_user_ids` (numbered 0030 until main's CLT-220 took that number, T015).
 - **Deactivated users on a rollback with the flag**: dropping `deactivated_at` makes them allowlisted again on the
   previous schema. The down's comment says so: delete them with the previous image (`DELETE /api/users/{email}`) right
   after such a rollback. A `DELETE FROM users` in the down is not possible without a table guard, which would always

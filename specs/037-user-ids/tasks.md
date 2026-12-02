@@ -157,7 +157,17 @@ first and seen to fail.
     accepted lows (the winner's clean-up can sign out a session made in the same instant; a credential authorized
     before a removal but stored after the re-add resolves with the live role).
 
+## Phase 7: Merge with main
+
+- [X] T015 Renumber the migration to `0031_user_ids` after merging `origin/main` (merge commit a526767: CLT-220's
+  `0030_revision_rollback_of`, CLT-132, CLT-131). `fix`.
+  - **Change**: `npm run db:generate -- --name user_ids` from the schema code (`drizzle/0031_user_ids.sql`,
+    `meta/0031_snapshot.json`, journal; same SQL as before); `drizzle/down/0031_user_ids.sql`; `rollback.db.feature`
+    (head 0031, reports, counts 32, the users-are-removed step in every seeded data-loss or no-flag scenario past 0031
+    including CLT-220's 0030 one, the two 0031 scenarios) and `scripts.db.feature`; docs/migrations.md, the spec's
+    plan, research, data model and quickstart. Earlier task entries keep the number they had (0030).
+
 ## Dependencies
 
-T002 → T003 → T004 → T005 → T006 → T007 → T008 → T009 → T010 → T011 → T012 → T013 → T014.
+T002 → T003 → T004 → T005 → T006 → T007 → T008 → T009 → T010 → T011 → T012 → T013 → T014 → T015.
 Sequential (shared files).
