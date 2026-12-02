@@ -19,7 +19,7 @@ checked. Full suite, coverage and `test:db` run in CI. Each commit body carries 
 
 ## Phase 2: User Story 1, the tree (P1)
 
-- [ ] T002 [US1] New feature `src/features/activity-library/`: types, the pure tree builder
+- [X] T002 [US1] New feature `src/features/activity-library/`: types, the pure tree builder
   (`activity-library.tree.ts`) and `createActivityLibraryService(deps).tree()`; `index.ts` exports the service
   factory and public types. Service scenarios (`activity-library.service.feature` + steps, with fakes): game and book
   player, reserved engine and book slugs, items without a record, a book-player's lang packs only under books, order

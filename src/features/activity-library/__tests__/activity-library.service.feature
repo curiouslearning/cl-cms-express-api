@@ -1,0 +1,95 @@
+Feature: The activity library (CLT-132, F6)
+  Uploads organized as a three-tier tree: engine → book (the book player's cores) → language. The book player is one
+  kind of game. A tree line reads "<slug> <title> <kind> <initialized|new> engine <count>/<newest>", a book line
+  "book <slug> <title> <initialized|new> core <count>/<newest>", a language line "lang <code> <name> <count>/<newest>";
+  "-" is "none".
+
+  Background:
+    Given the languages are named "en English, fr French, sw Swahili"
+
+  Scenario: A game lists its engine tier and its languages
+    Given the engine "ftm" titled "Feed The Monster" without a core level
+    And "ftm" has engine versions 1, 2
+    And "ftm" has "fr" lang versions 1
+    And "ftm" has "en" lang versions 1, 2, 3
+    When the tree is read
+    Then the tree should be:
+      """
+      ftm Feed The Monster game initialized engine 2/v2
+        lang en English 3/v3
+        lang fr French 1/v1
+      """
+
+  Scenario: The book player is a kind of game whose books hold its core and language tiers
+    Given the engine "crwp" titled "Curious Reader" with a core level
+    And "crwp" has the book "the-cat" titled "The Cat"
+    And "crwp" has the book "my-family" titled "My Family"
+    And "crwp" has engine versions 1
+    And "crwp" book "the-cat" has core versions 1
+    And "crwp" book "the-cat" has "sw" lang versions 1
+    And "crwp" book "the-cat" has "en" lang versions 1, 2
+    When the tree is read
+    Then the tree should be:
+      """
+      crwp Curious Reader book-player initialized engine 1/v1
+        book my-family My Family initialized core 0/-
+        book the-cat The Cat initialized core 1/v1
+          lang en English 2/v2
+          lang sw Swahili 1/v1
+      """
+
+  Scenario: Reserved slugs with no upload are listed as new, titled by their slug
+    Given the engine "crwp" titled "Curious Reader" with a core level
+    And the engine slug "letter-trace" is reserved
+    And the book slug "the-dog" of "crwp" is reserved
+    When the tree is read
+    Then the tree should be:
+      """
+      crwp Curious Reader book-player initialized engine 0/-
+        book the-dog the-dog new core 0/-
+      letter-trace letter-trace game new engine 0/-
+      """
+
+  Scenario: Uploads whose engine or book has no record still appear, titled by their slug
+    Given "old-game" has engine versions 1
+    And "old-game" has "en" lang versions 1
+    And "old-books" book "a-book" has core versions 1
+    When the tree is read
+    Then the tree should be:
+      """
+      old-books old-books book-player new engine 0/-
+        book a-book a-book new core 1/v1
+      old-game old-game game new engine 1/v1
+        lang en English 1/v1
+      """
+
+  Scenario: Engines and books sort by title, languages by name, a language without a name by its code
+    Given the engine "zz" titled "Alphabet Game" without a core level
+    And the engine "aa" titled "Zoo Game" without a core level
+    And "zz" has "xx" lang versions 1
+    And "zz" has "sw" lang versions 1
+    And "zz" has "en" lang versions 1
+    When the tree is read
+    Then the tree should be:
+      """
+      zz Alphabet Game game initialized engine 0/-
+        lang en English 1/v1
+        lang sw Swahili 1/v1
+        lang xx - 1/v1
+      aa Zoo Game game initialized engine 0/-
+      """
+    And reading the tree again should give the same answer
+
+  Scenario: A version gives its sizes, icon, uploader and date
+    Given the engine "ftm" titled "Feed The Monster" without a core level
+    And "ftm" has "en" lang versions 1
+    And the "ftm" "en" lang version 1 was uploaded by "contributor@curiouslearning.org" with notes "First", 5000 bytes, a pack of 4000 bytes in 7 files and an icon
+    When the tree is read
+    Then the newest version of "ftm" "en" should be:
+      """
+      {
+        "id": "ftm--en-lang-v1", "version": 1, "versionNotes": "First", "size": 5000, "packBytes": 4000,
+        "fileCount": 7, "hasIcon": true, "uploadedBy": "contributor@curiouslearning.org",
+        "createdAt": "2026-01-01T00:01:00.000Z"
+      }
+      """
