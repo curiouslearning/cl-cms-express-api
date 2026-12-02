@@ -40,7 +40,7 @@ description: "Tasks for spec 039, language app list MCP tools (API)"
 
 ## Phase 3: User Story 1 - read the list (P1)
 
-- [ ] T003 [US1] `language_apps_list`: `language-apps.mcp.feature` (+ steps) first: equals REST for `EN`, every tool
+- [X] T003 [US1] `language_apps_list`: `language-apps.mcp.feature` (+ steps) first: equals REST for `EN`, every tool
   of an upload token, read-only, `NOT_FOUND`/`VALIDATION`, the description says it is not a schema app and nothing is
   published. Then `src/features/language-apps/mcp/language-apps.tool-schemas.ts` (input, the list output schema),
   `language-apps.tools.ts` (`languageAppsTools`), the export from `index.ts`, `src/app.ts` (`languageAppsDeps` shared

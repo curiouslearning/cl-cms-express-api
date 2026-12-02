@@ -18,7 +18,7 @@ import {
 } from '@/features/mcp';
 import { createBearerStrategy, createTokenPrincipalResolver, createTokenVerifier, mcpTokensModule } from '@/features/mcp-tokens';
 import { mcpOAuthModule, OAUTH_ACCESS_PREFIX, resourceMetadataUrl } from '@/features/mcp-oauth';
-import { createLanguageAppsBuilder, languageAppsModule, pickLiveVersion } from '@/features/language-apps';
+import { createLanguageAppsBuilder, languageAppsModule, languageAppsTools, pickLiveVersion, type LanguageAppOverridesDeps } from '@/features/language-apps';
 import { languageAssetsModule } from '@/features/language-assets';
 import { createApplyGate, libraryModule, libraryTools, type LibraryAssetRecord, type RegistryAsset } from '@/features/library';
 import { phonicsModule, phonicsReferenceProjector, PUBLIC_GRAPHEME_AUDIO_PATH, PUBLIC_WORD_AUDIO_PATH } from '@/features/phonics';
@@ -451,6 +451,15 @@ export function buildCms({
 
   // The spec 029 builder: the apps each language publishes, for Publish and for the asset sets.
   const languageApps = createLanguageAppsBuilder({ contentItems: repos.contentItems, engines: repos.engines, overrides: repos.languageAppOverrides });
+  // Spec 035 (CLT-213): the overrides of each language's apps. The REST routes and the MCP tools (spec 039, CLT-236)
+  // share these deps, so both apply the same rules.
+  const languageAppsDeps: LanguageAppOverridesDeps = {
+    repository: repos.languageAppOverrides,
+    builder: languageApps,
+    languageExists: async (code) => (await repos.languages.findByCode(code)) !== undefined,
+    now: revisionsDeps?.now ?? (() => new Date()),
+  };
+  mcp.register(languageAppsTools(languageAppsDeps));
   // CLT-130 (F25): each language's asset set and its visible apps' checks, from exactly what Publish ships.
   const languageAssets = languageAssetsModule({
     language: (code) => repos.languages.findByCode(code),
@@ -527,12 +536,7 @@ export function buildCms({
     {
       path: '/api/languages',
       access: 'signed-in',
-      router: languageAppsModule({
-        repository: repos.languageAppOverrides,
-        builder: languageApps,
-        languageExists: async (code) => (await repos.languages.findByCode(code)) !== undefined,
-        now: revisionsDeps?.now ?? (() => new Date()),
-      }),
+      router: languageAppsModule(languageAppsDeps),
     },
     { path: '/api/content-items', access: 'signed-in', router: contentItemsModule(contentItemsDeps) },
     { path: '/api/manifests', access: 'signed-in', router: manifests.router },

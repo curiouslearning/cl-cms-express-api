@@ -782,6 +782,26 @@ the revision (the active one by default) and saves the result as a new version (
 with no live version for that revision is `CONFLICT`, pointing to `app_contents_prepare_version`. Returns the
 document without `data`; `version` is the new version.
 
+### Language apps
+
+The language app tools (spec 039, CLT-236) call the overrides service of the Apps tab's routes
+(`/api/languages/:code/apps`, CLT-213), so they answer what REST answers and apply the same rules. A language app is one
+game (`ftm`) or one book of a game (`crwp:the-cat`) in one language; it is not a schema app of `apps_list`. Each tool
+takes `language` (the code, trimmed and lower-cased as on REST) and returns the language's app list as
+`GET /api/languages/:code/apps` does: `{ langCode, apps, visibleCount }`, each app with its `appKey`, `state`, `title`,
+`defaultTitle`, `isDefaultTitle`, `order`, `packs`, `icon`, `engine`, `problems` and `visible`. Titles are text a person
+typed, and the descriptions say so. No tool publishes, rolls back or changes a pack version: a change reaches learners at
+the next Publish, which a person starts in the CMS. The list is open to any token; the writes need an `edit` token whose
+owner is an editor, stamp the row with the owner's email, and log `languageCode` and `appKey` on their write line.
+
+### `language_apps_list`
+
+- **Requires**: `read`
+- **Annotations**: readOnly=true, destructive=false, idempotent=true
+
+Input `{ language }`. Returns the language's app list, as `GET /api/languages/:code/apps`. An unknown language is
+`NOT_FOUND`; a malformed code is `VALIDATION`. An `upload` token can call it (and no other tool of this section).
+
 ## The upsert workflow
 
 `library_upsert_assets` applies a plan with `UpsertAssetsWorkflow`
