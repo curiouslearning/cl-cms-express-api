@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
@@ -89,6 +89,16 @@ const steps: StepDefinitions = ({ given, when, then }) => {
 
   then(/^the document "(.*)" should not be found$/, (id: string) => {
     expect(loaded().find(id)).toBeUndefined();
+  });
+
+  let text = '';
+  given(/^the repository file "(.*)"$/, (file: string) => {
+    text = readFileSync(file, 'utf8');
+  });
+
+  then(/^it should mention "(.*)"$/, (words: string) => {
+    // Markdown may wrap a sentence over two lines.
+    expect(text.replace(/\s+/g, ' ')).toContain(words);
   });
 
   then(/^loading should fail with a message containing "(.*)"$/, (text: string) => {

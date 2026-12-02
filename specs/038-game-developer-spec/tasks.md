@@ -53,7 +53,7 @@ Commit subjects: `<type>(game-developer-spec): <TaskID> <summary> (CLT-131)`, bo
 
 ## Phase 6: Pointers (US4 · FR-013)
 
-- [ ] T006 [US4] `README.md` gains a short "Game developer spec" paragraph (where it lives, the public URL, the tool,
+- [X] T006 [US4] `README.md` gains a short "Game developer spec" paragraph (where it lives, the public URL, the tool,
   the definition-of-done rule); a service scenario asserts the README and `docs/mcp-tools.md` name
   `docs/game-developer-spec/`. Targeted tests: the feature's tests.
 

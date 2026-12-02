@@ -47,3 +47,14 @@ Feature: The game developer spec documents load once, or start-up stops (CLT-131
       | "---\nid: asset-requirements\ntitle: T\nversion: 1.0\nversion: 1.1\nupdated: 2026-12-02\n---"      | front matter key "version" appears twice  |
       | "---\nid: asset-requirements\njust words\n---"                                                     | front matter line "just words" is not     |
       | "---\nid: other-doc\ntitle: T\nversion: 1.0\nupdated: 2026-12-02\n---"                             | front matter id "other-doc" should be "asset-requirements" |
+
+  Scenario Outline: The contributor docs point to the spec and its definition-of-done rule (FR-013)
+    Given the repository file "<file>"
+    Then it should mention "docs/game-developer-spec/"
+    And it should mention "<rule>"
+
+    Examples:
+      | file              | rule                                                                    |
+      | README.md         | updates the spec in the same pull request                               |
+      | docs/mcp-tools.md | updates the spec in the same pull request                               |
+      | docs/game-developer-spec/game-developer-spec.md | updates this document in the same pull request |
