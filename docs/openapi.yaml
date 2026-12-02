@@ -1272,6 +1272,29 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
 
   /api/revisions:
+    get:
+      tags: [revisions]
+      operationId: listRevisions
+      summary: The revisions, highest number first, a page at a time (spec 036)
+      description: >-
+        Every revision (published, failed or running) without its files. A failed revision gives its error's code and
+        message only.
+      x-roles: [admin, user, contributor]
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+        - name: offset
+          in: query
+          schema: { type: integer, minimum: 0, maximum: 2147483647, default: 0 }
+      responses:
+        '200':
+          description: The page; `total` counts every revision.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RevisionList' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
     post:
       tags: [revisions]
       operationId: createRevision
@@ -1294,7 +1317,7 @@ paths:
             schema: { type: object, additionalProperties: false, maxProperties: 0 }
       responses:
         '201':
-          description: Published. `Location` is `/api/revisions/live`.
+          description: Published. `Location` is `/api/revisions/{number}` (spec 036; it was `/api/revisions/live` in spec 032).
           headers:
             Location: { $ref: '#/components/headers/Location' }
           content:
@@ -1310,6 +1333,7 @@ paths:
                     finishedAt: '2026-11-20T09:30:02.000Z'
                     summary: { languageCount: 2, appCount: 3 }
                     warnings: []
+                    rollbackOf: null
                 cdnNotCleared:
                   value:
                     number: 5
@@ -1319,6 +1343,7 @@ paths:
                     finishedAt: '2026-11-20T10:00:02.000Z'
                     summary: { languageCount: 2, appCount: 3 }
                     warnings: [{ code: CDN_PURGE_FAILED, message: 'The CDN cache could not be cleared: timeout' }]
+                    rollbackOf: null
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -1364,6 +1389,127 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/LiveRevision' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/revisions/preview:
+    get:
+      tags: [revisions]
+      operationId: previewRevision
+      summary: What a publish now would change for app users (spec 036)
+      description: >-
+        Generates the v2 files from the current CMS data as a publish would, writes nothing and records no revision, and
+        compares them with the live revision's stored files (a rollback's when the live revision is one): languages by
+        code, apps by id. The revision number and the publish time are never a change. `problems` lists the apps
+        switched on in active languages that cannot be published.
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: The preview.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RevisionPreview' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422':
+          description: '`V2_INVALID_FILE`: the generator refuses the current data (`details { file, issues }`, no `revision`).'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /api/revisions/{number}:
+    parameters:
+      - $ref: '#/components/parameters/RevisionNumber'
+    get:
+      tags: [revisions]
+      operationId: getRevision
+      summary: One revision with its file list; its stored JSON for admins (spec 036)
+      description: >-
+        The files in write order (language files, then `static/v2/index.json`); a failed revision lists the files it
+        generated, if any. `include=json` adds each file's stored JSON and is for the `admin` role only (others get 403).
+      x-roles: [admin, user, contributor]
+      parameters:
+        - name: include
+          in: query
+          schema: { type: string, enum: [json] }
+      responses:
+        '200':
+          description: The revision.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RevisionDetail' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/revisions/{number}/rollback:
+    parameters:
+      - $ref: '#/components/parameters/RevisionNumber'
+    post:
+      tags: [revisions]
+      operationId: rollbackRevision
+      summary: Put an earlier published revision's files back as a new revision (spec 036)
+      description: |
+        Session only, like publish (spec 036 AC8, AC13): a bearer token gets 403 `FORBIDDEN` ("This action requires a
+        signed-in session"), checked before the role. Refused with no revision created: an unknown number (404), a
+        target that failed or is still running (409 `ROLLBACK_TARGET_NOT_PUBLISHED`, `details { number, state }`), the
+        live revision (409 `ROLLBACK_TARGET_LIVE`, `details { number }`), a running publish (409 `PUBLISH_RUNNING`).
+        Otherwise the target's stored files are written again with the new revision's number (and `publishedAt` in
+        `static/v2/index.json`), through the same steps as publish: every referenced pack manifest and icon must exist,
+        the language files then the index are written, the CDN is asked to clear them, and the revision is recorded with
+        `rollbackOf`. A refusal after that point (`MISSING_FILES`, `V2_INVALID_FILE`, a 503) is recorded as a failed
+        revision, as for publish. A restored language that is not active in the CMS now gives a
+        `RESTORED_INACTIVE_LANGUAGE` warning. Send no body or `{}` as `application/json`.
+      security:
+        - cookieAuth: []
+      x-roles: [admin, user]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false, maxProperties: 0 }
+      responses:
+        '201':
+          description: Rolled back. `Location` is `/api/revisions/{number}` of the new revision.
+          headers:
+            Location: { $ref: '#/components/headers/Location' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Revision' }
+              examples:
+                rolledBack:
+                  value:
+                    number: 6
+                    state: published
+                    startedBy: editor@curiouslearning.org
+                    startedAt: '2026-11-20T11:00:00.000Z'
+                    finishedAt: '2026-11-20T11:00:02.000Z'
+                    summary: { languageCount: 2, appCount: 3 }
+                    warnings:
+                      - code: RESTORED_INACTIVE_LANGUAGE
+                        langCode: en
+                        message: 'The language "en" is retired in the CMS, but the rollback put it back for app users.'
+                    rollbackOf: 4
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '409':
+          description: >-
+            `ROLLBACK_TARGET_NOT_PUBLISHED`, `ROLLBACK_TARGET_LIVE` or `PUBLISH_RUNNING` (no revision is created), or
+            `PUBLISH_TAKEN_OVER` as for publish.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '422':
+          description: >-
+            `MISSING_FILES` (each missing file with its language and app) or `V2_INVALID_FILE` (a stored file no longer
+            passes the format check, or the stored set is not one index plus language files of their own paths); the new
+            revision is recorded as failed with `rollbackOf`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: '`STORAGE_UNAVAILABLE`, `PUBLISH_WRITE_FAILED` or `PUBLISH_INTERRUPTED`, as for publish.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
 
   /api/previews/{token}:
     parameters:
@@ -4172,6 +4318,12 @@ components:
       description: Personal access token `crmcp_` + 48 hex. Never accepted on session-only operations.
 
   parameters:
+    RevisionNumber:
+      name: number
+      in: path
+      required: true
+      description: A revision number (a positive whole number).
+      schema: { type: string, pattern: '^[1-9][0-9]{0,8}$' }
     AppKey:
       name: appKey
       in: path
@@ -5031,7 +5183,8 @@ components:
               enum: [VALIDATION_ERROR, MALFORMED_JSON, MALFORMED_BODY, BAD_REQUEST, UNAUTHENTICATED, FORBIDDEN, NOT_FOUND, CONFLICT,
                      PAYLOAD_TOO_LARGE, UNSUPPORTED_MEDIA_TYPE, TOO_MANY_REQUESTS, INTERNAL_ERROR,
                      PUBLISH_RUNNING, PUBLISH_TAKEN_OVER, NOTHING_TO_PUBLISH, MISSING_FILES, V2_INVALID_FILE, STORAGE_UNAVAILABLE,
-                     PUBLISH_WRITE_FAILED, PUBLISH_INTERRUPTED, VERSION_IS_LIVE]
+                     PUBLISH_WRITE_FAILED, PUBLISH_INTERRUPTED, VERSION_IS_LIVE, ROLLBACK_TARGET_LIVE,
+                     ROLLBACK_TARGET_NOT_PUBLISHED]
             message: { type: string }
             details:
               description: >-
@@ -5048,14 +5201,22 @@ components:
       type: object
       required: [code, message]
       properties:
-        code: { type: string, enum: [CDN_PURGE_FAILED] }
+        code:
+          type: string
+          enum: [CDN_PURGE_FAILED, RESTORED_INACTIVE_LANGUAGE]
+          description: '`RESTORED_INACTIVE_LANGUAGE`: a rollback put back a language that is not active in the CMS now (spec 036).'
         message: { type: string }
+        langCode: { type: string, description: 'The restored language (`RESTORED_INACTIVE_LANGUAGE` only).' }
     Revision:
       type: object
-      required: [number, state, startedBy, startedAt, finishedAt, summary, warnings]
+      required: [number, state, startedBy, startedAt, finishedAt, summary, warnings, rollbackOf]
       properties:
         number: { type: integer, minimum: 1 }
         state: { type: string, enum: [running, published, failed] }
+        rollbackOf:
+          type: [integer, 'null']
+          minimum: 1
+          description: The revision a rollback put back (spec 036); null for a publish.
         startedBy: { type: string, description: The editor's email. }
         startedAt: { type: string, format: date-time }
         finishedAt: { type: [string, 'null'], format: date-time }
@@ -5064,6 +5225,134 @@ components:
             - $ref: '#/components/schemas/RevisionSummary'
             - type: 'null'
         warnings: { type: array, items: { $ref: '#/components/schemas/RevisionWarning' } }
+    RevisionListItem:
+      allOf:
+        - $ref: '#/components/schemas/Revision'
+        - type: object
+          required: [error]
+          properties:
+            error:
+              description: The code and message a failed revision answered with; null otherwise.
+              oneOf:
+                - type: object
+                  required: [code, message]
+                  properties:
+                    code: { type: string }
+                    message: { type: string }
+                - type: 'null'
+    RevisionList:
+      type: object
+      required: [items, total, limit, offset]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/RevisionListItem' } }
+        total: { type: integer, minimum: 0 }
+        limit: { type: integer, minimum: 1 }
+        offset: { type: integer, minimum: 0 }
+    RevisionDetail:
+      allOf:
+        - $ref: '#/components/schemas/RevisionListItem'
+        - type: object
+          required: [files]
+          properties:
+            files:
+              type: array
+              items:
+                type: object
+                required: [path]
+                properties:
+                  path: { type: string }
+                  json: { description: The stored JSON of the file (only with `include=json`). }
+    RevisionPackSide:
+      type: object
+      required: [id, version]
+      properties:
+        id: { type: string, description: The pack's content item id. }
+        version: { type: [integer, 'null'], description: Null when the CMS no longer has that pack. }
+    RevisionAppChange:
+      type: object
+      required: [appId, title, change, titleChange, packs, fields]
+      properties:
+        appId: { type: string }
+        title: { type: string, description: The title app users get (the old one for a dropped app). }
+        change: { type: string, enum: [added, dropped, changed] }
+        titleChange:
+          oneOf:
+            - type: object
+              required: [from, to]
+              properties:
+                from: { type: string }
+                to: { type: string }
+            - type: 'null'
+        packs:
+          type: array
+          items:
+            type: object
+            required: [kind, from, to]
+            properties:
+              kind: { type: string, enum: [engine, core, lang] }
+              from:
+                oneOf:
+                  - $ref: '#/components/schemas/RevisionPackSide'
+                  - type: 'null'
+              to:
+                oneOf:
+                  - $ref: '#/components/schemas/RevisionPackSide'
+                  - type: 'null'
+        fields:
+          type: array
+          description: Other fields that changed (engine, book, url, orientation, userType, cacheable, icon).
+          items: { type: string }
+    RevisionLanguageChange:
+      type: object
+      required: [langCode, change, reason, fields, apps, order]
+      properties:
+        langCode: { $ref: '#/components/schemas/LanguageCode' }
+        change: { type: string, enum: [added, dropped, changed] }
+        reason:
+          description: Why a dropped language leaves the index; null otherwise.
+          oneOf:
+            - { type: string, enum: [not-active, no-visible-apps, deleted] }
+            - type: 'null'
+        fields:
+          type: array
+          description: Index fields that changed (name, nativeName, englishName, script, direction) and `assets`.
+          items: { type: string }
+        apps: { type: array, items: { $ref: '#/components/schemas/RevisionAppChange' } }
+        order:
+          description: The full old and new app order, when the apps on both sides are in another order.
+          oneOf:
+            - type: object
+              required: [from, to]
+              properties:
+                from: { type: array, items: { type: string } }
+                to: { type: array, items: { type: string } }
+            - type: 'null'
+    RevisionPreview:
+      type: object
+      required: [comparedTo, summary, anythingToPublish, changes, problems]
+      properties:
+        comparedTo:
+          oneOf:
+            - type: object
+              required: [number, rollbackOf]
+              properties:
+                number: { type: integer, minimum: 1 }
+                rollbackOf: { type: [integer, 'null'] }
+            - type: 'null'
+        summary: { $ref: '#/components/schemas/RevisionSummary' }
+        anythingToPublish:
+          type: boolean
+          description: At least one language would be published and something changed.
+        changes: { type: array, items: { $ref: '#/components/schemas/RevisionLanguageChange' } }
+        problems:
+          type: array
+          items:
+            type: object
+            required: [langCode, appId, problem]
+            properties:
+              langCode: { type: string }
+              appId: { type: string }
+              problem: { type: object, description: 'A spec 029 app problem: `code` plus its own fields.' }
     RunningRevision:
       type: object
       required: [number, startedBy, startedAt, releasesAt]

@@ -1,4 +1,5 @@
 import { AppError, CodedConflictError } from '@/shared/http/errors';
+import type { RevisionState } from './revisions.types';
 
 /**
  * The storage error behind a 503, for the revision's record only (`error.details.cause`): the answer never carries it
@@ -80,6 +81,26 @@ export class PublishTakenOverError extends CodedConflictError {
           ? `This publish took longer than 10 minutes and another one took over; ${String(written.length)} language file(s) were already written and are live. Publish again.`
           : 'This publish took longer than 10 minutes and another one took over; nothing was written.',
       { revision, written: [...written], indexWritten },
+    );
+  }
+}
+
+/** 409: a rollback's target is the live revision already (spec 036 AC9); no revision is created. */
+export class RollbackTargetLiveError extends CodedConflictError {
+  constructor(number: number) {
+    super('ROLLBACK_TARGET_LIVE', `Revision ${String(number)} is already live, so there is nothing to roll back to.`, { number });
+  }
+}
+
+/** 409: a rollback's target failed or is still running, so it has no published files (spec 036 AC9, I9). */
+export class RollbackTargetNotPublishedError extends CodedConflictError {
+  constructor(number: number, state: RevisionState) {
+    super(
+      'ROLLBACK_TARGET_NOT_PUBLISHED',
+      state === 'failed'
+        ? `Revision ${String(number)} failed, so it has no published files to put back. Choose a published revision.`
+        : `Revision ${String(number)} is still running. Choose a published revision.`,
+      { number, state },
     );
   }
 }

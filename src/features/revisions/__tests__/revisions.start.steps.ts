@@ -13,6 +13,7 @@ const head = (number: number): RevisionHead => ({
   summary: null,
   warnings: [],
   error: null,
+  rollbackOf: null,
 });
 
 class FakeDbError extends Error {

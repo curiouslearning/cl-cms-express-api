@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, lt, sql } from 'drizzle-orm';
+import { and, count, desc, eq, gte, lt, sql } from 'drizzle-orm';
 import type { Database } from '@/shared/db/client';
 import { isUniqueViolation } from '@/shared/db/rows';
 import { TIMED_OUT_ERROR, type RevisionHead, type RevisionsRepository, type StartInput, type StartResult } from './revisions.repository';
@@ -16,6 +16,7 @@ const headColumns = {
   summary: revisions.summary,
   warnings: revisions.warnings,
   error: revisions.error,
+  rollbackOf: revisions.rollbackOf,
 };
 
 const isRunning = eq(revisions.state, 'running');
@@ -25,7 +26,7 @@ export function createPostgresRevisionsRepository(db: Database): RevisionsReposi
   const findRunning = async (staleBefore: Date): Promise<RevisionHead | undefined> =>
     (await db.select(headColumns).from(revisions).where(and(isRunning, gte(revisions.startedAt, staleBefore))))[0];
 
-  const attempt = ({ startedBy, bucket, startedAt, staleBefore }: StartInput): Promise<StartResult> =>
+  const attempt = ({ startedBy, bucket, startedAt, staleBefore, rollbackOf }: StartInput): Promise<StartResult> =>
     db.transaction(async (tx) => {
       await tx
         .update(revisions)
@@ -36,7 +37,7 @@ export function createPostgresRevisionsRepository(db: Database): RevisionsReposi
       const next = sql<number>`(select coalesce(max(${revisions.number}), 0) + 1 from ${revisions})`;
       const [row] = await tx
         .insert(revisions)
-        .values({ number: next, state: 'running', startedBy, bucket, startedAt, warnings: [] })
+        .values({ number: next, state: 'running', startedBy, bucket, startedAt, warnings: [], rollbackOf: rollbackOf ?? null })
         .returning(headColumns);
       if (row === undefined) throw new Error('Expected one revision row, got none');
       return { started: true, revision: row };
@@ -76,6 +77,14 @@ export function createPostgresRevisionsRepository(db: Database): RevisionsReposi
     findRunning,
 
     findRecent: async (limit) => db.select().from(revisions).orderBy(desc(revisions.number)).limit(limit),
+
+    findPage: async ({ limit, offset }) => {
+      const [rows, totals] = await Promise.all([
+        db.select(headColumns).from(revisions).orderBy(desc(revisions.number)).limit(limit).offset(offset),
+        db.select({ total: count() }).from(revisions),
+      ]);
+      return { rows, total: totals[0]?.total ?? 0 };
+    },
 
     findByNumber: async (number) => (await db.select().from(revisions).where(eq(revisions.number, number)))[0],
   };

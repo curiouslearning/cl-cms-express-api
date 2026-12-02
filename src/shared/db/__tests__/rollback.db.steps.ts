@@ -362,6 +362,12 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     );
   });
 
+  and(/^revision (\d+) is stored as a rollback of revision (\d+)$/, async (number: string, target: string) => {
+    await db().execute(
+      sql`insert into revisions (number, state, started_by, bucket, started_at, warnings, rollback_of) values (${Number(number)}, 'failed', 'ada@example.org', 'memory', now(), '[]', ${Number(target)})`,
+    );
+  });
+
   and(/^a deletion of the pack version "(.*)" is pending$/, async (id: string) => {
     await db().execute(sql`insert into pending_pack_deletions (item_id, deleted_by, deleted_at) values (${id}, 'ada@example.org', now())`);
   });

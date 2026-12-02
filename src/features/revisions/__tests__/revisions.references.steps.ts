@@ -40,6 +40,7 @@ const steps: StepDefinitions = ({ given, then }) => {
       summary: null,
       warnings: [],
       error: null,
+      rollbackOf: null,
     }));
   });
 

@@ -23,6 +23,8 @@ export const revisionsTable = pgTable(
     summary: json('summary').$type<RevisionSummary>(),
     warnings: json('warnings').$type<RevisionWarning[]>().notNull().default([]),
     error: json('error').$type<RevisionError>(),
+    /** The revision this one put back (spec 036, CLT-220); null for a publish. No foreign key. */
+    rollbackOf: integer('rollback_of'),
   },
   (table) => [
     check('revisions_state_check', sql`${table.state} in ('running', 'published', 'failed')`),

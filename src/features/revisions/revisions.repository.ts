@@ -7,6 +7,12 @@ export type RevisionRecord = typeof revisionsTable.$inferSelect;
 /** A revision without its files: what status reads load (research R2). */
 export type RevisionHead = Omit<RevisionRecord, 'files'>;
 
+/** One page of the history (spec 036): heads, highest number first, and how many revisions there are. */
+export interface RevisionPage {
+  rows: RevisionHead[];
+  total: number;
+}
+
 export type StartResult = { started: true; revision: RevisionHead } | { started: false; running: RevisionHead };
 
 export interface StartInput {
@@ -15,6 +21,8 @@ export interface StartInput {
   startedAt: Date;
   /** Running rows started before this are failed (`PUBLISH_TIMED_OUT`) and do not block. */
   staleBefore: Date;
+  /** A rollback records the revision it puts back (spec 036); a publish leaves it out. */
+  rollbackOf?: number | null;
 }
 
 export interface FinishOutcome {
@@ -49,6 +57,8 @@ export interface RevisionsRepository {
   findRunning: (staleBefore: Date) => Promise<RevisionHead | undefined>;
   /** The `limit` revisions with the highest numbers, whatever their state, with their files; highest first (spec 035). */
   findRecent: (limit: number) => Promise<RevisionRecord[]>;
+  /** `limit` revisions after skipping `offset`, highest number first, without files; and the total (spec 036). */
+  findPage: (page: { limit: number; offset: number }) => Promise<RevisionPage>;
   /** A revision with its files. */
   findByNumber: (number: number) => Promise<RevisionRecord | undefined>;
 }
