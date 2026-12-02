@@ -75,7 +75,7 @@ description: "Tasks for spec 039, language app list MCP tools (API)"
 
 - [X] T008 (low) `<x>Key` admitted `ownerKey`, the owner's email: `ownerKey` is reserved in
   `src/features/mcp/mcp.registry.ts`, with an example row in `mcp.errors.service.feature`.
-- [ ] T009 (low) An app key whose book slug is 32+ characters was masked in the write log as token-shaped: the log keeps
+- [X] T009 (low) An app key whose book slug is 32+ characters was masked in the write log as token-shaped: the log keeps
   slug-shaped runs in `appKey` (one or a list), as it does in request paths (`src/shared/http/logging.ts`, scenarios
   in `logging.service.feature`).
 - [ ] T010 (nit) Tests: a contributor's `edit` token is refused all four writes (SC-003, literal); the new
