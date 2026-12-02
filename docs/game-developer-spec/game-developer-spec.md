@@ -538,7 +538,9 @@ The CMS checks the **archive**, not your game's layout. An upload is refused (40
 
 - is not a ZIP, or has no files;
 - has a symlink, an encrypted entry, a name with `\`, `?`, `#` or a control character, an empty or dot-only path
-  segment, `..` or an absolute path, a segment over 255 bytes or a path over 1024 bytes;
+  segment, `..` or an absolute path, or a segment over 255 bytes;
+- has a path too long to store: the stored path `static/packs/<packId>/files/<path>` may be at most 1,024 bytes, so
+  keep each path in the ZIP under about 960 bytes (UTF-8);
 - has duplicate paths, paths that differ only in case or Unicode form, or a path that is both a file and a folder;
 - has more than **2,000 files** or unpacks to more than **300 MiB**, or the ZIP itself is over **200 MB**.
 
