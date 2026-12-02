@@ -78,9 +78,43 @@ first and seen to fail.
 
 ## Phase 4: Before merge
 
-- [ ] T006 Independent review (`code-reviewer`, with a security look at sign-in, deactivation and tokens); its real
+- [X] T006 Independent review (`code-reviewer`, with a security look at sign-in, deactivation and tokens); its real
   findings become tasks T007 onwards, one commit each. `docs`.
+  - **Done** 2026-12-02 on T001–T005 (96400b0..1a482ff): FAIL, 1 high, 1 medium, 2 low, 2 nits. Confirmed sound:
+    the migration and guarded down, mock/Postgres parity, every credential refusing a removed user through the
+    directory, re-adding giving no old role back, the concurrency outcomes, `CurrentUser.id`, the OpenAPI changes.
+  - HIGH: `rollback.db.feature` scenarios that roll a seeded database back past 0030 with `--allow-data-loss` expect
+    "data was dropped from <their guard>", but the report now lists `column users.id (0030_user_ids)` first (confirmed
+    in `rollback.ts` `formatRollback`) → T007.
+  - MEDIUM: sessions are kept on removal and never expire, so re-adding an email revives every session from before the
+    removal → T008.
+  - LOW: a token minted between deleting the tokens and deactivating survives and comes back on re-add → T008.
+  - LOW: the docs cover an image rollback, not old and new images serving side by side during a rollout → T009.
+  - NITs: `db:seed` keeps the random ids of fixture users that predate 0030 (quickstart note); two doc comments over
+    120 characters → T009.
+
+## Phase 5: Review fixes
+
+- [ ] T007 Seeded rollback scenarios past 0030 remove the users first, so each still checks its own guard (T006 HIGH).
+  `test`.
+  - **Change**: `rollback.db.feature`: "And the users are removed" in the 0014, 0021 (outline), 0022, 0023, 0024, 0025,
+    0026 and 0028 data-loss scenarios. test:db runs in CI.
+
+- [ ] T008 Nothing from before a removal comes back on re-add: removal deactivates first, then deletes the user's
+  tokens and sessions; re-adding a removed email deletes them again before reactivating (T006 MEDIUM, LOW). `fix`.
+  - **Red first** `session.repository.feature` (contract, mock and Postgres): `deleteByEmail` removes every session of
+    the email (any case) and no other. `users.service.feature`: removal deactivates before `onRemoved` runs; re-adding
+    a removed email runs `onRemoved` before reactivating; adding an active email does not. `users.api.feature`: a
+    session from before the removal stays signed out after re-adding (401), and a new sign-in works.
+  - **Change**: `session.repository.ts` (+ mock, Postgres), the session module's `deleteSessionsOf`, `users.service.ts`,
+    `src/app.ts` (`onRemoved` also deletes sessions); spec Clarifications and research R6.
+
+- [ ] T009 Docs: removing users during a rollout, the seed's ids on an existing database, long comment lines (T006
+  LOW, NITs). `docs`.
+  - **Change**: `docs/migrations.md` (old and new images side by side: the old one ignores `deactivated_at`, so a
+    removal takes full effect only at 100% of traffic; sessions and tokens are deleted either way), `quickstart.md`,
+    `users.repository.ts` and `users.test-seed.ts` comments.
 
 ## Dependencies
 
-T002 → T003 → T004 → T005 → T006. Sequential (shared files).
+T002 → T003 → T004 → T005 → T006 → T007 → T008 → T009. Sequential (shared files).
