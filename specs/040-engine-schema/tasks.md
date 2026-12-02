@@ -27,7 +27,7 @@ description: "Tasks for spec 040, one gameplay data schema per engine (API)"
 
 ## Phase 1: Foundational (blocks US1 and US2)
 
-- [ ] T001 [US1] Store the link: `apps.engineSlug` (nullable text) and the unique constraint `apps_engine_slug_unique`
+- [X] T001 [US1] Store the link: `apps.engineSlug` (nullable text) and the unique constraint `apps_engine_slug_unique`
   in `src/features/apps/apps.schema.ts`; generate the migration (`npm run db:generate -- --name app_engine_link`) with its
   down `drizzle/down/<tag>.sql` (drop constraint and column, `-- guard: column apps.engine_slug`); `uniqueViolationConstraint`
   in `src/shared/db/rows.ts`; `EngineTaken` outcome on `insertApp`/`updateApp` and `findAppByEngine` in

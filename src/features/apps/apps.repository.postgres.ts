@@ -1,6 +1,6 @@
 import { and, count, countDistinct, desc, eq, getTableColumns, inArray, isNull, ne, notExists, or, sql, type SQL } from 'drizzle-orm';
 import type { Database } from '@/shared/db/client';
-import { insertMissing, isUniqueViolation } from '@/shared/db/rows';
+import { insertMissing, isUniqueViolation, uniqueViolationConstraint } from '@/shared/db/rows';
 import { appsFixtures } from './apps.fixtures';
 import {
   blockingContentsOf,
@@ -30,6 +30,7 @@ import {
   type NoLanguage,
   type NotFound,
   type SchemaVersionWrite,
+  type EngineTaken,
   type Taken,
 } from './apps.repository';
 import {
@@ -45,18 +46,42 @@ import { compareVersions } from './apps.versioning';
 
 const NOT_FOUND: NotFound = 'not-found';
 const TAKEN: Taken = 'taken';
+const ENGINE_TAKEN: EngineTaken = 'engine-taken';
+/** The unique constraint of the engine link (spec 040). */
+const ENGINE_LINK_CONSTRAINT = 'apps_engine_slug_unique';
 const IN_USE: InUse = 'in-use';
 const NO_APP: NoApp = 'no-app';
 const NO_LANGUAGE: NoLanguage = 'no-language';
 
 type Queries = Pick<Database, 'select'>;
 
+/** Runs a write; a violation of the engine link's constraint becomes `engine-taken` (checked before `orTaken`). */
+async function orEngineTaken<T>(write: () => Promise<T>): Promise<T | EngineTaken> {
+  try {
+    return await write();
+  } catch (error: unknown) {
+    if (uniqueViolationConstraint(error) === ENGINE_LINK_CONSTRAINT) return ENGINE_TAKEN;
+    throw error;
+  }
+}
+
+/** Whether an insert refused by a conflict hit the app's id or name (else it hit the engine link). */
+async function keyTaken(db: Queries, row: AppRecord): Promise<boolean> {
+  const found = await db
+    .select({ id: appsTable.id })
+    .from(appsTable)
+    .where(or(eq(appsTable.id, row.id), eq(appsTable.name, row.name)))
+    .limit(1);
+  return found.length > 0;
+}
+
 /** Runs a write; a unique violation (a rename to a taken key, even a racing one) becomes `taken`. */
 async function orTaken<T>(write: () => Promise<T>): Promise<T | Taken> {
   try {
     return await write();
   } catch (error: unknown) {
-    if (isUniqueViolation(error)) return TAKEN;
+    // The engine link's own violation is `engine-taken` (orEngineTaken), not a taken name.
+    if (isUniqueViolation(error) && uniqueViolationConstraint(error) !== ENGINE_LINK_CONSTRAINT) return TAKEN;
     throw error;
   }
 }
@@ -275,9 +300,11 @@ export function createPostgresAppsRepository(
     findApp,
     insertApp: (row, first) =>
       orTaken(() =>
-        db.transaction(async (tx): Promise<AppRecord | Taken> => {
+        db.transaction(async (tx): Promise<AppRecord | Taken | EngineTaken> => {
           const [inserted] = await tx.insert(appsTable).values(row).onConflictDoNothing().returning();
-          if (!inserted || !first) return inserted ?? TAKEN;
+          // Refused: a taken id or name wins over a taken engine (spec 040), as in the mock.
+          if (!inserted) return (await keyTaken(tx, row)) ? TAKEN : ENGINE_TAKEN;
+          if (!first) return inserted;
           const write = await writeSchemaVersion(tx, { ...first.version, appId: row.id }, null, first);
           // Cannot happen for a new app; throwing rolls the app back with it.
           if (write.outcome !== 'inserted') throw new Error(`The first schema version was refused: ${write.outcome}`);
@@ -287,7 +314,10 @@ export function createPostgresAppsRepository(
     updateApp: async (id, patch) =>
       Object.keys(patch).length === 0
         ? ((await findApp(id)) ?? NOT_FOUND)
-        : orTaken(async () => (await db.update(appsTable).set(patch).where(eq(appsTable.id, id)).returning())[0] ?? NOT_FOUND),
+        : orEngineTaken(() =>
+            orTaken(async () => (await db.update(appsTable).set(patch).where(eq(appsTable.id, id)).returning())[0] ?? NOT_FOUND),
+          ),
+    findAppByEngine: async (engineSlug) => (await db.select().from(appsTable).where(eq(appsTable.engineSlug, engineSlug)))[0],
     deleteApp: (id) =>
       db.transaction(async (tx): Promise<AppRecord | NotFound | InUse> => {
         const [app] = await tx.select().from(appsTable).where(eq(appsTable.id, id)).for('update');

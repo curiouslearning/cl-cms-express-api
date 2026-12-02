@@ -20,11 +20,13 @@ export const appsTable = pgTable(
     schemaFetchedAt: instant('schema_fetched_at'),
     /** The active schema version (spec 017, D10); null = legacy (not imported yet). */
     activeSchemaId: text('active_schema_id'),
+    /** The engine whose gameplay data schema this app holds (spec 040); null = not linked. An engine has at most one app. */
+    engineSlug: text('engine_slug'),
     createdAt: instant('created_at').notNull(),
     updatedAt: instant('updated_at').notNull(),
     createdBy: text('created_by').notNull(),
   },
-  (table) => [unique('apps_name_unique').on(table.name)],
+  (table) => [unique('apps_name_unique').on(table.name), unique('apps_engine_slug_unique').on(table.engineSlug)],
 );
 
 /** One content document of an app, in one language, validated against the app's schema. */

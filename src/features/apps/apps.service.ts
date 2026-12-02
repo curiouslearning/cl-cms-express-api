@@ -564,6 +564,7 @@ export function createAppsService({
           schemaVersion: first?.definition.schemaVersion ?? '',
           schemaFetchedAt: null,
           activeSchemaId: null,
+          engineSlug: null,
           createdAt: at,
           updatedAt: at,
           createdBy: by,
@@ -575,6 +576,7 @@ export function createAppsService({
         },
       );
       if (row === 'taken') throw nameTaken(name);
+      if (row === 'engine-taken') throw new ConflictError('The engine is already linked to another app');
       return appOf(await findApp(row.id));
     },
 
@@ -599,6 +601,7 @@ export function createAppsService({
       const row = await repository.updateApp(id, patch);
       if (row === 'not-found') throw appNotFound(id);
       if (row === 'taken') throw nameTaken(name ?? '');
+      if (row === 'engine-taken') throw new ConflictError('The engine is already linked to another app');
       return appOf(row);
     },
 

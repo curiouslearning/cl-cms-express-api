@@ -172,7 +172,7 @@ export type SchemaVersionWrite =
   | { outcome: 'version-not-greater'; latestSchemaVersion: string };
 
 export type AppPatch = Partial<
-  Pick<AppRecord, 'name' | 'url' | 'schema' | 'schemaVersion' | 'schemaFetchedAt' | 'activeSchemaId' | 'updatedAt'>
+  Pick<AppRecord, 'name' | 'url' | 'schema' | 'schemaVersion' | 'schemaFetchedAt' | 'activeSchemaId' | 'engineSlug' | 'updatedAt'>
 >;
 export type AppContentPatch = Partial<
   Pick<AppContentRecord, 'name' | 'langCode' | 'schemaVersion' | 'data' | 'updatedAt' | 'updatedBy' | 'syncedAt'>
@@ -181,9 +181,11 @@ export type AppContentPatch = Partial<
 /**
  * Write outcomes: `taken` = a unique key (app name; app + language + content name) is in use; `not-found` = the row
  * itself does not exist; `in-use` = an app delete refused because contents refer to it; `no-app` / `no-language` = a
- * content refers to an app or language that does not exist (checked atomically with the write).
+ * content refers to an app or language that does not exist (checked atomically with the write); `engine-taken` = another
+ * app is linked to the engine (spec 040; a taken name or id wins over it).
  */
 export type Taken = 'taken';
+export type EngineTaken = 'engine-taken';
 export type NotFound = 'not-found';
 export type InUse = 'in-use';
 export type NoApp = 'no-app';
@@ -266,9 +268,11 @@ export interface AppsRepository {
    * With `first`, the app and its first schema version (revision 1, activated as `insertSchemaVersion` does) are
    * stored atomically: a refused version (its id taken) stores neither, so a new app never lacks its first version.
    */
-  insertApp: (row: AppRecord, first?: FirstSchemaVersion) => Promise<AppRecord | Taken>;
+  insertApp: (row: AppRecord, first?: FirstSchemaVersion) => Promise<AppRecord | Taken | EngineTaken>;
   /** An empty patch returns the app unchanged. */
-  updateApp: (id: string, patch: AppPatch) => Promise<AppRecord | NotFound | Taken>;
+  updateApp: (id: string, patch: AppPatch) => Promise<AppRecord | NotFound | Taken | EngineTaken>;
+  /** The app linked to an engine (spec 040), if any. */
+  findAppByEngine: (engineSlug: string) => Promise<AppRecord | undefined>;
   /** Refused while the app has contents; also deletes its schema versions and activations. */
   deleteApp: (id: string) => Promise<AppRecord | NotFound | InUse>;
 

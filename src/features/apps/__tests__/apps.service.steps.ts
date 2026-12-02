@@ -163,6 +163,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
       schemaVersion: '1.0.0',
       schemaFetchedAt: at,
       activeSchemaId: null,
+      engineSlug: null,
       createdAt: at,
       updatedAt: at,
       createdBy: 'admin@curiouslearning.org',

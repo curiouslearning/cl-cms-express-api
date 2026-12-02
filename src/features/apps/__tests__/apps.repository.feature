@@ -40,6 +40,37 @@ Feature: Apps repository contract
     When I rename an unknown app to "Zz"
     Then the write should report "not-found"
 
+  Scenario: An engine has at most one app (spec 040); the seed links none
+    Then the app "Feed The Monster" should be linked to no engine
+    And the engine "ftm" should have no app
+    When I link the app "Feed The Monster" to the engine "ftm"
+    Then the write should return the app "Feed The Monster"
+    And the app of the engine "ftm" should be "Feed The Monster"
+    When I insert the app "Cat books"
+    Then the app "Cat books" should be linked to no engine
+    When I link the app "Cat books" to the engine "crwp"
+    Then the write should return the app "Cat books"
+    And the app of the engine "crwp" should be "Cat books"
+    When I link the app "Cat books" to the engine "crwp"
+    Then the write should return the app "Cat books"
+    When I link the app "Cat books" to the engine "ftm"
+    Then the write should report "engine-taken"
+    And the app "Cat books" should be linked to the engine "crwp"
+    When I insert the app "Other FTM" linked to the engine "ftm"
+    Then the write should report "engine-taken"
+    And the app names should be "Cat books, Feed The Monster"
+    When I insert the app "Taken name" linked to the engine "crwp"
+    Then the write should report "engine-taken"
+    When I insert the app "Feed The Monster" linked to the engine "other"
+    Then the write should report "taken"
+    When I unlink the app "Cat books"
+    Then the app "Cat books" should be linked to no engine
+    And the engine "crwp" should have no app
+    When I insert the app "Cat books 2" linked to the engine "crwp"
+    Then the write should return the app "Cat books 2"
+    When I delete the app "Cat books 2"
+    Then the engine "crwp" should have no app
+
   Scenario: An app remembers when its schema was last fetched from the app
     Then the app "Feed The Monster" should have no schema fetch time
     When I insert the app "Fetched" fetched at "2026-10-20T08:00:00.000Z"
