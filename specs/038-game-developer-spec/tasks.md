@@ -78,7 +78,7 @@ Commit subjects: `<type>(game-developer-spec): <TaskID> <summary> (CLT-131)`, bo
   matter, so a version bump cannot leave a stale copy. Targeted tests: the feature's tests.
 - [X] T012 [Nit 4] Dockerfile: copy the spec folder into the build stage after `npm run build`, so a spec edit no
   longer re-runs the Vite build. Targeted tests: the container scenarios.
-- [ ] T013 [Nit 5] `src/server.ts`: a `DeveloperSpecLoadError` at start-up is one `start-up failed` log line and exit 1,
+- [X] T013 [Nit 5] `src/server.ts`: a `DeveloperSpecLoadError` at start-up is one `start-up failed` log line and exit 1,
   like configuration and database failures, not a stack trace. Targeted tests: the container scenarios (static
   check of the server entry).
 - [ ] T014 [Nit 6] Retitle the API scenario "A malformed id is 400 …": the safety comes from the catalogue design, not
