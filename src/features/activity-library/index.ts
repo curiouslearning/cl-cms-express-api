@@ -9,6 +9,8 @@ export type {
   ActivityEngine,
   ActivityEngineDetail,
   ActivityKind,
+  ActivityLangApp,
+  ActivityLangDetail,
   ActivityLanguage,
   ActivityLibrary,
   EngineSettings,

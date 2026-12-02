@@ -1,8 +1,10 @@
 import type { ContentItemsRepository } from '@/features/content-items';
 import type { EnginesRepository } from '@/features/engines';
+import type { LanguageApp } from '@/features/language-apps';
+import type { AppAssetCheck } from '@/features/language-assets';
 import { NotFoundError } from '@/shared/http/errors';
 import { bookOf, engineOf, organize, type EngineNode } from './activity-library.tree';
-import type { ActivityEngineDetail, ActivityLibrary, RequirementsSummary } from './activity-library.types';
+import type { ActivityEngineDetail, ActivityLangDetail, ActivityLibrary, RequirementsSummary } from './activity-library.types';
 
 /** What the activity library reads (CLT-132); every port is wired in `src/app.ts`. */
 export interface ActivityLibraryDeps {
@@ -12,6 +14,10 @@ export interface ActivityLibraryDeps {
   languageNames: () => Promise<ReadonlyMap<string, string>>;
   /** CLT-129's list in force for an engine (coreSlug null) or a book; null when none is. */
   requirementsOf: (scope: { engineSlug: string; coreSlug: string | null }) => Promise<RequirementsSummary | null>;
+  /** The language's app-list entry (spec 029) for an app key (`engine` or `engine:book`); undefined when none. */
+  appOf: (langCode: string, appKey: string) => Promise<LanguageApp | undefined>;
+  /** CLT-130's check of one app in one language, whatever its state. */
+  checkApp: (app: LanguageApp, langCode: string) => Promise<AppAssetCheck>;
 }
 
 export interface ActivityLibraryService {
@@ -19,6 +25,11 @@ export interface ActivityLibraryService {
   tree: () => Promise<ActivityLibrary>;
   /** One engine with every engine and core version, its settings and requirements; NotFoundError when unknown. */
   engine: (slug: string) => Promise<ActivityEngineDetail>;
+  /**
+   * One lang tier (a game's when `book` is null, else the book's): its versions, the language app and its library check.
+   * NotFoundError when the engine is unknown or the tier has no version.
+   */
+  lang: (engineSlug: string, book: string | null, langCode: string) => Promise<ActivityLangDetail>;
 }
 
 export function createActivityLibraryService(deps: ActivityLibraryDeps): ActivityLibraryService {
@@ -62,6 +73,30 @@ export function createActivityLibraryService(deps: ActivityLibraryDeps): Activit
         versions: node.versions,
         requirements: node.kind === 'game' ? await deps.requirementsOf({ engineSlug: slug, coreSlug: null }) : null,
         books,
+      };
+    },
+    lang: async (engineSlug, book, langCode) => {
+      const node = await find(engineSlug);
+      const bookNode = book === null ? undefined : node.books.find((entry) => entry.slug === book);
+      const languages = book === null ? node.languages : (bookNode?.languages ?? []);
+      const language = languages.find((entry) => entry.langCode === langCode);
+      if (language === undefined) {
+        const where = book === null ? `"${engineSlug}"` : `"${engineSlug}" book "${book}"`;
+        throw new NotFoundError(`No language pack of ${where} in "${langCode}"`);
+      }
+      const app = (await deps.appOf(langCode, book === null ? engineSlug : `${engineSlug}:${book}`)) ?? null;
+      // No library to check for a language outside the languages list (research R6).
+      const known = language.languageDisplayName !== null;
+      return {
+        engine: { slug: node.slug, title: node.title, kind: node.kind },
+        book: bookNode === undefined ? null : { slug: bookNode.slug, title: bookNode.title },
+        language: { code: langCode, displayName: language.languageDisplayName },
+        versions: language.versions,
+        app:
+          app === null
+            ? null
+            : { appKey: app.appKey, state: app.state, title: app.title, visible: app.visible, problems: app.problems, packs: app.packs },
+        library: app !== null && known ? await deps.checkApp(app, langCode) : null,
       };
     },
   };

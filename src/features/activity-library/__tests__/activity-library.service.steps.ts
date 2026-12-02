@@ -1,10 +1,12 @@
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
 import type { ContentItemRecord } from '@/features/content-items';
+import type { LanguageApp } from '@/features/language-apps';
+import type { AppAssetCheck } from '@/features/language-assets';
 import type { CoreRecord, EngineRecord } from '@/features/engines';
 import { captureError, expectErrorNamed } from '@test/support/service-steps';
 import { featurePath } from '@test/support/test-app';
 import { createActivityLibraryService, type ActivityLibraryDeps, type ActivityLibraryService } from '../activity-library.service';
-import type { ActivityEngineDetail, ActivityLanguage, ActivityLibrary, RequirementsSummary, TierSummary, TierVersion } from '../activity-library.types';
+import type { ActivityEngineDetail, ActivityLangDetail, ActivityLanguage, ActivityLibrary, RequirementsSummary, TierSummary, TierVersion } from '../activity-library.types';
 
 type Kind = ContentItemRecord['kind'];
 
@@ -40,6 +42,10 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   let error: unknown;
   let requirements = new Map<string, RequirementsSummary>();
   let asked: string[] = [];
+  let languageApps = new Map<string, LanguageApp>();
+  let checks = new Map<string, AppAssetCheck['status']>();
+  let checked: string[] = [];
+  let tier: ActivityLangDetail | undefined;
 
   const deps = (): ActivityLibraryDeps => ({
     engines: {
@@ -56,6 +62,19 @@ const steps: StepDefinitions = ({ given, when, then }) => {
       const key = coreSlug === null ? engineSlug : `${engineSlug}:${coreSlug}`;
       asked.push(key);
       return Promise.resolve(requirements.get(key) ?? null);
+    },
+    appOf: (langCode, appKey) => Promise.resolve(languageApps.get(`${langCode}|${appKey}`)),
+    checkApp: (app, langCode) => {
+      checked.push(`${app.appKey} in ${langCode}`);
+      return Promise.resolve<AppAssetCheck>({
+        appId: app.appId,
+        engine: app.engineSlug,
+        book: app.bookSlug,
+        title: app.title,
+        status: checks.get(app.appKey) ?? 'no-requirements',
+        message: null,
+        rules: [],
+      });
     },
   });
   const service = (): ActivityLibraryService => createActivityLibraryService(deps());
@@ -114,6 +133,10 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     error = undefined;
     requirements = new Map();
     asked = [];
+    languageApps = new Map();
+    checks = new Map();
+    checked = [];
+    tier = undefined;
     names = new Map(listOf(spec).map((pair) => pair.split(' ') as [string, string]));
   });
 
@@ -220,6 +243,75 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   then(/^it should fail as "(.+)" with "(.+)"$/, (name: string, message: string) => {
     expectErrorNamed(error, name);
     expect((error as Error).message).toContain(message);
+  });
+
+  given(/^(English|"(.+)") has the app "(.+)" "(on|off|removed)", (visible|hidden)$/, (_who: string, code: string | undefined, appKey: string, state: LanguageApp['state'], shown: string) => {
+    const langCode = code ?? 'en';
+    const [engineSlug = '', bookSlug = null] = appKey.split(':');
+    languageApps.set(`${langCode}|${appKey}`, {
+      appKey,
+      appId: `${appKey}::${langCode}`,
+      engineSlug,
+      bookSlug,
+      state,
+      title: appKey,
+      defaultTitle: appKey,
+      isDefaultTitle: true,
+      order: null,
+      packs: [],
+      icon: null,
+      engine: null,
+      problems: [],
+      visible: shown === 'visible',
+    });
+  });
+
+  given(/^the library check of "(.+)" is "(.+)"$/, (appKey: string, status: AppAssetCheck['status']) => {
+    checks.set(appKey, status);
+  });
+
+  const readTier = async (engineSlug: string, book: string | null, code: string): Promise<void> => {
+    error = await captureError(async () => {
+      tier = await service().lang(engineSlug, book, code);
+    });
+  };
+
+  when(/^the "([^"]+)" "([^"]+)" language tier is read$/, (engineSlug: string, code: string) => readTier(engineSlug, null, code));
+
+  when(/^the "([^"]+)" book "([^"]+)" "([^"]+)" language tier is read$/, (engineSlug: string, book: string, code: string) =>
+    readTier(engineSlug, book === '-' ? null : book, code),
+  );
+
+  then("the tier's heads should be:", (expected: string) => {
+    expect(error).toBeUndefined();
+    expect({ engine: tier?.engine, book: tier?.book, language: tier?.language }).toEqual(JSON.parse(expected));
+  });
+
+  then(/^the tier's versions should be "(.*)"$/, (expected: string) => {
+    expect(versionsText(tier?.versions)).toBe(expected);
+  });
+
+  then(/^the tier's app should be "(.+)" "(.+)", (visible|hidden)$/, (appKey: string, state: string, shown: string) => {
+    expect(error).toBeUndefined();
+    expect(tier?.app).toEqual({ appKey, state, title: appKey, visible: shown === 'visible', problems: [], packs: [] });
+  });
+
+  then(/^the tier's app should be "none"$/, () => {
+    expect(error).toBeUndefined();
+    expect(tier?.app).toBeNull();
+  });
+
+  then(/^the tier's library check should be "(.+)"$/, (status: string) => {
+    if (status === 'none') expect(tier?.library).toBeNull();
+    else expect(tier?.library?.status).toBe(status);
+  });
+
+  then(/^the library check should have been run for "(.+)" in "(.+)"$/, (appKey: string, code: string) => {
+    expect(checked).toEqual([`${appKey} in ${code}`]);
+  });
+
+  then('no library check should have been run', () => {
+    expect(checked).toEqual([]);
   });
 
   when('the tree is read', async () => {

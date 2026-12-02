@@ -1,6 +1,8 @@
 // Public types of the activity library (CLT-132, F6): what `/api/activity-library` answers. A read model: nothing here
 // is stored.
 import type { Orientation } from '@/features/engines';
+import type { LanguageApp } from '@/features/language-apps';
+import type { AppAssetCheck } from '@/features/language-assets';
 import type { RequirementList } from '@/features/requirements';
 
 /** `game` for an engine without a core level; `book-player` for one with it (its cores are books). */
@@ -97,4 +99,24 @@ export interface ActivityEngineDetail extends Omit<ActivityEngine, 'books'> {
   /** The engine's list in force (a game); null for a book player, whose lists are per book, or when none is in force. */
   requirements: RequirementsSummary | null;
   books: ActivityBookDetail[];
+}
+
+/** The language app (spec 029/035) of a lang tier: whether and how the language publishes the activity. */
+export type ActivityLangApp = Pick<LanguageApp, 'appKey' | 'state' | 'title' | 'visible' | 'problems' | 'packs'>;
+
+/** `GET /api/activity-library/{engine}/languages/{code}`: one lang tier, the header card of the page. */
+export interface ActivityLangDetail {
+  engine: Pick<ActivityEngine, 'slug' | 'title' | 'kind'>;
+  /** The book of a book player's lang tier; null for a game. */
+  book: Pick<ActivityBook, 'slug' | 'title'> | null;
+  language: { code: string; displayName: string | null };
+  /** Every lang version, newest first. */
+  versions: TierVersion[];
+  /** The language's app-list entry for the app key; null when it has none. */
+  app: ActivityLangApp | null;
+  /**
+   * What the activity needs from the language's library against what it has (CLT-130's per-app check), run whatever
+   * the app's state; null when the language is not in the languages list or has no app entry.
+   */
+  library: AppAssetCheck | null;
 }

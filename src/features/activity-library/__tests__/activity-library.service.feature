@@ -147,3 +147,81 @@ Feature: The activity library (CLT-132, F6)
   Scenario: An unknown engine is not found
     When the detail of "nothing-here" is read
     Then it should fail as "NotFoundError" with "Unknown engine"
+
+  Scenario: A game's language tier gives its versions, the language app and its library check
+    Given the engine "ftm" titled "Feed The Monster" without a core level
+    And "ftm" has "en" lang versions 1, 2
+    And English has the app "ftm" "on", visible
+    And the library check of "ftm" is "blocking"
+    When the "ftm" "en" language tier is read
+    Then the tier's heads should be:
+      """
+      {
+        "engine": { "slug": "ftm", "title": "Feed The Monster", "kind": "game" },
+        "book": null,
+        "language": { "code": "en", "displayName": "English" }
+      }
+      """
+    And the tier's versions should be "v2, v1"
+    And the tier's app should be "ftm" "on", visible
+    And the tier's library check should be "blocking"
+    And the library check should have been run for "ftm" in "en"
+
+  Scenario: A book's language tier is the book's app and the book's check
+    Given the engine "crwp" titled "Curious Reader" with a core level
+    And "crwp" has the book "the-cat" titled "The Cat"
+    And "crwp" book "the-cat" has "en" lang versions 1
+    And English has the app "crwp:the-cat" "on", visible
+    And the library check of "crwp:the-cat" is "complete"
+    When the "crwp" book "the-cat" "en" language tier is read
+    Then the tier's heads should be:
+      """
+      {
+        "engine": { "slug": "crwp", "title": "Curious Reader", "kind": "book-player" },
+        "book": { "slug": "the-cat", "title": "The Cat" },
+        "language": { "code": "en", "displayName": "English" }
+      }
+      """
+    And the tier's app should be "crwp:the-cat" "on", visible
+    And the tier's library check should be "complete"
+
+  Scenario: An app that is off is still checked
+    Given the engine "ftm" titled "Feed The Monster" without a core level
+    And "ftm" has "en" lang versions 1
+    And English has the app "ftm" "off", hidden
+    And the library check of "ftm" is "complete"
+    When the "ftm" "en" language tier is read
+    Then the tier's app should be "ftm" "off", hidden
+    And the tier's library check should be "complete"
+
+  Scenario: A language that is not in the languages list has no library to check
+    Given the engine "ftm" titled "Feed The Monster" without a core level
+    And "ftm" has "xx" lang versions 1
+    And "xx" has the app "ftm" "on", hidden
+    When the "ftm" "xx" language tier is read
+    Then the tier's app should be "ftm" "on", hidden
+    And the tier's library check should be "none"
+    And no library check should have been run
+
+  Scenario: A language with no entry for the app has neither app nor check
+    Given the engine "ftm" titled "Feed The Monster" without a core level
+    And "ftm" has "en" lang versions 1
+    When the "ftm" "en" language tier is read
+    Then the tier's app should be "none"
+    And the tier's library check should be "none"
+
+  Scenario Outline: A language tier with no version is not found
+    Given the engine "ftm" titled "Feed The Monster" without a core level
+    And "ftm" has "en" lang versions 1
+    And the engine "crwp" titled "Curious Reader" with a core level
+    And "crwp" book "the-cat" has "en" lang versions 1
+    When the "<engine>" book "<book>" "<code>" language tier is read
+    Then it should fail as "NotFoundError" with "<message>"
+
+    Examples:
+      | engine  | book    | code | message           |
+      | ftm     | -       | fr   | No language pack  |
+      | ftm     | the-cat | en   | No language pack  |
+      | crwp    | -       | en   | No language pack  |
+      | crwp    | the-dog | en   | No language pack  |
+      | nothing | -       | en   | Unknown engine    |

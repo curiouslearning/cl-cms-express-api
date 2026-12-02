@@ -33,7 +33,7 @@ checked. Full suite, coverage and `test:db` run in CI. Each commit body carries 
 
 ## Phase 4: User Story 3, lang tier detail (P1)
 
-- [ ] T004 [US3] `service.lang(engine, book, code)`: versions, the engine/book/language heads, `app` via `appOf`,
+- [X] T004 [US3] `service.lang(engine, book, code)`: versions, the engine/book/language heads, `app` via `appOf`,
   `library` via `checkApp` (any state; `null` when the language is unknown or there is no app), `NotFoundError` when the
   slot has no version. Service scenarios.
 
