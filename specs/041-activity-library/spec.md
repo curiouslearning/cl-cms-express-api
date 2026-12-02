@@ -184,7 +184,7 @@ needs from that language's library against what the library has.
 
 - A content item whose engine has no record (data from before reservations): it appears under an engine titled by
   its slug, marked not initialized.
-- A core upload of a book with no core record: the book is listed, titled by the upload's book title, else its slug.
+- A core upload of a book with no core record: the book is listed, titled by its slug.
 - Lang packs of a book-player engine never appear under the engine itself; lang packs of a game never under a book.
 - A language display name missing: the code is shown and used to sort.
 - Many versions: the tree carries counts and the newest version only; the full lists are in the details.
@@ -211,8 +211,8 @@ needs from that language's library against what the library has.
 - **FR-010**: `GET /api/activity-library/{engine}` MUST answer the tree node plus: the engine settings (orientation,
   user type, cacheable, URL template; null when not initialized), the engine tier's versions newest first, each book's
   core versions newest first, and the requirements summary of the engine (game) and of each book (book-player).
-- **FR-011**: A version MUST give id, version, notes, size in bytes (null when unknown), file count (null when
-  unknown), whether it has an icon, the uploader and the date.
+- **FR-011**: A version MUST give id, version, notes, the ZIP's size in bytes, the extracted pack's bytes and file
+  count (each null while unknown), whether it has an icon, the uploader and the date.
 - **FR-012**: A requirements summary MUST give the source, revision (null for a built-in draft) and rule count; null
   when no list is in force.
 - **FR-013**: 404 when the engine is unknown (no record, no reservation, no content item); 400 for a malformed slug.
@@ -246,7 +246,7 @@ needs from that language's library against what the library has.
 - **ActivityBook**: slug, title, initialized, `core: TierSummary`, `languages: ActivityLanguage[]`.
 - **ActivityLanguage**: langCode, languageDisplayName, `lang: TierSummary`.
 - **TierSummary**: count, newest (`TierVersion` | null).
-- **TierVersion**: id, version, versionNotes, size, fileCount, hasIcon, uploadedBy, createdAt.
+- **TierVersion**: id, version, versionNotes, size, packBytes, fileCount, hasIcon, uploadedBy, createdAt.
 - **ActivityEngineDetail**, **ActivityLangDetail**: as FR-010 and FR-020.
 
 ## Success Criteria *(mandatory)*
