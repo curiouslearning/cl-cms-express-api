@@ -69,7 +69,7 @@ description: "Tasks for spec 040, one gameplay data schema per engine (API)"
 
 ## Phase 4: User Story 3 — AI clients see an app's engine (P2)
 
-- [ ] T004 [P] [US3] `engineSlug` in the MCP `apps_list` output schema and description (`src/features/apps/mcp/`),
+- [X] T004 [P] [US3] `engineSlug` in the MCP `apps_list` output schema and description (`src/features/apps/mcp/`),
   `docs/mcp-tools.md`. Scenario first in `apps.mcp.feature`: `apps_list` returns `engineSlug` (null, then `"ftm"` once linked).
   Targeted tests: `src/features/apps/__tests__/apps.mcp.api.steps.ts`, the MCP catalogue test
   (`src/features/mcp/__tests__`).

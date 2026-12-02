@@ -14,6 +14,18 @@ Feature: Gameplay data tools: schema apps, their active schema and their documen
     And the result "apps" has 1 item
     And the result "apps.0.schemaRevision" equals 1
 
+  @tool:apps_list
+  Scenario: Each schema app says which engine's gameplay data schema it holds (spec 040)
+    Given an "upload" token owned by a "contributor"
+    When I call the tool "apps_list" with {}
+    Then the result "apps.0.engineSlug" equals null
+    Given an admin sends PATCH "/api/apps/40000000-0000-4000-8000-000000000001" with { "engineSlug": "ftm" }
+    When I call the tool "apps_list" with {}
+    Then the result "apps.0.engineSlug" equals "ftm"
+    And the result "apps" matches the REST response of GET "/api/apps"
+    When I list the tools
+    Then the listed tool "apps_list" description should include "engineSlug: the game engine (e.g. "ftm") whose gameplay data schema it holds"
+
   @tool:apps_list @tool:apps_get_schema @tool:app_contents_list @tool:app_contents_get
   Scenario Outline: Any token can call the read tools, which are annotated read-only and idempotent
     Given an "<permission>" token owned by a "<owner>"

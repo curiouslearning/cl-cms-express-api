@@ -117,7 +117,7 @@ export function appsTools({ apps, versions, maxResultBytes, maxDocumentBytes }: 
       defineTool({
         name: 'apps_list',
         title: 'List schema apps',
-        description: `Lists the schema apps: games whose gameplay data (levels, feedback texts and the like, one document per name and language) the CMS stores and checks against a JSON Schema. ${NOT_A_LANGUAGE_APP} Each app has its id (what the other apps_ and app_contents_ tools take as appId), its active schemaRevision and how many documents it has. ${TYPED}`,
+        description: `Lists the schema apps: games whose gameplay data (levels, feedback texts and the like, one document per name and language) the CMS stores and checks against a JSON Schema. ${NOT_A_LANGUAGE_APP} Each app has its id (what the other apps_ and app_contents_ tools take as appId), its active schemaRevision, how many documents it has, and engineSlug: the game engine (e.g. "ftm") whose gameplay data schema it holds, or null while an admin has not linked it to an engine (an engine has at most one app). ${TYPED}`,
         inputSchema: noInput,
         outputSchema: appsOutput,
         annotations: READ,
