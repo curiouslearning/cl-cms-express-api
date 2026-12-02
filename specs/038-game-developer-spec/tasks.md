@@ -16,7 +16,7 @@ Commit subjects: `<type>(game-developer-spec): <TaskID> <summary> (CLT-131)`, bo
 
 ## Phase 2: The documents (US3, US4 · FR-001 to FR-007, FR-013)
 
-- [ ] T002 [US3] Write `docs/game-developer-spec/game-developer-spec.md` v2.0 and
+- [X] T002 [US3] Write `docs/game-developer-spec/game-developer-spec.md` v2.0 and
   `docs/game-developer-spec/asset-requirements.md` v1.0 with the front matter of data-model.md: human orientation;
   runtime, offline rules, modules, media, per-child state, packaging, `cr_event` contract and checklists carried over
   from the parent-app documents; Manifest v2 upload, slugs, Publish, language apps, packs, language files, asset sets,
