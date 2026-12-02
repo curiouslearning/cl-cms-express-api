@@ -41,7 +41,8 @@
 - It does **not** know `deactivated_at`: a user deactivated by the new image would be treated as allowlisted again if
   the image were rolled back while the schema stays forward. This is accepted (an emergency path, a small staff list)
   and documented in `docs/migrations.md`: after an image rollback over this migration, remove deactivated users again
-  through the previous image; during a rollout, remove users only once the new image takes all traffic (review, T009). Making deactivation visible to the old code (e.g. rewriting the email or role) was
+  through the previous image; during a rollout, remove users only once the new image takes all traffic (review,
+  T009). Making deactivation visible to the old code (e.g. rewriting the email or role) was
   rejected: it would break re-adding by email and the role model.
 
 ## R5 · Where "active" is decided
@@ -71,6 +72,19 @@
   when the removal ran could still land after a re-add's clean-up. Session `resolve` and the token principal therefore
   refuse a session or token created before the user's current `createdAt`, which a re-add resets. The clean-up keeps
   the tables tidy; this check is what guarantees nothing from before a re-add works again.
+- **Failure modes and races** (second review, T013), all failing closed:
+  - The clean-up throws after a removal's deactivation: the API answers 500 and a retried DELETE answers 404 (the user
+    is already removed). Their leftover tokens and sessions are refused, still show in the admin's all-tokens list,
+    and are deleted by an admin there or at a re-add.
+  - The clean-up throws after a re-add's reactivation: 500, the user is active again, and the leftovers are refused
+    because they are older than the new entry (T011).
+  - A removal and a re-add of one email at once: the removal's late clean-up can delete a session or token made after
+    the re-add. The user signs in again; nothing is let through. No fix.
+- **Delete-by-email ports**: `mcp_tokens.deleteByOwner` matches the email exactly and `sessions.deleteByEmail` ignores
+  case. Both are called with the allowlist's canonical, lower-cased email, and both tables store that form, so they
+  delete the same sessions and tokens. The Postgres sessions delete compares `lower(email)` for parity with the mock,
+  which scans the table; sessions are a handful of rows per user, and an index on `lower(email)` can come later if it
+  grows.
 
 ## R7 · The caller's id
 

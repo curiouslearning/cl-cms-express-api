@@ -145,9 +145,10 @@ first and seen to fail.
     one removed email run it once.
   - **Change**: `users.service.ts`; spec Clarifications, research R6.
 
-- [ ] T013 Docs: the clean-up's failure modes and races, the email case contract of the delete-by-email ports, the
+- [X] T013 Docs: the clean-up's failure modes and races, the email case contract of the delete-by-email ports, the
   sessions delete's scan, research line widths (T010 LOW, NITs). `docs`.
 
 ## Dependencies
 
-T002 → T003 → T004 → T005 → T006 → T007 → T008 → T009 → T010 → T011 → T012 → T013. Sequential (shared files).
+T002 → T003 → T004 → T005 → T006 → T007 → T008 → T009 → T010 → T011 → T012 → T013. Sequential (shared
+files).
