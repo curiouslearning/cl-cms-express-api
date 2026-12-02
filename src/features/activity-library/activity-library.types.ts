@@ -1,5 +1,7 @@
 // Public types of the activity library (CLT-132, F6): what `/api/activity-library` answers. A read model: nothing here
 // is stored.
+import type { Orientation } from '@/features/engines';
+import type { RequirementList } from '@/features/requirements';
 
 /** `game` for an engine without a core level; `book-player` for one with it (its cores are books). */
 export type ActivityKind = 'game' | 'book-player';
@@ -62,4 +64,37 @@ export interface ActivityEngine {
 /** `GET /api/activity-library`: every engine, by title. */
 export interface ActivityLibrary {
   engines: ActivityEngine[];
+}
+
+/** CLT-129's requirements list in force for an engine or a book: where it comes from, its revision, its rule count. */
+export interface RequirementsSummary {
+  source: RequirementList['source'];
+  /** Null for the built-in draft. */
+  revision: number | null;
+  ruleCount: number;
+}
+
+/** The engine settings an editor sees (and changes through `PATCH /api/engines/{slug}`). */
+export interface EngineSettings {
+  orientation: Orientation;
+  userType: string;
+  cacheable: boolean;
+  urlTemplate: string;
+}
+
+/** A book with every core version and its requirements list in force. */
+export interface ActivityBookDetail extends ActivityBook {
+  versions: TierVersion[];
+  requirements: RequirementsSummary | null;
+}
+
+/** `GET /api/activity-library/{engine}`. */
+export interface ActivityEngineDetail extends Omit<ActivityEngine, 'books'> {
+  /** Null while the engine is not initialized. */
+  settings: EngineSettings | null;
+  /** Every engine version, newest first. */
+  versions: TierVersion[];
+  /** The engine's list in force (a game); null for a book player, whose lists are per book, or when none is in force. */
+  requirements: RequirementsSummary | null;
+  books: ActivityBookDetail[];
 }

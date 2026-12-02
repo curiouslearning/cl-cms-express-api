@@ -93,3 +93,57 @@ Feature: The activity library (CLT-132, F6)
         "createdAt": "2026-01-01T00:01:00.000Z"
       }
       """
+
+  Scenario: A game's detail lists its engine versions newest first, its settings and its requirements in force
+    Given the engine "ftm" titled "Feed The Monster" without a core level
+    And "ftm" has engine versions 1, 3, 2
+    And "ftm" has "en" lang versions 1
+    And the requirements in force for "ftm" are "built-in" revision "none" with 4 rules
+    When the detail of "ftm" is read
+    Then the detail's engine versions should be "v3, v2, v1"
+    And the detail's languages should be "en"
+    And the detail's settings should be:
+      """
+      { "orientation": "portrait", "userType": "child", "cacheable": true, "urlTemplate": "https://ftm.example.org/{lang}" }
+      """
+    And the detail's requirements should be:
+      """
+      { "source": "built-in", "revision": null, "ruleCount": 4 }
+      """
+
+  Scenario: A book player's detail gives each book its core versions and its own requirements
+    Given the engine "crwp" titled "Curious Reader" with a core level
+    And "crwp" has the book "the-cat" titled "The Cat"
+    And "crwp" has the book "my-family" titled "My Family"
+    And "crwp" book "the-cat" has core versions 1, 2
+    And the requirements in force for "crwp:the-cat" are "package" revision "3" with 2 rules
+    When the detail of "crwp" is read
+    Then the detail's book "the-cat" should have the core versions "v2, v1" and the requirements:
+      """
+      { "source": "package", "revision": 3, "ruleCount": 2 }
+      """
+    And the detail's book "my-family" should have the core versions "" and the requirements:
+      """
+      null
+      """
+    And the detail's requirements should be:
+      """
+      null
+      """
+    And the requirements should not have been asked for "crwp"
+
+  Scenario: An engine with no list in force has no requirements; a reserved one has no settings
+    Given the engine slug "letter-trace" is reserved
+    When the detail of "letter-trace" is read
+    Then the detail's settings should be:
+      """
+      null
+      """
+    And the detail's requirements should be:
+      """
+      null
+      """
+
+  Scenario: An unknown engine is not found
+    When the detail of "nothing-here" is read
+    Then it should fail as "NotFoundError" with "Unknown engine"

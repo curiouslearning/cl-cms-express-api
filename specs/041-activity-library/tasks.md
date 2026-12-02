@@ -27,7 +27,7 @@ checked. Full suite, coverage and `test:db` run in CI. Each commit body carries 
 
 ## Phase 3: User Story 2, engine detail (P1)
 
-- [ ] T003 [US2] `service.engine(slug)`: settings, engine versions newest first, books with core versions, requirements
+- [X] T003 [US2] `service.engine(slug)`: settings, engine versions newest first, books with core versions, requirements
   summaries (engine for a game, each book for a book player; `null` when none), `NotFoundError` for an unknown engine.
   Service scenarios.
 

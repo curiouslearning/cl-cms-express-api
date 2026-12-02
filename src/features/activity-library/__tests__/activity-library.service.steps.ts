@@ -1,9 +1,10 @@
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
 import type { ContentItemRecord } from '@/features/content-items';
 import type { CoreRecord, EngineRecord } from '@/features/engines';
+import { captureError, expectErrorNamed } from '@test/support/service-steps';
 import { featurePath } from '@test/support/test-app';
 import { createActivityLibraryService, type ActivityLibraryDeps, type ActivityLibraryService } from '../activity-library.service';
-import type { ActivityLanguage, ActivityLibrary, TierSummary } from '../activity-library.types';
+import type { ActivityEngineDetail, ActivityLanguage, ActivityLibrary, RequirementsSummary, TierSummary, TierVersion } from '../activity-library.types';
 
 type Kind = ContentItemRecord['kind'];
 
@@ -35,6 +36,10 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   let items: ContentItemRecord[] = [];
   let names = new Map<string, string>();
   let tree: ActivityLibrary | undefined;
+  let detail: ActivityEngineDetail | undefined;
+  let error: unknown;
+  let requirements = new Map<string, RequirementsSummary>();
+  let asked: string[] = [];
 
   const deps = (): ActivityLibraryDeps => ({
     engines: {
@@ -47,6 +52,11 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     },
     contentItems: { findAll: () => Promise.resolve([...items]) },
     languageNames: () => Promise.resolve(new Map(names)),
+    requirementsOf: ({ engineSlug, coreSlug }) => {
+      const key = coreSlug === null ? engineSlug : `${engineSlug}:${coreSlug}`;
+      asked.push(key);
+      return Promise.resolve(requirements.get(key) ?? null);
+    },
   });
   const service = (): ActivityLibraryService => createActivityLibraryService(deps());
 
@@ -100,6 +110,10 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     coreSlugs = [];
     items = [];
     tree = undefined;
+    detail = undefined;
+    error = undefined;
+    requirements = new Map();
+    asked = [];
     names = new Map(listOf(spec).map((pair) => pair.split(' ') as [string, string]));
   });
 
@@ -155,6 +169,58 @@ const steps: StepDefinitions = ({ given, when, then }) => {
       });
     },
   );
+
+  given(
+    /^the requirements in force for "(.+)" are "(.+)" revision "(.+)" with (\d+) rules$/,
+    (key: string, source: RequirementsSummary['source'], revision: string, rules: string) => {
+      requirements.set(key, { source, revision: revision === 'none' ? null : Number(revision), ruleCount: Number(rules) });
+    },
+  );
+
+  when(/^the detail of "(.+)" is read$/, async (slug: string) => {
+    error = await captureError(async () => {
+      detail = await service().engine(slug);
+    });
+  });
+
+  const versionsText = (versions: readonly TierVersion[] | undefined): string =>
+    (versions ?? []).map((version) => `v${String(version.version)}`).join(', ');
+
+  then(/^the detail's engine versions should be "(.*)"$/, (expected: string) => {
+    expect(error).toBeUndefined();
+    expect(versionsText(detail?.versions)).toBe(expected);
+  });
+
+  then(/^the detail's languages should be "(.*)"$/, (expected: string) => {
+    expect(detail?.languages.map((language) => language.langCode).join(', ')).toBe(expected);
+  });
+
+  then("the detail's settings should be:", (expected: string) => {
+    expect(error).toBeUndefined();
+    expect(detail?.settings).toEqual(JSON.parse(expected));
+  });
+
+  then("the detail's requirements should be:", (expected: string) => {
+    expect(detail?.requirements).toEqual(JSON.parse(expected));
+  });
+
+  then(
+    /^the detail's book "(.+)" should have the core versions "(.*)" and the requirements:$/,
+    (slug: string, versions: string, expected: string) => {
+      const book = detail?.books.find((entry) => entry.slug === slug);
+      expect(versionsText(book?.versions)).toBe(versions);
+      expect(book?.requirements).toEqual(JSON.parse(expected));
+    },
+  );
+
+  then(/^the requirements should not have been asked for "(.+)"$/, (key: string) => {
+    expect(asked).not.toContain(key);
+  });
+
+  then(/^it should fail as "(.+)" with "(.+)"$/, (name: string, message: string) => {
+    expectErrorNamed(error, name);
+    expect((error as Error).message).toContain(message);
+  });
 
   when('the tree is read', async () => {
     tree = await service().tree();

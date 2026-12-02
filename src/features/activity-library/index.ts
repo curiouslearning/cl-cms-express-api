@@ -5,10 +5,14 @@ export { createActivityLibraryService } from './activity-library.service';
 export type { ActivityLibraryDeps, ActivityLibraryService } from './activity-library.service';
 export type {
   ActivityBook,
+  ActivityBookDetail,
   ActivityEngine,
+  ActivityEngineDetail,
   ActivityKind,
   ActivityLanguage,
   ActivityLibrary,
+  EngineSettings,
+  RequirementsSummary,
   TierSummary,
   TierVersion,
 } from './activity-library.types';
