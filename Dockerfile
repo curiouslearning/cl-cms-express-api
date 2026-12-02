@@ -9,6 +9,7 @@ COPY tsconfig.json vite.config.ts ./
 COPY src ./src
 COPY scripts/db.ts ./scripts/db.ts
 COPY drizzle ./drizzle
+COPY docs/game-developer-spec ./docs/game-developer-spec
 RUN npm run build
 
 FROM node:22-bookworm-slim AS runtime
@@ -22,6 +23,8 @@ RUN npm ci --omit=dev && npm cache clean --force
 COPY --from=build /app/dist ./dist
 # Migrations for the one-off `node dist/db.js migrate` (resolved from the working directory /app).
 COPY --from=build /app/drizzle ./drizzle
+# The game developer spec (CLT-131), read at start-up from the working directory and served at /api/public/developer-spec.
+COPY --from=build /app/docs/game-developer-spec ./docs/game-developer-spec
 # Writable location for the local mock object store.
 RUN mkdir -p data/objects && chown -R node:node data
 USER node

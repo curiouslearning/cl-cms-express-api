@@ -35,7 +35,7 @@ Commit subjects: `<type>(game-developer-spec): <TaskID> <summary> (CLT-131)`, bo
 
 ## Phase 4: Public REST (US2 · FR-008, FR-010, FR-012)
 
-- [ ] T004 [US2] Scenarios first in `developer-spec.api.feature` (index without credentials; a document as
+- [X] T004 [US2] Scenarios first in `developer-spec.api.feature` (index without credentials; a document as
   `text/markdown; charset=utf-8`, inline, `Cache-Control: no-cache`, ETag and 304 on `If-None-Match`, any origin;
   unknown id 404; malformed id 400; absolute URLs from `PUBLIC_API_BASE`; still served when MCP is disabled), then `developer-spec.routes.ts`,
   `developerSpecModule`, the public mount in `buildCms` (documents loaded once there), the two operations in

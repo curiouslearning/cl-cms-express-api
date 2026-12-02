@@ -51,6 +51,15 @@ const steps: StepDefinitions = ({ given, then }) => {
     expect(build).toMatch(new RegExp(`^COPY ${dir} \\./${dir}$`, 'm'));
   });
 
+  then(/^the build stage should copy "([^"]*)" from the repository$/, (dir: string) => {
+    const build = text.slice(0, text.lastIndexOf('\nFROM '));
+    expect(build).toMatch(new RegExp(`^COPY ${dir} \\./${dir}$`, 'm'));
+  });
+
+  then(/^the runtime stage should copy "(.*)" from the build stage to "(.*)"$/, (dir: string, target: string) => {
+    expect(runtime()).toMatch(new RegExp(`^COPY --from=build /app/${dir} ${target.replace(/\./g, '\\.')}$`, 'm'));
+  });
+
   then(
     /^it should build the entries "(.*)" from "(.*)" and "(.*)" from "(.*)"$/,
     (first: string, firstFile: string, second: string, secondFile: string) => {

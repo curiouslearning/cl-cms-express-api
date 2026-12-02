@@ -65,6 +65,8 @@ tags:
     description: 'Game asset requirements (POC, CLT-129): what a game, or one of its books, needs from a language library, with versions, activation, a change log and checks of one language.'
   - name: revisions
     description: 'Publishing the v2 files to the content bucket and the live revision (spec 032).'
+  - name: developer-spec
+    description: 'The game developer spec (CLT-131): versioned Markdown from docs/game-developer-spec/, public, also returned by the MCP tool developer_spec_get.'
 
 paths:
   /health:
@@ -3785,6 +3787,54 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
 
+  /api/public/developer-spec:
+    get:
+      tags: [developer-spec]
+      operationId: listDeveloperSpecDocuments
+      summary: The game developer spec's documents (no credential, any origin)
+      description: >-
+        Every served document of the game developer spec (CLT-131), main spec first, with its version and its absolute
+        public URL (base = PUBLIC_API_BASE or the request's origin). `Cache-Control: no-cache`.
+      security: []
+      x-roles: []
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DeveloperSpecIndex' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /api/public/developer-spec/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: A document id from the index (`game-developer-spec`, `asset-requirements`).
+        schema: { type: string, pattern: '^[a-z][a-z0-9-]{0,63}$' }
+    get:
+      tags: [developer-spec]
+      operationId: getDeveloperSpecDocument
+      summary: One game developer spec document, as Markdown (no credential, any origin)
+      description: >-
+        The document's Markdown, front matter (id, title, version, updated) included, `Content-Disposition: inline`,
+        with an ETag; `Cache-Control: no-cache`, so a matching `If-None-Match` answers 304. 400 for a malformed id, 404
+        for an unknown one.
+      security: []
+      x-roles: []
+      responses:
+        '200':
+          description: The document.
+          headers:
+            ETag: { schema: { type: string } }
+          content:
+            text/markdown:
+              schema: { type: string }
+        '304': { description: Not modified (the `If-None-Match` matched). }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
   /api/requirements/{slug}:
     parameters:
       - $ref: '#/components/parameters/EngineSlug'
@@ -4366,6 +4416,23 @@ components:
           schema: { $ref: '#/components/schemas/Error' }
 
   schemas:
+    DeveloperSpecIndex:
+      type: object
+      required: [documents]
+      properties:
+        documents:
+          type: array
+          items: { $ref: '#/components/schemas/DeveloperSpecSummary' }
+    DeveloperSpecSummary:
+      type: object
+      required: [id, title, version, updated, bytes, url]
+      properties:
+        id: { type: string, pattern: '^[a-z][a-z0-9-]{0,63}$' }
+        title: { type: string }
+        version: { type: string, pattern: '^\d+\.\d+$', description: 'major.minor, from the front matter.' }
+        updated: { type: string, format: date }
+        bytes: { type: integer, minimum: 0, description: 'Size of the Markdown in UTF-8 bytes.' }
+        url: { type: string, format: uri, description: 'Absolute link to getDeveloperSpecDocument.' }
     ProtectedResourceMetadata:
       type: object
       required: [resource, authorization_servers]
