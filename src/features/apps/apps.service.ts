@@ -41,6 +41,7 @@ import type {
   AppSummary,
   ContentVersion,
   ContentVersionSummary,
+  EngineAppSchema,
   LiveContentVersion,
   OutdatedReference,
   PreparedContentVersion,
@@ -76,6 +77,11 @@ export interface AppsServiceDeps {
 export interface AppsService {
   listApps: () => Promise<AppSummary[]>;
   getApp: (id: string) => Promise<App>;
+  /**
+   * The app linked to an engine and its active schema version (spec 040): nulls when no app is linked, `schema` null
+   * when the app has no version yet. The engine itself is checked by the engines feature.
+   */
+  engineSchema: (engineSlug: string) => Promise<EngineAppSchema>;
   /**
    * `by` = the caller's email. With `definition`, it is saved as revision 1, active; deprecated: an uploaded `schema`,
    * imported and saved the same way. Without either, the app has no schema yet (no fetch): an admin saves its first
@@ -567,6 +573,22 @@ export function createAppsService({
     },
 
     getApp: async (id) => appOf(await findApp(id)),
+
+    engineSchema: async (engineSlug) => {
+      const row = await repository.findAppByEngine(engineSlug);
+      if (!row) return { app: null, schema: null };
+      const state = await versions.stateOf(row);
+      return {
+        app: {
+          id: row.id,
+          name: row.name,
+          schemaStatus: state.schemaStatus,
+          schemaRevision: state.schemaRevision,
+          latestSchemaRevision: state.latestSchemaRevision,
+        },
+        schema: row.activeSchemaId === null ? null : await versions.getActive(row.id),
+      };
+    },
 
     createApp: async ({ name, url, schema: uploaded, definition, engineSlug }, by) => {
       await checkEngineLink(engineSlug);

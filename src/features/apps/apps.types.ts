@@ -234,3 +234,18 @@ export interface ImportResult extends CheckResult {
   source: 'import-upload' | 'import-app-url';
   sourceUrl: string | null;
 }
+
+/** The app linked to an engine, as an engine's gameplay data schema names it (spec 040). */
+export interface EngineSchemaApp {
+  id: string;
+  name: string;
+  schemaStatus: SchemaStatus;
+  schemaRevision: number | null;
+  latestSchemaRevision: number | null;
+}
+
+/** The app linked to an engine and its active schema version (spec 040); nulls when unlinked or without a version. */
+export interface EngineAppSchema {
+  app: EngineSchemaApp | null;
+  schema: SchemaVersion | null;
+}

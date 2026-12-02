@@ -29,6 +29,12 @@ export function createEnginesRouter(service: EnginesService): Router {
     res.json(await service.update(slug, input));
   });
 
+  // Spec 040: the engine's gameplay data schema (the active version of its linked schema app), for every role.
+  router.get('/:slug/schema', async (req, res) => {
+    const { slug } = engineSlugParamsSchema.parse(req.params);
+    res.json(await service.schemaOf(slug));
+  });
+
   router.get('/:slug/cores', async (req, res) => {
     const { slug } = engineSlugParamsSchema.parse(req.params);
     res.json(await service.listCores(slug));

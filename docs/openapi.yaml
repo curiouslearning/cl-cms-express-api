@@ -258,6 +258,28 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /api/engines/{slug}/schema:
+    parameters:
+      - $ref: '#/components/parameters/EngineSlug'
+    get:
+      tags: [engines]
+      operationId: getEngineSchema
+      summary: The engine's gameplay data schema (spec 040)
+      description: >-
+        One gameplay data schema per engine: the active schema version of the schema app linked to the engine
+        (`engineSlug` on `/api/apps`), exactly as `GET /api/apps/{id}/schema` returns it. `app` and `schema` are null
+        when no app is linked; `schema` is null when the linked app has no schema version yet. 404 for an unknown
+        engine.
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: The engine's gameplay data schema, or nulls when it has none yet.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EngineGameplaySchema' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /api/engines/{slug}/cores:
     parameters:
       - $ref: '#/components/parameters/EngineSlug'
@@ -4397,6 +4419,28 @@ components:
       properties:
         x-schema-version: { type: string, minLength: 1 }
       additionalProperties: true
+    EngineGameplaySchema:
+      type: object
+      required: [engineSlug, app, schema]
+      properties:
+        engineSlug: { type: string }
+        app:
+          description: The schema app linked to the engine; null when none is.
+          oneOf:
+            - type: 'null'
+            - type: object
+              required: [id, name, schemaStatus, schemaRevision, latestSchemaRevision]
+              properties:
+                id: { type: string, format: uuid }
+                name: { type: string }
+                schemaStatus: { type: string, enum: [current, needs-import] }
+                schemaRevision: { type: [integer, 'null'] }
+                latestSchemaRevision: { type: [integer, 'null'] }
+        schema:
+          description: The linked app's active schema version; null without an app or a version.
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/SchemaVersion'
     AppEngineSlug:
       type: string
       minLength: 1

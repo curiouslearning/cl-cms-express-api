@@ -9,7 +9,7 @@ export type { CoreRecord, EngineRecord, EnginesRepository } from './engines.repo
 export { createMockEnginesRepository } from './engines.repository.mock';
 export { createPostgresEnginesRepository, seedEngines } from './engines.repository.postgres';
 export { coresTable, coreSlugsTable, enginesTable, engineSlugsTable } from './engines.schema';
-export type { Core, Engine, Orientation } from './engines.types';
+export type { Core, Engine, EngineGameplaySchema, GameplaySchemaOf, Orientation } from './engines.types';
 
 export interface EnginesModule {
   engines: Router;

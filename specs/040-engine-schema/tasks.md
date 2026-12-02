@@ -59,7 +59,7 @@ description: "Tasks for spec 040, one gameplay data schema per engine (API)"
 
 ## Phase 3: User Story 2 — anyone signed in reads an engine's schema (P1)
 
-- [ ] T003 [US2] `GET /api/engines/{slug}/schema`: `engineSchema(slug)` in the apps module (`index.ts`: the linked app's
+- [X] T003 [US2] `GET /api/engines/{slug}/schema`: `engineSchema(slug)` in the apps module (`index.ts`: the linked app's
   summary and active `SchemaVersion`, or nulls), the `gameplaySchemaOf` port in `EnginesServiceDeps`, `schemaOf(slug)` in
   `engines.service.ts` (404 for an unknown engine), the route in `engines.routes.ts`, `EngineGameplaySchema` in
   `engines.types.ts`, the wiring in `src/app.ts`, `docs/openapi.yaml` (operation `getEngineSchema`, `x-roles` all three,

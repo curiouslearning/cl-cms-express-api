@@ -6,7 +6,7 @@ import type {
   EnginesRepository,
   SlugReservationRecord,
 } from './engines.repository';
-import type { Core, CoreSlugReservation, Engine, EngineSlugReservation } from './engines.types';
+import type { Core, CoreSlugReservation, Engine, EngineGameplaySchema, EngineSlugReservation, GameplaySchemaOf } from './engines.types';
 import type {
   ReserveCoreSlugInput,
   ReserveEngineSlugInput,
@@ -16,6 +16,8 @@ import type {
 export interface EnginesService {
   list: () => Promise<Engine[]>;
   get: (slug: string) => Promise<Engine>;
+  /** The engine's gameplay data schema (spec 040); 404 for an unknown engine. */
+  schemaOf: (slug: string) => Promise<EngineGameplaySchema>;
   update: (slug: string, input: UpdateEngineInput) => Promise<Engine>;
   listCores: (engineSlug: string) => Promise<Core[]>;
   listEngineSlugs: () => Promise<EngineSlugReservation[]>;
@@ -34,6 +36,8 @@ export interface EnginesServiceDeps {
   repository: EnginesRepository;
   /** Called after a successful editorial change, e.g. to schedule a rebuild. */
   onChange?: (reason: string) => Promise<void>;
+  /** Supplied by the apps feature (wired in app.ts): the app linked to an engine and its active schema (spec 040). */
+  gameplaySchemaOf: GameplaySchemaOf;
   now?: () => Date;
 }
 
@@ -65,6 +69,7 @@ const toCoreSlug = (row: CoreSlugReservationRecord): CoreSlugReservation => ({
 export function createEnginesService({
   repository,
   onChange = () => Promise.resolve(),
+  gameplaySchemaOf,
   now = () => new Date(),
 }: EnginesServiceDeps): EnginesService {
   const requireEngine = async (slug: string): Promise<EngineRecord> => {
@@ -91,6 +96,11 @@ export function createEnginesService({
     list: async () => (await repository.findAll()).map(toEngine),
 
     get: async (slug) => toEngine(await requireEngine(slug)),
+
+    schemaOf: async (slug) => {
+      await requireEngine(slug);
+      return { engineSlug: slug, ...(await gameplaySchemaOf(slug)) };
+    },
 
     update: async (slug, input) => {
       await requireEngine(slug);
