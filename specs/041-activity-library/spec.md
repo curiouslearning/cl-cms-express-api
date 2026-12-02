@@ -88,8 +88,10 @@ change anything.
 - Q: Is the library check run for an app that is off, removed or has problems? → A: Yes. The detail informs editors;
   CLT-130 only skips such apps for Publish's asset set. A check that cannot run answers `check-failed` with its reason
   (CLT-130's rule), and the rest of the detail stands.
-- Q: Which language app is shown when the language has no app list (an unknown or never-added language code)? →
-  A: `app: null`, and the library check is `null` too, since there is no language library to check.
+- Q: What is shown for a lang pack whose language is not in the languages list? → A: The app as the app-list
+  builder makes it from the uploads (it does not read the languages list), and `library: null`, since there is no
+  language library to check (research R6; corrected after review, T011). `app` is null only when the language has no
+  entry for the app key.
 - Q: Does a lang tier of a book-player engine need its book in the URL? → A: Yes, as the `book` query parameter;
   without it the slot is the engine-level one (for a book player that slot never exists, so 404).
 - Q: Are `/inventory` and `/upload` replaced? → A: Not now. The new page sits beside them; the Upload page is reached
@@ -167,8 +169,8 @@ needs from that language's library against what the library has.
    is `check-failed` with the reason, and the rest of the answer stands.
 5. **Given** a lang slot that does not exist (no version for that engine, book and language), **When** it is read,
    **Then** 404. A malformed code or slug, 400.
-6. **Given** a lang pack whose language is not in the languages table, **When** it is read, **Then** `app` and
-   `library` are null and the versions are listed.
+6. **Given** a lang pack whose language is not in the languages table, **When** it is read, **Then** the versions
+   and the builder's app entry are listed, and `library` is null.
 
 ### User Story 4 - Everyone can see, not everyone can change (Priority: P1)
 
@@ -239,8 +241,8 @@ needs from that language's library against what the library has.
   401 without a credential.
 - **FR-031**: The activity library MUST NOT add any write route. Existing write routes keep their rules and answers;
   the Inventory and Upload pages' routes are unchanged.
-- **FR-032**: `docs/openapi.yaml` MUST document the three operations (security for signed-in, no `x-roles`, a 400 on
-  each operation with a path parameter, and their schemas).
+- **FR-032**: `docs/openapi.yaml` MUST document the three operations (security for signed-in, `x-roles` listing every
+  role as for every unguarded signed-in operation, a 400 on each operation with a path parameter, and their schemas).
 
 ### Key Entities
 
