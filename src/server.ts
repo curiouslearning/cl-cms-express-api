@@ -1,6 +1,6 @@
 import { createApp, startCms } from '@/app';
 import { appOptionsFromEnv, startOptionsFromEnv } from '@/config/app-options';
-import { contentConfigOf, loadEnvOrExit, objectStoreConfigOf } from '@/config/env';
+import { contentConfigOf, loadEnvOrExit, objectStoreConfigOf, warnIfPoolIsTight } from '@/config/env';
 import { contentItemBlobs } from '@/features/content-items';
 import { DeveloperSpecLoadError } from '@/features/developer-spec';
 import { assertContentKey } from '@/features/v2-format';
@@ -20,6 +20,8 @@ const env = loadEnvOrExit(process.env, {
   exit: (code) => process.exit(code),
 });
 const logger = createLogger({ level: env.LOG_LEVEL });
+// One warning when the pool fits the library imports with nothing to spare (CLT-163); it needs the real logger.
+warnIfPoolIsTight(env, logger);
 // DATA_SOURCE=postgres: one pool for the process, by DATABASE_URL or through the Cloud SQL connector (spec 013). The
 // connector loads the instance's metadata here; a pool connects at the first query.
 let database: DatabaseHandle | null = null;

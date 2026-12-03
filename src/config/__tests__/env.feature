@@ -447,6 +447,47 @@ Feature: Environment configuration
       | 4    | 2           |
       | 3    | 3           |
 
+  Scenario Outline: A pool that fits the library imports with nothing to spare starts with one warning (CLT-163)
+    Given the environment:
+      | name                   | value                              |
+      | DATA_SOURCE            | postgres                           |
+      | DATABASE_URL           | postgresql://cms:cms@127.0.0.1/cms |
+      | PG_POOL_MAX            | <pool>                             |
+      | MCP_UPSERT_CONCURRENCY | <concurrency>                      |
+    When the server starts with these settings
+    Then it should log one warning naming PG_POOL_MAX <pool>, MCP_UPSERT_CONCURRENCY <concurrency> and the recommended <recommended>
+
+    Examples:
+      | pool | concurrency | recommended |
+      | 3    | 1           | 4           |
+      | 5    | 2           | 6           |
+
+  Scenario: PG_POOL_MAX 3 with the default import concurrency still starts, with the warning (CLT-163)
+    Given the environment:
+      | name         | value                              |
+      | DATA_SOURCE  | postgres                           |
+      | DATABASE_URL | postgresql://cms:cms@127.0.0.1/cms |
+      | PG_POOL_MAX  | 3                                  |
+    When the server starts with these settings
+    Then it should log one warning naming PG_POOL_MAX 3, MCP_UPSERT_CONCURRENCY 1 and the recommended 4
+
+  Scenario Outline: A pool with room to spare, or mock mode, starts without a warning (CLT-163)
+    Given the environment:
+      | name                   | value                              |
+      | DATA_SOURCE            | <source>                           |
+      | DATABASE_URL           | postgresql://cms:cms@127.0.0.1/cms |
+      | PG_POOL_MAX            | <pool>                             |
+      | MCP_UPSERT_CONCURRENCY | <concurrency>                      |
+    When the server starts with these settings
+    Then it should log no warning
+
+    Examples:
+      | source   | pool | concurrency |
+      | postgres | 4    | 1           |
+      | postgres | 8    | 1           |
+      | postgres | 6    | 2           |
+      | mock     | 3    | 1           |
+
   # Public content bucket (spec 027, CLT-203) -----------------------------------------------------------------------
 
   Scenario: Without a driver, content goes to the fixed local folder and no content setting is needed (spec 027)
