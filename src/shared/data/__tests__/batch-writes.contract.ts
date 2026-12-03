@@ -271,16 +271,32 @@ export const batchWritesContract =
     });
     let busyOutcome: unknown;
     let thirdRan = false;
-    when('one unit holds the language lock and a second unit asks for it without waiting', async () => {
+    /**
+     * A first unit takes the language lock, with `try` (as the upsert does) or `wait`, and holds it; a second unit asks
+     * for it with `try`. Postgres refuses it at once either way, and so must the mock (CLT-163).
+     */
+    const holdThenTry = async (firstLock: 'wait' | 'try'): Promise<void> => {
       let release!: () => void;
-      const first = rig.unitOfWork.run(() => new Promise<void>((resolve) => (release = resolve)), { language: LANGUAGE, lock: 'try' });
+      const first = rig.unitOfWork.run(() => new Promise<void>((resolve) => (release = resolve)), { language: LANGUAGE, lock: firstLock });
       // The first unit has its lock once its transaction has run its first statement.
       await new Promise((done) => setTimeout(done, 300));
-      busyOutcome = await rig.unitOfWork.run(() => Promise.resolve('ran'), { language: LANGUAGE, lock: 'try' }).catch((error: unknown) => error);
+      const second = rig.unitOfWork.run(() => Promise.resolve('ran'), { language: LANGUAGE, lock: 'try' }).catch((error: unknown) => error);
+      // A second unit that queues instead of being refused shows as "still waiting" (and runs once the first has ended).
+      let timer: NodeJS.Timeout | undefined;
+      const stillWaiting = new Promise((done) => {
+        timer = setTimeout(() => {
+          done('still waiting');
+        }, 1000);
+      });
+      busyOutcome = await Promise.race([second, stillWaiting]);
+      clearTimeout(timer);
       release();
       await first;
+      await second;
       thirdRan = await rig.unitOfWork.run(() => Promise.resolve(true), { language: LANGUAGE, lock: 'try' });
-    });
+    };
+    when('one unit holds the language lock and a second unit asks for it without waiting', () => holdThenTry('try'));
+    when('a unit that waited for the language lock holds it and a second unit asks for it without waiting', () => holdThenTry('wait'));
     then('the second unit was refused as busy', () => {
       expect(busyOutcome).toBeInstanceOf(UnitBusyError);
     });

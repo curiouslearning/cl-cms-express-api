@@ -22,3 +22,9 @@ Feature: The apply gate (spec 021, research R19)
     Given a gate of size 1 that waits up to 1000 ms
     When a work that fails is followed by a work that succeeds
     Then the first work's error reached its caller and the second work ran
+
+  Scenario: A work waiting for its turn does not keep the process alive (CLT-163)
+    Given a gate of size 1 that waits up to 60000 ms
+    When a work holds the gate while a second work waits for its turn
+    Then the waiting work's timer does not keep the process alive
+    And the waiting work ran once the first one finished

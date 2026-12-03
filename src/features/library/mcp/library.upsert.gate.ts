@@ -41,6 +41,8 @@ export function createApplyGate({ size, waitMs = DEFAULT_GATE_WAIT_MS }: { size:
         waiting.splice(waiting.indexOf(entry), 1);
         reject(new ConflictError('Another library import is running; try again shortly'));
       }, waitMs);
+      // The wait alone never keeps the process alive (CLT-163).
+      timer.unref();
       waiting.push(entry);
     });
   };
