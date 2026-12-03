@@ -9,7 +9,7 @@ import request from 'supertest';
 import { MOCK_USER_HEADER, MOCK_USERS } from '@/features/users';
 import { SAMPLE_UPLOADS, WRITE_SAMPLES } from './mcp-write-samples';
 import { eventually, testDatabase } from './database';
-import { as, createTestContext, featurePath, type TestContext, type TestContextOptions } from './test-app';
+import { as, createTestContext, featurePath, OWN_POOL_APPLICATION_NAME, type TestContext, type TestContextOptions } from './test-app';
 import { randomUUID } from 'node:crypto';
 import type { ContentItemRecord } from '@/features/content-items';
 import { languageAppOverridesFixtures, pickLiveVersion } from '@/features/language-apps';
@@ -239,6 +239,41 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
 
   then('the REST read answered 200', () => {
     expect(batch.readStatus).toBe(200);
+  });
+
+  /**
+   * Postgres only (CLT-163): how many of the app's own connections (`poolMax`) hold or wait for an import lock, sampled
+   * from `pg_locks` every few ms through the shared test pool. Only an apply's transaction takes that lock (the
+   * language's advisory lock, its first statement, kept until the transaction ends), and an apply in the gate has at most
+   * one read on the pool beside it: at most N such transactions means at most 2 x N connections held by applies. The
+   * app's other reads take no lock and are not counted (the tool reads the language before the gate and the assets
+   * after it; `pg_stat_activity` alone cannot tell a parameterised read from a transaction).
+   */
+  let transactions: { stop: () => Promise<number> } | undefined;
+  given("the app's import transactions are counted", () => {
+    const sampler = { on: true, peak: 0 };
+    const loop = (async (): Promise<number> => {
+      while (sampler.on) {
+        const sample = await testDatabase().db.execute<{ n: number }>(
+          sql`select count(distinct l.pid)::int as n from pg_locks l join pg_stat_activity a on a.pid = l.pid where l.locktype = 'advisory' and a.application_name = ${OWN_POOL_APPLICATION_NAME}`,
+        );
+        sampler.peak = Math.max(sampler.peak, sample.rows[0]?.n ?? 0);
+        await new Promise((done) => setTimeout(done, 2));
+      }
+      return sampler.peak;
+    })();
+    transactions = {
+      stop: () => {
+        sampler.on = false;
+        return loop;
+      },
+    };
+  });
+  then(/^the app never had more than (\d+) import transactions? open at once$/, async (most: string) => {
+    const peak = await transactions?.stop();
+    // Above 0: the count saw the applies' transactions at all (the pool's name and the query are right).
+    expect(peak).toBeGreaterThan(0);
+    expect(peak).toBeLessThanOrEqual(Number(most));
   });
   then(/^those upserts finished within (\d+) ms$/, (ms: string) => {
     expect(batch.ms).toBeLessThan(Number(ms));

@@ -62,6 +62,32 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     expect(outcomes[1]?.status).toBe('fulfilled');
     expect(started).toEqual([2]);
   });
+
+  let waitTimerKeepsAlive: boolean | undefined;
+  when('a work holds the gate while a second work waits for its turn', async () => {
+    // The gate starts one timer, for the second work's wait; Node's `hasRef()` says whether it keeps the process alive.
+    const timers = jest.spyOn(global, 'setTimeout');
+    let finish!: () => void;
+    const first = gate.run(() => new Promise<void>((resolve) => (finish = resolve)));
+    const second = gate.run(() => {
+      started.push(2);
+      return Promise.resolve();
+    });
+    const timer = timers.mock.results[0]?.value as NodeJS.Timeout | undefined;
+    timers.mockRestore();
+    waitTimerKeepsAlive = timer?.hasRef();
+    await sleep(10);
+    finish();
+    await Promise.all([first, second]);
+  });
+
+  then("the waiting work's timer does not keep the process alive", () => {
+    expect(waitTimerKeepsAlive).toBe(false);
+  });
+
+  then('the waiting work ran once the first one finished', () => {
+    expect(started).toEqual([2]);
+  });
 };
 
 autoBindSteps([loadFeature(featurePath(__dirname, 'library.upsert.gate.service.feature'))], [steps]);

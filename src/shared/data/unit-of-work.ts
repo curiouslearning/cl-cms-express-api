@@ -75,17 +75,33 @@ export const createPostgresUnitOfWork = (db: Database): UnitOfWork => ({
 });
 
 export const createMockUnitOfWork = (lockLanguage: <T>(code: string, run: () => Promise<T>) => Promise<T> = (_code, run) => run()): UnitOfWork => {
-  /** Languages with a `try` unit running: a second `try` unit of the language is refused, as `pg_try_advisory_xact_lock` does. */
-  const tryHeld = new Set<string>();
+  /**
+   * How many units hold each language's lock: a `wait` unit once its turn came, a `try` unit at once. A `try` unit of a
+   * held language is refused, as `pg_try_advisory_xact_lock` is whichever way the other transaction took the lock.
+   */
+  const holders = new Map<string, number>();
+  const hold = (language: string): (() => void) => {
+    holders.set(language, (holders.get(language) ?? 0) + 1);
+    return () => {
+      const left = (holders.get(language) ?? 1) - 1;
+      if (left === 0) holders.delete(language);
+      else holders.set(language, left);
+    };
+  };
   return {
     run: (fn, options) => {
       const work = (): ReturnType<typeof fn> => atomic((unit) => fn(handleOf(unit)));
       const language = options?.language;
       if (language === undefined) return work();
-      if (options?.lock !== 'try') return lockLanguage(language, work);
-      if (tryHeld.has(language)) return Promise.reject(new UnitBusyError(language));
-      tryHeld.add(language);
-      return lockLanguage(language, work).finally(() => tryHeld.delete(language));
+      if (options?.lock !== 'try') {
+        return lockLanguage(language, () => {
+          const release = hold(language);
+          return work().finally(release);
+        });
+      }
+      if (holders.has(language)) return Promise.reject(new UnitBusyError(language));
+      const release = hold(language);
+      return lockLanguage(language, work).finally(release);
     },
   };
 };

@@ -12,6 +12,7 @@ import {
   loadEnvOrExit,
   loadObjectStoreConfig,
   loadPackLimits,
+  warnIfPoolIsTight,
   type Env,
 } from '../env';
 
@@ -574,6 +575,63 @@ defineFeature(feature, (test) => {
     givenEnvironment(given);
     when('the configuration is loaded', whenLoaded);
     failsNaming(then);
+  });
+
+  describe('pool headroom warning (CLT-163)', () => {
+    const warnings: { msg: string; fields: Record<string, unknown> | undefined }[] = [];
+
+    beforeEach(() => {
+      warnings.length = 0;
+    });
+
+    /** What `server.ts` does: load the settings (invalid ones exit), then warn through the real logger. */
+    const whenServerStarts = (): void => {
+      const loaded = loadEnvOrExit(source, {
+        logger: {
+          error: (msg, fields) => {
+            throw new Error(`${msg}: ${String(fields?.['err'])}`);
+          },
+        },
+        exit: () => {
+          throw new Error('the server exited');
+        },
+      });
+      env = loaded;
+      warnIfPoolIsTight(loaded, { warn: (msg, fields) => warnings.push({ msg, fields }) });
+    };
+
+    const oneWarning = (then: (m: RegExp, fn: (pool: string, concurrency: string, recommended: string) => void) => void): void => {
+      then(/^it should log one warning naming PG_POOL_MAX (\d+), MCP_UPSERT_CONCURRENCY (\d+) and the recommended (\d+)$/, (pool, concurrency, recommended) => {
+        expect(warnings).toHaveLength(1);
+        expect(warnings[0]?.msg).toBe('PG_POOL_MAX leaves one connection for everything else while library imports run');
+        expect(warnings[0]?.fields).toEqual({
+          PG_POOL_MAX: Number(pool),
+          MCP_UPSERT_CONCURRENCY: Number(concurrency),
+          recommendedPoolMax: Number(recommended),
+        });
+      });
+    };
+
+    test('A pool that fits the library imports with nothing to spare starts with one warning (CLT-163)', ({ given, when, then }) => {
+      givenEnvironment(given);
+      when('the server starts with these settings', whenServerStarts);
+      oneWarning(then);
+    });
+
+    test('PG_POOL_MAX 3 with the default import concurrency still starts, with the warning (CLT-163)', ({ given, when, then }) => {
+      givenEnvironment(given);
+      when('the server starts with these settings', whenServerStarts);
+      oneWarning(then);
+    });
+
+    test('A pool with room to spare, or mock mode, starts without a warning (CLT-163)', ({ given, when, then }) => {
+      givenEnvironment(given);
+      when('the server starts with these settings', whenServerStarts);
+      then('it should log no warning', () => {
+        expect(env).toBeDefined();
+        expect(warnings).toEqual([]);
+      });
+    });
   });
 
   // Public content bucket (spec 027) -------------------------------------------------------------------------------

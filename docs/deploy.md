@@ -77,7 +77,9 @@ codes: `specs/016-migration-rollback/contracts/rollback-cli.md`.
 The `postgres` container (Postgres 16, data on the VM's persistent disk) is reached at `postgres:5432` inside the
 compose network: `DATABASE_URL=postgres://cms@postgres:5432/cms` with the password from `DATABASE_PASSWORD_FILE` (a
 compose secret written from Secret Manager). One API container with `PG_POOL_MAX=5`, plus one connection for a
-migration, against the container's `max_connections` (devops sets 30; the Postgres default is 100).
+migration, against the container's `max_connections` (devops sets 30; the Postgres default is 100). Library imports
+take up to 2 x `MCP_UPSERT_CONCURRENCY` of the pool, and the API logs a warning at start-up when `PG_POOL_MAX` is below
+2 x `MCP_UPSERT_CONCURRENCY` + 2 (`env.README.md`); 5 clears it at the default concurrency 1, which needs 4.
 
 ### Database on Cloud SQL (spec 013): parked option
 

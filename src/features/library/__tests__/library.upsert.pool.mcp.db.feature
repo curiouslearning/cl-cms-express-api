@@ -12,6 +12,16 @@ Feature: library_upsert_assets on Postgres: pool, import lock and row locks (spe
     And those upserts finished within 4000 ms
 
   @tool:library_upsert_assets
+  Scenario: Applies on a three-connection pool run one import transaction at a time, so at most 2 x MCP_UPSERT_CONCURRENCY connections (CLT-163)
+    Given the app is rebuilt with {"poolMax":3,"upsert":{"concurrency":1}}
+    And an "edit" token owned by a "user"
+    And every apply spends 100 ms inside its transaction
+    And the app's import transactions are counted
+    When I apply all of these upserts at once: [{"language":"en","type":"syllable","items":[{"text":"ba"}]},{"language":"en","type":"syllable","items":[{"text":"be"}]},{"language":"es","type":"syllable","items":[{"text":"bi"}]},{"language":"es","type":"syllable","items":[{"text":"bo"}]}]
+    Then every one of those upserts applied or was refused with a CONFLICT
+    And the app never had more than 1 import transaction open at once
+
+  @tool:library_upsert_assets
   Scenario: An apply for a language whose import lock is held elsewhere is CONFLICT at once
     Given an "edit" token owned by a "user"
     And another connection holds the import lock of "en"

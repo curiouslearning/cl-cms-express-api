@@ -110,3 +110,8 @@ Feature: Batch writes and the unit of work (spec 021, T024)
     When one unit holds the language lock and a second unit asks for it without waiting
     Then the second unit was refused as busy
     And a third unit that asks for the lock without waiting runs once the first has ended
+
+  Scenario: A unit that asks for the language lock without waiting is refused while a waiting unit holds it (CLT-163)
+    When a unit that waited for the language lock holds it and a second unit asks for it without waiting
+    Then the second unit was refused as busy
+    And a third unit that asks for the lock without waiting runs once the first has ended

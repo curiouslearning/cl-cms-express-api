@@ -78,6 +78,15 @@ export const REVISIONS_TEST_NOW = new Date('2026-11-20T09:30:00.000Z');
  */
 export type TestObjectStore = 'memory' | 'local' | 'gcs';
 
+/** `application_name` of a context's own pool (`poolMax`), so `pg_stat_activity` can tell its connections apart (CLT-163). */
+export const OWN_POOL_APPLICATION_NAME = 'cms-test-own-pool';
+
+const ownPoolUrl = (): string => {
+  const url = new URL(testDatabaseUrl());
+  url.searchParams.set('application_name', OWN_POOL_APPLICATION_NAME);
+  return url.toString();
+};
+
 export interface TestContextOptions {
   authProvider?: AuthProviderName;
   /** Honour `X-Mock-User` (default true; production-like apps turn it off). */
@@ -160,7 +169,7 @@ export function createTestContext({
   };
   const onPostgres = hasTestDatabase();
   const schemas = createStubSchemaServer();
-  const ownPool = onPostgres && poolMax !== undefined ? createDatabase({ url: testDatabaseUrl(), poolMax, idleMs: 10_000, connectTimeoutMs: 5_000 }) : undefined;
+  const ownPool = onPostgres && poolMax !== undefined ? createDatabase({ url: ownPoolUrl(), poolMax, idleMs: 10_000, connectTimeoutMs: 5_000 }) : undefined;
   const base = onPostgres ? createRepositories('postgres', { db: (ownPool ?? testDatabase()).db }) : createMockRepositories();
   const localDir = objectStore === 'local' ? mkdtempSync(path.join(tmpdir(), 'cl-objects-')) : undefined;
   const objects: ObjectStore =
