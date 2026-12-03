@@ -887,10 +887,19 @@ its highest `sortOrder` in step 4, from the locked rows.
 **One apply at a time, and busy means retry.** An apply needs two database connections at once (its transaction, and the
 reads of its replan), so it must never queue inside a transaction: waiters would pin pooled connections and starve the
 pool (and every REST request with it). Applies therefore wait for an in-process gate before any transaction opens
-(`MCP_UPSERT_CONCURRENCY`, default 1; start-up requires `2 x MCP_UPSERT_CONCURRENCY < PG_POOL_MAX`). One that waits more
+(`MCP_UPSERT_CONCURRENCY`, default 1; start-up requires `2 x MCP_UPSERT_CONCURRENCY < PG_POOL_MAX` and warns below
+`2 x MCP_UPSERT_CONCURRENCY + 2`). One that waits more
 than 15 seconds gets `CONFLICT` ("Another library import is running; try again shortly"). The advisory lock is a try-lock:
 an apply for a language that another instance is importing gets `CONFLICT` ("An import for <language> is already running;
 try again shortly") at once, with its transaction rolled back. Both are safe to retry. Dry runs are not limited.
+
+**On a very small pool, REST edits can stall an apply (known limitation, CLT-163).** The gate bounds the applies, not
+the REST edits waiting on the rows an apply has locked. If such edits take every connection the apply's transaction
+does not hold (2 of them at `PG_POOL_MAX=3`), the apply's next read (its replan or its reference check, which read on
+the pool) waits `PG_POOL_CONNECT_TIMEOUT_MS` (10 s) and fails: the client gets `INTERNAL`, the transaction rolls back
+and writes nothing, and the edits go through. Nothing is lost; call again, with a new dry run if the edits changed those
+rows. The start-up warning below `2 x MCP_UPSERT_CONCURRENCY + 2` flags the smallest pools. Why the replan still reads on
+the pool: `specs/021-library-mcp-tools/research.md`, R19 ("Pool trade-off").
 
 No repository writes a registry entry or another model as a side effect, and there are no database triggers: a
 repository's batch write touches its own table only. A failure in any step rolls back every write of the earlier steps.
