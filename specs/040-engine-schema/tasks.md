@@ -88,7 +88,7 @@ description: "Tasks for spec 040, one gameplay data schema per engine (API)"
 - [X] T007 The engine read reports one consistent version: `app.schemaRevision` is the returned schema's revision, and an
   app deleted (or its version gone) between the reads gives `schema: null`, never a 404 about the app.
   `apps.service.ts`; a service scenario in `apps.service.feature`. Targeted tests: `apps.service.steps.ts`, `src/features/engines`.
-- [X] T008 SC-004: a seeded database with a linked app rolls 0030 back only with `--allow-data-loss`
+- [X] T008 SC-004: a seeded database with a linked app rolls this migration (0030 then, 0032 since T011) back only with `--allow-data-loss`
   (`src/shared/db/__tests__/rollback.db.feature` + a step in `rollback.db.steps.ts`). Runs in `test:db` (CI only in fast
   mode). Targeted tests: typecheck of the steps file.
 - [X] T009 A trimmed engine slug is linked as trimmed (scenario in `apps.engine-link.api.feature`), and
@@ -98,6 +98,16 @@ description: "Tasks for spec 040, one gameplay data schema per engine (API)"
   dry-run list, the tracking-table counts 32→33 and 30→31, the status "applied of 30"→31 with pending up to
   `0030_app_engine_link`). They change again when this migration is renumbered after #28 and #30. Targeted tests: none
   locally (Postgres-only, fast mode); test-db in CI.
+
+## Phase 7: Merge of main (2026-12-04)
+
+- [X] T011 Renumber the migration after main's `0030_revision_rollback_of` (#28) and `0031_user_ids` (#30), merged in with a
+  merge commit: drop `drizzle/0030_app_engine_link.sql` (main's drizzle meta kept), regenerate it as
+  `drizzle/0032_app_engine_link.sql` with `meta/0032_snapshot.json` (`npm run db:generate -- --name app_engine_link`), move
+  the down to `drizzle/down/0032_app_engine_link.sql`; in `rollback.db.feature` and `scripts.db.feature` the head becomes
+  `0032_app_engine_link`, the rolled-back lists start with it, the tracking-table counts move 34→35 and 32→33, the status
+  reads "of 33", and SC-004 rolls back to `0031_user_ids`; plan.md's migration notes. Targeted tests: apps, engines,
+  requirements, MCP, the contract test, the migrations/down-file test; test-db in CI.
 - Not fixed (nit, recorded): on create, a taken engine is reported before a taken name (the service checks the link
   first); the contract fixes no order for create.
 

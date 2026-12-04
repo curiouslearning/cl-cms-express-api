@@ -69,7 +69,7 @@ specs/040-engine-schema/
 ### Source Code (repository root)
 
 ```text
-drizzle/00NN_app_engine_link.sql (+ meta snapshot, journal) and drizzle/down/00NN_app_engine_link.sql
+drizzle/0032_app_engine_link.sql (+ meta snapshot, journal) and drizzle/down/0032_app_engine_link.sql
 src/shared/db/rows.ts                         # uniqueViolationConstraint(error)
 src/features/apps/
   apps.schema.ts                              # engineSlug column + apps_engine_slug_unique
@@ -93,9 +93,10 @@ feature folder.
 
 ## Migration numbering
 
-`main` is at `0029`. CLT-220 (PR #28) adds `0030` and CLT-185 the next one. This branch generates its migration on top
-of `0029`; it will be regenerated (renumbered) after those merge, as the earlier branches did. The down file and its
-guard keep their content.
+`main` was at `0029` when this branch started, so the migration was first generated as `0030_app_engine_link`. After
+CLT-220 (#28, `0030_revision_rollback_of`) and CLT-185 (#30, `0031_user_ids`) merged, T011 regenerated it as
+`0032_app_engine_link` (`npm run db:generate`, no hand edits to the drizzle meta). The down file and its guard kept their
+content.
 
 ## Complexity Tracking
 
