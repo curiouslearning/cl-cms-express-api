@@ -1,5 +1,5 @@
 {
-  "id": "78eae0ac-818d-47f8-be6b-06c58e747e07",
+  "id": "08b5f139-b1f9-4633-b1a4-74e39043796b",
   "prevId": "3073513b-391e-438c-b603-1884a2504410",
   "version": "7",
   "dialect": "postgresql",
@@ -608,12 +608,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "engine_slug": {
-          "name": "engine_slug",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp (3) with time zone",
@@ -642,13 +636,6 @@
           "nullsNotDistinct": false,
           "columns": [
             "name"
-          ]
-        },
-        "apps_engine_slug_unique": {
-          "name": "apps_engine_slug_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "engine_slug"
           ]
         }
       },
@@ -2743,6 +2730,12 @@
         "error": {
           "name": "error",
           "type": "json",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "rollback_of": {
+          "name": "rollback_of",
+          "type": "integer",
           "primaryKey": false,
           "notNull": false
         }

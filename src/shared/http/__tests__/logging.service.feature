@@ -116,3 +116,16 @@ Feature: Log redaction and levels
     When its log fields are built with the stack
     Then the logged error should contain "plain failure"
     And the logged error should have a stack
+
+  Scenario Outline: A language app key keeps its long slugs in a log line, but a token-shaped part is still hidden (CLT-236)
+    Then redacting a record whose field "appKey" holds "<value>" should show "<shown>"
+
+    Examples:
+      | value                                            | shown                                            |
+      | crwp:the-very-hungry-caterpillar-goes-home-again | crwp:the-very-hungry-caterpillar-goes-home-again |
+      | feed-the-monster-extended-edition-for-classroom  | feed-the-monster-extended-edition-for-classroom  |
+      | crwp:AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde | crwp:[redacted]                                  |
+      | crwmcp_abcdefghijklmnopqrstuvwxyz0123456789abcd  | [redacted]                                       |
+
+  Scenario: Every key of a list of language app keys is redacted the same way (CLT-236)
+    Then redacting a record whose field "appKey" holds the list ["ftm","crwp:the-very-hungry-caterpillar-goes-home-again","AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde"] should show ["ftm","crwp:the-very-hungry-caterpillar-goes-home-again","[redacted]"]

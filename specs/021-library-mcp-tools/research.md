@@ -339,13 +339,31 @@ dry run's code path (R19 above), so it is not done. Instead:
 1. **An in-process gate before the transaction** (`createApplyGate`, `src/features/library/mcp/library.upsert.gate.ts`,
    built once in `buildCms`): only `MCP_UPSERT_CONCURRENCY` (default 1) applies run at once; the others wait in arrival
    order holding no connection and no lock, at most 15 s, then get `CONFLICT` ("Another library import is running; try
-   again shortly"). Dry runs are not gated. Start-up refuses `2 x MCP_UPSERT_CONCURRENCY >= PG_POOL_MAX` (Postgres mode).
+   again shortly"). Dry runs are not gated. Start-up refuses `2 x MCP_UPSERT_CONCURRENCY >= PG_POOL_MAX` (Postgres mode)
+   and warns below `2 x MCP_UPSERT_CONCURRENCY + 2` (CLT-163).
 2. **A try-lock across instances**: `pg_try_advisory_xact_lock` returns false when another instance imports the same
    language; the transaction rolls back at once and the apply gets `CONFLICT` ("An import for <language> is already running;
    try again shortly"). Waiters never hold a connection.
 3. `lockAndReplan` and the row locks are unchanged: the isolation reasoning above holds.
 The cost is throughput: one import at a time per instance (a 500-item apply takes about a second), and a retry on busy.
 Clients (models) are told to retry a CONFLICT from busy; the hash check still refuses a stale plan on the retry.
+
+**Known limitation: REST edits waiting on locked rows (CLT-163, option (b))**: the gate bounds the applies, not the REST
+requests that wait on an apply's row locks. Between `lockExisting` and the end of step 2, the replan and the reference
+check read on the pool. Each REST edit of a row the apply locked `FOR UPDATE` holds a connection while it waits; if such
+edits take every connection the applies' transactions do not hold (`PG_POOL_MAX - 1` of them with one apply running: 2
+at `PG_POOL_MAX=3`), the apply's next read waits for a connection until `PG_POOL_CONNECT_TIMEOUT_MS` (10 s by default)
+and fails. The apply's transaction rolls back (nothing written, its locks released), the waiting edits then go through,
+and the client gets `INTERNAL` ("The tool failed unexpectedly. Try once more…"); the server logs `mcp tool failed` with
+a "Failed query" on one of the replan's reads. It heals itself and no data is lost; the retry needs a new dry run when
+those edits changed the rows. Checked on Postgres with a pool of 3: two REST edits of a locked word made the apply fail
+after the test pool's 5 s connect timeout; it wrote nothing, and both edits answered 200. The start-up warning below
+`2 x MCP_UPSERT_CONCURRENCY + 2` flags the pools where the fewest such edits are enough.
+**Option (a), not taken**: reading the replan through the apply's own connection would remove the second connection,
+but the planner's reads go through four services on the pool: each asset type's `existing()` (five adapters),
+`listAssets` for the registry, `phonics.listGraphemes` for the language's sounds, and the reference resolver, which step 2
+uses too. Passing the transaction into all of them, for Postgres and the mocks, is far more than a small change, and it
+forks the planner from the dry run's code path (above).
 
 ## Alternatives considered
 

@@ -1,13 +1,13 @@
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
-import { assertContentKey } from '@/features/v2-format';
-import type { V2Snapshot } from '@/features/v2-publish';
+import { assertContentKey, indexPath } from '@/features/v2-format';
+import { generateV2Files, type V2Snapshot } from '@/features/v2-publish';
 import { AppError } from '@/shared/http/errors';
 import { createMemoryObjectStore, type ObjectStore, type PutOptions } from '@/shared/storage/object-store';
 import { featurePath } from '@test/support/test-app';
 import type { RevisionRecord, RevisionsRepository } from '../revisions.repository';
 import { createMockRevisionsRepository } from '../revisions.repository.mock';
 import { createRevisionsService, type RevisionsService } from '../revisions.service';
-import type { Revision, RevisionState } from '../revisions.types';
+import type { Revision, RevisionPreview, RevisionState } from '../revisions.types';
 import { referencedPaths, snapshotLanguage, snapshotOf, visibleApp } from './revisions.test-data';
 
 const at = (time: string): Date => new Date(`2026-11-20T${time}:00.000Z`);
@@ -54,6 +54,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   let warnLines: { msg: string; fields: Record<string, unknown> | undefined }[];
   let service: RevisionsService | undefined;
   let answer: Revision | undefined;
+  let preview: RevisionPreview | undefined;
   let refusal: unknown;
 
   const reset = (): void => {
@@ -146,6 +147,13 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
           return purgeError === undefined ? Promise.resolve() : Promise.reject(new Error(purgeError));
         },
       },
+      packVersion: () => Promise.resolve(null),
+      languages: {
+        findAll: () =>
+          Promise.resolve(
+            snapshotRows.map((row) => ({ code: row['code'] ?? '', status: (row['status'] ?? 'active') as 'active' | 'draft' | 'retired' })),
+          ),
+      },
       loadSnapshot: (meta) => {
         loads.push(meta);
         if (loaderError !== undefined) return Promise.reject(new Error(loaderError));
@@ -198,12 +206,58 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
         summary: state === 'published' ? { languageCount: 1, appCount: 1 } : null,
         warnings: [],
         error: state === 'failed' ? { code: 'NOTHING_TO_PUBLISH', message: 'seeded' } : null,
+        rollbackOf: null,
       };
     });
   });
 
   given(/^a publish by "admin@curiouslearning.org" has been running since (\S+)$/, (time: string) => {
     runningSince = at(time);
+  });
+
+  /** A published revision whose stored files are what the generator makes of those active languages, each with "ftm". */
+  given(/^revision (\d+) published the languages "(.*)"$/, (number: string, codes: string) => {
+    const startedAt = at('09:00');
+    const published = snapshotOf(
+      codes.split(', ').map((code) => snapshotLanguage(code, appsOf(code, 'ftm', undefined))),
+      Number(number),
+      startedAt.toISOString(),
+    );
+    const generated = generateV2Files(published);
+    const files = [...generated.entries()].map(([path, text]) => ({ path, json: JSON.parse(text) as unknown }));
+    seed.push({
+      number: Number(number),
+      state: 'published',
+      startedBy: 'editor@curiouslearning.org',
+      bucket: 'memory',
+      startedAt,
+      finishedAt: startedAt,
+      files: [...files.filter((file) => file.path !== indexPath()), ...files.filter((file) => file.path === indexPath())],
+      summary: { languageCount: published.languages.length, appCount: published.languages.length },
+      warnings: [],
+      error: null,
+      rollbackOf: null,
+    });
+    // Its packs and icons are in the bucket, whatever the CMS has now.
+    for (const key of published.languages.flatMap((entry) => entry.apps.apps.flatMap(referencedPaths))) preloaded.set(key, '{}');
+  });
+
+  /** Damages a seeded revision's stored files (spec 036 T010). */
+  given(/^revision (\d+)'s stored files (also hold "(.*)"|hold "(.*)" for the language "(.*)"|have no index|have two indexes)$/, (number: string, damage: string) => {
+    const row = seed.find((candidate) => candidate.number === Number(number));
+    if (!row?.files) throw new Error(`No stored files for revision ${number}`);
+    const [first] = row.files;
+    if (!first) throw new Error(`Revision ${number} stored no file`);
+    const index = row.files.find((file) => file.path === indexPath());
+    const extra = /^also hold "(.*)"$/.exec(damage);
+    const relabel = /^hold "(.*)" for the language "(.*)"$/.exec(damage);
+    if (extra?.[1] !== undefined) row.files.splice(0, 0, { path: extra[1], json: structuredClone(first.json) });
+    else if (relabel?.[1] !== undefined) {
+      const file = row.files.find((candidate) => candidate.path === relabel[1]);
+      if (!file) throw new Error(`Revision ${number} has no ${relabel[1]}`);
+      file.json = { ...(file.json as Record<string, unknown>), langCode: relabel[2] };
+    } else if (damage === 'have no index') row.files = row.files.filter((file) => file.path !== indexPath());
+    else if (index) row.files.push(structuredClone(index));
   });
 
   given('the CMS has the languages:', (table: Record<string, string>[]) => {
@@ -252,6 +306,59 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
 
   // Act -----------------------------------------------------------------------------------------------------------
 
+  when('the preview is asked for', async () => {
+    const built = await build();
+    preview = undefined;
+    refusal = undefined;
+    try {
+      preview = await built.preview();
+    } catch (error: unknown) {
+      refusal = error;
+    }
+  });
+
+  then('the preview should match:', (json: string) => {
+    expect(refusal).toBeUndefined();
+    expect(preview).toMatchObject(JSON.parse(json) as object);
+  });
+
+  then(/^the preview should be refused with (\d+) "(.*)", naming no revision and recording none$/, async (status: string, code: string) => {
+    expect(appError()).toMatchObject({ status: Number(status), code });
+    expect(appError().details).not.toHaveProperty('revision');
+    expect((await repository.findPage({ limit: 50, offset: 0 })).total).toBe(seed.length);
+    expect(puts).toEqual([]);
+  });
+
+  when(/^"(.*)" rolls back to revision (\d+)$/, async (email: string, number: string) => {
+    const built = await build();
+    answer = undefined;
+    refusal = undefined;
+    try {
+      answer = await built.rollback(Number(number), email);
+    } catch (error: unknown) {
+      refusal = error;
+    }
+  });
+
+  then(
+    /^the rollback should answer revision (\d+), a rollback of (\d+), with the warnings:$/,
+    (number: string, target: string, table: Record<string, string>[]) => {
+      expect(refusal).toBeUndefined();
+      expect(answer).toMatchObject({ number: Number(number), state: 'published', rollbackOf: Number(target) });
+      expect(answer?.warnings).toEqual(
+        table.map((row) => ({ code: 'RESTORED_INACTIVE_LANGUAGE', langCode: row['langCode'], message: row['message'] })),
+      );
+    },
+  );
+
+  then(/^the bucket file "(.*)" should be revision (\d+)'s stored file with revision (\d+)$/, async (key: string, from: string, number: string) => {
+    const stored = seed.find((row) => row.number === Number(from))?.files?.find((file) => file.path === key)?.json as Record<string, unknown>;
+    const expected = { ...stored, revision: Number(number), ...(key === indexPath() ? { publishedAt: NOW.toISOString() } : {}) };
+    const object = await store.get(key);
+    // Compared as text: same keys, same values, same key order.
+    expect(object && new TextDecoder().decode(object.bytes)).toBe(JSON.stringify(expected));
+  });
+
   when(/^"(.*)" publishes$/, async (email: string) => {
     const built = await build();
     answer = undefined;
@@ -275,6 +382,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
       finishedAt: NOW.toISOString(),
       summary: { languageCount: Number(languages), appCount: Number(apps) },
       warnings: answer?.warnings ?? [],
+      rollbackOf: null,
     });
   });
 
@@ -301,6 +409,12 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     expect(issue?.message).toEqual(expect.any(String));
     if (lang === undefined) expect(issue).not.toHaveProperty('langCode');
     else expect(issue?.langCode).toBe(lang);
+  });
+
+  and(/^the error details should name revision (\d+), the file "(.*)" and the field "(.*)"$/, (number: string, file: string, field: string) => {
+    const details = appError().details as { revision: number; file: string; issues: { field: string; message: string }[] };
+    expect(details).toMatchObject({ revision: Number(number), file });
+    expect(details.issues.find((issue) => issue.field === field)?.message).toEqual(expect.any(String));
   });
 
   then(/^the publish should fail with the unexpected error "(.*)"$/, (message: string) => {

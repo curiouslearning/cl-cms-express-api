@@ -10,6 +10,8 @@ export { createMockEnginesRepository } from './engines.repository.mock';
 export { createPostgresEnginesRepository, seedEngines } from './engines.repository.postgres';
 export { coresTable, coreSlugsTable, enginesTable, engineSlugsTable } from './engines.schema';
 export type { Core, Engine, EngineGameplaySchema, GameplaySchemaOf, Orientation } from './engines.types';
+/** The strict slug rule of engines and books, for features that take one as a parameter (CLT-132). */
+export { contentSlugSchema } from './engines.validation';
 
 export interface EnginesModule {
   engines: Router;

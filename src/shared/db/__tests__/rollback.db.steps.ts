@@ -315,6 +315,11 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     },
   );
 
+  and('the users are removed', async () => {
+    // CLT-185: every user has an id, guarded by the down of 0031_user_ids; without users it holds no data.
+    await db().execute(sql`delete from users`);
+  });
+
   and('the seeded schema versions and activations are removed', async () => {
     // Spec 017: the seed holds Feed The Monster's version 1 (app_schema_versions, app_schema_activations and the
     // apps.active_schema_id pointer) and the starter's content version (app_content_versions, app_contents.synced_at),
@@ -363,6 +368,12 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   and(/^the image of the letter "(.*)" in "(.*)" is stored with (\d+) bytes$/, async (text: string, language: string, bytes: string) => {
     await db().execute(
       sql`update graphemes set image_key = 'graphemes/x/image.png', image_type = 'image/png', image_bytes = ${Number(bytes)} where language_code = ${language} and text = ${text}`,
+    );
+  });
+
+  and(/^revision (\d+) is stored as a rollback of revision (\d+)$/, async (number: string, target: string) => {
+    await db().execute(
+      sql`insert into revisions (number, state, started_by, bucket, started_at, warnings, rollback_of) values (${Number(number)}, 'failed', 'ada@example.org', 'memory', now(), '[]', ${Number(target)})`,
     );
   });
 

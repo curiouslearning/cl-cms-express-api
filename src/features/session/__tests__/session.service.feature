@@ -32,6 +32,11 @@ Feature: Session service
     When "amy@example.org" is removed from the allowlist
     Then the session should no longer resolve
 
+  Scenario: A session from before the user's current allowlist entry no longer resolves (CLT-185)
+    Given "amy@example.org" has signed in by email
+    When the allowlist entry of "amy@example.org" is added again after that session
+    Then the session should no longer resolve
+
   Scenario: Signing out ends the session
     Given "amy@example.org" has signed in by email
     When the session is signed out

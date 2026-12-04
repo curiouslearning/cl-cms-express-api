@@ -31,15 +31,17 @@ Feature: The published contract matches the server
   Scenario: The MCP mount stays, and stays documented, when MCP_ENABLED is false (spec 021)
     Then the "/api/mcp" mount should be a token mount whether MCP is on or off, with its POST documented
 
-  Scenario Outline: Documenting a session-only operation with bearer security fails the contract check (spec 032 AC17)
-    Given the contract documents "POST /api/revisions" with <security>
-    Then the security check should report "POST /api/revisions"
+  Scenario Outline: Documenting a session-only operation with bearer security fails the contract check (spec 032 AC17, spec 036 AC13)
+    Given the contract documents "POST <route>" with <security>
+    Then the security check should report "POST <route>"
 
     Examples:
-      | security               |
-      | bearerAuth, cookieAuth |
-      | bearerAuth             |
+      | route                               | security               |
+      | /api/revisions                      | bearerAuth, cookieAuth |
+      | /api/revisions                      | bearerAuth             |
+      | /api/revisions/{number}/rollback    | bearerAuth, cookieAuth |
+      | /api/revisions/{number}/rollback    | bearerAuth             |
 
   Scenario: Every error code the revisions feature answers is in the Error schema's code enum (spec 032)
-    Then the error codes thrown in "src/features/revisions" should be "MISSING_FILES, NOTHING_TO_PUBLISH, PUBLISH_INTERRUPTED, PUBLISH_RUNNING, PUBLISH_TAKEN_OVER, PUBLISH_WRITE_FAILED, STORAGE_UNAVAILABLE, V2_INVALID_FILE"
+    Then the error codes thrown in "src/features/revisions" should be "MISSING_FILES, NOTHING_TO_PUBLISH, PUBLISH_INTERRUPTED, PUBLISH_RUNNING, PUBLISH_TAKEN_OVER, PUBLISH_WRITE_FAILED, ROLLBACK_TARGET_LIVE, ROLLBACK_TARGET_NOT_PUBLISHED, STORAGE_UNAVAILABLE, V2_INVALID_FILE"
     And each of them should be in the Error schema's code enum

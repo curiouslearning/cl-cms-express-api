@@ -29,6 +29,10 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     expect(redact({ nested: { [field]: value } })).toEqual({ nested: { [field]: shown } });
   });
 
+  then(/^redacting a record whose field "(.*)" holds the list (\[.*\]) should show (\[.*\])$/, (field: string, value: string, shown: string) => {
+    expect(redact({ nested: { [field]: JSON.parse(value) as unknown } })).toEqual({ nested: { [field]: JSON.parse(shown) as unknown } });
+  });
+
   then(/^redacting the request path "(.*)" should give "(.*)"$/, (raw: string, output: string) => {
     expect(redactPath(raw)).toBe(output);
   });

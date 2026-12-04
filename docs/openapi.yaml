@@ -42,6 +42,7 @@ tags:
   - name: health
   - name: session
   - name: engines
+  - name: activity-library
   - name: slugs
   - name: languages
   - name: content
@@ -65,6 +66,8 @@ tags:
     description: 'Game asset requirements (POC, CLT-129): what a game, or one of its books, needs from a language library, with versions, activation, a change log and checks of one language.'
   - name: revisions
     description: 'Publishing the v2 files to the content bucket and the live revision (spec 032).'
+  - name: developer-spec
+    description: 'The game developer spec (CLT-131): versioned Markdown from docs/game-developer-spec/, public, also returned by the MCP tool developer_spec_get.'
 
 paths:
   /health:
@@ -293,6 +296,70 @@ paths:
           content:
             application/json:
               schema: { type: array, items: { $ref: '#/components/schemas/Core' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/activity-library:
+    get:
+      tags: [activity-library]
+      operationId: getActivityLibrary
+      summary: 'CLT-132 (F6): every engine, book and language tier as a three-tier tree'
+      description: >-
+        Engines (records, reserved slugs and uploads) by title; a book player's books by title; each language tier by
+        language name. Each tier gives its version count and newest version (the one the next Publish uses). Reads
+        only; every signed-in role.
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ActivityLibrary' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/activity-library/{engine}:
+    parameters:
+      - $ref: '#/components/parameters/ActivityEngineSlug'
+    get:
+      tags: [activity-library]
+      operationId: getActivityLibraryEngine
+      summary: 'CLT-132: one engine with every engine and core version, its settings and requirements in force'
+      description: An unknown engine (no record, no reserved slug, no upload) is 404.
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ActivityEngineDetail' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/activity-library/{engine}/languages/{code}:
+    parameters:
+      - $ref: '#/components/parameters/ActivityEngineSlug'
+      - name: code
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/LanguageCode' }
+      - name: book
+        in: query
+        required: false
+        description: The book, for a book player's language tier; omitted for a game's.
+        schema: { $ref: '#/components/schemas/ContentSlug' }
+    get:
+      tags: [activity-library]
+      operationId: getActivityLibraryLanguage
+      summary: "CLT-132: one language tier: its versions, the language app and the language-library check"
+      description: >-
+        The library check is CLT-130's per-app check, run whatever the app's state; null when the language is not in
+        the languages list or has no entry for the app. A tier with no version (or an unknown engine) is 404.
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ActivityLangDetail' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -1294,6 +1361,29 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
 
   /api/revisions:
+    get:
+      tags: [revisions]
+      operationId: listRevisions
+      summary: The revisions, highest number first, a page at a time (spec 036)
+      description: >-
+        Every revision (published, failed or running) without its files. A failed revision gives its error's code and
+        message only.
+      x-roles: [admin, user, contributor]
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+        - name: offset
+          in: query
+          schema: { type: integer, minimum: 0, maximum: 2147483647, default: 0 }
+      responses:
+        '200':
+          description: The page; `total` counts every revision.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RevisionList' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
     post:
       tags: [revisions]
       operationId: createRevision
@@ -1316,7 +1406,7 @@ paths:
             schema: { type: object, additionalProperties: false, maxProperties: 0 }
       responses:
         '201':
-          description: Published. `Location` is `/api/revisions/live`.
+          description: Published. `Location` is `/api/revisions/{number}` (spec 036; it was `/api/revisions/live` in spec 032).
           headers:
             Location: { $ref: '#/components/headers/Location' }
           content:
@@ -1332,6 +1422,7 @@ paths:
                     finishedAt: '2026-11-20T09:30:02.000Z'
                     summary: { languageCount: 2, appCount: 3 }
                     warnings: []
+                    rollbackOf: null
                 cdnNotCleared:
                   value:
                     number: 5
@@ -1341,6 +1432,7 @@ paths:
                     finishedAt: '2026-11-20T10:00:02.000Z'
                     summary: { languageCount: 2, appCount: 3 }
                     warnings: [{ code: CDN_PURGE_FAILED, message: 'The CDN cache could not be cleared: timeout' }]
+                    rollbackOf: null
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -1386,6 +1478,127 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/LiveRevision' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/revisions/preview:
+    get:
+      tags: [revisions]
+      operationId: previewRevision
+      summary: What a publish now would change for app users (spec 036)
+      description: >-
+        Generates the v2 files from the current CMS data as a publish would, writes nothing and records no revision, and
+        compares them with the live revision's stored files (a rollback's when the live revision is one): languages by
+        code, apps by id. The revision number and the publish time are never a change. `problems` lists the apps
+        switched on in active languages that cannot be published.
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: The preview.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RevisionPreview' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422':
+          description: '`V2_INVALID_FILE`: the generator refuses the current data (`details { file, issues }`, no `revision`).'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /api/revisions/{number}:
+    parameters:
+      - $ref: '#/components/parameters/RevisionNumber'
+    get:
+      tags: [revisions]
+      operationId: getRevision
+      summary: One revision with its file list; its stored JSON for admins (spec 036)
+      description: >-
+        The files in write order (language files, then `static/v2/index.json`); a failed revision lists the files it
+        generated, if any. `include=json` adds each file's stored JSON and is for the `admin` role only (others get 403).
+      x-roles: [admin, user, contributor]
+      parameters:
+        - name: include
+          in: query
+          schema: { type: string, enum: [json] }
+      responses:
+        '200':
+          description: The revision.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RevisionDetail' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/revisions/{number}/rollback:
+    parameters:
+      - $ref: '#/components/parameters/RevisionNumber'
+    post:
+      tags: [revisions]
+      operationId: rollbackRevision
+      summary: Put an earlier published revision's files back as a new revision (spec 036)
+      description: |
+        Session only, like publish (spec 036 AC8, AC13): a bearer token gets 403 `FORBIDDEN` ("This action requires a
+        signed-in session"), checked before the role. Refused with no revision created: an unknown number (404), a
+        target that failed or is still running (409 `ROLLBACK_TARGET_NOT_PUBLISHED`, `details { number, state }`), the
+        live revision (409 `ROLLBACK_TARGET_LIVE`, `details { number }`), a running publish (409 `PUBLISH_RUNNING`).
+        Otherwise the target's stored files are written again with the new revision's number (and `publishedAt` in
+        `static/v2/index.json`), through the same steps as publish: every referenced pack manifest and icon must exist,
+        the language files then the index are written, the CDN is asked to clear them, and the revision is recorded with
+        `rollbackOf`. A refusal after that point (`MISSING_FILES`, `V2_INVALID_FILE`, a 503) is recorded as a failed
+        revision, as for publish. A restored language that is not active in the CMS now gives a
+        `RESTORED_INACTIVE_LANGUAGE` warning. Send no body or `{}` as `application/json`.
+      security:
+        - cookieAuth: []
+      x-roles: [admin, user]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false, maxProperties: 0 }
+      responses:
+        '201':
+          description: Rolled back. `Location` is `/api/revisions/{number}` of the new revision.
+          headers:
+            Location: { $ref: '#/components/headers/Location' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Revision' }
+              examples:
+                rolledBack:
+                  value:
+                    number: 6
+                    state: published
+                    startedBy: editor@curiouslearning.org
+                    startedAt: '2026-11-20T11:00:00.000Z'
+                    finishedAt: '2026-11-20T11:00:02.000Z'
+                    summary: { languageCount: 2, appCount: 3 }
+                    warnings:
+                      - code: RESTORED_INACTIVE_LANGUAGE
+                        langCode: en
+                        message: 'The language "en" is retired in the CMS, but the rollback put it back for app users.'
+                    rollbackOf: 4
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '409':
+          description: >-
+            `ROLLBACK_TARGET_NOT_PUBLISHED`, `ROLLBACK_TARGET_LIVE` or `PUBLISH_RUNNING` (no revision is created), or
+            `PUBLISH_TAKEN_OVER` as for publish.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '422':
+          description: >-
+            `MISSING_FILES` (each missing file with its language and app) or `V2_INVALID_FILE` (a stored file no longer
+            passes the format check, or the stored set is not one index plus language files of their own paths); the new
+            revision is recorded as failed with `rollbackOf`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: '`STORAGE_UNAVAILABLE`, `PUBLISH_WRITE_FAILED` or `PUBLISH_INTERRUPTED`, as for publish.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
 
   /api/previews/{token}:
     parameters:
@@ -1795,7 +2008,7 @@ paths:
       x-roles: [admin]
       responses:
         '200':
-          description: Allowlisted users.
+          description: Allowlisted users (removed users are not listed).
           content:
             application/json:
               schema: { type: array, items: { $ref: '#/components/schemas/User' } }
@@ -1804,6 +2017,10 @@ paths:
     post:
       tags: [users]
       operationId: createUser
+      description: >-
+        Adds an email to the allowlist with a new id. The email of a removed user is added again on the same row: the
+        answer carries their old id, with the role, note and auto-add manifest of this request (spec 037-user-ids).
+        409 when the email is already on the allowlist.
       security:
         - cookieAuth: []
       x-roles: [admin]
@@ -1887,11 +2104,15 @@ paths:
       tags: [users]
       operationId: deleteUser
       summary: Remove a user and all of their tokens (admins cannot remove themselves)
+      description: >-
+        Deactivates the user (spec 037-user-ids): their MCP tokens are deleted, they can no longer sign in or use a
+        session, and they leave the allowlist, but the row and its id stay, so records that store the id still resolve.
+        A removed user's email answers 404 here and on GET and PATCH; adding it again brings back the same id.
       security:
         - cookieAuth: []
       x-roles: [admin]
       responses:
-        '204': { description: Removed. }
+        '204': { description: Removed (deactivated). }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -3818,6 +4039,54 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
 
+  /api/public/developer-spec:
+    get:
+      tags: [developer-spec]
+      operationId: listDeveloperSpecDocuments
+      summary: The game developer spec's documents (no credential, any origin)
+      description: >-
+        Every served document of the game developer spec (CLT-131), main spec first, with its version and its absolute
+        public URL (base = PUBLIC_API_BASE or the request's origin). `Cache-Control: no-cache`.
+      security: []
+      x-roles: []
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DeveloperSpecIndex' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /api/public/developer-spec/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: A document id from the index (`game-developer-spec`, `asset-requirements`).
+        schema: { type: string, pattern: '^[a-z][a-z0-9-]{0,63}$' }
+    get:
+      tags: [developer-spec]
+      operationId: getDeveloperSpecDocument
+      summary: One game developer spec document, as Markdown (no credential, any origin)
+      description: >-
+        The document's Markdown, front matter (id, title, version, updated) included, `Content-Disposition: inline`,
+        with an ETag; `Cache-Control: no-cache`, so a matching `If-None-Match` answers 304. 400 for a malformed id, 404
+        for an unknown one.
+      security: []
+      x-roles: []
+      responses:
+        '200':
+          description: The document.
+          headers:
+            ETag: { schema: { type: string } }
+          content:
+            text/markdown:
+              schema: { type: string }
+        '304': { description: Not modified (the `If-None-Match` matched). }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
   /api/requirements/{slug}:
     parameters:
       - $ref: '#/components/parameters/EngineSlug'
@@ -4205,6 +4474,12 @@ components:
       description: Personal access token `crmcp_` + 48 hex. Never accepted on session-only operations.
 
   parameters:
+    RevisionNumber:
+      name: number
+      in: path
+      required: true
+      description: A revision number (a positive whole number).
+      schema: { type: string, pattern: '^[1-9][0-9]{0,8}$' }
     AppKey:
       name: appKey
       in: path
@@ -4222,6 +4497,11 @@ components:
       required: true
       description: A schema version's revision (an integer ≥ 1; 400 otherwise).
       schema: { type: integer, minimum: 1 }
+    ActivityEngineSlug:
+      name: engine
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/ContentSlug' }
     EngineSlug:
       name: slug
       in: path
@@ -4400,6 +4680,23 @@ components:
           schema: { $ref: '#/components/schemas/Error' }
 
   schemas:
+    DeveloperSpecIndex:
+      type: object
+      required: [documents]
+      properties:
+        documents:
+          type: array
+          items: { $ref: '#/components/schemas/DeveloperSpecSummary' }
+    DeveloperSpecSummary:
+      type: object
+      required: [id, title, version, updated, bytes, url]
+      properties:
+        id: { type: string, pattern: '^[a-z][a-z0-9-]{0,63}$' }
+        title: { type: string }
+        version: { type: string, pattern: '^\d+\.\d+$', description: 'major.minor, from the front matter.' }
+        updated: { type: string, format: date }
+        bytes: { type: integer, minimum: 0, description: 'Size of the Markdown in UTF-8 bytes.' }
+        url: { type: string, format: uri, description: 'Absolute link to getDeveloperSpecDocument.' }
     ProtectedResourceMetadata:
       type: object
       required: [resource, authorization_servers]
@@ -5097,7 +5394,8 @@ components:
               enum: [VALIDATION_ERROR, MALFORMED_JSON, MALFORMED_BODY, BAD_REQUEST, UNAUTHENTICATED, FORBIDDEN, NOT_FOUND, CONFLICT,
                      PAYLOAD_TOO_LARGE, UNSUPPORTED_MEDIA_TYPE, TOO_MANY_REQUESTS, INTERNAL_ERROR,
                      PUBLISH_RUNNING, PUBLISH_TAKEN_OVER, NOTHING_TO_PUBLISH, MISSING_FILES, V2_INVALID_FILE, STORAGE_UNAVAILABLE,
-                     PUBLISH_WRITE_FAILED, PUBLISH_INTERRUPTED, VERSION_IS_LIVE, ENGINE_ALREADY_LINKED]
+                     PUBLISH_WRITE_FAILED, PUBLISH_INTERRUPTED, VERSION_IS_LIVE, ROLLBACK_TARGET_LIVE,
+                     ROLLBACK_TARGET_NOT_PUBLISHED, ENGINE_ALREADY_LINKED]
             message: { type: string }
             details:
               description: >-
@@ -5114,14 +5412,22 @@ components:
       type: object
       required: [code, message]
       properties:
-        code: { type: string, enum: [CDN_PURGE_FAILED] }
+        code:
+          type: string
+          enum: [CDN_PURGE_FAILED, RESTORED_INACTIVE_LANGUAGE]
+          description: '`RESTORED_INACTIVE_LANGUAGE`: a rollback put back a language that is not active in the CMS now (spec 036).'
         message: { type: string }
+        langCode: { type: string, description: 'The restored language (`RESTORED_INACTIVE_LANGUAGE` only).' }
     Revision:
       type: object
-      required: [number, state, startedBy, startedAt, finishedAt, summary, warnings]
+      required: [number, state, startedBy, startedAt, finishedAt, summary, warnings, rollbackOf]
       properties:
         number: { type: integer, minimum: 1 }
         state: { type: string, enum: [running, published, failed] }
+        rollbackOf:
+          type: [integer, 'null']
+          minimum: 1
+          description: The revision a rollback put back (spec 036); null for a publish.
         startedBy: { type: string, description: The editor's email. }
         startedAt: { type: string, format: date-time }
         finishedAt: { type: [string, 'null'], format: date-time }
@@ -5130,6 +5436,134 @@ components:
             - $ref: '#/components/schemas/RevisionSummary'
             - type: 'null'
         warnings: { type: array, items: { $ref: '#/components/schemas/RevisionWarning' } }
+    RevisionListItem:
+      allOf:
+        - $ref: '#/components/schemas/Revision'
+        - type: object
+          required: [error]
+          properties:
+            error:
+              description: The code and message a failed revision answered with; null otherwise.
+              oneOf:
+                - type: object
+                  required: [code, message]
+                  properties:
+                    code: { type: string }
+                    message: { type: string }
+                - type: 'null'
+    RevisionList:
+      type: object
+      required: [items, total, limit, offset]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/RevisionListItem' } }
+        total: { type: integer, minimum: 0 }
+        limit: { type: integer, minimum: 1 }
+        offset: { type: integer, minimum: 0 }
+    RevisionDetail:
+      allOf:
+        - $ref: '#/components/schemas/RevisionListItem'
+        - type: object
+          required: [files]
+          properties:
+            files:
+              type: array
+              items:
+                type: object
+                required: [path]
+                properties:
+                  path: { type: string }
+                  json: { description: The stored JSON of the file (only with `include=json`). }
+    RevisionPackSide:
+      type: object
+      required: [id, version]
+      properties:
+        id: { type: string, description: The pack's content item id. }
+        version: { type: [integer, 'null'], description: Null when the CMS no longer has that pack. }
+    RevisionAppChange:
+      type: object
+      required: [appId, title, change, titleChange, packs, fields]
+      properties:
+        appId: { type: string }
+        title: { type: string, description: The title app users get (the old one for a dropped app). }
+        change: { type: string, enum: [added, dropped, changed] }
+        titleChange:
+          oneOf:
+            - type: object
+              required: [from, to]
+              properties:
+                from: { type: string }
+                to: { type: string }
+            - type: 'null'
+        packs:
+          type: array
+          items:
+            type: object
+            required: [kind, from, to]
+            properties:
+              kind: { type: string, enum: [engine, core, lang] }
+              from:
+                oneOf:
+                  - $ref: '#/components/schemas/RevisionPackSide'
+                  - type: 'null'
+              to:
+                oneOf:
+                  - $ref: '#/components/schemas/RevisionPackSide'
+                  - type: 'null'
+        fields:
+          type: array
+          description: Other fields that changed (engine, book, url, orientation, userType, cacheable, icon).
+          items: { type: string }
+    RevisionLanguageChange:
+      type: object
+      required: [langCode, change, reason, fields, apps, order]
+      properties:
+        langCode: { $ref: '#/components/schemas/LanguageCode' }
+        change: { type: string, enum: [added, dropped, changed] }
+        reason:
+          description: Why a dropped language leaves the index; null otherwise.
+          oneOf:
+            - { type: string, enum: [not-active, no-visible-apps, deleted] }
+            - type: 'null'
+        fields:
+          type: array
+          description: Index fields that changed (name, nativeName, englishName, script, direction) and `assets`.
+          items: { type: string }
+        apps: { type: array, items: { $ref: '#/components/schemas/RevisionAppChange' } }
+        order:
+          description: The full old and new app order, when the apps on both sides are in another order.
+          oneOf:
+            - type: object
+              required: [from, to]
+              properties:
+                from: { type: array, items: { type: string } }
+                to: { type: array, items: { type: string } }
+            - type: 'null'
+    RevisionPreview:
+      type: object
+      required: [comparedTo, summary, anythingToPublish, changes, problems]
+      properties:
+        comparedTo:
+          oneOf:
+            - type: object
+              required: [number, rollbackOf]
+              properties:
+                number: { type: integer, minimum: 1 }
+                rollbackOf: { type: [integer, 'null'] }
+            - type: 'null'
+        summary: { $ref: '#/components/schemas/RevisionSummary' }
+        anythingToPublish:
+          type: boolean
+          description: At least one language would be published and something changed.
+        changes: { type: array, items: { $ref: '#/components/schemas/RevisionLanguageChange' } }
+        problems:
+          type: array
+          items:
+            type: object
+            required: [langCode, appId, problem]
+            properties:
+              langCode: { type: string }
+              appId: { type: string }
+              problem: { type: object, description: 'A spec 029 app problem: `code` plus its own fields.' }
     RunningRevision:
       type: object
       required: [number, startedBy, startedAt, releasesAt]
@@ -5268,49 +5702,204 @@ components:
           type: array
           description: The visible apps, in display order.
           items:
+            $ref: '#/components/schemas/AppAssetCheck'
+    AppAssetCheck:
+      description: "CLT-130: required versus available for one app in one language (CLT-129's check; `check-failed` when it could not run)."
+      type: object
+      required: [appId, engine, book, title, status, message, rules]
+      properties:
+        appId: { type: string }
+        engine: { type: string }
+        book: { type: [string, 'null'] }
+        title: { type: string }
+        status: { type: string, enum: [complete, warnings, blocking, no-requirements, check-failed] }
+        message: { type: [string, 'null'], description: 'Why the check could not run; null otherwise.' }
+        rules:
+          type: array
+          description: CLT-129's rule results (empty when the check couldn't run), with the failing items by key.
+          items:
             type: object
-            required: [appId, engine, book, title, status, message, rules]
+            required: [key, label, assetType, needed, matching, passing, short, status, note, failing]
             properties:
-              appId: { type: string }
-              engine: { type: string }
-              book: { type: [string, 'null'] }
-              title: { type: string }
-              status: { type: string, enum: [complete, warnings, blocking, no-requirements, check-failed] }
-              message: { type: [string, 'null'], description: 'Why the check could not run; null otherwise.' }
-              rules:
+              key: { type: string }
+              label: { type: string }
+              assetType: { type: string, enum: [grapheme, phoneme, syllable, word, sentence] }
+              needed: { type: integer, minimum: 0 }
+              matching: { type: integer, minimum: 0 }
+              passing: { type: integer, minimum: 0 }
+              short: { type: integer, minimum: 0 }
+              status: { type: string, enum: [complete, warnings, blocking] }
+              note: { type: [string, 'null'], description: "Why the rule matched nothing (its \"used by\" app is gone); null otherwise." }
+              failing:
                 type: array
-                description: CLT-129's rule results (empty when the check couldn't run), with the failing items by key.
+                description: Matching items that fail at least one check.
                 items:
                   type: object
-                  required: [key, label, assetType, needed, matching, passing, short, status, note, failing]
+                  required: [key, text, failed]
                   properties:
                     key: { type: string }
-                    label: { type: string }
-                    assetType: { type: string, enum: [grapheme, phoneme, syllable, word, sentence] }
-                    needed: { type: integer, minimum: 0 }
-                    matching: { type: integer, minimum: 0 }
-                    passing: { type: integer, minimum: 0 }
-                    short: { type: integer, minimum: 0 }
-                    status: { type: string, enum: [complete, warnings, blocking] }
-                    note: { type: [string, 'null'], description: "Why the rule matched nothing (its \"used by\" app is gone); null otherwise." }
-                    failing:
+                    text: { type: string }
+                    failed:
                       type: array
-                      description: Matching items that fail at least one check.
                       items:
                         type: object
-                        required: [key, text, failed]
+                        required: [type, severity, measured]
                         properties:
-                          key: { type: string }
-                          text: { type: string }
-                          failed:
-                            type: array
-                            items:
-                              type: object
-                              required: [type, severity, measured]
-                              properties:
-                                type: { type: string, enum: [audioRequired, maxTextLength, maxStones] }
-                                severity: { type: string, enum: [blocking, warning] }
-                                measured: { type: [integer, 'null'], description: 'Characters or stones measured; null for audio.' }
+                          type: { type: string, enum: [audioRequired, maxTextLength, maxStones] }
+                          severity: { type: string, enum: [blocking, warning] }
+                          measured: { type: [integer, 'null'], description: 'Characters or stones measured; null for audio.' }
+    TierVersion:
+      type: object
+      description: 'CLT-132: one uploaded version of a tier (one content item).'
+      required: [id, version, versionNotes, size, packBytes, fileCount, hasIcon, uploadedBy, createdAt]
+      properties:
+        id: { type: string }
+        version: { type: integer, minimum: 1 }
+        versionNotes: { type: string }
+        size: { type: integer, minimum: 0, description: "The ZIP's size in bytes." }
+        packBytes: { type: [integer, 'null'], minimum: 0, description: 'The extracted pack, in bytes; null while not known.' }
+        fileCount: { type: [integer, 'null'], minimum: 0, description: "The extracted pack's file count; null while not known." }
+        hasIcon: { type: boolean }
+        uploadedBy: { type: [string, 'null'] }
+        createdAt: { $ref: '#/components/schemas/DateTime' }
+    TierSummary:
+      type: object
+      required: [count, newest]
+      properties:
+        count: { type: integer, minimum: 0 }
+        newest:
+          description: The highest version (what the next Publish uses); null when the tier has none.
+          oneOf:
+            - $ref: '#/components/schemas/TierVersion'
+            - type: 'null'
+    ActivityLanguage:
+      type: object
+      required: [langCode, languageDisplayName, lang]
+      properties:
+        langCode: { $ref: '#/components/schemas/LanguageCode' }
+        languageDisplayName: { type: [string, 'null'], description: Null when the language is not in the languages list. }
+        lang: { $ref: '#/components/schemas/TierSummary' }
+    ActivityBook:
+      type: object
+      description: "A book of the book player: a core record, a reserved core slug, or uploads under its slug."
+      required: [slug, title, initialized, core, languages]
+      properties:
+        slug: { $ref: '#/components/schemas/ContentSlug' }
+        title: { type: string, description: "The core record's title, else the slug." }
+        initialized: { type: boolean, description: True when it has a core record. }
+        core: { $ref: '#/components/schemas/TierSummary' }
+        languages: { type: array, items: { $ref: '#/components/schemas/ActivityLanguage' } }
+    ActivityKind: { type: string, enum: [game, book-player], description: '`book-player` for an engine with a core level (its cores are books).' }
+    ActivityEngine:
+      type: object
+      required: [slug, title, kind, initialized, engine, books, languages]
+      properties:
+        slug: { $ref: '#/components/schemas/ContentSlug' }
+        title: { type: string, description: "The engine record's title, else the slug." }
+        kind: { $ref: '#/components/schemas/ActivityKind' }
+        initialized: { type: boolean, description: True when it has an engine record. }
+        engine: { $ref: '#/components/schemas/TierSummary' }
+        books: { type: array, description: "Its books, by title (a book player's; uploads that do not fit the core level are still listed).", items: { $ref: '#/components/schemas/ActivityBook' } }
+        languages: { type: array, description: "Its engine-level languages, by name (a game's; uploads that do not fit the core level are still listed).", items: { $ref: '#/components/schemas/ActivityLanguage' } }
+    ActivityLibrary:
+      type: object
+      required: [engines]
+      properties:
+        engines: { type: array, items: { $ref: '#/components/schemas/ActivityEngine' } }
+    RequirementsSummary:
+      type: [object, 'null']
+      description: "A CLT-129 requirements list: where it comes from, its revision and its rule count; null when there is none."
+      required: [source, revision, ruleCount]
+      properties:
+        source: { type: string, enum: [admin, import, package, built-in, dry-run] }
+        revision: { type: [integer, 'null'], description: Null for the built-in draft. }
+        ruleCount: { type: integer, minimum: 0 }
+    ActivityEngineDetail:
+      type: object
+      required: [slug, title, kind, initialized, engine, books, languages, settings, versions, requirements]
+      properties:
+        slug: { $ref: '#/components/schemas/ContentSlug' }
+        title: { type: string }
+        kind: { $ref: '#/components/schemas/ActivityKind' }
+        initialized: { type: boolean }
+        engine: { $ref: '#/components/schemas/TierSummary' }
+        languages: { type: array, items: { $ref: '#/components/schemas/ActivityLanguage' } }
+        settings:
+          type: [object, 'null']
+          description: Null while the engine is not initialized. Editors change it with PATCH /api/engines/{slug}.
+          required: [orientation, userType, cacheable, urlTemplate]
+          properties:
+            orientation: { type: string, enum: [portrait, landscape, auto] }
+            userType: { type: string }
+            cacheable: { type: boolean }
+            urlTemplate: { type: string }
+        versions: { type: array, description: Every engine version, newest first., items: { $ref: '#/components/schemas/TierVersion' } }
+        requirements:
+          description: "The engine's list in force (active version or built-in draft), for a game and a book player alike; null when none."
+          oneOf:
+            - $ref: '#/components/schemas/RequirementsSummary'
+        books:
+          type: array
+          items:
+            allOf:
+              - $ref: '#/components/schemas/ActivityBook'
+              - type: object
+                required: [versions, requirements]
+                properties:
+                  versions: { type: array, description: Every core version, newest first., items: { $ref: '#/components/schemas/TierVersion' } }
+                  requirements:
+                    description: "The book's own active list, which CLT-129 applies on top of the engine's; null when the book has none."
+                    oneOf:
+                      - $ref: '#/components/schemas/RequirementsSummary'
+    ActivityLangDetail:
+      type: object
+      required: [engine, book, language, versions, app, library]
+      properties:
+        engine:
+          type: object
+          required: [slug, title, kind]
+          properties:
+            slug: { $ref: '#/components/schemas/ContentSlug' }
+            title: { type: string }
+            kind: { $ref: '#/components/schemas/ActivityKind' }
+        book:
+          type: [object, 'null']
+          required: [slug, title]
+          properties:
+            slug: { $ref: '#/components/schemas/ContentSlug' }
+            title: { type: string }
+        language:
+          type: object
+          required: [code, displayName]
+          properties:
+            code: { $ref: '#/components/schemas/LanguageCode' }
+            displayName: { type: [string, 'null'] }
+        versions: { type: array, description: Every lang version, newest first., items: { $ref: '#/components/schemas/TierVersion' } }
+        app:
+          type: [object, 'null']
+          description: "The language's app-list entry (spec 029) for the app key; null when it has none."
+          required: [appKey, state, title, visible, problems, packs]
+          properties:
+            appKey: { $ref: '#/components/schemas/AppKey' }
+            state: { $ref: '#/components/schemas/AppState' }
+            title: { type: string }
+            visible: { type: boolean }
+            problems: { type: array, items: { type: object, required: [code], properties: { code: { type: string } } } }
+            packs:
+              type: array
+              items:
+                type: object
+                required: [kind, id, version, size]
+                properties:
+                  kind: { type: string, enum: [engine, core, lang] }
+                  id: { type: string }
+                  version: { type: integer }
+                  size: { type: [integer, 'null'] }
+        library:
+          description: CLT-130's check of the app in the language; null when the language is unknown or has no entry for the app.
+          oneOf:
+            - $ref: '#/components/schemas/AppAssetCheck'
+            - type: 'null'
     DateTime: { type: string, format: date-time }
     NullableDateTime: { type: [string, 'null'], format: date-time }
 
@@ -5351,8 +5940,9 @@ components:
           description: The CMS tenant in a shared Identity Platform project; null in a dedicated project.
     SessionUser:
       type: object
-      required: [email, name, picture, role, permissions]
+      required: [id, email, name, picture, role, permissions]
       properties:
+        id: { type: string, format: uuid, description: The user's stable id (spec 037-user-ids). }
         email: { type: string, format: email }
         name: { type: [string, 'null'], description: From the Firebase ID token; null for mock sign-in. }
         picture: { type: [string, 'null'], description: From the Firebase ID token; null for mock sign-in. }
@@ -5875,11 +6465,12 @@ components:
 
     User:
       type: object
-      required: [email, role, note, addedBy, autoAddManifest, createdAt]
+      required: [id, email, role, note, addedBy, autoAddManifest, createdAt]
       properties:
+        id: { type: string, format: uuid, description: 'Stable id (spec 037-user-ids); a removed user who is added again keeps it.' }
         email: { type: string, format: email }
         role: { $ref: '#/components/schemas/Role' }
         note: { type: [string, 'null'] }
-        addedBy: { type: [string, 'null'] }
+        addedBy: { type: [string, 'null'], description: Email of the admin who added (or added again) this user. }
         autoAddManifest: { type: [string, 'null'], description: Manifest that receives this user's language uploads. }
         createdAt: { $ref: '#/components/schemas/DateTime' }

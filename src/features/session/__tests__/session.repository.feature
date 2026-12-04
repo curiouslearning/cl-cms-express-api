@@ -26,3 +26,12 @@ Feature: Sessions repository contract
   Scenario: A session without a profile has no name or picture
     When I store the session "s-1" for "editor@curiouslearning.org" created at "2026-10-13T00:00:00.000Z"
     Then the session "s-1" should have no name and no picture
+
+  Scenario: Deleting every session of an email, whatever its case, and no other (CLT-185)
+    When I store the session "s-1" for "editor@curiouslearning.org" created at "2026-10-13T00:00:00.000Z"
+    And I store the session "s-2" for "editor@curiouslearning.org" created at "2026-10-13T00:00:01.000Z"
+    And I store the session "s-3" for "admin@curiouslearning.org" created at "2026-10-13T00:00:02.000Z"
+    And I delete every session of "Editor@CuriousLearning.org"
+    Then the session "s-1" should not exist
+    And the session "s-2" should not exist
+    And the session "s-3" should belong to "admin@curiouslearning.org" and be created at "2026-10-13T00:00:02.000Z"

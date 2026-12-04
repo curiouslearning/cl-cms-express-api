@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import express, { type Express, type RequestHandler, type Router } from 'express';
+import { activityLibraryModule } from '@/features/activity-library';
 import { appsModule, appsTools, createHttpSchemaFetcher, PUBLIC_CONTENTS_PATH, startUpSync, type SchemaFetcher } from '@/features/apps';
 import { contentItemsModule, contentItemsTools, type ContentItemsModuleDeps, type UploadLimits } from '@/features/content-items';
+import { DEVELOPER_SPEC_PATH, developerSpecModule, developerSpecTools, loadDeveloperSpec } from '@/features/developer-spec';
 import { enginesModule, enginesTools, type EnginesServiceDeps } from '@/features/engines';
 import { requirementsModule, requirementsTools } from '@/features/requirements';
 import { healthModule } from '@/features/health';
@@ -18,7 +20,7 @@ import {
 } from '@/features/mcp';
 import { createBearerStrategy, createTokenPrincipalResolver, createTokenVerifier, mcpTokensModule } from '@/features/mcp-tokens';
 import { mcpOAuthModule, OAUTH_ACCESS_PREFIX, resourceMetadataUrl } from '@/features/mcp-oauth';
-import { createLanguageAppsBuilder, languageAppsModule, pickLiveVersion } from '@/features/language-apps';
+import { createLanguageAppsBuilder, languageAppsModule, languageAppsTools, pickLiveVersion, type LanguageAppOverridesDeps } from '@/features/language-apps';
 import { languageAssetsModule } from '@/features/language-assets';
 import { createApplyGate, libraryModule, libraryTools, type LibraryAssetRecord, type RegistryAsset } from '@/features/library';
 import { phonicsModule, phonicsReferenceProjector, PUBLIC_GRAPHEME_AUDIO_PATH, PUBLIC_WORD_AUDIO_PATH } from '@/features/phonics';
@@ -27,8 +29,8 @@ import { previewsModule } from '@/features/previews';
 import { publishingModule } from '@/features/publishing';
 import { createRevisionPackReferences, createV2SnapshotLoader, revisionsModule } from '@/features/revisions';
 import { sessionModule, type AuthProviderName, type FirebaseAuthOptions } from '@/features/session';
-import { createTestHeaderStrategy, ensureTestAllowlist, usersModule } from '@/features/users';
-import { createAuthProvider, headersOf, requireAuth, requireSession, type AuthProvider, type AuthStrategy } from '@/shared/auth/auth';
+import { createTestHeaderStrategy, createUserDirectory, ensureTestAllowlist, usersModule } from '@/features/users';
+import { createAuthProvider, headersOf, requireAuth, requireSession, type AuthProvider, type AuthStrategy, type UsersById } from '@/shared/auth/auth';
 import type { AssetType } from '@/shared/data/asset-registry';
 import type { Repositories } from '@/shared/data/repositories';
 import { createNoopCdnPurger, type CdnPurger } from '@/shared/cdn/cdn-purger';
@@ -233,6 +235,8 @@ export interface Cms {
   auth: AuthProvider;
   /** The MCP tool registry; feature modules register their tools on it. */
   mcp: McpRegistry;
+  /** Who stored user ids stand for, removed users included (spec 037-user-ids): the port CLT-180 and CLT-187 wire. */
+  usersById: UsersById;
 }
 
 const registryAsset = (row: LibraryAssetRecord | undefined): RegistryAsset | undefined =>
@@ -258,19 +262,21 @@ export function buildCms({
 }: CmsDeps): Cms {
   // One gate for the process: only `concurrency` library imports apply at once (research R19).
   const upsertGate = createApplyGate({ size: libraryUpsert.concurrency, ...(libraryUpsert.waitMs === undefined ? {} : { waitMs: libraryUpsert.waitMs }) });
-  const findAllowlisted = (email: string) => repos.users.findByEmail(email);
+  // Every credential reads the allowlist through the directory, so a removed user is refused in one place (spec 037).
+  const userDirectory = createUserDirectory(repos.users);
+  const { findAllowlisted } = userDirectory;
   const session = sessionModule({
     repository: repos.sessions,
     provider: authProvider,
     findAllowlisted,
-    listAllowlisted: () => repos.users.findAll(),
+    listAllowlisted: userDirectory.listAllowlisted,
     secureCookies,
     firebase,
   });
   // Order matters: a bearer header decides on its own, so session-only routes can refuse it.
   const strategies: AuthStrategy[] = [
     createBearerStrategy({ repository: repos.mcpTokens, findAllowlisted }),
-    ...(testIdentity ? [createTestHeaderStrategy({ users: repos.users, defaultEmail: testIdentity.defaultEmail })] : []),
+    ...(testIdentity ? [createTestHeaderStrategy({ users: userDirectory, defaultEmail: testIdentity.defaultEmail })] : []),
     session.strategy,
   ];
   const auth = createAuthProvider(strategies);
@@ -310,6 +316,8 @@ export function buildCms({
     publicBaseUrl: publishing.publicBaseUrl,
   });
   const onChange = publishing.scheduleRebuild;
+  // CLT-131: the game developer spec, read once here; a missing or broken document stops start-up.
+  const developerSpec = loadDeveloperSpec();
   const previews = previewsModule({
     repository: repos.previews,
     contentItems: repos.contentItems,
@@ -409,8 +417,16 @@ export function buildCms({
     repository: repos.users,
     manifestExists: manifests.exists,
     defaultAutoAddManifest: manifests.allDevelopmentId,
+    // A removed user's tokens and sessions are deleted, so nothing from before a removal comes back on a re-add.
     onRemoved: async (email) => {
       await repos.mcpTokens.deleteByOwner(email);
+      await session.deleteSessionsOf(email);
+    },
+    onCleanupFailed: (email, error) => {
+      logger.warn('a re-added user\'s old tokens and sessions were not deleted (they are refused)', {
+        email,
+        error: error instanceof Error ? error.message : String(error),
+      });
     },
   });
 
@@ -458,6 +474,15 @@ export function buildCms({
 
   // The spec 029 builder: the apps each language publishes, for Publish and for the asset sets.
   const languageApps = createLanguageAppsBuilder({ contentItems: repos.contentItems, engines: repos.engines, overrides: repos.languageAppOverrides });
+  // Spec 035 (CLT-213): the overrides of each language's apps. The REST routes and the MCP tools (spec 039, CLT-236)
+  // share these deps, so both apply the same rules.
+  const languageAppsDeps: LanguageAppOverridesDeps = {
+    repository: repos.languageAppOverrides,
+    builder: languageApps,
+    languageExists: async (code) => (await repos.languages.findByCode(code)) !== undefined,
+    now: revisionsDeps?.now ?? (() => new Date()),
+  };
+  mcp.register(languageAppsTools(languageAppsDeps));
   // CLT-130 (F25): each language's asset set and its visible apps' checks, from exactly what Publish ships.
   const languageAssets = languageAssetsModule({
     language: (code) => repos.languages.findByCode(code),
@@ -506,6 +531,8 @@ export function buildCms({
   };
   // CLT-159: the game library's inventory tools; `newest` comes from the one live-version rule (spec 029, CLT-206).
   mcp.register(contentItemsTools({ ...contentItemsDeps, pickLiveVersion }));
+  // CLT-131: the game developer spec, for every token.
+  mcp.register(developerSpecTools(developerSpec));
 
   const mounts: Mount[] = [
     {
@@ -534,14 +561,31 @@ export function buildCms({
     {
       path: '/api/languages',
       access: 'signed-in',
-      router: languageAppsModule({
-        repository: repos.languageAppOverrides,
-        builder: languageApps,
-        languageExists: async (code) => (await repos.languages.findByCode(code)) !== undefined,
-        now: revisionsDeps?.now ?? (() => new Date()),
-      }),
+      router: languageAppsModule(languageAppsDeps),
     },
     { path: '/api/content-items', access: 'signed-in', router: contentItemsModule(contentItemsDeps) },
+    // CLT-132 (F6): the uploads as a three-tier tree, with each engine's and language tier's detail. Reads only, every
+    // signed-in role; the page's changes go through the existing editor-only routes.
+    {
+      path: '/api/activity-library',
+      access: 'signed-in',
+      router: activityLibraryModule({
+        engines: repos.engines,
+        contentItems: repos.contentItems,
+        languageNames: async () => new Map((await repos.languages.findAll()).map((language) => [language.code, language.displayName])),
+        requirementsOf: async (scope) => {
+          try {
+            const list = await requirements.get(scope);
+            return { source: list.source, revision: list.revision, ruleCount: list.rules.length };
+          } catch (error: unknown) {
+            if (error instanceof NotFoundError) return null;
+            throw error;
+          }
+        },
+        appOf: async (code, appKey) => (await languageApps.build(code)).apps.find((app) => app.appKey === appKey),
+        checkApp: (app, code) => languageAssets.checkOne(app, code),
+      }),
+    },
     { path: '/api/manifests', access: 'signed-in', router: manifests.router },
     { path: '/api/graphemes', access: 'signed-in', router: phonics.graphemes },
     { path: '/api/phonemes', access: 'signed-in', router: phonics.phonemes },
@@ -585,12 +629,15 @@ export function buildCms({
     },
     { path: PUBLIC_WORD_AUDIO_PATH, access: 'public', router: phonics.publicWordAudio, anyOrigin: true, cacheControl: 'no-cache' },
     { path: '/api/publishing', access: 'signed-in', router: publishing.router },
-    // v2 publish (spec 032): POST is session-only and editor-only on the route; GET /live is for anyone signed in.
+    // v2 publish (spec 032) and rollback (spec 036): session-only and editor-only on the route; the reads (live,
+    // preview, history, one revision) are for anyone signed in.
     {
       path: '/api/revisions',
       access: 'signed-in',
       router: revisionsModule({
         repository: repos.revisions,
+        packVersion: async (id) => (await repos.contentItems.findById(id))?.version ?? null,
+        languages: repos.languages,
         contentObjects: repos.contentObjects,
         bucket: revisionsDeps?.contentTarget ?? 'memory',
         purger: revisionsDeps?.purger ?? createNoopCdnPurger(),
@@ -607,8 +654,16 @@ export function buildCms({
     },
     // Public: the unguessable token is the capability, and sandboxed previews cannot send the session.
     { path: '/api/previews', access: 'public', router: previews.router },
+    // Public (CLT-131): the game developer spec, for anyone, revalidated on every read so a deploy shows at once.
+    {
+      path: DEVELOPER_SPEC_PATH,
+      access: 'public',
+      router: developerSpecModule({ spec: developerSpec, publicApiBase }),
+      anyOrigin: true,
+      cacheControl: 'no-cache',
+    },
   ];
-  return { mounts, auth, mcp };
+  return { mounts, auth, mcp, usersById: userDirectory.usersById };
 }
 
 /**

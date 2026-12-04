@@ -16,7 +16,7 @@ tool's definition, or when no scenario carries the tool's `@tool:<name>` tag.
   `destructiveHint`; a tool that is safe to repeat sets `idempotentHint`.
 - **Writes** are logged once per call as `mcp tool write` with the tool, the token id, the affected asset ids
   (`assetIds`), any other subject the tool names (a snapshot's id as `snapshotId`, a language as `languageCode`, an
-  engine as `engineSlug`, a schema app as `appId` and its document as `contentId`) and whether it succeeded. Inputs, emails and tokens are never logged. This is the operational log, not an audit trail.
+  engine as `engineSlug`, a schema app as `appId` and its document as `contentId`, a language app as `appKey`) and whether it succeeded. Inputs, emails and tokens are never logged. This is the operational log, not an audit trail.
 
 ## Error codes
 
@@ -182,10 +182,10 @@ A feature publishes tools as one `ToolModule`; the registry never imports a feat
 5. **Annotations.** `readOnlyHint` for a read tool, `destructiveHint` for a delete, `idempotentHint` when repeating is
    safe. The registry refuses an inconsistent set at start-up.
 6. **`ctx.touched(ids, as?)`.** Call it with what a write is about; the write log line carries it. Without `as` the
-   ids are asset ids (`assetIds`). For another subject pass a field name `<x>Id`, `<x>Code` or `<x>Slug`
+   ids are asset ids (`assetIds`). For another subject pass a field name `<x>Id`, `<x>Code`, `<x>Slug` or `<x>Key`
    (`TouchedField`): `ctx.touched([id], 'snapshotId')`, `ctx.touched([code], 'languageCode')`,
-   `ctx.touched([slug], 'engineSlug')`. One
-   value is logged as a string, several as a list. Any other name (`tokenId`, `email`, ...) throws: the call answers
+   `ctx.touched([slug], 'engineSlug')`, `ctx.touched([key], 'appKey')`. One
+   value is logged as a string, several as a list. Any other name (`tokenId`, `ownerKey`, `email`, ...) throws: the call answers
    `INTERNAL`. No registry change is needed for a new subject.
 7. **Status changes.** A record with a state machine (`src/shared/state-machine`) gets its `<domain>_change_status`
    tool from `changeStatusTool({ domain, noun, machine, id, changeStatus, output, description?, blockedTargets?,
@@ -207,7 +207,8 @@ A feature publishes tools as one `ToolModule`; the registry never imports a feat
     registered tool without its entry or its tagged scenario, and for an entry without a tool.
 
 Per-feature tool tickets after CLT-155: manifests (CLT-157), review and publish request; the game library's tools are
-CLT-159, the gameplay data tools CLT-158. The persistent audit log is CLT-145; MCP resources are CLT-131.
+CLT-159, the gameplay data tools CLT-158. The persistent audit log is CLT-145. CLT-131 serves the game developer spec as
+the read tool `developer_spec_get` (below); MCP resources are not built yet (a resource for the spec is a follow-up).
 
 ## Tools
 
@@ -652,6 +653,26 @@ failed). `status` is the worst rule's (`complete`, `warnings`, `blocking`), or `
 engine nor the book has a list: an answer, not an error. An unknown engine, book or language is `NOT_FOUND`. It stores
 nothing.
 
+### Game developer spec
+
+The game developer spec (CLT-131) is Markdown in this repository, `docs/game-developer-spec/`, served publicly at
+`GET /api/public/developer-spec` (the index) and `GET /api/public/developer-spec/{id}` (a document), and returned whole
+by the tool below. It is Curious Learning's own text, reviewed in pull requests, not text an uploader typed. **A feature
+that changes how games are built, packaged, uploaded, checked or delivered (upload fields, ZIP checks, slugs, Publish,
+the Manifest v2 files, requirements, the tools a game team uses) updates the spec in the same pull request**, and bumps
+its version (the spec's section 15).
+
+### `developer_spec_get`
+
+- **Requires**: `read`
+- **Annotations**: readOnly=true, destructive=false, idempotent=true
+
+Input `{ id? }`: `game-developer-spec` (the default) or `asset-requirements`. Returns `{ id, title, version, updated,
+url, markdown, documents }`: the document's front matter fields, its absolute public URL (`PUBLIC_API_BASE`, else the
+`/api/mcp` request's origin), its whole Markdown (each document is kept below half of `MCP_MAX_RESULT_BYTES`'s default,
+so it is never cut), and every document's `{ id, title, version, updated, bytes, url }`. An unknown id is `NOT_FOUND`
+naming the ids that exist; a malformed one, or any other field, is `VALIDATION`.
+
 ### Gameplay data: schema apps and their documents
 
 The gameplay data tools (CLT-158) call the services the `/api/apps` routes use, so they answer what those routes
@@ -784,6 +805,64 @@ the revision (the active one by default) and saves the result as a new version (
 with no live version for that revision is `CONFLICT`, pointing to `app_contents_prepare_version`. Returns the
 document without `data`; `version` is the new version.
 
+### Language apps
+
+The language app tools (spec 039, CLT-236) call the overrides service of the Apps tab's routes
+(`/api/languages/:code/apps`, CLT-213), so they answer what REST answers and apply the same rules. A language app is one
+game (`ftm`) or one book of a game (`crwp:the-cat`) in one language; it is not a schema app of `apps_list`. Each tool
+takes `language` (the code, trimmed and lower-cased as on REST) and returns the language's app list as
+`GET /api/languages/:code/apps` does: `{ langCode, apps, visibleCount }`, each app with its `appKey`, `state`, `title`,
+`defaultTitle`, `isDefaultTitle`, `order`, `packs`, `icon`, `engine`, `problems` and `visible`. Titles are text a person
+typed, and the descriptions say so. No tool publishes, rolls back or changes a pack version: a change reaches learners at
+the next Publish, which a person starts in the CMS. The list is open to any token; the writes need an `edit` token whose
+owner is an editor, stamp the row with the owner's email, and log `languageCode` and `appKey` on their write line.
+
+### `language_apps_list`
+
+- **Requires**: `read`
+- **Annotations**: readOnly=true, destructive=false, idempotent=true
+
+Input `{ language }`. Returns the language's app list, as `GET /api/languages/:code/apps`. An unknown language is
+`NOT_FOUND`; a malformed code is `VALIDATION`. An `upload` token can call it (and no other tool of this section).
+
+### `language_apps_set_state`
+
+- **Requires**: `edit`
+- **Annotations**: readOnly=false, destructive=false, idempotent=true
+
+Input `{ language, appKey, state }`: `state` is `on`, `off` (kept in the list, not published) or `removed` (dropped from
+the list and its order; it can be set back to `on`). The body and the rules of `PUT /api/languages/:code/apps/:appKey/state`.
+Returns the app list after the change. `on` with no saved title and no order deletes the row. An unknown language, or a
+key that is neither in the list nor has a row, is `NOT_FOUND`.
+
+### `language_apps_set_title`
+
+- **Requires**: `edit`
+- **Annotations**: readOnly=false, destructive=false, idempotent=true
+
+Input `{ language, appKey, title }`: `title` is trimmed and at most 200 characters; `null`, `""` or blank clears it and
+the default title comes back (`PUT /api/languages/:code/apps/:appKey/title`). Returns the app list after the change.
+
+### `language_apps_set_order`
+
+- **Requires**: `edit`
+- **Annotations**: readOnly=false, destructive=false, idempotent=true
+
+Input `{ language, appKeys }`: every app of the language that is not removed, each exactly once, in the new order
+(`PUT /api/languages/:code/apps/order`). A list that misses, repeats or names an unknown app is `VALIDATION` with
+REST's message and details (one issue per key), and nothing changes. Returns the app list after the change. The write
+line lists every key given as `appKey`.
+
+### `language_apps_reset`
+
+- **Requires**: `edit`
+- **Annotations**: readOnly=false, destructive=true, idempotent=true
+
+Input `{ language, appKey }`. Deletes the app's row of overrides (`DELETE /api/languages/:code/apps/:appKey/override`):
+its state goes back to `on`, its title to the default and its saved order away. The saved values are not kept anywhere.
+Returns the app list after it (REST answers `204`). An app with no row that is in the list is reset without change; a
+key that is neither in the list nor has a row is `NOT_FOUND`.
+
 ## The upsert workflow
 
 `library_upsert_assets` applies a plan with `UpsertAssetsWorkflow`
@@ -810,10 +889,19 @@ its highest `sortOrder` in step 4, from the locked rows.
 **One apply at a time, and busy means retry.** An apply needs two database connections at once (its transaction, and the
 reads of its replan), so it must never queue inside a transaction: waiters would pin pooled connections and starve the
 pool (and every REST request with it). Applies therefore wait for an in-process gate before any transaction opens
-(`MCP_UPSERT_CONCURRENCY`, default 1; start-up requires `2 x MCP_UPSERT_CONCURRENCY < PG_POOL_MAX`). One that waits more
+(`MCP_UPSERT_CONCURRENCY`, default 1; start-up requires `2 x MCP_UPSERT_CONCURRENCY < PG_POOL_MAX` and warns below
+`2 x MCP_UPSERT_CONCURRENCY + 2`). One that waits more
 than 15 seconds gets `CONFLICT` ("Another library import is running; try again shortly"). The advisory lock is a try-lock:
 an apply for a language that another instance is importing gets `CONFLICT` ("An import for <language> is already running;
 try again shortly") at once, with its transaction rolled back. Both are safe to retry. Dry runs are not limited.
+
+**On a very small pool, REST edits can stall an apply (known limitation, CLT-163).** The gate bounds the applies, not
+the REST edits waiting on the rows an apply has locked. If such edits take every connection the apply's transaction
+does not hold (2 of them at `PG_POOL_MAX=3`), the apply's next read (its replan or its reference check, which read on
+the pool) waits `PG_POOL_CONNECT_TIMEOUT_MS` (10 s) and fails: the client gets `INTERNAL`, the transaction rolls back
+and writes nothing, and the edits go through. Nothing is lost; call again, with a new dry run if the edits changed those
+rows. The start-up warning below `2 x MCP_UPSERT_CONCURRENCY + 2` flags the smallest pools. Why the replan still reads on
+the pool: `specs/021-library-mcp-tools/research.md`, R19 ("Pool trade-off").
 
 No repository writes a registry entry or another model as a side effect, and there are no database triggers: a
 repository's batch write touches its own table only. A failure in any step rolls back every write of the earlier steps.

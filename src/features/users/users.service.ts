@@ -1,14 +1,23 @@
+import { randomUUID } from 'node:crypto';
+import type { CurrentUser } from '@/shared/auth/auth';
 import { BadRequestError, ConflictError, NotFoundError } from '@/shared/http/errors';
-import type { UserPatch, UserRecord, UsersRepository } from './users.repository';
+import { isActive, type Reactivation, type UserPatch, type UserRecord, type UsersRepository } from './users.repository';
 import type { User } from './users.types';
 import type { CreateUserInput, UpdateUserInput } from './users.validation';
 
+/** The admin making the change. */
+export type Actor = Pick<CurrentUser, 'id' | 'email'>;
+
+/**
+ * The allowlist (spec 037-user-ids): only active users are listed or found by email. Removing a user deactivates the
+ * row, keeping their id; adding the email of a removed user reactivates that row and id.
+ */
 export interface UsersService {
   list: () => Promise<User[]>;
   get: (email: string) => Promise<User>;
-  create: (input: CreateUserInput, by: string) => Promise<User>;
-  update: (email: string, input: UpdateUserInput, by: string) => Promise<User>;
-  remove: (email: string, by: string) => Promise<void>;
+  create: (input: CreateUserInput, by: Actor) => Promise<User>;
+  update: (email: string, input: UpdateUserInput, by: Actor) => Promise<User>;
+  remove: (email: string, by: Actor) => Promise<void>;
 }
 
 export interface UsersServiceDeps {
@@ -17,12 +26,20 @@ export interface UsersServiceDeps {
   manifestExists: (id: string) => Promise<boolean>;
   /** Auto-add target for new users who do not name one (the all-development manifest). */
   defaultAutoAddManifest?: () => Promise<string | null>;
-  /** Runs before a user is removed, e.g. to remove their tokens. */
+  /**
+   * Deletes what a user signs in or calls with (their tokens and sessions). Runs after a user is deactivated, and again
+   * after a removed user is reactivated, to tidy what is left from before (it is refused anyway, research R6).
+   */
   onRemoved?: (email: string) => Promise<void>;
+  /** A re-add's clean-up failed; the re-add still succeeds (the leftovers are refused). Default: ignored. */
+  onCleanupFailed?: (email: string, error: unknown) => void;
   now?: () => Date;
+  /** A new user's id (a UUID). */
+  generateId?: () => string;
 }
 
 const toUser = (row: UserRecord): User => ({
+  id: row.id,
   email: row.email,
   role: row.role,
   note: row.note,
@@ -36,7 +53,9 @@ export function createUsersService({
   manifestExists,
   defaultAutoAddManifest = () => Promise.resolve(null),
   onRemoved = () => Promise.resolve(),
+  onCleanupFailed = () => undefined,
   now = () => new Date(),
+  generateId = randomUUID,
 }: UsersServiceDeps): UsersService {
   const assertManifest = async (id: string | null | undefined): Promise<void> => {
     if (id && !(await manifestExists(id))) throw new BadRequestError(`Unknown manifest ${id}`);
@@ -44,12 +63,29 @@ export function createUsersService({
 
   const requireUser = async (email: string): Promise<UserRecord> => {
     const row = await repository.findByEmail(email);
-    if (!row) throw new NotFoundError(`User ${email} not found`);
+    if (!row || !isActive(row)) throw new NotFoundError(`User ${email} not found`);
+    return row;
+  };
+
+  /**
+   * The email is taken: a removed user comes back on the same row and id (spec 037-user-ids); an active one answers
+   * undefined (a conflict). The conditional write picks one winner among concurrent re-adds, and only the winner then
+   * deletes the tokens and sessions left from before (tidying: anything older than the new entry is refused anyway,
+   * research R6), so a losing request never signs out the user the winner brought back.
+   */
+  const reactivate = async (email: string, entry: Reactivation): Promise<UserRecord | undefined> => {
+    const row = await repository.reactivate(email, entry);
+    if (row) {
+      // Only tidying: a 500 here would hide that the user is back, and turn the admin's retry into a 409.
+      await onRemoved(email).catch((error: unknown) => {
+        onCleanupFailed(email, error);
+      });
+    }
     return row;
   };
 
   return {
-    list: async () => (await repository.findAll()).map(toUser),
+    list: async () => (await repository.findAll()).filter(isActive).map(toUser),
 
     get: async (email) => toUser(await requireUser(email)),
 
@@ -57,7 +93,10 @@ export function createUsersService({
       const autoAddManifest =
         input.autoAddManifest === undefined ? await defaultAutoAddManifest() : input.autoAddManifest;
       await assertManifest(autoAddManifest);
-      const row = await repository.insert({ ...input, autoAddManifest, addedBy: by, createdAt: now() });
+      const entry = { role: input.role, note: input.note, autoAddManifest, addedBy: by.email, createdAt: now() };
+      const row =
+        (await repository.insert({ ...entry, id: generateId(), email: input.email, deactivatedAt: null, deactivatedBy: null })) ??
+        (await reactivate(input.email, entry));
       if (!row) throw new ConflictError(`${input.email} is already allowlisted`);
       return toUser(row);
     },
@@ -65,7 +104,7 @@ export function createUsersService({
     update: async (email, input, by) => {
       await requireUser(email);
       // Admins cannot demote themselves: it would lock the last admin out of user management.
-      if (email === by && input.role !== undefined && input.role !== 'admin') {
+      if (email === by.email && input.role !== undefined && input.role !== 'admin') {
         throw new BadRequestError('You cannot change your own admin role');
       }
       await assertManifest(input.autoAddManifest);
@@ -79,11 +118,13 @@ export function createUsersService({
     },
 
     remove: async (email, by) => {
-      if (email === by) throw new BadRequestError('You cannot remove yourself from the allowlist');
+      if (email === by.email) throw new BadRequestError('You cannot remove yourself from the allowlist');
       await requireUser(email);
-      // Tokens go first: a failure in between leaves fewer tokens, never live tokens of a removed user.
+      // The row stays, deactivated, so the user's id keeps resolving (spec 037-user-ids). Deactivating first refuses
+      // every credential at once and stops new sign-ins and tokens; what is left is then deleted. Should that fail, the
+      // leftovers stay refused (and older than any later re-add's entry), and a re-add tidies them after reactivating.
+      if (!(await repository.deactivate(email, { at: now(), by: by.id }))) throw new NotFoundError(`User ${email} not found`);
       await onRemoved(email);
-      if (!(await repository.deleteByEmail(email))) throw new NotFoundError(`User ${email} not found`);
     },
   };
 }

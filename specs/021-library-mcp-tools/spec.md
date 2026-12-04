@@ -141,6 +141,14 @@ between dry run and apply with an `expectedPlanHash` (CONFLICT).
    deletes anything.
 6. **Given** a failure part-way through an apply (any item fails at write time), **Then** every item of the call is
    rolled back, registry rows included.
+7. **Given** an apply running and `MCP_UPSERT_CONCURRENCY` 1, **When** a second apply waits more than 15 s for its turn
+   at the gate, **Then** it is refused with CONFLICT ("Another library import is running; try again shortly") and
+   writes nothing (FR-019).
+8. **Given** another apply, in this instance or another, holds the import lock of a language, **When** an apply for
+   that language starts, **Then** it is refused at once with CONFLICT ("An import for <language> is already running;
+   try again shortly"), its transaction rolled back and nothing written (FR-019).
+9. **Given** a grapheme whose highest sound `sortOrder` is n (gaps allowed), **When** an apply adds sounds to it,
+   **Then** they are numbered n + 1, n + 2, ... in batch order; a new grapheme's sounds are numbered from 0 (FR-017).
 
 ---
 
@@ -331,7 +339,9 @@ token and bad credentials; read the status codes and headers below.
 
 - **FR-017**: `library_upsert_assets` takes `language`, `type`, `items[]` (1-500), `dryRun` (default `true`) and optional
   `expectedPlanHash`. Items match by natural key within the language: `text` for grapheme, word, syllable and
-  sentence; `label` for a phoneme. It never deletes: a grapheme's `sounds` are added, never removed.
+  sentence; `label` for a phoneme. It never deletes: a grapheme's `sounds` are added, never removed. New sounds of an
+  existing grapheme are numbered after its highest `sortOrder` (max + 1, then on in batch order; gaps stay), read in
+  the apply's transaction from the locked rows; a new grapheme's sounds start at 0 (R19, `docs/mcp-tools.md`).
 - **FR-018**: Dry run writes nothing and returns `{ created[], changed[{key, before, after}], unchanged, conflicts[{item,
   reason}], planHash }`. Conflicts: duplicates in the batch, unresolved references, validation failures. `planHash` is
   a SHA-256 over the canonical plan including the before-state of every changed item.
@@ -339,6 +349,14 @@ token and bad credentials; read the status codes and headers below.
   inside its transaction under locks (R19); it refuses with CONFLICT when the hash differs. A plan with any conflict is refused with CONFLICT listing them and writes nothing (D2). Otherwise
   every write runs in one transaction with its registry writes, applied by an explicit `UpsertAssetsWorkflow` (all or nothing, on the mock and on Postgres). The tool
   description states the import order: phonemes, graphemes (+ sounds), words, syllables, sentences.
+  Applies MUST wait for an in-process gate before any transaction opens (R19, "Pool trade-off"): at most
+  `MCP_UPSERT_CONCURRENCY` (default 1) run at once per process, and one that waits more than 15 s for its turn is
+  refused with CONFLICT ("Another library import is running; try again shortly") and writes nothing; dry runs are not
+  gated. In Postgres mode start-up fails unless `2 x MCP_UPSERT_CONCURRENCY < PG_POOL_MAX`, and warns below
+  `2 x MCP_UPSERT_CONCURRENCY + 2`. The per-language import lock MUST be a try-lock (`pg_try_advisory_xact_lock`; the
+  mock refuses the same way): an apply for a language whose import lock another apply holds, in this instance or
+  another, is refused at once with CONFLICT ("An import for <language> is already running; try again shortly"), its
+  transaction rolled back and nothing written. Both CONFLICTs are safe to retry.
 
 **Errors, docs, tests**
 
@@ -444,3 +462,12 @@ these win.
 - **A1 / A2 / A3**: word segments through the reusable reference resolver, `language` everywhere, absolute URLs
   (see Assumptions). `library_set_audio` also accepts `assetKey`; `library_add_grapheme_sound` accepts a phoneme by id
   or label; `INTERNAL` is accepted; upsert stays all-or-nothing, applied by the `UpsertAssetsWorkflow` class over narrow per-table batch writes (research R18).
+
+### Session 2026-12-03 (CLT-163: the spec catches up with the code, no behaviour change)
+
+- FR-017 states the `sortOrder` rule for sounds an upsert adds, and FR-019 the apply gate (15 s, then CONFLICT) and the
+  try-lock CONFLICT, as research R19 and `docs/mcp-tools.md` already described them; User Story 4 gains scenarios 7 to
+  9. They are covered by `library.upsert.busy.mcp.feature` (the gate), `library.upsert.pool.mcp.db.feature` (the
+  try-lock held elsewhere) and `library.upsert.apply.mcp.feature` (the two sound-order scenarios). R19's "Pool
+  trade-off" records a known limitation of very small pools (CLT-163 item 2). CLT-163's own record:
+  `specs/042-library-upsert-hardening/`.

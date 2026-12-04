@@ -6,13 +6,13 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { sql } from 'drizzle-orm';
 import request from 'supertest';
-import { MOCK_USER_HEADER, MOCK_USERS } from '@/features/users';
+import { MOCK_USER_HEADER, MOCK_USER_IDS, MOCK_USERS } from '@/features/users';
 import { SAMPLE_UPLOADS, WRITE_SAMPLES } from './mcp-write-samples';
 import { eventually, testDatabase } from './database';
-import { as, createTestContext, featurePath, type TestContext, type TestContextOptions } from './test-app';
+import { as, createTestContext, featurePath, OWN_POOL_APPLICATION_NAME, type TestContext, type TestContextOptions } from './test-app';
 import { randomUUID } from 'node:crypto';
 import type { ContentItemRecord } from '@/features/content-items';
-import { pickLiveVersion } from '@/features/language-apps';
+import { languageAppOverridesFixtures, pickLiveVersion } from '@/features/language-apps';
 import { iconPath, packManifestPath } from '@/features/v2-format';
 import { childPointer, getAt, replaceAt } from '@/shared/json-pointer';
 import { FTM_APP_ID, ftmDefinitionFixture } from '@/features/apps';
@@ -117,7 +117,7 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
   });
 
   given(/^the token's owner is removed$/, async () => {
-    await ctx.repositories.users.deleteByEmail(ownerEmail);
+    await ctx.repositories.users.deactivate(ownerEmail, { at: new Date(), by: MOCK_USER_IDS.admin });
   });
 
   given(/^a probe tool "(.*)" that requires "(read|upload|edit)" and echoes its input$/, (name: string, requires: 'read' | 'upload' | 'edit') => {
@@ -240,6 +240,41 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
   then('the REST read answered 200', () => {
     expect(batch.readStatus).toBe(200);
   });
+
+  /**
+   * Postgres only (CLT-163): how many of the app's own connections (`poolMax`) hold or wait for an import lock, sampled
+   * from `pg_locks` every few ms through the shared test pool. Only an apply's transaction takes that lock (the
+   * language's advisory lock, its first statement, kept until the transaction ends), and an apply in the gate has at most
+   * one read on the pool beside it: at most N such transactions means at most 2 x N connections held by applies. The
+   * app's other reads take no lock and are not counted (the tool reads the language before the gate and the assets
+   * after it; `pg_stat_activity` alone cannot tell a parameterised read from a transaction).
+   */
+  let transactions: { stop: () => Promise<number> } | undefined;
+  given("the app's import transactions are counted", () => {
+    const sampler = { on: true, peak: 0 };
+    const loop = (async (): Promise<number> => {
+      while (sampler.on) {
+        const sample = await testDatabase().db.execute<{ n: number }>(
+          sql`select count(distinct l.pid)::int as n from pg_locks l join pg_stat_activity a on a.pid = l.pid where l.locktype = 'advisory' and a.application_name = ${OWN_POOL_APPLICATION_NAME}`,
+        );
+        sampler.peak = Math.max(sampler.peak, sample.rows[0]?.n ?? 0);
+        await new Promise((done) => setTimeout(done, 2));
+      }
+      return sampler.peak;
+    })();
+    transactions = {
+      stop: () => {
+        sampler.on = false;
+        return loop;
+      },
+    };
+  });
+  then(/^the app never had more than (\d+) import transactions? open at once$/, async (most: string) => {
+    const peak = await transactions?.stop();
+    // Above 0: the count saw the applies' transactions at all (the pool's name and the query are right).
+    expect(peak).toBeGreaterThan(0);
+    expect(peak).toBeLessThanOrEqual(Number(most));
+  });
   then(/^those upserts finished within (\d+) ms$/, (ms: string) => {
     expect(batch.ms).toBeLessThan(Number(ms));
   });
@@ -331,6 +366,13 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
     const response = await as(ctx.app, 'admin').get(fill(url));
     expect(response.status).toBe(200);
     expect((result as { structuredContent?: unknown } | undefined)?.structuredContent).toEqual(response.body);
+  });
+
+  // CLT-131: a text (not JSON) REST answer, read without credentials, against a result field.
+  then(/^the result "(.*)" is the text of GET "(.*)"$/, async (dotted: string, url: string) => {
+    const response = await request(ctx.app).get(fill(url));
+    expect(response.status).toBe(200);
+    expect(pick((result as { structuredContent?: unknown } | undefined)?.structuredContent, dotted)).toBe(response.text);
   });
 
   then(/^the result "(.*)" matches the REST response of GET "(.*)"$/, async (dotted: string, url: string) => {
@@ -496,8 +538,8 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
       expect(line['tokenId']).toBe(tool?.tokenId);
       expect(line['ok']).toBe(true);
       const ids = (line['assetIds'] as unknown[] | undefined) ?? [];
-      // Asset ids, or a named subject (`snapshotId`, `languageCode`, `engineSlug`, ...: a string, or a list of them).
-      const subjects = Object.entries(line).filter(([key, value]) => key !== 'tokenId' && /(Id|Code|Slug)$/.test(key) && (typeof value === 'string' || (Array.isArray(value) && value.length > 0)));
+      // Asset ids, or a named subject (`snapshotId`, `languageCode`, `engineSlug`, `appKey`, ...: a string, or a list of them).
+      const subjects = Object.entries(line).filter(([key, value]) => key !== 'tokenId' && /(Id|Code|Slug|Key)$/.test(key) && (typeof value === 'string' || (Array.isArray(value) && value.length > 0)));
       expect({ tool: name, ids: ids.length > 0 || subjects.length > 0 }).toEqual({ tool: name, ids: true });
     }
   });
@@ -816,6 +858,60 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
     const refusal = result as { message?: string; details?: unknown } | undefined;
     expect(refusal?.message?.startsWith(restError.message.trim().replace(/[.\s]+$/, ''))).toBe(true);
     expect(refusal?.details).toEqual(restError.details);
+  });
+
+  // ---- The language app tools (spec 039, CLT-236): REST's PUT and DELETE twins, and the stored override rows ----
+  const sendAsAdmin = (method: string, url: string, json: string): request.Test => {
+    const agent = request(ctx.app);
+    return (method === 'PUT' ? agent.put(fill(url)) : agent.delete(fill(url))).set(MOCK_USER_HEADER, MOCK_USERS.admin).send(JSON.parse(fill(json)) as object);
+  };
+
+  given(/^an admin sends (PUT|DELETE) "(.*)" with (.*)$/, async (method: string, url: string, json: string) => {
+    const response = await sendAsAdmin(method, url, json);
+    rest = { status: response.status, body: response.body as unknown };
+    expect(response.status).toBeLessThan(300);
+  });
+
+  /** A service refusal: the tool's message starts with REST's, and the details are REST's. */
+  then(/^the REST answer to (PUT|DELETE) "(.*)" with (.*) is a (\d+) with the error's message and details$/, async (method: string, url: string, json: string, status: string) => {
+    const response = await sendAsAdmin(method, url, json);
+    expect(response.status).toBe(Number(status));
+    const restError = (response.body as { error: { message: string; details?: unknown } }).error;
+    const refusal = result as { message?: string; details?: unknown } | undefined;
+    expect(refusal?.message?.startsWith(restError.message.trim().replace(/[.\s]+$/, ''))).toBe(true);
+    expect(refusal?.details).toEqual(restError.details);
+  });
+
+  /** An input refusal: the tool's Zod issues carry the messages REST's 400 carries for the same body. */
+  then(/^the error's issue messages are those of the REST answer to (PUT|DELETE) "(.*)" with (.*)$/, async (method: string, url: string, json: string) => {
+    const response = await sendAsAdmin(method, url, json);
+    expect(response.status).toBe(400);
+    const messages = (issues: unknown): string[] => ((issues ?? []) as { message: string }[]).map((issue) => issue.message).sort();
+    const restMessages = messages((response.body as { error: { details?: unknown } }).error.details);
+    expect(restMessages.length).toBeGreaterThan(0);
+    expect(messages((result as { details?: unknown } | undefined)?.details)).toEqual(restMessages);
+  });
+
+  // The mock's override rows are mock-only (`db:seed` loads none), so a scenario that relies on them stores them first,
+  // as the REST scenarios do: they then run the same on Postgres (`npm run test:db`).
+  given('the language app overrides of the mock data are stored', async () => {
+    for (const row of languageAppOverridesFixtures()) await ctx.repositories.languageAppOverrides.put(row);
+  });
+
+  const storedOverride = (key: string) => {
+    const slash = key.indexOf('/');
+    return ctx.repositories.languageAppOverrides.find(key.slice(0, slash), key.slice(slash + 1));
+  };
+
+  then(
+    /^the stored override "(.*)" is state "(.*)", (?:title "(.*)"|no title), (?:order (\d+)|no order), by "(.*)"$/,
+    async (key: string, state: string, title: string | undefined, order: string | undefined, by: string) => {
+      expect(await storedOverride(key)).toMatchObject({ state, title: title ?? null, sortOrder: order === undefined ? null : Number(order), updatedBy: by });
+    },
+  );
+
+  then(/^there is no stored override "(.*)"$/, async (key: string) => {
+    expect(await storedOverride(key)).toBeUndefined();
   });
 
   /** What the game reads: the public, credential-free document. */

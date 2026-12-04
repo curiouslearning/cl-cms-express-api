@@ -16,6 +16,7 @@ import { createDatabase } from '@/shared/db/client';
 import { hasTestDatabase, resetTestDatabase, testDatabase, testDatabaseUrl } from './database';
 import { createFakeKeyServer, FIREBASE_TEST_NOW, TEST_FIREBASE, type FakeKeyServer } from './firebase-tokens';
 import { fakeGcsBucket } from './fake-gcs-bucket';
+import type { UsersById } from '@/shared/auth/auth';
 
 export const TEST_ALLOWED_ORIGIN = 'https://cms.example.org';
 
@@ -50,6 +51,8 @@ export interface TestContext {
   app: Express;
   /** The MCP tool registry of this app (register probe tools, call tools without HTTP). */
   mcp: McpRegistry;
+  /** The app's usersById port (spec 037-user-ids). */
+  usersById: UsersById;
   /** What the apps "serve" at their schema URLs. */
   schemas: StubSchemaServer;
   repositories: Repositories;
@@ -77,6 +80,15 @@ export const REVISIONS_TEST_NOW = new Date('2026-11-20T09:30:00.000Z');
  * driver over an in-memory fake bucket).
  */
 export type TestObjectStore = 'memory' | 'local' | 'gcs';
+
+/** `application_name` of a context's own pool (`poolMax`), so `pg_stat_activity` can tell its connections apart (CLT-163). */
+export const OWN_POOL_APPLICATION_NAME = 'cms-test-own-pool';
+
+const ownPoolUrl = (): string => {
+  const url = new URL(testDatabaseUrl());
+  url.searchParams.set('application_name', OWN_POOL_APPLICATION_NAME);
+  return url.toString();
+};
 
 export interface TestContextOptions {
   authProvider?: AuthProviderName;
@@ -160,7 +172,7 @@ export function createTestContext({
   };
   const onPostgres = hasTestDatabase();
   const schemas = createStubSchemaServer();
-  const ownPool = onPostgres && poolMax !== undefined ? createDatabase({ url: testDatabaseUrl(), poolMax, idleMs: 10_000, connectTimeoutMs: 5_000 }) : undefined;
+  const ownPool = onPostgres && poolMax !== undefined ? createDatabase({ url: ownPoolUrl(), poolMax, idleMs: 10_000, connectTimeoutMs: 5_000 }) : undefined;
   const base = onPostgres ? createRepositories('postgres', { db: (ownPool ?? testDatabase()).db }) : createMockRepositories();
   const localDir = objectStore === 'local' ? mkdtempSync(path.join(tmpdir(), 'cl-objects-')) : undefined;
   const objects: ObjectStore =
@@ -195,6 +207,7 @@ export function createTestContext({
   return {
     app,
     mcp: cms.mcp,
+    usersById: cms.usersById,
     schemas,
     repositories,
     ready: (onPostgres ? resetTestDatabase() : Promise.resolve()).then(start),

@@ -66,7 +66,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     });
 
   const context = (permission: TokenPermission): ToolContext => ({
-    user: { email: 'admin@example.org', role: 'admin', credential: 'bearer' },
+    user: { id: 'c2000000-0000-4000-8000-000000000001', email: 'admin@example.org', role: 'admin', credential: 'bearer' },
     role: 'admin',
     tokenId: 'token-1',
     permission,

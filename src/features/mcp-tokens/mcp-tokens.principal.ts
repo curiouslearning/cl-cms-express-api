@@ -26,25 +26,26 @@ export interface DelegatedTokens {
 
 export interface TokenPrincipalDeps {
   repository: Pick<McpTokensRepository, 'findByHash' | 'findById'>;
-  /** Supplied by the users feature: the owner's current allowlist entry. */
-  findAllowlisted: (email: string) => Promise<{ email: string; role: Role } | undefined>;
+  /** Supplied by the users feature: the owner's current allowlist entry; undefined once they are removed. */
+  findAllowlisted: (email: string) => Promise<{ id: string; email: string; role: Role; createdAt: Date } | undefined>;
   /** Only the MCP endpoint's resolver gets this: the REST bearer strategy keeps refusing delegated tokens. */
   delegated?: DelegatedTokens | undefined;
 }
 
 export type TokenPrincipalOutcome = { kind: 'none' } | { kind: 'invalid' } | { kind: 'principal'; principal: TokenPrincipal };
 
-/** A stored token of a still-allowlisted owner, as a principal; null otherwise. */
+/** A stored token of a still-allowlisted owner, made since their current entry, as a principal; null otherwise. */
 const principalOf = async (
   token: McpTokenRecord | undefined,
   findAllowlisted: TokenPrincipalDeps['findAllowlisted'],
 ): Promise<TokenPrincipal | null> => {
   const owner = token && (await findAllowlisted(token.ownerEmail));
-  if (!token || !owner) return null;
+  // A token older than its owner's current entry was made before a removal and does not come back with a re-add.
+  if (!token || !owner || token.createdAt.getTime() < owner.createdAt.getTime()) return null;
   return {
     tokenId: token.id,
     permission: token.permission,
-    user: { email: owner.email, role: lowerRole(owner.role, TOKEN_ROLE[token.permission]), credential: 'bearer' },
+    user: { id: owner.id, email: owner.email, role: lowerRole(owner.role, TOKEN_ROLE[token.permission]), credential: 'bearer' },
   };
 };
 

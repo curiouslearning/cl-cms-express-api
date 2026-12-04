@@ -54,5 +54,10 @@ export const WRITE_SAMPLES: readonly WriteSample[] = [
   { tool: 'app_contents_prepare_version', input: { appId: FTM_APP_ID, contentId: '$appContent', schemaRevision: 1 } },
   { tool: 'app_contents_resolve', input: { appId: FTM_APP_ID, contentId: '$appContent' } },
   { tool: 'app_contents_delete', input: { appId: FTM_APP_ID, contentId: '$appContent' } },
+  // The language app tools (CLT-236): the cat book in English, so FTM's seeded title and order are not changed.
+  { tool: 'language_apps_set_state', input: { language: 'en', appKey: 'crwp:the-cat', state: 'off' } },
+  { tool: 'language_apps_set_title', input: { language: 'en', appKey: 'crwp:the-cat', title: 'MCP sample' } },
+  { tool: 'language_apps_set_order', input: { language: 'en', appKeys: ['crwp:the-cat', 'ftm'] } },
+  { tool: 'language_apps_reset', input: { language: 'en', appKey: 'crwp:the-cat' } },
 ];
 export const SAMPLE_UPLOADS: readonly string[] = [MPEG, PNG];

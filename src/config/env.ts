@@ -150,7 +150,7 @@ const envShape = z.object({
   /**
    * How many `library_upsert_assets` applies run at once in this process (spec 021, research R19). Each holds two
    * database connections (its transaction and the reads of its replan), so 2 x this must stay below PG_POOL_MAX
-   * (checked at start-up in Postgres mode).
+   * (checked at start-up in Postgres mode); a pool below 2 x this + 2 starts with a warning (`warnIfPoolIsTight`).
    */
   MCP_UPSERT_CONCURRENCY: z.coerce.number().int().positive().default(1),
   /**
@@ -456,6 +456,22 @@ export function loadEnvOrExit(source: NodeJS.ProcessEnv, { logger, exit }: Serve
     logger.error('start-up failed', { err: error instanceof Error ? error.message : String(error) });
     return exit(1);
   }
+}
+
+/**
+ * For the server entry, once its real logger exists (the settings are loaded with an error-only one): one warning when
+ * the pool fits the library imports with nothing to spare (CLT-163). `loadEnv` refuses `PG_POOL_MAX <=
+ * 2 x MCP_UPSERT_CONCURRENCY`; below `2 x MCP_UPSERT_CONCURRENCY + 2`, the imports running at once can leave everything
+ * else (every REST request) one connection. Postgres mode only, like that check.
+ */
+export function warnIfPoolIsTight(env: Pick<Env, 'database' | 'MCP_UPSERT_CONCURRENCY'>, logger: Pick<Logger, 'warn'>): void {
+  const recommendedPoolMax = 2 * env.MCP_UPSERT_CONCURRENCY + 2;
+  if (env.database === null || env.database.poolMax >= recommendedPoolMax) return;
+  logger.warn('PG_POOL_MAX leaves one connection for everything else while library imports run', {
+    PG_POOL_MAX: env.database.poolMax,
+    MCP_UPSERT_CONCURRENCY: env.MCP_UPSERT_CONCURRENCY,
+    recommendedPoolMax,
+  });
 }
 
 /**

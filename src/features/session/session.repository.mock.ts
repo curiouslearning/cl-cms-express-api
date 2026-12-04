@@ -11,5 +11,10 @@ export function createMockSessionsRepository(): SessionsRepository {
     },
     findById: (id) => Promise.resolve(structuredClone(rows.get(id))),
     deleteById: (id) => Promise.resolve(rows.delete(id)),
+    deleteByEmail: (email) => {
+      const wanted = email.toLowerCase();
+      for (const [id, row] of rows) if (row.email.toLowerCase() === wanted) rows.delete(id);
+      return Promise.resolve();
+    },
   };
 }

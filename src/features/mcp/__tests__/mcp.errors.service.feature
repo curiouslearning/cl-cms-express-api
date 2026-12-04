@@ -196,6 +196,13 @@ Feature: callTool checks permission, validates input, maps errors and logs write
     And the write log line should have the field "engineSlug" equal to "crwp"
     And the write log line should have the field "coreSlug" equal to "the-dog"
 
+  Scenario: A language app is logged by its key (CLT-236): a subject may be named ...Key too
+    Given a registered tool "a_edit" that requires "edit" and records [[["en"],"languageCode"],[["crwp:the-cat"],"appKey"]]
+    When an "edit" token owned by an "admin" calls "a_edit" with {}
+    Then the write log line should have tool "a_edit", the token id, assetIds "" and ok true
+    And the write log line should have the field "languageCode" equal to "en"
+    And the write log line should have the field "appKey" equal to "crwp:the-cat"
+
   Scenario Outline: A subject field "<field>" (not named ...Id, ...Code or ...Slug, or reserved) is a server bug
     Given a registered tool "a_edit" that requires "edit" and records [[["x"],"<field>"]]
     When an "edit" token owned by an "admin" calls "a_edit" with {}
@@ -211,6 +218,9 @@ Feature: callTool checks permission, validates input, maps errors and logs write
       | Bad-Code |
       | slug     |
       | Bad-Slug |
+      | key      |
+      | Bad-Key  |
+      | ownerKey |
 
   Scenario: An error can carry its own next step in place of the code's generic hint (spec 022 T008)
     Given a registered tool "a_edit" that requires "edit" whose handler throws a ConflictError with its own next step

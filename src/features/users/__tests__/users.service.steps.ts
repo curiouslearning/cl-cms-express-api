@@ -1,11 +1,12 @@
-import { defineFeature, loadFeature } from 'jest-cucumber';
+import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
+import { captureError, expectErrorNamed } from '@test/support/service-steps';
 import { featurePath } from '@test/support/test-app';
 import { ROLES, type Role } from '@/shared/auth/auth';
+import { MOCK_USER_IDS, MOCK_USERS } from '../users.fixtures';
+import type { UsersRepository } from '../users.repository';
 import { createMockUsersRepository } from '../users.repository.mock';
-import { createUsersService } from '../users.service';
+import { createUsersService, type UsersService } from '../users.service';
 import type { User } from '../users.types';
-
-const feature = loadFeature(featurePath(__dirname, 'users.service.feature'));
 
 const asRole = (value: string): Role => {
   const role = ROLES.find((r) => r === value);
@@ -13,31 +14,127 @@ const asRole = (value: string): Role => {
   return role;
 };
 
-defineFeature(feature, (test) => {
-  let clock: Date;
-  let created: User;
+const ADMIN = { id: MOCK_USER_IDS.admin, email: MOCK_USERS.admin };
 
-  const service = () =>
-    createUsersService({
-      repository: createMockUsersRepository(),
-      manifestExists: () => Promise.resolve(true),
-      now: () => clock,
-    });
+const steps: StepDefinitions = ({ given, when, then, and }) => {
+  let clock: Date;
+  let repository: UsersRepository;
+  let service: UsersService;
+  let created: User | undefined;
+  let error: unknown;
+  let outcomes: PromiseSettledResult<User>[] = [];
+  let cleanupFails: boolean;
+  let reported: string[];
+  /** For each email, whether it was active at each onRemoved call. */
+  let removals: Map<string, boolean[]>;
 
   beforeEach(() => {
     clock = new Date();
+    created = undefined;
+    error = undefined;
+    removals = new Map();
+    cleanupFails = false;
+    reported = [];
+    repository = createMockUsersRepository();
+    service = createUsersService({
+      repository,
+      manifestExists: () => Promise.resolve(true),
+      onRemoved: async (email) => {
+        const active = (await repository.findByEmail(email))?.deactivatedAt === null;
+        removals.set(email, [...(removals.get(email) ?? []), active]);
+        if (cleanupFails) throw new Error('the token store is down');
+      },
+      onCleanupFailed: (email) => {
+        reported.push(email);
+      },
+      now: () => clock,
+      generateId: () => 'c3000000-0000-4000-8000-000000000001',
+    });
   });
 
-  test('Adding a user records who added them and when', ({ given, when, then }) => {
-    given(/^the clock reads "(.*)"$/, (iso: string) => {
-      clock = new Date(iso);
-    });
-    when(/^"(.*)" adds "(.*)" as a "(.*)"$/, async (by: string, email: string, role: string) => {
-      created = await service().create({ email, role: asRole(role), note: null, autoAddManifest: null }, by);
-    });
-    then(/^the user should have been added by "(.*)" at "(.*)"$/, (by: string, iso: string) => {
-      expect(created).toMatchObject({ addedBy: by, createdAt: iso });
+  given('the clean-up of tokens and sessions fails', () => {
+    cleanupFails = true;
+  });
+
+  and(/^the clean-up failure for "(.*)" should have been reported$/, (email: string) => {
+    expect(reported).toEqual([email]);
+  });
+
+  given(/^the clock reads "(.*)"$/, (iso: string) => {
+    clock = new Date(iso);
+  });
+
+  given(/^"(.*)" has been removed$/, async (email: string) => {
+    await service.remove(email, ADMIN);
+  });
+
+  when(/^"(.*)" adds "(.*)" as a "(.*)"$/, async (by: string, email: string, role: string) => {
+    const caller = by === ADMIN.email ? ADMIN : { id: 'c3000000-0000-4000-8000-0000000000ff', email: by };
+    error = await captureError(async () => {
+      created = await service.create({ email, role: asRole(role), note: null, autoAddManifest: null }, caller);
     });
   });
 
-});
+  when(/^the admin removes "(.*)"$/, async (email: string) => {
+    error = await captureError(() => service.remove(email, ADMIN));
+  });
+
+  when(/^the admin reads "(.*)"$/, async (email: string) => {
+    error = await captureError(() => service.get(email));
+  });
+
+  then(/^the user should have been added by "(.*)" at "(.*)"$/, (by: string, iso: string) => {
+    expect(error).toBeUndefined();
+    expect(created).toMatchObject({ addedBy: by, createdAt: iso });
+  });
+
+  then(/^the user should have the id "(.*)"$/, (id: string) => {
+    expect(error).toBeUndefined();
+    expect(created?.id).toBe(id);
+  });
+
+  then(/^the tokens and sessions of "(.*)" should have been removed once, after the deactivation$/, (email: string) => {
+    expect(error).toBeUndefined();
+    expect(removals.get(email)).toEqual([false]);
+  });
+
+  and(/^the tokens and sessions of "(.*)" should have been removed again after the reactivation$/, (email: string) => {
+    // Once by the removal (after deactivating), once by the re-add that won (after reactivating): never by a 409.
+    expect(removals.get(email)).toEqual([false, true]);
+  });
+
+  when(/^two admins add "(.*)" as a "(.*)" at the same time$/, async (email: string, role: string) => {
+    const input = { email, role: asRole(role), note: null, autoAddManifest: null };
+    outcomes = await Promise.allSettled([service.create(input, ADMIN), service.create(input, ADMIN)]);
+  });
+
+  then('one should be added and the other should fail as a conflict', () => {
+    expect(outcomes.filter((outcome) => outcome.status === 'fulfilled')).toHaveLength(1);
+    const rejected = outcomes.find((outcome): outcome is PromiseRejectedResult => outcome.status === 'rejected');
+    expectErrorNamed(rejected?.reason, 'ConflictError');
+  });
+
+  and(/^the tokens and sessions of "(.*)" should not have been removed$/, (email: string) => {
+    expect(removals.get(email)).toBeUndefined();
+  });
+
+  and(/^"(.*)" should be deactivated at "(.*)" by "(.*)"$/, async (email: string, iso: string, by: string) => {
+    const row = await repository.findByEmail(email);
+    expect(row?.deactivatedAt?.toISOString()).toBe(iso);
+    expect(row?.deactivatedBy).toBe(by);
+  });
+
+  and(/^the allowlist should be "(.*)"$/, async (emails: string) => {
+    expect((await service.list()).map((user) => user.email).join(', ')).toBe(emails);
+  });
+
+  then('it should fail as not found', () => {
+    expectErrorNamed(error, 'NotFoundError');
+  });
+
+  then('it should fail as a conflict', () => {
+    expectErrorNamed(error, 'ConflictError');
+  });
+};
+
+autoBindSteps([loadFeature(featurePath(__dirname, 'users.service.feature'))], [steps]);

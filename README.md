@@ -146,6 +146,7 @@ is re-checked on every request.
 | Phonics | `/api/graphemes[/{id}[/image|/usages|/sounds[/{soundId}[/audio|/usages]]]]`, `/api/phonemes[/{id}]`, `/api/words[/{id}[/audio|/usages]]` | `?language=` on lists; writes and file `PUT`/`DELETE`: editor (spec 009); referenced items cannot be deleted (409 `REFERENCED`, spec 017) |
 | Apps | `/api/apps[/{id}[/schema[/versions[/{revision}[/activate|/readiness]]|/activations|/check|/import]|/contents[/{contentId}[/versions[/prepare|/{versionId}]|/resolve]]]]` | apps and schemas: admin; contents: editor (specs 010, 017) |
 | Public | `/api/public/contents/{id}`, `/api/public/graphemes/{id}/image`, `…/sounds/{soundId}/audio`, `/api/public/words/{id}/audio` | no credential, any origin |
+| Developer spec | `/api/public/developer-spec[/{id}]` | public Markdown (CLT-131); see "Game developer spec" below |
 
 Collections are JSON arrays, and absent values are `null`. Creates return `201` with `Location`, deletes `204`,
 and background work `202`. Errors use `{ "error": { "code", "message", "details?" } }`.
@@ -322,6 +323,15 @@ Wiring it in:
    all match the document.
 4. **Test it**: write the scenarios first, run them and see them fail (red), then implement. Run
    `npm run typecheck`, `npm run lint`, `npm run test:coverage` (≥ 80%) and `npm run test:db` before committing.
+
+### Game developer spec
+
+The spec for teams (and their AI agents) building games for Curious Reader and this CMS is Markdown in
+[`docs/game-developer-spec/`](docs/game-developer-spec/): the main spec and the `asset-requirements.json` reference.
+Engineers own it. The API reads it at start-up (a malformed front matter stops start-up) and serves it publicly at
+`GET /api/public/developer-spec` and `GET /api/public/developer-spec/{id}`, and to MCP clients as `developer_spec_get`.
+**A feature that changes how games are built, packaged, uploaded, checked or delivered updates the spec in the same pull
+request**, with a version bump and a changelog line (the spec's section 15).
 
 ## Spec-driven workflow
 

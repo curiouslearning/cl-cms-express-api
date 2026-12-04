@@ -27,7 +27,7 @@ export function createMockRevisionsRepository(seed: RevisionRecord[] = revisions
   };
 
   return {
-    start: ({ startedBy, bucket, startedAt, staleBefore }) => {
+    start: ({ startedBy, bucket, startedAt, staleBefore, rollbackOf }) => {
       for (const row of rows.values()) {
         if (row.state === 'running' && row.startedAt < staleBefore) {
           rows.set(row.number, { ...row, state: 'failed', finishedAt: startedAt, error: { ...TIMED_OUT_ERROR } });
@@ -46,6 +46,7 @@ export function createMockRevisionsRepository(seed: RevisionRecord[] = revisions
         summary: null,
         warnings: [],
         error: null,
+        rollbackOf: rollbackOf ?? null,
       };
       rows.set(row.number, structuredClone(row));
       return Promise.resolve({ started: true, revision: head(row) });
@@ -75,6 +76,11 @@ export function createMockRevisionsRepository(seed: RevisionRecord[] = revisions
           .slice(0, limit)
           .map((row) => structuredClone(row)),
       ),
+
+    findPage: ({ limit, offset }) => {
+      const all = [...rows.values()].sort((a, b) => b.number - a.number);
+      return Promise.resolve({ rows: all.slice(offset, offset + limit).map(head), total: all.length });
+    },
 
     findByNumber: (number) => {
       const row = rows.get(number);
