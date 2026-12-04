@@ -27,12 +27,15 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
 
   given(/^an allowlist where "(.*)" is a "(.*)"$/, async (email: string, role: string) => {
     await repository.insert({
+      id: 'c1000000-0000-4000-8000-000000000001',
       email,
       role: asRole(role),
       note: null,
       addedBy: 'admin@curiouslearning.org',
       autoAddManifest: null,
       createdAt: new Date('2026-10-01T00:00:00.000Z'),
+      deactivatedAt: null,
+      deactivatedBy: null,
     });
   });
 

@@ -56,7 +56,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
       const role = ROLE_WORDS[roleWord];
       const credential = CREDENTIAL_WORDS[credentialWord];
       if (!role || !credential) throw new Error(`Unknown phrase ${roleWord} / ${credentialWord}`);
-      strategies.push(() => Promise.resolve({ kind: 'user', user: { email, role, credential } }));
+      strategies.push(() => Promise.resolve({ kind: 'user', user: { id: 'c2000000-0000-4000-8000-000000000001', email, role, credential } }));
     },
   );
 
@@ -73,7 +73,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   });
 
   then(/^the caller should be "(.*)" with role "(.*)" over a "(.*)"$/, (email: string, role: string, credential: string) => {
-    expect(resolved).toEqual({ email, role, credential });
+    expect(resolved).toEqual({ id: 'c2000000-0000-4000-8000-000000000001', email, role, credential });
   });
 
   then(/^the response status should be (\d+)$/, (status: string) => {

@@ -20,6 +20,6 @@ export interface McpTokensRepository {
   deleteById: (id: string) => Promise<boolean>;
   /** The first stored token with this hash. */
   findByHash: (tokenHash: string) => Promise<McpTokenRecord | undefined>;
-  /** Removes every token of a user; returns how many were removed. */
+  /** Removes every token of a user, by their canonical (lower-cased) email; returns how many were removed. */
   deleteByOwner: (ownerEmail: string) => Promise<number>;
 }

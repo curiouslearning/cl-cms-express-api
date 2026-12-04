@@ -5,6 +5,8 @@ export const AUTH_PROVIDERS = ['mock', 'firebase'] as const;
 export type AuthProviderName = (typeof AUTH_PROVIDERS)[number];
 
 export interface SessionUser {
+  /** The user's stable id (spec 037-user-ids). */
+  id: string;
   email: string;
   /** Not known for mock users. */
   name: string | null;

@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import type { Database } from '@/shared/db/client';
 import { single } from '@/shared/db/rows';
 import type { SessionsRepository } from './session.repository';
@@ -21,5 +21,9 @@ export function createPostgresSessionsRepository(db: Database): SessionsReposito
 
     deleteById: async (id) =>
       (await db.delete(sessionsTable).where(eq(sessionsTable.id, id)).returning({ id: sessionsTable.id })).length > 0,
+
+    deleteByEmail: async (email) => {
+      await db.delete(sessionsTable).where(eq(sql`lower(${sessionsTable.email})`, email.toLowerCase()));
+    },
   };
 }

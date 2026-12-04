@@ -16,7 +16,7 @@ import { fixtureZip, solidPng, type ContentItemRecord } from '@/features/content
 import { hashToken, MCP_TOKEN_PREFIX, TOKEN_PERMISSIONS } from '@/features/mcp-tokens';
 import { SESSION_COOKIE } from '@/features/session';
 import { signToken, tokenWith, validClaims } from './firebase-tokens';
-import { MOCK_USER_HEADER, MOCK_USERS } from '@/features/users';
+import { MOCK_USER_HEADER, MOCK_USER_IDS, MOCK_USERS } from '@/features/users';
 import { ROLES } from '@/shared/auth/auth';
 import type { ErrorBody } from '@/shared/http/error-handler';
 import { LOG_LEVELS } from '@/shared/http/logging';
@@ -194,7 +194,17 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
   });
 
   given(/^"(.*)" is removed from the allowlist$/, async (email: string) => {
-    await ctx.repositories.users.deleteByEmail(email);
+    await ctx.repositories.users.deactivate(email, { at: new Date(), by: MOCK_USER_IDS.admin });
+  });
+
+  then(/^the user id "(.*)" should stand for "(.*)", (active|removed)$/, async (id: string, email: string, state: string) => {
+    expect(await ctx.usersById([id])).toEqual([{ id, email, active: state === 'active' }]);
+  });
+
+  then(/^the response field "([^"]*)" should be a new user id$/, (path: string) => {
+    const value = field(path);
+    expect(value).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    expect(Object.values(MOCK_USER_IDS)).not.toContain(value);
   });
 
   given(/^"(.*)" now has the role "(.*)"$/, async (email: string, role: string) => {
@@ -573,6 +583,21 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
   when(/^I GET "([^"]*)" with the session cookie named "([^"]*)"$/, async (url: string, name: string) => {
     const value = cookie ?? '';
     await send('GET', url, undefined, undefined, null, { Cookie: `${name}=${value}` });
+  });
+
+  given(/^I remember the session cookie as "([^"]*)"$/, (name: string) => {
+    if (!cookie) throw new Error('No session cookie to remember');
+    remembered[name] = cookie;
+  });
+
+  when(/^I (GET|DELETE|POST|PATCH) "([^"]*)" with only the session cookie "([^"]*)"$/, async (method: string, url: string, name: string) => {
+    const [savedIdentity, savedBearer] = [identity, bearer];
+    [identity, bearer] = [null, null];
+    try {
+      await send(method, url, undefined, undefined, remembered[name] ?? null);
+    } finally {
+      [identity, bearer] = [savedIdentity, savedBearer];
+    }
   });
 
   when(/^I (GET|DELETE|POST|PATCH) "([^"]*)" with the previous session cookie$/, async (method: string, url: string) => {

@@ -16,6 +16,7 @@ import { createDatabase } from '@/shared/db/client';
 import { hasTestDatabase, resetTestDatabase, testDatabase, testDatabaseUrl } from './database';
 import { createFakeKeyServer, FIREBASE_TEST_NOW, TEST_FIREBASE, type FakeKeyServer } from './firebase-tokens';
 import { fakeGcsBucket } from './fake-gcs-bucket';
+import type { UsersById } from '@/shared/auth/auth';
 
 export const TEST_ALLOWED_ORIGIN = 'https://cms.example.org';
 
@@ -50,6 +51,8 @@ export interface TestContext {
   app: Express;
   /** The MCP tool registry of this app (register probe tools, call tools without HTTP). */
   mcp: McpRegistry;
+  /** The app's usersById port (spec 037-user-ids). */
+  usersById: UsersById;
   /** What the apps "serve" at their schema URLs. */
   schemas: StubSchemaServer;
   repositories: Repositories;
@@ -204,6 +207,7 @@ export function createTestContext({
   return {
     app,
     mcp: cms.mcp,
+    usersById: cms.usersById,
     schemas,
     repositories,
     ready: (onPostgres ? resetTestDatabase() : Promise.resolve()).then(start),

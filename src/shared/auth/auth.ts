@@ -19,12 +19,27 @@ export interface UserProfile {
 }
 
 export interface CurrentUser {
+  /** The user's stable id (`users.id`, spec 037-user-ids); for a token, its owner's id. */
+  id: string;
   email: string;
   role: Role;
   credential: Credential;
   /** Set by the session strategy; bearer tokens and the test header have none. */
   profile?: UserProfile;
 }
+
+/** A user as other features see them by id (spec 037-user-ids); `active` is false once they are removed. */
+export interface UserRef {
+  id: string;
+  email: string;
+  active: boolean;
+}
+
+/**
+ * The port for features that store user ids and must show who they are, without importing the users feature: one
+ * entry per known distinct id, removed users included, by email; unknown ids are left out.
+ */
+export type UsersById = (ids: readonly string[]) => Promise<UserRef[]>;
 
 /** Roles allowed to change CMS content (everything except uploads is editor-only). */
 export const EDITOR_ROLES: readonly Role[] = ['admin', 'user'];

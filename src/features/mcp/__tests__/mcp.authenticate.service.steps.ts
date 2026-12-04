@@ -16,7 +16,7 @@ defineFeature(feature, (test) => {
 
   test('A principal becomes a context carrying the public base and the lowercased owner key', ({ given, when, then }) => {
     given(/^a resolver that answers an "(upload|edit)" token "(.*)" owned by "(.*)"$/, (permission: 'upload' | 'edit', tokenId: string, email: string) => {
-      resolvePrincipal = () => Promise.resolve({ tokenId, permission, user: { email, role: 'user', credential: 'bearer' } });
+      resolvePrincipal = () => Promise.resolve({ tokenId, permission, user: { id: 'c2000000-0000-4000-8000-000000000001', email, role: 'user', credential: 'bearer' } });
     });
     when(/^I authenticate with the public base "(.*)"$/, authenticate);
     then(

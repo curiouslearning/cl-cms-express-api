@@ -183,3 +183,97 @@ Feature: Users API
       """
       { "email": "miguelc@codev.com" }
       """
+
+  Scenario: Every caller carries their user id, whatever the credential (CLT-185)
+    Given I am signed in as an editor
+    When I GET "/api/me"
+    Then the response field "user.id" should equal "b1000000-0000-4000-8000-000000000002"
+    Given I sign in with a session as a contributor
+    When I GET "/api/me"
+    Then the response field "user.id" should equal "b1000000-0000-4000-8000-000000000003"
+
+  Scenario: A deactivated user's test identity is refused (CLT-185)
+    Given "editor@curiouslearning.org" is removed from the allowlist
+    And I am signed in as an editor
+    When I GET "/api/engines"
+    Then the response status should be 401
+
+  Scenario: Users are listed and added with their id (CLT-185)
+    Given I am signed in as an admin
+    When I GET "/api/users"
+    Then the response list should contain an item matching:
+      """
+      { "id": "b1000000-0000-4000-8000-000000000001", "email": "admin@curiouslearning.org" }
+      """
+    When I POST "/api/users" with:
+      """
+      { "email": "new@example.org" }
+      """
+    Then the response status should be 201
+    And the response field "id" should be a new user id
+
+  Scenario: Removing a user keeps them, readable by id, off the allowlist (CLT-185)
+    Given I am signed in as an admin
+    When I DELETE "/api/users/Editor@CuriousLearning.org"
+    Then the response status should be 204
+    And the user id "b1000000-0000-4000-8000-000000000002" should stand for "editor@curiouslearning.org", removed
+    When I GET "/api/users"
+    Then the response list should not contain an item matching:
+      """
+      { "email": "editor@curiouslearning.org" }
+      """
+    When I GET "/api/users/editor@curiouslearning.org"
+    Then the response status should be 404
+    When I PATCH "/api/users/editor@curiouslearning.org" with:
+      """
+      { "note": "back?" }
+      """
+    Then the response status should be 404
+    When I DELETE "/api/users/editor@curiouslearning.org"
+    Then the response status should be 404
+
+  Scenario: A removed user cannot sign in again (CLT-185)
+    Given I am signed in as an admin
+    When I DELETE "/api/users/editor@curiouslearning.org"
+    Then the response status should be 204
+    When I sign in with:
+      """
+      { "email": "editor@curiouslearning.org" }
+      """
+    Then the response status should be 403
+
+  Scenario: Re-adding a removed email brings back the same user, who can sign in again (CLT-185)
+    Given I am signed in as an admin
+    When I DELETE "/api/users/editor@curiouslearning.org"
+    And I POST "/api/users" with:
+      """
+      { "email": "Editor@CuriousLearning.org", "role": "contributor", "note": "Back again" }
+      """
+    Then the response status should be 201
+    And the response header "Location" should be "/api/users/editor%40curiouslearning.org"
+    And the response should match:
+      """
+      { "id": "b1000000-0000-4000-8000-000000000002", "email": "editor@curiouslearning.org", "role": "contributor", "note": "Back again", "addedBy": "admin@curiouslearning.org" }
+      """
+    And the user id "b1000000-0000-4000-8000-000000000002" should stand for "editor@curiouslearning.org", active
+    Given I sign in with a session as an editor
+    When I GET "/api/me"
+    Then the response field "user.id" should equal "b1000000-0000-4000-8000-000000000002"
+    And the response field "user.role" should equal "contributor"
+
+  Scenario: A session from before a removal stays signed out after the user is added again (CLT-185)
+    Given I sign in with a session as an editor
+    And I remember the session cookie as "old"
+    And I am signed in as an admin
+    When I DELETE "/api/users/editor@curiouslearning.org"
+    Then the response status should be 204
+    When I POST "/api/users" with:
+      """
+      { "email": "editor@curiouslearning.org" }
+      """
+    Then the response status should be 201
+    When I GET "/api/engines" with only the session cookie "old"
+    Then the response status should be 401
+    Given I sign in with a session as an editor
+    When I GET "/api/me"
+    Then the response field "user.id" should equal "b1000000-0000-4000-8000-000000000002"

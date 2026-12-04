@@ -51,6 +51,10 @@ export const sessionsRepositoryContract =
       expect(await repo.findById(id)).toBeUndefined();
     });
 
+    when(/^I delete every session of "(.*)"$/, async (email: string) => {
+      await repo.deleteByEmail(email);
+    });
+
     when(/^I delete the session "(.*)"$/, async (id: string) => {
       deleted = await repo.deleteById(id);
     });

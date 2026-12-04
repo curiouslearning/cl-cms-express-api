@@ -41,6 +41,8 @@ export interface SessionModule {
   strategy: AuthStrategy;
   /** Routers need the composed provider, which includes `strategy`. */
   routers: (auth: AuthProvider) => { me: Router; session: Router };
+  /** Signs the user out everywhere: deletes every session of the email (a removed user, spec 037-user-ids). */
+  deleteSessionsOf: (email: string) => Promise<void>;
 }
 
 /** Composition root for sessions (who-am-I, mock sign-in, sign-out). */
@@ -64,5 +66,6 @@ export function sessionModule({ secureCookies, firebase, ...deps }: SessionModul
       me: createMeRouter({ service, auth }),
       session: createSessionRouter({ service, provider: deps.provider, secureCookies }),
     }),
+    deleteSessionsOf: (email) => deps.repository.deleteByEmail(email),
   };
 }

@@ -1986,7 +1986,7 @@ paths:
       x-roles: [admin]
       responses:
         '200':
-          description: Allowlisted users.
+          description: Allowlisted users (removed users are not listed).
           content:
             application/json:
               schema: { type: array, items: { $ref: '#/components/schemas/User' } }
@@ -1995,6 +1995,10 @@ paths:
     post:
       tags: [users]
       operationId: createUser
+      description: >-
+        Adds an email to the allowlist with a new id. The email of a removed user is added again on the same row: the
+        answer carries their old id, with the role, note and auto-add manifest of this request (spec 037-user-ids).
+        409 when the email is already on the allowlist.
       security:
         - cookieAuth: []
       x-roles: [admin]
@@ -2078,11 +2082,15 @@ paths:
       tags: [users]
       operationId: deleteUser
       summary: Remove a user and all of their tokens (admins cannot remove themselves)
+      description: >-
+        Deactivates the user (spec 037-user-ids): their MCP tokens are deleted, they can no longer sign in or use a
+        session, and they leave the allowlist, but the row and its id stay, so records that store the id still resolve.
+        A removed user's email answers 404 here and on GET and PATCH; adding it again brings back the same id.
       security:
         - cookieAuth: []
       x-roles: [admin]
       responses:
-        '204': { description: Removed. }
+        '204': { description: Removed (deactivated). }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -5866,8 +5874,9 @@ components:
           description: The CMS tenant in a shared Identity Platform project; null in a dedicated project.
     SessionUser:
       type: object
-      required: [email, name, picture, role, permissions]
+      required: [id, email, name, picture, role, permissions]
       properties:
+        id: { type: string, format: uuid, description: The user's stable id (spec 037-user-ids). }
         email: { type: string, format: email }
         name: { type: [string, 'null'], description: From the Firebase ID token; null for mock sign-in. }
         picture: { type: [string, 'null'], description: From the Firebase ID token; null for mock sign-in. }
@@ -6390,11 +6399,12 @@ components:
 
     User:
       type: object
-      required: [email, role, note, addedBy, autoAddManifest, createdAt]
+      required: [id, email, role, note, addedBy, autoAddManifest, createdAt]
       properties:
+        id: { type: string, format: uuid, description: 'Stable id (spec 037-user-ids); a removed user who is added again keeps it.' }
         email: { type: string, format: email }
         role: { $ref: '#/components/schemas/Role' }
         note: { type: [string, 'null'] }
-        addedBy: { type: [string, 'null'] }
+        addedBy: { type: [string, 'null'], description: Email of the admin who added (or added again) this user. }
         autoAddManifest: { type: [string, 'null'], description: Manifest that receives this user's language uploads. }
         createdAt: { $ref: '#/components/schemas/DateTime' }
