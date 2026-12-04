@@ -708,7 +708,9 @@ them on REST. JSON Patch is deferred too (D16).
 - **Annotations**: readOnly=true, destructive=false, idempotent=true
 
 Input `{}`. Returns `{ apps }`: the array `GET /api/apps` returns, each app with its `id` (what the other tools take as
-`appId`), its active `schemaRevision` and its `contentCount`.
+`appId`), its active `schemaRevision`, its `contentCount` and its `engineSlug`: the engine whose gameplay data schema
+it holds (spec 040), or null while an admin has not linked it. An engine has at most one app, so an AI client finds an
+engine's schema by its `engineSlug` and reads it with `apps_get_schema`.
 
 ### `apps_get_schema`
 

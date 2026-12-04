@@ -342,6 +342,10 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     await db().execute(sql`update content_items set pack_bytes = ${Number(bytes)} where id = (select id from content_items limit 1)`);
   });
 
+  and(/^the app "(.*)" is linked to the engine "(.*)"$/, async (name: string, slug: string) => {
+    await db().execute(sql`update apps set engine_slug = ${slug} where name = ${name}`);
+  });
+
   and(/^the engine "(.*)" is not cacheable$/, async (slug: string) => {
     await db().execute(sql`update engines set cacheable = false where slug = ${slug}`);
   });

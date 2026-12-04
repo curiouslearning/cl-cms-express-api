@@ -76,6 +76,9 @@ export function createMockAppsRepository(
 
   const appNameTaken = (name: string, except?: string): boolean =>
     [...apps.values()].some((app) => app.name === name && app.id !== except);
+  /** Another app is linked to the engine (spec 040); null (unlinked) is never taken. */
+  const engineTaken = (engineSlug: string | null, except: string): boolean =>
+    engineSlug !== null && [...apps.values()].some((app) => app.engineSlug === engineSlug && app.id !== except);
   const contentKeyTaken = (row: Pick<AppContentRecord, 'appId' | 'langCode' | 'name'>, except?: string): boolean =>
     [...contents.values()].some(
       (c) => c.appId === row.appId && c.langCode === row.langCode && c.name === row.name && c.id !== except,
@@ -125,6 +128,7 @@ export function createMockAppsRepository(
     findApp: (id) => Promise.resolve(copy(apps.get(id))),
     insertApp: (row: AppRecord, first) => {
       if (apps.has(row.id) || appNameTaken(row.name)) return Promise.resolve('taken');
+      if (engineTaken(row.engineSlug, row.id)) return Promise.resolve('engine-taken');
       // A version id in use is refused like Postgres's primary key: neither the app nor the version is stored.
       if (first && versions.some((v) => v.id === first.version.id)) return Promise.resolve('taken');
       apps.set(row.id, copy(row));
@@ -136,8 +140,13 @@ export function createMockAppsRepository(
       const row = apps.get(id);
       if (!row) return Promise.resolve('not-found');
       if (patch.name !== undefined && appNameTaken(patch.name, id)) return Promise.resolve('taken');
+      if (patch.engineSlug !== undefined && engineTaken(patch.engineSlug, id)) return Promise.resolve('engine-taken');
       Object.assign(row, copy(patch));
       return Promise.resolve(copy(row));
+    },
+    findAppByEngine: (engineSlug) => {
+      const row = [...apps.values()].find((a) => a.engineSlug === engineSlug);
+      return Promise.resolve(row && copy(row));
     },
     deleteApp: (id) => {
       const row = apps.get(id);

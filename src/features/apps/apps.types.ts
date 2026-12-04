@@ -22,6 +22,8 @@ export interface AppSummary {
   /** The highest revision; null when the app has no version. */
   latestSchemaRevision: number | null;
   schemaStatus: SchemaStatus;
+  /** The engine whose gameplay data schema this app holds (spec 040); null when it is not linked. */
+  engineSlug: string | null;
 }
 
 /** What the public content endpoint answers for a content (contract §6.6, §8.3). */
@@ -231,4 +233,19 @@ export interface ImportResult extends CheckResult {
   definition: Definition;
   source: 'import-upload' | 'import-app-url';
   sourceUrl: string | null;
+}
+
+/** The app linked to an engine, as an engine's gameplay data schema names it (spec 040). */
+export interface EngineSchemaApp {
+  id: string;
+  name: string;
+  schemaStatus: SchemaStatus;
+  schemaRevision: number | null;
+  latestSchemaRevision: number | null;
+}
+
+/** The app linked to an engine and its active schema version (spec 040); nulls when unlinked or without a version. */
+export interface EngineAppSchema {
+  app: EngineSchemaApp | null;
+  schema: SchemaVersion | null;
 }

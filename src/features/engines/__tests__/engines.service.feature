@@ -19,3 +19,8 @@ Feature: Engines service
     When an editor sets cacheable of "ftm" to "false"
     Then the engine should be returned with cacheable "false" and orientation "landscape"
     And one rebuild should be scheduled for "engine settings changed"
+
+  Scenario: An unknown engine's gameplay data schema is not found, and the apps feature is not asked (spec 040)
+    When the gameplay data schema of the engine "nope" is read
+    Then a "NotFoundError" should be raised
+    And the apps feature should not have been asked for a schema

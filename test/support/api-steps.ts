@@ -2113,6 +2113,7 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
       schemaVersion: String(schema['x-schema-version']),
       schemaFetchedAt: null,
       activeSchemaId: null,
+      engineSlug: null,
       createdAt: at,
       updatedAt: at,
       createdBy: 'admin@curiouslearning.org',

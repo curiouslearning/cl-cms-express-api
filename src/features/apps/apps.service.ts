@@ -41,9 +41,11 @@ import type {
   AppSummary,
   ContentVersion,
   ContentVersionSummary,
+  EngineAppSchema,
   LiveContentVersion,
   OutdatedReference,
   PreparedContentVersion,
+  SchemaVersion,
   Usage,
 } from './apps.types';
 import type {
@@ -63,6 +65,8 @@ export interface AppsServiceDeps {
   fetchSchema: SchemaFetcher;
   /** Supplied by the languages feature (wired in app.ts); the repository re-checks atomically with the write. */
   languageExists: (code: string) => Promise<boolean>;
+  /** Supplied by the engines feature (wired in app.ts): whether an initialized engine has this slug (spec 040). */
+  engineExists: (slug: string) => Promise<boolean>;
   /** Supplied by the phonics feature (wired in app.ts): the public projections of references (spec 017). */
   projectReferences: ProjectReferences;
   /** Compiled content validators (default: a bounded cache per app, version and schema text). */
@@ -74,6 +78,11 @@ export interface AppsServiceDeps {
 export interface AppsService {
   listApps: () => Promise<AppSummary[]>;
   getApp: (id: string) => Promise<App>;
+  /**
+   * The app linked to an engine and its active schema version (spec 040): nulls when no app is linked, `schema` null
+   * when the app has no version yet. The engine itself is checked by the engines feature.
+   */
+  engineSchema: (engineSlug: string) => Promise<EngineAppSchema>;
   /**
    * `by` = the caller's email. With `definition`, it is saved as revision 1, active; deprecated: an uploaded `schema`,
    * imported and saved the same way. Without either, the app has no schema yet (no fetch): an admin saves its first
@@ -170,6 +179,7 @@ const toSummary = (row: AppRecord, contentCount: number, state: SchemaState): Ap
   schemaRevision: state.schemaRevision,
   latestSchemaRevision: state.latestSchemaRevision,
   schemaStatus: state.schemaStatus,
+  engineSlug: row.engineSlug,
 });
 
 export const toApp = (row: AppRecord, contentCount: number, state: SchemaState): App => ({
@@ -211,6 +221,15 @@ async function fetchOnce(fetchSchema: SchemaFetcher, appUrl: string): Promise<{ 
 }
 
 const appNotFound = (id: string) => new NotFoundError(`App ${id} not found`);
+const unknownEngine = (slug: string) =>
+  new ValidationError(`Unknown engine "${slug}"`, [{ path: ['engineSlug'], message: `Unknown engine "${slug}"` }]);
+/** 409 ENGINE_ALREADY_LINKED (spec 040): the engine's schema is another app's. */
+const engineLinked = (engineSlug: string, other: AppRecord | undefined) =>
+  new CodedConflictError('ENGINE_ALREADY_LINKED', `The engine "${engineSlug}" is already linked to the app "${other?.name ?? 'another app'}"`, {
+    engineSlug,
+    appId: other?.id ?? null,
+    appName: other?.name ?? null,
+  });
 const nameTaken = (name: string) => new ConflictError(`An app named "${name}" already exists`);
 const contentNotFound = (id: string) => new NotFoundError(`Content ${id} not found`);
 const contentNameTaken = (name: string, langCode: string) =>
@@ -238,6 +257,7 @@ export function createAppsService({
   versions,
   fetchSchema,
   languageExists,
+  engineExists,
   projectReferences,
   validators = createValidatorCache(),
   now = () => new Date(),
@@ -251,6 +271,19 @@ export function createAppsService({
     if (!row) throw appNotFound(id);
     return row;
   };
+
+  /**
+   * Checks a link before any write (spec 040): the engine is initialized (400 otherwise) and no other app has it (409).
+   * The repository re-checks the second atomically with the write. `appId` is the app being changed, if any.
+   */
+  const checkEngineLink = async (engineSlug: string | null | undefined, appId?: string): Promise<void> => {
+    if (engineSlug === undefined || engineSlug === null) return;
+    if (!(await engineExists(engineSlug))) throw unknownEngine(engineSlug);
+    const other = await repository.findAppByEngine(engineSlug);
+    if (other && other.id !== appId) throw engineLinked(engineSlug, other);
+  };
+  /** A write refused by the repository because another app took the engine meanwhile. */
+  const engineTakenMeanwhile = async (engineSlug: string) => engineLinked(engineSlug, await repository.findAppByEngine(engineSlug));
 
   const findContent = async (appId: string, contentId: string): Promise<AppContentRecord> => {
     const row = await repository.findContent(contentId);
@@ -542,7 +575,34 @@ export function createAppsService({
 
     getApp: async (id) => appOf(await findApp(id)),
 
-    createApp: async ({ name, url, schema: uploaded, definition }, by) => {
+    engineSchema: async (engineSlug) => {
+      const row = await repository.findAppByEngine(engineSlug);
+      if (!row) return { app: null, schema: null };
+      const state = await versions.stateOf(row);
+      // Two reads: a version activated in between is the one returned (its revision wins), and an app or version gone
+      // in between is no schema, never a 404 about the app on an engine route (review T007).
+      let schema: SchemaVersion | null = null;
+      if (row.activeSchemaId !== null) {
+        try {
+          schema = await versions.getActive(row.id);
+        } catch (error: unknown) {
+          if (!(error instanceof NotFoundError)) throw error;
+        }
+      }
+      return {
+        app: {
+          id: row.id,
+          name: row.name,
+          schemaStatus: state.schemaStatus,
+          schemaRevision: schema?.revision ?? state.schemaRevision,
+          latestSchemaRevision: state.latestSchemaRevision,
+        },
+        schema,
+      };
+    },
+
+    createApp: async ({ name, url, schema: uploaded, definition, engineSlug }, by) => {
+      await checkEngineLink(engineSlug);
       // Checked before the app exists, so an invalid definition or schema creates nothing.
       let first: { definition: Definition; check: DefinitionCheck; provenance: VersionProvenance } | undefined;
       if (definition !== undefined) {
@@ -564,6 +624,7 @@ export function createAppsService({
           schemaVersion: first?.definition.schemaVersion ?? '',
           schemaFetchedAt: null,
           activeSchemaId: null,
+          engineSlug: engineSlug ?? null,
           createdAt: at,
           updatedAt: at,
           createdBy: by,
@@ -575,11 +636,14 @@ export function createAppsService({
         },
       );
       if (row === 'taken') throw nameTaken(name);
+      if (row === 'engine-taken') throw await engineTakenMeanwhile(engineSlug ?? '');
       return appOf(await findApp(row.id));
     },
 
-    updateApp: async (id, { name, url, schema }, by) => {
+    updateApp: async (id, { name, url, schema, engineSlug }, by) => {
       let app = await findApp(id);
+      // Before the deprecated schema import, so a refused link saves no version.
+      await checkEngineLink(engineSlug, id);
       if (schema !== undefined) {
         const latest = await versions.latestOf(id);
         const imported = importChecked(schema, latest?.definition ?? null);
@@ -594,11 +658,13 @@ export function createAppsService({
       const patch: AppPatch = {};
       if (name !== undefined) patch.name = name;
       if (url !== undefined) patch.url = url;
+      if (engineSlug !== undefined && engineSlug !== app.engineSlug) patch.engineSlug = engineSlug;
       if (Object.keys(patch).length === 0) return appOf(app);
       patch.updatedAt = now();
       const row = await repository.updateApp(id, patch);
       if (row === 'not-found') throw appNotFound(id);
       if (row === 'taken') throw nameTaken(name ?? '');
+      if (row === 'engine-taken') throw await engineTakenMeanwhile(engineSlug ?? '');
       return appOf(row);
     },
 

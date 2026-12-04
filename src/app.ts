@@ -326,7 +326,12 @@ export function buildCms({
     objects: repos.objects,
   });
   // The REST routes and the MCP tools share these deps, so an engine change through either schedules the same rebuild.
-  const enginesDeps: EnginesServiceDeps = { repository: repos.engines, onChange };
+  const enginesDeps: EnginesServiceDeps = {
+    repository: repos.engines,
+    onChange,
+    // Spec 040: the apps feature is built below; the port is only called once it exists.
+    gameplaySchemaOf: (engineSlug) => apps.service.engineSchema(engineSlug),
+  };
   const engines = enginesModule(enginesDeps);
   const phonics = phonicsModule({
     repository: repos.phonics,
@@ -394,6 +399,8 @@ export function buildCms({
     repository: repos.apps,
     fetchSchema: schemaFetcher,
     languageExists: async (code) => (await repos.languages.findByCode(code)) !== undefined,
+    // Spec 040: only initialized engines can hold a gameplay data schema.
+    engineExists: async (slug) => (await repos.engines.findBySlug(slug)) !== undefined,
     projectReferences: phonics.projectReferences,
     publicApiBase,
   });

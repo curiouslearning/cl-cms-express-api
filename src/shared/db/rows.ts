@@ -32,3 +32,17 @@ export function isUniqueViolation(error: unknown): boolean {
   }
   return false;
 }
+
+/**
+ * The name of the unique constraint `error` (or an error it wraps as `cause`) violated, or undefined when it is not a
+ * unique violation or the driver did not say, for tables with more than one unique key (spec 040).
+ */
+export function uniqueViolationConstraint(error: unknown): string | undefined {
+  let current: unknown = error;
+  for (let depth = 0; depth < 5 && typeof current === 'object' && current !== null; depth += 1) {
+    const { code, constraint } = current as { code?: unknown; constraint?: unknown };
+    if (code === UNIQUE_VIOLATION) return typeof constraint === 'string' ? constraint : undefined;
+    current = (current as { cause?: unknown }).cause;
+  }
+  return undefined;
+}

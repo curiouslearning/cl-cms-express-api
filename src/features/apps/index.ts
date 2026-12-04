@@ -50,6 +50,8 @@ export type {
   AppSummary,
   CheckResult,
   Definition,
+  EngineAppSchema,
+  EngineSchemaApp,
   ImportResult,
   Problem,
   SchemaVersion,

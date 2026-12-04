@@ -31,6 +31,7 @@ const app = (name: string): AppRecord => ({
   schemaVersion: '1.0.0',
   schemaFetchedAt: null,
   activeSchemaId: null,
+  engineSlug: null,
   createdAt: AT,
   updatedAt: AT,
   createdBy: BY,
@@ -141,6 +142,36 @@ export const appsRepositoryContract =
     then(/^the write should return the app "([^"]*)" with the schema fetch time "([^"]*)"$/, (name: string, at: string) => {
       const row = returned();
       expect([row.name, row.schemaFetchedAt?.toISOString()]).toEqual([name, at]);
+    });
+
+    // Engine links (spec 040) --------------------------------------------------------------------------------------
+
+    when(/^I insert the app "([^"]*)" linked to the engine "([^"]*)"$/, async (name: string, engineSlug: string) => {
+      result = await repo.insertApp({ ...app(name), engineSlug });
+    });
+
+    when(/^I link the app "([^"]*)" to the engine "([^"]*)"$/, async (name: string, engineSlug: string) => {
+      result = await repo.updateApp((await appNamed(name)).id, { engineSlug });
+    });
+
+    when(/^I unlink the app "([^"]*)"$/, async (name: string) => {
+      result = await repo.updateApp((await appNamed(name)).id, { engineSlug: null });
+    });
+
+    then(/^the app "([^"]*)" should be linked to the engine "([^"]*)"$/, async (name: string, engineSlug: string) => {
+      expect((await repo.findApp((await appNamed(name)).id))?.engineSlug).toBe(engineSlug);
+    });
+
+    then(/^the app "([^"]*)" should be linked to no engine$/, async (name: string) => {
+      expect((await repo.findApp((await appNamed(name)).id))?.engineSlug).toBeNull();
+    });
+
+    then(/^the app of the engine "([^"]*)" should be "([^"]*)"$/, async (engineSlug: string, name: string) => {
+      expect((await repo.findAppByEngine(engineSlug))?.name).toBe(name);
+    });
+
+    then(/^the engine "([^"]*)" should have no app$/, async (engineSlug: string) => {
+      expect(await repo.findAppByEngine(engineSlug)).toBeUndefined();
     });
 
     when(/^I rename the app "([^"]*)" to "([^"]*)"$/, async (from: string, to: string) => {

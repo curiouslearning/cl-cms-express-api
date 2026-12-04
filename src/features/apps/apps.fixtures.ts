@@ -78,6 +78,9 @@ export const appsFixtures = (): AppsSeed => {
     // A copy of the schema file, not fetched from the app.
     schemaFetchedAt: null,
     activeSchemaId: FTM_SCHEMA_V1_ID,
+    // Not linked to an engine (spec 040): like every existing app, an admin links it; a seeded database then still rolls
+    // back without --allow-data-loss.
+    engineSlug: null,
     createdAt: new Date(SEEDED_AT),
     updatedAt: new Date(SEEDED_AT),
     createdBy: SEEDED_BY,

@@ -49,6 +49,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
       versions: createSchemaVersionsService({ repository, fetchSchema, now: () => clock }),
       fetchSchema,
       languageExists: (code) => Promise.resolve(code === 'en' || languages.includes(code)),
+      engineExists: (slug) => Promise.resolve(slug === 'ftm' || slug === 'crwp'),
       projectReferences: () => Promise.resolve(new Map()),
       now: () => clock,
       generateId: () => {
@@ -163,6 +164,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
       schemaVersion: '1.0.0',
       schemaFetchedAt: at,
       activeSchemaId: null,
+      engineSlug: null,
       createdAt: at,
       updatedAt: at,
       createdBy: 'admin@curiouslearning.org',
@@ -190,6 +192,26 @@ const steps: StepDefinitions = ({ given, when, then }) => {
 
   when(/^an admin changes nothing on the app "(.*)"$/, async (name: string) => {
     app = await service.updateApp(idOf(name), {}, 'admin@curiouslearning.org');
+  });
+
+  // Spec 040 (T007): the engine read.
+  let engineSchema: Awaited<ReturnType<AppsService['engineSchema']>>;
+
+  given(/^an admin registers the app "([^"]*)" for the engine "([^"]*)" with a schema at version "([^"]*)"$/, async (name: string, engineSlug: string, version: string) => {
+    app = await service.createApp({ name, url: 'https://garden.example.org/', schema: schemaAt(version), engineSlug }, 'admin@curiouslearning.org');
+  });
+
+  given("the app's active schema version can no longer be found", () => {
+    // As if the app (and with it its versions) were deleted between the engine read's two reads.
+    repository.findSchemaVersionById = () => Promise.resolve(undefined);
+  });
+
+  when(/^the gameplay data schema of the engine "(.*)" is read$/, async (engineSlug: string) => {
+    engineSchema = await service.engineSchema(engineSlug);
+  });
+
+  then(/^it should name the app "(.*)" and have no schema$/, (name: string) => {
+    expect([engineSchema.app?.name, engineSchema.schema]).toEqual([name, null]);
   });
 
   then(/^the app should have the id "(.*)"$/, (id: string) => {

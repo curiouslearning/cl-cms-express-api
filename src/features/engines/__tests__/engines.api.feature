@@ -289,3 +289,78 @@ Feature: Engines API
     Given I am signed in as an editor
     When I send PATCH "/api/engines/nope" with the body {"orientation": "auto"}
     Then the response status should be 404
+
+  # Spec 040 (CLT-133): an engine's gameplay data schema is the active schema version of the app linked to it.
+
+  Scenario: An engine's gameplay data schema is the active version of its linked app, for every signed-in role
+    Given I am signed in as an admin
+    When I PATCH "/api/apps/40000000-0000-4000-8000-000000000001" with:
+      """
+      { "engineSlug": "ftm" }
+      """
+    And I GET "/api/apps/40000000-0000-4000-8000-000000000001/schema"
+    And I remember the response field "id" as "activeVersion"
+    Given I am signed in as a contributor
+    When I GET "/api/engines/ftm/schema"
+    Then the response status should be 200
+    And the response should match:
+      """
+      { "engineSlug": "ftm",
+        "app": { "id": "40000000-0000-4000-8000-000000000001", "name": "Feed The Monster", "schemaStatus": "current", "schemaRevision": 1, "latestSchemaRevision": 1 },
+        "schema": { "appId": "40000000-0000-4000-8000-000000000001", "revision": 1, "schemaVersion": "2.1.0", "active": true } }
+      """
+    And the response field "schema.id" should equal "{{activeVersion}}"
+    And the response field "schema.definition" should be exactly the FTM definition fixture
+    And the response field "schema.compiled" should be exactly the compiled schema of the FTM definition fixture
+
+  Scenario: An engine without a linked app has no schema yet
+    Given I am signed in as an editor
+    When I GET "/api/engines/crwp/schema"
+    Then the response status should be 200
+    And the response should match:
+      """
+      { "engineSlug": "crwp", "app": null, "schema": null }
+      """
+
+  Scenario: An engine linked to an app without a schema version shows the app and no schema
+    Given I am signed in as an admin
+    When I POST "/api/apps" with:
+      """
+      { "name": "Cat books", "url": "https://books.example.org/", "engineSlug": "crwp" }
+      """
+    And I remember the response field "id" as "cat"
+    And I GET "/api/engines/crwp/schema"
+    Then the response status should be 200
+    And the response should match:
+      """
+      { "engineSlug": "crwp", "app": { "name": "Cat books", "schemaStatus": "needs-import", "schemaRevision": null, "latestSchemaRevision": null }, "schema": null }
+      """
+    And the response field "app" should equal { "id": "{{cat}}", "name": "Cat books", "schemaStatus": "needs-import", "schemaRevision": null, "latestSchemaRevision": null }
+
+  Scenario: Activating another version of the linked app changes the engine's schema
+    Given I am signed in as an admin
+    When I POST "/api/apps" with:
+      """
+      { "name": "Cat books", "url": "https://books.example.org/", "engineSlug": "crwp" }
+      """
+    And I remember the response field "id" as "cat"
+    And I POST the FTM definition with no change at "1.0.0" on no base to "/api/apps/{{cat}}/schema/versions"
+    And I POST the FTM definition with a new title at "1.1.0" on base 1 to "/api/apps/{{cat}}/schema/versions"
+    And I GET "/api/engines/crwp/schema"
+    Then the response field "schema.revision" should equal 1
+    When I POST "/api/apps/{{cat}}/schema/versions/2/activate"
+    Then the response status should be 200
+    When I GET "/api/engines/crwp/schema"
+    Then the response should match:
+      """
+      { "app": { "schemaRevision": 2, "latestSchemaRevision": 2 }, "schema": { "revision": 2, "schemaVersion": "1.1.0", "active": true } }
+      """
+
+  Scenario: An unknown engine's schema is 404; anonymous callers are 401
+    Given I am signed in as a contributor
+    When I GET "/api/engines/nope/schema"
+    Then the response status should be 404
+    And the error code should be "NOT_FOUND"
+    Given I am not signed in
+    When I GET "/api/engines/ftm/schema"
+    Then the response status should be 401

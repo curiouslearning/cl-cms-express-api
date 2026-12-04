@@ -17,7 +17,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   const legacyApp = async (name: string): Promise<void> => {
     const id = randomUUID();
     const at = new Date('2026-10-20T00:00:00.000Z');
-    await repository.insertApp({ id, name, url: 'https://games.example.org/', schema: CLOSED, schemaVersion: '1.0.0', schemaFetchedAt: null, activeSchemaId: null, createdAt: at, updatedAt: at, createdBy: 'admin@curiouslearning.org' });
+    await repository.insertApp({ id, name, url: 'https://games.example.org/', schema: CLOSED, schemaVersion: '1.0.0', schemaFetchedAt: null, activeSchemaId: null, engineSlug: null, createdAt: at, updatedAt: at, createdBy: 'admin@curiouslearning.org' });
     ids.set(name, id);
   };
 

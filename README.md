@@ -135,7 +135,7 @@ is re-checked on every request.
 | Health | `GET /health` | public |
 | Session | `GET /api/me`, `POST`/`DELETE /api/session` | public; POST (mock sign-in) only with `AUTH_PROVIDER=mock` |
 | Users | `/api/users[/{email}]` | admin, session only |
-| Engines | `/api/engines[/{slug}[/cores]]` | PATCH orientation: editor |
+| Engines | `/api/engines[/{slug}[/cores|/schema]]` | PATCH orientation: editor; `/schema`: the engine's gameplay data schema (spec 040) |
 | Slugs | `/api/engine-slugs[/{slug}]`, `/api/core-slugs[/{engineSlug}/{slug}]` | permanent reservations, any role |
 | Languages | `/api/languages[/{code}]` | writes: editor; counts of games per channel |
 | Content | `/api/content-items[/{id}[/promotion|/demotion]]`, `/api/content-items/superseded` | lifecycle: editor |
@@ -177,6 +177,12 @@ an admin's request); import never saves.
 - **Deprecated** (still working, answering `Deprecation` and `Link` headers): `POST /api/apps` with `schema`,
   `PATCH /api/apps/{id}` with `schema` and `POST …/schema/reload` import the schema and save it as a version; after an
   app's first version they never activate anything.
+- **One schema per engine** (spec 040, CLT-133). A game's gameplay data schema belongs to its engine: an admin links
+  a schema app to at most one initialized engine (`engineSlug` on `POST /api/apps` and `PATCH /api/apps/{id}`; `null`
+  unlinks; 409 `ENGINE_ALREADY_LINKED` when another app holds the engine), and anyone signed in reads it at
+  `GET /api/engines/{slug}/schema` (the linked app and its active version, or nulls). Existing apps keep their ids,
+  versions, documents and public URLs and start unlinked, as do the fixtures; an admin links each once. Cores (books)
+  have no schema of their own, and asset requirements (spec 030) stay a separate list.
 - **Start-up sync.** At start-up the API sweeps orphaned rows, imports and activates the stored schema of each app
   without a version (`source: legacy`, by `system`), imports a schema the previous release wrote as a new, inactive
   version, and adopts the contents the previous release wrote as content versions (their references resolved with

@@ -1,3 +1,5 @@
+import type { EngineAppSchema } from '@/features/apps';
+
 export const ORIENTATIONS = ['portrait', 'landscape', 'auto'] as const;
 export type Orientation = (typeof ORIENTATIONS)[number];
 
@@ -40,3 +42,14 @@ export interface CoreSlugReservation {
   createdBy: string | null;
   createdAt: string;
 }
+
+/**
+ * An engine's gameplay data schema (spec 040): the active schema version of the one schema app linked to the engine.
+ * `app` is null when no app is linked; `schema` is null when there is no app or it has no schema version yet.
+ */
+export interface EngineGameplaySchema extends EngineAppSchema {
+  engineSlug: string;
+}
+
+/** The port the apps feature answers (wired in src/app.ts): the linked app and its active version, or nulls. */
+export type GameplaySchemaOf = (engineSlug: string) => Promise<EngineAppSchema>;

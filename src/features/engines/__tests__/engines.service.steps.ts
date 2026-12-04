@@ -12,11 +12,18 @@ defineFeature(feature, (test) => {
   let reservation: EngineSlugReservation;
   let thrown: unknown;
 
-  const service = () => createEnginesService({ repository: createMockEnginesRepository(), now: () => clock });
+  /** The engines whose gameplay data schema the apps feature was asked for (spec 040). */
+  let schemaAsks: string[] = [];
+  const gameplaySchemaOf = (slug: string) => {
+    schemaAsks.push(slug);
+    return Promise.resolve({ app: null, schema: null });
+  };
+  const service = () => createEnginesService({ repository: createMockEnginesRepository(), gameplaySchemaOf, now: () => clock });
 
   beforeEach(() => {
     clock = new Date();
     thrown = undefined;
+    schemaAsks = [];
   });
 
   test('A reservation records who reserved the slug and when', ({ given, when, then, and }) => {
@@ -62,6 +69,7 @@ defineFeature(feature, (test) => {
     when(/^an editor sets cacheable of "(.*)" to "(true|false)"$/, async (slug: string, value: string) => {
       const svc = createEnginesService({
         repository: createMockEnginesRepository(),
+        gameplaySchemaOf,
         onChange: (reason) => {
           reasons.push(reason);
           return Promise.resolve();
@@ -77,6 +85,18 @@ defineFeature(feature, (test) => {
     );
     and(/^one rebuild should be scheduled for "(.*)"$/, (reason: string) => {
       expect(reasons).toEqual([reason]);
+    });
+  });
+
+  test("An unknown engine's gameplay data schema is not found, and the apps feature is not asked (spec 040)", ({ when, then, and }) => {
+    when(/^the gameplay data schema of the engine "(.*)" is read$/, async (slug: string) => {
+      thrown = await captureError(() => service().schemaOf(slug));
+    });
+    then(/^a "(.*)" should be raised$/, (name: string) => {
+      expectErrorNamed(thrown, name);
+    });
+    and('the apps feature should not have been asked for a schema', () => {
+      expect(schemaAsks).toEqual([]);
     });
   });
 });
