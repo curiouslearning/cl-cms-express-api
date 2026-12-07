@@ -1,0 +1,284 @@
+# PRD — Curious Learning CMS
+
+**Status:** v0.1 (first draft) · **Last updated:** 2026-12-07
+**Trace targets:** DEVSPEC v0.1 · UISPEC v0.1 · TESTSPEC v0.1
+
+This document is the source of truth for why the Curious Learning CMS exists, who uses it and what it must do. It
+covers the whole product: the API (`cl-cms-express-api`) and the web app (`cl-cms-react-app`). Behaviour in detail is
+in each repo's DEVSPEC, screens in the UISPEC, and checks in the TESTSPEC; all three cite the requirement ids (R-01…)
+defined here. The web repo's PRD is derived from this one and uses the same ids.
+
+Written from reading the code at API `934e6fe` and web `4614e2f` (both `origin/main`); not checked by running the app,
+except where a section says so.
+
+---
+
+## 1. Summary
+
+The Curious Learning CMS is the internal tool Curious Learning staff use to manage the content of its literacy apps
+for children. Staff use it to:
+
+- manage **languages** and each language's **library** (letters and their sounds, phonemes, syllables, words,
+  sentences, with pictures and recordings);
+- upload **games** as ZIP packs in three tiers (engine, core or book, language pack), keep their versions, and edit
+  each game's **gameplay data** against a schema the CMS owns;
+- say what each game needs from a language (**asset requirements**) and check languages against it;
+- decide which apps each language shows, and **publish** per-language JSON files that the Curious Reader parent app
+  downloads from a public bucket.
+
+It has a REST API, a single-page web app, and an MCP server so AI assistants can do editor work with a staff
+member's token. Only a test environment exists today.
+
+## 2. Why this exists
+
+- Curious Learning is a non-profit that makes literacy apps for children. Curious Reader (the "parent app") is the
+  Android and iOS app that runs its games offline (`docs/game-developer-spec/game-developer-spec.md`).
+- Content used to be pushed by developers through an older system (`Curious-Learning-Deploy`, its admin page and MCP
+  server). The CMS replaces it so staff can add languages, upload games and publish without a developer
+  (`specs/032-revisions/spec.md`, web `README.md`).
+- Games used to bundle each language's letters, words and recordings inside their language packs. The CMS moves that
+  material into one per-language library that games draw from (`specs/019-language-library`,
+  `specs/041-activity-library`).
+- Editors work alongside AI assistants, which need the same powers through MCP, limited by the same roles
+  (`specs/021-library-mcp-tools`, `specs/025-claude-connector`).
+
+## 3. Who uses it
+
+| User | Role name in code | What they do |
+|---|---|---|
+| Administrator | `admin` | Everything, including users, schema apps, asset requirements and all tokens |
+| Editor | `user` (shown as "User"; "editor" in code and docs means admin or user) | Everything except user administration and admin-only game setup |
+| Contributor | `contributor` | Uploads packs and reserves slugs; read-only elsewhere; own tokens |
+| AI assistant | a staff member's MCP token (`upload` or `edit`) | Calls MCP tools as its owner, never above the owner's role |
+| Game developer (outside team or its AI) | none (public) | Reads the game developer spec; uploads through a staff token |
+| Curious Reader app | none (public) | Reads published files, packs, icons and public content documents |
+
+Roles are defined in `src/shared/auth/auth.ts` (`ROLES = ['admin', 'user', 'contributor']`). Staff are on an
+allowlist; there is no self sign-up.
+
+## 4. Goals and non-goals
+
+**Goals**
+
+- G1. Staff manage languages and language libraries without developer help.
+- G2. Games are uploaded, versioned and checked in one place, with gameplay data validated against a schema.
+- G3. One Publish action makes changes live for app users, with a preview, history and rollback.
+- G4. AI assistants can do editor work through MCP with the same rules and permissions as the web app.
+- G5. The system is safe to change: validated input, one error format, reversible migrations, test gates.
+
+**Non-goals (as built)**
+
+- No learner data. The CMS holds content, language assets and staff accounts only.
+- The CMS does not build games. Engines, cores and language packs are built outside and uploaded as ZIPs.
+- No device-facing API beyond public files and public content documents (`docs/openapi.yaml`, "Not in this version").
+- No production environment yet; only test builds and deploys (`docs/deploy.md`).
+- No tool publishes, promotes or demotes through MCP (`specs/036-game-library-mcp-tools`).
+
+## 5. Product surfaces
+
+| Surface | Where | Notes |
+|---|---|---|
+| REST API | `cl-cms-express-api`, contract `docs/openapi.yaml` | Mount table and access levels in `src/app.ts` (`public`, `signed-in`, `session`, `token`) |
+| Web app | `cl-cms-react-app`, routes in `src/app/routes.tsx` | Menu groups: Language library (Languages, Library), Games (Game library, Content versions, Upload content), Release (Publish), Advanced (MCP & developer tools, Users) |
+| MCP server | `POST /api/mcp`, tools in `docs/mcp-tools.md` (53 tools) | Token only; Claude connects through the OAuth connector (`docs/claude-connector.md`) |
+| Published files | public content bucket | `static/v2/index.json`, `static/v2/languages/<code>.json`, `static/packs/<id>/…`, `static/icons/<id>.png` |
+| Public reads | `/api/public/*` | Gameplay documents, letter pictures, sound and word audio, the developer spec |
+| Operator tools | `npm run db:*`, `node dist/db.js …` | Migrate, seed, status, rollback, one-off backfills |
+
+## 6. Requirements
+
+Each requirement says what the product must do and which surface delivers it. "Partly built" says what exists today.
+Two publish models exist side by side: the **v2 model** (§6.8, current) and the **old model** (§6.9, kept in the API,
+hidden or read-only in the web app).
+
+### 6.1 Sign-in, roles and access
+
+| ID | Requirement | Delivered by |
+|---|---|---|
+| R-01 | Staff must sign in with a Google account through Firebase, and only emails on the allowlist get a session; the allowlist and role are re-checked on every request. A mock sign-in is the default provider for development and tests; a production start refuses it unless `ALLOW_MOCK_AUTH` is set. | API `session`; web `auth` |
+| R-02 | Every operation must be limited to the roles allowed for it (admin, user, contributor), and the web app must show and route only to what the signed-in role may use. | API all routes (`requireRole`); web `auth` (`RequireRole`, menu) |
+| R-03 | An admin must be able to add staff to the allowlist, change their role and remove them; removal must deactivate the user and keep their stable id, and re-adding the email must bring back the same user. | API `users`; web `users` |
+| R-04 | Each staff member must be able to create, list and revoke personal MCP tokens with an `upload` or `edit` permission, shown in full only once; a token must act as its owner, capped at `user` (edit) or `contributor` (upload); a contributor may create only `upload` tokens, and admins must be able to list and revoke everyone's tokens. | API `mcp-tokens`; web `tokens` |
+| R-05 | User and token management, publishing, rollback, and promote or demote must require a signed-in session and refuse bearer tokens with 403. | API `users`, `mcp-tokens`, `revisions`, `publishing`, `content-items` |
+
+### 6.2 Languages
+
+| ID | Requirement | Delivered by |
+|---|---|---|
+| R-06 | Editors must be able to create, list, read and edit languages (immutable code, tag id, names in English and native, description, script, direction), and see each language's library counts and game counts. | API `languages`; web `languages`; MCP |
+| R-07 | Each language must have a status (`draft` "In setup", `active`, `retired`) that moves only along the allowed transitions served by the API; retired languages are hidden from pickers but keep their content. | API `languages`; web `languages`, `current-language`; MCP |
+| R-08 | Editors must be able to seed a `draft` language with the template language's (English) words and sentences, and running it again must not duplicate rows. | API `languages` (workflow `src/workflows/seed-language-from-template.ts`); web `languages`; MCP |
+| R-09 | A language must be deletable only when it has no content packs, library assets or gameplay documents; otherwise the answer is 409 and suggests retiring it. | API `languages`; web `languages`; MCP |
+
+### 6.3 Language library
+
+| ID | Requirement | Delivered by |
+|---|---|---|
+| R-10 | Editors must be able to create, read, edit and delete a language's graphemes (with their sounds), phonemes, syllables, words (with ordered segments) and sentences; every asset gets a stable key `<language>.<type>.<slug>` that is never reused. | API `phonics`, `library`; web `library`, `graphemes`, `words`; MCP |
+| R-11 | Editors must be able to attach, replace and remove a letter's picture and the recordings of sounds, words, syllables and sentences, within type and size limits; files are served to signed-in staff, and letter pictures and sound and word audio also at public URLs for games. | API `phonics`, `library`; web `library`; MCP |
+| R-12 | The CMS must list where each library asset is used and must refuse to delete an asset that is still referenced (409 `REFERENCED`). | API `phonics`, `library`; web `library`; MCP |
+| R-13 | Staff must be able to browse one language's library: summary counts, lists filtered by type and other filters, and one asset's detail; the web app keeps a current language chosen in the top bar. | API `library`; web `library`, `current-language`; MCP |
+| R-14 | Editors must be able to take an immutable snapshot of a language's library (skipped when nothing changed), and staff must be able to list and read snapshots. | API `library`; web `library`; MCP |
+| R-15 | An AI assistant with an edit token must be able to bulk-import library assets with a dry-run plan first, then an apply that runs under a concurrency limit. | MCP (`library_upsert_assets`) |
+
+### 6.4 Games: engines, packs and versions
+
+| ID | Requirement | Delivered by |
+|---|---|---|
+| R-16 | Any signed-in role must be able to reserve engine slugs and core (book) slugs permanently, and list them. | API `engines`; web `upload`; MCP |
+| R-17 | Editors must be able to set each engine's orientation and whether it can be played offline (`cacheable`), and staff must be able to list engines and their cores. | API `engines`; web `inventory`; MCP |
+| R-18 | Staff (contributors included) must be able to upload engine, core and language-pack ZIPs as numbered versions, with an optional idempotency key and size limits; a language pack needs a PNG icon; each upload is extracted file by file, with a manifest, into the public content store. | API `content-items`; web `upload`; REST with a token |
+| R-19 | Staff must be able to list every uploaded version and its notes; editors must be able to edit version notes, delete one version (a second confirmation when the live revision uses it), and remove superseded versions after a preview. **Partly built:** the superseded clean-up exists only in the REST API; no web screen and no MCP tool uses it. | API `content-items`; web `inventory`; MCP (list, read, notes) |
+| R-20 | Staff must be able to preview an uploaded language pack in the browser through a 30-minute capability URL served in a sandbox without the session. Only language packs can be previewed; the preview layers the engine, the book and the language pack, and picks the engine and book versions by the old model's channel (R-35), not by the rule Publish uses. The API rewrites paths in the entry page and adds a script that passes console messages to the web app. | API `previews`; web `preview`, `inventory` |
+| R-21 | Staff must be able to read the uploaded engines, books and language packs as one three-tier tree with per-engine and per-language detail. **Partly built:** the API read model exists (`/api/activity-library`); no web screen uses it. | API `activity-library` |
+
+### 6.5 Gameplay data and schemas
+
+| ID | Requirement | Delivered by |
+|---|---|---|
+| R-22 | An admin must be able to register a schema app (name, URL) and link it to at most one engine, and anyone signed in must be able to read an engine's schema. **Partly built:** the engine link and `GET /api/engines/{slug}/schema` exist in the API; the web app does not show or set the link. | API `apps`, `engines`; web `apps`; MCP (read) |
+| R-23 | An admin must be able to design a schema in the builder (live checks, breaking-change warnings), save it as an immutable numbered version, import a JSON Schema, and activate one version per app; activation is refused while a document lacks a version for it, and every activation is recorded. | API `apps`; web `apps` |
+| R-24 | Editors must be able to create, edit and delete gameplay documents (one per name and language), each save stored as an immutable content version validated against a schema version, with references to library items checked in that language and resolved; editors can prepare a version for another schema version and re-resolve references. | API `apps`; web `apps`; MCP |
+| R-25 | The live gameplay document for an app's active schema version must be readable without credentials from any origin, and never with an unresolved reference. | API `apps` (`/api/public/contents/{id}`) |
+
+### 6.6 Asset requirements and checks
+
+| ID | Requirement | Delivered by |
+|---|---|---|
+| R-26 | An admin must be able to maintain a requirements list for each engine and each book: save numbered versions, activate one, see a change log, dry-run and import; a requirements file inside an uploaded engine or book ZIP is saved as a version waiting for an admin. | API `requirements`, `content-items`; web `requirements` |
+| R-27 | Staff must be able to check one language against a game's or book's active requirements and see, per rule, how many items are needed, match, pass and are missing, and which items fail. | API `requirements`; web `requirements`; MCP |
+| R-28 | The CMS must work out each language's asset set (the library items its published apps need, with sizes and an estimated download) and each app's check result, show it to staff, and list it in the language's published file. **Partly built:** the set is informational; a failed check does not block Publish, and devices still load language material from the language pack. | API `language-assets`, `revisions`; web `requirements` (LanguageAssetsPage); published files |
+
+### 6.7 Language app lists
+
+| ID | Requirement | Delivered by |
+|---|---|---|
+| R-29 | Each language's app list must be built automatically from its language packs, the newest version of each pack going live at the next Publish, with each app's problems listed (missing engine or book pack, missing icon, pack not ready, invalid engine settings). | API `language-apps`; web `languages` (Apps tab); MCP |
+| R-30 | Editors must be able to hide, remove, retitle or reorder an app in one language and reset it to automatic; overrides are stored per language and record who changed them. | API `language-apps`; web `languages`; MCP |
+
+### 6.8 Publishing (v2, current)
+
+| ID | Requirement | Delivered by |
+|---|---|---|
+| R-31 | Published files must follow the v2 format (index of languages, one file per language, per-pack manifests with size and MD5, icons), be validated against its JSON Schema before writing, and list languages alphabetically by English name ignoring case and accents. | API `v2-format`, `v2-publish`; published files |
+| R-32 | An editor with a session must be able to publish: the CMS generates the files from current data (only `active` languages with at least one visible app), checks that every pack and icon they point to exists, writes the language files then the index, asks the CDN to purge, and records a numbered revision with its files; one publish runs at a time. **Partly built:** the CDN purge does nothing yet (CLT-216); files carry a 60-second cache time. | API `revisions`; web `publish` |
+| R-33 | Staff must be able to preview what a publish would change against the live revision, language by language and app by app, with the problems that keep apps out, without writing anything. | API `revisions`; web `publish` |
+| R-34 | Staff must be able to see the live revision and the revision history, and an editor with a session must be able to roll back to an earlier published revision. | API `revisions`; web `publish` |
+
+### 6.9 Old publishing model (kept, being retired)
+
+| ID | Requirement | Delivered by |
+|---|---|---|
+| R-35 | Each content version must have a channel (`development` or `production`); an editor with a session can promote a version (the previous production version returns to development) and demote one (dependent versions follow, with a dry run). The web app no longer offers these actions (hidden until CLT-221). | API `content-items`; web `inventory` (hidden) |
+| R-36 | Editors must be able to keep curated manifests of tiles, validated against existing content, with one protected "all-development" manifest kept in step automatically. The web app redirects `/manifests` to Languages. | API `manifests`; web `manifests` (unreachable) |
+| R-37 | Staff must see a delivery status (rebuild and publish state of the CMS and PUBLIC buckets), and editors can request a rebuild or a publish. **Partly built:** the API records state only and writes no files; the web app still shows the status banner on every page except Publish. | API `publishing`; web `publish` (DeliveryBanner) |
+
+### 6.10 MCP and developer tools
+
+| ID | Requirement | Delivered by |
+|---|---|---|
+| R-38 | An MCP server must expose tools for the library, languages, engines and slugs, version notes, requirement reads, gameplay data, language app lists and the developer spec; each tool calls the same service rules as REST, tools a token may not call are hidden, and calls are rate-limited and size-limited. | API `mcp` and each feature's tool module |
+| R-39 | A Claude custom connector must be able to reach the MCP server through OAuth 2.1 (discovery, client registration, authorization code with PKCE, refresh, revoke), where the staff member pastes their MCP token on the CMS's authorize page; it is off when MCP is disabled. | API `mcp-oauth` |
+| R-40 | The game developer spec must be versioned Markdown in the API repo, served publicly and through MCP; a malformed spec stops start-up. | API `developer-spec`; MCP |
+
+### 6.11 Cross-cutting and operations
+
+| ID | Requirement | Delivered by |
+|---|---|---|
+| R-41 | All input must be validated before use, and every REST error must use one envelope `{ error: { code, message, details? } }` with HTTP status codes (the OAuth endpoints answer in the OAuth error format or with an HTML page, and MCP transport errors in JSON-RPC); the API must match its OpenAPI contract (routes, security, roles). | API all features, `docs/openapi.yaml`; web shows the messages |
+| R-42 | Writes must record who did them and when (uploads, schema and content versions, requirements versions, overrides, revisions, snapshots, user deactivation). **Partly built:** these are per-table fields; there is no separate audit log. | API all writing features |
+| R-43 | The CMS must hold no learner data: only content, language assets and staff accounts (emails, roles, a note per user, tokens, and sessions with the Google profile name and picture). | API, web |
+| R-44 | Data must persist in PostgreSQL through committed migrations, each with a down file or a note saying it is irreversible, applied expand/contract so the previous image still works; operators can see the schema head and roll back. An in-memory data source serves tests and CI. | API `drizzle/`, `src/shared/db` |
+| R-45 | The API must be operable: liveness and readiness checks, per-IP rate limits, request ids, JSON logs without secrets, graceful shutdown, security headers, CORS, and a container image deployed to the test environment by CI. | API `health`, `src/shared/http`, `.github/` |
+| R-46 | The web app must stay usable and accessible: error screens per section and for an unreachable server, keyboard use, and zero automated accessibility violations per page and role. | web `src/app`, `auth` |
+
+## 7. Measures of success
+
+The repos state no product KPIs (usage, publish frequency or similar). What they do state are engineering gates:
+
+- API: `npm run typecheck`, `npm run lint`, `npm run test:coverage` with an 80% coverage threshold, and
+  `npm run test:db` on Postgres, before every commit (`CLAUDE.md`); four required CI checks on pull requests
+  (`docs/deploy.md`).
+- API: the contract test fails when mounted routes, security or roles differ from `docs/openapi.yaml`.
+- Web: `src/app/a11y.spec.tsx` must find zero axe violations; theme colors must meet WCAG AA contrast
+  (`README.md`). No coverage threshold is set in the web repo.
+
+## 8. Constraints
+
+- Stack: API on Node 22, TypeScript strict, Express 5, Zod 4, Drizzle on PostgreSQL 16; web on React 19, Vite, React
+  Router 7, MUI (`.specify/memory/constitution.md`, web `README.md`).
+- Environment: one test environment (GCP project `cl-cms-test`, a single Compute Engine VM with Docker Compose, uploads
+  in a private bucket, published files in a public content bucket). Dev and prod pipelines are placeholders.
+- Two stores: private uploads (ZIPs, icons, recordings) and the public content store (published files, packs,
+  icons). Content-store writes are create-only for packs and icons.
+- Limits: 100 kB JSON bodies (5 MB under `/api/apps`, 8 MB for MCP); 200 MB ZIP, 2 MB icon, 5 MB library media file;
+  packs up to 2000 files and 300 MiB by default.
+- Game packs are uploaded through REST only, never as MCP tools.
+- Feature-driven layout with an architecture test; Gherkin scenarios first; one commit per task.
+
+## 9. Risks
+
+- **Two publish models.** The old model (channels, manifests, delivery status) still runs next to v2, and some wording
+  and counts (for example languages' games "in production") still use old-model terms. Removal is tracked as CLT-221.
+- **No CDN purge yet.** App users may see files up to 60 seconds old after Publish or rollback (CLT-216).
+- **Asset checks do not gate Publish.** A language can be published with apps that fail their requirements.
+- **No production environment.** Behaviour under production load and data is untested.
+- **Shared AI traffic.** Claude's calls come from shared addresses, so MCP and OAuth limits are per owner or per
+  bucket rather than per IP; a misconfigured limit can throttle every member.
+- **Library upsert and database pool.** Start-up refuses a pool too small for the upsert concurrency and warns when
+  headroom is one connection (`specs/042-library-upsert-hardening`).
+
+## 10. Traceability
+
+| R-id | API feature folder(s) | Web feature folder(s) |
+|---|---|---|
+| R-01 | `session`, `users` | `auth` |
+| R-02 | all (`src/shared/auth`) | `auth` |
+| R-03 | `users` | `users` |
+| R-04 | `mcp-tokens` | `tokens` |
+| R-05 | `users`, `mcp-tokens`, `revisions`, `publishing`, `content-items` | none |
+| R-06 | `languages` | `languages` |
+| R-07 | `languages` | `languages`, `current-language` |
+| R-08 | `languages` (`src/workflows`) | `languages` |
+| R-09 | `languages` | `languages` |
+| R-10 | `phonics`, `library` | `library`, `graphemes`, `words` |
+| R-11 | `phonics`, `library` | `library`, `graphemes`, `words` |
+| R-12 | `phonics`, `library` | `library` |
+| R-13 | `library` | `library`, `current-language` |
+| R-14 | `library` | `library` |
+| R-15 | `library`, `mcp` | none |
+| R-16 | `engines` | `upload` |
+| R-17 | `engines` | `inventory` |
+| R-18 | `content-items` | `upload` |
+| R-19 | `content-items` | `inventory` |
+| R-20 | `previews`, `content-items` | `preview`, `inventory` |
+| R-21 | `activity-library` | none |
+| R-22 | `apps`, `engines` | `apps` |
+| R-23 | `apps` | `apps` |
+| R-24 | `apps`, `phonics`, `library` | `apps` |
+| R-25 | `apps` | none |
+| R-26 | `requirements`, `content-items` | `requirements` |
+| R-27 | `requirements` | `requirements` |
+| R-28 | `language-assets`, `revisions` | `requirements` |
+| R-29 | `language-apps` | `languages` |
+| R-30 | `language-apps` | `languages` |
+| R-31 | `v2-format`, `v2-publish` | none |
+| R-32 | `revisions`, `v2-publish` | `publish` |
+| R-33 | `revisions` | `publish` |
+| R-34 | `revisions` | `publish` |
+| R-35 | `content-items` | `inventory` (hidden) |
+| R-36 | `manifests` | `manifests` (unreachable) |
+| R-37 | `publishing` | `publish` |
+| R-38 | `mcp` and feature `mcp/` modules | `tokens` |
+| R-39 | `mcp-oauth` | none |
+| R-40 | `developer-spec` | none |
+| R-41 | all (`src/shared/http`) | all (`src/shared/api`) |
+| R-42 | all writing features | none |
+| R-43 | all | all |
+| R-44 | `src/shared/db`, `drizzle/` | none |
+| R-45 | `health`, `src/shared/http` | none |
+| R-46 | none | `src/app`, `auth` |
+
+## 11. Change log
+
+- 2026-12-07 — george dzavashvili — First draft, describing the code on `main` at `934e6fe` (API) and `4614e2f` (web).
