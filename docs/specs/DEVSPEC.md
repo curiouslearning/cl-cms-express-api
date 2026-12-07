@@ -1,0 +1,1646 @@
+# DEVSPEC — Curious Learning CMS (API)
+
+**Status:** v0.1 (first draft) · **Last updated:** 2026-12-07
+**Trace targets:** PRD v0.1 · UISPEC v0.1 · TESTSPEC v0.1
+
+This document is the source of truth for how the CMS API (`cl-cms-express-api`) behaves: its stack, configuration,
+access model, stored data, every feature's routes and rules, the formats outside systems depend on, and how it is
+built and deployed. Why the product exists and the requirement ids (R-01 to R-46) are in the PRD; what staff see is in
+the UISPEC; how each rule is checked is in the TESTSPEC.
+
+Written from reading the code at `934e6fe` (`main`); not checked by running the app, except where a section says so.
+No section was checked by running the app. Where a detail could not be confirmed from the code, the text says so.
+
+---
+
+## 1. How to read this document
+
+- Paths are relative to the repository root. Code is cited by path, never by line.
+- "Editor" means role `admin` or `user` (`EDITOR_ROLES` in `src/shared/auth/auth.ts`). "Admin" means `admin` only
+  (`ADMIN_ROLES`). "Any role" means any signed-in caller, contributors included.
+- Route tables give the path relative to the feature's mount (section 6.2). "Access" in the mount table is the mount's
+  guard; "Roles" in a route table is the route's own `requireRole`.
+- Error codes are the `code` of the error envelope (section 7). A Zod failure on params, query or body is always
+  `400 VALIDATION_ERROR`; route tables do not repeat it unless it carries a specific message.
+- Two publish models exist side by side. The **v2 model** (`v2-format`, `v2-publish`, `revisions`, `language-apps`,
+  `language-assets`) is current. The **old model** (`manifests`, `publishing`, the channels and promote/demote of
+  `content-items`) still runs and is described as it is, marked "old model".
+- The CMS holds no learner data (R-43). It stores content, language assets and staff accounts (emails, roles, tokens,
+  sessions).
+
+## 2. Stack and versions
+
+From `package.json` (`"type": "module"`, `engines.node >= 22`) and `.specify/memory/constitution.md`.
+
+| Concern | Choice and version |
+|---|---|
+| Runtime | Node.js 22 (`node:22-bookworm-slim` image; CI pins `22.23.3`), ES modules |
+| Language | TypeScript `^6.0.3`, strict; ESLint `^10.11.0` with typescript-eslint `^8.71.0` (`strictTypeChecked`) |
+| HTTP | Express `^5.2.1` (async errors propagate natively) |
+| Validation | Zod `^4.6.7`; Ajv `^8.20.0` (JSON Schema 2020-12 for v2 files and gameplay documents) |
+| Data | PostgreSQL 16 through Drizzle ORM `0.45.3` and drizzle-kit `0.31.11` on `pg` `8.23.0`; Cloud SQL connector `1.12.0` (parked option) |
+| Storage | Local folders or Google Cloud Storage through `@google-cloud/storage` `8.3.0` |
+| Uploads | `busboy` `^1.6.0` (multipart), `yauzl` `3.4.0` (ZIP read to the content store), `fflate` `^0.8.3` (in-memory ZIP for previews) |
+| Auth | `jsonwebtoken` `9.0.3` (Firebase ID token verification) |
+| MCP | `@modelcontextprotocol/sdk` `1.32.2` |
+| Build | Vite `^8.3.1` SSR build to `dist/server.js` (and `dist/db.js`); `tsx` `^4.23.15` for dev and scripts |
+| Tests | Jest `^30.5.2`, ts-jest, jest-cucumber `^4.5.0` (Gherkin), supertest `^7.3.0`, jest-junit |
+
+Path aliases `@/*` (src) and `@test/*` (test) are declared in `tsconfig.json` and `jest.config.ts`; `vite.config.ts` defines only `@`.
+
+## 3. Architecture
+
+### 3.1 Layout
+
+| Path | What it holds |
+|---|---|
+| `src/server.ts` | Process entry: env, database, stores, `createApp`, `startCms`, listen, signals (section 5) |
+| `src/app.ts` | Composition root: `buildCms` builds every feature and wires ports; `createAppWithCms` builds the Express pipeline; `startCms` does start-up work |
+| `src/config/env.ts`, `src/config/app-options.ts` | Environment schema and its mapping to app options (section 4) |
+| `src/features/<name>/` | One folder per feature (section 3.2) |
+| `src/workflows/seed-language-from-template.ts` | The only workflow: ordered steps across features, no triggers |
+| `src/shared/auth` | Roles, auth provider, `requireAuth`, `requireRole`, `requireSession` |
+| `src/shared/http` | Errors, error handler, CORS, security headers, rate limits, logging, multipart, media types, public base |
+| `src/shared/data` | `repositories.ts` (mock and Postgres repository sets), unit of work, asset registry types, collation, fingerprints, keyed locks |
+| `src/shared/db` | Drizzle client, schema index, migrations, rollback, seed, reset, deployment marker, db CLI |
+| `src/shared/storage` | `ObjectStore` port and its memory, local and GCS drivers |
+| `src/shared/zip` | Streaming ZIP reader (`yauzl`) with entry checks |
+| `src/shared/state-machine` | Generic state machine, status column helper, `_states` router, `<domain>_change_status` MCP tool factory |
+| `src/shared/cdn/cdn-purger.ts` | CDN purge port; only a no-op implementation exists |
+| `src/shared/runtime` | `.env` loader, shutdown controller |
+| `drizzle/`, `drizzle/down/` | Migrations (ups generated, downs hand-written) and the journal |
+| `docs/openapi.yaml` | REST contract (version `0.4.0`), checked against the mount table by the contract test |
+| `docs/mcp-tools.md`, `docs/claude-connector.md`, `docs/migrations.md`, `docs/deploy.md`, `docs/language-asset-sets.md` | Operator and integrator docs |
+| `docs/game-developer-spec/` | The public game developer spec (section 30) |
+
+### 3.2 Feature folders
+
+Each feature folder has `index.ts` (the module factory and public API), `<f>.routes.ts` (HTTP only),
+`<f>.service.ts` (rules, dependencies injected), `<f>.repository.ts` (async interface), `.repository.mock.ts`
+(in-memory), `.repository.postgres.ts` (Drizzle), `.schema.ts` (tables), `.validation.ts` (Zod), `.types.ts`,
+`.fixtures.ts` and `__tests__/`. Features with MCP tools have an `mcp/` folder. Nothing outside a feature imports
+anything but its `index.ts`; `src/features/__tests__/architecture.feature` enforces this.
+
+Feature folders at `934e6fe`: `activity-library`, `apps`, `content-items`, `developer-spec`, `engines`, `health`,
+`language-apps`, `language-assets`, `languages`, `library`, `manifests`, `mcp`, `mcp-oauth`, `mcp-tokens`, `phonics`,
+`previews`, `publishing`, `requirements`, `revisions`, `session`, `users`, `v2-format`, `v2-publish`.
+
+### 3.3 Composition root and ports
+
+- `buildCms` (`src/app.ts`) builds each module with its repository and its cross-feature **ports**: plain functions
+  such as `languageExists(code)`, `engineExists(slug)`, `appExists(id)`, `onChange(reason)`. Features never import
+  another feature's internals. Some ports are closures over modules built later in `buildCms` (for example phonics
+  calls `apps.references.usages`); they are only called after both exist.
+- `onChange(reason)` is wired to `publishing.scheduleRebuild` (old model) for languages and engines. For content items
+  it first runs `manifests.reconcileAllDevelopment()`, then `scheduleRebuild`.
+- REST routes and MCP tools share the same deps objects, so both apply the same rules (R-38).
+- Each feature section lists its ports.
+
+### 3.4 Data source
+
+- `DATA_SOURCE=mock` (the default, `npm test`, CI `gates`): in-memory repositories seeded from each feature's fixtures
+  (`createMockRepositories` in `src/shared/data/repositories.ts`). Data is lost on restart.
+- `DATA_SOURCE=postgres`: Drizzle repositories on one `pg` pool (`createPostgresRepositories`). Each Postgres
+  repository must behave like its mock: same results, order, "not found" and "taken" outcomes, atomic writes. Ordering
+  ties are kept with `seq` columns; sorting uses shared comparators in JS.
+- `repositories.objects` (private uploads) and `repositories.contentObjects` (public content store) are always passed
+  in by `src/server.ts` from the storage settings (section 8.3).
+- `repositories.unitOfWork` and `repositories.registryWriter` serve the library bulk import (section 14).
+
+## 4. Configuration
+
+`src/server.ts` first loads `.env` (or the file named by `ENV_FILE`) into `process.env` for keys the real environment
+does not set, then validates with `loadEnvOrExit` (`src/config/env.ts`). Any invalid variable logs one
+`start-up failed` line and exits 1. `.env` is never committed; `env.README.md` documents each variable and a test
+checks it stays in step with `env.ts` and `.env.example`.
+
+### 4.1 Server variables
+
+| Variable | Meaning | Default |
+|---|---|---|
+| `NODE_ENV` | `development`, `test` or `production`. `production` turns on Secure cookies and HSTS, turns off localhost CORS, and adds the checks below | `development` |
+| `PORT` | Listen port | `5713` (the image sets `3000`) |
+| `DATA_SOURCE` | `mock` or `postgres` | `mock` |
+| `OBJECT_STORE_DRIVER` | `local` or `gcs`, for both stores | `local` |
+| `OBJECT_STORE_DIR` | Folder of the local private uploads store | `data/objects` |
+| `GCS_CMS_BUCKET` | Private uploads bucket; required with `gcs` | unset |
+| `GCS_CONTENT_BUCKET` | Public content bucket; required with `gcs`; must differ from `GCS_CMS_BUCKET` | unset |
+| `CONTENT_PUBLIC_BASE_URL` | Public base of the content bucket; required with `gcs`; https; on `storage.googleapis.com` it must be `/<GCS_CONTENT_BUCKET>/`; no query, fragment or credentials; stored with one trailing slash | unset |
+| `CORS_ORIGINS` | Comma-separated origins allowed with credentials | empty |
+| `PUBLIC_API_BASE` | Origin used in public URLs and as the OAuth issuer; trailing slashes removed | unset (request origin) |
+| `TRUST_PROXY` | Express `trust proxy` hop count | `0` (the image sets `1`) |
+| `AUTH_PROVIDER` | `mock` or `firebase` | `mock` |
+| `ALLOW_MOCK_AUTH` | Required (`true`) to run `mock` auth with `NODE_ENV=production` | `false` |
+| `CMS_DEPLOYMENT` | Deployment name, `^[a-z][a-z0-9-]{0,31}$`, never `none`, never trimmed. Marks the database; `test` adds the test admins | unset |
+| `LOG_LEVEL` | `debug`, `info`, `warn`, `error` or `silent` | `info` |
+| `RATE_LIMIT_ENABLED` | Per-IP limits on or off | `true` |
+| `RATE_LIMIT_MAX` | General `/api` requests per IP per minute | `300` |
+| `RATE_LIMIT_AUTH_MAX` | Sign-in, token creation and OAuth token paste per IP per minute (shared) | `10` |
+| `RATE_LIMIT_OAUTH_MAX` | OAuth register, token and revoke per IP per minute | `60` |
+| `MCP_ENABLED` | Serve `/api/mcp` and OAuth. Unset means true outside production; **required** in production | see left |
+| `MCP_RATE_MAX` | MCP POSTs per owner per minute | `120` |
+| `MCP_WRITE_RATE_MAX` | MCP non-read tool calls per owner per minute | `30` |
+| `MCP_MAX_RESULT_BYTES` | Largest value `app_contents_get` and `app_contents_prepare_version` return whole | `262144` |
+| `MCP_UPSERT_CONCURRENCY` | `library_upsert_assets` applies running at once | `1` |
+| `PACK_MAX_FILES` | Most files in one uploaded pack | `2000` |
+| `PACK_MAX_BYTES` | Most unpacked bytes in one pack | `314572800` (300 MiB) |
+| `SHUTDOWN_TIMEOUT_MS` | Time in-flight requests get after SIGTERM | `10000` |
+| `ENV_FILE` | File loaded before validation | `.env` |
+
+### 4.2 Database variables (read only when `DATA_SOURCE=postgres`, and by the db scripts)
+
+| Variable | Meaning | Default |
+|---|---|---|
+| `DATABASE_URL` | `postgres://` or `postgresql://` URL. A secret outside local development | required unless Cloud SQL |
+| `DATABASE_PASSWORD_FILE` | File holding only the password (one trailing newline dropped); refused if the URL already has a password | unset |
+| `CLOUD_SQL_CONNECTION_NAME` | `project:region:instance`; switches to the Cloud SQL connector with IAM auth (then `DATABASE_URL` and `DATABASE_PASSWORD_FILE` must be empty) | unset |
+| `DB_IAM_USER` | Service account email without `.gserviceaccount.com` | required with Cloud SQL |
+| `DB_NAME` | Database name | required with Cloud SQL |
+| `CLOUD_SQL_IP_TYPE` | `PUBLIC`, `PRIVATE` or `PSC` | `PUBLIC` |
+| `PG_POOL_MAX` | Pool size per instance. Start-up refuses `PG_POOL_MAX <= 2 x MCP_UPSERT_CONCURRENCY` and warns below `2 x MCP_UPSERT_CONCURRENCY + 2` | `8` |
+| `PG_POOL_IDLE_MS` | Idle connection lifetime | `30000` |
+| `PG_POOL_CONNECT_TIMEOUT_MS` | Connect timeout | `10000` |
+
+### 4.3 Firebase variables (read only when `AUTH_PROVIDER=firebase`; public web values, not secrets)
+
+| Variable | Meaning |
+|---|---|
+| `FIREBASE_PROJECT_ID` | Project that signs ID tokens (`aud`), 6 to 30 characters |
+| `FIREBASE_WEB_API_KEY` | Web API key embedded by the SPA |
+| `FIREBASE_AUTH_DOMAIN` | Host serving the sign-in helper |
+| `FIREBASE_TENANT_ID` | Identity Platform tenant; empty means a dedicated project |
+
+### 4.4 Other variables
+
+- `FTM_SOURCE_DIR` is read only by `db:seed:ftm` (`src/features/phonics/phonics.seed-ftm.ts`); default
+  `../Curious-Learning-Deploy/bundled-content/engines/ftm/lang/english`.
+- `env.README.md` section 2 lists variables planned for backends that do not exist (R2, Cloudflare purge, session
+  secret). The server does not read them.
+- Fixed in code, not configurable: upload limits (ZIP 200 MiB, icon 2 MiB, library media 5 MiB), JSON body limits
+  (section 6.6), preview TTL, OAuth lifetimes, the template language `en`.
+
+## 5. Start-up and shutdown (R-45)
+
+### 5.1 Start-up sequence (`src/server.ts`)
+
+1. Load `.env` / `ENV_FILE`; validate the environment; exit 1 on any problem.
+2. Create the logger at `LOG_LEVEL`; warn if the pool is tight (section 4.2).
+3. Postgres mode: open the pool (or the Cloud SQL connector). Failure logs `start-up failed` with a description
+   without the password, and exits 1.
+4. Create the repositories, the private store (seeded with the fixture blobs on the local driver) and the content
+   store (never seeded; keys checked by `assertContentKey`).
+5. `createApp(...)`: `buildCms` wires features and reads the game developer spec. A `DeveloperSpecLoadError` logs one
+   line, closes the database and exits 1.
+6. `startCms(...)`: with `CMS_DEPLOYMENT=test`, insert the fixed test admins (`src/features/users/users.test-seed.ts`)
+   if absent; reconcile the protected `all-development` manifest (old model); run the apps start-up sync (orphan sweep,
+   legacy schema import and activation, adoption of the previous release's writes; one app's failure is logged and
+   does not stop start-up).
+7. Postgres mode: write the deployment marker (`cms_deployment.marker`) when `CMS_DEPLOYMENT` is set. Any failure in
+   steps 6 and 7 in Postgres mode logs one line and exits 1.
+8. Listen on `PORT`; log `server listening` with port, `NODE_ENV`, data source and auth provider.
+
+### 5.2 Shutdown (`src/shared/runtime/shutdown.ts`)
+
+- First SIGINT or SIGTERM: mark draining (readiness answers 503, every response gets `Connection: close`), abort the
+  shutdown signal (running pack extractions stop and clean up; a running publish stops at its next fence with
+  `PUBLISH_INTERRUPTED`), stop accepting connections, close idle keep-alive sockets, wait for in-flight requests, then
+  close the pool and connector and exit 0.
+- If that takes longer than `SHUTDOWN_TIMEOUT_MS`, exit 1. A failed close exits 1. A second signal exits 1 at once.
+
+## 6. HTTP pipeline and access model (R-01, R-02, R-05, R-41, R-45)
+
+### 6.1 Middleware order (`createAppWithCms` in `src/app.ts`)
+
+1. `x-powered-by` disabled. Request logger: assigns `X-Request-Id` (an incoming value matching `^[A-Za-z0-9._-]{1,64}$`
+   is reused, else a UUID) and logs one JSON line per response.
+2. `Connection: close` while draining.
+3. `trust proxy` = `TRUST_PROXY`.
+4. Security headers on every response: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
+   `Referrer-Policy: no-referrer`, `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`, and in
+   production `Strict-Transport-Security: max-age=31536000; includeSubDomains`. Routes that serve HTML (previews,
+   OAuth authorize page) replace the CSP.
+5. Cache-Control: a mount's own `cacheControl` if set; otherwise every `/api` path that is not an any-origin path gets
+   `private, no-store`. Routes may override it (downloads, previews).
+6. CORS (section 6.7).
+7. Global JSON parser, 100 kB, skipped for mounts with their own limit (`/api/apps`, `/api/mcp`; matched ignoring
+   case).
+8. Rate limiters (section 6.5).
+9. Each mount: disabled mounts answer 404 before any guard; otherwise guards for its access level, `beforeBody`
+   handlers, its own JSON parser, then the router.
+10. 404 handler (`Route <METHOD> <path> not found`), then the error handler (section 7).
+
+### 6.2 Mount table
+
+| Path | Access | Feature | Notes |
+|---|---|---|---|
+| `/health` | public | `health` | Outside `/api`: no rate limit |
+| `/api/me` | public | `session` | |
+| `/api/session` | public | `session` | Auth rate limit on POST |
+| `/api/users` | session | `users` | Admin only on every route |
+| `/api/engines` | signed-in | `engines` | |
+| `/api/engine-slugs` | signed-in | `engines` | |
+| `/api/core-slugs` | signed-in | `engines` | |
+| `/api/languages` | signed-in | `languages` | Three routers share this path, in order: languages, language assets, language apps |
+| `/api/content-items` | signed-in | `content-items` | |
+| `/api/activity-library` | signed-in | `activity-library` | |
+| `/api/manifests` | signed-in | `manifests` | Old model |
+| `/api/graphemes` | signed-in | `phonics` | |
+| `/api/phonemes` | signed-in | `phonics` | |
+| `/api/words` | signed-in | `phonics` | |
+| `/api/library` | signed-in | `library` | |
+| `/api/syllables` | signed-in | `library` | |
+| `/api/sentences` | signed-in | `library` | |
+| `/api/requirements` | signed-in | `requirements` | |
+| `/api/mcp-tokens` | session | `mcp-tokens` | Auth rate limit on POST |
+| `/api/mcp` | token | `mcp` | 8 MB JSON, compressed bodies refused (415), per-owner request limit before the body; off with `MCP_ENABLED=false` |
+| `/.well-known/oauth-protected-resource` | public | `mcp-oauth` | `Cache-Control: no-store`; off with MCP |
+| `/.well-known/oauth-authorization-server` | public | `mcp-oauth` | `Cache-Control: no-store`; off with MCP |
+| `/api/oauth` | public | `mcp-oauth` | Off with MCP |
+| `/api/apps` | signed-in | `apps` | 5 MB JSON parsed after the guard |
+| `/api/public/contents` | public | `apps` | Any origin |
+| `/api/public/graphemes` | public | `phonics` | Any origin, `Cache-Control: no-cache` |
+| `/api/public/words` | public | `phonics` | Any origin, `Cache-Control: no-cache` |
+| `/api/publishing` | signed-in | `publishing` | Old model |
+| `/api/revisions` | signed-in | `revisions` | Publish and rollback are session-only on the route |
+| `/api/previews` | public | `previews` | Token in the path is the capability; exempt from the general limit |
+| `/api/public/developer-spec` | public | `developer-spec` | Any origin, `Cache-Control: no-cache` |
+
+The contract test (`src/shared/http/__tests__/contract.feature`) fails when this table, each route's security and its
+`x-roles` differ from `docs/openapi.yaml`.
+
+### 6.3 Access levels and credentials
+
+| Level | Guard | Accepts | Refusal |
+|---|---|---|---|
+| `public` | none | anyone | none |
+| `signed-in` | `requireAuth` | session cookie or REST bearer token (`crmcp_…`) | 401 `UNAUTHENTICATED` |
+| `session` | `requireAuth` + `requireSession` | session cookie only | 401, or 403 `FORBIDDEN` "This action requires a signed-in session" for a bearer token |
+| `token` | `requireToken` | `Bearer crmcp_…` or an OAuth access token `Bearer crmcpat_…` | 401 with `WWW-Authenticate` (section 28) |
+
+- Strategies run in order: bearer, test header (only when the test harness enables it), session cookie. A present
+  `Authorization` header decides alone: an invalid bearer makes the request anonymous even with a valid cookie.
+- Every request re-reads the allowlist (`UserDirectory` in `src/features/users/users.directory.ts`): the user must be
+  active, and the session or token must have been created at or after the user's current allowlist entry. The role
+  is always read live.
+- Some routes add `requireSession()` themselves under a `signed-in` mount: publish, rollback, promote, demote, and old
+  model publish requests (R-05).
+- `X-Mock-User` (`src/features/users/users.auth.mock.ts`) is honoured only when `testIdentity` is passed to
+  `createApp`; `appOptionsFromEnv` never passes it, so a server process never honours it.
+
+### 6.4 Roles and token caps
+
+| Role | Rank | Allowed |
+|---|---|---|
+| `admin` | 2 | Everything |
+| `user` | 1 | Everything except user administration, admin-only game setup (schema apps, requirements writes) and other people's tokens |
+| `contributor` | 0 | Uploads, slug reservation, previews, reads |
+
+A bearer token acts as `lowerRole(owner's current role, cap)`, where an `edit` token is capped at `user` and an
+`upload` token at `contributor` (`TOKEN_ROLE` in `src/features/mcp-tokens/mcp-tokens.principal.ts`). An admin's edit
+token therefore acts as `user`.
+
+### 6.5 Rate limits (`src/app.ts`, `src/shared/http/rate-limit.ts`)
+
+Fixed one-minute windows, counted in process memory per instance, keyed by `req.ip` (which honours `TRUST_PROXY`).
+Every limited response carries `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset`; a refusal adds
+`Retry-After` and answers 429 `TOO_MANY_REQUESTS`.
+
+| Bucket | Default | Applies to |
+|---|---|---|
+| General | 300/IP | Every `/api` path except `/api/previews`, `/api/mcp`, `/api/oauth/register`, `/api/oauth/token`, `/api/oauth/revoke` |
+| Auth | 10/IP, one shared bucket | `POST /api/session`, `POST /api/mcp-tokens`, `POST /api/oauth/authorize` |
+| OAuth clients | 60/IP | `POST /api/oauth/register`, `/token`, `/revoke`; the 429 is an OAuth body `temporarily_unavailable` |
+| MCP refusals | 300/IP (sized like the general limit) | Refused `/api/mcp` credentials, counted after the lookup |
+| MCP requests | 120/owner | Every POST to `/api/mcp` after the token guard, before the body |
+| MCP writes | 30/owner | `tools/call` of a non-read tool or an unknown tool name |
+
+`RATE_LIMIT_ENABLED=false` turns off the per-IP buckets and the refusal counter; the MCP per-owner buckets remain.
+
+### 6.6 Body limits
+
+| Where | Limit |
+|---|---|
+| Global JSON | 100 kB (`DEFAULT_JSON_LIMIT`) |
+| `/api/apps` JSON | 5 MB (`APPS_JSON_LIMIT`), parsed after the guard |
+| `/api/mcp` JSON | 8 MB (`MCP_JSON_LIMIT`), not inflated |
+| OAuth authorize form | urlencoded, 16 kB, 32 parameters |
+| Upload ZIP / icon | 200 MiB / 2 MiB (multipart, `content-items`) |
+| Library media file | 5 MiB (multipart field `file`, or base64 through MCP) |
+| Pack contents | `PACK_MAX_FILES`, `PACK_MAX_BYTES` |
+
+### 6.7 CORS (`src/shared/http/cors.ts`)
+
+- Credentialed CORS for origins in `CORS_ORIGINS`, plus any `http(s)://localhost` or `127.0.0.1` origin outside
+  production. Allowed methods `GET, POST, PUT, PATCH, DELETE, OPTIONS`; allowed headers `Authorization`,
+  `Content-Type`, `Idempotency-Key`, `X-Request-Id`; exposed `Location`, `Retry-After`, `X-Request-Id`, `RateLimit-*`;
+  preflight max age 600 s. Other origins get no CORS headers.
+- Any-origin paths (`/api/public/contents`, `/api/public/graphemes`, `/api/public/words`,
+  `/api/public/developer-spec`): `Access-Control-Allow-Origin: *` without credentials, exposing
+  `X-Content-Schema-Version`, preflight methods `GET, OPTIONS`.
+- A preflight (an OPTIONS request with `Access-Control-Request-Method`) ends with 204. Any other OPTIONS request goes on to the router.
+
+### 6.8 Logging
+
+JSON lines `{ time, level, msg, ...fields }` (`src/shared/http/logging.ts`). One `request completed` line per
+response: method, path without query, status, duration, user email, credential kind (5xx at `error`). Headers and
+query strings are never logged. Secrets are redacted: JWTs, `crmcp_` tokens, preview tokens in paths, any 32+
+character base64url run except UUIDs, and the sign-in `idToken` field.
+
+## 7. Error handling (R-41)
+
+### 7.1 Envelope
+
+Every REST error is `{ "error": { "code": string, "message": string, "details"?: unknown } }` with the HTTP status.
+OAuth endpoints answer RFC 6749 bodies `{ "error", "error_description" }` instead. MCP tool errors are described in
+section 28.4.
+
+### 7.2 Codes (`src/shared/http/errors.ts`, `error-handler.ts`)
+
+| Status | Code | Raised by |
+|---|---|---|
+| 400 | `VALIDATION_ERROR` | Any `ZodError` (message "Request validation failed", details = Zod issues) or `ValidationError` |
+| 400 | `BAD_REQUEST` | `BadRequestError`; malformed percent-encoding |
+| 400 | `MALFORMED_JSON` | Unparseable JSON body |
+| 400 | `MALFORMED_BODY` | Body that cannot be read (aborted, bad length, bad compression) |
+| 401 | `UNAUTHENTICATED` | No or invalid credential |
+| 403 | `FORBIDDEN` | Role or session-only refusal |
+| 404 | `NOT_FOUND` | Unknown resource or route |
+| 409 | `CONFLICT` | `ConflictError`, `DuplicateError` |
+| 409 | `REFERENCED` | `ReferencedError`: a library asset used by live content; details `{ contentCount }` |
+| 409 | `INVALID_TRANSITION` | State machine refusal; details `{ from, to, allowed }` |
+| 409 | feature codes | `CodedConflictError` (for example `PUBLISH_RUNNING`, `VERSION_IS_LIVE`, `ENGINE_ALREADY_LINKED`) |
+| 413 | `PAYLOAD_TOO_LARGE` | Body or file too large |
+| 415 | `UNSUPPORTED_MEDIA_TYPE` | Wrong content type, charset or encoding |
+| 422 | feature codes | `UnprocessableEntityError` (for example `CONTENT_INVALID`, `MISSING_FILES`) |
+| 429 | `TOO_MANY_REQUESTS` | Rate limits |
+| 500 | `CORRUPT_STATE` | A stored status that is not a state of its machine |
+| 500 | `INTERNAL_ERROR` | Anything unexpected ("Internal server error"); logged with the error |
+| 503 | `SERVICE_UNAVAILABLE` and feature codes | Dependencies down (Google keys, storage), shutdown |
+
+Other http-errors style 4xx keep their status with a generic code (`UNAUTHORIZED`, `CONFLICT`, `CLIENT_ERROR`).
+
+## 8. Stored data (R-42, R-43, R-44)
+
+### 8.1 Conventions
+
+- Tables are defined in each feature's `<f>.schema.ts` and collected in `src/shared/db/schema.ts`.
+- Ids are `text`, generated by the app (UUID v4 unless stated). Dates are `timestamp(3) with time zone` through
+  `instant()` (`src/shared/db/columns.ts`). Nested values are `json`. There are no foreign keys; dependent rows are
+  deleted by the owning service, inside its transaction.
+- `seq` columns (`bigserial` or `integer`) keep insertion order for ties.
+- Columns below are `not null` unless marked `?`. "Who" columns hold an email unless stated.
+
+### 8.2 Tables
+
+**Accounts and access**
+
+| Table | Columns | Keys and meaning |
+|---|---|---|
+| `users` | `email`, `id` (default `gen_random_uuid()`), `role`, `note?`, `added_by?`, `auto_add_manifest?`, `created_at`, `deactivated_at?`, `deactivated_by?` (user id) | PK `email`; unique `id`. The allowlist. Removal sets `deactivated_*`; rows are never deleted by the API |
+| `sessions` | `id` (32 random bytes, base64url), `email`, `created_at`, `name?`, `picture?` | Server-side sessions; no expiry column |
+| `mcp_tokens` | `id`, `owner_email`, `name`, `permission` (`upload`/`edit`), `token_hash` (SHA-256 hex), `last4`, `created_at`, `seq` | Index on `token_hash` (not unique) and `owner_email`. The raw token is never stored |
+| `mcp_oauth_clients` | `id`, `client_name?`, `redirect_uris` (json), `created_at`, `first_granted_at?`, `seq` | Registered OAuth clients |
+| `mcp_oauth_codes` | `code_hash` (PK), `client_id`, `mcp_token_id`, `redirect_uri`, `code_challenge`, `resource`, `scope`, `expires_at`, `created_at` | Authorization codes, 5 minutes |
+| `mcp_oauth_grants` | `id`, `client_id`, `mcp_token_id`, `access_token_hash` (unique), `access_expires_at`, `refresh_token_hash` (unique), `refresh_expires_at`, `resource`, `scope`, `created_at`, `updated_at` | Live access and refresh tokens, hashed |
+
+**Languages and library**
+
+| Table | Columns | Keys and meaning |
+|---|---|---|
+| `languages` | `code` (PK), `tag_id`, `display_name`, `display_name_native`, `language_in_english_name`, `description`, `created_at`, `status` varchar(32) default `active`, `script` varchar(32) default `Latin`, `direction` varchar(3) default `ltr` | The API always creates `draft`; the column default serves rows written by the old image |
+| `graphemes` | `id`, `language_code`, `text`, `notes` default `''`, `image_key?`, `image_type?`, `image_fingerprint?`, `image_bytes?`, `created_at`, `updated_at` | Unique (`language_code`, `text`) |
+| `phonemes` | `id`, `language_code`, `label`, `ipa?`, `created_at`, `updated_at` | Unique (`language_code`, `label`) |
+| `grapheme_sounds` | `id`, `grapheme_id`, `phoneme_id`, `audio_key?`, `audio_type?`, `audio_fingerprint?`, `audio_bytes?`, `sort_order`, `created_at`, `updated_at` | Unique (`grapheme_id`, `phoneme_id`): a letter's sounds |
+| `words` | `id`, `language_code`, `text`, `gloss?`, `tags?` (json array), `audio_key?`, `audio_type?`, `audio_fingerprint?`, `audio_bytes?`, `created_at`, `updated_at` | Unique (`language_code`, `text`) |
+| `word_segments` | `word_id`, `position`, `sound_id` | PK (`word_id`, `position`): ordered sounds of a word |
+| `syllables` | `id`, `language_code`, `text`, `audio_*?`, `created_at`, `updated_at` | Unique (`language_code`, `text`) |
+| `sentences` | `id`, `language_code`, `text`, `gloss?`, `audio_*?`, `created_at`, `updated_at` | Unique (`language_code`, `text`) |
+| `library_assets` | `id` (the asset's own id), `language_code`, `asset_type`, `key`, `text`, `content_fingerprint`, `audio_fingerprint?`, `created_at`, `updated_at`, `retired_at?` | The registry. Unique (`language_code`, `key`) including retired rows, so keys are never reused |
+| `library_snapshots` | `id` (`<lang>-<YYYY-MM-DD>.<n>`), `language_code`, `day`, `n`, `digest`, `asset_count`, `created_at`, `created_by` | Unique (`language_code`, `day`, `n`). Immutable |
+| `library_snapshot_items` | `snapshot_id`, `asset_id`, `asset_type`, `key`, `text`, `content_fingerprint`, `audio_fingerprint?` | PK (`snapshot_id`, `asset_id`) |
+
+**Games and packs**
+
+| Table | Columns | Keys and meaning |
+|---|---|---|
+| `engine_slugs` | `slug` (PK), `created_by?`, `created_at` | Permanent reservations |
+| `core_slugs` | `engine_slug`, `slug`, `created_by?`, `created_at` | PK (`engine_slug`, `slug`) |
+| `engines` | `slug` (PK), `title`, `url_template`, `user_type`, `has_core_level`, `orientation`, `cacheable` default true, `created_at` | Created by the first engine upload |
+| `cores` | `engine_slug`, `slug`, `title`, `created_at`, `seq` | PK (`engine_slug`, `slug`): books |
+| `content_items` | `id`, `kind` (`engine`/`core`/`lang`), `engine_slug`, `book_slug` (`''` when none), `lang_code` (`''` when none), `version`, `status` (`development`/`production`), `filename`, `size` (ZIP bytes), `storage_key`, `icon_storage_key?`, `version_notes`, `uploaded_by?`, `promoted_by?`, `promoted_at?`, `demoted_by?`, `demoted_at?`, `last_promoted_by?`, `last_promoted_at?`, `created_at`, `pack_bytes?`, `pack_file_count?`, `icon_bytes?`, `icon_sha256?`, `seq` | One row per uploaded version. `pack_bytes` null means the pack is not extracted ("not ready") |
+| `content_item_versions` | `kind`, `engine_slug`, `book_slug`, `lang_code`, `last_version` | PK on all four: version counter per logical slot |
+| `upload_claims` | `key` (`<email>\0<Idempotency-Key>`, NUL escaped), `owner`, `claimed_at`, `item_id?`, `fingerprint?` | Idempotent uploads |
+| `pending_pack_deletions` | `item_id` (PK), `deleted_by`, `deleted_at` | Versions whose public files are still to be removed |
+| `previews` | `token` (PK), `item_id`, `channel`, `zips` (json), `cache_key`, `created_at`, `expires_at` | 30-minute capabilities |
+
+**Gameplay data**
+
+| Table | Columns | Keys and meaning |
+|---|---|---|
+| `apps` | `id`, `name`, `url`, `schema` (json mirror of the active compiled schema), `schema_version`, `schema_fetched_at?`, `active_schema_id?`, `engine_slug?`, `created_at`, `updated_at`, `created_by` | Unique `name`; unique `engine_slug` (one app per engine) |
+| `app_schema_versions` | `id`, `app_id`, `revision`, `schema_version` (semver), `definition`, `compiled`, `public_schema`, `warnings`, `version_suggestion` (json), `source`, `source_url?`, `created_at`, `created_by` | Unique (`app_id`, `revision`) and (`app_id`, `schema_version`). Immutable |
+| `app_schema_activations` | `id`, `app_id`, `schema_id`, `revision`, `previous_schema_id?`, `activated_at`, `activated_by`, `seq` | Insert-only activation log |
+| `app_contents` | `id`, `app_id`, `name`, `lang_code`, `schema_version`, `data` (json mirror), `created_at`, `updated_at`, `created_by`, `updated_by`, `synced_at?` | Unique (`app_id`, `lang_code`, `name`): gameplay documents |
+| `app_content_versions` | `id`, `content_id`, `app_id`, `schema_id`, `schema_version`, `data`, `resolved?`, `has_references`, `source` (`editor`/`re-resolve`/`adopted`), `based_on_version_id?`, `created_at`, `created_by`, `seq` | Immutable content versions |
+| `app_content_references` | `content_version_id`, `content_id`, `schema_id`, `path`, `ref_type`, `target_id`, `fingerprint` | PK (`content_version_id`, `path`); index (`ref_type`, `target_id`) answers "where is this asset used" |
+
+**Requirements and app lists**
+
+| Table | Columns | Keys and meaning |
+|---|---|---|
+| `engine_requirement_versions` | `id`, `engine_slug`, `core_slug` default `''` (engine list), `revision`, `note`, `rules` (json), `source` (`admin`/`import`/`package`), `created_at`, `created_by` | Unique (`engine_slug`, `core_slug`, `revision`). Never updated |
+| `requirement_activations` | `id`, `engine_slug`, `core_slug`, `version_id`, `revision`, `previous_revision?`, `activated_at`, `activated_by`, `seq` | Insert-only; the latest row is the active version |
+| `language_app_overrides` | `lang_code`, `app_key`, `state` default `on` (check `on`/`off`/`removed`), `title?`, `sort_order?`, `updated_by?`, `updated_at` | PK (`lang_code`, `app_key`). Rows equal to the default are deleted |
+
+**Publishing**
+
+| Table | Columns | Keys and meaning |
+|---|---|---|
+| `revisions` | `number` (PK), `state` (`running`/`published`/`failed`), `started_by`, `bucket`, `started_at`, `finished_at?`, `files?` (json `[{path, json}]`), `summary?`, `warnings` default `[]`, `error?`, `rollback_of?` | Partial unique index on `state` where `running`: at most one running publish (v2 model) |
+| `publishing_state` | one row (`id = 1`, checked): bucket descriptors, base URLs, `cdn_enabled`, `last_publish_at?`, rebuild fields (`rebuild_state`, `rebuild_running`, `rebuild_scheduled`, `rebuild_mode?`, `rebuild_phase?`, `rebuild_current_item?`, `rebuild_pending_reasons`, `rebuild_request_id`, `rebuild_completion_id`, timestamps, `rebuild_error?`, `rebuild_last_result?`), publish fields (`publish_state`, `publish_running`, `publish_intended_revision`, `publish_represented_revision`, `publish_running_revision?`, timestamps, `publish_error?`, `publish_last_result?`) | Old model delivery status |
+| `manifests` | `id`, `type` (`language`/`other`), `name`, `lang_code` (`''` for other), `display_name`, `display_name_native`, `description`, `enabled`, `entries` (json), `updated_by?`, `created_at`, `updated_at`, `seq` | Old model curated manifests |
+
+**Outside the app schema**
+
+- `drizzle.__drizzle_migrations`: Drizzle's tracking table (hash, `created_at`).
+- `cms_deployment.marker`: one row with the deployment name, written by `db migrate` and at start-up when
+  `CMS_DEPLOYMENT` is set (`src/shared/db/deployment.ts`). Seed, reset and rollback check it.
+
+### 8.3 Content stores
+
+Both stores implement `ObjectStore` (`src/shared/storage/object-store.ts`): `putFile`, `putBytes`, `putStream` (with
+`cacheControl` and create-only `ifAbsent`), `get`, `delete` (idempotent), `exists`, `list(prefix)`. Drivers: memory
+(tests), local (files plus `<file>.type` sidecars; create-only by exclusive open; ignores `cacheControl`), GCS
+(non-resumable uploads, `ifGenerationMatch: 0` for create-only, Application Default Credentials). A create-only put on
+an existing key throws `ObjectExistsError`.
+
+**Private uploads store** (`repositories.objects`): `OBJECT_STORE_DIR` or `GCS_CMS_BUCKET`. Keys match
+`^[a-z0-9][a-z0-9/_.-]*$` with no `.` or `..` segments. Never public; files are served only through signed-in routes.
+
+| Key pattern | Content | Written by |
+|---|---|---|
+| `zips/<engine>-[<book>-]<core\|book-<slug>\|lang-<code>>-v<N>-<last 8 of id>.zip` | Uploaded ZIP | `content-items` |
+| `icons/<engine>__<book or _>__<lang>-v<N>-<last 8 of id>.png` | Language pack icon | `content-items` |
+| `graphemes/<graphemeId>/image.<png\|jpg\|webp>` | Letter picture | `phonics` |
+| `graphemes/<graphemeId>/sounds/<soundId>/audio.<ext>` | Letter sound recording | `phonics` |
+| `words/<wordId>/audio.<ext>` | Word recording | `phonics` |
+| `syllables/<id>/audio.<ext>`, `sentences/<id>/audio.<ext>` | Recordings | `library` |
+| `health/probe` | Only read (`exists`) by readiness | `health` |
+
+Audio extensions: `mp3`, `wav`, `ogg`, `webm`.
+
+**Public content store** (`repositories.contentObjects`): the fixed folder `data/content` (local driver) or
+`GCS_CONTENT_BUCKET`, read by devices at `CONTENT_PUBLIC_BASE_URL` + key. Keys start with `static/`, follow the pack
+file path rule and are at most 1024 UTF-8 bytes (`assertContentKey` in `src/features/v2-format/v2-format.paths.ts`).
+
+| Key pattern | Content | Cache-Control | Written by |
+|---|---|---|---|
+| `static/packs/<itemId>/files/<path>` | Extracted pack files | `public, max-age=31536000, immutable`; create-only | `content-items` upload |
+| `static/packs/<itemId>/manifest.json` | Pack manifest (section 23.3), written last | same | `content-items` upload |
+| `static/icons/<itemId>.png` | Language pack icon | same | `content-items` upload |
+| `static/v2/languages/<code>.json` | Per-language file | `public, max-age=60` | `revisions` (publish, rollback) |
+| `static/v2/index.json` | Index of languages, written last | `public, max-age=60` | `revisions` |
+
+The old model's `publicUrl` for manifests (`static/manifests/<id>.json`) is computed but never written.
+
+## 9. Session (R-01)
+
+Folder `src/features/session`. Mounts `/api/me` and `/api/session` (public).
+
+### 9.1 Routes
+
+| Method | Path | Success | Errors |
+|---|---|---|---|
+| GET | `/api/me` | 200 `Session` (always, never 401) | none |
+| POST | `/api/session` (mock) | 201, `Location: /api/me`, `Set-Cookie`, `Session` | 400; 403 not on the allowlist; 403 no allowlisted user with that role |
+| POST | `/api/session` (firebase) | 200, `Set-Cookie`, `Session` (no `Location`) | 400; 401 "Invalid ID token: …"; 403 not on the allowlist; 503 Google keys unavailable |
+| DELETE | `/api/session` | 204 always; deletes the row and clears the cookie | none |
+
+### 9.2 Rules
+
+- `Session` = `{ authenticated, provider, user | null, firebase? }`. `firebase` (the web config) is present only when
+  the provider is `firebase`. `user` has `email`, `role`, `name`, `picture` (from the stored profile; null for bearer
+  and mock callers) and `permissions { canUpload: true, canEdit: role is editor, canManageUsers: role is admin }`.
+  A bearer caller sees its capped role.
+- Mock body: exactly one of `{ email }` or `{ role }` (strict). By role, the alphabetically first active user with
+  that role is used.
+- Firebase body: `{ idToken }`, 1 to 16384 characters. Verification (`session.firebase.ts`): RS256 with a `kid`;
+  signature checked against Google's x509 certificates (`FIREBASE_CERTS_URL`, no service account); `aud` = project id
+  (a single string); `iss` = `https://securetoken.google.com/<projectId>`; 60 s clock tolerance; `exp` a number (expiry is enforced by the JWT library); `iat` and
+  `auth_time` numeric and not in the future beyond 60 s; `sub` 1 to 128 characters; `email` present and
+  `email_verified === true`; `firebase.sign_in_provider === 'google.com'`; `tenant` equals `FIREBASE_TENANT_ID`, or is
+  absent when no tenant is configured.
+- Key cache: kept for the response's `max-age` (default 1 h); an unknown `kid` refetches at most every 60 s; a failed
+  fetch backs off 60 s; expired keys stay usable for 6 h if Google is unreachable, then 503; fetch timeout 5 s;
+  concurrent callers share one fetch.
+- Both sign-ins delete the session named by the cookie the client already sent, then create a new one.
+- Cookie `__session` (the only cookie Firebase Hosting forwards): `HttpOnly`, `SameSite=Lax`, `Path=/`, `Secure` in
+  production. No `Max-Age` or `Expires`.
+- Sessions have **no server-side expiry**. A session ends on sign-out, on removal of its user (all their sessions are
+  deleted), or when its user is re-added (older sessions fail the creation-time check).
+- Ports: `findAllowlisted`, `listAllowlisted` (user directory), `repository`, `provider`, `secureCookies`, `firebase`.
+  The module exposes `deleteSessionsOf(email)` (case-insensitive).
+
+## 10. Users (R-01, R-02, R-03, R-05)
+
+Folder `src/features/users`. Mount `/api/users` (session); the router requires admin on every route.
+
+### 10.1 Routes
+
+| Method | Path | Success | Errors |
+|---|---|---|---|
+| GET | `/` | 200 active users, by email | 401, 403 |
+| GET | `/:email` | 200 `User` | 404 unknown or deactivated |
+| POST | `/` | 201, `Location: /api/users/<encoded email>` | 400 `BAD_REQUEST` unknown manifest; 409 already allowlisted |
+| PATCH | `/:email` | 200 `User` | 400 `BAD_REQUEST` "You cannot change your own admin role"; 400 unknown manifest; 404 |
+| DELETE | `/:email` | 204 | 400 `BAD_REQUEST` "You cannot remove yourself from the allowlist"; 404 |
+
+### 10.2 Rules
+
+- Email is trimmed, lowercased and validated; it is the primary key. `id` is a UUID kept for life (R-03).
+- Body fields: `role` (default `user`), `note` (max 500; `""` and `null` mean null), `autoAddManifest` (UUID, `""` or
+  null; omitted on create means the `all-development` manifest id). `autoAddManifest` is an old-model field and must
+  name an existing manifest.
+- `addedBy` is the acting admin's email; `createdAt` is now.
+- Remove = deactivate (`deactivatedAt`, `deactivatedBy` = the admin's id), then `onRemoved(email)` deletes all the
+  user's MCP tokens and sessions. A cleanup failure on remove is not caught: the DELETE fails with 500 and the row stays deactivated. Only when a removed user is added back is a cleanup failure logged (`onCleanupFailed`) without failing the request.
+- Re-adding a deactivated email reactivates the same row and id with a fresh entry (role, note, manifest, `addedBy`,
+  `createdAt`). Old tokens and sessions stay refused because they predate the new entry.
+- Admins cannot demote or remove themselves. There is no other last-admin protection.
+- Ports: `repository`, `manifestExists(id)`, `defaultAutoAddManifest()`, `onRemoved(email)`,
+  `onCleanupFailed(email, error)`.
+- `UserDirectory` is the single allowlist view for every credential: `findAllowlisted` (active only),
+  `listAllowlisted`, `usersById` (includes inactive users, flagged).
+
+## 11. MCP tokens (R-04, R-05)
+
+Folder `src/features/mcp-tokens`. Mount `/api/mcp-tokens` (session); no `requireRole`.
+
+### 11.1 Routes
+
+| Method | Path | Success | Errors |
+|---|---|---|---|
+| GET | `/?scope=mine\|all` | 200 `McpToken[]` by owner then creation; `mine` default | 403 "Only admins can list every token" for `all` |
+| POST | `/` `{ name (1-100), permission: upload\|edit }` | 201, `Location`, `Cache-Control: no-store`, `McpToken` plus raw `token` | 403 "Contributors can only create \"upload\" tokens" |
+| DELETE | `/:id` (UUID) | 204 | 404 when missing, or owned by someone else and the caller is not admin |
+
+### 11.2 Rules
+
+- Token format `crmcp_` + 48 hex characters (24 random bytes). Only the SHA-256 hex hash and the last 4 characters
+  are stored. The raw value is returned once, on creation.
+- No expiry, no per-user limit, names not unique.
+- REST bearer resolution (`mcp-tokens.strategy.ts`): header `Bearer <token>` (case-insensitive scheme) with the
+  `crmcp_` prefix. A missing header skips; any other header makes the request anonymous. Each request checks that the
+  token exists, its owner is active, and the token was created at or after the owner's current entry. Effective role
+  per section 6.4. Credential kind is `bearer`.
+- OAuth access tokens (`crmcpat_`) are accepted only by the MCP resolver, never by REST.
+- `createTokenVerifier` (`verifyRaw`, `isActive`) is used by `mcp-oauth`.
+
+## 12. Languages (R-06, R-07, R-08, R-09)
+
+Folder `src/features/languages`, plus `src/workflows/seed-language-from-template.ts`. Mount `/api/languages`
+(signed-in).
+
+### 12.1 Routes
+
+| Method | Path | Roles | Success | Errors |
+|---|---|---|---|---|
+| GET | `/_states` | any | 200 machine description `{ initial, states[{value,label,pickable}], transitions[{from,to,label,confirm?}] }` | none |
+| GET | `/?status=a,b` | any | 200 `Language[]` by code | 400 unknown or empty status |
+| GET | `/:code` | any | 200 `Language` | 404 |
+| POST | `/` | editor | 201, `Location: /api/languages/<code>` | 409 code exists |
+| PATCH | `/:code` | editor | 200 | 404 |
+| POST | `/:code/status` `{ status }` | editor | 200 | 404; 409 `INVALID_TRANSITION`; 409 "is being changed by someone else; try again"; 500 `CORRUPT_STATE` |
+| POST | `/:code/seed-from-template` | editor | 200 `{ words, sentences }` (rows created) | 404; 409 "is not in setup" |
+| DELETE | `/:code` | editor | 204 | 404; 409 when it has content (message ends "; retire it instead") |
+
+### 12.2 Rules
+
+- `code`: trimmed, lowercased, `^[a-z0-9][a-z0-9-]*$`, max 64; also the path parameter form. Immutable.
+- Create (strict): `displayName` 1 to 100 (required); `displayNameNative` max 100 (default: `displayName`);
+  `description` max 1000; `script` `Latin`, `Bengali` or `Arabic` (default `Latin`); `direction` `ltr` or `rtl`
+  (default `ltr`). Status is always `draft`. `tagId` and `languageInEnglishName` are set to `displayName` and never
+  change. `status` in a body is refused. Update refuses both `status` and `code`.
+- Update: all fields optional; an empty `displayName` or `displayNameNative` is ignored; `description` may be `''`.
+- `Language` adds `allowedTransitions`, `counts { graphemes, phonemes, words, sentences }` (live registry counts), and
+  `gamesInProduction` / `gamesInDevelopment` (distinct engine, book and language tiles of language packs, counted by
+  the old channel model).
+- Status machine (`languages.status.ts`): states `draft` ("In setup"), `active` ("Active"), `retired` ("Retired",
+  not pickable); initial `draft`. Allowed moves:
+
+  | From | To | Label |
+  |---|---|---|
+  | draft | active | Activate |
+  | draft | retired | Retire (with confirmation text) |
+  | active | draft | Move to setup |
+  | active | retired | Retire (with confirmation text) |
+  | retired | active | Reactivate |
+
+  No self moves; `retired` to `draft` is refused. The write is a compare-and-set retried up to 3 times.
+- Retired languages keep all content. Edits to retired languages are allowed.
+- Delete is refused (409) when the language has language packs (counts by channel given), graphemes, phonemes or
+  words, gameplay documents, or syllables, sentences or snapshots. The Postgres delete locks the row, re-checks
+  references and deletes dependents (overrides and similar) in one transaction.
+- Seed from template (`SeedLanguageFromTemplate.run('en', code)`): the target must be `draft` (checked before and
+  between steps). It copies English words (gloss = text; tags plus `template` unless already present or at 20 tags)
+  and sentences (gloss = text), skipping texts the target already has, so a second run creates nothing. Graphemes,
+  phonemes and syllables are not copied. A missing template language returns zeros.
+- Every write except seeding calls `onChange` (old model rebuild).
+- Ports: `repository`, `listLangContent`, `countPhonics`, `countAppContents`, `countLibrary`, `liveCounts`,
+  `seedFromTemplate`, `onChange`, `now`. `lockLanguageForShare` is exported so other features can insert rows that
+  refer to a language under a `FOR SHARE` lock.
+- MCP tools: section 28.5.
+
+## 13. Phonics: letters, sounds and words (R-10, R-11, R-12)
+
+Folder `src/features/phonics`. Mounts `/api/graphemes`, `/api/phonemes`, `/api/words` (signed-in),
+`/api/public/graphemes`, `/api/public/words` (public).
+
+### 13.1 Routes
+
+All list routes need `?language=`. "Editor" routes refuse contributors with 403.
+
+| Method | Path | Roles | Success | Errors |
+|---|---|---|---|---|
+| GET | `/api/phonemes?language=` | any | 200 by label, then id | none |
+| POST | `/api/phonemes` `{languageCode, label, ipa?}` | editor | 201, `Location` | 400 unknown language; 409 label taken |
+| PATCH | `/api/phonemes/:id` | editor | 200 | 404; 409 |
+| DELETE | `/api/phonemes/:id` | editor | 204 | 404; 409 used by a sound |
+| GET | `/api/graphemes?language=` | any | 200 `Grapheme[]` with sounds | none |
+| POST | `/api/graphemes` `{languageCode, text, notes?}` | editor | 201 | 400; 409 text taken |
+| GET | `/api/graphemes/:id` | any | 200 | 404 |
+| PATCH | `/api/graphemes/:id` | editor | 200 | 404; 409 |
+| DELETE | `/api/graphemes/:id` | editor | 204 | 404; 409 `REFERENCED`; 409 a word uses one of its sounds |
+| PUT | `/api/graphemes/:id/image` (multipart `file`) | editor | 200 `Grapheme` | 400 empty; 404; 413; 415 |
+| GET | `/api/graphemes/:id/image` | any | 200 bytes | 404 |
+| DELETE | `/api/graphemes/:id/image` | editor | 204 (no-op if none) | 404 |
+| GET | `/api/graphemes/:id/usages` | any | 200 `Usage[]` (letter and its sounds) | 404 |
+| GET | `/api/graphemes/:id/sounds/:soundId/usages` | any | 200 (sound and its letter) | 404 |
+| POST | `/api/graphemes/:id/sounds` `{phonemeId}` | editor | 201, `Location` | 400 phoneme not in the language; 404; 409 pair exists |
+| PATCH | `/api/graphemes/:id/sounds/:soundId` `{phonemeId?, sortOrder? 0..1000000}` | editor | 200 | 400; 404; 409 |
+| DELETE | `/api/graphemes/:id/sounds/:soundId` | editor | 204 | 404; 409 `REFERENCED`; 409 used by a word |
+| PUT/GET/DELETE | `/api/graphemes/:id/sounds/:soundId/audio` | PUT, DELETE editor; GET any | 200 / 200 bytes / 204 | 400, 404, 413, 415 |
+| GET | `/api/words?language=` | any | 200 `Word[]` by text | none |
+| POST | `/api/words` `{languageCode, text, segments, gloss?, tags?}` | editor | 201 | 400 unknown language or bad segment; 409 text taken |
+| GET | `/api/words/:id` | any | 200 | 404 |
+| PATCH | `/api/words/:id` | editor | 200 (segments and tags replace) | 400; 404; 409 |
+| DELETE | `/api/words/:id` | editor | 204 | 404; 409 `REFERENCED` |
+| GET | `/api/words/:id/usages` | any | 200 | 404 |
+| PUT/GET/DELETE | `/api/words/:id/audio` | PUT, DELETE editor; GET any | 200 / 200 bytes / 204 | 400, 404, 413, 415 |
+| GET | `/api/public/graphemes/:graphemeId/sounds/:soundId/audio` | public | 200 bytes, strong ETag, 304 | 400 non-UUID; 404 |
+| GET | `/api/public/graphemes/:graphemeId/image` | public | same | same |
+| GET | `/api/public/words/:wordId/audio` | public | same | same |
+
+### 13.2 Rules
+
+- Limits: grapheme text 1 to 100 (NFC, trimmed), notes max 1000; phoneme label 1 to 100, ipa max 100 (`''` means
+  null); word text 1 to 100, up to 100 segment sound ids (repeats allowed, may be empty), gloss max 500, up to 20
+  unique tags of 1 to 40 characters (empty list stored null, returned `[]`).
+- Text and label are unique per language, case-sensitive (409). A letter has at most one sound per phoneme.
+- The language of an entity cannot change. An unknown language is 400 on `languageCode`, re-checked under a language
+  `FOR SHARE` lock in the insert transaction.
+- A sound's phoneme must be in the letter's language. Every word segment must be a sound of a letter in the word's
+  language (400 on `segments[i]`). A new sound's `sortOrder` is the highest plus 1.
+- Delete guards run inside the delete transaction after locking the row: letter (`REFERENCED` if live content uses
+  it or any of its sounds, then 409 if a word uses one of its sounds); sound (`REFERENCED`, then word use); word
+  (`REFERENCED`); phoneme (409 if a sound uses it).
+- Media (`phonics.media.ts`): accepted images `image/png`, `image/jpeg`, `image/webp`; audio `audio/mpeg`,
+  `audio/wav`, `audio/ogg`, `audio/webm` (aliases `audio/mp3`, `audio/x-wav`, `audio/wave`, `audio/vnd.wave`,
+  `video/webm`). Other types 415; empty file 400; audio whose first bytes do not match its type 415. Images get no
+  content check. The file is stored first, then the row records key, type, fingerprint and byte size; a vanished row
+  discards the new object (404); the old object is discarded when its key changes. Deleting a letter, sound or word
+  discards its files (best effort).
+- Authenticated downloads send `Cache-Control: private, no-cache`. Public files send a strong ETag (SHA-256
+  base64url).
+- Every write registers, touches or retires the asset's `library_assets` row in the same transaction (section 14).
+- Library view (`phonics.library-source.ts`): a letter's audio is `linked` only when it has sounds and all have audio;
+  a phoneme's is `linked` when any sound using it has audio; a word's pronunciation is its segments' IPA (or label)
+  joined by spaces.
+- Seeds: base fixtures are English letters `a` to `z` with one phoneme and sound each. `db:seed:ftm` adds Feed The
+  Monster English content from `FTM_SOURCE_DIR` (deterministic ids, adds only what is missing).
+- Ports: `languageExists`, `references.usages` (apps). Postgres options: `countReferences`, `registry`, `lockLanguage`.
+  Exported for other features: `projectReferences` (resolves gameplay references), `lockReferenceTargets`,
+  `countForLanguage`, `librarySource`, `templateWords`, `services.batch` (bulk import writer).
+- Phonics has no MCP tools of its own; its services back the library tools.
+
+## 14. Library (R-10, R-11, R-12, R-13, R-14, R-15)
+
+Folder `src/features/library`. Mounts `/api/library`, `/api/syllables`, `/api/sentences` (signed-in).
+
+### 14.1 Routes
+
+| Method | Path | Roles | Success | Errors |
+|---|---|---|---|---|
+| GET | `/api/library/summary?language=` | any | 200 `{ languageCode, counts{grapheme,phoneme,syllable,word,sentence:{total,missingAudio}}, latestSnapshotId }` | none (unknown language gives zeros) |
+| GET | `/api/library/assets` | any | 200 `{ items, total, limit, offset }` | 400 unknown `usedBy` app |
+| GET | `/api/library/assets/:id` | any | 200 summary, detail and `usedBy` (by app, content, path) | 404 |
+| GET | `/api/library/assets/:id/usages` | any | 200 | 404 unknown or retired |
+| POST | `/api/library/snapshots` `{languageCode}` | editor | 201 with `Location` when new; 200 with `unchanged: true` otherwise | 400 unknown language |
+| GET | `/api/library/snapshots?language&limit&offset` | any | 200 page, newest first | none |
+| GET | `/api/library/snapshots/latest?language=` | any | 200 | 404 no snapshot |
+| GET | `/api/library/snapshots/:id` | any | 200 | 404 |
+| GET | `/api/syllables?language=`, `/api/sentences?language=` | any | 200 by text then id | none |
+| POST | `/api/syllables` `{languageCode, text 1-100}` | editor | 201 | 400; 409 text taken |
+| POST | `/api/sentences` `{languageCode, text 1-500, gloss? <=500}` | editor | 201 | 400; 409 |
+| GET/PATCH/DELETE | `/api/{syllables,sentences}/:id` | PATCH, DELETE editor | 200 / 200 / 204 | 404; 409; 409 `REFERENCED` |
+| GET | `/api/{syllables,sentences}/:id/usages` | any | 200 | 404 |
+| PUT/GET/DELETE | `/api/{syllables,sentences}/:id/audio` | PUT, DELETE editor | 200 / 200 bytes / 204 | 400, 404, 413, 415 |
+
+Assets query: `language` and `type` (`grapheme|phoneme|syllable|word|sentence`) required; `q` (max 100,
+case-insensitive NFC substring); `tag` (max 40, exact, words only); `audio` (`missing|linked`); `usedBy`
+(`any|none|<app id>`); `sort` (`text`, the shared collation then id, default; or `updatedAt` descending); `limit` 1 to
+200 (default 50); `offset` >= 0.
+
+### 14.2 Rules
+
+- **Keys** (`library.keys.ts`): `<languageCode>.<type>.<slug>`. Slug: trim, lowercase, whitespace to `-`, keep only
+  letters, marks, digits, `_` and `-`, collapse `--`, strip leading and trailing `-`, cut to 60 code points. Empty
+  result: `h` + first 8 hex of SHA-256 of the text. Collisions get `-2`, `-3`, and so on.
+- **Registry** (`library.registry.ts`): one `library_assets` row per asset, written in the same transaction as the
+  asset. The key is assigned once and never rewritten; delete sets `retired_at` and keeps the key, so it is never
+  reused. Fingerprints: letter (text, notes, image, ordered sounds; audio over sound audio), phoneme (label, ipa),
+  word (text, gloss, tags, segment ids; audio), syllable and sentence likewise.
+- Syllable and sentence text is unique per language (409). Delete locks the row, refuses with `REFERENCED` when live
+  content uses it, then retires the registry row and discards the audio. An empty patch changes nothing.
+- Reads list only live registry rows. An asset without a registry row (or the reverse) is a server error (500).
+- **Snapshots**: one transaction with a per-language advisory lock. The digest covers the live rows' ids and
+  fingerprints; if it equals the latest snapshot's, that snapshot is returned with `unchanged: true` and nothing is
+  stored. Id `<lang>-<YYYY-MM-DD>.<n>` (UTC day, never before the latest snapshot's day; `n` counts within the day).
+  Items are copies of the registry rows sorted by type and key. Snapshots are immutable. `createdBy` is shown only to
+  editors.
+- Counts: `liveCounts` (used by languages) counts graphemes, phonemes, words and sentences from the registry;
+  `countForLanguage` counts syllables and sentences; the summary counts come from the sources and include syllables.
+- Media limits and types as in section 13.2 (audio only).
+- **Bulk import** (`library_upsert_assets`, MCP only, R-15): see section 28.5. One type per call, 1 to 500 items. A dry
+  run (default) returns `{ created, changed, unchanged, conflicts, planHash }` and takes no locks. Apply needs
+  `dryRun: false` and `expectedPlanHash`; it waits for the process gate (`MCP_UPSERT_CONCURRENCY` slots, FIFO, 15 s,
+  then 409 "Another library import is running"), opens a unit of work that try-locks the language (409 if another
+  import holds it), locks matched rows, re-plans (409 if the hash differs or conflicts appear), resolves references,
+  writes assets, sounds and segments, then registers or touches registry rows. It never deletes and never renames
+  (the natural key is text or label). Updatable fields: phoneme `ipa`; grapheme `notes` and added `sounds`; word
+  `gloss`, `tags`, `segments` (replaced); sentence `gloss`.
+- Ports: `languageExists`, `repository`, `references` (`usages`, `targetApps`, `appExists` from apps), `sources`
+  (phonics supplies grapheme, phoneme, word), `now`, `generateId`. Exports `templateSentences`, `liveCounts`,
+  `countForLanguage`, `services.read.open` (one read of a language's library for checks).
+
+## 15. Engines and slugs (R-16, R-17, R-22)
+
+Folder `src/features/engines`. Mounts `/api/engines`, `/api/engine-slugs`, `/api/core-slugs` (signed-in).
+
+### 15.1 Routes
+
+| Method | Path | Roles | Success | Errors |
+|---|---|---|---|---|
+| GET | `/api/engines` | any | 200 `Engine[]` by slug | none |
+| GET | `/api/engines/:slug` | any | 200 | 404 |
+| PATCH | `/api/engines/:slug` `{orientation?, cacheable?}` (at least one) | editor | 200 | 403; 404 |
+| GET | `/api/engines/:slug/schema` | any | 200 `{ engineSlug, app \| null, schema \| null }` | 404 engine not initialized |
+| GET | `/api/engines/:slug/cores` | any | 200 `Core[]` | 404 |
+| GET | `/api/engine-slugs` | any | 200 reservations with `initialized` and `engine` | none |
+| POST | `/api/engine-slugs` `{slug, confirmed: true}` | any | 201, `Location` | 400 not confirmed; 409 already reserved |
+| GET | `/api/engine-slugs/:slug` | any | 200 | 404 |
+| GET | `/api/core-slugs?engineSlug=` | any | 200 by engine then slug | none |
+| POST | `/api/core-slugs` `{engineSlug, slug, confirmed: true}` | any | 201, `Location: /api/core-slugs/<engine>/<slug>` | 400 engine not initialized or has no core level; 409 reserved |
+| GET | `/api/core-slugs/:engineSlug/:slug` | any | 200 | 404 |
+
+### 15.2 Rules
+
+- Slug: trimmed, `^[a-z0-9][a-z0-9-]*$`, max 64. Reservations are permanent: no rename, delete or reuse.
+- An engine record (`engines`) exists only after the first engine ZIP upload (section 16). Fields: `title`,
+  `urlTemplate`, `userType` (default `child`), `hasCoreLevel` (default false), `orientation` (`portrait`,
+  `landscape`, `auto`; default `portrait`), `cacheable` (default true; changed only by PATCH).
+- A core slug needs an initialized engine with `hasCoreLevel`. Core slugs are scoped per engine.
+- `/schema` returns the schema app linked to the engine (section 19) and its active schema version: `app` is null
+  when no app is linked; `schema` is null when the app has no version.
+- PATCH calls `onChange('engine settings changed')`.
+- Ports: `repository`, `onChange`, `gameplaySchemaOf(slug)` (wired to `apps.service.engineSchema`), `now`.
+- Fixtures: engines `crwp` (three-tier) and `ftm` (two-tier), slug `letter-trace` reserved only, cores `my-family` and
+  `the-cat`.
+
+## 16. Content items: uploads and versions (R-18, R-19, R-20, R-26, R-35)
+
+Folder `src/features/content-items`. Mount `/api/content-items` (signed-in).
+
+### 16.1 Routes
+
+| Method | Path | Roles | Session-only | Success | Errors |
+|---|---|---|---|---|---|
+| POST | `/` (multipart) | any | no | 201 new or 200 replay, `Location: /api/content-items/<id>`, `UploadResult` | see 16.2 |
+| GET | `/?kind&status&engineSlug&langCode` | any | no | 200 `ContentItem[]`, newest first | none |
+| GET | `/superseded` | any | no | 200 `{ scanned, freedBytes, items }` | none |
+| DELETE | `/superseded` | editor | no | 204 | none |
+| GET | `/:id` | any | no | 200 | 404 |
+| GET | `/:id/icon` | any | no | 200 PNG, `Cache-Control: private, max-age=300` | 404 no icon |
+| POST | `/:id/previews` `{channel?}` | any | no | 201, `Location: /api/previews/<token>/`, `Preview` | section 17 |
+| PATCH | `/:id` `{versionNotes <=2000}` | editor | no | 200 | 404 |
+| DELETE | `/:id?force=true` | editor | no | 204, or 200 `{item, publicFilesKept: true, message}` when forced on a live version | 404; 409 `VERSION_IS_LIVE` `{liveRevision}` |
+| POST | `/:id/promotion` | editor | yes | 200 `{ item, replaced }` (old model) | 403; 404 |
+| POST | `/:id/demotion?dryRun=` | editor | yes | 200 `{ dryRun, item, cascaded }` (old model) | 403; 404; 409 not in production |
+
+### 16.2 Upload rules (`content-items.uploads.ts`)
+
+- Multipart fields: `file` (the ZIP, magic `PK\x03\x04` or `PK\x05\x06`) and `icon` (PNG signature). Form fields by
+  `kind` (strict; empty strings count as absent; `versionNotes` defaults to `''`):
+
+  | kind | Fields |
+  |---|---|
+  | `engine` | `engineSlug`, `versionNotes`, `title?` <=200, `urlTemplate?` <=500, `userType?` <=32, `hasCoreLevel?` `true\|false`, `orientation?` |
+  | `core` | `engineSlug`, `bookSlug`, `versionNotes`, `bookTitle?` <=200 |
+  | `lang` | `engineSlug`, `langCode` (lowercased, 1-64), `bookSlug?`, `versionNotes` |
+
+- Errors: 400 `BAD_REQUEST` (missing `file`, not a ZIP, icon on a non-language upload, icon not PNG, language upload
+  without icon, engine slug not reserved or not initialized, new engine without `title` and `urlTemplate`, `core` on
+  an engine without core level, core slug not reserved, language pack on a core-level engine without `bookSlug`,
+  `bookSlug` on a two-tier engine, unknown language, any refused pack entry); 403 (contributor changing an existing
+  engine's settings or a book's title); 409 (pack keys already exist; idempotency conflicts); 413; 415 not multipart;
+  503 (content store write, checksum or manifest failure; shutdown; private store failure).
+- Engine upload: the first creates the engine record (needs `title`, `urlTemplate`); later ones may change `title`,
+  `urlTemplate`, `userType`, `hasCoreLevel`, `orientation` (not by contributors). Core upload creates or updates the
+  book record (title = `bookTitle`, else the existing title, else the slug). Language upload needs an existing
+  language; a book slug only needs to be reserved.
+- Version numbers count per slot (`kind`, engine, book, language) through `content_item_versions`, allocated before
+  extraction, so a failed upload leaves a gap. New versions have status `development`.
+- **Idempotency-Key** (optional header, 1 to 200 visible ASCII characters, scoped per uploader): claimed before the
+  body is read. A pending claim answers 409 with `Retry-After: 5`; a claim older than 15 minutes can be taken over and
+  the original request is fenced out. A finished key with the same fingerprint (kind, engine, book, language) replays
+  the item (200, `deduped: true`, `requirements: null`); a different fingerprint is 409. Any failure releases the
+  claim.
+- **Extraction** (`content-items.packs.ts`, at most 2 at once per process): every entry is classified before any write.
+  Skipped: folders, `__MACOSX/`, `.DS_Store`, `Thumbs.db`, empty files. Refused: symlinks, encrypted entries, bad
+  paths (backslash, `?`, `#`, control characters, empty or dot segments), segments over 255 bytes, keys over 1024
+  bytes, duplicates, NFC or case clashes, file-and-folder clashes, more than `PACK_MAX_FILES`, more than
+  `PACK_MAX_BYTES`, no files. Files are written create-only, up to 16 at once, hashed (MD5 and SHA-256) and checked
+  against CRC32 and the store's checksum. The shallowest `index.html` and root or `static/js/` `.js` files have
+  root-relative URLs rewritten to `./`. The manifest (section 23.3) is validated and written last. On failure every
+  written key is deleted (manifest first).
+- Order: extract pack, store public icon, store private ZIP and icon, fence, apply engine or book settings, insert the
+  row (stores `packBytes`, `packFileCount`, `iconBytes`, `iconSha256`). The settings change is not atomic with the
+  insert.
+- **Requirements file** (engine and core uploads only): `asset-requirements.json` at the ZIP root or one folder down
+  is read before extraction and saved after the insert as a version waiting for an admin (section 20). The answer's
+  `requirements` is `{outcome:'none'}`, `{outcome:'saved'|'unchanged', revision}` or
+  `{outcome:'invalid'|'error', message}`; null for language packs and replays. It never fails the upload.
+- `autoAddedTo` is always null (uploads no longer touch manifests).
+
+### 16.3 Version rules
+
+- **Superseded**: status `development`, not one of the 2 newest of its slot (ties by id), and not used by the live
+  revision or the last 10 revisions. Removal records pending deletions, deletes rows and private files, then, unless a
+  publish is running, deletes public files no recent revision uses, and sweeps older pending deletions.
+  `freedBytes` sums ZIP sizes.
+- **Delete one version**: refused with `VERSION_IS_LIVE` when the live revision uses it, unless `force=true`. Public
+  files are kept while a publish runs or a recent revision uses the version; otherwise they are removed (manifest
+  first, then files, then icon). A pending row stays until all public deletes succeed.
+- **Version notes**: PATCH replaces them (empty clears).
+- **Channels (old model)**: promote makes a version `production` and returns the previous production version of its
+  slot to `development`; demote cascades (an engine takes its production cores and language packs; a book takes its
+  production language packs; `dryRun` only reports). Both call `onChange`.
+- Ports: `packReferences()` (from revisions: live revision, live set, recent set, `publishRunning`),
+  `pendingDeletions`, `engines`, `languages`, `objects`, `contentObjects`, `languageExists`, `readPackage`,
+  `createPreview`, `claims`, `packLimits`, `shutdownSignal`, `onChange`, `logger`.
+- `db backfill-packs` (`src/shared/db/backfill-packs.ts`, CLI only) extracts packs and copies icons for older rows
+  that lack them.
+- MCP tools: section 28.5 (no upload tool; uploads are REST only).
+
+## 17. Previews (R-20)
+
+Folder `src/features/previews`. Created through `POST /api/content-items/:id/previews`; served at `/api/previews`
+(public, exempt from the general rate limit).
+
+| Method | Path | Success | Errors |
+|---|---|---|---|
+| GET | `/:token` | 302 to `/api/previews/<token>/` | 404 |
+| GET | `/:token/` | 200 entry `index.html` | 404 unknown or expired token; 409 no `index.html` in the package, or its ZIP is missing from storage |
+| GET | `/:token/*path` | 200 file, `Access-Control-Allow-Origin: *` | 404 "No such file in this preview" |
+
+- Token: 32 random bytes base64url (43 characters); any other shape is 404. TTL 30 minutes; an expired row is deleted
+  on read (404 "This preview does not exist or has expired").
+- Create: only for language packs (400 otherwise); 404 unknown item; 409 when the engine is not initialized or the
+  channel has no engine or book pack. The ZIP set (engine, book, language) is chosen by the **old channel model**
+  (`activeItems(channel)`, default `development`): production version, or the highest development version.
+- `Preview` = `{ token, title, engineTitle, bookSlug, langCode, channel, orientation, entryQuery, entryUrl,
+  expiresAt, zips[{name,size}] }`. `title` joins engine, book and language titles with a spaced em dash.
+  `entryQuery` comes from the engine's URL template.
+- Serving reads the private ZIPs and extracts them in memory (later ZIPs overwrite earlier ones; at most 512 MiB and
+  20000 files, else 409), rewrites `index.html` (root paths, a console bridge posting `cr-preview-log` messages to the
+  parent), and caches up to 8 packages per process. It does not use the extracted public packs.
+- Headers: `Content-Security-Policy: sandbox allow-scripts allow-pointer-lock allow-popups; default-src 'self'
+  'unsafe-inline' 'unsafe-eval' data: blob:; frame-ancestors 'self'`, `X-Frame-Options: SAMEORIGIN`,
+  `Cache-Control: no-store`, `Referrer-Policy: no-referrer`. The sandbox gives an opaque origin, so cookies are not
+  sent. Preview tokens are redacted in logs.
+
+## 18. Activity library (R-21)
+
+Folder `src/features/activity-library`. Mount `/api/activity-library` (signed-in), read-only, any role.
+
+| Method | Path | Success | Errors |
+|---|---|---|---|
+| GET | `/` | 200 `{ engines: ActivityEngine[] }` | none |
+| GET | `/:engine` | 200 engine detail: settings, versions, requirements summary, books with versions and requirements | 404 |
+| GET | `/:engine/languages/:code?book=` | 200 language tier detail: versions, the app (key, state, title, visible, problems, packs), library check | 404 |
+
+- The tree is the union of engine records, reserved slugs and uploaded items; books likewise. `kind` is `book-player`
+  when the engine has a core level (or has books without a record), else `game`. Each tier lists `count` and `newest`
+  (chosen by the language-apps live-version rule). Engines and books sort by title, languages by display name.
+- Ports: `engines`, `contentItems`, `languageNames()`, `requirementsOf(scope)`, `appOf(code, appKey)`,
+  `checkApp(app, code)`.
+- No web screen uses it at `934e6fe` (PRD R-21).
+
+## 19. Apps: schemas and gameplay data (R-22, R-23, R-24, R-25)
+
+Folder `src/features/apps`. Mounts `/api/apps` (signed-in, 5 MB JSON) and `/api/public/contents` (public, any
+origin).
+
+### 19.1 Routes under `/api/apps`
+
+| Method | Path | Roles | Success | Errors |
+|---|---|---|---|---|
+| GET | `/` | any | 200 `AppSummary[]` by name | none |
+| POST | `/` `{name, url, schema?, definition?, engineSlug?}` | admin | 201, `Location` | 400 unknown engine; 409 `ENGINE_ALREADY_LINKED`; 422 `SCHEMA_DEFINITION_INVALID`, `IMPORT_FAILED`; 409 name taken |
+| GET | `/:id` | any | 200 `App` | 404 |
+| PATCH | `/:id` `{name?, url?, schema?, engineSlug? \| null}` | admin | 200 | 404; 400; 409 `ENGINE_ALREADY_LINKED`; 422; 409 name and schema save codes |
+| POST | `/:id/schema/reload` (deprecated) | admin | 200 | 404; 422 `SCHEMA_FETCH_FAILED`, `IMPORT_FAILED`, `SCHEMA_DEFINITION_INVALID`; 409 save codes |
+| DELETE | `/:id` | admin | 204 | 404; 409 still has contents |
+| GET | `/:id/schema` | any | 200 active `SchemaVersion` | 404 |
+| GET | `/:id/schema/versions` | any | 200 summaries, newest first | 404 |
+| GET | `/:id/schema/versions/:revision` | any | 200 | 404 |
+| POST | `/:id/schema/versions` `{definition, baseRevision, importedFrom?}` | admin | 201 `Location` (new) or 200 (identical to latest) | 404; 422 `SCHEMA_DEFINITION_INVALID`; 409 `SCHEMA_REVISION_CONFLICT`, `SCHEMA_VERSION_TAKEN`, `SCHEMA_VERSION_NOT_GREATER` |
+| POST | `/:id/schema/versions/:revision/activate` | admin | 200 | 404; 409 `ACTIVATION_BLOCKED` `{revision, blocking}` |
+| GET | `/:id/schema/versions/:revision/readiness` | any | 200 `{revision, active, ready, blocking}` | 404 |
+| GET | `/:id/schema/activations` | any | 200 log, newest first | 404 |
+| POST | `/:id/schema/check` `{definition}` | admin | 200 check result (never 422) | 404 |
+| POST | `/:id/schema/import` `{from:'upload', schema} \| {from:'app-url'}` | admin | 200 import result (saves nothing) | 404; 422 `SCHEMA_FETCH_FAILED`, `IMPORT_FAILED` |
+| GET | `/:id/contents?lang=` | any | 200 summaries by name, language, id | 404 |
+| POST | `/:id/contents` `{name, langCode, data, schemaRevision?}` | editor | 201, `Location` | 404; 400 unknown language; 422 `SCHEMA_REVISION_UNKNOWN`, `CONTENT_INVALID`; 409 name taken |
+| GET | `/:id/contents/:contentId?schemaRevision=` | any | 200 | 404 |
+| GET | `/:id/contents/:contentId/versions` | any | 200 newest first | 404 |
+| GET | `/:id/contents/:contentId/versions/:versionId` | any | 200 | 404 |
+| POST | `/:id/contents/:contentId/versions/prepare` `{schemaRevision, fromVersionId?}` | editor | 200 `{ok, issues, data, basedOnVersionId}` (stores nothing) | 404; 422 `SCHEMA_REVISION_UNKNOWN`, `CONTENT_VERSION_UNKNOWN` |
+| POST | `/:id/contents/:contentId/resolve` `{schemaRevision?}` | editor | 200 | 404; 422; 409 `CONTENT_VERSION_MISSING` |
+| PATCH | `/:id/contents/:contentId` `{name?, langCode?, data?, schemaRevision?, basedOnVersionId?}` | editor | 200 | 404; 400; 422; 409 |
+| DELETE | `/:id/contents/:contentId` | editor | 204 | 404 |
+
+Sending `schema` on create or PATCH adds `Deprecation: @1792627200` and a `Link` header to the versions route. Reload always adds them.
+
+### 19.2 Public route
+
+`GET /api/public/contents/:contentId`: `Cache-Control: no-store`, any origin. 200 with the document and
+`X-Content-Schema-Version` when served from a version. 400 non-UUID; 404 unknown content or app; 409
+`CONTENT_VERSION_MISSING` (no version for the active schema); 409 `CONTENT_NOT_RESOLVED` (references without a
+resolved snapshot). An unresolved reference is never served. Anyone with the UUID can read it.
+
+### 19.3 Rules
+
+- **Apps**: name 1 to 100, unique. `url` absolute http(s), max 2048, no userinfo. The schema URL is
+  `<url directory>/content-schema.json`. Fetch: GET, no credentials, 10 s total, 5 MB, at most 3 redirects, http(s)
+  only. Creating with `definition` saves and activates revision 1 (source `builder`); with `schema` (deprecated) imports
+  it (`import-upload`); with neither, the app is schemaless (`schemaStatus` needs import).
+- **Engine link** (R-22): at most one app per engine and one engine per app (409 `ENGINE_ALREADY_LINKED`
+  `{engineSlug, appId, appName}`); the engine must be initialized (400); `null` unlinks.
+- **Schema versions** (R-23): immutable, numbered 1, 2, ... per app, with a unique semver `schemaVersion`. Save order:
+  same string and same definition as the latest returns 200 `created: false`; definition errors 422; `baseRevision`
+  not the latest 409 `SCHEMA_REVISION_CONFLICT`; string used 409 `SCHEMA_VERSION_TAKEN`; string not greater 409
+  `SCHEMA_VERSION_NOT_GREATER` `{latestSchemaVersion, suggested}`. Saving never activates except the first version.
+- **Definition format** `cms-definition/1` (`apps.definition.ts`, `apps.compile.ts`, `apps.guardrails.ts`): limits 5000
+  nodes, 200 named definitions, keys up to 200 characters, 1 to 500 enum values, unions of 2 to 4 options, patterns up
+  to 512 characters that compile with `u` and pass a ReDoS check, depth warning from 4 and error above 8, 100k
+  expansion budget. Reference kinds `grapheme`, `word`, `sound`. Compiles to an authoring schema (references as
+  `{type, id}` with `x-cms-ref`) and a public schema.
+- **Breaking changes** (`apps.versioning.ts`): changes are classed breaking (field removed, now required, type changed,
+  constraint tightened, enum value removed, and others) or additive. Suggested bump: `major`, `minor`, `patch` or
+  `none` (`initial`, 1.0.0, for the first). A version that bumps less than suggested gets a non-blocking warning.
+- **Import** (`apps.import.ts`): JSON Schema 2020-12; the root must be an object or map; unmodelled constructs become
+  `raw` fragments with warnings. Import never saves.
+- **Activation**: locks the app; activating the active version records nothing; refused (409 `ACTIVATION_BLOCKED`)
+  while any document lacks a live version for the target or has an unadopted edit from the previous release. On
+  success it updates the app's mirror columns and each document's mirror, and appends to the activation log.
+- **Gameplay documents** (R-24): unique per app, language and name; the language must exist (re-checked under a
+  `FOR SHARE` lock). A schemaless app refuses documents (422). Each data write validates against the target schema
+  version (Ajv 2020, strict, all errors, at most 50 issues listed) and stores an immutable content version (source
+  `editor`, `re-resolve` or `adopted`). A rename alone writes no version. The live version is the newest per document
+  and schema version; the served version is the live one for the active schema. `basedOnVersionId` must belong to the
+  document but need not be the newest (last write wins).
+- **References**: `{type, id}` values at reference nodes. Each is projected in the document's language through phonics;
+  missing gives `REFERENCE_NOT_FOUND`, another language `REFERENCE_WRONG_LANGUAGE` (both inside 422
+  `CONTENT_INVALID`). Referenced rows are locked `FOR SHARE` in the write; a reference row with a SHA-256 fingerprint
+  is stored per reference. The resolved snapshot replaces each reference with its projection, with `...Url` values
+  made absolute (public URLs from section 13).
+- **Prepare** copies a version for another schema revision and checks it without storing. **Resolve** re-validates the
+  live version, re-resolves references and stores a new version.
+- **Adoption** (`apps.startup.ts`): writes of the previous release (documents without a version, or edited since the
+  last sync) are adopted as versions at start-up and before the next write.
+- Deleting an app requires no documents; deleting a document removes its versions and reference rows. No soft delete.
+- Ports: `languageExists`, `engineExists`, `projectReferences` (phonics), `fetchSchema`. Exposes
+  `references.usages`, `references.targetApps`, `references.appExists`, `references.count`, `service.engineSchema`,
+  and `countReferencesIn(tx, ...)`, `countAppContentRows(tx, lang)` for other features' transactions.
+- Ids: UUID v4. Schema and activation operations have no MCP tools.
+
+## 20. Requirements (R-26, R-27)
+
+Folder `src/features/requirements`. Mount `/api/requirements` (signed-in). Every route exists twice: under base
+`/:slug` (an engine's list) and `/:slug/cores/:core` (a book's list). `slug`, `core` 1 to 64 characters.
+
+### 20.1 Routes
+
+| Method | Path (after base) | Roles | Success | Errors |
+|---|---|---|---|---|
+| GET | `` | any | 200 list in force | 404 "No requirements for ..." |
+| POST | `` `{note, rules, baseRevision?}` | admin | 201 `VersionView` (no `Location`) | 400; 404 unknown engine or book; 409 `REQUIREMENTS_REVISION_CONFLICT` `{latestRevision}`; 409 concurrent save |
+| GET | `/versions` | any | 200 `{ versions }`, newest first | 404 |
+| GET | `/versions/:revision` | any | 200 | 404 |
+| POST | `/versions/:revision/activate` | admin | 200 | 404 |
+| GET | `/log` | any | 200 `{ entries }` | 404 |
+| GET | `/check?language=` | any | 200 `CheckResult` | 400; 404 |
+| POST | `/dry-run` `{language, rules}` | admin | 200 `CheckResult` (stores nothing) | 400; 404 |
+| POST | `/import` `{formatVersion: 1, note, rules}` | admin | 201 new version or 200 equal to an existing one, body `{...VersionView, created}` | 400; 404 |
+
+### 20.2 Rules
+
+- Versions are numbered per scope and never updated; `source` is `admin`, `import` or `package`. The active version is
+  the latest activation row. Revision 1 activates itself when saved by an admin or imported by hand; package versions
+  never activate themselves. Activating the active version logs nothing.
+- In force: an engine's active version, else its built-in draft (`requirements.sets.ts`; only `ftm` has one); a book's
+  active version only.
+- Rule (`requirements.validation.ts`): `key` `^[a-z0-9][a-z0-9-]*$` max 64, unique in the list; `label` 1 to 200;
+  `assetType` (library type); `filter { tag? (words only, 1-40), usedBy? any|none|<app id> }`; `minCount` 0 to 100000;
+  `allMustPass?`; up to 20 validations, each type once: `audioRequired`, `maxTextLength {max 1-1000}`,
+  `maxStones {max 1-100}` (words only), each with severity `blocking` or `warning`. At most 100 rules. An engine list
+  needs at least one rule.
+- Import: if the rules equal any existing version's rules, that version is returned (`created: false`).
+- Package files (from uploads, section 16.2): `asset-requirements.json`, at most 64 kB packed and 1 MB unpacked.
+- Check (R-27): merge the engine's and the book's lists (a book rule with the same key replaces the engine rule in
+  place; others are appended). Items are read from the library (200 per page) by type, tag and `usedBy`. Per rule:
+  `matching` = items found; an item passes unless it fails a blocking validation; `needed` = `minCount`, or
+  `max(minCount, matching)` with `allMustPass`; `short` = `max(0, needed - passing)`; status `blocking` if short,
+  else `warnings` if any item failed any validation, else `complete`. Failures list each item with its failed checks
+  and measured value (grapheme count, stone count, or null). Overall status is the worst rule's; no list at all is
+  `no-requirements`.
+- Ports: `library.list`, `wordSegments(lang)`, `languageExists`, `engineExists`, `coreExists`, `appExists`,
+  `repository`. Exposes `openPackage`, `checkAssets` (keeps matched item ids), `get`, `check`.
+- MCP tools (read only): section 28.5.
+
+## 21. Language apps (R-29, R-30)
+
+Folder `src/features/language-apps`. Mount `/api/languages` (signed-in, third router).
+
+### 21.1 Routes
+
+| Method | Path | Roles | Success | Errors |
+|---|---|---|---|---|
+| GET | `/:code/apps` | any | 200 `LanguageAppList` | 404 |
+| PUT | `/:code/apps/order` `{appKeys (<=500)}` | editor | 200 list | 400 "must name each of the language's apps that are not removed exactly once"; 404 |
+| PUT | `/:code/apps/:appKey/state` `{state: on\|off\|removed}` | editor | 200 list | 404 language or app |
+| PUT | `/:code/apps/:appKey/title` `{title (<=200) \| null}` | editor | 200 list | 404 |
+| DELETE | `/:code/apps/:appKey/override` | editor | 204 | 404 |
+
+`appKey` is `<engine>` or `<engine>:<book>` (max 200).
+
+### 21.2 Rules
+
+- The list is built (`language-apps.builder.ts`, `assemble.ts`) from the language's packs: one app per (engine, book)
+  group of language packs. The live version of each pack (language, engine, book) is the highest version whatever its
+  channel, ties by id (`pickLiveVersion`). An override with no language pack shows no app.
+- App fields: `appKey`, `appId` (`<engine>[:<book>]::<lang>`), `engine`, `book`, `packs` (only existing slots, with
+  `size` = `packBytes`), `icon` (from the language pack: bytes and SHA-256, or null), engine settings (`orientation`,
+  `userType` or null, `cacheable`, `urlTemplate`, `url` with `{lang}` and `{book}` filled), `defaultTitle` (engine or
+  book title, else slug), `title` (override or default), `isDefaultTitle`, `order`, `state` (default `on`),
+  `problems`, `visible` (state `on` and no problems). The list has `visibleCount`.
+- Problems, in order: `missing-runtime` (`engine-record` or `engine-pack`); `invalid-engine-settings` (`userType` not
+  child, parent or both; `url` with `{book}` unfilled, an unknown placeholder, or not absolute http(s));
+  `missing-book-pack`; `missing-icon`; `pack-not-ready` (a chosen pack with no `packBytes`).
+- Sort: apps with a saved order first (ascending), then title (shared collation), then key. Removed apps stay listed,
+  not visible.
+- Overrides: a change is merged into the stored row; a blank title becomes null; a row equal to the default (on, no
+  title, no order) is deleted; otherwise it is upserted with `updatedBy` (email) and `updatedAt`. Reorder must name
+  every app that is not removed exactly once; positions become 1, 2, ...; only changed rows are written, in one
+  transaction. Reset deletes the row. `updatedBy` and `updatedAt` are not returned by the API.
+- Ports: builder (`contentItems.findAll`, `engines.findAll`, `engines.findCores`, `overrides.findByLanguages`);
+  overrides (`repository`, `builder.build`, `languageExists`, `now`). The builder's `buildAll` is used by publish and
+  `build` by language assets and the activity library.
+
+## 22. Language assets (R-28)
+
+Folder `src/features/language-assets`. Mount `/api/languages` (signed-in, second router).
+
+| Method | Path | Roles | Success | Errors |
+|---|---|---|---|---|
+| GET | `/:code/assets` | any | 200 `LanguageAssets` | 404 'Unknown language "x"' |
+
+- Builds the language's app list and checks each **visible** app against its requirements (engine plus book scope),
+  reading the library once. A check that throws an app error becomes status `check-failed`; other errors propagate.
+- The asset set is the union of the keys matched by any successful check and every grapheme and word referenced by
+  live gameplay documents, each once, sorted by key in code-unit order, with `type` and `size` (bytes of its files, or
+  null when unknown). `estimate { bytes, unknownSizes, note }` sums known sizes.
+- Per-app results: `{ appId, engine, book, title, status (complete|warnings|blocking|no-requirements|check-failed),
+  message, rules }`.
+- `published` is true when the language is `active` and has a visible app.
+- Informs only: Publish lists the set in the language file but never refuses because of a check.
+- Ports: `language(code)`, `apps.build`, `checkApp` (requirements `checkAssets`), `library.open`. No MCP tools.
+
+## 23. v2 format (R-31)
+
+Folder `src/features/v2-format`. JSON Schemas in `src/features/v2-format/schema/` are the contract; examples in
+`examples/`. This is the format the Curious Reader app reads (section 32).
+
+### 23.1 `static/v2/index.json`
+
+```json
+{
+  "schemaVersion": 2,
+  "revision": 12,
+  "publishedAt": "2026-12-07T10:00:00.000Z",
+  "languages": [
+    { "code": "en", "name": "English", "nativeName": "English", "englishName": "English",
+      "script": "Latin", "direction": "ltr", "appCount": 3 }
+  ]
+}
+```
+
+- `schemaVersion` is the constant 2. `revision` >= 1. `publishedAt` ISO UTC ending in `Z` (real calendar day).
+- Language: `code` slug `^[a-z0-9][a-z0-9-]*$`; `name` (= display name), `nativeName`, `englishName`
+  (= `languageInEnglishName`), `script` non-empty; `direction` `ltr|rtl`; `appCount` >= 1.
+- Order: by `englishName` with `Intl.Collator('en', {sensitivity: 'base'})` (ignores case, accents, width), ties by
+  code in code-unit order, no duplicate codes (`v2-format.order.ts`).
+
+### 23.2 `static/v2/languages/<code>.json`
+
+```json
+{
+  "schemaVersion": 2,
+  "revision": 12,
+  "langCode": "en",
+  "apps": [
+    { "id": "crwp:the-cat::en", "engine": "crwp", "book": "the-cat", "title": "The Cat",
+      "url": "https://example.org/crwp/?lang=en&book=the-cat", "orientation": "portrait",
+      "userType": "child", "cacheable": true,
+      "icon": { "path": "static/icons/<langPackId>.png", "size": 1234, "sha256": "<64 hex>" },
+      "packs": [ { "kind": "engine", "id": "<itemId>", "size": 100 },
+                 { "kind": "core", "id": "<itemId>", "size": 100 },
+                 { "kind": "lang", "id": "<itemId>", "size": 100 } ] }
+  ],
+  "assets": [ { "key": "en.grapheme.a", "type": "grapheme", "size": 2048 } ]
+}
+```
+
+- App `id` = `<engine>[:<book>]::<langCode>`, unique, equal to `appId(engine, book, langCode)`. `book` slug or null.
+  `title` non-empty. `url` matches `^https?://[^\s{}]+$`. `orientation` `portrait|landscape|auto`. `userType`
+  `child|parent|both`. `icon.path` `static/icons/<itemId>.png`, `size` >= 1, `sha256` 64 lowercase hex.
+- `packs`: exactly one `engine`, exactly one `lang`, one `core` when `book` is set and none otherwise. Pack `id` is an
+  item id (`^[A-Za-z0-9][A-Za-z0-9_-]*$`), `size` >= 0.
+- `apps` order is the display order.
+- `assets` (optional): `key`, `type` (`grapheme|phoneme|syllable|word|sentence`), `size` (>= 0 or null); sorted by key
+  in code-unit order, no duplicates. Informational; no download paths.
+
+### 23.3 Pack manifest `static/packs/<id>/manifest.json`
+
+`{ itemId, version (>=1), patchVersion: "2", indexRel (path or ""), files: [{ path, size, md5 (32 hex), sha256
+(64 hex) }], totalBytes }`. Files live at `static/packs/<id>/files/<path>`. Written by uploads, never by publish.
+
+### 23.4 Versioning and validation
+
+- Adding an optional field keeps version 2; removing, renaming or changing a field's meaning needs version 3. Readers
+  must ignore unknown fields; the writer schemas are strict (`additionalProperties: false`).
+- `createV2Validator` compiles the three schemas with Ajv 2020 (strict, all errors) and adds writer checks: real day,
+  language order, unique codes, app ids, unique app ids, asset order, unique asset keys. It does not cross-check
+  `appCount` or `revision` between files.
+- Paths (`v2-format.paths.ts`): `indexPath()`, `languagePath(code)`, `packManifestPath(id)`, `iconPath(id)`,
+  `packFilePath`; `assertContentKey` guards every content store key.
+
+## 24. v2 publish generator (R-31, R-32)
+
+Folder `src/features/v2-publish` (no routes). `generateV2Files(snapshot: V2Snapshot, validator: V2Validator = createV2Validator())` (`v2-publish.generate.ts`). The revision number and `publishedAt` come from the snapshot:
+
+- Checks the snapshot (codes are slugs, unique, each app list matches its language).
+- Includes a language when `isPublishableLanguage`: status `active` and at least one visible app. Includes only
+  visible apps, in builder order.
+- A visible app missing engine settings, URL, user type, icon or a pack size raises `V2GenerateError`.
+- Output order: language files in index order, then `index.json`. Every file is validated; the first failure raises
+  `V2GenerateError`, which revisions turn into 422 `V2_INVALID_FILE`.
+- It returns only the files (`V2Files`). The revisions service works out `summary` = `{ languageCount, appCount }` with `summaryOf(index)`.
+
+## 25. Revisions: publish, preview, rollback (R-28, R-32, R-33, R-34)
+
+Folder `src/features/revisions`. Mount `/api/revisions` (signed-in).
+
+### 25.1 Routes
+
+| Method | Path | Roles | Session-only | Success | Errors |
+|---|---|---|---|---|---|
+| POST | `/` (body absent or `{}`) | editor | yes | 201, `Location: /api/revisions/<n>`, `Revision` | 415; 409 `PUBLISH_RUNNING`; 422 `V2_INVALID_FILE`, `NOTHING_TO_PUBLISH`, `MISSING_FILES`; 503 `STORAGE_UNAVAILABLE`, `PUBLISH_INTERRUPTED`, `PUBLISH_WRITE_FAILED`; 409 `PUBLISH_TAKEN_OVER`; 400 body not empty; 500 |
+| POST | `/:number/rollback` | editor | yes | 201, `Location` of the new revision | 400 bad number or body not empty; 404; 409 `ROLLBACK_TARGET_NOT_PUBLISHED` `{number, state}`; 409 `ROLLBACK_TARGET_LIVE`; then the publish errors except `NOTHING_TO_PUBLISH` |
+| GET | `/?limit=1-200&offset=` | any | no | 200 `{ items, total, limit, offset }`, newest first | 400 |
+| GET | `/live` | any | no | 200 `{ live: Revision \| null, running: {number, startedBy, startedAt, releasesAt} \| null }` | none |
+| GET | `/preview` | any | no | 200 `RevisionPreview` (writes nothing) | 422 `V2_INVALID_FILE` |
+| GET | `/:number?include=json` | any; `include=json` admin | no | 200 `RevisionDetail` (files in write order) | 400 bad number or `include` value; 403 non-admin with `include=json`; 404 |
+
+`:number` matches `^[1-9]\d{0,8}$`. A body that is present and not JSON is 415. List items return `error` as
+`{code, message}` only.
+
+### 25.2 Publish flow (`revisions.service.ts`)
+
+1. **Lock**: in one transaction, running rows older than 10 minutes become `failed` with `PUBLISH_TIMED_OUT`; if a
+   running row remains, refuse with 409 `PUBLISH_RUNNING` `{number, startedBy, startedAt, releasesAt}`; else insert
+   `max(number) + 1` as `running`. The partial unique index enforces one running row; a unique violation is retried up
+   to 3 times.
+2. **Snapshot** (`revisions.snapshot.ts`): all languages, every language's app list (`buildAll`), and for each
+   publishable language its asset set (a failure is logged and the file goes out without `assets`). Not one
+   transaction.
+3. **Generate** (section 24) with the new number and `publishedAt` = now. No languages: 422 `NOTHING_TO_PUBLISH`.
+4. **Check files exist**: for every app in every language file, each pack's `static/packs/<id>/manifest.json` and the
+   icon, in batches of 8. A storage error is 503 `STORAGE_UNAVAILABLE` (nothing written); missing files are 422
+   `MISSING_FILES` with entries `{path, kind (lang-pack|engine-pack|core-pack|icon), langCode, appId, engine,
+   packId}`. `assets` are not checked.
+5. **Write**: fence (shutdown aborted: 503 `PUBLISH_INTERRUPTED`; revision no longer held: 409 `PUBLISH_TAKEN_OVER`),
+   write every language file, fence again, write `index.json` last. Each file is `application/json` with
+   `Cache-Control: public, max-age=60`. A failed write is 503 `PUBLISH_WRITE_FAILED`; language files already written
+   stay.
+6. **Purge**: `purger.purge([index, ...language paths])`. The only purger is a no-op (CLT-216). A purge error adds a
+   `CDN_PURGE_FAILED` warning and does not fail the publish.
+7. **Record**: set `published`, `finishedAt`, `files` (`[{path, json}]` in write order), `summary`, `warnings`,
+   conditioned on still `running` (else 409 `PUBLISH_TAKEN_OVER`). Any error during the attempt records `failed` with
+   `{code, message, details}`; unexpected errors are stored as `INTERNAL_ERROR` and answer 500.
+
+The live revision is the published revision with the highest number. Each revision records the content target name
+(`bucket`: the GCS content bucket, `local` or `memory`).
+
+### 25.3 Preview (R-33)
+
+Loads the snapshot, generates with revision live + 1 and compares with the live revision's files
+(`revisions.diff.ts`). Response: `{ comparedTo: {number, rollbackOf} | null, summary, anythingToPublish, changes,
+problems }`.
+
+- `changes`: per language (by code) `added`, `dropped` (with `reason`: `deleted`, `not-active`, `no-visible-apps`) or
+  `changed` (fields `name`, `nativeName`, `englishName`, `script`, `direction`, `assets`), each with app changes
+  `{appId, title, change, titleChange, packs[{kind, from:{id,version}|null, to}], fields}` and an `order` change when
+  the shared apps' order differs. `revision` and `publishedAt` never count.
+- `problems`: `{langCode, appId, problem}` for each problem of each app with state `on` in an `active` language.
+- `anythingToPublish` = at least one language and at least one change.
+
+### 25.4 Rollback (R-34)
+
+- The target must exist, be `published` with files, and not be live. A rollback of a rollback is allowed.
+- The stored set must be exactly one `index.json` plus `static/v2/languages/<code>.json` files whose `langCode`
+  matches the path. Files are restamped (`revision` = new number; `publishedAt` on the index = start time),
+  re-validated, existence-checked and written like a publish (language files, then index). The new row has
+  `rollbackOf` = target.
+- Warning `RESTORED_INACTIVE_LANGUAGE` for each restored language that is no longer `active` or no longer exists.
+
+### 25.5 Ports and exports
+
+`repository`, `contentObjects` (`exists`, `putBytes`), `bucket`, `purger`, `loadSnapshot`, `now`, `shutdownSignal`,
+`logger`, `validator`, `languages.findAll`, `packVersion(id)`. Exports `createRevisionPackReferences` (live set and
+the 10 highest revisions plus live, used by content-item deletes) and `createV2SnapshotLoader`.
+
+## 26. Publishing: delivery status (old model) (R-37)
+
+Folder `src/features/publishing`. Mount `/api/publishing` (signed-in). It records state only; it writes no files and
+touches no bucket.
+
+| Method | Path | Roles | Session-only | Success |
+|---|---|---|---|---|
+| GET | `/` | any | no | 200 `DeliveryStatus` |
+| GET | `/changes` | any | no | 200 `ChangeReport` (uploads, promotions, demotions, manifest updates, new languages since the last publish; `{since: null, changes: null}` before any) |
+| POST | `/rebuild-requests` `{mode: full\|targeted, fresh}` | editor | no | 202, `Location: /api/publishing`, `RebuildState` |
+| POST | `/publish-requests` | editor | yes | 202, `Location: /api/publishing`, `PublishState` |
+
+- `DeliveryStatus` = `{ cms, public (each {backend, artifacts}), baseUrl, publicBaseUrl, cdnEnabled, lastPublishAt,
+  daysSincePublish, rebuild, publish }`.
+- A rebuild request increments the request id and completes at once (`current`) with made-up result numbers. A
+  publish request copies the CMS artifact count to PUBLIC and marks `succeeded`. `pending` is derived when the
+  completed rebuild is newer than the published one. Nothing ever sets `running`.
+- `scheduleRebuild(reason)` (the `onChange` port of other features) records a targeted rebuild by `system`.
+- Base URLs come from the seeded row (`*.mock.invalid`), not from the environment.
+
+## 27. Manifests (old model) (R-36)
+
+Folder `src/features/manifests`. Mount `/api/manifests` (signed-in). No route is session-only.
+
+| Method | Path | Roles | Success | Errors |
+|---|---|---|---|---|
+| GET | `/` | any | 200 summaries | none |
+| POST | `/validation` `{entries (<=500)}` | any | 200 `{resolved, brokenCount, devCount}` | 400 bad body or more than 500 entries |
+| GET | `/:id` (UUID) | any | 200 `Manifest` | 400 id is not a UUID; 404 |
+| POST | `/` | editor | 201, `Location` | 400 (language manifest without `langCode`; entry language mismatch); 409 retired language, duplicate language manifest, second `all-development` |
+| PATCH | `/:id` | editor | 200 | 404; 409 protected; 400; 409 |
+| DELETE | `/:id` | editor | 204 | 404; 409 protected |
+
+- Entry: `{engineSlug, bookSlug ('' for two-tier), langCode, channel (production|development), pinnedVersion, title,
+  userType, cacheable}`. Resolution reports unknown engine or language, missing runtime, book or language pack on the
+  channel, and pinned versions that are gone or not production on the production channel.
+- The protected manifest (type `other`, name `all-development`) cannot be edited or deleted. It is reconciled at
+  start-up and on promote, demote, notes and superseded clean-up to list every tile with something in development.
+- Deleting a manifest reassigns users' `autoAddManifest` to the protected one, then calls `onChange`.
+- `publicUrl` = `<publicBaseUrl>/static/manifests/<id>.json`; nothing writes that file.
+
+## 28. MCP server (R-15, R-38)
+
+Folder `src/features/mcp` plus each feature's `mcp/` folder. Tool reference for clients: `docs/mcp-tools.md`.
+
+### 28.1 Endpoint
+
+- `POST /api/mcp`, access `token`. MCP Streamable HTTP, **stateless**: each POST builds a new SDK `Server` and
+  transport with JSON responses (no SSE, no session ids). Server info `{ name: 'cl-cms', version: '1.0.0' }`,
+  `tools.listChanged: false`.
+- A batch (array body) is 400 (JSON-RPC -32600). Other methods are 405 with `Allow: POST` (-32000).
+- Refused credentials: 401 in the REST envelope with `WWW-Authenticate: Bearer realm="cl-cms-mcp",
+  resource_metadata="<base>/.well-known/oauth-protected-resource/api/mcp"`, counted per IP.
+- `MCP_ENABLED=false` keeps the mount and answers 404.
+
+### 28.2 Caller context and permissions
+
+- Context: `{ user, role (capped), tokenId, permission, publicBase, ownerKey (owner email, lowercased), touched }`.
+- Each tool declares `requires`: `read`, `upload` or `edit`. `mayCall`: `read` and `upload` for every token; `edit`
+  only for an `edit` token whose capped role is an editor role. So an upload token, or an edit token owned by a
+  contributor, sees 25 tools (23 read, 2 upload).
+- `tools/list` hides tools the token may not call. Calling a hidden tool is `FORBIDDEN`; an unknown name is
+  `FORBIDDEN` for non-editors and `NOT_FOUND` for editors.
+
+### 28.3 Call path
+
+Parse input with the tool's Zod schema (`VALIDATION` with `[{path, message}]`), run the handler, parse the output
+(undeclared fields stripped; mismatch is `INTERNAL`). Every non-read call logs `mcp tool write` with tool, token id,
+touched ids and outcome. Registration (`mcp.registry.ts`) refuses duplicate names, names not matching
+`^[a-z][a-z0-9_]{0,63}$`, wrong `readOnlyHint`, `<domain>_delete...` without `destructiveHint`, and schemas that do
+not convert to a top-level JSON object.
+
+### 28.4 Errors (`mcp.errors.ts`)
+
+| From | Tool error code |
+|---|---|
+| `VALIDATION_ERROR`, `BAD_REQUEST`, `UNSUPPORTED_MEDIA_TYPE`, `PAYLOAD_TOO_LARGE` | `VALIDATION` |
+| `NOT_FOUND` | `NOT_FOUND` |
+| `CONFLICT` and any other 409 | `CONFLICT` |
+| `REFERENCED` | `REFERENCED` |
+| `FORBIDDEN`, `UNAUTHENTICATED` | `FORBIDDEN` |
+| anything else | `INTERNAL` ("The tool failed unexpectedly.") |
+
+An error result is `{ isError: true, content: [{ type: 'text', text: JSON.stringify({ code, message, details? }) }] }`
+with HTTP 200; each message ends with a next-step hint. Success returns `structuredContent` plus the same JSON as text.
+
+### 28.5 Tools (53)
+
+Registered in this order: library, apps, languages, engines, requirements, language-apps, content-items,
+developer-spec. `languages_change_status` is built by `src/shared/state-machine/state-machine.tools.ts`.
+
+| Tool | Feature | Requires | What it does |
+|---|---|---|---|
+| `library_get_summary` | library | read | Counts per asset type in a language, with missing audio |
+| `library_list_assets` | library | read | Filtered, sorted, limited list of one type; audio URLs absolute |
+| `library_get_asset` | library | read | One asset by id or key, with type detail |
+| `library_get_asset_usages` | library | read | Live gameplay documents that reference an asset |
+| `library_list_snapshots` | library | read | A language's snapshots, newest first |
+| `library_get_snapshot` | library | read | One snapshot by id, or the latest |
+| `library_create_snapshot` | library | edit | Takes a snapshot, or reports unchanged |
+| `library_create_asset` | library | edit | Creates a phoneme, grapheme, word, syllable or sentence |
+| `library_update_asset` | library | edit | Changes an asset's fields (id and key fixed) |
+| `library_delete_asset` | library | edit | Deletes an unreferenced asset and its files (destructive) |
+| `library_add_grapheme_sound` | library | edit | Adds a phoneme sound to a letter |
+| `library_update_grapheme_sound` | library | edit | Changes a sound's phoneme or order |
+| `library_remove_grapheme_sound` | library | edit | Removes a sound and its audio (destructive) |
+| `library_set_audio` | library | edit | Sets audio from base64 (word, syllable, sentence, or a letter's sound) |
+| `library_remove_audio` | library | edit | Removes audio (destructive, idempotent) |
+| `library_set_image` | library | edit | Sets a letter picture from base64 |
+| `library_remove_image` | library | edit | Removes a letter picture (destructive) |
+| `library_upsert_assets` | library | edit | Bulk create or update, dry run then apply with a plan hash (section 14.2) |
+| `apps_list` | apps | read | Lists schema apps |
+| `apps_get_schema` | apps | read | An app's active schema |
+| `app_contents_list` | apps | read | An app's gameplay documents, optional language |
+| `app_contents_get` | apps | read | One document, whole or at a JSON pointer; an outline above `MCP_MAX_RESULT_BYTES` |
+| `app_contents_create` | apps | edit | Creates a document |
+| `app_contents_update` | apps | edit | Replaces data, or one existing value at a JSON pointer |
+| `app_contents_delete` | apps | edit | Deletes a document and its versions (destructive) |
+| `app_contents_prepare_version` | apps | edit | Prepares a version for another schema revision |
+| `app_contents_resolve` | apps | edit | Re-resolves a document's references |
+| `languages_list` | languages | read | Lists languages, optional status filter |
+| `languages_get` | languages | read | One language |
+| `languages_create` | languages | edit | Creates a draft language, optionally seeded |
+| `languages_update` | languages | edit | Changes names, description, script, direction |
+| `languages_change_status` | languages | edit | Moves along the status machine |
+| `languages_seed_from_template` | languages | edit | Seeds a draft from English |
+| `languages_delete` | languages | edit | Deletes a language with no content (destructive) |
+| `engines_list` | engines | read | Lists engines |
+| `engines_get` | engines | read | One engine |
+| `engines_list_cores` | engines | read | An engine's books |
+| `engines_update` | engines | edit | Sets orientation or cacheable |
+| `engine_slugs_list` | engines | read | Reserved engine slugs |
+| `engine_slugs_create` | engines | upload | Reserves an engine slug |
+| `core_slugs_list` | engines | read | Reserved book slugs |
+| `core_slugs_create` | engines | upload | Reserves a book slug |
+| `content_items_list` | content-items | read | Lists versions (kind, engine, language filters) with `newest` and `inLiveRevision` |
+| `content_items_get` | content-items | read | One version |
+| `content_items_update_notes` | content-items | edit | Replaces a version's notes |
+| `requirements_get` | requirements | read | The list in force for an engine or book |
+| `requirements_check` | requirements | read | Checks a language against it |
+| `developer_spec_get` | developer-spec | read | A spec document's Markdown, version, URL and the document list |
+| `language_apps_list` | language-apps | read | A language's app list |
+| `language_apps_set_state` | language-apps | edit | Sets on, off or removed |
+| `language_apps_set_title` | language-apps | edit | Sets or clears a title |
+| `language_apps_set_order` | language-apps | edit | Reorders apps |
+| `language_apps_reset` | language-apps | edit | Deletes an app's override (destructive) |
+
+Totals: 23 read, 2 upload, 28 edit. No tool uploads packs, publishes, promotes or demotes, or manages schemas,
+requirements versions, users or tokens.
+
+Tool-specific rules:
+
+- Library tools name an asset by exactly one of `id` or `key`; media payloads are base64, size-checked before decoding,
+  then go through the same media layer as REST.
+- `app_contents_*` writes refuse documents above 5 MB; the apps service's 422 errors are reported as `VALIDATION`.
+- `languages_create` with `seedFromTemplate`: if seeding fails with a client error the language stays created and the
+  tool returns `CONFLICT` with a hint to call `languages_seed_from_template`.
+
+## 29. MCP OAuth for the Claude connector (R-39)
+
+Folder `src/features/mcp-oauth`. Mounts `/.well-known/oauth-protected-resource`,
+`/.well-known/oauth-authorization-server`, `/api/oauth`; all answer 404 when `MCP_ENABLED=false`. The issuer is
+`PUBLIC_API_BASE`, else the request origin. Integrator guide: `docs/claude-connector.md`.
+
+### 29.1 Routes
+
+| Method | Path | Success | Errors |
+|---|---|---|---|
+| GET | `/.well-known/oauth-protected-resource[/api/mcp]` | 200 RFC 9728 document: `resource` `<issuer>/api/mcp`, `authorization_servers`, `scopes_supported ['mcp']`, `bearer_methods_supported ['header']` | none |
+| GET | `/.well-known/oauth-authorization-server` | 200 RFC 8414 document: endpoints under `/api/oauth`, `response_types ['code']`, grant types `authorization_code`, `refresh_token`, `code_challenge_methods ['S256']`, auth method `none`, `authorization_response_iss_parameter_supported: true` | none |
+| POST | `/api/oauth/register` | 201 `{client_id, client_id_issued_at, client_name?, redirect_uris, grant_types, response_types, token_endpoint_auth_method: 'none'}` | 400 `invalid_redirect_uri`, `invalid_client_metadata` |
+| GET | `/api/oauth/authorize` | 200 HTML page | 400 HTML error page; 302 to the client with `error` |
+| POST | `/api/oauth/authorize` (form) | 303 to the client with `code`, `state`, `iss` (allow) or `error=access_denied` (deny) | 400 page ("That token isn't valid"); 302 with `error` |
+| POST | `/api/oauth/token` | 200 `{access_token, token_type: 'Bearer', expires_in: 3600, refresh_token, scope: 'mcp'}`, `Cache-Control: no-store` | 400 `invalid_request`, `unsupported_grant_type`, `invalid_grant`, `invalid_target`; 401 `invalid_client` |
+| POST | `/api/oauth/revoke` | 200 `{}` always | 400 `invalid_request` without `token` |
+
+### 29.2 Rules
+
+- Registration issues public clients only. Redirect URIs (1 to 10, each up to 2048): exactly
+  `https://claude.ai/api/mcp/auth_callback` or `https://claude.com/api/mcp/auth_callback`, or loopback
+  `http://localhost|127.0.0.1|[::1]` on any port; no fragment or userinfo. Clients older than 7 days that never got a
+  grant are pruned.
+- Authorize: `response_type=code`, PKCE `S256` required (challenge 43 to 128 characters), `resource` is optional; when sent, it must equal
+  `<issuer>/api/mcp` in canonical form (trailing slash stripped). The page (own CSP: `default-src 'none'; style-src 'unsafe-inline'; form-action 'self'
+  <redirect origin>; frame-ancestors 'none'; base-uri 'none'`) asks the staff member to paste an MCP token. A valid
+  token (prefix `crmcp_`, known hash, owner active) gets a code `crmcpac_` + 32 random bytes (hash stored, 5 minutes).
+- Token exchange checks client, resource, then takes the code atomically (consumed even if a later check fails), then
+  client, redirect URI, PKCE and that the MCP token is still active. Refresh rotates both tokens in one update keyed
+  on the old refresh hash; an expired refresh token or inactive MCP token deletes the grant.
+- Lifetimes: code 5 minutes; access token `crmcpat_...` 1 hour; refresh token `crmcprt_...` 30 days, reset on each
+  rotation. Only SHA-256 hashes are stored. Scope is always `mcp`; a requested scope is ignored.
+- An access token acts exactly as the bound MCP token (same permission and role cap) and only at `/api/mcp`.
+- Revoke deletes the grant found by the token (unless a different `client_id` is given).
+- Expired codes and grants are purged on register, approve and code exchange.
+
+## 30. Developer spec (R-40)
+
+Folder `src/features/developer-spec`. Mount `/api/public/developer-spec` (public, any origin, `Cache-Control:
+no-cache`).
+
+| Method | Path | Success | Errors |
+|---|---|---|---|
+| GET | `/` | 200 `{ documents: [{ id, title, version, updated, bytes, url }] }` | none |
+| GET | `/:id` | 200 `text/markdown; charset=utf-8`, `Content-Disposition: inline`, ETag and 304 | 400 bad id (`^[a-z][a-z0-9-]{0,63}$`); 404 naming the ids that exist |
+
+- Documents live in `docs/game-developer-spec/` (read from the working directory; the image copies them):
+  `game-developer-spec` (`game-developer-spec.md`, the default) and `asset-requirements` (`asset-requirements.md`).
+- Each starts with front matter of exactly `id`, `title` (1 to 200), `version` (`major.minor`), `updated`
+  (`YYYY-MM-DD`). `loadDeveloperSpec` stops start-up when the folder or a file is missing, the front matter is absent,
+  malformed or has other keys, its id differs from the catalogue, a `**Version X · date**` line disagrees with it, or
+  the changelog lacks `- **<version> — <updated>**`.
+- MCP tool `developer_spec_get` (read).
+
+## 31. Health (R-45)
+
+Folder `src/features/health`. Mount `/health` (public, not rate-limited).
+
+| Method | Path | Success | Failure |
+|---|---|---|---|
+| GET | `/health`, `/health/live` | 200 `{ status: 'ok', uptime }` | none |
+| GET | `/health/ready` | 200 `{ status: 'ready', checks }` | 503 `{ status: 'draining' }` while draining (checks not run); 503 `{ status: 'not-ready', checks }` when a check fails |
+
+Checks run in parallel with a 2 s timeout each: `objectStore` (`exists('health/probe')` on the private store) and, in
+Postgres mode, `database` (`select 1`). Each reports `ok` or `failed`; details go to a warning log only. The image's
+`HEALTHCHECK` calls `/health/live` every 30 s.
+
+## 32. What outside systems depend on (R-25, R-31, R-41)
+
+| Consumer | Contract |
+|---|---|
+| Curious Reader app | `CONTENT_PUBLIC_BASE_URL` + `static/v2/index.json`, `static/v2/languages/<code>.json` (section 23), `static/packs/<itemId>/manifest.json` and `files/<path>`, `static/icons/<itemId>.png`. Paths are relative; no file contains the bucket URL |
+| Games (from their own origin) | `GET /api/public/contents/<contentId>` (UUID; header `X-Content-Schema-Version`); `GET /api/public/graphemes/<id>/image`, `/api/public/graphemes/<id>/sounds/<soundId>/audio`, `/api/public/words/<id>/audio`. Public URL origin is `PUBLIC_API_BASE` or the request origin |
+| Game developers | `GET /api/public/developer-spec[/<id>]`; uploads through `POST /api/content-items` with a staff token |
+| MCP clients | `POST /api/mcp` with `Bearer crmcp_...` or `Bearer crmcpat_...`; `docs/mcp-tools.md` |
+| Claude connector | OAuth discovery and endpoints (section 29) |
+| Web app (`cl-cms-react-app`) | Every REST route; cookie `__session`; `GET /api/me`; `docs/openapi.yaml` |
+| Operators and the deploy script | `/health/live`, `/health/ready`; `node dist/db.js migrate|status|rollback`; exit codes (section 33) |
+
+**Id formats**
+
+| Thing | Format |
+|---|---|
+| Language code, engine slug, core slug, rule key | `^[a-z0-9][a-z0-9-]*$`, max 64 |
+| Content item, app, document, version, letter, sound, phoneme, word, syllable, sentence, token record, user id | UUID v4 (fixtures use readable UUIDs) |
+| Library asset key | `<language>.<type>.<slug>` |
+| Snapshot id | `<language>-<YYYY-MM-DD>.<n>` |
+| v2 app id | `<engine>[:<book>]::<language>` |
+| Language app key | `<engine>[:<book>]` |
+| Revision number, schema revision, requirements revision, content item version | integer >= 1 |
+| MCP token | `crmcp_` + 48 hex |
+| OAuth code, access, refresh | `crmcpac_`, `crmcpat_`, `crmcprt_` + random base64url |
+| Preview token | 43 base64url characters |
+| Session id | 32 random bytes base64url (cookie `__session`) |
+
+**Headers**: every response carries `X-Request-Id`; limited responses carry `RateLimit-*`; creates answer 201 with
+`Location` unless a section says otherwise; deletes answer 204.
+
+**Error envelope**: section 7.1.
+
+## 33. Migrations and database operations (R-44)
+
+- The schema changes only through committed migrations in `drizzle/` (generated by `npm run db:generate -- --name
+  <change>`; never edited once applied; never `drizzle-kit push`). 33 migrations exist, `0000_engines` to
+  `0032_app_engine_link`.
+- Every migration has a hand-written down `drizzle/down/<tag>.sql`. Downs reverse the up in reverse order, separated by
+  `--> statement-breakpoint`. Directives: `-- guard: table <t>`, `-- guard: column <t>.<c> [default '<literal>']`
+  (refuse when the object holds data), `-- irreversible: <reason>` plus manual steps. `CASCADE` and `DROP SCHEMA` are
+  not allowed. `npm test` fails when a down is missing, malformed or drops something unguarded; `npm run test:db`
+  round-trips each migration (up, down, up) and compares the catalog. No current migration is irreversible.
+- Expand/contract: the previous image must keep working on the new schema. Add nullable or defaulted columns, tables
+  and indexes in one release; drop or tighten in a later one; never rename in one step (`docs/migrations.md`).
+- CLI (`scripts/db.ts` in development via `npm run db:*`, `node dist/db.js <command>` in the image):
+
+  | Command | Does | Limits |
+  |---|---|---|
+  | `migrate` | Applies pending migrations in one transaction under an advisory lock; marks the deployment when `CMS_DEPLOYMENT` is set | none |
+  | `status` | Prints `head:`, applied and pending migrations, the deployment marker | none |
+  | `rollback --to <tag>` / `--steps n` | Runs downs newest first in one transaction under the same lock | `--allow-data-loss` to drop data; `--deployment <name>` on a marked database; `--dry-run` |
+  | `seed` | Loads fixtures (idempotent) | Local database only, unmarked, not Cloud SQL |
+  | `reset` | Returns the local database to the seeded state | Same |
+  | `seed:ftm` | Adds Feed The Monster English content and audio | Same |
+  | `register-library` | One-off: registry rows for phonics rows written before the registry | `--dry-run`, `--language`, `--deployment` |
+  | `backfill-packs` | One-off: extracts packs and icons for older uploads | `--dry-run`, `--deployment` (refuses a marked database without it); content store settings as the API |
+
+- Exit codes (`src/shared/db/exit-codes.ts`): 0 done or nothing to do; 1 failed (nothing changed); 2 usage; 3 data
+  would be lost; 4 irreversible step; 5 `--deployment` missing or wrong; 6 the database has a migration this image
+  does not know; 7 schema not at head (`register-library` and `backfill-packs`).
+- "Local" means `localhost`, `127.0.0.1` or `::1` (`src/shared/db/local.ts`).
+
+## 34. CI and deploy (R-45)
+
+From `.github/workflows/ci.yml`, `.github/workflows/dev.yml`, `scripts/ci/`, `Dockerfile` and `docs/deploy.md`.
+
+### 34.1 Checks (pull requests into `main`, and pushes to `main`)
+
+| Job | Does |
+|---|---|
+| `gates` | `npm ci`, `npm run lint`, `npm run typecheck`, `npm run test:coverage` (80% threshold, JUnit and coverage uploaded 14 days), `npm run build`, `docker build` (not pushed) |
+| `test-db` | `npm run test:db` against a `postgres:16.14` service container |
+| `ci-scripts` | `bash -n` and `shellcheck` on `scripts/ci/*.sh` |
+| `workflows` | `actionlint` and `zizmor` on `.github` |
+
+The four are the required status checks on `main`. Actions are pinned by commit; workflow permissions default to none.
+
+### 34.2 After a push to `main`
+
+1. `publish-image` (Environment `test`, keyless Workload Identity Federation as a registry-writer-only account):
+   `scripts/ci/publish-image-once.sh` builds and pushes `api:<sha>` once per commit and records its digest.
+2. `request-test-deploy` (Environment `test`, one at a time, never cancelled): `scripts/ci/request-test-deploy.sh`
+   opens a pin pull request on the infrastructure repository (`cl-cms-infra-tofu`). Merging it deploys the test VM,
+   runs migrations with the new image, rolls the schema back on failure, and tags the image `tested-<sha>`. That
+   deploy logic lives in the infrastructure repository and is not described here.
+
+`dev.yml` is a manual placeholder that fails closed. There is no production pipeline.
+
+### 34.3 Image (`Dockerfile`)
+
+Two stages on `node:22-bookworm-slim`. The runtime stage sets `NODE_ENV=production`, `PORT=3000`, `TRUST_PROXY=1`,
+installs production dependencies only, copies `dist/`, `drizzle/` and `docs/game-developer-spec/`, creates a writable
+`data/objects`, runs as user `node`, exposes 3000, health-checks `/health/live`, and starts `node dist/server.js`.
+Mock auth in the image needs `ALLOW_MOCK_AUTH=true`; production also needs `MCP_ENABLED` set.
+
+### 34.4 Test environment
+
+One Compute Engine VM with Docker Compose (Caddy, the web app, this API, Postgres 16 on the VM, uploads in GCS).
+Settings template: `deploy/test-vm.env.example`. The database is marked `test`. Cloud SQL and Cloud Run are a parked
+option (`docs/deploy.md`).
+
+## 35. Out of scope and not built
+
+- Learner data of any kind (R-43).
+- Building games: engines, books and language packs are built elsewhere and uploaded as ZIPs.
+- Device-facing API beyond the public files and public routes in section 32.
+- A real CDN purge (CLT-216): the purger is a no-op; files carry a 60-second cache time.
+- Asset checks gating Publish (R-28): informational only.
+- Publishing, promoting, demoting, uploading packs, managing users or tokens, schema versions or requirements versions
+  through MCP.
+- Server-side session expiry, token expiry, OAuth refresh-token reuse detection.
+- A separate audit log (R-42): who and when are per-table fields.
+- Production and dev environments; only test builds and deploys.
+- Removal of the old model (manifests, delivery status, channels) is tracked as CLT-221.
+- Planned backends listed in `env.README.md` section 2 (R2, Cloudflare, session secret).
+
+## 36. Behaviour without a matching requirement
+
+- `db:seed:ftm`, `register-library` and `backfill-packs` (operator one-offs) fall under R-44 only loosely; no
+  requirement names them.
+- The users' `autoAddManifest` field is old-model behaviour with no requirement beyond R-36.
+- `GET /api/publishing/changes` (change report since the last old-model publish) is covered only by R-37 in general.
+
+## 37. Change log
+
+- 2026-12-07 — george dzavashvili — First draft, describing the code on `main` at `934e6fe`.
