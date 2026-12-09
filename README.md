@@ -3,6 +3,14 @@
 TypeScript Express 5 API for the Curious Learning CMS: a feature-driven layout, repositories on PostgreSQL (Drizzle)
 or in-memory mocks, Gherkin-style Jest tests, a Vite build, and Spec Kit for spec-driven development.
 
+## Documentation
+
+What the product does is described in four living documents under [`docs/specs/`](docs/specs/):
+[PRD](docs/specs/PRD.md) (why, who and the requirements R-01…), [DEVSPEC](docs/specs/DEVSPEC.md) (how the API behaves),
+[UISPEC](docs/specs/UISPEC.md) (points to the web app's screens) and [TESTSPEC](docs/specs/TESTSPEC.md) (how it is
+checked). They are the source of truth for behaviour, and every pull request that changes behaviour updates them
+(see `CLAUDE.md`, "Spec-driven workflow (SDAD)"). The REST contract is [`docs/openapi.yaml`](docs/openapi.yaml).
+
 ## Getting started
 
 ```bash

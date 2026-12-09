@@ -2,6 +2,9 @@
 
 Follow `.specify/memory/constitution.md`; it overrides anything here.
 
+`docs/specs/` (`PRD.md`, `DEVSPEC.md`, `UISPEC.md`, `TESTSPEC.md`) is the source of truth for behaviour: read the
+relevant sections before a task and update them in the same pull request (see "Spec-driven workflow (SDAD)" below).
+
 ## Workflow
 
 - Run specify → clarify → plan → tasks → analyze → implement straight through; no human review
@@ -111,3 +114,40 @@ Wiring it in:
 
 Jest only picks up `*.steps.ts`; load the sibling `.feature` with
 `loadFeature(featurePath(__dirname, '<name>.feature'))`. API steps live in `test/support/api-steps.ts`.
+
+## Spec-driven workflow (SDAD)
+
+The four spec documents under `docs/specs/` (`PRD.md`, `DEVSPEC.md`,
+`UISPEC.md`, `TESTSPEC.md`) are the source of truth for product behavior.
+The product requirements (`PRD.md`, ids R-01…) are written here for the whole
+CMS; the web repo's PRD points to them. Screens are in the web repo's UISPEC.
+
+- **Before any new task:** Read the relevant sections of the four specs
+  first. Treat them as authoritative. If a request conflicts with the
+  specs, surface the conflict before coding.
+- **Before opening any pull request:** bring the specs up to date as part
+  of the same branch. Never leave spec updates for a follow-up task. For
+  every spec the change affects:
+  1. Update the spec's `**Status:**` version and `**Last updated:**`
+     date at the top.
+  2. Edit the body of the spec to reflect the new behavior (add, remove
+     or rewrite sections as needed, leaving no drift behind).
+  3. Append one line to the change log at the bottom of each altered
+     spec in the exact format:
+     `- YYYY-MM-DD — <author> — <one-sentence description of change>`
+- **In the pull request description (and the final message):** give a
+  summary listing every change made, grouped by spec, with two sub-lists
+  per spec: **Added** and **Removed** (use "Changed" only if a rewrite
+  isn't a clean add/remove). Include the change-log line written to each
+  spec.
+- Specs that were not touched by the task must be called out as
+  "unchanged" in the summary so the user can confirm nothing was missed.
+- Keep the `**Status:**` line to the version number and one short note.
+  History belongs in the change log.
+- Section numbers and requirement ids (R-01…) are never renumbered. When a
+  section is removed, keep its heading with a one-line note.
+- Spec Kit stays as it is: a `specs/<###-feature>/` folder is the working
+  paper for one change, and the four documents are the lasting description
+  of the whole product.
+- Background: Spec-Driven AI Development (SDAD),
+  https://medium.com/@guruduth.banavar/spec-driven-ai-development-engineering-discipline-for-the-ai-coding-era-22a678067b1c
