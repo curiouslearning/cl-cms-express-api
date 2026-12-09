@@ -345,4 +345,6 @@ request**, with a version bump and a changelog line (the spec's section 15).
 
 Principles live in [.specify/memory/constitution.md](.specify/memory/constitution.md).
 In Claude Code: `/speckit-specify` → `/speckit-clarify` → `/speckit-plan` → `/speckit-tasks` → `/speckit-analyze` →
-`/speckit-implement`, one commit per task with typecheck, lint and test:coverage green before each.
+`/speckit-implement`, one commit per task with typecheck, lint, test:coverage and test:db green before each. Read the
+relevant sections of [`docs/specs/`](docs/specs/) first and update them in the same pull request; a feature folder takes
+its GitHub issue's number (constitution, "Living Specs (SDAD) and Spec Kit").

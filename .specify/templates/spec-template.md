@@ -8,6 +8,10 @@
 
 **Input**: User description: "$ARGUMENTS"
 
+**Issue**: [#NNN in curiouslearning/cl-cms-express-api; the folder number matches it]
+
+**Requirements touched**: [ids from `docs/specs/PRD.md`, e.g. R-12, R-13; "new" for behaviour that needs a new id]
+
 ## User Scenarios & Testing *(mandatory)*
 
 <!--

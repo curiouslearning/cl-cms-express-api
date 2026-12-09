@@ -1,6 +1,6 @@
 # TESTSPEC — Curious Learning CMS (API)
 
-**Status:** v0.1 (first draft) · **Last updated:** 2026-12-07
+**Status:** v0.2 (commit gates and fast mode) · **Last updated:** 2026-12-09
 **Trace targets:** PRD v0.1 · DEVSPEC v0.1 · UISPEC v0.1
 
 This document is the source of truth for how the API's requirements are checked: which tests exist, where they live,
@@ -697,8 +697,14 @@ Coverage threshold: 80% global, all four metrics, in both `test:coverage` and `t
 1. `npm run typecheck`
 2. `npm run lint`
 3. `npm run test:coverage`, with the 80% threshold met
-4. `npm run test:db`, with its 80% threshold met (`CLAUDE.md` requires it; the constitution's commit rule names only
-   typecheck, lint and `npm test`)
+4. `npm run test:db`, with its 80% threshold met
+
+**Fast mode** (constitution, "Living Specs (SDAD) and Spec Kit") is the one exception, used only when the user asks
+for it: a commit runs typecheck, lint and the tests for the files it touches, and its body carries the line
+`Gates (fast mode): <what was run>`. The full gates then run in CI, and the pull request does not merge until they are
+green on its head.
+
+A change that needs no feature folder (typos, dependency bumps, configuration, documentation only) runs the same gates.
 
 New scenarios are written first and seen to fail (red) before the code that makes them pass; they are committed with
 that code, never failing on their own. No `--no-verify`, squashing or rebasing.
@@ -713,3 +719,4 @@ Skipped or focused tests (`.skip`, `.only`) and placeholder scenarios are blocke
 ## 44. Change log
 
 - 2026-12-07 — george dzavashvili — First draft, describing the code on `main` at `934e6fe`.
+- 2026-12-09 — george dzavashvili — Section 43: the constitution's commit gates now match `CLAUDE.md`, and fast mode is described as the one exception.

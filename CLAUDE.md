@@ -7,15 +7,27 @@ relevant sections before a task and update them in the same pull request (see "S
 
 ## Workflow
 
-- Run specify → clarify → plan → tasks → analyze → implement straight through; no human review
-  stop before implementing. Stop and ask only on a real spec gap, contradiction or product
-  decision the spec doesn't settle.
+- Read the relevant sections of `docs/specs/` first, then run specify → clarify → plan → tasks →
+  analyze → implement straight through; no human review stop before implementing. Stop and ask
+  only on a real spec gap, contradiction or product decision the specs don't settle.
+- The feature folder takes its GitHub issue's number: `specs/044-…` for issue #44 (pass
+  `--number 44` to `/speckit-specify`; an issue whose number is already used, #38 to #42, takes
+  the next free one). `spec.md` names the issue and the requirement ids
+  (R-01…) it touches. The last tasks in `tasks.md` update the `docs/specs/` documents the change
+  affects, one commit each.
+- Small changes (typos, dependency bumps, config, docs only) need no feature folder; they cite
+  the issue in the commit body and still update `docs/specs/` when they change what it says.
 - Commit spec artifacts as `docs(<feature>): ...`, then one commit per task: its code, its
   tests and its `[X]` in `tasks.md`. Write the scenarios first and see them fail (red) before
-  implementing. `npm run typecheck`, `npm run lint` and `npm run test:coverage` (≥ 80%) pass
-  before every commit; run them as their own step. No squashing, rebasing or `--no-verify`.
+  implementing. `npm run typecheck`, `npm run lint`, `npm run test:coverage` (≥ 80%) and
+  `npm run test:db` pass before every commit; run them as their own step. No squashing, rebasing or `--no-verify`.
   Subject `<type>(<feature>): <TaskID> <summary>`, body `Spec: specs/<feature>/tasks.md#<TaskID>`.
 - An independent QA agent verifies the work; its findings become new tasks, each its own commit.
+- Fast mode, only when the user asks for it: run typecheck, lint and the tests for the files a
+  commit touches, add `Gates (fast mode): <what was run>` to the commit body, and do not merge
+  until CI is green on the pull request. Otherwise the full gates run locally at every commit.
+- Plans and task lists live in the feature folder only, not in an orchestration tool's own plan
+  files (for example `.omc/plans`).
 
 ## Commands
 
@@ -25,7 +37,7 @@ relevant sections before a task and update them in the same pull request (see "S
 - `npm run test:coverage` — the gate: tests plus the 80% coverage threshold
 - `npm run typecheck` / `npm run lint`
 - `npm run test:db` — repository contracts and every API scenario on Postgres, in a throwaway database it creates
-  and drops (needs the local Postgres; not part of `npm test` or CI). Run it before every commit too.
+  and drops (needs the local Postgres; not part of `npm test`; CI runs it as the `test-db` job). Run it before every commit too.
 - `npm run db:migrate` / `db:seed` / `db:reset` — apply migrations, load the fixtures (idempotent), or return the
   local database to the seeded state (seed and reset refuse a non-local `DATABASE_URL`)
 - `npm run db:generate -- --name <change>` — generate a migration from the schema code; commit it under `drizzle/`.
@@ -146,8 +158,10 @@ CMS; the web repo's PRD points to them. Screens are in the web repo's UISPEC.
   History belongs in the change log.
 - Section numbers and requirement ids (R-01…) are never renumbered. When a
   section is removed, keep its heading with a one-line note.
-- Spec Kit stays as it is: a `specs/<###-feature>/` folder is the working
-  paper for one change, and the four documents are the lasting description
-  of the whole product.
+- A `specs/<###-feature>/` folder is the working paper for one change, and
+  the four documents are the lasting description of the whole product. Once
+  a change merges, the four documents are the record; a merged folder is
+  not edited to follow later changes. The full rules are in the
+  constitution, "Living Specs (SDAD) and Spec Kit".
 - Background: Spec-Driven AI Development (SDAD),
   https://medium.com/@guruduth.banavar/spec-driven-ai-development-engineering-discipline-for-the-ai-coding-era-22a678067b1c

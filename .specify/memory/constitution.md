@@ -1,6 +1,31 @@
 <!--
 Sync Impact Report
 ==================
+Version change: 1.5.0 → 1.6.0 (MINOR, issue #38, on the user's instruction)
+Bump rationale: MINOR. A section is added: how the four living documents in `docs/specs/` (SDAD) and the Spec Kit
+  feature folders fit together. Principle VIII's gate list is brought in line with `CLAUDE.md`, and fast mode is
+  written down as a named exception to it. No principle is removed or redefined.
+Modified principles:
+  - V. Typed Persistence via ORM: says that CI's `test-db` job runs the Postgres suite (it said CI needs no database).
+  - VI. Green Build Gate: points to Principle VIII for the gates at each task commit, where it named its own list.
+  - VIII. Atomic, Revertable Task Commits: the gates at each commit are typecheck, lint, `test:coverage` and
+    `test:db` (was typecheck, lint, `npm test`); fast mode is the one exception.
+Added sections: Living Specs (SDAD) and Spec Kit
+Removed sections: none
+Other changes: Development Workflow gains step 0 (read the living documents) and the document-update tasks; "the
+  spec is the source of truth" is reworded (the feature's spec governs the change, the living documents govern the
+  product); the before-merge gates name the CI jobs.
+Templates requiring updates:
+  - .specify/templates/tasks-template.md ✅ updated (living-document tasks in the final phase)
+  - .specify/templates/spec-template.md ✅ updated (requirement ids)
+  - .specify/templates/plan-template.md ✅ no change needed (reads gates from this file at runtime)
+  - .specify/templates/checklist-template.md ✅ no change needed
+  - CLAUDE.md, README.md ✅ updated
+  - docs/specs/TESTSPEC.md ✅ updated (section 43)
+Follow-up TODOs:
+  - The 1.5.0 record below says CI needs no database and no Docker; it is kept as written. The body is corrected.
+
+Previous change: 1.5.0 (record kept as written)
 Version change: 1.4.0 → 1.5.0 (MINOR, spec 016 T012, on the user's instruction for this feature)
 Bump rationale: MINOR. Guidance is materially changed: local development no longer runs Postgres natively without
   Docker; it runs in WSL, with Postgres 16 and the quality gates in Docker containers. No principle is removed or
@@ -200,13 +225,13 @@ keeps security-sensitive details server-side.
 - Every repository is an async interface with an in-memory mock (`<feature>.repository.mock.ts` +
   `<feature>.fixtures.ts`) and a Postgres implementation (`<feature>.repository.postgres.ts`),
   registered in `src/shared/data/repositories.ts` and selected for the whole app by `DATA_SOURCE`
-  (`mock` | `postgres`). `mock` needs no database: `npm test` and CI run on it.
+  (`mock` | `postgres`). `mock` needs no database: `npm test` and CI's `gates` job run on it.
 - Real persistence uses **Drizzle ORM** on Postgres through the pure-JavaScript `pg` driver. Each
   feature declares its tables in `<feature>.schema.ts`, exported from its `index.ts` and re-exported
   by one shared schema module (`src/shared/db/schema.ts`) for the client and `drizzle-kit`. Local
   development runs in WSL: Postgres 16 runs as a `postgres:16` container and the quality gates run in
-  `node:22-bookworm-slim` containers (a throwaway `postgres:16` for `npm run test:db`); `npm test` and CI run on
-  the mocks and need neither a database nor Docker.
+  `node:22-bookworm-slim` containers (a throwaway `postgres:16` for `npm run test:db`); `npm test` runs on
+  the mocks and needs neither a database nor Docker. CI's `test-db` job runs `npm run test:db` on Postgres 16.
 - Dependencies that need a native (C++) build at install time are not allowed: `npm ci` must
   succeed without build tools (enforced by `src/shared/runtime/__tests__/install.service.feature`).
 - Schema changes MUST ship as generated, committed migrations (`npm run db:generate` runs
@@ -233,8 +258,8 @@ reviewable migrations make database change auditable.
 ### VI. Green Build Gate
 
 - `npm test` MUST pass and `npm run build` (typecheck + Vite SSR build to `dist/`) MUST succeed
-  on every commit merged to the main branch. `npm run typecheck`, `npm run lint` and `npm test`
-  MUST also pass at every individual task commit (Principle VIII).
+  on every commit merged to the main branch. The gates named in Principle VIII MUST also pass at
+  every individual task commit.
 - The built artefact (`npm start`) MUST boot and serve `/health` without dev tooling.
 - A failing test, type error, lint error or build error blocks the merge; it is never
   "fixed later".
@@ -258,9 +283,10 @@ visible.
 - Each task in `specs/<feature>/tasks.md` is delivered as exactly one commit containing the
   task's code, its tests, and the `[X]` mark for that task in `tasks.md`. A commit MUST NOT
   contain work from more than one task, and a task MUST NOT be spread across several commits.
-- Every task commit MUST stand on its own: `npm run typecheck`, `npm run lint` and `npm test`
-  (including the coverage threshold) pass at that commit, and `git revert <sha>` undoes exactly
-  that one task.
+- Every task commit MUST stand on its own: `npm run typecheck`, `npm run lint`,
+  `npm run test:coverage` (including the coverage threshold) and `npm run test:db` pass at that
+  commit, and `git revert <sha>` undoes exactly that one task. Fast mode (see "Living Specs
+  (SDAD) and Spec Kit") is the only exception to running all four locally.
 - Task commits MUST NOT be bundled, squashed, reordered or otherwise rewritten before review.
 - Task commit messages follow Conventional Commits and cite the task:
   - subject: `<type>(<feature>): <TaskID> <imperative summary>`
@@ -297,6 +323,8 @@ reviewer check work task by task, and lets any single task be rolled back withou
 Agents run the Spec Kit steps straight through, with no human review or approval stop between
 steps or before implementation:
 
+0. Read the relevant sections of the four living documents in `docs/specs/` (see "Living Specs
+   (SDAD) and Spec Kit"). A request that conflicts with them is raised before any code is written.
 1. `/speckit-specify` → spec with prioritised user stories and Given/When/Then acceptance
    scenarios.
 2. `/speckit-clarify` → resolve underspecified areas and encode the answers in the spec.
@@ -304,16 +332,17 @@ steps or before implementation:
    folder layout follows Principle I.
 4. `/speckit-tasks` → tasks ordered by layer (schema/migration, repository, service, routes),
    each task carrying the Gherkin scenarios and step definitions that cover it, sized per
-   Principle VIII.
+   Principle VIII. The final phase holds one task per living document the change affects.
 5. `/speckit-analyze` → cross-artifact consistency check; CRITICAL findings are fixed in the
    artifacts before implementing.
 6. Commit the spec artifacts as `docs(<feature>): ...`.
 7. `/speckit-implement` → implement task by task, one revertable commit per task
    (Principle VIII), observing Red before Green inside each task (Principle III).
 
-**The spec is the source of truth.** An agent MUST stop and ask when it finds a real gap, a
-contradiction, or a product decision it cannot settle from the spec and its artifacts; it MUST
-NOT guess or invent product behaviour. Anything the spec settles is not a reason to stop.
+**The feature's spec governs the change; the living documents govern the product.** An agent
+MUST stop and ask when it finds a real gap, a contradiction, or a product decision it cannot
+settle from the living documents, the spec and its artifacts; it MUST NOT guess or invent
+product behaviour. Anything they settle is not a reason to stop.
 
 Reviewability comes from, in order:
 
@@ -325,8 +354,52 @@ Reviewability comes from, in order:
   human gate. Code review verifies constitution compliance; deviations are recorded in the
   plan's Complexity Tracking table with justification.
 
-Before merge, all of the following MUST succeed locally and in CI:
-`npm run lint`, `npm run typecheck`, `npm test`, `npm run build`.
+Before merge, the CI jobs `gates` (lint, typecheck, `test:coverage`, build), `test-db`,
+`ci-scripts` and `workflows` MUST be green on the pull request's head. Outside fast mode the
+same gates have also passed locally at every commit (Principle VIII).
+
+## Living Specs (SDAD) and Spec Kit
+
+- **Two kinds of spec.** The four documents in `docs/specs/` (`PRD.md`, `DEVSPEC.md`,
+  `UISPEC.md`, `TESTSPEC.md`) describe the whole product as built and are the source of truth
+  for its behaviour. A `specs/<###-feature>/` folder is the working paper for one change. Its
+  spec governs the work while the change is being built; once the change merges, the four
+  documents are the record and the folder is history. A merged folder MUST NOT be edited to
+  follow later changes.
+- **Read first.** Before `/speckit-specify`, read the sections of the four documents the change
+  touches, starting from the PRD's traceability table.
+- **Requirement ids.** `spec.md` names the requirement ids (R-01…) it touches. New behaviour
+  gets the next free id in `docs/specs/PRD.md`, which holds the requirements for the whole CMS.
+  Ids and section numbers are never renumbered; a removed section keeps its heading with a
+  one-line note.
+- **Document updates are tasks.** The final phase of `tasks.md` has one task per living document
+  the change affects, each its own commit: the body of the document, its `**Status:**` version
+  and `**Last updated:**` date, and one change-log line
+  (`- YYYY-MM-DD — <author> — <one sentence>`). The documents are updated in the same pull
+  request as the code, never in a follow-up.
+- **Pull request description.** It lists the changes per document under **Added** and
+  **Removed** (**Changed** only where a rewrite is not a clean add or remove), gives each
+  change-log line, and names every untouched document as "unchanged".
+- **Small changes.** Typo fixes, dependency bumps, configuration changes and documentation-only
+  changes need no feature folder. They keep the commit rules that do not depend on `tasks.md`
+  (one concern per commit, Conventional Commits, the issue number in the body) and they still
+  update the living documents when they change what those documents say.
+- **Folder numbers.** A feature folder takes the number of its GitHub issue, padded to three
+  digits (`specs/044-…` for issue #44; pass `--number 44` to `/speckit-specify`). An issue whose
+  number is already used in `specs/` (#38 to #42 here) takes the next free number instead, and
+  its `spec.md` names the issue. Issues for
+  the API and the web app are both kept in `curiouslearning/cl-cms-express-api`, so the two
+  repositories use the same number for the same piece of work. One issue has one folder per
+  repository. Folders up to `042` were numbered in sequence; six of them share a number (`033`,
+  `036` and `037`, two each) and keep their names, because commits cite their paths.
+- **Fast mode.** Used only when the user asks for it for the work at hand. A task commit then
+  runs typecheck, lint and the tests for the files it touches, and its body carries the line
+  `Gates (fast mode): <what was run>`. Every other commit rule holds. The full gates run in CI,
+  and the pull request MUST NOT merge until they are green on its head. Without that instruction
+  the full gates run locally at every commit.
+- **Agents.** Plans and task lists live in the feature folder only. Orchestration tools (for
+  example oh-my-claudecode) supply the agents that write, review and verify; their own planning
+  workflows and plan files are not used in this repository.
 
 ## Governance
 
@@ -339,4 +412,4 @@ Before merge, all of the following MUST succeed locally and in CI:
   violations block merge.
 - Runtime development guidance for agents lives in `CLAUDE.md`.
 
-**Version**: 1.5.0 | **Ratified**: 2026-09-30 | **Last Amended**: 2026-10-22
+**Version**: 1.6.0 | **Ratified**: 2026-09-30 | **Last Amended**: 2026-12-09
