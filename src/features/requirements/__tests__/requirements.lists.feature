@@ -175,3 +175,28 @@ Feature: Saving, activating and checking requirements lists (CLT-129 POC)
     Then the check should fail with "Unknown language"
     When the book "nope" of "crwp" is checked in the language "en"
     Then the check should fail with "Unknown book"
+
+  Scenario Outline: Reading a list or a version, or activating one, names an unknown game or book (Git Issue #72)
+    When an admin <request> of <whose>
+    Then it should fail with "<message>"
+
+    Examples:
+      | request             | whose                          | message                               |
+      | reads the list      | the engine "nope"              | Unknown engine "nope"                 |
+      | reads version 1     | the engine "nope"              | Unknown engine "nope"                 |
+      | activates version 1 | the engine "nope"              | Unknown engine "nope"                 |
+      | reads the list      | the book "nope" of "crwp"      | Unknown book "nope" for engine "crwp" |
+      | reads version 1     | the book "nope" of "crwp"      | Unknown book "nope" for engine "crwp" |
+      | activates version 1 | the book "nope" of "crwp"      | Unknown book "nope" for engine "crwp" |
+      | reads version 1     | the book "my-family" of "nope" | Unknown engine "nope"                 |
+
+  Scenario Outline: A known game or book without that list or version keeps its own answer (Git Issue #72)
+    When an admin <request> of <whose>
+    Then it should fail with "<message>"
+
+    Examples:
+      | request             | whose                          | message                                               |
+      | reads the list      | the engine "crwp"              | No requirements for engine "crwp"                     |
+      | reads the list      | the book "my-family" of "crwp" | No requirements for book "my-family" of engine "crwp" |
+      | reads version 7     | the engine "ftm"               | No version 7 for engine "ftm"                         |
+      | activates version 7 | the book "my-family" of "crwp" | No version 7 for book "my-family" of engine "crwp"    |

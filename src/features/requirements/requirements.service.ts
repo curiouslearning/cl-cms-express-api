@@ -366,6 +366,7 @@ export function createRequirementsService({
 
   return {
     get: async (scope) => {
+      await ensureScope(scope);
       const core = scope.coreSlug === null ? undefined : await activeVersion(scope);
       const list = scope.coreSlug === null ? await engineList(scope.engineSlug) : core && listOf(core);
       if (!list) throw new NotFoundError(`No requirements for ${describe(scope)}`);
@@ -383,6 +384,7 @@ export function createRequirementsService({
     },
 
     version: async (scope, revision) => {
+      await ensureScope(scope);
       const key = keyOf(scope);
       const row = await repository.findVersion(key, revision);
       if (!row) throw new NotFoundError(`No version ${String(revision)} for ${describe(scope)}`);
@@ -408,6 +410,7 @@ export function createRequirementsService({
     },
 
     activate: async (scope, revision, activatedBy) => {
+      await ensureScope(scope);
       const key = keyOf(scope);
       const row = await repository.findVersion(key, revision);
       if (!row) throw new NotFoundError(`No version ${String(revision)} for ${describe(scope)}`);

@@ -72,7 +72,7 @@ None: no dependency, configuration or migration.
 
 **Independent Test**: the new scenarios in `requirements.lists.feature`; then through HTTP in T003.
 
-- [ ] T002 [US2] Check the game and book on read, version and activate (FR-001 to FR-003). Commit type `fix`.
+- [X] T002 [US2] Check the game and book on read, version and activate (FR-001 to FR-003). Commit type `fix`.
   - `src/features/requirements/requirements.service.ts`: `get`, `version` and `activate` call `ensureScope(scope)`
     first.
   - Tests first, in `src/features/requirements/__tests__/requirements.lists.feature` and `.steps.ts`: reading the list,

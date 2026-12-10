@@ -1,5 +1,6 @@
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
 import { featurePath } from '@test/support/test-app';
+import { NotFoundError } from '@/shared/http/errors';
 import type { GameAssetType } from '@/shared/data/asset-registry';
 import { createMockRequirementsRepository } from '../requirements.repository.mock';
 import {
@@ -50,6 +51,15 @@ const KNOWN_APP = '40000000-0000-4000-8000-000000000001';
 const engine = (engineSlug: string): Scope => ({ engineSlug, coreSlug: null });
 const book = (coreSlug: string, engineSlug: string): Scope => ({ engineSlug, coreSlug });
 
+/** `the engine "crwp"` or `the book "my-family" of "crwp"` (Git Issue #72). */
+const scopeNamed = (whose: string): Scope => {
+  const ofEngine = /^the engine "([\w-]+)"$/.exec(whose);
+  if (ofEngine?.[1] !== undefined) return engine(ofEngine[1]);
+  const ofBook = /^the book "([\w-]+)" of "([\w-]+)"$/.exec(whose);
+  if (ofBook?.[1] !== undefined && ofBook[2] !== undefined) return book(ofBook[1], ofBook[2]);
+  throw new Error(`No scope called ${whose}`);
+};
+
 const steps: StepDefinitions = ({ given, when, then }) => {
   let engines: string[] = [];
   let books: string[] = [];
@@ -66,6 +76,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   let checkError: unknown;
   let assetCheck: AssetCheck;
   let ownLibraryReads = 0;
+  let requestError: unknown;
 
   const attempt = async (save: () => Promise<VersionView>) => {
     error = undefined;
@@ -381,6 +392,27 @@ const steps: StepDefinitions = ({ given, when, then }) => {
 
   then("the service's own library should not have been read for that check", () => {
     expect(ownLibraryReads).toBe(0);
+  });
+
+  when(
+    /^an admin (reads the list|reads version \d+|activates version \d+) of (the engine "[\w-]+"|the book "[\w-]+" of "[\w-]+")$/,
+    async (request: string, whose: string) => {
+      const scope = scopeNamed(whose);
+      const revision = Number(/\d+/.exec(request)?.[0] ?? '0');
+      requestError = undefined;
+      try {
+        if (request === 'reads the list') await service.get(scope);
+        else if (request.startsWith('reads version')) await service.version(scope, revision);
+        else await service.activate(scope, revision, ADMIN);
+      } catch (caught) {
+        requestError = caught;
+      }
+    },
+  );
+
+  then(/^it should fail with "(.+)"$/, (message: string) => {
+    expect(requestError).toBeInstanceOf(NotFoundError);
+    expect((requestError as Error).message).toBe(message);
   });
 
   when(/^"(\w+)" is checked for assets in English$/, async (slug: string) => {
