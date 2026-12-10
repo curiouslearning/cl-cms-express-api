@@ -73,7 +73,8 @@ export type LibraryAssetDetailPart =
   | { type: 'phoneme'; ipa: string | null; sounds: SoundView[] }
   | { type: 'syllable' }
   | { type: 'word'; segments: SegmentView[] }
-  | { type: 'sentence' };
+  | { type: 'sentence' }
+  | { type: 'ui_text' };
 
 export interface LibraryAssetDetail extends LibraryAssetSummary {
   detail: LibraryAssetDetailPart;

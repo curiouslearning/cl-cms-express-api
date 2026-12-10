@@ -58,7 +58,7 @@ task before it, where they fail.
 
 **Purpose**: the store every story uses.
 
-- [ ] T002 Store UI text in its own table and the registry (FR-006, FR-007, FR-013, FR-029, FR-030, FR-033, FR-034):
+- [X] T002 Store UI text in its own table and the registry (FR-006, FR-007, FR-013, FR-029, FR-030, FR-033, FR-034):
   - Migration `drizzle/0033_ui_texts.sql`, `drizzle/down/0033_ui_texts.sql` (guarded), `drizzle/meta/`;
     `uiTextsTable` in `src/features/library/library.schema.ts`, re-exported in `src/shared/db/schema.ts`.
   - `ASSET_TYPES` gains `ui_text`; `RegistryEntry.keyText` and `RegistryFacts.keyText` build the key from the app key

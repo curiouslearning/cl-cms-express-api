@@ -1,16 +1,19 @@
 import { and, count, eq, inArray, isNull } from 'drizzle-orm';
 import { atomic, noRegistry, type AssetRegistryWriter, type AssetType, type DbTx, type MockUnit } from '@/shared/data/asset-registry';
 import type { Database } from '@/shared/db/client';
-import { sentenceFacts, syllableFacts } from './library.facts';
+import { sentenceFacts, syllableFacts, uiTextFacts } from './library.facts';
 import { baseKeyOf, candidateKey } from './library.keys';
 import {
   byKey,
+  byPositionThenKey,
   type LibraryAssetRecord,
   type LibraryRepository,
   type SentenceRecord,
   type SyllableRecord,
+  type UiTextRecord,
+  type UiTextRepository,
 } from './library.repository';
-import { libraryAssetsTable, librarySnapshotsTable, sentencesTable, syllablesTable } from './library.schema';
+import { libraryAssetsTable, librarySnapshotsTable, sentencesTable, syllablesTable, uiTextsTable } from './library.schema';
 import { createMockSnapshots, createPostgresSnapshots } from './library.snapshots.repository';
 import { createMockTextAssets } from './library.textassets.mock';
 import { createPostgresTextAssets } from './library.textassets.postgres';
@@ -25,7 +28,7 @@ export function createPostgresRegistryWriter(): AssetRegistryWriter<DbTx> {
       const exists = async (): Promise<boolean> =>
         (await tx.select({ id: libraryAssetsTable.id }).from(libraryAssetsTable).where(eq(libraryAssetsTable.id, entry.id))).length > 0;
       if (await exists()) return;
-      const base = baseKeyOf(entry.languageCode, entry.type, entry.text);
+      const base = baseKeyOf(entry.languageCode, entry.type, entry.keyText ?? entry.text);
       // A racing transaction holding the same key makes the insert wait for its commit, then take the next suffix;
       // nothing is aborted by a unique violation.
       for (let attempt = 1; ; attempt += 1) {
@@ -94,8 +97,9 @@ export interface PostgresLibraryOptions {
 export async function countLibraryRows(tx: Pick<Database, 'select'>, languageCode: string): Promise<number> {
   const [syllables] = await tx.select({ n: count() }).from(syllablesTable).where(eq(syllablesTable.languageCode, languageCode));
   const [sentences] = await tx.select({ n: count() }).from(sentencesTable).where(eq(sentencesTable.languageCode, languageCode));
+  const [uiTexts] = await tx.select({ n: count() }).from(uiTextsTable).where(eq(uiTextsTable.languageCode, languageCode));
   const [snapshots] = await tx.select({ n: count() }).from(librarySnapshotsTable).where(eq(librarySnapshotsTable.languageCode, languageCode));
-  return (syllables?.n ?? 0) + (sentences?.n ?? 0) + (snapshots?.n ?? 0);
+  return (syllables?.n ?? 0) + (sentences?.n ?? 0) + (uiTexts?.n ?? 0) + (snapshots?.n ?? 0);
 }
 
 export function createPostgresLibraryRepository(
@@ -110,6 +114,10 @@ export function createPostgresLibraryRepository(
   const textAssetDeps = { db, registry, lockLanguage, countReferences };
   const syllables = createPostgresTextAssets<SyllableRecord>(syllablesTable, 'syllable', syllableFacts, textAssetDeps);
   const sentences = createPostgresTextAssets<SentenceRecord>(sentencesTable, 'sentence', sentenceFacts, textAssetDeps);
+  const uiTexts: UiTextRepository = {
+    ...createPostgresTextAssets<UiTextRecord>(uiTextsTable, 'ui_text', uiTextFacts, textAssetDeps, { order: byPositionThenKey }),
+    withKey: async (uiKey) => (await db.select().from(uiTextsTable).where(eq(uiTextsTable.uiKey, uiKey))).sort(byPositionThenKey),
+  };
 
   return {
     findAsset: async (id) => (await db.select().from(libraryAssetsTable).where(eq(libraryAssetsTable.id, id)))[0],
@@ -138,6 +146,7 @@ export function createPostgresLibraryRepository(
     },
     syllables,
     sentences,
+    uiTexts,
     snapshots: createPostgresSnapshots(db, { lockLanguage, beforeSnapshotItems }),
   };
 }
@@ -176,7 +185,7 @@ export function createMockRegistry({
   const writer: AssetRegistryWriter<MockUnit> = {
     register: (unit, entry) => {
       if (rows.has(entry.id)) return Promise.resolve();
-      const base = baseKeyOf(entry.languageCode, entry.type, entry.text);
+      const base = baseKeyOf(entry.languageCode, entry.type, entry.keyText ?? entry.text);
       let attempt = 1;
       while (keyTaken(entry.languageCode, candidateKey(base, attempt))) attempt += 1;
       rows.set(entry.id, {
@@ -232,6 +241,9 @@ export function createMockRegistry({
   const textAssetDeps = { writer: registryWriter, languageExists, lockLanguage, countReferences };
   const syllables = createMockTextAssets<SyllableRecord>({ ...textAssetDeps, type: 'syllable', facts: syllableFacts });
   const sentences = createMockTextAssets<SentenceRecord>({ ...textAssetDeps, type: 'sentence', facts: sentenceFacts });
+  // UI text is unique by its app key: the same text may stand under several keys ("Cancel").
+  const uiTextRows = createMockTextAssets<UiTextRecord>({ ...textAssetDeps, type: 'ui_text', facts: uiTextFacts, slotOf: (row) => row.uiKey, order: byPositionThenKey });
+  const uiTexts: UiTextRepository = { ...uiTextRows, withKey: (uiKey) => uiTextRows.rowsWhere((row) => row.uiKey === uiKey) };
 
   const repository: LibraryRepository = {
     findAsset: (id) => Promise.resolve(copy(rows.get(id))),
@@ -251,6 +263,7 @@ export function createMockRegistry({
     },
     syllables,
     sentences,
+    uiTexts,
     snapshots: createMockSnapshots({
       liveRows: (languageCode) => [...rows.values()].filter((row) => row.languageCode === languageCode && row.retiredAt === null).map((row) => structuredClone(row)),
       languageExists,

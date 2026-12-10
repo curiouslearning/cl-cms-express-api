@@ -18,7 +18,8 @@ Feature: Language library read API: summary and asset list (spec 019, contract Â
           "phoneme": { "total": 26, "missingAudio": 26 },
           "syllable": { "total": 0, "missingAudio": 0 },
           "word": { "total": 0, "missingAudio": 0 },
-          "sentence": { "total": 0, "missingAudio": 0 } },
+          "sentence": { "total": 0, "missingAudio": 0 },
+          "ui_text": { "total": 0, "missingAudio": 0 } },
         "latestSnapshotId": null }
       """
 

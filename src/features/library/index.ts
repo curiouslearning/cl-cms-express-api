@@ -15,7 +15,7 @@ import { libraryOwnSources } from './library.sources';
 import type { AssetSource } from './library.source';
 import { DEFAULT_MEDIA_LIMIT, type MediaLimits } from '@/shared/http/media-types';
 import type { ObjectStore } from '@/shared/storage/object-store';
-export { libraryAssetsTable, librarySnapshotItemsTable, librarySnapshotsTable, sentencesTable, syllablesTable } from './library.schema';
+export { libraryAssetsTable, librarySnapshotItemsTable, librarySnapshotsTable, sentencesTable, syllablesTable, uiTextsTable } from './library.schema';
 export {
   createMockRegistry,
   createPostgresLibraryRepository,
@@ -142,6 +142,7 @@ export function libraryModule({ sources, objects, mediaLimits = {}, references, 
         ]),
       );
     },
-    countForLanguage: async (languageCode) => (await deps.repository.syllables.count(languageCode)) + (await deps.repository.sentences.count(languageCode)),
+    countForLanguage: async (languageCode) =>
+      (await deps.repository.syllables.count(languageCode)) + (await deps.repository.sentences.count(languageCode)) + (await deps.repository.uiTexts.count(languageCode)),
   };
 }

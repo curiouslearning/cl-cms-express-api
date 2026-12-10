@@ -17,6 +17,7 @@ export {
   librarySnapshotItemsTable,
   librarySnapshotsTable,
   sentencesTable,
+  uiTextsTable,
   syllablesTable,
 } from '@/features/library';
 export {

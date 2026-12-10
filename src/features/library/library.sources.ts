@@ -1,5 +1,5 @@
 import { totalFiles } from '@/shared/data/file-bytes';
-import type { LibraryRepository, SentenceRecord, SyllableRecord } from './library.repository';
+import type { LibraryRepository, SentenceRecord, SyllableRecord, UiTextRecord } from './library.repository';
 import type { AssetSource, SourceItem } from './library.source';
 
 const syllableItem = (row: SyllableRecord): SourceItem => ({
@@ -40,7 +40,26 @@ const sentenceItem = (row: SentenceRecord): SourceItem => ({
   detail: { type: 'sentence' },
 });
 
-/** The library's own assets as a read source (phonics supplies the rest). */
+const uiTextItem = (row: UiTextRecord): SourceItem => ({
+  asset: {
+    id: row.id,
+    type: 'ui_text',
+    languageCode: row.languageCode,
+    text: row.text,
+    gloss: null,
+    tags: [],
+    pronunciation: null,
+    audioState: row.audioKey === null ? 'missing' : 'linked',
+    audioUrl: row.audioKey === null ? null : `/api/ui-texts/${row.id}/audio`,
+    soundsWithAudio: null,
+    soundsTotal: null,
+    targets: [{ type: 'ui_text', id: row.id }],
+    files: totalFiles([{ key: row.audioKey, bytes: row.audioBytes }]),
+  },
+  detail: { type: 'ui_text' },
+});
+
+/** The library's own assets (syllables, sentences, UI text) as a read source (phonics supplies the rest). */
 export function libraryOwnSources(repository: LibraryRepository): AssetSource[] {
   return [
     {
@@ -57,6 +76,14 @@ export function libraryOwnSources(repository: LibraryRepository): AssetSource[] 
       find: async (id) => {
         const row = await repository.sentences.find(id);
         return row ? sentenceItem(row) : undefined;
+      },
+    },
+    {
+      types: ['ui_text'],
+      list: async (languageCode) => (await repository.uiTexts.list(languageCode)).map(uiTextItem),
+      find: async (id) => {
+        const row = await repository.uiTexts.find(id);
+        return row ? uiTextItem(row) : undefined;
       },
     },
   ];

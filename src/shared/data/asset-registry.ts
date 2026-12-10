@@ -2,7 +2,7 @@ import type { Database } from '@/shared/db/client';
 
 /**
  * The asset registry writer port (spec 019, research R3). Every library asset (grapheme, phoneme, syllable, word,
- * sentence) has one registry row that shares the asset's id; the repository that owns the asset calls this port
+ * sentence, UI text) has one registry row that shares the asset's id; the repository that owns the asset calls this port
  * INSIDE the transaction of the asset's own write, so the asset and its row commit or roll back together. The
  * implementation lives in the library feature; phonics and languages see only this interface.
  */
@@ -15,8 +15,8 @@ export const GAME_ASSET_TYPES = ['grapheme', 'phoneme', 'syllable', 'word', 'sen
 export type GameAssetType = (typeof GAME_ASSET_TYPES)[number];
 export const isGameAssetType = (type: string): type is GameAssetType => (GAME_ASSET_TYPES as readonly string[]).includes(type);
 
-/** Every type of the library registry: the game types for now. */
-export const ASSET_TYPES = GAME_ASSET_TYPES;
+/** Every type of the library registry: the game types and the parent app's UI text (Git Issue #43). */
+export const ASSET_TYPES = [...GAME_ASSET_TYPES, 'ui_text'] as const;
 export type AssetType = (typeof ASSET_TYPES)[number];
 
 export interface RegistryEntry {
@@ -25,6 +25,8 @@ export interface RegistryEntry {
   languageCode: string;
   type: AssetType;
   text: string;
+  /** What the key's slug is made from when it isn't the text (UI text: its app key, Git Issue #43). */
+  keyText?: string | undefined;
   contentFingerprint: string;
   audioFingerprint: string | null;
   at: Date;

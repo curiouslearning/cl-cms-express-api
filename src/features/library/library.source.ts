@@ -42,7 +42,8 @@ export type SourceDetail =
   | { type: 'phoneme'; ipa: string | null; sounds: SourceSound[] }
   | { type: 'syllable' }
   | { type: 'word'; segments: { position: number; sound: SourceSound }[] }
-  | { type: 'sentence' };
+  | { type: 'sentence' }
+  | { type: 'ui_text' };
 
 export interface SourceItem {
   asset: SourceAsset;

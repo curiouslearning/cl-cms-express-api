@@ -51,6 +51,9 @@ export const syllableContentFingerprint = (syllable: { text: string }): string =
 export const sentenceContentFingerprint = (sentence: { text: string; gloss: string | null }): string =>
   ofJson({ text: sentence.text, gloss: sentence.gloss });
 
+/** A UI text (Git Issue #43): its app key and its text, spaces included. */
+export const uiTextContentFingerprint = (uiText: { uiKey: string; text: string }): string => ofJson({ uiKey: uiText.uiKey, text: uiText.text });
+
 export interface StoredFileMeta {
   key: string;
   contentType: string;

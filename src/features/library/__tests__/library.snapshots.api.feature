@@ -34,7 +34,7 @@ Feature: Library snapshots (spec 019, contract §3)
     And the response field "languageCode" should equal "haitian-creole"
     And the response field "n" should equal 1
     And the response field "assetCount" should equal 3
-    And the response field "counts" should equal { "grapheme": 0, "phoneme": 0, "syllable": 1, "word": 1, "sentence": 1 }
+    And the response field "counts" should equal { "grapheme": 0, "phoneme": 0, "syllable": 1, "word": 1, "sentence": 1, "ui_text": 0 }
     And the response field "createdBy" should match "@"
     And the response field "digest" should match "^[0-9a-f]{64}$"
     And the response field "items" should be a list of 3 items

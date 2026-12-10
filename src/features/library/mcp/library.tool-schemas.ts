@@ -71,7 +71,7 @@ const countsSchema = z.object({ total: z.number(), missingAudio: z.number() });
 
 export const summaryOutputSchema = z.object({
   languageCode: z.string(),
-  counts: z.object({ grapheme: countsSchema, phoneme: countsSchema, syllable: countsSchema, word: countsSchema, sentence: countsSchema }),
+  counts: z.object({ grapheme: countsSchema, phoneme: countsSchema, syllable: countsSchema, word: countsSchema, sentence: countsSchema, ui_text: countsSchema }),
   latestSnapshotId: z.string().nullable(),
 });
 
@@ -120,6 +120,7 @@ const detailPartSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('syllable') }),
   z.object({ type: z.literal('word'), segments: z.array(z.object({ position: z.number(), sound: soundViewSchema })) }),
   z.object({ type: z.literal('sentence') }),
+  z.object({ type: z.literal('ui_text') }),
 ]);
 
 export const assetDetailSchema = assetSummarySchema.extend({ detail: detailPartSchema, usedBy: z.array(usedByAppSchema) });
@@ -142,7 +143,7 @@ export const usagesOutputSchema = z.object({ usages: z.array(usageSchema) });
 
 // ---- snapshots ----
 
-const typeCounts = z.object({ grapheme: z.number(), phoneme: z.number(), syllable: z.number(), word: z.number(), sentence: z.number() });
+const typeCounts = z.object({ grapheme: z.number(), phoneme: z.number(), syllable: z.number(), word: z.number(), sentence: z.number(), ui_text: z.number() });
 
 export const snapshotSchema = z.object({
   id: z.string(),
