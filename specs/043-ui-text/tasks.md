@@ -129,7 +129,7 @@ task before it, where they fail.
   (`ui-texts/<id>/audio.<ext>`), the language delete guard, a UI text section in the library chapter (routes, rules,
   states, import, audit, export), the MCP tool table (54: 24 read), migrations (34, to `0033_ui_texts`); v0.2, date,
   change log.
-- [ ] T007 Update `docs/specs/TESTSPEC.md`: the language library's file table (the four UI text features and their
+- [X] T007 Update `docs/specs/TESTSPEC.md`: the language library's file table (the four UI text features and their
   scenario counts), the MCP contract (54), the database features (`rollback.db.feature`, `scripts.db.feature`), the
   requirement coverage rows R-47 to R-49 and the changed ones, the pass count from the gates of T004; v0.3, date,
   change log.
