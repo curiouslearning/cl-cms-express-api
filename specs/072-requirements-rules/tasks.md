@@ -50,7 +50,7 @@ None: no dependency, configuration or migration.
 
 **Purpose**: hold the two requirements stores to the same answers before the routes are tried on both.
 
-- [ ] T001 [P] [US1] Add the requirements repository contract (FR-005). Commit type `test`.
+- [X] T001 [P] [US1] Add the requirements repository contract (FR-005). Commit type `test`.
   - New `src/features/requirements/__tests__/requirements.repository.feature` with:
     1. revisions numbered from 1 per scope (an engine's list, one of its books' lists, another engine's list);
     2. versions newest first; a revision found; an unknown revision not found;
