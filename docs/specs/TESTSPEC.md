@@ -21,7 +21,7 @@ section says so. Scenario counts below were taken with `grep -cE '^\s*(Scenario|
 | Test runner | Jest 30 with `ts-jest`, scenarios written in Gherkin and bound with `jest-cucumber` 4 |
 | HTTP driver | `supertest` against the whole Express app (`createAppWithCms` in `src/app.ts`) |
 | Feature files | 247 (`src/**/__tests__/*.feature`; none under `test/`) |
-| Scenario lines | 2705, of which 390 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
+| Scenario lines | 2707, of which 390 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
 | Step files | 272 `*.steps.ts`: 234 run in `npm test`, 129 run in `npm run test:db` (some run in both) |
 | Coverage gate | 80% global branches, functions, lines and statements, in both `jest.config.ts` and `jest.db.config.ts` |
 | CI | `.github/workflows/ci.yml`: four check jobs `gates`, `test-db`, `ci-scripts`, `workflows` |
@@ -202,7 +202,7 @@ Session-only refusals of bearer tokens are also checked per feature: `revisions.
 | `phonics.template.service.feature` | 3 | test | R-08 |
 | `phonics.usages.api.feature` | 7 | test, db | R-12, R-24 |
 
-## 13. Language library (R-10 to R-15, R-47 to R-49) · 352 scenarios [auto]
+## 13. Language library (R-10 to R-15, R-47 to R-49) · 354 scenarios [auto]
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
@@ -234,10 +234,10 @@ Session-only refusals of bearer tokens are also checked per feature: `revisions.
 | `library.syllables.repository.feature` | 12 (1 outline) | test, db | R-10 |
 | `library.syllables.service.feature` | 2 | test | R-10 |
 | `library.template.service.feature` | 4 | test | R-08 |
-| `library.uitexts.api.feature` | 18 (2 outlines) | test, db | R-02, R-09, R-13, R-14, R-47 |
+| `library.uitexts.api.feature` | 19 (2 outlines) | test, db | R-02, R-09, R-13, R-14, R-47 |
 | `library.uitexts.mcp.feature` | 6 | test, db | R-15, R-38, R-47, R-48 |
 | `library.uitexts.repository.feature` | 10 (1 outline) | test, db | R-09, R-10, R-47 |
-| `library.uitexts.review.api.feature` | 9 | test, db | R-05, R-48, R-49 |
+| `library.uitexts.review.api.feature` | 10 | test, db | R-05, R-48, R-49 |
 | `library.uitexts.service.feature` | 8 (1 outline) | test | R-47, R-48, R-49 |
 | `library.unicode.api.feature` | 6 | test, db | R-10, R-41 |
 | `library.upsert.apply.mcp.feature` | 17 (1 outline) | test, db | R-15 |
@@ -730,3 +730,4 @@ Skipped or focused tests (`.skip`, `.only`) and placeholder scenarios are blocke
 - 2026-12-07 — george dzavashvili — First draft, describing the code on `main` at `934e6fe`.
 - 2026-12-09 — george dzavashvili — Section 43: the constitution's commit gates now match `CLAUDE.md`, and fast mode is described as the one exception.
 - 2026-12-10 — Bernhard Cena — UI text (Git Issue #43): the five `library.uitexts.*` feature files, the 0033 rollback scenario, the MCP contract's 54 tools, R-47 to R-49 and the rows of R-05, R-09, R-13, R-14, R-15 and R-38; the summary counts and the pass count of the T004 gates at `5242b53`.
+- 2026-12-10 — Bernhard Cena — QA fixes for UI text (T008): `library.uitexts.api` has 19 scenarios and `.review.api` 10; the summary counts.

@@ -206,8 +206,13 @@ export function createUiTextsService({
     list: async (languageCode) => {
       const rows = await store.list(languageCode);
       const keys = new Map((await repository.listAssets(languageCode)).map((asset) => [asset.id, asset.key]));
-      const english = languageCode === SOURCE ? new Map<string, string>() : new Map((await store.list(SOURCE)).map((row) => [row.uiKey, row.text]));
-      return rows.map((row) => {
+      // A translation has no position of its own: its list follows the English order (FR-014).
+      const sources: UiTextRecord[] = languageCode === SOURCE ? [] : [...(await store.list(SOURCE))].sort(byPositionThenKey);
+      const english = new Map(sources.map((row) => [row.uiKey, row.text]));
+      const rank = new Map(sources.map((row, index) => [row.uiKey, index]));
+      const rankOf = (row: UiTextRecord): number => rank.get(row.uiKey) ?? Number.MAX_SAFE_INTEGER;
+      const ordered = languageCode === SOURCE ? rows : [...rows].sort((a, b) => rankOf(a) - rankOf(b));
+      return ordered.map((row) => {
         const key = keys.get(row.id);
         if (key === undefined) throw new Error(`UI text ${row.id} has no registry row; reset and re-seed the database`);
         return view(row, key, english.get(row.uiKey));

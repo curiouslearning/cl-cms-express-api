@@ -3,7 +3,7 @@ Feature: UI text service (Git Issue #43, spec 043)
   placeholders, the import's order, an approval that is not an update, the audit's languages and the app's file.
 
   Background:
-    Given a UI text service with the languages "en, es, fr, ht", where "ht" is retired
+    Given a UI text service with the languages "en, es, fr, ht", where "ht" is retired and "es" is a draft
     And the English file is imported:
       """
       { "common.cancel": "Cancel", "parent.levelOf": "Level {x} of {y}", "common.close": "Close" }
@@ -56,7 +56,7 @@ Feature: UI text service (Git Issue #43, spec 043)
     Then the import should report 0 new, 0 changed, 2 unchanged, and "parent.levelOf" not in the file
     And the English keys should be "common.close, common.cancel, parent.levelOf"
 
-  Scenario: The audit leaves out English and retired languages, and counts each state
+  Scenario: The audit leaves out English and retired languages, keeps a draft one, and counts each state
     Given "common.cancel" is translated into "fr" as "Annuler" and approved
     And "common.close" is translated into "fr" as "Fermer"
     Then the audit should list "es, fr" for 3 English strings

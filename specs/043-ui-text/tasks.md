@@ -138,6 +138,21 @@ task before it, where they fail.
 
 - An independent QA agent reviews the branch against this spec. Its findings are recorded here and become new tasks
   (T008 onward), each its own commit.
+- Findings (2026-12-10, QA-1 to QA-14; QA-13 and QA-14 are the web app's). Fixed in T008: QA-1 (Medium) a
+  translation's list came back in app-key order, not the English order (FR-014); QA-2 (Medium) User Story 6, scenario
+  3 said the bulk apply writes the rest, but like every type's bulk write it is refused while the plan has a conflict
+  (the spec was wrong, and its test applied another list); QA-3 the reset scenario held no UI text recording (FR-034);
+  QA-4 no requirement rule for `ui_text` was tried (FR-031); QA-6 approving as is was tested only with an English that
+  lost a placeholder (User Story 3, scenario 4); QA-7 no draft language in the audit (User Story 4); QA-10 keys that
+  look like whole numbers lose the file's order (now stated in FR-004); QA-11 the key rule left out the 60-character
+  cut; QA-12 a schema comment said the approver's id. Left as they are, with the reasons in the pull request: QA-5
+  (after a bulk write, an approval can move the registry row's time by a few milliseconds), QA-8 (a file over 100 kB is
+  413, not 400), QA-9 (two edge cases without a test).
+
+- [X] T008 Fix QA-1 to QA-4, QA-6, QA-7 and QA-10 to QA-12: a translation's list in the English order
+  (`library.uitexts.service.ts`); User Story 6 scenario 3, FR-004 and FR-007 corrected; the scenarios for them
+  (`library.uitexts.api`, `.review.api`, `.service`, `.mcp`, `scripts.db`, `requirements.lists`); the key rule in
+  `docs/mcp-tools.md`; the TESTSPEC counts.
 
 ## Dependencies & Execution Order
 

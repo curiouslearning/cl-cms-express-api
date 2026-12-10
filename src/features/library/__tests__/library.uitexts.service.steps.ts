@@ -26,8 +26,9 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     report = await service.importSource({ strings: JSON.parse(json) as Record<string, string> });
   };
 
-  given(/^a UI text service with the languages "([^"]*)", where "([^"]*)" is retired$/, (codes: string, retired: string) => {
-    const languages: UiTextLanguage[] = codes.split(', ').map((code) => ({ code, displayName: code.toUpperCase(), status: code === retired ? 'retired' : 'published' }));
+  given(/^a UI text service with the languages "([^"]*)", where "([^"]*)" is retired and "([^"]*)" is a draft$/, (codes: string, retired: string, draft: string) => {
+    const statusOf = (code: string): string => (code === retired ? 'retired' : code === draft ? 'draft' : 'active');
+    const languages: UiTextLanguage[] = codes.split(', ').map((code) => ({ code, displayName: code.toUpperCase(), status: statusOf(code) }));
     const exists = (code: string): Promise<boolean> => Promise.resolve(languages.some((language) => language.code === code));
     const registry = createMockRegistry({ languageExists: exists });
     service = createUiTextsService({

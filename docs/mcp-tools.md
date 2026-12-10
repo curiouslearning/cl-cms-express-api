@@ -314,7 +314,8 @@ the number of segments. Storage is unchanged: a segment is a sound id.
 A `ui_text` goes through the UI text service, so the page's rules hold: a translation needs the English string of its
 `uiKey` and keeps its `{placeholders}` (`VALIDATION` otherwise), it is a draft, and rewording an approved one with
 `library_update_asset` makes it a draft again. No tool approves: a person does, signed in to the CMS. Its key is
-`<language>.ui_text.<uiKey with dots as dashes, lower case>`. Recordings go through `library_set_audio`.
+`<language>.ui_text.<uiKey with dots as dashes, lower case>`, cut to 60 characters (a key already used gets `-2`).
+Recordings go through `library_set_audio`.
 
 ### `library_update_asset`
 

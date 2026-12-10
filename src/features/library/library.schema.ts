@@ -83,7 +83,7 @@ export const uiTextsTable = pgTable(
     position: integer('position'),
     /** A translation: the source text it was made from (out of date once the source differs); null for the source. */
     sourceText: text('source_text'),
-    /** A translation's approval: when, and the approving user's id; both null while it is a draft. */
+    /** A translation's approval: when, and the approving user's email; both null while it is a draft. */
     approvedAt: instant('approved_at'),
     approvedBy: text('approved_by'),
     /** Object key `ui-texts/<id>/audio.<ext>` and the stored content type; both null without audio. */

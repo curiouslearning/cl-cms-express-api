@@ -73,16 +73,24 @@ Feature: UI text through MCP (Git Issue #43, piece 3)
     Then the result is an error "VALIDATION"
 
   @tool:library_upsert_assets
-  Scenario: A language's drafts in one bulk write: the dry run shows the conflicts, the apply writes drafts
-    When I call the tool "library_upsert_assets" with {"language":"fr","type":"ui_text","items":[{"uiKey":"common.cancel","text":"Annuler"},{"uiKey":"parent.levelOf","text":"Niveau {x}"},{"uiKey":"common.nope","text":"Non"}]}
+  Scenario: A language's drafts in one bulk write: the dry run shows the conflicts, the apply is refused until they are gone
+    When I call the tool "library_upsert_assets" with {"language":"fr","type":"ui_text","items":[{"uiKey":"common.cancel","text":"Annuler"},{"uiKey":"parent.levelOf","text":"Niveau {x}"},{"uiKey":"common.nope","text":"Non"},{"uiKey":"common.back","text":"Retour"},{"uiKey":"common.back","text":"Revenir"}]}
     Then the result is not an error
     And the result "dryRun" equals true
     And the result "created" has 1 items
-    And the result "conflicts" has 2 items
+    And the result "conflicts" has 4 items
     And the result "conflicts.0.index" equals 1
     And the result "conflicts.0.reason" contains "{y}"
     And the result "conflicts.1.index" equals 2
     And the result "conflicts.1.reason" contains "English"
+    And the result "conflicts.2.index" equals 3
+    And the result "conflicts.2.reason" contains "Duplicate in the batch"
+    And the result "conflicts.3.index" equals 4
+    When I apply the upsert {"language":"fr","type":"ui_text","items":[{"uiKey":"common.cancel","text":"Annuler"},{"uiKey":"parent.levelOf","text":"Niveau {x}"},{"uiKey":"common.nope","text":"Non"},{"uiKey":"common.back","text":"Retour"},{"uiKey":"common.back","text":"Revenir"}]}
+    Then the result is an error "CONFLICT"
+    And the error details should include "Duplicate in the batch"
+    When I call the tool "library_get_asset" with {"key":"fr.ui_text.common-cancel"}
+    Then the result is an error "NOT_FOUND"
     When I apply the upsert {"language":"fr","type":"ui_text","items":[{"uiKey":"common.cancel","text":"Annuler"},{"uiKey":"parent.levelOf","text":"Niveau {x} sur {y}"},{"uiKey":"common.back","text":"Retour"}]}
     Then the result is not an error
     And the result "applied" equals true

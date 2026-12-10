@@ -404,3 +404,22 @@ Feature: UI text (Git Issue #43, piece 1)
       { "text": "Again" }
       """
     Then the response status should be 404
+
+  Scenario: A translation's list follows the English order, not the order of the app keys
+    Given I am signed in as an editor
+    When I POST "/api/ui-texts/import" with:
+      """
+      { "strings": { "common.cancel": "Cancel", "children.cancel": "Cancel" } }
+      """
+    And I POST "/api/ui-texts" with:
+      """
+      { "languageCode": "fr", "uiKey": "children.cancel", "text": "Annuler" }
+      """
+    And I POST "/api/ui-texts" with:
+      """
+      { "languageCode": "fr", "uiKey": "common.cancel", "text": "Annuler" }
+      """
+    And I GET "/api/ui-texts?language=fr"
+    Then the response should be a list of 2 items
+    And the response field "0.uiKey" should equal "common.cancel"
+    And the response field "1.uiKey" should equal "children.cancel"

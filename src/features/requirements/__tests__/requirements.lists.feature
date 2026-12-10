@@ -137,6 +137,7 @@ Feature: Saving, activating and checking requirements lists (CLT-129 POC)
       | audio required twice            | used more than once            |
       | a 41-character tag on words     | at most 40 characters          |
       | a used by that is not an app id | an app id                      |
+      | a rule for UI text              | assetType: Invalid option      |
 
   Scenario: A game's list can't be empty; a book's can, and then changes nothing
     When an admin saves an empty "ftm" list

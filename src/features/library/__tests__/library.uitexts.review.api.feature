@@ -105,7 +105,7 @@ Feature: UI text review, audit and export (Git Issue #43, piece 2)
     Then the response field "state" should equal "draft"
     And the response field "sourceText" should equal "Go back"
 
-  Scenario: Approving as is is refused when the English's placeholders changed (PIN P18)
+  Scenario: Approving as is is refused when the English lost a placeholder (PIN P18)
     When I POST "/api/ui-texts" with:
       """
       { "languageCode": "fr", "uiKey": "parent.levelOf", "text": "Niveau {x} sur {y}" }
@@ -119,6 +119,24 @@ Feature: UI text review, audit and export (Git Issue #43, piece 2)
     Then the response status should be 400
     And the error code should be "VALIDATION_ERROR"
     And the error message should mention "The translation doesn't match the English placeholders: {y} isn't in the English"
+    When I GET "/api/ui-texts/{{level}}"
+    Then the response field "state" should equal "outOfDate"
+    And the response field "approvedAt" should equal null
+
+  Scenario: Approving as is is refused when the English gained a placeholder (PIN P18)
+    When I POST "/api/ui-texts" with:
+      """
+      { "languageCode": "fr", "uiKey": "parent.levelOf", "text": "Niveau {x} sur {y}" }
+      """
+    And I remember the response field "id" as "level"
+    And I PATCH "/api/ui-texts/{{levelEn}}" with:
+      """
+      { "text": "Level {x} of {y} in {z}" }
+      """
+    And I POST "/api/ui-texts/{{level}}/approval"
+    Then the response status should be 400
+    And the error code should be "VALIDATION_ERROR"
+    And the error message should mention "The translation doesn't match the English placeholders: it must keep {z}"
     When I GET "/api/ui-texts/{{level}}"
     Then the response field "state" should equal "outOfDate"
     And the response field "approvedAt" should equal null

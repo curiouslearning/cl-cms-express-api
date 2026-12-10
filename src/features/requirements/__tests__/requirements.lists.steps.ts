@@ -256,6 +256,8 @@ const steps: StepDefinitions = ({ given, when, then }) => {
       },
       'a 41-character tag on words': { ...rule('words', 'word', 1), filter: { tag: 'x'.repeat(41) } },
       'a used by that is not an app id': { ...letters(1), filter: { usedBy: 'foo' } },
+      // UI text is the parent app's, never a game's (Git Issue #43, FR-031).
+      'a rule for UI text': { ...letters(1), assetType: 'ui_text' as unknown as Rule['assetType'] },
     };
     const chosen = broken[problem];
     if (!chosen) throw new Error(`No broken rule called "${problem}"`);
