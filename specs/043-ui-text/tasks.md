@@ -121,7 +121,7 @@ task before it, where they fail.
 
 ## Phase 5: Living documents
 
-- [ ] T005 Update `docs/specs/PRD.md`: new R-47 (UI text strings and translations), R-48 (review and audit), R-49 (the
+- [X] T005 Update `docs/specs/PRD.md`: new R-47 (UI text strings and translations), R-48 (review and audit), R-49 (the
   app's file); R-05 (approving UI text is session-only), R-09 (UI text blocks a language delete), R-13 and R-14 (UI
   text in the summary and snapshots), R-15 (`ui_text` in the bulk write), R-38 (54 tools; none approves); summary,
   surfaces, non-goals, risks, traceability rows; v0.2, date, change log.
