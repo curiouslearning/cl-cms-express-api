@@ -1,6 +1,6 @@
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
 import { featurePath } from '@test/support/test-app';
-import type { AssetType } from '@/shared/data/asset-registry';
+import type { GameAssetType } from '@/shared/data/asset-registry';
 import { checkRule, overallStatus } from '../requirements.check';
 import type { CheckItem, Rule, RuleResult, Severity, Status } from '../requirements.types';
 
@@ -19,7 +19,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   let result: RuleResult;
 
   given(/^a rule needing (\d+) (\w+) items$/, (count: string, type: string) => {
-    rule = { key: 'r', label: 'R', assetType: type as AssetType, filter: {}, minCount: Number(count), validations: [] };
+    rule = { key: 'r', label: 'R', assetType: type as GameAssetType, filter: {}, minCount: Number(count), validations: [] };
     items = [];
   });
 

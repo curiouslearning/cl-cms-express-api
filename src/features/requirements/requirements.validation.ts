@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ASSET_TYPES } from '@/shared/data/asset-registry';
+import { GAME_ASSET_TYPES } from '@/shared/data/asset-registry';
 import type { Rule } from './requirements.types';
 
 const severitySchema = z.enum(['blocking', 'warning']);
@@ -28,7 +28,7 @@ const ruleSchema = z
       .max(64)
       .regex(/^[a-z0-9][a-z0-9-]*$/, 'Use lower-case letters, digits and dashes'),
     label: z.string().trim().min(1).max(200),
-    assetType: z.enum(ASSET_TYPES),
+    assetType: z.enum(GAME_ASSET_TYPES),
     filter: z
       .object({
         // N4: the library's own limits for a tag filter (library.validation.ts).

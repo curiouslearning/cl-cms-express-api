@@ -46,7 +46,7 @@ task before it, where they fail.
 
 **Purpose**: keep UI text out of game files before it exists.
 
-- [ ] T001 [P] Name the game asset types: `GAME_ASSET_TYPES`, `GameAssetType` and `isGameAssetType` in
+- [X] T001 [P] Name the game asset types: `GAME_ASSET_TYPES`, `GameAssetType` and `isGameAssetType` in
   `src/shared/data/asset-registry.ts` (`ASSET_TYPES` still the same five). The published language file
   (`src/features/v2-format/v2-format.types.ts`), the language asset set (`src/features/language-assets/`), requirement
   rules and their MCP schemas (`src/features/requirements/requirements.types.ts`, `requirements.validation.ts`,

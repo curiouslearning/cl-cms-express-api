@@ -7,7 +7,16 @@ import type { Database } from '@/shared/db/client';
  * implementation lives in the library feature; phonics and languages see only this interface.
  */
 
-export const ASSET_TYPES = ['grapheme', 'phoneme', 'syllable', 'word', 'sentence'] as const;
+/**
+ * The types games know: the published language file and game requirements list these (Git Issue #43). UI text is the
+ * parent app's, so it never reaches either.
+ */
+export const GAME_ASSET_TYPES = ['grapheme', 'phoneme', 'syllable', 'word', 'sentence'] as const;
+export type GameAssetType = (typeof GAME_ASSET_TYPES)[number];
+export const isGameAssetType = (type: string): type is GameAssetType => (GAME_ASSET_TYPES as readonly string[]).includes(type);
+
+/** Every type of the library registry: the game types for now. */
+export const ASSET_TYPES = GAME_ASSET_TYPES;
 export type AssetType = (typeof ASSET_TYPES)[number];
 
 export interface RegistryEntry {

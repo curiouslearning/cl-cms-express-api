@@ -1,6 +1,6 @@
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
 import { featurePath } from '@test/support/test-app';
-import type { AssetType } from '@/shared/data/asset-registry';
+import type { GameAssetType } from '@/shared/data/asset-registry';
 import { createMockRequirementsRepository } from '../requirements.repository.mock';
 import {
   createRequirementsService,
@@ -15,7 +15,7 @@ import { parseRequirementsFile } from '../requirements.validation';
 
 const ADMIN = 'admin@example.com';
 
-const rule = (key: string, assetType: AssetType, minCount: number): Rule => ({
+const rule = (key: string, assetType: GameAssetType, minCount: number): Rule => ({
   key,
   label: key,
   assetType,
@@ -30,7 +30,7 @@ const letters = (minCount: number, key = 'letters'): Rule => rule(key, 'grapheme
 const rulesOf = (spec: string): Rule[] =>
   spec.split(',').map((part) => {
     const [key = '', type = '', min = '0'] = part.trim().split(':');
-    return rule(key, type as AssetType, Number(min));
+    return rule(key, type as GameAssetType, Number(min));
   });
 
 const fileOf = (rules: Rule[]) => ({ formatVersion: 1, note: 'From a file', rules });

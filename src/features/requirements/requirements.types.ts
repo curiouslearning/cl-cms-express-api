@@ -1,4 +1,4 @@
-import type { AssetType } from '@/shared/data/asset-registry';
+import type { GameAssetType } from '@/shared/data/asset-registry';
 
 /**
  * POC for CLT-129 (F26): what a game needs from a language library, and what checking one language reports.
@@ -32,7 +32,7 @@ export interface RuleFilter {
 export interface Rule {
   key: string;
   label: string;
-  assetType: AssetType;
+  assetType: GameAssetType;
   filter: RuleFilter;
   minCount: number;
   /**
@@ -130,7 +130,7 @@ export interface ItemFailure {
 export interface RuleResult {
   key: string;
   label: string;
-  assetType: AssetType;
+  assetType: GameAssetType;
   /** The rule's minimum count; with `allMustPass`, the larger of it and `matching`. */
   needed: number;
   /** The rule requires every matching item to pass. */
@@ -207,7 +207,7 @@ export interface CheckReader {
 /** One page of the library list, as the check reads it (the library port, D6). */
 export interface LibraryItemsQuery {
   language: string;
-  type: AssetType;
+  type: GameAssetType;
   tag?: string;
   usedBy?: string;
   sort: 'text';

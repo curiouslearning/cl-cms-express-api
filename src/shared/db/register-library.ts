@@ -18,7 +18,7 @@ import {
   type WordRecord,
   type WordSegmentRecord,
 } from '@/features/phonics';
-import type { AssetType, DbTx, RegistryEntry } from '@/shared/data/asset-registry';
+import type { GameAssetType, DbTx, RegistryEntry } from '@/shared/data/asset-registry';
 import type { Database } from './client';
 import { DB_EXIT, DbCommandError } from './exit-codes';
 
@@ -68,8 +68,8 @@ export function parseRegisterLibraryArgs(args: readonly string[]): RegisterLibra
   };
 }
 
-/** The asset tables, in the order they are registered and reported. */
-const TYPES: readonly { type: AssetType; table: string }[] = [
+/** The asset tables, in the order they are registered and reported. UI text is always registered as it is written. */
+const TYPES: readonly { type: GameAssetType; table: string }[] = [
   { type: 'grapheme', table: 'graphemes' },
   { type: 'phoneme', table: 'phonemes' },
   { type: 'word', table: 'words' },
@@ -106,7 +106,7 @@ const MAX_IDS_SHOWN = 10;
 /** What one language reports: per type, how many rows were (or would be) registered and how many already had a row. */
 export interface LanguageReport {
   language: string;
-  types: { type: AssetType; registered: number; already: number }[];
+  types: { type: GameAssetType; registered: number; already: number }[];
 }
 
 /**
