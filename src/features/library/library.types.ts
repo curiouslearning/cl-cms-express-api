@@ -138,6 +138,33 @@ export interface UiTextAudit {
   languages: UiTextAuditLanguage[];
 }
 
+/** The states the drafting read lists: every one but approved (piece 3). */
+export type UiTextWorkState = 'missing' | 'draft' | 'outOfDate';
+
+/** A string a language still needs, as the drafting read lists it for Claude (piece 3). */
+export interface UiTextToTranslate {
+  uiKey: string;
+  state: UiTextWorkState;
+  /** The English as it is now. */
+  english: string;
+  /** The translation as it is; null when missing. */
+  text: string | null;
+  /** The English the translation was written for; null when missing. */
+  writtenFor: string | null;
+  /** How the app reads the string, when it splits it (`parent.dayInitials`, PIN P25). */
+  note?: string;
+}
+
+/** What a language still needs of the UI text: its counts, and the strings asked for in English order (piece 3). */
+export interface UiTextsToTranslate {
+  language: string;
+  sourceLanguage: string;
+  /** English strings. */
+  total: number;
+  counts: { missing: number; draft: number; outOfDate: number; approved: number };
+  items: UiTextToTranslate[];
+}
+
 /** A language's file for the app (PIN P5: `<code>.json`), formatted like the app's own files. */
 export interface UiTextExport {
   fileName: string;

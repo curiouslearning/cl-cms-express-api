@@ -107,7 +107,7 @@ task before it, where they fail.
 
 **Independent Test**: `library.uitexts.mcp.feature`.
 
-- [ ] T004 [US6] Let Claude draft UI text through MCP (FR-025 to FR-028):
+- [X] T004 [US6] Let Claude draft UI text through MCP (FR-025 to FR-028):
   - `src/features/library/mcp/asset-types/ui-text.ts` (adapter: create, update, delete, audio, bulk check and
     write), `mcp/asset-types/upsert.ts`, `library.upsert.ts`, `library.upsert-tools.ts`, `library.upsert.workflow.ts`
     (the check hook, keys from `keyText`), `library.tools.ts` (`library_list_ui_text_to_translate`),

@@ -10,10 +10,11 @@ import type { LibraryAssetDetail, LibraryAssetSummary } from '../library.types';
 import type { ApplyGate } from './library.upsert.gate';
 import type { AssetRegistryWriter, AssetType } from '@/shared/data/asset-registry';
 import type { UnitHandle, UnitOfWork } from '@/shared/data/unit-of-work';
-import type { SentenceRecord, SyllableRecord, TextAssetRepository } from '../library.repository';
+import type { SentenceRecord, SyllableRecord, TextAssetRepository, UiTextRecord } from '../library.repository';
 
 import type { LibraryReadService } from '../library.read.service';
 import type { SentencesService, SyllablesService } from '../library.service';
+import type { UiTextsService } from '../library.uitexts.service';
 import type { SnapshotsService } from '../library.snapshots.service';
 import type { AssetTypeAdapter } from './asset-types/adapter';
 import type { ReferenceForm } from './library.references';
@@ -52,6 +53,7 @@ export interface UpsertDeps {
   phonics: PhonicsBatchPort;
   syllables: TextAssetBatchPort<SyllableRecord>;
   sentences: TextAssetBatchPort<SentenceRecord>;
+  uiTexts: TextAssetBatchPort<UiTextRecord>;
   now: () => Date;
   generateId: () => string;
 }
@@ -146,6 +148,9 @@ export interface LibraryToolServices {
   /** Deletes the asset, then its audio object (what REST's DELETE does). */
   syllableMedia: AudioMedia;
   sentenceMedia: AudioMedia;
+  /** UI text (Git Issue #43): the service, so its rules hold, and its media (deletes the text, then its recording). */
+  uiTexts: UiTextsService;
+  uiTextMedia: AudioMedia;
 }
 
 export interface LibraryToolDeps {

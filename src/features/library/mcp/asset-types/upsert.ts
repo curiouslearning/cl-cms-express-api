@@ -27,6 +27,8 @@ export interface UpsertRegistryFacts {
   id: string;
   languageCode: string;
   text: string;
+  /** What the key's slug is made from when it isn't the text (a UI text's app key). */
+  keyText?: string | undefined;
   contentFingerprint: string;
   audioFingerprint: string | null;
 }
@@ -46,6 +48,11 @@ export interface UpsertAdapter {
   fieldsOf: (item: Record<string, unknown>) => Record<string, unknown>;
   /** A field's value as the service stores it, applied to both sides before they are compared (default: as it is). */
   normalizeField?: (name: string, value: unknown) => unknown;
+  /**
+   * The type's own checks of the valid items against the library, by position in the call: each reason makes that
+   * item a conflict (a UI text needs its English and its placeholders). It may refuse the whole call (VALIDATION).
+   */
+  check?: (language: string, items: ReadonlyMap<number, Record<string, unknown>>) => Promise<ReadonlyMap<number, string>>;
   /** The item field holding references to other assets, when the type has one. */
   readonly references?: {
     /** The field name in the item and in `before`/`after` (`segments`, `sounds`). */

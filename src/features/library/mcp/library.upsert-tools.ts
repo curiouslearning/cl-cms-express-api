@@ -6,7 +6,7 @@ import type { ReferenceResolver } from './library.references';
 import { MAX_UPSERT_ITEMS, planUpsert, type PlannerDeps, type UpsertPlan } from './library.upsert';
 import { UpsertAssetsWorkflow } from './library.upsert.workflow';
 import { invalidField, requireLanguage, type LibraryToolDeps } from './library.tool-support';
-import { MATCHING_NOTES } from './library.write-tools';
+import { MATCHING_NOTES, UI_TEXT_NOTES } from './library.write-tools';
 
 const resultSchema = z.object({
   dryRun: z.boolean().describe('true when nothing was written.'),
@@ -19,7 +19,7 @@ const resultSchema = z.object({
 });
 
 /** The import order the tool description gives the model: later types name earlier ones. */
-const IMPORT_ORDER = 'phonemes, then graphemes (add their sounds with "sounds"), then words (their segments need graphemes that already have sounds), then syllables and sentences';
+const IMPORT_ORDER = 'phonemes, then graphemes (add their sounds with "sounds"), then words (their segments need graphemes that already have sounds), then syllables and sentences; UI text (ui_text) translations once their English is imported';
 
 /** `library_upsert_assets`: a dry run by default; the apply is the `UpsertAssetsWorkflow`. */
 export function upsertTools(deps: LibraryToolDeps, adapters: readonly AssetTypeAdapter[], resolver: ReferenceResolver): RegisteredTool[] {
@@ -55,10 +55,10 @@ export function upsertTools(deps: LibraryToolDeps, adapters: readonly AssetTypeA
       name: 'library_upsert_assets',
       title: 'Create or update library assets in bulk',
       description:
-        `Imports up to ${String(MAX_UPSERT_ITEMS)} assets of ONE type (${types.join(', ')}) into a language, matching each item to an existing asset by its natural key (text; label for a phoneme) and creating or updating it. ` +
+        `Imports up to ${String(MAX_UPSERT_ITEMS)} assets of ONE type (${types.join(', ')}) into a language, matching each item to an existing asset by its natural key (text; label for a phoneme; uiKey for a UI text) and creating or updating it. ` +
         'By default it is a dry run: nothing is written, and the result lists what would be created, changed (before and after) and left unchanged, any conflicts, and a planHash. ' +
         'Review it, then call again with dryRun false and expectedPlanHash set to that planHash to apply it (expectedPlanHash is required to apply: run a dry run first). The apply locks the assets it matches, plans again and refuses (CONFLICT, nothing written) unless that is the plan you reviewed, so any conflict, or a library that changed since the dry run, writes nothing: it is all or nothing. One import runs at a time: a CONFLICT that says an import is running means wait a moment and call again. It never deletes. ' +
-        `Import order: ${IMPORT_ORDER}. Items of ${types.join(', ')}: ${itemShapes}. A grapheme's sounds are added, never removed. ${MATCHING_NOTES}`,
+        `Import order: ${IMPORT_ORDER}. Items of ${types.join(', ')}: ${itemShapes}. A grapheme's sounds are added, never removed. ${MATCHING_NOTES} ${UI_TEXT_NOTES}`,
       inputSchema: z
         .object({
           ...languageField,

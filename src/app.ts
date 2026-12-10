@@ -387,6 +387,7 @@ export function buildCms({
         phonics: phonics.services.batch,
         syllables: repos.library.syllables,
         sentences: repos.library.sentences,
+        uiTexts: repos.library.uiTexts,
         now: () => new Date(),
         generateId: randomUUID,
       },

@@ -131,7 +131,7 @@ export class UpsertAssetsWorkflow {
     if (stale >= 0) throw refused('A referenced asset no longer exists');
   }
 
-  /** Step 3. Writes the asset rows (graphemes, phonemes, words, syllables or sentences: the call's one type). Returns the created ids in plan order. */
+  /** Step 3. Writes the asset rows (graphemes, phonemes, words, syllables, sentences or UI text: the call's one type). Returns the created ids in plan order. */
   private writeAssets(unit: UnitHandle, adapter: UpsertAdapter, plan: UpsertPlan): Promise<string[]> {
     return adapter.writeAssets(unit, plan.language, plan.creates, plan.updates);
   }
@@ -156,8 +156,8 @@ export class UpsertAssetsWorkflow {
       return found;
     };
     for (const id of createdIds) {
-      const { languageCode, text, contentFingerprint, audioFingerprint } = factsOf(id);
-      await this.deps.registry.register(unit, { id, languageCode, type, text, contentFingerprint, audioFingerprint, at });
+      const { languageCode, text, keyText, contentFingerprint, audioFingerprint } = factsOf(id);
+      await this.deps.registry.register(unit, { id, languageCode, type, text, keyText, contentFingerprint, audioFingerprint, at });
     }
     for (const { id } of plan.updates) {
       const { text, contentFingerprint, audioFingerprint } = factsOf(id);

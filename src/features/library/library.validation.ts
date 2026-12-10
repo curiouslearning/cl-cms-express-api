@@ -78,6 +78,9 @@ const uiTextValue = z
 /** The most strings one import takes (the app has 139). */
 export const MAX_UI_TEXT_IMPORT = 2000;
 
+/** A UI text's fields as the MCP tools take them (piece 3). */
+export const uiTextFields = { uiKey, text: uiTextValue } as const;
+
 export const createUiTextSchema = z.object({ languageCode, uiKey, text: uiTextValue }).strict();
 /** The language and the key are immutable. */
 export const updateUiTextSchema = z.object({ text: uiTextValue }).partial().strict();

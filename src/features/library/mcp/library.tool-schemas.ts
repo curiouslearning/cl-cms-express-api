@@ -187,3 +187,37 @@ export const getSnapshotInputSchema = z
 export const createSnapshotInputSchema = z.object(languageField).strict();
 
 export const createSnapshotOutputSchema = snapshotDetailSchema.extend({ unchanged: z.boolean() });
+
+// ---- UI text to translate (Git Issue #43, piece 3) ----
+
+const workState = z.enum(['missing', 'draft', 'outOfDate']);
+
+export const uiTextsToTranslateInputSchema = z
+  .object({
+    ...languageField,
+    states: z
+      .array(workState)
+      .min(1)
+      .max(3)
+      .default(['missing', 'outOfDate'])
+      .describe('Which strings to list: missing, draft, outOfDate. Default: missing and outOfDate.'),
+  })
+  .strict();
+
+export const uiTextsToTranslateOutputSchema = z.object({
+  language: z.string(),
+  sourceLanguage: z.string().describe('The language the translations are made from.'),
+  total: z.number().describe('English strings.'),
+  counts: z.object({ missing: z.number(), draft: z.number(), outOfDate: z.number(), approved: z.number() }),
+  items: z.array(
+    z.object({
+      uiKey: z.string(),
+      state: workState,
+      english: z.string().describe('The English as it is now: translate this.'),
+      text: z.string().nullable().describe('The translation as it is; null when missing.'),
+      writtenFor: z.string().nullable().describe('The English the translation was written for; null when missing.'),
+      note: z.string().optional().describe('How the app reads the string, when it splits it.'),
+    }),
+  ),
+  rules: z.string().describe('How to write a translation.'),
+});

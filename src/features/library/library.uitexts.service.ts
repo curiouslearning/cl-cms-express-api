@@ -11,7 +11,10 @@ import type {
   UiTextAuditLanguage,
   UiTextExport,
   UiTextImport,
+  UiTextsToTranslate,
   UiTextState,
+  UiTextToTranslate,
+  UiTextWorkState,
 } from './library.types';
 import type { CreateUiTextInput, ImportUiTextsInput, UpdateUiTextInput } from './library.validation';
 
@@ -53,6 +56,11 @@ export interface UiTextsService extends TextAssetService<UiText, CreateUiTextInp
   audit: () => Promise<UiTextAudit>;
   /** A language's file for the app: every English key in English order, approved and up-to-date text, else English. */
   exportFile: (languageCode: string) => Promise<UiTextExport>;
+  /**
+   * What a language still needs, for Claude's drafts through MCP (piece 3): its counts, and each string in one of
+   * `states` with its English, in English order. English itself is refused: the others are made from it.
+   */
+  toTranslate: (languageCode: string, states: readonly UiTextWorkState[]) => Promise<UiTextsToTranslate>;
 }
 
 /**
@@ -72,7 +80,7 @@ const invalid = (path: string, message: string): ValidationError => new Validati
 
 /**
  * What is wrong with a translation's placeholders, if anything: it keeps the English ones (PIN P4) and adds none
- * (PIN P15: a typo would show in the app).
+ * (PIN P15: a typo would show in the app). The MCP bulk write reports it as a conflict (piece 3).
  */
 export function placeholderProblem(text: string, source: string): string | undefined {
   const own = placeholdersOf(text);
@@ -90,6 +98,16 @@ export function placeholderProblem(text: string, source: string): string | undef
 function checkPlaceholders(text: string, source: string): void {
   const problem = placeholderProblem(text, source);
   if (problem !== undefined) throw invalid('text', problem);
+}
+
+/** English made of parts joined by commas, without spaces (`M,T,W,T,F,S,S`): the app splits it at its commas. */
+const COMMA_LIST = /^[^,\s]+(?:,[^,\s]+)+$/u;
+
+/** What the drafting read tells Claude about such a string (PIN P25); saving doesn't check it. */
+function listNote(english: string): string | undefined {
+  if (!COMMA_LIST.test(english)) return undefined;
+  const parts = String(english.split(',').length);
+  return `The app splits this string at its commas into ${parts} parts: keep ${parts} parts, joined by commas without spaces.`;
 }
 
 /** What an import writes, worked out from the source rows as they are. */
@@ -320,6 +338,32 @@ export function createUiTextsService({
       // Written line by line like the app's files (two-space indent, final newline): JSON.stringify of an object would
       // move keys that look like numbers to the front, and the order is the English file's (PIN P6).
       return { fileName: `${languageCode}.json`, text: `{\n${lines.join(',\n')}\n}\n` };
+    },
+
+    toTranslate: async (languageCode, states) => {
+      if (languageCode === SOURCE) throw invalid('language', `"${SOURCE}" is the English the translations are made from; name another language`);
+      if (!(await languageExists(languageCode))) throw invalid('language', `Unknown language "${languageCode}"`);
+      const english = [...(await store.list(SOURCE))].sort(byPositionThenKey);
+      const own = new Map((await store.list(languageCode)).map((row) => [row.uiKey, row]));
+      const wanted = new Set(states);
+      const counts = { missing: 0, draft: 0, outOfDate: 0, approved: 0 };
+      const items: UiTextToTranslate[] = [];
+      for (const source of english) {
+        const translation = own.get(source.uiKey);
+        const state = translation ? translationState(translation, source.text) : 'missing';
+        counts[state] += 1;
+        if (state === 'approved' || !wanted.has(state)) continue;
+        const note = listNote(source.text);
+        items.push({
+          uiKey: source.uiKey,
+          state,
+          english: source.text,
+          text: translation?.text ?? null,
+          writtenFor: translation?.sourceText ?? null,
+          ...(note === undefined ? {} : { note }),
+        });
+      }
+      return { language: languageCode, sourceLanguage: SOURCE, total: english.length, counts, items };
     },
 
     previewImport: async (input) => {

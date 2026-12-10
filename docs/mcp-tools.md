@@ -230,7 +230,8 @@ Read tools answer what the REST library API answers for the same data. An `uploa
 - **Requires**: `read`
 - **Annotations**: readOnly=true, destructive=false, idempotent=true
 
-Input `{ language }`. Counts per asset type (grapheme, phoneme, syllable, word, sentence) with how many lack audio, and
+Input `{ language }`. Counts per asset type (grapheme, phoneme, syllable, word, sentence, ui_text) with how many lack
+audio (never a UI text: its recording is optional), and
 `latestSnapshotId`. Same as `GET /api/library/summary`. An unknown language is `VALIDATION`.
 
 ### `library_list_assets`
@@ -258,6 +259,20 @@ segments, a phoneme's sounds) and `usedBy`, as `GET /api/library/assets/{id}`. N
 
 Input `{ id }` or `{ key }`. Returns `{ usages }`: the live app contents that reference the asset (the array
 `GET /api/library/assets/{id}/usages` returns). An empty list means nothing uses it.
+
+### `library_list_ui_text_to_translate`
+
+- **Requires**: `read`
+- **Annotations**: readOnly=true, destructive=false, idempotent=true
+
+Input `{ language, states? }` (`states`: any of `missing`, `draft`, `outOfDate`; default `missing` and `outOfDate`).
+What a language still needs of the parent app's interface text (Git Issue #43): `{ language, sourceLanguage, total,
+counts { missing, draft, outOfDate, approved }, items, rules }`. Each item is `{ uiKey, state, english, text,
+writtenFor, note? }` in the English file's order: `english` is the English now, `text` the translation as it is and
+`writtenFor` the English it was written for (both null when missing). `note` is set when the app splits the string
+at its commas (`parent.dayInitials`: keep seven parts). `rules` says how to write a translation: keep the
+`{placeholders}` and the spaces at the ends, plain words (the parent app's UISPEC S8.8), and everything written is a
+draft. English (`en`) and an unknown language are `VALIDATION`.
 
 ### `library_list_snapshots`
 
@@ -287,7 +302,7 @@ adapter and the tool list does not change.
 - **Annotations**: readOnly=false, destructive=false, idempotent=false
 
 Input `{ type, language, ...fields }`. `type` is `phoneme` (`label`, `ipa?`), `grapheme` (`text`, `notes?`), `word`
-(`text`, `segments`, `gloss?`, `tags?`), `syllable` (`text`) or `sentence` (`text`, `gloss?`). Returns the created asset with its stable `key`. A duplicate label or text is
+(`text`, `segments`, `gloss?`, `tags?`), `syllable` (`text`), `sentence` (`text`, `gloss?`) or `ui_text` (`uiKey`, `text`). Returns the created asset with its stable `key`. A duplicate label or text is
 `CONFLICT`; an unknown language or a field that does not fit the type is `VALIDATION`.
 
 A word's `segments` are an ordered list (at most 100) of sounds, each named in any form the reference resolver accepts:
@@ -295,6 +310,11 @@ a sound id, a grapheme (id or text; a grapheme with one sound stands for it), or
 (`phoneme` is a label or id). A grapheme with several sounds and no `phoneme` is `VALIDATION`, with its phonemes in the
 message; so is an unknown grapheme, naming the segment (`segments.2`). References are looked up in one batch, whatever
 the number of segments. Storage is unchanged: a segment is a sound id.
+
+A `ui_text` goes through the UI text service, so the page's rules hold: a translation needs the English string of its
+`uiKey` and keeps its `{placeholders}` (`VALIDATION` otherwise), it is a draft, and rewording an approved one with
+`library_update_asset` makes it a draft again. No tool approves: a person does, signed in to the CMS. Its key is
+`<language>.ui_text.<uiKey with dots as dashes, lower case>`. Recordings go through `library_set_audio`.
 
 ### `library_update_asset`
 
@@ -391,8 +411,8 @@ Input `{ id }` or `{ key }` of a grapheme. Removes its image; nothing happens wh
 - **Annotations**: readOnly=false, destructive=false, idempotent=true
 
 Input `{ language, type, items, dryRun?, expectedPlanHash? }` (`expectedPlanHash` is required when `dryRun` is false): up to 500 items of one `type` (`phoneme`, `grapheme`,
-`word`, `syllable`, `sentence`). Each item is matched to an asset of the language by its natural key (`text`; `label`
-for a phoneme; exact, case-sensitive, NFC) and created, changed or left alone. It never deletes.
+`word`, `syllable`, `sentence`, `ui_text`). Each item is matched to an asset of the language by its natural key (`text`;
+`label` for a phoneme; `uiKey` for a UI text; exact, case-sensitive, NFC) and created, changed or left alone. It never deletes.
 
 | type | item |
 |---|---|
@@ -401,6 +421,7 @@ for a phoneme; exact, case-sensitive, NFC) and created, changed or left alone. I
 | word | `{ text, segments, gloss?, tags? }`: segments in any form `library_create_asset` accepts; `segments: []` removes all of the word's segments (as `PATCH /api/words/{id}` allows) |
 | syllable | `{ text }` |
 | sentence | `{ text, gloss? }` |
+| ui_text | `{ uiKey, text }`: a translation. A key without English or with other placeholders is a conflict; a new or reworded translation is a draft made from the English as it is now. English is `VALIDATION`: it comes from the app's file |
 
 **Dry run** (`dryRun` true, the default) reads only and returns `{ dryRun, applied, planHash, created[{index,text}],
 changed[{index,key,before,after}], unchanged, conflicts[{item,index,reason}] }`. `before` and `after` hold only the
@@ -417,7 +438,7 @@ and, for each created asset, its `id` and `key`. A busy apply (another import ru
 log carries every created and changed asset id.
 
 Import order: phonemes, then graphemes (add their sounds with `sounds`), then words (their segments need graphemes that
-already have sounds), then syllables and sentences.
+already have sounds), then syllables and sentences; UI text (`ui_text`) translations once their English is imported.
 
 ### Languages
 
