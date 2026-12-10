@@ -1,11 +1,11 @@
 # DEVSPEC — Curious Learning CMS (API)
 
-**Status:** v0.1 (first draft) · **Last updated:** 2026-12-07
-**Trace targets:** PRD v0.1 · UISPEC v0.1 · TESTSPEC v0.1
+**Status:** v0.2 (UI text) · **Last updated:** 2026-12-10
+**Trace targets:** PRD v0.2 (R-01…R-49) · UISPEC v0.1 · TESTSPEC v0.3
 
 This document is the source of truth for how the CMS API (`cl-cms-express-api`) behaves: its stack, configuration,
 access model, stored data, every feature's routes and rules, the formats outside systems depend on, and how it is
-built and deployed. Why the product exists and the requirement ids (R-01 to R-46) are in the PRD; what staff see is in
+built and deployed. Why the product exists and the requirement ids (R-01 to R-49) are in the PRD; what staff see is in
 the UISPEC; how each rule is checked is in the TESTSPEC.
 
 Written from reading the code at `934e6fe` (`main`); not checked by running the app, except where a section says so.
@@ -250,6 +250,7 @@ checks it stays in step with `env.ts` and `.env.example`.
 | `/api/library` | signed-in | `library` | |
 | `/api/syllables` | signed-in | `library` | |
 | `/api/sentences` | signed-in | `library` | |
+| `/api/ui-texts` | signed-in | `library` | Approval needs a session (section 14.3) |
 | `/api/requirements` | signed-in | `requirements` | |
 | `/api/mcp-tokens` | session | `mcp-tokens` | Auth rate limit on POST |
 | `/api/mcp` | token | `mcp` | 8 MB JSON, compressed bodies refused (415), per-owner request limit before the body; off with `MCP_ENABLED=false` |
@@ -415,6 +416,7 @@ Other http-errors style 4xx keep their status with a generic code (`UNAUTHORIZED
 | `word_segments` | `word_id`, `position`, `sound_id` | PK (`word_id`, `position`): ordered sounds of a word |
 | `syllables` | `id`, `language_code`, `text`, `audio_*?`, `created_at`, `updated_at` | Unique (`language_code`, `text`) |
 | `sentences` | `id`, `language_code`, `text`, `gloss?`, `audio_*?`, `created_at`, `updated_at` | Unique (`language_code`, `text`) |
+| `ui_texts` | `id`, `language_code`, `ui_key`, `text`, `position?` (English), `source_text?`, `approved_at?`, `approved_by?` (translations), `audio_*?`, `created_at`, `updated_at` | Unique (`language_code`, `ui_key`). Section 14.3 |
 | `library_assets` | `id` (the asset's own id), `language_code`, `asset_type`, `key`, `text`, `content_fingerprint`, `audio_fingerprint?`, `created_at`, `updated_at`, `retired_at?` | The registry. Unique (`language_code`, `key`) including retired rows, so keys are never reused |
 | `library_snapshots` | `id` (`<lang>-<YYYY-MM-DD>.<n>`), `language_code`, `day`, `n`, `digest`, `asset_count`, `created_at`, `created_by` | Unique (`language_code`, `day`, `n`). Immutable |
 | `library_snapshot_items` | `snapshot_id`, `asset_id`, `asset_type`, `key`, `text`, `content_fingerprint`, `audio_fingerprint?` | PK (`snapshot_id`, `asset_id`) |
@@ -484,7 +486,7 @@ an existing key throws `ObjectExistsError`.
 | `graphemes/<graphemeId>/image.<png\|jpg\|webp>` | Letter picture | `phonics` |
 | `graphemes/<graphemeId>/sounds/<soundId>/audio.<ext>` | Letter sound recording | `phonics` |
 | `words/<wordId>/audio.<ext>` | Word recording | `phonics` |
-| `syllables/<id>/audio.<ext>`, `sentences/<id>/audio.<ext>` | Recordings | `library` |
+| `syllables/<id>/audio.<ext>`, `sentences/<id>/audio.<ext>`, `ui-texts/<id>/audio.<ext>` | Recordings | `library` |
 | `health/probe` | Only read (`exists`) by readiness | `health` |
 
 Audio extensions: `mp3`, `wav`, `ogg`, `webm`.
@@ -639,7 +641,7 @@ Folder `src/features/languages`, plus `src/workflows/seed-language-from-template
   No self moves; `retired` to `draft` is refused. The write is a compare-and-set retried up to 3 times.
 - Retired languages keep all content. Edits to retired languages are allowed.
 - Delete is refused (409) when the language has language packs (counts by channel given), graphemes, phonemes or
-  words, gameplay documents, or syllables, sentences or snapshots. The Postgres delete locks the row, re-checks
+  words, gameplay documents, or syllables, sentences, UI text or snapshots. The Postgres delete locks the row, re-checks
   references and deletes dependents (overrides and similar) in one transaction.
 - Seed from template (`SeedLanguageFromTemplate.run('en', code)`): the target must be `draft` (checked before and
   between steps). It copies English words (gloss = text; tags plus `template` unless already present or at 20 tags)
@@ -723,15 +725,16 @@ All list routes need `?language=`. "Editor" routes refuse contributors with 403.
   `countForLanguage`, `librarySource`, `templateWords`, `services.batch` (bulk import writer).
 - Phonics has no MCP tools of its own; its services back the library tools.
 
-## 14. Library (R-10, R-11, R-12, R-13, R-14, R-15)
+## 14. Library (R-10, R-11, R-12, R-13, R-14, R-15, R-47, R-48, R-49)
 
-Folder `src/features/library`. Mounts `/api/library`, `/api/syllables`, `/api/sentences` (signed-in).
+Folder `src/features/library`. Mounts `/api/library`, `/api/syllables`, `/api/sentences`, `/api/ui-texts` (signed-in;
+UI text in section 14.3).
 
 ### 14.1 Routes
 
 | Method | Path | Roles | Success | Errors |
 |---|---|---|---|---|
-| GET | `/api/library/summary?language=` | any | 200 `{ languageCode, counts{grapheme,phoneme,syllable,word,sentence:{total,missingAudio}}, latestSnapshotId }` | none (unknown language gives zeros) |
+| GET | `/api/library/summary?language=` | any | 200 `{ languageCode, counts{grapheme,phoneme,syllable,word,sentence,ui_text:{total,missingAudio}}, latestSnapshotId }` | none (unknown language gives zeros) |
 | GET | `/api/library/assets` | any | 200 `{ items, total, limit, offset }` | 400 unknown `usedBy` app |
 | GET | `/api/library/assets/:id` | any | 200 summary, detail and `usedBy` (by app, content, path) | 404 |
 | GET | `/api/library/assets/:id/usages` | any | 200 | 404 unknown or retired |
@@ -746,7 +749,7 @@ Folder `src/features/library`. Mounts `/api/library`, `/api/syllables`, `/api/se
 | GET | `/api/{syllables,sentences}/:id/usages` | any | 200 | 404 |
 | PUT/GET/DELETE | `/api/{syllables,sentences}/:id/audio` | PUT, DELETE editor | 200 / 200 bytes / 204 | 400, 404, 413, 415 |
 
-Assets query: `language` and `type` (`grapheme|phoneme|syllable|word|sentence`) required; `q` (max 100,
+Assets query: `language` and `type` (`grapheme|phoneme|syllable|word|sentence|ui_text`) required; `q` (max 100,
 case-insensitive NFC substring); `tag` (max 40, exact, words only); `audio` (`missing|linked`); `usedBy`
 (`any|none|<app id>`); `sort` (`text`, the shared collation then id, default; or `updatedAt` descending); `limit` 1 to
 200 (default 50); `offset` >= 0.
@@ -755,11 +758,12 @@ case-insensitive NFC substring); `tag` (max 40, exact, words only); `audio` (`mi
 
 - **Keys** (`library.keys.ts`): `<languageCode>.<type>.<slug>`. Slug: trim, lowercase, whitespace to `-`, keep only
   letters, marks, digits, `_` and `-`, collapse `--`, strip leading and trailing `-`, cut to 60 code points. Empty
-  result: `h` + first 8 hex of SHA-256 of the text. Collisions get `-2`, `-3`, and so on.
+  result: `h` + first 8 hex of SHA-256 of the text. Collisions get `-2`, `-3`, and so on. UI text builds its slug from
+  its app key instead of its text (section 14.3).
 - **Registry** (`library.registry.ts`): one `library_assets` row per asset, written in the same transaction as the
   asset. The key is assigned once and never rewritten; delete sets `retired_at` and keeps the key, so it is never
   reused. Fingerprints: letter (text, notes, image, ordered sounds; audio over sound audio), phoneme (label, ipa),
-  word (text, gloss, tags, segment ids; audio), syllable and sentence likewise.
+  word (text, gloss, tags, segment ids; audio), syllable and sentence likewise; UI text (app key, text; audio).
 - Syllable and sentence text is unique per language (409). Delete locks the row, refuses with `REFERENCED` when live
   content uses it, then retires the registry row and discards the audio. An empty patch changes nothing.
 - Reads list only live registry rows. An asset without a registry row (or the reverse) is a server error (500).
@@ -769,7 +773,8 @@ case-insensitive NFC substring); `tag` (max 40, exact, words only); `audio` (`mi
   Items are copies of the registry rows sorted by type and key. Snapshots are immutable. `createdBy` is shown only to
   editors.
 - Counts: `liveCounts` (used by languages) counts graphemes, phonemes, words and sentences from the registry;
-  `countForLanguage` counts syllables and sentences; the summary counts come from the sources and include syllables.
+  `countForLanguage` counts syllables, sentences and UI text; the summary counts come from the sources and include
+  syllables and UI text (whose `missingAudio` is always 0).
 - Media limits and types as in section 13.2 (audio only).
 - **Bulk import** (`library_upsert_assets`, MCP only, R-15): see section 28.5. One type per call, 1 to 500 items. A dry
   run (default) returns `{ created, changed, unchanged, conflicts, planHash }` and takes no locks. Apply needs
@@ -777,11 +782,63 @@ case-insensitive NFC substring); `tag` (max 40, exact, words only); `audio` (`mi
   then 409 "Another library import is running"), opens a unit of work that try-locks the language (409 if another
   import holds it), locks matched rows, re-plans (409 if the hash differs or conflicts appear), resolves references,
   writes assets, sounds and segments, then registers or touches registry rows. It never deletes and never renames
-  (the natural key is text or label). Updatable fields: phoneme `ipa`; grapheme `notes` and added `sounds`; word
-  `gloss`, `tags`, `segments` (replaced); sentence `gloss`.
+  (the natural key is text, label, or `uiKey` for UI text). Updatable fields: phoneme `ipa`; grapheme `notes` and added `sounds`; word
+  `gloss`, `tags`, `segments` (replaced); sentence `gloss`; UI text `text` (translations only; section 14.3).
 - Ports: `languageExists`, `repository`, `references` (`usages`, `targetApps`, `appExists` from apps), `sources`
   (phonics supplies grapheme, phoneme, word), `now`, `generateId`. Exports `templateSentences`, `liveCounts`,
   `countForLanguage`, `services.read.open` (one read of a language's library for checks).
+
+### 14.3 UI text (R-47, R-48, R-49)
+
+Git Issue #43, `specs/043-ui-text`. The parent app's interface strings: one row per app key and language in
+`ui_texts`, each with a registry row of type `ui_text`. English (`en`, `UI_TEXT_SOURCE_LANGUAGE`) is the source;
+every other language translates it. Service `library.uitexts.service.ts`; its own routes `library.uitexts.routes.ts`
+are declared before the text asset routes (`createTextAssetRouter`'s `before`).
+
+| Method | Path | Roles | Success | Errors |
+|---|---|---|---|---|
+| GET | `/api/ui-texts?language=` | any | 200 `UiText[]`, in the English file's order | 400 |
+| POST | `/api/ui-texts` `{languageCode, uiKey, text}` | editor | 201, `Location` | 400; 409 key taken |
+| POST | `/api/ui-texts/import/preview` `{strings}` | editor | 200 `UiTextImport` (`applied: false`); writes nothing | 400 |
+| POST | `/api/ui-texts/import` `{strings}` | editor | 200 `UiTextImport` (`applied: true`) | 400; 409 |
+| POST | `/api/ui-texts/:id/approval` | editor, session | 200 `UiText` | 400; 403 token; 404; 409 |
+| GET | `/api/ui-texts/audit` | any | 200 `UiTextAudit` | none |
+| GET | `/api/ui-texts/export?language=` | any | 200, attachment `<code>.json` | 400 unknown language; 409 no English |
+| GET/PATCH/DELETE | `/api/ui-texts/:id` (PATCH `{text?}`) | PATCH, DELETE editor | 200 / 200 / 204 | 404; 400; 409 English with translations |
+| GET | `/api/ui-texts/:id/usages` | any | 200 `[]` | 400 |
+| PUT/GET/DELETE | `/api/ui-texts/:id/audio` | PUT, DELETE editor | 200 / 200 bytes / 204 | 400, 404, 413, 415 |
+
+- **Key and text**: `uiKey` is dot-separated parts of letters, digits, `_` and `-`, at most 200 characters. A text is
+  NFC-normalized, 1 to 1000 characters, not blank, and otherwise kept exactly: spaces at its ends stay (other library
+  text is trimmed). The language and key never change; saving the same text changes nothing.
+- **Library key**: built from `uiKey` with dots as dashes (`RegistryEntry.keyText`), through the slug rules above:
+  `common.tryAgain` in French is `fr.ui_text.common-tryagain`. The content fingerprint covers `uiKey` and text.
+- **Import** (`{strings}`, 1 to 2000): the language `en` must exist (400). The preview and the import share one plan:
+  added, changed, unchanged, and the strings in the CMS that the file lacks (kept). Positions follow the file; kept
+  strings follow in their earlier order. The import runs in a unit of work holding `en`'s import lock; new and changed
+  strings register or touch the registry, a string that only moves writes neither its `updated_at` nor the registry;
+  a batch conflict is 409 "preview the file again".
+- **Translations**: need the English of their key (400), keep its `{name}` placeholders and add none (400), and store
+  that English in `source_text`. A new or reworded translation is a draft: the approval is cleared and `source_text`
+  set to the English now.
+- **State**, worked out on each read: `outOfDate` when `source_text` differs from the English now (it wins), else
+  `approved` when `approved_at` is set, else `draft`; `null` for English. A key with no row is missing.
+- **Approval**: `requireSession()`, then an editor. English is 400; a key without English is 409; a translation that
+  no longer keeps the English's placeholders is 400. Sets `approved_at`, `approved_by` (the email) and `source_text`;
+  keeps `updated_at` and leaves the registry row as it was.
+- **Delete**: an English string with translations is 409, naming how many. The recording is deleted with the row.
+- **Recordings**: optional, at `ui-texts/<id>/audio.<ext>`, with the library's media rules. The summary's
+  `missingAudio` is always 0 for `ui_text`.
+- **Audit**: the English total and, for every language except `en` and retired ones, in code order, the counts of
+  missing, draft, out-of-date and approved strings and the keys of the first three, in English order.
+- **Export**: every English key in English order, with the language's text when its translation is approved and up
+  to date, else the English; written line by line (`JSON.stringify` per key and text, two-space indent, a final
+  newline) so keys that look like numbers keep their place. 400 for an unknown language, 409 while there is no
+  English. Not public, not in Publish.
+- **Games never see UI text**: `GAME_ASSET_TYPES` (the five game types) types the v2 language file, the language asset
+  set and requirement rules; `ASSET_TYPES` adds `ui_text`.
+- **MCP**: `library_list_ui_text_to_translate` and `ui_text` in the library tools (section 28.5); the bulk write
+  refuses English and applies the draft and placeholder rules itself.
 
 ## 15. Engines and slugs (R-16, R-17, R-22)
 
@@ -1377,7 +1434,7 @@ not convert to a top-level JSON object.
 An error result is `{ isError: true, content: [{ type: 'text', text: JSON.stringify({ code, message, details? }) }] }`
 with HTTP 200; each message ends with a next-step hint. Success returns `structuredContent` plus the same JSON as text.
 
-### 28.5 Tools (53)
+### 28.5 Tools (54)
 
 Registered in this order: library, apps, languages, engines, requirements, language-apps, content-items,
 developer-spec. `languages_change_status` is built by `src/shared/state-machine/state-machine.tools.ts`.
@@ -1388,16 +1445,17 @@ developer-spec. `languages_change_status` is built by `src/shared/state-machine/
 | `library_list_assets` | library | read | Filtered, sorted, limited list of one type; audio URLs absolute |
 | `library_get_asset` | library | read | One asset by id or key, with type detail |
 | `library_get_asset_usages` | library | read | Live gameplay documents that reference an asset |
+| `library_list_ui_text_to_translate` | library | read | What a language still needs of the UI text (missing and out-of-date strings by default), with the English and the rules for a translation |
 | `library_list_snapshots` | library | read | A language's snapshots, newest first |
 | `library_get_snapshot` | library | read | One snapshot by id, or the latest |
 | `library_create_snapshot` | library | edit | Takes a snapshot, or reports unchanged |
-| `library_create_asset` | library | edit | Creates a phoneme, grapheme, word, syllable or sentence |
+| `library_create_asset` | library | edit | Creates a phoneme, grapheme, word, syllable, sentence or UI text (a translation is a draft) |
 | `library_update_asset` | library | edit | Changes an asset's fields (id and key fixed) |
 | `library_delete_asset` | library | edit | Deletes an unreferenced asset and its files (destructive) |
 | `library_add_grapheme_sound` | library | edit | Adds a phoneme sound to a letter |
 | `library_update_grapheme_sound` | library | edit | Changes a sound's phoneme or order |
 | `library_remove_grapheme_sound` | library | edit | Removes a sound and its audio (destructive) |
-| `library_set_audio` | library | edit | Sets audio from base64 (word, syllable, sentence, or a letter's sound) |
+| `library_set_audio` | library | edit | Sets audio from base64 (word, syllable, sentence, UI text, or a letter's sound) |
 | `library_remove_audio` | library | edit | Removes audio (destructive, idempotent) |
 | `library_set_image` | library | edit | Sets a letter picture from base64 |
 | `library_remove_image` | library | edit | Removes a letter picture (destructive) |
@@ -1438,7 +1496,7 @@ developer-spec. `languages_change_status` is built by `src/shared/state-machine/
 | `language_apps_set_order` | language-apps | edit | Reorders apps |
 | `language_apps_reset` | language-apps | edit | Deletes an app's override (destructive) |
 
-Totals: 23 read, 2 upload, 28 edit. No tool uploads packs, publishes, promotes or demotes, or manages schemas,
+Totals: 24 read, 2 upload, 28 edit. No tool uploads packs, publishes, promotes or demotes, or manages schemas,
 requirements versions, users or tokens.
 
 Tool-specific rules:
@@ -1553,8 +1611,8 @@ Postgres mode, `database` (`select 1`). Each reports `ok` or `failed`; details g
 ## 33. Migrations and database operations (R-44)
 
 - The schema changes only through committed migrations in `drizzle/` (generated by `npm run db:generate -- --name
-  <change>`; never edited once applied; never `drizzle-kit push`). 33 migrations exist, `0000_engines` to
-  `0032_app_engine_link`.
+  <change>`; never edited once applied; never `drizzle-kit push`). 34 migrations exist, `0000_engines` to
+  `0033_ui_texts`.
 - Every migration has a hand-written down `drizzle/down/<tag>.sql`. Downs reverse the up in reverse order, separated by
   `--> statement-breakpoint`. Directives: `-- guard: table <t>`, `-- guard: column <t>.<c> [default '<literal>']`
   (refuse when the object holds data), `-- irreversible: <reason>` plus manual steps. `CASCADE` and `DROP SCHEMA` are
@@ -1627,7 +1685,8 @@ option (`docs/deploy.md`).
 - A real CDN purge (CLT-216): the purger is a no-op; files carry a 60-second cache time.
 - Asset checks gating Publish (R-28): informational only.
 - Publishing, promoting, demoting, uploading packs, managing users or tokens, schema versions or requirements versions
-  through MCP.
+  through MCP, and approving UI text.
+- Delivering UI text to phones: the export is a file a developer adds to the parent app (R-49).
 - Server-side session expiry, token expiry, OAuth refresh-token reuse detection.
 - A separate audit log (R-42): who and when are per-table fields.
 - Production and dev environments; only test builds and deploys.
@@ -1644,3 +1703,5 @@ option (`docs/deploy.md`).
 ## 37. Change log
 
 - 2026-12-07 — george dzavashvili — First draft, describing the code on `main` at `934e6fe`.
+- 2026-12-10 — Bernhard Cena — UI text (Git Issue #43): section 14.3, `/api/ui-texts`, table `ui_texts`, the tool
+  `library_list_ui_text_to_translate` (54 tools), migration `0033_ui_texts`.

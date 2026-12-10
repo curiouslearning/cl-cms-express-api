@@ -125,7 +125,7 @@ task before it, where they fail.
   app's file); R-05 (approving UI text is session-only), R-09 (UI text blocks a language delete), R-13 and R-14 (UI
   text in the summary and snapshots), R-15 (`ui_text` in the bulk write), R-38 (54 tools; none approves); summary,
   surfaces, non-goals, risks, traceability rows; v0.2, date, change log.
-- [ ] T006 Update `docs/specs/DEVSPEC.md`: the mount table, the tables (`ui_texts`), object keys
+- [X] T006 Update `docs/specs/DEVSPEC.md`: the mount table, the tables (`ui_texts`), object keys
   (`ui-texts/<id>/audio.<ext>`), the language delete guard, a UI text section in the library chapter (routes, rules,
   states, import, audit, export), the MCP tool table (54: 24 read), migrations (34, to `0033_ui_texts`); v0.2, date,
   change log.
