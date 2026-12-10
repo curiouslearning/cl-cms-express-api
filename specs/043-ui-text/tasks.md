@@ -86,7 +86,7 @@ task before it, where they fail.
 
 **Independent Test**: the two REST features, on the mocks and on Postgres.
 
-- [ ] T003 [US1] [US2] [US3] [US4] [US5] Add the UI text routes (FR-001 to FR-005, FR-008 to FR-012, FR-014 to
+- [X] T003 [US1] [US2] [US3] [US4] [US5] Add the UI text routes (FR-001 to FR-005, FR-008 to FR-012, FR-014 to
   FR-024, FR-032):
   - `src/features/library/library.uitexts.service.ts` (import plan and import, create, update, delete, approve,
     audit, export; `translationState`, `placeholderProblem`), `library.uitexts.routes.ts` (import preview, import,

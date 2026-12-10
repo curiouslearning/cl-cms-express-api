@@ -1271,6 +1271,11 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     await anonymousGet(url);
   });
 
+  then('the response body should be, with a final newline:', (text: string) => {
+    // Git Issue #43: a downloaded file, byte for byte (the docstring has no final newline of its own).
+    expect(last().text).toBe(`${text}\n`);
+  });
+
   then(/^the response body should (not )?contain "(.*)"$/, (not: string | undefined, text: string) => {
     const expected = text.replace(/\\"/g, '"');
     if (not) expect(last().text).not.toContain(expected);

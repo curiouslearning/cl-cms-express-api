@@ -61,6 +61,40 @@ export const updateSentenceSchema = z.object({ text: sentenceText, gloss }).part
 export type CreateSentenceInput = z.infer<typeof createSentenceSchema>;
 export type UpdateSentenceInput = z.infer<typeof updateSentenceSchema>;
 
+/** The app's key of a UI text: dot-separated parts of letters, digits, `_` and `-`, up to 200 characters (PIN P16). */
+const uiKey = z
+  .string()
+  .max(200)
+  .regex(/^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*$/u, 'A key is dot-separated parts of letters, digits, _ and -');
+/**
+ * A UI text, kept exactly as written (PIN P11: spaces at the start or end are part of it, " of {goal} minutes"). Not
+ * blank; at most 1,000 characters (PIN P16).
+ */
+const uiTextValue = z
+  .string()
+  .normalize('NFC')
+  .max(1000)
+  .refine((value) => value.trim() !== '', 'Text is required');
+/** The most strings one import takes (the app has 139). */
+export const MAX_UI_TEXT_IMPORT = 2000;
+
+export const createUiTextSchema = z.object({ languageCode, uiKey, text: uiTextValue }).strict();
+/** The language and the key are immutable. */
+export const updateUiTextSchema = z.object({ text: uiTextValue }).partial().strict();
+/** The app's English file as it is: a flat object of keys and texts, wrapped in `strings`. */
+export const importUiTextsSchema = z
+  .object({
+    strings: z
+      .record(uiKey, uiTextValue)
+      .refine((strings) => Object.keys(strings).length > 0, 'The file has no strings')
+      .refine((strings) => Object.keys(strings).length <= MAX_UI_TEXT_IMPORT, `The file has more than ${String(MAX_UI_TEXT_IMPORT)} strings`),
+  })
+  .strict();
+
+export type CreateUiTextInput = z.infer<typeof createUiTextSchema>;
+export type UpdateUiTextInput = z.infer<typeof updateUiTextSchema>;
+export type ImportUiTextsInput = z.infer<typeof importUiTextsSchema>;
+
 export const createSnapshotSchema = z.object({ languageCode }).strict();
 
 /** `?language=` and the page: `limit` 1-200 (default 50), `offset` >= 0. */

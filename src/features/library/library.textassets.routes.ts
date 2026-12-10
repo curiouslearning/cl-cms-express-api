@@ -19,12 +19,15 @@ export interface TextAssetRouterDeps<V, C, U, R> {
   audio?: TextAssetAudio<V, R>;
   /** Where the asset is used (the apps feature's references): every kind lists its usages. */
   usages: (id: string) => Promise<unknown[]>;
+  /** A kind's own routes, declared first (UI text: its import). */
+  before?: (router: Router) => void;
 }
 
-/** Mounted at /api/syllables and /api/sentences: reads need a signed-in user, writes an editor. */
-export function createTextAssetRouter<V, C, U, R>({ service, createSchema, updateSchema, audio, usages }: TextAssetRouterDeps<V, C, U, R>): Router {
+/** Mounted at /api/syllables, /api/sentences and /api/ui-texts: reads need a signed-in user, writes an editor. */
+export function createTextAssetRouter<V, C, U, R>({ service, createSchema, updateSchema, audio, usages, before }: TextAssetRouterDeps<V, C, U, R>): Router {
   const router = Router();
   const editorOnly = requireRole(EDITOR_ROLES);
+  before?.(router);
 
   router.get('/', async (req, res) => {
     res.json(await service.list(languageQuerySchema.parse(req.query).language));

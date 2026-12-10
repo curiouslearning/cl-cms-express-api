@@ -2912,6 +2912,270 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /api/ui-texts:
+    get:
+      tags: [library]
+      operationId: listUiTexts
+      summary: "A language's UI text: English in its file's order, a translation in the English order (an unknown language has none)"
+      x-roles: [admin, user, contributor]
+      parameters:
+        - $ref: '#/components/parameters/LanguageQuery'
+      responses:
+        '200':
+          description: The UI text.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/UiText' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [library]
+      operationId: createUiText
+      summary: "Add a UI text: an English string, or a translation of one (the key must be in English, the placeholders kept)"
+      x-roles: [admin, user]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateUiText' }
+      responses:
+        '201':
+          description: The UI text, with its stable library key.
+          headers:
+            Location: { description: The UI text's URL., schema: { type: string } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UiText' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/ui-texts/import/preview:
+    post:
+      tags: [library]
+      operationId: previewUiTextImport
+      summary: "What importing the app's English file would add, change and leave; writes nothing"
+      x-roles: [admin, user]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UiTextImportFile' }
+      responses:
+        '200':
+          description: The preview (`applied` false).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UiTextImport' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/ui-texts/import:
+    post:
+      tags: [library]
+      operationId: importUiTexts
+      summary: "Import the app's English file in one step: adds new strings, updates changed ones, orders them as the file does; keeps strings the file lacks"
+      x-roles: [admin, user]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UiTextImportFile' }
+      responses:
+        '200':
+          description: What was imported (`applied` true).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UiTextImport' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/ui-texts/audit:
+    get:
+      tags: [library]
+      operationId: auditUiTexts
+      summary: "Per language (English and retired ones left out): how many translations are missing, draft, out of date and approved, and which keys need work"
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: The audit.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UiTextAudit' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/ui-texts/export:
+    get:
+      tags: [library]
+      operationId: exportUiTexts
+      summary: "A language's file for the app, `<code>.json`: every English key in English order, with the approved, up-to-date translation or else the English"
+      description: >-
+        Formatted like the app's own files (two-space indent, final newline), so the English file comes back as it was
+        imported. 409 while there's no English UI text, so an empty file never replaces the app's.
+      x-roles: [admin, user, contributor]
+      parameters:
+        - $ref: '#/components/parameters/LanguageQuery'
+      responses:
+        '200':
+          description: The file, as an attachment.
+          headers:
+            Content-Disposition:
+              description: '`attachment; filename="<code>.json"`'
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: { type: string } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/ui-texts/{id}/approval:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [library]
+      operationId: approveUiText
+      summary: "Approve a translation as it is: records who and when, and the English it now matches (an out-of-date one is up to date again)"
+      description: >-
+        Session only, like publishing: a bearer token, Claude's included, gets 403 `FORBIDDEN` ("This action requires a
+        signed-in session"). English needs no approval (400). A translation that no longer keeps the placeholders of the
+        English can't be approved as is (400). The update time doesn't change.
+      security:
+        - cookieAuth: []
+      x-roles: [admin, user]
+      responses:
+        '200':
+          description: The approved translation.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UiText' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/ui-texts/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [library]
+      operationId: getUiText
+      summary: One UI text
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: The UI text.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UiText' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [library]
+      operationId: updateUiText
+      summary: "Change a UI text's text (the language and key are immutable); a translation records the English it is now made from"
+      x-roles: [admin, user]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateUiText' }
+      responses:
+        '200':
+          description: The UI text.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UiText' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    delete:
+      tags: [library]
+      operationId: deleteUiText
+      summary: Delete a UI text and its recording (409 CONFLICT for an English string that still has translations)
+      x-roles: [admin, user]
+      responses:
+        '204': { description: Deleted. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/ui-texts/{id}/usages:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [library]
+      operationId: listUiTextUsages
+      summary: Where a UI text is used, one usage per live content version (empty; games don't reference UI text)
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: The usages.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Usage' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/ui-texts/{id}/audio:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    put:
+      tags: [library]
+      operationId: putUiTextAudio
+      summary: "Upload or replace the UI text's recording (same types and limit as word audio)"
+      x-roles: [admin, user]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { $ref: '#/components/schemas/MediaUpload' }
+            encoding:
+              file: { contentType: 'audio/mpeg, audio/wav, audio/ogg, audio/webm' }
+      responses:
+        '200':
+          description: The UI text (`hasAudio` true, `updatedAt` changed).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UiText' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+    get:
+      tags: [library]
+      operationId: getUiTextAudio
+      summary: The recording's bytes
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: The audio, with its stored content type.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/PrivateNoCache' }
+          content:
+            audio/mpeg: { schema: { type: string, format: binary } }
+            audio/wav: { schema: { type: string, format: binary } }
+            audio/ogg: { schema: { type: string, format: binary } }
+            audio/webm: { schema: { type: string, format: binary } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [library]
+      operationId: deleteUiTextAudio
+      summary: "Remove the UI text's recording (idempotent)"
+      x-roles: [admin, user]
+      responses:
+        '204': { description: Removed, or there was none. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /api/words:
     get:
       tags: [phonics]
@@ -5104,6 +5368,129 @@ components:
       properties:
         text: { type: string, minLength: 1, maxLength: 500, description: Trimmed. }
         gloss: { type: [string, 'null'], maxLength: 500, description: 'Trimmed; empty or null clears it.' }
+    UiText:
+      type: object
+      description: "A UI text of the parent app (Git Issue #43): one app key in one language. English is the source."
+      required: [id, key, uiKey, languageCode, text, sourceText, state, approvedAt, approvedBy, hasAudio, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        key: { type: string, description: 'Stable library key from the app key, e.g. `fr.ui_text.common-tryagain`; never changes.' }
+        uiKey: { type: string, description: "The app's key, e.g. `common.tryAgain`." }
+        languageCode: { type: string }
+        text: { type: string, description: Exactly as written; spaces at the start or end are part of it. }
+        sourceText: { type: [string, 'null'], description: 'A translation: the English it was made from; null for English.' }
+        state:
+          type: [string, 'null']
+          enum: [draft, outOfDate, approved, null]
+          description: >-
+            A translation: `outOfDate` when the English is no longer the English it was made from, otherwise `approved`
+            or `draft` (a new or reworded translation). Null for English.
+        approvedAt: { type: [string, 'null'], format: date-time, description: When the translation was approved; null for a draft and for English. }
+        approvedBy: { type: [string, 'null'], description: "The approver's email; null for a draft and for English." }
+        hasAudio: { type: boolean }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    UiTextAudit:
+      type: object
+      description: "The UI text audit: every language but English and retired ones, in code order."
+      required: [sourceLanguage, total, languages]
+      properties:
+        sourceLanguage: { type: string, description: 'The language translations are made from: `en`.' }
+        total: { type: integer, description: English strings. }
+        languages: { type: array, items: { $ref: '#/components/schemas/UiTextAuditLanguage' } }
+    UiTextAuditLanguage:
+      type: object
+      required: [languageCode, displayName, counts, keys]
+      properties:
+        languageCode: { type: string }
+        displayName: { type: string }
+        counts:
+          type: object
+          required: [missing, draft, outOfDate, approved]
+          properties:
+            missing: { type: integer }
+            draft: { type: integer }
+            outOfDate: { type: integer }
+            approved: { type: integer }
+        keys:
+          type: object
+          description: The app keys that need work, in English order.
+          required: [missing, draft, outOfDate]
+          properties:
+            missing: { type: array, items: { type: string } }
+            draft: { type: array, items: { type: string } }
+            outOfDate: { type: array, items: { type: string } }
+    UiTextKey:
+      type: string
+      maxLength: 200
+      pattern: '^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*$'
+      description: "The app's key: dot-separated parts of letters, digits, `_` and `-`."
+    UiTextValue:
+      type: string
+      minLength: 1
+      maxLength: 1000
+      description: Kept exactly (not trimmed); not blank.
+    CreateUiText:
+      type: object
+      additionalProperties: false
+      required: [languageCode, uiKey, text]
+      properties:
+        languageCode: { type: string, minLength: 1, maxLength: 64 }
+        uiKey: { $ref: '#/components/schemas/UiTextKey' }
+        text: { $ref: '#/components/schemas/UiTextValue' }
+    UpdateUiText:
+      type: object
+      additionalProperties: false
+      properties:
+        text: { $ref: '#/components/schemas/UiTextValue' }
+    UiTextImportFile:
+      type: object
+      additionalProperties: false
+      required: [strings]
+      properties:
+        strings:
+          type: object
+          description: "The app's flat English file (`en.json`): app key to text, 1 to 2,000 entries."
+          minProperties: 1
+          maxProperties: 2000
+          propertyNames: { $ref: '#/components/schemas/UiTextKey' }
+          additionalProperties: { $ref: '#/components/schemas/UiTextValue' }
+    UiTextImport:
+      type: object
+      required: [languageCode, total, added, changed, unchanged, notInFile, applied]
+      properties:
+        languageCode: { type: string, description: Always `en`. }
+        total: { type: integer, minimum: 0, description: Strings in the file. }
+        added:
+          type: array
+          description: "New strings, in the file's order."
+          items:
+            type: object
+            required: [uiKey, text]
+            properties:
+              uiKey: { type: string }
+              text: { type: string }
+        changed:
+          type: array
+          description: "Strings whose English text changes; the key stays."
+          items:
+            type: object
+            required: [uiKey, from, to]
+            properties:
+              uiKey: { type: string }
+              from: { type: string }
+              to: { type: string }
+        unchanged: { type: integer, minimum: 0 }
+        notInFile:
+          type: array
+          description: In the CMS but not in the file; kept, ordered after the file's strings.
+          items:
+            type: object
+            required: [uiKey, text]
+            properties:
+              uiKey: { type: string }
+              text: { type: string }
+        applied: { type: boolean, description: False for the preview. }
     LibrarySnapshot:
       type: object
       required: [id, languageCode, day, n, digest, assetCount, counts, createdAt, createdBy]
@@ -5116,13 +5503,14 @@ components:
         assetCount: { type: integer, minimum: 0 }
         counts:
           type: object
-          required: [grapheme, phoneme, syllable, word, sentence]
+          required: [grapheme, phoneme, syllable, word, sentence, ui_text]
           properties:
             grapheme: { type: integer }
             phoneme: { type: integer }
             syllable: { type: integer }
             word: { type: integer }
             sentence: { type: integer }
+            ui_text: { type: integer }
         createdAt: { type: string, format: date-time }
         createdBy: { type: [string, 'null'], description: "The creator's email for editors (admin, user); null for contributors." }
     LibrarySnapshotItem:
@@ -5165,7 +5553,7 @@ components:
         languageCode: { type: string, minLength: 1, maxLength: 64 }
     LibraryAssetType:
       type: string
-      enum: [grapheme, phoneme, syllable, word, sentence]
+      enum: [grapheme, phoneme, syllable, word, sentence, ui_text]
     LibraryAssetSummary:
       type: object
       required: [id, key, type, languageCode, text, gloss, pronunciation, tags, audioState, audioUrl, soundsWithAudio, soundsTotal, usedByApps, createdAt, updatedAt]
@@ -5174,7 +5562,7 @@ components:
         key: { type: string, description: 'Stable identifier such as `sw.word.kitabu`; never changes when the text is edited.' }
         type: { $ref: '#/components/schemas/LibraryAssetType' }
         languageCode: { type: string }
-        text: { type: string, description: 'Grapheme text, phoneme label, or the syllable, word or sentence text.' }
+        text: { type: string, description: 'Grapheme text, phoneme label, or the syllable, word, sentence or UI text.' }
         gloss: { type: [string, 'null'], description: Words and sentences; null otherwise. }
         pronunciation:
           type: [string, 'null']
@@ -5249,6 +5637,10 @@ components:
           required: [type]
           properties:
             type: { type: string, enum: [sentence] }
+        - type: object
+          required: [type]
+          properties:
+            type: { type: string, enum: [ui_text] }
     LibraryUsedByApp:
       type: object
       required: [appId, appName, contents]
@@ -5295,13 +5687,14 @@ components:
         languageCode: { type: string }
         counts:
           type: object
-          required: [grapheme, phoneme, syllable, word, sentence]
+          required: [grapheme, phoneme, syllable, word, sentence, ui_text]
           properties:
             grapheme: { $ref: '#/components/schemas/LibraryCounts' }
             phoneme: { $ref: '#/components/schemas/LibraryCounts' }
             syllable: { $ref: '#/components/schemas/LibraryCounts' }
             word: { $ref: '#/components/schemas/LibraryCounts' }
             sentence: { $ref: '#/components/schemas/LibraryCounts' }
+            ui_text: { $ref: '#/components/schemas/LibraryCounts' }
         latestSnapshotId: { type: [string, 'null'], description: Null before the first snapshot. }
     LibraryPage:
       type: object

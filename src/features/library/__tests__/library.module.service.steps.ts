@@ -1,4 +1,6 @@
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
+import type { AssetRegistryWriter } from '@/shared/data/asset-registry';
+import { createMockUnitOfWork, type UnitHandle } from '@/shared/data/unit-of-work';
 import { createMemoryObjectStore } from '@/shared/storage/object-store';
 import { createMockPhonicsRepository, phonicsModule } from '@/features/phonics';
 import { featurePath } from '@test/support/test-app';
@@ -11,12 +13,16 @@ const steps: StepDefinitions = ({ when, then }) => {
   const references = { usages: () => Promise.resolve([]), targetApps: () => Promise.resolve([]), appExists: () => Promise.resolve(false) };
 
   when('the library module is built', () => {
+    const registry = createMockRegistry();
     library = libraryModule({
-      repository: createMockRegistry().repository,
+      repository: registry.repository,
       languageExists: () => Promise.resolve(true),
       objects: createMemoryObjectStore(),
       references,
       sources: [],
+      unitOfWork: createMockUnitOfWork(),
+      registryWriter: registry.writer as unknown as AssetRegistryWriter<UnitHandle>,
+      listLanguages: () => Promise.resolve([]),
     });
   });
   when('the phonics module is built', () => {
