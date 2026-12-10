@@ -1,27 +1,28 @@
 # TESTSPEC — Curious Learning CMS (API)
 
-**Status:** v0.2 (commit gates and fast mode) · **Last updated:** 2026-12-09
-**Trace targets:** PRD v0.1 · DEVSPEC v0.1 · UISPEC v0.1
+**Status:** v0.3 (UI text) · **Last updated:** 2026-12-10
+**Trace targets:** PRD v0.2 · DEVSPEC v0.2 · UISPEC v0.1
 
 This document is the source of truth for how the API's requirements are checked: which tests exist, where they live,
-how to run them, which requirement (R-01 to R-46, defined in the PRD) each test group checks, which checks are done by
+how to run them, which requirement (R-01 to R-49, defined in the PRD) each test group checks, which checks are done by
 hand, and what counts as passing. It introduces no behaviour: behaviour is in the DEVSPEC, requirements in the PRD.
 
 Written from reading the code at `934e6fe` (`main`); not checked by running the tests or the app, except where a
 section says so. Scenario counts below were taken with `grep -cE '^\s*(Scenario|Scenario Outline):'` on each
-`.feature` file at that commit.
+`.feature` file at that commit. UI text (Git Issue #43, R-47 to R-49) was added on 2026-12-10 from the code at
+`5242b53`: sections 1, 13, 27, 34, 39 and 42 give the counts there, taken the same way.
 
 ---
 
 ## 1. Summary [auto]
 
-| Item | Value at `934e6fe` |
+| Item | Value at `5242b53` |
 |---|---|
 | Test runner | Jest 30 with `ts-jest`, scenarios written in Gherkin and bound with `jest-cucumber` 4 |
 | HTTP driver | `supertest` against the whole Express app (`createAppWithCms` in `src/app.ts`) |
-| Feature files | 242 (`src/**/__tests__/*.feature`; none under `test/`) |
-| Scenario lines | 2653, of which 386 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
-| Step files | 266 `*.steps.ts`: 229 run in `npm test`, 125 run in `npm run test:db` (some run in both) |
+| Feature files | 247 (`src/**/__tests__/*.feature`; none under `test/`) |
+| Scenario lines | 2707, of which 390 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
+| Step files | 272 `*.steps.ts`: 234 run in `npm test`, 129 run in `npm run test:db` (some run in both) |
 | Coverage gate | 80% global branches, functions, lines and statements, in both `jest.config.ts` and `jest.db.config.ts` |
 | CI | `.github/workflows/ci.yml`: four check jobs `gates`, `test-db`, `ci-scripts`, `workflows` |
 
@@ -201,7 +202,7 @@ Session-only refusals of bearer tokens are also checked per feature: `revisions.
 | `phonics.template.service.feature` | 3 | test | R-08 |
 | `phonics.usages.api.feature` | 7 | test, db | R-12, R-24 |
 
-## 13. Language library (R-10 to R-15) · 301 scenarios [auto]
+## 13. Language library (R-10 to R-15, R-47 to R-49) · 354 scenarios [auto]
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
@@ -233,6 +234,11 @@ Session-only refusals of bearer tokens are also checked per feature: `revisions.
 | `library.syllables.repository.feature` | 12 (1 outline) | test, db | R-10 |
 | `library.syllables.service.feature` | 2 | test | R-10 |
 | `library.template.service.feature` | 4 | test | R-08 |
+| `library.uitexts.api.feature` | 19 (2 outlines) | test, db | R-02, R-09, R-13, R-14, R-47 |
+| `library.uitexts.mcp.feature` | 6 | test, db | R-15, R-38, R-47, R-48 |
+| `library.uitexts.repository.feature` | 10 (1 outline) | test, db | R-09, R-10, R-47 |
+| `library.uitexts.review.api.feature` | 10 | test, db | R-05, R-48, R-49 |
+| `library.uitexts.service.feature` | 8 (1 outline) | test | R-47, R-48, R-49 |
 | `library.unicode.api.feature` | 6 | test, db | R-10, R-41 |
 | `library.upsert.apply.mcp.feature` | 17 (1 outline) | test, db | R-15 |
 | `library.upsert.busy.mcp.feature` | 2 | test, db | R-15 |
@@ -245,6 +251,11 @@ Session-only refusals of bearer tokens are also checked per feature: `revisions.
 | `library.words.service.feature` | 4 | test | R-10 |
 | `library.write.graphemes-words.mcp.feature` | 17 (2 outlines) | test, db | R-10, R-38 |
 | `library.write.mcp.feature` | 11 (1 outline) | test, db | R-10, R-38 |
+
+UI text (Git Issue #43) has the layers of the other text assets: the repository contract on the mock and on Postgres,
+service scenarios on fakes (states, placeholders, the import order, an approval that keeps the update time, the
+audit's languages, the app's file), the REST features and the MCP feature. `library.read.api.feature` and
+`library.snapshots.api.feature` expect a `ui_text` count.
 
 ## 14. Engines and slugs (R-16, R-17, R-22) · 79 scenarios [auto]
 
@@ -438,7 +449,7 @@ The CDN purge is checked only against the recording purger in `test-app.ts` (wha
 | `mcp.wiring.mcp.feature` | 3 | test, db | R-38 |
 | `mcp.writebucket.api.feature` | 1 | test, db | R-38 |
 
-`mcp.contract.feature` is a guard: each registered tool needs an entry in `docs/mcp-tools.md` (53) and a scenario
+`mcp.contract.feature` is a guard: each registered tool needs an entry in `docs/mcp-tools.md` (54) and a scenario
 tagged `@tool:<name>`, and the reverse; no tool may promote, demote, publish, upload a pack or manage schema apps.
 
 ## 28. Claude connector OAuth (R-39) · 61 scenarios [auto]
@@ -509,7 +520,7 @@ active there may be unread, and the documented local setup must use containers o
 | `repositories.db.feature` | 1 | db | R-44 |
 | `repositories.service.feature` | 3 | test | R-44 |
 
-## 34. Database, migrations and operator commands (R-10, R-18, R-44, R-45) · 178 scenarios in `src/shared/db/__tests__/` [auto]
+## 34. Database, migrations and operator commands (R-10, R-18, R-44, R-45) · 179 scenarios in `src/shared/db/__tests__/` [auto]
 
 Every step file here runs in `test:db`; the non-`.db.` ones also run in `npm test`.
 
@@ -526,7 +537,7 @@ Every step file here runs in `test:db`; the non-`.db.` ones also run in `npm tes
 | `register-library.db.feature` | 12 (1 outline) | db | R-10, R-44 |
 | `register-library.service.feature` | 2 (2 outlines) | test, db | R-10, R-44 |
 | `registry.db.feature` | 3 | db | R-10 |
-| `rollback.db.feature` | 39 (1 outline) | db | R-44 |
+| `rollback.db.feature` | 40 (1 outline) | db | R-44, R-47 |
 | `rollback.service.feature` | 11 (3 outlines) | test, db | R-44 |
 | `rows.service.feature` | 3 | test, db | R-44 |
 | `scripts.db.feature` | 22 (4 outlines) | db | R-44 |
@@ -595,17 +606,17 @@ Checks: a composition root per feature; no imports of another feature's internal
 | R-02 | §10 `auth.service`, `access.api` (contributors refused on editor-only operations); per-feature 403 scenarios; `contract.feature` (`x-roles`); `mcp.authorization.mcp.feature` |
 | R-03 | §8 `users.*` |
 | R-04 | §9 `mcp-tokens.*`; `mcp.guard.api`, `mcp.authenticate.service` |
-| R-05 | `revisions.access.api`, `publishing.api`, `content-items.api` (promote, demote), `mcp-tokens.api` (tokens and users), `auth.service`, `contract.feature` |
+| R-05 | `revisions.access.api`, `publishing.api`, `content-items.api` (promote, demote), `mcp-tokens.api` (tokens and users), `auth.service`, `contract.feature`; `library.uitexts.review.api` (approving UI text needs a signed-in session) |
 | R-06 | §11 `languages.*` |
 | R-07 | §11 `languages.api`, `languages.service`, `languages.status.mcp`; §37 state machine |
 | R-08 | §11 `languages.api`, `languages.write.mcp`, `languages.tools.service`; `seed-language-from-template.feature`; template ports in phonics and library |
-| R-09 | §11 `languages.api`, `languages.service`; `language-references`, `language-delete-dependents.db` |
+| R-09 | §11 `languages.api`, `languages.service`; `language-references`, `language-delete-dependents.db`; `library.uitexts.api` and `.repository` (a language with UI text) |
 | R-10 | §12 phonics; §13 library writes, keys, repositories; `register-library.*`, `registry.db` |
 | R-11 | `phonics.api`, `phonics.public-audio.api`; `library.*.audio.api`, `library.audio.mcp`, `library.image.mcp`; `media-types.service`, `multipart.service`; object store |
 | R-12 | `phonics.usages.api`, `library.usedby.api`, `library.*.audio.api` (usages), `library.references.service`, `reference-guard` |
-| R-13 | `library.read.api`, `library.detail.api`, `library.read.mcp`, `library.service`, `collation.service`. The web app's current-language choice: web repo |
-| R-14 | `library.snapshots.*`, `fingerprint.service` |
-| R-15 | `library.upsert.*`, `batch-writes` |
+| R-13 | `library.read.api`, `library.detail.api`, `library.read.mcp`, `library.service`, `collation.service`; `library.uitexts.api` (UI text in the lists and the summary). The web app's current-language choice: web repo |
+| R-14 | `library.snapshots.*`, `fingerprint.service`; `library.uitexts.api` (UI text in snapshots) |
+| R-15 | `library.upsert.*`, `batch-writes`; `library.uitexts.mcp` (`ui_text` in the bulk write) |
 | R-16 | §14 `engines.*` |
 | R-17 | §14 `engines.*` |
 | R-18 | §15 uploads, packs, claims, fence; `zip-reader`, object and content stores; `backfill-packs.*` |
@@ -628,7 +639,7 @@ Checks: a composition root per feature; no imports of another feature's internal
 | R-35 | `content-items.api`, `content-items.service`, `content-items.repository` |
 | R-36 | §25 `manifests.*` |
 | R-37 | §26 `publishing.*` |
-| R-38 | §27 `mcp.*`; every `*.mcp.feature` in the feature folders; `mcp.contract` against `docs/mcp-tools.md` |
+| R-38 | §27 `mcp.*`; every `*.mcp.feature` in the feature folders; `mcp.contract` against `docs/mcp-tools.md` (54 tools) |
 | R-39 | §28 `mcp-oauth.*`; `mcp-tokens.delegated`. Against a real Claude client: manual (section 40) |
 | R-40 | §29 `developer-spec.*`; `container.service` (spec in the image, broken spec stops start-up) |
 | R-41 | `error-handling`, `contract.feature`, `mcp.errors.service`, `library.unicode.api`; 400 scenarios in every API feature |
@@ -637,6 +648,9 @@ Checks: a composition root per feature; no imports of another feature's internal
 | R-44 | §34 migrations, rollback, scripts, client, start-up; `repositories.*`, `data-source.service`; `apps.mirror.api`, `apps.startup.api`, `languages.defaults.db` |
 | R-45 | §30 health; §31 CORS, security headers, logging, rate limits; §32 config; §35 container, shutdown, CI scripts, workflows; CI jobs (section 5). The deploy itself: cl-cms-infra-tofu, not this repo |
 | R-46 | Not applicable to the API: web repo (`cl-cms-react-app`) TESTSPEC |
+| R-47 | §13 `library.uitexts.api` (import, translations, keys, recordings), `.repository`, `.service`, `.mcp`; `rollback.db` (0033); `language-assets.service`, `requirements.*` and `v2-format.drift` keep the game types only |
+| R-48 | §13 `library.uitexts.review.api` (draft, approve, out of date, audit), `.service`, `.mcp` (drafts only) |
+| R-49 | §13 `library.uitexts.review.api` (the file), `.service` (order, keys that look like numbers) |
 
 ## 40. Checks done by hand [manual]
 
@@ -673,20 +687,15 @@ The post-deploy smoke test and automatic rollback run in cl-cms-infra-tofu (`dep
 
 ## 42. Current pass count [auto]
 
-Run of `npm run test:coverage` on 2026-12-07 at `934e6fe`, on a macOS host with Node 24.2 (not the Linux gate
-container):
+Gates of T004 (Git Issue #43) on 2026-12-10 at `5242b53`, in the gate container (`node:22-bookworm-slim`, Linux) with a
+throwaway `postgres:16`: `npm ci`, then typecheck, lint, `test:coverage` (`--maxWorkers=3`, as four task trees ran
+at once), build and `test:db`, all passing.
 
-| Measure | Result |
-|---|---|
-| Test suites | 228 passed, 1 failed, 229 total |
-| Tests | 4155 passed, 1 failed, 4156 total |
-| Coverage | statements 95.54%, branches 87.74%, functions 92.58%, lines 96.98% |
-
-The one failure is `src/shared/zip/__tests__/zip-reader.service.steps.ts`, scenario "Closing the reader releases the
-file". Its check reads `/proc/self/fd`, which exists only on Linux, so it fails on macOS and passes in the gate
-container and in CI. The CI run for `934e6fe` on `main` was green.
-
-`npm run test:db` was not run for this draft; the CI `test-db` job is its record.
+| Measure | `npm run test:coverage` | `npm run test:db` |
+|---|---|---|
+| Test suites | 234 passed, 234 total | 120 of 129 passed in a first run that Ubuntu cut off, none failed; the other 9: 9 passed, 9 total |
+| Tests | 4223 passed, 4223 total | 447 passed, 447 total (the second part; the first prints no total) |
+| Coverage (statements, branches, functions, lines) | 95.49%, 87.6%, 92.68%, 97% | not measured (the run was in two parts) |
 
 Coverage threshold: 80% global, all four metrics, in both `test:coverage` and `test:db` (section 6).
 
@@ -714,9 +723,11 @@ that code, never failing on their own. No `--no-verify`, squashing or rebasing.
 also requires that `npm run build` succeeds and the built server boots and serves `/health`; the boot is not run as a
 separate CI step. A failing test, type error, lint error or build error blocks the merge.
 
-Skipped or focused tests (`.skip`, `.only`) and placeholder scenarios are blockers; none exist at `934e6fe`.
+Skipped or focused tests (`.skip`, `.only`) and placeholder scenarios are blockers; none exist at `5242b53`.
 
 ## 44. Change log
 
 - 2026-12-07 — george dzavashvili — First draft, describing the code on `main` at `934e6fe`.
 - 2026-12-09 — george dzavashvili — Section 43: the constitution's commit gates now match `CLAUDE.md`, and fast mode is described as the one exception.
+- 2026-12-10 — Bernhard Cena — UI text (Git Issue #43): the five `library.uitexts.*` feature files, the 0033 rollback scenario, the MCP contract's 54 tools, R-47 to R-49 and the rows of R-05, R-09, R-13, R-14, R-15 and R-38; the summary counts and the pass count of the T004 gates at `5242b53`.
+- 2026-12-10 — Bernhard Cena — QA fixes for UI text (T008): `library.uitexts.api` has 19 scenarios and `.review.api` 10; the summary counts.

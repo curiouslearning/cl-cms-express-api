@@ -11,11 +11,18 @@ import { createTextAssetMedia, type TextAssetMedia } from './library.media';
 import { createTemplateSentences, type TemplateSentences } from './library.template';
 import type { Sentence, Syllable } from './library.types';
 import { createTextAssetRouter } from './library.textassets.routes';
+import { createUiTextsService, type UiTextsService, type UiTextsServiceDeps } from './library.uitexts.service';
+import type { UiText } from './library.types';
+import type { UiTextRecord } from './library.repository';
+import { uiTextRoutes } from './library.uitexts.routes';
+import { createUiTextSchema, updateUiTextSchema } from './library.validation';
+import type { AssetRegistryWriter } from '@/shared/data/asset-registry';
+import type { UnitHandle, UnitOfWork } from '@/shared/data/unit-of-work';
 import { libraryOwnSources } from './library.sources';
 import type { AssetSource } from './library.source';
 import { DEFAULT_MEDIA_LIMIT, type MediaLimits } from '@/shared/http/media-types';
 import type { ObjectStore } from '@/shared/storage/object-store';
-export { libraryAssetsTable, librarySnapshotItemsTable, librarySnapshotsTable, sentencesTable, syllablesTable } from './library.schema';
+export { libraryAssetsTable, librarySnapshotItemsTable, librarySnapshotsTable, sentencesTable, syllablesTable, uiTextsTable } from './library.schema';
 export {
   createMockRegistry,
   createPostgresLibraryRepository,
@@ -37,6 +44,7 @@ export type { LibraryAssetSummary, LibraryPage, LibrarySummary } from './library
 export type { LibraryReadService, LibraryReferences, OpenedLibrary, UsageLike } from './library.read.service';
 export type { SnapshotsService } from './library.snapshots.service';
 export type { SentencesService, SyllablesService } from './library.service';
+export type { UiTextsService } from './library.uitexts.service';
 
 export interface LibraryModuleDeps extends LibraryServiceDeps {
   /** Where the audio files are stored. */
@@ -47,6 +55,11 @@ export interface LibraryModuleDeps extends LibraryServiceDeps {
   references: LibraryReferences;
   /** The other features' assets; phonics supplies graphemes, phonemes and words (wired in src/app.ts). */
   sources: readonly AssetSource[];
+  /** The UI text import's all-or-nothing unit and the registry writer it calls inside it (Git Issue #43). */
+  unitOfWork: UnitOfWork;
+  registryWriter: AssetRegistryWriter<UnitHandle>;
+  /** Every language with its status, for the UI text audit (Git Issue #43). */
+  listLanguages: UiTextsServiceDeps['listLanguages'];
 }
 
 /** The services the library's MCP tools call (wired by src/app.ts). */
@@ -58,6 +71,9 @@ export interface LibraryServices {
   /** Audio uploads and the deletes that remove the audio file too. */
   syllableMedia: TextAssetMedia<Syllable, SyllableRecord>;
   sentenceMedia: TextAssetMedia<Sentence, SentenceRecord>;
+  /** The parent app's UI text (Git Issue #43) and its recordings. */
+  uiTexts: UiTextsService;
+  uiTextMedia: TextAssetMedia<UiText, UiTextRecord>;
 }
 
 export interface LibraryModule {
@@ -69,6 +85,8 @@ export interface LibraryModule {
   syllables: Router;
   /** Mounted at /api/sentences. */
   sentences: Router;
+  /** Mounted at /api/ui-texts (Git Issue #43). */
+  uiTexts: Router;
   /** Rows the library owns in a language, for the languages feature's delete guard. */
   countForLanguage: (languageCode: string) => Promise<number>;
   /**
@@ -89,9 +107,18 @@ export interface LiveLibraryCounts {
 }
 
 /** Composition root for the library feature. */
-export function libraryModule({ sources, objects, mediaLimits = {}, references, ...deps }: LibraryModuleDeps): LibraryModule {
+export function libraryModule({ sources, objects, mediaLimits = {}, references, unitOfWork, registryWriter, ...deps }: LibraryModuleDeps): LibraryModule {
   const syllables = createSyllablesService(deps);
   const sentences = createSentencesService(deps);
+  const uiTexts = createUiTextsService({ ...deps, unitOfWork, registry: registryWriter });
+  const uiTextMedia = createTextAssetMedia({
+    prefix: 'ui-texts',
+    label: 'UI text',
+    store: deps.repository.uiTexts,
+    service: uiTexts,
+    objects,
+    ...(deps.now ? { now: deps.now } : {}),
+  });
   const syllableMedia = createTextAssetMedia({
     prefix: 'syllables',
     label: 'Syllable',
@@ -116,7 +143,7 @@ export function libraryModule({ sources, objects, mediaLimits = {}, references, 
     references,
     sources: [...sources, ...libraryOwnSources(deps.repository)] });
   return {
-    services: { read, snapshots, syllables, sentences, syllableMedia, sentenceMedia },
+    services: { read, snapshots, syllables, sentences, syllableMedia, sentenceMedia, uiTexts, uiTextMedia },
     library: createLibraryRouter(read, snapshots),
     syllables: createTextAssetRouter({
       service: syllables,
@@ -132,6 +159,14 @@ export function libraryModule({ sources, objects, mediaLimits = {}, references, 
       audio: { media: sentenceMedia, limits },
       usages: (id) => references.usages([{ type: 'sentence', id }]),
     }),
+    uiTexts: createTextAssetRouter({
+      service: uiTexts,
+      createSchema: createUiTextSchema,
+      updateSchema: updateUiTextSchema,
+      audio: { media: uiTextMedia, limits },
+      usages: (id) => references.usages([{ type: 'ui_text', id }]),
+      before: uiTextRoutes(uiTexts),
+    }),
     templateSentences: createTemplateSentences(sentences),
     liveCounts: async (languageCodes) => {
       const live = await deps.repository.countLive(languageCodes);
@@ -142,6 +177,7 @@ export function libraryModule({ sources, objects, mediaLimits = {}, references, 
         ]),
       );
     },
-    countForLanguage: async (languageCode) => (await deps.repository.syllables.count(languageCode)) + (await deps.repository.sentences.count(languageCode)),
+    countForLanguage: async (languageCode) =>
+      (await deps.repository.syllables.count(languageCode)) + (await deps.repository.sentences.count(languageCode)) + (await deps.repository.uiTexts.count(languageCode)),
   };
 }

@@ -94,6 +94,12 @@ export async function planUpsert(
     if (indexes.length > 1) for (const index of indexes) conflict(index, `Duplicate in the batch: "${key}" appears at items ${indexes.join(', ')}`);
   }
 
+  // 2b. The type's own checks against the library (a UI text needs its English); conflicts like the others.
+  if (adapter.check) {
+    const valid = new Map([...items].filter(([index]) => !conflicts.has(index)));
+    for (const [index, reason] of await adapter.check(language, valid)) conflict(index, reason);
+  }
+
   // 3. References, resolved in one batch for the whole call.
   const resolved = new Map<number, string[]>();
   const refs = adapter.references;

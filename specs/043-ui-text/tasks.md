@@ -46,7 +46,7 @@ task before it, where they fail.
 
 **Purpose**: keep UI text out of game files before it exists.
 
-- [ ] T001 [P] Name the game asset types: `GAME_ASSET_TYPES`, `GameAssetType` and `isGameAssetType` in
+- [X] T001 [P] Name the game asset types: `GAME_ASSET_TYPES`, `GameAssetType` and `isGameAssetType` in
   `src/shared/data/asset-registry.ts` (`ASSET_TYPES` still the same five). The published language file
   (`src/features/v2-format/v2-format.types.ts`), the language asset set (`src/features/language-assets/`), requirement
   rules and their MCP schemas (`src/features/requirements/requirements.types.ts`, `requirements.validation.ts`,
@@ -58,7 +58,7 @@ task before it, where they fail.
 
 **Purpose**: the store every story uses.
 
-- [ ] T002 Store UI text in its own table and the registry (FR-006, FR-007, FR-013, FR-029, FR-030, FR-033, FR-034):
+- [X] T002 Store UI text in its own table and the registry (FR-006, FR-007, FR-013, FR-029, FR-030, FR-033, FR-034):
   - Migration `drizzle/0033_ui_texts.sql`, `drizzle/down/0033_ui_texts.sql` (guarded), `drizzle/meta/`;
     `uiTextsTable` in `src/features/library/library.schema.ts`, re-exported in `src/shared/db/schema.ts`.
   - `ASSET_TYPES` gains `ui_text`; `RegistryEntry.keyText` and `RegistryFacts.keyText` build the key from the app key
@@ -86,7 +86,7 @@ task before it, where they fail.
 
 **Independent Test**: the two REST features, on the mocks and on Postgres.
 
-- [ ] T003 [US1] [US2] [US3] [US4] [US5] Add the UI text routes (FR-001 to FR-005, FR-008 to FR-012, FR-014 to
+- [X] T003 [US1] [US2] [US3] [US4] [US5] Add the UI text routes (FR-001 to FR-005, FR-008 to FR-012, FR-014 to
   FR-024, FR-032):
   - `src/features/library/library.uitexts.service.ts` (import plan and import, create, update, delete, approve,
     audit, export; `translationState`, `placeholderProblem`), `library.uitexts.routes.ts` (import preview, import,
@@ -107,7 +107,7 @@ task before it, where they fail.
 
 **Independent Test**: `library.uitexts.mcp.feature`.
 
-- [ ] T004 [US6] Let Claude draft UI text through MCP (FR-025 to FR-028):
+- [X] T004 [US6] Let Claude draft UI text through MCP (FR-025 to FR-028):
   - `src/features/library/mcp/asset-types/ui-text.ts` (adapter: create, update, delete, audio, bulk check and
     write), `mcp/asset-types/upsert.ts`, `library.upsert.ts`, `library.upsert-tools.ts`, `library.upsert.workflow.ts`
     (the check hook, keys from `keyText`), `library.tools.ts` (`library_list_ui_text_to_translate`),
@@ -121,15 +121,15 @@ task before it, where they fail.
 
 ## Phase 5: Living documents
 
-- [ ] T005 Update `docs/specs/PRD.md`: new R-47 (UI text strings and translations), R-48 (review and audit), R-49 (the
+- [X] T005 Update `docs/specs/PRD.md`: new R-47 (UI text strings and translations), R-48 (review and audit), R-49 (the
   app's file); R-05 (approving UI text is session-only), R-09 (UI text blocks a language delete), R-13 and R-14 (UI
   text in the summary and snapshots), R-15 (`ui_text` in the bulk write), R-38 (54 tools; none approves); summary,
   surfaces, non-goals, risks, traceability rows; v0.2, date, change log.
-- [ ] T006 Update `docs/specs/DEVSPEC.md`: the mount table, the tables (`ui_texts`), object keys
+- [X] T006 Update `docs/specs/DEVSPEC.md`: the mount table, the tables (`ui_texts`), object keys
   (`ui-texts/<id>/audio.<ext>`), the language delete guard, a UI text section in the library chapter (routes, rules,
   states, import, audit, export), the MCP tool table (54: 24 read), migrations (34, to `0033_ui_texts`); v0.2, date,
   change log.
-- [ ] T007 Update `docs/specs/TESTSPEC.md`: the language library's file table (the four UI text features and their
+- [X] T007 Update `docs/specs/TESTSPEC.md`: the language library's file table (the four UI text features and their
   scenario counts), the MCP contract (54), the database features (`rollback.db.feature`, `scripts.db.feature`), the
   requirement coverage rows R-47 to R-49 and the changed ones, the pass count from the gates of T004; v0.3, date,
   change log.
@@ -138,6 +138,21 @@ task before it, where they fail.
 
 - An independent QA agent reviews the branch against this spec. Its findings are recorded here and become new tasks
   (T008 onward), each its own commit.
+- Findings (2026-12-10, QA-1 to QA-14; QA-13 and QA-14 are the web app's). Fixed in T008: QA-1 (Medium) a
+  translation's list came back in app-key order, not the English order (FR-014); QA-2 (Medium) User Story 6, scenario
+  3 said the bulk apply writes the rest, but like every type's bulk write it is refused while the plan has a conflict
+  (the spec was wrong, and its test applied another list); QA-3 the reset scenario held no UI text recording (FR-034);
+  QA-4 no requirement rule for `ui_text` was tried (FR-031); QA-6 approving as is was tested only with an English that
+  lost a placeholder (User Story 3, scenario 4); QA-7 no draft language in the audit (User Story 4); QA-10 keys that
+  look like whole numbers lose the file's order (now stated in FR-004); QA-11 the key rule left out the 60-character
+  cut; QA-12 a schema comment said the approver's id. Left as they are, with the reasons in the pull request: QA-5
+  (after a bulk write, an approval can move the registry row's time by a few milliseconds), QA-8 (a file over 100 kB is
+  413, not 400), QA-9 (two edge cases without a test).
+
+- [X] T008 Fix QA-1 to QA-4, QA-6, QA-7 and QA-10 to QA-12: a translation's list in the English order
+  (`library.uitexts.service.ts`); User Story 6 scenario 3, FR-004 and FR-007 corrected; the scenarios for them
+  (`library.uitexts.api`, `.review.api`, `.service`, `.mcp`, `scripts.db`, `requirements.lists`); the key rule in
+  `docs/mcp-tools.md`; the TESTSPEC counts.
 
 ## Dependencies & Execution Order
 

@@ -1,12 +1,12 @@
 import type { AssetCheck } from '@/features/requirements';
-import type { AssetType } from '@/shared/data/asset-registry';
+import type { GameAssetType } from '@/shared/data/asset-registry';
 
 // Public types of the language asset set (CLT-130, F25): what `GET /api/languages/{code}/assets` answers.
 
 /** One library asset a language's apps use: its stable key and its type (keys, never ids: CLT-129 D16). */
 export interface LanguageAsset {
   key: string;
-  type: AssetType;
+  type: GameAssetType;
   /**
    * Bytes of its stored files: a letter's picture and all its sounds, a word's, syllable's or sentence's recording
    * (PIN P9). 0 when it has no file yet; null when a file's size is not known (stored before sizes were kept, PIN P3).

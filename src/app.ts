@@ -354,6 +354,9 @@ export function buildCms({
       appExists: (id) => apps.references.appExists(id),
     },
     sources: [{ types: ['grapheme', 'phoneme', 'word'], ...phonics.librarySource }],
+    unitOfWork: repos.unitOfWork,
+    registryWriter: repos.registryWriter,
+    listLanguages: async () => (await repos.languages.findAll()).map(({ code, displayName, status }) => ({ code, displayName, status })),
   });
   mcp.register(
     libraryTools({
@@ -384,6 +387,7 @@ export function buildCms({
         phonics: phonics.services.batch,
         syllables: repos.library.syllables,
         sentences: repos.library.sentences,
+        uiTexts: repos.library.uiTexts,
         now: () => new Date(),
         generateId: randomUUID,
       },
@@ -593,6 +597,8 @@ export function buildCms({
     { path: '/api/library', access: 'signed-in', router: library.library },
     { path: '/api/syllables', access: 'signed-in', router: library.syllables },
     { path: '/api/sentences', access: 'signed-in', router: library.sentences },
+    // Git Issue #43: the parent app's UI text, in the language library.
+    { path: '/api/ui-texts', access: 'signed-in', router: library.uiTexts },
     // POC (CLT-129): game asset requirements, checked against the language library.
     {
       path: '/api/requirements',

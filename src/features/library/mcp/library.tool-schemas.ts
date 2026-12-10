@@ -71,7 +71,7 @@ const countsSchema = z.object({ total: z.number(), missingAudio: z.number() });
 
 export const summaryOutputSchema = z.object({
   languageCode: z.string(),
-  counts: z.object({ grapheme: countsSchema, phoneme: countsSchema, syllable: countsSchema, word: countsSchema, sentence: countsSchema }),
+  counts: z.object({ grapheme: countsSchema, phoneme: countsSchema, syllable: countsSchema, word: countsSchema, sentence: countsSchema, ui_text: countsSchema }),
   latestSnapshotId: z.string().nullable(),
 });
 
@@ -120,6 +120,7 @@ const detailPartSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('syllable') }),
   z.object({ type: z.literal('word'), segments: z.array(z.object({ position: z.number(), sound: soundViewSchema })) }),
   z.object({ type: z.literal('sentence') }),
+  z.object({ type: z.literal('ui_text') }),
 ]);
 
 export const assetDetailSchema = assetSummarySchema.extend({ detail: detailPartSchema, usedBy: z.array(usedByAppSchema) });
@@ -142,7 +143,7 @@ export const usagesOutputSchema = z.object({ usages: z.array(usageSchema) });
 
 // ---- snapshots ----
 
-const typeCounts = z.object({ grapheme: z.number(), phoneme: z.number(), syllable: z.number(), word: z.number(), sentence: z.number() });
+const typeCounts = z.object({ grapheme: z.number(), phoneme: z.number(), syllable: z.number(), word: z.number(), sentence: z.number(), ui_text: z.number() });
 
 export const snapshotSchema = z.object({
   id: z.string(),
@@ -186,3 +187,37 @@ export const getSnapshotInputSchema = z
 export const createSnapshotInputSchema = z.object(languageField).strict();
 
 export const createSnapshotOutputSchema = snapshotDetailSchema.extend({ unchanged: z.boolean() });
+
+// ---- UI text to translate (Git Issue #43, piece 3) ----
+
+const workState = z.enum(['missing', 'draft', 'outOfDate']);
+
+export const uiTextsToTranslateInputSchema = z
+  .object({
+    ...languageField,
+    states: z
+      .array(workState)
+      .min(1)
+      .max(3)
+      .default(['missing', 'outOfDate'])
+      .describe('Which strings to list: missing, draft, outOfDate. Default: missing and outOfDate.'),
+  })
+  .strict();
+
+export const uiTextsToTranslateOutputSchema = z.object({
+  language: z.string(),
+  sourceLanguage: z.string().describe('The language the translations are made from.'),
+  total: z.number().describe('English strings.'),
+  counts: z.object({ missing: z.number(), draft: z.number(), outOfDate: z.number(), approved: z.number() }),
+  items: z.array(
+    z.object({
+      uiKey: z.string(),
+      state: workState,
+      english: z.string().describe('The English as it is now: translate this.'),
+      text: z.string().nullable().describe('The translation as it is; null when missing.'),
+      writtenFor: z.string().nullable().describe('The English the translation was written for; null when missing.'),
+      note: z.string().optional().describe('How the app reads the string, when it splits it.'),
+    }),
+  ),
+  rules: z.string().describe('How to write a translation.'),
+});

@@ -5,9 +5,9 @@ import { isUniqueViolation } from '@/shared/db/rows';
 import { asTransaction, BatchError } from '@/shared/data/unit-of-work';
 import type { RegistryFacts } from './library.facts';
 import { byTextThenId, type NoLanguage, type NotFound, type Referenced, type Taken, type TextAssetRepository } from './library.repository';
-import type { sentencesTable, syllablesTable } from './library.schema';
+import type { sentencesTable, syllablesTable, uiTextsTable } from './library.schema';
 
-/** The row shape every text asset shares (syllable and sentence). */
+/** The row shape every text asset shares (syllable, sentence, UI text). */
 interface TextRow {
   id: string;
   languageCode: string;
@@ -27,21 +27,23 @@ export interface PostgresTextAssetsDeps {
 }
 
 /**
- * One Postgres text asset repository (syllables, sentences), mirroring `createMockTextAssets`: every write and its
- * registry row commit in one transaction; a delete locks its row `FOR UPDATE` before counting references.
- * `table` is `syllablesTable` or `sentencesTable` (typed as the syllable table: the columns used here are shared).
+ * One Postgres text asset repository (syllables, sentences, UI text), mirroring `createMockTextAssets`: every write and
+ * its registry row commit in one transaction; a delete locks its row `FOR UPDATE` before counting references.
+ * `table` is `syllablesTable`, `sentencesTable` or `uiTextsTable` (typed as the syllable table: the columns used here
+ * are shared). What is unique per language is the table's unique constraint; `order` is the list order (default: text).
  */
 export function createPostgresTextAssets<R extends TextRow>(
-  table: typeof syllablesTable | typeof sentencesTable,
+  table: typeof syllablesTable | typeof sentencesTable | typeof uiTextsTable,
   type: AssetType,
   facts: (row: R) => RegistryFacts,
   { db, registry, lockLanguage, countReferences }: PostgresTextAssetsDeps,
+  { order = byTextThenId }: { order?: (a: R, b: R) => number } = {},
 ): TextAssetRepository<R> {
   const t = table as typeof syllablesTable;
   const find = async (id: string): Promise<R | undefined> => (await db.select().from(t).where(eq(t.id, id)))[0] as unknown as R | undefined;
 
   return {
-    list: async (languageCode) => ((await db.select().from(t).where(eq(t.languageCode, languageCode))) as unknown as R[]).sort(byTextThenId),
+    list: async (languageCode) => ((await db.select().from(t).where(eq(t.languageCode, languageCode))) as unknown as R[]).sort(order),
     find,
     insert: (row) =>
       db.transaction(async (tx): Promise<R | Taken | NoLanguage> => {

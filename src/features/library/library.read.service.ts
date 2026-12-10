@@ -209,7 +209,9 @@ export function createLibraryReadService({ registry, sources, references, latest
       const all = (await Promise.all(sources.map((source) => source.list(languageCode)))).flat();
       for (const type of ASSET_TYPES) {
         const items = all.filter((item) => item.asset.type === type);
-        counts[type] = { total: items.length, missingAudio: items.filter((item) => item.asset.audioState === 'missing').length };
+        // A UI text's recording is optional (Git Issue #43, PIN P9): one without is never counted as missing.
+        const missingAudio = type === 'ui_text' ? 0 : items.filter((item) => item.asset.audioState === 'missing').length;
+        counts[type] = { total: items.length, missingAudio };
       }
       return { languageCode, counts, latestSnapshotId: await latestSnapshotId(languageCode) };
     },

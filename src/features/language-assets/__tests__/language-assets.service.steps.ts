@@ -1,7 +1,7 @@
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
 import type { LanguageApp, LanguageAppList } from '@/features/language-apps';
 import type { AssetCheck } from '@/features/requirements';
-import type { AssetType } from '@/shared/data/asset-registry';
+import type { GameAssetType } from '@/shared/data/asset-registry';
 import { NotFoundError } from '@/shared/http/errors';
 import { featurePath } from '@test/support/test-app';
 import { createLanguageAssetsService, type LanguageAssetsService } from '../language-assets.service';
@@ -20,7 +20,7 @@ const listOf = (spec: string): string[] => (spec === '' ? [] : spec.split(',').m
 
 const steps: StepDefinitions = ({ given, when, then }) => {
   let apps: LanguageApp[] = [];
-  let matches = new Map<string, Map<AssetType, string[]>>();
+  let matches = new Map<string, Map<GameAssetType, string[]>>();
   let unrecorded = new Set<string>();
   let failures = new Map<string, Error>();
   let referenced: LanguageAssetRef[] = [];
@@ -33,7 +33,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   let one: AppAssetCheck | undefined;
   let error: unknown;
 
-  const ruleOf = (assetType: AssetType, keys: string[]): CheckedRule => {
+  const ruleOf = (assetType: GameAssetType, keys: string[]): CheckedRule => {
     const failing = keys.filter((key) => unrecorded.has(key));
     return {
       key: assetType,
@@ -67,7 +67,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
         const key = coreSlug === null ? engineSlug : `${engineSlug}:${coreSlug}`;
         const failure = failures.get(key);
         if (failure) return Promise.reject(failure);
-        const rules = [...(matches.get(key) ?? new Map<AssetType, string[]>())].map(([type, keys]) => ruleOf(type, keys));
+        const rules = [...(matches.get(key) ?? new Map<GameAssetType, string[]>())].map(([type, keys]) => ruleOf(type, keys));
         const status = rules.length === 0 ? 'no-requirements' : rules.some((rule) => rule.status === 'blocking') ? 'blocking' : 'complete';
         return Promise.resolve<AssetCheck>({ engineSlug, coreSlug, languageCode, engineList: null, coreList: null, status, rules });
       },
@@ -121,8 +121,8 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     },
   );
 
-  given(/^"(.+)" matches the (\w+) items "(.*)"$/, (app: string, type: AssetType, keys: string) => {
-    const byType = matches.get(app) ?? new Map<AssetType, string[]>();
+  given(/^"(.+)" matches the (\w+) items "(.*)"$/, (app: string, type: GameAssetType, keys: string) => {
+    const byType = matches.get(app) ?? new Map<GameAssetType, string[]>();
     byType.set(type, listOf(keys));
     matches.set(app, byType);
   });
@@ -131,11 +131,11 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     unrecorded.add(key);
   });
 
-  given(/^a live content document of English points at the (\w+) items "(.*)"$/, (type: AssetType, keys: string) => {
+  given(/^a live content document of English points at the (\w+) items "(.*)"$/, (type: GameAssetType, keys: string) => {
     referenced.push(...listOf(keys).map((key) => ({ key, type })));
   });
 
-  given(/^a live content document of English points at (\d+) (\w+) items$/, (count: string, type: AssetType) => {
+  given(/^a live content document of English points at (\d+) (\w+) items$/, (count: string, type: GameAssetType) => {
     for (let i = 0; i < Number(count); i += 1) referenced.push({ key: `en.${type}.w${String(i).padStart(4, '0')}`, type });
   });
 

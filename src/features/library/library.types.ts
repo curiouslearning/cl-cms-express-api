@@ -73,7 +73,8 @@ export type LibraryAssetDetailPart =
   | { type: 'phoneme'; ipa: string | null; sounds: SoundView[] }
   | { type: 'syllable' }
   | { type: 'word'; segments: SegmentView[] }
-  | { type: 'sentence' };
+  | { type: 'sentence' }
+  | { type: 'ui_text' };
 
 export interface LibraryAssetDetail extends LibraryAssetSummary {
   detail: LibraryAssetDetailPart;
@@ -94,6 +95,93 @@ export interface Syllable {
 /** A sentence: text, an optional gloss and optional audio (contract §5). */
 export interface Sentence extends Syllable {
   gloss: string | null;
+}
+
+/** A UI text of the parent app (Git Issue #43): one app key in one language. */
+export interface UiText {
+  id: string;
+  /** The library key, e.g. `fr.ui_text.common-tryagain`; never changes. */
+  key: string;
+  /** The app's key, e.g. `common.tryAgain`. */
+  uiKey: string;
+  languageCode: string;
+  /** Exactly as written, spaces included. */
+  text: string;
+  /** A translation: the English it was made from; null for English. */
+  sourceText: string | null;
+  /** A translation: draft, out of date (the English changed since) or approved; null for English (piece 2). */
+  state: UiTextState | null;
+  /** When and by whom (an email, PIN P17) the translation was approved; null for a draft and for English. */
+  approvedAt: string | null;
+  approvedBy: string | null;
+  hasAudio: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** A translation's review state; a missing translation has no row (Git Issue #43, piece 2). */
+export type UiTextState = 'draft' | 'outOfDate' | 'approved';
+
+/** One language in the UI text audit: its counts, and the keys that need work, in English order. */
+export interface UiTextAuditLanguage {
+  languageCode: string;
+  displayName: string;
+  counts: { missing: number; draft: number; outOfDate: number; approved: number };
+  keys: { missing: string[]; draft: string[]; outOfDate: string[] };
+}
+
+/** The UI text audit: every language but English and retired ones (PIN P8), in code order. */
+export interface UiTextAudit {
+  sourceLanguage: string;
+  /** English strings. */
+  total: number;
+  languages: UiTextAuditLanguage[];
+}
+
+/** The states the drafting read lists: every one but approved (piece 3). */
+export type UiTextWorkState = 'missing' | 'draft' | 'outOfDate';
+
+/** A string a language still needs, as the drafting read lists it for Claude (piece 3). */
+export interface UiTextToTranslate {
+  uiKey: string;
+  state: UiTextWorkState;
+  /** The English as it is now. */
+  english: string;
+  /** The translation as it is; null when missing. */
+  text: string | null;
+  /** The English the translation was written for; null when missing. */
+  writtenFor: string | null;
+  /** How the app reads the string, when it splits it (`parent.dayInitials`, PIN P25). */
+  note?: string;
+}
+
+/** What a language still needs of the UI text: its counts, and the strings asked for in English order (piece 3). */
+export interface UiTextsToTranslate {
+  language: string;
+  sourceLanguage: string;
+  /** English strings. */
+  total: number;
+  counts: { missing: number; draft: number; outOfDate: number; approved: number };
+  items: UiTextToTranslate[];
+}
+
+/** A language's file for the app (PIN P5: `<code>.json`), formatted like the app's own files. */
+export interface UiTextExport {
+  fileName: string;
+  text: string;
+}
+
+/** What an import of the English file adds, changes and leaves; `applied` is false for the preview. */
+export interface UiTextImport {
+  languageCode: string;
+  /** Strings in the file. */
+  total: number;
+  added: { uiKey: string; text: string }[];
+  changed: { uiKey: string; from: string; to: string }[];
+  unchanged: number;
+  /** In the CMS, not in the file: kept (PIN P3). */
+  notInFile: { uiKey: string; text: string }[];
+  applied: boolean;
 }
 
 /** A snapshot of a language's library (contract §3): immutable, with per-type counts. */

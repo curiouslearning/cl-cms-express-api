@@ -55,14 +55,15 @@ Feature: Database scripts (npm run db:migrate, db:seed, db:reset, db:status, db:
     When I run "drop-everything"
     Then it should fail with "usage: db <migrate|seed|reset|seed:ftm|status|rollback|register-library|backfill-packs>"
 
-  Scenario: Reset also removes the local phonics and library files and keeps every other file (spec 009, spec 019)
+  Scenario: Reset also removes the local phonics and library files and keeps every other file (spec 009, spec 019, Git Issue #43)
     Given the database is migrated and seeded
-    And a local object store directory holding "graphemes/g1/image.png", "words/w1/audio.mp3", "syllables/s1/audio.mp3", "sentences/t1/audio.ogg" and "content/keep.zip"
+    And a local object store directory holding "graphemes/g1/image.png", "words/w1/audio.mp3", "syllables/s1/audio.mp3", "sentences/t1/audio.ogg", "ui-texts/u1/audio.mp3" and "content/keep.zip"
     When I run "reset" with that object store directory
     Then the object store directory should not hold "graphemes/g1/image.png"
     And the object store directory should not hold "words/w1/audio.mp3"
     And the object store directory should not hold "syllables/s1/audio.mp3"
     And the object store directory should not hold "sentences/t1/audio.ogg"
+    And the object store directory should not hold "ui-texts/u1/audio.mp3"
     And the object store directory should hold "content/keep.zip"
     And the report should mention "removed the phonics and library files"
 
@@ -136,13 +137,13 @@ Feature: Database scripts (npm run db:migrate, db:seed, db:reset, db:status, db:
     And the report should mention "deployment: none"
     When I run "migrate"
     And I run "status"
-    Then the report should mention "head: 0032_app_engine_link"
+    Then the report should mention "head: 0033_ui_texts"
     And the report should mention "pending: none"
 
   Scenario: Rollback through the db command, then migrate applies the migrations again (spec 016)
     Given the database is migrated and seeded
     When I run "rollback" with the arguments "--to 0011_apps --allow-data-loss"
-    Then the report should mention "rolled back 0032_app_engine_link, 0031_user_ids, 0030_revision_rollback_of, 0029_pending_pack_deletions, 0028_library_file_sizes, 0027_revisions, 0026_requirements, 0025_language_app_overrides, 0024_engine_cacheable, 0023_content_item_pack_stats, 0022_mcp_oauth, 0021_language-status, 0020_library_snapshots, 0019_sentences, 0018_syllables, 0017_library_registry, 0016_phonics_fingerprints, 0015_words_gloss_tags, 0014_schema_builder, 0013_session-profile, 0012_apps_schema_fetched_at; head is now 0011_apps"
+    Then the report should mention "rolled back 0033_ui_texts, 0032_app_engine_link, 0031_user_ids, 0030_revision_rollback_of, 0029_pending_pack_deletions, 0028_library_file_sizes, 0027_revisions, 0026_requirements, 0025_language_app_overrides, 0024_engine_cacheable, 0023_content_item_pack_stats, 0022_mcp_oauth, 0021_language-status, 0020_library_snapshots, 0019_sentences, 0018_syllables, 0017_library_registry, 0016_phonics_fingerprints, 0015_words_gloss_tags, 0014_schema_builder, 0013_session-profile, 0012_apps_schema_fetched_at; head is now 0011_apps"
     When I run "rollback" with the arguments "--to 0011_apps"
     Then the report should mention "nothing to roll back: head is already 0011_apps"
     When I run "migrate"
@@ -154,7 +155,7 @@ Feature: Database scripts (npm run db:migrate, db:seed, db:reset, db:status, db:
     When I run "rollback" with the arguments "--to 0011_apps" through a tunnel-shaped URL to it
     Then it should fail with "confirm with --deployment test"
     When I run "status" with the arguments "" through a tunnel-shaped URL to it
-    Then the report should mention "head: 0032_app_engine_link"
+    Then the report should mention "head: 0033_ui_texts"
     And the report should mention "deployment: test"
     When I run "rollback" with the arguments "--to 0011_apps --deployment test --allow-data-loss" through a tunnel-shaped URL to it
     Then the report should mention "head is now 0011_apps"
@@ -167,7 +168,7 @@ Feature: Database scripts (npm run db:migrate, db:seed, db:reset, db:status, db:
     Then it should fail with exit code 5 and "<message>"
     And the database should hold exactly the remembered contents
     When I run "status" with the arguments "" through a tunnel-shaped URL to it
-    Then the report should mention "head: 0032_app_engine_link"
+    Then the report should mention "head: 0033_ui_texts"
 
     Examples:
       | marker | given | message                                                          |

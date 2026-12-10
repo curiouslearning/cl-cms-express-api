@@ -1,20 +1,23 @@
 import type { LanguageApp, LanguageAppList, LanguageAppsBuilder } from '@/features/language-apps';
 import type { AssetCheck, CheckReader } from '@/features/requirements';
 import { isPublishableLanguage, type V2SnapshotLanguageFields } from '@/features/v2-publish';
-import type { AssetType } from '@/shared/data/asset-registry';
+import { isGameAssetType, type AssetType, type GameAssetType } from '@/shared/data/asset-registry';
 import type { FileBytes } from '@/shared/data/file-bytes';
 import { AppError, NotFoundError } from '@/shared/http/errors';
 import { crossCheck, resolveLanguageAssets, type AssetRef, type CheckedApp } from './language-assets.resolve';
 import type { AppAssetCheck, LanguageAssets, LanguageAssetSet } from './language-assets.types';
 
 export type { FileBytes } from '@/shared/data/file-bytes';
-/** An item as the library's list names it: its key and its type. */
-export type LanguageAssetRef = AssetRef;
+/** An item as the library's list names it: its key and its type (any library type; the set keeps the game types). */
+export interface LanguageAssetRef {
+  key: string;
+  type: AssetType;
+}
 
 /** One page of the library's list, as this feature reads it: the items any live content document points at. */
 export interface LibraryListQuery {
   language: string;
-  type: AssetType;
+  type: GameAssetType;
   usedBy: 'any';
   sort: 'text';
   limit: number;
@@ -61,20 +64,21 @@ export interface LanguageAssetsService {
  * The library types a content document can point at. A reference to one sound of a letter counts as that letter
  * (PIN P9): the library lists a letter as used when any of its sounds is.
  */
-const REFERENCED_TYPES: readonly AssetType[] = ['grapheme', 'word'];
+const REFERENCED_TYPES: readonly GameAssetType[] = ['grapheme', 'word'];
 
 /** The library list's largest page. */
 const PAGE = 200;
 
 export function createLanguageAssetsService({ language: findLanguage, apps, checkApp, library }: LanguageAssetsDeps): LanguageAssetsService {
   /** Every item of one type that a live content document of the language points at (PIN P2), page by page. */
-  const referencedOf = async (opened: OpenLibrary, language: string, type: AssetType): Promise<LanguageAssetRef[]> => {
+  const referencedOf = async (opened: OpenLibrary, language: string, type: GameAssetType): Promise<AssetRef[]> => {
     const page = (offset: number) => opened.list({ language, type, usedBy: 'any', sort: 'text', limit: PAGE, offset });
     const first = await page(0);
     const offsets: number[] = [];
     for (let offset = PAGE; offset < first.total; offset += PAGE) offsets.push(offset);
     const rest = await Promise.all(offsets.map(page));
-    return [first, ...rest].flatMap(({ items }) => items);
+    // UI text never reaches the published file (Git Issue #43): only the game types are kept.
+    return [first, ...rest].flatMap(({ items }) => items.flatMap(({ key, type: itemType }) => (isGameAssetType(itemType) ? [{ key, type: itemType }] : [])));
   };
 
   /** A check that can't run (its game or book gone meanwhile) is reported, never thrown: it informs only (D18). */

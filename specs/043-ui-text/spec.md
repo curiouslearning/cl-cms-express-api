@@ -197,7 +197,8 @@ approves them in the CMS.
    on strings the app splits at commas.
 2. **Given** Claude writes or rewords a translation, **Then** it is a draft.
 3. **Given** a bulk write with a key without English, a lost placeholder, or a second text for a key, **Then** the dry
-   run shows each as a conflict; the apply writes the rest as drafts.
+   run shows each as a conflict, and the apply is refused while any remains (409, nothing written); once they are
+   gone, the apply writes drafts.
 4. **Given** a bulk write for English, **Then** it is refused; English comes from the app's file.
 5. **Given** any MCP token, **Then** no tool approves.
 
@@ -228,7 +229,8 @@ approves them in the CMS.
   registry write. Strings the file lacks are kept and follow the file's, in their earlier order.
 - **FR-004**: The file MUST be a non-empty flat object of at most 2,000 strings. A key is dot-separated parts of
   letters, digits, `_` and `-`, up to 200 characters. A text is NFC-normalized, 1 to 1,000 characters, not blank, and
-  otherwise kept exactly, spaces at its ends included. Anything else is 400, with nothing written.
+  otherwise kept exactly, spaces at its ends included. Anything else is 400, with nothing written. Keys that look
+  like whole numbers (`2`) come first once the file is read as JSON, so they don't keep the file's order.
 - **FR-005**: Imports MUST run one at a time (under the English language's lock). An import that meets a conflicting
   write MUST be undone whole and answered 409, asking to preview the file again.
 
@@ -236,7 +238,8 @@ approves them in the CMS.
 
 - **FR-006**: A UI text is one app key in one language; the key is unique per language, texts may repeat.
 - **FR-007**: Every UI text MUST have a library registry row and a stable key
-  `<language>.ui_text.<app key with dots as dashes, lower case>` that is never reused.
+  `<language>.ui_text.<app key with dots as dashes, lower case>`, cut to 60 characters, that is never reused (a key
+  already used gets `-2`).
 - **FR-008**: An editor MAY add one English string by hand; it goes after the others.
 - **FR-009**: A translation MUST have the English string of its key (400 otherwise) and MUST record the English it was
   made from.

@@ -1,14 +1,17 @@
 // TypeScript types of the v2 device files (spec 026, CLT-202). The JSON Schema files in `schema/` are the contract; the
 // drift test (`__tests__/v2-format.drift.feature`) keeps these types equal to them.
-import { ASSET_TYPES } from '@/shared/data/asset-registry';
+import { GAME_ASSET_TYPES } from '@/shared/data/asset-registry';
 
 export const SCHEMA_VERSION = 2 as const;
 export const DIRECTIONS = ['ltr', 'rtl'] as const;
 export const ORIENTATIONS = ['portrait', 'landscape', 'auto'] as const;
 export const USER_TYPES = ['child', 'parent', 'both'] as const;
 export const PACK_KINDS = ['engine', 'core', 'lang'] as const;
-/** The language library's asset types (CLT-130), as the library registry lists them; the drift test keeps the schema equal. */
-export const LANGUAGE_ASSET_TYPES = ASSET_TYPES;
+/**
+ * The language library's asset types (CLT-130): the game types, never UI text (Git Issue #43); the drift test keeps the
+ * schema equal.
+ */
+export const LANGUAGE_ASSET_TYPES = GAME_ASSET_TYPES;
 
 export type Direction = (typeof DIRECTIONS)[number];
 export type Orientation = (typeof ORIENTATIONS)[number];

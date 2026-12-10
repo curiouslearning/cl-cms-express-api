@@ -1,7 +1,7 @@
 import type { AssetType } from '@/shared/data/asset-registry';
 import { compareText } from '@/shared/data/collation';
 import type { UnitHandle } from '@/shared/data/unit-of-work';
-import type { libraryAssetsTable, librarySnapshotItemsTable, librarySnapshotsTable, sentencesTable, syllablesTable } from './library.schema';
+import type { libraryAssetsTable, librarySnapshotItemsTable, librarySnapshotsTable, sentencesTable, syllablesTable, uiTextsTable } from './library.schema';
 
 /** A stored registry row (constitution II). */
 export type LibraryAssetRecord = typeof libraryAssetsTable.$inferSelect;
@@ -10,6 +10,8 @@ export type LibraryAssetRecord = typeof libraryAssetsTable.$inferSelect;
 export type SyllableRecord = typeof syllablesTable.$inferSelect;
 /** A stored sentence. */
 export type SentenceRecord = typeof sentencesTable.$inferSelect;
+/** A stored UI text (Git Issue #43). */
+export type UiTextRecord = typeof uiTextsTable.$inferSelect;
 
 /** A stored snapshot and one of its items (constitution II). */
 export type SnapshotRecord = typeof librarySnapshotsTable.$inferSelect;
@@ -88,6 +90,15 @@ export interface TextAssetRepository<R extends { id: string; languageCode: strin
   findMany: (ids: readonly string[], unit: UnitHandle) => Promise<R[]>;
 }
 
+/**
+ * UI text (Git Issue #43): a text asset unique by its app key rather than its text, listed in the source's order, with
+ * one extra read.
+ */
+export interface UiTextRepository extends TextAssetRepository<UiTextRecord> {
+  /** Every row with this app key, in any language (the source and its translations). */
+  withKey: (uiKey: string) => Promise<UiTextRecord[]>;
+}
+
 /** List order of text assets: locale-aware text, then id. */
 export const byTextThenId = (a: { id: string; text: string }, b: { id: string; text: string }): number =>
   compareText(a.text, b.text) || compareText(a.id, b.id);
@@ -112,6 +123,8 @@ export interface LibraryRepository {
   syllables: TextAssetRepository<SyllableRecord>;
   /** The language library's own sentences (spec 019). */
   sentences: TextAssetRepository<SentenceRecord>;
+  /** The parent app's UI text (Git Issue #43). */
+  uiTexts: UiTextRepository;
   /** The language's immutable snapshots (spec 019). */
   snapshots: SnapshotRepository;
 }
@@ -119,6 +132,10 @@ export interface LibraryRepository {
 export const byKey = (a: LibraryAssetRecord, b: LibraryAssetRecord): number => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
 
 const byCodeUnits = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
+/** UI text order: the source's position (rows without one last), then the app key, then id. */
+export const byPositionThenKey = (a: UiTextRecord, b: UiTextRecord): number =>
+  (a.position ?? Number.MAX_SAFE_INTEGER) - (b.position ?? Number.MAX_SAFE_INTEGER) || byCodeUnits(a.uiKey, b.uiKey) || byCodeUnits(a.id, b.id);
 
 /** Snapshot items by type, then key (code units). */
 export const byTypeThenKey = (a: { assetType: string; key: string }, b: { assetType: string; key: string }): number =>

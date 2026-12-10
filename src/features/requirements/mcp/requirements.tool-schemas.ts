@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ASSET_TYPES } from '@/shared/data/asset-registry';
+import { GAME_ASSET_TYPES } from '@/shared/data/asset-registry';
 
 /** As the REST routes' `:slug` and `:core` (requirements.routes.ts). */
 const slug = z.string().trim().min(1).max(64);
@@ -31,7 +31,7 @@ const validation = z.discriminatedUnion('type', [
 const rule = z.object({
   key: z.string(),
   label: z.string(),
-  assetType: z.enum(ASSET_TYPES),
+  assetType: z.enum(GAME_ASSET_TYPES),
   filter: z.object({ tag: z.string().optional(), usedBy: z.string().optional() }),
   minCount: z.number().describe('How many items of the type (and filter) the game needs at least.'),
   allMustPass: z.boolean().optional().describe('When true, every matching item must pass, and minCount is a floor.'),
@@ -71,7 +71,7 @@ export const requirementsCheckOutput = z.object({
     z.object({
       key: z.string(),
       label: z.string(),
-      assetType: z.enum(ASSET_TYPES),
+      assetType: z.enum(GAME_ASSET_TYPES),
       needed: z.number(),
       allMustPass: z.boolean(),
       matching: z.number().describe('Library items of the type that match the filter.'),

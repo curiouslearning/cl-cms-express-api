@@ -371,6 +371,13 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     );
   });
 
+  and(/^the UI text "(.*)" "(.*)" is stored in "(.*)"$/, async (uiKey: string, text: string, languageCode: string) => {
+    // Git Issue #43: a stored UI text is what the down of 0033_ui_texts guards.
+    await db().execute(
+      sql`insert into ui_texts (id, language_code, ui_key, text, position, created_at, updated_at) values ('ui-1', ${languageCode}, ${uiKey}, ${text}, 0, now(), now())`,
+    );
+  });
+
   and(/^revision (\d+) is stored as a rollback of revision (\d+)$/, async (number: string, target: string) => {
     await db().execute(
       sql`insert into revisions (number, state, started_by, bucket, started_at, warnings, rollback_of) values (${Number(number)}, 'failed', 'ada@example.org', 'memory', now(), '[]', ${Number(target)})`,

@@ -1,7 +1,7 @@
 # PRD — Curious Learning CMS
 
-**Status:** v0.1 (first draft) · **Last updated:** 2026-12-07
-**Trace targets:** DEVSPEC v0.1 · UISPEC v0.1 · TESTSPEC v0.1
+**Status:** v0.2 (UI text) · **Last updated:** 2026-12-10
+**Trace targets:** DEVSPEC v0.2 · UISPEC v0.1 · TESTSPEC v0.3
 
 This document is the source of truth for why the Curious Learning CMS exists, who uses it and what it must do. It
 covers the whole product: the API (`cl-cms-express-api`) and the web app (`cl-cms-react-app`). Behaviour in detail is
@@ -9,7 +9,8 @@ in each repo's DEVSPEC, screens in the UISPEC, and checks in the TESTSPEC; all t
 defined here. The web repo's PRD is derived from this one and uses the same ids.
 
 Written from reading the code at API `934e6fe` and web `4614e2f` (both `origin/main`); not checked by running the app,
-except where a section says so.
+except where a section says so. UI text (R-47 to R-49, Git Issue #43) was added on 2026-12-10 from the code of
+`specs/043-ui-text` in both repos.
 
 ---
 
@@ -19,7 +20,7 @@ The Curious Learning CMS is the internal tool Curious Learning staff use to mana
 for children. Staff use it to:
 
 - manage **languages** and each language's **library** (letters and their sounds, phonemes, syllables, words,
-  sentences, with pictures and recordings);
+  sentences, with pictures and recordings), including the parent app's own **UI text** in each language;
 - upload **games** as ZIP packs in three tiers (engine, core or book, language pack), keep their versions, and edit
   each game's **gameplay data** against a schema the CMS owns;
 - say what each game needs from a language (**asset requirements**) and check languages against it;
@@ -72,15 +73,16 @@ allowlist; there is no self sign-up.
 - The CMS does not build games. Engines, cores and language packs are built outside and uploaded as ZIPs.
 - No device-facing API beyond public files and public content documents (`docs/openapi.yaml`, "Not in this version").
 - No production environment yet; only test builds and deploys (`docs/deploy.md`).
-- No tool publishes, promotes or demotes through MCP (`specs/036-game-library-mcp-tools`).
+- No tool publishes, promotes or demotes through MCP (`specs/036-game-library-mcp-tools`), or approves UI text
+  (`specs/043-ui-text`).
 
 ## 5. Product surfaces
 
 | Surface | Where | Notes |
 |---|---|---|
 | REST API | `cl-cms-express-api`, contract `docs/openapi.yaml` | Mount table and access levels in `src/app.ts` (`public`, `signed-in`, `session`, `token`) |
-| Web app | `cl-cms-react-app`, routes in `src/app/routes.tsx` | Menu groups: Language library (Languages, Library), Games (Game library, Content versions, Upload content), Release (Publish), Advanced (MCP & developer tools, Users) |
-| MCP server | `POST /api/mcp`, tools in `docs/mcp-tools.md` (53 tools) | Token only; Claude connects through the OAuth connector (`docs/claude-connector.md`) |
+| Web app | `cl-cms-react-app`, routes in `src/app/routes.tsx` | Menu groups: Language library (Languages, Library, UI text), Games (Game library, Content versions, Upload content), Release (Publish), Advanced (MCP & developer tools, Users) |
+| MCP server | `POST /api/mcp`, tools in `docs/mcp-tools.md` (54 tools) | Token only; Claude connects through the OAuth connector (`docs/claude-connector.md`) |
 | Published files | public content bucket | `static/v2/index.json`, `static/v2/languages/<code>.json`, `static/packs/<id>/…`, `static/icons/<id>.png` |
 | Public reads | `/api/public/*` | Gameplay documents, letter pictures, sound and word audio, the developer spec |
 | Operator tools | `npm run db:*`, `node dist/db.js …` | Migrate, seed, status, rollback, one-off backfills |
@@ -99,7 +101,7 @@ hidden or read-only in the web app).
 | R-02 | Every operation must be limited to the roles allowed for it (admin, user, contributor), and the web app must show and route only to what the signed-in role may use. | API all routes (`requireRole`); web `auth` (`RequireRole`, menu) |
 | R-03 | An admin must be able to add staff to the allowlist, change their role and remove them; removal must deactivate the user and keep their stable id, and re-adding the email must bring back the same user. | API `users`; web `users` |
 | R-04 | Each staff member must be able to create, list and revoke personal MCP tokens with an `upload` or `edit` permission, shown in full only once; a token must act as its owner, capped at `user` (edit) or `contributor` (upload); a contributor may create only `upload` tokens, and admins must be able to list and revoke everyone's tokens. | API `mcp-tokens`; web `tokens` |
-| R-05 | User and token management, publishing, rollback, and promote or demote must require a signed-in session and refuse bearer tokens with 403. | API `users`, `mcp-tokens`, `revisions`, `publishing`, `content-items` |
+| R-05 | User and token management, publishing, rollback, promote or demote, and approving UI text must require a signed-in session and refuse bearer tokens with 403. | API `users`, `mcp-tokens`, `revisions`, `publishing`, `content-items`, `library` |
 
 ### 6.2 Languages
 
@@ -108,7 +110,7 @@ hidden or read-only in the web app).
 | R-06 | Editors must be able to create, list, read and edit languages (immutable code, tag id, names in English and native, description, script, direction), and see each language's library counts and game counts. | API `languages`; web `languages`; MCP |
 | R-07 | Each language must have a status (`draft` "In setup", `active`, `retired`) that moves only along the allowed transitions served by the API; retired languages are hidden from pickers but keep their content. | API `languages`; web `languages`, `current-language`; MCP |
 | R-08 | Editors must be able to seed a `draft` language with the template language's (English) words and sentences, and running it again must not duplicate rows. | API `languages` (workflow `src/workflows/seed-language-from-template.ts`); web `languages`; MCP |
-| R-09 | A language must be deletable only when it has no content packs, library assets or gameplay documents; otherwise the answer is 409 and suggests retiring it. | API `languages`; web `languages`; MCP |
+| R-09 | A language must be deletable only when it has no content packs, library assets (UI text included) or gameplay documents; otherwise the answer is 409 and suggests retiring it. | API `languages`; web `languages`; MCP |
 
 ### 6.3 Language library
 
@@ -117,9 +119,12 @@ hidden or read-only in the web app).
 | R-10 | Editors must be able to create, read, edit and delete a language's graphemes (with their sounds), phonemes, syllables, words (with ordered segments) and sentences; every asset gets a stable key `<language>.<type>.<slug>` that is never reused. | API `phonics`, `library`; web `library`, `graphemes`, `words`; MCP |
 | R-11 | Editors must be able to attach, replace and remove a letter's picture and the recordings of sounds, words, syllables and sentences, within type and size limits; files are served to signed-in staff, and letter pictures and sound and word audio also at public URLs for games. | API `phonics`, `library`; web `library`; MCP |
 | R-12 | The CMS must list where each library asset is used and must refuse to delete an asset that is still referenced (409 `REFERENCED`). | API `phonics`, `library`; web `library`; MCP |
-| R-13 | Staff must be able to browse one language's library: summary counts, lists filtered by type and other filters, and one asset's detail; the web app keeps a current language chosen in the top bar. | API `library`; web `library`, `current-language`; MCP |
-| R-14 | Editors must be able to take an immutable snapshot of a language's library (skipped when nothing changed), and staff must be able to list and read snapshots. | API `library`; web `library`; MCP |
-| R-15 | An AI assistant with an edit token must be able to bulk-import library assets with a dry-run plan first, then an apply that runs under a concurrency limit. | MCP (`library_upsert_assets`) |
+| R-13 | Staff must be able to browse one language's library: summary counts (a UI text without a recording is not counted as missing audio), lists filtered by type and other filters, and one asset's detail; the web app keeps a current language chosen in the top bar. | API `library`; web `library`, `current-language`; MCP |
+| R-14 | Editors must be able to take an immutable snapshot of a language's library, UI text included (skipped when nothing changed), and staff must be able to list and read snapshots. | API `library`; web `library`; MCP |
+| R-15 | An AI assistant with an edit token must be able to bulk-import library assets (UI text translations too, written as drafts; English comes only from the app's file) with a dry-run plan first, then an apply that runs under a concurrency limit. | MCP (`library_upsert_assets`) |
+| R-47 | Editors must be able to import the parent app's English UI text file (a preview first, then one import that keeps the file's order and keeps strings the file lacks) and to write each language's translations of it under the app's keys; a translation must keep the English `{placeholders}` and record the English it was made from, may have a recording, and gets a stable library key and a place in snapshots like other library assets, but UI text never reaches published files or game requirements. | API `library`; web `ui-text`; MCP |
+| R-48 | A translation must be a draft until an editor signed in to the CMS approves it, recording who and when; rewording makes it a draft again, and a change of its English makes it out of date until it is reworded or approved as it is. Staff must see, for every language except English and retired ones, how many strings are missing, draft, out of date and approved. | API `library`; web `ui-text`; MCP (what a language still needs) |
+| R-49 | Anyone signed in must be able to download a language's file for the parent app (`<code>.json`): every English key in the English order, with the approved and up-to-date translation where there is one and the English elsewhere. It is not public and not part of Publish; it reaches phones when a developer adds it to the app. | API `library`; web `ui-text` |
 
 ### 6.4 Games: engines, packs and versions
 
@@ -177,7 +182,7 @@ hidden or read-only in the web app).
 
 | ID | Requirement | Delivered by |
 |---|---|---|
-| R-38 | An MCP server must expose tools for the library, languages, engines and slugs, version notes, requirement reads, gameplay data, language app lists and the developer spec; each tool calls the same service rules as REST, tools a token may not call are hidden, and calls are rate-limited and size-limited. | API `mcp` and each feature's tool module |
+| R-38 | An MCP server must expose tools for the library (UI text included, with a read of what a language still needs), languages, engines and slugs, version notes, requirement reads, gameplay data, language app lists and the developer spec; each tool calls the same service rules as REST, tools a token may not call are hidden, and calls are rate-limited and size-limited. No tool approves UI text. | API `mcp` and each feature's tool module |
 | R-39 | A Claude custom connector must be able to reach the MCP server through OAuth 2.1 (discovery, client registration, authorization code with PKCE, refresh, revoke), where the staff member pastes their MCP token on the CMS's authorize page; it is off when MCP is disabled. | API `mcp-oauth` |
 | R-40 | The game developer spec must be versioned Markdown in the API repo, served publicly and through MCP; a malformed spec stops start-up. | API `developer-spec`; MCP |
 
@@ -227,6 +232,10 @@ The repos state no product KPIs (usage, publish frequency or similar). What they
   bucket rather than per IP; a misconfigured limit can throttle every member.
 - **Library upsert and database pool.** Start-up refuses a pool too small for the upsert concurrency and warns when
   headroom is one connection (`specs/042-library-upsert-hardening`).
+- **UI text reaches phones only through an app release.** The CMS gives a language's file for the parent app; a
+  developer adds it to the app, and app users see it after the next release (`specs/043-ui-text`).
+- **The API and the web app must be deployed together for UI text.** A web app older than `specs/043-ui-text`
+  refuses library snapshots that hold UI text.
 
 ## 10. Traceability
 
@@ -236,7 +245,7 @@ The repos state no product KPIs (usage, publish frequency or similar). What they
 | R-02 | all (`src/shared/auth`) | `auth` |
 | R-03 | `users` | `users` |
 | R-04 | `mcp-tokens` | `tokens` |
-| R-05 | `users`, `mcp-tokens`, `revisions`, `publishing`, `content-items` | none |
+| R-05 | `users`, `mcp-tokens`, `revisions`, `publishing`, `content-items`, `library` | none |
 | R-06 | `languages` | `languages` |
 | R-07 | `languages` | `languages`, `current-language` |
 | R-08 | `languages` (`src/workflows`) | `languages` |
@@ -278,7 +287,12 @@ The repos state no product KPIs (usage, publish frequency or similar). What they
 | R-44 | `src/shared/db`, `drizzle/` | none |
 | R-45 | `health`, `src/shared/http` | none |
 | R-46 | none | `src/app`, `auth` |
+| R-47 | `library` | `ui-text` |
+| R-48 | `library` | `ui-text` |
+| R-49 | `library` | `ui-text` |
 
 ## 11. Change log
 
 - 2026-12-07 — george dzavashvili — First draft, describing the code on `main` at `934e6fe` (API) and `4614e2f` (web).
+- 2026-12-10 — Bernhard Cena — UI text in the language library (Git Issue #43): new R-47 to R-49; R-05, R-09, R-13,
+  R-14, R-15 and R-38 cover UI text.

@@ -6,12 +6,15 @@ import {
   listAssetsOutputSchema,
   summaryInputSchema,
   summaryOutputSchema,
+  uiTextsToTranslateInputSchema,
+  uiTextsToTranslateOutputSchema,
   usagesOutputSchema,
 } from './library.tool-schemas';
 import { graphemeAdapter } from './asset-types/grapheme';
 import { phonemeAdapter } from './asset-types/phoneme';
 import { sentenceAdapter } from './asset-types/sentence';
 import { syllableAdapter } from './asset-types/syllable';
+import { uiTextAdapter } from './asset-types/ui-text';
 import { wordAdapter } from './asset-types/word';
 import { createLibraryReferenceResolver } from './library.references';
 import { mediaTools } from './library.media-tools';
@@ -22,6 +25,17 @@ import { writeTools } from './library.write-tools';
 import { detailWithAbsoluteUrls, requireLanguage, resolveAssetId, withAbsoluteUrl, type LibraryToolDeps } from './library.tool-support';
 
 const READ = { readOnlyHint: true, destructiveHint: false, idempotentHint: true } as const;
+
+/**
+ * How to write a translation of the parent app's interface: the app's needs (placeholders, spaces, drafts) and the
+ * wording rules of the parent app's UISPEC S8.8, as they apply to a translation.
+ */
+export const UI_TEXT_RULES =
+  'Keep the {placeholders} of the English exactly: add none, and translate none (the app fills them in). Keep any space at the start or end. ' +
+  'A string with a note keeps the shape the note names. Keys ending in _one and _other are the singular and plural of a count. ' +
+  'Write as a parent speaks: short, plain everyday words in full sentences; no idioms, slang, jokes or abbreviations; nothing that only works in one culture; no gendered wording about the parent or child. ' +
+  'Translate the meaning, not word for word, and keep it about as short as the English. ' +
+  'Everything you write is saved as a draft: a person approves it in the CMS before the app uses it.';
 
 /** The language library's tools (spec 021): called through the registry, backed by the service layer. */
 export function libraryTools(deps: LibraryToolDeps): ToolModule {
@@ -34,7 +48,15 @@ export function libraryTools(deps: LibraryToolDeps): ToolModule {
     syllables: (language) => deps.library.syllables.list(language),
     sentences: (language) => deps.library.sentences.list(language),
   });
-  const adapters = [phonemeAdapter(deps), graphemeAdapter(deps), wordAdapter(deps, resolver), syllableAdapter(deps), sentenceAdapter(deps), ...(deps.extraAdapters ?? [])];
+  const adapters = [
+    phonemeAdapter(deps),
+    graphemeAdapter(deps),
+    wordAdapter(deps, resolver),
+    syllableAdapter(deps),
+    sentenceAdapter(deps),
+    uiTextAdapter(deps),
+    ...(deps.extraAdapters ?? []),
+  ];
   for (const { slot, form } of deps.extraReferenceForms ?? []) resolver.register(slot, form);
   return {
     tools: [
@@ -42,7 +64,7 @@ export function libraryTools(deps: LibraryToolDeps): ToolModule {
         name: 'library_get_summary',
         title: 'Library summary',
         description:
-          'Counts of every asset type (grapheme, phoneme, syllable, word, sentence) in a language library, with how many lack audio, and the id of the latest snapshot. Start here to see what a language has.',
+          'Counts of every asset type (grapheme, phoneme, syllable, word, sentence, ui_text) in a language library, with how many lack audio (never a UI text: its recording is optional), and the id of the latest snapshot. Start here to see what a language has.',
         inputSchema: summaryInputSchema,
         outputSchema: summaryOutputSchema,
         annotations: READ,
@@ -88,6 +110,21 @@ export function libraryTools(deps: LibraryToolDeps): ToolModule {
         annotations: READ,
         requires: 'read',
         handler: async (_ctx, input) => ({ usages: await read.usages(await resolveAssetId(deps, input)) }),
+      }),
+      defineTool({
+        name: 'library_list_ui_text_to_translate',
+        title: 'UI text to translate',
+        description:
+          'What a language still needs of the parent app\'s interface text: its counts, and each missing and out-of-date string (drafts too, with states) with its English, the translation as it is and the English it was written for, in the app\'s order. Also the rules for writing a translation. ' +
+          'Write translations with library_upsert_assets (type "ui_text", items { uiKey, text }; a whole language fits in one call) or library_create_asset. Everything written is a draft until a person approves it in the CMS. English is refused: it is what the others are made from.',
+        inputSchema: uiTextsToTranslateInputSchema,
+        outputSchema: uiTextsToTranslateOutputSchema,
+        annotations: READ,
+        requires: 'read',
+        handler: async (_ctx, input) => {
+          await requireLanguage(deps, input.language);
+          return { ...(await deps.library.uiTexts.toTranslate(input.language, input.states)), rules: UI_TEXT_RULES };
+        },
       }),
       ...snapshotTools(deps),
       ...soundTools(deps, resolver),

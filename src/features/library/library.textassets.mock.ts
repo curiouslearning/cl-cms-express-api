@@ -3,7 +3,7 @@ import { asMockUnit, BatchError } from '@/shared/data/unit-of-work';
 import type { RegistryFacts } from './library.facts';
 import { byTextThenId, type NoLanguage, type NotFound, type Referenced, type Taken, type TextAssetRepository } from './library.repository';
 
-/** The row shape every text asset shares (syllable and sentence). */
+/** The row shape every text asset shares (syllable, sentence, UI text). */
 interface TextRow {
   id: string;
   languageCode: string;
@@ -21,7 +21,14 @@ export interface MockTextAssetsDeps<R extends TextRow> {
   languageExists: (code: string) => Promise<boolean>;
   lockLanguage: <T>(code: string, run: () => Promise<T>) => Promise<T>;
   countReferences: (targets: readonly { type: string; id: string }[]) => Promise<number>;
+  /** What must be unique per language (default: the text; UI text: its app key). */
+  slotOf?: (row: R) => string;
+  /** List order (default: the text, then id). */
+  order?: (a: R, b: R) => number;
 }
+
+/** The in-memory store also answers any filter over its rows (what a kind's own extra reads use). */
+export type MockTextAssets<R extends TextRow> = TextAssetRepository<R> & { rowsWhere: (match: (row: R) => boolean) => Promise<R[]> };
 
 const copy = <T>(value: T): T => structuredClone(value);
 
@@ -36,10 +43,17 @@ export function createMockTextAssets<R extends TextRow>({
   languageExists,
   lockLanguage,
   countReferences,
-}: MockTextAssetsDeps<R>): TextAssetRepository<R> {
+  slotOf = (row) => row.text,
+  order = byTextThenId,
+}: MockTextAssetsDeps<R>): MockTextAssets<R> {
   const rows = new Map<string, R>();
-  const taken = (languageCode: string, text: string, exceptId?: string): boolean =>
-    [...rows.values()].some((row) => row.languageCode === languageCode && row.text === text && row.id !== exceptId);
+  const taken = (languageCode: string, slot: string, exceptId?: string): boolean =>
+    [...rows.values()].some((row) => row.languageCode === languageCode && slotOf(row) === slot && row.id !== exceptId);
+  /** The row a patch would make takes a slot another row of its language holds. */
+  const clashes = (row: R, patch: object): boolean => {
+    const slot = slotOf({ ...row, ...patch });
+    return slot !== slotOf(row) && taken(row.languageCode, slot, row.id);
+  };
 
   /** Puts the undo of the collection on `unit`: what runs when the unit that owns it fails. */
   const remember = (unit: MockUnit): void => {
@@ -57,13 +71,13 @@ export function createMockTextAssets<R extends TextRow>({
     });
 
   return {
-    list: (languageCode) => Promise.resolve(copy([...rows.values()].filter((row) => row.languageCode === languageCode)).sort(byTextThenId)),
+    list: (languageCode) => Promise.resolve(copy([...rows.values()].filter((row) => row.languageCode === languageCode)).sort(order)),
     find: (id) => Promise.resolve(copy(rows.get(id))),
     insert: (row) =>
       lockLanguage(row.languageCode, () =>
         write(async (unit): Promise<R | Taken | NoLanguage> => {
           if (!(await languageExists(row.languageCode))) return 'no-language';
-          if (rows.has(row.id) || taken(row.languageCode, row.text)) return 'taken';
+          if (rows.has(row.id) || taken(row.languageCode, slotOf(row))) return 'taken';
           rows.set(row.id, copy(row));
           await writer.register(unit, { id: row.id, languageCode: row.languageCode, type, ...facts(row), at: row.createdAt });
           return copy(row);
@@ -74,8 +88,7 @@ export function createMockTextAssets<R extends TextRow>({
         const row = rows.get(id);
         if (!row) return 'not-found';
         if (Object.keys(patch).length === 0) return copy(row);
-        const text = (patch as { text?: string }).text;
-        if (text !== undefined && taken(row.languageCode, text, id)) return 'taken';
+        if (clashes(row, patch)) return 'taken';
         Object.assign(row, copy(patch));
         await writer.touch(unit, id, { ...facts(row), at: (patch as { updatedAt?: Date }).updatedAt ?? new Date() });
         return copy(row);
@@ -100,7 +113,7 @@ export function createMockTextAssets<R extends TextRow>({
       const stored: R[] = [];
       for (const [index, row] of batch.entries()) {
         if (!(await languageExists(row.languageCode))) throw new BatchError(index, 'no-language');
-        if (rows.has(row.id) || taken(row.languageCode, row.text)) throw new BatchError(index, 'taken');
+        if (rows.has(row.id) || taken(row.languageCode, slotOf(row))) throw new BatchError(index, 'taken');
         rows.set(row.id, copy(row));
         stored.push(copy(row));
       }
@@ -112,8 +125,7 @@ export function createMockTextAssets<R extends TextRow>({
       for (const [index, { id, patch }] of updates.entries()) {
         const row = rows.get(id);
         if (!row) throw new BatchError(index, 'not-found');
-        const text = (patch as { text?: string }).text;
-        if (text !== undefined && taken(row.languageCode, text, id)) throw new BatchError(index, 'taken');
+        if (clashes(row, patch)) throw new BatchError(index, 'taken');
         Object.assign(row, copy(patch));
         stored.push(copy(row));
       }
@@ -121,5 +133,6 @@ export function createMockTextAssets<R extends TextRow>({
     },
     lockMany: () => Promise.resolve(),
     findMany: (ids) => Promise.resolve(ids.flatMap((id) => (rows.has(id) ? [copy(rows.get(id) as R)] : []))),
+    rowsWhere: (match) => Promise.resolve(copy([...rows.values()].filter(match)).sort(order)),
   };
 }

@@ -13,6 +13,10 @@ export const MATCHING_NOTES =
   'A word\'s "segments" are in logical reading order, first sound first, and are never reversed for right-to-left scripts (Arabic, Urdu, Hebrew); leave out direction marks (U+200E, U+200F) and zero-width spaces; ZWNJ and ZWJ change meaning and are kept. ' +
   'A grapheme with several sounds needs the { "grapheme": "th", "phoneme": "ð" } form in a segment.';
 
+/** What a model needs to know to write UI text (Git Issue #43, piece 3). */
+export const UI_TEXT_NOTES =
+  'A ui_text translation needs the English string of its uiKey and keeps its {placeholders}; it is saved as a draft, and a person approves it in the CMS (library_list_ui_text_to_translate lists what a language needs).';
+
 const isOptional = (schema: z.ZodType): boolean => schema.safeParse(undefined).success;
 
 /** "phoneme: label, ipa?" for each adapter: what the tool description tells the model about the fields. */
@@ -115,7 +119,7 @@ export function writeTools(deps: LibraryToolDeps, adapters: readonly AssetTypeAd
     defineTool({
       name: 'library_create_asset',
       title: 'Create a library asset',
-      description: `Creates one asset in a language library and returns it with its stable key. Set "type" (${types}) and "language"; the other fields depend on the type. Create fields: ${fieldsOf(adapters, (a) => a.createFields)}. A duplicate text or label in the language is a CONFLICT. ${MATCHING_NOTES}`,
+      description: `Creates one asset in a language library and returns it with its stable key. Set "type" (${types}) and "language"; the other fields depend on the type. Create fields: ${fieldsOf(adapters, (a) => a.createFields)}. A duplicate text or label in the language is a CONFLICT. ${MATCHING_NOTES} ${UI_TEXT_NOTES}`,
       inputSchema: createInput,
       outputSchema: viewOutput,
       annotations: { ...WRITE, idempotentHint: false },
@@ -133,7 +137,7 @@ export function writeTools(deps: LibraryToolDeps, adapters: readonly AssetTypeAd
     defineTool({
       name: 'library_update_asset',
       title: 'Update a library asset',
-      description: `Changes fields of one asset, named by "id" or "key". Its id and key never change, and the language cannot be changed. Only fields that apply to the asset's type are accepted. Update fields: ${fieldsOf(adapters, (a) => a.updateFields)}.`,
+      description: `Changes fields of one asset, named by "id" or "key". Its id and key never change, and the language cannot be changed. Only fields that apply to the asset's type are accepted. Update fields: ${fieldsOf(adapters, (a) => a.updateFields)}. ${UI_TEXT_NOTES}`,
       inputSchema: updateInput,
       outputSchema: viewOutput,
       annotations: { ...WRITE, idempotentHint: true },

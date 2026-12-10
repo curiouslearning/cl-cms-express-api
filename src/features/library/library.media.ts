@@ -7,14 +7,14 @@ import type { TextAssetPatch, TextAssetRepository } from './library.repository';
 import type { TextAssetService } from './library.service';
 
 /** Top-level key prefixes of every library file (db:reset clears them from a local store). */
-export const LIBRARY_OBJECT_PREFIXES = ['syllables', 'sentences'] as const;
+export const LIBRARY_OBJECT_PREFIXES = ['syllables', 'sentences', 'ui-texts'] as const;
 
 type AudioRow = { id: string; audioKey: string | null; audioType: string | null; audioBytes: number | null };
 
 export interface TextAssetMediaDeps<R extends AudioRow, V> {
-  /** `syllables` or `sentences`: the key prefix `<prefix>/<id>/audio.<ext>`. */
+  /** `syllables`, `sentences` or `ui-texts`: the key prefix `<prefix>/<id>/audio.<ext>`. */
   prefix: (typeof LIBRARY_OBJECT_PREFIXES)[number];
-  /** `Syllable`, `Sentence`: for messages. */
+  /** `Syllable`, `Sentence`, `UI text`: for messages. */
   label: string;
   store: TextAssetRepository<R & { languageCode: string; text: string }>;
   service: TextAssetService<V, never, never, R>;
