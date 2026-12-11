@@ -382,7 +382,8 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
   });
 
   /** Spec 086: requirements_list_missing keeps the REST check's rules that are not complete, each capped, and agrees on every count. */
-  then(/^the gaps in the result agree with the REST check of GET "(.*)"$/, async (url: string) => {
+  then(/^the gaps in the result agree with the REST check of GET "(.*)", capped at (\d+)$/, async (url: string, capText: string) => {
+    const cap = Number(capText);
     const response = await as(ctx.app, 'admin').get(fill(url));
     expect(response.status).toBe(200);
     type Failure = { key: string; text: string; failed: unknown[] };
@@ -392,7 +393,7 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
       status: string;
       engineSlug: string;
       rules: { key: string; failing: Failure[]; failingTotal: number; failingTruncated: boolean }[];
-      byType: { assetType: string; short: number }[];
+      byType: { assetType: string; short: number; missingAudio: number; failingItems: number }[];
     };
     expect(answer.status).toBe(check.status);
     expect(answer.engineSlug).toBe(check.engineSlug);
@@ -404,11 +405,19 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
       const { failures, allMustPass: _all, replaces: _replaces, ...counts } = gap;
       expect(rule).toMatchObject(counts);
       expect(rule.failingTotal).toBe(failures.length);
-      expect(rule.failing).toEqual(failures.slice(0, rule.failing.length).map(({ key, text, failed }) => ({ key, text, failed })));
-      expect(rule.failingTruncated).toBe(rule.failing.length < failures.length);
+      expect(rule.failing).toEqual(failures.slice(0, cap).map(({ key, text, failed }) => ({ key, text, failed })));
+      expect(rule.failingTruncated).toBe(failures.length > cap);
     });
     for (const type of answer.byType) {
-      expect(type.short).toBe(gaps.filter((rule) => rule.assetType === type.assetType).reduce((sum, rule) => sum + rule.short, 0));
+      const ofType = gaps.filter((rule) => rule.assetType === type.assetType);
+      const failing = ofType.flatMap((rule) => rule.failures);
+      const audioless = failing.filter((item) => item.failed.some((failed) => (failed as { type: string }).type === 'audioRequired'));
+      expect(type).toEqual({
+        assetType: type.assetType,
+        short: ofType.reduce((sum, rule) => sum + rule.short, 0),
+        missingAudio: new Set(audioless.map((item) => item.key)).size,
+        failingItems: new Set(failing.map((item) => item.key)).size,
+      });
     }
     expect(answer.byType.map((type) => type.assetType).sort()).toEqual([...new Set(gaps.map((rule) => rule.assetType))].sort());
   });

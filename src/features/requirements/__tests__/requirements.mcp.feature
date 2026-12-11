@@ -126,7 +126,7 @@ Feature: Requirements read tools: a game's list in force and its check in one la
   Scenario: FTM English: the gaps of GET /api/requirements/ftm/check?language=en, with FTM's app entry
     Given an "upload" token owned by a "contributor"
     When I call the tool "requirements_list_missing" with {"engineSlug":"ftm","language":"en"}
-    Then the gaps in the result agree with the REST check of GET "/api/requirements/ftm/check?language=en"
+    Then the gaps in the result agree with the REST check of GET "/api/requirements/ftm/check?language=en", capped at 50
     And the result "languageCode" equals "en"
     And the result "coreSlug" equals null
     And the result "app.appKey" equals "ftm"
@@ -136,10 +136,25 @@ Feature: Requirements read tools: a game's list in force and its check in one la
   Scenario: At most maxItemsPerRule failing items per rule, with the full count
     Given an "upload" token owned by a "contributor"
     When I call the tool "requirements_list_missing" with {"engineSlug":"ftm","language":"en","maxItemsPerRule":1}
-    Then the gaps in the result agree with the REST check of GET "/api/requirements/ftm/check?language=en"
+    Then the gaps in the result agree with the REST check of GET "/api/requirements/ftm/check?language=en", capped at 1
     And the result "rules.0.failing" has 1 item
     And the result "rules.0.failingTotal" equals 26
     And the result "rules.0.failingTruncated" equals true
+
+  @tool:requirements_list_missing
+  Scenario: A book without a list of its own: its engine's gaps, with the book's app entry
+    Given an "upload" token owned by a "contributor"
+    And an admin sends POST "/api/requirements/crwp" with {"note":"Reader books","rules":[{"key":"letters","label":"Letters","assetType":"grapheme","filter":{},"minCount":500,"validations":[{"type":"audioRequired","severity":"blocking"}]}]}
+    When I call the tool "requirements_list_missing" with {"engineSlug":"crwp","coreSlug":"the-cat","language":"en"}
+    Then the gaps in the result agree with the REST check of GET "/api/requirements/crwp/cores/the-cat/check?language=en", capped at 50
+    And the result "rules" has 1 item
+    And the result "app.appKey" equals "crwp:the-cat"
+
+  @tool:requirements_list_missing
+  Scenario: A language with no pack of the game answers app null
+    Given an "upload" token owned by a "contributor"
+    When I call the tool "requirements_list_missing" with {"engineSlug":"crwp","coreSlug":"my-family","language":"en"}
+    Then the result "app" equals null
 
   @tool:requirements_list_missing
   Scenario Outline: A game, or a book, without any list answers no-requirements with no gaps

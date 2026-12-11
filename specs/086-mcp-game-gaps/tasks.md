@@ -52,6 +52,16 @@ One task: the contract test fails for a registered tool without a catalogue entr
 
 QA findings become tasks here, each its own commit.
 
+- [X] T007 [US1] [US2] QA (medium, low): the REST-parity step takes the cap (`capped at N`) and pins each rule's
+  `failing` length and `failingTruncated`, and compares `byType.missingAudio` and `byType.failingItems` with the REST
+  rules; new scenarios: a book without its own list checked against its engine's (app `crwp:the-cat`), and a language
+  with no pack of the game (`app` null).
+- [ ] T008 [US1] QA (medium, low): the description, schema and catalogue say that `short` counts passing items still
+  needed, includes items failing a blocking check, and is a sum over rules (an upper bound when rules overlap); that
+  `missingAudio` counts items failing an `audioRequired` check; that sounds are phonemes and missing recordings; rule
+  `note` described as possibly quoting typed text; `GameApp` typed as the schema; the registration placed after the
+  language apps builder.
+
 ## Phase 5: Living documents (one commit each)
 
 - [ ] T003 [P] `docs/specs/DEVSPEC.md`: section 20 (the MCP read tools), section 28.5 (tool count, table row, totals),
