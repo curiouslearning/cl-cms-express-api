@@ -89,7 +89,7 @@ None: no dependency, configuration or migration.
 
 **Independent Test**: `requirements.api.feature` in `npm test` and `npm run test:db`.
 
-- [ ] T003 [US3] Add the requirements API scenarios (FR-006). Commit type `test`.
+- [X] T003 [US3] Add the requirements API scenarios (FR-006). Commit type `test`.
   - New `src/features/requirements/__tests__/requirements.api.feature` and `requirements.api.steps.ts`
     (`bindApiFeature(__dirname, 'requirements.api.feature')`). Outlines take the engine base (`/api/requirements/crwp`)
     and the book base (`/api/requirements/crwp/cores/the-cat`) as examples, with:
