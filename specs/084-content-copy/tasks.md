@@ -36,7 +36,7 @@
 
 **Independent test**: export memory tables and stores into a temporary folder; check manifest, files and checksums.
 
-- [ ] T003 [US1] `exportContent` in `src/shared/db/copy/export.ts` (plan "Export"): reads only; refuses a non-empty
+- [X] T003 [US1] `exportContent` in `src/shared/db/copy/export.ts` (plan "Export"): reads only; refuses a non-empty
   `outDir`; refuses an excluded code that is not a language; drops excluded languages' rows directly and through
   parents; collects uploads-store keys from file columns and, per moved content item, `static/packs/<id>/` and
   `static/icons/<id>.png` from the content store; never `static/v2/`; a missing file fails (naming it) unless
