@@ -23,7 +23,7 @@ env:
 
 jobs:
   gates:
-    # The project's own gates: lint, typecheck, tests with coverage, build, image build.
+    # The project's own gates: lint, typecheck, tests with coverage, build and boot (spec 074), image build.
     name: gates
     runs-on: ubuntu-24.04
     timeout-minutes: 25
@@ -54,7 +54,8 @@ jobs:
             coverage/
           if-no-files-found: ignore
           retention-days: 14
-      - run: npm run build
+      - name: Build, then boot dist/server.js and check /health/live and /health/ready (constitution Principle VI)
+        run: bash scripts/ci/boot-check.sh
       - name: Build the container image (not pushed)
         run: docker build --platform linux/amd64 --provenance=false --tag cl-cms-api:ci .
 

@@ -27,14 +27,23 @@ import { phonicsModule, phonicsReferenceProjector, PUBLIC_GRAPHEME_AUDIO_PATH, P
 import { SeedLanguageFromTemplate } from '@/workflows/seed-language-from-template';
 import { previewsModule } from '@/features/previews';
 import { publishingModule } from '@/features/publishing';
-import { createRevisionPackReferences, createV2SnapshotLoader, revisionsModule } from '@/features/revisions';
+import {
+  createRevisionPackReferences,
+  createRevisionsService,
+  createV2SnapshotLoader,
+  revisionsModule,
+  revisionsTools,
+  type RevisionsServiceDeps,
+} from '@/features/revisions';
+import { createV2Validator } from '@/features/v2-format';
 import { sessionModule, type AuthProviderName, type FirebaseAuthOptions } from '@/features/session';
-import { createTestHeaderStrategy, createUserDirectory, ensureTestAllowlist, usersModule } from '@/features/users';
+import { createTestHeaderStrategy, createUserDirectory, ensureTestAllowlist, MOCK_USER_HEADER, usersModule } from '@/features/users';
 import { createAuthProvider, headersOf, requireAuth, requireSession, type AuthProvider, type AuthStrategy, type UsersById } from '@/shared/auth/auth';
 import type { AssetType } from '@/shared/data/asset-registry';
 import type { Repositories } from '@/shared/data/repositories';
 import { createNoopCdnPurger, type CdnPurger } from '@/shared/cdn/cdn-purger';
 import { createCors, type CorsOptions } from '@/shared/http/cors';
+import { requireTrustedOrigin } from '@/shared/http/origin-check';
 import { errorHandler, notFoundHandler } from '@/shared/http/error-handler';
 import { createLogger, requestLogger, type Logger } from '@/shared/http/logging';
 import { NotFoundError, OAuthError, TooManyRequestsError, UnauthorizedError } from '@/shared/http/errors';
@@ -235,6 +244,8 @@ export interface Cms {
   auth: AuthProvider;
   /** The MCP tool registry; feature modules register their tools on it. */
   mcp: McpRegistry;
+  /** Renews a request's session and re-sends its cookie (spec 070); `createApp` runs it for session requests only. */
+  sessionRenewal: RequestHandler;
   /** Who stored user ids stand for, removed users included (spec 037-user-ids): the port CLT-180 and CLT-187 wire. */
   usersById: UsersById;
 }
@@ -473,11 +484,10 @@ export function buildCms({
     repository: repos.requirements,
   });
 
-  // CLT-159: the requirements read tools (the list in force and its check); every write stays REST-only, for admins.
-  mcp.register(requirementsTools(requirements));
-
   // The spec 029 builder: the apps each language publishes, for Publish and for the asset sets.
   const languageApps = createLanguageAppsBuilder({ contentItems: repos.contentItems, engines: repos.engines, overrides: repos.languageAppOverrides });
+  // CLT-159 and spec 086: the requirements read tools; the gaps tool adds the language's app entry for the game.
+  mcp.register(requirementsTools(requirements, { appOf: async (code, appKey) => (await languageApps.build(code)).apps.find((app) => app.appKey === appKey) }));
   // Spec 035 (CLT-213): the overrides of each language's apps. The REST routes and the MCP tools (spec 039, CLT-236)
   // share these deps, so both apply the same rules.
   const languageAppsDeps: LanguageAppOverridesDeps = {
@@ -537,6 +547,36 @@ export function buildCms({
   mcp.register(contentItemsTools({ ...contentItemsDeps, pickLiveVersion }));
   // CLT-131: the game developer spec, for every token.
   mcp.register(developerSpecTools(developerSpec));
+  // The v2 publish routes and the publish status tool (spec 085) share these deps; one validator compiles the schemas once.
+  const revisionsServiceDeps: RevisionsServiceDeps = {
+    repository: repos.revisions,
+    packVersion: async (id) => (await repos.contentItems.findById(id))?.version ?? null,
+    languages: repos.languages,
+    contentObjects: repos.contentObjects,
+    bucket: revisionsDeps?.contentTarget ?? 'memory',
+    purger: revisionsDeps?.purger ?? createNoopCdnPurger(),
+    now: revisionsDeps?.now ?? (() => new Date()),
+    shutdownSignal,
+    logger,
+    loadSnapshot: createV2SnapshotLoader({
+      languages: repos.languages,
+      apps: languageApps,
+      // CLT-130: each published language file lists its asset set (it informs only, never blocks).
+      assets: { forList: languageAssets.forList, logger },
+    }),
+    validator: createV2Validator(),
+  };
+  // Spec 085 (issue #85): the publish status, read-only; Publish and rollback stay session-only REST routes.
+  mcp.register(
+    revisionsTools({
+      service: createRevisionsService(revisionsServiceDeps),
+      personOf: async (email) => {
+        const row = await repos.users.findByEmail(email);
+        return row === undefined ? undefined : { userId: row.id, role: row.role, active: row.deactivatedAt === null };
+      },
+      languageExists: async (code) => (await repos.languages.findByCode(code)) !== undefined,
+    }),
+  );
 
   const mounts: Mount[] = [
     {
@@ -640,23 +680,7 @@ export function buildCms({
     {
       path: '/api/revisions',
       access: 'signed-in',
-      router: revisionsModule({
-        repository: repos.revisions,
-        packVersion: async (id) => (await repos.contentItems.findById(id))?.version ?? null,
-        languages: repos.languages,
-        contentObjects: repos.contentObjects,
-        bucket: revisionsDeps?.contentTarget ?? 'memory',
-        purger: revisionsDeps?.purger ?? createNoopCdnPurger(),
-        now: revisionsDeps?.now ?? (() => new Date()),
-        shutdownSignal,
-        logger,
-        loadSnapshot: createV2SnapshotLoader({
-          languages: repos.languages,
-          apps: languageApps,
-          // CLT-130: each published language file lists its asset set (it informs only, never blocks).
-          assets: { forList: languageAssets.forList, logger },
-        }),
-      }),
+      router: revisionsModule(revisionsServiceDeps),
     },
     // Public: the unguessable token is the capability, and sandboxed previews cannot send the session.
     { path: '/api/previews', access: 'public', router: previews.router },
@@ -669,7 +693,7 @@ export function buildCms({
       cacheControl: 'no-cache',
     },
   ];
-  return { mounts, auth, mcp, usersById: userDirectory.usersById };
+  return { mounts, auth, mcp, sessionRenewal: session.renewal, usersById: userDirectory.usersById };
 }
 
 /**
@@ -701,11 +725,13 @@ const guardsFor = (
   mcp: McpRegistry,
   publicApiBase: string | undefined,
   refusals: RefusalLimiter | undefined,
+  trustedOrigin: RequestHandler,
 ): RequestHandler[] => {
   if (access === 'public') return [];
   if (access === 'token') return [requireToken(mcp, publicApiBase, refusals)];
   const signedIn = requireAuth(auth);
-  return access === 'session' ? [signedIn, requireSession()] : [signedIn];
+  // Spec 068: a change made with the session cookie must come from a trusted origin.
+  return access === 'session' ? [signedIn, trustedOrigin, requireSession()] : [signedIn, trustedOrigin];
 };
 
 /**
@@ -799,6 +825,18 @@ export function createAppWithCms(deps: AppDeps, extra: { extraMounts?: Mount[] }
     ? createRefusalLimiter({ max: rateLimits.max, windowMs: rateLimits.windowMs ?? 60_000, ...(rateLimits.now ? { now: rateLimits.now } : {}) })
     : undefined;
 
+  const trustedOrigin = requireTrustedOrigin({ cors, publicApiBase: deps.publicApiBase });
+  // Sessions are renewed on use (spec 070): any API request that is a session request, before its mount's guards.
+  // A bearer or test-header request is not one (those strategies decide first), and sign-in/out set their own cookie.
+  app.use(async (req, res, next) => {
+    const sessionRequest =
+      isUnder(req.path, '/api') &&
+      !isUnder(req.path, '/api/session') &&
+      req.header('authorization') === undefined &&
+      (deps.testIdentity === undefined || req.header(MOCK_USER_HEADER) === undefined);
+    if (sessionRequest) await cms.sessionRenewal(req, res, next);
+    else next();
+  });
   for (const { path, access, router, jsonLimit, jsonInflate, beforeBody = [], enabled = true } of mounts) {
     if (!enabled) {
       app.use(path, (req, _res, next) => {
@@ -807,7 +845,7 @@ export function createAppWithCms(deps: AppDeps, extra: { extraMounts?: Mount[] }
       continue;
     }
     const bodyParser = jsonLimit === undefined ? [] : [express.json({ limit: jsonLimit, ...(jsonInflate === undefined ? {} : { inflate: jsonInflate }) })];
-    app.use(path, ...guardsFor(access, auth, mcp, deps.publicApiBase, refusals), ...beforeBody, ...bodyParser, router);
+    app.use(path, ...guardsFor(access, auth, mcp, deps.publicApiBase, refusals, trustedOrigin), ...beforeBody, ...bodyParser, router);
   }
 
   app.use(notFoundHandler);

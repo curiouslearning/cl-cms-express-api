@@ -23,9 +23,17 @@ Feature: MCP tokens repository contract
     And the hash "mock-hash-2" should find the token "b0000000-0000-4000-8000-000000000002"
     And the hash "unknown" should find nothing
 
-  Scenario: Of two tokens with one hash, the first stored is found
-    When I create the token "t-dup" for "admin@curiouslearning.org" with hash "mock-hash-1" at "2026-10-13T00:00:00.000Z"
-    Then the hash "mock-hash-1" should find the token "b0000000-0000-4000-8000-000000000001"
+  Scenario: A second token with a stored hash is refused (spec 070)
+    When I try to create the token "t-dup" for "admin@curiouslearning.org" with hash "mock-hash-1" at "2026-10-13T00:00:00.000Z"
+    Then the store should refuse it as a conflict
+    And the token "t-dup" should not exist
+    And the hash "mock-hash-1" should find the token "b0000000-0000-4000-8000-000000000001"
+
+  Scenario: A token keeps its end, and a token without one reads back null (spec 070)
+    When I create the token "t-end" for "editor@curiouslearning.org" with hash "h-end" ending at "2027-03-01T00:00:00.000Z"
+    Then the token "t-end" should end at "2027-03-01T00:00:00.000Z"
+    When I create the token "t-none" for "editor@curiouslearning.org" with hash "h-none" at "2026-10-13T00:00:00.000Z"
+    Then the token "t-none" should have no stored end
 
   Scenario: Inserting an existing id replaces that token
     When I create the token "b0000000-0000-4000-8000-000000000001" for "editor@curiouslearning.org" with hash "h-new" at "2026-06-01T10:00:00.000Z"

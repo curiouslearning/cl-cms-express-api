@@ -38,3 +38,24 @@ Feature: A bearer header resolves to a token principal
     And the allowlist entry of "ed@example.org" was added after that token
     When the principal is resolved from that token as a Bearer header
     Then there should be no principal
+
+  Scenario: A token resolves until its stored end, and not from then on (spec 070)
+    Given "ed@example.org" owns an "edit" token ending at "2026-03-01T00:00:00Z"
+    When the clock reads "2026-02-28T23:59:00Z"
+    And the principal is resolved from that token as a Bearer header
+    Then the principal should have that token's id, permission "edit" and role "user"
+    And the connector verifier should report that token active
+    When the clock reads "2026-03-01T00:00:00Z"
+    And the principal is resolved from that token as a Bearer header
+    Then there should be no principal
+    And the connector verifier should report that token inactive
+    And the connector verifier should refuse the raw token
+
+  Scenario: A token without a stored end ends 90 days after its creation (spec 070)
+    Given "ed@example.org" owns an "edit" token
+    When the clock reads "2026-03-31T23:59:00Z"
+    And the principal is resolved from that token as a Bearer header
+    Then the principal should have that token's id, permission "edit" and role "user"
+    When the clock reads "2026-04-01T00:00:00Z"
+    And the principal is resolved from that token as a Bearer header
+    Then there should be no principal

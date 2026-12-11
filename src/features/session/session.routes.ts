@@ -1,7 +1,7 @@
 import { Router, type CookieOptions, type Request } from 'express';
 import { headersOf, type AuthProvider } from '@/shared/auth/auth';
 import { readCookie } from '@/shared/http/cookies';
-import type { SessionService } from './session.service';
+import { SESSION_LIFETIME_MS, type SessionService } from './session.service';
 import { SESSION_COOKIE } from './session.strategy';
 import type { AuthProviderName } from './session.types';
 import { firebaseSignInSchema, signInSchema } from './session.validation';
@@ -15,6 +15,15 @@ export interface SessionRoutesOptions {
   /** Add `Secure` to the cookie (production). */
   secureCookies: boolean;
 }
+
+/** The session cookie: httpOnly, Lax, path-wide, and kept by the browser as long as the session lasts (spec 070). */
+export const sessionCookieOptions = (secure: boolean): CookieOptions => ({
+  httpOnly: true,
+  sameSite: 'lax',
+  path: '/',
+  secure,
+  maxAge: SESSION_LIFETIME_MS,
+});
 
 const cookieFrom = (req: Request): string | undefined => readCookie(req.header('cookie'), SESSION_COOKIE);
 
@@ -30,7 +39,9 @@ export function createMeRouter({ service, auth }: Pick<SessionRoutesOptions, 'se
 /** Mounted at /api/session. Public: sign-in (mock or Firebase) and sign-out. */
 export function createSessionRouter({ service, provider, secureCookies }: Omit<SessionRoutesOptions, 'auth'>): Router {
   const router = Router();
-  const cookieOptions: CookieOptions = { httpOnly: true, sameSite: 'lax', path: '/', secure: secureCookies };
+  const cookieOptions = sessionCookieOptions(secureCookies);
+  // Clearing ignores Max-Age (Express sets an expiry in the past).
+  const { maxAge: _maxAge, ...clearOptions } = cookieOptions;
 
   router.post('/', async (req, res) => {
     if (provider === 'firebase') {
@@ -48,7 +59,7 @@ export function createSessionRouter({ service, provider, secureCookies }: Omit<S
 
   router.delete('/', async (req, res) => {
     await service.signOut(cookieFrom(req));
-    res.clearCookie(SESSION_COOKIE, cookieOptions);
+    res.clearCookie(SESSION_COOKIE, clearOptions);
     res.status(204).end();
   });
 

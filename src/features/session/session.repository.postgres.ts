@@ -22,6 +22,10 @@ export function createPostgresSessionsRepository(db: Database): SessionsReposito
     deleteById: async (id) =>
       (await db.delete(sessionsTable).where(eq(sessionsTable.id, id)).returning({ id: sessionsTable.id })).length > 0,
 
+    setExpiresAt: async (id, expiresAt) =>
+      (await db.update(sessionsTable).set({ expiresAt }).where(eq(sessionsTable.id, id)).returning({ id: sessionsTable.id }))
+        .length > 0,
+
     deleteByEmail: async (email) => {
       await db.delete(sessionsTable).where(eq(sql`lower(${sessionsTable.email})`, email.toLowerCase()));
     },

@@ -248,6 +248,24 @@ Feature: Content items API
     When I POST "/api/content-items/c0000000-0000-4000-8000-0000000000ff/previews"
     Then the response status should be 404
 
+  Scenario Outline: A bearer token cannot create a preview (spec 083)
+    Given I use a bearer "<permission>" token owned by "<owner>"
+    When I POST "/api/content-items/c0000000-0000-4000-8000-000000000003/previews"
+    Then the response status should be 403
+    And the error code should be "FORBIDDEN"
+    And the error message should mention "requires a signed-in session"
+
+    Examples:
+      | permission | owner                            |
+      | edit       | admin@curiouslearning.org        |
+      | upload     | admin@curiouslearning.org        |
+      | upload     | contributor@curiouslearning.org  |
+
+  Scenario: A contributor with a real session can still create a preview (spec 083)
+    Given I sign in with a session as a contributor
+    When I POST "/api/content-items/c0000000-0000-4000-8000-000000000003/previews"
+    Then the response status should be 201
+
   Scenario: The language filter ignores case
     Given I am signed in as a contributor
     When I GET "/api/content-items?langCode=EN"
