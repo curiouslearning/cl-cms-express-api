@@ -30,7 +30,8 @@ info:
     of 10 per IP (`RATE_LIMIT_AUTH_MAX`). `POST /api/oauth/register`, `/api/oauth/token` and `/api/oauth/revoke` are
     limited to 60 per IP (`RATE_LIMIT_OAUTH_MAX`), and their 429 is an OAuth error body (`temporarily_unavailable`).
     `/api/mcp` is limited per token owner: 120 POSTs (`MCP_RATE_MAX`), of which 30 may call a tool that writes
-    (`MCP_WRITE_RATE_MAX`). Responses carry `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset`. Over
+    (`MCP_WRITE_RATE_MAX`); requests it refuses for a missing or invalid token still count per IP against
+    `RATE_LIMIT_MAX`. Responses carry `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset`. Over
     the limit the answer is 429 (`TooManyRequests`). Every response carries `X-Request-Id`, and a valid incoming one
     is reused.
 

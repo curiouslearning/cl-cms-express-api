@@ -39,8 +39,8 @@ is annotated in `.env.example`; where to get each value (local and production) i
 - **Rate limits** (per minute, per instance): 300 per IP for `/api/*` (previews, `/api/mcp` and the OAuth client
   calls exempt: they have their own); 10 per IP for sign-in, token creation and the token paste on the OAuth authorize
   page; 60 per IP for OAuth client registration, token and revocation (`RATE_LIMIT_OAUTH_MAX`); `/api/mcp` 120 POSTs
-  and 30 write tool calls per token owner. Responses carry `RateLimit-*` headers; over the limit the answer is 429
-  with `Retry-After`.
+  and 30 write tool calls per token owner (refused tokens still count per IP against the 300). Responses carry
+  `RateLimit-*` headers; over the limit the answer is 429 with `Retry-After`.
 - **Shutdown**: SIGTERM/SIGINT drains (readiness 503, `Connection: close`), lets in-flight requests finish within
   `SHUTDOWN_TIMEOUT_MS`, then exits. A second signal exits at once.
 - **Container**: `docker build -t cl-cms-api .` then `docker run -p 127.0.0.1:5713:3000 -e ALLOW_MOCK_AUTH=true cl-cms-api`.
