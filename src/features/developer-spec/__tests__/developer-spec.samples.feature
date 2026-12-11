@@ -38,3 +38,7 @@ Feature: The parent app contract's sample files are what the CMS publishes (issu
   Scenario: A sample that differs is reported by its path
     When the sample "static/v2/index.json" is compared with its "revision" changed to 99
     Then the comparison should fail naming "static/v2/index.json"
+
+  Scenario: Each sample shown on the contract page equals its committed file (FR-005)
+    Then each "<!-- sample: <path> -->" block of "docs/game-developer-spec/parent-app-contract.md" should equal the committed sample at that path
+    And the page should show the samples "static/v2/index.json, static/v2/languages/en.json, static/packs/c0000000-0000-4000-8000-000000000008/manifest.json"

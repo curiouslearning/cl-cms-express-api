@@ -3,17 +3,18 @@ Feature: Anyone can read the game developer spec, without signing in (CLT-131, F
   documents with their versions and public URLs; each document is its Markdown text. Responses revalidate (no-cache
   and an ETag), so a deploy with a new version shows at once.
 
-  Scenario: The index lists both documents with absolute URLs, without credentials
+  Scenario: The index lists the three documents with absolute URLs, without credentials
     Given the public API base is "https://cms-api.example.org"
     When I GET "/api/public/developer-spec" without credentials
     Then the response status should be 200
-    And the response field "documents" should be a list whose "id" values are "game-developer-spec, asset-requirements"
+    And the response field "documents" should be a list whose "id" values are "game-developer-spec, asset-requirements, parent-app-contract"
     And the response field "documents.0.version" should equal "2.0"
     And the response field "documents.0.title" should equal "Curious Learning game developer specification"
     And the response field "documents.0.updated" should match "^\d{4}-\d{2}-\d{2}$"
     And the response field "documents.0.url" should equal "https://cms-api.example.org/api/public/developer-spec/game-developer-spec"
     And the response field "documents.1.url" should equal "https://cms-api.example.org/api/public/developer-spec/asset-requirements"
     And the response field "documents.1.bytes" should be the size of the file "docs/game-developer-spec/asset-requirements.md"
+    And the response field "documents.2.url" should equal "https://cms-api.example.org/api/public/developer-spec/parent-app-contract"
     And the response header "Cache-Control" should be "no-cache"
 
   Scenario Outline: A document is its Markdown, readable in a browser, from any origin
@@ -30,6 +31,7 @@ Feature: Anyone can read the game developer spec, without signing in (CLT-131, F
       | id                  |
       | game-developer-spec |
       | asset-requirements  |
+      | parent-app-contract |
 
   Scenario: An unchanged document revalidates with 304
     When I GET the file "/api/public/developer-spec/game-developer-spec" without credentials

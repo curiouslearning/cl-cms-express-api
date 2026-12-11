@@ -153,6 +153,27 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   then(/^the comparison should fail naming "(.*)"$/, (bucketPath: string) => {
     expect(comparison).toContain(`The sample ${bucketPath} differs`);
   });
+
+  // The page shows samples as `<!-- sample: <path> -->` followed by a ```json block (FR-005).
+  const shownOn = (page: string): Map<string, string> => {
+    const blocks = new Map<string, string>();
+    for (const match of readFileSync(page, 'utf8').matchAll(/<!-- sample: (\S+) -->\r?\n```json\r?\n([\s\S]*?)\r?\n```/g)) {
+      blocks.set(match[1] ?? '', match[2] ?? '');
+    }
+    return blocks;
+  };
+
+  then(/^each "<!-- sample: <path> -->" block of "(.*)" should equal the committed sample at that path$/, (page: string) => {
+    const blocks = shownOn(page);
+    expect(blocks.size).toBeGreaterThan(0);
+    const differing = [...blocks].filter(([bucketPath, text]) => !isDeepStrictEqual(JSON.parse(text), readJson(bucketPath)));
+    // Named, so a failure says which block of the page to update.
+    expect(differing.map(([bucketPath]) => `${page} shows ${bucketPath} unlike ${samplePath(bucketPath)}`)).toEqual([]);
+  });
+
+  then(/^the page should show the samples "(.*)"$/, (list: string) => {
+    expect([...shownOn('docs/game-developer-spec/parent-app-contract.md').keys()]).toEqual(list.split(', '));
+  });
 };
 
 autoBindSteps([loadFeature(featurePath(__dirname, 'developer-spec.samples.feature'))], [steps]);

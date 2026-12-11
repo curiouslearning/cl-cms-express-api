@@ -41,7 +41,7 @@ Commit subjects: `<type>(parent-app-contract): <TaskID> <summary>`, body
 **Independent test**: the index lists three documents; the new document is served and returned by the MCP tool; the
 embedded samples equal the committed files.
 
-- [ ] T002 [US1] Scenarios first: in `src/features/developer-spec/__tests__/developer-spec.service.feature` the
+- [X] T002 [US1] Scenarios first: in `src/features/developer-spec/__tests__/developer-spec.service.feature` the
   repository's documents are `game-developer-spec, asset-requirements, parent-app-contract` and `parent-app-contract`
   has version `1.0`; in `developer-spec.api.feature` the index lists the three ids and the Markdown outline serves
   `parent-app-contract`; in `developer-spec.mcp.feature` the tool returns `parent-app-contract`; in
