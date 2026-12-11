@@ -1,7 +1,7 @@
 # TESTSPEC — Curious Learning CMS (API)
 
-**Status:** v0.8 (MCP game gaps) · **Last updated:** 2026-12-11
-**Trace targets:** PRD v0.7 · DEVSPEC v0.7 · UISPEC v0.1
+**Status:** v0.9 (boot check) · **Last updated:** 2026-12-11
+**Trace targets:** PRD v0.8 · DEVSPEC v0.8 · UISPEC v0.1
 
 This document is the source of truth for how the API's requirements are checked: which tests exist, where they live,
 how to run them, which requirement (R-01 to R-49, defined in the PRD) each test group checks, which checks are done by
@@ -97,7 +97,7 @@ runs on `main` are never cancelled.
 
 | Job | Steps | Environment |
 |---|---|---|
-| `gates` | `npm ci`, `npm run lint`, `npm run typecheck`, `npm run test:coverage -- --ci` (JUnit and coverage kept 14 days as artifact `test-results`), `npm run build`, `docker build` of the image (not pushed) | Ubuntu 24.04, Node 22.23.3, no database |
+| `gates` | `npm ci`, `npm run lint`, `npm run typecheck`, `npm run test:coverage -- --ci` (JUnit and coverage kept 14 days as artifact `test-results`), `bash scripts/ci/boot-check.sh` (`npm run build`, then boots `dist/server.js` on the mock data source and requires 200 from `/health/live` and `/health/ready` and a clean SIGTERM exit; DEVSPEC 34.1), `docker build` of the image (not pushed) | Ubuntu 24.04, Node 22.23.3, no database |
 | `test-db` | `npm ci`, `npm run test:db` | service container `postgres:16.14` (pinned by digest), `DATABASE_URL=postgres://cms:…@localhost:5432/cms` |
 | `ci-scripts` | `bash -n` and `shellcheck -x` on `scripts/ci/*.sh` (shellcheck installed pinned and checksum-verified by `scripts/ci/install-ci-tools.sh`) | none |
 | `workflows` | `actionlint` (runs shellcheck on every `run:` block) and `zizmor --offline --min-severity=low .github` | none |
@@ -563,10 +563,11 @@ empties the schema, and that guarded downs need `--allow-data-loss` once their o
 `scripts.db.feature` covers `db:migrate`, `db:seed`, `db:reset`, `db:status`, `db:rollback`, the deployment marker and
 the local-only refusals.
 
-## 35. Runtime, container and CI scripts (R-40, R-44, R-45) · 48 scenarios in `src/shared/runtime/__tests__/` [auto]
+## 35. Runtime, container and CI scripts (R-40, R-44, R-45) · 58 scenarios in `src/shared/runtime/__tests__/` [auto]
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
+| `boot-check.service.feature` | 9 (1 outline) | test | R-45 |
 | `container.service.feature` | 7 | test | R-45, R-40 |
 | `data-source.service.feature` | 5 | test | R-44 |
 | `deploy-scripts.service.feature` | 14 (2 outlines) | test | R-45 |
@@ -574,12 +575,16 @@ the local-only refusals.
 | `install.service.feature` | 2 (1 outline) | test | none (constitution: clean install without C++ build tools) |
 | `shutdown.service.feature` | 6 | test | R-45 |
 | `vm-env.service.feature` | 2 | test | R-45 |
-| `workflows.service.feature` | 4 | test | R-45 |
+| `workflows.service.feature` | 5 | test | R-45 |
 
 `deploy-scripts.service.feature` runs `scripts/ci/publish-image.sh`, `publish-image-once.sh` and
-`request-test-deploy.sh` under bash with stand-in commands; it is the only behavioural test of `scripts/ci/`.
+`request-test-deploy.sh` under bash with stand-in commands. `boot-check.service.feature` runs
+`scripts/ci/boot-check.sh` with stand-in `npm`, `node` (a server that waits for SIGTERM) and `curl`: success, a server
+still starting, the port setting, a server that exits at start-up, readiness that never answers 200, a failed build,
+an unclean shutdown, invalid settings and a port above 65535. The real boot runs in the `gates` job and by hand
+(section 40).
 `workflows.service.feature` reads `.github/workflows/*.yml` (publish only on push to `main` after every check, keyless,
-`dev.yml` fails closed). `container.service.feature` reads the `Dockerfile` and `.dockerignore`; it does not build the
+`dev.yml` fails closed, `gates` runs the boot check instead of a plain build). `container.service.feature` reads the `Dockerfile` and `.dockerignore`; it does not build the
 image (the `gates` job does).
 
 ## 36. Storage and ZIP reading (R-11, R-18, R-31) [auto]
@@ -675,6 +680,7 @@ Written procedures only; none runs in CI.
 | Schema rollback on the test VM (R-44) | `docs/migrations.md` "Runbook": choose rollback or fix forward, `status`, `rollback --to <head> --deployment test --dry-run`, then the real run, with the new image | the exit code table in `docs/migrations.md` (0 done; 2 to 6 refusals change nothing) |
 | Migrating a Cloud SQL database (parked) (R-44) | `env.README.md` "Migrating a deployed database": impersonated credentials in a separate gcloud config, connector or Auth Proxy, `npm run db:migrate` | migrations applied; seed and reset refused |
 | Claude connector (R-39) | `docs/claude-connector.md`: an owner adds the custom connector; a member creates a token, connects and pastes it; revoke and reconnect; troubleshooting table | Claude connects and calls tools within the token's permission; revoking the token cuts access |
+| Boot check locally (R-45) | `bash scripts/ci/boot-check.sh` from the repository root after `npm ci` (`BOOT_CHECK_PORT=<port>` when 5719 is taken) | `boot check passed`, exit 0, nothing left listening on the port (the `gates` job runs the same) |
 | Workflow lint locally | `docs/deploy.md` "Checking changes locally": `bash -n` on `scripts/ci/*.sh`, `actionlint` in Docker | no findings (CI repeats this in `ci-scripts` and `workflows`) |
 | Dependabot action updates | `.github/dependabot.yml`: a person reviews and merges each pull request after CI | the four checks pass |
 | Independent QA pass | `CLAUDE.md`: a QA agent verifies each feature's work; findings become new tasks | findings closed as task commits |
@@ -732,8 +738,8 @@ that code, never failing on their own. No `--no-verify`, squashing or rebasing.
 
 **Before a merge to `main`**: the four required CI checks pass on the pull request: `gates` (lint, typecheck,
 `test:coverage`, `npm run build`, image build), `test-db`, `ci-scripts`, `workflows`. The constitution (Principle VI)
-also requires that `npm run build` succeeds and the built server boots and serves `/health`; the boot is not run as a
-separate CI step. A failing test, type error, lint error or build error blocks the merge.
+also requires that `npm run build` succeeds and the built server boots and serves `/health`; the `gates` job checks
+both with `scripts/ci/boot-check.sh` (section 5). A failing test, type error, lint error or build error blocks the merge.
 
 Skipped or focused tests (`.skip`, `.only`) and placeholder scenarios are blockers; none exist at `5242b53`.
 
@@ -745,6 +751,7 @@ Skipped or focused tests (`.skip`, `.only`) and placeholder scenarios are blocke
 - 2026-12-10 — Bernhard Cena — QA fixes for UI text (T008): `library.uitexts.api` has 19 scenarios and `.review.api` 10; the summary counts.
 - 2026-12-11 — George Dzavashvili — Tokens can't change app-facing content without Publish (Git Issue #83): token-refusal scenarios for rebuild requests, version delete, superseded removal and preview creation; section 15 counts 241 scenarios; the R-05 row names them.
 - 2026-12-11 — George Dzavashvili — MCP publish status (issue #85): `revisions.mcp.feature` (6 scenarios) in section 24, the MCP contract's 55 tools.
+- 2026-12-11 — George Dzavashvili — Git Issue #74: the `gates` job's boot check (sections 5 and 43), `boot-check.service.feature` (9 scenarios) and the fifth `workflows.service.feature` scenario in section 35, and the boot check run by hand in section 40.
 - 2026-12-11 — George Dzavashvili — Security and consistency fixes (Git Issue #68): `origin.api.feature` (section 31, R-45) and the `languages`, `engines` and `apps` `.order.service.feature` files (sections 11, 14, 18), with their counts.
 - 2026-12-11 — George Dzavashvili — MCP publish status QA (issue #85): `revisions.tools.service.feature` (6 scenarios) in section 24 (142).
 - 2026-12-11 — George Dzavashvili — Session and token expiry (Git Issue #70): session expiry and renewal scenarios (section 7, 93 scenarios), token expiry and unique-hash scenarios (section 9, 38), the snapshot author by token permission (section 13, 355); the R-01, R-04 and R-38 rows name them.

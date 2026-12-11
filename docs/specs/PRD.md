@@ -1,7 +1,7 @@
 # PRD — Curious Learning CMS
 
-**Status:** v0.7 (MCP game gaps) · **Last updated:** 2026-12-11
-**Trace targets:** DEVSPEC v0.7 · UISPEC v0.1 · TESTSPEC v0.8
+**Status:** v0.8 (boot check, operator commands traced) · **Last updated:** 2026-12-11
+**Trace targets:** DEVSPEC v0.8 · UISPEC v0.1 · TESTSPEC v0.9
 
 This document is the source of truth for why the Curious Learning CMS exists, who uses it and what it must do. It
 covers the whole product: the API (`cl-cms-express-api`) and the web app (`cl-cms-react-app`). Behaviour in detail is
@@ -176,7 +176,7 @@ hidden or read-only in the web app).
 |---|---|---|
 | R-35 | Each content version must have a channel (`development` or `production`); an editor with a session can promote a version (the previous production version returns to development) and demote one (dependent versions follow, with a dry run). The web app no longer offers these actions (hidden until CLT-221). | API `content-items`; web `inventory` (hidden) |
 | R-36 | Editors must be able to keep curated manifests of tiles, validated against existing content, with one protected "all-development" manifest kept in step automatically. The web app redirects `/manifests` to Languages. | API `manifests`; web `manifests` (unreachable) |
-| R-37 | Staff must see a delivery status (rebuild and publish state of the CMS and PUBLIC buckets), and editors with a session can request a rebuild or a publish. **Partly built:** the API records state only and writes no files; the web app still shows the status banner on every page except Publish. | API `publishing`; web `publish` (DeliveryBanner) |
+| R-37 | Staff must see a delivery status (rebuild and publish state of the CMS and PUBLIC buckets) and the report of what changed since the last publish of this model, and editors with a session can request a rebuild or a publish. **Partly built:** the API records state only and writes no files; the web app still shows the status banner on every page except Publish. | API `publishing`; web `publish` (DeliveryBanner) |
 
 ### 6.10 MCP and developer tools
 
@@ -193,8 +193,8 @@ hidden or read-only in the web app).
 | R-41 | All input must be validated before use, and every REST error must use one envelope `{ error: { code, message, details? } }` with HTTP status codes (the OAuth endpoints answer in the OAuth error format or with an HTML page, and MCP transport errors in JSON-RPC); the API must match its OpenAPI contract (routes, security, roles). | API all features, `docs/openapi.yaml`; web shows the messages |
 | R-42 | Writes must record who did them and when (uploads, schema and content versions, requirements versions, overrides, revisions, snapshots, user deactivation). **Partly built:** these are per-table fields; there is no separate audit log. | API all writing features |
 | R-43 | The CMS must hold no learner data: only content, language assets and staff accounts (emails, roles, a note per user, tokens, and sessions with the Google profile name and picture). | API, web |
-| R-44 | Data must persist in PostgreSQL through committed migrations, each with a down file or a note saying it is irreversible, applied expand/contract so the previous image still works; operators can see the schema head and roll back. An in-memory data source serves tests and CI. | API `drizzle/`, `src/shared/db` |
-| R-45 | The API must be operable: liveness and readiness checks, per-IP rate limits, request ids, JSON logs without secrets, graceful shutdown, security headers, CORS, refusal of signed-in changes sent from another site (the `Origin` check), and a container image deployed to the test environment by CI. | API `health`, `src/shared/http`, `.github/` |
+| R-44 | Data must persist in PostgreSQL through committed migrations, each with a down file or a note saying it is irreversible, applied expand/contract so the previous image still works; operators can see the schema head and roll back, and can run the one-off catch-ups that bring data written by older releases up to today's rules (`register-library` for the library registry of R-10, `backfill-packs` for the packs and icons of R-18), each with a dry run first and safe to run again. An in-memory data source serves tests and CI. | API `drizzle/`, `src/shared/db` |
+| R-45 | The API must be operable: liveness and readiness checks, per-IP rate limits, request ids, JSON logs without secrets, graceful shutdown, security headers, CORS, refusal of signed-in changes sent from another site (the `Origin` check), and a container image deployed to the test environment by CI. CI must prove on every pull request into `main` that the built server boots and answers its liveness and readiness checks. | API `health`, `src/shared/http`, `.github/` |
 | R-46 | The web app must stay usable and accessible: error screens per section and for an unreachable server, keyboard use, and zero automated accessibility violations per page and role. | web `src/app`, `auth` |
 
 ## 7. Measures of success
@@ -286,8 +286,8 @@ The repos state no product KPIs (usage, publish frequency or similar). What they
 | R-41 | all (`src/shared/http`) | all (`src/shared/api`) |
 | R-42 | all writing features | none |
 | R-43 | all | all |
-| R-44 | `src/shared/db`, `drizzle/` | none |
-| R-45 | `health`, `src/shared/http` | none |
+| R-44 | `src/shared/db` (with `register-library` and `backfill-packs`), `drizzle/` | none |
+| R-45 | `health`, `src/shared/http`, `scripts/ci/` | none |
 | R-46 | none | `src/app`, `auth` |
 | R-47 | `library` | `ui-text` |
 | R-48 | `library` | `ui-text` |
@@ -301,6 +301,7 @@ The repos state no product KPIs (usage, publish frequency or similar). What they
 - 2026-12-11 — George Dzavashvili — Tokens can't change app-facing content without Publish (Git Issue #83): R-05 adds rebuild requests, version delete, superseded removal and preview creation, and records the open decision on live public URLs; R-19, R-20 and R-37 need a session for those writes.
 - 2026-12-11 — George Dzavashvili — MCP publish status (issue #85): R-33 and R-38 name the read-only tool for the live
   revision and the next Publish's changes.
+- 2026-12-11 — George Dzavashvili — Git Issue #74: R-37 names the change report, R-44 the operator catch-ups `register-library` and `backfill-packs`, and R-45 the CI boot check of the built server; no new id.
 - 2026-12-11 — George Dzavashvili — Security and consistency fixes (Git Issue #68): R-45 adds the `Origin` check on signed-in changes; §8 says lists sort with the root collation, never the server's locale.
 - 2026-12-11 — George Dzavashvili — Session and token expiry (Git Issue #70): R-01 ends a sign-in 14 days after its last use; R-04 ends a token 90 days after creation, makes its hash unique and says what `upload` allows; R-38 shows a snapshot's author by token permission.
 - 2026-12-11 — George Dzavashvili — MCP game gaps (issue #86): R-27 and R-38 name the read-only tool for what a game

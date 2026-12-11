@@ -1,7 +1,7 @@
 # DEVSPEC — Curious Learning CMS (API)
 
-**Status:** v0.7 (MCP game gaps) · **Last updated:** 2026-12-11
-**Trace targets:** PRD v0.7 (R-01…R-49) · UISPEC v0.1 · TESTSPEC v0.8
+**Status:** v0.8 (boot check, operator commands traced) · **Last updated:** 2026-12-11
+**Trace targets:** PRD v0.8 (R-01…R-49) · UISPEC v0.1 · TESTSPEC v0.9
 
 This document is the source of truth for how the CMS API (`cl-cms-express-api`) behaves: its stack, configuration,
 access model, stored data, every feature's routes and rules, the formats outside systems depend on, and how it is
@@ -1708,12 +1708,22 @@ From `.github/workflows/ci.yml`, `.github/workflows/dev.yml`, `scripts/ci/`, `Do
 
 | Job | Does |
 |---|---|
-| `gates` | `npm ci`, `npm run lint`, `npm run typecheck`, `npm run test:coverage` (80% threshold, JUnit and coverage uploaded 14 days), `npm run build`, `docker build` (not pushed) |
+| `gates` | `npm ci`, `npm run lint`, `npm run typecheck`, `npm run test:coverage` (80% threshold, JUnit and coverage uploaded 14 days), `scripts/ci/boot-check.sh` (below), `docker build` (not pushed) |
 | `test-db` | `npm run test:db` against a `postgres:16.14` service container |
 | `ci-scripts` | `bash -n` and `shellcheck` on `scripts/ci/*.sh` |
 | `workflows` | `actionlint` and `zizmor` on `.github` |
 
 The four are the required status checks on `main`. Actions are pinned by commit; workflow permissions default to none.
+
+**Boot check** (`scripts/ci/boot-check.sh`, R-45, constitution Principle VI): runs `npm run build` (the job's only
+build), starts `node dist/server.js` with `NODE_ENV=production`, `DATA_SOURCE=mock`, `AUTH_PROVIDER=mock`,
+`ALLOW_MOCK_AUTH=true`, `MCP_ENABLED=true`, uploads in a temporary folder and `ENV_FILE` pointing at no file, with
+`PORT=$BOOT_CHECK_PORT` (default 5719, at most 65535), from the repository root. It polls `/health/live`, then
+`/health/ready`, at `127.0.0.1` every 0.5 s (2 s per request) until each answers 200, giving up after at least
+`BOOT_CHECK_TIMEOUT_SECONDS` (default 60; whole seconds, so less than one more) for both; then sends SIGTERM and
+requires exit 0. It fails, printing the server's output, when the build fails, the server exits early, a path is not
+200 in time, or the shutdown is not clean; it always stops the server and removes its temporary folder. It runs the
+same way locally.
 
 ### 34.2 After a push to `main`
 
@@ -1757,10 +1767,12 @@ option (`docs/deploy.md`).
 
 ## 36. Behaviour without a matching requirement
 
-- `db:seed:ftm`, `register-library` and `backfill-packs` (operator one-offs) fall under R-44 only loosely; no
-  requirement names them.
+- `register-library` and `backfill-packs` (operator one-offs, section 33) now have a home: R-44 names them, with R-10
+  (the library registry) and R-18 (packs and icons) for the data they repair.
+- `db:seed:ftm` needs no requirement: it is a development seeder that loads Feed The Monster English content into a
+  local, unmarked database only (it refuses any other, like `seed` and `reset`), so it ships no product behaviour.
 - The users' `autoAddManifest` field is old-model behaviour with no requirement beyond R-36.
-- `GET /api/publishing/changes` (change report since the last old-model publish) is covered only by R-37 in general.
+- `GET /api/publishing/changes` (change report since the last old-model publish) now has a home: R-37 names it.
 
 ## 37. Change log
 
@@ -1770,6 +1782,7 @@ option (`docs/deploy.md`).
 - 2026-12-11 — George Dzavashvili — Tokens can't change app-facing content without Publish (Git Issue #83): rebuild requests, version delete, superseded removal and preview creation are session-only; new section 6.3.1 lists what a token can still change.
 - 2026-12-11 — George Dzavashvili — MCP publish status (issue #85): the read tool `revisions_get_status` (55 tools),
   section 25.5 and 28.
+- 2026-12-11 — George Dzavashvili — Git Issue #74: section 34.1 describes the boot check of the built server in the `gates` job, and section 36 gives `register-library`, `backfill-packs` and `GET /api/publishing/changes` their requirements and says why `db:seed:ftm` needs none.
 - 2026-12-11 — George Dzavashvili — Security and consistency fixes (Git Issue #68): the `Origin` check on signed-in changes (sections 6.1, 6.3, 6.7); languages, engines, slugs and apps sort with the root collation (sections 3.1, 12, 15, 19).
 - 2026-12-11 — George Dzavashvili — MCP publish status QA (issue #85): section 25.5, a deleted language that is still
   live is answered by code.
