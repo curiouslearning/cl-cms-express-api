@@ -63,7 +63,7 @@ anonymous and deleted; sign-in and renewal answers carry `Max-Age=1209600`.
   holds; status, date, change log.
 - [X] T007 `docs/specs/DEVSPEC.md`: session and token sections, tables, migrations, snapshot tools; status, date,
   change log.
-- [ ] T008 `docs/specs/TESTSPEC.md`: scenario counts of the touched features and the R-01 / R-04 / R-38 rows; status,
+- [X] T008 `docs/specs/TESTSPEC.md`: scenario counts of the touched features and the R-01 / R-04 / R-38 rows; status,
   date, change log.
 
 `docs/specs/UISPEC.md` unchanged (the web app already shows sign-in on a 401).
