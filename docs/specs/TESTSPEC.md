@@ -1,7 +1,7 @@
 # TESTSPEC — Curious Learning CMS (API)
 
-**Status:** v0.3 (UI text) · **Last updated:** 2026-12-10
-**Trace targets:** PRD v0.2 · DEVSPEC v0.2 · UISPEC v0.1
+**Status:** v0.4 (parent app reading contract) · **Last updated:** 2026-12-11
+**Trace targets:** PRD v0.3 · DEVSPEC v0.3 · UISPEC v0.1
 
 This document is the source of truth for how the API's requirements are checked: which tests exist, where they live,
 how to run them, which requirement (R-01 to R-49, defined in the PRD) each test group checks, which checks are done by
@@ -16,13 +16,13 @@ section says so. Scenario counts below were taken with `grep -cE '^\s*(Scenario|
 
 ## 1. Summary [auto]
 
-| Item | Value at `5242b53` |
+| Item | Value at `abfd816` |
 |---|---|
 | Test runner | Jest 30 with `ts-jest`, scenarios written in Gherkin and bound with `jest-cucumber` 4 |
 | HTTP driver | `supertest` against the whole Express app (`createAppWithCms` in `src/app.ts`) |
-| Feature files | 247 (`src/**/__tests__/*.feature`; none under `test/`) |
-| Scenario lines | 2707, of which 390 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
-| Step files | 272 `*.steps.ts`: 234 run in `npm test`, 129 run in `npm run test:db` (some run in both) |
+| Feature files | 248 (`src/**/__tests__/*.feature`; none under `test/`) |
+| Scenario lines | 2716, of which 391 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
+| Step files | 273 `*.steps.ts`: 235 run in `npm test`, 129 run in `npm run test:db` (some run in both) |
 | Coverage gate | 80% global branches, functions, lines and statements, in both `jest.config.ts` and `jest.db.config.ts` |
 | CI | `.github/workflows/ci.yml`: four check jobs `gates`, `test-db`, `ci-scripts`, `workflows` |
 
@@ -461,13 +461,20 @@ tagged `@tool:<name>`, and the reverse; no tool may promote, demote, publish, up
 | `mcp-oauth.repository.feature` | 9 | test, db | R-39 |
 | `mcp-oauth.service.feature` | 27 (5 outlines) | test | R-39 |
 
-## 29. Game developer spec (R-40) · 21 scenarios [auto]
+## 29. Game developer spec (R-40) · 30 scenarios [auto]
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
 | `developer-spec.api.feature` | 6 (2 outlines) | test, db | R-40 |
-| `developer-spec.mcp.feature` | 5 (1 outline) | test, db | R-40, R-38 |
-| `developer-spec.service.feature` | 10 (3 outlines) | test | R-40 |
+| `developer-spec.mcp.feature` | 6 (1 outline) | test, db | R-40, R-38 |
+| `developer-spec.samples.feature` | 7 (1 outline) | test | R-40, R-31 |
+| `developer-spec.service.feature` | 11 (3 outlines) | test | R-40 |
+
+`developer-spec.samples.feature` builds the test app on the fixtures, runs the pack backfill and a Publish through the
+API, and compares the content store's files with the samples in `docs/game-developer-spec/parent-app-samples/` (parsed
+JSON; bytes for the pack file). It also checks the samples with the v2 validator, a pack file against its manifest
+entry, and each sample block shown in `parent-app-contract.md`. A drift fails naming the file;
+`UPDATE_PARENT_APP_SAMPLES=1 npx jest developer-spec.samples` rewrites the samples.
 
 ## 30. Health checks (R-45) [auto]
 
@@ -641,7 +648,7 @@ Checks: a composition root per feature; no imports of another feature's internal
 | R-37 | §26 `publishing.*` |
 | R-38 | §27 `mcp.*`; every `*.mcp.feature` in the feature folders; `mcp.contract` against `docs/mcp-tools.md` (54 tools) |
 | R-39 | §28 `mcp-oauth.*`; `mcp-tokens.delegated`. Against a real Claude client: manual (section 40) |
-| R-40 | §29 `developer-spec.*`; `container.service` (spec in the image, broken spec stops start-up) |
+| R-40 | §29 `developer-spec.*` (the parent app contract's samples in `developer-spec.samples`); `container.service` (spec in the image, broken spec stops start-up) |
 | R-41 | `error-handling`, `contract.feature`, `mcp.errors.service`, `library.unicode.api`; 400 scenarios in every API feature |
 | R-42 | Partly: per-feature scenarios that check who and when fields (uploads, snapshots, overrides, activations, revisions, requirements versions, user removal). No dedicated audit test, as there is no audit log |
 | R-43 | Not automated |
@@ -731,3 +738,4 @@ Skipped or focused tests (`.skip`, `.only`) and placeholder scenarios are blocke
 - 2026-12-09 — george dzavashvili — Section 43: the constitution's commit gates now match `CLAUDE.md`, and fast mode is described as the one exception.
 - 2026-12-10 — Bernhard Cena — UI text (Git Issue #43): the five `library.uitexts.*` feature files, the 0033 rollback scenario, the MCP contract's 54 tools, R-47 to R-49 and the rows of R-05, R-09, R-13, R-14, R-15 and R-38; the summary counts and the pass count of the T004 gates at `5242b53`.
 - 2026-12-10 — Bernhard Cena — QA fixes for UI text (T008): `library.uitexts.api` has 19 scenarios and `.review.api` 10; the summary counts.
+- 2026-12-11 — George Dzavashvili — Section 29: `developer-spec.samples.feature` (the parent app contract's sample files checked against a real publish of the fixtures) and the third document in the other developer spec files (30 scenarios); the R-40 row; the summary's file and scenario counts at `abfd816` (GitHub issue #87).

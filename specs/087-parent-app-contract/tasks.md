@@ -69,7 +69,7 @@ embedded samples equal the committed files.
   date, change-log line.
 - [X] T005 Update `docs/specs/DEVSPEC.md`: section 30 lists the third document and the samples folder and their
   drift test; section 32's "Curious Reader app" row points to the contract; status, date, change-log line.
-- [ ] T006 Update `docs/specs/TESTSPEC.md`: the developer spec section counts the new scenarios (samples drift,
+- [X] T006 Update `docs/specs/TESTSPEC.md`: the developer spec section counts the new scenarios (samples drift,
   embedded samples, three documents); status, date, change-log line.
 
 UISPEC: unchanged (no screen).
