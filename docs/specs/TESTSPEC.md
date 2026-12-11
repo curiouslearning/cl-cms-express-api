@@ -1,7 +1,7 @@
 # TESTSPEC — Curious Learning CMS (API)
 
-**Status:** v0.3 (UI text) · **Last updated:** 2026-12-10
-**Trace targets:** PRD v0.2 · DEVSPEC v0.2 · UISPEC v0.1
+**Status:** v0.4 (MCP publish status) · **Last updated:** 2026-12-11
+**Trace targets:** PRD v0.3 · DEVSPEC v0.3 · UISPEC v0.1
 
 This document is the source of truth for how the API's requirements are checked: which tests exist, where they live,
 how to run them, which requirement (R-01 to R-49, defined in the PRD) each test group checks, which checks are done by
@@ -396,7 +396,7 @@ All pure module checks.
 | `v2-publish.errors.feature` | 9 (3 outlines) | test | R-31 |
 | `v2-publish.generate.feature` | 29 (4 outlines) | test | R-28, R-31, R-32 |
 
-## 24. Revisions: publish, preview, history, rollback (R-05, R-32, R-33, R-34) · 130 scenarios [auto]
+## 24. Revisions: publish, preview, history, rollback (R-05, R-32, R-33, R-34, R-38) · 136 scenarios [auto]
 
 The v2 (current) publish model.
 
@@ -406,6 +406,7 @@ The v2 (current) publish model.
 | `revisions.api.feature` | 12 | test, db | R-32 |
 | `revisions.diff.feature` | 10 | test | R-33 |
 | `revisions.history.api.feature` | 9 (3 outlines) | test, db | R-34 |
+| `revisions.mcp.feature` | 6 | test, db | R-32, R-33, R-38 |
 | `revisions.preview.api.feature` | 12 | test, db | R-33 |
 | `revisions.references.feature` | 5 | test | R-19 |
 | `revisions.repository.feature` | 18 | test, db | R-32, R-34, R-42 |
@@ -449,7 +450,7 @@ The CDN purge is checked only against the recording purger in `test-app.ts` (wha
 | `mcp.wiring.mcp.feature` | 3 | test, db | R-38 |
 | `mcp.writebucket.api.feature` | 1 | test, db | R-38 |
 
-`mcp.contract.feature` is a guard: each registered tool needs an entry in `docs/mcp-tools.md` (54) and a scenario
+`mcp.contract.feature` is a guard: each registered tool needs an entry in `docs/mcp-tools.md` (55) and a scenario
 tagged `@tool:<name>`, and the reverse; no tool may promote, demote, publish, upload a pack or manage schema apps.
 
 ## 28. Claude connector OAuth (R-39) · 61 scenarios [auto]
@@ -731,3 +732,4 @@ Skipped or focused tests (`.skip`, `.only`) and placeholder scenarios are blocke
 - 2026-12-09 — george dzavashvili — Section 43: the constitution's commit gates now match `CLAUDE.md`, and fast mode is described as the one exception.
 - 2026-12-10 — Bernhard Cena — UI text (Git Issue #43): the five `library.uitexts.*` feature files, the 0033 rollback scenario, the MCP contract's 54 tools, R-47 to R-49 and the rows of R-05, R-09, R-13, R-14, R-15 and R-38; the summary counts and the pass count of the T004 gates at `5242b53`.
 - 2026-12-10 — Bernhard Cena — QA fixes for UI text (T008): `library.uitexts.api` has 19 scenarios and `.review.api` 10; the summary counts.
+- 2026-12-11 — George Dzavashvili — MCP publish status (issue #85): `revisions.mcp.feature` (6 scenarios) in section 24, the MCP contract's 55 tools.

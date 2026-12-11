@@ -65,7 +65,7 @@ its scenarios, its wiring and its catalogue entry cannot be green apart.
   header's status and date, a change-log line.
 - [X] T004 [P] `docs/specs/PRD.md`: R-38 names the publish status read; R-33's "Built in" column adds MCP; status,
   date, change-log line.
-- [ ] T005 [P] `docs/specs/TESTSPEC.md`: the revisions section lists `revisions.mcp.feature` with its scenario count
+- [X] T005 [P] `docs/specs/TESTSPEC.md`: the revisions section lists `revisions.mcp.feature` with its scenario count
   (R-32, R-33, R-38); section 27's catalogue count (55); status, date, change-log line.
 
 ## Dependencies
