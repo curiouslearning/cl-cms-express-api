@@ -82,7 +82,7 @@ UISPEC: unchanged (no screen).
   counts the 10 highest revision numbers, failed ones included; path rules (no dot-only segment, no case or Unicode
   clash, no file/folder clash, no empty file, code-unit order); which entry page and query to open is the app's
   choice (game developer spec 7.4). Gates: the samples scenarios (the page's sample blocks are unchanged).
-- [ ] T008 Harden `src/features/developer-spec/__tests__/developer-spec.samples.*`: validate the engine and lang pack
+- [X] T008 Harden `src/features/developer-spec/__tests__/developer-spec.samples.*`: validate the engine and lang pack
   manifests too (US2 AC4); an update run (`UPDATE_PARENT_APP_SAMPLES=1`) rewrites the files and then fails, asking for
   a run without the variable, and is refused when `CI` is set; the test context is disposed in a `finally`; the
   file-set check ignores OS clutter (`.DS_Store`); a comment explains the shared, read-only publish result.

@@ -20,8 +20,27 @@ const SAMPLE_PATHS = [
   'static/packs/c0000000-0000-4000-8000-000000000008/files/content/the-cat/book.json',
 ] as const;
 
-/** Rewrite the samples instead of comparing (after an intended change; review the diff). */
-const UPDATE = process.env['UPDATE_PARENT_APP_SAMPLES'] === '1';
+/**
+ * Whether this run rewrites the samples instead of comparing them (after an intended change; review the diff). An
+ * update run never counts as a check: CI refuses it, and it ends with a failure (QA T008).
+ */
+export const updateMode = (env: NodeJS.ProcessEnv): boolean => {
+  if (env['UPDATE_PARENT_APP_SAMPLES'] !== '1') return false;
+  if (env['CI'] !== undefined && env['CI'] !== '') {
+    throw new Error('UPDATE_PARENT_APP_SAMPLES is refused when CI is set: CI must compare the samples, not rewrite them.');
+  }
+  return true;
+};
+
+/** The end of an update run: always a failure, so a rewrite is never mistaken for a passing check. */
+export const finishUpdate = (updated: boolean): void => {
+  if (updated) throw new Error('The samples were rewritten. Review the diff, then run again without UPDATE_PARENT_APP_SAMPLES to check them.');
+};
+
+const UPDATE = updateMode(process.env);
+afterAll(() => {
+  finishUpdate(UPDATE);
+});
 
 const samplePath = (bucketPath: string): string => path.join(SAMPLES_DIR, bucketPath);
 
@@ -42,44 +61,52 @@ export const compareSample = (bucketPath: string, sample: Buffer, published: Uin
 };
 
 /**
- * The fixtures through the real pipeline, once per file run (the result is deterministic: fixed fixture ZIPs and the
+ * Shared by every scenario of this file on purpose: it is read-only and deterministic, and rebuilding the app and the
+ * packs per scenario would only repeat the same work. The fixtures through the real pipeline, once per file run (the result is deterministic: fixed fixture ZIPs and the
  * tests' fixed publish clock): the pack backfill, then a Publish as an editor. Answers each sample's published bytes.
  */
 let published: Promise<Map<string, Uint8Array>> | undefined;
 const publishFixtures = (): Promise<Map<string, Uint8Array>> => {
   published ??= (async () => {
     const ctx = createTestContext();
-    await ctx.ready;
-    const repos = ctx.repositories;
-    const report = await backfillPacks({
-      repository: repos.contentItems,
-      uploads: repos.objects,
-      content: repos.contentObjects,
-      limits: { maxFiles: 2000, maxBytes: 300 * 1024 * 1024 },
-      dryRun: false,
-    });
-    const failed = report.items.filter((item) => item.outcome !== 'done');
-    if (failed.length > 0) throw new Error(`The pack backfill did not complete: ${JSON.stringify(failed)}`);
-    const response = await as(ctx.app, 'editor').post('/api/revisions');
-    if (response.status !== 201) throw new Error(`The publish answered ${String(response.status)}: ${JSON.stringify(response.body)}`);
-    const files = new Map<string, Uint8Array>();
-    for (const bucketPath of SAMPLE_PATHS) {
-      const object = await repos.contentObjects.get(bucketPath);
-      if (!object) throw new Error(`The publish left no ${bucketPath} in the content store`);
-      files.set(bucketPath, object.bytes);
+    try {
+      await ctx.ready;
+      const repos = ctx.repositories;
+      const report = await backfillPacks({
+        repository: repos.contentItems,
+        uploads: repos.objects,
+        content: repos.contentObjects,
+        limits: { maxFiles: 2000, maxBytes: 300 * 1024 * 1024 },
+        dryRun: false,
+      });
+      const failed = report.items.filter((item) => item.outcome !== 'done');
+      if (failed.length > 0) throw new Error(`The pack backfill did not complete: ${JSON.stringify(failed)}`);
+      const response = await as(ctx.app, 'editor').post('/api/revisions');
+      if (response.status !== 201) throw new Error(`The publish answered ${String(response.status)}: ${JSON.stringify(response.body)}`);
+      const files = new Map<string, Uint8Array>();
+      for (const bucketPath of SAMPLE_PATHS) {
+        const object = await repos.contentObjects.get(bucketPath);
+        if (!object) throw new Error(`The publish left no ${bucketPath} in the content store`);
+        files.set(bucketPath, object.bytes);
+      }
+      return files;
+    } finally {
+      ctx.dispose();
     }
-    ctx.dispose();
-    return files;
   })();
   return published;
 };
 
 const readJson = (bucketPath: string): unknown => JSON.parse(readFileSync(samplePath(bucketPath), 'utf8'));
 
+/** Files an operating system drops into folders (Finder, Explorer); never samples. */
+const OS_CLUTTER = new Set(['.DS_Store', 'Thumbs.db']);
+
 /** Every file under a folder, as paths relative to it with `/` separators. */
 const filesUnder = (folder: string, prefix = ''): string[] =>
   readdirSync(path.join(folder, prefix)).flatMap((name) => {
     const relative = prefix === '' ? name : `${prefix}/${name}`;
+    if (OS_CLUTTER.has(name)) return [];
     return statSync(path.join(folder, relative)).isDirectory() ? filesUnder(folder, relative) : [relative];
   });
 
@@ -152,6 +179,21 @@ const steps: StepDefinitions = ({ given, when, then }) => {
 
   then(/^the comparison should fail naming "(.*)"$/, (bucketPath: string) => {
     expect(comparison).toContain(`The sample ${bucketPath} differs`);
+  });
+
+  then(/^an update run should be refused when "CI" is set$/, () => {
+    expect(() => updateMode({ UPDATE_PARENT_APP_SAMPLES: '1', CI: 'true' })).toThrow('refused when CI is set');
+    expect(updateMode({ UPDATE_PARENT_APP_SAMPLES: '1' })).toBe(true);
+    expect(updateMode({})).toBe(false);
+  });
+
+  then(/^an update run should end with a failure asking for a run without the variable$/, () => {
+    expect(() => {
+      finishUpdate(true);
+    }).toThrow('run again without UPDATE_PARENT_APP_SAMPLES');
+    expect(() => {
+      finishUpdate(false);
+    }).not.toThrow();
   });
 
   // The page shows samples as `<!-- sample: <path> -->` followed by a ```json block (FR-005).
