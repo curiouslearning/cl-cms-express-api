@@ -35,7 +35,7 @@ None.
 
 - [X] T005 Update `docs/specs/PRD.md`: R-05 (origin check on signed-in changes), §8 or R-06/R-17/R-22 orders;
   status, date, change log.
-- [ ] T006 Update `docs/specs/DEVSPEC.md`: 6.1 (middleware order), 6.3 (the check), 6.7 (trusted origins), orders in
+- [X] T006 Update `docs/specs/DEVSPEC.md`: 6.1 (middleware order), 6.3 (the check), 6.7 (trusted origins), orders in
   12, 15, 19; status, date, change log.
 - [ ] T007 Update `docs/specs/TESTSPEC.md`: the new feature files in sections 10/31, 11, 14, 18, the R-05 row;
   status, date, change log.

@@ -1,7 +1,7 @@
 # DEVSPEC — Curious Learning CMS (API)
 
-**Status:** v0.3 (token writes) · **Last updated:** 2026-12-11
-**Trace targets:** PRD v0.3 (R-01…R-49) · UISPEC v0.1 · TESTSPEC v0.4
+**Status:** v0.4 (Origin check, sort orders) · **Last updated:** 2026-12-11
+**Trace targets:** PRD v0.4 (R-01…R-49) · UISPEC v0.1 · TESTSPEC v0.5
 
 This document is the source of truth for how the CMS API (`cl-cms-express-api`) behaves: its stack, configuration,
 access model, stored data, every feature's routes and rules, the formats outside systems depend on, and how it is
@@ -61,7 +61,7 @@ Path aliases `@/*` (src) and `@test/*` (test) are declared in `tsconfig.json` an
 | `src/workflows/seed-language-from-template.ts` | The only workflow: ordered steps across features, no triggers |
 | `src/shared/auth` | Roles, auth provider, `requireAuth`, `requireRole`, `requireSession` |
 | `src/shared/http` | Errors, error handler, CORS, security headers, rate limits, logging, multipart, media types, public base |
-| `src/shared/data` | `repositories.ts` (mock and Postgres repository sets), unit of work, asset registry types, collation, fingerprints, keyed locks |
+| `src/shared/data` | `repositories.ts` (mock and Postgres repository sets), unit of work, asset registry types, collation (`compareText`, the root collation every text list order uses, never the host locale; languages, engines, slugs and apps since Git Issue #68), fingerprints, keyed locks |
 | `src/shared/db` | Drizzle client, schema index, migrations, rollback, seed, reset, deployment marker, db CLI |
 | `src/shared/storage` | `ObjectStore` port and its memory, local and GCS drivers |
 | `src/shared/zip` | Streaming ZIP reader (`yauzl`) with entry checks |
@@ -225,7 +225,8 @@ checks it stays in step with `env.ts` and `.env.example`.
 7. Global JSON parser, 100 kB, skipped for mounts with their own limit (`/api/apps`, `/api/mcp`; matched ignoring
    case).
 8. Rate limiters (section 6.5).
-9. Each mount: disabled mounts answer 404 before any guard; otherwise guards for its access level, `beforeBody`
+9. Each mount: disabled mounts answer 404 before any guard; otherwise guards for its access level (for `signed-in`
+   and `session`: `requireAuth`, the `Origin` check of section 6.3, then `requireSession` for `session`), `beforeBody`
    handlers, its own JSON parser, then the router.
 10. 404 handler (`Route <METHOD> <path> not found`), then the error handler (section 7).
 
@@ -288,6 +289,13 @@ The contract test (`src/shared/http/__tests__/contract.feature`) fails when this
   a preview, and approving UI text (R-05).
 - `X-Mock-User` (`src/features/users/users.auth.mock.ts`) is honoured only when `testIdentity` is passed to
   `createApp`; `appOptionsFromEnv` never passes it, so a server process never honours it.
+
+- **Origin check** (`src/shared/http/origin-check.ts`, Git Issue #68): on `signed-in` and `session` mounts, a `POST`,
+  `PUT`, `PATCH` or `DELETE` made with a `session` credential (the test header counts) and carrying an `Origin` header
+  is refused with 403 `FORBIDDEN` "This change must come from the CMS's own site" unless the origin is trusted: its
+  host equals the request's `Host`, it is the `PUBLIC_API_BASE` origin, or CORS allows it (section 6.7: `CORS_ORIGINS`,
+  and localhost outside production). `Origin: null` and unparsable values are untrusted. A missing `Origin`, reads and
+  bearer tokens are not checked. Public mounts (`/api/session`, `/api/oauth`, previews) are not checked.
 
 ### 6.3.1 What a bearer token can change (Git Issue #83)
 
@@ -359,6 +367,8 @@ Every limited response carries `RateLimit-Limit`, `RateLimit-Remaining`, `RateLi
   `/api/public/developer-spec`): `Access-Control-Allow-Origin: *` without credentials, exposing
   `X-Content-Schema-Version`, preflight methods `GET, OPTIONS`.
 - A preflight (an OPTIONS request with `Access-Control-Request-Method`) ends with 204. Any other OPTIONS request goes on to the router.
+- The same origin rule (plus the request's own host and `PUBLIC_API_BASE`) decides the `Origin` check on signed-in
+  changes (section 6.3).
 
 ### 6.8 Logging
 
@@ -628,7 +638,7 @@ Folder `src/features/languages`, plus `src/workflows/seed-language-from-template
 | Method | Path | Roles | Success | Errors |
 |---|---|---|---|---|
 | GET | `/_states` | any | 200 machine description `{ initial, states[{value,label,pickable}], transitions[{from,to,label,confirm?}] }` | none |
-| GET | `/?status=a,b` | any | 200 `Language[]` by code | 400 unknown or empty status |
+| GET | `/?status=a,b` | any | 200 `Language[]` by code (root collation) | 400 unknown or empty status |
 | GET | `/:code` | any | 200 `Language` | 404 |
 | POST | `/` | editor | 201, `Location: /api/languages/<code>` | 409 code exists |
 | PATCH | `/:code` | editor | 200 | 404 |
@@ -868,7 +878,7 @@ Folder `src/features/engines`. Mounts `/api/engines`, `/api/engine-slugs`, `/api
 
 | Method | Path | Roles | Success | Errors |
 |---|---|---|---|---|
-| GET | `/api/engines` | any | 200 `Engine[]` by slug | none |
+| GET | `/api/engines` | any | 200 `Engine[]` by slug (root collation) | none |
 | GET | `/api/engines/:slug` | any | 200 | 404 |
 | PATCH | `/api/engines/:slug` `{orientation?, cacheable?}` (at least one) | editor | 200 | 403; 404 |
 | GET | `/api/engines/:slug/schema` | any | 200 `{ engineSlug, app \| null, schema \| null }` | 404 engine not initialized |
@@ -1032,7 +1042,7 @@ origin).
 
 | Method | Path | Roles | Success | Errors |
 |---|---|---|---|---|
-| GET | `/` | any | 200 `AppSummary[]` by name | none |
+| GET | `/` | any | 200 `AppSummary[]` by name, then id (root collation) | none |
 | POST | `/` `{name, url, schema?, definition?, engineSlug?}` | admin | 201, `Location` | 400 unknown engine; 409 `ENGINE_ALREADY_LINKED`; 422 `SCHEMA_DEFINITION_INVALID`, `IMPORT_FAILED`; 409 name taken |
 | GET | `/:id` | any | 200 `App` | 404 |
 | PATCH | `/:id` `{name?, url?, schema?, engineSlug? \| null}` | admin | 200 | 404; 400; 409 `ENGINE_ALREADY_LINKED`; 422; 409 name and schema save codes |
@@ -1726,3 +1736,4 @@ option (`docs/deploy.md`).
 - 2026-12-10 — Bernhard Cena — UI text (Git Issue #43): section 14.3, `/api/ui-texts`, table `ui_texts`, the tool
   `library_list_ui_text_to_translate` (54 tools), migration `0033_ui_texts`.
 - 2026-12-11 — George Dzavashvili — Tokens can't change app-facing content without Publish (Git Issue #83): rebuild requests, version delete, superseded removal and preview creation are session-only; new section 6.3.1 lists what a token can still change.
+- 2026-12-11 — George Dzavashvili — Security and consistency fixes (Git Issue #68): the `Origin` check on signed-in changes (sections 6.1, 6.3, 6.7); languages, engines, slugs and apps sort with the root collation (sections 3.1, 12, 15, 19).
