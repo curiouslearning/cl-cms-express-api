@@ -77,7 +77,7 @@ None.
   `backfill-packs`, R-45 says CI boots the built server; traceability rows; Status, Last updated, change-log line.
 - [X] T006 [US3] `docs/specs/DEVSPEC.md`: section 34.1 (`gates` runs the boot check), section 36 (each of the four
   has its home, `db:seed:ftm` needs none and why); Status, Last updated, trace targets, change-log line.
-- [ ] T007 [US3] `docs/specs/TESTSPEC.md`: section 5 (CI jobs), section 35 (the new feature file and the workflow
+- [X] T007 [US3] `docs/specs/TESTSPEC.md`: section 5 (CI jobs), section 35 (the new feature file and the workflow
   scenario, counts), section 43 (the boot now runs in CI); Status, Last updated, trace targets, change-log line.
 
 ## Dependencies
