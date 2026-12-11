@@ -13,7 +13,7 @@ None.
 
 ## Phase 3: User Story 1 — A cross-site page cannot make a change with a staff member's session (P1)
 
-- [ ] T001 [US1] Add `requireTrustedOrigin({ cors, publicApiBase })` in `src/shared/http/origin-check.ts` and run it
+- [X] T001 [US1] Add `requireTrustedOrigin({ cors, publicApiBase })` in `src/shared/http/origin-check.ts` and run it
   after `requireAuth` for `signed-in` and `session` mounts in `guardsFor` (`src/app.ts`); add change-with-origin steps
   (`When I <METHOD> "<url>" from origin "<origin>"`, optionally `to host "<host>"` and `with:` a body) to
   `test/support/api-steps.ts`; scenarios in `src/shared/http/__tests__/origin.api.feature` with

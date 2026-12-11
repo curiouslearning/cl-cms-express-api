@@ -572,6 +572,22 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     await send(method, url, body === 'none' ? undefined : body);
   });
 
+  // Spec 068: a change sent with an Origin header (and optionally the Host it is sent to).
+  const fromOrigin = (origin: string, host: string | undefined): [string | undefined, Record<string, string>] =>
+    origin === 'none' ? [undefined, host ? { Host: host } : {}] : [origin, host ? { Host: host } : {}];
+
+  when(/^I (DELETE|POST|PATCH|PUT) "([^"]*)" from origin "([^"]*)"(?: to host "([^"]*)")?$/, async (method: string, url: string, origin: string, host?: string) => {
+    const [value, headers] = fromOrigin(origin, host);
+    await send(method, url, undefined, value, cookie, headers);
+  });
+
+  when(/^I (POST|PATCH|PUT) "([^"]*)" from origin "([^"]*)"(?: to host "([^"]*)")? with:$/, async (method: string, url: string, origin: string, ...rest: (string | undefined)[]) => {
+    const body = rest[rest.length - 1] ?? '';
+    const host = rest.length > 1 ? rest[0] : undefined;
+    const [value, headers] = fromOrigin(origin, host);
+    await send(method, url, body, value, cookie, headers);
+  });
+
   when(/^I sign in from origin "(.*)" with:$/, async (origin: string, body: string) => {
     await send('POST', '/api/session', body, origin);
   });
