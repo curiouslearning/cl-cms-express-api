@@ -89,7 +89,7 @@
 ## Phase 7: Living documents (one commit each)
 
 - [X] T010 `docs/specs/PRD.md`: new R-50 in 6.11, traceability row, Status v0.3 and Last updated, change-log line.
-- [ ] T011 `docs/specs/DEVSPEC.md`: section 33 lists the three commands and exit code 8; section 35 and 36 notes;
+- [X] T011 `docs/specs/DEVSPEC.md`: section 33 lists the three commands and exit code 8; section 35 and 36 notes;
   Status, Last updated, change-log line.
 - [ ] T012 `docs/specs/TESTSPEC.md`: section 34 counts the copy scenarios; section 39 maps R-50; section 41 notes
   `copy.db.feature` not run locally; Status, Last updated, change-log line.
