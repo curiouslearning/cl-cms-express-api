@@ -44,7 +44,7 @@ pending change, and the preview's summary and problems, optionally for one langu
 One task: the contract test fails for a registered tool without a catalogue entry and a tagged scenario, so the tool,
 its scenarios, its wiring and its catalogue entry cannot be green apart.
 
-- [ ] T002 [US1] [US2] [US3] Write `src/features/revisions/__tests__/revisions.mcp.feature` (tagged
+- [X] T002 [US1] [US2] [US3] Write `src/features/revisions/__tests__/revisions.mcp.feature` (tagged
   `@tool:revisions_get_status`: listed read-only for an upload token; nothing published → `live` null and the pending
   part equals `GET /api/revisions/preview`; after "an admin publishes the language "en" with the app "ftm"" the live
   fields match `GET /api/revisions/live`, `publishedBy.role` is `admin` with the admin's user id and no

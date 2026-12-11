@@ -885,6 +885,35 @@ its state goes back to `on`, its title to the default and its saved order away. 
 Returns the app list after it (REST answers `204`). An app with no row that is in the list is reset without change; a
 key that is neither in the list nor has a row is `NOT_FOUND`.
 
+### Publish status
+
+The publish status tool (spec 085, issue #85) calls the revisions service the `/api/revisions` routes use, so it
+answers what `GET /api/revisions/live` and `GET /api/revisions/preview` answer. It is read-only and open to any token:
+Publish and rollback stay session-only REST routes that a person starts in the CMS, and the revisions feature has no
+write tool. People are shown as `{ userId, role, active }` (from the users table, removed users included; null for an
+email the CMS does not know), never by email. App titles are text a person typed, and the descriptions say so.
+
+### `revisions_get_status`
+
+- **Requires**: `read`
+- **Annotations**: readOnly=true, destructive=false, idempotent=true
+
+Input `{ language? }` (a language code, trimmed and lower-cased). Returns `{ live, running, languages, pending,
+pendingError }`:
+
+- `live`: the live revision (`number`, `startedAt`, `finishedAt`, `publishedBy`, `rollbackOf`, `summary`, `warnings`),
+  or null before the first Publish. `running`: a Publish or rollback running now (`number`, `startedAt`, `releasesAt`,
+  `startedBy`), or null.
+- `languages`: each language of the live revision's files (`live: { revision, appIds }`: every Publish rewrites every
+  published language's file, so each live language is live at the live revision) and each language the next Publish
+  would add (`live: null`), by code, with `pendingChange` (`added`, `dropped`, `changed` or null).
+- `pending`: the preview, as `GET /api/revisions/preview` answers it (`comparedTo`, `summary`, `anythingToPublish`,
+  `changes`, `problems`). When the preview fails with an API error (a 422 `V2_INVALID_FILE`), `pending` is null and
+  `pendingError` is `{ code, message }`; the live part is still answered.
+
+With `language`, `languages`, `pending.changes` and `pending.problems` hold that language only. An unknown language is
+`NOT_FOUND` naming `languages_list`; a malformed code or any other field is `VALIDATION`. It writes and records nothing.
+
 ## The upsert workflow
 
 `library_upsert_assets` applies a plan with `UpsertAssetsWorkflow`
