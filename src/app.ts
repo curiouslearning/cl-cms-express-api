@@ -27,7 +27,15 @@ import { phonicsModule, phonicsReferenceProjector, PUBLIC_GRAPHEME_AUDIO_PATH, P
 import { SeedLanguageFromTemplate } from '@/workflows/seed-language-from-template';
 import { previewsModule } from '@/features/previews';
 import { publishingModule } from '@/features/publishing';
-import { createRevisionPackReferences, createV2SnapshotLoader, revisionsModule } from '@/features/revisions';
+import {
+  createRevisionPackReferences,
+  createRevisionsService,
+  createV2SnapshotLoader,
+  revisionsModule,
+  revisionsTools,
+  type RevisionsServiceDeps,
+} from '@/features/revisions';
+import { createV2Validator } from '@/features/v2-format';
 import { sessionModule, type AuthProviderName, type FirebaseAuthOptions } from '@/features/session';
 import { createTestHeaderStrategy, createUserDirectory, ensureTestAllowlist, MOCK_USER_HEADER, usersModule } from '@/features/users';
 import { createAuthProvider, headersOf, requireAuth, requireSession, type AuthProvider, type AuthStrategy, type UsersById } from '@/shared/auth/auth';
@@ -540,6 +548,36 @@ export function buildCms({
   mcp.register(contentItemsTools({ ...contentItemsDeps, pickLiveVersion }));
   // CLT-131: the game developer spec, for every token.
   mcp.register(developerSpecTools(developerSpec));
+  // The v2 publish routes and the publish status tool (spec 085) share these deps; one validator compiles the schemas once.
+  const revisionsServiceDeps: RevisionsServiceDeps = {
+    repository: repos.revisions,
+    packVersion: async (id) => (await repos.contentItems.findById(id))?.version ?? null,
+    languages: repos.languages,
+    contentObjects: repos.contentObjects,
+    bucket: revisionsDeps?.contentTarget ?? 'memory',
+    purger: revisionsDeps?.purger ?? createNoopCdnPurger(),
+    now: revisionsDeps?.now ?? (() => new Date()),
+    shutdownSignal,
+    logger,
+    loadSnapshot: createV2SnapshotLoader({
+      languages: repos.languages,
+      apps: languageApps,
+      // CLT-130: each published language file lists its asset set (it informs only, never blocks).
+      assets: { forList: languageAssets.forList, logger },
+    }),
+    validator: createV2Validator(),
+  };
+  // Spec 085 (issue #85): the publish status, read-only; Publish and rollback stay session-only REST routes.
+  mcp.register(
+    revisionsTools({
+      service: createRevisionsService(revisionsServiceDeps),
+      personOf: async (email) => {
+        const row = await repos.users.findByEmail(email);
+        return row === undefined ? undefined : { userId: row.id, role: row.role, active: row.deactivatedAt === null };
+      },
+      languageExists: async (code) => (await repos.languages.findByCode(code)) !== undefined,
+    }),
+  );
 
   const mounts: Mount[] = [
     {
@@ -643,23 +681,7 @@ export function buildCms({
     {
       path: '/api/revisions',
       access: 'signed-in',
-      router: revisionsModule({
-        repository: repos.revisions,
-        packVersion: async (id) => (await repos.contentItems.findById(id))?.version ?? null,
-        languages: repos.languages,
-        contentObjects: repos.contentObjects,
-        bucket: revisionsDeps?.contentTarget ?? 'memory',
-        purger: revisionsDeps?.purger ?? createNoopCdnPurger(),
-        now: revisionsDeps?.now ?? (() => new Date()),
-        shutdownSignal,
-        logger,
-        loadSnapshot: createV2SnapshotLoader({
-          languages: repos.languages,
-          apps: languageApps,
-          // CLT-130: each published language file lists its asset set (it informs only, never blocks).
-          assets: { forList: languageAssets.forList, logger },
-        }),
-      }),
+      router: revisionsModule(revisionsServiceDeps),
     },
     // Public: the unguessable token is the capability, and sandboxed previews cannot send the session.
     { path: '/api/previews', access: 'public', router: previews.router },
