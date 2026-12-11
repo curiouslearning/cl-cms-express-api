@@ -15,7 +15,7 @@
 
 ## Phase 1: Foundational (blocks every story)
 
-- [ ] T001 Copy plan and the `CopyTables` port. `src/shared/db/copy/copy-plan.ts`: `MOVED_TABLES` in the load order
+- [X] T001 Copy plan and the `CopyTables` port. `src/shared/db/copy/copy-plan.ts`: `MOVED_TABLES` in the load order
   of data-model.md "Copy plan" (each with `language`: `{ column }`, `{ parent, via }` or `null`, and `files`: the
   uploads-store key columns), `LEFT_BEHIND` (table → reason), `languageOfRow` helpers. `src/shared/db/copy/tables.ts`:
   the `CopyTables` port (`read(table)`, `count(table)`, `transaction(work)` returning `{ locked: false }` or
