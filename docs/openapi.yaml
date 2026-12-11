@@ -1047,6 +1047,10 @@ paths:
         `force=true`. The public files (`static/packs/<id>/`, `static/icons/<id>.png`) stay while any of the last 10
         revisions uses the version; the superseded clean-up deletes them later. A forced delete of a live version
         answers 200 with a message to publish again; every other delete answers 204.
+        Session only (spec 083): a bearer token gets 403 `FORBIDDEN` ("This action requires a signed-in session"),
+        `force` or not, before any lookup.
+      security:
+        - cookieAuth: []
       x-roles: [admin, user]
       parameters:
         - name: force

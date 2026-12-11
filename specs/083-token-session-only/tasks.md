@@ -22,7 +22,7 @@ None: `requireSession()` exists (`src/shared/auth/auth.ts`).
 **Goal**: FR-002, FR-003, FR-005, FR-006. **Independent test**: an edit token's DELETE of a version and of superseded
 versions answers 403 and nothing is deleted; a session still deletes.
 
-- [ ] T001 [US1] Make `DELETE /api/content-items/:id` session-only (session guard before `editorOnly`) in
+- [X] T001 [US1] Make `DELETE /api/content-items/:id` session-only (session guard before `editorOnly`) in
   `src/features/content-items/content-items.routes.ts`; scenarios in
   `src/features/content-items/__tests__/content-items.delete.api.feature` (an edit token, with and without
   `force=true`, and an upload token get 403 "requires a signed-in session"; the version is still there; an unknown id

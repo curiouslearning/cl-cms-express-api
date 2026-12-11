@@ -118,7 +118,8 @@ export function createContentItemsRouter(
   });
 
   // Spec 035 (CLT-213): one version. 204, or 200 with a "publish again" message after a forced delete of a live version.
-  router.delete('/:id', editorOnly, async (req, res) => {
+  // Session-only (spec 083): a token cannot remove what the live revision points at.
+  router.delete('/:id', sessionOnly, editorOnly, async (req, res) => {
     const { id } = contentItemIdParamsSchema.parse(req.params);
     const { force } = deleteVersionQuerySchema.parse(req.query);
     const result = await service.deleteVersion(id, { force, by: currentUser(req).email });
