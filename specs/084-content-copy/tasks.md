@@ -24,7 +24,7 @@
   `src/shared/db/__tests__/copy-plan.service.feature` (+ `.steps.ts`): every table of `@/shared/db/schema` is in
   exactly one list; the issue's left-behind tables are left behind; parents come before children; the memory
   transaction rolls back on an error and refuses a second concurrent transaction.
-- [ ] T002 Bundle format in `src/shared/db/copy/bundle.ts`: the manifest Zod schema (data-model.md "Bundle manifest":
+- [X] T002 Bundle format in `src/shared/db/copy/bundle.ts`: the manifest Zod schema (data-model.md "Bundle manifest":
   `format` exactly `"cl-cms-content-bundle"`, `version` exactly `1`, tables `{ name, rows, sha256 }`, files `{ store:
   "uploads" | "content", key, bytes, contentType, sha256 }`, `missing` `{ store, key, table }`), `sha256Hex`,
   `bundleFilePath` (refuses a key that fails the store's key rule), `writeTableFile`, `writeBundleFile`,
