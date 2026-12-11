@@ -48,7 +48,7 @@ None.
 **Independent Test**: `npx jest src/shared/runtime/__tests__/boot-check.service.steps.ts`, then
 `bash scripts/ci/boot-check.sh` locally exits 0.
 
-- [ ] T001 [US1] Write `src/shared/runtime/__tests__/boot-check.service.feature` and
+- [X] T001 [US1] Write `src/shared/runtime/__tests__/boot-check.service.feature` and
   `boot-check.service.steps.ts` (stub `npm`, `node`, `curl`; scenarios from the spec's acceptance scenarios 1 to 5 and
   the contract's outcomes: success, early exit, readiness timeout, build failure, unclean shutdown, server waits to
   answer, invalid settings), see them fail, then add `scripts/ci/boot-check.sh` per
