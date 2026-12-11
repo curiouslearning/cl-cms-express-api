@@ -118,7 +118,7 @@ None: no dependency, configuration or migration.
 
 **Independent Test**: the description step in `language-apps.write.mcp.feature`.
 
-- [ ] T004 [P] [US4] Say what "removed" does in `language_apps_set_state` (FR-007). Commit type `fix`.
+- [X] T004 [P] [US4] Say what "removed" does in `language_apps_set_state` (FR-007). Commit type `fix`.
   - `src/features/language-apps/mcp/language-apps.tools.ts` (the description), `mcp/language-apps.tool-schemas.ts`
     (the `state` field's text) and `docs/mcp-tools.md` (the tool's entry): a removed app stays in the list, isn't
     published, keeps its title and order, is left out of a reorder, and comes back with "on".
