@@ -16,12 +16,12 @@ section says so. Scenario counts below were taken with `grep -cE '^\s*(Scenario|
 
 ## 1. Summary [auto]
 
-| Item | Value at `abfd816` |
+| Item | Value at `5e0b675` |
 |---|---|
 | Test runner | Jest 30 with `ts-jest`, scenarios written in Gherkin and bound with `jest-cucumber` 4 |
 | HTTP driver | `supertest` against the whole Express app (`createAppWithCms` in `src/app.ts`) |
 | Feature files | 248 (`src/**/__tests__/*.feature`; none under `test/`) |
-| Scenario lines | 2716, of which 391 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
+| Scenario lines | 2717, of which 391 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
 | Step files | 273 `*.steps.ts`: 235 run in `npm test`, 129 run in `npm run test:db` (some run in both) |
 | Coverage gate | 80% global branches, functions, lines and statements, in both `jest.config.ts` and `jest.db.config.ts` |
 | CI | `.github/workflows/ci.yml`: four check jobs `gates`, `test-db`, `ci-scripts`, `workflows` |
@@ -461,20 +461,21 @@ tagged `@tool:<name>`, and the reverse; no tool may promote, demote, publish, up
 | `mcp-oauth.repository.feature` | 9 | test, db | R-39 |
 | `mcp-oauth.service.feature` | 27 (5 outlines) | test | R-39 |
 
-## 29. Game developer spec (R-40) · 30 scenarios [auto]
+## 29. Game developer spec (R-40) · 31 scenarios [auto]
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
 | `developer-spec.api.feature` | 6 (2 outlines) | test, db | R-40 |
 | `developer-spec.mcp.feature` | 6 (1 outline) | test, db | R-40, R-38 |
-| `developer-spec.samples.feature` | 7 (1 outline) | test | R-40, R-31 |
+| `developer-spec.samples.feature` | 8 (1 outline) | test | R-40, R-31 |
 | `developer-spec.service.feature` | 11 (3 outlines) | test | R-40 |
 
 `developer-spec.samples.feature` builds the test app on the fixtures, runs the pack backfill and a Publish through the
 API, and compares the content store's files with the samples in `docs/game-developer-spec/parent-app-samples/` (parsed
 JSON; bytes for the pack file). It also checks the samples with the v2 validator, a pack file against its manifest
 entry, and each sample block shown in `parent-app-contract.md`. A drift fails naming the file;
-`UPDATE_PARENT_APP_SAMPLES=1 npx jest developer-spec.samples` rewrites the samples.
+`UPDATE_PARENT_APP_SAMPLES=1 npx jest developer-spec.samples` rewrites the samples, then fails on purpose (and is
+refused when `CI` is set), so an update run never passes as a check.
 
 ## 30. Health checks (R-45) [auto]
 
@@ -739,3 +740,4 @@ Skipped or focused tests (`.skip`, `.only`) and placeholder scenarios are blocke
 - 2026-12-10 — Bernhard Cena — UI text (Git Issue #43): the five `library.uitexts.*` feature files, the 0033 rollback scenario, the MCP contract's 54 tools, R-47 to R-49 and the rows of R-05, R-09, R-13, R-14, R-15 and R-38; the summary counts and the pass count of the T004 gates at `5242b53`.
 - 2026-12-10 — Bernhard Cena — QA fixes for UI text (T008): `library.uitexts.api` has 19 scenarios and `.review.api` 10; the summary counts.
 - 2026-12-11 — George Dzavashvili — Section 29: `developer-spec.samples.feature` (the parent app contract's sample files checked against a real publish of the fixtures) and the third document in the other developer spec files (30 scenarios); the R-40 row; the summary's file and scenario counts at `abfd816` (GitHub issue #87).
+- 2026-12-11 — George Dzavashvili — Section 29: the QA hardening of `developer-spec.samples.feature` (8 scenarios: an update run is refused under CI and always fails); the summary's scenario count at `5e0b675` (GitHub issue #87).
