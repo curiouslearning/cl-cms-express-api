@@ -1,7 +1,7 @@
 # TESTSPEC — Curious Learning CMS (API)
 
-**Status:** v0.3 (UI text) · **Last updated:** 2026-12-10
-**Trace targets:** PRD v0.2 · DEVSPEC v0.2 · UISPEC v0.1
+**Status:** v0.4 (token writes) · **Last updated:** 2026-12-11
+**Trace targets:** PRD v0.3 · DEVSPEC v0.3 · UISPEC v0.1
 
 This document is the source of truth for how the API's requirements are checked: which tests exist, where they live,
 how to run them, which requirement (R-01 to R-49, defined in the PRD) each test group checks, which checks are done by
@@ -173,7 +173,10 @@ Deactivation on removal, the stable id and re-adding the same email are in `user
 | `src/shared/http/__tests__/access.api.feature` | 6 (1 outline) | test, db | R-02, R-05 |
 
 Session-only refusals of bearer tokens are also checked per feature: `revisions.access.api.feature` (publish, rollback),
-`publishing.api.feature`, `content-items.api.feature` (promote, demote) and `mcp-tokens.api.feature` (tokens and users).
+`publishing.api.feature` (publish and rebuild requests), `content-items.api.feature` (promote, demote, preview
+creation), `content-items.delete.api.feature` (version delete), `content-items.cleanup.api.feature` (superseded
+removal) and `mcp-tokens.api.feature` (tokens and users). Each of the four writes made session-only by Git Issue #83
+has an edit-token and an upload-token refusal that changes nothing, and a session that still succeeds.
 
 ## 11. Languages (R-06, R-07, R-08, R-09) · 107 scenarios [auto]
 
@@ -266,18 +269,18 @@ audit's languages, the app's file), the REST features and the MCP feature. `libr
 | `engines.repository.feature` | 10 | test, db | R-16, R-17 |
 | `engines.service.feature` | 5 | test | R-16, R-17 |
 
-## 15. Content items: uploads, versions, packs (R-18, R-19, R-26, R-35) · 234 scenarios [auto]
+## 15. Content items: uploads, versions, packs (R-18, R-19, R-26, R-35) · 241 scenarios [auto]
 
 Promote and demote are the old publish model (R-35).
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
-| `content-items.api.feature` | 30 (1 outline) | test, db | R-19, R-35, R-05 |
+| `content-items.api.feature` | 32 (2 outlines) | test, db | R-19, R-20, R-35, R-05 |
 | `content-items.backfill.service.feature` | 20 | test | R-18 (one-off `backfill-packs`) |
 | `content-items.claims.repository.feature` | 7 | test, db | R-18 |
-| `content-items.cleanup.api.feature` | 5 | test, db | R-19 |
+| `content-items.cleanup.api.feature` | 7 (1 outline) | test, db | R-19, R-05 |
 | `content-items.cleanup.service.feature` | 9 | test | R-19 |
-| `content-items.delete.api.feature` | 8 (1 outline) | test, db | R-19 |
+| `content-items.delete.api.feature` | 11 (2 outlines) | test, db | R-19, R-05 |
 | `content-items.delete.service.feature` | 4 | test | R-19 |
 | `content-items.fence.service.feature` | 6 (2 outlines) | test | R-18 |
 | `content-items.mcp.feature` | 19 (6 outlines) | test, db | R-19, R-38 |
@@ -428,7 +431,7 @@ The CDN purge is checked only against the recording purger in `test-app.ts` (wha
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
-| `publishing.api.feature` | 15 (2 outlines) | test, db | R-05, R-37 |
+| `publishing.api.feature` | 15 (3 outlines) | test, db | R-05, R-37 |
 | `publishing.repository.feature` | 6 (1 outline) | test, db | R-37 |
 | `publishing.service.feature` | 6 | test | R-37 |
 
@@ -606,7 +609,7 @@ Checks: a composition root per feature; no imports of another feature's internal
 | R-02 | §10 `auth.service`, `access.api` (contributors refused on editor-only operations); per-feature 403 scenarios; `contract.feature` (`x-roles`); `mcp.authorization.mcp.feature` |
 | R-03 | §8 `users.*` |
 | R-04 | §9 `mcp-tokens.*`; `mcp.guard.api`, `mcp.authenticate.service` |
-| R-05 | `revisions.access.api`, `publishing.api`, `content-items.api` (promote, demote), `mcp-tokens.api` (tokens and users), `auth.service`, `contract.feature`; `library.uitexts.review.api` (approving UI text needs a signed-in session) |
+| R-05 | `revisions.access.api`, `publishing.api` (publish and rebuild requests), `content-items.api` (promote, demote, previews), `content-items.delete.api`, `content-items.cleanup.api`, `mcp-tokens.api` (tokens and users), `auth.service`, `contract.feature`; `library.uitexts.review.api` (approving UI text needs a signed-in session) |
 | R-06 | §11 `languages.*` |
 | R-07 | §11 `languages.api`, `languages.service`, `languages.status.mcp`; §37 state machine |
 | R-08 | §11 `languages.api`, `languages.write.mcp`, `languages.tools.service`; `seed-language-from-template.feature`; template ports in phonics and library |
@@ -731,3 +734,4 @@ Skipped or focused tests (`.skip`, `.only`) and placeholder scenarios are blocke
 - 2026-12-09 — george dzavashvili — Section 43: the constitution's commit gates now match `CLAUDE.md`, and fast mode is described as the one exception.
 - 2026-12-10 — Bernhard Cena — UI text (Git Issue #43): the five `library.uitexts.*` feature files, the 0033 rollback scenario, the MCP contract's 54 tools, R-47 to R-49 and the rows of R-05, R-09, R-13, R-14, R-15 and R-38; the summary counts and the pass count of the T004 gates at `5242b53`.
 - 2026-12-10 — Bernhard Cena — QA fixes for UI text (T008): `library.uitexts.api` has 19 scenarios and `.review.api` 10; the summary counts.
+- 2026-12-11 — George Dzavashvili — Tokens can't change app-facing content without Publish (Git Issue #83): token-refusal scenarios for rebuild requests, version delete, superseded removal and preview creation; section 15 counts 241 scenarios; the R-05 row names them.

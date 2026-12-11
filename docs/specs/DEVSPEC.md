@@ -1,7 +1,7 @@
 # DEVSPEC — Curious Learning CMS (API)
 
-**Status:** v0.2 (UI text) · **Last updated:** 2026-12-10
-**Trace targets:** PRD v0.2 (R-01…R-49) · UISPEC v0.1 · TESTSPEC v0.3
+**Status:** v0.3 (token writes) · **Last updated:** 2026-12-11
+**Trace targets:** PRD v0.3 (R-01…R-49) · UISPEC v0.1 · TESTSPEC v0.4
 
 This document is the source of truth for how the CMS API (`cl-cms-express-api`) behaves: its stack, configuration,
 access model, stored data, every feature's routes and rules, the formats outside systems depend on, and how it is
@@ -283,10 +283,30 @@ The contract test (`src/shared/http/__tests__/contract.feature`) fails when this
 - Every request re-reads the allowlist (`UserDirectory` in `src/features/users/users.directory.ts`): the user must be
   active, and the session or token must have been created at or after the user's current allowlist entry. The role
   is always read live.
-- Some routes add `requireSession()` themselves under a `signed-in` mount: publish, rollback, promote, demote, and old
-  model publish requests (R-05).
+- Some routes add `requireSession()` themselves under a `signed-in` mount, before the role check: publish, rollback,
+  promote, demote, old-model publish and rebuild requests, deleting a version, removing superseded versions, creating
+  a preview, and approving UI text (R-05).
 - `X-Mock-User` (`src/features/users/users.auth.mock.ts`) is honoured only when `testIdentity` is passed to
   `createApp`; `appOptionsFromEnv` never passes it, so a server process never honours it.
+
+### 6.3.1 What a bearer token can change (Git Issue #83)
+
+The rule: nothing a token does reaches the apps before a signed-in person publishes. A token acts as at most `user`
+(section 6.4), so admin-only routes (schema apps, requirements writes, users) are out of its reach. The writes it can
+still make under a `signed-in` mount, and when they reach the apps:
+
+| Writes a token can make | What changes | Reaches the apps |
+|---|---|---|
+| Uploads (`POST /api/content-items`, upload or edit) | A new version, extracted to create-only pack paths; an engine upload may change engine settings | At the next Publish |
+| Version notes, slugs, engine settings, languages, language app overrides | CMS rows | At the next Publish (or never) |
+| Old-model manifests | CMS rows; no files written | Never |
+| Library text assets, snapshots, UI text import and translations | CMS rows | Never through Publish (UI text never reaches published files) |
+| Gameplay documents (`/api/apps/:id/contents…` writes, `app_contents_*` tools) | Documents and content versions | **At once**, through `/api/public/contents/:id` |
+| Letter pictures, sound and word audio, and grapheme, word and sound deletes (REST and `library_*` tools) | Library rows and media | **At once**, through `/api/public/graphemes/…` and `/api/public/words/…` |
+
+The last two rows are an open decision (Git Issue #83): closing them needs either session-only writes there, which
+would remove MCP tools R-15, R-24 and R-38 require, or public URLs served from published snapshots. They are not
+changed.
 
 ### 6.4 Roles and token caps
 
@@ -885,12 +905,12 @@ Folder `src/features/content-items`. Mount `/api/content-items` (signed-in).
 | POST | `/` (multipart) | any | no | 201 new or 200 replay, `Location: /api/content-items/<id>`, `UploadResult` | see 16.2 |
 | GET | `/?kind&status&engineSlug&langCode` | any | no | 200 `ContentItem[]`, newest first | none |
 | GET | `/superseded` | any | no | 200 `{ scanned, freedBytes, items }` | none |
-| DELETE | `/superseded` | editor | no | 204 | none |
+| DELETE | `/superseded` | editor | yes | 204 | 403 |
 | GET | `/:id` | any | no | 200 | 404 |
 | GET | `/:id/icon` | any | no | 200 PNG, `Cache-Control: private, max-age=300` | 404 no icon |
-| POST | `/:id/previews` `{channel?}` | any | no | 201, `Location: /api/previews/<token>/`, `Preview` | section 17 |
+| POST | `/:id/previews` `{channel?}` | any | yes | 201, `Location: /api/previews/<token>/`, `Preview` | section 17 |
 | PATCH | `/:id` `{versionNotes <=2000}` | editor | no | 200 | 404 |
-| DELETE | `/:id?force=true` | editor | no | 204, or 200 `{item, publicFilesKept: true, message}` when forced on a live version | 404; 409 `VERSION_IS_LIVE` `{liveRevision}` |
+| DELETE | `/:id?force=true` | editor | yes | 204, or 200 `{item, publicFilesKept: true, message}` when forced on a live version | 404; 409 `VERSION_IS_LIVE` `{liveRevision}` |
 | POST | `/:id/promotion` | editor | yes | 200 `{ item, replaced }` (old model) | 403; 404 |
 | POST | `/:id/demotion?dryRun=` | editor | yes | 200 `{ dryRun, item, cascaded }` (old model) | 403; 404; 409 not in production |
 
@@ -961,7 +981,7 @@ Folder `src/features/content-items`. Mount `/api/content-items` (signed-in).
 
 ## 17. Previews (R-20)
 
-Folder `src/features/previews`. Created through `POST /api/content-items/:id/previews`; served at `/api/previews`
+Folder `src/features/previews`. Created through `POST /api/content-items/:id/previews` (any role, session only); served at `/api/previews`
 (public, exempt from the general rate limit).
 
 | Method | Path | Success | Errors |
@@ -1357,7 +1377,7 @@ touches no bucket.
 |---|---|---|---|---|
 | GET | `/` | any | no | 200 `DeliveryStatus` |
 | GET | `/changes` | any | no | 200 `ChangeReport` (uploads, promotions, demotions, manifest updates, new languages since the last publish; `{since: null, changes: null}` before any) |
-| POST | `/rebuild-requests` `{mode: full\|targeted, fresh}` | editor | no | 202, `Location: /api/publishing`, `RebuildState` |
+| POST | `/rebuild-requests` `{mode: full\|targeted, fresh}` | editor | yes | 202, `Location: /api/publishing`, `RebuildState` |
 | POST | `/publish-requests` | editor | yes | 202, `Location: /api/publishing`, `PublishState` |
 
 - `DeliveryStatus` = `{ cms, public (each {backend, artifacts}), baseUrl, publicBaseUrl, cdnEnabled, lastPublishAt,
@@ -1705,3 +1725,4 @@ option (`docs/deploy.md`).
 - 2026-12-07 — george dzavashvili — First draft, describing the code on `main` at `934e6fe`.
 - 2026-12-10 — Bernhard Cena — UI text (Git Issue #43): section 14.3, `/api/ui-texts`, table `ui_texts`, the tool
   `library_list_ui_text_to_translate` (54 tools), migration `0033_ui_texts`.
+- 2026-12-11 — George Dzavashvili — Tokens can't change app-facing content without Publish (Git Issue #83): rebuild requests, version delete, superseded removal and preview creation are session-only; new section 6.3.1 lists what a token can still change.

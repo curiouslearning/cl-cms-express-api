@@ -92,3 +92,29 @@ Feature: Deleting one pack version (spec 035, CLT-213 AC10-AC12)
       | url                                                                |
       | /api/content-items/not-a-uuid                                      |
       | /api/content-items/c0000000-0000-4000-8000-000000000005?force=yes  |
+
+  Scenario Outline: A bearer token cannot delete a version, forced or not (spec 083)
+    Given I use a bearer "<permission>" token owned by "admin@curiouslearning.org"
+    When I DELETE "<url>"
+    Then the response status should be 403
+    And the error code should be "FORBIDDEN"
+    And the error message should mention "requires a signed-in session"
+    When I GET "/api/content-items/c0000000-0000-4000-8000-000000000005"
+    Then the response status should be 200
+
+    Examples:
+      | permission | url                                                                 |
+      | edit       | /api/content-items/c0000000-0000-4000-8000-000000000005             |
+      | edit       | /api/content-items/c0000000-0000-4000-8000-000000000005?force=true  |
+      | upload     | /api/content-items/c0000000-0000-4000-8000-000000000005             |
+
+  Scenario: A bearer token gets the session refusal before any lookup, even for an unknown version (spec 083)
+    Given I use a bearer "edit" token owned by "admin@curiouslearning.org"
+    When I DELETE "/api/content-items/c0000000-0000-4000-8000-0000000000ff"
+    Then the response status should be 403
+    And the error message should mention "requires a signed-in session"
+
+  Scenario: An editor with a real session can still delete a version (spec 083)
+    Given I sign in with a session as an editor
+    When I DELETE "/api/content-items/c0000000-0000-4000-8000-000000000005"
+    Then the response status should be 204

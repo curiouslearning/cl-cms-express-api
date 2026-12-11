@@ -991,7 +991,10 @@ paths:
       summary: "Remove superseded versions with their stored and public files (CLT-213; reconciles all-development; schedules a rebuild)"
       description: >-
         Removes what the preview lists. It also deletes the kept public files of earlier version deletes once no
-        revision in the last 10 uses them.
+        revision in the last 10 uses them. Session only (spec 083): a bearer token gets 403 `FORBIDDEN` ("This action
+        requires a signed-in session").
+      security:
+        - cookieAuth: []
       x-roles: [admin, user]
       responses:
         '204': { description: Removed. }
@@ -1047,6 +1050,10 @@ paths:
         `force=true`. The public files (`static/packs/<id>/`, `static/icons/<id>.png`) stay while any of the last 10
         revisions uses the version; the superseded clean-up deletes them later. A forced delete of a live version
         answers 200 with a message to publish again; every other delete answers 204.
+        Session only (spec 083): a bearer token gets 403 `FORBIDDEN` ("This action requires a signed-in session"),
+        `force` or not, before any lookup.
+      security:
+        - cookieAuth: []
       x-roles: [admin, user]
       parameters:
         - name: force
@@ -1102,6 +1109,10 @@ paths:
       description: |
         Resolves the ZIP set (engine and book from the channel's active versions, language = this item) and returns
         a capability URL. Load `entryUrl` in a sandboxed iframe; it needs no session.
+        Creating one is session only (spec 083): a bearer token gets 403 `FORBIDDEN` ("This action requires a
+        signed-in session").
+      security:
+        - cookieAuth: []
       x-roles: [admin, user, contributor]
       requestBody:
         required: false
@@ -1318,6 +1329,9 @@ paths:
       tags: [publishing]
       operationId: requestRebuild
       summary: Rebuild the CMS bucket (queued and coalesced, never refused while running)
+      description: Session only (spec 083). A bearer token gets 403 `FORBIDDEN` ("This action requires a signed-in session").
+      security:
+        - cookieAuth: []
       x-roles: [admin, user]
       requestBody:
         required: false
