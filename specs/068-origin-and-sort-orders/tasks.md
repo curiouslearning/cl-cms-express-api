@@ -23,7 +23,7 @@ None.
 
 ## Phase 4: User Story 2 — Lists sort the same on every machine (P2)
 
-- [ ] T002 [P] [US2] Languages: `byCode` uses `compareText` in `src/features/languages/languages.repository.ts`;
+- [X] T002 [P] [US2] Languages: `byCode` uses `compareText` in `src/features/languages/languages.repository.ts`;
   scenarios in `src/features/languages/__tests__/languages.order.service.feature` (+ steps) with
   `localeCompare` replaced by a reversed order.
 - [ ] T003 [P] [US2] Engines: `bySlug` and `byEngineThenSlug` use `compareText` in
