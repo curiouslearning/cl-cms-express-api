@@ -65,15 +65,16 @@ export function revisionsTools({ service, personOf, languageExists }: RevisionsT
         annotations: READ,
         requires: 'read',
         handler: async (_ctx, { language }) => {
-          if (language !== undefined && !(await languageExists(language))) {
-            throw withNextStep(new NotFoundError(`Unknown language "${language}"`), 'Check the code with languages_list and call the tool again.');
-          }
           const [{ live, running }, next] = await Promise.all([service.status(), preview()]);
           const mine = <T extends { langCode: string }>(rows: readonly T[]): T[] =>
             language === undefined ? [...rows] : rows.filter((row) => row.langCode === language);
 
           const liveFiles = live === null ? [] : await liveLanguages(live.number);
           const changes = mine(next.pending?.changes ?? []);
+          // A language deleted from the CMS can still be live (and dropped by the next Publish): it is answered too.
+          if (language !== undefined && mine(liveFiles).length === 0 && changes.length === 0 && !(await languageExists(language))) {
+            throw withNextStep(new NotFoundError(`Unknown language "${language}"`), 'Check the code with languages_list and call the tool again.');
+          }
           const changeOf = new Map(changes.map((entry) => [entry.langCode, entry.change]));
           const codes = [...new Set([...mine(liveFiles).map((entry) => entry.langCode), ...changeOf.keys()])].sort();
           const liveOf = new Map(liveFiles.map((entry) => [entry.langCode, entry.appIds]));

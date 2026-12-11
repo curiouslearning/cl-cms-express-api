@@ -74,7 +74,7 @@ its scenarios, its wiring and its catalogue entry cannot be green apart.
   cases, `contracts/revisions_get_status.md` and `data-model.md` name the fields the tool returns (`finishedAt`,
   `startedAt`, `warnings`, `pendingChange`, `pending.changes`), the not-found rule of T007 and the read-consistency
   note.
-- [ ] T007 Missing scenarios and two low findings (QA): write
+- [X] T007 Missing scenarios and two low findings (QA): write
   `src/features/revisions/__tests__/revisions.tools.service.feature` and its `revisions.tools.service.steps.ts`
   (the tool on a fake service): the preview's 422 `V2_INVALID_FILE` gives `pending` null and `pendingError`, the live
   part still answered; any other preview error is `INTERNAL`; a removed publisher is `active: false`, an unknown email

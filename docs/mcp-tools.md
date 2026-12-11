@@ -911,8 +911,13 @@ pendingError }`:
   `changes`, `problems`). When the preview fails with an API error (a 422 `V2_INVALID_FILE`), `pending` is null and
   `pendingError` is `{ code, message }`; the live part is still answered.
 
-With `language`, `languages`, `pending.changes` and `pending.problems` hold that language only. An unknown language is
-`NOT_FOUND` naming `languages_list`; a malformed code or any other field is `VALIDATION`. It writes and records nothing.
+With `language`, `languages`, `pending.changes` and `pending.problems` hold that language only. A language that is
+live but was deleted from the CMS is still answered (the next Publish drops it); a code that is neither in the CMS, nor
+live, nor in the pending changes is `NOT_FOUND` naming `languages_list`; a malformed code or any other field is
+`VALIDATION`. It writes and records nothing. Each call runs a whole preview (the work of `GET /api/revisions/preview`)
+and reads the live revision's files, so it is the costliest read tool; call it once per question. The live part and
+the preview are read one after the other: if a Publish finishes in between, `pending.comparedTo.number` differs from
+`live.number` for that one answer, and calling again gives a consistent one.
 
 ## The upsert workflow
 
