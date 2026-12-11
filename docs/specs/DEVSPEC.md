@@ -1,7 +1,7 @@
 # DEVSPEC — Curious Learning CMS (API)
 
-**Status:** v0.2 (UI text) · **Last updated:** 2026-12-10
-**Trace targets:** PRD v0.2 (R-01…R-49) · UISPEC v0.1 · TESTSPEC v0.3
+**Status:** v0.3 (requirements rules) · **Last updated:** 2026-12-11
+**Trace targets:** PRD v0.3 (R-01…R-49) · UISPEC v0.1 · TESTSPEC v0.4
 
 This document is the source of truth for how the CMS API (`cl-cms-express-api`) behaves: its stack, configuration,
 access model, stored data, every feature's routes and rules, the formats outside systems depend on, and how it is
@@ -1101,18 +1101,22 @@ Folder `src/features/requirements`. Mount `/api/requirements` (signed-in). Every
 
 | Method | Path (after base) | Roles | Success | Errors |
 |---|---|---|---|---|
-| GET | `` | any | 200 list in force | 404 "No requirements for ..." |
+| GET | `` | any | 200 list in force | 404 unknown engine or book; 404 "No requirements for ..." |
 | POST | `` `{note, rules, baseRevision?}` | admin | 201 `VersionView` (no `Location`) | 400; 404 unknown engine or book; 409 `REQUIREMENTS_REVISION_CONFLICT` `{latestRevision}`; 409 concurrent save |
-| GET | `/versions` | any | 200 `{ versions }`, newest first | 404 |
-| GET | `/versions/:revision` | any | 200 | 404 |
-| POST | `/versions/:revision/activate` | admin | 200 | 404 |
-| GET | `/log` | any | 200 `{ entries }` | 404 |
-| GET | `/check?language=` | any | 200 `CheckResult` | 400; 404 |
-| POST | `/dry-run` `{language, rules}` | admin | 200 `CheckResult` (stores nothing) | 400; 404 |
-| POST | `/import` `{formatVersion: 1, note, rules}` | admin | 201 new version or 200 equal to an existing one, body `{...VersionView, created}` | 400; 404 |
+| GET | `/versions` | any | 200 `{ versions }`, newest first | 404 unknown engine or book |
+| GET | `/versions/:revision` | any | 200 | 404 unknown engine or book; 404 "No version N for ..." |
+| POST | `/versions/:revision/activate` | admin | 200 | 404 unknown engine or book; 404 "No version N for ..." |
+| GET | `/log` | any | 200 `{ entries }` | 404 unknown engine or book |
+| GET | `/check?language=` | any | 200 `CheckResult` | 400; 404 unknown engine, book or language |
+| POST | `/dry-run` `{language, rules}` | admin | 200 `CheckResult` (stores nothing) | 400; 404 unknown engine, book or language |
+| POST | `/import` `{formatVersion: 1, note, rules}` | admin | 201 new version or 200 equal to an existing one, body `{...VersionView, created}` | 400; 404 unknown engine or book |
 
 ### 20.2 Rules
 
+- Every route checks the game and book first: an unknown engine is 404 `Unknown engine "<slug>"`, then an unknown
+  book 404 `Unknown book "<book>" for engine "<slug>"`. Only a known engine or book gets the route's own 404s
+  ("No requirements for ...", "No version N for ...") and, for `/check` and `/dry-run`, 404
+  `Unknown language "<code>"`. `ftm`'s built-in draft is no exception: without an `ftm` engine, reading it is 404.
 - Versions are numbered per scope and never updated; `source` is `admin`, `import` or `package`. The active version is
   the latest activation row. Revision 1 activates itself when saved by an admin or imported by hand; package versions
   never activate themselves. Activating the active version logs nothing.
@@ -1185,9 +1189,12 @@ Folder `src/features/language-assets`. Mount `/api/languages` (signed-in, second
 
 - Builds the language's app list and checks each **visible** app against its requirements (engine plus book scope),
   reading the library once. A check that throws an app error becomes status `check-failed`; other errors propagate.
-- The asset set is the union of the keys matched by any successful check and every grapheme and word referenced by
-  live gameplay documents, each once, sorted by key in code-unit order, with `type` and `size` (bytes of its files, or
-  null when unknown). `estimate { bytes, unknownSizes, note }` sums known sizes.
+- The asset set is the union of the keys matched by any successful check (visible apps only) and every grapheme and
+  word that a live gameplay document of the language points at, whichever app the document belongs to; a reference
+  to one sound of a letter counts as the letter. Gameplay documents can point only at graphemes, words and sounds
+  (`REFERENCE_KINDS` in `src/features/apps/apps.definition.ts`), so phonemes, syllables and sentences join the set
+  only through a requirements rule. Each key once, sorted by key in code-unit order, with `type` and `size` (bytes of
+  its files, or null when unknown). `estimate { bytes, unknownSizes, note }` sums known sizes.
 - Per-app results: `{ appId, engine, book, title, status (complete|warnings|blocking|no-requirements|check-failed),
   message, rules }`.
 - `published` is true when the language is `active` and has a visible app.
@@ -1705,3 +1712,6 @@ option (`docs/deploy.md`).
 - 2026-12-07 — george dzavashvili — First draft, describing the code on `main` at `934e6fe`.
 - 2026-12-10 — Bernhard Cena — UI text (Git Issue #43): section 14.3, `/api/ui-texts`, table `ui_texts`, the tool
   `library_list_ui_text_to_translate` (54 tools), migration `0033_ui_texts`.
+- 2026-12-11 — Bernhard Cena — Requirements rules (Git Issue #72): sections 20.1 and 20.2 (reading a list or a version
+  and activating one now name an unknown engine or book, like the other requirements routes) and 22 (what gameplay
+  documents add to a language's asset set). No new route, table or tool.
