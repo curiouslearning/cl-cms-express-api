@@ -1,0 +1,198 @@
+{
+  "schemaVersion": 2,
+  "revision": 1,
+  "langCode": "en",
+  "apps": [
+    {
+      "id": "ftm::en",
+      "engine": "ftm",
+      "book": null,
+      "title": "Feed The Monster (English)",
+      "url": "https://apps.curiouslearning.org/ftm/?cr_lang=en",
+      "orientation": "landscape",
+      "userType": "child",
+      "cacheable": true,
+      "icon": {
+        "path": "static/icons/c0000000-0000-4000-8000-000000000012.png",
+        "size": 99,
+        "sha256": "002500c1c7c87d07fbaa5a88a9279fc03efcac06ba5f60c5cc53a2312c125673"
+      },
+      "packs": [
+        {
+          "kind": "engine",
+          "id": "c0000000-0000-4000-8000-000000000002",
+          "size": 941
+        },
+        {
+          "kind": "lang",
+          "id": "c0000000-0000-4000-8000-000000000012",
+          "size": 59
+        }
+      ]
+    },
+    {
+      "id": "crwp:the-cat::en",
+      "engine": "crwp",
+      "book": "the-cat",
+      "title": "The Cat",
+      "url": "https://apps.curiouslearning.org/crwp/?book=the-cat&lang=en",
+      "orientation": "portrait",
+      "userType": "child",
+      "cacheable": true,
+      "icon": {
+        "path": "static/icons/c0000000-0000-4000-8000-000000000009.png",
+        "size": 99,
+        "sha256": "002500c1c7c87d07fbaa5a88a9279fc03efcac06ba5f60c5cc53a2312c125673"
+      },
+      "packs": [
+        {
+          "kind": "engine",
+          "id": "c0000000-0000-4000-8000-000000000007",
+          "size": 943
+        },
+        {
+          "kind": "core",
+          "id": "c0000000-0000-4000-8000-000000000008",
+          "size": 30
+        },
+        {
+          "kind": "lang",
+          "id": "c0000000-0000-4000-8000-000000000009",
+          "size": 59
+        }
+      ]
+    }
+  ],
+  "assets": [
+    {
+      "key": "en.grapheme.a",
+      "type": "grapheme",
+      "size": 0
+    },
+    {
+      "key": "en.grapheme.b",
+      "type": "grapheme",
+      "size": 0
+    },
+    {
+      "key": "en.grapheme.c",
+      "type": "grapheme",
+      "size": 0
+    },
+    {
+      "key": "en.grapheme.d",
+      "type": "grapheme",
+      "size": 0
+    },
+    {
+      "key": "en.grapheme.e",
+      "type": "grapheme",
+      "size": 0
+    },
+    {
+      "key": "en.grapheme.f",
+      "type": "grapheme",
+      "size": 0
+    },
+    {
+      "key": "en.grapheme.g",
+      "type": "grapheme",
+      "size": 0
+    },
+    {
+      "key": "en.grapheme.h",
+      "type": "grapheme",
+      "size": 0
+    },
+    {
+      "key": "en.grapheme.i",
+      "type": "grapheme",
+      "size": 0
+    },
+    {
+      "key": "en.grapheme.j",
+      "type": "grapheme",
+      "size": 0
+    },
+    {
+      "key": "en.grapheme.k",
+      "type": "grapheme",
+      "size": 0
+    },
+    {
+      "key": "en.grapheme.l",
+      "type": "grapheme",
+      "size": 0
+    },
+    {
+      "key": "en.grapheme.m",
+      "type": "grapheme",
+      "size": 0
+    },
+    {
+      "key": "en.grapheme.n",
+      "type": "grapheme",
+      "size": 0
+    },
+    {
+      "key": "en.grapheme.o",
+      "type": "grapheme",
+      "size": 0
+    },
+    {
+      "key": "en.grapheme.p",
+      "type": "grapheme",
+      "size": 0
+    },
+    {
+      "key": "en.grapheme.q",
+      "type": "grapheme",
+      "size": 0
+    },
+    {
+      "key": "en.grapheme.r",
+      "type": "grapheme",
+      "size": 0
+    },
+    {
+      "key": "en.grapheme.s",
+      "type": "grapheme",
+      "size": 0
+    },
+    {
+      "key": "en.grapheme.t",
+      "type": "grapheme",
+      "size": 0
+    },
+    {
+      "key": "en.grapheme.u",
+      "type": "grapheme",
+      "size": 0
+    },
+    {
+      "key": "en.grapheme.v",
+      "type": "grapheme",
+      "size": 0
+    },
+    {
+      "key": "en.grapheme.w",
+      "type": "grapheme",
+      "size": 0
+    },
+    {
+      "key": "en.grapheme.x",
+      "type": "grapheme",
+      "size": 0
+    },
+    {
+      "key": "en.grapheme.y",
+      "type": "grapheme",
+      "size": 0
+    },
+    {
+      "key": "en.grapheme.z",
+      "type": "grapheme",
+      "size": 0
+    }
+  ]
+}

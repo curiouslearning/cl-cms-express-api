@@ -1,0 +1,27 @@
+{
+  "itemId": "c0000000-0000-4000-8000-000000000007",
+  "version": 1,
+  "patchVersion": "2",
+  "indexRel": "index.html",
+  "files": [
+    {
+      "path": "game.js",
+      "size": 593,
+      "md5": "5262f9977730a9f1800d3ecb3f4be6e1",
+      "sha256": "1ef232bc52447226e84ce4ff27ddf7411f875bbe9a993143df65ed0ab31f3dd3"
+    },
+    {
+      "path": "index.html",
+      "size": 274,
+      "md5": "17de392bca759710e60f02dd73ce3955",
+      "sha256": "00a6df1408dbd6b09cc080be6e81dab2b9999b34cad091549b8659dfdb1239ee"
+    },
+    {
+      "path": "style.css",
+      "size": 76,
+      "md5": "ce55b05296932bc005797caef2f2d776",
+      "sha256": "9a733c9ac6cabfabb1000d66110be7e1167ea178a8ab9f87cf30433a9c92c9d5"
+    }
+  ],
+  "totalBytes": 943
+}

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { TYPED_TEXT } from '@/features/mcp';
 import { GAME_ASSET_TYPES } from '@/shared/data/asset-registry';
 
 /** As the REST routes' `:slug` and `:core` (requirements.routes.ts). */
@@ -17,6 +18,19 @@ export const requirementsCheckInput = z
     coreSlug,
     // As REST's `?language=` (requirements.routes.ts).
     language: z.string().trim().min(1).max(64).describe('The language code to check, as languages_list gives it.'),
+  })
+  .strict();
+
+/** Spec 086: requirements_list_missing takes the check's input and a cap on the failing items named per rule. */
+export const requirementsMissingInput = requirementsCheckInput
+  .extend({
+    maxItemsPerRule: z
+      .number()
+      .int()
+      .min(1)
+      .max(200)
+      .default(50)
+      .describe('At most this many failing items are named per rule (1 to 200, default 50); failingTotal gives the full count.'),
   })
   .strict();
 
@@ -99,4 +113,63 @@ export const requirementsCheckOutput = z.object({
       note: z.string().nullable(),
     }),
   ),
+});
+
+const failedCheck = z.object({
+  type: validationType,
+  severity,
+  measured: z.number().nullable().describe('Characters for maxTextLength, stones for maxStones, null for audioRequired.'),
+});
+
+/** Spec 086: what a game still needs in a language: the check's rules that are not complete, per type and per rule. */
+export const requirementsMissingOutput = z.object({
+  engineSlug: z.string(),
+  coreSlug: z.string().nullable(),
+  languageCode: z.string(),
+  status: z
+    .enum(['complete', 'warnings', 'blocking', 'no-requirements'])
+    .describe("requirements_check's status: complete (nothing missing), warnings, blocking, or no-requirements (no list)."),
+  app: z
+    .object({
+      appKey: z.string(),
+      appId: z.string(),
+      state: z.enum(['on', 'off', 'removed']),
+      visible: z.boolean().describe('True when Publish ships the app: state on and no problems.'),
+      problems: z.array(z.looseObject({ code: z.string() })).describe('What keeps the app from being published (language_apps_list explains them).'),
+    })
+    .nullable()
+    .describe("The language's app entry for the game (language_apps_list), or null when the language has no pack of it."),
+  byType: z
+    .array(
+      z.object({
+        assetType: z.enum(GAME_ASSET_TYPES),
+        short: z
+          .number()
+          .describe("How many more passing items of the type its rules need, summed over them: items failing a blocking check count here until fixed; an upper bound when the type's rules overlap."),
+        missingAudio: z.number().describe('Items of the type (counted once) that fail an audioRequired check: they have no recording, a missing sound.'),
+        failingItems: z.number().describe('Items of the type (counted once) that fail any check.'),
+      }),
+    )
+    .describe('One entry per asset type with a gap, in the order grapheme, phoneme, syllable, word, sentence.'),
+  rules: z
+    .array(
+      z.object({
+        key: z.string(),
+        label: z.string().describe(TYPED_TEXT),
+        assetType: z.enum(GAME_ASSET_TYPES),
+        origin: z.enum(['engine', 'core']),
+        needed: z.number(),
+        matching: z.number(),
+        passing: z.number(),
+        short: z.number().describe('How many more passing items are needed (0 when only failing items are the gap).'),
+        status: z.enum(['warnings', 'blocking']),
+        note: z.string().nullable().describe(`Why the rule matched nothing (its "used by" app no longer exists), or null. It may quote a value: ${TYPED_TEXT}`),
+        failing: z
+          .array(z.object({ key: z.string(), text: z.string().describe(TYPED_TEXT), failed: z.array(failedCheck) }))
+          .describe('Matching items that fail a check, at most maxItemsPerRule of them.'),
+        failingTotal: z.number().describe('How many matching items fail a check in all.'),
+        failingTruncated: z.boolean().describe('True when failing names fewer items than failingTotal.'),
+      }),
+    )
+    .describe("The check's rules that are not complete; complete rules are left out."),
 });

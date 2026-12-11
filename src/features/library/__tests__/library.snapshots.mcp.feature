@@ -60,3 +60,13 @@ Feature: Library snapshot read tools (spec 021, T016)
     Then the result is an error "NOT_FOUND"
     When I call the tool "library_get_snapshot" with {"latest":true,"language":"en"}
     Then the result is an error "NOT_FOUND"
+
+  @tool:library_list_snapshots
+  @tool:library_get_snapshot
+  Scenario: The author follows the token's permission, not its owner's role (spec 070)
+    Given an "edit" token owned by a "contributor"
+    And an admin sends POST "/api/library/snapshots" with {"languageCode":"en"}
+    When I call the tool "library_list_snapshots" with {"language":"en"}
+    Then the result "items.0.createdBy" equals "admin@curiouslearning.org"
+    When I call the tool "library_get_snapshot" with {"latest":true,"language":"en"}
+    Then the result "createdBy" equals "admin@curiouslearning.org"

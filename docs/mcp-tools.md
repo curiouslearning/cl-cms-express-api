@@ -646,10 +646,10 @@ Input `{ id, versionNotes }`: the `PATCH /api/content-items/:id` body plus the v
 
 ### Game asset requirements: reads
 
-The two requirements tools call the requirements service, so they answer what the `GET /api/requirements/...` reads
+The three requirements tools call the requirements service, so they answer what the `GET /api/requirements/...` reads
 answer (PIN P3). An engine's list says what a language's library must have for the game; a book's list holds only its
 additions and replacements on top of its engine's. Versions, the change log, saving, activating, dry runs and imports
-stay REST-only, for admins: an MCP token never acts as an admin. Both tools are open to any token. `savedBy` is the email
+stay REST-only, for admins: an MCP token never acts as an admin. All three are open to any token. `savedBy` is the email
 of the admin who saved a list, as REST shows it (PIN P10).
 
 ### `requirements_get`
@@ -675,6 +675,25 @@ failed). `status` is the worst rule's (`complete`, `warnings`, `blocking`), or `
 engine nor the book has a list: an answer, not an error. An unknown engine, book or language is `NOT_FOUND`. It stores
 nothing.
 
+### `requirements_list_missing`
+
+- **Requires**: `read`
+- **Annotations**: readOnly=true, destructive=false, idempotent=true
+
+Input `{ engineSlug, coreSlug?, language, maxItemsPerRule? }` (`maxItemsPerRule` 1 to 200, default 50). What a game
+still needs in a language (spec 086, issue #86): the same check as `requirements_check`, focused on the gaps. Returns
+`{ engineSlug, coreSlug, languageCode, status, app, byType, rules }`. `rules` holds only the rules that are not
+`complete`, each with `needed`, `matching`, `passing`, `short`, `status`, `note` and at most `maxItemsPerRule` of its
+failing items (`failing`, each `{ key, text, failed }`), with `failingTotal` and `failingTruncated`. `byType` sums them
+per asset type: `short`, the passing items its rules still need (an item that fails a blocking check is not passing,
+so fixing it lowers `short`; a sum over the type's rules, so an upper bound when they overlap), `missingAudio` (items
+that fail an `audioRequired` check: no recording, a missing sound) and `failingItems`, each item counted once. Sounds
+are phonemes, and an item's missing recording is a missing sound. A rule's `note` says why it matched nothing and may
+quote text a person typed. `app` is the language's app entry for the game (`appKey`, `appId`, `state`, `visible`, `problems`, as
+`language_apps_list` shows it), or null when the language has no pack of the game. No requirement rule checks images,
+so none are reported. The answers follow whichever assets count for a language's games, a rule still being settled in
+issue #72; the tool does not change it. Errors as `requirements_check`; no list is `no-requirements` with no rules.
+
 ### Game developer spec
 
 The game developer spec (CLT-131) is Markdown in this repository, `docs/game-developer-spec/`, served publicly at
@@ -689,7 +708,8 @@ its version (the spec's section 15).
 - **Requires**: `read`
 - **Annotations**: readOnly=true, destructive=false, idempotent=true
 
-Input `{ id? }`: `game-developer-spec` (the default) or `asset-requirements`. Returns `{ id, title, version, updated,
+Input `{ id? }`: `game-developer-spec` (the default), `asset-requirements` or `parent-app-contract` (how the parent
+app reads the published Manifest v2 files, issue #87). Returns `{ id, title, version, updated,
 url, markdown, documents }`: the document's front matter fields, its absolute public URL (`PUBLIC_API_BASE`, else the
 `/api/mcp` request's origin), its whole Markdown (each document is kept below half of `MCP_MAX_RESULT_BYTES`'s default,
 so it is never cut), and every document's `{ id, title, version, updated, bytes, url }`. An unknown id is `NOT_FOUND`
@@ -884,6 +904,40 @@ Input `{ language, appKey }`. Deletes the app's row of overrides (`DELETE /api/l
 its state goes back to `on`, its title to the default and its saved order away. The saved values are not kept anywhere.
 Returns the app list after it (REST answers `204`). An app with no row that is in the list is reset without change; a
 key that is neither in the list nor has a row is `NOT_FOUND`.
+
+### Publish status
+
+The publish status tool (spec 085, issue #85) calls the revisions service the `/api/revisions` routes use, so it
+answers what `GET /api/revisions/live` and `GET /api/revisions/preview` answer. It is read-only and open to any token:
+Publish and rollback stay session-only REST routes that a person starts in the CMS, and the revisions feature has no
+write tool. People are shown as `{ userId, role, active }` (from the users table, removed users included; null for an
+email the CMS does not know), never by email. App titles are text a person typed, and the descriptions say so.
+
+### `revisions_get_status`
+
+- **Requires**: `read`
+- **Annotations**: readOnly=true, destructive=false, idempotent=true
+
+Input `{ language? }` (a language code, trimmed and lower-cased). Returns `{ live, running, languages, pending,
+pendingError }`:
+
+- `live`: the live revision (`number`, `startedAt`, `finishedAt`, `publishedBy`, `rollbackOf`, `summary`, `warnings`),
+  or null before the first Publish. `running`: a Publish or rollback running now (`number`, `startedAt`, `releasesAt`,
+  `startedBy`), or null.
+- `languages`: each language of the live revision's files (`live: { revision, appIds }`: every Publish rewrites every
+  published language's file, so each live language is live at the live revision) and each language the next Publish
+  would add (`live: null`), by code, with `pendingChange` (`added`, `dropped`, `changed` or null).
+- `pending`: the preview, as `GET /api/revisions/preview` answers it (`comparedTo`, `summary`, `anythingToPublish`,
+  `changes`, `problems`). When the preview fails with an API error (a 422 `V2_INVALID_FILE`), `pending` is null and
+  `pendingError` is `{ code, message }`; the live part is still answered.
+
+With `language`, `languages`, `pending.changes` and `pending.problems` hold that language only. A language that is
+live but was deleted from the CMS is still answered (the next Publish drops it); a code that is neither in the CMS, nor
+live, nor in the pending changes is `NOT_FOUND` naming `languages_list`; a malformed code or any other field is
+`VALIDATION`. It writes and records nothing. Each call runs a whole preview (the work of `GET /api/revisions/preview`)
+and reads the live revision's files, so it is the costliest read tool; call it once per question. The live part and
+the preview are read one after the other: if a Publish finishes in between, `pending.comparedTo.number` differs from
+`live.number` for that one answer, and calling again gives a consistent one.
 
 ## The upsert workflow
 

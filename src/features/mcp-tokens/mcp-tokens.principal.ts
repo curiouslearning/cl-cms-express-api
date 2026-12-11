@@ -1,6 +1,6 @@
 import { lowerRole, type CurrentUser, type RequestHeaders, type Role } from '@/shared/auth/auth';
 import type { McpTokenRecord, McpTokensRepository } from './mcp-tokens.repository';
-import { hashToken } from './mcp-tokens.service';
+import { hashToken, tokenEnd } from './mcp-tokens.service';
 import { MCP_TOKEN_PREFIX, type TokenPermission } from './mcp-tokens.types';
 
 /** An `edit` token acts as an editor (`user`), an `upload` token as a contributor. */
@@ -30,15 +30,22 @@ export interface TokenPrincipalDeps {
   findAllowlisted: (email: string) => Promise<{ id: string; email: string; role: Role; createdAt: Date } | undefined>;
   /** Only the MCP endpoint's resolver gets this: the REST bearer strategy keeps refusing delegated tokens. */
   delegated?: DelegatedTokens | undefined;
+  /** The clock that decides whether a token has ended (spec 070); the real one by default. */
+  now?: (() => Date) | undefined;
 }
 
 export type TokenPrincipalOutcome = { kind: 'none' } | { kind: 'invalid' } | { kind: 'principal'; principal: TokenPrincipal };
 
-/** A stored token of a still-allowlisted owner, made since their current entry, as a principal; null otherwise. */
+/**
+ * A stored, unended token of a still-allowlisted owner, made since their current entry, as a principal; null otherwise.
+ * Every bearer path goes through here (REST strategy, MCP resolver, connector verifier), so an ended token fails all.
+ */
 const principalOf = async (
   token: McpTokenRecord | undefined,
   findAllowlisted: TokenPrincipalDeps['findAllowlisted'],
+  now: () => Date = () => new Date(),
 ): Promise<TokenPrincipal | null> => {
+  if (token && tokenEnd(token).getTime() <= now().getTime()) return null;
   const owner = token && (await findAllowlisted(token.ownerEmail));
   // A token older than its owner's current entry was made before a removal and does not come back with a re-add.
   if (!token || !owner || token.createdAt.getTime() < owner.createdAt.getTime()) return null;
@@ -53,7 +60,7 @@ const principalOf = async (
  * The one place a bearer header becomes a token, its permission and its owner, re-checked on every request.
  * `none` = no Authorization header; `invalid` = a header that names no usable token.
  */
-export function resolveTokenPrincipal({ repository, findAllowlisted, delegated }: TokenPrincipalDeps) {
+export function resolveTokenPrincipal({ repository, findAllowlisted, delegated, now }: TokenPrincipalDeps) {
   const findToken = async (raw: string): Promise<McpTokenRecord | undefined> => {
     if (delegated && raw.startsWith(delegated.prefix)) {
       const id = await delegated.tokenIdOf(raw);
@@ -65,7 +72,7 @@ export function resolveTokenPrincipal({ repository, findAllowlisted, delegated }
     const header = headers.get('authorization');
     if (!header) return { kind: 'none' };
     const raw = /^Bearer\s+(\S+)$/i.exec(header.trim())?.[1];
-    const principal = raw === undefined ? null : await principalOf(await findToken(raw), findAllowlisted);
+    const principal = raw === undefined ? null : await principalOf(await findToken(raw), findAllowlisted, now);
     return principal ? { kind: 'principal', principal } : { kind: 'invalid' };
   };
 }
@@ -82,18 +89,18 @@ export function createTokenPrincipalResolver(deps: TokenPrincipalDeps): (headers
 export interface TokenVerifier {
   /** A raw `crmcp_` token (as pasted by a member) → its id, or null when it is not a usable token. */
   verifyRaw: (raw: string) => Promise<{ tokenId: string } | null>;
-  /** Whether the token still exists and its owner is still on the allowlist. */
+  /** Whether the token still exists, has not ended, and its owner is still on the allowlist. */
   isActive: (tokenId: string) => Promise<boolean>;
 }
 
 /** For features that bind their own credentials to an MCP token (spec 025), without reading its internals. */
-export function createTokenVerifier({ repository, findAllowlisted }: Omit<TokenPrincipalDeps, 'delegated'>): TokenVerifier {
+export function createTokenVerifier({ repository, findAllowlisted, now }: Omit<TokenPrincipalDeps, 'delegated'>): TokenVerifier {
   return {
     verifyRaw: async (raw) => {
       if (!raw.startsWith(MCP_TOKEN_PREFIX)) return null;
-      const principal = await principalOf(await repository.findByHash(hashToken(raw)), findAllowlisted);
+      const principal = await principalOf(await repository.findByHash(hashToken(raw)), findAllowlisted, now);
       return principal ? { tokenId: principal.tokenId } : null;
     },
-    isActive: async (tokenId) => (await principalOf(await repository.findById(tokenId), findAllowlisted)) !== null,
+    isActive: async (tokenId) => (await principalOf(await repository.findById(tokenId), findAllowlisted, now)) !== null,
   };
 }

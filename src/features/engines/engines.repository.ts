@@ -1,3 +1,4 @@
+import { compareText } from '@/shared/data/collation';
 import type { coresTable, coreSlugsTable, enginesTable, engineSlugsTable } from './engines.schema';
 
 // Stored records are the table rows (constitution II); `seq` is the Postgres insertion order, never exposed.
@@ -9,10 +10,10 @@ export type CoreSlugReservationRecord = typeof coreSlugsTable.$inferSelect;
 /** The engine settings an editor may change in place (PATCH /api/engines/:slug). */
 export type EnginePatch = Partial<Pick<EngineRecord, 'orientation' | 'cacheable'>>;
 
-/** List order shared by every implementation (locale-aware, like the mock always sorted). */
-export const bySlug = (a: { slug: string }, b: { slug: string }): number => a.slug.localeCompare(b.slug);
+/** List order shared by every implementation: the root collation, never the host's locale (spec 068). */
+export const bySlug = (a: { slug: string }, b: { slug: string }): number => compareText(a.slug, b.slug);
 export const byEngineThenSlug = (a: CoreSlugReservationRecord, b: CoreSlugReservationRecord): number =>
-  a.engineSlug.localeCompare(b.engineSlug) || bySlug(a, b);
+  compareText(a.engineSlug, b.engineSlug) || bySlug(a, b);
 
 /**
  * Data-access port for engines, their cores and slug reservations.
