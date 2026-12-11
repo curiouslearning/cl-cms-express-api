@@ -86,7 +86,7 @@ its scenarios, its wiring and its catalogue entry cannot be green apart.
 
 - [X] T008 `docs/specs/DEVSPEC.md` section 25.5: T007's not-found rule (a live or pending language is answered by code);
   version v0.3 kept (same pull request), date, change-log line.
-- [ ] T009 `docs/specs/TESTSPEC.md` section 24: `revisions.tools.service.feature` (6 scenarios, R-32, R-33, R-38) and
+- [X] T009 `docs/specs/TESTSPEC.md` section 24: `revisions.tools.service.feature` (6 scenarios, R-32, R-33, R-38) and
   the count (142); change-log line.
 
 ## Dependencies

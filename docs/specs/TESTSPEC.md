@@ -396,7 +396,7 @@ All pure module checks.
 | `v2-publish.errors.feature` | 9 (3 outlines) | test | R-31 |
 | `v2-publish.generate.feature` | 29 (4 outlines) | test | R-28, R-31, R-32 |
 
-## 24. Revisions: publish, preview, history, rollback (R-05, R-32, R-33, R-34, R-38) · 136 scenarios [auto]
+## 24. Revisions: publish, preview, history, rollback (R-05, R-32, R-33, R-34, R-38) · 142 scenarios [auto]
 
 The v2 (current) publish model.
 
@@ -414,6 +414,7 @@ The v2 (current) publish model.
 | `revisions.service.feature` | 31 (2 outlines) | test | R-28, R-32 |
 | `revisions.snapshot.feature` | 4 | test | R-32 |
 | `revisions.start.feature` | 5 | test | R-32 |
+| `revisions.tools.service.feature` | 6 | test | R-32, R-33, R-38 |
 
 The CDN purge is checked only against the recording purger in `test-app.ts` (what was asked, and a failure switch).
 
@@ -733,3 +734,4 @@ Skipped or focused tests (`.skip`, `.only`) and placeholder scenarios are blocke
 - 2026-12-10 — Bernhard Cena — UI text (Git Issue #43): the five `library.uitexts.*` feature files, the 0033 rollback scenario, the MCP contract's 54 tools, R-47 to R-49 and the rows of R-05, R-09, R-13, R-14, R-15 and R-38; the summary counts and the pass count of the T004 gates at `5242b53`.
 - 2026-12-10 — Bernhard Cena — QA fixes for UI text (T008): `library.uitexts.api` has 19 scenarios and `.review.api` 10; the summary counts.
 - 2026-12-11 — George Dzavashvili — MCP publish status (issue #85): `revisions.mcp.feature` (6 scenarios) in section 24, the MCP contract's 55 tools.
+- 2026-12-11 — George Dzavashvili — MCP publish status QA (issue #85): `revisions.tools.service.feature` (6 scenarios) in section 24 (142).
