@@ -65,7 +65,7 @@ None.
 
 - [X] T003 [P] [US2] Rewrite the "Rate limits" and "Not in this version" paragraphs of the `info.description` in
   `docs/openapi.yaml` (research R6); nothing below `info.description` changes; version stays `0.4.0`.
-- [ ] T004 [P] [US2] In `README.md`: the Operations "Rate limits" bullet (OAuth client bucket, MCP exemption and
+- [X] T004 [P] [US2] In `README.md`: the Operations "Rate limits" bullet (OAuth client bucket, MCP exemption and
   per-owner limits), the Operations "CI/CD" bullet (the boot check), "Public content" (uploads and Publish write to
   it), and "Backfilling packs" (an operator with access to the test VM, not a person).
 

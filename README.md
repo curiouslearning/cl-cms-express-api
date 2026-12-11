@@ -36,14 +36,19 @@ is annotated in `.env.example`; where to get each value (local and production) i
   logged.
 - **Health**: `GET /health/live` (and `/health`) is liveness. `GET /health/ready` checks the object store and, with
   `DATA_SOURCE=postgres`, the database (`select 1`, 2 s timeout), and answers 503 when one fails or while draining.
-- **Rate limits** (per IP per minute, per instance): 300 for `/api/*` (previews exempt); 10 for sign-in plus token
-  creation. Responses carry `RateLimit-*` headers; over the limit the answer is 429 with `Retry-After`.
+- **Rate limits** (per minute, per instance): 300 per IP for `/api/*` (previews, `/api/mcp` and the OAuth client
+  calls exempt: they have their own); 10 per IP for sign-in, token creation and the token paste on the OAuth authorize
+  page; 60 per IP for OAuth client registration, token and revocation (`RATE_LIMIT_OAUTH_MAX`); `/api/mcp` 120 POSTs
+  and 30 write tool calls per token owner. Responses carry `RateLimit-*` headers; over the limit the answer is 429
+  with `Retry-After`.
 - **Shutdown**: SIGTERM/SIGINT drains (readiness 503, `Connection: close`), lets in-flight requests finish within
   `SHUTDOWN_TIMEOUT_MS`, then exits. A second signal exits at once.
 - **Container**: `docker build -t cl-cms-api .` then `docker run -p 127.0.0.1:5713:3000 -e ALLOW_MOCK_AUTH=true cl-cms-api`.
   The image is multi-stage on `node:22-bookworm-slim` and runs as `node`, with a `HEALTHCHECK` on `/health/live`.
   Mock auth must be allowed explicitly because the image runs with `NODE_ENV=production`.
-- **CI/CD**: GitHub Actions (`.github/workflows/`) runs the gates on every pull request into `main`. A push to `main`
+- **CI/CD**: GitHub Actions (`.github/workflows/`) runs the gates on every pull request into `main`, including
+  `scripts/ci/boot-check.sh`, which builds, boots `dist/server.js` on the mock data source and checks `/health/live`
+  and `/health/ready` (run it locally the same way; `BOOT_CHECK_PORT` defaults to 5719). A push to `main`
   publishes the image and asks cl-cms-infra-tofu to pin it for the test VM, whose merge deploys it. Dev and prod are
   placeholders. How it fits: [`docs/deploy.md`](docs/deploy.md) and cl-cms-infra-tofu `docs/ENV-PIPELINE.md`.
 
@@ -105,7 +110,7 @@ npm run db:backfill-packs -- [--dry-run] [--deployment <name>]      # from a che
 - Run one at a time per environment. Items are done one after the other; each stored ZIP is held in memory and in a
   temporary file while it is extracted.
 
-**On test (a Miguel action: it needs the VM's database and buckets).** After deploying an image that has the command
+**On test (an operator with access to the test VM: it needs the VM's database and buckets).** After deploying an image that has the command
 and migrating, run it in the stack's one-off `migrate` container, which has the API's settings and the VM's
 credentials. The database is marked, so both runs carry `--deployment test`. Dry run first, read the report, then the
 real run:
@@ -224,7 +229,9 @@ PNG icon per language pack. Tests use the in-memory store.
 **Public content (spec 027)** has its own store, `contentObjects`, separate from the uploads: the v2 files, packs and
 icons the app reads without credentials. With `local` it is the fixed folder `data/content` (git-ignored); with `gcs`
 it is the public bucket `GCS_CONTENT_BUCKET`, readable at `CONTENT_PUBLIC_BASE_URL` (both required with `gcs`, set
-per environment by OpenTofu). Nothing writes to it yet (CLT-204).
+per environment by OpenTofu). Two things write to it: uploads (each pack extracted under `static/packs/<id>/` and the
+language pack icon under `static/icons/`, spec 028) and Publish or rollback (the v2 files under `static/v2/`, spec
+032), plus the one-off `backfill-packs` below, which writes what an upload would.
 
 **Uploads** go to `POST /api/content-items` (multipart, `kind=engine|core|lang`, optional `Idempotency-Key`
 header). **Phonics files** are `PUT` as the multipart field `file` (≤ 5 MB; images PNG/JPEG/WebP, audio
