@@ -109,3 +109,75 @@ Feature: Requirements read tools: a game's list in force and its check in one la
       | {"engineSlug":"ftm"}                                |
       | {"engineSlug":"ftm","language":""}                  |
       | {"engineSlug":"ftm","language":"en","rules":[]}     |
+
+  # Spec 086 (issue #86): what a game still needs in a language, from the same check, with the language's app entry.
+
+  @tool:requirements_list_missing
+  Scenario: Any token can list it; it is read-only and its description names issue #72 and images
+    Given an "upload" token owned by a "contributor"
+    When I list the tools
+    Then the listed tool "requirements_list_missing" should be annotated read-only
+    And the listed tool "requirements_list_missing" should be annotated idempotent
+    And the listed tool "requirements_list_missing" should not be annotated destructive
+    And the listed tool "requirements_list_missing" description should include "#72"
+    And the listed tool "requirements_list_missing" description should include "images"
+
+  @tool:requirements_list_missing
+  Scenario: FTM English: the gaps of GET /api/requirements/ftm/check?language=en, with FTM's app entry
+    Given an "upload" token owned by a "contributor"
+    When I call the tool "requirements_list_missing" with {"engineSlug":"ftm","language":"en"}
+    Then the gaps in the result agree with the REST check of GET "/api/requirements/ftm/check?language=en"
+    And the result "languageCode" equals "en"
+    And the result "coreSlug" equals null
+    And the result "app.appKey" equals "ftm"
+    And the result "byType" equals [{"assetType":"grapheme","short":32,"missingAudio":26,"failingItems":26},{"assetType":"word","short":180,"missingAudio":0,"failingItems":0}]
+
+  @tool:requirements_list_missing
+  Scenario: At most maxItemsPerRule failing items per rule, with the full count
+    Given an "upload" token owned by a "contributor"
+    When I call the tool "requirements_list_missing" with {"engineSlug":"ftm","language":"en","maxItemsPerRule":1}
+    Then the gaps in the result agree with the REST check of GET "/api/requirements/ftm/check?language=en"
+    And the result "rules.0.failing" has 1 item
+    And the result "rules.0.failingTotal" equals 26
+    And the result "rules.0.failingTruncated" equals true
+
+  @tool:requirements_list_missing
+  Scenario Outline: A game, or a book, without any list answers no-requirements with no gaps
+    Given an "upload" token owned by a "contributor"
+    When I call the tool "requirements_list_missing" with <input>
+    Then the result "status" equals "no-requirements"
+    And the result "rules" has 0 items
+    And the result "byType" has 0 items
+
+    Examples:
+      | input                                                        |
+      | {"engineSlug":"crwp","language":"en"}                        |
+      | {"engineSlug":"crwp","coreSlug":"the-cat","language":"en"}   |
+
+  @tool:requirements_list_missing
+  Scenario Outline: Missing data: an unknown engine, book or language is NOT_FOUND with a next step
+    Given an "upload" token owned by a "contributor"
+    When I call the tool "requirements_list_missing" with <input>
+    Then the result is an error "NOT_FOUND"
+    And the error message should include "languages_list"
+
+    Examples:
+      | input                                                           |
+      | {"engineSlug":"ftm","language":"xx"}                            |
+      | {"engineSlug":"nope","language":"en"}                           |
+      | {"engineSlug":"crwp","coreSlug":"no-such-book","language":"en"} |
+
+  @tool:requirements_list_missing
+  Scenario Outline: Missing data: a missing language, a bad cap, or anything else, is a VALIDATION error
+    Given an "upload" token owned by a "contributor"
+    When I call the tool "requirements_list_missing" with <input>
+    Then the result is an error "VALIDATION"
+
+    Examples:
+      | input                                                        |
+      | {"engineSlug":"ftm"}                                         |
+      | {"engineSlug":"","language":"en"}                            |
+      | {"engineSlug":"ftm","language":"en","maxItemsPerRule":0}     |
+      | {"engineSlug":"ftm","language":"en","maxItemsPerRule":201}   |
+      | {"engineSlug":"ftm","language":"en","maxItemsPerRule":1.5}   |
+      | {"engineSlug":"ftm","language":"en","rules":[]}              |

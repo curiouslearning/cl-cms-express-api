@@ -381,6 +381,38 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
     expect(pick((result as { structuredContent?: unknown } | undefined)?.structuredContent, dotted)).toEqual(response.body);
   });
 
+  /** Spec 086: requirements_list_missing keeps the REST check's rules that are not complete, each capped, and agrees on every count. */
+  then(/^the gaps in the result agree with the REST check of GET "(.*)"$/, async (url: string) => {
+    const response = await as(ctx.app, 'admin').get(fill(url));
+    expect(response.status).toBe(200);
+    type Failure = { key: string; text: string; failed: unknown[] };
+    type Rule = { key: string; assetType: string; status: string; short: number; failures: Failure[]; allMustPass: boolean; replaces: boolean; note: string | null };
+    const check = response.body as { status: string; engineSlug: string; rules: Rule[] };
+    const answer = (result as { structuredContent?: unknown } | undefined)?.structuredContent as {
+      status: string;
+      engineSlug: string;
+      rules: { key: string; failing: Failure[]; failingTotal: number; failingTruncated: boolean }[];
+      byType: { assetType: string; short: number }[];
+    };
+    expect(answer.status).toBe(check.status);
+    expect(answer.engineSlug).toBe(check.engineSlug);
+    const gaps = check.rules.filter((rule) => rule.status !== 'complete');
+    expect(answer.rules.map((rule) => rule.key)).toEqual(gaps.map((rule) => rule.key));
+    answer.rules.forEach((rule, index) => {
+      const gap = gaps[index];
+      if (gap === undefined) throw new Error(`no REST rule for ${rule.key}`);
+      const { failures, allMustPass: _all, replaces: _replaces, ...counts } = gap;
+      expect(rule).toMatchObject(counts);
+      expect(rule.failingTotal).toBe(failures.length);
+      expect(rule.failing).toEqual(failures.slice(0, rule.failing.length).map(({ key, text, failed }) => ({ key, text, failed })));
+      expect(rule.failingTruncated).toBe(rule.failing.length < failures.length);
+    });
+    for (const type of answer.byType) {
+      expect(type.short).toBe(gaps.filter((rule) => rule.assetType === type.assetType).reduce((sum, rule) => sum + rule.short, 0));
+    }
+    expect(answer.byType.map((type) => type.assetType).sort()).toEqual([...new Set(gaps.map((rule) => rule.assetType))].sort());
+  });
+
   // ---- Publishing, for the inventory tools' live fields (CLT-159): the set-up the REST revisions scenarios use ----
   /** The newest version of a slot without a book, as the spec 029 builder picks it. */
   const newestPack = async (kind: 'engine' | 'lang', engine: string, lang?: string): Promise<ContentItemRecord> => {

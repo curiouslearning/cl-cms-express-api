@@ -482,7 +482,8 @@ export function buildCms({
   });
 
   // CLT-159: the requirements read tools (the list in force and its check); every write stays REST-only, for admins.
-  mcp.register(requirementsTools(requirements));
+  // Spec 086: the gaps tool adds the language's app entry, from the spec 029 builder below (read when called).
+  mcp.register(requirementsTools(requirements, { appOf: async (code, appKey) => (await languageApps.build(code)).apps.find((app) => app.appKey === appKey) }));
 
   // The spec 029 builder: the apps each language publishes, for Publish and for the asset sets.
   const languageApps = createLanguageAppsBuilder({ contentItems: repos.contentItems, engines: repos.engines, overrides: repos.languageAppOverrides });

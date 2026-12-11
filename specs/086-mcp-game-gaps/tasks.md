@@ -38,7 +38,7 @@ None: the tool reuses the requirements service, the language apps builder and th
 
 One task: the contract test fails for a registered tool without a catalogue entry and a tagged scenario.
 
-- [ ] T002 [US1] [US2] [US3] Write the `@tool:requirements_list_missing` scenarios in
+- [X] T002 [US1] [US2] [US3] Write the `@tool:requirements_list_missing` scenarios in
   `src/features/requirements/__tests__/requirements.mcp.feature` (listed read-only with #72 in its description; FTM
   English agrees with the REST check, app `ftm`; crwp is `no-requirements` with no rules; `maxItemsPerRule: 1` caps;
   unknown engine, book or language `NOT_FOUND` naming `languages_list`; bad input `VALIDATION`), the step "the gaps in

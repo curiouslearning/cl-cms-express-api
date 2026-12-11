@@ -1,7 +1,15 @@
 import { defineTool, withNextStep, type ToolModule } from '@/features/mcp';
 import { NotFoundError } from '@/shared/http/errors';
 import type { RequirementsService } from '../requirements.service';
-import { requirementListOutput, requirementsCheckInput, requirementsCheckOutput, requirementsScopeInput } from './requirements.tool-schemas';
+import { toGaps, type GameApp } from './requirements.gaps';
+import {
+  requirementListOutput,
+  requirementsCheckInput,
+  requirementsCheckOutput,
+  requirementsMissingInput,
+  requirementsMissingOutput,
+  requirementsScopeInput,
+} from './requirements.tool-schemas';
 
 const READ = { readOnlyHint: true, destructiveHint: false, idempotentHint: true } as const;
 
@@ -19,7 +27,14 @@ const steered = async <T>(call: Promise<T>, nextStep: string): Promise<T> => {
  * The requirements read tools (CLT-159, PIN P3: the list in force and its check in one language; versions, the log and
  * every write stay REST-only, for admins). They answer what the REST reads answer for the same engine, book and language.
  */
-export function requirementsTools(service: Pick<RequirementsService, 'get' | 'check'>): ToolModule {
+export interface RequirementsToolsPorts {
+  /** Spec 086: the language's app entry for a game (`<engine>` or `<engine>:<book>`), or undefined when it has none. */
+  appOf: (language: string, appKey: string) => Promise<GameApp | undefined>;
+}
+
+const CHECK_NEXT_STEP = 'Check the engine and book with engines_list and engines_list_cores, and the language code with languages_list.';
+
+export function requirementsTools(service: Pick<RequirementsService, 'get' | 'check'>, ports: RequirementsToolsPorts): ToolModule {
   return {
     tools: [
       defineTool({
@@ -51,8 +66,23 @@ export function requirementsTools(service: Pick<RequirementsService, 'get' | 'ch
         handler: (_ctx, { engineSlug, coreSlug, language }) =>
           steered(
             service.check({ engineSlug, coreSlug: coreSlug ?? null }, language),
-            'Check the engine and book with engines_list and engines_list_cores, and the language code with languages_list.',
+            CHECK_NEXT_STEP,
           ),
+      }),
+      defineTool({
+        name: 'requirements_list_missing',
+        title: 'What a game is missing in a language',
+        description:
+          "What a language's library still lacks for a game engine, or one of its books: requirements_check focused on the gaps. Per asset type (grapheme, phoneme, syllable, word, sentence) how many more items are needed, how many have no recording (a missing sound) and how many fail a check; per rule that is not complete, the items that fail (at most maxItemsPerRule each); and the language's app entry for the game (on, visible, problems). No requirement rule checks images, so none are reported. The answers depend on which assets count for a language's games, a rule still being settled in issue #72. Stores nothing.",
+        inputSchema: requirementsMissingInput,
+        outputSchema: requirementsMissingOutput,
+        annotations: READ,
+        requires: 'read',
+        handler: async (_ctx, { engineSlug, coreSlug, language, maxItemsPerRule }) => {
+          const check = await steered(service.check({ engineSlug, coreSlug: coreSlug ?? null }, language), CHECK_NEXT_STEP);
+          const app = await ports.appOf(check.languageCode, coreSlug === undefined ? engineSlug : `${engineSlug}:${coreSlug}`);
+          return toGaps(check, app === undefined ? null : { appKey: app.appKey, appId: app.appId, state: app.state, visible: app.visible, problems: app.problems }, maxItemsPerRule);
+        },
       }),
     ],
   };
