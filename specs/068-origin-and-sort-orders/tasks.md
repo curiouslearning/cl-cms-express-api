@@ -37,7 +37,7 @@ None.
   status, date, change log.
 - [X] T006 Update `docs/specs/DEVSPEC.md`: 6.1 (middleware order), 6.3 (the check), 6.7 (trusted origins), orders in
   12, 15, 19; status, date, change log.
-- [ ] T007 Update `docs/specs/TESTSPEC.md`: the new feature files in sections 10/31, 11, 14, 18, the R-05 row;
+- [X] T007 Update `docs/specs/TESTSPEC.md`: the new feature files in sections 10/31, 11, 14, 18, the R-05 row;
   status, date, change log.
 
 `docs/specs/UISPEC.md` is unchanged (no screen changes).
