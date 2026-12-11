@@ -1,7 +1,7 @@
 # TESTSPEC — Curious Learning CMS (API)
 
-**Status:** v0.9 (boot check) · **Last updated:** 2026-12-11
-**Trace targets:** PRD v0.8 · DEVSPEC v0.8 · UISPEC v0.1
+**Status:** v0.10 (parent app reading contract) · **Last updated:** 2026-12-11
+**Trace targets:** PRD v0.9 · DEVSPEC v0.9 · UISPEC v0.1
 
 This document is the source of truth for how the API's requirements are checked: which tests exist, where they live,
 how to run them, which requirement (R-01 to R-49, defined in the PRD) each test group checks, which checks are done by
@@ -16,13 +16,13 @@ section says so. Scenario counts below were taken with `grep -cE '^\s*(Scenario|
 
 ## 1. Summary [auto]
 
-| Item | Value at `5242b53` |
+| Item | Value at the merge of `develop` (`439ef44`) into #97 |
 |---|---|
 | Test runner | Jest 30 with `ts-jest`, scenarios written in Gherkin and bound with `jest-cucumber` 4 |
 | HTTP driver | `supertest` against the whole Express app (`createAppWithCms` in `src/app.ts`) |
-| Feature files | 247 (`src/**/__tests__/*.feature`; none under `test/`) |
-| Scenario lines | 2707, of which 390 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
-| Step files | 272 `*.steps.ts`: 234 run in `npm test`, 129 run in `npm run test:db` (some run in both) |
+| Feature files | 256 (`src/**/__tests__/*.feature`; none under `test/`) |
+| Scenario lines | 2791, of which 401 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
+| Step files | 281 `*.steps.ts`: 243 run in `npm test`, 131 run in `npm run test:db` (some run in both) |
 | Coverage gate | 80% global branches, functions, lines and statements, in both `jest.config.ts` and `jest.db.config.ts` |
 | CI | `.github/workflows/ci.yml`: four check jobs `gates`, `test-db`, `ci-scripts`, `workflows` |
 
@@ -472,13 +472,21 @@ tagged `@tool:<name>`, and the reverse; no tool may promote, demote, publish, up
 | `mcp-oauth.repository.feature` | 9 | test, db | R-39 |
 | `mcp-oauth.service.feature` | 27 (5 outlines) | test | R-39 |
 
-## 29. Game developer spec (R-40) · 21 scenarios [auto]
+## 29. Game developer spec (R-40) · 31 scenarios [auto]
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
 | `developer-spec.api.feature` | 6 (2 outlines) | test, db | R-40 |
-| `developer-spec.mcp.feature` | 5 (1 outline) | test, db | R-40, R-38 |
-| `developer-spec.service.feature` | 10 (3 outlines) | test | R-40 |
+| `developer-spec.mcp.feature` | 6 (1 outline) | test, db | R-40, R-38 |
+| `developer-spec.samples.feature` | 8 (1 outline) | test | R-40, R-31 |
+| `developer-spec.service.feature` | 11 (3 outlines) | test | R-40 |
+
+`developer-spec.samples.feature` builds the test app on the fixtures, runs the pack backfill and a Publish through the
+API, and compares the content store's files with the samples in `docs/game-developer-spec/parent-app-samples/` (parsed
+JSON; bytes for the pack file). It also checks the samples with the v2 validator, a pack file against its manifest
+entry, and each sample block shown in `parent-app-contract.md`. A drift fails naming the file;
+`UPDATE_PARENT_APP_SAMPLES=1 npx jest developer-spec.samples` rewrites the samples, then fails on purpose (and is
+refused when `CI` is set), so an update run never passes as a check.
 
 ## 30. Health checks (R-45) [auto]
 
@@ -658,7 +666,7 @@ Checks: a composition root per feature; no imports of another feature's internal
 | R-37 | §26 `publishing.*` |
 | R-38 | §27 `mcp.*`; every `*.mcp.feature` in the feature folders; `mcp.contract` against `docs/mcp-tools.md` (54 tools); snapshot author by token permission in `library.snapshots.mcp` |
 | R-39 | §28 `mcp-oauth.*`; `mcp-tokens.delegated`. Against a real Claude client: manual (section 40) |
-| R-40 | §29 `developer-spec.*`; `container.service` (spec in the image, broken spec stops start-up) |
+| R-40 | §29 `developer-spec.*` (the parent app contract's samples in `developer-spec.samples`); `container.service` (spec in the image, broken spec stops start-up) |
 | R-41 | `error-handling`, `contract.feature`, `mcp.errors.service`, `library.unicode.api`; 400 scenarios in every API feature |
 | R-42 | Partly: per-feature scenarios that check who and when fields (uploads, snapshots, overrides, activations, revisions, requirements versions, user removal). No dedicated audit test, as there is no audit log |
 | R-43 | Not automated |
@@ -752,7 +760,10 @@ Skipped or focused tests (`.skip`, `.only`) and placeholder scenarios are blocke
 - 2026-12-11 — George Dzavashvili — Tokens can't change app-facing content without Publish (Git Issue #83): token-refusal scenarios for rebuild requests, version delete, superseded removal and preview creation; section 15 counts 241 scenarios; the R-05 row names them.
 - 2026-12-11 — George Dzavashvili — MCP publish status (issue #85): `revisions.mcp.feature` (6 scenarios) in section 24, the MCP contract's 55 tools.
 - 2026-12-11 — George Dzavashvili — Git Issue #74: the `gates` job's boot check (sections 5 and 43), `boot-check.service.feature` (9 scenarios) and the fifth `workflows.service.feature` scenario in section 35, and the boot check run by hand in section 40.
+- 2026-12-11 — George Dzavashvili — Section 29: `developer-spec.samples.feature` (the parent app contract's sample files checked against a real publish of the fixtures) and the third document in the other developer spec files (30 scenarios); the R-40 row; the summary's file and scenario counts at `abfd816` (GitHub issue #87).
 - 2026-12-11 — George Dzavashvili — Security and consistency fixes (Git Issue #68): `origin.api.feature` (section 31, R-45) and the `languages`, `engines` and `apps` `.order.service.feature` files (sections 11, 14, 18), with their counts.
 - 2026-12-11 — George Dzavashvili — MCP publish status QA (issue #85): `revisions.tools.service.feature` (6 scenarios) in section 24 (142).
+- 2026-12-11 — George Dzavashvili — Section 29: the QA hardening of `developer-spec.samples.feature` (8 scenarios: an update run is refused under CI and always fails); the summary's scenario count at `5e0b675` (GitHub issue #87).
 - 2026-12-11 — George Dzavashvili — Session and token expiry (Git Issue #70): session expiry and renewal scenarios (section 7, 93 scenarios), token expiry and unique-hash scenarios (section 9, 38), the snapshot author by token permission (section 13, 355); the R-01, R-04 and R-38 rows name them.
 - 2026-12-11 — George Dzavashvili — MCP game gaps (issue #86): `requirements.mcp.feature` (18 scenarios) and `requirements.gaps.service.feature` (4) in section 19 (62), the MCP contract's 56 tools.
+- 2026-12-11 — George Dzavashvili — Merge of `develop` (`439ef44`) into the parent app contract branch (#97): section 1's counts describe the merged tree (256 feature files, 2791 scenario lines of which 401 outlines, 281 step files: 243 in `npm test`, 131 in `npm run test:db`), counted as the earlier rows were.

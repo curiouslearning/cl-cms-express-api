@@ -708,7 +708,8 @@ its version (the spec's section 15).
 - **Requires**: `read`
 - **Annotations**: readOnly=true, destructive=false, idempotent=true
 
-Input `{ id? }`: `game-developer-spec` (the default) or `asset-requirements`. Returns `{ id, title, version, updated,
+Input `{ id? }`: `game-developer-spec` (the default), `asset-requirements` or `parent-app-contract` (how the parent
+app reads the published Manifest v2 files, issue #87). Returns `{ id, title, version, updated,
 url, markdown, documents }`: the document's front matter fields, its absolute public URL (`PUBLIC_API_BASE`, else the
 `/api/mcp` request's origin), its whole Markdown (each document is kept below half of `MCP_MAX_RESULT_BYTES`'s default,
 so it is never cut), and every document's `{ id, title, version, updated, bytes, url }`. An unknown id is `NOT_FOUND`

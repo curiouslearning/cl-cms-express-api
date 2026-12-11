@@ -1,0 +1,15 @@
+{
+  "itemId": "c0000000-0000-4000-8000-000000000008",
+  "version": 1,
+  "patchVersion": "2",
+  "indexRel": "",
+  "files": [
+    {
+      "path": "content/the-cat/book.json",
+      "size": 30,
+      "md5": "0835fc142036e7eacb5b291bff3eb46d",
+      "sha256": "807ae8c6cc80ac0457a012ef9df3d05d41ce67bf42d767611ff47580c63e7780"
+    }
+  ],
+  "totalBytes": 30
+}

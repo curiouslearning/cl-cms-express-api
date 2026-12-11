@@ -1,7 +1,7 @@
 # DEVSPEC — Curious Learning CMS (API)
 
-**Status:** v0.8 (boot check, operator commands traced) · **Last updated:** 2026-12-11
-**Trace targets:** PRD v0.8 (R-01…R-49) · UISPEC v0.1 · TESTSPEC v0.9
+**Status:** v0.9 (parent app reading contract) · **Last updated:** 2026-12-11
+**Trace targets:** PRD v0.9 (R-01…R-49) · UISPEC v0.1 · TESTSPEC v0.10
 
 This document is the source of truth for how the CMS API (`cl-cms-express-api`) behaves: its stack, configuration,
 access model, stored data, every feature's routes and rules, the formats outside systems depend on, and how it is
@@ -1617,12 +1617,18 @@ no-cache`).
 | GET | `/:id` | 200 `text/markdown; charset=utf-8`, `Content-Disposition: inline`, ETag and 304 | 400 bad id (`^[a-z][a-z0-9-]{0,63}$`); 404 naming the ids that exist |
 
 - Documents live in `docs/game-developer-spec/` (read from the working directory; the image copies them):
-  `game-developer-spec` (`game-developer-spec.md`, the default) and `asset-requirements` (`asset-requirements.md`).
+  `game-developer-spec` (`game-developer-spec.md`, the default), `asset-requirements` (`asset-requirements.md`) and
+  `parent-app-contract` (`parent-app-contract.md`: how the parent app reads the v2 files of sections 23 to 25).
 - Each starts with front matter of exactly `id`, `title` (1 to 200), `version` (`major.minor`), `updated`
   (`YYYY-MM-DD`). `loadDeveloperSpec` stops start-up when the folder or a file is missing, the front matter is absent,
   malformed or has other keys, its id differs from the catalogue, a `**Version X · date**` line disagrees with it, or
   the changelog lacks `- **<version> — <updated>**`.
 - MCP tool `developer_spec_get` (read).
+- Sample files for `parent-app-contract` are in `docs/game-developer-spec/parent-app-samples/`, at their bucket paths:
+  `static/v2/index.json`, `static/v2/languages/en.json`, the three pack manifests of `crwp:the-cat::en` and its core
+  pack's one file. They are not served by a route; the document shows three of them in `<!-- sample: <path> -->`
+  blocks. `developer-spec.samples.feature` rebuilds them from the fixtures (pack backfill, then `POST /api/revisions`)
+  and fails when a committed sample or a shown block differs; `UPDATE_PARENT_APP_SAMPLES=1` rewrites the files.
 
 ## 31. Health (R-45)
 
@@ -1641,7 +1647,7 @@ Postgres mode, `database` (`select 1`). Each reports `ok` or `failed`; details g
 
 | Consumer | Contract |
 |---|---|
-| Curious Reader app | `CONTENT_PUBLIC_BASE_URL` + `static/v2/index.json`, `static/v2/languages/<code>.json` (section 23), `static/packs/<itemId>/manifest.json` and `files/<path>`, `static/icons/<itemId>.png`. Paths are relative; no file contains the bucket URL |
+| Curious Reader app | `CONTENT_PUBLIC_BASE_URL` + `static/v2/index.json`, `static/v2/languages/<code>.json` (section 23), `static/packs/<itemId>/manifest.json` and `files/<path>`, `static/icons/<itemId>.png`. Paths are relative; no file contains the bucket URL. The reading contract for the app team: developer spec document `parent-app-contract` (section 30) |
 | Games (from their own origin) | `GET /api/public/contents/<contentId>` (UUID; header `X-Content-Schema-Version`); `GET /api/public/graphemes/<id>/image`, `/api/public/graphemes/<id>/sounds/<soundId>/audio`, `/api/public/words/<id>/audio`. Public URL origin is `PUBLIC_API_BASE` or the request origin |
 | Game developers | `GET /api/public/developer-spec[/<id>]`; uploads through `POST /api/content-items` with a staff token |
 | MCP clients | `POST /api/mcp` with `Bearer crmcp_...` or `Bearer crmcpat_...`; `docs/mcp-tools.md` |
@@ -1783,6 +1789,8 @@ option (`docs/deploy.md`).
 - 2026-12-11 — George Dzavashvili — MCP publish status (issue #85): the read tool `revisions_get_status` (55 tools),
   section 25.5 and 28.
 - 2026-12-11 — George Dzavashvili — Git Issue #74: section 34.1 describes the boot check of the built server in the `gates` job, and section 36 gives `register-library`, `backfill-packs` and `GET /api/publishing/changes` their requirements and says why `db:seed:ftm` needs none.
+- 2026-12-11 — George Dzavashvili — Section 30: the third developer spec document `parent-app-contract`, its sample
+  files and their drift scenario; section 32 points the Curious Reader app to it (GitHub issue #87).
 - 2026-12-11 — George Dzavashvili — Security and consistency fixes (Git Issue #68): the `Origin` check on signed-in changes (sections 6.1, 6.3, 6.7); languages, engines, slugs and apps sort with the root collation (sections 3.1, 12, 15, 19).
 - 2026-12-11 — George Dzavashvili — MCP publish status QA (issue #85): section 25.5, a deleted language that is still
   live is answered by code.

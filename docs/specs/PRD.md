@@ -1,7 +1,7 @@
 # PRD — Curious Learning CMS
 
-**Status:** v0.8 (boot check, operator commands traced) · **Last updated:** 2026-12-11
-**Trace targets:** DEVSPEC v0.8 · UISPEC v0.1 · TESTSPEC v0.9
+**Status:** v0.9 (parent app reading contract) · **Last updated:** 2026-12-11
+**Trace targets:** DEVSPEC v0.9 · UISPEC v0.1 · TESTSPEC v0.10
 
 This document is the source of truth for why the Curious Learning CMS exists, who uses it and what it must do. It
 covers the whole product: the API (`cl-cms-express-api`) and the web app (`cl-cms-react-app`). Behaviour in detail is
@@ -184,7 +184,7 @@ hidden or read-only in the web app).
 |---|---|---|
 | R-38 | An MCP server must expose tools for the library (UI text included, with a read of what a language still needs), languages, engines and slugs, version notes, requirement reads (with what a game still needs in a language), gameplay data, language app lists, the developer spec and the publish status (the live revision and what the next Publish would change, read-only, people shown by id and role); each tool calls the same service rules as REST, tools a token may not call are hidden, and calls are rate-limited and size-limited. No tool approves UI text. Where a read shows an author only to editors (library snapshots), an `edit` token sees it and an `upload` token does not, whatever the owner's role (Git Issue #70). | API `mcp` and each feature's tool module |
 | R-39 | A Claude custom connector must be able to reach the MCP server through OAuth 2.1 (discovery, client registration, authorization code with PKCE, refresh, revoke), where the staff member pastes their MCP token on the CMS's authorize page; it is off when MCP is disabled. | API `mcp-oauth` |
-| R-40 | The game developer spec must be versioned Markdown in the API repo, served publicly and through MCP; a malformed spec stops start-up. | API `developer-spec`; MCP |
+| R-40 | The game developer spec must be versioned Markdown in the API repo, served publicly and through MCP; a malformed spec stops start-up. It must include the parent app's reading contract for the published (v2) files, with sample files that the CMS's own publish produces from its test data and that a test keeps equal to that output. **Partly built:** the samples are not yet published on the test environment. | API `developer-spec`; MCP |
 
 ### 6.11 Cross-cutting and operations
 
@@ -302,6 +302,7 @@ The repos state no product KPIs (usage, publish frequency or similar). What they
 - 2026-12-11 — George Dzavashvili — MCP publish status (issue #85): R-33 and R-38 name the read-only tool for the live
   revision and the next Publish's changes.
 - 2026-12-11 — George Dzavashvili — Git Issue #74: R-37 names the change report, R-44 the operator catch-ups `register-library` and `backfill-packs`, and R-45 the CI boot check of the built server; no new id.
+- 2026-12-11 — George Dzavashvili — R-40 covers the parent app reading contract for the v2 files and its tested sample files (GitHub issue #87).
 - 2026-12-11 — George Dzavashvili — Security and consistency fixes (Git Issue #68): R-45 adds the `Origin` check on signed-in changes; §8 says lists sort with the root collation, never the server's locale.
 - 2026-12-11 — George Dzavashvili — Session and token expiry (Git Issue #70): R-01 ends a sign-in 14 days after its last use; R-04 ends a token 90 days after creation, makes its hash unique and says what `upload` allows; R-38 shows a snapshot's author by token permission.
 - 2026-12-11 — George Dzavashvili — MCP game gaps (issue #86): R-27 and R-38 name the read-only tool for what a game
