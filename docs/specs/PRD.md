@@ -1,7 +1,7 @@
 # PRD — Curious Learning CMS
 
-**Status:** v0.2 (UI text) · **Last updated:** 2026-12-10
-**Trace targets:** DEVSPEC v0.2 · UISPEC v0.1 · TESTSPEC v0.3
+**Status:** v0.3 (parent app reading contract) · **Last updated:** 2026-12-11
+**Trace targets:** DEVSPEC v0.3 · UISPEC v0.1 · TESTSPEC v0.4
 
 This document is the source of truth for why the Curious Learning CMS exists, who uses it and what it must do. It
 covers the whole product: the API (`cl-cms-express-api`) and the web app (`cl-cms-react-app`). Behaviour in detail is
@@ -184,7 +184,7 @@ hidden or read-only in the web app).
 |---|---|---|
 | R-38 | An MCP server must expose tools for the library (UI text included, with a read of what a language still needs), languages, engines and slugs, version notes, requirement reads, gameplay data, language app lists and the developer spec; each tool calls the same service rules as REST, tools a token may not call are hidden, and calls are rate-limited and size-limited. No tool approves UI text. | API `mcp` and each feature's tool module |
 | R-39 | A Claude custom connector must be able to reach the MCP server through OAuth 2.1 (discovery, client registration, authorization code with PKCE, refresh, revoke), where the staff member pastes their MCP token on the CMS's authorize page; it is off when MCP is disabled. | API `mcp-oauth` |
-| R-40 | The game developer spec must be versioned Markdown in the API repo, served publicly and through MCP; a malformed spec stops start-up. | API `developer-spec`; MCP |
+| R-40 | The game developer spec must be versioned Markdown in the API repo, served publicly and through MCP; a malformed spec stops start-up. It must include the parent app's reading contract for the published (v2) files, with sample files that the CMS's own publish produces from its test data and that a test keeps equal to that output. **Partly built:** the samples are not yet published on the test environment. | API `developer-spec`; MCP |
 
 ### 6.11 Cross-cutting and operations
 
@@ -296,3 +296,4 @@ The repos state no product KPIs (usage, publish frequency or similar). What they
 - 2026-12-07 — george dzavashvili — First draft, describing the code on `main` at `934e6fe` (API) and `4614e2f` (web).
 - 2026-12-10 — Bernhard Cena — UI text in the language library (Git Issue #43): new R-47 to R-49; R-05, R-09, R-13,
   R-14, R-15 and R-38 cover UI text.
+- 2026-12-11 — George Dzavashvili — R-40 covers the parent app reading contract for the v2 files and its tested sample files (GitHub issue #87).
