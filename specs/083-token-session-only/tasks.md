@@ -28,7 +28,7 @@ versions answers 403 and nothing is deleted; a session still deletes.
   `force=true`, and an upload token get 403 "requires a signed-in session"; the version is still there; an unknown id
   with a token is 403, not 404; a session still deletes); `docs/openapi.yaml` operation `security: [cookieAuth]` and a
   "Session only (spec 083)" note.
-- [ ] T002 [US1] Make `DELETE /api/content-items/superseded` session-only in
+- [X] T002 [US1] Make `DELETE /api/content-items/superseded` session-only in
   `src/features/content-items/content-items.routes.ts`; scenarios in
   `src/features/content-items/__tests__/content-items.cleanup.api.feature` (edit and upload tokens get 403; the
   superseded list is unchanged; a session still removes); `docs/openapi.yaml` `security: [cookieAuth]`.

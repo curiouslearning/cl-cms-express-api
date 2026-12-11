@@ -86,7 +86,8 @@ export function createContentItemsRouter(
     res.json(await service.findSuperseded());
   });
 
-  router.delete('/superseded', editorOnly, async (req, res) => {
+  // Session-only (spec 083): removing versions deletes public pack files; a token cannot.
+  router.delete('/superseded', sessionOnly, editorOnly, async (req, res) => {
     await service.removeSuperseded(currentUser(req).email);
     res.status(204).end();
   });

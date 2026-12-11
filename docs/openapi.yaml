@@ -991,7 +991,10 @@ paths:
       summary: "Remove superseded versions with their stored and public files (CLT-213; reconciles all-development; schedules a rebuild)"
       description: >-
         Removes what the preview lists. It also deletes the kept public files of earlier version deletes once no
-        revision in the last 10 uses them.
+        revision in the last 10 uses them. Session only (spec 083): a bearer token gets 403 `FORBIDDEN` ("This action
+        requires a signed-in session").
+      security:
+        - cookieAuth: []
       x-roles: [admin, user]
       responses:
         '204': { description: Removed. }
