@@ -1355,8 +1355,9 @@ deps object (with one shared `createV2Validator()`) for the routes and the MCP t
   `users.findByEmail`, removed users included; null for an unknown email), never the email; `languages` = each language
   file of the live revision (`{ revision, appIds }`) and each language the preview adds, by code, with `pendingChange`;
   `pending` = `GET /preview`'s body. A preview `AppError` (422 `V2_INVALID_FILE`) gives `pending: null` and
-  `pendingError {code, message}`. Optional `language` narrows `languages`, `changes` and `problems`; an unknown code is
-  `NOT_FOUND`. No write tool: Publish and rollback stay session-only.
+  `pendingError {code, message}`. Optional `language` narrows `languages`, `changes` and `problems`; a code that is
+  neither in the languages table, nor live, nor in the pending changes is `NOT_FOUND` (a deleted language that is still
+  live is answered). No write tool: Publish and rollback stay session-only.
 
 ## 26. Publishing: delivery status (old model) (R-37)
 
@@ -1718,3 +1719,5 @@ option (`docs/deploy.md`).
   `library_list_ui_text_to_translate` (54 tools), migration `0033_ui_texts`.
 - 2026-12-11 — George Dzavashvili — MCP publish status (issue #85): the read tool `revisions_get_status` (55 tools),
   section 25.5 and 28.
+- 2026-12-11 — George Dzavashvili — MCP publish status QA (issue #85): section 25.5, a deleted language that is still
+  live is answered by code.
