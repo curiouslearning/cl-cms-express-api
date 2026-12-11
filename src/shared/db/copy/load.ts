@@ -1,0 +1,142 @@
+import { PACK_CACHE_CONTROL } from '@/features/content-items';
+import type { ObjectStore } from '@/shared/storage/object-store';
+import { DB_EXIT, DbCommandError } from '../exit-codes';
+import { checkBundle, readBundleFile, readTableRows, sha256Hex, type BundleFile, type StoreName } from './bundle';
+import { MOVED_TABLES } from './copy-plan';
+import type { CopyTables, CopyTablesWriter } from './tables';
+
+/**
+ * `copy-load` (spec 084 Story 2, contracts/copy-cli.md): loads a bundle into an empty target. A dry run unless `apply`.
+ * Every check runs before anything is written, in this order: the bundle's checksums (1), the target's deployment
+ * marker against `--deployment` (5), the bundle's own source deployment (5), the schema head (7), an empty target (8),
+ * no conflicting file (8). The apply then runs in one transaction holding the copy lock: files first (create-only),
+ * then the rows, then the counters; a failure rolls every row back.
+ */
+
+export interface LoadTarget {
+  tables: CopyTables;
+  uploads: ObjectStore;
+  content: ObjectStore;
+  /** The target database's deployment marker (null when unmarked). */
+  deployment: string | null;
+  /** The target's schema head (a migration tag). */
+  head: string;
+}
+
+export interface LoadOptions {
+  bundleDir: string;
+  target: LoadTarget;
+  /** `--deployment`. */
+  deployment?: string;
+  /** The `--deployment` check of the db commands (`confirmDeployment`): throws exit 5. */
+  confirm: (marker: string | null, given: string | undefined) => void;
+  apply: boolean;
+  /** Rows per insert (default 500). */
+  chunkSize?: number;
+}
+
+export interface LoadReport {
+  applied: boolean;
+  tables: { name: string; rows: number }[];
+  files: { toWrite: number; present: number; written: number };
+}
+
+const refused = (message: string): DbCommandError => new DbCommandError(message, DB_EXIT.notEmpty);
+
+const nonEmptyTables = async (count: (table: string) => Promise<number>): Promise<string[]> => {
+  const found: string[] = [];
+  for (const table of MOVED_TABLES) {
+    const rows = await count(table.name);
+    if (rows > 0) found.push(`${table.name} (${String(rows)} row(s))`);
+  }
+  return found;
+};
+
+const notEmptyError = (tables: string[]): DbCommandError =>
+  refused(`the target already holds content in ${tables.join(', ')}; the copy loads only into an empty target; nothing was written`);
+
+export async function loadContent({ bundleDir, target, deployment, confirm, apply, chunkSize = 500 }: LoadOptions): Promise<LoadReport> {
+  const manifest = await checkBundle(bundleDir);
+  const planned = MOVED_TABLES.map((table) => table.name).join(',');
+  if (manifest.tables.map((table) => table.name).join(',') !== planned) {
+    throw new DbCommandError('the bundle does not list the tables this image moves (made by another version?); nothing was written', DB_EXIT.failed);
+  }
+  confirm(target.deployment, deployment);
+  if (manifest.source.deployment !== null && target.deployment === manifest.source.deployment) {
+    throw new DbCommandError(
+      `the bundle came from the deployment "${manifest.source.deployment}", which is the target: a bundle is never loaded back into its source; nothing was written`,
+      DB_EXIT.deployment,
+    );
+  }
+  if (target.head !== manifest.source.head) {
+    throw new DbCommandError(
+      `the bundle was exported at schema head ${manifest.source.head} but the target is at ${target.head}; migrate the target with the same image first; nothing was written`,
+      DB_EXIT.notAtHead,
+    );
+  }
+  const busy = await nonEmptyTables((table) => target.tables.count(table));
+  if (busy.length > 0) throw notEmptyError(busy);
+
+  const stores: Record<StoreName, ObjectStore> = { uploads: target.uploads, content: target.content };
+  const toWrite: BundleFile[] = [];
+  const conflicts: string[] = [];
+  let present = 0;
+  for (const file of manifest.files) {
+    const existing = await stores[file.store].get(file.key);
+    if (existing === undefined) toWrite.push(file);
+    else if (sha256Hex(existing.bytes) === file.sha256) present += 1;
+    else conflicts.push(`${file.store} ${file.key}`);
+  }
+  if (conflicts.length > 0) {
+    throw refused(`the target stores already hold different files at ${conflicts.join(', ')}; nothing was written`);
+  }
+
+  const tables = manifest.tables.map(({ name, rows }) => ({ name, rows }));
+  if (!apply) return { applied: false, tables, files: { toWrite: toWrite.length, present, written: 0 } };
+
+  const written: string[] = [];
+  const work = async (tx: CopyTablesWriter): Promise<void> => {
+    // Checked again under the lock: another load may have finished since the dry-run checks.
+    const busyNow = await nonEmptyTables(tx.count);
+    if (busyNow.length > 0) throw notEmptyError(busyNow);
+    for (const file of toWrite) {
+      const bytes = await readBundleFile(bundleDir, file.store, file.key);
+      const options = file.store === 'content' ? { ifAbsent: true, cacheControl: PACK_CACHE_CONTROL } : { ifAbsent: true };
+      await stores[file.store].putBytes(file.key, bytes, file.contentType, options);
+      written.push(`${file.store} ${file.key}`);
+    }
+    for (const table of MOVED_TABLES) {
+      const rows = await readTableRows(bundleDir, table.name);
+      for (let start = 0; start < rows.length; start += chunkSize) await tx.insert(table.name, rows.slice(start, start + chunkSize));
+      await tx.resetCounters(table.name);
+    }
+  };
+  let result: Awaited<ReturnType<CopyTables['transaction']>>;
+  try {
+    result = await target.tables.transaction(work);
+  } catch (error: unknown) {
+    if (error instanceof DbCommandError) throw error;
+    throw new DbCommandError(
+      `the load failed and its table writes were rolled back: ${error instanceof Error ? error.message : String(error)}; ${String(written.length)} file(s) were written and stay (a new load skips them)`,
+      DB_EXIT.failed,
+      written.map((file) => `written: ${file}`).join('\n'),
+    );
+  }
+  if (!result.locked) {
+    throw new DbCommandError('another copy-load is running on this database; nothing was written', DB_EXIT.failed);
+  }
+  return { applied: true, tables, files: { toWrite: toWrite.length, present, written: written.length } };
+}
+
+/** The load's report lines (stdout). */
+export function formatLoadReport(report: LoadReport): string {
+  const verb = report.applied ? 'written' : 'to write';
+  const rows = report.tables.reduce((sum, table) => sum + table.rows, 0);
+  return [
+    ...report.tables.map((table) => `table ${table.name}: ${String(table.rows)} row(s) ${verb}`),
+    `files: ${String(report.applied ? report.files.written : report.files.toWrite)} ${verb}, ${String(report.files.present)} already present`,
+    report.applied
+      ? `applied: ${String(rows)} row(s) and ${String(report.files.written)} file(s) written`
+      : `dry run: nothing was written (${String(rows)} row(s) and ${String(report.files.toWrite)} file(s) would be written; run again with --apply)`,
+  ].join('\n');
+}

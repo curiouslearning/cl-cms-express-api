@@ -48,7 +48,7 @@
 
 **Independent test**: load a bundle from a temporary folder into memory tables and stores.
 
-- [ ] T004 [US2] `loadContent` in `src/shared/db/copy/load.ts` (plan "Load", contract `copy-load`): the FR-008 checks
+- [X] T004 [US2] `loadContent` in `src/shared/db/copy/load.ts` (plan "Load", contract `copy-load`): the FR-008 checks
   in order with `DbCommandError` exit codes (1 checksum, 5 deployment and own source, 7 head, 8 not empty or file
   conflict); dry run by default; apply in one `transaction`: re-check empty, write files create-only (content store
   with `public, max-age=31536000, immutable`), skip files already present with the same checksum, insert rows in plan
