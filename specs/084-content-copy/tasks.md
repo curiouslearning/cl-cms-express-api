@@ -65,7 +65,7 @@
 
 ## Phase 5: Commands and the Postgres port (US1 to US3)
 
-- [ ] T006 Postgres `CopyTables` in `src/shared/db/copy/tables.postgres.ts` (research R1 to R3: `row_to_json`,
+- [X] T006 Postgres `CopyTables` in `src/shared/db/copy/tables.postgres.ts` (research R1 to R3: `row_to_json`,
   `json_populate_recordset` with `overriding system value`, `setval` on `pg_get_serial_sequence`,
   `pg_try_advisory_xact_lock(hashtext('cl-cms:copy-load'))`). Scenarios `src/shared/db/__tests__/copy.db.feature`
   (+ `copy.db.steps.ts`, `npm run test:db` only): round trip of rows with json, timestamps and `seq`; counters
