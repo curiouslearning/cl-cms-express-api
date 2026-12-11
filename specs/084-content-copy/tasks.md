@@ -82,7 +82,7 @@
 - [X] T008 [P] [US4] `docs/content-copy.md`: what moves and what stays (with reasons), the bundle, the three
   commands with flags and exit codes, the verify report, the cross-check before Publish (Publish preview and language
   asset set per language, test vs target), and the offline play checklist.
-- [ ] T009 [P] [US4] `docs/prod-cutover-runbook.md`: freeze test, export, move the bundle, migrate prod, dry run,
+- [X] T009 [P] [US4] `docs/prod-cutover-runbook.md`: freeze test, export, move the bundle, migrate prod, dry run,
   apply, backfill packs, verify, cross-check, publish every live language, switch authoring, invite staff, delete the
   bundle; each step with its check and what to do when it fails; a sign-off table per language.
 
