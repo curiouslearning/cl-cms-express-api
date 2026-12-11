@@ -1325,6 +1325,9 @@ paths:
       tags: [publishing]
       operationId: requestRebuild
       summary: Rebuild the CMS bucket (queued and coalesced, never refused while running)
+      description: Session only (spec 083). A bearer token gets 403 `FORBIDDEN` ("This action requires a signed-in session").
+      security:
+        - cookieAuth: []
       x-roles: [admin, user]
       requestBody:
         required: false

@@ -35,7 +35,7 @@ versions answers 403 and nothing is deleted; a session still deletes.
 
 ## Phase 4: User Story 2 — A token cannot request a rebuild (P2)
 
-- [ ] T003 [US2] Make `POST /api/publishing/rebuild-requests` session-only in
+- [X] T003 [US2] Make `POST /api/publishing/rebuild-requests` session-only in
   `src/features/publishing/publishing.routes.ts`; rewrite "An edit token cannot request a publish" in
   `src/features/publishing/__tests__/publishing.api.feature` so the rebuild request is refused with the session
   message and `rebuild.requestId` is unchanged; add an upload-token case; `docs/openapi.yaml` `security: [cookieAuth]`.
