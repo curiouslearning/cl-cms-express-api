@@ -58,7 +58,7 @@
 
 ## Phase 4: User Story 3 — Verify (P2)
 
-- [ ] T005 [US3] `verifyContent` in `src/shared/db/copy/verify.ts`: bundle checked first (exit 1); per table and per
+- [X] T005 [US3] `verifyContent` in `src/shared/db/copy/verify.ts`: bundle checked first (exit 1); per table and per
   language counts (bundle vs target); per file `ok`, `missing` or `differs`; the bundle's missing list; summary line
   `verify: ok` or `verify: <n> difference(s)`. Scenarios `src/shared/db/__tests__/copy-verify.service.feature`
   (+ steps): spec Story 3 scenarios 1 and 2.
