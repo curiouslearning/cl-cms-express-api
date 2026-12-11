@@ -34,4 +34,42 @@ defineFeature(feature, (test) => {
       expect(row?.last4).toBe(last4);
     });
   });
+
+  const editor = { id: 'c2000000-0000-4000-8000-000000000001', email: 'editor@example.org', role: 'user', credential: 'session' } as const;
+
+  test('A token ends 90 days after it is created (spec 070)', ({ given, when, then, and }) => {
+    let clock = new Date();
+    given(/^the clock reads "(.*)"$/, (at: string) => {
+      clock = new Date(at);
+    });
+    when(/^"(.*)" creates an "(upload|edit)" token named "(.*)"$/, async (email: string, permission: 'upload' | 'edit', name: string) => {
+      const service = createMcpTokensService({ repository, now: () => clock });
+      created = await service.create({ ...editor, email }, { name, permission });
+    });
+    then(/^the returned token should end at "(.*)"$/, (at: string) => {
+      expect(created.expiresAt).toBe(at);
+    });
+    and(/^the stored token should end at "(.*)"$/, async (at: string) => {
+      expect((await repository.findById(created.id))?.expiresAt?.toISOString()).toBe(at);
+    });
+  });
+
+  test('A token without a stored end is listed as ending 90 days after its creation (spec 070)', ({ given, then }) => {
+    given(/^"(.*)" has a token created at "(.*)" without a stored end$/, async (email: string, at: string) => {
+      await repository.insert({
+        id: 'old-token',
+        ownerEmail: email,
+        name: 'Old',
+        permission: 'edit',
+        tokenHash: 'old-hash',
+        last4: 'abcd',
+        createdAt: new Date(at),
+        expiresAt: null,
+      });
+    });
+    then(/^the token list of "(.*)" should show it ending at "(.*)"$/, async (email: string, at: string) => {
+      const list = await createMcpTokensService({ repository }).list({ ...editor, email }, 'mine');
+      expect(list.map((token) => token.expiresAt)).toEqual([at]);
+    });
+  });
 });

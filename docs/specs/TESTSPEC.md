@@ -1,7 +1,7 @@
 # TESTSPEC — Curious Learning CMS (API)
 
-**Status:** v0.5 (MCP game gaps) · **Last updated:** 2026-12-11
-**Trace targets:** PRD v0.4 · DEVSPEC v0.4 · UISPEC v0.1
+**Status:** v0.8 (MCP game gaps) · **Last updated:** 2026-12-11
+**Trace targets:** PRD v0.7 · DEVSPEC v0.7 · UISPEC v0.1
 
 This document is the source of truth for how the API's requirements are checked: which tests exist, where they live,
 how to run them, which requirement (R-01 to R-49, defined in the PRD) each test group checks, which checks are done by
@@ -129,15 +129,15 @@ Sections 7 to 38 list every feature file. Where a table gives a bare file name, 
 `Scenario` and `Scenario Outline` lines (outlines in brackets); **Runs in**: `test` = `npm test`, `db` =
 `npm run test:db`; **R-ids** = PRD requirements the file checks. Behaviour is in the DEVSPEC section of the same name.
 
-## 7. Session and sign-in (R-01) · 80 scenarios [auto]
+## 7. Session and sign-in (R-01) · 93 scenarios [auto]
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
-| `session.api.feature` | 18 (2 outlines) | test, db | R-01 |
+| `session.api.feature` | 23 (2 outlines) | test, db | R-01 |
 | `session.firebase.api.feature` | 23 (4 outlines) | test, db | R-01, R-45 |
 | `session.firebase.service.feature` | 17 (5 outlines) | test | R-01 |
-| `session.repository.feature` | 5 | test, db | R-01 |
-| `session.service.feature` | 17 | test | R-01 |
+| `session.repository.feature` | 7 | test, db | R-01 |
+| `session.service.feature` | 23 | test | R-01 |
 
 Firebase tokens use the test key and fake key server (`test/support/firebase-tokens.ts`); other scenarios sign in with
 the mock strategy (`x-mock-user`).
@@ -155,15 +155,15 @@ the mock strategy (`x-mock-user`).
 Deactivation on removal, the stable id and re-adding the same email are in `users.api.feature`,
 `users.service.feature` and `users.repository.feature`.
 
-## 9. MCP tokens (R-04, R-05) · 31 scenarios [auto]
+## 9. MCP tokens (R-04, R-05) · 38 scenarios [auto]
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
-| `mcp-tokens.api.feature` | 16 (2 outlines) | test, db | R-04, R-05 |
+| `mcp-tokens.api.feature` | 18 (2 outlines) | test, db | R-04, R-05 |
 | `mcp-tokens.delegated.feature` | 4 | test | R-04, R-39 |
-| `mcp-tokens.principal.feature` | 4 (2 outlines) | test | R-04 |
-| `mcp-tokens.repository.feature` | 6 | test, db | R-04 |
-| `mcp-tokens.service.feature` | 1 | test | R-04 |
+| `mcp-tokens.principal.feature` | 6 (2 outlines) | test | R-04 |
+| `mcp-tokens.repository.feature` | 7 | test, db | R-04 |
+| `mcp-tokens.service.feature` | 3 | test | R-04 |
 
 ## 10. Shared auth and access levels (R-02, R-05) [auto]
 
@@ -173,12 +173,16 @@ Deactivation on removal, the stable id and re-adding the same email are in `user
 | `src/shared/http/__tests__/access.api.feature` | 6 (1 outline) | test, db | R-02, R-05 |
 
 Session-only refusals of bearer tokens are also checked per feature: `revisions.access.api.feature` (publish, rollback),
-`publishing.api.feature`, `content-items.api.feature` (promote, demote) and `mcp-tokens.api.feature` (tokens and users).
+`publishing.api.feature` (publish and rebuild requests), `content-items.api.feature` (promote, demote, preview
+creation), `content-items.delete.api.feature` (version delete), `content-items.cleanup.api.feature` (superseded
+removal) and `mcp-tokens.api.feature` (tokens and users). Each of the four writes made session-only by Git Issue #83
+has an edit-token and an upload-token refusal that changes nothing, and a session that still succeeds.
 
-## 11. Languages (R-06, R-07, R-08, R-09) · 107 scenarios [auto]
+## 11. Languages (R-06, R-07, R-08, R-09) · 108 scenarios [auto]
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
+| `languages.order.service.feature` | 1 | test | R-06 (root collation, Git Issue #68) |
 | `languages.api.feature` | 34 (4 outlines) | test, db | R-06, R-07, R-08, R-09 |
 | `languages.defaults.db.feature` | 1 | db | R-06, R-44 |
 | `languages.mcp.feature` | 7 (1 outline) | test, db | R-06, R-38 |
@@ -202,7 +206,7 @@ Session-only refusals of bearer tokens are also checked per feature: `revisions.
 | `phonics.template.service.feature` | 3 | test | R-08 |
 | `phonics.usages.api.feature` | 7 | test, db | R-12, R-24 |
 
-## 13. Language library (R-10 to R-15, R-47 to R-49) · 354 scenarios [auto]
+## 13. Language library (R-10 to R-15, R-47 to R-49) · 355 scenarios [auto]
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
@@ -224,7 +228,7 @@ Session-only refusals of bearer tokens are also checked per feature: `revisions.
 | `library.service.feature` | 10 | test | R-13 |
 | `library.snapshots.api.feature` | 11 (1 outline) | test, db | R-14, R-42 |
 | `library.snapshots.immutable.db.feature` | 1 (1 outline) | db | R-14 |
-| `library.snapshots.mcp.feature` | 5 | test, db | R-14, R-38 |
+| `library.snapshots.mcp.feature` | 6 | test, db | R-14, R-38 |
 | `library.snapshots.repository.feature` | 11 | test, db | R-14 |
 | `library.snapshots.service.feature` | 6 | test | R-14 |
 | `library.snapshots.write.mcp.feature` | 5 | test, db | R-14, R-38 |
@@ -257,27 +261,28 @@ service scenarios on fakes (states, placeholders, the import order, an approval 
 audit's languages, the app's file), the REST features and the MCP feature. `library.read.api.feature` and
 `library.snapshots.api.feature` expect a `ui_text` count.
 
-## 14. Engines and slugs (R-16, R-17, R-22) · 79 scenarios [auto]
+## 14. Engines and slugs (R-16, R-17, R-22) · 81 scenarios [auto]
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
+| `engines.order.service.feature` | 2 | test | R-16, R-17 (root collation, Git Issue #68) |
 | `engines.api.feature` | 35 (1 outline) | test, db | R-16, R-17, R-22 |
 | `engines.mcp.feature` | 29 (7 outlines) | test, db | R-16, R-17, R-38 |
 | `engines.repository.feature` | 10 | test, db | R-16, R-17 |
 | `engines.service.feature` | 5 | test | R-16, R-17 |
 
-## 15. Content items: uploads, versions, packs (R-18, R-19, R-26, R-35) · 234 scenarios [auto]
+## 15. Content items: uploads, versions, packs (R-18, R-19, R-26, R-35) · 241 scenarios [auto]
 
 Promote and demote are the old publish model (R-35).
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
-| `content-items.api.feature` | 30 (1 outline) | test, db | R-19, R-35, R-05 |
+| `content-items.api.feature` | 32 (2 outlines) | test, db | R-19, R-20, R-35, R-05 |
 | `content-items.backfill.service.feature` | 20 | test | R-18 (one-off `backfill-packs`) |
 | `content-items.claims.repository.feature` | 7 | test, db | R-18 |
-| `content-items.cleanup.api.feature` | 5 | test, db | R-19 |
+| `content-items.cleanup.api.feature` | 7 (1 outline) | test, db | R-19, R-05 |
 | `content-items.cleanup.service.feature` | 9 | test | R-19 |
-| `content-items.delete.api.feature` | 8 (1 outline) | test, db | R-19 |
+| `content-items.delete.api.feature` | 11 (2 outlines) | test, db | R-19, R-05 |
 | `content-items.delete.service.feature` | 4 | test | R-19 |
 | `content-items.fence.service.feature` | 6 (2 outlines) | test | R-18 |
 | `content-items.mcp.feature` | 19 (6 outlines) | test, db | R-19, R-38 |
@@ -307,10 +312,11 @@ Promote and demote are the old publish model (R-35).
 | `activity-library.api.feature` | 11 (2 outlines) | test, db | R-21 |
 | `activity-library.service.feature` | 20 (1 outline) | test | R-21 |
 
-## 18. Schema apps and gameplay data (R-22 to R-25) · 363 scenarios [auto]
+## 18. Schema apps and gameplay data (R-22 to R-25) · 365 scenarios [auto]
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
+| `apps.order.service.feature` | 2 | test | R-22, R-24 (root collation, Git Issue #68) |
 | `apps.activation.api.feature` | 6 (1 outline) | test, db | R-23, R-42 |
 | `apps.api.feature` | 68 (6 outlines) | test, db | R-22, R-23, R-24 |
 | `apps.compile.service.feature` | 13 (4 outlines) | test | R-23, R-25 |
@@ -433,7 +439,7 @@ The CDN purge is checked only against the recording purger in `test-app.ts` (wha
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
-| `publishing.api.feature` | 15 (2 outlines) | test, db | R-05, R-37 |
+| `publishing.api.feature` | 15 (3 outlines) | test, db | R-05, R-37 |
 | `publishing.repository.feature` | 6 (1 outline) | test, db | R-37 |
 | `publishing.service.feature` | 6 | test | R-37 |
 
@@ -486,6 +492,7 @@ Files in `src/shared/http/__tests__/`; `access.api.feature` is in section 10.
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
+| `origin.api.feature` | 7 (2 outlines) | test, db | R-45, R-05 (the `Origin` check, Git Issue #68) |
 | `contract.feature` | 10 (1 outline) | test | R-41, R-05 |
 | `cors-and-security.api.feature` | 13 (1 outline) | test, db | R-45 |
 | `error-handling.feature` | 15 | test | R-41 |
@@ -607,11 +614,11 @@ Checks: a composition root per feature; no imports of another feature's internal
 
 | R-id | Where it is tested |
 |---|---|
-| R-01 | §7 session (Firebase and mock sign-in, allowlist re-check); `users.test-seed.service.feature`; `env.feature` (auth modes) |
+| R-01 | §7 session (Firebase and mock sign-in, allowlist re-check, 14-day expiry and hourly renewal in `session.service`, `session.api`, `session.repository`); `users.test-seed.service.feature`; `env.feature` (auth modes) |
 | R-02 | §10 `auth.service`, `access.api` (contributors refused on editor-only operations); per-feature 403 scenarios; `contract.feature` (`x-roles`); `mcp.authorization.mcp.feature` |
 | R-03 | §8 `users.*` |
-| R-04 | §9 `mcp-tokens.*`; `mcp.guard.api`, `mcp.authenticate.service` |
-| R-05 | `revisions.access.api`, `publishing.api`, `content-items.api` (promote, demote), `mcp-tokens.api` (tokens and users), `auth.service`, `contract.feature`; `library.uitexts.review.api` (approving UI text needs a signed-in session) |
+| R-04 | §9 `mcp-tokens.*` (90-day end in `.service`, `.principal`, `.api`; unique hash in `.repository`); `mcp.guard.api`, `mcp.authenticate.service`; what `upload` allows: `library.audio.mcp`, `library.image.mcp` |
+| R-05 | `revisions.access.api`, `publishing.api` (publish and rebuild requests), `content-items.api` (promote, demote, previews), `content-items.delete.api`, `content-items.cleanup.api`, `mcp-tokens.api` (tokens and users), `auth.service`, `contract.feature`; `library.uitexts.review.api` (approving UI text needs a signed-in session) |
 | R-06 | §11 `languages.*` |
 | R-07 | §11 `languages.api`, `languages.service`, `languages.status.mcp`; §37 state machine |
 | R-08 | §11 `languages.api`, `languages.write.mcp`, `languages.tools.service`; `seed-language-from-template.feature`; template ports in phonics and library |
@@ -644,14 +651,14 @@ Checks: a composition root per feature; no imports of another feature's internal
 | R-35 | `content-items.api`, `content-items.service`, `content-items.repository` |
 | R-36 | §25 `manifests.*` |
 | R-37 | §26 `publishing.*` |
-| R-38 | §27 `mcp.*`; every `*.mcp.feature` in the feature folders; `mcp.contract` against `docs/mcp-tools.md` (54 tools) |
+| R-38 | §27 `mcp.*`; every `*.mcp.feature` in the feature folders; `mcp.contract` against `docs/mcp-tools.md` (54 tools); snapshot author by token permission in `library.snapshots.mcp` |
 | R-39 | §28 `mcp-oauth.*`; `mcp-tokens.delegated`. Against a real Claude client: manual (section 40) |
 | R-40 | §29 `developer-spec.*`; `container.service` (spec in the image, broken spec stops start-up) |
 | R-41 | `error-handling`, `contract.feature`, `mcp.errors.service`, `library.unicode.api`; 400 scenarios in every API feature |
 | R-42 | Partly: per-feature scenarios that check who and when fields (uploads, snapshots, overrides, activations, revisions, requirements versions, user removal). No dedicated audit test, as there is no audit log |
 | R-43 | Not automated |
 | R-44 | §34 migrations, rollback, scripts, client, start-up; `repositories.*`, `data-source.service`; `apps.mirror.api`, `apps.startup.api`, `languages.defaults.db` |
-| R-45 | §30 health; §31 CORS, security headers, logging, rate limits; §32 config; §35 container, shutdown, CI scripts, workflows; CI jobs (section 5). The deploy itself: cl-cms-infra-tofu, not this repo |
+| R-45 | §30 health; §31 CORS, the `Origin` check (`origin.api`), security headers, logging, rate limits; §32 config; §35 container, shutdown, CI scripts, workflows; CI jobs (section 5). The deploy itself: cl-cms-infra-tofu, not this repo |
 | R-46 | Not applicable to the API: web repo (`cl-cms-react-app`) TESTSPEC |
 | R-47 | §13 `library.uitexts.api` (import, translations, keys, recordings), `.repository`, `.service`, `.mcp`; `rollback.db` (0033); `language-assets.service`, `requirements.*` and `v2-format.drift` keep the game types only |
 | R-48 | §13 `library.uitexts.review.api` (draft, approve, out of date, audit), `.service`, `.mcp` (drafts only) |
@@ -736,6 +743,9 @@ Skipped or focused tests (`.skip`, `.only`) and placeholder scenarios are blocke
 - 2026-12-09 — george dzavashvili — Section 43: the constitution's commit gates now match `CLAUDE.md`, and fast mode is described as the one exception.
 - 2026-12-10 — Bernhard Cena — UI text (Git Issue #43): the five `library.uitexts.*` feature files, the 0033 rollback scenario, the MCP contract's 54 tools, R-47 to R-49 and the rows of R-05, R-09, R-13, R-14, R-15 and R-38; the summary counts and the pass count of the T004 gates at `5242b53`.
 - 2026-12-10 — Bernhard Cena — QA fixes for UI text (T008): `library.uitexts.api` has 19 scenarios and `.review.api` 10; the summary counts.
+- 2026-12-11 — George Dzavashvili — Tokens can't change app-facing content without Publish (Git Issue #83): token-refusal scenarios for rebuild requests, version delete, superseded removal and preview creation; section 15 counts 241 scenarios; the R-05 row names them.
 - 2026-12-11 — George Dzavashvili — MCP publish status (issue #85): `revisions.mcp.feature` (6 scenarios) in section 24, the MCP contract's 55 tools.
+- 2026-12-11 — George Dzavashvili — Security and consistency fixes (Git Issue #68): `origin.api.feature` (section 31, R-45) and the `languages`, `engines` and `apps` `.order.service.feature` files (sections 11, 14, 18), with their counts.
 - 2026-12-11 — George Dzavashvili — MCP publish status QA (issue #85): `revisions.tools.service.feature` (6 scenarios) in section 24 (142).
+- 2026-12-11 — George Dzavashvili — Session and token expiry (Git Issue #70): session expiry and renewal scenarios (section 7, 93 scenarios), token expiry and unique-hash scenarios (section 9, 38), the snapshot author by token permission (section 13, 355); the R-01, R-04 and R-38 rows name them.
 - 2026-12-11 — George Dzavashvili — MCP game gaps (issue #86): `requirements.mcp.feature` (18 scenarios) and `requirements.gaps.service.feature` (4) in section 19 (62), the MCP contract's 56 tools.

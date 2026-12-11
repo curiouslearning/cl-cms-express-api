@@ -57,3 +57,28 @@ Feature: Safe clean-up of superseded versions (spec 035, CLT-213 AC13)
     Given I am signed in as a contributor
     When I DELETE "/api/content-items/superseded"
     Then the response status should be 403
+
+  Scenario Outline: A bearer token cannot remove superseded versions (spec 083)
+    Given a new version of the "ftm" language pack of "fr" is uploaded
+    And a new version of the "ftm" language pack of "fr" is uploaded
+    And I use a bearer "<permission>" token owned by "admin@curiouslearning.org"
+    When I DELETE "/api/content-items/superseded"
+    Then the response status should be 403
+    And the error code should be "FORBIDDEN"
+    And the error message should mention "requires a signed-in session"
+    When I GET "/api/content-items/superseded"
+    Then the response field "items" should be a list whose "id" values are "c0000000-0000-4000-8000-000000000006, c0000000-0000-4000-8000-000000000005"
+
+    Examples:
+      | permission |
+      | edit       |
+      | upload     |
+
+  Scenario: An editor with a real session can still remove superseded versions (spec 083)
+    Given a new version of the "ftm" language pack of "fr" is uploaded
+    And a new version of the "ftm" language pack of "fr" is uploaded
+    And I sign in with a session as an editor
+    When I DELETE "/api/content-items/superseded"
+    Then the response status should be 204
+    When I GET "/api/content-items/superseded"
+    Then the response field "items" should be a list whose "id" values are ""
