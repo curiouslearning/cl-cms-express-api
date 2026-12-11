@@ -29,7 +29,7 @@ import { previewsModule } from '@/features/previews';
 import { publishingModule } from '@/features/publishing';
 import { createRevisionPackReferences, createV2SnapshotLoader, revisionsModule } from '@/features/revisions';
 import { sessionModule, type AuthProviderName, type FirebaseAuthOptions } from '@/features/session';
-import { createTestHeaderStrategy, createUserDirectory, ensureTestAllowlist, usersModule } from '@/features/users';
+import { createTestHeaderStrategy, createUserDirectory, ensureTestAllowlist, MOCK_USER_HEADER, usersModule } from '@/features/users';
 import { createAuthProvider, headersOf, requireAuth, requireSession, type AuthProvider, type AuthStrategy, type UsersById } from '@/shared/auth/auth';
 import type { AssetType } from '@/shared/data/asset-registry';
 import type { Repositories } from '@/shared/data/repositories';
@@ -236,6 +236,8 @@ export interface Cms {
   auth: AuthProvider;
   /** The MCP tool registry; feature modules register their tools on it. */
   mcp: McpRegistry;
+  /** Renews a request's session and re-sends its cookie (spec 070); `createApp` runs it for session requests only. */
+  sessionRenewal: RequestHandler;
   /** Who stored user ids stand for, removed users included (spec 037-user-ids): the port CLT-180 and CLT-187 wire. */
   usersById: UsersById;
 }
@@ -670,7 +672,7 @@ export function buildCms({
       cacheControl: 'no-cache',
     },
   ];
-  return { mounts, auth, mcp, usersById: userDirectory.usersById };
+  return { mounts, auth, mcp, sessionRenewal: session.renewal, usersById: userDirectory.usersById };
 }
 
 /**
@@ -803,6 +805,17 @@ export function createAppWithCms(deps: AppDeps, extra: { extraMounts?: Mount[] }
     : undefined;
 
   const trustedOrigin = requireTrustedOrigin({ cors, publicApiBase: deps.publicApiBase });
+  // Sessions are renewed on use (spec 070): any API request that is a session request, before its mount's guards.
+  // A bearer or test-header request is not one (those strategies decide first), and sign-in/out set their own cookie.
+  app.use(async (req, res, next) => {
+    const sessionRequest =
+      isUnder(req.path, '/api') &&
+      !isUnder(req.path, '/api/session') &&
+      req.header('authorization') === undefined &&
+      (deps.testIdentity === undefined || req.header(MOCK_USER_HEADER) === undefined);
+    if (sessionRequest) await cms.sessionRenewal(req, res, next);
+    else next();
+  });
   for (const { path, access, router, jsonLimit, jsonInflate, beforeBody = [], enabled = true } of mounts) {
     if (!enabled) {
       app.use(path, (req, _res, next) => {

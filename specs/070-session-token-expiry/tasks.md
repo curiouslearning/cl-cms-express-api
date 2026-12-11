@@ -27,7 +27,7 @@ No setup: no new dependency, folder or configuration.
 **Independent test**: with an injected clock, a session used on day 13 is renewed and a session idle for 14 days is
 anonymous and deleted; sign-in and renewal answers carry `Max-Age=1209600`.
 
-- [ ] T002 [US1] Session lifetime in `src/features/session/session.service.ts` (sign-in stores now + 14 days;
+- [X] T002 [US1] Session lifetime in `src/features/session/session.service.ts` (sign-in stores now + 14 days;
   `resolve` refuses and deletes an ended session; `renew(id)` moves the end to now + 14 days when it is over an hour
   short), repository `renew` in `session.repository.ts` / `.mock.ts` / `.postgres.ts`, the renewal middleware in
   `src/features/session/session.renewal.ts` exported from `index.ts` and mounted in `src/app.ts` before the mounts

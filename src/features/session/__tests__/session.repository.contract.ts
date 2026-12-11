@@ -33,6 +33,16 @@ export const sessionsRepositoryContract =
       expect(await repo.insert(row)).toEqual(row);
     });
 
+    let moved: boolean | undefined;
+
+    when(/^I move the end of the session "(.*)" to "(.*)"$/, async (id: string, at: string) => {
+      moved = await repo.setExpiresAt(id, new Date(at));
+    });
+
+    then(/^the move should report (true|false)$/, (expected: string) => {
+      expect(moved).toBe(expected === 'true');
+    });
+
     then(/^the session "(.*)" should end at "(.*)"$/, async (id: string, at: string) => {
       expect((await repo.findById(id))?.expiresAt?.toISOString()).toBe(at);
     });

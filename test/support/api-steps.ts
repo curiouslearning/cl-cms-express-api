@@ -1527,6 +1527,34 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     expect(cookie).toBeNull();
   });
 
+  // Session expiry (spec 070): the stored end is moved directly, so the scenarios need no clock.
+  const FOURTEEN_DAYS_MS = 14 * 86_400_000;
+  const storedSessionId = (): string => {
+    if (!cookie) throw new Error('No session cookie');
+    return cookie;
+  };
+
+  given(/^my session was last renewed (\d+) hours? ago$/, async (hours: string) => {
+    await ctx.repositories.sessions.setExpiresAt(storedSessionId(), new Date(Date.now() + FOURTEEN_DAYS_MS - Number(hours) * 3_600_000));
+  });
+
+  given(/^my session ended (\d+) minutes? ago$/, async (minutes: string) => {
+    await ctx.repositories.sessions.setExpiresAt(storedSessionId(), new Date(Date.now() - Number(minutes) * 60_000));
+  });
+
+  then('the session cookie should last 14 days', () => {
+    expect(sessionSetCookie()).toMatch(/; Max-Age=1209600(;|$)/i);
+  });
+
+  then('my stored session should end 14 days from now', async () => {
+    const end = (await ctx.repositories.sessions.findById(storedSessionId()))?.expiresAt?.getTime() ?? 0;
+    expect(Math.abs(end - (Date.now() + FOURTEEN_DAYS_MS))).toBeLessThan(60_000);
+  });
+
+  then('my stored session should be gone', async () => {
+    expect(await ctx.repositories.sessions.findById(storedSessionId())).toBeUndefined();
+  });
+
   then('no session cookie should be set', () => {
     expect(sessionSetCookie()).toBeUndefined();
   });

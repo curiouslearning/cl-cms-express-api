@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { ADMIN_ROLES, EDITOR_ROLES, hasRole, type CurrentUser, type Role, type UserProfile } from '@/shared/auth/auth';
 import { ForbiddenError } from '@/shared/http/errors';
 import type { IdTokenVerifier } from './session.firebase';
-import type { SessionsRepository } from './session.repository';
+import type { SessionRecord, SessionsRepository } from './session.repository';
 import type { AuthProviderName, FirebaseWebConfig, Session } from './session.types';
 import type { SignInInput } from './session.validation';
 
@@ -24,9 +24,25 @@ export interface SessionService {
    */
   signInWithIdToken: (idToken: string, previousId?: string) => Promise<{ sessionId: string; session: Session }>;
   signOut: (sessionId: string | undefined) => Promise<void>;
-  /** The caller behind a session id, re-checked against the allowlist; null when unknown or removed. */
+  /**
+   * The caller behind a session id, re-checked against the allowlist; null when unknown, removed or ended. An ended
+   * session is deleted (spec 070).
+   */
   resolve: (sessionId: string) => Promise<CurrentUser | null>;
+  /**
+   * Moves a valid session's end to `SESSION_LIFETIME_MS` from now when it was last moved over `RENEW_AFTER_MS` ago;
+   * true when it did, so the caller re-sends the cookie (spec 070). Never renews an ended, unknown or removed session.
+   */
+  renew: (sessionId: string) => Promise<boolean>;
 }
+
+/** A sign-in lasts 14 days, renewed on use (decided 11 Dec 2026, Git Issue #70). */
+export const SESSION_LIFETIME_MS = 14 * 24 * 60 * 60 * 1000;
+/** A session is renewed at most once an hour, so a busy page does not write on every request. */
+export const RENEW_AFTER_MS = 60 * 60 * 1000;
+
+/** When a session ends: its stored end, or 14 days after creation for a row the previous image wrote (no end). */
+const endOf = (row: SessionRecord): number => (row.expiresAt ?? new Date(row.createdAt.getTime() + SESSION_LIFETIME_MS)).getTime();
 
 export interface SessionServiceDeps {
   repository: SessionsRepository;
@@ -70,6 +86,21 @@ export function createSessionService({
     ...(firebaseConfig ? { firebase: { ...firebaseConfig } } : {}),
   });
 
+  const lifetimeFromNow = (): Date => new Date(now().getTime() + SESSION_LIFETIME_MS);
+
+  /** The live session and its allowlisted user; an ended session is deleted and gives null. */
+  const load = async (sessionId: string): Promise<{ row: SessionRecord; user: AllowlistedUser } | null> => {
+    const row = await repository.findById(sessionId);
+    if (!row) return null;
+    if (endOf(row) <= now().getTime()) {
+      await repository.deleteById(sessionId);
+      return null;
+    }
+    const user = await findAllowlisted(row.email);
+    // A session older than the user's current entry was made before a removal and does not come back with a re-add.
+    return user && row.createdAt.getTime() >= user.createdAt.getTime() ? { row, user } : null;
+  };
+
   const pickUser = async (input: SignInInput): Promise<AllowlistedUser> => {
     if ('email' in input) {
       const user = await findAllowlisted(input.email.trim().toLowerCase());
@@ -86,7 +117,7 @@ export function createSessionService({
   /** Stores a new session for an allowlisted user and invalidates `previousId`. */
   const startSession = async (user: AllowlistedUser, profile: UserProfile, previousId?: string) => {
     if (previousId) await repository.deleteById(previousId);
-    const row = await repository.insert({ id: generateId(), email: user.email, createdAt: now(), expiresAt: null, ...profile });
+    const row = await repository.insert({ id: generateId(), email: user.email, createdAt: now(), expiresAt: lifetimeFromNow(), ...profile });
     return { sessionId: row.id, session: whoAmI({ id: user.id, email: user.email, role: user.role, credential: 'session', profile }) };
   };
 
@@ -108,13 +139,18 @@ export function createSessionService({
     },
 
     resolve: async (sessionId) => {
-      const row = await repository.findById(sessionId);
-      if (!row) return null;
-      const user = await findAllowlisted(row.email);
-      // A session older than the user's current entry was made before a removal and does not come back with a re-add.
-      return user && row.createdAt.getTime() >= user.createdAt.getTime()
-        ? { id: user.id, email: user.email, role: user.role, credential: 'session', profile: { name: row.name, picture: row.picture } }
-        : null;
+      const found = await load(sessionId);
+      if (!found) return null;
+      const { row, user } = found;
+      return { id: user.id, email: user.email, role: user.role, credential: 'session', profile: { name: row.name, picture: row.picture } };
+    },
+
+    renew: async (sessionId) => {
+      const found = await load(sessionId);
+      if (!found) return false;
+      const next = lifetimeFromNow();
+      if (next.getTime() - endOf(found.row) < RENEW_AFTER_MS) return false;
+      return repository.setExpiresAt(sessionId, next);
     },
   };
 }

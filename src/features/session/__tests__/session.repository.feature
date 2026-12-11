@@ -41,3 +41,13 @@ Feature: Sessions repository contract
     And I store the session "s-2" for "editor@curiouslearning.org" created at "2026-10-13T00:00:00.000Z"
     Then the session "s-1" should end at "2026-12-25T00:00:00.000Z"
     And the session "s-2" should have no stored end
+
+  Scenario: Moving a session's end changes only that session, and never brings back a deleted one (spec 070)
+    When I store the session "s-1" for "editor@curiouslearning.org" ending at "2026-12-25T00:00:00.000Z"
+    And I move the end of the session "s-1" to "2027-01-08T00:00:00.000Z"
+    Then the move should report true
+    And the session "s-1" should end at "2027-01-08T00:00:00.000Z"
+    When I delete the session "s-1"
+    And I move the end of the session "s-1" to "2027-01-09T00:00:00.000Z"
+    Then the move should report false
+    And the session "s-1" should not exist
