@@ -2,7 +2,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { ADMIN_ROLES, hasRole, type CurrentUser } from '@/shared/auth/auth';
 import { ForbiddenError, NotFoundError } from '@/shared/http/errors';
 import type { McpTokenRecord, McpTokensRepository } from './mcp-tokens.repository';
-import { MCP_TOKEN_PREFIX, type CreatedMcpToken, type McpToken } from './mcp-tokens.types';
+import { MCP_TOKEN_PREFIX, TOKEN_LIFETIME_MS, type CreatedMcpToken, type McpToken } from './mcp-tokens.types';
 import type { CreateMcpTokenInput } from './mcp-tokens.validation';
 
 export interface McpTokensService {
@@ -21,6 +21,9 @@ export interface McpTokensServiceDeps {
 
 export const hashToken = (raw: string): string => createHash('sha256').update(raw).digest('hex');
 
+/** When a token ends: its stored end, or 90 days after creation for a row the previous image wrote (no end). */
+export const tokenEnd = (row: McpTokenRecord): Date => row.expiresAt ?? new Date(row.createdAt.getTime() + TOKEN_LIFETIME_MS);
+
 const toToken = (row: McpTokenRecord): McpToken => ({
   id: row.id,
   ownerEmail: row.ownerEmail,
@@ -28,6 +31,7 @@ const toToken = (row: McpTokenRecord): McpToken => ({
   permission: row.permission,
   last4: row.last4,
   createdAt: row.createdAt.toISOString(),
+  expiresAt: tokenEnd(row).toISOString(),
 });
 
 export function createMcpTokensService({
@@ -55,6 +59,7 @@ export function createMcpTokensService({
         tokenHash: hashToken(token),
         last4: token.slice(-4),
         createdAt: now(),
+        expiresAt: new Date(now().getTime() + TOKEN_LIFETIME_MS),
       });
       return { ...toToken(row), token };
     },

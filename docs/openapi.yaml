@@ -995,7 +995,10 @@ paths:
       summary: "Remove superseded versions with their stored and public files (CLT-213; reconciles all-development; schedules a rebuild)"
       description: >-
         Removes what the preview lists. It also deletes the kept public files of earlier version deletes once no
-        revision in the last 10 uses them.
+        revision in the last 10 uses them. Session only (spec 083): a bearer token gets 403 `FORBIDDEN` ("This action
+        requires a signed-in session").
+      security:
+        - cookieAuth: []
       x-roles: [admin, user]
       responses:
         '204': { description: Removed. }
@@ -1051,6 +1054,10 @@ paths:
         `force=true`. The public files (`static/packs/<id>/`, `static/icons/<id>.png`) stay while any of the last 10
         revisions uses the version; the superseded clean-up deletes them later. A forced delete of a live version
         answers 200 with a message to publish again; every other delete answers 204.
+        Session only (spec 083): a bearer token gets 403 `FORBIDDEN` ("This action requires a signed-in session"),
+        `force` or not, before any lookup.
+      security:
+        - cookieAuth: []
       x-roles: [admin, user]
       parameters:
         - name: force
@@ -1106,6 +1113,10 @@ paths:
       description: |
         Resolves the ZIP set (engine and book from the channel's active versions, language = this item) and returns
         a capability URL. Load `entryUrl` in a sandboxed iframe; it needs no session.
+        Creating one is session only (spec 083): a bearer token gets 403 `FORBIDDEN` ("This action requires a
+        signed-in session").
+      security:
+        - cookieAuth: []
       x-roles: [admin, user, contributor]
       requestBody:
         required: false
@@ -1322,6 +1333,9 @@ paths:
       tags: [publishing]
       operationId: requestRebuild
       summary: Rebuild the CMS bucket (queued and coalesced, never refused while running)
+      description: Session only (spec 083). A bearer token gets 403 `FORBIDDEN` ("This action requires a signed-in session").
+      security:
+        - cookieAuth: []
       x-roles: [admin, user]
       requestBody:
         required: false
@@ -4735,11 +4749,14 @@ components:
       type: apiKey
       in: cookie
       name: __session
-      description: Session cookie (httpOnly, SameSite=Lax). Issued by `POST /api/session` (mock or Firebase sign-in).
+      description: >-
+        Session cookie (httpOnly, SameSite=Lax, Max-Age 14 days). Issued by `POST /api/session` (mock or Firebase
+        sign-in). A session ends 14 days after its last use: any API request with it renews it at most once an hour and
+        then sends the cookie again with a fresh Max-Age; an ended session is treated as none (spec 070).
     bearerAuth:
       type: http
       scheme: bearer
-      description: Personal access token `crmcp_` + 48 hex. Never accepted on session-only operations.
+      description: Personal access token `crmcp_` + 48 hex, valid 90 days from creation (spec 070). Never accepted on session-only operations.
 
   parameters:
     RevisionNumber:
@@ -5997,7 +6014,14 @@ components:
     ContentKind: { type: string, enum: [engine, core, lang] }
     Orientation: { type: string, enum: [portrait, landscape, auto] }
     ManifestType: { type: string, enum: [language, other] }
-    TokenPermission: { type: string, enum: [upload, edit] }
+    TokenPermission:
+      type: string
+      enum: [upload, edit]
+      description: >-
+        What an MCP token may do, never more than its owner's current role (spec 070). `upload` acts as a contributor:
+        on REST what a contributor may do (uploading packs and content); on MCP the read tools and the slug reservation
+        tools, and no library media or other write tool. `edit` acts as an editor and also gets the MCP write tools its
+        owner's role allows. Neither is accepted on a session-only operation.
     UserType:
       type: string
       minLength: 1
@@ -6844,7 +6868,7 @@ components:
 
     McpToken:
       type: object
-      required: [id, ownerEmail, name, permission, last4, createdAt]
+      required: [id, ownerEmail, name, permission, last4, createdAt, expiresAt]
       properties:
         id: { type: string, format: uuid }
         ownerEmail: { type: string }
@@ -6852,6 +6876,9 @@ components:
         permission: { $ref: '#/components/schemas/TokenPermission' }
         last4: { type: string, minLength: 4, maxLength: 4 }
         createdAt: { $ref: '#/components/schemas/DateTime' }
+        expiresAt:
+          allOf: [{ $ref: '#/components/schemas/DateTime' }]
+          description: When the token stops working, 90 days after createdAt (spec 070). It is not renewed; revoke it sooner with DELETE.
     CreatedMcpToken:
       allOf:
         - $ref: '#/components/schemas/McpToken'
