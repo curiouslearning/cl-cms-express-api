@@ -141,7 +141,7 @@ None: no dependency, configuration or migration.
 
 ## Phase 7: Living documents
 
-- [ ] T006 Update `docs/specs/PRD.md`: R-28's wording (the items its published apps' rules match and its live content
+- [X] T006 Update `docs/specs/PRD.md`: R-28's wording (the items its published apps' rules match and its live content
   documents point at); v0.3, date, change log.
 - [ ] T007 Update `docs/specs/DEVSPEC.md`: 20.1 (the read, version and activate rows name an unknown engine or book),
   20.2 (every route checks the game and book first), 22 (content points at letters, words and sounds; a sound adds its

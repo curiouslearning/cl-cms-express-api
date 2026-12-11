@@ -1,7 +1,7 @@
 # PRD — Curious Learning CMS
 
-**Status:** v0.2 (UI text) · **Last updated:** 2026-12-10
-**Trace targets:** DEVSPEC v0.2 · UISPEC v0.1 · TESTSPEC v0.3
+**Status:** v0.3 (requirements rules) · **Last updated:** 2026-12-11
+**Trace targets:** DEVSPEC v0.3 · UISPEC v0.1 · TESTSPEC v0.4
 
 This document is the source of truth for why the Curious Learning CMS exists, who uses it and what it must do. It
 covers the whole product: the API (`cl-cms-express-api`) and the web app (`cl-cms-react-app`). Behaviour in detail is
@@ -152,7 +152,7 @@ hidden or read-only in the web app).
 |---|---|---|
 | R-26 | An admin must be able to maintain a requirements list for each engine and each book: save numbered versions, activate one, see a change log, dry-run and import; a requirements file inside an uploaded engine or book ZIP is saved as a version waiting for an admin. | API `requirements`, `content-items`; web `requirements` |
 | R-27 | Staff must be able to check one language against a game's or book's active requirements and see, per rule, how many items are needed, match, pass and are missing, and which items fail. | API `requirements`; web `requirements`; MCP |
-| R-28 | The CMS must work out each language's asset set (the library items its published apps need, with sizes and an estimated download) and each app's check result, show it to staff, and list it in the language's published file. **Partly built:** the set is informational; a failed check does not block Publish, and devices still load language material from the language pack. | API `language-assets`, `revisions`; web `requirements` (LanguageAssetsPage); published files |
+| R-28 | The CMS must work out each language's asset set (the library items that its published apps' requirements rules match, plus the letters and words that its live gameplay documents point at, whichever app those belong to; with sizes and an estimated download) and each app's check result, show it to staff, and list it in the language's published file. **Partly built:** the set is informational; a failed check does not block Publish, and devices still load language material from the language pack. | API `language-assets`, `revisions`; web `requirements` (LanguageAssetsPage); published files |
 
 ### 6.7 Language app lists
 
@@ -296,3 +296,5 @@ The repos state no product KPIs (usage, publish frequency or similar). What they
 - 2026-12-07 — george dzavashvili — First draft, describing the code on `main` at `934e6fe` (API) and `4614e2f` (web).
 - 2026-12-10 — Bernhard Cena — UI text in the language library (Git Issue #43): new R-47 to R-49; R-05, R-09, R-13,
   R-14, R-15 and R-38 cover UI text.
+- 2026-12-11 — Bernhard Cena — Requirements rules (Git Issue #72): R-28 says how the asset set is filled, as the
+  code does it: its published apps' rules, plus the letters and words its live gameplay documents point at. No new id.
