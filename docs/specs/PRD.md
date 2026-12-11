@@ -1,7 +1,7 @@
 # PRD — Curious Learning CMS
 
-**Status:** v0.6 (MCP publish status) · **Last updated:** 2026-12-11
-**Trace targets:** DEVSPEC v0.6 · UISPEC v0.1 · TESTSPEC v0.7
+**Status:** v0.7 (MCP game gaps) · **Last updated:** 2026-12-11
+**Trace targets:** DEVSPEC v0.7 · UISPEC v0.1 · TESTSPEC v0.8
 
 This document is the source of truth for why the Curious Learning CMS exists, who uses it and what it must do. It
 covers the whole product: the API (`cl-cms-express-api`) and the web app (`cl-cms-react-app`). Behaviour in detail is
@@ -151,7 +151,7 @@ hidden or read-only in the web app).
 | ID | Requirement | Delivered by |
 |---|---|---|
 | R-26 | An admin must be able to maintain a requirements list for each engine and each book: save numbered versions, activate one, see a change log, dry-run and import; a requirements file inside an uploaded engine or book ZIP is saved as a version waiting for an admin. | API `requirements`, `content-items`; web `requirements` |
-| R-27 | Staff must be able to check one language against a game's or book's active requirements and see, per rule, how many items are needed, match, pass and are missing, and which items fail. | API `requirements`; web `requirements`; MCP |
+| R-27 | Staff must be able to check one language against a game's or book's active requirements and see, per rule, how many items are needed, match, pass and are missing, and which items fail. An AI client can read the same check narrowed to what a game still needs in a language (the gaps per asset type, with the language's app entry for the game) through a read-only MCP tool. | API `requirements`; web `requirements`; MCP |
 | R-28 | The CMS must work out each language's asset set (the library items its published apps need, with sizes and an estimated download) and each app's check result, show it to staff, and list it in the language's published file. **Partly built:** the set is informational; a failed check does not block Publish, and devices still load language material from the language pack. | API `language-assets`, `revisions`; web `requirements` (LanguageAssetsPage); published files |
 
 ### 6.7 Language app lists
@@ -182,7 +182,7 @@ hidden or read-only in the web app).
 
 | ID | Requirement | Delivered by |
 |---|---|---|
-| R-38 | An MCP server must expose tools for the library (UI text included, with a read of what a language still needs), languages, engines and slugs, version notes, requirement reads, gameplay data, language app lists, the developer spec and the publish status (the live revision and what the next Publish would change, read-only, people shown by id and role); each tool calls the same service rules as REST, tools a token may not call are hidden, and calls are rate-limited and size-limited. No tool approves UI text. Where a read shows an author only to editors (library snapshots), an `edit` token sees it and an `upload` token does not, whatever the owner's role (Git Issue #70). | API `mcp` and each feature's tool module |
+| R-38 | An MCP server must expose tools for the library (UI text included, with a read of what a language still needs), languages, engines and slugs, version notes, requirement reads (with what a game still needs in a language), gameplay data, language app lists, the developer spec and the publish status (the live revision and what the next Publish would change, read-only, people shown by id and role); each tool calls the same service rules as REST, tools a token may not call are hidden, and calls are rate-limited and size-limited. No tool approves UI text. Where a read shows an author only to editors (library snapshots), an `edit` token sees it and an `upload` token does not, whatever the owner's role (Git Issue #70). | API `mcp` and each feature's tool module |
 | R-39 | A Claude custom connector must be able to reach the MCP server through OAuth 2.1 (discovery, client registration, authorization code with PKCE, refresh, revoke), where the staff member pastes their MCP token on the CMS's authorize page; it is off when MCP is disabled. | API `mcp-oauth` |
 | R-40 | The game developer spec must be versioned Markdown in the API repo, served publicly and through MCP; a malformed spec stops start-up. | API `developer-spec`; MCP |
 
@@ -303,3 +303,5 @@ The repos state no product KPIs (usage, publish frequency or similar). What they
   revision and the next Publish's changes.
 - 2026-12-11 — George Dzavashvili — Security and consistency fixes (Git Issue #68): R-45 adds the `Origin` check on signed-in changes; §8 says lists sort with the root collation, never the server's locale.
 - 2026-12-11 — George Dzavashvili — Session and token expiry (Git Issue #70): R-01 ends a sign-in 14 days after its last use; R-04 ends a token 90 days after creation, makes its hash unique and says what `upload` allows; R-38 shows a snapshot's author by token permission.
+- 2026-12-11 — George Dzavashvili — MCP game gaps (issue #86): R-27 and R-38 name the read-only tool for what a game
+  still needs in a language.

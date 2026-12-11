@@ -8,7 +8,7 @@ Feature: Anyone can read the game developer spec, without signing in (CLT-131, F
     When I GET "/api/public/developer-spec" without credentials
     Then the response status should be 200
     And the response field "documents" should be a list whose "id" values are "game-developer-spec, asset-requirements"
-    And the response field "documents.0.version" should equal "2.0"
+    And the response field "documents.0.version" should equal "2.1"
     And the response field "documents.0.title" should equal "Curious Learning game developer specification"
     And the response field "documents.0.updated" should match "^\d{4}-\d{2}-\d{2}$"
     And the response field "documents.0.url" should equal "https://cms-api.example.org/api/public/developer-spec/game-developer-spec"

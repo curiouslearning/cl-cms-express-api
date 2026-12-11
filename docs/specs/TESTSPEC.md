@@ -1,7 +1,7 @@
 # TESTSPEC — Curious Learning CMS (API)
 
-**Status:** v0.7 (MCP publish status) · **Last updated:** 2026-12-11
-**Trace targets:** PRD v0.6 · DEVSPEC v0.6 · UISPEC v0.1
+**Status:** v0.8 (MCP game gaps) · **Last updated:** 2026-12-11
+**Trace targets:** PRD v0.7 · DEVSPEC v0.7 · UISPEC v0.1
 
 This document is the source of truth for how the API's requirements are checked: which tests exist, where they live,
 how to run them, which requirement (R-01 to R-49, defined in the PRD) each test group checks, which checks are done by
@@ -348,17 +348,20 @@ Promote and demote are the old publish model (R-35).
 `__tests__/fixtures/`, not against the ftm-cms repository itself. App schema URLs are answered by the stub schema
 server in `test-app.ts`.
 
-## 19. Asset requirements (R-26, R-27) · 50 scenarios [auto]
+## 19. Asset requirements (R-26, R-27) · 62 scenarios [auto]
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
 | `requirements.check.feature` | 10 (2 outlines) | test | R-27 |
+| `requirements.gaps.service.feature` | 4 | test | R-27, R-38 |
 | `requirements.lists.feature` | 27 (1 outline) | test | R-26, R-27, R-42 |
-| `requirements.mcp.feature` | 10 (5 outlines) | test, db | R-27, R-38 |
+| `requirements.mcp.feature` | 18 (8 outlines) | test, db | R-27, R-38 |
 | `requirements.package.feature` | 3 (1 outline) | test | R-26 |
 
 `requirements.lists.feature` drives the service on the mock repository. `requirements.mcp.feature` compares tool
-results with real REST answers (`GET /api/requirements/<slug>`, `.../check`, one admin `POST`). There is no
+results with real REST answers (`GET /api/requirements/<slug>`, `.../check`, one admin `POST`); its
+`requirements_list_missing` scenarios (spec 086) check the gaps against the REST check, the cap included.
+`requirements.gaps.service.feature` runs that tool on a fake check (per-type sums, the cap, a book's app entry). There is no
 `requirements.api.feature` and no repository contract (section 41).
 
 ## 20. Language asset sets (R-28) · 26 scenarios [auto]
@@ -457,7 +460,7 @@ The CDN purge is checked only against the recording purger in `test-app.ts` (wha
 | `mcp.wiring.mcp.feature` | 3 | test, db | R-38 |
 | `mcp.writebucket.api.feature` | 1 | test, db | R-38 |
 
-`mcp.contract.feature` is a guard: each registered tool needs an entry in `docs/mcp-tools.md` (55) and a scenario
+`mcp.contract.feature` is a guard: each registered tool needs an entry in `docs/mcp-tools.md` (56) and a scenario
 tagged `@tool:<name>`, and the reverse; no tool may promote, demote, publish, upload a pack or manage schema apps.
 
 ## 28. Claude connector OAuth (R-39) · 61 scenarios [auto]
@@ -637,7 +640,7 @@ Checks: a composition root per feature; no imports of another feature's internal
 | R-24 | §18 `apps.api`, `.content-versions.*`, `.references`, `.outdated.api`, `.json-schema`, `.write.mcp`, `.large.mcp`, `.slice`; `phonics.usages.api` |
 | R-25 | `apps.content-versions.api` (public read, CORS header, `CONTENT_NOT_RESOLVED`), `apps.content-versions.service`, `apps.compile.service` |
 | R-26 | §19 `requirements.lists`, `requirements.package`; `content-items.package.service`. Admin REST routes for lists: partly (section 41) |
-| R-27 | §19 `requirements.check`, `requirements.lists`, `requirements.mcp` |
+| R-27 | §19 `requirements.check`, `requirements.lists`, `requirements.mcp`, `requirements.gaps.service` |
 | R-28 | §20 `language-assets.*`; `revisions.service`, `v2-publish.generate`, `file-bytes.service` |
 | R-29 | §21 `language-apps.api`, `.assemble`, `.live-version`, `.load`, `.mcp` |
 | R-30 | §21 `language-apps.api`, `.overrides.*`, `.repository`, `.write.mcp` |
@@ -745,3 +748,4 @@ Skipped or focused tests (`.skip`, `.only`) and placeholder scenarios are blocke
 - 2026-12-11 — George Dzavashvili — Security and consistency fixes (Git Issue #68): `origin.api.feature` (section 31, R-45) and the `languages`, `engines` and `apps` `.order.service.feature` files (sections 11, 14, 18), with their counts.
 - 2026-12-11 — George Dzavashvili — MCP publish status QA (issue #85): `revisions.tools.service.feature` (6 scenarios) in section 24 (142).
 - 2026-12-11 — George Dzavashvili — Session and token expiry (Git Issue #70): session expiry and renewal scenarios (section 7, 93 scenarios), token expiry and unique-hash scenarios (section 9, 38), the snapshot author by token permission (section 13, 355); the R-01, R-04 and R-38 rows name them.
+- 2026-12-11 — George Dzavashvili — MCP game gaps (issue #86): `requirements.mcp.feature` (18 scenarios) and `requirements.gaps.service.feature` (4) in section 19 (62), the MCP contract's 56 tools.

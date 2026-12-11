@@ -1,13 +1,13 @@
 ---
 id: game-developer-spec
 title: Curious Learning game developer specification
-version: 2.0
-updated: 2026-12-02
+version: 2.1
+updated: 2026-12-11
 ---
 
 # Curious Learning game developer specification
 
-**Version 2.0 · 2026-12-02** · Owner: Curious Learning engineering · Source: `docs/game-developer-spec/` in the CMS API
+**Version 2.1 · 2026-12-11** · Owner: Curious Learning engineering · Source: `docs/game-developer-spec/` in the CMS API
 repository · Public copy: `GET /api/public/developer-spec/game-developer-spec` on the CMS API · MCP tool:
 `developer_spec_get`
 
@@ -929,7 +929,7 @@ claude mcp add --transport http cl-cms https://<cms-api>/api/mcp --header "Autho
 | `core_slugs_list`, `core_slugs_create` | any / upload | Check and reserve core slugs (11.5) |
 | `engines_list`, `engines_get`, `engines_list_cores` | any | Engines, their settings and cores |
 | `content_items_list`, `content_items_get` | any | Your uploaded versions (11.7) |
-| `requirements_get`, `requirements_check` | any | Your requirements in force; a language's check (9.4) |
+| `requirements_get`, `requirements_check`, `requirements_list_missing` | any | Your requirements in force; a language's check (9.4); what your game still needs in a language |
 | `languages_list`, `languages_get` | any | Language codes and their status |
 | `library_*` reads | any | A language's library (letters, sounds, words, …) |
 | `apps_list`, `app_contents_*` | any / edit | Schema apps and their gameplay data (9.1) |
@@ -1059,6 +1059,8 @@ Statements Curious Learning has not verified against the current CMS and parent 
 
 ## Changelog
 
+- **2.1 — 2026-12-11** — 11.9 lists `requirements_list_missing`: what a game still needs in a language's library
+  (issue #86).
 - **2.0 — 2026-12-02** — Moved into the CMS API repository (CLT-131) and served publicly and through MCP. Rewritten for
   AI readers with a human orientation. Merged the parent-app compatibility spec v1.4 (adds **per-child saved state,
   `cr_child_id` / `cr_legacy_owner`**, section 5; the standalone build target, 6.2) and data-collection spec v1.1
