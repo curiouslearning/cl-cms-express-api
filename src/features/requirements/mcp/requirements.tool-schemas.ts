@@ -143,8 +143,10 @@ export const requirementsMissingOutput = z.object({
     .array(
       z.object({
         assetType: z.enum(GAME_ASSET_TYPES),
-        short: z.number().describe('How many more passing items of the type are needed, summed over its rules.'),
-        missingAudio: z.number().describe('Items of the type (counted once) that have no recording: a missing sound.'),
+        short: z
+          .number()
+          .describe("How many more passing items of the type its rules need, summed over them: items failing a blocking check count here until fixed; an upper bound when the type's rules overlap."),
+        missingAudio: z.number().describe('Items of the type (counted once) that fail an audioRequired check: they have no recording, a missing sound.'),
         failingItems: z.number().describe('Items of the type (counted once) that fail any check.'),
       }),
     )
@@ -161,7 +163,7 @@ export const requirementsMissingOutput = z.object({
         passing: z.number(),
         short: z.number().describe('How many more passing items are needed (0 when only failing items are the gap).'),
         status: z.enum(['warnings', 'blocking']),
-        note: z.string().nullable(),
+        note: z.string().nullable().describe(`Why the rule matched nothing (its "used by" app no longer exists), or null. It may quote a value: ${TYPED_TEXT}`),
         failing: z
           .array(z.object({ key: z.string(), text: z.string().describe(TYPED_TEXT), failed: z.array(failedCheck) }))
           .describe('Matching items that fail a check, at most maxItemsPerRule of them.'),

@@ -481,12 +481,10 @@ export function buildCms({
     repository: repos.requirements,
   });
 
-  // CLT-159: the requirements read tools (the list in force and its check); every write stays REST-only, for admins.
-  // Spec 086: the gaps tool adds the language's app entry, from the spec 029 builder below (read when called).
-  mcp.register(requirementsTools(requirements, { appOf: async (code, appKey) => (await languageApps.build(code)).apps.find((app) => app.appKey === appKey) }));
-
   // The spec 029 builder: the apps each language publishes, for Publish and for the asset sets.
   const languageApps = createLanguageAppsBuilder({ contentItems: repos.contentItems, engines: repos.engines, overrides: repos.languageAppOverrides });
+  // CLT-159 and spec 086: the requirements read tools; the gaps tool adds the language's app entry for the game.
+  mcp.register(requirementsTools(requirements, { appOf: async (code, appKey) => (await languageApps.build(code)).apps.find((app) => app.appKey === appKey) }));
   // Spec 035 (CLT-213): the overrides of each language's apps. The REST routes and the MCP tools (spec 039, CLT-236)
   // share these deps, so both apply the same rules.
   const languageAppsDeps: LanguageAppOverridesDeps = {

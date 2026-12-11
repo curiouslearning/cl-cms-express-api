@@ -121,6 +121,8 @@ Feature: Requirements read tools: a game's list in force and its check in one la
     And the listed tool "requirements_list_missing" should not be annotated destructive
     And the listed tool "requirements_list_missing" description should include "#72"
     And the listed tool "requirements_list_missing" description should include "images"
+    And the listed tool "requirements_list_missing" description should include "Sounds are phonemes"
+    And the listed tool "requirements_list_missing" output field "byType.short" should be described with "upper bound"
 
   @tool:requirements_list_missing
   Scenario: FTM English: the gaps of GET /api/requirements/ftm/check?language=en, with FTM's app entry

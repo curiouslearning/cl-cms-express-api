@@ -73,7 +73,7 @@ export function requirementsTools(service: Pick<RequirementsService, 'get' | 'ch
         name: 'requirements_list_missing',
         title: 'What a game is missing in a language',
         description:
-          "What a language's library still lacks for a game engine, or one of its books: requirements_check focused on the gaps. Per asset type (grapheme, phoneme, syllable, word, sentence) how many more items are needed, how many have no recording (a missing sound) and how many fail a check; per rule that is not complete, the items that fail (at most maxItemsPerRule each); and the language's app entry for the game (on, visible, problems). No requirement rule checks images, so none are reported. The answers depend on which assets count for a language's games, a rule still being settled in issue #72. Stores nothing.",
+          "What a language's library still lacks for a game engine, or one of its books: requirements_check focused on the gaps. Per asset type (grapheme, phoneme, syllable, word, sentence): short, how many more passing items its rules need (items that fail a blocking check are not passing, so fixing them lowers it; summed over the type's rules); missingAudio, the items that fail an audio check; and failingItems, the items that fail any check. Per rule that is not complete: the items that fail, at most maxItemsPerRule each. And the language's app entry for the game (on, visible, problems). Sounds are phonemes, and an item's missing recording is a missing sound. No requirement rule checks images, so none are reported. The answers depend on which assets count for a language's games, a rule still being settled in issue #72. Stores nothing.",
         inputSchema: requirementsMissingInput,
         outputSchema: requirementsMissingOutput,
         annotations: READ,
@@ -81,7 +81,7 @@ export function requirementsTools(service: Pick<RequirementsService, 'get' | 'ch
         handler: async (_ctx, { engineSlug, coreSlug, language, maxItemsPerRule }) => {
           const check = await steered(service.check({ engineSlug, coreSlug: coreSlug ?? null }, language), CHECK_NEXT_STEP);
           const app = await ports.appOf(check.languageCode, coreSlug === undefined ? engineSlug : `${engineSlug}:${coreSlug}`);
-          return toGaps(check, app === undefined ? null : { appKey: app.appKey, appId: app.appId, state: app.state, visible: app.visible, problems: app.problems }, maxItemsPerRule);
+          return toGaps(check, app ?? null, maxItemsPerRule);
         },
       }),
     ],

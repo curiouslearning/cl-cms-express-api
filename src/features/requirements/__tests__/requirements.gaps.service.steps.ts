@@ -76,8 +76,8 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     };
   });
 
-  given(/^"(.*)" has the app "(.*)", state "(.*)", not visible, with the problem "missing-book-pack"$/, (lang: string, appKey: string, state: string) => {
-    apps.set(`${lang}|${appKey}`, { appKey, appId: `${appKey}::${lang}`, state, visible: false, problems: [{ code: 'missing-book-pack', bookSlug: 'the-cat' }] });
+  given(/^"(.*)" has the app "(.*)", state "(.*)", not visible, with the problem "missing-book-pack"$/, (lang: string, appKey: string, state: GameApp['state']) => {
+    apps.set(`${lang}|${appKey}`, { appKey, appId: `${appKey}::${lang}`, state, visible: false, problems: [{ code: 'missing-book-pack', bookSlug: 'the-cat' } as GameApp['problems'][number]] });
   });
 
   when(/^the tool is called with (.*)$/, async (json: string) => {

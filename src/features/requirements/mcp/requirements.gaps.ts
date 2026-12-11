@@ -5,9 +5,9 @@ import type { CheckResult, CheckedRule } from '../requirements.types';
 export interface GameApp {
   appKey: string;
   appId: string;
-  state: string;
+  state: 'on' | 'off' | 'removed';
   visible: boolean;
-  problems: unknown[];
+  problems: { code: string }[];
 }
 
 type Failure = CheckedRule['failures'][number];
