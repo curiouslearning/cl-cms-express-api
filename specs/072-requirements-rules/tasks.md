@@ -131,7 +131,7 @@ None: no dependency, configuration or migration.
 
 **Independent Test**: the language-assets scenarios pass unchanged.
 
-- [ ] T005 [P] [US5] Say the asset set's rule as the CMS applies it, in `docs/language-asset-sets.md` (FR-008 to
+- [X] T005 [P] [US5] Say the asset set's rule as the CMS applies it, in `docs/language-asset-sets.md` (FR-008 to
   FR-010). Commit type `docs`.
   - "How the CMS fills it": a requirements rule counts for the apps Publish ships (on, with their packs and icon
     ready); every letter and word a live content document of the language points at counts, whichever app it belongs

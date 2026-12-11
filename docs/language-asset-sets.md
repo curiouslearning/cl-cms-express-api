@@ -28,16 +28,19 @@ devices keep loading language content from the lang ZIP (PIN P1).
 
 ## How the CMS fills it
 
-An item is listed when it is used by one of the language's **published** apps:
+An item is listed when one of two sources uses it:
 
-1. **Your game's requirements list** (CLT-129): every library item that one of its rules matches is listed, whether
-   or not it passes the rule's checks. Declare the list in the CMS's requirements builder, or ship it in your engine or
-   book ZIP as `asset-requirements.json` (format: `specs/030-game-asset-requirements/contracts/`). A game without a
-   list adds nothing.
+1. **The requirements lists of the apps Publish ships** (CLT-129): for each of the language's apps that is on, with its
+   packs and icon ready, every library item that a rule of its game's or book's list matches is listed, whether or not
+   it passes the rule's checks. Declare the list in the CMS's requirements builder, or ship it in your engine or book
+   ZIP as `asset-requirements.json` (format: `specs/030-game-asset-requirements/contracts/`). A game without a list
+   adds nothing.
 2. **Content documents** (the schema-builder apps): every letter and word a live content document of the language
-   points at. A reference to one sound of a letter lists the whole letter.
+   points at, whichever app the document belongs to and whether or not Publish ships it. A reference to one sound of a
+   letter lists the whole letter.
 
-Only apps that Publish actually ships count (on, with their packs and icon ready).
+Content documents can point only at letters, words and sounds, so phonemes, syllables and sentences are listed only
+when a requirements rule matches them.
 
 ## The check
 
