@@ -73,7 +73,7 @@ None.
 
 **Goal**: the specs trace the four scripts and routes and describe the boot check.
 
-- [ ] T005 [US3] `docs/specs/PRD.md`: R-37 names the change report, R-44 names `register-library` and
+- [X] T005 [US3] `docs/specs/PRD.md`: R-37 names the change report, R-44 names `register-library` and
   `backfill-packs`, R-45 says CI boots the built server; traceability rows; Status, Last updated, change-log line.
 - [ ] T006 [US3] `docs/specs/DEVSPEC.md`: section 34.1 (`gates` runs the boot check), section 36 (each of the four
   has its home, `db:seed:ftm` needs none and why); Status, Last updated, trace targets, change-log line.
