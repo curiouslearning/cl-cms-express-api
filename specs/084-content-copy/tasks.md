@@ -79,7 +79,7 @@
 
 ## Phase 6: User Story 4 — Documents (P2)
 
-- [ ] T008 [P] [US4] `docs/content-copy.md`: what moves and what stays (with reasons), the bundle, the three
+- [X] T008 [P] [US4] `docs/content-copy.md`: what moves and what stays (with reasons), the bundle, the three
   commands with flags and exit codes, the verify report, the cross-check before Publish (Publish preview and language
   asset set per language, test vs target), and the offline play checklist.
 - [ ] T009 [P] [US4] `docs/prod-cutover-runbook.md`: freeze test, export, move the bundle, migrate prod, dry run,
