@@ -1,7 +1,7 @@
 # DEVSPEC — Curious Learning CMS (API)
 
-**Status:** v0.4 (Origin check, sort orders) · **Last updated:** 2026-12-11
-**Trace targets:** PRD v0.4 (R-01…R-49) · UISPEC v0.1 · TESTSPEC v0.5
+**Status:** v0.5 (session and token expiry) · **Last updated:** 2026-12-11
+**Trace targets:** PRD v0.5 (R-01…R-49) · UISPEC v0.1 · TESTSPEC v0.6
 
 This document is the source of truth for how the CMS API (`cl-cms-express-api`) behaves: its stack, configuration,
 access model, stored data, every feature's routes and rules, the formats outside systems depend on, and how it is
@@ -225,10 +225,12 @@ checks it stays in step with `env.ts` and `.env.example`.
 7. Global JSON parser, 100 kB, skipped for mounts with their own limit (`/api/apps`, `/api/mcp`; matched ignoring
    case).
 8. Rate limiters (section 6.5).
-9. Each mount: disabled mounts answer 404 before any guard; otherwise guards for its access level (for `signed-in`
+9. Session renewal (section 9.2): every `/api` request except `/api/session`, without an `Authorization` header and
+   (in tests) without the test header, that carries the session cookie.
+10. Each mount: disabled mounts answer 404 before any guard; otherwise guards for its access level (for `signed-in`
    and `session`: `requireAuth`, the `Origin` check of section 6.3, then `requireSession` for `session`), `beforeBody`
    handlers, its own JSON parser, then the router.
-10. 404 handler (`Route <METHOD> <path> not found`), then the error handler (section 7).
+11. 404 handler (`Route <METHOD> <path> not found`), then the error handler (section 7).
 
 ### 6.2 Mount table
 
@@ -428,8 +430,8 @@ Other http-errors style 4xx keep their status with a generic code (`UNAUTHORIZED
 | Table | Columns | Keys and meaning |
 |---|---|---|
 | `users` | `email`, `id` (default `gen_random_uuid()`), `role`, `note?`, `added_by?`, `auto_add_manifest?`, `created_at`, `deactivated_at?`, `deactivated_by?` (user id) | PK `email`; unique `id`. The allowlist. Removal sets `deactivated_*`; rows are never deleted by the API |
-| `sessions` | `id` (32 random bytes, base64url), `email`, `created_at`, `name?`, `picture?` | Server-side sessions; no expiry column |
-| `mcp_tokens` | `id`, `owner_email`, `name`, `permission` (`upload`/`edit`), `token_hash` (SHA-256 hex), `last4`, `created_at`, `seq` | Index on `token_hash` (not unique) and `owner_email`. The raw token is never stored |
+| `sessions` | `id` (32 random bytes, base64url), `email`, `created_at`, `name?`, `picture?`, `expires_at?` | Server-side sessions; `expires_at` null = `created_at` + 14 days (rows written before 0034) |
+| `mcp_tokens` | `id`, `owner_email`, `name`, `permission` (`upload`/`edit`), `token_hash` (SHA-256 hex), `last4`, `created_at`, `expires_at?`, `seq` | Unique index on `token_hash` (`mcp_tokens_token_hash_key`), index on `owner_email`. `expires_at` null = `created_at` + 90 days. The raw token is never stored |
 | `mcp_oauth_clients` | `id`, `client_name?`, `redirect_uris` (json), `created_at`, `first_granted_at?`, `seq` | Registered OAuth clients |
 | `mcp_oauth_codes` | `code_hash` (PK), `client_id`, `mcp_token_id`, `redirect_uri`, `code_challenge`, `resource`, `scope`, `expires_at`, `created_at` | Authorization codes, 5 minutes |
 | `mcp_oauth_grants` | `id`, `client_id`, `mcp_token_id`, `access_token_hash` (unique), `access_expires_at`, `refresh_token_hash` (unique), `refresh_expires_at`, `resource`, `scope`, `created_at`, `updated_at` | Live access and refresh tokens, hashed |
@@ -566,12 +568,18 @@ Folder `src/features/session`. Mounts `/api/me` and `/api/session` (public).
   fetch backs off 60 s; expired keys stay usable for 6 h if Google is unreachable, then 503; fetch timeout 5 s;
   concurrent callers share one fetch.
 - Both sign-ins delete the session named by the cookie the client already sent, then create a new one.
-- Cookie `__session` (the only cookie Firebase Hosting forwards): `HttpOnly`, `SameSite=Lax`, `Path=/`, `Secure` in
-  production. No `Max-Age` or `Expires`.
-- Sessions have **no server-side expiry**. A session ends on sign-out, on removal of its user (all their sessions are
-  deleted), or when its user is re-added (older sessions fail the creation-time check).
+- Cookie `__session` (the only cookie Firebase Hosting forwards): `HttpOnly`, `SameSite=Lax`, `Path=/`,
+  `Max-Age=1209600` (14 days, with the matching `Expires`), `Secure` in production. Sign-out clears it.
+- **Expiry** (Git Issue #70): sign-in stores `expires_at` = now + 14 days (`SESSION_LIFETIME_MS`). A session whose end
+  has passed (or, when `expires_at` is null, 14 days after `created_at`) resolves to nobody and its row is deleted.
+- **Renewal on use**: the renewal middleware (`session.renewal.ts`, section 6.1 step 9) calls `renew(id)`, which moves
+  a valid session's end to now + 14 days when the stored end is at least an hour (`RENEW_AFTER_MS`) short of that, and
+  then sends the cookie again with a fresh `Max-Age`. An ended, unknown or removed session is never renewed.
+  `setExpiresAt` updates only an existing row, so a sign-out racing a renewal stays signed out.
+- A session also ends on sign-out, on removal of its user (all their sessions are deleted), or when its user is
+  re-added (older sessions fail the creation-time check).
 - Ports: `findAllowlisted`, `listAllowlisted` (user directory), `repository`, `provider`, `secureCookies`, `firebase`.
-  The module exposes `deleteSessionsOf(email)` (case-insensitive).
+  The module exposes `deleteSessionsOf(email)` (case-insensitive) and `renewal` (the middleware).
 
 ## 10. Users (R-01, R-02, R-03, R-05)
 
@@ -620,11 +628,17 @@ Folder `src/features/mcp-tokens`. Mount `/api/mcp-tokens` (session); no `require
 
 - Token format `crmcp_` + 48 hex characters (24 random bytes). Only the SHA-256 hex hash and the last 4 characters
   are stored. The raw value is returned once, on creation.
-- No expiry, no per-user limit, names not unique.
+- A token ends 90 days after creation (`TOKEN_LIFETIME_MS`; stored as `expires_at`, or `created_at` + 90 days when
+  null) and is not renewed; DELETE revokes it sooner. `McpToken.expiresAt` shows the end. No per-user limit, names
+  not unique. One hash names one token: both repositories refuse a second with `ConflictError` (unique index).
+- `upload` acts as a contributor: on REST what a contributor may do; on MCP the read and `upload` tools (slug
+  reservations), never a library media write (`edit` only, as on REST). Neither permission reaches a session-only
+  operation (section 6.3.1).
 - REST bearer resolution (`mcp-tokens.strategy.ts`): header `Bearer <token>` (case-insensitive scheme) with the
   `crmcp_` prefix. A missing header skips; any other header makes the request anonymous. Each request checks that the
   token exists, its owner is active, and the token was created at or after the owner's current entry. Effective role
-  per section 6.4. Credential kind is `bearer`.
+  per section 6.4. Credential kind is `bearer`. An ended token is refused in `principalOf`, the one check the REST
+  strategy, the MCP resolver and `createTokenVerifier` share.
 - OAuth access tokens (`crmcpat_`) are accepted only by the MCP resolver, never by REST.
 - `createTokenVerifier` (`verifyRaw`, `isActive`) is used by `mcp-oauth`.
 
@@ -801,7 +815,7 @@ case-insensitive NFC substring); `tag` (max 40, exact, words only); `audio` (`mi
   fingerprints; if it equals the latest snapshot's, that snapshot is returned with `unchanged: true` and nothing is
   stored. Id `<lang>-<YYYY-MM-DD>.<n>` (UTC day, never before the latest snapshot's day; `n` counts within the day).
   Items are copies of the registry rows sorted by type and key. Snapshots are immutable. `createdBy` is shown only to
-  editors.
+  editors on REST, and on MCP to `edit` tokens (never `upload` tokens), whatever the owner's role.
 - Counts: `liveCounts` (used by languages) counts graphemes, phonemes, words and sentences from the registry;
   `countForLanguage` counts syllables, sentences and UI text; the summary counts come from the sources and include
   syllables and UI text (whose `missingAudio` is always 0).
@@ -1641,8 +1655,8 @@ Postgres mode, `database` (`select 1`). Each reports `ok` or `failed`; details g
 ## 33. Migrations and database operations (R-44)
 
 - The schema changes only through committed migrations in `drizzle/` (generated by `npm run db:generate -- --name
-  <change>`; never edited once applied; never `drizzle-kit push`). 34 migrations exist, `0000_engines` to
-  `0033_ui_texts`.
+  <change>`; never edited once applied; never `drizzle-kit push`). 35 migrations exist, `0000_engines` to
+  `0034_session-token-expiry`.
 - Every migration has a hand-written down `drizzle/down/<tag>.sql`. Downs reverse the up in reverse order, separated by
   `--> statement-breakpoint`. Directives: `-- guard: table <t>`, `-- guard: column <t>.<c> [default '<literal>']`
   (refuse when the object holds data), `-- irreversible: <reason>` plus manual steps. `CASCADE` and `DROP SCHEMA` are
@@ -1737,3 +1751,4 @@ option (`docs/deploy.md`).
   `library_list_ui_text_to_translate` (54 tools), migration `0033_ui_texts`.
 - 2026-12-11 — George Dzavashvili — Tokens can't change app-facing content without Publish (Git Issue #83): rebuild requests, version delete, superseded removal and preview creation are session-only; new section 6.3.1 lists what a token can still change.
 - 2026-12-11 — George Dzavashvili — Security and consistency fixes (Git Issue #68): the `Origin` check on signed-in changes (sections 6.1, 6.3, 6.7); languages, engines, slugs and apps sort with the root collation (sections 3.1, 12, 15, 19).
+- 2026-12-11 — George Dzavashvili — Session and token expiry (Git Issue #70): sessions end 14 days after their last use and renew hourly with a 14-day cookie (sections 6.1, 9.2); tokens end 90 days after creation, the hash is unique and `upload` is described (section 11.2); snapshot authors by token permission (section 14.2); migration `0034_session-token-expiry` (sections 8.2, 33).

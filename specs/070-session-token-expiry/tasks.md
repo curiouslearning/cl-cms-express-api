@@ -61,7 +61,7 @@ anonymous and deleted; sign-in and renewal answers carry `Max-Age=1209600`.
 - [X] T006 `docs/specs/PRD.md`: R-01 (14-day sign-in renewed on use), R-04 (90-day tokens, unique hash), R-38 (what
   `upload` allows; snapshot author by token); check R-14, R-43 and R-44 and edit them only where their text no longer
   holds; status, date, change log.
-- [ ] T007 `docs/specs/DEVSPEC.md`: session and token sections, tables, migrations, snapshot tools; status, date,
+- [X] T007 `docs/specs/DEVSPEC.md`: session and token sections, tables, migrations, snapshot tools; status, date,
   change log.
 - [ ] T008 `docs/specs/TESTSPEC.md`: scenario counts of the touched features and the R-01 / R-04 / R-38 rows; status,
   date, change log.
