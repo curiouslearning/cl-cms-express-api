@@ -28,7 +28,7 @@ None.
   `localeCompare` replaced by a reversed order.
 - [X] T003 [P] [US2] Engines: `bySlug` and `byEngineThenSlug` use `compareText` in
   `src/features/engines/engines.repository.ts`; scenarios in `src/features/engines/__tests__/engines.order.service.feature`.
-- [ ] T004 [P] [US2] Apps: `byId`, `byAppName` and the content comparators use `compareText` in
+- [X] T004 [P] [US2] Apps: `byId`, `byAppName` and the content comparators use `compareText` in
   `src/features/apps/apps.repository.ts`; scenarios in `src/features/apps/__tests__/apps.order.service.feature`.
 
 ## Phase 5: Living documents
