@@ -63,7 +63,7 @@ its scenarios, its wiring and its catalogue entry cannot be green apart.
 - [X] T003 [P] `docs/specs/DEVSPEC.md`: section 25.5 (the tool and its ports), section 28.2 (an upload token sees 26
   tools, 24 read), section 28.5 (55 tools, the order, the table row, the totals 25 read, 2 upload, 28 edit), the
   header's status and date, a change-log line.
-- [ ] T004 [P] `docs/specs/PRD.md`: R-38 names the publish status read; R-33's "Built in" column adds MCP; status,
+- [X] T004 [P] `docs/specs/PRD.md`: R-38 names the publish status read; R-33's "Built in" column adds MCP; status,
   date, change-log line.
 - [ ] T005 [P] `docs/specs/TESTSPEC.md`: the revisions section lists `revisions.mcp.feature` with its scenario count
   (R-32, R-33, R-38); section 27's catalogue count (55); status, date, change-log line.

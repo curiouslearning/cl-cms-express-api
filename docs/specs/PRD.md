@@ -1,7 +1,7 @@
 # PRD — Curious Learning CMS
 
-**Status:** v0.2 (UI text) · **Last updated:** 2026-12-10
-**Trace targets:** DEVSPEC v0.2 · UISPEC v0.1 · TESTSPEC v0.3
+**Status:** v0.3 (MCP publish status) · **Last updated:** 2026-12-11
+**Trace targets:** DEVSPEC v0.3 · UISPEC v0.1 · TESTSPEC v0.4
 
 This document is the source of truth for why the Curious Learning CMS exists, who uses it and what it must do. It
 covers the whole product: the API (`cl-cms-express-api`) and the web app (`cl-cms-react-app`). Behaviour in detail is
@@ -167,7 +167,7 @@ hidden or read-only in the web app).
 |---|---|---|
 | R-31 | Published files must follow the v2 format (index of languages, one file per language, per-pack manifests with size and MD5, icons), be validated against its JSON Schema before writing, and list languages alphabetically by English name ignoring case and accents. | API `v2-format`, `v2-publish`; published files |
 | R-32 | An editor with a session must be able to publish: the CMS generates the files from current data (only `active` languages with at least one visible app), checks that every pack and icon they point to exists, writes the language files then the index, asks the CDN to purge, and records a numbered revision with its files; one publish runs at a time. **Partly built:** the CDN purge does nothing yet (CLT-216); files carry a 60-second cache time. | API `revisions`; web `publish` |
-| R-33 | Staff must be able to preview what a publish would change against the live revision, language by language and app by app, with the problems that keep apps out, without writing anything. | API `revisions`; web `publish` |
+| R-33 | Staff must be able to preview what a publish would change against the live revision, language by language and app by app, with the problems that keep apps out, without writing anything. An AI client can read the same, with the live revision, through a read-only MCP tool. | API `revisions`; web `publish`; MCP |
 | R-34 | Staff must be able to see the live revision and the revision history, and an editor with a session must be able to roll back to an earlier published revision. | API `revisions`; web `publish` |
 
 ### 6.9 Old publishing model (kept, being retired)
@@ -182,7 +182,7 @@ hidden or read-only in the web app).
 
 | ID | Requirement | Delivered by |
 |---|---|---|
-| R-38 | An MCP server must expose tools for the library (UI text included, with a read of what a language still needs), languages, engines and slugs, version notes, requirement reads, gameplay data, language app lists and the developer spec; each tool calls the same service rules as REST, tools a token may not call are hidden, and calls are rate-limited and size-limited. No tool approves UI text. | API `mcp` and each feature's tool module |
+| R-38 | An MCP server must expose tools for the library (UI text included, with a read of what a language still needs), languages, engines and slugs, version notes, requirement reads, gameplay data, language app lists, the developer spec and the publish status (the live revision and what the next Publish would change, read-only, people shown by id and role); each tool calls the same service rules as REST, tools a token may not call are hidden, and calls are rate-limited and size-limited. No tool approves UI text. | API `mcp` and each feature's tool module |
 | R-39 | A Claude custom connector must be able to reach the MCP server through OAuth 2.1 (discovery, client registration, authorization code with PKCE, refresh, revoke), where the staff member pastes their MCP token on the CMS's authorize page; it is off when MCP is disabled. | API `mcp-oauth` |
 | R-40 | The game developer spec must be versioned Markdown in the API repo, served publicly and through MCP; a malformed spec stops start-up. | API `developer-spec`; MCP |
 
@@ -273,7 +273,7 @@ The repos state no product KPIs (usage, publish frequency or similar). What they
 | R-30 | `language-apps` | `languages` |
 | R-31 | `v2-format`, `v2-publish` | none |
 | R-32 | `revisions`, `v2-publish` | `publish` |
-| R-33 | `revisions` | `publish` |
+| R-33 | `revisions` (and its `mcp/` module) | `publish` |
 | R-34 | `revisions` | `publish` |
 | R-35 | `content-items` | `inventory` (hidden) |
 | R-36 | `manifests` | `manifests` (unreachable) |
@@ -296,3 +296,5 @@ The repos state no product KPIs (usage, publish frequency or similar). What they
 - 2026-12-07 — george dzavashvili — First draft, describing the code on `main` at `934e6fe` (API) and `4614e2f` (web).
 - 2026-12-10 — Bernhard Cena — UI text in the language library (Git Issue #43): new R-47 to R-49; R-05, R-09, R-13,
   R-14, R-15 and R-38 cover UI text.
+- 2026-12-11 — George Dzavashvili — MCP publish status (issue #85): R-33 and R-38 name the read-only tool for the live
+  revision and the next Publish's changes.
