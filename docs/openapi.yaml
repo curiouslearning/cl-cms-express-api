@@ -6010,7 +6010,14 @@ components:
     ContentKind: { type: string, enum: [engine, core, lang] }
     Orientation: { type: string, enum: [portrait, landscape, auto] }
     ManifestType: { type: string, enum: [language, other] }
-    TokenPermission: { type: string, enum: [upload, edit] }
+    TokenPermission:
+      type: string
+      enum: [upload, edit]
+      description: >-
+        What an MCP token may do, never more than its owner's current role (spec 070). `upload` acts as a contributor:
+        on REST what a contributor may do (uploading packs and content); on MCP the read tools and the slug reservation
+        tools, and no library media or other write tool. `edit` acts as an editor and also gets the MCP write tools its
+        owner's role allows. Neither is accepted on a session-only operation.
     UserType:
       type: string
       minLength: 1

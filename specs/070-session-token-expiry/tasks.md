@@ -51,7 +51,7 @@ anonymous and deleted; sign-in and renewal answers carry `Max-Age=1209600`.
 - [X] T004 [P] [US4] Snapshot reads show `createdBy` when `ctx.permission === 'edit'` in
   `src/features/library/mcp/library.snapshot-tools.ts`; scenarios in
   `src/features/library/__tests__/library.snapshots.mcp.feature`.
-- [ ] T005 [P] [US4] The `upload` permission's meaning (REST pack uploads, slug reservations, every read tool; no
+- [X] T005 [P] [US4] The `upload` permission's meaning (REST pack uploads, slug reservations, every read tool; no
   library media writes) in the `TokenPermission` comment of `src/features/mcp-tokens/mcp-tokens.types.ts` and its
   description in `docs/openapi.yaml`; the existing scenarios in `library.audio.mcp.feature` and
   `library.image.mcp.feature` prove it, so no new scenario.
