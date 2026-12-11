@@ -1,7 +1,7 @@
 # DEVSPEC — Curious Learning CMS (API)
 
-**Status:** v0.3 (MCP publish status) · **Last updated:** 2026-12-11
-**Trace targets:** PRD v0.3 (R-01…R-49) · UISPEC v0.1 · TESTSPEC v0.4
+**Status:** v0.4 (MCP game gaps) · **Last updated:** 2026-12-11
+**Trace targets:** PRD v0.4 (R-01…R-49) · UISPEC v0.1 · TESTSPEC v0.5
 
 This document is the source of truth for how the CMS API (`cl-cms-express-api`) behaves: its stack, configuration,
 access model, stored data, every feature's routes and rules, the formats outside systems depend on, and how it is
@@ -1134,7 +1134,12 @@ Folder `src/features/requirements`. Mount `/api/requirements` (signed-in). Every
   `no-requirements`.
 - Ports: `library.list`, `wordSegments(lang)`, `languageExists`, `engineExists`, `coreExists`, `appExists`,
   `repository`. Exposes `openPackage`, `checkAssets` (keeps matched item ids), `get`, `check`.
-- MCP tools (read only): section 28.5.
+- MCP tools (read only): section 28.5. `requirements_list_missing` (spec 086, issue #86) answers `check` focused on
+  the gaps: the rules that are not `complete`, each with at most `maxItemsPerRule` (1 to 200, default 50) failing
+  items, `failingTotal` and `failingTruncated`; per asset type `short` (summed over its rules), `missingAudio` and
+  `failingItems` (distinct item keys); and the language's app entry for the game (`appKey`, `appId`, `state`,
+  `visible`, `problems`) through an `appOf(language, appKey)` port that `src/app.ts` wires to the spec 029 builder, or
+  null. No rule checks images. Its answers follow the asset-set rule still being settled in issue #72.
 
 ## 21. Language apps (R-29, R-30)
 
@@ -1419,7 +1424,7 @@ Folder `src/features/mcp` plus each feature's `mcp/` folder. Tool reference for 
 - Context: `{ user, role (capped), tokenId, permission, publicBase, ownerKey (owner email, lowercased), touched }`.
 - Each tool declares `requires`: `read`, `upload` or `edit`. `mayCall`: `read` and `upload` for every token; `edit`
   only for an `edit` token whose capped role is an editor role. So an upload token, or an edit token owned by a
-  contributor, sees 26 tools (24 read, 2 upload).
+  contributor, sees 27 tools (25 read, 2 upload).
 - `tools/list` hides tools the token may not call. Calling a hidden tool is `FORBIDDEN`; an unknown name is
   `FORBIDDEN` for non-editors and `NOT_FOUND` for editors.
 
@@ -1445,7 +1450,7 @@ not convert to a top-level JSON object.
 An error result is `{ isError: true, content: [{ type: 'text', text: JSON.stringify({ code, message, details? }) }] }`
 with HTTP 200; each message ends with a next-step hint. Success returns `structuredContent` plus the same JSON as text.
 
-### 28.5 Tools (55)
+### 28.5 Tools (56)
 
 Registered in this order: library, apps, languages, engines, requirements, language-apps, content-items,
 developer-spec, revisions. `languages_change_status` is built by `src/shared/state-machine/state-machine.tools.ts`.
@@ -1500,6 +1505,7 @@ developer-spec, revisions. `languages_change_status` is built by `src/shared/sta
 | `content_items_update_notes` | content-items | edit | Replaces a version's notes |
 | `requirements_get` | requirements | read | The list in force for an engine or book |
 | `requirements_check` | requirements | read | Checks a language against it |
+| `requirements_list_missing` | requirements | read | What a game still needs in a language: the gaps per asset type and per rule (capped), and the language's app entry for the game |
 | `developer_spec_get` | developer-spec | read | A spec document's Markdown, version, URL and the document list |
 | `language_apps_list` | language-apps | read | A language's app list |
 | `language_apps_set_state` | language-apps | edit | Sets on, off or removed |
@@ -1508,7 +1514,7 @@ developer-spec, revisions. `languages_change_status` is built by `src/shared/sta
 | `language_apps_reset` | language-apps | edit | Deletes an app's override (destructive) |
 | `revisions_get_status` | revisions | read | The live revision (publisher as id and role), the running publish, each live language and the next Publish's preview |
 
-Totals: 25 read, 2 upload, 28 edit. No tool uploads packs, publishes, promotes or demotes, or manages schemas,
+Totals: 26 read, 2 upload, 28 edit. No tool uploads packs, publishes, promotes or demotes, or manages schemas,
 requirements versions, users or tokens.
 
 Tool-specific rules:
@@ -1721,3 +1727,5 @@ option (`docs/deploy.md`).
   section 25.5 and 28.
 - 2026-12-11 — George Dzavashvili — MCP publish status QA (issue #85): section 25.5, a deleted language that is still
   live is answered by code.
+- 2026-12-11 — George Dzavashvili — MCP game gaps (issue #86): the read tool `requirements_list_missing` (56 tools),
+  sections 20.2 and 28.
