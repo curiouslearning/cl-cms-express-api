@@ -19,7 +19,7 @@ Feature: An AI client reads the game developer spec through MCP (CLT-131, FR-009
     Then the result is not an error
     And the result "id" equals "game-developer-spec"
     And the result "title" equals "Curious Learning game developer specification"
-    And the result "version" equals "2.0"
+    And the result "version" equals "2.1"
     And the result "updated" is a string
     And the result "url" equals "https://api.example.org/api/public/developer-spec/game-developer-spec"
     And the result "markdown" is the text of GET "/api/public/developer-spec/game-developer-spec"

@@ -69,5 +69,5 @@ QA findings become tasks here, each its own commit.
 - [X] T004 [P] `docs/specs/PRD.md`: R-27 (read through MCP, gaps only), R-38 (the tool list); version, date, change log.
 - [X] T005 [P] `docs/specs/TESTSPEC.md`: the requirements scenario counts and the MCP catalogue count; version, date,
   change log.
-- [ ] T006 [P] `docs/game-developer-spec/game-developer-spec.md` section 11.9: the new tool a game team uses; version
-  bump and change log as its section 15 asks.
+- [X] T006 [P] `docs/game-developer-spec/game-developer-spec.md` section 11.9: the new tool a game team uses; version
+  bump (2.1) and change log as its section 15 asks; the three developer-spec scenarios that pin the served version.
