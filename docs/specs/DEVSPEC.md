@@ -1,7 +1,7 @@
 # DEVSPEC — Curious Learning CMS (API)
 
-**Status:** v0.2 (UI text) · **Last updated:** 2026-12-10
-**Trace targets:** PRD v0.2 (R-01…R-49) · UISPEC v0.1 · TESTSPEC v0.3
+**Status:** v0.3 (MCP publish status) · **Last updated:** 2026-12-11
+**Trace targets:** PRD v0.3 (R-01…R-49) · UISPEC v0.1 · TESTSPEC v0.4
 
 This document is the source of truth for how the CMS API (`cl-cms-express-api`) behaves: its stack, configuration,
 access model, stored data, every feature's routes and rules, the formats outside systems depend on, and how it is
@@ -1346,7 +1346,17 @@ problems }`.
 
 `repository`, `contentObjects` (`exists`, `putBytes`), `bucket`, `purger`, `loadSnapshot`, `now`, `shutdownSignal`,
 `logger`, `validator`, `languages.findAll`, `packVersion(id)`. Exports `createRevisionPackReferences` (live set and
-the 10 highest revisions plus live, used by content-item deletes) and `createV2SnapshotLoader`.
+the 10 highest revisions plus live, used by content-item deletes) and `createV2SnapshotLoader`. `buildCms` builds one
+deps object (with one shared `createV2Validator()`) for the routes and the MCP tool.
+
+- MCP tool `revisions_get_status` (read, spec 085, issue #85; section 28.5): `revisionsTools({ service, personOf,
+  languageExists })` with a service built from the routes' deps. It answers `{ live, running, languages, pending,
+  pendingError }`: `live` and `running` as `GET /live` with the person as `{ userId, role, active }` (`personOf` reads
+  `users.findByEmail`, removed users included; null for an unknown email), never the email; `languages` = each language
+  file of the live revision (`{ revision, appIds }`) and each language the preview adds, by code, with `pendingChange`;
+  `pending` = `GET /preview`'s body. A preview `AppError` (422 `V2_INVALID_FILE`) gives `pending: null` and
+  `pendingError {code, message}`. Optional `language` narrows `languages`, `changes` and `problems`; an unknown code is
+  `NOT_FOUND`. No write tool: Publish and rollback stay session-only.
 
 ## 26. Publishing: delivery status (old model) (R-37)
 
@@ -1408,7 +1418,7 @@ Folder `src/features/mcp` plus each feature's `mcp/` folder. Tool reference for 
 - Context: `{ user, role (capped), tokenId, permission, publicBase, ownerKey (owner email, lowercased), touched }`.
 - Each tool declares `requires`: `read`, `upload` or `edit`. `mayCall`: `read` and `upload` for every token; `edit`
   only for an `edit` token whose capped role is an editor role. So an upload token, or an edit token owned by a
-  contributor, sees 25 tools (23 read, 2 upload).
+  contributor, sees 26 tools (24 read, 2 upload).
 - `tools/list` hides tools the token may not call. Calling a hidden tool is `FORBIDDEN`; an unknown name is
   `FORBIDDEN` for non-editors and `NOT_FOUND` for editors.
 
@@ -1434,10 +1444,10 @@ not convert to a top-level JSON object.
 An error result is `{ isError: true, content: [{ type: 'text', text: JSON.stringify({ code, message, details? }) }] }`
 with HTTP 200; each message ends with a next-step hint. Success returns `structuredContent` plus the same JSON as text.
 
-### 28.5 Tools (54)
+### 28.5 Tools (55)
 
 Registered in this order: library, apps, languages, engines, requirements, language-apps, content-items,
-developer-spec. `languages_change_status` is built by `src/shared/state-machine/state-machine.tools.ts`.
+developer-spec, revisions. `languages_change_status` is built by `src/shared/state-machine/state-machine.tools.ts`.
 
 | Tool | Feature | Requires | What it does |
 |---|---|---|---|
@@ -1495,8 +1505,9 @@ developer-spec. `languages_change_status` is built by `src/shared/state-machine/
 | `language_apps_set_title` | language-apps | edit | Sets or clears a title |
 | `language_apps_set_order` | language-apps | edit | Reorders apps |
 | `language_apps_reset` | language-apps | edit | Deletes an app's override (destructive) |
+| `revisions_get_status` | revisions | read | The live revision (publisher as id and role), the running publish, each live language and the next Publish's preview |
 
-Totals: 24 read, 2 upload, 28 edit. No tool uploads packs, publishes, promotes or demotes, or manages schemas,
+Totals: 25 read, 2 upload, 28 edit. No tool uploads packs, publishes, promotes or demotes, or manages schemas,
 requirements versions, users or tokens.
 
 Tool-specific rules:
@@ -1705,3 +1716,5 @@ option (`docs/deploy.md`).
 - 2026-12-07 — george dzavashvili — First draft, describing the code on `main` at `934e6fe`.
 - 2026-12-10 — Bernhard Cena — UI text (Git Issue #43): section 14.3, `/api/ui-texts`, table `ui_texts`, the tool
   `library_list_ui_text_to_translate` (54 tools), migration `0033_ui_texts`.
+- 2026-12-11 — George Dzavashvili — MCP publish status (issue #85): the read tool `revisions_get_status` (55 tools),
+  section 25.5 and 28.
