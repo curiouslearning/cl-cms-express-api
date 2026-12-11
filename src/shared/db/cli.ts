@@ -18,6 +18,7 @@ import type { ObjectStore } from '@/shared/storage/object-store';
 import { createConfiguredObjectStore, type ObjectStoreConfig } from '@/shared/storage/object-store-config';
 import { BACKFILL_PACKS_USAGE, runBackfillPacks } from './backfill-packs';
 import { isCloudSqlDatabase, openDatabase, type CloudSqlConnector, type Database } from './client';
+import { copyExportCommand, copyLoadCommand, copyVerifyCommand } from './copy-commands';
 import { deploymentNameProblem, deploymentOf as markedDeploymentOf, markDeployment } from './deployment';
 import { DB_EXIT, DbCommandError, exitCodeOf, outcomeOf } from './exit-codes';
 import { assertLocalDatabase, describeDatabase, MIGRATIONS_ONLY } from './local';
@@ -346,6 +347,12 @@ export const DB_COMMANDS: Record<string, DbCommand> = {
   'register-library': registerLibraryCommand(),
   /** Puts the packs and icons of items uploaded before spec 028 in the content store (spec 034); idempotent. */
   'backfill-packs': backfillPacksCommand(),
+  /** Writes the moved content of this database and its stores into a bundle folder; reads only (spec 084). */
+  'copy-export': copyExportCommand(),
+  /** Loads a bundle into an empty database and its stores: a dry run unless --apply (spec 084). */
+  'copy-load': copyLoadCommand({ confirm: confirmDeployment }),
+  /** Compares this database and its stores with a bundle; exit 1 on any difference (spec 084). */
+  'copy-verify': copyVerifyCommand(),
 };
 
 /** Stands in for the object store of a command that did not ask for one. */

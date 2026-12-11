@@ -70,7 +70,7 @@
   `pg_try_advisory_xact_lock(hashtext('cl-cms:copy-load'))`). Scenarios `src/shared/db/__tests__/copy.db.feature`
   (+ `copy.db.steps.ts`, `npm run test:db` only): round trip of rows with json, timestamps and `seq`; counters
   continue; a second transaction is refused while one holds the lock.
-- [ ] T007 Commands in `src/shared/db/copy-commands.ts`, wired in `src/shared/db/cli.ts` (`copy-export`,
+- [X] T007 Commands in `src/shared/db/copy-commands.ts`, wired in `src/shared/db/cli.ts` (`copy-export`,
   `copy-load`, `copy-verify`, `local: false`, `objects: true`, the content store as `backfill-packs`), scripts in
   `package.json` (`db:copy-export`, `db:copy-load`, `db:copy-verify`), header comment of `scripts/db.ts`. Flags per the
   contract (`parseArgs` + Zod, exit 2 with the usage line). Scenarios

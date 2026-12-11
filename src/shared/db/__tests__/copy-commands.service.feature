@@ -1,0 +1,62 @@
+Feature: The copy-export, copy-load and copy-verify commands (spec 084, contracts/copy-cli.md)
+
+  Scenario Outline: The flags are parsed
+    When I parse the "<command>" arguments "<args>"
+    Then the parsed flags should be "<flags>"
+
+    Examples:
+      | command     | args                                                         | flags                                        |
+      | copy-export | --out /tmp/b                                                 | out /tmp/b, exclude -, allow missing no      |
+      | copy-export | --out /tmp/b --exclude-language qa --exclude-language zz --allow-missing | out /tmp/b, exclude qa zz, allow missing yes |
+      | copy-load   | --bundle /tmp/b                                              | bundle /tmp/b, apply no, deployment -        |
+      | copy-load   | --bundle /tmp/b --apply --deployment prod                    | bundle /tmp/b, apply yes, deployment prod    |
+      | copy-verify | --bundle /tmp/b                                              | bundle /tmp/b                                |
+
+  Scenario Outline: Wrong flags are a usage error, exit code 2, with the usage line
+    When I parse the "<command>" arguments "<args>"
+    Then parsing should fail with exit code 2 naming "<message>"
+    And parsing should fail naming "usage: db <command>"
+
+    Examples:
+      | command     | args                         | message                     |
+      | copy-export |                              | --out                       |
+      | copy-export | --out /tmp/b --force         | Unknown option '--force'    |
+      | copy-export | --out /tmp/b extra           | Unexpected argument 'extra' |
+      | copy-load   |                              | --bundle                    |
+      | copy-load   | --bundle /tmp/b --apply=yes  | does not take an argument   |
+      | copy-load   | --bundle /tmp/b --dry-run    | Unknown option '--dry-run'  |
+      | copy-verify | --bundle /tmp/b --apply      | Unknown option '--apply'    |
+
+  Scenario: The three commands are registered, none limited to local databases
+    Then the db commands "copy-export, copy-load, copy-verify" should exist, not local-only, with the object store
+
+  Scenario: Export, dry run, apply and verify through the commands
+    Given a source database marked "test" at head "0033_ui_texts" and an empty target marked "prod" at the same head
+    When I run "copy-export" on the source with "--out {bundle} --exclude-language qa"
+    Then the command should report "export:"
+    When I run "copy-load" on the target with "--bundle {bundle} --deployment prod"
+    Then the command should report "dry run: nothing was written"
+    And the target should hold no row
+    When I run "copy-load" on the target with "--bundle {bundle} --deployment prod --apply"
+    Then the command should report "applied:"
+    When I run "copy-verify" on the target with "--bundle {bundle}"
+    Then the command should report "verify: ok"
+
+  Scenario: Verify that finds a difference exits 1 with the report
+    Given a source database marked "test" at head "0033_ui_texts" and an empty target marked "prod" at the same head
+    When I run "copy-export" on the source with "--out {bundle}"
+    And I run "copy-load" on the target with "--bundle {bundle} --deployment prod --apply"
+    And the target uploads store loses "words/w-fr/audio.mp3"
+    And I run "copy-verify" on the target with "--bundle {bundle}"
+    Then the command should fail with exit code 1 naming "1 difference(s)"
+    And the failure details should say "file uploads words/w-fr/audio.mp3: missing"
+
+  Scenario Outline: A database whose schema is not at this image's head is refused
+    Given a source database marked "test" at head "<head>" and an empty target marked "prod" at the same head
+    When I run "copy-export" on the source with "--out {bundle}"
+    Then the command should fail with exit code <code> naming "<message>"
+
+    Examples:
+      | head    | code | message            |
+      | unknown | 6    | does not know      |
+      | pending | 7    | not at head        |
