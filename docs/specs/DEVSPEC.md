@@ -1655,9 +1655,10 @@ The four are the required status checks on `main`. Actions are pinned by commit;
 
 **Boot check** (`scripts/ci/boot-check.sh`, R-45, constitution Principle VI): runs `npm run build` (the job's only
 build), starts `node dist/server.js` with `NODE_ENV=production`, `DATA_SOURCE=mock`, `AUTH_PROVIDER=mock`,
-`ALLOW_MOCK_AUTH=true`, `MCP_ENABLED=true`, uploads in a temporary folder and `ENV_FILE` pointing at no file, on
-`127.0.0.1:$BOOT_CHECK_PORT` (default 5719). It polls `/health/live`, then `/health/ready`, every 0.5 s (2 s per
-request) until each answers 200, within `BOOT_CHECK_TIMEOUT_SECONDS` (default 60) for both; then sends SIGTERM and
+`ALLOW_MOCK_AUTH=true`, `MCP_ENABLED=true`, uploads in a temporary folder and `ENV_FILE` pointing at no file, with
+`PORT=$BOOT_CHECK_PORT` (default 5719, at most 65535), from the repository root. It polls `/health/live`, then
+`/health/ready`, at `127.0.0.1` every 0.5 s (2 s per request) until each answers 200, giving up after at least
+`BOOT_CHECK_TIMEOUT_SECONDS` (default 60; whole seconds, so less than one more) for both; then sends SIGTERM and
 requires exit 0. It fails, printing the server's output, when the build fails, the server exits early, a path is not
 200 in time, or the shutdown is not clean; it always stops the server and removes its temporary folder. It runs the
 same way locally.

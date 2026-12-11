@@ -87,7 +87,7 @@ None.
   random); refuse a port above 65535; run from the repository root wherever it is started. Scenarios in
   `boot-check.service.feature`: the readiness scenario uses a 2-second limit, a port above 65535 is refused.
 - [X] T009 [US2] Wording: `docs/openapi.yaml` and `README.md` say refused `/api/mcp` credentials still count per IP.
-- [ ] T010 [US3] `docs/specs/DEVSPEC.md` 34.1: the server is polled at `127.0.0.1` (it listens on every interface),
+- [X] T010 [US3] `docs/specs/DEVSPEC.md` 34.1: the server is polled at `127.0.0.1` (it listens on every interface),
   from the repository root, port at most 65535, and the timeout is at least N seconds.
 - [ ] T011 [US3] `docs/specs/TESTSPEC.md` 35: counts the T008 scenario (9 in the file, 58 in the folder); the
   change-log line names 9 scenarios.
