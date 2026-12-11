@@ -22,7 +22,7 @@ Commit subjects: `<type>(parent-app-contract): <TaskID> <summary>`, body
 
 **Independent test**: `npx jest developer-spec.samples` passes; editing a sample value makes it fail naming the file.
 
-- [ ] T001 [US2] Scenarios first in `src/features/developer-spec/__tests__/developer-spec.samples.feature` with steps in
+- [X] T001 [US2] Scenarios first in `src/features/developer-spec/__tests__/developer-spec.samples.feature` with steps in
   `src/features/developer-spec/__tests__/developer-spec.samples.steps.ts`: build the test app on the fixtures
   (`createTestContext`), run `backfillPacks` (from `@/features/content-items`) on the private and content stores,
   `POST /api/revisions` as an editor (201); then each committed file under

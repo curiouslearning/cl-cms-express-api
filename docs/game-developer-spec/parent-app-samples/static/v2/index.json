@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 2,
+  "revision": 1,
+  "publishedAt": "2026-11-20T09:30:00.000Z",
+  "languages": [
+    {
+      "code": "en",
+      "name": "English",
+      "nativeName": "English",
+      "englishName": "English",
+      "script": "Latin",
+      "direction": "ltr",
+      "appCount": 2
+    },
+    {
+      "code": "fr",
+      "name": "French",
+      "nativeName": "Français",
+      "englishName": "French",
+      "script": "Latin",
+      "direction": "ltr",
+      "appCount": 1
+    },
+    {
+      "code": "es",
+      "name": "Spanish",
+      "nativeName": "Español",
+      "englishName": "Spanish",
+      "script": "Latin",
+      "direction": "ltr",
+      "appCount": 1
+    },
+    {
+      "code": "sw",
+      "name": "Swahili",
+      "nativeName": "Kiswahili",
+      "englishName": "Swahili",
+      "script": "Latin",
+      "direction": "ltr",
+      "appCount": 1
+    }
+  ]
+}
