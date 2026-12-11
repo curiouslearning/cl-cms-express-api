@@ -551,11 +551,11 @@ empties the schema, and that guarded downs need `--allow-data-loss` once their o
 `scripts.db.feature` covers `db:migrate`, `db:seed`, `db:reset`, `db:status`, `db:rollback`, the deployment marker and
 the local-only refusals.
 
-## 35. Runtime, container and CI scripts (R-40, R-44, R-45) · 57 scenarios in `src/shared/runtime/__tests__/` [auto]
+## 35. Runtime, container and CI scripts (R-40, R-44, R-45) · 58 scenarios in `src/shared/runtime/__tests__/` [auto]
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
-| `boot-check.service.feature` | 8 (1 outline) | test | R-45 |
+| `boot-check.service.feature` | 9 (1 outline) | test | R-45 |
 | `container.service.feature` | 7 | test | R-45, R-40 |
 | `data-source.service.feature` | 5 | test | R-44 |
 | `deploy-scripts.service.feature` | 14 (2 outlines) | test | R-45 |
@@ -569,7 +569,8 @@ the local-only refusals.
 `request-test-deploy.sh` under bash with stand-in commands. `boot-check.service.feature` runs
 `scripts/ci/boot-check.sh` with stand-in `npm`, `node` (a server that waits for SIGTERM) and `curl`: success, a server
 still starting, the port setting, a server that exits at start-up, readiness that never answers 200, a failed build,
-an unclean shutdown and invalid settings. The real boot runs in the `gates` job and by hand (section 40).
+an unclean shutdown, invalid settings and a port above 65535. The real boot runs in the `gates` job and by hand
+(section 40).
 `workflows.service.feature` reads `.github/workflows/*.yml` (publish only on push to `main` after every check, keyless,
 `dev.yml` fails closed, `gates` runs the boot check instead of a plain build). `container.service.feature` reads the `Dockerfile` and `.dockerignore`; it does not build the
 image (the `gates` job does).
@@ -736,4 +737,4 @@ Skipped or focused tests (`.skip`, `.only`) and placeholder scenarios are blocke
 - 2026-12-09 — george dzavashvili — Section 43: the constitution's commit gates now match `CLAUDE.md`, and fast mode is described as the one exception.
 - 2026-12-10 — Bernhard Cena — UI text (Git Issue #43): the five `library.uitexts.*` feature files, the 0033 rollback scenario, the MCP contract's 54 tools, R-47 to R-49 and the rows of R-05, R-09, R-13, R-14, R-15 and R-38; the summary counts and the pass count of the T004 gates at `5242b53`.
 - 2026-12-10 — Bernhard Cena — QA fixes for UI text (T008): `library.uitexts.api` has 19 scenarios and `.review.api` 10; the summary counts.
-- 2026-12-11 — George Dzavashvili — Git Issue #74: the `gates` job's boot check (sections 5 and 43), `boot-check.service.feature` (8 scenarios) and the fifth `workflows.service.feature` scenario in section 35, and the boot check run by hand in section 40.
+- 2026-12-11 — George Dzavashvili — Git Issue #74: the `gates` job's boot check (sections 5 and 43), `boot-check.service.feature` (9 scenarios) and the fifth `workflows.service.feature` scenario in section 35, and the boot check run by hand in section 40.
