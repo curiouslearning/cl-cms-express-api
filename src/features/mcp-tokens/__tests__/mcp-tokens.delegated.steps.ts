@@ -39,6 +39,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
       tokenHash: hashToken(raw),
       last4: raw.slice(-4),
       createdAt: new Date('2026-01-01T00:00:00Z'),
+      expiresAt: null,
     });
   });
 

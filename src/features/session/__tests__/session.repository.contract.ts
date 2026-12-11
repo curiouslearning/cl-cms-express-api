@@ -16,17 +16,32 @@ export const sessionsRepositoryContract =
     });
 
     when(/^I store the session "(.*)" for "(.*)" created at "(.*)"$/, async (id: string, email: string, at: string) => {
-      const row = { id, email, createdAt: new Date(at), name: null, picture: null };
+      const row = { id, email, createdAt: new Date(at), expiresAt: null, name: null, picture: null };
       expect(await repo.insert(row)).toEqual(row);
     });
 
     when(
       /^I store the session "(.*)" for "(.*)" named "(.*)" with the picture "(.*)"$/,
       async (id: string, email: string, name: string, picture: string) => {
-        const row = { id, email, createdAt: new Date('2026-10-21T00:00:00.000Z'), name, picture };
+        const row = { id, email, createdAt: new Date('2026-10-21T00:00:00.000Z'), expiresAt: null, name, picture };
         expect(await repo.insert(row)).toEqual(row);
       },
     );
+
+    when(/^I store the session "(.*)" for "(.*)" ending at "(.*)"$/, async (id: string, email: string, at: string) => {
+      const row = { id, email, createdAt: new Date('2026-12-01T00:00:00.000Z'), expiresAt: new Date(at), name: null, picture: null };
+      expect(await repo.insert(row)).toEqual(row);
+    });
+
+    then(/^the session "(.*)" should end at "(.*)"$/, async (id: string, at: string) => {
+      expect((await repo.findById(id))?.expiresAt?.toISOString()).toBe(at);
+    });
+
+    then(/^the session "(.*)" should have no stored end$/, async (id: string) => {
+      const row = await repo.findById(id);
+      expect(row).toBeDefined();
+      expect(row?.expiresAt).toBeNull();
+    });
 
     then(/^the session "(.*)" should have the name "(.*)" and the picture "(.*)"$/, async (id: string, name: string, picture: string) => {
       const row = await repo.findById(id);

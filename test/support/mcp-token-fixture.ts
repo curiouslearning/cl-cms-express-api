@@ -29,6 +29,7 @@ export async function mintToken(
     tokenHash: hashToken(raw),
     last4: raw.slice(-4),
     createdAt: new Date('2026-10-01T00:00:00.000Z'),
+    expiresAt: null,
   });
   return { raw, ownerEmail };
 }

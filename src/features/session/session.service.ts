@@ -86,7 +86,7 @@ export function createSessionService({
   /** Stores a new session for an allowlisted user and invalidates `previousId`. */
   const startSession = async (user: AllowlistedUser, profile: UserProfile, previousId?: string) => {
     if (previousId) await repository.deleteById(previousId);
-    const row = await repository.insert({ id: generateId(), email: user.email, createdAt: now(), ...profile });
+    const row = await repository.insert({ id: generateId(), email: user.email, createdAt: now(), expiresAt: null, ...profile });
     return { sessionId: row.id, session: whoAmI({ id: user.id, email: user.email, role: user.role, credential: 'session', profile }) };
   };
 

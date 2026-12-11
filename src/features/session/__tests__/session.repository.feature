@@ -35,3 +35,9 @@ Feature: Sessions repository contract
     Then the session "s-1" should not exist
     And the session "s-2" should not exist
     And the session "s-3" should belong to "admin@curiouslearning.org" and be created at "2026-10-13T00:00:02.000Z"
+
+  Scenario: A session keeps its end, and a session without one reads back null (spec 070)
+    When I store the session "s-1" for "editor@curiouslearning.org" ending at "2026-12-25T00:00:00.000Z"
+    And I store the session "s-2" for "editor@curiouslearning.org" created at "2026-10-13T00:00:00.000Z"
+    Then the session "s-1" should end at "2026-12-25T00:00:00.000Z"
+    And the session "s-2" should have no stored end

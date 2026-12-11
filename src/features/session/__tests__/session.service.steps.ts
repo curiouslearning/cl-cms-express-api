@@ -95,7 +95,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     /^a stored session for "(.*)" named "(.*)" with the picture "(.*)"$/,
     async (email: string, name: string, picture: string) => {
       sessionId = 'stored-session';
-      await repository.insert({ id: sessionId, email, createdAt: new Date('2026-10-02T08:00:00.000Z'), name, picture });
+      await repository.insert({ id: sessionId, email, createdAt: new Date('2026-10-02T08:00:00.000Z'), expiresAt: null, name, picture });
     },
   );
 

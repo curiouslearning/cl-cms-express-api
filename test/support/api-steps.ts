@@ -227,6 +227,7 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
       tokenHash: hashToken(raw),
       last4: raw.slice(-4),
       createdAt: new Date('2026-10-01T00:00:00.000Z'),
+      expiresAt: null,
     });
     identity = null;
     bearer = raw;

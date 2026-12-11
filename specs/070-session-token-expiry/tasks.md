@@ -12,7 +12,7 @@ No setup: no new dependency, folder or configuration.
 
 ## Phase 2: Foundational (schema; blocks US1, US2, US3)
 
-- [ ] T001 Schema and migration: add `expiresAt: instant('expires_at')` (nullable: "null = `created_at` + 14 days")
+- [X] T001 Schema and migration: add `expiresAt: instant('expires_at')` (nullable: "null = `created_at` + 14 days")
   to `sessionsTable` in `src/features/session/session.schema.ts` and (nullable: "null = `created_at` + 90 days") to
   `mcpTokensTable` in `src/features/mcp-tokens/mcp-tokens.schema.ts`; replace the plain `mcp_tokens_token_hash_idx`
   with `uniqueIndex('mcp_tokens_token_hash_key')`; run `npm run db:generate -- --name session-token-expiry`; write

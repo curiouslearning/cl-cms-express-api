@@ -55,6 +55,7 @@ export function createMcpTokensService({
         tokenHash: hashToken(token),
         last4: token.slice(-4),
         createdAt: now(),
+        expiresAt: null,
       });
       return { ...toToken(row), token };
     },
