@@ -74,6 +74,19 @@ embedded samples equal the committed files.
 
 UISPEC: unchanged (no screen).
 
+## Phase 6: QA findings (independent review, 2026-12-11)
+
+- [X] T007 Correct `docs/game-developer-spec/parent-app-contract.md` (still 1.0, not yet released): revision numbers
+  only go up and can skip (failed attempts take a number); section 9.3 step 2 uses a language file whose revision is
+  higher than the index's (a failed publish; its packs were checked) and waits only when it is lower; pack retention
+  counts the 10 highest revision numbers, failed ones included; path rules (no dot-only segment, no case or Unicode
+  clash, no file/folder clash, no empty file, code-unit order); which entry page and query to open is the app's
+  choice (game developer spec 7.4). Gates: the samples scenarios (the page's sample blocks are unchanged).
+- [ ] T008 Harden `src/features/developer-spec/__tests__/developer-spec.samples.*`: validate the engine and lang pack
+  manifests too (US2 AC4); an update run (`UPDATE_PARENT_APP_SAMPLES=1`) rewrites the files and then fails, asking for
+  a run without the variable, and is refused when `CI` is set; the test context is disposed in a `finally`; the
+  file-set check ignores OS clutter (`.DS_Store`); a comment explains the shared, read-only publish result.
+
 ## Dependencies
 
 T000 → T001 → T002 (the page embeds T001's samples) → T003 → T004 → T005 → T006. No parallel tasks: each touches the

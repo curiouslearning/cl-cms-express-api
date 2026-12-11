@@ -26,7 +26,8 @@ part of the contract.
 - **Bucket base URL**: the address of the content storage for one environment (test or production). Every path on this
   page is relative to it. No published file contains it, so the same files work in every environment.
 - **Publish**: a staff action in the CMS. It writes the files in sections 3 and 4.
-- **Revision**: the number of one publish. It starts at 1 and goes up by one with every publish and every rollback.
+- **Revision**: the number of one publish (or rollback). It only goes up. Every attempt takes a number, even one
+  that fails, so numbers can be skipped: never expect the next revision to be the last one plus 1.
 - **Pack**: a set of files uploaded together, such as a game's code. Each upload makes a new pack with a new **pack
   id**. A pack never changes after it is stored.
 - **App**: one game (or one book of the book player) in one language. It is made of two or three packs.
@@ -362,7 +363,9 @@ Each app lists two or three packs, in this order:
 - To install an app, put the files of its packs into one folder in pack order (engine, then core, then lang). The game
   developer spec (section 7.4) requires game teams to keep the packs' paths apart, but the CMS does not check it.
 - A pack's `indexRel` names its entry page, or is `""` when it has none (section 7). In the samples, the `engine` pack
-  has the entry page; a book's `core` pack may have one too.
+  has the entry page. Which page the app opens after merging the packs, and with which query, is the app's choice and
+  is not part of this format: the game developer spec (section 7.4) tells game teams the app opens `index.html` with
+  the app's query; `url` is only the game's hosted address.
 
 ## 7. A pack's file list: `static/packs/<packId>/manifest.json`
 
@@ -395,8 +398,13 @@ Each app lists two or three packs, in this order:
 | `totalBytes` | The sum of the files' sizes. |
 
 - Each file is at `static/packs/<packId>/files/<path>`.
-- A `path` is always relative: it never starts with `/`, and never contains `..`, `\`, `?`, `#` or an empty segment.
-  Joining it to your install folder never leaves that folder. You **SHOULD** still check this before you write.
+- A `path` is always relative: it never starts with `/`; no segment is empty or made only of dots (`.`, `..`); and it
+  contains no `\`, `?`, `#` or control character. Joining it to your install folder never leaves that folder. You
+  **SHOULD** still check this before you write.
+- No two paths of a pack differ only in upper/lower case or Unicode form, and no path is both a file and a folder, so a
+  pack installs the same on a case-insensitive file system. Empty files are not stored, so every file has `size` 1 or
+  more.
+- `files[]` is sorted by `path` in plain character-code order (not by locale).
 - This shape is the same as the `PackManifest` the parent app reads today, so its per-file downloader can stay as it is.
 
 ## 8. Checking that a file arrived whole
@@ -442,9 +450,12 @@ Each app lists two or three packs, in this order:
 **Recommended** steps when the device is online:
 
 1. Fetch `static/v2/index.json`. If its `revision` equals the one you last applied, nothing was published: stop.
-2. For each language the user has, fetch its file. If its `revision` differs from the index's, you caught the files in
-   the middle of a publish or a cache refresh: keep what you have and try again later. (A publish that fails while
-   writing can leave language files with a higher `revision` than the index until the next publish.)
+2. For each language the user has, fetch its file and compare its `revision` with the index's:
+   - **Lower**: an older copy (the 60-second cache, or a publish still writing). Keep what you have and try again a
+     little later.
+   - **Higher**: a publish wrote the language files and then failed before writing the index. The file can stay like
+     this until the next successful publish, and it is safe to use: before writing anything, the CMS checked that every
+     pack and icon it names exists. Use it.
 3. For each app, compare the pack ids with the ones you installed. **The same pack id means the same files**: do not
    download them again. A new pack id means new files: fetch its manifest and its files.
 4. Compare `title`, the app order and the other app fields, and update them; they cost no download.
@@ -452,8 +463,8 @@ Each app lists two or three packs, in this order:
 6. Apply the new revision on the device only when everything it needs is downloaded and checked. Until then, keep
    showing what is installed.
 
-- Packs that the live revision or the last 10 revisions use are not removed from the bucket. Older packs may be
-  removed when staff delete old versions. If a pack file answers 404, fetch `index.json` again: you probably hold an
+- Packs that the live revision uses, or that one of the 10 highest revision numbers uses (failed attempts count among
+  those 10), are not removed from the bucket. Other packs may be removed when staff delete old versions. If a pack file answers 404, fetch `index.json` again: you probably hold an
   old revision.
 
 ## 10. Which fields are stable, and which may grow
@@ -482,7 +493,7 @@ Each app lists two or three packs, in this order:
 
 Staff can put an earlier revision back. To a device, a rollback looks like an ordinary publish:
 
-- It gets a **new**, higher revision number. Revision numbers only go up.
+- It gets a **new**, higher revision number. Revision numbers only go up (and can skip numbers, section 1).
 - Its files are the earlier revision's files with two changes: `revision` is the new number (in every file), and
   `publishedAt` in `index.json` is the time of the rollback.
 - The packs it points to are the earlier revision's packs. You may still have them installed; the same pack id means
