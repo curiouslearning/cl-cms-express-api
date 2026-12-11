@@ -54,7 +54,7 @@ versions answers 403 and nothing is deleted; a session still deletes.
 - [X] T006 Update `docs/specs/DEVSPEC.md`: section 6.3 (routes that add `requireSession()`), the token-reachable write
   inventory and the open decision, 16.1 (Session-only column), 17 (create needs a session), 26 (rebuild requests);
   status, date, change log.
-- [ ] T007 Update `docs/specs/TESTSPEC.md`: scenario counts of the touched feature files and the R-05 coverage row;
+- [X] T007 Update `docs/specs/TESTSPEC.md`: scenario counts of the touched feature files and the R-05 coverage row;
   status, date, change log.
 
 `docs/specs/UISPEC.md` is unchanged: the web app already calls these routes with its session.
