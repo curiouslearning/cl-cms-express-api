@@ -1,5 +1,4 @@
 import { defineTool, type RegisteredTool } from '@/features/mcp';
-import { EDITOR_ROLES } from '@/shared/auth/auth';
 import { NotFoundError } from '@/shared/http/errors';
 import {
   createSnapshotInputSchema,
@@ -28,7 +27,7 @@ export function snapshotTools(deps: LibraryToolDeps): RegisteredTool[] {
       requires: 'read',
       handler: async (ctx, input) => {
         await requireLanguage(deps, input.language);
-        return snapshots.list(input.language, input.limit, input.offset, EDITOR_ROLES.includes(ctx.role));
+        return snapshots.list(input.language, input.limit, input.offset, ctx.permission === 'edit');
       },
     }),
     defineTool({
@@ -41,7 +40,7 @@ export function snapshotTools(deps: LibraryToolDeps): RegisteredTool[] {
       annotations: READ,
       requires: 'read',
       handler: async (ctx, input) => {
-        const showAuthor = EDITOR_ROLES.includes(ctx.role);
+        const showAuthor = ctx.permission === 'edit';
         if (input.id !== undefined) return snapshots.get(input.id, showAuthor);
         if (input.language === undefined) throw new NotFoundError('No snapshot named');
         await requireLanguage(deps, input.language);

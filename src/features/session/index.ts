@@ -1,10 +1,11 @@
-import type { Router } from 'express';
+import type { RequestHandler, Router } from 'express';
 import type { AuthProvider, AuthStrategy } from '@/shared/auth/auth';
 import { createMeRouter, createSessionRouter } from './session.routes';
 import { createFirebaseIdTokenVerifier, createGoogleKeyStore, type GoogleKeyStore } from './session.firebase';
 import { createSessionService, type SessionServiceDeps } from './session.service';
 import type { FirebaseWebConfig } from './session.types';
 import { createSessionStrategy } from './session.strategy';
+import { createSessionRenewal } from './session.renewal';
 
 export type { SessionRecord, SessionsRepository } from './session.repository';
 export { createMockSessionsRepository } from './session.repository.mock';
@@ -17,7 +18,7 @@ export {
   FIREBASE_CERTS_URL,
 } from './session.firebase';
 export type { FirebaseIdentity, GoogleKeyStore, IdTokenVerifier, KeyFetch } from './session.firebase';
-export { createSessionService } from './session.service';
+export { createSessionService, RENEW_AFTER_MS, SESSION_LIFETIME_MS } from './session.service';
 export type { AllowlistedUser, SessionService, SessionServiceDeps } from './session.service';
 export { SESSION_COOKIE } from './session.strategy';
 export { AUTH_PROVIDERS } from './session.types';
@@ -41,6 +42,8 @@ export interface SessionModule {
   strategy: AuthStrategy;
   /** Routers need the composed provider, which includes `strategy`. */
   routers: (auth: AuthProvider) => { me: Router; session: Router };
+  /** Renews the session a request carries and re-sends its cookie (spec 070); mount it before the API routes. */
+  renewal: RequestHandler;
   /** Signs the user out everywhere: deletes every session of the email (a removed user, spec 037-user-ids). */
   deleteSessionsOf: (email: string) => Promise<void>;
 }
@@ -66,6 +69,7 @@ export function sessionModule({ secureCookies, firebase, ...deps }: SessionModul
       me: createMeRouter({ service, auth }),
       session: createSessionRouter({ service, provider: deps.provider, secureCookies }),
     }),
+    renewal: createSessionRenewal({ service, secureCookies }),
     deleteSessionsOf: (email) => deps.repository.deleteByEmail(email),
   };
 }

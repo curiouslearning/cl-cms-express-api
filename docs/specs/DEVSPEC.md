@@ -1,7 +1,7 @@
 # DEVSPEC — Curious Learning CMS (API)
 
-**Status:** v0.3 (MCP publish status) · **Last updated:** 2026-12-11
-**Trace targets:** PRD v0.3 (R-01…R-49) · UISPEC v0.1 · TESTSPEC v0.4
+**Status:** v0.6 (MCP publish status) · **Last updated:** 2026-12-11
+**Trace targets:** PRD v0.6 (R-01…R-49) · UISPEC v0.1 · TESTSPEC v0.7
 
 This document is the source of truth for how the CMS API (`cl-cms-express-api`) behaves: its stack, configuration,
 access model, stored data, every feature's routes and rules, the formats outside systems depend on, and how it is
@@ -61,7 +61,7 @@ Path aliases `@/*` (src) and `@test/*` (test) are declared in `tsconfig.json` an
 | `src/workflows/seed-language-from-template.ts` | The only workflow: ordered steps across features, no triggers |
 | `src/shared/auth` | Roles, auth provider, `requireAuth`, `requireRole`, `requireSession` |
 | `src/shared/http` | Errors, error handler, CORS, security headers, rate limits, logging, multipart, media types, public base |
-| `src/shared/data` | `repositories.ts` (mock and Postgres repository sets), unit of work, asset registry types, collation, fingerprints, keyed locks |
+| `src/shared/data` | `repositories.ts` (mock and Postgres repository sets), unit of work, asset registry types, collation (`compareText`, the root collation every text list order uses, never the host locale; languages, engines, slugs and apps since Git Issue #68), fingerprints, keyed locks |
 | `src/shared/db` | Drizzle client, schema index, migrations, rollback, seed, reset, deployment marker, db CLI |
 | `src/shared/storage` | `ObjectStore` port and its memory, local and GCS drivers |
 | `src/shared/zip` | Streaming ZIP reader (`yauzl`) with entry checks |
@@ -225,9 +225,12 @@ checks it stays in step with `env.ts` and `.env.example`.
 7. Global JSON parser, 100 kB, skipped for mounts with their own limit (`/api/apps`, `/api/mcp`; matched ignoring
    case).
 8. Rate limiters (section 6.5).
-9. Each mount: disabled mounts answer 404 before any guard; otherwise guards for its access level, `beforeBody`
+9. Session renewal (section 9.2): every `/api` request except `/api/session`, without an `Authorization` header and
+   (in tests) without the test header, that carries the session cookie.
+10. Each mount: disabled mounts answer 404 before any guard; otherwise guards for its access level (for `signed-in`
+   and `session`: `requireAuth`, the `Origin` check of section 6.3, then `requireSession` for `session`), `beforeBody`
    handlers, its own JSON parser, then the router.
-10. 404 handler (`Route <METHOD> <path> not found`), then the error handler (section 7).
+11. 404 handler (`Route <METHOD> <path> not found`), then the error handler (section 7).
 
 ### 6.2 Mount table
 
@@ -283,10 +286,37 @@ The contract test (`src/shared/http/__tests__/contract.feature`) fails when this
 - Every request re-reads the allowlist (`UserDirectory` in `src/features/users/users.directory.ts`): the user must be
   active, and the session or token must have been created at or after the user's current allowlist entry. The role
   is always read live.
-- Some routes add `requireSession()` themselves under a `signed-in` mount: publish, rollback, promote, demote, and old
-  model publish requests (R-05).
+- Some routes add `requireSession()` themselves under a `signed-in` mount, before the role check: publish, rollback,
+  promote, demote, old-model publish and rebuild requests, deleting a version, removing superseded versions, creating
+  a preview, and approving UI text (R-05).
 - `X-Mock-User` (`src/features/users/users.auth.mock.ts`) is honoured only when `testIdentity` is passed to
   `createApp`; `appOptionsFromEnv` never passes it, so a server process never honours it.
+
+- **Origin check** (`src/shared/http/origin-check.ts`, Git Issue #68): on `signed-in` and `session` mounts, a `POST`,
+  `PUT`, `PATCH` or `DELETE` made with a `session` credential (the test header counts) and carrying an `Origin` header
+  is refused with 403 `FORBIDDEN` "This change must come from the CMS's own site" unless the origin is trusted: its
+  host equals the request's `Host`, it is the `PUBLIC_API_BASE` origin, or CORS allows it (section 6.7: `CORS_ORIGINS`,
+  and localhost outside production). `Origin: null` and unparsable values are untrusted. A missing `Origin`, reads and
+  bearer tokens are not checked. Public mounts (`/api/session`, `/api/oauth`, previews) are not checked.
+
+### 6.3.1 What a bearer token can change (Git Issue #83)
+
+The rule: nothing a token does reaches the apps before a signed-in person publishes. A token acts as at most `user`
+(section 6.4), so admin-only routes (schema apps, requirements writes, users) are out of its reach. The writes it can
+still make under a `signed-in` mount, and when they reach the apps:
+
+| Writes a token can make | What changes | Reaches the apps |
+|---|---|---|
+| Uploads (`POST /api/content-items`, upload or edit) | A new version, extracted to create-only pack paths; an engine upload may change engine settings | At the next Publish |
+| Version notes, slugs, engine settings, languages, language app overrides | CMS rows | At the next Publish (or never) |
+| Old-model manifests | CMS rows; no files written | Never |
+| Library text assets, snapshots, UI text import and translations | CMS rows | Never through Publish (UI text never reaches published files) |
+| Gameplay documents (`/api/apps/:id/contents…` writes, `app_contents_*` tools) | Documents and content versions | **At once**, through `/api/public/contents/:id` |
+| Letter pictures, sound and word audio, and grapheme, word and sound deletes (REST and `library_*` tools) | Library rows and media | **At once**, through `/api/public/graphemes/…` and `/api/public/words/…` |
+
+The last two rows are an open decision (Git Issue #83): closing them needs either session-only writes there, which
+would remove MCP tools R-15, R-24 and R-38 require, or public URLs served from published snapshots. They are not
+changed.
 
 ### 6.4 Roles and token caps
 
@@ -339,6 +369,8 @@ Every limited response carries `RateLimit-Limit`, `RateLimit-Remaining`, `RateLi
   `/api/public/developer-spec`): `Access-Control-Allow-Origin: *` without credentials, exposing
   `X-Content-Schema-Version`, preflight methods `GET, OPTIONS`.
 - A preflight (an OPTIONS request with `Access-Control-Request-Method`) ends with 204. Any other OPTIONS request goes on to the router.
+- The same origin rule (plus the request's own host and `PUBLIC_API_BASE`) decides the `Origin` check on signed-in
+  changes (section 6.3).
 
 ### 6.8 Logging
 
@@ -398,8 +430,8 @@ Other http-errors style 4xx keep their status with a generic code (`UNAUTHORIZED
 | Table | Columns | Keys and meaning |
 |---|---|---|
 | `users` | `email`, `id` (default `gen_random_uuid()`), `role`, `note?`, `added_by?`, `auto_add_manifest?`, `created_at`, `deactivated_at?`, `deactivated_by?` (user id) | PK `email`; unique `id`. The allowlist. Removal sets `deactivated_*`; rows are never deleted by the API |
-| `sessions` | `id` (32 random bytes, base64url), `email`, `created_at`, `name?`, `picture?` | Server-side sessions; no expiry column |
-| `mcp_tokens` | `id`, `owner_email`, `name`, `permission` (`upload`/`edit`), `token_hash` (SHA-256 hex), `last4`, `created_at`, `seq` | Index on `token_hash` (not unique) and `owner_email`. The raw token is never stored |
+| `sessions` | `id` (32 random bytes, base64url), `email`, `created_at`, `name?`, `picture?`, `expires_at?` | Server-side sessions; `expires_at` null = `created_at` + 14 days (rows written before 0034) |
+| `mcp_tokens` | `id`, `owner_email`, `name`, `permission` (`upload`/`edit`), `token_hash` (SHA-256 hex), `last4`, `created_at`, `expires_at?`, `seq` | Unique index on `token_hash` (`mcp_tokens_token_hash_key`), index on `owner_email`. `expires_at` null = `created_at` + 90 days. The raw token is never stored |
 | `mcp_oauth_clients` | `id`, `client_name?`, `redirect_uris` (json), `created_at`, `first_granted_at?`, `seq` | Registered OAuth clients |
 | `mcp_oauth_codes` | `code_hash` (PK), `client_id`, `mcp_token_id`, `redirect_uri`, `code_challenge`, `resource`, `scope`, `expires_at`, `created_at` | Authorization codes, 5 minutes |
 | `mcp_oauth_grants` | `id`, `client_id`, `mcp_token_id`, `access_token_hash` (unique), `access_expires_at`, `refresh_token_hash` (unique), `refresh_expires_at`, `resource`, `scope`, `created_at`, `updated_at` | Live access and refresh tokens, hashed |
@@ -536,12 +568,18 @@ Folder `src/features/session`. Mounts `/api/me` and `/api/session` (public).
   fetch backs off 60 s; expired keys stay usable for 6 h if Google is unreachable, then 503; fetch timeout 5 s;
   concurrent callers share one fetch.
 - Both sign-ins delete the session named by the cookie the client already sent, then create a new one.
-- Cookie `__session` (the only cookie Firebase Hosting forwards): `HttpOnly`, `SameSite=Lax`, `Path=/`, `Secure` in
-  production. No `Max-Age` or `Expires`.
-- Sessions have **no server-side expiry**. A session ends on sign-out, on removal of its user (all their sessions are
-  deleted), or when its user is re-added (older sessions fail the creation-time check).
+- Cookie `__session` (the only cookie Firebase Hosting forwards): `HttpOnly`, `SameSite=Lax`, `Path=/`,
+  `Max-Age=1209600` (14 days, with the matching `Expires`), `Secure` in production. Sign-out clears it.
+- **Expiry** (Git Issue #70): sign-in stores `expires_at` = now + 14 days (`SESSION_LIFETIME_MS`). A session whose end
+  has passed (or, when `expires_at` is null, 14 days after `created_at`) resolves to nobody and its row is deleted.
+- **Renewal on use**: the renewal middleware (`session.renewal.ts`, section 6.1 step 9) calls `renew(id)`, which moves
+  a valid session's end to now + 14 days when the stored end is at least an hour (`RENEW_AFTER_MS`) short of that, and
+  then sends the cookie again with a fresh `Max-Age`. An ended, unknown or removed session is never renewed.
+  `setExpiresAt` updates only an existing row, so a sign-out racing a renewal stays signed out.
+- A session also ends on sign-out, on removal of its user (all their sessions are deleted), or when its user is
+  re-added (older sessions fail the creation-time check).
 - Ports: `findAllowlisted`, `listAllowlisted` (user directory), `repository`, `provider`, `secureCookies`, `firebase`.
-  The module exposes `deleteSessionsOf(email)` (case-insensitive).
+  The module exposes `deleteSessionsOf(email)` (case-insensitive) and `renewal` (the middleware).
 
 ## 10. Users (R-01, R-02, R-03, R-05)
 
@@ -590,11 +628,17 @@ Folder `src/features/mcp-tokens`. Mount `/api/mcp-tokens` (session); no `require
 
 - Token format `crmcp_` + 48 hex characters (24 random bytes). Only the SHA-256 hex hash and the last 4 characters
   are stored. The raw value is returned once, on creation.
-- No expiry, no per-user limit, names not unique.
+- A token ends 90 days after creation (`TOKEN_LIFETIME_MS`; stored as `expires_at`, or `created_at` + 90 days when
+  null) and is not renewed; DELETE revokes it sooner. `McpToken.expiresAt` shows the end. No per-user limit, names
+  not unique. One hash names one token: both repositories refuse a second with `ConflictError` (unique index).
+- `upload` acts as a contributor: on REST what a contributor may do; on MCP the read and `upload` tools (slug
+  reservations), never a library media write (`edit` only, as on REST). Neither permission reaches a session-only
+  operation (section 6.3.1).
 - REST bearer resolution (`mcp-tokens.strategy.ts`): header `Bearer <token>` (case-insensitive scheme) with the
   `crmcp_` prefix. A missing header skips; any other header makes the request anonymous. Each request checks that the
   token exists, its owner is active, and the token was created at or after the owner's current entry. Effective role
-  per section 6.4. Credential kind is `bearer`.
+  per section 6.4. Credential kind is `bearer`. An ended token is refused in `principalOf`, the one check the REST
+  strategy, the MCP resolver and `createTokenVerifier` share.
 - OAuth access tokens (`crmcpat_`) are accepted only by the MCP resolver, never by REST.
 - `createTokenVerifier` (`verifyRaw`, `isActive`) is used by `mcp-oauth`.
 
@@ -608,7 +652,7 @@ Folder `src/features/languages`, plus `src/workflows/seed-language-from-template
 | Method | Path | Roles | Success | Errors |
 |---|---|---|---|---|
 | GET | `/_states` | any | 200 machine description `{ initial, states[{value,label,pickable}], transitions[{from,to,label,confirm?}] }` | none |
-| GET | `/?status=a,b` | any | 200 `Language[]` by code | 400 unknown or empty status |
+| GET | `/?status=a,b` | any | 200 `Language[]` by code (root collation) | 400 unknown or empty status |
 | GET | `/:code` | any | 200 `Language` | 404 |
 | POST | `/` | editor | 201, `Location: /api/languages/<code>` | 409 code exists |
 | PATCH | `/:code` | editor | 200 | 404 |
@@ -771,7 +815,7 @@ case-insensitive NFC substring); `tag` (max 40, exact, words only); `audio` (`mi
   fingerprints; if it equals the latest snapshot's, that snapshot is returned with `unchanged: true` and nothing is
   stored. Id `<lang>-<YYYY-MM-DD>.<n>` (UTC day, never before the latest snapshot's day; `n` counts within the day).
   Items are copies of the registry rows sorted by type and key. Snapshots are immutable. `createdBy` is shown only to
-  editors.
+  editors on REST, and on MCP to `edit` tokens (never `upload` tokens), whatever the owner's role.
 - Counts: `liveCounts` (used by languages) counts graphemes, phonemes, words and sentences from the registry;
   `countForLanguage` counts syllables, sentences and UI text; the summary counts come from the sources and include
   syllables and UI text (whose `missingAudio` is always 0).
@@ -848,7 +892,7 @@ Folder `src/features/engines`. Mounts `/api/engines`, `/api/engine-slugs`, `/api
 
 | Method | Path | Roles | Success | Errors |
 |---|---|---|---|---|
-| GET | `/api/engines` | any | 200 `Engine[]` by slug | none |
+| GET | `/api/engines` | any | 200 `Engine[]` by slug (root collation) | none |
 | GET | `/api/engines/:slug` | any | 200 | 404 |
 | PATCH | `/api/engines/:slug` `{orientation?, cacheable?}` (at least one) | editor | 200 | 403; 404 |
 | GET | `/api/engines/:slug/schema` | any | 200 `{ engineSlug, app \| null, schema \| null }` | 404 engine not initialized |
@@ -885,12 +929,12 @@ Folder `src/features/content-items`. Mount `/api/content-items` (signed-in).
 | POST | `/` (multipart) | any | no | 201 new or 200 replay, `Location: /api/content-items/<id>`, `UploadResult` | see 16.2 |
 | GET | `/?kind&status&engineSlug&langCode` | any | no | 200 `ContentItem[]`, newest first | none |
 | GET | `/superseded` | any | no | 200 `{ scanned, freedBytes, items }` | none |
-| DELETE | `/superseded` | editor | no | 204 | none |
+| DELETE | `/superseded` | editor | yes | 204 | 403 |
 | GET | `/:id` | any | no | 200 | 404 |
 | GET | `/:id/icon` | any | no | 200 PNG, `Cache-Control: private, max-age=300` | 404 no icon |
-| POST | `/:id/previews` `{channel?}` | any | no | 201, `Location: /api/previews/<token>/`, `Preview` | section 17 |
+| POST | `/:id/previews` `{channel?}` | any | yes | 201, `Location: /api/previews/<token>/`, `Preview` | section 17 |
 | PATCH | `/:id` `{versionNotes <=2000}` | editor | no | 200 | 404 |
-| DELETE | `/:id?force=true` | editor | no | 204, or 200 `{item, publicFilesKept: true, message}` when forced on a live version | 404; 409 `VERSION_IS_LIVE` `{liveRevision}` |
+| DELETE | `/:id?force=true` | editor | yes | 204, or 200 `{item, publicFilesKept: true, message}` when forced on a live version | 404; 409 `VERSION_IS_LIVE` `{liveRevision}` |
 | POST | `/:id/promotion` | editor | yes | 200 `{ item, replaced }` (old model) | 403; 404 |
 | POST | `/:id/demotion?dryRun=` | editor | yes | 200 `{ dryRun, item, cascaded }` (old model) | 403; 404; 409 not in production |
 
@@ -961,7 +1005,7 @@ Folder `src/features/content-items`. Mount `/api/content-items` (signed-in).
 
 ## 17. Previews (R-20)
 
-Folder `src/features/previews`. Created through `POST /api/content-items/:id/previews`; served at `/api/previews`
+Folder `src/features/previews`. Created through `POST /api/content-items/:id/previews` (any role, session only); served at `/api/previews`
 (public, exempt from the general rate limit).
 
 | Method | Path | Success | Errors |
@@ -1012,7 +1056,7 @@ origin).
 
 | Method | Path | Roles | Success | Errors |
 |---|---|---|---|---|
-| GET | `/` | any | 200 `AppSummary[]` by name | none |
+| GET | `/` | any | 200 `AppSummary[]` by name, then id (root collation) | none |
 | POST | `/` `{name, url, schema?, definition?, engineSlug?}` | admin | 201, `Location` | 400 unknown engine; 409 `ENGINE_ALREADY_LINKED`; 422 `SCHEMA_DEFINITION_INVALID`, `IMPORT_FAILED`; 409 name taken |
 | GET | `/:id` | any | 200 `App` | 404 |
 | PATCH | `/:id` `{name?, url?, schema?, engineSlug? \| null}` | admin | 200 | 404; 400; 409 `ENGINE_ALREADY_LINKED`; 422; 409 name and schema save codes |
@@ -1368,7 +1412,7 @@ touches no bucket.
 |---|---|---|---|---|
 | GET | `/` | any | no | 200 `DeliveryStatus` |
 | GET | `/changes` | any | no | 200 `ChangeReport` (uploads, promotions, demotions, manifest updates, new languages since the last publish; `{since: null, changes: null}` before any) |
-| POST | `/rebuild-requests` `{mode: full\|targeted, fresh}` | editor | no | 202, `Location: /api/publishing`, `RebuildState` |
+| POST | `/rebuild-requests` `{mode: full\|targeted, fresh}` | editor | yes | 202, `Location: /api/publishing`, `RebuildState` |
 | POST | `/publish-requests` | editor | yes | 202, `Location: /api/publishing`, `PublishState` |
 
 - `DeliveryStatus` = `{ cms, public (each {backend, artifacts}), baseUrl, publicBaseUrl, cdnEnabled, lastPublishAt,
@@ -1623,8 +1667,8 @@ Postgres mode, `database` (`select 1`). Each reports `ok` or `failed`; details g
 ## 33. Migrations and database operations (R-44)
 
 - The schema changes only through committed migrations in `drizzle/` (generated by `npm run db:generate -- --name
-  <change>`; never edited once applied; never `drizzle-kit push`). 34 migrations exist, `0000_engines` to
-  `0033_ui_texts`.
+  <change>`; never edited once applied; never `drizzle-kit push`). 35 migrations exist, `0000_engines` to
+  `0034_session-token-expiry`.
 - Every migration has a hand-written down `drizzle/down/<tag>.sql`. Downs reverse the up in reverse order, separated by
   `--> statement-breakpoint`. Directives: `-- guard: table <t>`, `-- guard: column <t>.<c> [default '<literal>']`
   (refuse when the object holds data), `-- irreversible: <reason>` plus manual steps. `CASCADE` and `DROP SCHEMA` are
@@ -1717,7 +1761,10 @@ option (`docs/deploy.md`).
 - 2026-12-07 — george dzavashvili — First draft, describing the code on `main` at `934e6fe`.
 - 2026-12-10 — Bernhard Cena — UI text (Git Issue #43): section 14.3, `/api/ui-texts`, table `ui_texts`, the tool
   `library_list_ui_text_to_translate` (54 tools), migration `0033_ui_texts`.
+- 2026-12-11 — George Dzavashvili — Tokens can't change app-facing content without Publish (Git Issue #83): rebuild requests, version delete, superseded removal and preview creation are session-only; new section 6.3.1 lists what a token can still change.
 - 2026-12-11 — George Dzavashvili — MCP publish status (issue #85): the read tool `revisions_get_status` (55 tools),
   section 25.5 and 28.
+- 2026-12-11 — George Dzavashvili — Security and consistency fixes (Git Issue #68): the `Origin` check on signed-in changes (sections 6.1, 6.3, 6.7); languages, engines, slugs and apps sort with the root collation (sections 3.1, 12, 15, 19).
 - 2026-12-11 — George Dzavashvili — MCP publish status QA (issue #85): section 25.5, a deleted language that is still
   live is answered by code.
+- 2026-12-11 — George Dzavashvili — Session and token expiry (Git Issue #70): sessions end 14 days after their last use and renew hourly with a 14-day cookie (sections 6.1, 9.2); tokens end 90 days after creation, the hash is unique and `upload` is described (section 11.2); snapshot authors by token permission (section 14.2); migration `0034_session-token-expiry` (sections 8.2, 33).

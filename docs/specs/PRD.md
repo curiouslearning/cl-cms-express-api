@@ -1,7 +1,7 @@
 # PRD — Curious Learning CMS
 
-**Status:** v0.3 (MCP publish status) · **Last updated:** 2026-12-11
-**Trace targets:** DEVSPEC v0.3 · UISPEC v0.1 · TESTSPEC v0.4
+**Status:** v0.6 (MCP publish status) · **Last updated:** 2026-12-11
+**Trace targets:** DEVSPEC v0.6 · UISPEC v0.1 · TESTSPEC v0.7
 
 This document is the source of truth for why the Curious Learning CMS exists, who uses it and what it must do. It
 covers the whole product: the API (`cl-cms-express-api`) and the web app (`cl-cms-react-app`). Behaviour in detail is
@@ -97,11 +97,11 @@ hidden or read-only in the web app).
 
 | ID | Requirement | Delivered by |
 |---|---|---|
-| R-01 | Staff must sign in with a Google account through Firebase, and only emails on the allowlist get a session; the allowlist and role are re-checked on every request. A mock sign-in is the default provider for development and tests; a production start refuses it unless `ALLOW_MOCK_AUTH` is set. | API `session`; web `auth` |
+| R-01 | Staff must sign in with a Google account through Firebase, and only emails on the allowlist get a session; the allowlist and role are re-checked on every request. A sign-in must end 14 days after it was last used (each use renews it; decided 11 Dec 2026, Git Issue #70). A mock sign-in is the default provider for development and tests; a production start refuses it unless `ALLOW_MOCK_AUTH` is set. | API `session`; web `auth` |
 | R-02 | Every operation must be limited to the roles allowed for it (admin, user, contributor), and the web app must show and route only to what the signed-in role may use. | API all routes (`requireRole`); web `auth` (`RequireRole`, menu) |
 | R-03 | An admin must be able to add staff to the allowlist, change their role and remove them; removal must deactivate the user and keep their stable id, and re-adding the email must bring back the same user. | API `users`; web `users` |
-| R-04 | Each staff member must be able to create, list and revoke personal MCP tokens with an `upload` or `edit` permission, shown in full only once; a token must act as its owner, capped at `user` (edit) or `contributor` (upload); a contributor may create only `upload` tokens, and admins must be able to list and revoke everyone's tokens. | API `mcp-tokens`; web `tokens` |
-| R-05 | User and token management, publishing, rollback, promote or demote, and approving UI text must require a signed-in session and refuse bearer tokens with 403. | API `users`, `mcp-tokens`, `revisions`, `publishing`, `content-items`, `library` |
+| R-04 | Each staff member must be able to create, list and revoke personal MCP tokens with an `upload` or `edit` permission, shown in full only once; a token must act as its owner, capped at `user` (edit) or `contributor` (upload); a contributor may create only `upload` tokens, and admins must be able to list and revoke everyone's tokens. A token must stop working 90 days after it is created (it is not renewed; revoking ends it sooner), show when it ends, and be the only token with its hash. An `upload` token may do on REST what a contributor may and on MCP call the read and slug reservation tools; library media writes need an `edit` token (Git Issue #70). | API `mcp-tokens`; web `tokens` |
+| R-05 | User and token management, publishing, rollback, promote or demote, approving UI text, old-model rebuild requests, deleting a version, removing superseded versions and creating a preview must require a signed-in session and refuse bearer tokens with 403. Nothing a token does may reach the apps before a signed-in person publishes. **Partly built:** gameplay documents and library pictures and recordings are served live at public URLs and can still be changed with an edit token (open decision, Git Issue #83). | API `users`, `mcp-tokens`, `revisions`, `publishing`, `content-items`, `library` |
 
 ### 6.2 Languages
 
@@ -133,8 +133,8 @@ hidden or read-only in the web app).
 | R-16 | Any signed-in role must be able to reserve engine slugs and core (book) slugs permanently, and list them. | API `engines`; web `upload`; MCP |
 | R-17 | Editors must be able to set each engine's orientation and whether it can be played offline (`cacheable`), and staff must be able to list engines and their cores. | API `engines`; web `inventory`; MCP |
 | R-18 | Staff (contributors included) must be able to upload engine, core and language-pack ZIPs as numbered versions, with an optional idempotency key and size limits; a language pack needs a PNG icon; each upload is extracted file by file, with a manifest, into the public content store. | API `content-items`; web `upload`; REST with a token |
-| R-19 | Staff must be able to list every uploaded version and its notes; editors must be able to edit version notes, delete one version (a second confirmation when the live revision uses it), and remove superseded versions after a preview. **Partly built:** the superseded clean-up exists only in the REST API; no web screen and no MCP tool uses it. | API `content-items`; web `inventory`; MCP (list, read, notes) |
-| R-20 | Staff must be able to preview an uploaded language pack in the browser through a 30-minute capability URL served in a sandbox without the session. Only language packs can be previewed; the preview layers the engine, the book and the language pack, and picks the engine and book versions by the old model's channel (R-35), not by the rule Publish uses. The API rewrites paths in the entry page and adds a script that passes console messages to the web app. | API `previews`; web `preview`, `inventory` |
+| R-19 | Staff must be able to list every uploaded version and its notes; editors must be able to edit version notes, and editors with a session must be able to delete one version (a second confirmation when the live revision uses it) and remove superseded versions after a preview. **Partly built:** the superseded clean-up exists only in the REST API; no web screen and no MCP tool uses it. | API `content-items`; web `inventory`; MCP (list, read, notes) |
+| R-20 | Staff with a session must be able to preview an uploaded language pack in the browser through a 30-minute capability URL served in a sandbox without the session. Only language packs can be previewed; the preview layers the engine, the book and the language pack, and picks the engine and book versions by the old model's channel (R-35), not by the rule Publish uses. The API rewrites paths in the entry page and adds a script that passes console messages to the web app. | API `previews`; web `preview`, `inventory` |
 | R-21 | Staff must be able to read the uploaded engines, books and language packs as one three-tier tree with per-engine and per-language detail. **Partly built:** the API read model exists (`/api/activity-library`); no web screen uses it. | API `activity-library` |
 
 ### 6.5 Gameplay data and schemas
@@ -176,13 +176,13 @@ hidden or read-only in the web app).
 |---|---|---|
 | R-35 | Each content version must have a channel (`development` or `production`); an editor with a session can promote a version (the previous production version returns to development) and demote one (dependent versions follow, with a dry run). The web app no longer offers these actions (hidden until CLT-221). | API `content-items`; web `inventory` (hidden) |
 | R-36 | Editors must be able to keep curated manifests of tiles, validated against existing content, with one protected "all-development" manifest kept in step automatically. The web app redirects `/manifests` to Languages. | API `manifests`; web `manifests` (unreachable) |
-| R-37 | Staff must see a delivery status (rebuild and publish state of the CMS and PUBLIC buckets), and editors can request a rebuild or a publish. **Partly built:** the API records state only and writes no files; the web app still shows the status banner on every page except Publish. | API `publishing`; web `publish` (DeliveryBanner) |
+| R-37 | Staff must see a delivery status (rebuild and publish state of the CMS and PUBLIC buckets), and editors with a session can request a rebuild or a publish. **Partly built:** the API records state only and writes no files; the web app still shows the status banner on every page except Publish. | API `publishing`; web `publish` (DeliveryBanner) |
 
 ### 6.10 MCP and developer tools
 
 | ID | Requirement | Delivered by |
 |---|---|---|
-| R-38 | An MCP server must expose tools for the library (UI text included, with a read of what a language still needs), languages, engines and slugs, version notes, requirement reads, gameplay data, language app lists, the developer spec and the publish status (the live revision and what the next Publish would change, read-only, people shown by id and role); each tool calls the same service rules as REST, tools a token may not call are hidden, and calls are rate-limited and size-limited. No tool approves UI text. | API `mcp` and each feature's tool module |
+| R-38 | An MCP server must expose tools for the library (UI text included, with a read of what a language still needs), languages, engines and slugs, version notes, requirement reads, gameplay data, language app lists, the developer spec and the publish status (the live revision and what the next Publish would change, read-only, people shown by id and role); each tool calls the same service rules as REST, tools a token may not call are hidden, and calls are rate-limited and size-limited. No tool approves UI text. Where a read shows an author only to editors (library snapshots), an `edit` token sees it and an `upload` token does not, whatever the owner's role (Git Issue #70). | API `mcp` and each feature's tool module |
 | R-39 | A Claude custom connector must be able to reach the MCP server through OAuth 2.1 (discovery, client registration, authorization code with PKCE, refresh, revoke), where the staff member pastes their MCP token on the CMS's authorize page; it is off when MCP is disabled. | API `mcp-oauth` |
 | R-40 | The game developer spec must be versioned Markdown in the API repo, served publicly and through MCP; a malformed spec stops start-up. | API `developer-spec`; MCP |
 
@@ -194,7 +194,7 @@ hidden or read-only in the web app).
 | R-42 | Writes must record who did them and when (uploads, schema and content versions, requirements versions, overrides, revisions, snapshots, user deactivation). **Partly built:** these are per-table fields; there is no separate audit log. | API all writing features |
 | R-43 | The CMS must hold no learner data: only content, language assets and staff accounts (emails, roles, a note per user, tokens, and sessions with the Google profile name and picture). | API, web |
 | R-44 | Data must persist in PostgreSQL through committed migrations, each with a down file or a note saying it is irreversible, applied expand/contract so the previous image still works; operators can see the schema head and roll back. An in-memory data source serves tests and CI. | API `drizzle/`, `src/shared/db` |
-| R-45 | The API must be operable: liveness and readiness checks, per-IP rate limits, request ids, JSON logs without secrets, graceful shutdown, security headers, CORS, and a container image deployed to the test environment by CI. | API `health`, `src/shared/http`, `.github/` |
+| R-45 | The API must be operable: liveness and readiness checks, per-IP rate limits, request ids, JSON logs without secrets, graceful shutdown, security headers, CORS, refusal of signed-in changes sent from another site (the `Origin` check), and a container image deployed to the test environment by CI. | API `health`, `src/shared/http`, `.github/` |
 | R-46 | The web app must stay usable and accessible: error screens per section and for an unreachable server, keyboard use, and zero automated accessibility violations per page and role. | web `src/app`, `auth` |
 
 ## 7. Measures of success
@@ -220,6 +220,8 @@ The repos state no product KPIs (usage, publish frequency or similar). What they
   packs up to 2000 files and 300 MiB by default.
 - Game packs are uploaded through REST only, never as MCP tools.
 - Feature-driven layout with an architecture test; Gherkin scenarios first; one commit per task.
+- Lists sort the same on every machine: text order is the root collation (case and accents distinct), never the
+  server's locale.
 
 ## 9. Risks
 
@@ -296,5 +298,8 @@ The repos state no product KPIs (usage, publish frequency or similar). What they
 - 2026-12-07 — george dzavashvili — First draft, describing the code on `main` at `934e6fe` (API) and `4614e2f` (web).
 - 2026-12-10 — Bernhard Cena — UI text in the language library (Git Issue #43): new R-47 to R-49; R-05, R-09, R-13,
   R-14, R-15 and R-38 cover UI text.
+- 2026-12-11 — George Dzavashvili — Tokens can't change app-facing content without Publish (Git Issue #83): R-05 adds rebuild requests, version delete, superseded removal and preview creation, and records the open decision on live public URLs; R-19, R-20 and R-37 need a session for those writes.
 - 2026-12-11 — George Dzavashvili — MCP publish status (issue #85): R-33 and R-38 name the read-only tool for the live
   revision and the next Publish's changes.
+- 2026-12-11 — George Dzavashvili — Security and consistency fixes (Git Issue #68): R-45 adds the `Origin` check on signed-in changes; §8 says lists sort with the root collation, never the server's locale.
+- 2026-12-11 — George Dzavashvili — Session and token expiry (Git Issue #70): R-01 ends a sign-in 14 days after its last use; R-04 ends a token 90 days after creation, makes its hash unique and says what `upload` allows; R-38 shows a snapshot's author by token permission.

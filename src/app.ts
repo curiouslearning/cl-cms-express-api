@@ -37,12 +37,13 @@ import {
 } from '@/features/revisions';
 import { createV2Validator } from '@/features/v2-format';
 import { sessionModule, type AuthProviderName, type FirebaseAuthOptions } from '@/features/session';
-import { createTestHeaderStrategy, createUserDirectory, ensureTestAllowlist, usersModule } from '@/features/users';
+import { createTestHeaderStrategy, createUserDirectory, ensureTestAllowlist, MOCK_USER_HEADER, usersModule } from '@/features/users';
 import { createAuthProvider, headersOf, requireAuth, requireSession, type AuthProvider, type AuthStrategy, type UsersById } from '@/shared/auth/auth';
 import type { AssetType } from '@/shared/data/asset-registry';
 import type { Repositories } from '@/shared/data/repositories';
 import { createNoopCdnPurger, type CdnPurger } from '@/shared/cdn/cdn-purger';
 import { createCors, type CorsOptions } from '@/shared/http/cors';
+import { requireTrustedOrigin } from '@/shared/http/origin-check';
 import { errorHandler, notFoundHandler } from '@/shared/http/error-handler';
 import { createLogger, requestLogger, type Logger } from '@/shared/http/logging';
 import { NotFoundError, OAuthError, TooManyRequestsError, UnauthorizedError } from '@/shared/http/errors';
@@ -243,6 +244,8 @@ export interface Cms {
   auth: AuthProvider;
   /** The MCP tool registry; feature modules register their tools on it. */
   mcp: McpRegistry;
+  /** Renews a request's session and re-sends its cookie (spec 070); `createApp` runs it for session requests only. */
+  sessionRenewal: RequestHandler;
   /** Who stored user ids stand for, removed users included (spec 037-user-ids): the port CLT-180 and CLT-187 wire. */
   usersById: UsersById;
 }
@@ -691,7 +694,7 @@ export function buildCms({
       cacheControl: 'no-cache',
     },
   ];
-  return { mounts, auth, mcp, usersById: userDirectory.usersById };
+  return { mounts, auth, mcp, sessionRenewal: session.renewal, usersById: userDirectory.usersById };
 }
 
 /**
@@ -723,11 +726,13 @@ const guardsFor = (
   mcp: McpRegistry,
   publicApiBase: string | undefined,
   refusals: RefusalLimiter | undefined,
+  trustedOrigin: RequestHandler,
 ): RequestHandler[] => {
   if (access === 'public') return [];
   if (access === 'token') return [requireToken(mcp, publicApiBase, refusals)];
   const signedIn = requireAuth(auth);
-  return access === 'session' ? [signedIn, requireSession()] : [signedIn];
+  // Spec 068: a change made with the session cookie must come from a trusted origin.
+  return access === 'session' ? [signedIn, trustedOrigin, requireSession()] : [signedIn, trustedOrigin];
 };
 
 /**
@@ -821,6 +826,18 @@ export function createAppWithCms(deps: AppDeps, extra: { extraMounts?: Mount[] }
     ? createRefusalLimiter({ max: rateLimits.max, windowMs: rateLimits.windowMs ?? 60_000, ...(rateLimits.now ? { now: rateLimits.now } : {}) })
     : undefined;
 
+  const trustedOrigin = requireTrustedOrigin({ cors, publicApiBase: deps.publicApiBase });
+  // Sessions are renewed on use (spec 070): any API request that is a session request, before its mount's guards.
+  // A bearer or test-header request is not one (those strategies decide first), and sign-in/out set their own cookie.
+  app.use(async (req, res, next) => {
+    const sessionRequest =
+      isUnder(req.path, '/api') &&
+      !isUnder(req.path, '/api/session') &&
+      req.header('authorization') === undefined &&
+      (deps.testIdentity === undefined || req.header(MOCK_USER_HEADER) === undefined);
+    if (sessionRequest) await cms.sessionRenewal(req, res, next);
+    else next();
+  });
   for (const { path, access, router, jsonLimit, jsonInflate, beforeBody = [], enabled = true } of mounts) {
     if (!enabled) {
       app.use(path, (req, _res, next) => {
@@ -829,7 +846,7 @@ export function createAppWithCms(deps: AppDeps, extra: { extraMounts?: Mount[] }
       continue;
     }
     const bodyParser = jsonLimit === undefined ? [] : [express.json({ limit: jsonLimit, ...(jsonInflate === undefined ? {} : { inflate: jsonInflate }) })];
-    app.use(path, ...guardsFor(access, auth, mcp, deps.publicApiBase, refusals), ...beforeBody, ...bodyParser, router);
+    app.use(path, ...guardsFor(access, auth, mcp, deps.publicApiBase, refusals, trustedOrigin), ...beforeBody, ...bodyParser, router);
   }
 
   app.use(notFoundHandler);

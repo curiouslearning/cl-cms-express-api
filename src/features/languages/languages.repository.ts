@@ -1,3 +1,4 @@
+import { compareText } from '@/shared/data/collation';
 import type { languagesTable } from './languages.schema';
 import type { LanguageStatus } from './languages.status';
 
@@ -6,8 +7,8 @@ export type LanguageRecord = typeof languagesTable.$inferSelect;
 
 export type LanguagePatch = Partial<Pick<LanguageRecord, 'displayName' | 'displayNameNative' | 'description' | 'script' | 'direction'>>;
 
-/** List order shared by every implementation (locale-aware, like the mock always sorted). */
-export const byCode = (a: LanguageRecord, b: LanguageRecord): number => a.code.localeCompare(b.code);
+/** List order shared by every implementation: the root collation, never the host's locale (spec 068). */
+export const byCode = (a: LanguageRecord, b: LanguageRecord): number => compareText(a.code, b.code);
 
 /**
  * Data-access port for languages. Implementations: `languages.repository.mock.ts` and

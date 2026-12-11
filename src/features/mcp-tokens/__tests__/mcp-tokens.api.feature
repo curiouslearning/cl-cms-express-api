@@ -135,3 +135,20 @@ Feature: MCP tokens API
     And I use a bearer "upload" token owned by "admin@curiouslearning.org"
     When I GET "/api/users"
     Then the response status should be 403
+
+  Scenario: A created token shows when it ends, 90 days later (spec 070)
+    Given I am signed in as an editor
+    When I POST "/api/mcp-tokens" with:
+      """
+      { "name": "CI uploader", "permission": "edit" }
+      """
+    Then the response status should be 201
+    And the response field "expiresAt" should be 90 days after the response field "createdAt"
+    When I GET "/api/mcp-tokens"
+    Then every item in the response list should have an "expiresAt" 90 days after its "createdAt"
+
+  Scenario: A token past its end answers 401 like an unknown one (spec 070)
+    Given I use a bearer "edit" token owned by "editor@curiouslearning.org" that ended 1 minute ago
+    When I GET "/api/content-items"
+    Then the response status should be 401
+    And the error code should be "UNAUTHENTICATED"

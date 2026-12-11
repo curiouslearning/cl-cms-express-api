@@ -1,5 +1,6 @@
 import type { StepDefinitions } from 'jest-cucumber';
-import type { McpTokensRepository } from '../mcp-tokens.repository';
+import { ConflictError } from '@/shared/http/errors';
+import type { McpTokenRecord, McpTokensRepository } from '../mcp-tokens.repository';
 
 export type McpTokensRepositoryFactory = () => Promise<McpTokensRepository>;
 
@@ -23,22 +24,54 @@ export const mcpTokensRepositoryContract =
       expect((await repo.findAll(owner)).map((t) => t.id).join(', ')).toBe(expected);
     });
 
+    const tokenRow = (id: string, ownerEmail: string, tokenHash: string, createdAt: Date, expiresAt: Date | null): McpTokenRecord => ({
+      id,
+      ownerEmail,
+      name: `Token ${id}`,
+      permission: 'edit',
+      tokenHash,
+      last4: 'abcd',
+      createdAt,
+      expiresAt,
+    });
+
     when(
       /^I create the token "(.*)" for "(.*)" with hash "(.*)" at "(.*)"$/,
       async (id: string, ownerEmail: string, tokenHash: string, at: string) => {
-        const row = {
-          id,
-          ownerEmail,
-          name: `Token ${id}`,
-          permission: 'edit' as const,
-          tokenHash,
-          last4: 'abcd',
-          createdAt: new Date(at),
-        };
+        const row = tokenRow(id, ownerEmail, tokenHash, new Date(at), null);
         result = await repo.insert(row);
         expect(result).toEqual(row);
       },
     );
+
+    when(
+      /^I create the token "(.*)" for "(.*)" with hash "(.*)" ending at "(.*)"$/,
+      async (id: string, ownerEmail: string, tokenHash: string, at: string) => {
+        const row = tokenRow(id, ownerEmail, tokenHash, new Date('2026-12-01T00:00:00.000Z'), new Date(at));
+        expect(await repo.insert(row)).toEqual(row);
+      },
+    );
+
+    when(
+      /^I try to create the token "(.*)" for "(.*)" with hash "(.*)" at "(.*)"$/,
+      async (id: string, ownerEmail: string, tokenHash: string, at: string) => {
+        result = await repo.insert(tokenRow(id, ownerEmail, tokenHash, new Date(at), null)).catch((error: unknown) => error);
+      },
+    );
+
+    then('the store should refuse it as a conflict', () => {
+      expect(result).toBeInstanceOf(ConflictError);
+    });
+
+    then(/^the token "(.*)" should end at "(.*)"$/, async (id: string, at: string) => {
+      expect((await repo.findById(id))?.expiresAt?.toISOString()).toBe(at);
+    });
+
+    then(/^the token "(.*)" should have no stored end$/, async (id: string) => {
+      const row = await repo.findById(id);
+      expect(row).toBeDefined();
+      expect(row?.expiresAt).toBeNull();
+    });
 
     and(/^the token "(.*)" should have been created at "(.*)"$/, async (id: string, at: string) => {
       expect((await repo.findById(id))?.createdAt.toISOString()).toBe(at);
