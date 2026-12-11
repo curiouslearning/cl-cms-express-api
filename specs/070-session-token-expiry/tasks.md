@@ -48,7 +48,7 @@ anonymous and deleted; sign-in and renewal answers carry `Max-Age=1209600`.
 
 **Independent test**: an `edit` token of a contributor sees `createdBy`; an `upload` token of an editor sees null.
 
-- [ ] T004 [P] [US4] Snapshot reads show `createdBy` when `ctx.permission === 'edit'` in
+- [X] T004 [P] [US4] Snapshot reads show `createdBy` when `ctx.permission === 'edit'` in
   `src/features/library/mcp/library.snapshot-tools.ts`; scenarios in
   `src/features/library/__tests__/library.snapshots.mcp.feature`.
 - [ ] T005 [P] [US4] The `upload` permission's meaning (REST pack uploads, slug reservations, every read tool; no
