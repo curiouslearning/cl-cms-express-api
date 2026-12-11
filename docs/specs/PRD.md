@@ -1,7 +1,7 @@
 # PRD — Curious Learning CMS
 
-**Status:** v0.3 (token writes) · **Last updated:** 2026-12-11
-**Trace targets:** DEVSPEC v0.3 · UISPEC v0.1 · TESTSPEC v0.4
+**Status:** v0.4 (Origin check, sort orders) · **Last updated:** 2026-12-11
+**Trace targets:** DEVSPEC v0.4 · UISPEC v0.1 · TESTSPEC v0.5
 
 This document is the source of truth for why the Curious Learning CMS exists, who uses it and what it must do. It
 covers the whole product: the API (`cl-cms-express-api`) and the web app (`cl-cms-react-app`). Behaviour in detail is
@@ -194,7 +194,7 @@ hidden or read-only in the web app).
 | R-42 | Writes must record who did them and when (uploads, schema and content versions, requirements versions, overrides, revisions, snapshots, user deactivation). **Partly built:** these are per-table fields; there is no separate audit log. | API all writing features |
 | R-43 | The CMS must hold no learner data: only content, language assets and staff accounts (emails, roles, a note per user, tokens, and sessions with the Google profile name and picture). | API, web |
 | R-44 | Data must persist in PostgreSQL through committed migrations, each with a down file or a note saying it is irreversible, applied expand/contract so the previous image still works; operators can see the schema head and roll back. An in-memory data source serves tests and CI. | API `drizzle/`, `src/shared/db` |
-| R-45 | The API must be operable: liveness and readiness checks, per-IP rate limits, request ids, JSON logs without secrets, graceful shutdown, security headers, CORS, and a container image deployed to the test environment by CI. | API `health`, `src/shared/http`, `.github/` |
+| R-45 | The API must be operable: liveness and readiness checks, per-IP rate limits, request ids, JSON logs without secrets, graceful shutdown, security headers, CORS, refusal of signed-in changes sent from another site (the `Origin` check), and a container image deployed to the test environment by CI. | API `health`, `src/shared/http`, `.github/` |
 | R-46 | The web app must stay usable and accessible: error screens per section and for an unreachable server, keyboard use, and zero automated accessibility violations per page and role. | web `src/app`, `auth` |
 
 ## 7. Measures of success
@@ -220,6 +220,8 @@ The repos state no product KPIs (usage, publish frequency or similar). What they
   packs up to 2000 files and 300 MiB by default.
 - Game packs are uploaded through REST only, never as MCP tools.
 - Feature-driven layout with an architecture test; Gherkin scenarios first; one commit per task.
+- Lists sort the same on every machine: text order is the root collation (case and accents distinct), never the
+  server's locale.
 
 ## 9. Risks
 
@@ -297,3 +299,4 @@ The repos state no product KPIs (usage, publish frequency or similar). What they
 - 2026-12-10 — Bernhard Cena — UI text in the language library (Git Issue #43): new R-47 to R-49; R-05, R-09, R-13,
   R-14, R-15 and R-38 cover UI text.
 - 2026-12-11 — George Dzavashvili — Tokens can't change app-facing content without Publish (Git Issue #83): R-05 adds rebuild requests, version delete, superseded removal and preview creation, and records the open decision on live public URLs; R-19, R-20 and R-37 need a session for those writes.
+- 2026-12-11 — George Dzavashvili — Security and consistency fixes (Git Issue #68): R-45 adds the `Origin` check on signed-in changes; §8 says lists sort with the root collation, never the server's locale.
