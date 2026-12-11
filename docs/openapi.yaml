@@ -4745,11 +4745,14 @@ components:
       type: apiKey
       in: cookie
       name: __session
-      description: Session cookie (httpOnly, SameSite=Lax). Issued by `POST /api/session` (mock or Firebase sign-in).
+      description: >-
+        Session cookie (httpOnly, SameSite=Lax, Max-Age 14 days). Issued by `POST /api/session` (mock or Firebase
+        sign-in). A session ends 14 days after its last use: any API request with it renews it at most once an hour and
+        then sends the cookie again with a fresh Max-Age; an ended session is treated as none (spec 070).
     bearerAuth:
       type: http
       scheme: bearer
-      description: Personal access token `crmcp_` + 48 hex. Never accepted on session-only operations.
+      description: Personal access token `crmcp_` + 48 hex, valid 90 days from creation (spec 070). Never accepted on session-only operations.
 
   parameters:
     RevisionNumber:
@@ -6007,7 +6010,14 @@ components:
     ContentKind: { type: string, enum: [engine, core, lang] }
     Orientation: { type: string, enum: [portrait, landscape, auto] }
     ManifestType: { type: string, enum: [language, other] }
-    TokenPermission: { type: string, enum: [upload, edit] }
+    TokenPermission:
+      type: string
+      enum: [upload, edit]
+      description: >-
+        What an MCP token may do, never more than its owner's current role (spec 070). `upload` acts as a contributor:
+        on REST what a contributor may do (uploading packs and content); on MCP the read tools and the slug reservation
+        tools, and no library media or other write tool. `edit` acts as an editor and also gets the MCP write tools its
+        owner's role allows. Neither is accepted on a session-only operation.
     UserType:
       type: string
       minLength: 1
@@ -6854,7 +6864,7 @@ components:
 
     McpToken:
       type: object
-      required: [id, ownerEmail, name, permission, last4, createdAt]
+      required: [id, ownerEmail, name, permission, last4, createdAt, expiresAt]
       properties:
         id: { type: string, format: uuid }
         ownerEmail: { type: string }
@@ -6862,6 +6872,9 @@ components:
         permission: { $ref: '#/components/schemas/TokenPermission' }
         last4: { type: string, minLength: 4, maxLength: 4 }
         createdAt: { $ref: '#/components/schemas/DateTime' }
+        expiresAt:
+          allOf: [{ $ref: '#/components/schemas/DateTime' }]
+          description: When the token stops working, 90 days after createdAt (spec 070). It is not renewed; revoke it sooner with DELETE.
     CreatedMcpToken:
       allOf:
         - $ref: '#/components/schemas/McpToken'

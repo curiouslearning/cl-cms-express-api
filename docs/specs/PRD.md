@@ -1,7 +1,7 @@
 # PRD — Curious Learning CMS
 
-**Status:** v0.4 (Origin check, sort orders) · **Last updated:** 2026-12-11
-**Trace targets:** DEVSPEC v0.4 · UISPEC v0.1 · TESTSPEC v0.5
+**Status:** v0.5 (session and token expiry) · **Last updated:** 2026-12-11
+**Trace targets:** DEVSPEC v0.5 · UISPEC v0.1 · TESTSPEC v0.6
 
 This document is the source of truth for why the Curious Learning CMS exists, who uses it and what it must do. It
 covers the whole product: the API (`cl-cms-express-api`) and the web app (`cl-cms-react-app`). Behaviour in detail is
@@ -97,10 +97,10 @@ hidden or read-only in the web app).
 
 | ID | Requirement | Delivered by |
 |---|---|---|
-| R-01 | Staff must sign in with a Google account through Firebase, and only emails on the allowlist get a session; the allowlist and role are re-checked on every request. A mock sign-in is the default provider for development and tests; a production start refuses it unless `ALLOW_MOCK_AUTH` is set. | API `session`; web `auth` |
+| R-01 | Staff must sign in with a Google account through Firebase, and only emails on the allowlist get a session; the allowlist and role are re-checked on every request. A sign-in must end 14 days after it was last used (each use renews it; decided 11 Dec 2026, Git Issue #70). A mock sign-in is the default provider for development and tests; a production start refuses it unless `ALLOW_MOCK_AUTH` is set. | API `session`; web `auth` |
 | R-02 | Every operation must be limited to the roles allowed for it (admin, user, contributor), and the web app must show and route only to what the signed-in role may use. | API all routes (`requireRole`); web `auth` (`RequireRole`, menu) |
 | R-03 | An admin must be able to add staff to the allowlist, change their role and remove them; removal must deactivate the user and keep their stable id, and re-adding the email must bring back the same user. | API `users`; web `users` |
-| R-04 | Each staff member must be able to create, list and revoke personal MCP tokens with an `upload` or `edit` permission, shown in full only once; a token must act as its owner, capped at `user` (edit) or `contributor` (upload); a contributor may create only `upload` tokens, and admins must be able to list and revoke everyone's tokens. | API `mcp-tokens`; web `tokens` |
+| R-04 | Each staff member must be able to create, list and revoke personal MCP tokens with an `upload` or `edit` permission, shown in full only once; a token must act as its owner, capped at `user` (edit) or `contributor` (upload); a contributor may create only `upload` tokens, and admins must be able to list and revoke everyone's tokens. A token must stop working 90 days after it is created (it is not renewed; revoking ends it sooner), show when it ends, and be the only token with its hash. An `upload` token may do on REST what a contributor may and on MCP call the read and slug reservation tools; library media writes need an `edit` token (Git Issue #70). | API `mcp-tokens`; web `tokens` |
 | R-05 | User and token management, publishing, rollback, promote or demote, approving UI text, old-model rebuild requests, deleting a version, removing superseded versions and creating a preview must require a signed-in session and refuse bearer tokens with 403. Nothing a token does may reach the apps before a signed-in person publishes. **Partly built:** gameplay documents and library pictures and recordings are served live at public URLs and can still be changed with an edit token (open decision, Git Issue #83). | API `users`, `mcp-tokens`, `revisions`, `publishing`, `content-items`, `library` |
 
 ### 6.2 Languages
@@ -182,7 +182,7 @@ hidden or read-only in the web app).
 
 | ID | Requirement | Delivered by |
 |---|---|---|
-| R-38 | An MCP server must expose tools for the library (UI text included, with a read of what a language still needs), languages, engines and slugs, version notes, requirement reads, gameplay data, language app lists and the developer spec; each tool calls the same service rules as REST, tools a token may not call are hidden, and calls are rate-limited and size-limited. No tool approves UI text. | API `mcp` and each feature's tool module |
+| R-38 | An MCP server must expose tools for the library (UI text included, with a read of what a language still needs), languages, engines and slugs, version notes, requirement reads, gameplay data, language app lists and the developer spec; each tool calls the same service rules as REST, tools a token may not call are hidden, and calls are rate-limited and size-limited. No tool approves UI text. Where a read shows an author only to editors (library snapshots), an `edit` token sees it and an `upload` token does not, whatever the owner's role (Git Issue #70). | API `mcp` and each feature's tool module |
 | R-39 | A Claude custom connector must be able to reach the MCP server through OAuth 2.1 (discovery, client registration, authorization code with PKCE, refresh, revoke), where the staff member pastes their MCP token on the CMS's authorize page; it is off when MCP is disabled. | API `mcp-oauth` |
 | R-40 | The game developer spec must be versioned Markdown in the API repo, served publicly and through MCP; a malformed spec stops start-up. | API `developer-spec`; MCP |
 
@@ -300,3 +300,4 @@ The repos state no product KPIs (usage, publish frequency or similar). What they
   R-14, R-15 and R-38 cover UI text.
 - 2026-12-11 — George Dzavashvili — Tokens can't change app-facing content without Publish (Git Issue #83): R-05 adds rebuild requests, version delete, superseded removal and preview creation, and records the open decision on live public URLs; R-19, R-20 and R-37 need a session for those writes.
 - 2026-12-11 — George Dzavashvili — Security and consistency fixes (Git Issue #68): R-45 adds the `Origin` check on signed-in changes; §8 says lists sort with the root collation, never the server's locale.
+- 2026-12-11 — George Dzavashvili — Session and token expiry (Git Issue #70): R-01 ends a sign-in 14 days after its last use; R-04 ends a token 90 days after creation, makes its hash unique and says what `upload` allows; R-38 shows a snapshot's author by token permission.
