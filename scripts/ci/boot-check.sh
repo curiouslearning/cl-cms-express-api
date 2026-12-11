@@ -6,15 +6,19 @@
 #
 #   boot-check.sh
 #
-# Settings: BOOT_CHECK_PORT (default 5719), BOOT_CHECK_TIMEOUT_SECONDS (default 60, for both paths together).
+# Settings: BOOT_CHECK_PORT (default 5719), BOOT_CHECK_TIMEOUT_SECONDS (default 60, for both paths together; the
+# check gives up after at least that many seconds and less than one more).
 set -euo pipefail
 script_dir=$(dirname "${BASH_SOURCE[0]}")
 . "$script_dir/lib.sh"
+# dist/server.js, docs/game-developer-spec and data/ are read relative to the repository root.
+cd "$script_dir/../.."
 
 [[ $# -eq 0 ]] || die 'usage: boot-check.sh (settings: BOOT_CHECK_PORT, BOOT_CHECK_TIMEOUT_SECONDS)'
 port=${BOOT_CHECK_PORT:-5719}
 timeout=${BOOT_CHECK_TIMEOUT_SECONDS:-60}
 [[ $port =~ ^[1-9][0-9]*$ ]] || die "BOOT_CHECK_PORT must be a positive integer: $port"
+((${#port} <= 5 && port <= 65535)) || die "BOOT_CHECK_PORT must be a port number (1 to 65535): $port"
 [[ $timeout =~ ^[1-9][0-9]*$ ]] || die "BOOT_CHECK_TIMEOUT_SECONDS must be a positive integer: $timeout"
 
 npm run build
@@ -53,6 +57,7 @@ ENV_FILE="$tmp/no.env" NODE_ENV=production DATA_SOURCE=mock AUTH_PROVIDER=mock A
   MCP_ENABLED=true PORT="$port" OBJECT_STORE_DRIVER=local OBJECT_STORE_DIR="$tmp/objects" \
   node dist/server.js >"$tmp/server.log" 2>&1 &
 server_pid=$!
+# SECONDS counts whole seconds: failing only once it is past the deadline waits at least $timeout seconds.
 deadline=$((SECONDS + timeout))
 
 # Polls one path until it answers 200; fails when the server exits or the deadline passes.
@@ -66,7 +71,7 @@ wait_for() {
       echo "$path answered 200"
       return 0
     fi
-    ((SECONDS < deadline)) || fail "$path did not answer 200 within ${timeout}s (last status $code)"
+    ((SECONDS <= deadline)) || fail "$path did not answer 200 within ${timeout}s (last status $code)"
     sleep 0.5
   done
 }

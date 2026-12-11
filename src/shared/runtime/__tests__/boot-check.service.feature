@@ -45,9 +45,9 @@ Feature: CI boot check of the built server
 
   Scenario: A readiness check that never answers 200 fails the check and stops the server
     Given "/health/ready" answers 503
-    And "BOOT_CHECK_TIMEOUT_SECONDS" is "1"
+    And "BOOT_CHECK_TIMEOUT_SECONDS" is "2"
     When the boot check runs
-    Then it should fail saying "/health/ready did not answer 200 within 1s (last status 503)"
+    Then it should fail saying "/health/ready did not answer 200 within 2s (last status 503)"
     And the server should have been stopped with SIGTERM
     And no temporary files should remain
 
@@ -72,3 +72,9 @@ Feature: CI boot check of the built server
       | variable                   | value |
       | BOOT_CHECK_PORT            | http  |
       | BOOT_CHECK_TIMEOUT_SECONDS | 0     |
+
+  Scenario: A port above 65535 is refused before building
+    Given "BOOT_CHECK_PORT" is "70000"
+    When the boot check runs
+    Then it should fail saying "BOOT_CHECK_PORT must be a port number (1 to 65535)"
+    And npm should not have been called

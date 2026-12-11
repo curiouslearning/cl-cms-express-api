@@ -80,6 +80,16 @@ None.
 - [X] T007 [US3] `docs/specs/TESTSPEC.md`: section 5 (CI jobs), section 35 (the new feature file and the workflow
   scenario, counts), section 43 (the boot now runs in CI); Status, Last updated, trace targets, change-log line.
 
+## Phase 6: QA findings (independent review, 2026-12-11)
+
+- [X] T008 [US1] `scripts/ci/boot-check.sh`: the deadline is "at least N seconds" (bash `SECONDS` counts whole
+  seconds, so `SECONDS < start + N` could end after a few milliseconds and the readiness scenario could fail at
+  random); refuse a port above 65535; run from the repository root wherever it is started. Scenarios in
+  `boot-check.service.feature`: the readiness scenario uses a 2-second limit, a port above 65535 is refused.
+- [ ] T009 [US2] Wording: `docs/openapi.yaml` and `README.md` say refused `/api/mcp` credentials still count per IP;
+  `docs/specs/DEVSPEC.md` 34.1 says the server is polled at `127.0.0.1` (it listens on every interface) and the
+  timeout is at least N seconds; `docs/specs/TESTSPEC.md` 35 counts the T008 scenario (9 in the file, 58 in the folder).
+
 ## Dependencies
 
 - T001 before T002 (the workflow runs the script). T003 and T004 are independent of each other and of US1.
