@@ -56,7 +56,7 @@ embedded samples equal the committed files.
 
 ## Phase 4: User Story 3 — the main spec points to it (P2) · FR-007
 
-- [ ] T003 [US3] Scenarios first: the main document has version `2.1` (service and API features) and mentions
+- [X] T003 [US3] Scenarios first: the main document has version `2.1` (service and API features) and mentions
   `parent-app-contract` (new example row in the "contributor docs" outline or a new scenario in
   `developer-spec.service.feature`). See red. Then bump `docs/game-developer-spec/game-developer-spec.md` to 2.1 dated
   2026-12-11 (front matter, version line, changelog entry), name the companion document in its header and in section
