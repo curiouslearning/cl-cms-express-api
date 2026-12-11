@@ -1,0 +1,117 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { assertContentKey } from '@/features/v2-format';
+import { createMemoryObjectStore, type ObjectStore } from '@/shared/storage/object-store';
+import { createMemoryCopyTables, type Row } from '../copy/tables';
+
+/**
+ * A small source environment for the copy scenarios (spec 084): three languages (en, fr and the QA language qa), library
+ * rows with pictures and recordings, an engine with a language pack (extracted, with an icon), gameplay documents, and
+ * rows of tables that stay behind. Everything in memory.
+ */
+const at = '2026-12-01T10:00:00.000+00:00';
+const bytes = (text: string): Uint8Array => new TextEncoder().encode(text);
+
+export const sourceRows = (): Record<string, Row[]> => ({
+  languages: ['en', 'fr', 'qa'].map((code) => ({ code, display_name: code, created_at: at, status: 'active' })),
+  graphemes: [
+    { id: 'g-fr', language_code: 'fr', text: 'a', image_key: 'graphemes/g-fr/image.png', created_at: at },
+    { id: 'g-qa', language_code: 'qa', text: 'a', image_key: 'graphemes/g-qa/image.png', created_at: at },
+    { id: 'g-en', language_code: 'en', text: 'b', image_key: null, created_at: at },
+  ],
+  phonemes: [{ id: 'p-fr', language_code: 'fr', label: 'a' }],
+  grapheme_sounds: [
+    { id: 's-fr', grapheme_id: 'g-fr', phoneme_id: 'p-fr', audio_key: 'graphemes/g-fr/sounds/s-fr/audio.mp3', sort_order: 0 },
+    { id: 's-qa', grapheme_id: 'g-qa', phoneme_id: 'p-fr', audio_key: 'graphemes/g-qa/sounds/s-qa/audio.mp3', sort_order: 0 },
+  ],
+  words: [{ id: 'w-fr', language_code: 'fr', text: 'ami', audio_key: 'words/w-fr/audio.mp3', tags: ['a'] }],
+  word_segments: [{ word_id: 'w-fr', position: 0, sound_id: 's-fr' }],
+  ui_texts: [{ id: 'u-en', language_code: 'en', ui_key: 'common.ok', text: 'OK', audio_key: null }],
+  library_assets: [{ id: 'a-fr', language_code: 'fr', asset_type: 'word', key: 'ami', text: 'ami' }],
+  engine_slugs: [{ slug: 'ftm', created_at: at }],
+  engines: [{ slug: 'ftm', title: 'FTM', cacheable: true, created_at: at }],
+  content_items: [
+    { id: 'c-engine', kind: 'engine', engine_slug: 'ftm', lang_code: '', storage_key: 'zips/ftm-core-v1-aaaaaaaa.zip', icon_storage_key: null, pack_bytes: 3, seq: 1 },
+    { id: 'c-fr', kind: 'lang', engine_slug: 'ftm', lang_code: 'fr', storage_key: 'zips/ftm-lang-fr-v1-bbbbbbbb.zip', icon_storage_key: 'icons/ftm___fr-v1-bbbbbbbb.png', pack_bytes: 5, seq: 2 },
+    { id: 'c-qa', kind: 'lang', engine_slug: 'ftm', lang_code: 'qa', storage_key: 'zips/ftm-lang-qa-v1-cccccccc.zip', icon_storage_key: null, pack_bytes: null, seq: 3 },
+  ],
+  content_item_versions: [{ kind: 'lang', engine_slug: 'ftm', book_slug: '', lang_code: 'fr', last_version: 1 }],
+  apps: [{ id: 'app-1', name: 'FTM', engine_slug: 'ftm', schema: { type: 'object' } }],
+  app_contents: [
+    { id: 'ac-fr', app_id: 'app-1', name: 'levels', lang_code: 'fr', data: { levels: [1, 2] } },
+    { id: 'ac-qa', app_id: 'app-1', name: 'levels', lang_code: 'qa', data: { levels: [] } },
+  ],
+  app_content_versions: [
+    { id: 'acv-fr', content_id: 'ac-fr', app_id: 'app-1', data: { levels: [1, 2] }, seq: 1 },
+    { id: 'acv-qa', content_id: 'ac-qa', app_id: 'app-1', data: { levels: [] }, seq: 2 },
+  ],
+  language_app_overrides: [{ lang_code: 'fr', app_key: 'ftm', state: 'off' }],
+  // Tables that stay behind.
+  users: [{ email: 'editor@example.org', role: 'admin' }],
+  sessions: [{ id: 'sess', email: 'editor@example.org' }],
+  mcp_tokens: [{ id: 't1', token_hash: 'x' }],
+  revisions: [{ number: 1, state: 'published' }],
+  engine_requirement_versions: [{ id: 'r1', engine_slug: 'ftm' }],
+});
+
+export const sourceUploads = (): ObjectStore =>
+  createMemoryObjectStore({
+    'graphemes/g-fr/image.png': { bytes: bytes('png-fr'), contentType: 'image/png' },
+    'graphemes/g-qa/image.png': { bytes: bytes('png-qa'), contentType: 'image/png' },
+    'graphemes/g-fr/sounds/s-fr/audio.mp3': { bytes: bytes('mp3-s-fr'), contentType: 'audio/mpeg' },
+    'graphemes/g-qa/sounds/s-qa/audio.mp3': { bytes: bytes('mp3-s-qa'), contentType: 'audio/mpeg' },
+    'words/w-fr/audio.mp3': { bytes: bytes('mp3-w-fr'), contentType: 'audio/mpeg' },
+    'zips/ftm-core-v1-aaaaaaaa.zip': { bytes: bytes('zip-engine'), contentType: 'application/zip' },
+    'zips/ftm-lang-fr-v1-bbbbbbbb.zip': { bytes: bytes('zip-fr'), contentType: 'application/zip' },
+    'zips/ftm-lang-qa-v1-cccccccc.zip': { bytes: bytes('zip-qa'), contentType: 'application/zip' },
+    'icons/ftm___fr-v1-bbbbbbbb.png': { bytes: bytes('icon-fr'), contentType: 'image/png' },
+    'health/probe': { bytes: bytes('ok'), contentType: 'text/plain' },
+  });
+
+export const PACK_CACHE = 'public, max-age=31536000, immutable';
+
+export const sourceContent = (): ObjectStore =>
+  createMemoryObjectStore(
+    {
+      'static/packs/c-engine/manifest.json': { bytes: bytes('{"engine":1}'), contentType: 'application/json', cacheControl: PACK_CACHE },
+      'static/packs/c-engine/files/index.html': { bytes: bytes('<html>'), contentType: 'text/html', cacheControl: PACK_CACHE },
+      'static/packs/c-fr/manifest.json': { bytes: bytes('{"fr":1}'), contentType: 'application/json', cacheControl: PACK_CACHE },
+      'static/packs/c-fr/files/a.png': { bytes: bytes('a-png'), contentType: 'image/png', cacheControl: PACK_CACHE },
+      'static/icons/c-fr.png': { bytes: bytes('icon-fr'), contentType: 'image/png', cacheControl: PACK_CACHE },
+      'static/v2/index.json': { bytes: bytes('{"languages":[]}'), contentType: 'application/json', cacheControl: 'public, max-age=60' },
+    },
+    { assertKey: assertContentKey },
+  );
+
+export interface Environment {
+  tables: ReturnType<typeof createMemoryCopyTables>;
+  uploads: ObjectStore;
+  content: ObjectStore;
+}
+
+export const sourceEnvironment = (): Environment => ({
+  tables: createMemoryCopyTables(sourceRows()),
+  uploads: sourceUploads(),
+  content: sourceContent(),
+});
+
+export const emptyEnvironment = (): Environment => ({
+  tables: createMemoryCopyTables(),
+  uploads: createMemoryObjectStore(),
+  content: createMemoryObjectStore({}, { assertKey: assertContentKey }),
+});
+
+/** A fresh temporary folder (`path.join(it, 'bundle')` does not exist yet) and its clean-up. */
+export function temporaryFolder(): { dir: string; remove: () => void } {
+  const dir = mkdtempSync(path.join(tmpdir(), 'content-copy-'));
+  return {
+    dir,
+    remove: () => {
+      rmSync(dir, { recursive: true, force: true });
+    },
+  };
+}
+
+/** Every key of a store (the memory store lists by prefix). */
+export const allKeys = (store: ObjectStore): Promise<string[]> => store.list('');

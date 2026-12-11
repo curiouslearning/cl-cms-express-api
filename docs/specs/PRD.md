@@ -1,7 +1,7 @@
 # PRD — Curious Learning CMS
 
-**Status:** v0.9 (parent app reading contract) · **Last updated:** 2026-12-11
-**Trace targets:** DEVSPEC v0.9 · UISPEC v0.1 · TESTSPEC v0.10
+**Status:** v0.10 (content copy) · **Last updated:** 2026-12-11
+**Trace targets:** DEVSPEC v0.10 · UISPEC v0.1 · TESTSPEC v0.11
 
 This document is the source of truth for why the Curious Learning CMS exists, who uses it and what it must do. It
 covers the whole product: the API (`cl-cms-express-api`) and the web app (`cl-cms-react-app`). Behaviour in detail is
@@ -10,7 +10,8 @@ defined here. The web repo's PRD is derived from this one and uses the same ids.
 
 Written from reading the code at API `934e6fe` and web `4614e2f` (both `origin/main`); not checked by running the app,
 except where a section says so. UI text (R-47 to R-49, Git Issue #43) was added on 2026-12-10 from the code of
-`specs/043-ui-text` in both repos.
+`specs/043-ui-text` in both repos. Copying content between environments (R-50, Git Issue #84) was added on 2026-12-11
+from `specs/084-content-copy` in the API repo.
 
 ---
 
@@ -196,6 +197,7 @@ hidden or read-only in the web app).
 | R-44 | Data must persist in PostgreSQL through committed migrations, each with a down file or a note saying it is irreversible, applied expand/contract so the previous image still works; operators can see the schema head and roll back, and can run the one-off catch-ups that bring data written by older releases up to today's rules (`register-library` for the library registry of R-10, `backfill-packs` for the packs and icons of R-18), each with a dry run first and safe to run again. An in-memory data source serves tests and CI. | API `drizzle/`, `src/shared/db` |
 | R-45 | The API must be operable: liveness and readiness checks, per-IP rate limits, request ids, JSON logs without secrets, graceful shutdown, security headers, CORS, refusal of signed-in changes sent from another site (the `Origin` check), and a container image deployed to the test environment by CI. CI must prove on every pull request into `main` that the built server boots and answers its liveness and readiness checks. | API `health`, `src/shared/http`, `.github/` |
 | R-46 | The web app must stay usable and accessible: error screens per section and for an unreachable server, keyboard use, and zero automated accessibility violations per page and role. | web `src/app`, `auth` |
+| R-50 | Operators must be able to copy an environment's content (languages, the language library and its media, engines, game files with their packs and icons, apps with their schemas and gameplay data, each language's app list) into an empty environment: an export into a bundle with checksums that leaves users, sessions, tokens, upload bookkeeping, publish history, old-model and POC data behind and can leave named languages behind; a load that is a dry run unless asked to apply and refuses a damaged bundle, the wrong or source deployment, another schema head, or a target that already holds content; and a verify report of the target against the bundle. A runbook covers the move from test to prod. | API `src/shared/db/copy`, `docs/content-copy.md`, `docs/prod-cutover-runbook.md` |
 
 ## 7. Measures of success
 
@@ -292,6 +294,7 @@ The repos state no product KPIs (usage, publish frequency or similar). What they
 | R-47 | `library` | `ui-text` |
 | R-48 | `library` | `ui-text` |
 | R-49 | `library` | `ui-text` |
+| R-50 | `src/shared/db` (`copy/`, `copy-commands.ts`) | none |
 
 ## 11. Change log
 
@@ -304,6 +307,8 @@ The repos state no product KPIs (usage, publish frequency or similar). What they
 - 2026-12-11 — George Dzavashvili — Git Issue #74: R-37 names the change report, R-44 the operator catch-ups `register-library` and `backfill-packs`, and R-45 the CI boot check of the built server; no new id.
 - 2026-12-11 — George Dzavashvili — R-40 covers the parent app reading contract for the v2 files and its tested sample files (GitHub issue #87).
 - 2026-12-11 — George Dzavashvili — Security and consistency fixes (Git Issue #68): R-45 adds the `Origin` check on signed-in changes; §8 says lists sort with the root collation, never the server's locale.
+- 2026-12-11 — George Dzavashvili — Content copy between environments (Git Issue #84): new R-50 in 6.11 and its
+  traceability row.
 - 2026-12-11 — George Dzavashvili — Session and token expiry (Git Issue #70): R-01 ends a sign-in 14 days after its last use; R-04 ends a token 90 days after creation, makes its hash unique and says what `upload` allows; R-38 shows a snapshot's author by token permission.
 - 2026-12-11 — George Dzavashvili — MCP game gaps (issue #86): R-27 and R-38 name the read-only tool for what a game
   still needs in a language.

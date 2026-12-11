@@ -1,7 +1,7 @@
 # TESTSPEC — Curious Learning CMS (API)
 
-**Status:** v0.10 (parent app reading contract) · **Last updated:** 2026-12-11
-**Trace targets:** PRD v0.9 · DEVSPEC v0.9 · UISPEC v0.1
+**Status:** v0.11 (content copy) · **Last updated:** 2026-12-11
+**Trace targets:** PRD v0.10 · DEVSPEC v0.10 · UISPEC v0.1
 
 This document is the source of truth for how the API's requirements are checked: which tests exist, where they live,
 how to run them, which requirement (R-01 to R-49, defined in the PRD) each test group checks, which checks are done by
@@ -16,13 +16,13 @@ section says so. Scenario counts below were taken with `grep -cE '^\s*(Scenario|
 
 ## 1. Summary [auto]
 
-| Item | Value at the merge of `develop` (`439ef44`) into #97 |
+| Item | Value at the merge of `develop` (`f516544`) into #95 |
 |---|---|
 | Test runner | Jest 30 with `ts-jest`, scenarios written in Gherkin and bound with `jest-cucumber` 4 |
 | HTTP driver | `supertest` against the whole Express app (`createAppWithCms` in `src/app.ts`) |
-| Feature files | 256 (`src/**/__tests__/*.feature`; none under `test/`) |
-| Scenario lines | 2791, of which 401 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
-| Step files | 281 `*.steps.ts`: 243 run in `npm test`, 131 run in `npm run test:db` (some run in both) |
+| Feature files | 263 (`src/**/__tests__/*.feature`; none under `test/`) |
+| Scenario lines | 2842, of which 408 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
+| Step files | 288 `*.steps.ts`: 249 run in `npm test`, 138 run in `npm run test:db` (some run in both) |
 | Coverage gate | 80% global branches, functions, lines and statements, in both `jest.config.ts` and `jest.db.config.ts` |
 | CI | `.github/workflows/ci.yml`: four check jobs `gates`, `test-db`, `ci-scripts`, `workflows` |
 
@@ -540,7 +540,7 @@ active there may be unread, and the documented local setup must use containers o
 | `repositories.db.feature` | 1 | db | R-44 |
 | `repositories.service.feature` | 3 | test | R-44 |
 
-## 34. Database, migrations and operator commands (R-10, R-18, R-44, R-45) · 179 scenarios in `src/shared/db/__tests__/` [auto]
+## 34. Database, migrations and operator commands (R-10, R-18, R-44, R-45, R-50) · 230 scenarios in `src/shared/db/__tests__/` [auto]
 
 Every step file here runs in `test:db`; the non-`.db.` ones also run in `npm test`.
 
@@ -550,6 +550,13 @@ Every step file here runs in `test:db`; the non-`.db.` ones also run in `npm tes
 | `backfill-packs.service.feature` | 2 (2 outlines) | test, db | R-18 |
 | `cli.service.feature` | 26 (8 outlines) | test, db | R-44 |
 | `client.db.feature` | 10 | db | R-44 |
+| `copy-bundle.service.feature` | 7 (1 outline) | test, db | R-50 |
+| `copy-commands.service.feature` | 6 (3 outlines) | test, db | R-50 |
+| `copy-export.service.feature` | 9 | test, db | R-50 |
+| `copy-load.service.feature` | 13 (1 outline) | test, db | R-50 |
+| `copy-plan.service.feature` | 7 (2 outlines) | test, db | R-50 |
+| `copy-verify.service.feature` | 5 | test, db | R-50 |
+| `copy.db.feature` | 4 | db | R-50 |
 | `client.service.feature` | 8 | test, db | R-44 |
 | `deployment.service.feature` | 2 (2 outlines) | test, db | R-44 |
 | `local.service.feature` | 4 (3 outlines) | test, db | R-44 |
@@ -570,6 +577,12 @@ that every migration rolls back to the previous schema and applies again (up, do
 empties the schema, and that guarded downs need `--allow-data-loss` once their objects hold data.
 `scripts.db.feature` covers `db:migrate`, `db:seed`, `db:reset`, `db:status`, `db:rollback`, the deployment marker and
 the local-only refusals.
+
+The content copy (R-50): the `copy-*.service` scenarios run export, load and verify on in-memory tables, memory object
+stores and temporary bundle folders, so every refusal of `copy-load` (bundle checksums, `--deployment`, the source's
+own deployment, schema head, a non-empty target, a conflicting file, a held lock, a failed insert) is shown to write
+nothing; `copy-plan.service` fails when a schema table is neither moved nor left behind. `copy.db.feature` checks the
+Postgres port (exact round trip, counters, rollback, lock) in `test:db` only.
 
 ## 35. Runtime, container and CI scripts (R-40, R-44, R-45) · 58 scenarios in `src/shared/runtime/__tests__/` [auto]
 
@@ -676,6 +689,7 @@ Checks: a composition root per feature; no imports of another feature's internal
 | R-47 | §13 `library.uitexts.api` (import, translations, keys, recordings), `.repository`, `.service`, `.mcp`; `rollback.db` (0033); `language-assets.service`, `requirements.*` and `v2-format.drift` keep the game types only |
 | R-48 | §13 `library.uitexts.review.api` (draft, approve, out of date, audit), `.service`, `.mcp` (drafts only) |
 | R-49 | §13 `library.uitexts.review.api` (the file), `.service` (order, keys that look like numbers) |
+| R-50 | §34 `copy-plan`, `copy-bundle`, `copy-export`, `copy-load`, `copy-verify`, `copy-commands` (service), `copy.db`; by hand: §40 trial copy and the prod cutover |
 
 ## 40. Checks done by hand [manual]
 
@@ -686,6 +700,8 @@ Written procedures only; none runs in CI.
 | Library registry catch-up on the test VM (R-10, R-44) | `docs/deploy.md` "Catch up the language library once" and `env.README.md` "Upgrading an existing database": back up the database, read the marker with `node dist/db.js status`, run `register-library --dry-run --deployment test`, then the real run, in the stack's `migrate` container | exit 0, the `invariant OK` line, the expected counts for `en`; a second run registers 0 |
 | Pack backfill on the test VM (R-18) | `README.md` "Backfilling packs (CLT-205)": `backfill-packs --dry-run --deployment test`, read the report, then the real run; locally `npm run db:backfill-packs -- --dry-run` in the gates container | every item `done` or `skipped`, exit 0; a second run all `skipped` |
 | Schema rollback on the test VM (R-44) | `docs/migrations.md` "Runbook": choose rollback or fix forward, `status`, `rollback --to <head> --deployment test --dry-run`, then the real run, with the new image | the exit code table in `docs/migrations.md` (0 done; 2 to 6 refusals change nothing) |
+| Trial copy into a throwaway database (R-50) | `docs/content-copy.md`: `copy-export` from test, `migrate` a throwaway database with the same image, `copy-load` dry run then `--apply`, `copy-verify` | `verify: ok`; not yet run (Git Issue #84) |
+| Prod cutover (R-50) | `docs/prod-cutover-runbook.md`, by a person, once | every step's check; `verify: ok`; a sign-off per language |
 | Migrating a Cloud SQL database (parked) (R-44) | `env.README.md` "Migrating a deployed database": impersonated credentials in a separate gcloud config, connector or Auth Proxy, `npm run db:migrate` | migrations applied; seed and reset refused |
 | Claude connector (R-39) | `docs/claude-connector.md`: an owner adds the custom connector; a member creates a token, connects and pastes it; revoke and reconnect; troubleshooting table | Claude connects and calls tools within the token's permission; revoking the token cuts access |
 | Boot check locally (R-45) | `bash scripts/ci/boot-check.sh` from the repository root after `npm ci` (`BOOT_CHECK_PORT=<port>` when 5719 is taken) | `boot check passed`, exit 0, nothing left listening on the port (the `gates` job runs the same) |
@@ -710,6 +726,7 @@ The post-deploy smoke test and automatic rollback run in cl-cms-infra-tofu (`dep
 | Deployed environment | No test runs against the test VM from this repo |
 | Load and performance | No load, soak or timing tests; limits (pool size, upsert concurrency, extraction concurrency) are checked functionally |
 | Web app (R-46) | Out of this repo |
+| Content copy on Postgres (R-50) | `copy.db.feature` and the copy commands against a real database and buckets were written without a local Postgres; they first run in CI's `test-db` job. The commands' wiring to Postgres and GCS is covered only by that and by the trial copy (§40) |
 
 ## 42. Current pass count [auto]
 
@@ -763,7 +780,10 @@ Skipped or focused tests (`.skip`, `.only`) and placeholder scenarios are blocke
 - 2026-12-11 — George Dzavashvili — Section 29: `developer-spec.samples.feature` (the parent app contract's sample files checked against a real publish of the fixtures) and the third document in the other developer spec files (30 scenarios); the R-40 row; the summary's file and scenario counts at `abfd816` (GitHub issue #87).
 - 2026-12-11 — George Dzavashvili — Security and consistency fixes (Git Issue #68): `origin.api.feature` (section 31, R-45) and the `languages`, `engines` and `apps` `.order.service.feature` files (sections 11, 14, 18), with their counts.
 - 2026-12-11 — George Dzavashvili — MCP publish status QA (issue #85): `revisions.tools.service.feature` (6 scenarios) in section 24 (142).
+- 2026-12-11 — George Dzavashvili — Content copy (Git Issue #84): the seven `copy` feature files in section 34 (230
+  scenarios), R-50 in section 39, the trial copy and the cutover in section 40, a gap in section 41.
 - 2026-12-11 — George Dzavashvili — Section 29: the QA hardening of `developer-spec.samples.feature` (8 scenarios: an update run is refused under CI and always fails); the summary's scenario count at `5e0b675` (GitHub issue #87).
 - 2026-12-11 — George Dzavashvili — Session and token expiry (Git Issue #70): session expiry and renewal scenarios (section 7, 93 scenarios), token expiry and unique-hash scenarios (section 9, 38), the snapshot author by token permission (section 13, 355); the R-01, R-04 and R-38 rows name them.
 - 2026-12-11 — George Dzavashvili — MCP game gaps (issue #86): `requirements.mcp.feature` (18 scenarios) and `requirements.gaps.service.feature` (4) in section 19 (62), the MCP contract's 56 tools.
 - 2026-12-11 — George Dzavashvili — Merge of `develop` (`439ef44`) into the parent app contract branch (#97): section 1's counts describe the merged tree (256 feature files, 2791 scenario lines of which 401 outlines, 281 step files: 243 in `npm test`, 131 in `npm run test:db`), counted as the earlier rows were.
+- 2026-12-11 — George Dzavashvili — Merge of `develop` (`f516544`) into the content copy branch (#95): section 1's counts describe the merged tree with the seven `copy` feature files (263 feature files, 2842 scenario lines of which 408 outlines, 288 step files: 249 in `npm test`, 138 in `npm run test:db`); section 35 keeps develop's 58.

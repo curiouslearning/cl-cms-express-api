@@ -1,0 +1,103 @@
+import { writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
+import { featurePath } from '@test/support/test-app';
+import { tableFilePath } from '../copy/bundle';
+import { MOVED_TABLES } from '../copy/copy-plan';
+import { exportContent } from '../copy/export';
+import { loadContent } from '../copy/load';
+import { createMemoryCopyTables, type Row } from '../copy/tables';
+import { verifyContent, type VerifyReport } from '../copy/verify';
+import { exitCodeOf } from '../exit-codes';
+import { emptyEnvironment, sourceEnvironment, temporaryFolder, type Environment } from './copy-fixtures';
+
+const steps: StepDefinitions = ({ given, when, then }) => {
+  let folder: { dir: string; remove: () => void } | undefined;
+  let bundle: string;
+  let target: Environment;
+  let report: VerifyReport | undefined;
+  let error: unknown;
+
+  const prepare = async (missingKey?: string): Promise<void> => {
+    folder?.remove();
+    folder = temporaryFolder();
+    bundle = path.join(folder.dir, 'bundle');
+    const source = sourceEnvironment();
+    if (missingKey !== undefined) await source.uploads.delete(missingKey);
+    await exportContent({
+      ...source,
+      outDir: bundle,
+      excludeLanguages: [],
+      allowMissing: missingKey !== undefined,
+      source: { deployment: 'test', head: '0033_ui_texts' },
+      now: () => new Date('2026-12-11T09:00:00.000Z'),
+    });
+    target = emptyEnvironment();
+    await loadContent({
+      bundleDir: bundle,
+      target: { ...target, deployment: null, head: '0033_ui_texts' },
+      confirm: () => undefined,
+      apply: true,
+    });
+  };
+
+  given('a target loaded from a bundle of the source', async () => {
+    await prepare();
+    return () => {
+      folder?.remove();
+      folder = undefined;
+    };
+  });
+
+  given(/^a target loaded from a bundle exported while "(.*)" was missing$/, (key: string) => prepare(key));
+
+  given(/^the target lost the "(.*)" rows$/, async (lost: string) => {
+    const rows: Record<string, Row[]> = {};
+    for (const table of MOVED_TABLES) if (table.name !== lost) rows[table.name] = await target.tables.read(table.name);
+    target = { ...target, tables: createMemoryCopyTables(rows) };
+  });
+
+  given(/^the target uploads store lost "(.*)"$/, async (key: string) => {
+    await target.uploads.delete(key);
+  });
+
+  given(/^the target content store holds other bytes at "(.*)"$/, async (key: string) => {
+    await target.content.delete(key);
+    await target.content.putBytes(key, new TextEncoder().encode('other'), 'image/png');
+  });
+
+  given(/^the bundle's "(.*)" table file is changed$/, (table: string) => {
+    writeFileSync(tableFilePath(bundle, table), '[]');
+  });
+
+  when('I verify the target', async () => {
+    report = undefined;
+    error = undefined;
+    try {
+      report = await verifyContent({ bundleDir: bundle, target });
+    } catch (thrown: unknown) {
+      error = thrown;
+    }
+  });
+
+  then('the verify should find no difference', () => {
+    expect(error).toBeUndefined();
+    expect(report?.ok).toBe(true);
+  });
+
+  then('the verify should find differences', () => {
+    expect(error).toBeUndefined();
+    expect(report?.ok).toBe(false);
+  });
+
+  then(/^the report should say "(.*)"$/, (text: string) => {
+    expect(report?.lines).toContain(text);
+  });
+
+  then(/^the verify should fail with exit code (\d+) naming "(.*)"$/, (code: string, text: string) => {
+    expect(exitCodeOf(error)).toBe(Number(code));
+    expect((error as Error).message).toContain(text);
+  });
+};
+
+autoBindSteps([loadFeature(featurePath(__dirname, 'copy-verify.service.feature'))], [steps]);

@@ -53,7 +53,7 @@ Feature: Database scripts (npm run db:migrate, db:seed, db:reset, db:status, db:
 
   Scenario: An unknown command is refused with the usage
     When I run "drop-everything"
-    Then it should fail with "usage: db <migrate|seed|reset|seed:ftm|status|rollback|register-library|backfill-packs>"
+    Then it should fail with "usage: db <migrate|seed|reset|seed:ftm|status|rollback|register-library|backfill-packs|copy-export|copy-load|copy-verify>"
 
   Scenario: Reset also removes the local phonics and library files and keeps every other file (spec 009, spec 019, Git Issue #43)
     Given the database is migrated and seeded

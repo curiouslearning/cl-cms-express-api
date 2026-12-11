@@ -19,7 +19,10 @@
     "db:status": "tsx --tsconfig tsconfig.json scripts/db.ts status",
     "db:rollback": "tsx --tsconfig tsconfig.json scripts/db.ts rollback",
     "db:register-library": "tsx --tsconfig tsconfig.json scripts/db.ts register-library",
-    "db:backfill-packs": "tsx --tsconfig tsconfig.json scripts/db.ts backfill-packs"
+    "db:backfill-packs": "tsx --tsconfig tsconfig.json scripts/db.ts backfill-packs",
+    "db:copy-export": "tsx --tsconfig tsconfig.json scripts/db.ts copy-export",
+    "db:copy-load": "tsx --tsconfig tsconfig.json scripts/db.ts copy-load",
+    "db:copy-verify": "tsx --tsconfig tsconfig.json scripts/db.ts copy-verify"
   },
   "dependencies": {
     "@google-cloud/cloud-sql-connector": "1.12.0",

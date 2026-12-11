@@ -14,6 +14,8 @@ export type { ContentItemsToolsDeps } from './mcp/content-items.tools';
 export { backfillNeedsAttention, backfillPacks, formatBackfillReport } from './content-items.backfill';
 export type { BackfillItemReport, BackfillPacksDeps, BackfillReport } from './content-items.backfill';
 export type { PackLimits } from './content-items.pack-entries';
+/** The public files' cache time (spec 028); the content copy writes packs and icons with it (spec 084). */
+export { PACK_CACHE_CONTROL } from './content-items.pack-entries';
 export { contentItemBlobs, fixtureZip, solidPng } from './content-items.blobs';
 export { logicalKey } from './content-items.repository';
 export type { ContentItemRecord, ContentItemsRepository } from './content-items.repository';
