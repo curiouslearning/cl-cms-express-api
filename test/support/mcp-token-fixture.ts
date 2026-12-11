@@ -9,6 +9,9 @@ import type { TestContext } from './test-app';
 export const TOKEN_OWNERS = { admin: MOCK_USERS.admin, user: MOCK_USERS.editor, contributor: MOCK_USERS.contributor } as const;
 export type TokenOwner = keyof typeof TOKEN_OWNERS;
 
+/** The end of the tokens scenarios mint: far ahead of the real clock (spec 070). */
+export const TEST_TOKEN_END = new Date('2100-01-01T00:00:00.000Z');
+
 let serial = 0;
 
 /** Stores a real token for `owner` through `repos.mcpTokens`; returns the raw token and its owner's email. */
@@ -29,7 +32,8 @@ export async function mintToken(
     tokenHash: hashToken(raw),
     last4: raw.slice(-4),
     createdAt: new Date('2026-10-01T00:00:00.000Z'),
-    expiresAt: null,
+    // Far ahead, so scenarios on the real clock never see it end (spec 070).
+    expiresAt: TEST_TOKEN_END,
   });
   return { raw, ownerEmail };
 }

@@ -14,6 +14,7 @@ import { ftmDefinitionFixture, ftmEnglishStarterFixture, ftmSchemaFixture, ftmSc
 import { mockDeleteGraphemeBehindGuard } from '@/features/phonics';
 import { fixtureZip, solidPng, type ContentItemRecord } from '@/features/content-items';
 import { hashToken, MCP_TOKEN_PREFIX, TOKEN_PERMISSIONS } from '@/features/mcp-tokens';
+import { TEST_TOKEN_END } from './mcp-token-fixture';
 import { SESSION_COOKIE } from '@/features/session';
 import { signToken, tokenWith, validClaims } from './firebase-tokens';
 import { MOCK_USER_HEADER, MOCK_USER_IDS, MOCK_USERS } from '@/features/users';
@@ -213,7 +214,7 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     await ctx.repositories.users.update(email, { role: known });
   });
 
-  const useBearerToken = async (permission: string, owner: string): Promise<void> => {
+  const useBearerToken = async (permission: string, owner: string, endedMinutesAgo?: string): Promise<void> => {
     const known = TOKEN_PERMISSIONS.find((p) => p === permission);
     if (!known) throw new Error(`Unknown token permission ${permission}`);
     tokenSequence += 1;
@@ -227,13 +228,26 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
       tokenHash: hashToken(raw),
       last4: raw.slice(-4),
       createdAt: new Date('2026-10-01T00:00:00.000Z'),
-      expiresAt: null,
+      // Far ahead, so scenarios on the real clock never see it end (spec 070), unless the scenario ends it.
+      expiresAt: endedMinutesAgo === undefined ? TEST_TOKEN_END : new Date(Date.now() - Number(endedMinutesAgo) * 60_000),
     });
     identity = null;
     bearer = raw;
   };
 
-  given(/^I use a bearer "(.*)" token owned by "(.*)"$/, useBearerToken);
+  given(/^I use a bearer "(.*)" token owned by "(.*)"$/, (permission: string, owner: string) => useBearerToken(permission, owner));
+  given(/^I use a bearer "(.*)" token owned by "(.*)" that ended (\d+) minutes? ago$/, useBearerToken);
+
+  const NINETY_DAYS_MS = 90 * 86_400_000;
+  then(/^the response field "(.*)" should be 90 days after the response field "(.*)"$/, (later: string, earlier: string) => {
+    const body = last().body as Record<string, string>;
+    expect(Date.parse(body[later] ?? '') - Date.parse(body[earlier] ?? '')).toBe(NINETY_DAYS_MS);
+  });
+  then(/^every item in the response list should have an "(.*)" 90 days after its "(.*)"$/, (later: string, earlier: string) => {
+    const items = last().body as Record<string, string>[];
+    expect(items.length).toBeGreaterThan(0);
+    for (const item of items) expect(Date.parse(item[later] ?? '') - Date.parse(item[earlier] ?? '')).toBe(NINETY_DAYS_MS);
+  });
 
   given(/^I use the bearer credential "(.*)"$/, (raw: string) => {
     identity = null;

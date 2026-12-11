@@ -1,7 +1,7 @@
 import { defineFeature, loadFeature } from 'jest-cucumber';
 import { featurePath } from '@test/support/test-app';
 import type { Role } from '@/shared/auth/auth';
-import { createTokenPrincipalResolver, type TokenPrincipal } from '../mcp-tokens.principal';
+import { createTokenPrincipalResolver, createTokenVerifier, type TokenPrincipal, type TokenPrincipalDeps } from '../mcp-tokens.principal';
 import { createMockMcpTokensRepository } from '../mcp-tokens.repository.mock';
 import { hashToken } from '../mcp-tokens.service';
 import type { TokenPermission } from '../mcp-tokens.types';
@@ -17,30 +17,36 @@ defineFeature(feature, (test) => {
   let tokenId = '';
   let ownerEmail = '';
   let principal: TokenPrincipal | null;
+  /** Every token is created at 2026-01-01; the clock reads a month later unless a scenario moves it (spec 070). */
+  let clock = new Date('2026-02-01T00:00:00Z');
+
+  const deps = (): Omit<TokenPrincipalDeps, 'delegated'> => ({
+    repository,
+    findAllowlisted: (email) =>
+      Promise.resolve(
+        allowlist.has(email)
+          ? { id: `id-${email}`, email, role: allowlist.get(email) as Role, createdAt: entryAddedAt.get(email) ?? new Date('2025-01-01T00:00:00Z') }
+          : undefined,
+      ),
+    now: () => clock,
+  });
 
   const resolve = async (authorization?: string) => {
-    const resolver = createTokenPrincipalResolver({
-      repository,
-      findAllowlisted: (email) =>
-        Promise.resolve(
-          allowlist.has(email)
-            ? { id: `id-${email}`, email, role: allowlist.get(email) as Role, createdAt: entryAddedAt.get(email) ?? new Date('2025-01-01T00:00:00Z') }
-            : undefined,
-        ),
-    });
+    const resolver = createTokenPrincipalResolver(deps());
     principal = await resolver({ get: (name) => (name.toLowerCase() === 'authorization' ? authorization : undefined) });
   };
 
   const background = ({ given }: { given: (m: RegExp, f: (...a: string[]) => void) => void }) => {
     given(/^the allowlist has (.*)$/, (list: string) => {
       entryAddedAt = new Map();
+      clock = new Date('2026-02-01T00:00:00Z');
       allowlist = new Map([...list.matchAll(/"([^"]+)" as "([^"]+)"/g)].map((m): [string, Role] => [m[1] ?? '', m[2] as Role]));
       repository = createMockMcpTokensRepository([]);
     });
   };
 
   const owns = ({ given }: { given: (m: RegExp, f: (...a: string[]) => void | Promise<void>) => void }) => {
-    given(/^"(.*)" owns an? "(upload|edit)" token$/, async (owner: string, permission: string) => {
+    given(/^"(.*)" owns an? "(upload|edit)" token(?: ending at "(.*)")?$/, async (owner: string, permission: string, end?: string) => {
       raw = 'crmcp_0123456789abcdef0123456789abcdef';
       tokenId = `tok-${owner}-${permission}`;
       ownerEmail = owner;
@@ -52,7 +58,7 @@ defineFeature(feature, (test) => {
         tokenHash: hashToken(raw),
         last4: raw.slice(-4),
         createdAt: new Date('2026-01-01T00:00:00Z'),
-        expiresAt: null,
+        expiresAt: end ? new Date(end) : null,
       });
     });
   };
@@ -107,5 +113,57 @@ defineFeature(feature, (test) => {
     steps.then('there should be no principal', () => {
       expect(principal).toBeNull();
     });
+  });
+
+  type Steps = Parameters<Parameters<typeof test>[1]>[0];
+  const clockReads = (steps: Steps): void => {
+    steps.when(/^the clock reads "(.*)"$/, (at: string) => {
+      clock = new Date(at);
+    });
+  };
+  const resolvesFromBearer = (steps: Steps): void => {
+    steps.and(/^the principal is resolved from that token as a Bearer header$/, () => resolve(`Bearer ${raw}`));
+  };
+  const hasPrincipal = (steps: Steps): void => {
+    steps.then(/^the principal should have that token's id, permission "(.*)" and role "(.*)"$/, (permission: string, role: string) => {
+      expect(principal).toMatchObject({ tokenId, permission, user: { role } });
+    });
+  };
+  const noPrincipal = (steps: Steps): void => {
+    steps.then('there should be no principal', () => {
+      expect(principal).toBeNull();
+    });
+  };
+  const verifierReports = (steps: Steps): void => {
+    steps.and(/^the connector verifier should report that token (active|inactive)$/, async (state: string) => {
+      expect(await createTokenVerifier(deps()).isActive(tokenId)).toBe(state === 'active');
+    });
+  };
+
+  test('A token resolves until its stored end, and not from then on (spec 070)', (steps) => {
+    background(steps);
+    owns(steps);
+    clockReads(steps);
+    resolvesFromBearer(steps);
+    hasPrincipal(steps);
+    verifierReports(steps);
+    clockReads(steps);
+    resolvesFromBearer(steps);
+    noPrincipal(steps);
+    verifierReports(steps);
+    steps.and('the connector verifier should refuse the raw token', async () => {
+      expect(await createTokenVerifier(deps()).verifyRaw(raw)).toBeNull();
+    });
+  });
+
+  test('A token without a stored end ends 90 days after its creation (spec 070)', (steps) => {
+    background(steps);
+    owns(steps);
+    clockReads(steps);
+    resolvesFromBearer(steps);
+    hasPrincipal(steps);
+    clockReads(steps);
+    resolvesFromBearer(steps);
+    noPrincipal(steps);
   });
 });

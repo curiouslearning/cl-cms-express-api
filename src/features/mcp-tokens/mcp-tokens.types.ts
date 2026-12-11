@@ -8,6 +8,9 @@ export type TokenPermission = (typeof TOKEN_PERMISSIONS)[number];
 
 export const MCP_TOKEN_PREFIX = 'crmcp_';
 
+/** A token lasts 90 days from its creation and is not renewed; revoke it sooner (decided 11 Dec 2026, Git Issue #70). */
+export const TOKEN_LIFETIME_MS = 90 * 24 * 60 * 60 * 1000;
+
 /** Public token shape; never includes the hash. */
 export interface McpToken {
   id: string;
@@ -16,6 +19,8 @@ export interface McpToken {
   permission: TokenPermission;
   last4: string;
   createdAt: string;
+  /** When the token stops working (spec 070): 90 days after `createdAt`. */
+  expiresAt: string;
 }
 
 /** Returned once, at creation: the only time the raw token is visible. */

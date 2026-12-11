@@ -38,7 +38,7 @@ anonymous and deleted; sign-in and renewal answers carry `Max-Age=1209600`.
 
 **Independent test**: a token created now lists `expiresAt` 90 days later; on day 90 it is refused on REST and MCP.
 
-- [ ] T003 [US2] Token lifetime: `create` in `src/features/mcp-tokens/mcp-tokens.service.ts` stores now + 90 days;
+- [X] T003 [US2] Token lifetime: `create` in `src/features/mcp-tokens/mcp-tokens.service.ts` stores now + 90 days;
   `principalOf` in `mcp-tokens.principal.ts` refuses an ended token (REST strategy, MCP resolver, connector verifier);
   `McpToken.expiresAt` in `mcp-tokens.types.ts` and the `McpToken` schema of `docs/openapi.yaml` (required,
   date-time); scenarios in `src/features/mcp-tokens/__tests__/mcp-tokens.service.feature`,
