@@ -71,10 +71,10 @@ Spanish is in it with two apps; the next Publish would add the book `crwp:the-ca
 1. **Given** nothing was ever published, **When** a token calls the tool, **Then** `live` is null, `running` is null,
    and the pending changes equal the REST preview's (every publishable language `added`).
 2. **Given** an admin published English with FTM, **When** a token calls the tool, **Then** `live.number`,
-   `live.publishedAt` and `live.rollbackOf` match `GET /api/revisions/live`, `live.publishedBy` is the admin's user id
+   `live.finishedAt` (when it was published) and `live.rollbackOf` match `GET /api/revisions/live`, `live.publishedBy` is the admin's user id
    and role `admin` (no email anywhere in the result), and English is listed with that revision and FTM's app id.
 3. **Given** English is live and a new language pack version was uploaded since, **When** the tool is called, **Then**
-   English's `pending` entry is the preview's `changed` entry for English.
+   English's `pendingChange` is `changed` and `pending.changes` holds the preview's entry for English.
 4. **Given** any token, **When** it lists the tools, **Then** `revisions_get_status` is listed and annotated read-only.
 
 ---
@@ -110,7 +110,10 @@ No tool publishes or rolls back. The contract scenario that refuses write tools 
 - The preview fails with `V2_INVALID_FILE`: `pending` is null, `pendingError` is `{ code, message }`, the live part is
   still answered.
 - The publisher has since been removed from the allowlist: `publishedBy.active` is false; the id and role stay.
-- A language is live but no longer publishable: its entry has `pending.change: "dropped"` with the reason.
+- A language is live but no longer publishable: its entry has `pendingChange: "dropped"`, and `pending.changes` gives
+  the reason. Asked for by code, it is answered even when the language was deleted from the CMS (it is still live).
+- A Publish finishes between the tool's reads: the live part and the preview can describe different revisions for that
+  one answer (`pending.comparedTo.number` differs from `live.number`); calling again gives a consistent answer.
 
 ## Requirements *(mandatory)*
 
@@ -118,17 +121,19 @@ No tool publishes or rolls back. The contract scenario that refuses write tools 
 
 - **FR-001**: The MCP server MUST offer a read tool `revisions_get_status` to every token (`requires: read`,
   read-only, idempotent, not destructive).
-- **FR-002**: Its answer MUST give the live revision (`number`, `publishedAt`, `publishedBy`, `rollbackOf`, `summary`)
+- **FR-002**: Its answer MUST give the live revision (`number`, `startedAt`, `finishedAt` (when it was published),
+  `publishedBy`, `rollbackOf`, `summary`, `warnings`)
   or null, and the running publish (`number`, `startedAt`, `releasesAt`, `startedBy`) or null, with the same values as
   `GET /api/revisions/live` except that people are shown as `{ userId, role, active }` or null, never by email.
 - **FR-003**: It MUST list per language: the live revision's number and the app ids of its live file (null when the
-  language is not live), and its pending change from the preview (null when none).
-- **FR-004**: It MUST give the preview's `comparedTo`, `summary`, `anythingToPublish` and `problems` under `pending`,
+  language is not live), and its pending change kind from the preview as `pendingChange` (null when none).
+- **FR-004**: It MUST give the preview's `comparedTo`, `summary`, `anythingToPublish`, `changes` and `problems` under `pending`,
   equal to `GET /api/revisions/preview` for the same data (narrowed to the language when one is given).
 - **FR-005**: When the preview fails with an API error, the tool MUST still answer the live part, with `pending` null
   and `pendingError` `{ code, message }`.
 - **FR-006**: An optional `language` input MUST narrow the languages, the changes and the problems to that language;
-  an unknown language is `NOT_FOUND`, a malformed one or any other field `VALIDATION`.
+  a language that is neither in the CMS, nor live, nor in the pending changes is `NOT_FOUND`; a malformed one or any
+  other field `VALIDATION`.
 - **FR-007**: The tool MUST write nothing and record nothing; no write tool of the revisions feature is added.
 - **FR-008**: App titles in the answer are text a person typed; their descriptions MUST say so.
 - **FR-009**: The tool MUST have a catalogue entry in `docs/mcp-tools.md` and scenarios tagged `@tool:revisions_get_status`.

@@ -68,9 +68,25 @@ its scenarios, its wiring and its catalogue entry cannot be green apart.
 - [X] T005 [P] `docs/specs/TESTSPEC.md`: the revisions section lists `revisions.mcp.feature` with its scenario count
   (R-32, R-33, R-38); section 27's catalogue count (55); status, date, change-log line.
 
+## Phase 5: QA findings (independent QA pass after T005)
+
+- [X] T006 Spec-folder drift (QA medium): `spec.md` FR-002, FR-003, FR-004, FR-006, US1 scenarios 2 and 3 and the edge
+  cases, `contracts/revisions_get_status.md` and `data-model.md` name the fields the tool returns (`finishedAt`,
+  `startedAt`, `warnings`, `pendingChange`, `pending.changes`), the not-found rule of T007 and the read-consistency
+  note.
+- [ ] T007 Missing scenarios and two low findings (QA): write
+  `src/features/revisions/__tests__/revisions.tools.service.feature` and its `revisions.tools.service.steps.ts`
+  (the tool on a fake service): the preview's 422 `V2_INVALID_FILE` gives `pending` null and `pendingError`, the live
+  part still answered; any other preview error is `INTERNAL`; a removed publisher is `active: false`, an unknown email
+  null, a running publish's starter a person, and no `@` anywhere in the result; `language` narrows `languages`,
+  `pending.changes` and `pending.problems`; a live language deleted from the CMS is answered by code (`dropped`), and a
+  code found nowhere is `NOT_FOUND`. Red first, then in `src/features/revisions/mcp/revisions.tools.ts` check the
+  language after the reads (NOT_FOUND only when not in the CMS, not live and not in the pending changes). In
+  `docs/mcp-tools.md` note the not-found rule, the read-consistency window and that each call runs a full preview.
+
 ## Dependencies
 
-T001 → T002 → T003, T004, T005 (any order).
+T001 → T002 → T003, T004, T005 (any order) → T006 → T007.
 
 ## Parallel Example
 

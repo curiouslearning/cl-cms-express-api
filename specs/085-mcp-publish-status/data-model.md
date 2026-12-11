@@ -4,11 +4,13 @@ No stored data changes. The tool's output (see [contracts/revisions_get_status.m
 
 - **PersonRef** `{ userId: string, role: 'admin'|'user'|'contributor', active: boolean } | null`: the users row for a
   stored email (`startedBy`), null when there is none.
-- **LiveStatus** `{ number, publishedAt (finishedAt, ISO), publishedBy: PersonRef, rollbackOf, summary }`.
+- **LiveStatus** `{ number, startedAt, finishedAt (when it was published, ISO), publishedBy: PersonRef, rollbackOf,
+  summary, warnings }`.
 - **RunningStatus** `{ number, startedAt, releasesAt, startedBy: PersonRef }`.
-- **LanguageStatus** `{ langCode, live: { revision, appIds[] } | null, pending: LanguageChange | null }`, sorted by
+- **LanguageStatus** `{ langCode, live: { revision, appIds[] } | null, pendingChange: 'added'|'dropped'|'changed' | null }`, sorted by
   `langCode`.
-- **Pending** `{ comparedTo, summary, anythingToPublish, problems[] }` from the preview (problems narrowed by language).
+- **Pending** `{ comparedTo, summary, anythingToPublish, changes[], problems[] }` from the preview (changes and problems
+  narrowed by language).
 
 Rules: languages = the live revision's language files' codes ∪ the preview's changed codes; with `language`, only that
-code (it must exist in the languages list).
+code (it must be in the languages list, live, or in the pending changes).
