@@ -348,3 +348,7 @@ In Claude Code: `/speckit-specify` → `/speckit-clarify` → `/speckit-plan` �
 `/speckit-implement`, one commit per task with typecheck, lint, test:coverage and test:db green before each. Read the
 relevant sections of [`docs/specs/`](docs/specs/) first and update them in the same pull request; a feature folder takes
 its GitHub issue's number (constitution, "Living Specs (SDAD) and Spec Kit").
+
+## Licence
+
+MIT. See [LICENSE](LICENSE).
