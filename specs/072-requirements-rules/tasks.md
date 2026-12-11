@@ -146,7 +146,7 @@ None: no dependency, configuration or migration.
 - [X] T007 Update `docs/specs/DEVSPEC.md`: 20.1 (the read, version and activate rows name an unknown engine or book),
   20.2 (every route checks the game and book first), 22 (content points at letters, words and sounds; a sound adds its
   letter; syllables, phonemes and sentences come only from rules); v0.3, date, change log.
-- [ ] T008 Update `docs/specs/TESTSPEC.md`: 19 (the two new features, their counts and what they run in), 39 (R-26's
+- [X] T008 Update `docs/specs/TESTSPEC.md`: 19 (the two new features, their counts and what they run in), 39 (R-26's
   row), 41 (the two requirements gaps removed), 1 (the summary counts), 42 (the pass count of the last full gates);
   v0.4, date, change log.
 
