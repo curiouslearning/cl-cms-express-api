@@ -53,7 +53,7 @@ None.
   the contract's outcomes: success, early exit, readiness timeout, build failure, unclean shutdown, server waits to
   answer, invalid settings), see them fail, then add `scripts/ci/boot-check.sh` per
   [contracts/boot-check.md](contracts/boot-check.md) and research R2 and R3; run it locally.
-- [ ] T002 [US1] Add a scenario to `src/shared/runtime/__tests__/workflows.service.feature` (the `gates` job runs
+- [X] T002 [US1] Add a scenario to `src/shared/runtime/__tests__/workflows.service.feature` (the `gates` job runs
   `bash scripts/ci/boot-check.sh` and no longer has a separate `npm run build` step), see it fail, then replace the
   build step in `.github/workflows/ci.yml` and update the header comment of the `gates` job.
 
