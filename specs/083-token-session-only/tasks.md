@@ -42,7 +42,7 @@ versions answers 403 and nothing is deleted; a session still deletes.
 
 ## Phase 5: User Story 3 — A token cannot create a preview (P2)
 
-- [ ] T004 [US3] Make `POST /api/content-items/:id/previews` session-only (any role) in
+- [X] T004 [US3] Make `POST /api/content-items/:id/previews` session-only (any role) in
   `src/features/content-items/content-items.routes.ts`; scenarios in
   `src/features/content-items/__tests__/content-items.api.feature` (edit and upload tokens get 403 with the session
   message; a contributor session still gets 201); `docs/openapi.yaml` `security: [cookieAuth]`.

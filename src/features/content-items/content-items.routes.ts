@@ -105,7 +105,8 @@ export function createContentItemsRouter(
   });
 
   if (createPreview) {
-    router.post('/:id/previews', async (req, res) => {
+    // Any role, but session-only (spec 083): the capability URL serves the packs publicly for 30 minutes.
+    router.post('/:id/previews', sessionOnly, async (req, res) => {
       const { id } = contentItemIdParamsSchema.parse(req.params);
       const { channel } = createPreviewSchema.parse(req.body ?? {});
       const preview = await createPreview(id, channel);
