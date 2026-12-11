@@ -66,7 +66,7 @@ QA findings become tasks here, each its own commit.
 
 - [X] T003 [P] `docs/specs/DEVSPEC.md`: section 20 (the MCP read tools), section 28.5 (tool count, table row, totals),
   section 28.2 (an upload token's count); version, date, change log.
-- [ ] T004 [P] `docs/specs/PRD.md`: R-27 (read through MCP, gaps only), R-38 (the tool list); version, date, change log.
+- [X] T004 [P] `docs/specs/PRD.md`: R-27 (read through MCP, gaps only), R-38 (the tool list); version, date, change log.
 - [ ] T005 [P] `docs/specs/TESTSPEC.md`: the requirements scenario counts and the MCP catalogue count; version, date,
   change log.
 - [ ] T006 [P] `docs/game-developer-spec/game-developer-spec.md` section 11.9: the new tool a game team uses; version
