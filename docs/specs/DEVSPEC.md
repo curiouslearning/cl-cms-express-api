@@ -1,7 +1,7 @@
 # DEVSPEC — Curious Learning CMS (API)
 
-**Status:** v0.2 (UI text) · **Last updated:** 2026-12-10
-**Trace targets:** PRD v0.2 (R-01…R-49) · UISPEC v0.1 · TESTSPEC v0.3
+**Status:** v0.3 (parent app reading contract) · **Last updated:** 2026-12-11
+**Trace targets:** PRD v0.3 (R-01…R-49) · UISPEC v0.1 · TESTSPEC v0.4
 
 This document is the source of truth for how the CMS API (`cl-cms-express-api`) behaves: its stack, configuration,
 access model, stored data, every feature's routes and rules, the formats outside systems depend on, and how it is
@@ -1555,12 +1555,18 @@ no-cache`).
 | GET | `/:id` | 200 `text/markdown; charset=utf-8`, `Content-Disposition: inline`, ETag and 304 | 400 bad id (`^[a-z][a-z0-9-]{0,63}$`); 404 naming the ids that exist |
 
 - Documents live in `docs/game-developer-spec/` (read from the working directory; the image copies them):
-  `game-developer-spec` (`game-developer-spec.md`, the default) and `asset-requirements` (`asset-requirements.md`).
+  `game-developer-spec` (`game-developer-spec.md`, the default), `asset-requirements` (`asset-requirements.md`) and
+  `parent-app-contract` (`parent-app-contract.md`: how the parent app reads the v2 files of sections 23 to 25).
 - Each starts with front matter of exactly `id`, `title` (1 to 200), `version` (`major.minor`), `updated`
   (`YYYY-MM-DD`). `loadDeveloperSpec` stops start-up when the folder or a file is missing, the front matter is absent,
   malformed or has other keys, its id differs from the catalogue, a `**Version X · date**` line disagrees with it, or
   the changelog lacks `- **<version> — <updated>**`.
 - MCP tool `developer_spec_get` (read).
+- Sample files for `parent-app-contract` are in `docs/game-developer-spec/parent-app-samples/`, at their bucket paths:
+  `static/v2/index.json`, `static/v2/languages/en.json`, the three pack manifests of `crwp:the-cat::en` and its core
+  pack's one file. They are not served by a route; the document shows three of them in `<!-- sample: <path> -->`
+  blocks. `developer-spec.samples.feature` rebuilds them from the fixtures (pack backfill, then `POST /api/revisions`)
+  and fails when a committed sample or a shown block differs; `UPDATE_PARENT_APP_SAMPLES=1` rewrites the files.
 
 ## 31. Health (R-45)
 
@@ -1579,7 +1585,7 @@ Postgres mode, `database` (`select 1`). Each reports `ok` or `failed`; details g
 
 | Consumer | Contract |
 |---|---|
-| Curious Reader app | `CONTENT_PUBLIC_BASE_URL` + `static/v2/index.json`, `static/v2/languages/<code>.json` (section 23), `static/packs/<itemId>/manifest.json` and `files/<path>`, `static/icons/<itemId>.png`. Paths are relative; no file contains the bucket URL |
+| Curious Reader app | `CONTENT_PUBLIC_BASE_URL` + `static/v2/index.json`, `static/v2/languages/<code>.json` (section 23), `static/packs/<itemId>/manifest.json` and `files/<path>`, `static/icons/<itemId>.png`. Paths are relative; no file contains the bucket URL. The reading contract for the app team: developer spec document `parent-app-contract` (section 30) |
 | Games (from their own origin) | `GET /api/public/contents/<contentId>` (UUID; header `X-Content-Schema-Version`); `GET /api/public/graphemes/<id>/image`, `/api/public/graphemes/<id>/sounds/<soundId>/audio`, `/api/public/words/<id>/audio`. Public URL origin is `PUBLIC_API_BASE` or the request origin |
 | Game developers | `GET /api/public/developer-spec[/<id>]`; uploads through `POST /api/content-items` with a staff token |
 | MCP clients | `POST /api/mcp` with `Bearer crmcp_...` or `Bearer crmcpat_...`; `docs/mcp-tools.md` |
@@ -1705,3 +1711,5 @@ option (`docs/deploy.md`).
 - 2026-12-07 — george dzavashvili — First draft, describing the code on `main` at `934e6fe`.
 - 2026-12-10 — Bernhard Cena — UI text (Git Issue #43): section 14.3, `/api/ui-texts`, table `ui_texts`, the tool
   `library_list_ui_text_to_translate` (54 tools), migration `0033_ui_texts`.
+- 2026-12-11 — George Dzavashvili — Section 30: the third developer spec document `parent-app-contract`, its sample
+  files and their drift scenario; section 32 points the Curious Reader app to it (GitHub issue #87).
