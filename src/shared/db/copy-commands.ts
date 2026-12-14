@@ -172,6 +172,13 @@ export function copyLoadCommand(deps: CopyCommandDeps = {}): CopyCommand {
       const flags = parseCopyLoadArgs(args);
       // The marker first: a wrong database says "wrong database" (exit 5), not "run migrate first" (Git Issue #84).
       const deployment = await deploymentOf(db);
+      // An unmarked target is often one that `migrate` (which writes the marker) has not run on yet: say so.
+      if (deployment === null && flags.deployment !== undefined) {
+        throw new DbCommandError(
+          `--deployment ${flags.deployment} was given, but the database is not marked as a deployment (is this the right database, or not migrated yet?); nothing was changed`,
+          DB_EXIT.deployment,
+        );
+      }
       confirm(deployment, flags.deployment);
       const report = await loadContent({
         bundleDir: flags.bundle,

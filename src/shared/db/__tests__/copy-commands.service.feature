@@ -65,3 +65,8 @@ Feature: The copy-export, copy-load and copy-verify commands (spec 084, contract
     Given a source database marked "test" at head "pending" and an empty target marked "prod" at the same head
     When I run "copy-load" on the target with "--bundle {bundle} --deployment staging"
     Then the command should fail with exit code 5 naming "does not match the database's marker"
+
+  Scenario: An unmarked target given --deployment may not be migrated yet (Git Issue #84 review of PR #102)
+    Given a source database marked "test" at head "pending" and an empty target marked "none" at the same head
+    When I run "copy-load" on the target with "--bundle {bundle} --deployment prod"
+    Then the command should fail with exit code 5 naming "or not migrated yet"
