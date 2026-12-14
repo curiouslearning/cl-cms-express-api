@@ -608,6 +608,10 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     await send(method, url, body, origin, cookie, { Host: host, 'X-Forwarded-Proto': proto });
   });
 
+  when(/^I (POST|PATCH|PUT) "([^"]*)" with the header "([^"]*)" set to "([^"]*)" and the body:$/, async (method: string, url: string, name: string, value: string, body: string) => {
+    await send(method, url, body, undefined, cookie, { [name]: value });
+  });
+
   when(/^I sign in from origin "(.*)" with:$/, async (origin: string, body: string) => {
     await send('POST', '/api/session', body, origin);
   });

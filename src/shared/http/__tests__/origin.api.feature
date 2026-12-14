@@ -2,8 +2,9 @@ Feature: Signed-in changes come from the CMS's own site (spec 068, Git Issue #68
   A POST, PUT, PATCH or DELETE under a signed-in or session mount, made with the session (the test identity header
   counts as one), is refused with 403 when its Origin header names an origin the CMS does not trust. Trusted: the
   request's own scheme and host (the scheme honours trust proxy), the public API base, the CORS allowlist
-  (https://cms.example.org in tests) and, outside production, localhost (off in tests). A missing Origin, a read and a
-  bearer token are not checked.
+  (https://cms.example.org in tests) and, outside production, localhost (off in tests). Without an Origin, a
+  Sec-Fetch-Site of cross-site or same-site is refused; a change with neither header is not checked. Reads and bearer
+  tokens are not checked.
 
   Scenario Outline: A change from an untrusted origin is refused and changes nothing
     Given I am signed in as an editor
@@ -70,6 +71,21 @@ Feature: Signed-in changes come from the CMS's own site (spec 068, Git Issue #68
       { "code": "pt", "displayName": "Portuguese" }
       """
     Then the response status should be 201
+
+  Scenario Outline: Without an Origin, a cross-site or same-site fetch is refused
+    Given I am signed in as an editor
+    When I POST "/api/languages" with the header "Sec-Fetch-Site" set to "<site>" and the body:
+      """
+      { "code": "pt", "displayName": "Portuguese" }
+      """
+    Then the response status should be <status>
+
+    Examples:
+      | site        | status |
+      | cross-site  | 403    |
+      | same-site   | 403    |
+      | same-origin | 201    |
+      | none        | 201    |
 
   Scenario: The public API base is trusted
     Given the public API base is "https://cms.curiouslearning.test"
