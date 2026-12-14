@@ -102,6 +102,17 @@ const steps: StepDefinitions = ({ given, then, and }) => {
     },
   );
 
+  then(/^it should run on a pull request into (.*)$/, (list: string) => {
+    const expected = [...list.matchAll(/"([^"]+)"/g)].map((match) => match[1]);
+    const trigger = (workflow.on as Record<string, { branches?: string[] } | null>)['pull_request'];
+    expect([...(trigger?.branches ?? [])].sort()).toEqual(expected.sort());
+  });
+
+  and(/^it should run on a push to "(.*)" only$/, (branch: string) => {
+    const trigger = (workflow.on as Record<string, { branches?: string[] } | null>)['push'];
+    expect(trigger?.branches).toEqual([branch]);
+  });
+
   then('it should only run by hand', () => {
     expect(Object.keys(workflow.on as Record<string, unknown>)).toEqual(['workflow_dispatch']);
   });
