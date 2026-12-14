@@ -938,11 +938,11 @@ Input `{ language?, maxItems? }` (a language code, trimmed and lower-cased; `max
 - `pending`: the preview, as `GET /api/revisions/preview` answers it (`comparedTo`, `summary`, `anythingToPublish`,
   `changes`, `problems`). When the preview fails with an API error (a 422 `V2_INVALID_FILE`), `pending` is null and
   `pendingError` is `{ code, message }`; the live part is still answered.
-- Size limit (PRD R-38): every list holds at most `maxItems` entries: `languages`, each language's `live.appIds`,
-  `pending.changes`, each change's `apps` and each side of its `order`, and `pending.problems`. Each has a count of all
-  its entries and a flag set when some were left out: `languagesTotal`/`languagesTruncated`,
-  `appIdsTotal`/`appIdsTruncated`, `changesTotal`/`changesTruncated`, `appsTotal`/`appsTruncated`, `orderTruncated`,
-  `problemsTotal`/`problemsTruncated`. Apart from these, `pending` is the REST preview.
+- Size limit (PRD R-38): every list holds at most `maxItems` entries: `live.warnings`, `languages`, each language's
+  `live.appIds`, `pending.changes`, each change's `apps` and each side of its `order`, and `pending.problems`. Each has
+  a count of all its entries and a flag set when some were left out: `warningsTotal`/`warningsTruncated`,
+  `languagesTotal`/`languagesTruncated`, `appIdsTotal`/`appIdsTruncated`, `changesTotal`/`changesTruncated`,
+  `appsTotal`/`appsTruncated`, `orderTruncated`, `problemsTotal`/`problemsTruncated`. Apart from these, `pending` is the REST preview.
 
 With `language`, `languages`, `pending.changes` and `pending.problems` hold that language only; `pending.summary`,
 `pending.anythingToPublish` and `pending.comparedTo` stay about the whole Publish. A known language that is neither

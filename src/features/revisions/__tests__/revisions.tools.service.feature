@@ -47,3 +47,14 @@ Feature: revisions_get_status on a fake revisions service (spec 085 T007, QA fin
     When the tool is called with {"language":"zz"}
     Then the call fails with "NOT_FOUND"
     And the failure message includes "languages_list"
+
+  Scenario: The live revision's warnings are capped at maxItems, with their total (Git Issue #85 review of PR #102)
+    Given the live revision has 3 warnings
+    When the tool is called with {"maxItems":2}
+    Then the answer "live.warnings" has 2 items
+    And the answer "live.warningsTotal" is 3
+    And the answer "live.warningsTruncated" is true
+    When the tool is called with {}
+    Then the answer "live.warnings" has 3 items
+    And the answer "live.warningsTotal" is 3
+    And the answer "live.warningsTruncated" is false

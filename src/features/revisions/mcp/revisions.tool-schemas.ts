@@ -28,7 +28,7 @@ export const statusInput = z
       .max(STATUS_MAX_ITEMS)
       .default(STATUS_DEFAULT_ITEMS)
       .describe(
-        `At most this many entries in each list (languages, each language's appIds, pending.changes, each change's apps and order, pending.problems): 1 to ${String(STATUS_MAX_ITEMS)}, default ${String(STATUS_DEFAULT_ITEMS)}. Each capped list has a ...Total count and a ...Truncated flag.`,
+        `At most this many entries in each list (live.warnings, languages, each language's appIds, pending.changes, each change's apps and order, pending.problems): 1 to ${String(STATUS_MAX_ITEMS)}, default ${String(STATUS_DEFAULT_ITEMS)}. Each capped list has a ...Total count and a ...Truncated flag.`,
       ),
   })
   .strict();
@@ -55,7 +55,11 @@ const live = z
     publishedBy: person.describe('Who published it, as user id and role (never the email); null when the CMS has no such user.'),
     rollbackOf: z.number().nullable().describe('The revision a rollback put back; null for a Publish.'),
     summary: summary.nullable(),
-    warnings: z.array(z.object({ code: z.string(), message: z.string(), langCode: z.string().optional() })),
+    warnings: z
+      .array(z.object({ code: z.string(), message: z.string(), langCode: z.string().optional() }))
+      .describe("The live revision's warnings (at most maxItems)."),
+    warningsTotal: total('warnings'),
+    warningsTruncated: truncated('warnings', 'warningsTotal'),
   })
   .nullable()
   .describe('The live revision; null before the first Publish.');
