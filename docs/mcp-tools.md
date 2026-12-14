@@ -692,8 +692,7 @@ that fail an `audioRequired` check: no recording, a missing sound) and `failingI
 are phonemes, and an item's missing recording is a missing sound. A rule's `note` says why it matched nothing and may
 quote text a person typed. `app` is the language's app entry for the game (`appKey`, `appId`, `state`, `visible`, `problems`, as
 `language_apps_list` shows it), or null when the language has no pack of the game. No requirement rule checks images,
-so none are reported. The answers follow whichever assets count for a language's games, a rule still being settled in
-issue #72; the tool does not change it. Errors as `requirements_check`; no list is `no-requirements` with no rules.
+so none are reported. Errors as `requirements_check`; no list is `no-requirements` with no rules.
 
 ### Game developer spec
 
