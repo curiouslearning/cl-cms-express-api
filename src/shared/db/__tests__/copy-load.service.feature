@@ -118,8 +118,9 @@ Feature: Load a bundle into another environment, dry run first (spec 084 Story 2
     Then the load should fail with exit code 5 naming "--uploads-bucket cms-prod-files was given but the uploads store is the local folder data/objects"
     And the target should be untouched
 
-  Scenario: An unmarked throwaway target may use local folders (Git Issue #105, finding (b))
-    Given the target is not marked
+  Scenario: An unmarked target may use local folders when the bundle came from local folders (Git Issue #105, finding (b))
+    Given the bundle was exported from local folders
+    And the target is not marked
     And the target's stores are "local data/objects, local data/content"
     When I apply the bundle without --deployment and the bucket flags ""
     Then the load should succeed
@@ -220,3 +221,10 @@ Feature: Load a bundle into another environment, dry run first (spec 084 Story 2
     When I apply the bundle with --deployment "prod"
     Then the load should fail with exit code 8 naming "words/w-fr/audio.mp3"
     And no row transaction should have started
+
+  Scenario: Local folders are refused when the bundle's files came from GCS, marked target or not (Git Issue #105, review of #106)
+    Given the target is not marked
+    And the target's stores are "local data/objects, local data/content"
+    When I apply the bundle without --deployment and the bucket flags ""
+    Then the load should fail with exit code 5 naming "the uploads store is the local folder data/objects but the bundle's uploads files came from the GCS bucket cms-test-files"
+    And the target tables should be empty

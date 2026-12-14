@@ -71,13 +71,14 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     },
   });
 
-  const exportBundle = async (deployment: string | null, at: string, olderVersionBase?: string): Promise<void> => {
+  const exportBundle = async (deployment: string | null, at: string, olderVersionBase?: string, sourceStores?: Stores): Promise<void> => {
     folder?.remove();
     folder = temporaryFolder();
     bundle = path.join(folder.dir, 'bundle');
     const source = sourceEnvironment(olderVersionBase === undefined ? {} : { olderVersionBase });
     await exportContent({
       ...source,
+      stores: sourceStores ?? source.stores,
       outDir: bundle,
       excludeLanguages: [],
       allowMissing: false,
@@ -113,6 +114,10 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   });
 
   given('the bundle was exported from an unmarked database', () => exportBundle(null, '0033_ui_texts'));
+
+  given('the bundle was exported from local folders', () =>
+    exportBundle('test', '0033_ui_texts', undefined, { uploads: { driver: 'local', name: 'test/objects' }, content: { driver: 'local', name: 'test/content' } }),
+  );
 
   given(/^the target's settings name the API base "([^"]*)"$/, (base: string) => {
     settingsApiBase = base;

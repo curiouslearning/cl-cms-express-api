@@ -8,9 +8,9 @@
 >   replaces it with the target's in the URLs the API made, in every version (review of #106: not only the newest).
 > - [x] (b) Nothing ties the object stores (`OBJECT_STORE_DRIVER`, `GCS_CMS_BUCKET`, `GCS_CONTENT_BUCKET`) to the marked
 >   database, and the reports do not name them: a load with the `local` driver or the wrong buckets still verifies
->   "ok". **Fixed** (Git Issue #105): a load refuses the `local` driver on a marked database and needs
->   `--uploads-bucket` and `--content-bucket` equal to the configured buckets (and never the source's); every report
->   names both stores.
+>   "ok". **Fixed** (Git Issue #105): a load refuses the `local` driver on a marked database, and on any target for a
+>   store the bundle's source kept in GCS, and needs `--uploads-bucket` and `--content-bucket` equal to the
+>   configured buckets (and never the source's); every report names both stores.
 > - [x] (c) The requirement lists (`engine_requirement_versions`, `requirement_activations`) are left behind, so on the
 >   target every app checks as `no-requirements` and the published `assets` differ from the source. **Fixed** (Git
 >   Issue #105): both tables move, after the engines and books.

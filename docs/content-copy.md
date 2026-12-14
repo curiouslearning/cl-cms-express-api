@@ -8,9 +8,9 @@
 >   replaces it with the target's in the URLs the API made, in every version (review of #106: not only the newest).
 > - [x] (b) Nothing ties the object stores (`OBJECT_STORE_DRIVER`, `GCS_CMS_BUCKET`, `GCS_CONTENT_BUCKET`) to the marked
 >   database, and the reports do not name them: a load with the `local` driver or the wrong buckets still verifies
->   "ok". **Fixed** (Git Issue #105): a load refuses the `local` driver on a marked database and needs
->   `--uploads-bucket` and `--content-bucket` equal to the configured buckets (and never the source's); every report
->   names both stores.
+>   "ok". **Fixed** (Git Issue #105): a load refuses the `local` driver on a marked database, and on any target for a
+>   store the bundle's source kept in GCS, and needs `--uploads-bucket` and `--content-bucket` equal to the
+>   configured buckets (and never the source's); every report names both stores.
 > - [x] (c) The requirement lists (`engine_requirement_versions`, `requirement_activations`) are left behind, so on the
 >   target every app checks as `no-requirements` and the published `assets` differ from the source. **Fixed** (Git
 >   Issue #105): both tables move, after the engines and books.
@@ -133,7 +133,7 @@ whose row says its pack is extracted but whose `manifest.json` is gone counts as
 | the target's schema is at this image's head | 6, 7 |
 | `bundle.json` valid, every table and file checksum matches | 1 |
 | the target is not the deployment the bundle came from | 5 |
-| the stores are the ones meant for the target: a marked database (a deployment) may not use the `local` driver; with the `gcs` driver `--uploads-bucket` and `--content-bucket` must be given and equal `GCS_CMS_BUCKET` and `GCS_CONTENT_BUCKET`; with `local` they are refused; neither bucket may be one the bundle came from | 5 |
+| the stores are the ones meant for the target: a marked database (a deployment) may not use the `local` driver, and no target may use it for a store the bundle's source kept in GCS (so a production database migrated without `CMS_DEPLOYMENT` is still protected; a local-to-local trial still works); with the `gcs` driver `--uploads-bucket` and `--content-bucket` must be given and equal `GCS_CMS_BUCKET` and `GCS_CONTENT_BUCKET`; with `local` they are refused; neither bucket may be one the bundle came from | 5 |
 | the target's API base is not the source deployment's | 5 |
 | the target's API base is known when the bundle's gameplay documents hold resolved URLs: `--api-base` on a marked target, `--api-base` or `PUBLIC_API_BASE` on an unmarked one | 2 |
 | the target's head is the bundle's | 7 |

@@ -33,6 +33,7 @@ const STORES = ['uploads', 'content'] as const;
 /**
  * Refuses (exit 5) a target whose stores are not the ones meant for it, before anything is written:
  * - a marked database is a deployment, and deployments keep their files in GCS: the local driver is refused for it;
+ *   it is refused on any target for a store the bundle's source kept in GCS (review of #106);
  * - the gcs driver needs `--uploads-bucket` and `--content-bucket` equal to the configured buckets, typed by the
  *   operator, so a wrong settings file cannot pass by accident; with the local driver they are refused;
  * - a target bucket may not be a bucket the bundle's files came from.
@@ -58,6 +59,11 @@ export function checkTargetStores({
         problems.push(
           `the target database is marked "${marker}" but its ${name} store is the local folder ${store.name}: a deployment keeps its files in its GCS buckets (OBJECT_STORE_DRIVER=gcs)`,
         );
+      }
+      // A database migrated without CMS_DEPLOYMENT is unmarked: the source's GCS buckets still say the target is a
+      // real environment (review of #106). A trial from local folders may load into local folders.
+      if (source[name].driver === 'gcs') {
+        problems.push(`the ${name} store is the local folder ${store.name} but the bundle's ${name} files came from the GCS bucket ${source[name].name}: load into GCS buckets`);
       }
       if (given !== undefined) problems.push(`${flag} ${given} was given but the ${name} store is the local folder ${store.name}`);
       continue;

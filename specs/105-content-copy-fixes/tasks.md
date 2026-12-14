@@ -102,7 +102,7 @@ UISPEC is unchanged (no screen changes).
   existing file is compared on content type and Cache-Control too. Scenarios in `copy-load`.
 - [X] T015 (R8) The export reads the schema head and the deployment marker inside its read snapshot. Scenarios in
   `copy-plan` (memory port) and `copy-commands`.
-- [ ] T016 (R9) A `local` store is refused whenever the bundle's source kept that store in GCS. Scenarios in
+- [X] T016 (R9) A `local` store is refused whenever the bundle's source kept that store in GCS. Scenarios in
   `copy-load`.
 - [ ] T017 (R3, R4, R7) Runbook and `docs/content-copy.md`: verify straight after the apply, what the restart and the
   backfill change afterwards, undo removing the backfill's files, exit 8 and the busy lock in the unknown-commit
