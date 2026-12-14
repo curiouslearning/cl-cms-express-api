@@ -3693,7 +3693,8 @@ paths:
         redirects, a 2xx JSON object; 422 `SCHEMA_FETCH_FAILED` otherwise), imports it (422 `IMPORT_FAILED` or
         `SCHEMA_DEFINITION_INVALID`) and saves it as a new version on the latest revision (`source: import-app-url`;
         409 `SCHEMA_VERSION_TAKEN` / `SCHEMA_VERSION_NOT_GREATER`). It is not activated, unless it is the app's first
-        version (then `schemaFetchedAt` is set). An unchanged schema saves nothing. Answers carry
+        version. An unchanged schema saves nothing. `schemaFetchedAt` follows the version in force: this version's
+        save time once it is active, null while an uploaded or built version is. Answers carry
         `Deprecation: @1792627200` and `Link: </api/apps/{id}/schema/versions>; rel="successor-version"`; use
         `POST …/schema/import` with `{ "from": "app-url" }` and `POST …/schema/versions`.
       x-roles: [admin]
@@ -5177,7 +5178,10 @@ components:
             schemaFetchedAt:
               type: [string, 'null']
               format: date-time
-              description: The last successful fetch of the schema from the app; null when it was uploaded.
+              description: >-
+                When the schema in force was fetched from the app (the save time of a version imported from the
+                app's URL); null when it was uploaded or built in the CMS. Set with the app's first version and on
+                every activation.
             schemaProblems:
               type: array
               items: { $ref: '#/components/schemas/Problem' }

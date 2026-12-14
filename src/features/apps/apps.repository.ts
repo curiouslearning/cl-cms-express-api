@@ -106,6 +106,11 @@ export interface ActivationOptions {
   /** Email of the admin (or `system`). */
   by: string;
   at: Date;
+  /**
+   * `apps.schema_fetched_at`, written with the schema (Git Issue #73): the target's save time when it was fetched from
+   * the app's URL (`import-app-url`), else null.
+   */
+  schemaFetchedAt: Date | null;
 }
 
 /**
@@ -156,7 +161,10 @@ export interface FirstSchemaVersion extends InsertSchemaVersionOptions {
 export interface InsertSchemaVersionOptions {
   /** The id of the activation recorded when this is the app's first version. */
   activationId: string;
-  /** Deprecated fetch paths: `apps.schema_fetched_at` when the first version is activated (default null). */
+  /**
+   * `apps.schema_fetched_at` when this is the app's first version, activated with it (default null): the version's
+   * save time when it was fetched from the app's URL, or a legacy app's own for the start-up sync (Git Issue #73).
+   */
   schemaFetchedAt?: Date | null;
 }
 
@@ -299,9 +307,9 @@ export interface AppsRepository {
   readiness: (appId: string, schemaId: string) => Promise<BlockingContentRecord[]>;
   /**
    * Activates a schema version atomically (the app row locked, blocking re-checked): the active pointer, `apps.schema`
-   * / `schemaVersion` / `updatedAt` from the target, every content's mirror (`data`, `schemaVersion`) from its live
-   * version for the target with `syncedAt = updatedAt` (`updatedAt` unchanged), and an activation row. No content
-   * version is inserted or changed.
+   * / `schemaVersion` / `updatedAt` from the target, `schemaFetchedAt` from the options, every content's mirror
+   * (`data`, `schemaVersion`) from its live version for the target with `syncedAt = updatedAt` (`updatedAt`
+   * unchanged), and an activation row. No content version is inserted or changed.
    */
   activateSchemaVersion: (appId: string, schemaId: string, options: ActivationOptions) => Promise<ActivationWrite>;
   /** Per app with a version: the active and the latest revision (app lists). */

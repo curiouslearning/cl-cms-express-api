@@ -74,7 +74,7 @@ don't carry `develop`'s stale head expectations (research R8).
 
 ## Phase 3: User Story 1 - The app's schema fetch time is right on every path (P1)
 
-- [ ] T002 [US1] Make the schema fetch time follow the version in force (FR-001 to FR-005). Commit type `fix`.
+- [X] T002 [US1] Make the schema fetch time follow the version in force (FR-001 to FR-005). Commit type `fix`.
   - Tests first, seen failing before the change:
     - `src/features/apps/__tests__/apps.service.feature`: import then save of a first version from the app's URL sets
       the fetch time to the save's time; activating a fetched version sets its save time; activating an uploaded or
