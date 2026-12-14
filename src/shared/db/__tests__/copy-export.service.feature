@@ -23,7 +23,13 @@ Feature: Export an environment's content into a bundle (spec 084 Story 1, Git Is
 
   Scenario: What stays on test is not in the bundle
     When I export the source
-    Then the bundle should hold no table "users, sessions, mcp_tokens, revisions, engine_requirement_versions"
+    Then the bundle should hold no table "users, sessions, mcp_tokens, revisions"
+
+  Scenario: The requirement lists and their activations are in the bundle (Git Issue #105, finding (c))
+    When I export the source excluding "qa"
+    Then the export should succeed
+    And the bundle's "engine_requirement_versions" table should hold 1 row
+    And the bundle's "requirement_activations" table should hold 1 row
 
   Scenario: An excluded language leaves with every row and file that belongs to it
     When I export the source excluding "qa"

@@ -31,6 +31,8 @@ export const sourceRows = (): Record<string, Row[]> => ({
   library_assets: [{ id: 'a-fr', language_code: 'fr', asset_type: 'word', key: 'ami', text: 'ami' }],
   engine_slugs: [{ slug: 'ftm', created_at: at }],
   engines: [{ slug: 'ftm', title: 'FTM', cacheable: true, created_at: at }],
+  engine_requirement_versions: [{ id: 'r1', engine_slug: 'ftm', core_slug: '', revision: 1, rules: [], created_at: at }],
+  requirement_activations: [{ id: 'ra1', engine_slug: 'ftm', core_slug: '', version_id: 'r1', revision: 1, previous_revision: null, seq: 1 }],
   content_items: [
     { id: 'c-engine', kind: 'engine', engine_slug: 'ftm', lang_code: '', storage_key: 'zips/ftm-core-v1-aaaaaaaa.zip', icon_storage_key: null, pack_bytes: 3, seq: 1 },
     { id: 'c-fr', kind: 'lang', engine_slug: 'ftm', lang_code: 'fr', storage_key: 'zips/ftm-lang-fr-v1-bbbbbbbb.zip', icon_storage_key: 'icons/ftm___fr-v1-bbbbbbbb.png', pack_bytes: 5, seq: 2 },
@@ -52,7 +54,6 @@ export const sourceRows = (): Record<string, Row[]> => ({
   sessions: [{ id: 'sess', email: 'editor@example.org' }],
   mcp_tokens: [{ id: 't1', token_hash: 'x' }],
   revisions: [{ number: 1, state: 'published' }],
-  engine_requirement_versions: [{ id: 'r1', engine_slug: 'ftm' }],
 });
 
 export const sourceUploads = (): ObjectStore =>

@@ -8,8 +8,9 @@
 > - [ ] (b) Nothing ties the object stores (`OBJECT_STORE_DRIVER`, `GCS_CMS_BUCKET`, `GCS_CONTENT_BUCKET`) to the marked
 >   database, and the reports do not name them: a load with the `local` driver or the wrong buckets still verifies
 >   "ok".
-> - [ ] (c) The requirement lists (`engine_requirement_versions`, `requirement_activations`) are left behind, so on the
->   target every app checks as `no-requirements` and the published `assets` differ from the source.
+> - [x] (c) The requirement lists (`engine_requirement_versions`, `requirement_activations`) are left behind, so on the
+>   target every app checks as `no-requirements` and the published `assets` differ from the source. **Fixed** (Git
+>   Issue #105): both tables move, after the engines and books.
 > - [ ] (d) `copy-verify` compares row counts and file bytes, not row contents.
 > - [ ] (e) The Postgres test seeds about 3 of the 25 moved tables, and no test runs export → load → verify end to end.
 > - [ ] (f) File uploads run inside the database transaction.

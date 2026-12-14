@@ -29,7 +29,7 @@ job runs it on the pull request, and each commit body says so.
 
 ## Phase 2: Findings (c), (d), (b), (a)
 
-- [ ] T002 [US3] (c) Requirement lists move. `copy-plan.ts`: `engine_requirement_versions` and
+- [X] T002 [US3] (c) Requirement lists move. `copy-plan.ts`: `engine_requirement_versions` and
   `requirement_activations` in `MOVED_TABLES` after `cores` (no language, no files), out of `LEFT_BEHIND`.
   `copy-fixtures.ts` gets a requirement version and an activation. Scenarios: `copy-plan.service.feature` drops the
   `engine_requirement_versions` left-behind example and adds "The requirement lists move, after the engines and

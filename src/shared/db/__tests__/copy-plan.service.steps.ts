@@ -40,6 +40,16 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     });
   });
 
+  then(/^the tables "(.*)" should be moved after "(.*)", with no language and no files$/, (tables: string, before: string) => {
+    const names = MOVED_TABLES.map((table) => table.name);
+    const last = Math.max(...before.split(', ').map((name) => names.indexOf(name)));
+    for (const name of tables.split(', ')) {
+      expect(LEFT_BEHIND[name]).toBeUndefined();
+      expect(names.indexOf(name)).toBeGreaterThan(last);
+      expect(MOVED_TABLES.find((table) => table.name === name)).toEqual({ name, language: null, files: [] });
+    }
+  });
+
   given(/^a "(.*)" row "(.*)" of language "(.*)"$/, (table: string, id: string, language: string) => {
     parents.set(table, [{ id, language_code: language }]);
   });

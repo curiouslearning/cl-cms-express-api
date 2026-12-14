@@ -8,8 +8,9 @@
 > - [ ] (b) Nothing ties the object stores (`OBJECT_STORE_DRIVER`, `GCS_CMS_BUCKET`, `GCS_CONTENT_BUCKET`) to the marked
 >   database, and the reports do not name them: a load with the `local` driver or the wrong buckets still verifies
 >   "ok".
-> - [ ] (c) The requirement lists (`engine_requirement_versions`, `requirement_activations`) are left behind, so on the
->   target every app checks as `no-requirements` and the published `assets` differ from the source.
+> - [x] (c) The requirement lists (`engine_requirement_versions`, `requirement_activations`) are left behind, so on the
+>   target every app checks as `no-requirements` and the published `assets` differ from the source. **Fixed** (Git
+>   Issue #105): both tables move, after the engines and books.
 > - [ ] (d) `copy-verify` compares row counts and file bytes, not row contents.
 > - [ ] (e) The Postgres test seeds about 3 of the 25 moved tables, and no test runs export → load → verify end to end.
 > - [ ] (f) File uploads run inside the database transaction.
@@ -39,6 +40,7 @@ in one of its two lists.
 | Languages | `languages` |
 | Language library | `graphemes`, `phonemes`, `grapheme_sounds`, `words`, `word_segments`, `syllables`, `sentences`, `ui_texts`, `library_assets`, `library_snapshots`, `library_snapshot_items` |
 | Engines and books | `engine_slugs`, `core_slugs`, `engines`, `cores` |
+| Requirement lists | `engine_requirement_versions`, `requirement_activations` (no language: they belong to engines and books; the copied order keeps each engine's and book's active version) |
 | Game files | `content_items`, `content_item_versions` |
 | Apps, schemas, gameplay data | `apps`, `app_schema_versions`, `app_schema_activations`, `app_contents`, `app_content_versions`, `app_content_references` |
 | Each language's app list | `language_app_overrides` |
@@ -50,9 +52,7 @@ writes them.
 
 Stays behind: `users` (staff are invited by hand), `sessions`, `mcp_tokens`, `mcp_oauth_*`, `upload_claims`,
 `pending_pack_deletions`, `previews`, `revisions` (the target publishes its own), `publishing_state` and `manifests`
-(old model), `engine_requirement_versions` and `requirement_activations`. The requirement lists are not a leftover
-proof of concept: the language asset set and Publish read them. Leaving them behind is an open finding ((c) above), not
-a choice; until it is fixed, re-import the requirements on the target before any Publish.
+(old model).
 
 QA data: test has no marker for it. Name each QA language with `--exclude-language <code>`; the language and every
 row and file that belongs to it (its library, gameplay documents, packs, app overrides) stay behind.
