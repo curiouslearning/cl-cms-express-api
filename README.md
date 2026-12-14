@@ -356,4 +356,6 @@ Principles live in [.specify/memory/constitution.md](.specify/memory/constitutio
 In Claude Code: `/speckit-specify` → `/speckit-clarify` → `/speckit-plan` → `/speckit-tasks` → `/speckit-analyze` →
 `/speckit-implement`, one commit per task with typecheck, lint, test:coverage and test:db green before each. Read the
 relevant sections of [`docs/specs/`](docs/specs/) first and update them in the same pull request; a feature folder takes
-its GitHub issue's number (constitution, "Living Specs (SDAD) and Spec Kit").
+its GitHub issue's number (constitution, "Living Specs (SDAD) and Spec Kit"). Work branches are cut from `develop` and
+their pull requests target `develop`; only `develop` is merged into `main` (constitution, "Development Workflow &
+Quality Gates").
