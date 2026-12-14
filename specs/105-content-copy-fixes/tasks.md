@@ -107,7 +107,7 @@ UISPEC is unchanged (no screen changes).
 - [X] T017 (R3, R4, R7) Runbook and `docs/content-copy.md`: verify straight after the apply, what the restart and the
   backfill change afterwards, undo removing the backfill's files, exit 8 and the busy lock in the unknown-commit
   section, the missing exit codes of steps 2 and 4, `--api-base` required on prod. Documents only.
-- [ ] T018 `docs/specs/DEVSPEC.md` section 33.1; Status, Last updated, change-log line.
+- [X] T018 `docs/specs/DEVSPEC.md` section 33.1; Status, Last updated, change-log line.
 - [ ] T019 `docs/specs/TESTSPEC.md` section 34 counts and text, section 1; Status, Last updated, change-log line.
 
 `docs/specs/PRD.md` and `UISPEC.md` stay unchanged by this phase: R-50's wording already covers the changes.

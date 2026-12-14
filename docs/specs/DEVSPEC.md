@@ -1,6 +1,6 @@
 # DEVSPEC — Curious Learning CMS (API)
 
-**Status:** v0.14 (content copy review fixes) · **Last updated:** 2026-12-14
+**Status:** v0.15 (content copy: review of #106) · **Last updated:** 2026-12-14
 **Trace targets:** PRD v0.12 (R-01…R-50) · UISPEC v0.1 · TESTSPEC v0.14
 
 This document is the source of truth for how the CMS API (`cl-cms-express-api`) behaves: its stack, configuration,
@@ -1734,12 +1734,12 @@ Postgres mode, `database` (`select 1`). Each reports `ok` or `failed`; details g
   | `register-library` | One-off: registry rows for phonics rows written before the registry | `--dry-run`, `--language`, `--deployment` |
   | `backfill-packs` | One-off: extracts packs and icons for older uploads | `--dry-run`, `--deployment` (refuses a marked database without it); content store settings as the API |
   | `copy-export --out <dir>` | Writes the moved content and its files into a bundle (R-50); reads only | `--exclude-language <code>` (repeatable), `--allow-missing`, `--api-base <url>`; schema at head |
-  | `copy-load --bundle <dir>` | Loads a bundle into an empty database and its stores (R-50) | Dry run unless `--apply`; `--deployment` on a marked database; `--uploads-bucket`, `--content-bucket`, `--api-base <url>`; refuses the bundle's own source deployment or buckets, a `local` store on a marked database, another head, a non-empty target |
+  | `copy-load --bundle <dir>` | Loads a bundle into an empty database and its stores (R-50) | Dry run unless `--apply`; `--deployment` on a marked database; `--uploads-bucket`, `--content-bucket`, `--api-base <url>`; refuses the bundle's own source deployment, buckets or API base, a `local` store on a marked database or for a store the source kept in GCS, another head, a non-empty target |
   | `copy-verify --bundle <dir>` | Reports the target's rows per table and language and its files against the bundle (R-50); reads only | `--api-base <url>`; exit 1 on any difference |
 
 - Exit codes (`src/shared/db/exit-codes.ts`): 0 done or nothing to do; 1 failed (nothing changed); 2 usage; 3 data
   would be lost; 4 irreversible step; 5 `--deployment` missing or wrong (and, for `copy-load`, the bundle's own source
-  deployment, or stores not meant for the target); 6 the database has a migration this image does not know; 7 schema not at head (`register-library`,
+  deployment, stores not meant for the target, or the source's API base given for the target; also `copy-verify`); 6 the database has a migration this image does not know; 7 schema not at head (`register-library`,
   `backfill-packs` and the copy commands); 8 the target of `copy-load` already holds content or a different file.
 - "Local" means `localhost`, `127.0.0.1` or `::1` (`src/shared/db/local.ts`).
 
@@ -1766,29 +1766,41 @@ pass a trial into throwaway databases and buckets and that review accepts them.
   paths. The **row digest** (`digest.ts`) is the SHA-256 of the table's rows as canonical JSON (keys sorted at every
   level), one per line, lines sorted: independent of row order and of key order.
 - **Port** (`tables.ts`): `CopyTables` (`read`, `snapshot`, `count`, `transaction` with `insert` and `resetCounters`);
-  memory implementation for tests; Postgres (`tables.postgres.ts`): reads run in a read-only, repeatable-read
-  transaction with `set local time zone 'UTC'` (`snapshot` reads every table of the export or the verify in one),
+  memory implementation for tests (its snapshot runs no SQL); Postgres (`tables.postgres.ts`): reads run in a
+  read-only, repeatable-read transaction with `set local time zone 'UTC'` (`snapshot` reads every table of the export
+  or the verify in one, and hands its work the transaction to run other queries in: the export reads the schema head
+  and the deployment marker there, before the tables),
   `row_to_json` to read, `json_populate_recordset` with `overriding system value` to write, `setval` on every serial
   or identity sequence, and `pg_try_advisory_xact_lock(hashtext('cl-cms:copy-load'))` for the whole transaction.
-- **API base** (`api-base.ts`, finding (a)): each command takes `--api-base <url>` or `PUBLIC_API_BASE`
-  (`loadPublicApiBase`, the API's own rule). The export records the source's base and refuses a resolved URL outside
-  it (exit 1) or resolved URLs with no base (exit 2). The load and the verify need the target's base when the bundle
-  holds resolved URLs (exit 2); the load replaces the source's base with the target's at the start of the non-empty
-  string `...Url` values inside the subtrees `app_content_references.path` names in `app_content_versions.resolved`,
-  as `withBase` adds it, and nowhere else (`data` and authored URLs stay); the verify expects those rows. Reference
-  fingerprints carry no base, so they stay.
-- **Stores** (`stores.ts`, finding (b)): every report names the uploads and content stores. On a marked target a
-  `local` store is refused, and `--uploads-bucket` and `--content-bucket` must equal the configured buckets and differ
-  from the bundle's source buckets (exit 5); an unmarked target may use local folders.
+- **API base** (`api-base.ts`, finding (a)): the URLs the API made are the non-empty string `...Url` values of
+  `app_content_versions.resolved` that `data` does not hold at the same place (`resolved` is `data` with each
+  reference replaced by its projection), in every version: `app_content_references` keeps rows only for the newest
+  version of each content and schema, so it is not used (review of #106). The export takes `--api-base <url>` or
+  `PUBLIC_API_BASE` (`loadPublicApiBase`, the API's own rule), records the source's base and refuses an API-made URL
+  that does not start with `<base>/api/` (exit 1) or such URLs with no base (exit 2). The load and the verify need
+  the target's base when the bundle holds such URLs (exit 2): on a marked target from `--api-base` only, on an
+  unmarked one also from `PUBLIC_API_BASE`; a target base equal to the bundle's source base is refused (exit 5) when
+  the bundle's source deployment is set and is not the target's marker. The load replaces `<source base>` with the
+  target's at the start of those URLs that start with `<source base>/api/`, and nowhere else (authored URLs stay);
+  the verify expects those rows. Reference fingerprints carry no base, so they stay.
+- **Stores** (`stores.ts`, finding (b)): every report names the uploads and content stores. A `local` store is
+  refused on a marked target, and on any target for a store the bundle's source kept in GCS (review of #106); with
+  `gcs`, `--uploads-bucket` and `--content-bucket` must equal the configured buckets and differ from the bundle's
+  source buckets (exit 5). A local-to-local trial may use local folders.
 - **Load order of work**: deployment marker, the stores, the target's API base, the target's schema head, checksums,
   source deployment, the bundle's head, empty target, file conflicts (the marker comes first so a wrong database says
   so, and an unmarked target given `--deployment` is asked whether it is migrated yet, Git Issue #84); then (with
   `--apply`) the files, create-only and **outside any transaction** (public ones `public, max-age=31536000,
-  immutable`; a key another writer put meanwhile counts as present with the same bytes and stops the load, exit 8,
-  with other bytes; a failed write stops the load before any row, exit 1), then one transaction: empty again, rows in
+  immutable`; a file already in a store, before the load or put by another writer meanwhile, counts as present with
+  the same bytes, content type and Cache-Control (compared when the driver keeps it) and is a conflict otherwise,
+  exit 8; a failed write stops the load before any row, exit 1), then one transaction: empty again, rows in
   chunks of 500 (gameplay documents rebased), counters. A failure rolls the rows back and lists the files written,
-  which stay and are skipped by the next load. When the commit's outcome is unknown, the dry run tells: exit 8 means
-  committed, exit 0 not (Git Issue #105, finding (f)).
+  which stay and are skipped by the next load. When the commit's outcome is unknown, the dry run tells: exit 8 naming
+  the tables means committed, exit 0 not; if `--apply` then finds another load running, wait and run the dry run
+  again (Git Issue #105, finding (f)).
+- **Runbook order**: the verify runs straight after the apply, before the API restart and `backfill-packs`, which may
+  change copied rows (start-up adoption of documents and schemas an older release wrote; pack and icon values of
+  `content_items`); a second verify shows those changes.
 - **Verify**: the target read in one snapshot; per table `ok`, `DIFFERS` (count) or `contents DIFFER` (row digest);
   files by SHA-256.
 
@@ -1901,3 +1913,4 @@ option (`docs/deploy.md`).
 - 2026-12-14 — George Dzavashvili — Git Issue #38 (review of #101): section 34.1 no longer says the checks are required on `main` by branch protection; it says they must be green before a merge into `main` or `develop` and that GitHub enforces this on neither branch today.
 - 2026-12-14 — George Dzavashvili — Review fixes for the work merged on 11 December (Git Issues #68, #70, #74, #83, #84, #85, #86): the `Origin` check compares the scheme and, without an `Origin`, accepts only a `Sec-Fetch-Site` of `same-origin` or `none` (sections 6.1, 6.3, 6.7); public mounts other than `/api/me` do not renew the session (6.1, 9.2); snapshot authors on MCP only for an editor's `edit` token (14.2); uploads and rebuild requests recorded as open token-write decisions (6.3.1); the copy's open findings, check order and requirement lists (33.1); a listen error closes the database and exits 1, and the boot check requires a running server and bounds its stop (5.1, 34.1); `revisions_get_status` caps (its warnings included) and wording (25.5); `requirements_list_missing` without the #72 caveat, with `app`, `allMustPass` and `missingAudio` described (20.2); session and token expiry leave the not-built list (35).
 - 2026-12-14 — George Dzavashvili — Content copy review fixes (Git Issue #105): section 33.1 moves the requirement lists (27 moved tables, 12 left behind), describes bundle v2 with stores, API base and row digests, the UTC read snapshot, the API base rewrite of resolved gameplay URLs, the store checks (exit 5), the files written before and outside the row transaction, the unknown-commit check and the verify's `contents DIFFER`.
+- 2026-12-14 — George Dzavashvili — Content copy, review of pull request #106 (Git Issue #105): section 33.1 finds the API's URLs in every document version by comparing `resolved` with `data` under `<base>/api/`, requires `--api-base` on a marked target and refuses the source's base there (exit 5), refuses `local` stores for stores the source kept in GCS, compares a present file's content type and Cache-Control, reads the export's head and marker inside its snapshot, and gives the runbook's verify order; section 33's `copy-load` row says what it refuses.
