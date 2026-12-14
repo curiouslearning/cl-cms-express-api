@@ -920,8 +920,8 @@ email the CMS does not know), never by email. App titles are text a person typed
 - **Requires**: `read`
 - **Annotations**: readOnly=true, destructive=false, idempotent=true
 
-Input `{ language? }` (a language code, trimmed and lower-cased). Returns `{ live, running, languages, pending,
-pendingError }`:
+Input `{ language?, maxItems? }` (a language code, trimmed and lower-cased; `maxItems` 1 to 200, default 50). Returns
+`{ live, running, languages, languagesTotal, languagesTruncated, pending, pendingError }`:
 
 - `live`: the live revision (`number`, `startedAt`, `finishedAt`, `publishedBy`, `rollbackOf`, `summary`, `warnings`),
   or null before the first Publish. `running`: a Publish or rollback running now (`number`, `startedAt`, `releasesAt`,
@@ -932,6 +932,11 @@ pendingError }`:
 - `pending`: the preview, as `GET /api/revisions/preview` answers it (`comparedTo`, `summary`, `anythingToPublish`,
   `changes`, `problems`). When the preview fails with an API error (a 422 `V2_INVALID_FILE`), `pending` is null and
   `pendingError` is `{ code, message }`; the live part is still answered.
+- Size limit (PRD R-38): every list holds at most `maxItems` entries: `languages`, each language's `live.appIds`,
+  `pending.changes`, each change's `apps` and each side of its `order`, and `pending.problems`. Each has a count of all
+  its entries and a flag set when some were left out: `languagesTotal`/`languagesTruncated`,
+  `appIdsTotal`/`appIdsTruncated`, `changesTotal`/`changesTruncated`, `appsTotal`/`appsTruncated`, `orderTruncated`,
+  `problemsTotal`/`problemsTruncated`. Apart from these, `pending` is the REST preview.
 
 With `language`, `languages`, `pending.changes` and `pending.problems` hold that language only. A language that is
 live but was deleted from the CMS is still answered (the next Publish drops it); a code that is neither in the CMS, nor

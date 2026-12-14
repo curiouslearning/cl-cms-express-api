@@ -2,7 +2,8 @@ Feature: Publish status read tool: revisions_get_status (spec 085, issue #85)
   The tool calls the revisions service the /api/revisions routes use: the live revision and the running publish
   (GET /api/revisions/live), the live revision's language files, and what a Publish now would change
   (GET /api/revisions/preview). People are shown by user id and role, never by email. It publishes nothing: Publish and
-  rollback stay session-only REST routes.
+  rollback stay session-only REST routes. Each list holds at most maxItems entries (default 50, at most 200), with a
+  ...Total count and a ...Truncated flag (Git Issue #85 review).
 
   @tool:revisions_get_status
   Scenario: Any token sees it, read-only, and a publisher is described as id and role
@@ -20,7 +21,7 @@ Feature: Publish status read tool: revisions_get_status (spec 085, issue #85)
     When I call the tool "revisions_get_status" with {}
     Then the result "live" equals null
     And the result "running" equals null
-    And the result "pending" matches the REST response of GET "/api/revisions/preview"
+    And the result "pending" without its caps matches the REST response of GET "/api/revisions/preview"
     And the result "pendingError" equals null
     And the result "pending.comparedTo" equals null
 
@@ -35,9 +36,9 @@ Feature: Publish status read tool: revisions_get_status (spec 085, issue #85)
     And the result "live.publishedBy" equals {"userId":"b1000000-0000-4000-8000-000000000001","role":"admin","active":true}
     And the result "live.summary" equals {"languageCount":1,"appCount":1}
     And the result "languages.0.langCode" equals "en"
-    And the result "languages.0.live" equals {"revision":1,"appIds":["ftm::en"]}
+    And the result "languages.0.live" equals {"revision":1,"appIds":["ftm::en"],"appIdsTotal":1,"appIdsTruncated":false}
     And the result "languages.0.pendingChange" equals null
-    And the result "pending" matches the REST response of GET "/api/revisions/preview"
+    And the result "pending" without its caps matches the REST response of GET "/api/revisions/preview"
     And the result "pending.comparedTo" equals {"number":1,"rollbackOf":null}
 
   @tool:revisions_get_status
@@ -46,7 +47,7 @@ Feature: Publish status read tool: revisions_get_status (spec 085, issue #85)
     And an admin publishes the language "en" with the app "ftm"
     And a new version of the "ftm" language pack of "en" is uploaded, remembered as "v3"
     When I call the tool "revisions_get_status" with {}
-    Then the result "pending" matches the REST response of GET "/api/revisions/preview"
+    Then the result "pending" without its caps matches the REST response of GET "/api/revisions/preview"
     And the result "languages.0.langCode" equals "en"
     And the result "languages.0.pendingChange" equals "changed"
     And the result "pending.changes.0.langCode" equals "en"
@@ -62,6 +63,32 @@ Feature: Publish status read tool: revisions_get_status (spec 085, issue #85)
     Then the result "languages" has 1 item
     And the result "languages.0.langCode" equals "en"
     And the result "live.number" equals 2
+
+  @tool:revisions_get_status
+  Scenario: Every list is capped at maxItems, with its total and a truncated flag
+    Given an "upload" token owned by a "contributor"
+    And an admin publishes the language "en" with the app "ftm"
+    And an admin publishes the language "fr" with the app "ftm"
+    And a new version of the "ftm" language pack of "en" is uploaded, remembered as "v-en"
+    And a new version of the "ftm" language pack of "fr" is uploaded, remembered as "v-fr"
+    When I call the tool "revisions_get_status" with {"maxItems":1}
+    Then the result "languages" has 1 item
+    And the result "languagesTotal" equals 2
+    And the result "languagesTruncated" equals true
+    And the result "languages.0.live.appIdsTotal" equals 1
+    And the result "languages.0.live.appIdsTruncated" equals false
+    And the result "pending.changes" has 1 item
+    And the result "pending.changesTotal" equals 2
+    And the result "pending.changesTruncated" equals true
+    And the result "pending.changes.0.appsTotal" equals 1
+    And the result "pending.changes.0.appsTruncated" equals false
+    And the result "pending.changes.0.orderTruncated" equals false
+    And the result "pending.problems" has at most 1 item, and "pending.problemsTruncated" says whether more exist
+    When I call the tool "revisions_get_status" with {}
+    Then the result "languagesTotal" equals 2
+    And the result "languagesTruncated" equals false
+    When I call the tool "revisions_get_status" with {"maxItems":201}
+    Then the result is an error "VALIDATION"
 
   @tool:revisions_get_status
   Scenario: An unknown language is NOT_FOUND with a next step; anything malformed is VALIDATION
