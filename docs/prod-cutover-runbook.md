@@ -11,7 +11,8 @@
 > - [x] (c) The requirement lists (`engine_requirement_versions`, `requirement_activations`) are left behind, so on the
 >   target every app checks as `no-requirements` and the published `assets` differ from the source. **Fixed** (Git
 >   Issue #105): both tables move, after the engines and books.
-> - [ ] (d) `copy-verify` compares row counts and file bytes, not row contents.
+> - [x] (d) `copy-verify` compares row counts and file bytes, not row contents. **Fixed** (Git Issue #105): it also
+>   compares each table's row digest, recorded at export and recomputed on the target.
 > - [ ] (e) The Postgres test seeds about 3 of the 25 moved tables, and no test runs export → load → verify end to end.
 > - [ ] (f) File uploads run inside the database transaction.
 > - [x] (g) The export reads the tables in separate statements, not from one snapshot. **Fixed** (Git Issue #105):

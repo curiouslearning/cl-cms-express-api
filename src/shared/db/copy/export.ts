@@ -1,7 +1,7 @@
 import { readdir } from 'node:fs/promises';
 import type { ObjectStore } from '@/shared/storage/object-store';
 import { DB_EXIT, DbCommandError } from '../exit-codes';
-import { writeBundleFile, writeManifest, writeTableFile, type BundleManifest, type MissingFile, type StoreName } from './bundle';
+import { BUNDLE_VERSION, writeBundleFile, writeManifest, writeTableFile, type BundleManifest, type MissingFile, type StoreName } from './bundle';
 import { MOVED_TABLES, createLanguageResolver, iconKey, packPrefix } from './copy-plan';
 import type { CopyTables, Row } from './tables';
 
@@ -138,7 +138,7 @@ export async function exportContent(options: ExportOptions): Promise<ExportRepor
 
   await writeManifest(outDir, {
     format: 'cl-cms-content-bundle',
-    version: 1,
+    version: BUNDLE_VERSION,
     createdAt: now().toISOString(),
     source,
     excludedLanguages: excluded,

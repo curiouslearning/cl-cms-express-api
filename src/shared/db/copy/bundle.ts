@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { assertContentKey } from '@/features/v2-format';
 import { assertObjectKey } from '@/shared/storage/object-store';
 import { DB_EXIT, DbCommandError } from '../exit-codes';
+import { tableDigest } from './digest';
 import type { Row } from './tables';
 
 /**
@@ -14,6 +15,8 @@ import type { Row } from './tables';
  */
 
 export const BUNDLE_FORMAT = 'cl-cms-content-bundle';
+/** Version 2 (Git Issue #105) adds each table's row digest; version 1 bundles are refused. */
+export const BUNDLE_VERSION = 2;
 export const MANIFEST_FILE = 'bundle.json';
 
 export const STORE_NAMES = ['uploads', 'content'] as const;
@@ -23,11 +26,11 @@ const sha256 = z.string().regex(/^[0-9a-f]{64}$/, 'a SHA-256 in hex');
 
 export const manifestSchema = z.object({
   format: z.literal(BUNDLE_FORMAT),
-  version: z.literal(1),
+  version: z.literal(BUNDLE_VERSION),
   createdAt: z.iso.datetime(),
   source: z.object({ deployment: z.string().nullable(), head: z.string().min(1) }),
   excludedLanguages: z.array(z.string()),
-  tables: z.array(z.object({ name: z.string().regex(/^[a-z_]+$/), rows: z.number().int().nonnegative(), sha256 })),
+  tables: z.array(z.object({ name: z.string().regex(/^[a-z_]+$/), rows: z.number().int().nonnegative(), sha256, digest: sha256 })),
   files: z.array(
     z.object({ store: z.enum(STORE_NAMES), key: z.string().min(1), bytes: z.number().int().nonnegative(), contentType: z.string(), sha256 }),
   ),
@@ -66,11 +69,11 @@ const writeCreating = async (file: string, bytes: Uint8Array | string): Promise<
   await writeFile(file, bytes, { flag: 'wx' });
 };
 
-/** Writes a table's rows; returns the count and the file's SHA-256. */
-export async function writeTableFile(dir: string, table: string, rows: readonly Row[]): Promise<{ rows: number; sha256: string }> {
+/** Writes a table's rows; returns the count, the file's SHA-256 and the rows' digest. */
+export async function writeTableFile(dir: string, table: string, rows: readonly Row[]): Promise<{ rows: number; sha256: string; digest: string }> {
   const bytes = Buffer.from(JSON.stringify(rows), 'utf8');
   await writeCreating(tableFilePath(dir, table), bytes);
-  return { rows: rows.length, sha256: sha256Hex(bytes) };
+  return { rows: rows.length, sha256: sha256Hex(bytes), digest: tableDigest(rows) };
 }
 
 export async function readTableRows(dir: string, table: string): Promise<Row[]> {
@@ -108,9 +111,15 @@ export async function readManifest(dir: string): Promise<BundleManifest> {
   } catch {
     throw failed(`${MANIFEST_FILE} in ${dir} is not JSON`);
   }
+  const version = typeof parsed === 'object' && parsed !== null ? (parsed as Record<string, unknown>)['version'] : undefined;
+  if (typeof version === 'number' && version !== BUNDLE_VERSION) {
+    throw failed(
+      `${MANIFEST_FILE} in ${dir} is a version ${String(version)} bundle; this image reads version ${String(BUNDLE_VERSION)} only (export again with this image); nothing was written`,
+    );
+  }
   const result = manifestSchema.safeParse(parsed);
   if (!result.success) {
-    throw failed(`${MANIFEST_FILE} in ${dir} is not a ${BUNDLE_FORMAT} version 1 manifest: ${result.error.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`).join('; ')}`);
+    throw failed(`${MANIFEST_FILE} in ${dir} is not a ${BUNDLE_FORMAT} version ${String(BUNDLE_VERSION)} manifest: ${result.error.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`).join('; ')}`);
   }
   return result.data;
 }
@@ -133,6 +142,7 @@ export async function checkBundle(dir: string): Promise<BundleManifest> {
   for (const table of manifest.tables) {
     const bytes = await readOrUndefined(tableFilePath(dir, table.name));
     if (bytes === undefined || sha256Hex(bytes) !== table.sha256) problems.push(`table ${table.name}`);
+    else if (tableDigest(await readTableRows(dir, table.name)) !== table.digest) problems.push(`table ${table.name} (row digest)`);
   }
   for (const file of manifest.files) {
     let where: string;

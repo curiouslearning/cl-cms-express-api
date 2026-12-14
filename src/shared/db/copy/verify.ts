@@ -1,6 +1,7 @@
 import type { ObjectStore } from '@/shared/storage/object-store';
 import { checkBundle, readTableRows, sha256Hex, type StoreName } from './bundle';
 import { MOVED_TABLES, createLanguageResolver } from './copy-plan';
+import { tableDigest } from './digest';
 import type { CopyTables, Row } from './tables';
 
 /**
@@ -52,9 +53,11 @@ export async function verifyContent({ bundleDir, target }: { bundleDir: string; 
   const targetRead = (table: string): Promise<Row[]> => Promise.resolve(targetRows.get(table) ?? []);
 
   for (const table of manifest.tables) {
-    const count = (targetRows.get(table.name) ?? []).length;
-    if (count !== table.rows) differences += 1;
-    lines.push(`table ${table.name}: bundle ${String(table.rows)}, target ${String(count)}, ${verdict(table.rows, count)}`);
+    const rows = targetRows.get(table.name) ?? [];
+    // Counts first; equal counts compare the rows' digests (Git Issue #105, finding (d)).
+    const state = rows.length !== table.rows ? 'DIFFERS' : tableDigest(rows) !== table.digest ? 'contents DIFFER' : 'ok';
+    if (state !== 'ok') differences += 1;
+    lines.push(`table ${table.name}: bundle ${String(table.rows)}, target ${String(rows.length)}, ${state}`);
   }
 
   const bundleLanguages = await countByLanguage((table) => readTableRows(bundleDir, table));

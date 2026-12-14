@@ -35,7 +35,7 @@ job runs it on the pull request, and each commit body says so.
   `engine_requirement_versions` left-behind example and adds "The requirement lists move, after the engines and
   books"; `copy-export.service.feature` "What stays on test" no longer names it and "The requirement lists are in
   the bundle" is added. `docs/content-copy.md`: tables, left-behind list, (c) fixed.
-- [ ] T003 [US4] (d) Row digests. New `src/shared/db/copy/digest.ts` (`canonicalJson`, `tableDigest`). `bundle.ts`:
+- [X] T003 [US4] (d) Row digests. New `src/shared/db/copy/digest.ts` (`canonicalJson`, `tableDigest`). `bundle.ts`:
   manifest `version` 2 with `tables[].digest`; `checkBundle` also checks each table file's digest; a version 1
   manifest is refused naming the version. `export.ts` records digests. `verify.ts` compares counts, then digests:
   `contents DIFFER`. Scenarios: `copy-verify.service.feature` "A changed row with the same count is a difference";

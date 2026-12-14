@@ -57,6 +57,14 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     target = { ...target, tables: createMemoryCopyTables(rows) };
   });
 
+  given(/^the target's "(.*)" row "(.*)" has its "(.*)" changed to "(.*)"$/, async (changed: string, id: string, column: string, value: string) => {
+    const rows: Record<string, Row[]> = {};
+    for (const table of MOVED_TABLES) {
+      rows[table.name] = (await target.tables.read(table.name)).map((row) => (table.name === changed && row['id'] === id ? { ...row, [column]: value } : row));
+    }
+    target = { ...target, tables: createMemoryCopyTables(rows) };
+  });
+
   given(/^the target uploads store lost "(.*)"$/, async (key: string) => {
     await target.uploads.delete(key);
   });

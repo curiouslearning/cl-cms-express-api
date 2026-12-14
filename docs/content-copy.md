@@ -11,7 +11,8 @@
 > - [x] (c) The requirement lists (`engine_requirement_versions`, `requirement_activations`) are left behind, so on the
 >   target every app checks as `no-requirements` and the published `assets` differ from the source. **Fixed** (Git
 >   Issue #105): both tables move, after the engines and books.
-> - [ ] (d) `copy-verify` compares row counts and file bytes, not row contents.
+> - [x] (d) `copy-verify` compares row counts and file bytes, not row contents. **Fixed** (Git Issue #105): it also
+>   compares each table's row digest, recorded at export and recomputed on the target.
 > - [ ] (e) The Postgres test seeds about 3 of the 25 moved tables, and no test runs export → load → verify end to end.
 > - [ ] (f) File uploads run inside the database transaction.
 > - [x] (g) The export reads the tables in separate statements, not from one snapshot. **Fixed** (Git Issue #105):
@@ -65,9 +66,10 @@ tokens, sessions or passwords.
 
 A folder:
 
-- `bundle.json`: format `cl-cms-content-bundle` version 1, when and from which deployment and schema head it was
-  exported, the excluded languages, each table's row count and SHA-256, each file's store, key, size, content type
-  and SHA-256, and the files the export could not find (only with `--allow-missing`). Written last: a folder without
+- `bundle.json`: format `cl-cms-content-bundle` version 2 (a version 1 bundle from an older image is refused: export
+  again), when and from which deployment and schema head it was exported, the excluded languages, each table's row
+  count, SHA-256 and row digest (each row's JSON with its keys sorted, the rows sorted, SHA-256 of them), each file's
+  store, key, size, content type and SHA-256, and the files the export could not find (only with `--allow-missing`). Written last: a folder without
   it is an export that did not finish.
 - `tables/<table>.json`: the table's rows as a JSON array.
 - `files/uploads/<key>` and `files/content/<key>`: the media files under their store keys.
@@ -114,7 +116,8 @@ new load skips them (same checksum).
 
 Reads only. Prints, one line each:
 
-- `table <name>: bundle <n>, target <n>, ok|DIFFERS` for every moved table;
+- `table <name>: bundle <n>, target <n>, ok|DIFFERS|contents DIFFER` for every moved table: `DIFFERS` when the
+  counts differ, `contents DIFFER` when they agree but the target's row digest is not the bundle's (a value changed);
 - `language <code>: bundle <n>, target <n>, ok|DIFFERS`: rows that belong to the language, over all its tables
   (`(none)` for engines, apps and other rows of no language);
 - `file <store> <key>: missing|differs` for each bundle file the target does not have with the same bytes, then
