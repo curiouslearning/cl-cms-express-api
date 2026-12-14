@@ -406,7 +406,7 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
     const answer = (result as { structuredContent?: unknown } | undefined)?.structuredContent as {
       status: string;
       engineSlug: string;
-      rules: { key: string; failing: Failure[]; failingTotal: number; failingTruncated: boolean }[];
+      rules: { key: string; allMustPass: boolean; failing: Failure[]; failingTotal: number; failingTruncated: boolean }[];
       byType: { assetType: string; short: number; missingAudio: number; failingItems: number }[];
     };
     expect(answer.status).toBe(check.status);
@@ -416,7 +416,7 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
     answer.rules.forEach((rule, index) => {
       const gap = gaps[index];
       if (gap === undefined) throw new Error(`no REST rule for ${rule.key}`);
-      const { failures, allMustPass: _all, replaces: _replaces, ...counts } = gap;
+      const { failures, replaces: _replaces, ...counts } = gap;
       expect(rule).toMatchObject(counts);
       expect(rule.failingTotal).toBe(failures.length);
       expect(rule.failing).toEqual(failures.slice(0, cap).map(({ key, text, failed }) => ({ key, text, failed })));

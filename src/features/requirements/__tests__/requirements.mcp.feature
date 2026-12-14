@@ -134,6 +134,18 @@ Feature: Requirements read tools: a game's list in force and its check in one la
     And the result "byType" equals [{"assetType":"grapheme","short":32,"missingAudio":26,"failingItems":26},{"assetType":"word","short":180,"missingAudio":0,"failingItems":0}]
 
   @tool:requirements_list_missing
+  Scenario: A book engine called without a book has no app: its apps are keyed by book (Git Issue #86 review)
+    Given an "upload" token owned by a "contributor"
+    When I call the tool "requirements_list_missing" with {"engineSlug":"crwp","language":"en"}
+    Then the result "engineSlug" equals "crwp"
+    And the result "coreSlug" equals null
+    And the result "app" equals null
+    When I list the tools
+    Then the listed tool "requirements_list_missing" output field "app" should be described with "pass coreSlug for a book engine"
+    When I call the tool "requirements_list_missing" with {"engineSlug":"crwp","coreSlug":"the-cat","language":"en"}
+    Then the result "app.appKey" equals "crwp:the-cat"
+
+  @tool:requirements_list_missing
   Scenario: At most maxItemsPerRule failing items per rule, with the full count
     Given an "upload" token owned by a "contributor"
     When I call the tool "requirements_list_missing" with {"engineSlug":"ftm","language":"en","maxItemsPerRule":1}

@@ -684,15 +684,19 @@ nothing.
 Input `{ engineSlug, coreSlug?, language, maxItemsPerRule? }` (`maxItemsPerRule` 1 to 200, default 50). What a game
 still needs in a language (spec 086, issue #86): the same check as `requirements_check`, focused on the gaps. Returns
 `{ engineSlug, coreSlug, languageCode, status, app, byType, rules }`. `rules` holds only the rules that are not
-`complete`, each with `needed`, `matching`, `passing`, `short`, `status`, `note` and at most `maxItemsPerRule` of its
-failing items (`failing`, each `{ key, text, failed }`), with `failingTotal` and `failingTruncated`. `byType` sums them
-per asset type: `short`, the passing items its rules still need (an item that fails a blocking check is not passing,
-so fixing it lowers `short`; a sum over the type's rules, so an upper bound when they overlap), `missingAudio` (items
-that fail an `audioRequired` check: no recording, a missing sound) and `failingItems`, each item counted once. Sounds
-are phonemes, and an item's missing recording is a missing sound. A rule's `note` says why it matched nothing and may
-quote text a person typed. `app` is the language's app entry for the game (`appKey`, `appId`, `state`, `visible`, `problems`, as
-`language_apps_list` shows it), or null when the language has no pack of the game. No requirement rule checks images,
-so none are reported. Errors as `requirements_check`; no list is `no-requirements` with no rules.
+`complete`, each with `needed`, `matching`, `passing`, `short`, `status`, `allMustPass`, `note` and at most
+`maxItemsPerRule` of its failing items (`failing`, each `{ key, text, failed }`), with `failingTotal` and
+`failingTruncated`. `byType` sums them per asset type: `short`, the passing items its rules still need (an item that
+fails a blocking check is not passing, so fixing it lowers `short`; a sum over the type's rules, so an upper bound
+when they overlap), `missingAudio` (items not fully recorded: they fail an `audioRequired` check, a recording or sound
+is missing) and `failingItems`, each item counted once. Sounds are phonemes, and an item's missing recording is a
+missing sound. A rule's `note` says why it matched nothing and may quote text a person typed. `app` is the language's
+app entry whose key is exactly the engine (`ftm`) or `engine:book` (`crwp:the-cat`) (`appKey`, `appId`, `state`,
+`visible`, `problems`, as `language_apps_list` shows it), or null when the language has no app with exactly that key:
+a book engine's apps are keyed by book, so an engine-level call on one (`{ engineSlug: "crwp" }`) has `app: null`;
+pass `coreSlug` for a book engine. The result is size-limited: at most `maxItemsPerRule` (default 50, at most 200)
+failing items per rule; the rules and types are bounded by the list. No requirement rule checks images, so none are
+reported. Errors as `requirements_check`; no list is `no-requirements` with no rules.
 
 ### Game developer spec
 
