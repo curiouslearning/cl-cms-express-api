@@ -198,8 +198,8 @@ checks it stays in step with `env.ts` and `.env.example`.
 7. Postgres mode: write the deployment marker (`cms_deployment.marker`) when `CMS_DEPLOYMENT` is set. Any failure in
    steps 6 and 7 in Postgres mode logs one line and exits 1.
 8. Listen on `PORT`; log `server listening` with port, `NODE_ENV`, data source and auth provider. A listen error
-   (port in use, no permission), which Express 5 passes to the listen callback, logs `start-up failed` with the reason
-   and exits 1 (Git Issue #74).
+   (port in use, no permission), which Express 5 passes to the listen callback, logs `start-up failed` with the reason,
+   closes the database pool and exits 1 (Git Issue #74).
 
 ### 5.2 Shutdown (`src/shared/runtime/shutdown.ts`)
 
@@ -302,8 +302,8 @@ The contract test (`src/shared/http/__tests__/contract.feature`) fails when this
   equals the request's own origin, `${req.protocol}://${Host}` (the scheme honours `TRUST_PROXY`, so behind the load
   balancer it is `https`, and `http://<host>` is not trusted by the HTTPS API), it is the `PUBLIC_API_BASE` origin, or
   CORS allows it (section 6.7: `CORS_ORIGINS`, and localhost outside production, which keeps plain-http local
-  development working). `Origin: null` and unparsable values are untrusted. Without an `Origin`, a `Sec-Fetch-Site` of
-  `cross-site` or `same-site` is refused the same way; a change with neither header, reads and bearer tokens are not
+  development working). `Origin: null` and unparsable values are untrusted. Without an `Origin`, `Sec-Fetch-Site` is an
+  allow-list: absent, `same-origin` or `none` passes, any other value is refused the same way; a change with neither header, reads and bearer tokens are not
   checked. Public mounts (`/api/session`, `/api/oauth`, previews) are not checked.
 
 ### 6.3.1 What a bearer token can change (Git Issue #83)
@@ -1437,7 +1437,7 @@ deps object (with one shared `createV2Validator()`) for the routes and the MCP t
   Optional `language` narrows `languages`, `changes` and `problems` (`summary`, `anythingToPublish` and `comparedTo`
   stay global); a known language that is neither live nor pending is one entry `{langCode, live: null,
   pendingChange: null}`; a code that is neither in the languages table, nor live, nor in the pending changes is
-  `NOT_FOUND` (a deleted language that is still live is answered). Every list (`languages`, each `live.appIds`,
+  `NOT_FOUND` (a deleted language that is still live is answered). Every list (`live.warnings`, `languages`, each `live.appIds`,
   `pending.changes`, each change's `apps` and `order`, `pending.problems`) is capped at `maxItems` (1 to 200, default
   50) with `…Total` and `…Truncated` (Git Issue #85 review). No write tool: Publish and rollback stay session-only.
 
@@ -1767,7 +1767,8 @@ Postgres tests, file uploads inside the transaction, no single read snapshot, ru
   `overriding system value` to write, `setval` on every serial or identity sequence, and
   `pg_try_advisory_xact_lock(hashtext('cl-cms:copy-load'))` for the whole transaction.
 - **Load order of work**: deployment marker, the target's schema head, checksums, source deployment, the bundle's
-  head, empty target, file conflicts (the marker comes first so a wrong database says so, Git Issue #84); then (with
+  head, empty target, file conflicts (the marker comes first so a wrong database says so, and an unmarked target given
+  `--deployment` is asked whether it is migrated yet, Git Issue #84); then (with
   `--apply`) one transaction: empty again, files create-only (public ones `public, max-age=31536000, immutable`),
   rows in chunks of 500, counters. A failure rolls the rows back and lists the files written.
 
@@ -1878,4 +1879,4 @@ option (`docs/deploy.md`).
   documents add to a language's asset set). No new route, table or tool.
 - 2026-12-14 — George Dzavashvili — Git Issue #38: section 34.1 says pull requests into `develop` run the same four checks as those into `main`, that the checks are required on `main` only, and that nothing is published or deployed from `develop`.
 - 2026-12-14 — George Dzavashvili — Git Issue #38 (review of #101): section 34.1 no longer says the checks are required on `main` by branch protection; it says they must be green before a merge into `main` or `develop` and that GitHub enforces this on neither branch today.
-- 2026-12-14 — George Dzavashvili — Review fixes for the work merged on 11 December (Git Issues #68, #70, #74, #83, #84, #85, #86): the `Origin` check compares the scheme and refuses a cross-site or same-site `Sec-Fetch-Site` without an `Origin` (sections 6.1, 6.3, 6.7); public mounts other than `/api/me` do not renew the session (6.1, 9.2); snapshot authors on MCP only for an editor's `edit` token (14.2); uploads and rebuild requests recorded as open token-write decisions (6.3.1); the copy's open findings, check order and requirement lists (33.1); a listen error exits 1 and the boot check requires a running server and bounds its stop (5.1, 34.1); `revisions_get_status` caps and wording (25.5); `requirements_list_missing` without the #72 caveat, with `app`, `allMustPass` and `missingAudio` described (20.2); session and token expiry leave the not-built list (35).
+- 2026-12-14 — George Dzavashvili — Review fixes for the work merged on 11 December (Git Issues #68, #70, #74, #83, #84, #85, #86): the `Origin` check compares the scheme and, without an `Origin`, accepts only a `Sec-Fetch-Site` of `same-origin` or `none` (sections 6.1, 6.3, 6.7); public mounts other than `/api/me` do not renew the session (6.1, 9.2); snapshot authors on MCP only for an editor's `edit` token (14.2); uploads and rebuild requests recorded as open token-write decisions (6.3.1); the copy's open findings, check order and requirement lists (33.1); a listen error closes the database and exits 1, and the boot check requires a running server and bounds its stop (5.1, 34.1); `revisions_get_status` caps (its warnings included) and wording (25.5); `requirements_list_missing` without the #72 caveat, with `app`, `allMustPass` and `missingAudio` described (20.2); session and token expiry leave the not-built list (35).
