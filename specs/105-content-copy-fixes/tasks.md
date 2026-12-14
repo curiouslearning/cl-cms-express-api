@@ -81,7 +81,7 @@ job runs it on the pull request, and each commit body says so.
 
 ## Phase 4: Living documents (one commit each)
 
-- [ ] T009 `docs/specs/PRD.md`: R-50 (requirement lists move, stores, API base, row contents); Status, Last updated,
+- [X] T009 `docs/specs/PRD.md`: R-50 (requirement lists move, stores, API base, row contents); Status, Last updated,
   change-log line.
 - [ ] T010 `docs/specs/DEVSPEC.md`: section 33 (commands, exit code 5 covers stores) and 33.1; Status, Last updated,
   change-log line.
