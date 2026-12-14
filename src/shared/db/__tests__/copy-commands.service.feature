@@ -60,3 +60,8 @@ Feature: The copy-export, copy-load and copy-verify commands (spec 084, contract
       | head    | code | message            |
       | unknown | 6    | does not know      |
       | pending | 7    | not at head        |
+
+  Scenario: A wrong database is named as one before its schema head is checked (Git Issue #84 review)
+    Given a source database marked "test" at head "pending" and an empty target marked "prod" at the same head
+    When I run "copy-load" on the target with "--bundle {bundle} --deployment staging"
+    Then the command should fail with exit code 5 naming "does not match the database's marker"

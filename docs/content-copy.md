@@ -92,10 +92,11 @@ whose row says its pack is extracted but whose `manifest.json` is gone counts as
 | Check | Exit |
 |---|---|
 | flags | 2 |
-| `bundle.json` valid, every table and file checksum matches | 1 |
 | `--deployment` names the target's marker (a marked database needs it; an unmarked one refuses it) | 5 |
+| the target's schema is at this image's head | 6, 7 |
+| `bundle.json` valid, every table and file checksum matches | 1 |
 | the target is not the deployment the bundle came from | 5 |
-| the target's schema is at this image's head, and that head is the bundle's | 6, 7 |
+| the target's head is the bundle's | 7 |
 | every moved table on the target is empty | 8 |
 | no bundle file is in a target store with other bytes | 8 |
 

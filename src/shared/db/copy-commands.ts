@@ -170,13 +170,16 @@ export function copyLoadCommand(deps: CopyCommandDeps = {}): CopyCommand {
     objects: true,
     run: async ({ db, objects, env, args }) => {
       const flags = parseCopyLoadArgs(args);
+      // The marker first: a wrong database says "wrong database" (exit 5), not "run migrate first" (Git Issue #84).
+      const deployment = await deploymentOf(db);
+      confirm(deployment, flags.deployment);
       const report = await loadContent({
         bundleDir: flags.bundle,
         target: {
           tables: tablesFor(db),
           uploads: objects,
           content: await openContent(env),
-          deployment: await deploymentOf(db),
+          deployment,
           head: await headOf(status, db),
         },
         ...(flags.deployment !== undefined ? { deployment: flags.deployment } : {}),
