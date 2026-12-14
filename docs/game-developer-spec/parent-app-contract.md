@@ -469,6 +469,15 @@ the samples list them engine, core, lang: find each pack by its `kind`, never by
   those 10), are not removed from the bucket. Other packs may be removed when staff delete old versions. If a pack file answers 404, fetch `index.json` again: you probably hold an
   old revision.
 
+### 9.4 When a request fails
+
+| What happens | What the app does |
+|---|---|
+| `static/v2/index.json` answers 404 | Nothing has been published in this environment yet. Keep the bundled or installed content. |
+| A language file that the index lists answers 404, or does not parse | Keep what you have for that language and try again later. |
+| Any file answers 5xx or 429 | Back off (wait longer before each retry) and keep what you have. |
+| An app has a `kind`, `orientation` or `userType` value you do not know | Skip that app only. Use the rest of the file. |
+
 ## 10. Which fields are stable, and which may grow
 
 - `schemaVersion` is an integer. This format is `2`.
