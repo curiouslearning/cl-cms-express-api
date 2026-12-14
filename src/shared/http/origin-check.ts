@@ -23,10 +23,10 @@ export interface TrustedOriginOptions {
 
 /**
  * Spec 068 (Git Issue #68): runs after `requireAuth`. A change (`POST`, `PUT`, `PATCH`, `DELETE`) made with the session
- * cookie and carrying an `Origin` header must come from a trusted origin: the request's own host, `PUBLIC_API_BASE`, or
- * the CORS allowlist (with localhost outside production). Otherwise 403, before the route runs. A missing `Origin`, a
- * read and a bearer token are not checked: only a browser carries the session cookie for someone, and browsers send
- * `Origin` on every cross-origin change.
+ * cookie and carrying an `Origin` header must come from a trusted origin: the request's own scheme and host (the scheme
+ * honours trust proxy), `PUBLIC_API_BASE`, or the CORS allowlist (with localhost outside production). Otherwise 403,
+ * before the route runs. A missing `Origin`, a read and a bearer token are not checked: only a browser carries the
+ * session cookie for someone, and browsers send `Origin` on every cross-origin change.
  */
 export function requireTrustedOrigin({ cors, publicApiBase }: TrustedOriginOptions): RequestHandler {
   const publicOrigin = publicApiBase === undefined ? undefined : originOf(publicApiBase)?.origin;
@@ -37,10 +37,15 @@ export function requireTrustedOrigin({ cors, publicApiBase }: TrustedOriginOptio
       return;
     }
     const url = originOf(origin);
-    const host = req.header('host')?.toLowerCase();
+    const host = req.header('host');
+    // The request's own origin: its scheme (`req.protocol` honours trust proxy, so X-Forwarded-Proto behind a load
+    // balancer) and its Host. `http://host` is not the HTTPS API's own origin.
+    const ownOrigin = host === undefined ? undefined : originOf(`${req.protocol}://${host}`)?.origin;
     const trusted =
       url !== undefined &&
-      ((host !== undefined && url.host === host) || url.origin === publicOrigin || isOriginAllowed(url.origin, { ...cors }));
+      ((ownOrigin !== undefined && url.origin === ownOrigin) ||
+        url.origin === publicOrigin ||
+        isOriginAllowed(url.origin, { ...cors }));
     if (!trusted) throw new ForbiddenError("This change must come from the CMS's own site");
     next();
   };
