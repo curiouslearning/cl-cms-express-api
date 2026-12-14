@@ -24,7 +24,7 @@ merged on 11 December (2026-12-14) recounted, the same way, every feature file t
 | Test runner | Jest 30 with `ts-jest`, scenarios written in Gherkin and bound with `jest-cucumber` 4 |
 | HTTP driver | `supertest` against the whole Express app (`createAppWithCms` in `src/app.ts`) |
 | Feature files | 265 (`src/**/__tests__/*.feature`; none under `test/`) |
-| Scenario lines | 2876 (2863 at that merge, plus one `workflows.service` and two `rollback.db` scenarios from Git Issue #38's pull request #101, and ten from the review fixes of 2026-12-14), of which 424 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
+| Scenario lines | 2878 (2863 at that merge, plus one `workflows.service` and two `rollback.db` scenarios from Git Issue #38's pull request #101, and twelve from the review fixes of 2026-12-14), of which 424 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
 | Step files | 291 `*.steps.ts`: 251 run in `npm test`, 140 run in `npm run test:db` (some run in both) |
 | Coverage gate | 80% global branches, functions, lines and statements, in both `jest.config.ts` and `jest.db.config.ts` |
 | CI | `.github/workflows/ci.yml`: four check jobs `gates`, `test-db`, `ci-scripts`, `workflows` |
@@ -415,7 +415,7 @@ All pure module checks.
 | `v2-publish.errors.feature` | 9 (3 outlines) | test | R-31 |
 | `v2-publish.generate.feature` | 29 (4 outlines) | test | R-28, R-31, R-32 |
 
-## 24. Revisions: publish, preview, history, rollback (R-05, R-32, R-33, R-34, R-38) · 144 scenarios [auto]
+## 24. Revisions: publish, preview, history, rollback (R-05, R-32, R-33, R-34, R-38) · 145 scenarios [auto]
 
 The v2 (current) publish model.
 
@@ -433,7 +433,7 @@ The v2 (current) publish model.
 | `revisions.service.feature` | 31 (2 outlines) | test | R-28, R-32 |
 | `revisions.snapshot.feature` | 4 | test | R-32 |
 | `revisions.start.feature` | 5 | test | R-32 |
-| `revisions.tools.service.feature` | 6 | test | R-32, R-33, R-38 |
+| `revisions.tools.service.feature` | 7 | test | R-32, R-33, R-38 |
 
 The CDN purge is checked only against the recording purger in `test-app.ts` (what was asked, and a failure switch).
 
@@ -511,7 +511,7 @@ Files in `src/shared/http/__tests__/`; `access.api.feature` is in section 10.
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
-| `origin.api.feature` | 9 (3 outlines) | test, db | R-45, R-05 (the `Origin` check with the request's scheme, and `Sec-Fetch-Site` without an `Origin`, Git Issue #68) |
+| `origin.api.feature` | 9 (3 outlines) | test, db | R-45, R-05 (the `Origin` check with the request's scheme, and the `Sec-Fetch-Site` allow-list without an `Origin`, Git Issue #68) |
 | `contract.feature` | 10 (1 outline) | test | R-41, R-05 |
 | `cors-and-security.api.feature` | 13 (1 outline) | test, db | R-45 |
 | `error-handling.feature` | 15 | test | R-41 |
@@ -551,7 +551,7 @@ active there may be unread, and the documented local setup must use containers o
 | `repositories.db.feature` | 1 | db | R-44 |
 | `repositories.service.feature` | 3 | test | R-44 |
 
-## 34. Database, migrations and operator commands (R-10, R-18, R-44, R-45, R-50) · 233 scenarios in `src/shared/db/__tests__/` [auto]
+## 34. Database, migrations and operator commands (R-10, R-18, R-44, R-45, R-50) · 234 scenarios in `src/shared/db/__tests__/` [auto]
 
 Every step file here runs in `test:db`; the non-`.db.` ones also run in `npm test`.
 
@@ -562,7 +562,7 @@ Every step file here runs in `test:db`; the non-`.db.` ones also run in `npm tes
 | `cli.service.feature` | 26 (8 outlines) | test, db | R-44 |
 | `client.db.feature` | 10 | db | R-44 |
 | `copy-bundle.service.feature` | 7 (1 outline) | test, db | R-50 |
-| `copy-commands.service.feature` | 7 (3 outlines) | test, db | R-50 |
+| `copy-commands.service.feature` | 8 (3 outlines) | test, db | R-50 |
 | `copy-export.service.feature` | 9 | test, db | R-50 |
 | `copy-load.service.feature` | 13 (1 outline) | test, db | R-50 |
 | `copy-plan.service.feature` | 7 (2 outlines) | test, db | R-50 |
@@ -819,4 +819,4 @@ Skipped or focused tests (`.skip`, `.only`) and placeholder scenarios are blocke
 - 2026-12-14 — George Dzavashvili — Git Issues #70 and #84 (review of #101): section 34 counts `rollback.db.feature`'s two new scenarios for the down of `0034_session-token-expiry` (42 in the file, 232 in the section) and says why seeded rollbacks past 0034 clear the seed's token ends.
 - 2026-12-14 — George Dzavashvili — Git Issue #38 (review of #101): section 1's scenario lines are 2866 (2863 at the `6af7a60` merge plus this pull request's three new scenarios), counted as the earlier rows were; 265 feature files and 423 outlines are unchanged.
 - 2026-12-14 — George Dzavashvili — Git Issues #70 and #84 (review of #101): section 42 records that the 36 failing `test:db` tests are fixed; CI's `test-db` on #101 passed 2515 of 2515.
-- 2026-12-14 — George Dzavashvili — Review fixes for the work merged on 11 December: R-01 to R-50 in the introduction; recounted, with the document's own method, `origin.api` (9; section 31), `session.api` (24; section 7 now 94), `copy-commands.service` (7; section 34 now 233), `boot-check.service` (11; section 35 now 61), `revisions.mcp` (8; section 24 now 144), `requirements.mcp` (19; section 19 now 84) and `developer-spec.samples` (9; section 29 now 32); section 1 counts 2876 scenario lines of which 424 outlines; the R-38 row names the snapshot author rule for an editor's `edit` token.
+- 2026-12-14 — George Dzavashvili — Review fixes for the work merged on 11 December: R-01 to R-50 in the introduction; recounted, with the document's own method, `origin.api` (9; section 31), `session.api` (24; section 7 now 94), `copy-commands.service` (8; section 34 now 234), `boot-check.service` (11; section 35 now 61), `revisions.mcp` (8) and `revisions.tools.service` (7; section 24 now 145), `requirements.mcp` (19; section 19 now 84) and `developer-spec.samples` (9; section 29 now 32); section 1 counts 2878 scenario lines of which 424 outlines; the R-38 row names the snapshot author rule for an editor's `edit` token.
