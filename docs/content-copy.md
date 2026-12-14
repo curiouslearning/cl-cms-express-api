@@ -1,5 +1,22 @@
 # Copying content between environments
 
+> **Not yet cleared to run against production.** An independent review (Git Issue #84) found the problems below.
+> Until each is fixed or accepted in writing, use these tools only for trials into throwaway databases and buckets.
+>
+> - [ ] (a) `app_content_versions.resolved` keeps the source environment's API origin in every `...Url`, so copied
+>   gameplay documents point at test.
+> - [ ] (b) Nothing ties the object stores (`OBJECT_STORE_DRIVER`, `GCS_CMS_BUCKET`, `GCS_CONTENT_BUCKET`) to the marked
+>   database, and the reports do not name them: a load with the `local` driver or the wrong buckets still verifies
+>   "ok".
+> - [ ] (c) The requirement lists (`engine_requirement_versions`, `requirement_activations`) are left behind, so on the
+>   target every app checks as `no-requirements` and the published `assets` differ from the source.
+> - [ ] (d) `copy-verify` compares row counts and file bytes, not row contents.
+> - [ ] (e) The Postgres test seeds about 3 of the 25 moved tables, and no test runs export → load → verify end to end.
+> - [ ] (f) File uploads run inside the database transaction.
+> - [ ] (g) The export reads the tables in separate statements, not from one snapshot.
+> - [ ] (h) The runbook lacks the container command with a bundle volume, the API restart after the load, an undo, and
+>   what to do when the commit's outcome is unknown (the ambiguous-commit case).
+
 Spec 084 (Git Issue #84, requirement R-50). A **recipe, not a sync**: export one environment's content into a
 **bundle**, load the bundle into an **empty** environment (a dry run first), then **verify** the target against the
 bundle. It is built for the move from test to prod at cutover (see `docs/prod-cutover-runbook.md`) and works between
@@ -32,8 +49,9 @@ writes them.
 
 Stays behind: `users` (staff are invited by hand), `sessions`, `mcp_tokens`, `mcp_oauth_*`, `upload_claims`,
 `pending_pack_deletions`, `previews`, `revisions` (the target publishes its own), `publishing_state` and `manifests`
-(old model), `engine_requirement_versions` and `requirement_activations` (the CLT-129 POC; not in the issue's list:
-re-import requirements on the target if it needs them).
+(old model), `engine_requirement_versions` and `requirement_activations`. The requirement lists are not a leftover
+proof of concept: the language asset set and Publish read them. Leaving them behind is an open finding ((c) above), not
+a choice; until it is fixed, re-import the requirements on the target before any Publish.
 
 QA data: test has no marker for it. Name each QA language with `--exclude-language <code>`; the language and every
 row and file that belongs to it (its library, gameplay documents, packs, app overrides) stay behind.
@@ -74,10 +92,11 @@ whose row says its pack is extracted but whose `manifest.json` is gone counts as
 | Check | Exit |
 |---|---|
 | flags | 2 |
+| `--deployment` names the target's marker (a marked database needs it; an unmarked one refuses it, and the message asks whether it is the right database or not migrated yet, since `migrate` writes the marker) | 5 |
+| the target's schema is at this image's head | 6, 7 |
 | `bundle.json` valid, every table and file checksum matches | 1 |
-| `--deployment` names the target's marker (a marked database needs it; an unmarked one refuses it) | 5 |
 | the target is not the deployment the bundle came from | 5 |
-| the target's schema is at this image's head, and that head is the bundle's | 6, 7 |
+| the target's head is the bundle's | 7 |
 | every moved table on the target is empty | 8 |
 | no bundle file is in a target store with other bytes | 8 |
 

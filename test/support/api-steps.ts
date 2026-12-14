@@ -603,6 +603,15 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     await send(method, url, body, value, cookie, headers);
   });
 
+  // Git Issue #68 review: the request arrived over HTTPS at a proxy (X-Forwarded-Proto, honoured with trust proxy).
+  when(/^I (POST|PATCH|PUT) "([^"]*)" from origin "([^"]*)" to host "([^"]*)" forwarded as (https|http) with:$/, async (method: string, url: string, origin: string, host: string, proto: string, body: string) => {
+    await send(method, url, body, origin, cookie, { Host: host, 'X-Forwarded-Proto': proto });
+  });
+
+  when(/^I (POST|PATCH|PUT) "([^"]*)" with the header "([^"]*)" set to "([^"]*)" and the body:$/, async (method: string, url: string, name: string, value: string, body: string) => {
+    await send(method, url, body, undefined, cookie, { [name]: value });
+  });
+
   when(/^I sign in from origin "(.*)" with:$/, async (origin: string, body: string) => {
     await send('POST', '/api/session', body, origin);
   });

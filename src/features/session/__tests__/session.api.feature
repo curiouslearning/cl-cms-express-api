@@ -189,6 +189,16 @@ Feature: Session API
     Then the response status should be 200
     And no session cookie should be set
 
+  Scenario: A public mount never renews the session, /api/me does (Git Issue #70 review)
+    Given I sign in with a session as an editor
+    And my session was last renewed 2 hours ago
+    When I GET "/api/public/developer-spec"
+    Then the response status should be 200
+    And no session cookie should be set
+    When I GET "/api/me"
+    Then the response field "authenticated" should equal true
+    And the session cookie should last 14 days
+
   Scenario: An ended session is anonymous and is deleted (spec 070)
     Given I sign in with a session as an editor
     And my session ended 1 minute ago

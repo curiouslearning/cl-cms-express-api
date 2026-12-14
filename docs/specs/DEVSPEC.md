@@ -1,7 +1,7 @@
 # DEVSPEC — Curious Learning CMS (API)
 
-**Status:** v0.12 (CI on pull requests into develop) · **Last updated:** 2026-12-14
-**Trace targets:** PRD v0.11 (R-01…R-50) · UISPEC v0.1 · TESTSPEC v0.13
+**Status:** v0.13 (review fixes for the work merged on 11 December) · **Last updated:** 2026-12-14
+**Trace targets:** PRD v0.12 (R-01…R-50) · UISPEC v0.1 · TESTSPEC v0.14
 
 This document is the source of truth for how the CMS API (`cl-cms-express-api`) behaves: its stack, configuration,
 access model, stored data, every feature's routes and rules, the formats outside systems depend on, and how it is
@@ -197,7 +197,9 @@ checks it stays in step with `env.ts` and `.env.example`.
    does not stop start-up).
 7. Postgres mode: write the deployment marker (`cms_deployment.marker`) when `CMS_DEPLOYMENT` is set. Any failure in
    steps 6 and 7 in Postgres mode logs one line and exits 1.
-8. Listen on `PORT`; log `server listening` with port, `NODE_ENV`, data source and auth provider.
+8. Listen on `PORT`; log `server listening` with port, `NODE_ENV`, data source and auth provider. A listen error
+   (port in use, no permission), which Express 5 passes to the listen callback, logs `start-up failed` with the reason,
+   closes the database pool and exits 1 (Git Issue #74).
 
 ### 5.2 Shutdown (`src/shared/runtime/shutdown.ts`)
 
@@ -225,8 +227,10 @@ checks it stays in step with `env.ts` and `.env.example`.
 7. Global JSON parser, 100 kB, skipped for mounts with their own limit (`/api/apps`, `/api/mcp`; matched ignoring
    case).
 8. Rate limiters (section 6.5).
-9. Session renewal (section 9.2): every `/api` request except `/api/session`, without an `Authorization` header and
-   (in tests) without the test header, that carries the session cookie.
+9. Session renewal (section 9.2): every `/api` request outside the public mounts (`/api/me` excepted: it renews),
+   without an `Authorization` header and (in tests) without the test header, that carries the session cookie. Public
+   mounts (`/api/session`, the any-origin public reads, previews, OAuth) never renew, so their responses, which may be
+   cached, never carry a `Set-Cookie` (Git Issue #70).
 10. Each mount: disabled mounts answer 404 before any guard; otherwise guards for its access level (for `signed-in`
    and `session`: `requireAuth`, the `Origin` check of section 6.3, then `requireSession` for `session`), `beforeBody`
    handlers, its own JSON parser, then the router.
@@ -294,10 +298,13 @@ The contract test (`src/shared/http/__tests__/contract.feature`) fails when this
 
 - **Origin check** (`src/shared/http/origin-check.ts`, Git Issue #68): on `signed-in` and `session` mounts, a `POST`,
   `PUT`, `PATCH` or `DELETE` made with a `session` credential (the test header counts) and carrying an `Origin` header
-  is refused with 403 `FORBIDDEN` "This change must come from the CMS's own site" unless the origin is trusted: its
-  host equals the request's `Host`, it is the `PUBLIC_API_BASE` origin, or CORS allows it (section 6.7: `CORS_ORIGINS`,
-  and localhost outside production). `Origin: null` and unparsable values are untrusted. A missing `Origin`, reads and
-  bearer tokens are not checked. Public mounts (`/api/session`, `/api/oauth`, previews) are not checked.
+  is refused with 403 `FORBIDDEN` "This change must come from the CMS's own site" unless the origin is trusted: it
+  equals the request's own origin, `${req.protocol}://${Host}` (the scheme honours `TRUST_PROXY`, so behind the load
+  balancer it is `https`, and `http://<host>` is not trusted by the HTTPS API), it is the `PUBLIC_API_BASE` origin, or
+  CORS allows it (section 6.7: `CORS_ORIGINS`, and localhost outside production, which keeps plain-http local
+  development working). `Origin: null` and unparsable values are untrusted. Without an `Origin`, `Sec-Fetch-Site` is an
+  allow-list: absent, `same-origin` or `none` passes, any other value is refused the same way; a change with neither header, reads and bearer tokens are not
+  checked. Public mounts (`/api/session`, `/api/oauth`, previews) are not checked.
 
 ### 6.3.1 What a bearer token can change (Git Issue #83)
 
@@ -317,6 +324,16 @@ still make under a `signed-in` mount, and when they reach the apps:
 The last two rows are an open decision (Git Issue #83): closing them needs either session-only writes there, which
 would remove MCP tools R-15, R-24 and R-38 require, or public URLs served from published snapshots. They are not
 changed.
+
+Two more paths the first inventory missed are also **open decisions, not settled** (Git Issue #83 review); nothing
+about them has changed:
+
+- **Uploads**: `POST /api/content-items` has no role guard (any signed-in caller, a token included, may upload), and
+  an upload extracts its pack and icon to the public content store (`static/packs/<id>/`, `static/icons/<id>.png`)
+  at once, before any Publish. The paths are new and create-only and no published file names them until a Publish,
+  but the files are public from the upload on.
+- **Rebuild requests**: a token's write that calls `onChange` still schedules an old-model rebuild through
+  `publishing.scheduleRebuild` (`publishing.service.ts`), although the rebuild request route itself is session-only.
 
 ### 6.4 Roles and token caps
 
@@ -369,7 +386,7 @@ Every limited response carries `RateLimit-Limit`, `RateLimit-Remaining`, `RateLi
   `/api/public/developer-spec`): `Access-Control-Allow-Origin: *` without credentials, exposing
   `X-Content-Schema-Version`, preflight methods `GET, OPTIONS`.
 - A preflight (an OPTIONS request with `Access-Control-Request-Method`) ends with 204. Any other OPTIONS request goes on to the router.
-- The same origin rule (plus the request's own host and `PUBLIC_API_BASE`) decides the `Origin` check on signed-in
+- The same origin rule (plus the request's own origin, scheme included, and `PUBLIC_API_BASE`) decides the `Origin` check on signed-in
   changes (section 6.3).
 
 ### 6.8 Logging
@@ -574,7 +591,8 @@ Folder `src/features/session`. Mounts `/api/me` and `/api/session` (public).
   has passed (or, when `expires_at` is null, 14 days after `created_at`) resolves to nobody and its row is deleted.
 - **Renewal on use**: the renewal middleware (`session.renewal.ts`, section 6.1 step 9) calls `renew(id)`, which moves
   a valid session's end to now + 14 days when the stored end is at least an hour (`RENEW_AFTER_MS`) short of that, and
-  then sends the cookie again with a fresh `Max-Age`. An ended, unknown or removed session is never renewed.
+  then sends the cookie again with a fresh `Max-Age`. An ended, unknown or removed session is never renewed. Public
+  mounts other than `/api/me` never renew (section 6.1 step 9).
   `setExpiresAt` updates only an existing row, so a sign-out racing a renewal stays signed out.
 - A session also ends on sign-out, on removal of its user (all their sessions are deleted), or when its user is
   re-added (older sessions fail the creation-time check).
@@ -815,7 +833,8 @@ case-insensitive NFC substring); `tag` (max 40, exact, words only); `audio` (`mi
   fingerprints; if it equals the latest snapshot's, that snapshot is returned with `unchanged: true` and nothing is
   stored. Id `<lang>-<YYYY-MM-DD>.<n>` (UTC day, never before the latest snapshot's day; `n` counts within the day).
   Items are copies of the registry rows sorted by type and key. Snapshots are immutable. `createdBy` is shown only to
-  editors on REST, and on MCP to `edit` tokens (never `upload` tokens), whatever the owner's role.
+  editors: on REST to the editor roles, and on MCP by the registry's rule, to an `edit` token whose owner has an
+  editor role (never an `upload` token, nor an `edit` token owned by a contributor) (Git Issue #70 review).
 - Counts: `liveCounts` (used by languages) counts graphemes, phonemes, words and sentences from the registry;
   `countForLanguage` counts syllables, sentences and UI text; the summary counts come from the sources and include
   syllables and UI text (whose `missingAudio` is always 0).
@@ -1187,7 +1206,9 @@ Folder `src/features/requirements`. Mount `/api/requirements` (signed-in). Every
   items, `failingTotal` and `failingTruncated`; per asset type `short` (summed over its rules), `missingAudio` and
   `failingItems` (distinct item keys); and the language's app entry for the game (`appKey`, `appId`, `state`,
   `visible`, `problems`) through an `appOf(language, appKey)` port that `src/app.ts` wires to the spec 029 builder, or
-  null. No rule checks images. Its answers follow the asset-set rule still being settled in issue #72.
+  null when the language has no app with exactly that key (`<engine>` or `<engine>:<book>`): an engine-level call on
+  a book engine (`crwp`) is null even when the language has its book apps, so callers pass `coreSlug` for a book
+  engine. Each rule keeps `allMustPass`; `missingAudio` counts items not fully recorded. No rule checks images.
 
 ## 21. Language apps (R-29, R-30)
 
@@ -1411,9 +1432,14 @@ deps object (with one shared `createV2Validator()`) for the routes and the MCP t
   `users.findByEmail`, removed users included; null for an unknown email), never the email; `languages` = each language
   file of the live revision (`{ revision, appIds }`) and each language the preview adds, by code, with `pendingChange`;
   `pending` = `GET /preview`'s body. A preview `AppError` (422 `V2_INVALID_FILE`) gives `pending: null` and
-  `pendingError {code, message}`. Optional `language` narrows `languages`, `changes` and `problems`; a code that is
-  neither in the languages table, nor live, nor in the pending changes is `NOT_FOUND` (a deleted language that is still
-  live is answered). No write tool: Publish and rollback stay session-only.
+  `pendingError {code, message}`. `live` is the last successful Publish or rollback; a later failed attempt may have
+  left newer language files in the bucket. `pendingChange` is null for no change or when `pendingError` is set.
+  Optional `language` narrows `languages`, `changes` and `problems` (`summary`, `anythingToPublish` and `comparedTo`
+  stay global); a known language that is neither live nor pending is one entry `{langCode, live: null,
+  pendingChange: null}`; a code that is neither in the languages table, nor live, nor in the pending changes is
+  `NOT_FOUND` (a deleted language that is still live is answered). Every list (`live.warnings`, `languages`, each `live.appIds`,
+  `pending.changes`, each change's `apps` and `order`, `pending.problems`) is capped at `maxItems` (1 to 200, default
+  50) with `…Total` and `…Truncated` (Git Issue #85 review). No write tool: Publish and rollback stay session-only.
 
 ## 26. Publishing: delivery status (old model) (R-37)
 
@@ -1720,13 +1746,17 @@ Postgres mode, `database` (`select 1`). Each reports `ok` or `failed`; details g
 ### 33.1 Content copy (R-50)
 
 `src/shared/db/copy/` with the commands in `src/shared/db/copy-commands.ts`; operator guide `docs/content-copy.md`,
-cutover steps `docs/prod-cutover-runbook.md`.
+cutover steps `docs/prod-cutover-runbook.md`. **Not yet cleared to run against production**: both documents open with
+the open review findings of Git Issue #84 (source API origins kept in `app_content_versions.resolved`, object stores
+not tied to the marked database, requirement lists left behind, a verify that compares counts and bytes only, thin
+Postgres tests, file uploads inside the transaction, no single read snapshot, runbook gaps).
 
 - **Plan** (`copy-plan.ts`): 25 moved tables in load order, each with how a row belongs to a language (its column, or
   its parent row: `grapheme_sounds`, `word_segments`, `library_snapshot_items`, `app_content_versions`,
   `app_content_references`) and its uploads-store key columns; 14 tables left behind with their reasons (users,
   sessions, MCP tokens and OAuth, upload claims, pending pack deletions, previews, revisions, publishing state,
-  manifests, requirements). A test fails when a schema table is in neither list.
+  manifests, requirements). A test fails when a schema table is in neither list. Leaving the requirement lists
+  behind is an open finding (Git Issue #84), not a design choice: the language asset set and Publish read them.
 - **Files**: uploads-store keys of moved rows; per moved content item `static/packs/<id>/` and
   `static/icons/<id>.png` in the content store. Never `static/v2/`.
 - **Bundle** (`bundle.ts`): `bundle.json` (format `cl-cms-content-bundle` v1, Zod-validated; source deployment and
@@ -1736,7 +1766,9 @@ cutover steps `docs/prod-cutover-runbook.md`.
   implementation for tests; Postgres (`tables.postgres.ts`): `row_to_json` to read, `json_populate_recordset` with
   `overriding system value` to write, `setval` on every serial or identity sequence, and
   `pg_try_advisory_xact_lock(hashtext('cl-cms:copy-load'))` for the whole transaction.
-- **Load order of work**: checksums, deployment, source deployment, head, empty target, file conflicts; then (with
+- **Load order of work**: deployment marker, the target's schema head, checksums, source deployment, the bundle's
+  head, empty target, file conflicts (the marker comes first so a wrong database says so, and an unmarked target given
+  `--deployment` is asked whether it is migrated yet, Git Issue #84); then (with
   `--apply`) one transaction: empty again, files create-only (public ones `public, max-age=31536000, immutable`),
   rows in chunks of 500, counters. A failure rolls the rows back and lists the files written.
 
@@ -1763,10 +1795,11 @@ build), starts `node dist/server.js` with `NODE_ENV=production`, `DATA_SOURCE=mo
 `ALLOW_MOCK_AUTH=true`, `MCP_ENABLED=true`, uploads in a temporary folder and `ENV_FILE` pointing at no file, with
 `PORT=$BOOT_CHECK_PORT` (default 5719, at most 65535), from the repository root. It polls `/health/live`, then
 `/health/ready`, at `127.0.0.1` every 0.5 s (2 s per request) until each answers 200, giving up after at least
-`BOOT_CHECK_TIMEOUT_SECONDS` (default 60; whole seconds, so less than one more) for both; then sends SIGTERM and
-requires exit 0. It fails, printing the server's output, when the build fails, the server exits early, a path is not
-200 in time, or the shutdown is not clean; it always stops the server and removes its temporary folder. It runs the
-same way locally.
+`BOOT_CHECK_TIMEOUT_SECONDS` (default 60; whole seconds, so less than one more) for both; then requires the server
+to be still running (`kill -0`), sends SIGTERM and requires exit 0 within `BOOT_CHECK_STOP_SECONDS` (default 15; then
+SIGKILL and fail). It fails, printing the server's output, when the build fails, the server exits early (also after
+both paths answered), a path is not 200 in time, or the shutdown is not clean or not in time; it always stops the
+server and removes its temporary folder. It runs the same way locally.
 
 ### 34.2 After a push to `main`
 
@@ -1802,7 +1835,8 @@ option (`docs/deploy.md`).
 - Publishing, promoting, demoting, uploading packs, managing users or tokens, schema versions or requirements versions
   through MCP, and approving UI text.
 - Delivering UI text to phones: the export is a file a developer adds to the parent app (R-49).
-- Server-side session expiry, token expiry, OAuth refresh-token reuse detection.
+- OAuth refresh-token reuse detection, and an absolute cap on a session's lifetime (sessions and tokens expire
+  server-side since Git Issue #70: section 9.2 and 11.2).
 - A separate audit log (R-42): who and when are per-table fields.
 - Production and dev environments; only test builds and deploys. The content copy (R-50) is built and tested on
   mocks; its first real run (test into prod) is done by a person.
@@ -1845,3 +1879,4 @@ option (`docs/deploy.md`).
   documents add to a language's asset set). No new route, table or tool.
 - 2026-12-14 — George Dzavashvili — Git Issue #38: section 34.1 says pull requests into `develop` run the same four checks as those into `main`, that the checks are required on `main` only, and that nothing is published or deployed from `develop`.
 - 2026-12-14 — George Dzavashvili — Git Issue #38 (review of #101): section 34.1 no longer says the checks are required on `main` by branch protection; it says they must be green before a merge into `main` or `develop` and that GitHub enforces this on neither branch today.
+- 2026-12-14 — George Dzavashvili — Review fixes for the work merged on 11 December (Git Issues #68, #70, #74, #83, #84, #85, #86): the `Origin` check compares the scheme and, without an `Origin`, accepts only a `Sec-Fetch-Site` of `same-origin` or `none` (sections 6.1, 6.3, 6.7); public mounts other than `/api/me` do not renew the session (6.1, 9.2); snapshot authors on MCP only for an editor's `edit` token (14.2); uploads and rebuild requests recorded as open token-write decisions (6.3.1); the copy's open findings, check order and requirement lists (33.1); a listen error closes the database and exits 1, and the boot check requires a running server and bounds its stop (5.1, 34.1); `revisions_get_status` caps (its warnings included) and wording (25.5); `requirements_list_missing` without the #72 caveat, with `app`, `allMustPass` and `missingAudio` described (20.2); session and token expiry leave the not-built list (35).
