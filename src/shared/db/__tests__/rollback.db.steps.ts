@@ -320,6 +320,12 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     await db().execute(sql`delete from users`);
   });
 
+  and('the MCP tokens are removed', async () => {
+    // Git Issue #70: the seeded tokens have an end date, guarded by the down of 0034_session-token-expiry; without
+    // tokens it holds no data, so a scenario that rolls back past 0034 sees only its own migration's guards.
+    await db().execute(sql`delete from mcp_tokens`);
+  });
+
   and('the seeded schema versions and activations are removed', async () => {
     // Spec 017: the seed holds Feed The Monster's version 1 (app_schema_versions, app_schema_activations and the
     // apps.active_schema_id pointer) and the starter's content version (app_content_versions, app_contents.synced_at),
@@ -336,6 +342,19 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
 
   and(/^the language "(.*)" has (status|script|direction) "(.*)"$/, async (code: string, column: string, value: string) => {
     await db().execute(sql`update languages set ${sql.identifier(column)} = ${value} where code = ${code}`);
+  });
+
+  then(/^the default of the column "(.*)\.(.*)" should be "(.*)"$/, async (table: string, column: string, expected: string) => {
+    // Git Issue #73: the down of 0035 only moves languages.status's default back.
+    const result = await db().execute<{ column_default: string | null }>(
+      sql`select column_default from information_schema.columns where table_schema = 'public' and table_name = ${table} and column_name = ${column}`,
+    );
+    expect(result.rows[0]?.column_default).toBe(expected);
+  });
+
+  and(/^the language "(.*)" should still have status "(.*)"$/, async (code: string, status: string) => {
+    const result = await db().execute<{ status: string }>(sql`select status from languages where code = ${code}`);
+    expect(result.rows[0]?.status).toBe(status);
   });
 
   and(/^a content item records an extracted pack of (\d+) bytes$/, async (bytes: string) => {

@@ -51,7 +51,7 @@ None: no dependency or configuration.
 **Why first**: its commit moves `rollback.db` and `scripts.db` to the new head, so the later commits' Postgres runs
 don't carry `develop`'s stale head expectations (research R8).
 
-- [ ] T001 [US3] Default `languages.status` to `draft` (FR-008, FR-009). Commit type `fix`.
+- [X] T001 [US3] Default `languages.status` to `draft` (FR-008, FR-009). Commit type `fix`.
   - Before writing: check whether `develop` has fixed its 36 failing Postgres tests; if so, merge `origin/develop`
     first.
   - Test first: `src/features/languages/__tests__/languages.defaults.db.feature` (and its steps): a row written without
@@ -65,6 +65,11 @@ don't carry `develop`'s stale head expectations (research R8).
     rolled-back lists start `0035_language-status-draft, 0034_session-token-expiry, 0033_ui_texts, …`; a scenario that
     rolls `0035` back and applies it again (default `active`, then `draft`, no flag). The old usage-line row
     (#95) is left unless Bernhard asks.
+  - Older test problems this brings out (Bernhard's yes, 2026-12-14): every seeded scenario that rolls back past
+    `0034` first removes the seeded MCP tokens (new step "the MCP tokens are removed"), whose end dates (#70) the
+    down of `0034` guards; `migrations.service.feature` asks every committed down to be reversible, no longer to
+    name at least one guard (a guard is still needed for whatever a down destroys, which the same scenario's
+    check enforces).
   - `docs/migrations.md`: the new migration and its down.
 
 ## Phase 3: User Story 1 - The app's schema fetch time is right on every path (P1)
