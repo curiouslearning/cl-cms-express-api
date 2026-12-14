@@ -107,7 +107,7 @@ manifests of the apps to install, then the pack files and the icons.
 | `languages[].code` | The language code: lower-case letters, digits and hyphens. It names the language's file. |
 | `name`, `nativeName`, `englishName` | The display name, the name in the language itself, and the name in English. |
 | `script`, `direction` | The writing system, and `ltr` or `rtl`. |
-| `appCount` | How many apps the language's file lists (1 or more). |
+| `appCount` | How many apps the language's file listed when this index was written (1 or more). Informational: count `apps[]` yourself (section 9.2). |
 
 - A language is listed only when staff have made it active **and** it has at least one app ready to ship.
 - The list is sorted by `englishName`, ignoring upper/lower case and accents, then by `code`. Show it in this order or
@@ -458,6 +458,10 @@ the samples list them engine, core, lang: find each pack by its `kind`, never by
   id each time, and never change.
 - Because the JSON files may be cached for up to 60 seconds, you may see a new `index.json` with an older language
   file, or the other way round, for a short time.
+- After a failed publish, the language files can be newer than `index.json` until the next successful publish. A fresh
+  install then shows newer content than the CMS calls live (the CMS's live revision is the last successful publish).
+- So `appCount` in `index.json` can disagree with the language file you read: count `apps[]` in the language file
+  yourself rather than trust `appCount`.
 
 ### 9.3 Noticing a change without downloading again
 
@@ -465,11 +469,12 @@ the samples list them engine, core, lang: find each pack by its `kind`, never by
 
 1. Fetch `static/v2/index.json`. If its `revision` equals the one you last applied, nothing was published: stop.
 2. For each language the user has, fetch its file and compare its `revision` with the index's:
-   - **Lower**: an older copy (the 60-second cache, or a publish still writing). Keep what you have and try again a
-     little later.
-   - **Higher**: a publish wrote the language files and then failed before writing the index. The file can stay like
-     this until the next successful publish, and it is safe to use: before writing anything, the CMS checked that every
-     pack and icon it names exists. Use it.
+   - **Lower**: an older cached copy (the 60-second cache, section 9.1). Keep what you have and try again a little
+     later. A publish never causes this: it writes the language files before the index.
+   - **Higher**: a publish is still writing (its language files are written, its index not yet), or a publish wrote
+     the language files and then failed before writing the index. After a failure the file can stay like this until
+     the next successful publish, and it is safe to use: before writing anything, the CMS checked that every pack and
+     icon it names exists. Use it.
 3. For each app, compare the pack ids with the ones you installed. **The same pack id means the same files**: do not
    download them again. A new pack id means new files: fetch its manifest and its files.
 4. Compare `title`, the app order and the other app fields, and update them; they cost no download.
