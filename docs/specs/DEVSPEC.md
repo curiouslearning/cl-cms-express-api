@@ -1,7 +1,7 @@
 # DEVSPEC — Curious Learning CMS (API)
 
-**Status:** v0.11 (requirements rules) · **Last updated:** 2026-12-11
-**Trace targets:** PRD v0.11 (R-01…R-50) · UISPEC v0.1 · TESTSPEC v0.12
+**Status:** v0.12 (CI on pull requests into develop) · **Last updated:** 2026-12-14
+**Trace targets:** PRD v0.11 (R-01…R-50) · UISPEC v0.1 · TESTSPEC v0.13
 
 This document is the source of truth for how the CMS API (`cl-cms-express-api`) behaves: its stack, configuration,
 access model, stored data, every feature's routes and rules, the formats outside systems depend on, and how it is
@@ -1744,7 +1744,7 @@ cutover steps `docs/prod-cutover-runbook.md`.
 
 From `.github/workflows/ci.yml`, `.github/workflows/dev.yml`, `scripts/ci/`, `Dockerfile` and `docs/deploy.md`.
 
-### 34.1 Checks (pull requests into `main`, and pushes to `main`)
+### 34.1 Checks (pull requests into `main` or `develop`, and pushes to `main`)
 
 | Job | Does |
 |---|---|
@@ -1753,7 +1753,9 @@ From `.github/workflows/ci.yml`, `.github/workflows/dev.yml`, `scripts/ci/`, `Do
 | `ci-scripts` | `bash -n` and `shellcheck` on `scripts/ci/*.sh` |
 | `workflows` | `actionlint` and `zizmor` on `.github` |
 
-The four are the required status checks on `main`. Actions are pinned by commit; workflow permissions default to none.
+Pull requests into `develop` run the same four checks as pull requests into `main`. The four are the required status
+checks on `main` only (branch protection). Nothing is published or deployed from a pull request or from `develop`:
+the jobs of 34.2 run only on a push to `main`. Actions are pinned by commit; workflow permissions default to none.
 
 **Boot check** (`scripts/ci/boot-check.sh`, R-45, constitution Principle VI): runs `npm run build` (the job's only
 build), starts `node dist/server.js` with `NODE_ENV=production`, `DATA_SOURCE=mock`, `AUTH_PROVIDER=mock`,
@@ -1840,3 +1842,4 @@ option (`docs/deploy.md`).
 - 2026-12-11 — Bernhard Cena — Requirements rules (Git Issue #72): sections 20.1 and 20.2 (reading a list or a version
   and activating one now name an unknown engine or book, like the other requirements routes) and 22 (what gameplay
   documents add to a language's asset set). No new route, table or tool.
+- 2026-12-14 — George Dzavashvili — Git Issue #38: section 34.1 says pull requests into `develop` run the same four checks as those into `main`, that the checks are required on `main` only, and that nothing is published or deployed from `develop`.
