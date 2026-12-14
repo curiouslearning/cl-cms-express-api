@@ -23,8 +23,12 @@
 >   first, create-only, outside any transaction; then the rows in one transaction.
 > - [x] (g) The export reads the tables in separate statements, not from one snapshot. **Fixed** (Git Issue #105):
 >   the export reads every moved table in one read-only, repeatable-read snapshot, in UTC.
-> - [ ] (h) The runbook lacks the container command with a bundle volume, the API restart after the load, an undo, and
->   what to do when the commit's outcome is unknown (the ambiguous-commit case).
+> - [x] (h) The runbook lacks the container command with a bundle volume, the API restart after the load, an undo, and
+>   what to do when the commit's outcome is unknown (the ambiguous-commit case). **Fixed** (Git Issue #105): see
+>   "Running the commands", steps 4a and 5a, "When the commit's outcome is unknown" and "Undo" below.
+>
+> The tools stay limited to trials until the fixes have passed a trial into throwaway databases and buckets and the
+> review of Git Issue #105 accepts them; then this notice is removed.
 
 Spec 084 (Git Issue #84, task M3 of the Cutover Plan's Data migration tab). Done once, by a person, after prod exists
 (#50). The tools and the verify report are described in `docs/content-copy.md`; read it first.
@@ -40,13 +44,29 @@ Before starting:
   Cloud SQL settings), `GCS_CMS_BUCKET` and `GCS_CONTENT_BUCKET`, and run `node dist/db.js status`: its `deployment:`
   line must name the environment you mean.
 
+### Running the commands
+
+The image carries the db CLI; run each command as the stack's one-off `migrate` container on that environment's VM
+(the pattern of `docs/deploy.md`), with the bundle folder mounted at `/bundle` (writable by the image's user `node`,
+uid 1000). Below, `$DB` stands for:
+
+```sh
+cd /mnt/data/stack && sudo docker compose --project-directory . -f compose.yaml --env-file versions.env --env-file /run/cl-cms/stack.env --profile migrate run --rm --no-deps -T -v /mnt/data/copy-bundle:/bundle migrate node dist/db.js
+```
+
+so step 2 is `$DB copy-export --out /bundle/content ...`, and every `<bundle>` below is `/bundle/content`. The
+container has the environment's own settings (`DATABASE_URL`, `OBJECT_STORE_DRIVER`, the buckets, `PUBLIC_API_BASE`).
+`--api-base` may be left out where `PUBLIC_API_BASE` is set; give it anyway, so the command line says what it expects.
+
 | # | Step | Command or page | Check | If it fails |
 |---|---|---|---|---|
 | 1 | **Freeze test**: tell staff authoring stops; no uploads, edits or publishes until step 10. | message to staff | Nobody is editing (ask). | Wait. A change after step 2 is lost on prod. |
 | 2 | **Export test.** | `node dist/db.js copy-export --out <bundle> --exclude-language <qa>... --api-base <test API base>` with test's settings | Exit 0; the report's last line counts rows and files and shows `0 missing`. | Exit 1 with missing files: find out why (a file deleted by hand?). Fix test, or re-run with `--allow-missing` only if the files are truly gone, and note them. Exit 2: wrong folder or language code. |
 | 3 | **Move the bundle** to where the prod command runs (a private bucket or the operator's machine). | `gcloud storage cp -r` | The folder has `bundle.json`. | The load's checksum check catches a broken copy (step 4). |
 | 4 | **Dry run on prod.** | `node dist/db.js copy-load --bundle <bundle> --deployment prod --uploads-bucket <prod uploads bucket> --content-bucket <prod content bucket> --api-base <prod API base>` with prod's settings | Exit 0; `dry run: nothing was written` and the planned rows and files. | 1: the bundle is damaged, copy it again. 5: wrong database or `--deployment`. 6/7: migrate prod with the image test runs. 8: prod is not empty, or a bucket holds other files: stop and find out why. |
-| 5 | **Apply on prod.** | the same with `--apply` | Exit 0; `applied: ...`. | 1 with files listed: the rows were rolled back; fix the cause and run step 5 again (written files are skipped). Another load running: wait for it. |
+| 4a | **Back up prod's database** (a dump or a disk snapshot), so "Undo" has a way back. | `pg_dump` / VM disk snapshot | The backup exists and names the time. | Do not apply without it. |
+| 5 | **Apply on prod.** | the same with `--apply` | Exit 0; `applied: ...`. The files are written first, outside the transaction, then the rows in one transaction. | 1 naming a file: no row was written; fix the cause and run step 5 again (written files are skipped). 1 naming the rows: they were rolled back; the same. 8 naming a file: another writer put other bytes in prod's bucket; stop and find out why. Another load running: wait for it. Connection lost or the process killed: see "When the commit's outcome is unknown". |
+| 5a | **Restart prod's API** so its start-up work runs on the copied rows: it reconciles the development manifests and re-checks the gameplay documents. | `cd /mnt/data/stack && sudo docker compose --project-directory . -f compose.yaml --env-file versions.env --env-file /run/cl-cms/stack.env restart api` | `/health/ready` answers 200; the API log has no start-up error. | Read the log; the start-up work never fails the start, so a warning names what to look at. |
 | 6 | **Backfill packs** for items older than pack extraction (#50 lists it). | `node dist/db.js backfill-packs --deployment prod --dry-run`, then without `--dry-run` | Exit 0. | See `docs/deploy.md`. |
 | 7 | **Verify.** | `node dist/db.js copy-verify --bundle <bundle> --api-base <prod API base> > verify.txt` | Exit 0 and `verify: ok`. Attach `verify.txt` to the cutover record. | Read the `DIFFERS`, `missing` and `differs` lines; do not go on until each is explained. |
 | 8 | **Cross-check before Publish**, language by language. | Publish preview, language asset set and app list on test and prod (`docs/content-copy.md`) | Same apps, packs and problems on both. | Stop that language; fix on prod, or leave it out of the first publish. |
@@ -55,6 +75,34 @@ Before starting:
 | 11 | **Switch authoring to prod**: staff use prod's CMS from now on; test stays frozen or is reset for QA. | message to staff, web app link | Staff can open prod. | |
 | 12 | **Invite staff** on prod by hand (users do not move). | Users page on prod | Each person can sign in with the right role. | |
 | 13 | **Delete the bundle** (it holds staff emails). | `rm -r` / `gcloud storage rm -r` | Gone. | |
+
+## When the commit's outcome is unknown
+
+If the connection dropped or the process was killed while step 5 was committing, nobody knows whether the rows were
+committed. Do not guess: run the dry run (step 4) again.
+
+- **Exit 8 naming the tables**: the rows were committed. Go on with step 5a and step 7; the verify tells whether the
+  load is whole.
+- **Exit 0**: no row was written. Run step 5 again; the files already written are skipped.
+
+A load never merges into a target that holds rows, so running it again is always safe.
+
+## Undo
+
+To take a load back before prod is used (before step 9), for example when the verify finds a difference nobody can
+explain:
+
+1. Stop prod's API (`... stop api`, same compose prefix as step 5a) so nothing writes meanwhile.
+2. Empty the moved tables in one statement, as `docs/content-copy.md` lists them (27 tables), for example with
+   `psql "$DATABASE_URL" -c 'truncate table languages, graphemes, ..., language_app_overrides'`. Users, sessions, tokens
+   and the other tables that stay behind are untouched. Or restore the backup of step 4a.
+3. Remove the bundle's files from prod's buckets: the keys are the bundle's `files/uploads/...` and
+   `files/content/...` paths without that prefix (`gcloud storage rm gs://<bucket>/<key>`). Prod's buckets held no
+   packs or icons before the load, so nothing else is removed.
+4. Start prod's API (`... start api`) and run the dry run (step 4): exit 0 means prod is empty again.
+
+After step 9 (a publish), do not undo: fix forward on prod, or roll back the publish
+(`POST /api/revisions/<n>/rollback`).
 
 ## Sign-off per language
 

@@ -23,8 +23,12 @@
 >   first, create-only, outside any transaction; then the rows in one transaction.
 > - [x] (g) The export reads the tables in separate statements, not from one snapshot. **Fixed** (Git Issue #105):
 >   the export reads every moved table in one read-only, repeatable-read snapshot, in UTC.
-> - [ ] (h) The runbook lacks the container command with a bundle volume, the API restart after the load, an undo, and
->   what to do when the commit's outcome is unknown (the ambiguous-commit case).
+> - [x] (h) The runbook lacks the container command with a bundle volume, the API restart after the load, an undo, and
+>   what to do when the commit's outcome is unknown (the ambiguous-commit case). **Fixed** (Git Issue #105): see
+>   `docs/prod-cutover-runbook.md`.
+>
+> The tools stay limited to trials until the fixes have passed a trial into throwaway databases and buckets and the
+> review of Git Issue #105 accepts them; then this notice is removed.
 
 Spec 084 (Git Issue #84, requirement R-50). A **recipe, not a sync**: export one environment's content into a
 **bundle**, load the bundle into an **empty** environment (a dry run first), then **verify** the target against the

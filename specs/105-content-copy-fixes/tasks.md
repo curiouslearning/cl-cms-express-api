@@ -74,7 +74,7 @@ job runs it on the pull request, and each commit body says so.
   runs the three commands from a source marked `test` to a target marked `prod` with gcs store descriptions, memory
   stores and two API bases, and checks `verify: ok`, equal tables, rebased URLs and the active requirement version.
   `docs/content-copy.md` and the runbook: (e) fixed.
-- [ ] T008 [US7] (h) Runbook. `docs/prod-cutover-runbook.md`: the container command with a bundle volume, a backup
+- [X] T008 [US7] (h) Runbook. `docs/prod-cutover-runbook.md`: the container command with a bundle volume, a backup
   before apply, the API restart after the load, the undo, the unknown-commit case, the new flags in every step;
   `docs/content-copy.md` the same in its sections; both notices keep (a) to (h), all marked fixed, and stay.
   Scenarios: none new (documents only); lint and the document tests run.
