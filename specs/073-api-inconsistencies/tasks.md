@@ -139,7 +139,7 @@ don't carry `develop`'s stale head expectations (research R8).
 - [X] T007 Update `docs/specs/DEVSPEC.md`: 8 (the `languages` row: default `draft`; the apps row if needed), 9.1 (one
   sign-in row for both providers), 14.2 (cut, then strip), 19 (the fetch time follows the version in force), 33
   (`0035`); check the PRD (expected unchanged); version, date, change log.
-- [ ] T008 Update `docs/specs/TESTSPEC.md`: the renamed files' rows, sections 2 and 36 where they name files, the new
+- [X] T008 Update `docs/specs/TESTSPEC.md`: the renamed files' rows, sections 2 and 36 where they name files, the new
   scenarios, section 1's counts, section 42's pass count of the last gates; version, date, change log. Last, so its
   counts are final.
 
