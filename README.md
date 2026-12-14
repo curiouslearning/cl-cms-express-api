@@ -46,11 +46,12 @@ is annotated in `.env.example`; where to get each value (local and production) i
 - **Container**: `docker build -t cl-cms-api .` then `docker run -p 127.0.0.1:5713:3000 -e ALLOW_MOCK_AUTH=true cl-cms-api`.
   The image is multi-stage on `node:22-bookworm-slim` and runs as `node`, with a `HEALTHCHECK` on `/health/live`.
   Mock auth must be allowed explicitly because the image runs with `NODE_ENV=production`.
-- **CI/CD**: GitHub Actions (`.github/workflows/`) runs the gates on every pull request into `main`, including
-  `scripts/ci/boot-check.sh`, which builds, boots `dist/server.js` on the mock data source and checks `/health/live`
-  and `/health/ready` (run it locally the same way; `BOOT_CHECK_PORT` defaults to 5719). A push to `main`
-  publishes the image and asks cl-cms-infra-tofu to pin it for the test VM, whose merge deploys it. Dev and prod are
-  placeholders. How it fits: [`docs/deploy.md`](docs/deploy.md) and cl-cms-infra-tofu `docs/ENV-PIPELINE.md`.
+- **CI/CD**: GitHub Actions (`.github/workflows/`) runs the gates on every pull request into `main` or `develop`
+  (the same four checks; required on `main` only), including `scripts/ci/boot-check.sh`, which builds, boots
+  `dist/server.js` on the mock data source and checks `/health/live` and `/health/ready` (run it locally the same way;
+  `BOOT_CHECK_PORT` defaults to 5719). A push to `main` publishes the image and asks cl-cms-infra-tofu to pin it for
+  the test VM, whose merge deploys it; nothing is published or deployed from a pull request or from `develop`. Dev and
+  prod are placeholders. How it fits: [`docs/deploy.md`](docs/deploy.md) and cl-cms-infra-tofu `docs/ENV-PIPELINE.md`.
 
 | Script                 | Purpose                                         |
 | ---------------------- | ----------------------------------------------- |
