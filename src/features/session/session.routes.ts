@@ -10,7 +10,7 @@ export interface SessionRoutesOptions {
   service: SessionService;
   /** Resolves the caller without requiring one (who-am-I never answers 401). */
   auth: AuthProvider;
-  /** Which sign-in POST / offers: mock (email or role, 201) or firebase (idToken, 200). */
+  /** Which sign-in POST / offers: mock (email or role) or firebase (idToken); both answer 201 (Git Issue #73). */
   provider: AuthProviderName;
   /** Add `Secure` to the cookie (production). */
   secureCookies: boolean;
@@ -48,7 +48,7 @@ export function createSessionRouter({ service, provider, secureCookies }: Omit<S
       const { idToken } = firebaseSignInSchema.parse(req.body);
       const { sessionId, session } = await service.signInWithIdToken(idToken, cookieFrom(req));
       res.cookie(SESSION_COOKIE, sessionId, cookieOptions);
-      res.status(200).json(session);
+      res.status(201).location('/api/me').json(session);
       return;
     }
     const input = signInSchema.parse(req.body);

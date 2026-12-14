@@ -106,7 +106,7 @@ don't carry `develop`'s stale head expectations (research R8).
 
 ## Phase 5: User Story 4 - Both sign-ins answer the same way (P2)
 
-- [ ] T004 [P] [US4] Answer Firebase sign-in with 201 and `Location` (FR-010). Commit type `fix`.
+- [X] T004 [P] [US4] Answer Firebase sign-in with 201 and `Location` (FR-010). Commit type `fix`.
   - Test first, in `src/features/session/__tests__/session.firebase.api.feature`: the four successful sign-ins expect
     201 and the tenant outline's row `201`; the first also expects `Location: /api/me`. Seen failing before the change.
   - `src/features/session/session.routes.ts`: `res.status(201).location('/api/me').json(session)`.
