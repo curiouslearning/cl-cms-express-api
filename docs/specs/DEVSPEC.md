@@ -1,7 +1,7 @@
 # DEVSPEC — Curious Learning CMS (API)
 
-**Status:** v0.11 (requirements rules) · **Last updated:** 2026-12-11
-**Trace targets:** PRD v0.11 (R-01…R-50) · UISPEC v0.1 · TESTSPEC v0.12
+**Status:** v0.12 (API inconsistencies) · **Last updated:** 2026-12-14
+**Trace targets:** PRD v0.12 (R-01…R-50) · UISPEC v0.1 · TESTSPEC v0.13
 
 This document is the source of truth for how the CMS API (`cl-cms-express-api`) behaves: its stack, configuration,
 access model, stored data, every feature's routes and rules, the formats outside systems depend on, and how it is
@@ -440,7 +440,7 @@ Other http-errors style 4xx keep their status with a generic code (`UNAUTHORIZED
 
 | Table | Columns | Keys and meaning |
 |---|---|---|
-| `languages` | `code` (PK), `tag_id`, `display_name`, `display_name_native`, `language_in_english_name`, `description`, `created_at`, `status` varchar(32) default `active`, `script` varchar(32) default `Latin`, `direction` varchar(3) default `ltr` | The API always creates `draft`; the column default serves rows written by the old image |
+| `languages` | `code` (PK), `tag_id`, `display_name`, `display_name_native`, `language_in_english_name`, `description`, `created_at`, `status` varchar(32) default `draft`, `script` varchar(32) default `Latin`, `direction` varchar(3) default `ltr` | The API always creates `draft`, and since `0035` so does the column default (Git Issue #73; it was `active`) |
 | `graphemes` | `id`, `language_code`, `text`, `notes` default `''`, `image_key?`, `image_type?`, `image_fingerprint?`, `image_bytes?`, `created_at`, `updated_at` | Unique (`language_code`, `text`) |
 | `phonemes` | `id`, `language_code`, `label`, `ipa?`, `created_at`, `updated_at` | Unique (`language_code`, `label`) |
 | `grapheme_sounds` | `id`, `grapheme_id`, `phoneme_id`, `audio_key?`, `audio_type?`, `audio_fingerprint?`, `audio_bytes?`, `sort_order`, `created_at`, `updated_at` | Unique (`grapheme_id`, `phoneme_id`): a letter's sounds |
@@ -471,7 +471,7 @@ Other http-errors style 4xx keep their status with a generic code (`UNAUTHORIZED
 
 | Table | Columns | Keys and meaning |
 |---|---|---|
-| `apps` | `id`, `name`, `url`, `schema` (json mirror of the active compiled schema), `schema_version`, `schema_fetched_at?`, `active_schema_id?`, `engine_slug?`, `created_at`, `updated_at`, `created_by` | Unique `name`; unique `engine_slug` (one app per engine) |
+| `apps` | `id`, `name`, `url`, `schema` (json mirror of the active compiled schema), `schema_version`, `schema_fetched_at?`, `active_schema_id?`, `engine_slug?`, `created_at`, `updated_at`, `created_by` | Unique `name`; unique `engine_slug` (one app per engine); `schema_fetched_at` belongs to the active version, like `schema` (section 19) |
 | `app_schema_versions` | `id`, `app_id`, `revision`, `schema_version` (semver), `definition`, `compiled`, `public_schema`, `warnings`, `version_suggestion` (json), `source`, `source_url?`, `created_at`, `created_by` | Unique (`app_id`, `revision`) and (`app_id`, `schema_version`). Immutable |
 | `app_schema_activations` | `id`, `app_id`, `schema_id`, `revision`, `previous_schema_id?`, `activated_at`, `activated_by`, `seq` | Insert-only activation log |
 | `app_contents` | `id`, `app_id`, `name`, `lang_code`, `schema_version`, `data` (json mirror), `created_at`, `updated_at`, `created_by`, `updated_by`, `synced_at?` | Unique (`app_id`, `lang_code`, `name`): gameplay documents |
@@ -546,8 +546,7 @@ Folder `src/features/session`. Mounts `/api/me` and `/api/session` (public).
 | Method | Path | Success | Errors |
 |---|---|---|---|
 | GET | `/api/me` | 200 `Session` (always, never 401) | none |
-| POST | `/api/session` (mock) | 201, `Location: /api/me`, `Set-Cookie`, `Session` | 400; 403 not on the allowlist; 403 no allowlisted user with that role |
-| POST | `/api/session` (firebase) | 200, `Set-Cookie`, `Session` (no `Location`) | 400; 401 "Invalid ID token: …"; 403 not on the allowlist; 503 Google keys unavailable |
+| POST | `/api/session` (mock or firebase) | 201, `Location: /api/me`, `Set-Cookie`, `Session`, for both providers (Git Issue #73; Firebase answered 200) | 400; 403 not on the allowlist; mock: 403 no allowlisted user with that role; firebase: 401 "Invalid ID token: …", 503 Google keys unavailable |
 | DELETE | `/api/session` | 204 always; deletes the row and clears the cookie | none |
 
 ### 9.2 Rules
@@ -801,8 +800,9 @@ case-insensitive NFC substring); `tag` (max 40, exact, words only); `audio` (`mi
 ### 14.2 Rules
 
 - **Keys** (`library.keys.ts`): `<languageCode>.<type>.<slug>`. Slug: trim, lowercase, whitespace to `-`, keep only
-  letters, marks, digits, `_` and `-`, collapse `--`, strip leading and trailing `-`, cut to 60 code points. Empty
-  result: `h` + first 8 hex of SHA-256 of the text. Collisions get `-2`, `-3`, and so on. UI text builds its slug from
+  letters, marks, digits, `_` and `-`, collapse `--`, strip leading and trailing `-`, cut to 60 code points, then
+  drop a `-` the cut leaves at the end, so no slug ends in `-` (Git Issue #73). Empty result: `h` + first 8 hex of
+  SHA-256 of the text. Collisions get `-2`, `-3`, and so on. UI text builds its slug from
   its app key instead of its text (section 14.3).
 - **Registry** (`library.registry.ts`): one `library_assets` row per asset, written in the same transaction as the
   asset. The key is assigned once and never rewritten; delete sets `retired_at` and keeps the key, so it is never
@@ -1115,6 +1115,11 @@ resolved snapshot). An unresolved reference is never served. Anyone with the UUI
 - **Activation**: locks the app; activating the active version records nothing; refused (409 `ACTIVATION_BLOCKED`)
   while any document lacks a live version for the target or has an unadopted edit from the previous release. On
   success it updates the app's mirror columns and each document's mirror, and appends to the activation log.
+- **Fetch time** (Git Issue #73): `schemaFetchedAt` describes the version in force, as `schema` and
+  `schemaVersion` do. Activation sets it with the schema: the target's save time when it was fetched from the app's
+  URL (source `import-app-url`), null when it was uploaded or built, and null for a legacy version activated again.
+  A first version saved from the app's URL (the reload, or `importedFrom` `import-app-url`) sets its save time;
+  saving a later version leaves it; the start-up sync keeps a legacy app's earlier time.
 - **Gameplay documents** (R-24): unique per app, language and name; the language must exist (re-checked under a
   `FOR SHARE` lock). A schemaless app refuses documents (422). Each data write validates against the target schema
   version (Ajv 2020, strict, all errors, at most 50 issues listed) and stores an immutable content version (source
@@ -1686,13 +1691,14 @@ Postgres mode, `database` (`select 1`). Each reports `ok` or `failed`; details g
 ## 33. Migrations and database operations (R-44, R-50)
 
 - The schema changes only through committed migrations in `drizzle/` (generated by `npm run db:generate -- --name
-  <change>`; never edited once applied; never `drizzle-kit push`). 35 migrations exist, `0000_engines` to
-  `0034_session-token-expiry`.
+  <change>`; never edited once applied; never `drizzle-kit push`). 36 migrations exist, `0000_engines` to
+  `0035_language-status-draft`.
 - Every migration has a hand-written down `drizzle/down/<tag>.sql`. Downs reverse the up in reverse order, separated by
   `--> statement-breakpoint`. Directives: `-- guard: table <t>`, `-- guard: column <t>.<c> [default '<literal>']`
   (refuse when the object holds data), `-- irreversible: <reason>` plus manual steps. `CASCADE` and `DROP SCHEMA` are
   not allowed. `npm test` fails when a down is missing, malformed or drops something unguarded; `npm run test:db`
-  round-trips each migration (up, down, up) and compares the catalog. No current migration is irreversible.
+  round-trips each migration (up, down, up) and compares the catalog. No current migration is irreversible. A down
+  that destroys nothing needs no guard: `0035`'s only moves a column default back.
 - Expand/contract: the previous image must keep working on the new schema. Add nullable or defaulted columns, tables
   and indexes in one release; drop or tighten in a later one; never rename in one step (`docs/migrations.md`).
 - CLI (`scripts/db.ts` in development via `npm run db:*`, `node dist/db.js <command>` in the image):
@@ -1840,3 +1846,7 @@ option (`docs/deploy.md`).
 - 2026-12-11 — Bernhard Cena — Requirements rules (Git Issue #72): sections 20.1 and 20.2 (reading a list or a version
   and activating one now name an unknown engine or book, like the other requirements routes) and 22 (what gameplay
   documents add to a language's asset set). No new route, table or tool.
+- 2026-12-14 — Bernhard Cena — Small API inconsistencies (Git Issue #73): a language's `status` defaults to `draft`
+  (section 8.2; migration `0035_language-status-draft`, section 33); both sign-ins answer 201 with `Location`
+  (section 9.1); a slug is cut before its trailing `-` is dropped (section 14.2); an app's schema fetch time follows
+  the version in force (sections 8.2, 19). No new route, table or tool.

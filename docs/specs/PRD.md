@@ -1,7 +1,7 @@
 # PRD — Curious Learning CMS
 
-**Status:** v0.11 (requirements rules) · **Last updated:** 2026-12-11
-**Trace targets:** DEVSPEC v0.11 · UISPEC v0.1 · TESTSPEC v0.12
+**Status:** v0.12 (API inconsistencies) · **Last updated:** 2026-12-14
+**Trace targets:** DEVSPEC v0.12 · UISPEC v0.1 · TESTSPEC v0.13
 
 This document is the source of truth for why the Curious Learning CMS exists, who uses it and what it must do. It
 covers the whole product: the API (`cl-cms-express-api`) and the web app (`cl-cms-react-app`). Behaviour in detail is
@@ -314,3 +314,5 @@ The repos state no product KPIs (usage, publish frequency or similar). What they
   still needs in a language.
 - 2026-12-11 — Bernhard Cena — Requirements rules (Git Issue #72): R-28 says how the asset set is filled, as the
   code does it: its published apps' rules, plus the letters and words its live gameplay documents point at. No new id.
+- 2026-12-14 — Bernhard Cena — Small API inconsistencies (Git Issue #73): version line only. No requirement changes:
+  the fixes are details below R-01, R-07, R-10, R-23 and R-44, described in the DEVSPEC.

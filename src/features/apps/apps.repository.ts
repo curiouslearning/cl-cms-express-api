@@ -293,8 +293,9 @@ export interface AppsRepository {
   findSchemaVersionById: (id: string) => Promise<AppSchemaVersionRecord | undefined>;
   /**
    * Inserts a version with the next revision, atomically checking the app, the base revision and the version string.
-   * The app's first version is also activated: `apps.active_schema_id`, `schema`, `schema_version` and `updated_at`
-   * (its `createdAt`) are set and an activation is recorded by its `createdBy`. Any later version changes nothing else.
+   * The app's first version is also activated: `apps.active_schema_id`, `schema`, `schema_version`,
+   * `schema_fetched_at` (the options' `schemaFetchedAt`) and `updated_at` (its `createdAt`) are set and an activation
+   * is recorded by its `createdBy`. Any later version changes nothing else.
    */
   insertSchemaVersion: (
     row: NewSchemaVersion,
