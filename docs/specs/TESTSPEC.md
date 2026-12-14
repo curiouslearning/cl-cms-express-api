@@ -1,6 +1,6 @@
 # TESTSPEC — Curious Learning CMS (API)
 
-**Status:** v0.14 (review fixes for the work merged on 11 December) · **Last updated:** 2026-12-14
+**Status:** v0.15 (workflow rules) · **Last updated:** 2026-12-14
 **Trace targets:** PRD v0.12 · DEVSPEC v0.13 · UISPEC v0.1
 
 This document is the source of truth for how the API's requirements are checked: which tests exist, where they live,
@@ -722,7 +722,7 @@ Written procedures only; none runs in CI.
 | Boot check locally (R-45) | `bash scripts/ci/boot-check.sh` from the repository root after `npm ci` (`BOOT_CHECK_PORT=<port>` when 5719 is taken) | `boot check passed`, exit 0, nothing left listening on the port (the `gates` job runs the same) |
 | Workflow lint locally | `docs/deploy.md` "Checking changes locally": `bash -n` on `scripts/ci/*.sh`, `actionlint` in Docker | no findings (CI repeats this in `ci-scripts` and `workflows`) |
 | Dependabot action updates | `.github/dependabot.yml`: a person reviews and merges each pull request after CI | the four checks pass |
-| Independent QA pass | `CLAUDE.md`: a QA agent verifies each feature's work; findings become new tasks | findings closed as task commits |
+| Independent review | Constitution, "Development Workflow & Quality Gates": a reviewer separate from the author reviews each pull request before it merges into `develop`, started by the session that started the work; each finding becomes a task | findings closed as task commits on the same branch |
 
 The post-deploy smoke test and automatic rollback run in cl-cms-infra-tofu (`deploy-vm.sh`, described in
 `docs/migrations.md`), not in this repo; they were not checked here.
@@ -776,19 +776,25 @@ Coverage threshold: 80% global, all four metrics, in both `test:coverage` and `t
 
 **Fast mode** (constitution, "Living Specs (SDAD) and Spec Kit") is the one exception, used only when the user asks
 for it: a commit runs typecheck, lint and the tests for the files it touches, and its body carries the line
-`Gates (fast mode): <what was run>`. The full gates then run in CI, and the pull request does not merge until they are
-green on its head.
+`Gates (fast mode): <what was run>`. The full gates run once at the end of the branch, before its pull request is
+opened. A commit that changes only documents runs lint and the tests that read those documents (`env-docs`,
+`developer-spec.service`, `architecture`).
 
 A change that needs no feature folder (typos, dependency bumps, configuration, documentation only) runs the same gates.
 
 New scenarios are written first and seen to fail (red) before the code that makes them pass; they are committed with
-that code, never failing on their own. No `--no-verify`, squashing or rebasing.
+that code, never failing on their own. A change that removes code removes that code's tests in the same commit; its
+pull request says how many tests it added and removed, and this document's counts are updated to match. No
+`--no-verify`, squashing or rebasing.
 
 **Before a merge to `main` or `develop`**: the four CI checks pass on the pull request (by rule; GitHub does not
 enforce it, section 5): `gates` (lint, typecheck,
 `test:coverage`, `npm run build`, image build), `test-db`, `ci-scripts`, `workflows`. The constitution (Principle VI)
 also requires that `npm run build` succeeds and the built server boots and serves `/health`; the `gates` job checks
 both with `scripts/ci/boot-check.sh` (section 5). A failing test, type error, lint error or build error blocks the merge.
+A pull request into `develop` is also reviewed by a reviewer separate from its author (section 40), and a person
+reviews every pull request before it merges (constitution, "Development Workflow & Quality Gates"). The pull request
+from `develop` into `main` gets a light final review, runs the checks again, and merges only when a person says so.
 
 Skipped or focused tests (`.skip`, `.only`) and placeholder scenarios are blockers; none exist after the merge of
 `develop` (`6af7a60`) into `issue-72`.
@@ -820,3 +826,4 @@ Skipped or focused tests (`.skip`, `.only`) and placeholder scenarios are blocke
 - 2026-12-14 — George Dzavashvili — Git Issue #38 (review of #101): section 1's scenario lines are 2866 (2863 at the `6af7a60` merge plus this pull request's three new scenarios), counted as the earlier rows were; 265 feature files and 423 outlines are unchanged.
 - 2026-12-14 — George Dzavashvili — Git Issues #70 and #84 (review of #101): section 42 records that the 36 failing `test:db` tests are fixed; CI's `test-db` on #101 passed 2515 of 2515.
 - 2026-12-14 — George Dzavashvili — Review fixes for the work merged on 11 December: R-01 to R-50 in the introduction; recounted, with the document's own method, `origin.api` (9; section 31), `session.api` (24; section 7 now 94), `copy-commands.service` (8; section 34 now 234), `boot-check.service` (11; section 35 now 61), `revisions.mcp` (8) and `revisions.tools.service` (7; section 24 now 145), `requirements.mcp` (19; section 19 now 84) and `developer-spec.samples` (9; section 29 now 32); section 1 counts 2878 scenario lines of which 424 outlines; the R-38 row names the snapshot author rule for an editor's `edit` token.
+- 2026-12-14 — George Dzavashvili — Git Issue #38 (workflow rules): section 43 gives fast mode's full gate at the end of the branch, the gate for a documents-only commit and the tests it runs, the person's review before a merge, the tests removed with removed code and the reviews before `develop` and `main`; section 40's QA pass is now the independent review of every pull request into `develop`.

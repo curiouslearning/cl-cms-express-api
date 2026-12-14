@@ -150,7 +150,7 @@ Examples of foundational tasks (adjust based on your project):
 - [ ] TXXX Update docs/specs/UISPEC.md (only if a page the API serves changed)
 - [ ] TXXX Code cleanup and refactoring
 - [ ] TXXX Performance optimization across all stories
-- [ ] TXXX [P] Additional unit tests (if requested) in tests/unit/
+- [ ] TXXX [P] Additional unit tests in tests/unit/
 - [ ] TXXX Security hardening
 - [ ] TXXX Run quickstart.md validation
 
