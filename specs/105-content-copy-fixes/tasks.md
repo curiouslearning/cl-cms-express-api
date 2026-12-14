@@ -83,7 +83,7 @@ job runs it on the pull request, and each commit body says so.
 
 - [X] T009 `docs/specs/PRD.md`: R-50 (requirement lists move, stores, API base, row contents); Status, Last updated,
   change-log line.
-- [ ] T010 `docs/specs/DEVSPEC.md`: section 33 (commands, exit code 5 covers stores) and 33.1; Status, Last updated,
+- [X] T010 `docs/specs/DEVSPEC.md`: section 33 (commands, exit code 5 covers stores) and 33.1; Status, Last updated,
   change-log line.
 - [ ] T011 `docs/specs/TESTSPEC.md`: section 34 counts, section 41 gap, R-50 row; Status, Last updated, change-log line.
 
