@@ -280,7 +280,8 @@ draft. English (`en`) and an unknown language are `VALIDATION`.
 - **Annotations**: readOnly=true, destructive=false, idempotent=true
 
 Input `{ language, limit? (1-200, default 50), offset? }`. Snapshots of a language, newest first, with per-type counts
-(`GET /api/library/snapshots`). `createdBy` is the author's email for an `edit` token and `null` for an `upload` token.
+(`GET /api/library/snapshots`). `createdBy` is the author's email for an `edit` token whose owner has an editor role (as
+on REST) and `null` for an `upload` token or an `edit` token owned by a contributor.
 
 ### `library_get_snapshot`
 
