@@ -2126,6 +2126,8 @@ paths:
         Deactivates the user (spec 037-user-ids): their MCP tokens are deleted, they can no longer sign in or use a
         session, and they leave the allowlist, but the row and its id stay, so records that store the id still resolve.
         A removed user's email answers 404 here and on GET and PATCH; adding it again brings back the same id.
+        If deleting their tokens and sessions fails, the removal still stands (204): they are refused anyway, and adding
+        the user again deletes them.
       security:
         - cookieAuth: []
       x-roles: [admin]

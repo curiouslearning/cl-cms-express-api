@@ -52,7 +52,7 @@ None: each fix stands alone.
 
 ## Phase 3: User Story 2 - Removing a user answers that they are removed (P1) — piece 2
 
-- [ ] T001 [P] [US2] Catch a failed clean-up when removing a user (FR-006, FR-007). Commit type `fix`.
+- [X] T001 [P] [US2] Catch a failed clean-up when removing a user (FR-006, FR-007). Commit type `fix`.
   - `src/features/users/users.service.ts` `remove`: `onRemoved(email)` caught like `reactivate` (lines 80-82), the
     failure passed to `onCleanupFailed`; the port's comment covers removal and re-add.
   - `src/app.ts`: the warning reads "a removed or re-added user's old tokens and sessions were not deleted (they are
