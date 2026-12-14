@@ -15,7 +15,7 @@ Feature: revisions_get_status on a fake revisions service (spec 085 T007, QA fin
     Then the answer "pending" is null
     And the answer "pendingError" is {"code":"V2_INVALID_FILE","message":"A generated file is not valid"}
     And the answer "live.number" is 4
-    And the answer "languages" is [{"langCode":"en","live":{"revision":4,"appIds":["ftm::en"]},"pendingChange":null},{"langCode":"old","live":{"revision":4,"appIds":["ftm::old"]},"pendingChange":null}]
+    And the answer "languages" is [{"langCode":"en","live":{"revision":4,"appIds":["ftm::en"],"appIdsTotal":1,"appIdsTruncated":false},"pendingChange":null},{"langCode":"old","live":{"revision":4,"appIds":["ftm::old"],"appIdsTotal":1,"appIdsTruncated":false},"pendingChange":null}]
 
   Scenario: Any other preview failure is INTERNAL
     Given the preview fails unexpectedly
@@ -36,14 +36,14 @@ Feature: revisions_get_status on a fake revisions service (spec 085 T007, QA fin
 
   Scenario: One language narrows the languages, the changes and the problems
     When the tool is called with {"language":"en"}
-    Then the answer "languages" is [{"langCode":"en","live":{"revision":4,"appIds":["ftm::en"]},"pendingChange":"changed"}]
+    Then the answer "languages" is [{"langCode":"en","live":{"revision":4,"appIds":["ftm::en"],"appIdsTotal":1,"appIdsTruncated":false},"pendingChange":"changed"}]
     And every "langCode" in the answer "pending.changes" is "en"
     And every "langCode" in the answer "pending.problems" is "en"
     And the answer "pending.problems" has 1 item
 
   Scenario: A live language deleted from the CMS is answered by code; a code found nowhere is NOT_FOUND
     When the tool is called with {"language":"old"}
-    Then the answer "languages" is [{"langCode":"old","live":{"revision":4,"appIds":["ftm::old"]},"pendingChange":"dropped"}]
+    Then the answer "languages" is [{"langCode":"old","live":{"revision":4,"appIds":["ftm::old"],"appIdsTotal":1,"appIdsTruncated":false},"pendingChange":"dropped"}]
     When the tool is called with {"language":"zz"}
     Then the call fails with "NOT_FOUND"
     And the failure message includes "languages_list"
