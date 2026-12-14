@@ -8,20 +8,21 @@ Bump rationale: MINOR. Guidance is materially expanded: branches, CI and an inde
   and the feature map. No principle is removed or redefined.
 Modified principles:
   - III. Behaviour-Driven, Test-First Development: tests are never optional (the Spec Kit tasks
-    command and template say otherwise; this principle wins); removed code takes its tests with it,
+    command says otherwise; this principle wins); removed code takes its tests with it,
     and the pull request counts tests added and removed.
   - VIII. Atomic, Revertable Task Commits: pull requests merge with a merge commit (no squash or
     rebase).
 Added sections: none (Development Workflow gains the paragraphs Order of work, Branches, CI on
   every pull request, `main` and Merging several branches; Living Specs gains Machine load)
 Removed sections: none
+Migration: none needed (process rules only; no code changes).
 Other changes: clarify and analyze questions are answered by the agent and recorded in `spec.md`;
   the agent stops for a person only on a real product decision; the QA pass becomes the independent
   review of every pull request into `develop`; fast mode runs the full gates once before the pull
   request is opened (was: in CI before merging) and defines the gate for a documents-only commit.
 Templates requiring updates:
-  - .specify/templates/tasks-template.md ✅ no change needed (it already says tests are mandatory;
-    its "(if requested)" line is overridden by Principle III)
+  - .specify/templates/tasks-template.md ✅ updated (its "Additional unit tests" line no longer says
+    "(if requested)"; it already said tests are mandatory)
   - .specify/templates/spec-template.md ✅ no change needed
   - .specify/templates/plan-template.md ✅ no change needed (reads gates from this file at runtime)
   - .specify/templates/checklist-template.md ✅ no change needed
@@ -230,8 +231,8 @@ between the database, the API contract and the code.
     feature's repository (the mock and Postgres) passes unchanged;
   - service-level scenarios (`<feature>.service.feature`) for business rules, using
     injected fakes for repositories, clocks and ID generators.
-- Tests are never optional. Spec Kit's tasks command and the "(if requested)" line in
-  `.specify/templates/tasks-template.md` call some tests optional; this principle wins.
+- Tests are never optional. Spec Kit's tasks command (`/speckit-tasks`) calls some tests
+  optional ("if requested"); this principle wins.
 - A change that removes code removes that code's tests in the same commit. No test stays for code
   that no longer exists or can no longer be reached. The pull request says how many tests it added
   and removed, and the TESTSPEC counts are updated to match.
@@ -364,7 +365,7 @@ reviewer check work task by task, and lets any single task be rolled back withou
 plan → Spec Kit implement → update the living documents → pull request into `develop` → review,
 then merge → pull request from `develop` into `main` → feature map updated. The issue is
 assigned when work starts and closes when the work is on `main`. The feature map is updated at
-every merge.
+every merge. The agent asks the user when it cannot reach the roadmap or the feature map.
 
 **Branches.** A work branch is cut from `develop`, in its own git worktree, and named
 `<issue number>-<short-name>`. Spec Kit creates no branch and assumes the main checkout, so the
@@ -461,7 +462,8 @@ again, then merge.
   typecheck, lint and the tests for the files the commit touches, with the line
   `Gates (fast mode): <what was run>` in the commit body. The full gates run once at the end of
   the branch, before its pull request is opened. A commit that changes only documents runs lint
-  and the tests that read those documents. Every other commit rule holds. Without that
+  and the tests that read those documents (`env-docs`, `developer-spec.service`,
+  `architecture`). Every other commit rule holds. Without that
   instruction the full gates run locally at every commit.
 - **Agents.** Plans and task lists live in the feature folder only. Orchestration tools (for
   example oh-my-claudecode) supply the agents that write, review and verify; their own planning
