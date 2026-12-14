@@ -114,7 +114,7 @@ don't carry `develop`'s stale head expectations (research R8).
 
 ## Phase 6: User Story 5 - The ZIP reader's release check runs on any system (P2)
 
-- [ ] T005 [P] [US5] Check the reader's release without `/proc` (FR-011). Commit type `test`.
+- [X] T005 [P] [US5] Check the reader's release without `/proc` (FR-011). Commit type `test`.
   - `src/shared/zip/__tests__/zip-reader.service.steps.ts`: spies on `fs.open` (the descriptor opened for the ZIP's
     path) and `fs.close`; "the ZIP file should no longer be open" expects that descriptor closed. `isOpenByThisProcess`
     and its `/proc` import go. The feature file's text stays.
