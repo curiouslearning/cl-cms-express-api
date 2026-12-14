@@ -3,8 +3,9 @@
 > **Not yet cleared to run against production.** An independent review (Git Issue #84) found the problems below.
 > Until each is fixed or accepted in writing, use these tools only for trials into throwaway databases and buckets.
 >
-> - [ ] (a) `app_content_versions.resolved` keeps the source environment's API origin in every `...Url`, so copied
->   gameplay documents point at test.
+> - [x] (a) `app_content_versions.resolved` keeps the source environment's API origin in every `...Url`, so copied
+>   gameplay documents point at test. **Fixed** (Git Issue #105): the bundle records the source's API base; the load
+>   replaces it with the target's in the resolved references' URLs only.
 > - [x] (b) Nothing ties the object stores (`OBJECT_STORE_DRIVER`, `GCS_CMS_BUCKET`, `GCS_CONTENT_BUCKET`) to the marked
 >   database, and the reports do not name them: a load with the `local` driver or the wrong buckets still verifies
 >   "ok". **Fixed** (Git Issue #105): a load refuses the `local` driver on a marked database and needs
@@ -39,12 +40,12 @@ Before starting:
 | # | Step | Command or page | Check | If it fails |
 |---|---|---|---|---|
 | 1 | **Freeze test**: tell staff authoring stops; no uploads, edits or publishes until step 10. | message to staff | Nobody is editing (ask). | Wait. A change after step 2 is lost on prod. |
-| 2 | **Export test.** | `node dist/db.js copy-export --out <bundle> --exclude-language <qa>...` with test's settings | Exit 0; the report's last line counts rows and files and shows `0 missing`. | Exit 1 with missing files: find out why (a file deleted by hand?). Fix test, or re-run with `--allow-missing` only if the files are truly gone, and note them. Exit 2: wrong folder or language code. |
+| 2 | **Export test.** | `node dist/db.js copy-export --out <bundle> --exclude-language <qa>... --api-base <test API base>` with test's settings | Exit 0; the report's last line counts rows and files and shows `0 missing`. | Exit 1 with missing files: find out why (a file deleted by hand?). Fix test, or re-run with `--allow-missing` only if the files are truly gone, and note them. Exit 2: wrong folder or language code. |
 | 3 | **Move the bundle** to where the prod command runs (a private bucket or the operator's machine). | `gcloud storage cp -r` | The folder has `bundle.json`. | The load's checksum check catches a broken copy (step 4). |
-| 4 | **Dry run on prod.** | `node dist/db.js copy-load --bundle <bundle> --deployment prod --uploads-bucket <prod uploads bucket> --content-bucket <prod content bucket>` with prod's settings | Exit 0; `dry run: nothing was written` and the planned rows and files. | 1: the bundle is damaged, copy it again. 5: wrong database or `--deployment`. 6/7: migrate prod with the image test runs. 8: prod is not empty, or a bucket holds other files: stop and find out why. |
+| 4 | **Dry run on prod.** | `node dist/db.js copy-load --bundle <bundle> --deployment prod --uploads-bucket <prod uploads bucket> --content-bucket <prod content bucket> --api-base <prod API base>` with prod's settings | Exit 0; `dry run: nothing was written` and the planned rows and files. | 1: the bundle is damaged, copy it again. 5: wrong database or `--deployment`. 6/7: migrate prod with the image test runs. 8: prod is not empty, or a bucket holds other files: stop and find out why. |
 | 5 | **Apply on prod.** | the same with `--apply` | Exit 0; `applied: ...`. | 1 with files listed: the rows were rolled back; fix the cause and run step 5 again (written files are skipped). Another load running: wait for it. |
 | 6 | **Backfill packs** for items older than pack extraction (#50 lists it). | `node dist/db.js backfill-packs --deployment prod --dry-run`, then without `--dry-run` | Exit 0. | See `docs/deploy.md`. |
-| 7 | **Verify.** | `node dist/db.js copy-verify --bundle <bundle> > verify.txt` | Exit 0 and `verify: ok`. Attach `verify.txt` to the cutover record. | Read the `DIFFERS`, `missing` and `differs` lines; do not go on until each is explained. |
+| 7 | **Verify.** | `node dist/db.js copy-verify --bundle <bundle> --api-base <prod API base> > verify.txt` | Exit 0 and `verify: ok`. Attach `verify.txt` to the cutover record. | Read the `DIFFERS`, `missing` and `differs` lines; do not go on until each is explained. |
 | 8 | **Cross-check before Publish**, language by language. | Publish preview, language asset set and app list on test and prod (`docs/content-copy.md`) | Same apps, packs and problems on both. | Stop that language; fix on prod, or leave it out of the first publish. |
 | 9 | **Publish** every live language on prod. | Publish page on prod (editor with a session) | A published revision; the index lists every live language. | Publish errors are in `docs/specs/DEVSPEC.md` section 25. |
 | 10 | **Offline play** each language, then sign it off (table below). | the offline play checklist in `docs/content-copy.md` | Every item ticked. | Roll back the publish (`POST /api/revisions/<n>/rollback`) if a language is broken. |

@@ -1,7 +1,9 @@
 import type { ObjectStore } from '@/shared/storage/object-store';
 import { checkBundle, readTableRows, sha256Hex, type StoreName } from './bundle';
 import { MOVED_TABLES, createLanguageResolver } from './copy-plan';
+import { apiBaseLine } from './api-base';
 import { tableDigest } from './digest';
+import { rebasedDocuments } from './load';
 import { storeLines, type Stores } from './stores';
 import type { CopyTables, Row } from './tables';
 
@@ -17,6 +19,8 @@ export interface VerifyTarget {
   content: ObjectStore;
   /** The two stores as the configuration names them (printed in the report). */
   stores: Stores;
+  /** The target's API base (Git Issue #105, finding (a)); undefined when unknown. */
+  apiBase: string | undefined;
 }
 
 export interface VerifyReport {
@@ -44,7 +48,14 @@ const verdict = (bundle: number, target: number): string => (bundle === target ?
 
 export async function verifyContent({ bundleDir, target }: { bundleDir: string; target: VerifyTarget }): Promise<VerifyReport> {
   const manifest = await checkBundle(bundleDir);
-  const lines: string[] = [`bundle: ${bundleDir} (from ${manifest.source.deployment ?? 'an unmarked database'} at ${manifest.source.head}, ${manifest.createdAt})`, ...storeLines(target.stores)];
+  // The documents as the load wrote them: resolved URLs moved to the target's API base (finding (a)).
+  const documents = await rebasedDocuments(bundleDir, manifest.source.apiBase, target.apiBase);
+  const expectedDigest = (table: { name: string; digest: string }): string =>
+    table.name === 'app_content_versions' && documents.rebased > 0 ? tableDigest(documents.rows) : table.digest;
+  const lines: string[] = [`bundle: ${bundleDir} (from ${manifest.source.deployment ?? 'an unmarked database'} at ${manifest.source.head}, ${manifest.createdAt})`,
+    ...storeLines(target.stores),
+    apiBaseLine(manifest.source.apiBase, target.apiBase, documents.rebased, documents.urls > 0),
+  ];
   let differences = 0;
 
   // The target's tables from one snapshot (Git Issue #105, finding (g)).
@@ -58,7 +69,7 @@ export async function verifyContent({ bundleDir, target }: { bundleDir: string; 
   for (const table of manifest.tables) {
     const rows = targetRows.get(table.name) ?? [];
     // Counts first; equal counts compare the rows' digests (Git Issue #105, finding (d)).
-    const state = rows.length !== table.rows ? 'DIFFERS' : tableDigest(rows) !== table.digest ? 'contents DIFFER' : 'ok';
+    const state = rows.length !== table.rows ? 'DIFFERS' : tableDigest(rows) !== expectedDigest(table) ? 'contents DIFFER' : 'ok';
     if (state !== 'ok') differences += 1;
     lines.push(`table ${table.name}: bundle ${String(table.rows)}, target ${String(rows.length)}, ${state}`);
   }

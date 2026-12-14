@@ -6,7 +6,7 @@ import { checkBundle, readManifest, readTableRows, type BundleManifest } from '.
 import { MOVED_TABLES, createLanguageResolver } from '../copy/copy-plan';
 import { exportContent, formatExportReport, type ExportReport } from '../copy/export';
 import { exitCodeOf } from '../exit-codes';
-import { allKeys, emptyEnvironment, sourceEnvironment, sourceRows, temporaryFolder, type Environment } from './copy-fixtures';
+import { SOURCE_API_BASE, allKeys, emptyEnvironment, sourceEnvironment, sourceRows, temporaryFolder, type Environment } from './copy-fixtures';
 
 const list = (text: string): string[] => text.split(',').map((item) => item.trim()).filter((item) => item !== '');
 
@@ -46,7 +46,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     writeFileSync(path.join(out, 'notes.txt'), 'hello');
   });
 
-  const run = async (excludeLanguages: string[], allowMissing: boolean): Promise<void> => {
+  const run = async (excludeLanguages: string[], allowMissing: boolean, apiBase: string | null = SOURCE_API_BASE): Promise<void> => {
     error = undefined;
     manifest = undefined;
     report = undefined;
@@ -58,6 +58,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
         uploads: source.uploads,
         content: source.content,
         stores: source.stores,
+        apiBase: apiBase ?? undefined,
         outDir: out,
         excludeLanguages,
         allowMissing,
@@ -89,6 +90,12 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   });
 
   when('I export the source', () => run([], false));
+  when(/^I export the source with the API base "(.*)"$/, (base: string) => run([], false, base));
+  when('I export the source without an API base', () => run([], false, null));
+
+  then(/^the manifest should record the source API base "(.*)"$/, (base: string) => {
+    expect(manifest?.source.apiBase).toBe(base);
+  });
   when(/^I export the source excluding "(.*)"$/, (codes: string) => run(list(codes), false));
   when('I export the source allowing missing files', () => run([], true));
 

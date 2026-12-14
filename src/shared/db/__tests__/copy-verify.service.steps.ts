@@ -9,7 +9,7 @@ import { loadContent } from '../copy/load';
 import { createMemoryCopyTables, type Row } from '../copy/tables';
 import { verifyContent, type VerifyReport } from '../copy/verify';
 import { exitCodeOf } from '../exit-codes';
-import { emptyEnvironment, sourceEnvironment, TARGET_BUCKETS, temporaryFolder, type Environment } from './copy-fixtures';
+import { SOURCE_API_BASE, TARGET_API_BASE, emptyEnvironment, sourceEnvironment, TARGET_BUCKETS, temporaryFolder, type Environment } from './copy-fixtures';
 
 const steps: StepDefinitions = ({ given, when, then }) => {
   let folder: { dir: string; remove: () => void } | undefined;
@@ -29,13 +29,14 @@ const steps: StepDefinitions = ({ given, when, then }) => {
       outDir: bundle,
       excludeLanguages: [],
       allowMissing: missingKey !== undefined,
+      apiBase: SOURCE_API_BASE,
       source: { deployment: 'test', head: '0033_ui_texts' },
       now: () => new Date('2026-12-11T09:00:00.000Z'),
     });
     target = emptyEnvironment();
     await loadContent({
       bundleDir: bundle,
-      target: { ...target, deployment: null, head: '0033_ui_texts' },
+      target: { ...target, apiBase: TARGET_API_BASE, deployment: null, head: '0033_ui_texts' },
       buckets: TARGET_BUCKETS,
       confirm: () => undefined,
       apply: true,
@@ -79,15 +80,19 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     writeFileSync(tableFilePath(bundle, table), '[]');
   });
 
-  when('I verify the target', async () => {
+  const verify = async (apiBase: string | undefined): Promise<void> => {
     report = undefined;
     error = undefined;
     try {
-      report = await verifyContent({ bundleDir: bundle, target });
+      report = await verifyContent({ bundleDir: bundle, target: { ...target, apiBase } });
     } catch (thrown: unknown) {
       error = thrown;
     }
-  });
+  };
+
+  when('I verify the target', () => verify(TARGET_API_BASE));
+  when(/^I verify the target with the API base "(.*)"$/, (base: string) => verify(base));
+  when('I verify the target without an API base', () => verify(undefined));
 
   then('the verify should find no difference', () => {
     expect(error).toBeUndefined();

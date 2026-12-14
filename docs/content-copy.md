@@ -3,8 +3,9 @@
 > **Not yet cleared to run against production.** An independent review (Git Issue #84) found the problems below.
 > Until each is fixed or accepted in writing, use these tools only for trials into throwaway databases and buckets.
 >
-> - [ ] (a) `app_content_versions.resolved` keeps the source environment's API origin in every `...Url`, so copied
->   gameplay documents point at test.
+> - [x] (a) `app_content_versions.resolved` keeps the source environment's API origin in every `...Url`, so copied
+>   gameplay documents point at test. **Fixed** (Git Issue #105): the bundle records the source's API base; the load
+>   replaces it with the target's in the resolved references' URLs only.
 > - [x] (b) Nothing ties the object stores (`OBJECT_STORE_DRIVER`, `GCS_CMS_BUCKET`, `GCS_CONTENT_BUCKET`) to the marked
 >   database, and the reports do not name them: a load with the `local` driver or the wrong buckets still verifies
 >   "ok". **Fixed** (Git Issue #105): a load refuses the `local` driver on a marked database and needs
@@ -79,9 +80,26 @@ A folder:
 Copy the folder whole between machines (for example `gcloud storage cp -r`). The load and the verify check every
 checksum before doing anything else.
 
+## The API base in gameplay documents
+
+A gameplay document version stores, next to what the editor wrote, a **resolved** form in which each library
+reference is replaced by the referenced item; its `...Url` values (audio, pictures) are absolute, starting with the API
+base the source's API ran with (`PUBLIC_API_BASE`, or the request's address when it is unset). Each command takes the
+base from `--api-base <url>`, or from `PUBLIC_API_BASE` in its settings:
+
+- the export records the source's base in `bundle.json` and stops (exit 1, listing them) when a resolved URL does not
+  start with it, or (exit 2) when documents hold resolved URLs and no base is known;
+- the load replaces the source's base with the target's at the start of the URLs inside the resolved references (the
+  paths `app_content_references` names), and nowhere else; with equal bases every row is written as it is in the
+  bundle. It needs the target's base (exit 2) when the bundle holds resolved URLs, and prints
+  `api base: <source> -> <target>, <n> resolved document(s) rebased` (or `..., unchanged`);
+- the verify expects the documents as the load wrote them, so give it the target's base too.
+
+The reference fingerprints are computed without a base, so they do not change.
+
 ## copy-export
 
-`db copy-export --out <dir> [--exclude-language <code>]... [--allow-missing]`
+`db copy-export --out <dir> [--exclude-language <code>]... [--allow-missing] [--api-base <url>]`
 
 Reads only. It reads every moved table in one read-only, repeatable-read transaction (one snapshot, timestamps in
 UTC), then the files. Refuses an `--out` folder that is not empty (2), an excluded code that is not a language (2), and a schema
@@ -91,7 +109,7 @@ whose row says its pack is extracted but whose `manifest.json` is gone counts as
 
 ## copy-load
 
-`db copy-load --bundle <dir> [--apply] [--deployment <name>] [--uploads-bucket <name>] [--content-bucket <name>]`
+`db copy-load --bundle <dir> [--apply] [--deployment <name>] [--uploads-bucket <name>] [--content-bucket <name>] [--api-base <url>]`
 
 **A dry run unless `--apply`.** Before writing anything it checks, in this order:
 
@@ -115,7 +133,7 @@ new load skips them (same checksum).
 
 ## copy-verify (the verify report)
 
-`db copy-verify --bundle <dir>`
+`db copy-verify --bundle <dir> [--api-base <url>]`
 
 Reads only. Prints, one line each:
 

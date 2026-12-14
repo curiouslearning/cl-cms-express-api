@@ -12,6 +12,10 @@ import { createMemoryCopyTables, type Row } from '../copy/tables';
  * rows of tables that stay behind. Everything in memory.
  */
 const at = '2026-12-01T10:00:00.000+00:00';
+
+/** The API bases (PUBLIC_API_BASE) of the source and the target (Git Issue #105, finding (a)). */
+export const SOURCE_API_BASE = 'https://test.example.org';
+export const TARGET_API_BASE = 'https://prod.example.org';
 const bytes = (text: string): Uint8Array => new TextEncoder().encode(text);
 
 export const sourceRows = (): Record<string, Row[]> => ({
@@ -46,8 +50,19 @@ export const sourceRows = (): Record<string, Row[]> => ({
     { id: 'ac-qa', app_id: 'app-1', name: 'levels', lang_code: 'qa', data: { levels: [] } },
   ],
   app_content_versions: [
-    { id: 'acv-fr', content_id: 'ac-fr', app_id: 'app-1', data: { levels: [1, 2] }, seq: 1 },
+    {
+      id: 'acv-fr',
+      content_id: 'ac-fr',
+      app_id: 'app-1',
+      data: { levels: [1, 2], word: { type: 'word', id: 'w-fr' }, linkUrl: `${SOURCE_API_BASE}/keep` },
+      // The word reference resolved with the source's API base; `linkUrl` is authored, outside any reference.
+      resolved: { levels: [1, 2], word: { id: 'w-fr', text: 'ami', audioUrl: `${SOURCE_API_BASE}/api/words/w-fr/audio` }, linkUrl: `${SOURCE_API_BASE}/keep` },
+      seq: 1,
+    },
     { id: 'acv-qa', content_id: 'ac-qa', app_id: 'app-1', data: { levels: [] }, seq: 2 },
+  ],
+  app_content_references: [
+    { content_version_id: 'acv-fr', content_id: 'ac-fr', schema_id: 's-1', path: '/word', ref_type: 'word', target_id: 'w-fr', fingerprint: 'f' },
   ],
   language_app_overrides: [{ lang_code: 'fr', app_key: 'ftm', state: 'off' }],
   // Tables that stay behind.

@@ -14,6 +14,7 @@ Feature: Export an environment's content into a bundle (spec 084 Story 1, Git Is
     And the bundle should not hold the uploads file "health/probe"
     And the bundle should pass its checks
     And the manifest should record the source deployment "test" at head "0033_ui_texts"
+    And the manifest should record the source API base "https://test.example.org"
     And the source should be unchanged
 
   Scenario: The export names the source's stores in its report and its bundle (Git Issue #105, finding (b))
@@ -22,6 +23,16 @@ Feature: Export an environment's content into a bundle (spec 084 Story 1, Git Is
     And the export report should say "uploads store: gcs bucket cms-test-files"
     And the export report should say "content store: gcs bucket cms-test-content"
     And the manifest should record the source stores
+
+  Scenario: A resolved URL that does not start with the source's API base stops the export (Git Issue #105, finding (a))
+    When I export the source with the API base "https://other.example.org"
+    Then the export should fail with exit code 1 naming "acv-fr /word: https://test.example.org/api/words/w-fr/audio"
+    And the output folder should hold no manifest
+
+  Scenario: Resolved URLs need a known source API base (Git Issue #105, finding (a))
+    When I export the source without an API base
+    Then the export should fail with exit code 2 naming "--api-base"
+    And the output folder should not exist
 
   Scenario: Every table is read in one snapshot (Git Issue #105, finding (g))
     When I export the source

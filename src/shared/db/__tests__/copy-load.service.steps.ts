@@ -6,11 +6,11 @@ import { readBundleFile, readManifest, readTableRows, tableFilePath, type Bundle
 import { MOVED_TABLES } from '../copy/copy-plan';
 import { exportContent } from '../copy/export';
 import { formatLoadReport, loadContent, type LoadReport } from '../copy/load';
-import type { CopyTables, createMemoryCopyTables } from '../copy/tables';
+import type { CopyTables, createMemoryCopyTables, Row } from '../copy/tables';
 import { confirmDeployment } from '../cli';
 import { exitCodeOf } from '../exit-codes';
 import type { BucketFlags, Stores } from '../copy/stores';
-import { allKeys, emptyEnvironment, PACK_CACHE, sourceEnvironment, TARGET_BUCKETS, TARGET_STORES, temporaryFolder, type Environment } from './copy-fixtures';
+import { SOURCE_API_BASE, TARGET_API_BASE, allKeys, emptyEnvironment, PACK_CACHE, sourceEnvironment, TARGET_BUCKETS, TARGET_STORES, temporaryFolder, type Environment } from './copy-fixtures';
 
 const steps: StepDefinitions = ({ given, when, then }) => {
   let folder: { dir: string; remove: () => void };
@@ -24,6 +24,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   let head: string;
   let report: LoadReport | undefined;
   let stores: Stores;
+  let apiBase: string | undefined;
   let error: unknown;
 
   /** The target's tables, with a switchable insert failure and a lock another run can hold. */
@@ -54,6 +55,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
       outDir: bundle,
       excludeLanguages: [],
       allowMissing: false,
+      apiBase: SOURCE_API_BASE,
       source: { deployment, head: at },
       now: () => new Date('2026-12-11T09:00:00.000Z'),
     });
@@ -71,6 +73,15 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     marker = deployment;
     head = at;
     stores = TARGET_STORES;
+    apiBase = TARGET_API_BASE;
+  });
+
+  given(/^the target's API base is "(.*)"$/, (base: string) => {
+    apiBase = base;
+  });
+
+  given('the target has no API base', () => {
+    apiBase = undefined;
   });
 
   given(/^the target's stores are "(.*)"$/, (text: string) => {
@@ -137,7 +148,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     try {
       report = await loadContent({
         bundleDir: bundle,
-        target: { tables: targetTables(), uploads: target.uploads, content: target.content, stores, deployment: marker, head },
+        target: { tables: targetTables(), uploads: target.uploads, content: target.content, stores, apiBase, deployment: marker, head },
         buckets,
         ...(deployment !== undefined ? { deployment } : {}),
         confirm: confirmDeployment,
@@ -200,7 +211,15 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   });
 
   then("every moved table on the target should hold the bundle's rows", async () => {
-    for (const table of MOVED_TABLES) expect(await memory.read(table.name)).toEqual(await readTableRows(bundle, table.name));
+    // The one resolved URL of the fixtures moves to the target's API base (Git Issue #105, finding (a)); nothing else.
+    const rebased = (rows: Row[]): Row[] =>
+      apiBase === undefined
+        ? rows
+        : (JSON.parse(JSON.stringify(rows).replaceAll(`"${SOURCE_API_BASE}/api/words/w-fr/audio"`, `"${apiBase}/api/words/w-fr/audio"`)) as Row[]);
+    for (const table of MOVED_TABLES) {
+      const bundled = await readTableRows(bundle, table.name);
+      expect(await memory.read(table.name)).toEqual(table.name === 'app_content_versions' ? rebased(bundled) : bundled);
+    }
   });
 
   then('every bundle file should be in its target store with the same bytes', async () => {
@@ -218,6 +237,13 @@ const steps: StepDefinitions = ({ given, when, then }) => {
 
   then("every moved table's counters should have been moved on", () => {
     expect(memory.counterResets).toEqual(MOVED_TABLES.map((table) => table.name));
+  });
+
+  then(/^the target's "(.*)" resolved document should hold "(.*)" at "(.*)"$/, async (id: string, value: string, pointer: string) => {
+    const row = (await memory.read('app_content_versions')).find((entry) => entry['id'] === id);
+    let node: unknown = row?.['resolved'];
+    for (const segment of pointer.split('/').slice(1)) node = (node as Record<string, unknown> | undefined)?.[segment];
+    expect(node).toBe(value);
   });
 
   then('the failure should list the files written', () => {

@@ -2,6 +2,7 @@ import { readdir } from 'node:fs/promises';
 import type { ObjectStore } from '@/shared/storage/object-store';
 import { DB_EXIT, DbCommandError } from '../exit-codes';
 import { BUNDLE_VERSION, writeBundleFile, writeManifest, writeTableFile, type BundleManifest, type MissingFile, type StoreName } from './bundle';
+import { resolvedUrls, urlsOutsideBase } from './api-base';
 import { MOVED_TABLES, createLanguageResolver, iconKey, packPrefix } from './copy-plan';
 import { storeLines, type Stores } from './stores';
 import type { CopyTables, Row } from './tables';
@@ -19,6 +20,8 @@ export interface ExportOptions {
   content: ObjectStore;
   /** The two stores as the configuration names them (recorded in the bundle, printed in the report). */
   stores: Stores;
+  /** The source's API base (`--api-base` or PUBLIC_API_BASE), recorded in the bundle; undefined when unknown. */
+  apiBase: string | undefined;
   /** The bundle folder: must not exist, or be empty. */
   outDir: string;
   /** Languages left behind with every row and file that belongs to them (QA languages). */
@@ -32,6 +35,8 @@ export interface ExportOptions {
 export interface ExportReport {
   outDir: string;
   stores: Stores;
+  apiBase: string | null;
+  resolvedUrls: number;
   tables: { name: string; rows: number }[];
   files: Record<StoreName, { count: number; bytes: number }>;
   missing: MissingFile[];
@@ -81,7 +86,7 @@ async function fileRefsOf(table: string, row: Row, files: readonly string[], con
 }
 
 export async function exportContent(options: ExportOptions): Promise<ExportReport> {
-  const { tables, uploads, content, stores: described, outDir, allowMissing, source, now } = options;
+  const { tables, uploads, content, stores: described, apiBase, outDir, allowMissing, source, now } = options;
   const excluded = [...new Set(options.excludeLanguages)].sort();
   if (await isNonEmptyFolder(outDir)) {
     throw new DbCommandError(`the output folder ${outDir} is not empty; give a new folder`, DB_EXIT.usage);
@@ -99,18 +104,39 @@ export async function exportContent(options: ExportOptions): Promise<ExportRepor
   }
 
   const resolver = createLanguageResolver();
+  const keptRows = new Map<string, Row[]>();
+  for (const table of MOVED_TABLES) {
+    const all = snapshot.get(table.name) ?? [];
+    resolver.remember(table.name, all);
+    const kept = all.filter((row) => {
+      const language = resolver.languageOf(table.name, row);
+      return language === null || !excluded.includes(language);
+    });
+    keptRows.set(table.name, kept.sort(byJson));
+  }
+
+  // Every resolved URL must start with the source's API base, which the bundle records (Git Issue #105, finding (a)).
+  const urls = resolvedUrls(keptRows.get('app_content_versions') ?? [], keptRows.get('app_content_references') ?? []);
+  if (urls.length > 0 && apiBase === undefined) {
+    throw new DbCommandError(
+      `the source's gameplay documents hold ${String(urls.length)} resolved URL(s) but its API base is unknown: set PUBLIC_API_BASE as the source's API runs it, or give --api-base; nothing was exported`,
+      DB_EXIT.usage,
+    );
+  }
+  const outside = apiBase === undefined ? [] : urlsOutsideBase(urls, apiBase);
+  if (outside.length > 0) {
+    throw new DbCommandError(
+      `${String(outside.length)} resolved URL(s) do not start with the source's API base ${String(apiBase)} (the API resolved them with another base); find out why before copying; no manifest was written`,
+      DB_EXIT.failed,
+      outside.map((line) => `outside the API base: ${line}`).join('\n'),
+    );
+  }
+
   const manifestTables: BundleManifest['tables'] = [];
   const refs = new Map<string, FileRef>();
   const missing: FileRef[] = [];
   for (const table of MOVED_TABLES) {
-    const all = snapshot.get(table.name) ?? [];
-    resolver.remember(table.name, all);
-    const kept = all
-      .filter((row) => {
-        const language = resolver.languageOf(table.name, row);
-        return language === null || !excluded.includes(language);
-      })
-      .sort(byJson);
+    const kept = keptRows.get(table.name) ?? [];
     manifestTables.push({ name: table.name, ...(await writeTableFile(outDir, table.name, kept)) });
     for (const row of kept) {
       const found = await fileRefsOf(table.name, row, table.files, content);
@@ -144,7 +170,7 @@ export async function exportContent(options: ExportOptions): Promise<ExportRepor
     format: 'cl-cms-content-bundle',
     version: BUNDLE_VERSION,
     createdAt: now().toISOString(),
-    source: { ...source, stores: described },
+    source: { ...source, stores: described, apiBase: apiBase ?? null },
     excludedLanguages: excluded,
     tables: manifestTables,
     files,
@@ -158,6 +184,8 @@ export async function exportContent(options: ExportOptions): Promise<ExportRepor
   return {
     outDir,
     stores: described,
+    apiBase: apiBase ?? null,
+    resolvedUrls: urls.length,
     tables: manifestTables.map(({ name, rows }) => ({ name, rows })),
     files: { uploads: totals('uploads'), content: totals('content') },
     missing: missing.map(({ store, key, table }) => ({ store, key, table })),
@@ -171,6 +199,7 @@ export function formatExportReport(report: ExportReport): string {
   return [
     `bundle: ${report.outDir}`,
     ...storeLines(report.stores),
+    report.resolvedUrls > 0 ? `api base: ${String(report.apiBase)} (${String(report.resolvedUrls)} resolved URL(s))` : `api base: ${report.apiBase ?? 'none'} (no resolved URL)`,
     `excluded languages: ${report.excludedLanguages.length > 0 ? report.excludedLanguages.join(', ') : 'none'}`,
     ...report.tables.map((table) => `table ${table.name}: ${String(table.rows)} row(s)`),
     `files: uploads ${String(report.files.uploads.count)} (${String(report.files.uploads.bytes)} bytes), content ${String(report.files.content.count)} (${String(report.files.content.bytes)} bytes)`,

@@ -41,7 +41,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
       format: BUNDLE_FORMAT,
       version: 2,
       createdAt: '2026-12-11T00:00:00.000Z',
-      source: { deployment: 'test', head: '0033_ui_texts', stores: SOURCE_STORES },
+      source: { deployment: 'test', head: '0033_ui_texts', stores: SOURCE_STORES, apiBase: null },
       excludedLanguages: [],
       tables: [{ name: table, rows: rows.length, sha256: written.sha256, digest: written.digest }],
       files: [{ store: 'uploads', key, bytes: file.bytes, contentType: 'audio/mpeg', sha256: file.sha256 }],

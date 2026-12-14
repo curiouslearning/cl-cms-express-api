@@ -122,3 +122,23 @@ Feature: Load a bundle into another environment, dry run first (spec 084 Story 2
     When I apply the bundle without --deployment and the bucket flags ""
     Then the load should succeed
     And the report should say "uploads store: local folder data/objects"
+
+  Scenario: Resolved URLs point at the target's API after the load (Git Issue #105, finding (a))
+    When I apply the bundle with --deployment "prod"
+    Then the load should succeed
+    And the target's "acv-fr" resolved document should hold "https://prod.example.org/api/words/w-fr/audio" at "/word/audioUrl"
+    And the target's "acv-fr" resolved document should hold "https://test.example.org/keep" at "/linkUrl"
+    And the report should say "api base: https://test.example.org -> https://prod.example.org, 1 resolved document(s) rebased"
+
+  Scenario: Equal API bases leave every row as it is in the bundle (Git Issue #105, finding (a))
+    Given the target's API base is "https://test.example.org"
+    When I apply the bundle with --deployment "prod"
+    Then the load should succeed
+    And every moved table on the target should hold the bundle's rows
+    And the report should say "api base: https://test.example.org, unchanged"
+
+  Scenario: A bundle with resolved URLs needs the target's API base (Git Issue #105, finding (a))
+    Given the target has no API base
+    When I load the bundle with --deployment "prod"
+    Then the load should fail with exit code 2 naming "--api-base"
+    And the target should be untouched

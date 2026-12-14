@@ -3,8 +3,9 @@ import type { ObjectStore } from '@/shared/storage/object-store';
 import { DB_EXIT, DbCommandError } from '../exit-codes';
 import { checkBundle, readBundleFile, readTableRows, sha256Hex, type BundleFile, type StoreName } from './bundle';
 import { MOVED_TABLES } from './copy-plan';
+import { apiBaseLine, rebaseResolved, resolvedUrls } from './api-base';
 import { checkTargetStores, storeLines, type BucketFlags, type Stores } from './stores';
-import type { CopyTables, CopyTablesWriter } from './tables';
+import type { CopyTables, CopyTablesWriter, Row } from './tables';
 
 /**
  * `copy-load` (spec 084 Story 2, contracts/copy-cli.md): loads a bundle into an empty target. A dry run unless `apply`.
@@ -21,6 +22,8 @@ export interface LoadTarget {
   content: ObjectStore;
   /** The two stores as the configuration names them (Git Issue #105, finding (b)). */
   stores: Stores;
+  /** The target's API base (`--api-base` or PUBLIC_API_BASE; Git Issue #105, finding (a)); undefined when unknown. */
+  apiBase: string | undefined;
   /** The target database's deployment marker (null when unmarked). */
   deployment: string | null;
   /** The target's schema head (a migration tag). */
@@ -44,6 +47,8 @@ export interface LoadOptions {
 export interface LoadReport {
   applied: boolean;
   stores: Stores;
+  /** The API base line (`api base: ...`). */
+  apiBase: string;
   tables: { name: string; rows: number }[];
   files: { toWrite: number; present: number; written: number };
 }
@@ -62,6 +67,31 @@ const nonEmptyTables = async (count: (table: string) => Promise<number>): Promis
 const notEmptyError = (tables: string[]): DbCommandError =>
   refused(`the target already holds content in ${tables.join(', ')}; the copy loads only into an empty target; nothing was written`);
 
+/**
+ * The bundle's gameplay document versions with the source's API base in their resolved URLs replaced by the target's
+ * (Git Issue #105, finding (a)): exit 2 when the bundle holds resolved URLs and the target's base is unknown.
+ */
+export async function rebasedDocuments(
+  bundleDir: string,
+  from: string | null,
+  to: string | undefined,
+): Promise<{ rows: Row[]; rebased: number; urls: number }> {
+  const versions = await readTableRows(bundleDir, 'app_content_versions');
+  const references = await readTableRows(bundleDir, 'app_content_references');
+  const urls = resolvedUrls(versions, references).length;
+  if (urls === 0) return { rows: versions, rebased: 0, urls };
+  if (from === null) {
+    throw new DbCommandError(`the bundle holds ${String(urls)} resolved URL(s) but no source API base; export it again; nothing was written`, DB_EXIT.failed);
+  }
+  if (to === undefined) {
+    throw new DbCommandError(
+      `the bundle's gameplay documents hold ${String(urls)} URL(s) of the source's API ${from}: give the target's API base with --api-base, or set PUBLIC_API_BASE as the target's API runs it; nothing was written`,
+      DB_EXIT.usage,
+    );
+  }
+  return { ...rebaseResolved(versions, references, from, to), urls };
+}
+
 export async function loadContent({ bundleDir, target, deployment, buckets, confirm, apply, chunkSize = 500 }: LoadOptions): Promise<LoadReport> {
   const manifest = await checkBundle(bundleDir);
   const planned = MOVED_TABLES.map((table) => table.name).join(',');
@@ -76,6 +106,7 @@ export async function loadContent({ bundleDir, target, deployment, buckets, conf
     );
   }
   checkTargetStores({ stores: target.stores, marker: target.deployment, buckets, source: manifest.source.stores });
+  const documents = await rebasedDocuments(bundleDir, manifest.source.apiBase, target.apiBase);
   if (target.head !== manifest.source.head) {
     throw new DbCommandError(
       `the bundle was exported at schema head ${manifest.source.head} but the target is at ${target.head}; migrate the target with the same image first; nothing was written`,
@@ -100,7 +131,8 @@ export async function loadContent({ bundleDir, target, deployment, buckets, conf
   }
 
   const tables = manifest.tables.map(({ name, rows }) => ({ name, rows }));
-  if (!apply) return { applied: false, stores: target.stores, tables, files: { toWrite: toWrite.length, present, written: 0 } };
+  const apiBase = apiBaseLine(manifest.source.apiBase, target.apiBase, documents.rebased, documents.urls > 0);
+  if (!apply) return { applied: false, stores: target.stores, apiBase, tables, files: { toWrite: toWrite.length, present, written: 0 } };
 
   const written: string[] = [];
   const work = async (tx: CopyTablesWriter): Promise<void> => {
@@ -114,7 +146,8 @@ export async function loadContent({ bundleDir, target, deployment, buckets, conf
       written.push(`${file.store} ${file.key}`);
     }
     for (const table of MOVED_TABLES) {
-      const rows = await readTableRows(bundleDir, table.name);
+      // Gameplay document versions with their resolved URLs moved to the target's API base (finding (a)).
+      const rows = table.name === 'app_content_versions' ? documents.rows : await readTableRows(bundleDir, table.name);
       for (let start = 0; start < rows.length; start += chunkSize) await tx.insert(table.name, rows.slice(start, start + chunkSize));
       await tx.resetCounters(table.name);
     }
@@ -133,7 +166,7 @@ export async function loadContent({ bundleDir, target, deployment, buckets, conf
   if (!result.locked) {
     throw new DbCommandError('another copy-load is running on this database; nothing was written', DB_EXIT.failed);
   }
-  return { applied: true, stores: target.stores, tables, files: { toWrite: toWrite.length, present, written: written.length } };
+  return { applied: true, stores: target.stores, apiBase, tables, files: { toWrite: toWrite.length, present, written: written.length } };
 }
 
 /** The load's report lines (stdout). */
@@ -142,6 +175,7 @@ export function formatLoadReport(report: LoadReport): string {
   const rows = report.tables.reduce((sum, table) => sum + table.rows, 0);
   return [
     ...storeLines(report.stores),
+    report.apiBase,
     ...report.tables.map((table) => `table ${table.name}: ${String(table.rows)} row(s) ${verb}`),
     `files: ${String(report.applied ? report.files.written : report.files.toWrite)} ${verb}, ${String(report.files.present)} already present`,
     report.applied

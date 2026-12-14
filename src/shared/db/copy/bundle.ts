@@ -16,7 +16,10 @@ import type { Row } from './tables';
  */
 
 export const BUNDLE_FORMAT = 'cl-cms-content-bundle';
-/** Version 2 (Git Issue #105) adds each table's row digest and the source's stores; version 1 bundles are refused. */
+/**
+ * Version 2 (Git Issue #105) adds each table's row digest, the source's stores and its API base; version 1 bundles are
+ * refused.
+ */
 export const BUNDLE_VERSION = 2;
 export const MANIFEST_FILE = 'bundle.json';
 
@@ -29,7 +32,7 @@ export const manifestSchema = z.object({
   format: z.literal(BUNDLE_FORMAT),
   version: z.literal(BUNDLE_VERSION),
   createdAt: z.iso.datetime(),
-  source: z.object({ deployment: z.string().nullable(), head: z.string().min(1), stores: storesSchema }),
+  source: z.object({ deployment: z.string().nullable(), head: z.string().min(1), stores: storesSchema, apiBase: z.string().nullable() }),
   excludedLanguages: z.array(z.string()),
   tables: z.array(z.object({ name: z.string().regex(/^[a-z_]+$/), rows: z.number().int().nonnegative(), sha256, digest: sha256 })),
   files: z.array(

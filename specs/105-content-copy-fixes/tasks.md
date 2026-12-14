@@ -50,7 +50,7 @@ job runs it on the pull request, and each commit body says so.
   bucket) and "An unmarked target may use local folders"; "The reports name the stores" in export, load and verify;
   `copy-commands.service.feature` flag examples. Existing load scenarios use gcs store descriptions with matching
   flags. `docs/content-copy.md`: load checks, (b) fixed.
-- [ ] T005 [US1] (a) API base. `src/config/env.ts`: `loadPublicApiBase(env)`. New `src/shared/db/copy/api-base.ts`
+- [X] T005 [US1] (a) API base. `src/config/env.ts`: `loadPublicApiBase(env)`. New `src/shared/db/copy/api-base.ts`
   (`resolvedUrlProblems`, `countResolvedUrls`, `rebaseResolved`). Manifest `source.apiBase`. Export checks the
   source base (exit 2 unknown, exit 1 mismatch); load rebases `app_content_versions.resolved` (exit 2 when the target
   base is unknown); verify computes the expected digest after the rebase. `--api-base` on the three commands.

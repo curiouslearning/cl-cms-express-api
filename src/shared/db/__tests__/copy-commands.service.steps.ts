@@ -44,12 +44,13 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     try {
       if (command === 'copy-export') {
         const parsed = parseCopyExportArgs(words(line));
-        flags = `out ${parsed.out}, exclude ${parsed.excludeLanguages.length > 0 ? parsed.excludeLanguages.join(' ') : '-'}, allow missing ${parsed.allowMissing ? 'yes' : 'no'}`;
+        flags = `out ${parsed.out}, exclude ${parsed.excludeLanguages.length > 0 ? parsed.excludeLanguages.join(' ') : '-'}, allow missing ${parsed.allowMissing ? 'yes' : 'no'}, api base ${parsed.apiBase ?? '-'}`;
       } else if (command === 'copy-load') {
         const parsed = parseCopyLoadArgs(words(line));
-        flags = `bundle ${parsed.bundle}, apply ${parsed.apply ? 'yes' : 'no'}, deployment ${parsed.deployment ?? '-'}, buckets ${parsed.buckets.uploads ?? '-'} ${parsed.buckets.content ?? '-'}`;
+        flags = `bundle ${parsed.bundle}, apply ${parsed.apply ? 'yes' : 'no'}, deployment ${parsed.deployment ?? '-'}, buckets ${parsed.buckets.uploads ?? '-'} ${parsed.buckets.content ?? '-'}, api base ${parsed.apiBase ?? '-'}`;
       } else {
-        flags = `bundle ${parseCopyVerifyArgs(words(line)).bundle}`;
+        const parsed = parseCopyVerifyArgs(words(line));
+        flags = `bundle ${parsed.bundle}, api base ${parsed.apiBase ?? '-'}`;
       }
     } catch (thrown: unknown) {
       error = thrown;
