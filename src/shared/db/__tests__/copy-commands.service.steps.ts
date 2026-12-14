@@ -105,7 +105,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   };
   const commands = { 'copy-export': copyExportCommand, 'copy-load': copyLoadCommand, 'copy-verify': copyVerifyCommand };
 
-  when(/^I run "(copy-export|copy-load|copy-verify)" on the (source|target) with "(.*)"$/, async (command: keyof typeof commands, where: string, line: string) => {
+  const run = async (command: keyof typeof commands, where: string, line: string, env: NodeJS.ProcessEnv): Promise<void> => {
     output = undefined;
     error = undefined;
     const entry = databases.get(where);
@@ -114,13 +114,22 @@ const steps: StepDefinitions = ({ given, when, then }) => {
       output = await commands[command]({ ...deps, openContent: () => Promise.resolve(entry.env.content), storesOf: () => entry.env.stores }).run({
         db: fakeDb(where),
         objects: entry.env.uploads,
-        env: {},
+        env,
         args: words(line.replaceAll('{bundle}', bundle)),
       });
     } catch (thrown: unknown) {
       error = thrown;
     }
-  });
+  };
+
+  when(/^I run "(copy-export|copy-load|copy-verify)" on the (source|target) with "([^"]*)"$/, (command: keyof typeof commands, where: string, line: string) =>
+    run(command, where, line, {}),
+  );
+
+  when(
+    /^I run "(copy-export|copy-load|copy-verify)" on the (source|target) with "([^"]*)" and PUBLIC_API_BASE "([^"]*)"$/,
+    (command: keyof typeof commands, where: string, line: string, base: string) => run(command, where, line, { PUBLIC_API_BASE: base }),
+  );
 
   when(/^the target uploads store loses "(.*)"$/, async (key: string) => {
     await databases.get('target')?.env.uploads.delete(key);

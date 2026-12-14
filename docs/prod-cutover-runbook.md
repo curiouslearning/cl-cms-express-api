@@ -56,7 +56,9 @@ cd /mnt/data/stack && sudo docker compose --project-directory . -f compose.yaml 
 
 so step 2 is `$DB copy-export --out /bundle/content ...`, and every `<bundle>` below is `/bundle/content`. The
 container has the environment's own settings (`DATABASE_URL`, `OBJECT_STORE_DRIVER`, the buckets, `PUBLIC_API_BASE`).
-`--api-base` may be left out where `PUBLIC_API_BASE` is set; give it anyway, so the command line says what it expects.
+The export may take test's base from `PUBLIC_API_BASE`; give `--api-base` anyway. On prod, `copy-load` and
+`copy-verify` need `--api-base` with prod's own base: a marked database does not use `PUBLIC_API_BASE` for them, and
+test's base is refused there (exit 5).
 
 | # | Step | Command or page | Check | If it fails |
 |---|---|---|---|---|

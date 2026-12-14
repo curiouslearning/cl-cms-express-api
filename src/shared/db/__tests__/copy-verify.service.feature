@@ -31,10 +31,18 @@ Feature: Verify a target against the bundle it was loaded from (spec 084 Story 3
     And the report should say "verify: 1 difference(s)"
 
   Scenario: A load into another API base verifies only against that base (Git Issue #105, finding (a))
-    When I verify the target with the API base "https://test.example.org"
+    When I verify the target with the API base "https://other.example.org"
     Then the verify should find differences
     And the report should say "table app_content_versions: bundle 2, target 2, contents DIFFER"
-    And the report should say "api base: https://test.example.org, unchanged"
+    And the report should say "api base: https://test.example.org -> https://other.example.org, 1 resolved document(s) rebased"
+
+  Scenario: The verify refuses the source's API base as the target's (Git Issue #105, review of #106)
+    When I verify the target with the API base "https://test.example.org"
+    Then the verify should fail with exit code 5 naming "is the API base of the source deployment"
+
+  Scenario: A marked target verifies with --api-base only, not with its settings (Git Issue #105, review of #106)
+    When I verify the target with only its settings naming the API base "https://prod.example.org"
+    Then the verify should fail with exit code 2 naming "a marked target needs --api-base"
 
   Scenario: A bundle with resolved URLs needs the target's API base to verify (Git Issue #105, finding (a))
     When I verify the target without an API base

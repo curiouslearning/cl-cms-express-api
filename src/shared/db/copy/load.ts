@@ -22,8 +22,10 @@ export interface LoadTarget {
   content: ObjectStore;
   /** The two stores as the configuration names them (Git Issue #105, finding (b)). */
   stores: Stores;
-  /** The target's API base (`--api-base` or PUBLIC_API_BASE; Git Issue #105, finding (a)); undefined when unknown. */
+  /** The target's API base from `--api-base` (Git Issue #105, finding (a)); undefined when not given. */
   apiBase: string | undefined;
+  /** PUBLIC_API_BASE of the target's settings: used only on an unmarked target (review of #106). */
+  settingsApiBase?: string | undefined;
   /** The target database's deployment marker (null when unmarked). */
   deployment: string | null;
   /** The target's schema head (a migration tag). */
@@ -68,6 +70,26 @@ const notEmptyError = (tables: string[]): DbCommandError =>
   refused(`the target already holds content in ${tables.join(', ')}; the copy loads only into an empty target; nothing was written`);
 
 /**
+ * The target's API base (Git Issue #105, review of #106). A marked target (a deployment) takes it from `--api-base`
+ * only; an unmarked one (a trial) may fall back on its settings' PUBLIC_API_BASE. A base equal to the source's is
+ * refused (exit 5) when the bundle came from a deployment that is not the target: the target's settings are the
+ * source's, or the operator copied the wrong value.
+ */
+export function targetApiBase(
+  source: { deployment: string | null; apiBase: string | null },
+  target: { deployment: string | null; apiBase: string | undefined; settingsApiBase?: string | undefined },
+): string | undefined {
+  const base = target.apiBase ?? (target.deployment === null ? target.settingsApiBase : undefined);
+  if (base !== undefined && source.deployment !== null && source.deployment !== target.deployment && base === source.apiBase) {
+    throw new DbCommandError(
+      `the target's API base ${base} is the API base of the source deployment "${source.deployment}": give the target's own base with --api-base; nothing was written`,
+      DB_EXIT.deployment,
+    );
+  }
+  return base;
+}
+
+/**
  * The bundle's gameplay document versions with the source's API base in their resolved URLs replaced by the target's
  * (Git Issue #105, finding (a)): exit 2 when the bundle holds resolved URLs and the target's base is unknown.
  */
@@ -75,6 +97,7 @@ export async function rebasedDocuments(
   bundleDir: string,
   from: string | null,
   to: string | undefined,
+  marked = false,
 ): Promise<{ rows: Row[]; rebased: number; urls: number }> {
   const versions = await readTableRows(bundleDir, 'app_content_versions');
   const urls = resolvedUrls(versions).length;
@@ -84,7 +107,9 @@ export async function rebasedDocuments(
   }
   if (to === undefined) {
     throw new DbCommandError(
-      `the bundle's gameplay documents hold ${String(urls)} URL(s) of the source's API ${from}: give the target's API base with --api-base, or set PUBLIC_API_BASE as the target's API runs it; nothing was written`,
+      marked
+        ? `the bundle's gameplay documents hold ${String(urls)} URL(s) of the source's API ${from}: a marked target needs --api-base with its own API base (PUBLIC_API_BASE is not used for a deployment); nothing was written`
+        : `the bundle's gameplay documents hold ${String(urls)} URL(s) of the source's API ${from}: give the target's API base with --api-base, or set PUBLIC_API_BASE as the target's API runs it; nothing was written`,
       DB_EXIT.usage,
     );
   }
@@ -105,7 +130,8 @@ export async function loadContent({ bundleDir, target, deployment, buckets, conf
     );
   }
   checkTargetStores({ stores: target.stores, marker: target.deployment, buckets, source: manifest.source.stores });
-  const documents = await rebasedDocuments(bundleDir, manifest.source.apiBase, target.apiBase);
+  const toBase = targetApiBase(manifest.source, target);
+  const documents = await rebasedDocuments(bundleDir, manifest.source.apiBase, toBase, target.deployment !== null);
   if (target.head !== manifest.source.head) {
     throw new DbCommandError(
       `the bundle was exported at schema head ${manifest.source.head} but the target is at ${target.head}; migrate the target with the same image first; nothing was written`,
@@ -130,7 +156,7 @@ export async function loadContent({ bundleDir, target, deployment, buckets, conf
   }
 
   const tables = manifest.tables.map(({ name, rows }) => ({ name, rows }));
-  const apiBase = apiBaseLine(manifest.source.apiBase, target.apiBase, documents.rebased, documents.urls > 0);
+  const apiBase = apiBaseLine(manifest.source.apiBase, toBase, documents.rebased, documents.urls > 0);
   if (!apply) return { applied: false, stores: target.stores, apiBase, tables, files: { toWrite: toWrite.length, present, written: 0 } };
 
   // 1. The files, before and outside the row transaction (Git Issue #105, finding (f)): a slow upload holds no

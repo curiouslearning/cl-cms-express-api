@@ -77,3 +77,11 @@ Feature: The copy-export, copy-load and copy-verify commands (spec 084, contract
     Given a source database marked "test" at head "pending" and an empty target marked "none" at the same head
     When I run "copy-load" on the target with "--bundle {bundle} --deployment prod --uploads-bucket cms-prod-files --content-bucket cms-prod-content --api-base https://prod.example.org"
     Then the command should fail with exit code 5 naming "or not migrated yet"
+
+  Scenario: On a marked target PUBLIC_API_BASE does not stand in for --api-base (Git Issue #105, review of #106)
+    Given a source database marked "test" at head "0033_ui_texts" and an empty target marked "prod" at the same head
+    When I run "copy-export" on the source with "--out {bundle} --api-base https://test.example.org"
+    And I run "copy-load" on the target with "--bundle {bundle} --deployment prod --uploads-bucket cms-prod-files --content-bucket cms-prod-content" and PUBLIC_API_BASE "https://prod.example.org"
+    Then the command should fail with exit code 2 naming "a marked target needs --api-base"
+    When I run "copy-verify" on the target with "--bundle {bundle}" and PUBLIC_API_BASE "https://prod.example.org"
+    Then the command should fail with exit code 2 naming "a marked target needs --api-base"

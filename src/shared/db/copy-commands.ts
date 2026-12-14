@@ -252,7 +252,9 @@ export function copyLoadCommand(deps: CopyCommandDeps = {}): CopyCommand {
           uploads: objects,
           content: await openContent(env),
           stores: storesOf(env),
-          apiBase: apiBaseOf(flags.apiBase, env),
+          // A marked target takes its base from --api-base only (review of #106); loadContent decides.
+          apiBase: flags.apiBase,
+          settingsApiBase: loadPublicApiBase(env),
           deployment,
           head: await headOf(status, db),
         },
@@ -268,13 +270,13 @@ export function copyLoadCommand(deps: CopyCommandDeps = {}): CopyCommand {
 
 /** `copy-verify`: reads only; exit 1 with the report when anything differs. */
 export function copyVerifyCommand(deps: CopyCommandDeps = {}): CopyCommand {
-  const { tablesFor, openContent, storesOf } = { ...defaults, ...deps };
+  const { tablesFor, deploymentOf, openContent, storesOf } = { ...defaults, ...deps };
   return {
     local: false,
     objects: true,
     run: async ({ db, objects, env, args }) => {
       const flags = parseCopyVerifyArgs(args);
-      const report = await verifyContent({ bundleDir: flags.bundle, target: { tables: tablesFor(db), uploads: objects, content: await openContent(env), stores: storesOf(env), apiBase: apiBaseOf(flags.apiBase, env) },
+      const report = await verifyContent({ bundleDir: flags.bundle, target: { tables: tablesFor(db), uploads: objects, content: await openContent(env), stores: storesOf(env), apiBase: flags.apiBase, settingsApiBase: loadPublicApiBase(env), deployment: await deploymentOf(db) },
       });
       const text = report.lines.join('\n');
       if (!report.ok) throw new DbCommandError(`verify found ${String(report.differences)} difference(s) (see the report)`, DB_EXIT.failed, text);

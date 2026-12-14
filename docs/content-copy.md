@@ -103,6 +103,10 @@ from `--api-base <url>`, or from `PUBLIC_API_BASE` in its settings:
   URLs, and prints `api base: <source> -> <target>, <n> resolved document(s) rebased` (or `..., unchanged`);
 - the verify expects the documents as the load wrote them, so give it the target's base too.
 
+On a **marked** target the load and the verify take the target's base from `--api-base` only (`PUBLIC_API_BASE` is
+not used; exit 2 names the flag), and a base equal to the bundle's source base is refused (exit 5) when the bundle
+came from another deployment. An unmarked target (a trial) may take it from `PUBLIC_API_BASE`.
+
 The reference fingerprints are computed without a base, so they do not change.
 
 ## copy-export
@@ -129,7 +133,8 @@ whose row says its pack is extracted but whose `manifest.json` is gone counts as
 | `bundle.json` valid, every table and file checksum matches | 1 |
 | the target is not the deployment the bundle came from | 5 |
 | the stores are the ones meant for the target: a marked database (a deployment) may not use the `local` driver; with the `gcs` driver `--uploads-bucket` and `--content-bucket` must be given and equal `GCS_CMS_BUCKET` and `GCS_CONTENT_BUCKET`; with `local` they are refused; neither bucket may be one the bundle came from | 5 |
-| the target's API base is known (`--api-base` or `PUBLIC_API_BASE`) when the bundle's gameplay documents hold resolved URLs | 2 |
+| the target's API base is not the source deployment's | 5 |
+| the target's API base is known when the bundle's gameplay documents hold resolved URLs: `--api-base` on a marked target, `--api-base` or `PUBLIC_API_BASE` on an unmarked one | 2 |
 | the target's head is the bundle's | 7 |
 | every moved table on the target is empty | 8 |
 | no bundle file is in a target store with other bytes | 8 |

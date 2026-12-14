@@ -95,7 +95,7 @@ UISPEC is unchanged (no screen changes).
   reading `app_content_references`, and requires `<base>/api/`. Scenarios: two versions of one content under one
   schema (the older without reference rows) checked at export, rebased at load, `ok` at verify; a too-short base
   refused; the Postgres end-to-end fixture gets an older version.
-- [ ] T013 (R2) The target's API base: `--api-base` required on a marked target (no `PUBLIC_API_BASE` fallback); a
+- [X] T013 (R2) The target's API base: `--api-base` required on a marked target (no `PUBLIC_API_BASE` fallback); a
   target base equal to the source's refused (exit 5) when the source deployment is set and is not the target's
   marker; the verify the same. Scenarios in `copy-load`, `copy-verify` and `copy-commands`.
 - [ ] T014 (R4, R5) The load: the unknown-commit advice names the tables and the "another load is running" case; an

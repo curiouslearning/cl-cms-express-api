@@ -26,6 +26,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   let report: LoadReport | undefined;
   let stores: Stores;
   let apiBase: string | undefined;
+  let settingsApiBase: string | undefined;
   /** What happened, in order: `put <store> <key>`, `transaction start`, `transaction end` (finding (f)). */
   let events: string[] = [];
   let failPutOf: string | undefined;
@@ -70,7 +71,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     },
   });
 
-  const exportBundle = async (deployment: string, at: string, olderVersionBase?: string): Promise<void> => {
+  const exportBundle = async (deployment: string | null, at: string, olderVersionBase?: string): Promise<void> => {
     folder?.remove();
     folder = temporaryFolder();
     bundle = path.join(folder.dir, 'bundle');
@@ -108,9 +109,16 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     head = at;
     stores = TARGET_STORES;
     apiBase = TARGET_API_BASE;
+    settingsApiBase = undefined;
   });
 
-  given(/^the target's API base is "(.*)"$/, (base: string) => {
+  given('the bundle was exported from an unmarked database', () => exportBundle(null, '0033_ui_texts'));
+
+  given(/^the target's settings name the API base "([^"]*)"$/, (base: string) => {
+    settingsApiBase = base;
+  });
+
+  given(/^the target's API base is "([^"]*)"$/, (base: string) => {
     apiBase = base;
   });
 
@@ -188,6 +196,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
           content: watched('content', target.content),
           stores,
           apiBase,
+          settingsApiBase,
           deployment: marker,
           head,
         },

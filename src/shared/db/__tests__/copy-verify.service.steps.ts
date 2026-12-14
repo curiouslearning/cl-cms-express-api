@@ -82,18 +82,19 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     writeFileSync(tableFilePath(bundle, table), '[]');
   });
 
-  const verify = async (apiBase: string | undefined): Promise<void> => {
+  const verify = async (apiBase: string | undefined, settingsApiBase?: string): Promise<void> => {
     report = undefined;
     error = undefined;
     try {
-      report = await verifyContent({ bundleDir: bundle, target: { ...target, apiBase } });
+      report = await verifyContent({ bundleDir: bundle, target: { ...target, apiBase, settingsApiBase, deployment: 'prod' } });
     } catch (thrown: unknown) {
       error = thrown;
     }
   };
 
   when('I verify the target', () => verify(TARGET_API_BASE));
-  when(/^I verify the target with the API base "(.*)"$/, (base: string) => verify(base));
+  when(/^I verify the target with the API base "([^"]*)"$/, (base: string) => verify(base));
+  when(/^I verify the target with only its settings naming the API base "([^"]*)"$/, (base: string) => verify(undefined, base));
   when('I verify the target without an API base', () => verify(undefined));
 
   then('the verify should find no difference', () => {
