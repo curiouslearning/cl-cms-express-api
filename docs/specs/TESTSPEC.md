@@ -23,7 +23,7 @@ sections 1, 19, 42 and 43 now give the counts on that merged tree, taken the sam
 | Test runner | Jest 30 with `ts-jest`, scenarios written in Gherkin and bound with `jest-cucumber` 4 |
 | HTTP driver | `supertest` against the whole Express app (`createAppWithCms` in `src/app.ts`) |
 | Feature files | 265 (`src/**/__tests__/*.feature`; none under `test/`) |
-| Scenario lines | 2863, of which 423 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
+| Scenario lines | 2866 (2863 at that merge, plus one `workflows.service` and two `rollback.db` scenarios from Git Issue #38's pull request #101), of which 423 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
 | Step files | 291 `*.steps.ts`: 251 run in `npm test`, 140 run in `npm run test:db` (some run in both) |
 | Coverage gate | 80% global branches, functions, lines and statements, in both `jest.config.ts` and `jest.db.config.ts` |
 | CI | `.github/workflows/ci.yml`: four check jobs `gates`, `test-db`, `ci-scripts`, `workflows` |
@@ -809,3 +809,4 @@ Skipped or focused tests (`.skip`, `.only`) and placeholder scenarios are blocke
 - 2026-12-14 — George Dzavashvili — Git Issue #38: sections 5 and 43 say pull requests into `develop` run the same four CI checks, required on `main` only, and section 35 counts the new `workflows.service.feature` scenario that checks the `ci.yml` triggers (6 in the file, 59 in the section).
 - 2026-12-14 — George Dzavashvili — Git Issue #38 (review of #101): sections 5 and 43 no longer say the checks are required on `main` only; they must be green before a merge into `main` or `develop`, and GitHub enforces this on neither branch today.
 - 2026-12-14 — George Dzavashvili — Git Issues #70 and #84 (review of #101): section 34 counts `rollback.db.feature`'s two new scenarios for the down of `0034_session-token-expiry` (42 in the file, 232 in the section) and says why seeded rollbacks past 0034 clear the seed's token ends.
+- 2026-12-14 — George Dzavashvili — Git Issue #38 (review of #101): section 1's scenario lines are 2866 (2863 at the `6af7a60` merge plus this pull request's three new scenarios), counted as the earlier rows were; 265 feature files and 423 outlines are unchanged.
