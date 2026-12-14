@@ -131,7 +131,7 @@ registry scenarios.
 **Acceptance Scenarios**:
 
 1. **Given** a text whose slug, cut at 60 code points, would end in `-`, **When** its key is made, **Then** the slug is
-   59 code points and ends in a letter or digit.
+   59 code points and does not end in `-`.
 2. **Given** that key is taken, **When** the next candidate is made, **Then** it ends `…-2`, not `…--2`.
 3. **Given** a text whose slug is 60 code points or fewer, **Then** its key is as today.
 4. **Given** a key already stored that ends in `-`, **Then** it stays as it is.

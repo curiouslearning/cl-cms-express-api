@@ -18,12 +18,12 @@ sections 1, 19, 42 and 43 now give the counts on that merged tree, taken the sam
 
 ## 1. Summary [auto]
 
-| Item | Value on `issue-73` at `9adfeed` (Git Issue #73) |
+| Item | Value on `issue-73` after T009 (Git Issue #73) |
 |---|---|
 | Test runner | Jest 30 with `ts-jest`, scenarios written in Gherkin and bound with `jest-cucumber` 4 |
 | HTTP driver | `supertest` against the whole Express app (`createAppWithCms` in `src/app.ts`) |
 | Feature files | 265 (`src/**/__tests__/*.feature`; none under `test/`) |
-| Scenario lines | 2869, of which 423 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
+| Scenario lines | 2871, of which 423 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
 | Step files | 291 `*.steps.ts`: 251 run in `npm test`, 140 run in `npm run test:db` (some run in both) |
 | Coverage gate | 80% global branches, functions, lines and statements, in both `jest.config.ts` and `jest.db.config.ts` |
 | CI | `.github/workflows/ci.yml`: four check jobs `gates`, `test-db`, `ci-scripts`, `workflows` |
@@ -314,7 +314,7 @@ Promote and demote are the old publish model (R-35).
 | `activity-library.api.feature` | 11 (2 outlines) | test, db | R-21 |
 | `activity-library.service.feature` | 20 (1 outline) | test | R-21 |
 
-## 18. Schema apps and gameplay data (R-22 to R-25) · 369 scenarios [auto]
+## 18. Schema apps and gameplay data (R-22 to R-25) · 371 scenarios [auto]
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
@@ -341,7 +341,7 @@ Promote and demote are the old publish model (R-35).
 | `apps.service.feature` | 14 | test | R-22, R-24 |
 | `apps.slice.service.feature` | 11 | test | R-24, R-38 |
 | `apps.startup.api.feature` | 8 | test, db | R-23, R-44 |
-| `apps.startup.service.feature` | 3 | test | R-23 |
+| `apps.startup.service.feature` | 5 | test | R-23 |
 | `apps.tools.guard.service.feature` | 1 | test | R-38 |
 | `apps.versioning.service.feature` | 17 (6 outlines) | test | R-23 |
 | `apps.write.mcp.feature` | 25 (8 outlines) | test, db | R-24, R-38 |
@@ -742,7 +742,8 @@ build and `test:db`. All pass except one test of `test:db`: `scripts.db.feature`
 database nobody listens for", which expects the `db` usage line without `copy-export`, `copy-load` and
 `copy-verify` (Git Issue #84). It fails on `develop` too and is left as it is. `develop`'s other 35 failures (the
 newest migration expected as `0033_ui_texts`) pass since T001 names `0035_language-status-draft` as the head. The
-commits after `9adfeed` change only documents; no test reads them.
+documents after `9adfeed` change no test result; T009 adds two in-memory scenarios and three checks, run on their
+own files only.
 
 | Measure | `npm run test:coverage` | `npm run test:db` |
 |---|---|---|
@@ -803,4 +804,5 @@ Skipped or focused tests (`.skip`, `.only`) and placeholder scenarios are blocke
 - 2026-12-14 — Bernhard Cena — Small API inconsistencies (Git Issue #73): the 33 renamed feature files (28
   `.service`, 4 `.repository`, `health.api`) in sections 2, 4 and their tables; the new scenarios for the schema
   fetch time (section 18, 369), the slug cut (section 13, 356) and rolling back `0035` (section 34, 231); section
-  1's counts (2869 scenario lines); section 42's gates at `9adfeed`.
+  1's counts (2869 scenario lines); section 42's gates at `9adfeed`. After the QA review (T009): the start-up sync's
+  two fetch-time scenarios (section 18, 371; section 1, 2871 scenario lines).

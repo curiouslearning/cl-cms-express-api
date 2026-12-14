@@ -18,6 +18,7 @@ Feature: Session API
       { "email": "Editor@CuriousLearning.org" }
       """
     Then the response status should be 201
+    And the response header "Location" should be "/api/me"
     And the session cookie should be set as httpOnly, SameSite=Lax and path-wide
     And the response should match:
       """

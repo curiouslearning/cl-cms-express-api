@@ -147,6 +147,14 @@ don't carry `develop`'s stale head expectations (research R8).
 
 - T009 onward: an independent QA agent (started on Bernhard's yes) checks every acceptance scenario and runs the gates;
   each finding becomes its own task and commit.
+- [X] T009 [US1] [US3] [US4] The QA review's findings, in one commit (Bernhard, 2026-12-14). Commit type `test`.
+  - `test/support/api-steps.ts`: "I have signed in with a Firebase token" expects 201 (T004 left it at 200).
+  - `apps.startup.service.feature`: the start-up sync keeps a legacy app's fetch time on its first version; a
+    legacy version activated again has none (FR-002, FR-004).
+  - `session.api.feature`: mock sign-in's `Location: /api/me` (US4-2); `rollback.db.feature`: the language is
+    still a draft after `0035` is applied again (US3-2).
+  - `docs/openapi.yaml` `App.schemaFetchedAt`: the legacy cases (FR-005); spec US2-1: "does not end in `-`".
+  - Checks: only the touched files (Bernhard: "test only the changes").
 
 ## Dependencies & Execution Order
 

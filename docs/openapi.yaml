@@ -5172,9 +5172,10 @@ components:
               type: [string, 'null']
               format: date-time
               description: >-
-                When the schema in force was fetched from the app (the save time of a version imported from the
-                app's URL); null when it was uploaded or built in the CMS. Set with the app's first version and on
-                every activation.
+                When the schema in force was fetched from the app: the save time of a version imported from the
+                app's URL, or, for an app whose first version the start-up sync made from its stored schema, the
+                time kept from before versions. Null when the version was uploaded or built in the CMS, or is a
+                legacy version activated again. Set with the app's first version and on every activation.
             schemaProblems:
               type: array
               items: { $ref: '#/components/schemas/Problem' }

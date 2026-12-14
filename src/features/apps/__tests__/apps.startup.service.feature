@@ -20,3 +20,16 @@ Feature: Start-up sync rules (spec 017, research R16)
     When the start-up sync runs
     Then the report should count 0 adopted contents
     And a warning should name the skipped content and the number of gone references but none of its data
+
+  Scenario: A legacy app keeps its fetch time on the first version the sync saves for it (Git Issue #73)
+    Given the seeded apps repository with a legacy app "Fetched" fetched at "2026-10-01T00:00:00.000Z"
+    When the start-up sync runs
+    Then the app "Fetched" should have an active version
+    And the app "Fetched" should have the fetch time "2026-10-01T00:00:00.000Z"
+
+  Scenario: A legacy version activated again has no fetch time (Git Issue #73)
+    Given the seeded apps repository with a legacy app "Fetched" fetched at "2026-10-01T00:00:00.000Z"
+    And the start-up sync runs
+    And the app "Fetched" has a second version, fetched from its URL and activated
+    When revision 1 of the app "Fetched" is activated again
+    Then the app "Fetched" should have no fetch time

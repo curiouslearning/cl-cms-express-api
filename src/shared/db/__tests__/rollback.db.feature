@@ -225,6 +225,7 @@ Feature: Rolling migrations back on Postgres (spec 016)
     And the language "es" should still have status "draft"
     When I migrate
     Then the default of the column "languages.status" should be "'draft'::character varying"
+    And the language "es" should still have status "draft"
 
   Scenario Outline: A language an editor changed makes the rollback of 0021 need the flag, naming the column
     Given the database is migrated and seeded
