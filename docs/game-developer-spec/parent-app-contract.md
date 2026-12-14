@@ -104,14 +104,14 @@ manifests of the apps to install, then the pack files and the icons.
 | `schemaVersion` | Always `2` for this format (section 10). |
 | `revision` | The number of the publish that wrote this file (an integer, 1 or more). |
 | `publishedAt` | When that publish started, in UTC, for example `2026-11-20T09:30:00.000Z`. |
-| `languages[].code` | The language code: lower-case letters, digits and hyphens. It names the language's file. |
+| `languages[].code` | The language code: lower-case letters, digits and hyphens. It names the language's file. It is the CMS's own slug (for example `haitian-creole`), not an ISO 639 or BCP 47 tag: never match it to the device's locale. |
 | `name`, `nativeName`, `englishName` | The display name, the name in the language itself, and the name in English. |
 | `script`, `direction` | The writing system, and `ltr` or `rtl`. |
 | `appCount` | How many apps the language's file listed when this index was written (1 or more). Informational: count `apps[]` yourself (section 9.2). |
 
 - A language is listed only when staff have made it active **and** it has at least one app ready to ship.
-- The list is sorted by `englishName`, ignoring upper/lower case and accents, then by `code`. Show it in this order or
-  sort it yourself; do not rely on any other order.
+- The list is sorted by `englishName`, ignoring upper/lower case and accents, then by `code` (by UTF-16 code units).
+  Show it in this order or sort it yourself; do not rely on any other order.
 - Language data (names, script, direction) is only in this file, not in the language files.
 
 ## 4. One file per language: `static/v2/languages/<code>.json`
@@ -342,6 +342,7 @@ manifests of the apps to install, then the pack files and the icons.
 - Treat it as an opaque text label: use it as a key, compare it whole, and never take it apart to find the engine or
   the book. Use the `engine` and `book` fields for that.
 - It is stable: the same game (and book) in the same language has the same id in every publish.
+- More forms may appear later. Do not reject an id that matches neither form above.
 - It replaces the old numeric `appId`. There is no mapping between the two.
 
 ## 6. Packs: three kinds, three separate downloads
@@ -406,7 +407,8 @@ the samples list them engine, core, lang: find each pack by its `kind`, never by
 - No two paths of a pack differ only in upper/lower case or Unicode form, and no path is both a file and a folder, so a
   pack installs the same on a case-insensitive file system. Empty files are not stored, so every file has `size` 1 or
   more.
-- `files[]` is sorted by `path` in plain character-code order (not by locale).
+- `files[]` is sorted by `path` in plain character-code order: by UTF-16 code units, as JavaScript's default string
+  comparison does (not by locale, and not by Unicode code points or UTF-8 bytes).
 - This shape is the same as the `PackManifest` the parent app reads today, so its per-file downloader can stay as it is.
 
 ## 8. Checking that a file arrived whole
@@ -467,7 +469,9 @@ the samples list them engine, core, lang: find each pack by its `kind`, never by
 
 **Recommended** steps when the device is online:
 
-1. Fetch `static/v2/index.json`. If its `revision` equals the one you last applied, nothing was published: stop.
+1. Fetch `static/v2/index.json`. If its `revision` **and** `publishedAt` both equal the ones you last applied, nothing
+   was published: stop. Keep the pair as your "last applied" key: a revision number alone can come back (another
+   environment, or a database restored or rebuilt).
 2. For each language the user has, fetch its file and compare its `revision` with the index's:
    - **Lower**: an older cached copy (the 60-second cache, section 9.1). Keep what you have and try again a little
      later. A publish never causes this: it writes the language files before the index.
@@ -511,7 +515,7 @@ the samples list them engine, core, lang: find each pack by its `kind`, never by
 
 - `assets` lists the language-library items (letters, sounds, syllables, words and sentences) that the language's apps
   use: each with its `key` (for example `en.grapheme.a`, stable and never reused), its `type`, and its `size` in bytes
-  (`0` with no stored files, `null` when unknown). It is sorted by `key`.
+  (`0` with no stored files, `null` when unknown). It is sorted by `key`, by UTF-16 code units.
 - It holds **no download path**. Devices do not download library items in this version: the game data in each `lang`
   pack is still what the game uses.
 - You **MAY** ignore it, or show it (for example as an estimated download size). It may be missing, and a failed check
@@ -568,6 +572,7 @@ How the parts of the current parent app (`lib/manifest.ts`, `lib/manifestSlots.t
 | `zips[]` with `name`, `url`, `size` and `packId` | `packs[]` with `kind`, `id`, `size`; there are no ZIPs to download |
 | `static/packs/<packId>/manifest.json` and `files/<path>` | Unchanged |
 | Pack file check: size, then MD5 | Unchanged (MD5 and SHA-256 are both in the manifest) |
+| Icon check with `iconArtifact.md5` | **Must change**: the icon has no MD5 in v2; check its size and SHA-256 (`icon.size`, `icon.sha256`) |
 | Core marker `pack:<packId>` | Still valid: a pack id still names files that never change |
 | `development` flag, alternate manifests behind a developer switch | Not in v2: only what staff published is listed |
 | CMS bucket or PUBLIC bucket chosen by a switch | One bucket base URL per environment; every path is relative to it |
