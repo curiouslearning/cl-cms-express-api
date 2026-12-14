@@ -923,12 +923,15 @@ email the CMS does not know), never by email. App titles are text a person typed
 Input `{ language?, maxItems? }` (a language code, trimmed and lower-cased; `maxItems` 1 to 200, default 50). Returns
 `{ live, running, languages, languagesTotal, languagesTruncated, pending, pendingError }`:
 
-- `live`: the live revision (`number`, `startedAt`, `finishedAt`, `publishedBy`, `rollbackOf`, `summary`, `warnings`),
-  or null before the first Publish. `running`: a Publish or rollback running now (`number`, `startedAt`, `releasesAt`,
+- `live`: the live revision, that is the last successful Publish or rollback (`number`, `startedAt`, `finishedAt`,
+  `publishedBy`, `rollbackOf`, `summary`, `warnings`), or null before the first Publish. A later failed attempt may have
+  left newer language files in the bucket (they are written before the index), so a fresh install can see newer
+  content than `live` says. `running`: a Publish or rollback running now (`number`, `startedAt`, `releasesAt`,
   `startedBy`), or null.
 - `languages`: each language of the live revision's files (`live: { revision, appIds }`: every Publish rewrites every
   published language's file, so each live language is live at the live revision) and each language the next Publish
-  would add (`live: null`), by code, with `pendingChange` (`added`, `dropped`, `changed` or null).
+  would add (`live: null`), by code, with `pendingChange` (`added`, `dropped`, `changed`; null when nothing would
+  change, or when the preview failed and `pendingError` is set).
 - `pending`: the preview, as `GET /api/revisions/preview` answers it (`comparedTo`, `summary`, `anythingToPublish`,
   `changes`, `problems`). When the preview fails with an API error (a 422 `V2_INVALID_FILE`), `pending` is null and
   `pendingError` is `{ code, message }`; the live part is still answered.
@@ -938,7 +941,9 @@ Input `{ language?, maxItems? }` (a language code, trimmed and lower-cased; `max
   `appIdsTotal`/`appIdsTruncated`, `changesTotal`/`changesTruncated`, `appsTotal`/`appsTruncated`, `orderTruncated`,
   `problemsTotal`/`problemsTruncated`. Apart from these, `pending` is the REST preview.
 
-With `language`, `languages`, `pending.changes` and `pending.problems` hold that language only. A language that is
+With `language`, `languages`, `pending.changes` and `pending.problems` hold that language only; `pending.summary`,
+`pending.anythingToPublish` and `pending.comparedTo` stay about the whole Publish. A known language that is neither
+live nor pending is one entry `{ langCode, live: null, pendingChange: null }`, not an empty list. A language that is
 live but was deleted from the CMS is still answered (the next Publish drops it); a code that is neither in the CMS, nor
 live, nor in the pending changes is `NOT_FOUND` naming `languages_list`; a malformed code or any other field is
 `VALIDATION`. It writes and records nothing. Each call runs a whole preview (the work of `GET /api/revisions/preview`)

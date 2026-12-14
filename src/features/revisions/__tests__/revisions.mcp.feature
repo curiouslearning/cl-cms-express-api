@@ -65,6 +65,16 @@ Feature: Publish status read tool: revisions_get_status (spec 085, issue #85)
     And the result "live.number" equals 2
 
   @tool:revisions_get_status
+  Scenario: A known language that is not live and has nothing pending is one entry with nulls (Git Issue #85 review)
+    Given an "upload" token owned by a "contributor"
+    And an admin publishes the language "en" with the app "ftm"
+    When I call the tool "revisions_get_status" with {"language":"haitian-creole"}
+    Then the result "languages" equals [{"langCode":"haitian-creole","live":null,"pendingChange":null}]
+    And the result "languagesTotal" equals 1
+    And the result "pending.changes" has 0 items
+    And the result "pending.comparedTo" equals {"number":1,"rollbackOf":null}
+
+  @tool:revisions_get_status
   Scenario: Every list is capped at maxItems, with its total and a truncated flag
     Given an "upload" token owned by a "contributor"
     And an admin publishes the language "en" with the app "ftm"

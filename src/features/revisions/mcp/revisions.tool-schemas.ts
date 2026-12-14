@@ -19,7 +19,7 @@ export const statusInput = z
     language: languageCodeParamsSchema.shape.code
       .optional()
       .describe(
-        'Only this language (its code, as languages_list gives it; trimmed and lower-cased): its live entry, its pending changes and its problems. Leave it out for every language.',
+        'Only this language (its code, as languages_list gives it; trimmed and lower-cased): its entry in languages, its pending changes and its problems. pending.summary, pending.anythingToPublish and pending.comparedTo stay about the whole Publish. Leave it out for every language.',
       ),
     maxItems: z
       .number()
@@ -45,7 +45,11 @@ const summary = z.object({ languageCount: z.number(), appCount: z.number() });
 
 const live = z
   .object({
-    number: z.number().describe('The live revision: the published revision with the highest number.'),
+    number: z
+      .number()
+      .describe(
+        'The live revision: the last successful Publish or rollback. A later failed attempt may have left newer language files in the bucket, so a fresh install can see newer content than this revision.',
+      ),
     startedAt: z.string(),
     finishedAt: z.string().nullable().describe('When it was published (ISO time).'),
     publishedBy: person.describe('Who published it, as user id and role (never the email); null when the CMS has no such user.'),
@@ -78,8 +82,10 @@ const language = z.object({
       appIdsTruncated: truncated('appIds', 'appIdsTotal'),
     })
     .nullable()
-    .describe('Null when the language is not live (the next Publish would add it).'),
-  pendingChange: change.nullable().describe('What the next Publish would do to the language (details in pending.changes); null for no change.'),
+    .describe('Null when the language is not live (the next Publish would add it, or it is a known language with nothing pending).'),
+  pendingChange: change
+    .nullable()
+    .describe('What the next Publish would do to the language (details in pending.changes); null when nothing would change, or when the preview failed (pendingError is set).'),
 });
 
 const packSide = z.object({ id: z.string(), version: z.number().nullable() }).nullable();
@@ -110,9 +116,14 @@ const languageChange = z.object({
 
 const pending = z
   .object({
-    comparedTo: z.object({ number: z.number(), rollbackOf: z.number().nullable() }).nullable(),
-    summary: summary.describe('What a Publish now would publish.'),
-    anythingToPublish: z.boolean().describe('At least one language would be published and something changed.'),
+    comparedTo: z
+      .object({ number: z.number(), rollbackOf: z.number().nullable() })
+      .nullable()
+      .describe('The live revision the preview compares against; null before the first Publish. Not filtered by language.'),
+    summary: summary.describe('What a Publish now would publish, for every language even when language is given.'),
+    anythingToPublish: z
+      .boolean()
+      .describe('At least one language would be published and something changed, in any language even when language is given.'),
     changes: z.array(languageChange).describe('Per language: added, dropped or changed, with its app changes (at most maxItems).'),
     changesTotal: total('changes'),
     changesTruncated: truncated('changes', 'changesTotal'),
@@ -128,7 +139,11 @@ const pending = z
 export const statusOutput = z.object({
   live,
   running,
-  languages: z.array(language).describe('Every live language and every language the next Publish would add, by code (at most maxItems).'),
+  languages: z
+    .array(language)
+    .describe(
+      'Every live language and every language the next Publish would add, by code (at most maxItems). With language: that language only, an entry with nulls when it is known but neither live nor pending.',
+    ),
   languagesTotal: total('languages'),
   languagesTruncated: truncated('languages', 'languagesTotal'),
   pending,
