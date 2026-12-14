@@ -332,7 +332,7 @@ manifests of the apps to install, then the pack files and the icons.
 | `userType` | Who the app is for: `child`, `parent` or `both`. |
 | `cacheable` | Whether the game may be kept for offline use. |
 | `icon` | `path` (relative to the bucket base URL), `size` in bytes and `sha256` of the PNG. |
-| `packs` | The packs to install, in install order (section 6). Each is `{ kind, id, size }`. |
+| `packs` | The packs to install, each `{ kind, id, size }`. The array order carries no meaning: order them by `kind` yourself (section 6). |
 | `assets` | Optional, informational only (section 11). |
 
 ## 5. App ids
@@ -346,7 +346,8 @@ manifests of the apps to install, then the pack files and the icons.
 
 ## 6. Packs: three kinds, three separate downloads
 
-Each app lists two or three packs, in this order:
+Each app lists two or three packs. The order of `packs[]` carries no meaning (the format's schema says so), even though
+the samples list them engine, core, lang: find each pack by its `kind`, never by its place in the array.
 
 | `kind` | What it holds | Shared by |
 |---|---|---|
@@ -360,7 +361,8 @@ Each app lists two or three packs, in this order:
   of a game you already have in another language) has the same pack id in each of them: download it once.
 - `size` is the total size in bytes of the pack's files. It equals `totalBytes` in the pack's manifest. Use it to show
   download sizes before you start.
-- To install an app, put the files of its packs into one folder in pack order (engine, then core, then lang). The game
+- To install an app, put the files of its packs into one folder in `kind` order: `engine`, then `core`, then `lang`.
+  Sort by `kind` yourself; do not rely on the array order. The game
   developer spec (section 7.4) requires game teams to keep the packs' paths apart, but the CMS does not check it.
 - A pack's `indexRel` names its entry page, or is `""` when it has none (section 7). In the samples, the `engine` pack
   has the entry page. Which page the app opens after merging the packs, and with which query, is the app's choice and
