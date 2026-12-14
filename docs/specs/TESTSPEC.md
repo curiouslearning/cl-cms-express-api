@@ -353,7 +353,7 @@ server in `test-app.ts`.
 | `requirements.lists.feature` | 29 (3 outlines) | test | R-26, R-27, R-42 |
 | `requirements.mcp.feature` | 10 (5 outlines) | test, db | R-27, R-38 |
 | `requirements.package.feature` | 3 (1 outline) | test | R-26 |
-| `requirements.repository.feature` | 6 | test, db | R-26, R-44 |
+| `requirements.repository.feature` | 6 | test, db | R-26 |
 
 `requirements.lists.feature` drives the service on the mock repository. `requirements.api.feature` calls all 18
 requirements operations through HTTP (both bases): who may call each, the first save in force at once, a later save
@@ -695,7 +695,9 @@ The post-deploy smoke test and automatic rollback run in cl-cms-infra-tofu (`dep
 
 Gates of T005 (Git Issue #72) on 2026-12-11, on the tree committed as `5f73f9e`, in the gate container
 (`node:22-bookworm-slim`, Linux) with a throwaway `postgres:16`: `npm ci`, then typecheck, lint, `test:coverage`,
-build and `test:db`, one tree at a time, all passing. T006 to T008 change documents only.
+build and `test:db`, one tree at a time, all passing. T006 to T009 change documents and one code comment only;
+T010 adds 30 example rows to `requirements.api.feature`, which runs in both, so each count of tests grows by 30
+(4333 and 2375).
 
 | Measure | `npm run test:coverage` | `npm run test:db` |
 |---|---|---|
@@ -737,4 +739,4 @@ Skipped or focused tests (`.skip`, `.only`) and placeholder scenarios are blocke
 - 2026-12-09 — george dzavashvili — Section 43: the constitution's commit gates now match `CLAUDE.md`, and fast mode is described as the one exception.
 - 2026-12-10 — Bernhard Cena — UI text (Git Issue #43): the five `library.uitexts.*` feature files, the 0033 rollback scenario, the MCP contract's 54 tools, R-47 to R-49 and the rows of R-05, R-09, R-13, R-14, R-15 and R-38; the summary counts and the pass count of the T004 gates at `5242b53`.
 - 2026-12-10 — Bernhard Cena — QA fixes for UI text (T008): `library.uitexts.api` has 19 scenarios and `.review.api` 10; the summary counts.
-- 2026-12-11 — Bernhard Cena — Requirements rules (Git Issue #72): `requirements.api.feature` and `requirements.repository.feature` (sections 2 and 19), R-26's and R-27's rows, the two requirements gaps removed (section 41); the summary counts and the pass count of the T005 gates at `5f73f9e`.
+- 2026-12-11 — Bernhard Cena — Requirements rules (Git Issue #72): `requirements.api.feature` and `requirements.repository.feature` (sections 2 and 19), R-26's and R-27's rows, the two requirements gaps removed (section 41); the summary counts and the pass count of the T005 gates at `5f73f9e`; after the QA review (T010), R-44 off `requirements.repository.feature`'s row and section 42's note on T010's 30 example rows.

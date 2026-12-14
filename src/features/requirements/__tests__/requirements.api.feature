@@ -5,23 +5,35 @@ Feature: Requirements lists through HTTP (CLT-129, Git Issue #72)
   activating, dry runs and imports are for admins. In the fixtures Curious Reader (crwp) has the book "the-cat" and no
   list until an admin saves one.
 
-  Scenario Outline: Anyone signed in reads the versions, the log and a check
+  Scenario Outline: Anyone signed in reads the list, the versions, one version, the log and a check
     Given I am signed in as <role>
-    When I GET "/api/requirements/crwp/versions"
+    When I GET "<base>/versions"
     Then the response status should be 200
     And the response field "versions" should be a list of 0 items
-    When I GET "/api/requirements/crwp/log"
+    When I GET "<base>/log"
     Then the response status should be 200
     And the response field "entries" should be a list of 0 items
-    When I GET "/api/requirements/crwp/cores/the-cat/check?language=en"
+    When I GET "<base>/check?language=en"
     Then the response status should be 200
     And the response field "status" should equal "no-requirements"
+    Given I am signed in as an admin
+    And I send POST "<base>" with the body {"note":"First list","rules":[{"key":"letters","label":"Letters","assetType":"grapheme","filter":{},"minCount":1}]}
+    Given I am signed in as <role>
+    When I GET "<base>"
+    Then the response status should be 200
+    And the response field "revision" should equal 1
+    When I GET "<base>/versions/1"
+    Then the response status should be 200
+    And the response field "revision" should equal 1
 
     Examples:
-      | role          |
-      | an admin      |
-      | an editor     |
-      | a contributor |
+      | role          | base                                 |
+      | an admin      | /api/requirements/crwp               |
+      | an admin      | /api/requirements/crwp/cores/the-cat |
+      | an editor     | /api/requirements/crwp               |
+      | an editor     | /api/requirements/crwp/cores/the-cat |
+      | a contributor | /api/requirements/crwp               |
+      | a contributor | /api/requirements/crwp/cores/the-cat |
 
   Scenario Outline: Only an admin saves, activates, dry-runs or imports
     Given I am signed in as <role>
@@ -29,15 +41,23 @@ Feature: Requirements lists through HTTP (CLT-129, Git Issue #72)
     Then the response status should be 403
 
     Examples:
-      | role          | method | path                                                     | body                                                                                                                                |
-      | an editor     | POST   | /api/requirements/crwp                                   | {"note":"Reader","rules":[{"key":"letters","label":"Letters","assetType":"grapheme","filter":{},"minCount":1}]}                     |
-      | an editor     | POST   | /api/requirements/crwp/versions/1/activate               | none                                                                                                                                |
-      | an editor     | POST   | /api/requirements/crwp/dry-run                           | {"language":"en","rules":[{"key":"letters","label":"Letters","assetType":"grapheme","filter":{},"minCount":1}]}                     |
-      | an editor     | POST   | /api/requirements/crwp/import                            | {"formatVersion":1,"note":"File","rules":[{"key":"letters","label":"Letters","assetType":"grapheme","filter":{},"minCount":1}]}     |
-      | a contributor | POST   | /api/requirements/crwp                                   | {"note":"Reader","rules":[{"key":"letters","label":"Letters","assetType":"grapheme","filter":{},"minCount":1}]}                     |
-      | a contributor | POST   | /api/requirements/crwp/cores/the-cat/versions/1/activate | none                                                                                                                                |
-      | a contributor | POST   | /api/requirements/crwp/cores/the-cat/dry-run             | {"language":"en","rules":[{"key":"letters","label":"Letters","assetType":"grapheme","filter":{},"minCount":1}]}                     |
-      | a contributor | POST   | /api/requirements/crwp/cores/the-cat/import              | {"formatVersion":1,"note":"File","rules":[{"key":"letters","label":"Letters","assetType":"grapheme","filter":{},"minCount":1}]}     |
+      | role          | method | path                                                     | body                                                                                                                            |
+      | an editor     | POST   | /api/requirements/crwp                                   | {"note":"Reader","rules":[{"key":"letters","label":"Letters","assetType":"grapheme","filter":{},"minCount":1}]}                 |
+      | an editor     | POST   | /api/requirements/crwp/versions/1/activate               | none                                                                                                                            |
+      | an editor     | POST   | /api/requirements/crwp/dry-run                           | {"language":"en","rules":[{"key":"letters","label":"Letters","assetType":"grapheme","filter":{},"minCount":1}]}                 |
+      | an editor     | POST   | /api/requirements/crwp/import                            | {"formatVersion":1,"note":"File","rules":[{"key":"letters","label":"Letters","assetType":"grapheme","filter":{},"minCount":1}]} |
+      | an editor     | POST   | /api/requirements/crwp/cores/the-cat                     | {"note":"Reader","rules":[{"key":"letters","label":"Letters","assetType":"grapheme","filter":{},"minCount":1}]}                 |
+      | an editor     | POST   | /api/requirements/crwp/cores/the-cat/versions/1/activate | none                                                                                                                            |
+      | an editor     | POST   | /api/requirements/crwp/cores/the-cat/dry-run             | {"language":"en","rules":[{"key":"letters","label":"Letters","assetType":"grapheme","filter":{},"minCount":1}]}                 |
+      | an editor     | POST   | /api/requirements/crwp/cores/the-cat/import              | {"formatVersion":1,"note":"File","rules":[{"key":"letters","label":"Letters","assetType":"grapheme","filter":{},"minCount":1}]} |
+      | a contributor | POST   | /api/requirements/crwp                                   | {"note":"Reader","rules":[{"key":"letters","label":"Letters","assetType":"grapheme","filter":{},"minCount":1}]}                 |
+      | a contributor | POST   | /api/requirements/crwp/versions/1/activate               | none                                                                                                                            |
+      | a contributor | POST   | /api/requirements/crwp/dry-run                           | {"language":"en","rules":[{"key":"letters","label":"Letters","assetType":"grapheme","filter":{},"minCount":1}]}                 |
+      | a contributor | POST   | /api/requirements/crwp/import                            | {"formatVersion":1,"note":"File","rules":[{"key":"letters","label":"Letters","assetType":"grapheme","filter":{},"minCount":1}]} |
+      | a contributor | POST   | /api/requirements/crwp/cores/the-cat                     | {"note":"Reader","rules":[{"key":"letters","label":"Letters","assetType":"grapheme","filter":{},"minCount":1}]}                 |
+      | a contributor | POST   | /api/requirements/crwp/cores/the-cat/versions/1/activate | none                                                                                                                            |
+      | a contributor | POST   | /api/requirements/crwp/cores/the-cat/dry-run             | {"language":"en","rules":[{"key":"letters","label":"Letters","assetType":"grapheme","filter":{},"minCount":1}]}                 |
+      | a contributor | POST   | /api/requirements/crwp/cores/the-cat/import              | {"formatVersion":1,"note":"File","rules":[{"key":"letters","label":"Letters","assetType":"grapheme","filter":{},"minCount":1}]} |
 
   Scenario Outline: Nobody signed in can read or write
     Given I am not signed in
@@ -45,10 +65,25 @@ Feature: Requirements lists through HTTP (CLT-129, Git Issue #72)
     Then the response status should be 401
 
     Examples:
-      | method | route                 |
-      | GET    |                       |
-      | GET    | /versions             |
-      | POST   | /versions/1/activate  |
+      | method | route                              |
+      | GET    |                                    |
+      | POST   |                                    |
+      | GET    | /versions                          |
+      | GET    | /versions/1                        |
+      | POST   | /versions/1/activate               |
+      | GET    | /log                               |
+      | GET    | /check?language=en                 |
+      | POST   | /dry-run                           |
+      | POST   | /import                            |
+      | GET    | /cores/the-cat                     |
+      | POST   | /cores/the-cat                     |
+      | GET    | /cores/the-cat/versions            |
+      | GET    | /cores/the-cat/versions/1          |
+      | POST   | /cores/the-cat/versions/1/activate |
+      | GET    | /cores/the-cat/log                 |
+      | GET    | /cores/the-cat/check?language=en   |
+      | POST   | /cores/the-cat/dry-run             |
+      | POST   | /cores/the-cat/import              |
 
   Scenario Outline: An admin's first save is version 1 and in force at once
     Given I am signed in as an admin
@@ -228,12 +263,16 @@ Feature: Requirements lists through HTTP (CLT-129, Git Issue #72)
 
   Scenario Outline: A revision that isn't a whole number from 1 is refused
     Given I am signed in as an admin
-    When I send <method> "/api/requirements/crwp/versions/<revision><action>" with the body none
+    When I send <method> "/api/requirements/crwp<scope>/versions/<revision><action>" with the body none
     Then the response status should be 400
 
     Examples:
-      | method | revision | action    |
-      | GET    | 0        |           |
-      | GET    | x        |           |
-      | POST   | 0        | /activate |
-      | POST   | x        | /activate |
+      | method | scope          | revision | action    |
+      | GET    |                | 0        |           |
+      | GET    |                | x        |           |
+      | POST   |                | 0        | /activate |
+      | POST   |                | x        | /activate |
+      | GET    | /cores/the-cat | 0        |           |
+      | GET    | /cores/the-cat | x        |           |
+      | POST   | /cores/the-cat | 0        | /activate |
+      | POST   | /cores/the-cat | x        | /activate |

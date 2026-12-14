@@ -173,7 +173,7 @@ None: no dependency, configuration or migration.
 - [X] T009 [US5] Align the asset set's texts with the code: the route's summary in `docs/openapi.yaml`, the opening
   comment of `src/features/language-assets/index.ts`, the apps Publish ships in `docs/language-asset-sets.md`, and
   the count of those texts in `spec.md` (Clarifications) and `research.md`. No behaviour changes. Commit type `docs`.
-- [ ] T010 [US3] Try every case of User Story 3 under both bases in `requirements.api.feature`: every role reads the
+- [X] T010 [US3] Try every case of User Story 3 under both bases in `requirements.api.feature`: every role reads the
   list, the versions, one version, the log and a check; an editor and a contributor get 403 on each admin operation;
   nobody signed in gets 401 on all 18 operations; a bad revision is 400 on the book base too. 30 example rows, no new
   scenario. TESTSPEC: R-44 off `requirements.repository.feature`'s row (19); section 42 says what T009 and T010 add.
