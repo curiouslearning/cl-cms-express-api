@@ -19,7 +19,7 @@ job runs it on the pull request, and each commit body says so.
 
 ## Phase 1: Foundational
 
-- [ ] T001 [US5] (g) One snapshot. `src/shared/db/copy/tables.ts`: `CopyTables.snapshot(work)` giving `work` a
+- [X] T001 [US5] (g) One snapshot. `src/shared/db/copy/tables.ts`: `CopyTables.snapshot(work)` giving `work` a
   `read(table)`; the memory implementation logs each read with the snapshot it ran in (`reads`). `tables.postgres.ts`:
   `snapshot` runs `work` in one `repeatable read`, `read only` transaction with `set local time zone 'UTC'`; `read`
   is a one-table snapshot. `export.ts` reads the languages and every moved table inside one snapshot, then the files;

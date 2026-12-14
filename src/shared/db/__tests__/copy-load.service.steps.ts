@@ -27,6 +27,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   /** The target's tables, with a switchable insert failure and a lock another run can hold. */
   const targetTables = (): CopyTables => ({
     read: (table) => memory.read(table),
+    snapshot: (work) => memory.snapshot(work),
     count: (table) => memory.count(table),
     transaction: (work) =>
       lockHeld

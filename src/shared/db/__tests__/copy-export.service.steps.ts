@@ -17,6 +17,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   let error: unknown;
   let manifest: BundleManifest | undefined;
   let keysBefore: { uploads: string[]; content: string[] };
+  let exportReads: { table: string; snapshot: number | null }[] = [];
 
   given(/^a source environment with languages (.*)$/, () => {
     source = sourceEnvironment();
@@ -48,6 +49,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     error = undefined;
     manifest = undefined;
     keysBefore = { uploads: await allKeys(source.uploads), content: await allKeys(source.content) };
+    const readsBefore = source.tables.reads.length;
     try {
       await exportContent({
         tables: source.tables,
@@ -63,7 +65,17 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     } catch (thrown: unknown) {
       error = thrown;
     }
+    exportReads = source.tables.reads.slice(readsBefore);
   };
+
+  then('every moved table should have been read once, all in one snapshot', () => {
+    const moved = MOVED_TABLES.map((table) => table.name);
+    const ofMoved = exportReads.filter((read) => moved.includes(read.table));
+    expect(ofMoved.map((read) => read.table).sort()).toEqual([...moved].sort());
+    const snapshots = new Set(exportReads.map((read) => read.snapshot));
+    expect([...snapshots]).toHaveLength(1);
+    expect([...snapshots][0]).not.toBeNull();
+  });
 
   when('I export the source', () => run([], false));
   when(/^I export the source excluding "(.*)"$/, (codes: string) => run(list(codes), false));

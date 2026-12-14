@@ -43,14 +43,22 @@ export async function verifyContent({ bundleDir, target }: { bundleDir: string; 
   const lines: string[] = [`bundle: ${bundleDir} (from ${manifest.source.deployment ?? 'an unmarked database'} at ${manifest.source.head}, ${manifest.createdAt})`];
   let differences = 0;
 
+  // The target's tables from one snapshot (Git Issue #105, finding (g)).
+  const targetRows = await target.tables.snapshot(async (read) => {
+    const rows = new Map<string, Row[]>();
+    for (const table of MOVED_TABLES) rows.set(table.name, await read(table.name));
+    return rows;
+  });
+  const targetRead = (table: string): Promise<Row[]> => Promise.resolve(targetRows.get(table) ?? []);
+
   for (const table of manifest.tables) {
-    const count = await target.tables.count(table.name);
+    const count = (targetRows.get(table.name) ?? []).length;
     if (count !== table.rows) differences += 1;
     lines.push(`table ${table.name}: bundle ${String(table.rows)}, target ${String(count)}, ${verdict(table.rows, count)}`);
   }
 
   const bundleLanguages = await countByLanguage((table) => readTableRows(bundleDir, table));
-  const targetLanguages = await countByLanguage((table) => target.tables.read(table));
+  const targetLanguages = await countByLanguage(targetRead);
   const languages = [...new Set([...bundleLanguages.keys(), ...targetLanguages.keys()])].sort();
   for (const language of languages) {
     const inBundle = bundleLanguages.get(language) ?? 0;

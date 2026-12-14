@@ -3,7 +3,7 @@ import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber'
 import * as schema from '@/shared/db/schema';
 import { featurePath } from '@test/support/test-app';
 import { LEFT_BEHIND, MOVED_TABLES, createLanguageResolver } from '../copy/copy-plan';
-import { createMemoryCopyTables, type CopyTables, type Row } from '../copy/tables';
+import { createMemoryCopyTables, type Row } from '../copy/tables';
 
 const schemaTables = (): string[] =>
   Object.values(schema)
@@ -14,7 +14,8 @@ const schemaTables = (): string[] =>
 const rowsOf = (count: number): Row[] => Array.from({ length: count }, (_, i) => ({ code: `l${String(i)}` }));
 
 const steps: StepDefinitions = ({ given, when, then }) => {
-  let tables: CopyTables;
+  let tables: ReturnType<typeof createMemoryCopyTables>;
+  let snapshotRows: Row[] = [];
   const parents = new Map<string, Row[]>();
   let innerLocked: boolean | undefined;
 
@@ -78,6 +79,18 @@ const steps: StepDefinitions = ({ given, when, then }) => {
       const inner = await tables.transaction(() => Promise.resolve());
       innerLocked = inner.locked;
     });
+  });
+
+  when(/^a snapshot reads the "(.*)" table$/, async (table: string) => {
+    snapshotRows = await tables.snapshot((read) => read(table));
+  });
+
+  then(/^the snapshot should have read (\d+) rows$/, (count: string) => {
+    expect(snapshotRows).toHaveLength(Number(count));
+  });
+
+  then(/^the read log should show (\d+) reads? in snapshot (\d+)$/, (count: string, snapshot: string) => {
+    expect(tables.reads).toEqual(Array.from({ length: Number(count) }, () => ({ table: 'languages', snapshot: Number(snapshot) })));
   });
 
   then('the inner transaction should report the lock as held', () => {

@@ -3,6 +3,7 @@ import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber'
 import { createScratchDatabase, type ScratchDatabase } from '@test/support/database';
 import { featurePath } from '@test/support/test-app';
 import { seedContentItems } from '@/features/content-items';
+import { languagesTable } from '@/features/languages';
 import { createDatabase, type DatabaseHandle } from '../client';
 import { MOVED_TABLES } from '../copy/copy-plan';
 import { createPostgresCopyTables } from '../copy/tables.postgres';
@@ -21,11 +22,15 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   let before = new Map<string, Row[]>();
   let holder: { release: () => void; done: Promise<unknown> } | undefined;
   let innerLocked: boolean | undefined;
+  let snapshotReads: Row[][] = [];
+  let zoneHandle: DatabaseHandle | undefined;
 
   afterEach(async () => {
     holder?.release();
     await holder?.done;
     holder = undefined;
+    await zoneHandle?.close();
+    zoneHandle = undefined;
     await handle?.close();
     await scratch?.drop();
     handle = undefined;
@@ -101,6 +106,54 @@ const steps: StepDefinitions = ({ given, when, then }) => {
       values ('acv-2', 'ac-1', 'app-1', 's-1', '1.0.0', '{}', false, 'editor', now(), 'editor@example.org')`);
     const result = await db().execute<{ seq: number }>(sql`select seq from app_content_versions where id = 'acv-2'`);
     expect(result.rows[0]?.seq).toBeGreaterThan(copied);
+  });
+
+  const language = (code: string) => ({
+    code,
+    tagId: code,
+    displayName: code,
+    displayNameNative: code,
+    languageInEnglishName: code,
+    description: '',
+    createdAt: new Date('2026-12-01T10:00:00.000Z'),
+  });
+
+  when(
+    /^a copy snapshot reads "(.*)", another session adds a language, and the snapshot reads "(.*)" again$/,
+    async (first: string, second: string) => {
+      snapshotReads = await tables.snapshot(async (read) => {
+        const before = await read(first);
+        // Another pool connection: committed at once, outside the snapshot.
+        await db().insert(languagesTable).values(language('zz-snapshot'));
+        return [before, await read(second)];
+      });
+    },
+  );
+
+  then('both reads in the snapshot should hold the same rows', () => {
+    expect(byJson(snapshotReads[1] ?? [])).toEqual(byJson(snapshotReads[0] ?? []));
+  });
+
+  then('a read after the snapshot should hold one row more', async () => {
+    expect(await tables.read('languages')).toHaveLength((snapshotReads[0]?.length ?? 0) + 1);
+  });
+
+  given(/^the database's default time zone is "(.*)"$/, async (zone: string) => {
+    if (!scratch) throw new Error('No database');
+    // ALTER DATABASE takes no bind parameter: the zone is a test constant, checked to be a plain zone name.
+    if (!/^[A-Za-z_]+\/[A-Za-z_]+$/.test(zone)) throw new Error(`not a zone name: ${zone}`);
+    await db().execute(sql`alter database ${sql.identifier(scratch.name)} set timezone to ${sql.raw(`'${zone}'`)}`);
+    // New connections take the database's default: read through a fresh pool.
+    zoneHandle = createDatabase({ url: scratch.url, poolMax: 2, idleMs: 1_000, connectTimeoutMs: 5_000 });
+    const shown = await zoneHandle.db.execute<{ zone: string }>(sql`select current_setting('TimeZone') as zone`);
+    expect(shown.rows[0]?.zone).toBe(zone);
+    tables = createPostgresCopyTables(zoneHandle.db);
+  });
+
+  then(/^every "(.*)" value read from "(.*)" should end in "(.*)"$/, (column: string, table: string, suffix: string) => {
+    const rows = before.get(table) ?? [];
+    expect(rows.length).toBeGreaterThan(0);
+    for (const row of rows) expect(`${String(row[column])}|`).toContain(`${suffix}|`);
   });
 
   given('another session holds the copy-load lock', async () => {

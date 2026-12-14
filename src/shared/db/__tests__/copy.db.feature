@@ -26,3 +26,13 @@ Feature: The content copy's tables on Postgres (spec 084, Git Issue #84; npm run
     Given another session holds the copy-load lock
     When I start a copy transaction
     Then it should report the lock as held
+
+  Scenario: A snapshot does not see a row written after it began (Git Issue #105, finding (g))
+    When a copy snapshot reads "languages", another session adds a language, and the snapshot reads "languages" again
+    Then both reads in the snapshot should hold the same rows
+    And a read after the snapshot should hold one row more
+
+  Scenario: Timestamps read as UTC whatever the session's time zone (Git Issue #105, finding (d))
+    Given the database's default time zone is "America/New_York"
+    When I read every moved table through the copy port
+    Then every "created_at" value read from "content_items" should end in "+00:00"

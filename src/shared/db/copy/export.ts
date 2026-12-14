@@ -82,7 +82,13 @@ export async function exportContent(options: ExportOptions): Promise<ExportRepor
   if (await isNonEmptyFolder(outDir)) {
     throw new DbCommandError(`the output folder ${outDir} is not empty; give a new folder`, DB_EXIT.usage);
   }
-  const codes = new Set((await tables.read('languages')).map((row) => row['code']));
+  // Every moved table from one snapshot (Git Issue #105, finding (g)); the files are read after it closes.
+  const snapshot = await tables.snapshot(async (read) => {
+    const rows = new Map<string, Row[]>();
+    for (const table of MOVED_TABLES) rows.set(table.name, await read(table.name));
+    return rows;
+  });
+  const codes = new Set((snapshot.get('languages') ?? []).map((row) => row['code']));
   const unknown = excluded.filter((code) => !codes.has(code));
   if (unknown.length > 0) {
     throw new DbCommandError(`--exclude-language names no language of the source: ${unknown.join(', ')}; nothing was exported`, DB_EXIT.usage);
@@ -93,7 +99,7 @@ export async function exportContent(options: ExportOptions): Promise<ExportRepor
   const refs = new Map<string, FileRef>();
   const missing: FileRef[] = [];
   for (const table of MOVED_TABLES) {
-    const all = await tables.read(table.name);
+    const all = snapshot.get(table.name) ?? [];
     resolver.remember(table.name, all);
     const kept = all
       .filter((row) => {

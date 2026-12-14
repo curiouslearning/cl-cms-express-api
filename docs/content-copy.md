@@ -13,7 +13,8 @@
 > - [ ] (d) `copy-verify` compares row counts and file bytes, not row contents.
 > - [ ] (e) The Postgres test seeds about 3 of the 25 moved tables, and no test runs export → load → verify end to end.
 > - [ ] (f) File uploads run inside the database transaction.
-> - [ ] (g) The export reads the tables in separate statements, not from one snapshot.
+> - [x] (g) The export reads the tables in separate statements, not from one snapshot. **Fixed** (Git Issue #105):
+>   the export reads every moved table in one read-only, repeatable-read snapshot, in UTC.
 > - [ ] (h) The runbook lacks the container command with a bundle volume, the API restart after the load, an undo, and
 >   what to do when the commit's outcome is unknown (the ambiguous-commit case).
 
@@ -78,7 +79,8 @@ checksum before doing anything else.
 
 `db copy-export --out <dir> [--exclude-language <code>]... [--allow-missing]`
 
-Reads only. Refuses an `--out` folder that is not empty (2), an excluded code that is not a language (2), and a schema
+Reads only. It reads every moved table in one read-only, repeatable-read transaction (one snapshot, timestamps in
+UTC), then the files. Refuses an `--out` folder that is not empty (2), an excluded code that is not a language (2), and a schema
 that is not at this image's head (6 or 7). A file that a moved row points to but the store does not have stops the
 export (1) and lists it, unless `--allow-missing`; then the bundle lists it and the verify report shows it. An item
 whose row says its pack is extracted but whose `manifest.json` is gone counts as missing.

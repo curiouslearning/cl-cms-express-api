@@ -15,8 +15,16 @@ export interface CopyTablesWriter {
 
 export type Exclusive<T> = { locked: false } | { locked: true; value: T };
 
+/** Reads a table's rows inside a snapshot. */
+export type SnapshotRead = (table: string) => Promise<Row[]>;
+
 export interface CopyTables {
   read: (table: string) => Promise<Row[]>;
+  /**
+   * Runs `work` with reads that all see one snapshot of the database (Git Issue #105, finding (g)): a write committed
+   * by another session meanwhile is not seen. Reads only.
+   */
+  snapshot: <T>(work: (read: SnapshotRead) => Promise<T>) => Promise<T>;
   count: (table: string) => Promise<number>;
   /** Runs `work` in one transaction holding the copy lock; `{ locked: false }` at once when another run holds it. */
   transaction: <T>(work: (tx: CopyTablesWriter) => Promise<T>) => Promise<Exclusive<T>>;
@@ -28,14 +36,33 @@ const clone = (rows: readonly Row[]): Row[] => rows.map((row) => structuredClone
 export function createMemoryCopyTables(seed: Readonly<Record<string, readonly Row[]>> = {}): CopyTables & {
   /** Counter resets done, in order (tests check that every moved table had one). */
   readonly counterResets: string[];
+  /** Every read, with the snapshot it ran in (1, 2, … in order; null outside a snapshot). */
+  readonly reads: { table: string; snapshot: number | null }[];
 } {
   let tables = new Map<string, Row[]>(Object.entries(seed).map(([name, rows]) => [name, clone(rows)]));
   let locked = false;
   const counterResets: string[] = [];
+  const reads: { table: string; snapshot: number | null }[] = [];
+  let snapshots = 0;
   const count = (table: string): Promise<number> => Promise.resolve(tables.get(table)?.length ?? 0);
+  const readIn = (snapshot: number | null, table: string): Promise<Row[]> => {
+    reads.push({ table, snapshot });
+    return Promise.resolve(clone(tables.get(table) ?? []));
+  };
   return {
     counterResets,
-    read: (table) => Promise.resolve(clone(tables.get(table) ?? [])),
+    reads,
+    read: (table) => readIn(null, table),
+    snapshot: <T>(work: (read: SnapshotRead) => Promise<T>): Promise<T> => {
+      snapshots += 1;
+      const snapshot = snapshots;
+      // The rows as they are now: writes made while `work` runs are not seen.
+      const frozen = new Map([...tables].map(([name, rows]) => [name, clone(rows)]));
+      return work((table) => {
+        reads.push({ table, snapshot });
+        return Promise.resolve(clone(frozen.get(table) ?? []));
+      });
+    },
     count,
     transaction: async <T>(work: (tx: CopyTablesWriter) => Promise<T>): Promise<Exclusive<T>> => {
       if (locked) return { locked: false };

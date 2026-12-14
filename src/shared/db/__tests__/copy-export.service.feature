@@ -16,6 +16,11 @@ Feature: Export an environment's content into a bundle (spec 084 Story 1, Git Is
     And the manifest should record the source deployment "test" at head "0033_ui_texts"
     And the source should be unchanged
 
+  Scenario: Every table is read in one snapshot (Git Issue #105, finding (g))
+    When I export the source
+    Then the export should succeed
+    And every moved table should have been read once, all in one snapshot
+
   Scenario: What stays on test is not in the bundle
     When I export the source
     Then the bundle should hold no table "users, sessions, mcp_tokens, revisions, engine_requirement_versions"

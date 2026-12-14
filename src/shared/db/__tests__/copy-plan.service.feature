@@ -47,3 +47,10 @@ Feature: The content copy plan and its table port (spec 084, Git Issue #84)
     Given memory copy tables
     When a transaction starts another transaction inside it
     Then the inner transaction should report the lock as held
+
+  Scenario: A memory snapshot reads the tables and logs the snapshot each read ran in (Git Issue #105)
+    Given memory copy tables
+    When a transaction inserts 2 "languages" rows
+    And a snapshot reads the "languages" table
+    Then the snapshot should have read 2 rows
+    And the read log should show 1 read in snapshot 1

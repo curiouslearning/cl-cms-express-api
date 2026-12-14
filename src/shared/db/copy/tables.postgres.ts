@@ -1,7 +1,7 @@
 import { sql, type SQL } from 'drizzle-orm';
 import type { Database } from '../client';
 import { MOVED_TABLES } from './copy-plan';
-import type { CopyTables, CopyTablesWriter, Exclusive, Row } from './tables';
+import type { CopyTables, CopyTablesWriter, Exclusive, Row, SnapshotRead } from './tables';
 
 /**
  * The content copy's tables on Postgres (spec 084, research R1 to R3). Generic over the moved tables: rows are read
@@ -54,12 +54,32 @@ function writerFor(tx: Executor): CopyTablesWriter {
   };
 }
 
+const readIn = async (db: Executor, table: string): Promise<Row[]> => {
+  const result = await db.execute<{ row: Row }>(sql`select row_to_json(t) as row from ${tableRef(table)} t`);
+  return result.rows.map((entry) => entry.row);
+};
+
+/**
+ * One read-only, repeatable-read transaction (Git Issue #105, finding (g)): every read in it sees the same snapshot.
+ * The session time zone is UTC inside it, so `row_to_json` writes every timestamp as `+00:00` on any database and the
+ * row digests of source and target compare (finding (d)).
+ */
+function snapshotOf(db: Database) {
+  return <T>(work: (read: SnapshotRead) => Promise<T>): Promise<T> =>
+    db.transaction(
+      async (tx) => {
+        await tx.execute(sql`set local time zone 'UTC'`);
+        return work((table) => readIn(tx, table));
+      },
+      { isolationLevel: 'repeatable read', accessMode: 'read only' },
+    );
+}
+
 export function createPostgresCopyTables(db: Database): CopyTables {
+  const snapshot = snapshotOf(db);
   return {
-    read: async (table) => {
-      const result = await db.execute<{ row: Row }>(sql`select row_to_json(t) as row from ${tableRef(table)} t`);
-      return result.rows.map((entry) => entry.row);
-    },
+    read: (table) => snapshot((read) => read(table)),
+    snapshot,
     count: (table) => countIn(db, table),
     transaction: <T>(work: (tx: CopyTablesWriter) => Promise<T>): Promise<Exclusive<T>> =>
       db.transaction(async (tx): Promise<Exclusive<T>> => {
