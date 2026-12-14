@@ -56,9 +56,10 @@ counts in a language's asset set.
   work as usual. Already tested: "A save on top of a ZIP's version that nobody activated waits for an admin".
 - Q: Which content counts in a language's asset set: only content of apps that Publish ships, or every live content
   document of the language? → A: **every live content document, as the code does.** The code, DEVSPEC 22,
-  spec 033 (FR-004) and the published game developer spec (section 8.4) all say this. Only two sentences of
-  `docs/language-asset-sets.md` and the short wording of R-28 say "published apps"; they are aligned to the code. The
-  published language files don't change.
+  spec 033 (FR-004) and the published game developer spec (section 8.4) all say this. Two sentences of
+  `docs/language-asset-sets.md`, the short wording of R-28 and, found in the QA review, the route's summary in
+  `docs/openapi.yaml` and the opening comment of `src/features/language-assets/index.ts` say "published apps"; they
+  are aligned to the code. The published language files don't change.
 
 ### Settled from the code and the living documents (2026-12-10)
 

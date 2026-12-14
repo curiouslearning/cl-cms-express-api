@@ -24,8 +24,10 @@ Decisions behind the plan, each with what was considered. Read from the API at `
 - **Rationale**: four sources say this: the code, DEVSPEC 22, spec 033 FR-004, and the game developer spec served to
   game teams (`docs/game-developer-spec/game-developer-spec.md`, 8.4). The other side is two sentences of
   `docs/language-asset-sets.md` (lines 31 and 40: "used by one of the language's **published** apps", "Only apps that
-  Publish actually ships count") and R-28's short wording ("the library items its published apps need"). That
-  document's own bullet on content (lines 37-38) already states the code's rule. When CLT-130 was built, content
+  Publish actually ships count"), R-28's short wording ("the library items its published apps need"), and two found in
+  the QA review: the summary of `GET /api/languages/{code}/assets` in `docs/openapi.yaml` and the opening comment of
+  `src/features/language-assets/index.ts`. That document's own bullet on content (lines 37-38) already states the
+  code's rule. When CLT-130 was built, content
   documents weren't linked to games at all (spec 033, Assumptions), so the code couldn't have applied "only shipped
   apps" to them.
 - **Alternatives**: count only content of apps Publish ships. Since CLT-133 (`0032_app_engine_link`) a gameplay app

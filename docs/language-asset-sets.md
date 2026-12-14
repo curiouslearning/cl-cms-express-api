@@ -30,8 +30,9 @@ devices keep loading language content from the lang ZIP (PIN P1).
 
 An item is listed when one of two sources uses it:
 
-1. **The requirements lists of the apps Publish ships** (CLT-129): for each of the language's apps that is on, with its
-   packs and icon ready, every library item that a rule of its game's or book's list matches is listed, whether or not
+1. **The requirements lists of the apps Publish ships** (CLT-129): for each of the language's visible apps (on, with no
+   problem in its Apps tab: the engine's record and pack, valid engine settings, the book's pack, an icon, and its
+   chosen packs ready), every library item that a rule of its game's or book's list matches is listed, whether or not
    it passes the rule's checks. Declare the list in the CMS's requirements builder, or ship it in your engine or book
    ZIP as `asset-requirements.json` (format: `specs/030-game-asset-requirements/contracts/`). A game without a list
    adds nothing.

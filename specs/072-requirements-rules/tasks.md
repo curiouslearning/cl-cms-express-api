@@ -152,14 +152,39 @@ None: no dependency, configuration or migration.
 
 ## Phase 8: Review
 
-- An independent QA agent (started on Bernhard's yes) checks every acceptance scenario against the branch and runs the
-  gates. Its findings are listed here and become new tasks (T009 onward), each its own commit.
+- An independent QA agent (started on Bernhard's yes, 2026-12-11) checked every acceptance scenario against the branch
+  at `9c513d8`. It read T008's gate log instead of running the gates again (Bernhard's choice) and broke the code 22
+  ways in its own copy; the tests caught each one. No blocker. Its findings, and what became of them (Bernhard,
+  2026-12-11: "Texts and test rows"):
+  - Two more texts say the asset set is what the "published apps use": the summary of
+    `GET /api/languages/{code}/assets` in `docs/openapi.yaml` and the opening comment of
+    `src/features/language-assets/index.ts`. So the spec's and research's "only two sentences and R-28" undercounts.
+    → T009.
+  - `docs/language-asset-sets.md` narrows the apps Publish ships to "on, with its packs and icon ready"; the code takes
+    the visible apps (on, no problem), which also need the engine's record and pack and valid engine settings. → T009.
+  - `requirements.api.feature` doesn't try every case of User Story 3 under both bases: 401 on 3 of the 18
+    operations, 403 for some role and base pairs, an editor reading the list or one version, a bad revision on the
+    book base. → T010.
+  - TESTSPEC 19 tags `requirements.repository.feature` with R-44, which no other repository contract carries and
+    R-44's row doesn't list. → T010.
+  - Left as they are: no scenario for `ftm`'s built-in draft without an `ftm` engine record (it follows from the
+    general check, and DEVSPEC 20.2 says it); the activity library's `requirementsOf` now reads the scope first
+    (answers unchanged); the web app's in-memory mock skips the scope check on four calls (web repo, not this issue).
+- [X] T009 [US5] Align the asset set's texts with the code: the route's summary in `docs/openapi.yaml`, the opening
+  comment of `src/features/language-assets/index.ts`, the apps Publish ships in `docs/language-asset-sets.md`, and
+  the count of those texts in `spec.md` (Clarifications) and `research.md`. No behaviour changes. Commit type `docs`.
+- [ ] T010 [US3] Try every case of User Story 3 under both bases in `requirements.api.feature`: every role reads the
+  list, the versions, one version, the log and a check; an editor and a contributor get 403 on each admin operation;
+  nobody signed in gets 401 on all 18 operations; a bad revision is 400 on the book base too. 30 example rows, no new
+  scenario. TESTSPEC: R-44 off `requirements.repository.feature`'s row (19); section 42 says what T009 and T010 add.
+  Commit type `test`.
 
 ## Dependencies & Execution Order
 
 - T001 → T002 → T003: the API scenarios (T003) expect T002's 404s and run on the Postgres store T001 checks.
 - T004 and T005 depend on nothing else.
 - T006 → T007 → T008, after T001 to T005: T008 counts the final scenarios.
+- T009 → T010, after the QA review: T010's TESTSPEC lines follow T008's.
 - Bernhard's pieces: T001 and T002 (piece 2); T003 to T005 (piece 3); T006 to T008, the QA review and its tasks
   (piece 4).
 
