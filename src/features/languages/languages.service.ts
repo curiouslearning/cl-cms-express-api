@@ -147,6 +147,8 @@ export function createLanguagesService({
       if (input.description !== undefined) patch.description = input.description;
       if (input.script) patch.script = input.script;
       if (input.direction) patch.direction = input.direction;
+      // Nothing to change (an empty body, or only empty display names): no write and no rebuild (Git Issue #71).
+      if (Object.keys(patch).length === 0) return get(code);
       const row = await repository.update(code, patch);
       if (!row) throw new NotFoundError(`Language "${code}" not found`);
       await onChange('language updated');

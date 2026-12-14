@@ -76,7 +76,7 @@ None: each fix stands alone.
 
 ## Phase 5: User Story 6 - An empty language change asks for no rebuild (P3) — piece 2
 
-- [ ] T003 [P] [US6] Answer an empty language PATCH without a write or a rebuild (FR-013, FR-014). Commit type `fix`.
+- [X] T003 [P] [US6] Answer an empty language PATCH without a write or a rebuild (FR-013, FR-014). Commit type `fix`.
   - `src/features/languages/languages.service.ts` `update`: an empty patch returns `get(code)` (404 for an unknown
     code) and calls no `onChange`.
   - Tests first: `languages.service.feature` (`{}` and `{"displayName": ""}`: the language unchanged, no rebuild;

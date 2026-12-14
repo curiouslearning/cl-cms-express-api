@@ -1,11 +1,12 @@
 import { defineFeature, loadFeature } from 'jest-cucumber';
 import { captureError, expectErrorNamed } from '@test/support/service-steps';
 import { featurePath } from '@test/support/test-app';
-import type { LanguagesRepository } from '../languages.repository';
+import type { LanguageRecord, LanguagesRepository } from '../languages.repository';
 import { createMockLanguagesRepository } from '../languages.repository.mock';
 import { countGames, createLanguagesService, type SeedFromTemplateResult } from '../languages.service';
 import type { LanguageStatus } from '../languages.status';
 import type { LangContentRef, Language, LanguageCounts } from '../languages.types';
+import { updateLanguageSchema } from '../languages.validation';
 
 const feature = loadFeature(featurePath(__dirname, 'languages.service.feature'));
 
@@ -24,6 +25,9 @@ defineFeature(feature, (test) => {
   let seedCalls: string[];
   let seedResult: SeedFromTemplateResult;
   let seeded: SeedFromTemplateResult;
+  let rebuilds: string[];
+  let before: LanguageRecord | undefined;
+  let updated: Language | undefined;
 
   const service = () =>
     createLanguagesService({
@@ -38,6 +42,10 @@ defineFeature(feature, (test) => {
       seedFromTemplate: (code) => {
         seedCalls.push(code);
         return Promise.resolve(seedResult);
+      },
+      onChange: (reason) => {
+        rebuilds.push(reason);
+        return Promise.resolve();
       },
       now: () => clock,
     });
@@ -71,7 +79,19 @@ defineFeature(feature, (test) => {
     seedCalls = [];
     seedResult = { words: 0, sentences: 0 };
     repo = createMockLanguagesRepository();
+    rebuilds = [];
+    before = undefined;
+    updated = undefined;
   });
+
+  const whenChanging = (when: (pattern: RegExp, fn: (code: string, body: string) => Promise<void>) => void): void => {
+    when(/^I change the language "(.*)" with (.*)$/, async (code: string, body: string) => {
+      before = await repo.findByCode(code);
+      thrown = await captureError(async () => {
+        updated = await service().update(code, updateLanguageSchema.parse(JSON.parse(body)));
+      });
+    });
+  };
 
   test('A game counts as production when any of its language packs is in production', ({ given, when, then, and }) => {
     givenPacks(given);
@@ -319,6 +339,41 @@ defineFeature(feature, (test) => {
     });
     and(/^the error message should mention "(.*)"$/, (text: string) => {
       expect((thrown as Error).message).toContain(text);
+    });
+  });
+
+  test('A change that leaves nothing to change answers the language as it is and asks for no rebuild (Git Issue #71)', ({ when, then, and }) => {
+    whenChanging(when);
+    then('the language should be answered as it is', async () => {
+      expect(thrown).toBeUndefined();
+      expect(before).toBeDefined();
+      expect(await repo.findByCode('fr')).toEqual(before);
+      expect(updated).toEqual(await service().get('fr'));
+    });
+    and('no rebuild should have been asked', () => {
+      expect(rebuilds).toEqual([]);
+    });
+  });
+
+  test('A change with nothing to change to an unknown language is not found (Git Issue #71)', ({ when, then, and }) => {
+    whenChanging(when);
+    then(/^a "(.*)" should be raised$/, (name: string) => {
+      expectErrorNamed(thrown, name);
+    });
+    and('no rebuild should have been asked', () => {
+      expect(rebuilds).toEqual([]);
+    });
+  });
+
+  test('A change asks for one rebuild (Git Issue #71)', ({ when, then, and }) => {
+    whenChanging(when);
+    then(/^the language "(.*)" should have the description "(.*)"$/, async (code: string, description: string) => {
+      expect(thrown).toBeUndefined();
+      expect(updated?.description).toBe(description);
+      expect((await repo.findByCode(code))?.description).toBe(description);
+    });
+    and('one rebuild should have been asked', () => {
+      expect(rebuilds).toEqual(['language updated']);
     });
   });
 });
