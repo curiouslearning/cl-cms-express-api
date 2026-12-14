@@ -1,0 +1,88 @@
+import { getTableName, isTable } from 'drizzle-orm';
+import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
+import * as schema from '@/shared/db/schema';
+import { featurePath } from '@test/support/test-app';
+import { LEFT_BEHIND, MOVED_TABLES, createLanguageResolver } from '../copy/copy-plan';
+import { createMemoryCopyTables, type CopyTables, type Row } from '../copy/tables';
+
+const schemaTables = (): string[] =>
+  Object.values(schema)
+    .filter((value) => isTable(value))
+    .map((table) => getTableName(table))
+    .sort();
+
+const rowsOf = (count: number): Row[] => Array.from({ length: count }, (_, i) => ({ code: `l${String(i)}` }));
+
+const steps: StepDefinitions = ({ given, when, then }) => {
+  let tables: CopyTables;
+  const parents = new Map<string, Row[]>();
+  let innerLocked: boolean | undefined;
+
+  then('every table of the schema should be in exactly one of the copy plan\'s lists', () => {
+    const moved = MOVED_TABLES.map((table) => table.name);
+    const behind = Object.keys(LEFT_BEHIND);
+    expect(moved.filter((name) => behind.includes(name))).toEqual([]);
+    expect([...moved, ...behind].sort()).toEqual(schemaTables());
+  });
+
+  then(/^the table "(.*)" should be left behind$/, (table: string) => {
+    expect(Object.hasOwn(LEFT_BEHIND, table)).toBe(true);
+    expect(MOVED_TABLES.some((moved) => moved.name === table)).toBe(false);
+  });
+
+  then('every moved table with a parent should come after that parent', () => {
+    MOVED_TABLES.forEach((table, index) => {
+      if (table.language !== null && 'parent' in table.language) {
+        const parent = table.language.parent;
+        expect(MOVED_TABLES.findIndex((other) => other.name === parent)).toBeLessThan(index);
+      }
+    });
+  });
+
+  given(/^a "(.*)" row "(.*)" of language "(.*)"$/, (table: string, id: string, language: string) => {
+    parents.set(table, [{ id, language_code: language }]);
+  });
+
+  then(/^the language of a "(.*)" row with (\w+) "(.*)" should be "(.*)"$/, (table: string, column: string, value: string, language: string) => {
+    const resolver = createLanguageResolver();
+    for (const [name, rows] of parents) resolver.remember(name, rows);
+    expect(resolver.languageOf(table, { [column]: value }) ?? '-').toBe(language);
+  });
+
+  given('memory copy tables', () => {
+    tables = createMemoryCopyTables();
+  });
+
+  when(/^a transaction inserts (\d+) "(.*)" rows and then fails$/, async (count: string, table: string) => {
+    await expect(
+      tables.transaction(async (tx) => {
+        await tx.insert(table, rowsOf(Number(count)));
+        throw new Error('boom');
+      }),
+    ).rejects.toThrow('boom');
+  });
+
+  when(/^a transaction inserts (\d+) "(.*)" rows$/, async (count: string, table: string) => {
+    const result = await tables.transaction(async (tx) => {
+      await tx.insert(table, rowsOf(Number(count)));
+    });
+    expect(result.locked).toBe(true);
+  });
+
+  then(/^the "(.*)" table should hold (\d+) rows$/, async (table: string, count: string) => {
+    expect(await tables.count(table)).toBe(Number(count));
+  });
+
+  when('a transaction starts another transaction inside it', async () => {
+    await tables.transaction(async () => {
+      const inner = await tables.transaction(() => Promise.resolve());
+      innerLocked = inner.locked;
+    });
+  });
+
+  then('the inner transaction should report the lock as held', () => {
+    expect(innerLocked).toBe(false);
+  });
+};
+
+autoBindSteps([loadFeature(featurePath(__dirname, 'copy-plan.service.feature'))], [steps]);

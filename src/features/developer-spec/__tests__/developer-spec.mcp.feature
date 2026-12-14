@@ -19,11 +19,11 @@ Feature: An AI client reads the game developer spec through MCP (CLT-131, FR-009
     Then the result is not an error
     And the result "id" equals "game-developer-spec"
     And the result "title" equals "Curious Learning game developer specification"
-    And the result "version" equals "2.0"
+    And the result "version" equals "2.1"
     And the result "updated" is a string
     And the result "url" equals "https://api.example.org/api/public/developer-spec/game-developer-spec"
     And the result "markdown" is the text of GET "/api/public/developer-spec/game-developer-spec"
-    And the result "documents" has 2 items
+    And the result "documents" has 3 items
     And the result "documents.1.url" equals "https://api.example.org/api/public/developer-spec/asset-requirements"
 
   @tool:developer_spec_get
@@ -36,11 +36,21 @@ Feature: An AI client reads the game developer spec through MCP (CLT-131, FR-009
     And the result "markdown" contains "asset-requirements.json"
 
   @tool:developer_spec_get
+  Scenario: The parent app reading contract by its id (issue #87)
+    Given an "upload" token owned by a "contributor"
+    When I call the tool "developer_spec_get" with {"id":"parent-app-contract"}
+    Then the result "id" equals "parent-app-contract"
+    And the result "version" equals "1.0"
+    And the result "url" equals "https://api.example.org/api/public/developer-spec/parent-app-contract"
+    And the result "markdown" is the text of GET "/api/public/developer-spec/parent-app-contract"
+    And the result "markdown" contains "static/v2/index.json"
+
+  @tool:developer_spec_get
   Scenario: An unknown id is NOT_FOUND and names the documents that exist
     Given an "upload" token owned by a "contributor"
     When I call the tool "developer_spec_get" with {"id":"game-spec"}
     Then the result is an error "NOT_FOUND"
-    And the error message should include "game-developer-spec, asset-requirements"
+    And the error message should include "game-developer-spec, asset-requirements, parent-app-contract"
     And the error message should not include "list the assets"
 
   @tool:developer_spec_get

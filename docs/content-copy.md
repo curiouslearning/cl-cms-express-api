@@ -1,0 +1,131 @@
+# Copying content between environments
+
+Spec 084 (Git Issue #84, requirement R-50). A **recipe, not a sync**: export one environment's content into a
+**bundle**, load the bundle into an **empty** environment (a dry run first), then **verify** the target against the
+bundle. It is built for the move from test to prod at cutover (see `docs/prod-cutover-runbook.md`) and works between
+any two environments running the same image.
+
+The commands are db commands, like `backfill-packs`: `npm run db:copy-export -- <flags>` in development and
+`node dist/db.js copy-export <flags>` in the image. Each connects to `DATABASE_URL` (or the Cloud SQL settings) and
+opens the private uploads store and the public content store from the same settings as the API (`OBJECT_STORE_*`,
+`GCS_CMS_BUCKET`, `GCS_CONTENT_BUCKET`, ...). Check those settings before every run: they decide which database and
+buckets are read or written.
+
+## What moves and what stays
+
+The list is in `src/shared/db/copy/copy-plan.ts`; a test fails when a table is added to the schema without being put
+in one of its two lists.
+
+| Moves | Tables |
+|---|---|
+| Languages | `languages` |
+| Language library | `graphemes`, `phonemes`, `grapheme_sounds`, `words`, `word_segments`, `syllables`, `sentences`, `ui_texts`, `library_assets`, `library_snapshots`, `library_snapshot_items` |
+| Engines and books | `engine_slugs`, `core_slugs`, `engines`, `cores` |
+| Game files | `content_items`, `content_item_versions` |
+| Apps, schemas, gameplay data | `apps`, `app_schema_versions`, `app_schema_activations`, `app_contents`, `app_content_versions`, `app_content_references` |
+| Each language's app list | `language_app_overrides` |
+
+Files that move: every uploads-store file a moved row points to (letter pictures, recordings, uploaded ZIPs, language
+pack icons), and for each moved content item its public pack (`static/packs/<id>/`) and public icon
+(`static/icons/<id>.png`). Published language files and the index (`static/v2/`) do not move: Publish on the target
+writes them.
+
+Stays behind: `users` (staff are invited by hand), `sessions`, `mcp_tokens`, `mcp_oauth_*`, `upload_claims`,
+`pending_pack_deletions`, `previews`, `revisions` (the target publishes its own), `publishing_state` and `manifests`
+(old model), `engine_requirement_versions` and `requirement_activations` (the CLT-129 POC; not in the issue's list:
+re-import requirements on the target if it needs them).
+
+QA data: test has no marker for it. Name each QA language with `--exclude-language <code>`; the language and every
+row and file that belongs to it (its library, gameplay documents, packs, app overrides) stay behind.
+
+"Who" columns (uploaded by, created by, approved by) move as they are: they are history. So a bundle holds staff
+emails: keep it private (the operator's machine or a private bucket) and delete it after the cutover. It holds no
+tokens, sessions or passwords.
+
+## The bundle
+
+A folder:
+
+- `bundle.json`: format `cl-cms-content-bundle` version 1, when and from which deployment and schema head it was
+  exported, the excluded languages, each table's row count and SHA-256, each file's store, key, size, content type
+  and SHA-256, and the files the export could not find (only with `--allow-missing`). Written last: a folder without
+  it is an export that did not finish.
+- `tables/<table>.json`: the table's rows as a JSON array.
+- `files/uploads/<key>` and `files/content/<key>`: the media files under their store keys.
+
+Copy the folder whole between machines (for example `gcloud storage cp -r`). The load and the verify check every
+checksum before doing anything else.
+
+## copy-export
+
+`db copy-export --out <dir> [--exclude-language <code>]... [--allow-missing]`
+
+Reads only. Refuses an `--out` folder that is not empty (2), an excluded code that is not a language (2), and a schema
+that is not at this image's head (6 or 7). A file that a moved row points to but the store does not have stops the
+export (1) and lists it, unless `--allow-missing`; then the bundle lists it and the verify report shows it. An item
+whose row says its pack is extracted but whose `manifest.json` is gone counts as missing.
+
+## copy-load
+
+`db copy-load --bundle <dir> [--apply] [--deployment <name>]`
+
+**A dry run unless `--apply`.** Before writing anything it checks, in this order:
+
+| Check | Exit |
+|---|---|
+| flags | 2 |
+| `bundle.json` valid, every table and file checksum matches | 1 |
+| `--deployment` names the target's marker (a marked database needs it; an unmarked one refuses it) | 5 |
+| the target is not the deployment the bundle came from | 5 |
+| the target's schema is at this image's head, and that head is the bundle's | 6, 7 |
+| every moved table on the target is empty | 8 |
+| no bundle file is in a target store with other bytes | 8 |
+
+The dry run stops there and prints what it would write. `--apply` then runs one transaction holding an advisory
+lock (a second load is refused, exit 1): it checks again that the target is empty, writes the files that are not
+there yet (create-only; public files with `public, max-age=31536000, immutable`), inserts the rows, and moves the
+`seq` counters past the copied rows. A failure rolls every row back and lists the files it wrote; they stay, and a
+new load skips them (same checksum).
+
+## copy-verify (the verify report)
+
+`db copy-verify --bundle <dir>`
+
+Reads only. Prints, one line each:
+
+- `table <name>: bundle <n>, target <n>, ok|DIFFERS` for every moved table;
+- `language <code>: bundle <n>, target <n>, ok|DIFFERS`: rows that belong to the language, over all its tables
+  (`(none)` for engines, apps and other rows of no language);
+- `file <store> <key>: missing|differs` for each bundle file the target does not have with the same bytes, then
+  `files: <n> ok, <n> missing, <n> differ`;
+- `missing in the bundle: <store> <key> (<table>)` for each file the export could not find;
+- the summary `verify: ok` or `verify: <n> difference(s)`.
+
+It exits 0 only when there is no difference. Save the output (`> verify.txt`) with the cutover record.
+
+## The cross-check before Publish
+
+The verify report proves the copy is complete. Before publishing a language on the target, check that the target
+would publish what test publishes, language by language, signed in as an editor on each:
+
+1. **Publish preview** (`GET /api/revisions/preview`, the Publish page's preview): the language's apps, their packs
+   and the problems that keep apps out must be the same on the target as on test. A difference that is not explained
+   by a QA language left behind is a stop.
+2. **Language asset set** (`GET /api/languages/<code>/assets`, the Requirements page): the same apps and statuses on
+   both. The check is informational (R-28): note any app that fails it on both, and do not block on it.
+3. The **app list** (Languages, Apps tab): same apps, order, titles and hidden apps.
+
+## Offline play checklist
+
+For each language, on a phone, after Publish on the target and before signing the language off:
+
+- [ ] Install the app build that reads the target's content (or point a test build at the target's
+      `CONTENT_PUBLIC_BASE_URL`) and open it online once.
+- [ ] The language appears in the language list, with its English and native names.
+- [ ] Every visible app of the language appears, with its icon and title, in the target's order.
+- [ ] Download each app's content; the download finishes without an error.
+- [ ] Turn on airplane mode, close and reopen the app.
+- [ ] Open each app: it starts, shows its first level, and plays sound.
+- [ ] Play one level per app to the end; letters, pictures and recordings appear and play.
+- [ ] Back online, nothing is downloaded again that was already there (the files are immutable).
+- [ ] Note the device, app version and date in the sign-off table of the runbook.

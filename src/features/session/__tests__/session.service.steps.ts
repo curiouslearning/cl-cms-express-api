@@ -20,6 +20,9 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   let previousId: string | undefined;
   let error: unknown;
   let repository: SessionsRepository;
+  let clock: Date;
+  let renewed: boolean | undefined;
+  const DAY = 86_400_000;
 
   beforeEach(() => {
     repository = createMockSessionsRepository();
@@ -27,12 +30,14 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     sessionId = undefined;
     previousId = undefined;
     error = undefined;
+    renewed = undefined;
+    clock = new Date('2026-10-02T08:00:00.000Z');
     service = createSessionService({
       repository,
       provider: 'mock',
       findAllowlisted: (email) => Promise.resolve(allowlist.get(email)),
       listAllowlisted: () => Promise.resolve([...allowlist.values()]),
-      now: () => new Date('2026-10-02T08:00:00.000Z'),
+      now: () => clock,
     });
   });
 
@@ -95,7 +100,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     /^a stored session for "(.*)" named "(.*)" with the picture "(.*)"$/,
     async (email: string, name: string, picture: string) => {
       sessionId = 'stored-session';
-      await repository.insert({ id: sessionId, email, createdAt: new Date('2026-10-02T08:00:00.000Z'), name, picture });
+      await repository.insert({ id: sessionId, email, createdAt: new Date('2026-10-02T08:00:00.000Z'), expiresAt: null, name, picture });
     },
   );
 
@@ -114,6 +119,34 @@ const steps: StepDefinitions = ({ given, when, then }) => {
 
   then(/^the session id should be at least (\d+) characters of base64url$/, (length: string) => {
     expect(sessionId).toMatch(new RegExp(`^[A-Za-z0-9_-]{${length},}$`));
+  });
+
+  when(/^(\d+) (day|days|hours|minutes) pass(?:es)?$/, (count: string, unit: string) => {
+    const ms = { day: DAY, days: DAY, hours: 3_600_000, minutes: 60_000 }[unit] ?? 0;
+    clock = new Date(clock.getTime() + Number(count) * ms);
+  });
+
+  when('the session is renewed', async () => {
+    renewed = await service.renew(sessionId ?? '');
+  });
+
+  then(/^the renewal should report (true|false)$/, (expected: string) => {
+    expect(renewed).toBe(expected === 'true');
+  });
+
+  then(/^the session should end (\d+) days after now$/, async (days: string) => {
+    const row = await repository.findById(sessionId ?? '');
+    expect(row?.expiresAt?.toISOString()).toBe(new Date(clock.getTime() + Number(days) * DAY).toISOString());
+  });
+
+  then('the stored session should be gone', async () => {
+    expect(await repository.findById(sessionId ?? '')).toBeUndefined();
+  });
+
+  given(/^a session of "(.*)" without a stored end, created (\d+) days ago$/, async (email: string, days: string) => {
+    sessionId = 'old-session';
+    const createdAt = new Date(clock.getTime() - Number(days) * DAY);
+    await repository.insert({ id: sessionId, email, createdAt, expiresAt: null, name: null, picture: null });
   });
 
   then('the previous session should no longer resolve', async () => {

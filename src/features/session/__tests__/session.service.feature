@@ -80,3 +80,48 @@ Feature: Session service
 
   Scenario: Firebase sign-in cannot be set up without its settings
     Then creating a Firebase sign-in service without settings should fail
+
+  Scenario: A sign-in stores an end 14 days ahead, and an unused session ends then (spec 070)
+    When "amy@example.org" signs in by email
+    Then the session should end 14 days after now
+    When 14 days pass
+    Then the session should no longer resolve
+    And the stored session should be gone
+
+  Scenario: A session used on day 13 is renewed for 14 days from that use (spec 070)
+    Given "amy@example.org" has signed in by email
+    When 13 days pass
+    And the session is renewed
+    Then the renewal should report true
+    And the session should end 14 days after now
+    When 13 days pass
+    Then the session should resolve to "amy@example.org" with role "user"
+
+  Scenario: A session renewed within the last hour is not written again (spec 070)
+    Given "amy@example.org" has signed in by email
+    When 59 minutes pass
+    And the session is renewed
+    Then the renewal should report false
+    When 2 minutes pass
+    And the session is renewed
+    Then the renewal should report true
+
+  Scenario: An ended session is not renewed and is deleted (spec 070)
+    Given "amy@example.org" has signed in by email
+    When 14 days pass
+    And the session is renewed
+    Then the renewal should report false
+    And the stored session should be gone
+
+  Scenario: A removed user's session is not renewed (spec 070)
+    Given "amy@example.org" has signed in by email
+    When 2 hours pass
+    And "amy@example.org" is removed from the allowlist
+    And the session is renewed
+    Then the renewal should report false
+
+  Scenario: A session without a stored end ends 14 days after it was created (spec 070)
+    Given a session of "amy@example.org" without a stored end, created 13 days ago
+    Then the session should resolve to "amy@example.org" with role "user"
+    When 1 day passes
+    Then the session should no longer resolve

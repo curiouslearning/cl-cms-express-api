@@ -7,7 +7,8 @@ import { rebuildRequestSchema } from './publishing.validation';
 export function createPublishingRouter(service: PublishingService): Router {
   const router = Router();
   const editorOnly = requireRole(EDITOR_ROLES);
-  // Releasing to devices is a human decision: bearer (MCP) tokens get 403 here (spec 024, CLT-182).
+  // Releasing to devices is a human decision: bearer (MCP) tokens get 403 here (spec 024, CLT-182), rebuild requests
+  // included (spec 083).
   const sessionOnly = requireSession();
 
   router.get('/', async (_req, res) => {
@@ -19,7 +20,7 @@ export function createPublishingRouter(service: PublishingService): Router {
   });
 
   // Work can outlive any HTTP timeout: answer 202 and let clients poll the delivery status.
-  router.post('/rebuild-requests', editorOnly, async (req, res) => {
+  router.post('/rebuild-requests', sessionOnly, editorOnly, async (req, res) => {
     const input = rebuildRequestSchema.parse(req.body ?? {});
     const state = await service.requestRebuild(input, currentUser(req).email);
     res.status(202).location(req.baseUrl).json(state);

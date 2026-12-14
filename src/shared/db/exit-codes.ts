@@ -1,5 +1,5 @@
 /**
- * Exit codes of `node dist/db.js` (spec 016, contracts/rollback-cli.md). Codes 2–6 are decided before anything
+ * Exit codes of `node dist/db.js` (spec 016, contracts/rollback-cli.md; 8 from spec 084). Codes 2–8 are decided before anything
  * changes; 1 means the work failed and its transaction rolled back. A deploy script tells "switch images, the schema is
  * fine" from "a human must decide" by these.
  */
@@ -19,6 +19,8 @@ export const DB_EXIT = {
   unknownMigration: 6,
   /** The schema is not at this image's head (a migration is pending), so the command cannot run yet. */
   notAtHead: 7,
+  /** `copy-load` (spec 084): a moved table on the target holds rows, or a target file differs from the bundle's. */
+  notEmpty: 8,
 } as const;
 
 export type DbExitCode = (typeof DB_EXIT)[keyof typeof DB_EXIT];

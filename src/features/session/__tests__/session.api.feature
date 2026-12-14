@@ -167,3 +167,42 @@ Feature: Session API
     Then the response field "authenticated" should equal false
     When I GET "/api/engines"
     Then the response status should be 401
+
+  Scenario: A sign-in cookie lasts 14 days (spec 070)
+    When I sign in with:
+      """
+      { "email": "editor@curiouslearning.org" }
+      """
+    Then the session cookie should last 14 days
+
+  Scenario: A session last renewed over an hour ago is renewed by any request, with a fresh 14-day cookie (spec 070)
+    Given I sign in with a session as an editor
+    And my session was last renewed 2 hours ago
+    When I GET "/api/me"
+    Then the response field "authenticated" should equal true
+    And the session cookie should last 14 days
+    And my stored session should end 14 days from now
+
+  Scenario: A session renewed within the last hour gets no new cookie (spec 070)
+    Given I sign in with a session as an editor
+    When I GET "/api/engines"
+    Then the response status should be 200
+    And no session cookie should be set
+
+  Scenario: An ended session is anonymous and is deleted (spec 070)
+    Given I sign in with a session as an editor
+    And my session ended 1 minute ago
+    When I GET "/api/me"
+    Then the response field "authenticated" should equal false
+    And no session cookie should be set
+    And my stored session should be gone
+    When I GET "/api/engines"
+    Then the response status should be 401
+
+  Scenario: A bearer request never renews a session cookie it also carries (spec 070)
+    Given I sign in with a session as an editor
+    And my session was last renewed 2 hours ago
+    And I use a bearer "edit" token owned by "editor@curiouslearning.org"
+    When I GET "/api/engines"
+    Then the response status should be 200
+    And no session cookie should be set

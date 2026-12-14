@@ -1,3 +1,4 @@
+import { TEST_TOKEN_END } from '@test/support/mcp-token-fixture';
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
 import { featurePath } from '@test/support/test-app';
 import type { Role } from '@/shared/auth/auth';
@@ -39,6 +40,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
       tokenHash: hashToken(raw),
       last4: raw.slice(-4),
       createdAt: new Date('2026-01-01T00:00:00Z'),
+      expiresAt: TEST_TOKEN_END,
     });
   });
 

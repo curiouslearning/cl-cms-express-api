@@ -1,0 +1,66 @@
+Feature: Export an environment's content into a bundle (spec 084 Story 1, Git Issue #84)
+
+  Background:
+    Given a source environment with languages "en", "fr" and "qa"
+
+  Scenario: The export writes every moved table, the files they point to, and checksums that match
+    When I export the source
+    Then the export should succeed
+    And the bundle should hold a table file for every moved table
+    And every table's row count in the manifest should match the source
+    And the bundle should hold the uploads files "graphemes/g-fr/image.png, graphemes/g-fr/sounds/s-fr/audio.mp3, words/w-fr/audio.mp3, zips/ftm-lang-fr-v1-bbbbbbbb.zip, icons/ftm___fr-v1-bbbbbbbb.png"
+    And the bundle should hold the content files "static/packs/c-engine/manifest.json, static/packs/c-fr/files/a.png, static/icons/c-fr.png"
+    And the bundle should not hold the content file "static/v2/index.json"
+    And the bundle should not hold the uploads file "health/probe"
+    And the bundle should pass its checks
+    And the manifest should record the source deployment "test" at head "0033_ui_texts"
+    And the source should be unchanged
+
+  Scenario: What stays on test is not in the bundle
+    When I export the source
+    Then the bundle should hold no table "users, sessions, mcp_tokens, revisions, engine_requirement_versions"
+
+  Scenario: An excluded language leaves with every row and file that belongs to it
+    When I export the source excluding "qa"
+    Then the export should succeed
+    And no row in the bundle should belong to the language "qa"
+    And the bundle's "grapheme_sounds" table should hold 1 row
+    And the bundle's "app_content_versions" table should hold 1 row
+    And the bundle should not hold the uploads file "graphemes/g-qa/sounds/s-qa/audio.mp3"
+    And the bundle should not hold the uploads file "zips/ftm-lang-qa-v1-cccccccc.zip"
+    And the manifest should name the excluded languages "qa"
+
+  Scenario: An excluded language that does not exist is refused
+    When I export the source excluding "xx"
+    Then the export should fail with exit code 2 naming "xx"
+    And the output folder should not exist
+
+  Scenario: A missing file stops the export and no manifest is written
+    Given the source uploads store has lost "words/w-fr/audio.mp3"
+    When I export the source
+    Then the export should fail with exit code 1 naming "words/w-fr/audio.mp3"
+    And the output folder should hold no manifest
+
+  Scenario: A pack the rows call extracted but whose manifest is gone is a missing file
+    Given the source content store has lost "static/packs/c-fr/manifest.json"
+    When I export the source
+    Then the export should fail with exit code 1 naming "static/packs/c-fr/manifest.json"
+
+  Scenario: With --allow-missing the bundle lists the missing file
+    Given the source uploads store has lost "words/w-fr/audio.mp3"
+    When I export the source allowing missing files
+    Then the export should succeed
+    And the manifest should list the missing uploads file "words/w-fr/audio.mp3" of table "words"
+    And the bundle should pass its checks
+
+  Scenario: An output folder that is not empty is refused
+    Given the output folder already holds a file
+    When I export the source
+    Then the export should fail with exit code 2 naming "not empty"
+
+  Scenario: An empty source exports an empty bundle
+    Given an empty source environment
+    When I export the source
+    Then the export should succeed
+    And every table's row count in the manifest should be 0
+    And the bundle should pass its checks

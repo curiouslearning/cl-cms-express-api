@@ -1,8 +1,9 @@
 import { eq, getTableColumns } from 'drizzle-orm';
 import type { Database } from '@/shared/db/client';
-import { insertMissing, single } from '@/shared/db/rows';
+import { insertMissing, isUniqueViolation, single } from '@/shared/db/rows';
+import { ConflictError } from '@/shared/http/errors';
 import { mcpTokensFixtures } from './mcp-tokens.fixtures';
-import { byOwnerThenCreation, type McpTokenRecord, type McpTokensRepository } from './mcp-tokens.repository';
+import { byOwnerThenCreation, DUPLICATE_HASH, type McpTokenRecord, type McpTokensRepository } from './mcp-tokens.repository';
 import { mcpTokensTable } from './mcp-tokens.schema';
 
 const { seq: _seq, ...columns } = getTableColumns(mcpTokensTable);
@@ -24,12 +25,18 @@ export function createPostgresMcpTokensRepository(db: Database): McpTokensReposi
     // Like the mock's Map.set: a token with the same id is replaced and keeps its place.
     insert: async (row) => {
       const { id: _id, ...changes } = row;
-      const rows = await db
-        .insert(mcpTokensTable)
-        .values(row)
-        .onConflictDoUpdate({ target: mcpTokensTable.id, set: changes })
-        .returning(columns);
-      return single(rows, 'MCP token');
+      try {
+        const rows = await db
+          .insert(mcpTokensTable)
+          .values(row)
+          .onConflictDoUpdate({ target: mcpTokensTable.id, set: changes })
+          .returning(columns);
+        return single(rows, 'MCP token');
+      } catch (error) {
+        // The unique hash index (spec 070); the id conflict is handled by the upsert above.
+        if (isUniqueViolation(error)) throw new ConflictError(DUPLICATE_HASH);
+        throw error;
+      }
     },
 
     deleteById: async (id) =>
@@ -37,7 +44,7 @@ export function createPostgresMcpTokensRepository(db: Database): McpTokensReposi
         .length > 0,
 
     findByHash: async (tokenHash) =>
-      (await select().where(eq(mcpTokensTable.tokenHash, tokenHash)).orderBy(mcpTokensTable.seq).limit(1))[0],
+      (await select().where(eq(mcpTokensTable.tokenHash, tokenHash)))[0],
 
     deleteByOwner: async (ownerEmail) =>
       (

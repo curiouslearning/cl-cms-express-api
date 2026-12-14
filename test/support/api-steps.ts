@@ -14,6 +14,7 @@ import { ftmDefinitionFixture, ftmEnglishStarterFixture, ftmSchemaFixture, ftmSc
 import { mockDeleteGraphemeBehindGuard } from '@/features/phonics';
 import { fixtureZip, solidPng, type ContentItemRecord } from '@/features/content-items';
 import { hashToken, MCP_TOKEN_PREFIX, TOKEN_PERMISSIONS } from '@/features/mcp-tokens';
+import { TEST_TOKEN_END } from './mcp-token-fixture';
 import { SESSION_COOKIE } from '@/features/session';
 import { signToken, tokenWith, validClaims } from './firebase-tokens';
 import { MOCK_USER_HEADER, MOCK_USER_IDS, MOCK_USERS } from '@/features/users';
@@ -213,7 +214,7 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     await ctx.repositories.users.update(email, { role: known });
   });
 
-  const useBearerToken = async (permission: string, owner: string): Promise<void> => {
+  const useBearerToken = async (permission: string, owner: string, endedMinutesAgo?: string): Promise<void> => {
     const known = TOKEN_PERMISSIONS.find((p) => p === permission);
     if (!known) throw new Error(`Unknown token permission ${permission}`);
     tokenSequence += 1;
@@ -227,12 +228,26 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
       tokenHash: hashToken(raw),
       last4: raw.slice(-4),
       createdAt: new Date('2026-10-01T00:00:00.000Z'),
+      // Far ahead, so scenarios on the real clock never see it end (spec 070), unless the scenario ends it.
+      expiresAt: endedMinutesAgo === undefined ? TEST_TOKEN_END : new Date(Date.now() - Number(endedMinutesAgo) * 60_000),
     });
     identity = null;
     bearer = raw;
   };
 
-  given(/^I use a bearer "(.*)" token owned by "(.*)"$/, useBearerToken);
+  given(/^I use a bearer "(.*)" token owned by "(.*)"$/, (permission: string, owner: string) => useBearerToken(permission, owner));
+  given(/^I use a bearer "(.*)" token owned by "(.*)" that ended (\d+) minutes? ago$/, useBearerToken);
+
+  const NINETY_DAYS_MS = 90 * 86_400_000;
+  then(/^the response field "(.*)" should be 90 days after the response field "(.*)"$/, (later: string, earlier: string) => {
+    const body = last().body as Record<string, string>;
+    expect(Date.parse(body[later] ?? '') - Date.parse(body[earlier] ?? '')).toBe(NINETY_DAYS_MS);
+  });
+  then(/^every item in the response list should have an "(.*)" 90 days after its "(.*)"$/, (later: string, earlier: string) => {
+    const items = last().body as Record<string, string>[];
+    expect(items.length).toBeGreaterThan(0);
+    for (const item of items) expect(Date.parse(item[later] ?? '') - Date.parse(item[earlier] ?? '')).toBe(NINETY_DAYS_MS);
+  });
 
   given(/^I use the bearer credential "(.*)"$/, (raw: string) => {
     identity = null;
@@ -570,6 +585,22 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
 
   when(/^I send (GET|POST|PATCH|PUT|DELETE) "([^"]*)" with the body (.+)$/, async (method: string, url: string, body: string) => {
     await send(method, url, body === 'none' ? undefined : body);
+  });
+
+  // Spec 068: a change sent with an Origin header (and optionally the Host it is sent to).
+  const fromOrigin = (origin: string, host: string | undefined): [string | undefined, Record<string, string>] =>
+    origin === 'none' ? [undefined, host ? { Host: host } : {}] : [origin, host ? { Host: host } : {}];
+
+  when(/^I (DELETE|POST|PATCH|PUT) "([^"]*)" from origin "([^"]*)"(?: to host "([^"]*)")?$/, async (method: string, url: string, origin: string, host?: string) => {
+    const [value, headers] = fromOrigin(origin, host);
+    await send(method, url, undefined, value, cookie, headers);
+  });
+
+  when(/^I (POST|PATCH|PUT) "([^"]*)" from origin "([^"]*)"(?: to host "([^"]*)")? with:$/, async (method: string, url: string, origin: string, ...rest: (string | undefined)[]) => {
+    const body = rest[rest.length - 1] ?? '';
+    const host = rest.length > 1 ? rest[0] : undefined;
+    const [value, headers] = fromOrigin(origin, host);
+    await send(method, url, body, value, cookie, headers);
   });
 
   when(/^I sign in from origin "(.*)" with:$/, async (origin: string, body: string) => {
@@ -1508,6 +1539,34 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
   then('the session cookie should be cleared', () => {
     expect(sessionSetCookie()).toMatch(new RegExp(`^${SESSION_COOKIE}=;`));
     expect(cookie).toBeNull();
+  });
+
+  // Session expiry (spec 070): the stored end is moved directly, so the scenarios need no clock.
+  const FOURTEEN_DAYS_MS = 14 * 86_400_000;
+  const storedSessionId = (): string => {
+    if (!cookie) throw new Error('No session cookie');
+    return cookie;
+  };
+
+  given(/^my session was last renewed (\d+) hours? ago$/, async (hours: string) => {
+    await ctx.repositories.sessions.setExpiresAt(storedSessionId(), new Date(Date.now() + FOURTEEN_DAYS_MS - Number(hours) * 3_600_000));
+  });
+
+  given(/^my session ended (\d+) minutes? ago$/, async (minutes: string) => {
+    await ctx.repositories.sessions.setExpiresAt(storedSessionId(), new Date(Date.now() - Number(minutes) * 60_000));
+  });
+
+  then('the session cookie should last 14 days', () => {
+    expect(sessionSetCookie()).toMatch(/; Max-Age=1209600(;|$)/i);
+  });
+
+  then('my stored session should end 14 days from now', async () => {
+    const end = (await ctx.repositories.sessions.findById(storedSessionId()))?.expiresAt?.getTime() ?? 0;
+    expect(Math.abs(end - (Date.now() + FOURTEEN_DAYS_MS))).toBeLessThan(60_000);
+  });
+
+  then('my stored session should be gone', async () => {
+    expect(await ctx.repositories.sessions.findById(storedSessionId())).toBeUndefined();
   });
 
   then('no session cookie should be set', () => {

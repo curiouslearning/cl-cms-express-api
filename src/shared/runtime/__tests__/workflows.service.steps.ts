@@ -87,6 +87,10 @@ const steps: StepDefinitions = ({ given, then, and }) => {
     expect((job(name).steps ?? []).some((step) => step.run?.includes(command))).toBe(true);
   });
 
+  and(/^the job "([^"]*)" should not run "([^"]*)"$/, (name: string, command: string) => {
+    expect((job(name).steps ?? []).filter((step) => step.run?.includes(command))).toEqual([]);
+  });
+
   and(/^the job "(.*)" should not set any "(.*)" variable$/, (name: string, prefix: string) => {
     expect(Object.keys(job(name).env ?? {}).filter((key) => key.startsWith(prefix))).toEqual([]);
   });
