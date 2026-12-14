@@ -117,6 +117,42 @@ This change fixes all eight.
 - Q: Exit code for a store mismatch: a new one? → A: No: 5 already means "this is not the target you named"
   (`--deployment`, the source deployment). The DEVSPEC's exit-code list says 5 now covers the stores too.
 
+### Session 2026-12-14 (independent review of pull request #106, answered by the agent)
+
+Each finding was checked against the code first; all nine hold.
+
+- Q: (R1) Older document versions keep source URLs, because `storeVersion` keeps `app_content_references` rows only
+  for the newest version of each content and schema. Check every `...Url` anywhere, or derive the positions? → A:
+  Derive them, without the references table: a `...Url` string in a version's `resolved` document is one the API made
+  when the version's `data` does not hold the same string at the same place. `resolved` is `data` with each reference
+  replaced by its projection (`replaceAt`), so this finds exactly the projected URLs of every version, newest or not.
+  Checking every `...Url` anywhere was rejected: authored documents may hold their own `...Url` values (links to other
+  sites), which the export would then refuse and the load could rewrite.
+- Q: (R6) A too-short base? → A: An API-made URL must start with `<base>/api/` (the projections' URLs are `/api/...`
+  paths); the export refuses any other and the load rebases only those.
+- Q: (R2) The target's API base? → A: On a marked target the load and the verify take it from `--api-base` only
+  (`PUBLIC_API_BASE` is not used there; exit 2 names the flag when the bundle holds resolved URLs). A target base equal
+  to the bundle's source base is refused (exit 5) when the bundle's source deployment is set and is not the target's
+  marker. An unmarked target (a trial) keeps the `PUBLIC_API_BASE` fallback.
+- Q: (R3) Where does the verify go in the runbook? → A: Straight after the apply, before the API restart and the pack
+  backfill, which may change copied rows afterwards: the start-up sync adopts contents the source had not synced yet
+  (new `app_content_versions` and `app_content_references` rows, `app_contents` updated) and may save schema versions
+  written by an older release; the reconcile writes the development manifest (a table that stays behind); the backfill
+  writes packs and icons into the content bucket and fills `content_items` pack and icon values. On a source that ran
+  the same image and was backfilled, they change nothing. Undo removes every key under `static/packs/` and
+  `static/icons/` of prod's content bucket (it held none before), so the backfill's files go too.
+- Q: (R4) Exit 8 in the unknown-commit advice? → A: Exit 8 naming the tables (`the target already holds content in
+  ...`) means committed; exit 8 naming files is another writer; if `--apply` then says another load is running, wait
+  and run the dry run again. The load's message and the runbook say the same.
+- Q: (R5) An existing file with the same bytes but another content type or Cache-Control? → A: Compared: the content
+  type always, the Cache-Control when the driver keeps it (the local driver does not); a difference is a conflict
+  (exit 8).
+- Q: (R8) Head and marker outside the snapshot? → A: The export reads both inside the read snapshot, before the
+  tables (the port's snapshot also offers its SQL executor; the memory port has none).
+- Q: (R9) An unmarked target with local folders? → A: A `local` store is refused whenever the bundle's source kept
+  that store in GCS, marked target or not. The documented trial copies into throwaway databases and buckets, so it is
+  not affected; a local-to-local trial still works.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Copied gameplay documents point at the target (Priority: P1)

@@ -89,6 +89,29 @@ job runs it on the pull request, and each commit body says so.
 
 UISPEC is unchanged (no screen changes).
 
+## Phase 5: Independent review of pull request #106 (one commit each)
+
+- [ ] T012 (R1, R6) API-made URLs found in every version: `api-base.ts` compares `resolved` with `data` instead of
+  reading `app_content_references`, and requires `<base>/api/`. Scenarios: two versions of one content under one
+  schema (the older without reference rows) checked at export, rebased at load, `ok` at verify; a too-short base
+  refused; the Postgres end-to-end fixture gets an older version.
+- [ ] T013 (R2) The target's API base: `--api-base` required on a marked target (no `PUBLIC_API_BASE` fallback); a
+  target base equal to the source's refused (exit 5) when the source deployment is set and is not the target's
+  marker; the verify the same. Scenarios in `copy-load`, `copy-verify` and `copy-commands`.
+- [ ] T014 (R4, R5) The load: the unknown-commit advice names the tables and the "another load is running" case; an
+  existing file is compared on content type and Cache-Control too. Scenarios in `copy-load`.
+- [ ] T015 (R8) The export reads the schema head and the deployment marker inside its read snapshot. Scenarios in
+  `copy-plan` (memory port) and `copy-commands`.
+- [ ] T016 (R9) A `local` store is refused whenever the bundle's source kept that store in GCS. Scenarios in
+  `copy-load`.
+- [ ] T017 (R3, R4, R7) Runbook and `docs/content-copy.md`: verify straight after the apply, what the restart and the
+  backfill change afterwards, undo removing the backfill's files, exit 8 and the busy lock in the unknown-commit
+  section, the missing exit codes of steps 2 and 4, `--api-base` required on prod. Documents only.
+- [ ] T018 `docs/specs/DEVSPEC.md` section 33.1; Status, Last updated, change-log line.
+- [ ] T019 `docs/specs/TESTSPEC.md` section 34 counts and text, section 1; Status, Last updated, change-log line.
+
+`docs/specs/PRD.md` and `UISPEC.md` stay unchanged by this phase: R-50's wording already covers the changes.
+
 ## Dependencies
 
 T001 → T002 → T003 → T004 → T005 → T006 → T007 → T008 → T009 → T010 → T011 (each changes files the next reads).
