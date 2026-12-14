@@ -122,7 +122,7 @@ don't carry `develop`'s stale head expectations (research R8).
 
 ## Phase 7: User Story 6 - Every test file's name says its layer (P3)
 
-- [ ] T006 [US6] Rename 33 feature files to their layer (FR-012 to FR-014). Commit type `test`.
+- [X] T006 [US6] Rename 33 feature files to their layer (FR-012 to FR-014). Commit type `test`.
   - `git mv` each file in the spec's renames table and its steps files (37); in each steps file only the line that
     names the feature file changes.
   - The comments that name a renamed file: `src/features/language-apps/language-apps.live-version.ts`,
