@@ -22,9 +22,17 @@ for name in DATA_SOURCE NODE_ENV ALLOW_MOCK_AUTH MCP_ENABLED PORT; do
   printf 'node-env %s=%s\\n' "$name" "\${!name-}" >>"$STUB_LOG"
 done
 if [[ -n \${STUB_SERVER_EXIT_MESSAGE:-} ]]; then echo "$STUB_SERVER_EXIT_MESSAGE" >&2; exit 1; fi
-trap 'rm -f "$STUB_LOG.up"; printf "node-signal TERM\\n" >>"$STUB_LOG"; exit "\${STUB_STOP_CODE:-0}"' TERM
+if [[ -n \${STUB_IGNORE_TERM:-} ]]; then
+  trap 'printf "node-signal TERM\\n" >>"$STUB_LOG"' TERM
+else
+  trap 'rm -f "$STUB_LOG.up"; printf "node-signal TERM\\n" >>"$STUB_LOG"; exit "\${STUB_STOP_CODE:-0}"' TERM
+fi
+echo "$$" >"$STUB_LOG.pid"
 touch "$STUB_LOG.up"
-while :; do sleep 0.05; done
+while :; do
+  if [[ -f $STUB_LOG.exit ]]; then rm -f "$STUB_LOG.up"; exit 0; fi
+  sleep 0.05
+done
 `,
   curl: `#!/usr/bin/env bash
 url=\${!#}
@@ -36,6 +44,11 @@ case $url in
   */health/ready) printf '%s' "\${STUB_READY:-200}" ;;
   *) printf '%s' "\${STUB_LIVE:-200}" ;;
 esac
+# The server exits by itself once it has answered this path; wait (bounded) until it is gone.
+if [[ -n \${STUB_EXIT_AFTER:-} && $url == *"$STUB_EXIT_AFTER" ]]; then
+  touch "$STUB_LOG.exit"
+  for _ in $(seq 100); do kill -0 "$(cat "$STUB_LOG.pid")" 2>/dev/null || break; sleep 0.02; done
+fi
 `,
 };
 
@@ -86,6 +99,14 @@ const steps: StepDefinitions = ({ given, and, when, then }) => {
 
   given('the build fails', () => {
     env['STUB_BUILD'] = 'fail';
+  });
+
+  given(/^the server exits with 0 after answering "([^"]*)"$/, (healthPath: string) => {
+    env['STUB_EXIT_AFTER'] = healthPath;
+  });
+
+  given('the server ignores SIGTERM', () => {
+    env['STUB_IGNORE_TERM'] = '1';
   });
 
   given(/^the server exits with (\d+) on SIGTERM$/, (code: string) => {

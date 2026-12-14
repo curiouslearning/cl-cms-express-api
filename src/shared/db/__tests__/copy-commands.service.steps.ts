@@ -83,7 +83,8 @@ const steps: StepDefinitions = ({ given, when, then }) => {
       bundle = path.join(folder.dir, 'bundle');
       databases.clear();
       databases.set('source', { env: sourceEnvironment(), marker: sourceMarker, head });
-      databases.set('target', { env: emptyEnvironment(), marker: targetMarker, head });
+      // "none": an unmarked target (never migrated, or migrated without CMS_DEPLOYMENT).
+      databases.set('target', { env: emptyEnvironment(), marker: targetMarker === 'none' ? null : targetMarker, head });
     },
   );
 

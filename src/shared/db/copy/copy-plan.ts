@@ -59,8 +59,10 @@ export const LEFT_BEHIND: Readonly<Record<string, string>> = {
   revisions: 'publish history: prod publishes its own first revision',
   publishing_state: 'old-model delivery status',
   manifests: 'old-model curated manifests',
-  engine_requirement_versions: 'asset requirements, the CLT-129 POC: not in the issue\'s list',
-  requirement_activations: 'asset requirements, the CLT-129 POC: not in the issue\'s list',
+  // Not a proof of concept: the language asset set and Publish read the requirement lists. Leaving them behind is an
+  // open review finding (Git Issue #84, docs/content-copy.md (c)), not a design choice.
+  engine_requirement_versions: 'requirement lists: not copied yet (open finding, Git Issue #84); re-import them on the target',
+  requirement_activations: 'requirement lists: not copied yet (open finding, Git Issue #84); re-import them on the target',
 };
 
 /** The public content store's keys of a content item's pack (a prefix) and icon (spec 028). */

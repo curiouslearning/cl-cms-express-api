@@ -4751,8 +4751,9 @@ components:
       name: __session
       description: >-
         Session cookie (httpOnly, SameSite=Lax, Max-Age 14 days). Issued by `POST /api/session` (mock or Firebase
-        sign-in). A session ends 14 days after its last use: any API request with it renews it at most once an hour and
-        then sends the cookie again with a fresh Max-Age; an ended session is treated as none (spec 070).
+        sign-in). A session ends 14 days after its last use: an API request with it outside the public mounts
+        (`/api/me` excepted, which renews) renews it at most once an hour and then sends the cookie again with a fresh
+        Max-Age; public mounts never renew it; an ended session is treated as none (spec 070, Git Issue #70).
     bearerAuth:
       type: http
       scheme: bearer

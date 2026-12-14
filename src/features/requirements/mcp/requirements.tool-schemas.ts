@@ -138,7 +138,9 @@ export const requirementsMissingOutput = z.object({
       problems: z.array(z.looseObject({ code: z.string() })).describe('What keeps the app from being published (language_apps_list explains them).'),
     })
     .nullable()
-    .describe("The language's app entry for the game (language_apps_list), or null when the language has no pack of it."),
+    .describe(
+      "The language's app entry for the game (language_apps_list) whose key is exactly the engine (ftm) or engine:book (crwp:the-cat). Null when the language has no app with exactly this key: a book engine's apps are keyed by book, so pass coreSlug for a book engine.",
+    ),
   byType: z
     .array(
       z.object({
@@ -146,7 +148,9 @@ export const requirementsMissingOutput = z.object({
         short: z
           .number()
           .describe("How many more passing items of the type its rules need, summed over them: items failing a blocking check count here until fixed; an upper bound when the type's rules overlap."),
-        missingAudio: z.number().describe('Items of the type (counted once) that fail an audioRequired check: they have no recording, a missing sound.'),
+        missingAudio: z
+          .number()
+          .describe('Items of the type (counted once) that are not fully recorded: they fail an audioRequired check (a recording, a sound, is missing).'),
         failingItems: z.number().describe('Items of the type (counted once) that fail any check.'),
       }),
     )
@@ -163,10 +167,11 @@ export const requirementsMissingOutput = z.object({
         passing: z.number(),
         short: z.number().describe('How many more passing items are needed (0 when only failing items are the gap).'),
         status: z.enum(['warnings', 'blocking']),
+        allMustPass: z.boolean().describe('When true, every matching item must pass, and minCount is a floor (as requirements_check gives it).'),
         note: z.string().nullable().describe(`Why the rule matched nothing (its "used by" app no longer exists), or null. It may quote a value: ${TYPED_TEXT}`),
         failing: z
           .array(z.object({ key: z.string(), text: z.string().describe(TYPED_TEXT), failed: z.array(failedCheck) }))
-          .describe('Matching items that fail a check, at most maxItemsPerRule of them.'),
+          .describe('Matching items that fail a check, at most maxItemsPerRule of them (default 50, at most 200).'),
         failingTotal: z.number().describe('How many matching items fail a check in all.'),
         failingTruncated: z.boolean().describe('True when failing names fewer items than failingTotal.'),
       }),
