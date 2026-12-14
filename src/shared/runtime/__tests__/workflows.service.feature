@@ -2,6 +2,12 @@ Feature: GitHub Actions workflows
   `.github/workflows/*.yml` is checked statically: GitHub is not reachable from the test run. actionlint and zizmor
   check the syntax and security in CI (the `workflows` job). Only test is ever built for; dev and prod are placeholders.
 
+  Scenario: The checks run on pull requests into main and develop, and on a push to main
+    Given the workflow "ci.yml"
+    Then it should have only the triggers "pull_request" and "push"
+    And it should run on a pull request into "main" and "develop"
+    And it should run on a push to "main" only
+
   Scenario: gates builds once and boots the built server (spec 074)
     Given the workflow "ci.yml"
     Then the job "gates" should run "bash scripts/ci/boot-check.sh"

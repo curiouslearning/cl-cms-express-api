@@ -137,13 +137,13 @@ Feature: Database scripts (npm run db:migrate, db:seed, db:reset, db:status, db:
     And the report should mention "deployment: none"
     When I run "migrate"
     And I run "status"
-    Then the report should mention "head: 0033_ui_texts"
+    Then the report should mention "head: 0034_session-token-expiry"
     And the report should mention "pending: none"
 
   Scenario: Rollback through the db command, then migrate applies the migrations again (spec 016)
     Given the database is migrated and seeded
     When I run "rollback" with the arguments "--to 0011_apps --allow-data-loss"
-    Then the report should mention "rolled back 0033_ui_texts, 0032_app_engine_link, 0031_user_ids, 0030_revision_rollback_of, 0029_pending_pack_deletions, 0028_library_file_sizes, 0027_revisions, 0026_requirements, 0025_language_app_overrides, 0024_engine_cacheable, 0023_content_item_pack_stats, 0022_mcp_oauth, 0021_language-status, 0020_library_snapshots, 0019_sentences, 0018_syllables, 0017_library_registry, 0016_phonics_fingerprints, 0015_words_gloss_tags, 0014_schema_builder, 0013_session-profile, 0012_apps_schema_fetched_at; head is now 0011_apps"
+    Then the report should mention "rolled back 0034_session-token-expiry, 0033_ui_texts, 0032_app_engine_link, 0031_user_ids, 0030_revision_rollback_of, 0029_pending_pack_deletions, 0028_library_file_sizes, 0027_revisions, 0026_requirements, 0025_language_app_overrides, 0024_engine_cacheable, 0023_content_item_pack_stats, 0022_mcp_oauth, 0021_language-status, 0020_library_snapshots, 0019_sentences, 0018_syllables, 0017_library_registry, 0016_phonics_fingerprints, 0015_words_gloss_tags, 0014_schema_builder, 0013_session-profile, 0012_apps_schema_fetched_at; head is now 0011_apps"
     When I run "rollback" with the arguments "--to 0011_apps"
     Then the report should mention "nothing to roll back: head is already 0011_apps"
     When I run "migrate"
@@ -155,7 +155,7 @@ Feature: Database scripts (npm run db:migrate, db:seed, db:reset, db:status, db:
     When I run "rollback" with the arguments "--to 0011_apps" through a tunnel-shaped URL to it
     Then it should fail with "confirm with --deployment test"
     When I run "status" with the arguments "" through a tunnel-shaped URL to it
-    Then the report should mention "head: 0033_ui_texts"
+    Then the report should mention "head: 0034_session-token-expiry"
     And the report should mention "deployment: test"
     When I run "rollback" with the arguments "--to 0011_apps --deployment test --allow-data-loss" through a tunnel-shaped URL to it
     Then the report should mention "head is now 0011_apps"
@@ -168,7 +168,7 @@ Feature: Database scripts (npm run db:migrate, db:seed, db:reset, db:status, db:
     Then it should fail with exit code 5 and "<message>"
     And the database should hold exactly the remembered contents
     When I run "status" with the arguments "" through a tunnel-shaped URL to it
-    Then the report should mention "head: 0033_ui_texts"
+    Then the report should mention "head: 0034_session-token-expiry"
 
     Examples:
       | marker | given | message                                                          |
@@ -184,7 +184,7 @@ Feature: Database scripts (npm run db:migrate, db:seed, db:reset, db:status, db:
       | rollback        | --steps two              | 2    | --steps takes a positive whole number                   |
       | rollback        |                          | 2    | give exactly one of --to and --steps                    |
       | rollback        | --to 0011_apps --steps 1 | 2    | give exactly one of --to and --steps                    |
-      | drop-everything |                          | 2    | usage: db <migrate\|seed\|reset\|seed:ftm\|status\|rollback\|register-library\|backfill-packs> |
+      | drop-everything |                          | 2    | usage: db <migrate\|seed\|reset\|seed:ftm\|status\|rollback\|register-library\|backfill-packs\|copy-export\|copy-load\|copy-verify> |
 
   Scenario: The same rollback with valid flags fails because nothing listens: exit code 1 (spec 016 T020)
     When I run "rollback" with the arguments "--to 0011_apps" where nothing listens
