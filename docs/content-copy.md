@@ -137,21 +137,23 @@ whose row says its pack is extracted but whose `manifest.json` is gone counts as
 | the target's API base is known when the bundle's gameplay documents hold resolved URLs: `--api-base` on a marked target, `--api-base` or `PUBLIC_API_BASE` on an unmarked one | 2 |
 | the target's head is the bundle's | 7 |
 | every moved table on the target is empty | 8 |
-| no bundle file is in a target store with other bytes | 8 |
+| no bundle file is in a target store with other bytes, another content type, or another Cache-Control (compared when the driver keeps it; the local driver does not) | 8 |
 
 The dry run stops there and prints what it would write. `--apply` then:
 
 1. writes the files that are not there yet, **before and outside any database transaction**, create-only (public files
-   with `public, max-age=31536000, immutable`). A file another writer put meanwhile with the same bytes counts as
-   present; with other bytes the load stops (8). A failed file write stops the load (1): no row is written, the files
+   with `public, max-age=31536000, immutable`). A file another writer put meanwhile with the same bytes, content type
+   and Cache-Control counts as present; any other file stops the load (8). A failed file write stops the load (1): no row is written, the files
    already written stay and are listed, and a new load skips them;
 2. runs one transaction holding an advisory lock (a second load is refused, exit 1): it checks again that the target
    is empty, inserts the rows (gameplay documents with their API base replaced), and moves the `seq` counters past the
    copied rows. A failure rolls every row back (1) and lists the files written; they stay, and a new load skips them.
 
 **When the commit's outcome is unknown** (the connection dropped while committing, or the process was killed): run
-the dry run again. Exit 8 naming the tables means the rows were committed: run `copy-verify`. Exit 0 means nothing was
-written: run `--apply` again. A load never merges into a target that holds rows, so running it again is always safe.
+the dry run again. Exit 8 naming the tables (`the target already holds content in ...`) means the rows were committed:
+run `copy-verify`. Exit 8 naming files means another writer put files in the target's buckets: stop and find out why.
+Exit 0 means nothing was written: run `--apply` again; if it then says another copy-load is running, wait and run the
+dry run again. A load never merges into a target that holds rows, so running it again is always safe.
 
 ## copy-verify (the verify report)
 

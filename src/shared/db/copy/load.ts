@@ -1,5 +1,5 @@
 import { PACK_CACHE_CONTROL } from '@/features/content-items';
-import { ObjectExistsError, type ObjectStore } from '@/shared/storage/object-store';
+import { ObjectExistsError, type ObjectStore, type StoredObject } from '@/shared/storage/object-store';
 import { DB_EXIT, DbCommandError } from '../exit-codes';
 import { checkBundle, readBundleFile, readTableRows, sha256Hex, type BundleFile, type StoreName } from './bundle';
 import { MOVED_TABLES } from './copy-plan';
@@ -65,6 +65,24 @@ const nonEmptyTables = async (count: (table: string) => Promise<number>): Promis
   }
   return found;
 };
+
+/** The Cache-Control a file of the store is written with. */
+const cacheControlOf = (store: StoreName): string | undefined => (store === 'content' ? PACK_CACHE_CONTROL : undefined);
+
+/**
+ * Why a file already in a target store is not the bundle's (review of #106), or undefined when it is: other bytes,
+ * another content type, or another Cache-Control (compared when the driver keeps it; the local driver does not).
+ */
+function conflictOf(existing: StoredObject, file: BundleFile): string | undefined {
+  const at = `${file.store} ${file.key}`;
+  if (sha256Hex(existing.bytes) !== file.sha256) return at;
+  if (existing.contentType !== file.contentType) return `${at} (content type ${existing.contentType}, not ${file.contentType})`;
+  const expected = cacheControlOf(file.store);
+  if (existing.cacheControl !== undefined && existing.cacheControl !== expected) {
+    return `${at} (Cache-Control ${existing.cacheControl}, not ${expected ?? 'none'})`;
+  }
+  return undefined;
+}
 
 const notEmptyError = (tables: string[]): DbCommandError =>
   refused(`the target already holds content in ${tables.join(', ')}; the copy loads only into an empty target; nothing was written`);
@@ -147,9 +165,13 @@ export async function loadContent({ bundleDir, target, deployment, buckets, conf
   let present = 0;
   for (const file of manifest.files) {
     const existing = await stores[file.store].get(file.key);
-    if (existing === undefined) toWrite.push(file);
-    else if (sha256Hex(existing.bytes) === file.sha256) present += 1;
-    else conflicts.push(`${file.store} ${file.key}`);
+    if (existing === undefined) {
+      toWrite.push(file);
+      continue;
+    }
+    const conflict = conflictOf(existing, file);
+    if (conflict === undefined) present += 1;
+    else conflicts.push(conflict);
   }
   if (conflicts.length > 0) {
     throw refused(`the target stores already hold different files at ${conflicts.join(', ')}; nothing was written`);
@@ -167,7 +189,8 @@ export async function loadContent({ bundleDir, target, deployment, buckets, conf
   const stay = (): string => `${String(written.length)} file(s) were written and stay (a new load skips them)`;
   for (const file of toWrite) {
     const bytes = await readBundleFile(bundleDir, file.store, file.key);
-    const options = file.store === 'content' ? { ifAbsent: true, cacheControl: PACK_CACHE_CONTROL } : { ifAbsent: true };
+    const cacheControl = cacheControlOf(file.store);
+    const options = cacheControl === undefined ? { ifAbsent: true } : { ifAbsent: true, cacheControl };
     try {
       await stores[file.store].putBytes(file.key, bytes, file.contentType, options);
       written.push(`${file.store} ${file.key}`);
@@ -179,10 +202,11 @@ export async function loadContent({ bundleDir, target, deployment, buckets, conf
           writtenLines(),
         );
       }
-      // Another writer put the key since the checks: the same bytes are as good as ours, other bytes stop the load.
+      // Another writer put the key since the checks: the same file is as good as ours, any other stops the load.
       const existing = await stores[file.store].get(file.key);
-      if (existing === undefined || sha256Hex(existing.bytes) !== file.sha256) {
-        throw refused(`the target ${file.store} store got a different file at ${file.key} while the load ran; no row was written; ${stay()}`);
+      const conflict = existing === undefined ? `${file.store} ${file.key}` : conflictOf(existing, file);
+      if (conflict !== undefined) {
+        throw refused(`the target store got a different file while the load ran: ${conflict}; no row was written; ${stay()}`);
       }
       present += 1;
     }
@@ -208,7 +232,7 @@ export async function loadContent({ bundleDir, target, deployment, buckets, conf
     // Usually the transaction rolled back. If the connection was lost while committing, its outcome is unknown: the
     // dry run tells, because it refuses a target that holds rows (Git Issue #105, finding (h)).
     throw new DbCommandError(
-      `the row transaction failed and its table writes were rolled back: ${error instanceof Error ? error.message : String(error)}; ${stay()}. If the connection was lost while committing, the outcome is unknown: run the dry run again: exit 8 (the tables hold rows) means the rows were committed, so run copy-verify; exit 0 means no row was written, so run --apply again`,
+      `the row transaction failed and its table writes were rolled back: ${error instanceof Error ? error.message : String(error)}; ${stay()}. If the connection was lost while committing, the outcome is unknown: run the dry run again: exit 8 naming the tables (the target already holds content in ...) means the rows were committed, so run copy-verify; exit 0 means no row was written, so run --apply again; if --apply then says another copy-load is running, wait and run the dry run again`,
       DB_EXIT.failed,
       writtenLines(),
     );

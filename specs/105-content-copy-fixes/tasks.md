@@ -98,7 +98,7 @@ UISPEC is unchanged (no screen changes).
 - [X] T013 (R2) The target's API base: `--api-base` required on a marked target (no `PUBLIC_API_BASE` fallback); a
   target base equal to the source's refused (exit 5) when the source deployment is set and is not the target's
   marker; the verify the same. Scenarios in `copy-load`, `copy-verify` and `copy-commands`.
-- [ ] T014 (R4, R5) The load: the unknown-commit advice names the tables and the "another load is running" case; an
+- [X] T014 (R4, R5) The load: the unknown-commit advice names the tables and the "another load is running" case; an
   existing file is compared on content type and Cache-Control too. Scenarios in `copy-load`.
 - [ ] T015 (R8) The export reads the schema head and the deployment marker inside its read snapshot. Scenarios in
   `copy-plan` (memory port) and `copy-commands`.

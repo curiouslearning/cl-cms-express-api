@@ -30,7 +30,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   /** What happened, in order: `put <store> <key>`, `transaction start`, `transaction end` (finding (f)). */
   let events: string[] = [];
   let failPutOf: string | undefined;
-  let meanwhile: { key: string; bytes: Uint8Array } | undefined;
+  let meanwhile: { key: string; bytes: Uint8Array; contentType?: string } | undefined;
   let error: unknown;
 
   /** The target's tables, with a switchable insert failure and a lock another run can hold. */
@@ -64,7 +64,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
       events.push(`put ${name} ${key}`);
       if (key === failPutOf) throw new Error(`the bucket refused ${key}`);
       if (meanwhile?.key === key) {
-        await store.putBytes(key, meanwhile.bytes, contentType);
+        await store.putBytes(key, meanwhile.bytes, meanwhile.contentType ?? contentType);
         meanwhile = undefined;
       }
       return store.putBytes(key, bytes, contentType, options);
@@ -156,8 +156,20 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     marker = null;
   });
 
-  given(/^the target uploads store already holds "(.*)" as in the bundle$/, async (key: string) => {
+  given(/^the target uploads store already holds "([^"]*)" as in the bundle$/, async (key: string) => {
     await target.uploads.putBytes(key, await readBundleFile(bundle, 'uploads', key), 'audio/mpeg');
+  });
+
+  given(/^the target uploads store already holds "([^"]*)" with the same bytes and the content type "([^"]*)"$/, async (key: string, type: string) => {
+    await target.uploads.putBytes(key, await readBundleFile(bundle, 'uploads', key), type);
+  });
+
+  given(/^the target content store already holds "([^"]*)" with the same bytes and the Cache-Control "([^"]*)"$/, async (key: string, cacheControl: string) => {
+    await target.content.putBytes(key, await readBundleFile(bundle, 'content', key), 'image/png', { cacheControl });
+  });
+
+  given(/^another writer puts the same bytes with the content type "([^"]*)" at "([^"]*)" just before the load writes it$/, async (type: string, key: string) => {
+    meanwhile = { key, bytes: await readBundleFile(bundle, 'uploads', key), contentType: type };
   });
 
   given(/^the target uploads store holds "(.*)" with other bytes$/, async (key: string) => {
@@ -227,7 +239,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     failPutOf = key;
   });
 
-  given(/^another writer puts (the same|other) bytes at "(.*)" just before the load writes it$/, async (which: string, key: string) => {
+  given(/^another writer puts (the same|other) bytes at "([^"]*)" just before the load writes it$/, async (which: string, key: string) => {
     meanwhile = { key, bytes: which === 'the same' ? await readBundleFile(bundle, 'uploads', key) : new TextEncoder().encode('other writer') };
   });
 

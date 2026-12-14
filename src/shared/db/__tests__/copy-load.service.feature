@@ -78,7 +78,8 @@ Feature: Load a bundle into another environment, dry run first (spec 084 Story 2
     Given the target fails when inserting into "apps"
     When I apply the bundle with --deployment "prod"
     Then the load should fail with exit code 1 naming "rolled back"
-    And the failure should say "run the dry run again: exit 8"
+    And the failure should say "run the dry run again: exit 8 naming the tables (the target already holds content in ...) means the rows were committed"
+    And the failure should say "if --apply then says another copy-load is running, wait and run the dry run again"
     And the target tables should be empty
     And the failure should list the files written
     When the target stops failing
@@ -202,3 +203,20 @@ Feature: Load a bundle into another environment, dry run first (spec 084 Story 2
     When I apply the bundle without --deployment and the bucket flags "--uploads-bucket cms-prod-files --content-bucket cms-prod-content"
     Then the load should succeed
     And the report should say "api base: https://test.example.org -> https://trial.example.org, 1 resolved document(s) rebased"
+
+  Scenario: A file already there with the same bytes but another content type is a conflict (Git Issue #105, review of #106)
+    Given the target uploads store already holds "words/w-fr/audio.mp3" with the same bytes and the content type "text/plain"
+    When I load the bundle with --deployment "prod"
+    Then the load should fail with exit code 8 naming "uploads words/w-fr/audio.mp3 (content type text/plain, not audio/mpeg)"
+    And the target tables should be empty
+
+  Scenario: A public file already there with the same bytes but another Cache-Control is a conflict (Git Issue #105, review of #106)
+    Given the target content store already holds "static/icons/c-fr.png" with the same bytes and the Cache-Control "no-store"
+    When I load the bundle with --deployment "prod"
+    Then the load should fail with exit code 8 naming "content static/icons/c-fr.png (Cache-Control no-store, not public, max-age=31536000, immutable)"
+
+  Scenario: A file another writer put meanwhile with the same bytes but another content type stops the load (Git Issue #105, review of #106)
+    Given another writer puts the same bytes with the content type "text/plain" at "words/w-fr/audio.mp3" just before the load writes it
+    When I apply the bundle with --deployment "prod"
+    Then the load should fail with exit code 8 naming "words/w-fr/audio.mp3"
+    And no row transaction should have started
