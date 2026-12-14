@@ -86,7 +86,12 @@ try {
 const server = app.listen(env.PORT, (error?: Error) => {
   if (error) {
     logger.error('start-up failed', { err: `cannot listen on port ${String(env.PORT)}: ${error.message}` });
-    process.exit(1);
+    // As the other start-up failures do: close the database pool, then stop.
+    void (async () => {
+      await database?.close();
+      process.exit(1);
+    })();
+    return;
   }
   logger.info('server listening', {
     port: env.PORT,
