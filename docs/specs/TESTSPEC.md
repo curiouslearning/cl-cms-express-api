@@ -755,6 +755,11 @@ was committed; this section's numbers were written in after the run, and nothing
 | Tests | 4517 passed, 4517 total | 36 failed, 2477 passed, 2513 total |
 | Coverage (statements, branches, functions, lines) | 95.67%, 87.95%, 94.06%, 97.15% | 97.09%, 89%, 96.97%, 98.37% |
 
+Those 36 failures are fixed by pull request #101 (Git Issues #70 and #84): the two files now expect
+`0034_session-token-expiry` and the full usage line, and gain two scenarios for the down of 0034. CI's `test-db` job
+on #101 (run 49278429768, 2026-12-14) passed all of them: 140 of 140 suites, 2515 of 2515 tests, coverage 97.09%,
+89%, 96.97%, 98.37%.
+
 Coverage threshold: 80% global, all four metrics, in both `test:coverage` and `test:db` (section 6).
 
 ## 43. What counts as passing [auto]
@@ -810,3 +815,4 @@ Skipped or focused tests (`.skip`, `.only`) and placeholder scenarios are blocke
 - 2026-12-14 — George Dzavashvili — Git Issue #38 (review of #101): sections 5 and 43 no longer say the checks are required on `main` only; they must be green before a merge into `main` or `develop`, and GitHub enforces this on neither branch today.
 - 2026-12-14 — George Dzavashvili — Git Issues #70 and #84 (review of #101): section 34 counts `rollback.db.feature`'s two new scenarios for the down of `0034_session-token-expiry` (42 in the file, 232 in the section) and says why seeded rollbacks past 0034 clear the seed's token ends.
 - 2026-12-14 — George Dzavashvili — Git Issue #38 (review of #101): section 1's scenario lines are 2866 (2863 at the `6af7a60` merge plus this pull request's three new scenarios), counted as the earlier rows were; 265 feature files and 423 outlines are unchanged.
+- 2026-12-14 — George Dzavashvili — Git Issues #70 and #84 (review of #101): section 42 records that the 36 failing `test:db` tests are fixed; CI's `test-db` on #101 passed 2515 of 2515.
