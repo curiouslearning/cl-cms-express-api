@@ -55,10 +55,13 @@ Feature: Publish status read tool: revisions_get_status (spec 085, issue #85)
   Scenario: One language: only its entry, its changes and its problems
     Given an "upload" token owned by a "contributor"
     And an admin publishes the language "en" with the app "ftm"
+    And an admin publishes the language "fr" with the app "ftm"
+    When I call the tool "revisions_get_status" with {}
+    Then the result "languages" has 2 items
     When I call the tool "revisions_get_status" with {"language":" EN "}
     Then the result "languages" has 1 item
     And the result "languages.0.langCode" equals "en"
-    And the result "live.number" equals 1
+    And the result "live.number" equals 2
 
   @tool:revisions_get_status
   Scenario: An unknown language is NOT_FOUND with a next step; anything malformed is VALIDATION
