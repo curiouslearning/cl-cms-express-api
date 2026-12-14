@@ -62,7 +62,7 @@ job runs it on the pull request, and each commit body says so.
 
 ## Phase 3: Findings (f), (e), (h)
 
-- [ ] T006 [US5] (f) Files before and outside the row transaction. `load.ts`: files first, create-only, an
+- [X] T006 [US5] (f) Files before and outside the row transaction. `load.ts`: files first, create-only, an
   `ObjectExistsError` re-read (same bytes present, other bytes exit 8); then the row transaction; the failure message
   lists the files and the unknown-commit check. Scenarios: `copy-load.service.feature` "No file is written inside the
   row transaction", "A failed file write leaves no row and a new load completes", "A file written meanwhile with other

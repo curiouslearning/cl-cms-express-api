@@ -1,5 +1,5 @@
 import { PACK_CACHE_CONTROL } from '@/features/content-items';
-import type { ObjectStore } from '@/shared/storage/object-store';
+import { ObjectExistsError, type ObjectStore } from '@/shared/storage/object-store';
 import { DB_EXIT, DbCommandError } from '../exit-codes';
 import { checkBundle, readBundleFile, readTableRows, sha256Hex, type BundleFile, type StoreName } from './bundle';
 import { MOVED_TABLES } from './copy-plan';
@@ -12,8 +12,8 @@ import type { CopyTables, CopyTablesWriter, Row } from './tables';
  * Every check runs before anything is written, in this order: the bundle's checksums (1), the target's deployment
  * marker against `--deployment` (5), the bundle's own source deployment (5), the target's stores (5, Git Issue #105),
  * the schema head (7), an empty target (8),
- * no conflicting file (8). The apply then runs in one transaction holding the copy lock: files first (create-only),
- * then the rows, then the counters; a failure rolls every row back.
+ * no conflicting file (8). The apply then writes the files (create-only), outside any transaction, and then the rows
+ * and the counters in one transaction holding the copy lock; a failure rolls every row back (Git Issue #105 (f)).
  */
 
 export interface LoadTarget {
@@ -134,17 +134,40 @@ export async function loadContent({ bundleDir, target, deployment, buckets, conf
   const apiBase = apiBaseLine(manifest.source.apiBase, target.apiBase, documents.rebased, documents.urls > 0);
   if (!apply) return { applied: false, stores: target.stores, apiBase, tables, files: { toWrite: toWrite.length, present, written: 0 } };
 
+  // 1. The files, before and outside the row transaction (Git Issue #105, finding (f)): a slow upload holds no
+  // transaction or lock. Create-only, so running the load again is safe: a file already there with the same bytes is
+  // skipped. A failure here leaves every table empty.
   const written: string[] = [];
+  const writtenLines = (): string => written.map((file) => `written: ${file}`).join('\n');
+  const stay = (): string => `${String(written.length)} file(s) were written and stay (a new load skips them)`;
+  for (const file of toWrite) {
+    const bytes = await readBundleFile(bundleDir, file.store, file.key);
+    const options = file.store === 'content' ? { ifAbsent: true, cacheControl: PACK_CACHE_CONTROL } : { ifAbsent: true };
+    try {
+      await stores[file.store].putBytes(file.key, bytes, file.contentType, options);
+      written.push(`${file.store} ${file.key}`);
+    } catch (error: unknown) {
+      if (!(error instanceof ObjectExistsError)) {
+        throw new DbCommandError(
+          `writing the ${file.store} file ${file.key} failed: ${error instanceof Error ? error.message : String(error)}; no row was written; ${stay()}`,
+          DB_EXIT.failed,
+          writtenLines(),
+        );
+      }
+      // Another writer put the key since the checks: the same bytes are as good as ours, other bytes stop the load.
+      const existing = await stores[file.store].get(file.key);
+      if (existing === undefined || sha256Hex(existing.bytes) !== file.sha256) {
+        throw refused(`the target ${file.store} store got a different file at ${file.key} while the load ran; no row was written; ${stay()}`);
+      }
+      present += 1;
+    }
+  }
+
+  // 2. The rows, in one transaction holding the copy lock.
   const work = async (tx: CopyTablesWriter): Promise<void> => {
     // Checked again under the lock: another load may have finished since the dry-run checks.
     const busyNow = await nonEmptyTables(tx.count);
     if (busyNow.length > 0) throw notEmptyError(busyNow);
-    for (const file of toWrite) {
-      const bytes = await readBundleFile(bundleDir, file.store, file.key);
-      const options = file.store === 'content' ? { ifAbsent: true, cacheControl: PACK_CACHE_CONTROL } : { ifAbsent: true };
-      await stores[file.store].putBytes(file.key, bytes, file.contentType, options);
-      written.push(`${file.store} ${file.key}`);
-    }
     for (const table of MOVED_TABLES) {
       // Gameplay document versions with their resolved URLs moved to the target's API base (finding (a)).
       const rows = table.name === 'app_content_versions' ? documents.rows : await readTableRows(bundleDir, table.name);
@@ -157,14 +180,16 @@ export async function loadContent({ bundleDir, target, deployment, buckets, conf
     result = await target.tables.transaction(work);
   } catch (error: unknown) {
     if (error instanceof DbCommandError) throw error;
+    // Usually the transaction rolled back. If the connection was lost while committing, its outcome is unknown: the
+    // dry run tells, because it refuses a target that holds rows (Git Issue #105, finding (h)).
     throw new DbCommandError(
-      `the load failed and its table writes were rolled back: ${error instanceof Error ? error.message : String(error)}; ${String(written.length)} file(s) were written and stay (a new load skips them)`,
+      `the row transaction failed and its table writes were rolled back: ${error instanceof Error ? error.message : String(error)}; ${stay()}. If the connection was lost while committing, the outcome is unknown: run the dry run again: exit 8 (the tables hold rows) means the rows were committed, so run copy-verify; exit 0 means no row was written, so run --apply again`,
       DB_EXIT.failed,
-      written.map((file) => `written: ${file}`).join('\n'),
+      writtenLines(),
     );
   }
   if (!result.locked) {
-    throw new DbCommandError('another copy-load is running on this database; nothing was written', DB_EXIT.failed);
+    throw new DbCommandError(`another copy-load is running on this database; no row was written; ${stay()}`, DB_EXIT.failed, writtenLines());
   }
   return { applied: true, stores: target.stores, apiBase, tables, files: { toWrite: toWrite.length, present, written: written.length } };
 }

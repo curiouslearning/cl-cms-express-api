@@ -17,7 +17,8 @@
 > - [x] (d) `copy-verify` compares row counts and file bytes, not row contents. **Fixed** (Git Issue #105): it also
 >   compares each table's row digest, recorded at export and recomputed on the target.
 > - [ ] (e) The Postgres test seeds about 3 of the 25 moved tables, and no test runs export → load → verify end to end.
-> - [ ] (f) File uploads run inside the database transaction.
+> - [x] (f) File uploads run inside the database transaction. **Fixed** (Git Issue #105): the files are written
+>   first, create-only, outside any transaction; then the rows in one transaction.
 > - [x] (g) The export reads the tables in separate statements, not from one snapshot. **Fixed** (Git Issue #105):
 >   the export reads every moved table in one read-only, repeatable-read snapshot, in UTC.
 > - [ ] (h) The runbook lacks the container command with a bundle volume, the API restart after the load, an undo, and
@@ -121,15 +122,24 @@ whose row says its pack is extracted but whose `manifest.json` is gone counts as
 | `bundle.json` valid, every table and file checksum matches | 1 |
 | the target is not the deployment the bundle came from | 5 |
 | the stores are the ones meant for the target: a marked database (a deployment) may not use the `local` driver; with the `gcs` driver `--uploads-bucket` and `--content-bucket` must be given and equal `GCS_CMS_BUCKET` and `GCS_CONTENT_BUCKET`; with `local` they are refused; neither bucket may be one the bundle came from | 5 |
+| the target's API base is known (`--api-base` or `PUBLIC_API_BASE`) when the bundle's gameplay documents hold resolved URLs | 2 |
 | the target's head is the bundle's | 7 |
 | every moved table on the target is empty | 8 |
 | no bundle file is in a target store with other bytes | 8 |
 
-The dry run stops there and prints what it would write. `--apply` then runs one transaction holding an advisory
-lock (a second load is refused, exit 1): it checks again that the target is empty, writes the files that are not
-there yet (create-only; public files with `public, max-age=31536000, immutable`), inserts the rows, and moves the
-`seq` counters past the copied rows. A failure rolls every row back and lists the files it wrote; they stay, and a
-new load skips them (same checksum).
+The dry run stops there and prints what it would write. `--apply` then:
+
+1. writes the files that are not there yet, **before and outside any database transaction**, create-only (public files
+   with `public, max-age=31536000, immutable`). A file another writer put meanwhile with the same bytes counts as
+   present; with other bytes the load stops (8). A failed file write stops the load (1): no row is written, the files
+   already written stay and are listed, and a new load skips them;
+2. runs one transaction holding an advisory lock (a second load is refused, exit 1): it checks again that the target
+   is empty, inserts the rows (gameplay documents with their API base replaced), and moves the `seq` counters past the
+   copied rows. A failure rolls every row back (1) and lists the files written; they stay, and a new load skips them.
+
+**When the commit's outcome is unknown** (the connection dropped while committing, or the process was killed): run
+the dry run again. Exit 8 naming the tables means the rows were committed: run `copy-verify`. Exit 0 means nothing was
+written: run `--apply` again. A load never merges into a target that holds rows, so running it again is always safe.
 
 ## copy-verify (the verify report)
 

@@ -9,6 +9,7 @@ import { formatLoadReport, loadContent, type LoadReport } from '../copy/load';
 import type { CopyTables, createMemoryCopyTables, Row } from '../copy/tables';
 import { confirmDeployment } from '../cli';
 import { exitCodeOf } from '../exit-codes';
+import type { ObjectStore } from '@/shared/storage/object-store';
 import type { BucketFlags, Stores } from '../copy/stores';
 import { SOURCE_API_BASE, TARGET_API_BASE, allKeys, emptyEnvironment, PACK_CACHE, sourceEnvironment, TARGET_BUCKETS, TARGET_STORES, temporaryFolder, type Environment } from './copy-fixtures';
 
@@ -25,6 +26,10 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   let report: LoadReport | undefined;
   let stores: Stores;
   let apiBase: string | undefined;
+  /** What happened, in order: `put <store> <key>`, `transaction start`, `transaction end` (finding (f)). */
+  let events: string[] = [];
+  let failPutOf: string | undefined;
+  let meanwhile: { key: string; bytes: Uint8Array } | undefined;
   let error: unknown;
 
   /** The target's tables, with a switchable insert failure and a lock another run can hold. */
@@ -35,15 +40,34 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     transaction: (work) =>
       lockHeld
         ? Promise.resolve({ locked: false })
-        : memory.transaction((tx) =>
-            work({
+        : memory.transaction(async (tx) => {
+            events.push('transaction start');
+            try {
+              return await work({
               ...tx,
               insert: async (table, rows) => {
                 if (table === failOn) throw new Error(`insert into ${table} failed`);
                 await tx.insert(table, rows);
               },
-            }),
-          ),
+              });
+            } finally {
+              events.push('transaction end');
+            }
+          }),
+  });
+
+  /** A target store that records its puts, can fail one, and can have another writer put a key first. */
+  const watched = (name: string, store: ObjectStore): ObjectStore => ({
+    ...store,
+    putBytes: async (key, bytes, contentType, options) => {
+      events.push(`put ${name} ${key}`);
+      if (key === failPutOf) throw new Error(`the bucket refused ${key}`);
+      if (meanwhile?.key === key) {
+        await store.putBytes(key, meanwhile.bytes, contentType);
+        meanwhile = undefined;
+      }
+      return store.putBytes(key, bytes, contentType, options);
+    },
   });
 
   given(/^a bundle exported from the source deployment "(.*)" at head "(.*)"$/, async (deployment: string, at: string) => {
@@ -69,6 +93,9 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     target = emptyEnvironment();
     memory = target.tables;
     failOn = undefined;
+    failPutOf = undefined;
+    meanwhile = undefined;
+    events = [];
     lockHeld = false;
     marker = deployment;
     head = at;
@@ -148,7 +175,15 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     try {
       report = await loadContent({
         bundleDir: bundle,
-        target: { tables: targetTables(), uploads: target.uploads, content: target.content, stores, apiBase, deployment: marker, head },
+        target: {
+          tables: targetTables(),
+          uploads: watched('uploads', target.uploads),
+          content: watched('content', target.content),
+          stores,
+          apiBase,
+          deployment: marker,
+          head,
+        },
         buckets,
         ...(deployment !== undefined ? { deployment } : {}),
         confirm: confirmDeployment,
@@ -169,6 +204,31 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   when(/^I apply the bundle without --deployment and the bucket flags "(.*)"$/, (flags: string) => load(true, undefined, bucketFlags(flags)));
   when('the target stops failing', () => {
     failOn = undefined;
+    failPutOf = undefined;
+  });
+
+  given(/^the target uploads store fails when writing "(.*)"$/, (key: string) => {
+    failPutOf = key;
+  });
+
+  given(/^another writer puts (the same|other) bytes at "(.*)" just before the load writes it$/, async (which: string, key: string) => {
+    meanwhile = { key, bytes: which === 'the same' ? await readBundleFile(bundle, 'uploads', key) : new TextEncoder().encode('other writer') };
+  });
+
+  then('every file should have been written before the row transaction started', () => {
+    const start = events.indexOf('transaction start');
+    const puts = events.flatMap((event, index) => (event.startsWith('put ') ? [index] : []));
+    expect(start).toBeGreaterThan(-1);
+    expect(puts.length).toBeGreaterThan(0);
+    expect(Math.max(...puts)).toBeLessThan(start);
+  });
+
+  then('no row transaction should have started', () => {
+    expect(events).not.toContain('transaction start');
+  });
+
+  then(/^the failure should say "(.*)"$/, (text: string) => {
+    expect((error as Error).message).toContain(text);
   });
 
   then('the load should succeed as a dry run', () => {

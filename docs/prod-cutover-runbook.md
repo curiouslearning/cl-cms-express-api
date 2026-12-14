@@ -17,7 +17,8 @@
 > - [x] (d) `copy-verify` compares row counts and file bytes, not row contents. **Fixed** (Git Issue #105): it also
 >   compares each table's row digest, recorded at export and recomputed on the target.
 > - [ ] (e) The Postgres test seeds about 3 of the 25 moved tables, and no test runs export → load → verify end to end.
-> - [ ] (f) File uploads run inside the database transaction.
+> - [x] (f) File uploads run inside the database transaction. **Fixed** (Git Issue #105): the files are written
+>   first, create-only, outside any transaction; then the rows in one transaction.
 > - [x] (g) The export reads the tables in separate statements, not from one snapshot. **Fixed** (Git Issue #105):
 >   the export reads every moved table in one read-only, repeatable-read snapshot, in UTC.
 > - [ ] (h) The runbook lacks the container command with a bundle volume, the API restart after the load, an undo, and

@@ -78,6 +78,7 @@ Feature: Load a bundle into another environment, dry run first (spec 084 Story 2
     Given the target fails when inserting into "apps"
     When I apply the bundle with --deployment "prod"
     Then the load should fail with exit code 1 naming "rolled back"
+    And the failure should say "run the dry run again: exit 8"
     And the target tables should be empty
     And the failure should list the files written
     When the target stops failing
@@ -142,3 +143,32 @@ Feature: Load a bundle into another environment, dry run first (spec 084 Story 2
     When I load the bundle with --deployment "prod"
     Then the load should fail with exit code 2 naming "--api-base"
     And the target should be untouched
+
+  Scenario: Every file is written before the row transaction, outside it (Git Issue #105, finding (f))
+    When I apply the bundle with --deployment "prod"
+    Then the load should succeed
+    And every file should have been written before the row transaction started
+
+  Scenario: A failed file write leaves no row, and a new load completes (Git Issue #105, finding (f))
+    Given the target uploads store fails when writing "words/w-fr/audio.mp3"
+    When I apply the bundle with --deployment "prod"
+    Then the load should fail with exit code 1 naming "words/w-fr/audio.mp3"
+    And no row transaction should have started
+    And the target tables should be empty
+    When the target stops failing
+    And I apply the bundle with --deployment "prod"
+    Then the load should succeed
+    And every moved table on the target should hold the bundle's rows
+
+  Scenario: A file another writer put meanwhile with other bytes stops the load before any row (Git Issue #105, finding (f))
+    Given another writer puts other bytes at "words/w-fr/audio.mp3" just before the load writes it
+    When I apply the bundle with --deployment "prod"
+    Then the load should fail with exit code 8 naming "words/w-fr/audio.mp3"
+    And no row transaction should have started
+    And the target tables should be empty
+
+  Scenario: A file another writer put meanwhile with the same bytes counts as present (Git Issue #105, finding (f))
+    Given another writer puts the same bytes at "words/w-fr/audio.mp3" just before the load writes it
+    When I apply the bundle with --deployment "prod"
+    Then the load should succeed
+    And the report should say "1 already present"
