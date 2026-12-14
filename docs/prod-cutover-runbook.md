@@ -64,14 +64,15 @@ test's base is refused there (exit 5).
 | # | Step | Command or page | Check | If it fails |
 |---|---|---|---|---|
 | 1 | **Freeze test**: tell staff authoring stops; no uploads, edits or publishes until step 10. | message to staff | Nobody is editing (ask). | Wait. A change after step 2 is lost on prod. |
-| 2 | **Export test.** | `node dist/db.js copy-export --out <bundle> --exclude-language <qa>... --api-base <test API base>` with test's settings | Exit 0; the report's last line counts rows and files and shows `0 missing`. | Exit 1 with missing files: find out why (a file deleted by hand?). Fix test, or re-run with `--allow-missing` only if the files are truly gone, and note them. Exit 2: wrong folder or language code. |
+| 2 | **Export test.** | `node dist/db.js copy-export --out <bundle> --exclude-language <qa>... --api-base <test API base>` with test's settings | Exit 0; the report's last line counts rows and files and shows `0 missing`; the `api base:` line names test's base. | Exit 1 with missing files: find out why (a file deleted by hand?). Fix test, or re-run with `--allow-missing` only if the files are truly gone, and note them. Exit 1 listing URLs outside the API base: the base given is not the one test's API resolved the documents with; check test's `PUBLIC_API_BASE` and give that. Exit 2: wrong folder or language code, or the API base is unknown (give `--api-base`). |
 | 3 | **Move the bundle** to where the prod command runs (a private bucket or the operator's machine). | `gcloud storage cp -r` | The folder has `bundle.json`. | The load's checksum check catches a broken copy (step 4). |
-| 4 | **Dry run on prod.** | `node dist/db.js copy-load --bundle <bundle> --deployment prod --uploads-bucket <prod uploads bucket> --content-bucket <prod content bucket> --api-base <prod API base>` with prod's settings | Exit 0; `dry run: nothing was written` and the planned rows and files. | 1: the bundle is damaged, copy it again. 5: wrong database or `--deployment`. 6/7: migrate prod with the image test runs. 8: prod is not empty, or a bucket holds other files: stop and find out why. |
+| 4 | **Dry run on prod.** | `node dist/db.js copy-load --bundle <bundle> --deployment prod --uploads-bucket <prod uploads bucket> --content-bucket <prod content bucket> --api-base <prod API base>` with prod's settings | Exit 0; `dry run: nothing was written`, the planned rows and files, prod's buckets and `api base: <test> -> <prod>`. | 1: the bundle is damaged, copy it again. 2: a flag is missing or wrong (`--api-base` is required on prod). 5: wrong database or `--deployment`, buckets that are not prod's, or test's API base given for prod. 6/7: migrate prod with the image test runs. 8: prod is not empty, or a bucket holds other files: stop and find out why. |
 | 4a | **Back up prod's database** (a dump or a disk snapshot), so "Undo" has a way back. | `pg_dump` / VM disk snapshot | The backup exists and names the time. | Do not apply without it. |
-| 5 | **Apply on prod.** | the same with `--apply` | Exit 0; `applied: ...`. The files are written first, outside the transaction, then the rows in one transaction. | 1 naming a file: no row was written; fix the cause and run step 5 again (written files are skipped). 1 naming the rows: they were rolled back; the same. 8 naming a file: another writer put other bytes in prod's bucket; stop and find out why. Another load running: wait for it. Connection lost or the process killed: see "When the commit's outcome is unknown". |
-| 5a | **Restart prod's API** so its start-up work runs on the copied rows: it reconciles the development manifests and re-checks the gameplay documents. | `cd /mnt/data/stack && sudo docker compose --project-directory . -f compose.yaml --env-file versions.env --env-file /run/cl-cms/stack.env restart api` | `/health/ready` answers 200; the API log has no start-up error. | Read the log; the start-up work never fails the start, so a warning names what to look at. |
+| 5 | **Apply on prod.** | the same with `--apply` | Exit 0; `applied: ...`. The files are written first, outside the transaction, then the rows in one transaction. | 1 naming a file: no row was written; fix the cause and run step 5 again (written files are skipped). 1 naming the rows: they were rolled back; the same. 8 naming a file: another writer put other bytes, content type or Cache-Control in prod's bucket; stop and find out why. Another load running: wait for it. Connection lost or the process killed: see "When the commit's outcome is unknown". |
+| 5a | **Verify, straight after the apply**, before anything else writes to prod. | `node dist/db.js copy-verify --bundle <bundle> --api-base <prod API base> > verify.txt` | Exit 0 and `verify: ok`. Attach `verify.txt` to the cutover record. | Read the `DIFFERS`, `contents DIFFER`, `missing` and `differs` lines; do not go on until each is explained (see "Undo"). |
+| 5b | **Restart prod's API** so its start-up work runs on the copied rows. | `cd /mnt/data/stack && sudo docker compose --project-directory . -f compose.yaml --env-file versions.env --env-file /run/cl-cms/stack.env restart api` | `/health/ready` answers 200; the API log has no start-up error. | Read the log; the start-up work never fails the start, so a warning names what to look at. |
 | 6 | **Backfill packs** for items older than pack extraction (#50 lists it). | `node dist/db.js backfill-packs --deployment prod --dry-run`, then without `--dry-run` | Exit 0. | See `docs/deploy.md`. |
-| 7 | **Verify.** | `node dist/db.js copy-verify --bundle <bundle> --api-base <prod API base> > verify.txt` | Exit 0 and `verify: ok`. Attach `verify.txt` to the cutover record. | Read the `DIFFERS`, `missing` and `differs` lines; do not go on until each is explained. |
+| 7 | **See what steps 5b and 6 changed.** | `node dist/db.js copy-verify --bundle <bundle> --api-base <prod API base> > verify-after.txt` | Only the changes described below "What steps 5b and 6 change"; usually `verify: ok` again. Attach `verify-after.txt`. | A difference those steps do not explain: stop and find out why. |
 | 8 | **Cross-check before Publish**, language by language. | Publish preview, language asset set and app list on test and prod (`docs/content-copy.md`) | Same apps, packs and problems on both. | Stop that language; fix on prod, or leave it out of the first publish. |
 | 9 | **Publish** every live language on prod. | Publish page on prod (editor with a session) | A published revision; the index lists every live language. | Publish errors are in `docs/specs/DEVSPEC.md` section 25. |
 | 10 | **Offline play** each language, then sign it off (table below). | the offline play checklist in `docs/content-copy.md` | Every item ticked. | Roll back the publish (`POST /api/revisions/<n>/rollback`) if a language is broken. |
@@ -79,14 +80,34 @@ test's base is refused there (exit 5).
 | 12 | **Invite staff** on prod by hand (users do not move). | Users page on prod | Each person can sign in with the right role. | |
 | 13 | **Delete the bundle** (it holds staff emails). | `rm -r` / `gcloud storage rm -r` | Gone. | |
 
+## What steps 5b and 6 change
+
+The verify of step 5a compares prod with the bundle as the load wrote it. Two later steps may change copied rows, so
+it runs before them:
+
+- **The API's start-up (5b)** rebuilds the all-development manifest (the `manifests` table, which stays behind, so
+  the verify does not see it). It also does whatever start-up work test's API had not done yet: it adopts gameplay
+  documents an older release changed (new `app_content_versions` and `app_content_references` rows, `app_contents`
+  updated), saves app schemas an older release wrote as new versions, and removes rows whose content or app is gone.
+  When test runs the same image and its API restarted after the last edit, there is none of it.
+- **The pack backfill (6)** extracts packs and icons for content items that never had them: it writes their files
+  under `static/packs/<id>/` and `static/icons/<id>.png` in prod's content bucket and fills the items' `pack_bytes`,
+  `pack_file_count`, `icon_bytes` and `icon_sha256`. When test was backfilled already, it skips every item.
+
+So step 7's verify may show `contents DIFFER` for `content_items` (the backfill) and for `app_contents`,
+`app_content_versions`, `app_content_references`, `app_schema_versions` or `apps` (the start-up), with matching
+lines in the API log and the backfill's report. Anything else is a real difference.
+
 ## When the commit's outcome is unknown
 
 If the connection dropped or the process was killed while step 5 was committing, nobody knows whether the rows were
 committed. Do not guess: run the dry run (step 4) again.
 
-- **Exit 8 naming the tables**: the rows were committed. Go on with step 5a and step 7; the verify tells whether the
-  load is whole.
-- **Exit 0**: no row was written. Run step 5 again; the files already written are skipped.
+- **Exit 8 naming the tables** (`the target already holds content in ...`): the rows were committed. Go on with step
+  5a; the verify tells whether the load is whole.
+- **Exit 8 naming files**: another writer put files in prod's buckets. Stop and find out why.
+- **Exit 0**: no row was written. Run step 5 again; the files already written are skipped. If it then says another
+  copy-load is running, wait for it to end and run the dry run again.
 
 A load never merges into a target that holds rows, so running it again is always safe.
 
@@ -95,14 +116,18 @@ A load never merges into a target that holds rows, so running it again is always
 To take a load back before prod is used (before step 9), for example when the verify finds a difference nobody can
 explain:
 
-1. Stop prod's API (`... stop api`, same compose prefix as step 5a) so nothing writes meanwhile.
+1. Stop prod's API (`... stop api`, same compose prefix as step 5b) so nothing writes meanwhile.
 2. Empty the moved tables in one statement, as `docs/content-copy.md` lists them (27 tables), for example with
    `psql "$DATABASE_URL" -c 'truncate table languages, graphemes, ..., language_app_overrides'`. Users, sessions, tokens
    and the other tables that stay behind are untouched. Or restore the backup of step 4a.
-3. Remove the bundle's files from prod's buckets: the keys are the bundle's `files/uploads/...` and
-   `files/content/...` paths without that prefix (`gcloud storage rm gs://<bucket>/<key>`). Prod's buckets held no
-   packs or icons before the load, so nothing else is removed.
-4. Start prod's API (`... start api`) and run the dry run (step 4): exit 0 means prod is empty again.
+3. Remove the bundle's files from prod's uploads bucket: the keys are the bundle's `files/uploads/...` paths without
+   that prefix (`gcloud storage rm gs://<bucket>/<key>`).
+4. Empty `static/packs/` and `static/icons/` in prod's content bucket
+   (`gcloud storage rm -r gs://<content bucket>/static/packs gs://<content bucket>/static/icons`). That removes the
+   bundle's public files and those the pack backfill (step 6) wrote. Prod's content bucket held no packs or icons
+   before the load, and nothing was published (`static/v2/` is untouched), so nothing else is removed.
+5. Start prod's API (`... start api`): its start-up rebuilds the all-development manifest from the emptied tables.
+   Run the dry run (step 4): exit 0 means prod is empty again.
 
 After step 9 (a publish), do not undo: fix forward on prod, or roll back the publish
 (`POST /api/revisions/<n>/rollback`).

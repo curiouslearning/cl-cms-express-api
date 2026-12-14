@@ -104,7 +104,7 @@ UISPEC is unchanged (no screen changes).
   `copy-plan` (memory port) and `copy-commands`.
 - [X] T016 (R9) A `local` store is refused whenever the bundle's source kept that store in GCS. Scenarios in
   `copy-load`.
-- [ ] T017 (R3, R4, R7) Runbook and `docs/content-copy.md`: verify straight after the apply, what the restart and the
+- [X] T017 (R3, R4, R7) Runbook and `docs/content-copy.md`: verify straight after the apply, what the restart and the
   backfill change afterwards, undo removing the backfill's files, exit 8 and the busy lock in the unknown-commit
   section, the missing exit codes of steps 2 and 4, `--api-base` required on prod. Documents only.
 - [ ] T018 `docs/specs/DEVSPEC.md` section 33.1; Status, Last updated, change-log line.

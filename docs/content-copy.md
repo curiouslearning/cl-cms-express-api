@@ -160,7 +160,8 @@ dry run again. A load never merges into a target that holds rows, so running it 
 
 `db copy-verify --bundle <dir> [--api-base <url>]`
 
-Reads only. Prints, one line each:
+Reads only. Run it straight after the load: the API's start-up and the pack backfill may change copied rows
+afterwards (the runbook, "What steps 5b and 6 change"). Prints, one line each:
 
 - `uploads store: gcs bucket <name>|local folder <dir>` and `content store: ...`: the stores it compared (the export
   and the load print the same two lines);
