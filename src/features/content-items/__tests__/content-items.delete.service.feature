@@ -1,7 +1,8 @@
 Feature: Deleting one version never removes public files a publish may still list (spec 035, T010)
   The service over the mock content, a memory content store and fake revision references. The references are read
   before the delete (the live-revision rule) and again after the row is deleted (which public files may go). French
-  Feed The Monster version 1 is c0000000-0000-4000-8000-000000000005.
+  Feed The Monster version 1 is c0000000-0000-4000-8000-000000000005. The last scenario sends a forced delete through
+  the route, over the same fakes.
 
   Background:
     Given the mock content with the public files of "c0000000-0000-4000-8000-000000000005"
@@ -28,3 +29,10 @@ Feature: Deleting one version never removes public files a publish may still lis
     When "editor@curiouslearning.org" deletes "c0000000-0000-4000-8000-000000000005"
     Then "c0000000-0000-4000-8000-000000000005" should be pending
     And the version should no longer exist
+
+  Scenario: A forced delete through the route answers what the service reports (Git Issue #71)
+    Given the references say the live revision uses "c0000000-0000-4000-8000-000000000005" and no recent revision does
+    When an editor deletes "c0000000-0000-4000-8000-000000000005" with force through the route
+    Then the answer should be 200 with publicFilesKept false
+    And its public files should be gone
+    And nothing should be pending

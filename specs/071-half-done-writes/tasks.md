@@ -64,7 +64,7 @@ None: each fix stands alone.
 
 ## Phase 4: User Story 5 - A forced version delete answers the service's value (P3) — piece 2
 
-- [ ] T002 [P] [US5] Forward the service's `publicFilesKept` (FR-012; Bernhard's decision, 2026-12-14). Commit type
+- [X] T002 [P] [US5] Forward the service's `publicFilesKept` (FR-012; Bernhard's decision, 2026-12-14). Commit type
   `fix`.
   - `src/features/content-items/content-items.routes.ts:134`: `publicFilesKept: result.publicFilesKept`.
   - `docs/openapi.yaml` (`deleteContentItemVersion`'s 200): `publicFilesKept: { type: boolean }`, true whenever the live

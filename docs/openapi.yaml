@@ -1074,7 +1074,11 @@ paths:
                 required: [item, publicFilesKept, message]
                 properties:
                   item: { $ref: '#/components/schemas/ContentItem' }
-                  publicFilesKept: { type: boolean, const: true }
+                  publicFilesKept:
+                    type: boolean
+                    description: >-
+                      Whether the version's public files were kept. They stay while any of the last 10 revisions uses
+                      the version, and the live revision is one of them.
                   message: { type: string }
         '204': { description: Deleted. }
         '400': { $ref: '#/components/responses/BadRequest' }
