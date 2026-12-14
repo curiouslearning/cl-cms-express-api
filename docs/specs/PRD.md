@@ -1,7 +1,7 @@
 # PRD — Curious Learning CMS
 
-**Status:** v0.10 (content copy) · **Last updated:** 2026-12-11
-**Trace targets:** DEVSPEC v0.10 · UISPEC v0.1 · TESTSPEC v0.11
+**Status:** v0.11 (requirements rules) · **Last updated:** 2026-12-11
+**Trace targets:** DEVSPEC v0.11 · UISPEC v0.1 · TESTSPEC v0.12
 
 This document is the source of truth for why the Curious Learning CMS exists, who uses it and what it must do. It
 covers the whole product: the API (`cl-cms-express-api`) and the web app (`cl-cms-react-app`). Behaviour in detail is
@@ -153,7 +153,7 @@ hidden or read-only in the web app).
 |---|---|---|
 | R-26 | An admin must be able to maintain a requirements list for each engine and each book: save numbered versions, activate one, see a change log, dry-run and import; a requirements file inside an uploaded engine or book ZIP is saved as a version waiting for an admin. | API `requirements`, `content-items`; web `requirements` |
 | R-27 | Staff must be able to check one language against a game's or book's active requirements and see, per rule, how many items are needed, match, pass and are missing, and which items fail. An AI client can read the same check narrowed to what a game still needs in a language (the gaps per asset type, with the language's app entry for the game) through a read-only MCP tool. | API `requirements`; web `requirements`; MCP |
-| R-28 | The CMS must work out each language's asset set (the library items its published apps need, with sizes and an estimated download) and each app's check result, show it to staff, and list it in the language's published file. **Partly built:** the set is informational; a failed check does not block Publish, and devices still load language material from the language pack. | API `language-assets`, `revisions`; web `requirements` (LanguageAssetsPage); published files |
+| R-28 | The CMS must work out each language's asset set (the library items that its published apps' requirements rules match, plus the letters and words that its live gameplay documents point at, whichever app those belong to; with sizes and an estimated download) and each app's check result, show it to staff, and list it in the language's published file. **Partly built:** the set is informational; a failed check does not block Publish, and devices still load language material from the language pack. | API `language-assets`, `revisions`; web `requirements` (LanguageAssetsPage); published files |
 
 ### 6.7 Language app lists
 
@@ -312,3 +312,5 @@ The repos state no product KPIs (usage, publish frequency or similar). What they
 - 2026-12-11 — George Dzavashvili — Session and token expiry (Git Issue #70): R-01 ends a sign-in 14 days after its last use; R-04 ends a token 90 days after creation, makes its hash unique and says what `upload` allows; R-38 shows a snapshot's author by token permission.
 - 2026-12-11 — George Dzavashvili — MCP game gaps (issue #86): R-27 and R-38 name the read-only tool for what a game
   still needs in a language.
+- 2026-12-11 — Bernhard Cena — Requirements rules (Git Issue #72): R-28 says how the asset set is filled, as the
+  code does it: its published apps' rules, plus the letters and words its live gameplay documents point at. No new id.

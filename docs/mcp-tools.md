@@ -872,8 +872,9 @@ Input `{ language }`. Returns the language's app list, as `GET /api/languages/:c
 - **Requires**: `edit`
 - **Annotations**: readOnly=false, destructive=false, idempotent=true
 
-Input `{ language, appKey, state }`: `state` is `on`, `off` (kept in the list, not published) or `removed` (dropped from
-the list and its order; it can be set back to `on`). The body and the rules of `PUT /api/languages/:code/apps/:appKey/state`.
+Input `{ language, appKey, state }`: `state` is `on`, `off` (kept in the list, not published) or `removed` (stays in the
+list, not visible and not published, with its title and saved order; left out of `language_apps_set_order`; set it back
+to `on` to bring it back). The body and the rules of `PUT /api/languages/:code/apps/:appKey/state`.
 Returns the app list after the change. `on` with no saved title and no order deletes the row. An unknown language, or a
 key that is neither in the list nor has a row, is `NOT_FOUND`.
 

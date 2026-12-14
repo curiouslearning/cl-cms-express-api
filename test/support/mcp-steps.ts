@@ -662,6 +662,9 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
   then(/^the listed tool "(.*)" output field "(.*)" should be described with "(.*)"$/, (name: string, dotted: string, text: string) => {
     expect(String(schemaField(listedTool(name).outputSchema, dotted)?.['description'])).toContain(text);
   });
+  then(/^the listed tool "(.*)" input field "(.*)" should be described with "(.*)"$/, (name: string, dotted: string, text: string) => {
+    expect(String(schemaField(listedTool(name).inputSchema, dotted)?.['description'])).toContain(text);
+  });
   then(/^the listed tool "(.*)" output schema should not mention "(.*)"$/, (name: string, text: string) => {
     expect(JSON.stringify(listedTool(name).outputSchema)).not.toContain(text);
   });

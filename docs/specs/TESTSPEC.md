@@ -1,7 +1,7 @@
 # TESTSPEC — Curious Learning CMS (API)
 
-**Status:** v0.11 (content copy) · **Last updated:** 2026-12-11
-**Trace targets:** PRD v0.10 · DEVSPEC v0.10 · UISPEC v0.1
+**Status:** v0.12 (requirements rules) · **Last updated:** 2026-12-14
+**Trace targets:** PRD v0.11 · DEVSPEC v0.11 · UISPEC v0.1
 
 This document is the source of truth for how the API's requirements are checked: which tests exist, where they live,
 how to run them, which requirement (R-01 to R-49, defined in the PRD) each test group checks, which checks are done by
@@ -10,19 +10,21 @@ hand, and what counts as passing. It introduces no behaviour: behaviour is in th
 Written from reading the code at `934e6fe` (`main`); not checked by running the tests or the app, except where a
 section says so. Scenario counts below were taken with `grep -cE '^\s*(Scenario|Scenario Outline):'` on each
 `.feature` file at that commit. UI text (Git Issue #43, R-47 to R-49) was added on 2026-12-10 from the code at
-`5242b53`: sections 1, 13, 27, 34, 39 and 42 give the counts there, taken the same way.
+`5242b53`: sections 1, 13, 27, 34, 39 and 42 give the counts there, taken the same way. Requirements rules (Git
+Issue #72) were added on 2026-12-11 from the code at `5f73f9e` and merged with `develop` (`6af7a60`) on 2026-12-14;
+sections 1, 19, 42 and 43 now give the counts on that merged tree, taken the same way.
 
 ---
 
 ## 1. Summary [auto]
 
-| Item | Value at the merge of `develop` (`f516544`) into #95 |
+| Item | Value at the merge of `develop` (`6af7a60`) into `issue-72` |
 |---|---|
 | Test runner | Jest 30 with `ts-jest`, scenarios written in Gherkin and bound with `jest-cucumber` 4 |
 | HTTP driver | `supertest` against the whole Express app (`createAppWithCms` in `src/app.ts`) |
-| Feature files | 263 (`src/**/__tests__/*.feature`; none under `test/`) |
-| Scenario lines | 2842, of which 408 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
-| Step files | 288 `*.steps.ts`: 249 run in `npm test`, 138 run in `npm run test:db` (some run in both) |
+| Feature files | 265 (`src/**/__tests__/*.feature`; none under `test/`) |
+| Scenario lines | 2863, of which 423 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
+| Step files | 291 `*.steps.ts`: 251 run in `npm test`, 140 run in `npm run test:db` (some run in both) |
 | Coverage gate | 80% global branches, functions, lines and statements, in both `jest.config.ts` and `jest.db.config.ts` |
 | CI | `.github/workflows/ci.yml`: four check jobs `gates`, `test-db`, `ci-scripts`, `workflows` |
 
@@ -44,7 +46,7 @@ Every test is a Gherkin scenario: Jest only picks up `*.steps.ts`, each loading 
 
 The constitution (`.specify/memory/constitution.md`, Principle III) asks every feature for API, repository-contract and
 service scenarios. Features without a repository of their own (`activity-library`, `language-assets`, `developer-spec`,
-`mcp`, `v2-format`, `v2-publish`) have none; `requirements` has a repository but no contract scenarios (see section 41).
+`mcp`, `v2-format`, `v2-publish`) have none.
 
 ## 3. Shared test support (`test/support/`) [auto]
 
@@ -348,21 +350,27 @@ Promote and demote are the old publish model (R-35).
 `__tests__/fixtures/`, not against the ftm-cms repository itself. App schema URLs are answered by the stub schema
 server in `test-app.ts`.
 
-## 19. Asset requirements (R-26, R-27) · 62 scenarios [auto]
+## 19. Asset requirements (R-26, R-27) · 83 scenarios [auto]
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
+| `requirements.api.feature` | 13 (13 outlines) | test, db | R-26, R-27 |
 | `requirements.check.feature` | 10 (2 outlines) | test | R-27 |
 | `requirements.gaps.service.feature` | 4 | test | R-27, R-38 |
-| `requirements.lists.feature` | 27 (1 outline) | test | R-26, R-27, R-42 |
+| `requirements.lists.feature` | 29 (3 outlines) | test | R-26, R-27, R-42 |
 | `requirements.mcp.feature` | 18 (8 outlines) | test, db | R-27, R-38 |
 | `requirements.package.feature` | 3 (1 outline) | test | R-26 |
+| `requirements.repository.feature` | 6 | test, db | R-26 |
 
-`requirements.lists.feature` drives the service on the mock repository. `requirements.mcp.feature` compares tool
-results with real REST answers (`GET /api/requirements/<slug>`, `.../check`, one admin `POST`); its
-`requirements_list_missing` scenarios (spec 086) check the gaps against the REST check, the cap included.
-`requirements.gaps.service.feature` runs that tool on a fake check (per-type sums, the cap, a book's app entry). There is no
-`requirements.api.feature` and no repository contract (section 41).
+`requirements.lists.feature` drives the service on the mock repository. `requirements.api.feature` calls all 18
+requirements operations through HTTP (both bases): who may call each, the first save in force at once, a later save
+waiting for an admin, the revision conflict, refused lists, a dry run that stores nothing, an import that creates
+nothing the second time, the 404s that name an unknown engine or book, and the other 404s of a known one.
+`requirements.repository.feature` is the store's contract (`requirements.repository.contract.ts`), bound to the mock
+repository (`.steps.ts`) and to Postgres (`.db.steps.ts`). `requirements.mcp.feature` compares tool results with real
+REST answers (`GET /api/requirements/<slug>`, `.../check`, one admin `POST`); its `requirements_list_missing`
+scenarios (spec 086) check the gaps against the REST check, the cap included. `requirements.gaps.service.feature`
+runs that tool on a fake check (per-type sums, the cap, a book's app entry).
 
 ## 20. Language asset sets (R-28) · 26 scenarios [auto]
 
@@ -665,8 +673,8 @@ Checks: a composition root per feature; no imports of another feature's internal
 | R-23 | §18 `apps.definition`, `.versioning`, `.import`, `.compile`, `.guardrails`, `.pattern`, `.activation.api`, `.ftm-public-schema`, `.startup.*`. The builder UI: web repo |
 | R-24 | §18 `apps.api`, `.content-versions.*`, `.references`, `.outdated.api`, `.json-schema`, `.write.mcp`, `.large.mcp`, `.slice`; `phonics.usages.api` |
 | R-25 | `apps.content-versions.api` (public read, CORS header, `CONTENT_NOT_RESOLVED`), `apps.content-versions.service`, `apps.compile.service` |
-| R-26 | §19 `requirements.lists`, `requirements.package`; `content-items.package.service`. Admin REST routes for lists: partly (section 41) |
-| R-27 | §19 `requirements.check`, `requirements.lists`, `requirements.mcp`, `requirements.gaps.service` |
+| R-26 | §19 `requirements.api` (every route through HTTP), `requirements.lists`, `requirements.package`, `requirements.repository` (the store, on the mock and on Postgres); `content-items.package.service` |
+| R-27 | §19 `requirements.api` (check and dry run through HTTP), `requirements.check`, `requirements.lists`, `requirements.mcp`, `requirements.gaps.service` |
 | R-28 | §20 `language-assets.*`; `revisions.service`, `v2-publish.generate`, `file-bytes.service` |
 | R-29 | §21 `language-apps.api`, `.assemble`, `.live-version`, `.load`, `.mcp` |
 | R-30 | §21 `language-apps.api`, `.overrides.*`, `.repository`, `.write.mcp` |
@@ -717,8 +725,6 @@ The post-deploy smoke test and automatic rollback run in cl-cms-infra-tofu (`dep
 | Gap | Detail |
 |---|---|
 | No learner data (R-43) | No test asserts that no table, field or upload holds learner data. It rests on review |
-| Requirements REST routes (R-26) | No `requirements.api.feature`. The admin routes (save, versions, activate, log, dry-run, import) are tested at service level on the mock repository; through HTTP only by `requirements.mcp.feature` (reads and one `POST`) and by `contract.feature` (documentation, security, roles) |
-| Requirements repository (R-26, R-44) | No `requirements.repository.feature` contract and no `.db.steps.ts`; `requirements.repository.postgres.ts` runs only when API or MCP scenarios reach it in `test:db` |
 | CDN purge (R-32) | Only a recording fake is tested; the real purge does nothing yet (CLT-216) |
 | Real external services | Firebase, GCS, Cloud SQL and app schema URLs are all fakes or stubs (section 3); no test calls the real services |
 | Preview sandbox (R-20) | Headers and rewritten pages are checked; behaviour in a real browser is not |
@@ -730,15 +736,20 @@ The post-deploy smoke test and automatic rollback run in cl-cms-infra-tofu (`dep
 
 ## 42. Current pass count [auto]
 
-Gates of T004 (Git Issue #43) on 2026-12-10 at `5242b53`, in the gate container (`node:22-bookworm-slim`, Linux) with a
-throwaway `postgres:16`: `npm ci`, then typecheck, lint, `test:coverage` (`--maxWorkers=3`, as four task trees ran
-at once), build and `test:db`, all passing.
+Gates on the merge of `develop` (`6af7a60`) into `issue-72` (Git Issue #72) on 2026-12-14, in the gate container
+(`node:22-bookworm-slim`, Linux) with a throwaway `postgres:16`: `npm ci`, then typecheck, lint, `test:coverage`,
+build and `test:db`. All pass except 36 tests of `test:db`, all in develop's own `rollback.db.feature` and
+`scripts.db.feature`: they still expect `0033_ui_texts` as the newest migration, though develop has
+`0034_session-token-expiry` (Git Issue #70), and the `db` usage line without `copy-export`, `copy-load` and
+`copy-verify` (Git Issue #84). The same scenarios fail on `develop` (`6af7a60`) alone (those two files, run on
+2026-12-14); #72 changes nothing under `src/shared/db/` or `drizzle/`. The gates ran on the merged tree before it
+was committed; this section's numbers were written in after the run, and nothing else changed.
 
 | Measure | `npm run test:coverage` | `npm run test:db` |
 |---|---|---|
-| Test suites | 234 passed, 234 total | 120 of 129 passed in a first run that Ubuntu cut off, none failed; the other 9: 9 passed, 9 total |
-| Tests | 4223 passed, 4223 total | 447 passed, 447 total (the second part; the first prints no total) |
-| Coverage (statements, branches, functions, lines) | 95.49%, 87.6%, 92.68%, 97% | not measured (the run was in two parts) |
+| Test suites | 251 passed, 251 total | 2 failed, 138 passed, 140 total |
+| Tests | 4517 passed, 4517 total | 36 failed, 2477 passed, 2513 total |
+| Coverage (statements, branches, functions, lines) | 95.67%, 87.95%, 94.06%, 97.15% | 97.09%, 89%, 96.97%, 98.37% |
 
 Coverage threshold: 80% global, all four metrics, in both `test:coverage` and `test:db` (section 6).
 
@@ -766,7 +777,8 @@ that code, never failing on their own. No `--no-verify`, squashing or rebasing.
 also requires that `npm run build` succeeds and the built server boots and serves `/health`; the `gates` job checks
 both with `scripts/ci/boot-check.sh` (section 5). A failing test, type error, lint error or build error blocks the merge.
 
-Skipped or focused tests (`.skip`, `.only`) and placeholder scenarios are blockers; none exist at `5242b53`.
+Skipped or focused tests (`.skip`, `.only`) and placeholder scenarios are blockers; none exist after the merge of
+`develop` (`6af7a60`) into `issue-72`.
 
 ## 44. Change log
 
@@ -787,3 +799,5 @@ Skipped or focused tests (`.skip`, `.only`) and placeholder scenarios are blocke
 - 2026-12-11 — George Dzavashvili — MCP game gaps (issue #86): `requirements.mcp.feature` (18 scenarios) and `requirements.gaps.service.feature` (4) in section 19 (62), the MCP contract's 56 tools.
 - 2026-12-11 — George Dzavashvili — Merge of `develop` (`439ef44`) into the parent app contract branch (#97): section 1's counts describe the merged tree (256 feature files, 2791 scenario lines of which 401 outlines, 281 step files: 243 in `npm test`, 131 in `npm run test:db`), counted as the earlier rows were.
 - 2026-12-11 — George Dzavashvili — Merge of `develop` (`f516544`) into the content copy branch (#95): section 1's counts describe the merged tree with the seven `copy` feature files (263 feature files, 2842 scenario lines of which 408 outlines, 288 step files: 249 in `npm test`, 138 in `npm run test:db`); section 35 keeps develop's 58.
+- 2026-12-11 — Bernhard Cena — Requirements rules (Git Issue #72): `requirements.api.feature` and `requirements.repository.feature` (sections 2 and 19), R-26's and R-27's rows, the two requirements gaps removed (section 41); the summary counts and the pass count of the T005 gates at `5f73f9e`; after the QA review (T010), R-44 off `requirements.repository.feature`'s row and section 42's note on T010's 30 example rows.
+- 2026-12-14 — Bernhard Cena — Merge of `develop` (`6af7a60`) into the requirements rules branch (Git Issue #72): section 1's counts describe the merged tree (265 feature files, 2863 scenario lines of which 423 outlines, 291 step files: 251 in `npm test`, 140 in `npm run test:db`), counted as the earlier rows were; section 19 lists develop's `requirements.gaps.service.feature` and `requirements.mcp.feature` (18) beside ours (83) and R-27's row names `requirements.gaps.service`; sections 42 and 43 describe the gates on the merged tree; section 42 records develop's own 36 failing Postgres tests (`rollback.db`, `scripts.db`), which fail the same on develop alone.

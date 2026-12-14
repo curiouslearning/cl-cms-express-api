@@ -665,7 +665,7 @@ paths:
     get:
       tags: [languages]
       operationId: getLanguageAssets
-      summary: "CLT-130: the language-library assets the language's published apps use, and each app's check"
+      summary: "CLT-130: the library items the language's visible apps' rules match and its live content documents point at, and each visible app's check"
       description: >-
         The asset set: every library item that a visible app's requirement rules match, plus every item a live
         content document of the language points at, each key once, sorted by key. `apps` holds required versus

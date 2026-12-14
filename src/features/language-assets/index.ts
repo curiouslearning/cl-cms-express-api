@@ -1,5 +1,6 @@
-// Language asset sets (CLT-130, F25): which language-library assets a language's published apps use, and each app's
-// check of required versus available. It informs only: nothing here blocks Publish (CLT-129 D18).
+// Language asset sets (CLT-130, F25): the library items a language's visible apps' rules match and its live content
+// documents point at, and each visible app's check of required versus available. It informs only: nothing here blocks
+// Publish (CLT-129 D18).
 import type { Router } from 'express';
 import { createLanguageAssetsRouter } from './language-assets.routes';
 import { createLanguageAssetsService, type LanguageAssetsDeps, type LanguageAssetsService } from './language-assets.service';
