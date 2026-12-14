@@ -16,6 +16,11 @@ const steps: StepDefinitions = ({ then }) => {
     expect(baseKeyOf(language, type as AssetType, text)).toBe(key);
   });
 
+  then(/^the keys of a "(.*)" in "(.*)" with the text "(.*)" should be "(.*)"$/, (type: string, language: string, text: string, keys: string) => {
+    const base = baseKeyOf(language, type as AssetType, text);
+    expect([1, 2, 3].map((attempt) => candidateKey(base, attempt)).join(', ')).toBe(keys);
+  });
+
   then(/^the candidate keys of "(.*)" should be "(.*)"$/, (base: string, keys: string) => {
     expect([1, 2, 3].map((attempt) => candidateKey(base, attempt)).join(', ')).toBe(keys);
   });

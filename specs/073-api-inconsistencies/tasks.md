@@ -96,7 +96,7 @@ don't carry `develop`'s stale head expectations (research R8).
 
 ## Phase 4: User Story 2 - A library key never ends in "-" (P2)
 
-- [ ] T003 [P] [US2] Cut a slug before removing its trailing `-` (FR-006, FR-007). Commit type `fix`.
+- [X] T003 [P] [US2] Cut a slug before removing its trailing `-` (FR-006, FR-007). Commit type `fix`.
   - Test first, in `src/features/library/__tests__/library.keys.feature` (and steps): a text whose cut lands after a
     space (quickstart's sentence) gets a 59-character slug without the `-`; its second key ends `-2`, not `--2`; a
     short text is unchanged. Seen failing before the change.
