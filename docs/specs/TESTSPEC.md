@@ -1,6 +1,6 @@
 # TESTSPEC — Curious Learning CMS (API)
 
-**Status:** v0.16 (content copy review fixes) · **Last updated:** 2026-12-14
+**Status:** v0.17 (content copy: review of #106) · **Last updated:** 2026-12-14
 **Trace targets:** PRD v0.12 · DEVSPEC v0.13 · UISPEC v0.1
 
 This document is the source of truth for how the API's requirements are checked: which tests exist, where they live,
@@ -24,7 +24,7 @@ merged on 11 December (2026-12-14) recounted, the same way, every feature file t
 | Test runner | Jest 30 with `ts-jest`, scenarios written in Gherkin and bound with `jest-cucumber` 4 |
 | HTTP driver | `supertest` against the whole Express app (`createAppWithCms` in `src/app.ts`) |
 | Feature files | 265 (`src/**/__tests__/*.feature`; none under `test/`) |
-| Scenario lines | 2905 (2863 at that merge, plus one `workflows.service` and two `rollback.db` scenarios from Git Issue #38's pull request #101, twelve from the review fixes of 2026-12-14 and 27 from the content copy fixes of Git Issue #105), of which 425 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
+| Scenario lines | 2922 (2863 at that merge, plus one `workflows.service` and two `rollback.db` scenarios from Git Issue #38's pull request #101, twelve from the review fixes of 2026-12-14 and 44 from the content copy fixes of Git Issue #105 and their review), of which 425 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
 | Step files | 291 `*.steps.ts`: 251 run in `npm test`, 140 run in `npm run test:db` (some run in both) |
 | Coverage gate | 80% global branches, functions, lines and statements, in both `jest.config.ts` and `jest.db.config.ts` |
 | CI | `.github/workflows/ci.yml`: four check jobs `gates`, `test-db`, `ci-scripts`, `workflows` |
@@ -551,7 +551,7 @@ active there may be unread, and the documented local setup must use containers o
 | `repositories.db.feature` | 1 | db | R-44 |
 | `repositories.service.feature` | 3 | test | R-44 |
 
-## 34. Database, migrations and operator commands (R-10, R-18, R-44, R-45, R-50) · 261 scenarios in `src/shared/db/__tests__/` [auto]
+## 34. Database, migrations and operator commands (R-10, R-18, R-44, R-45, R-50) · 278 scenarios in `src/shared/db/__tests__/` [auto]
 
 Every step file here runs in `test:db`; the non-`.db.` ones also run in `npm test`.
 
@@ -562,11 +562,11 @@ Every step file here runs in `test:db`; the non-`.db.` ones also run in `npm tes
 | `cli.service.feature` | 26 (8 outlines) | test, db | R-44 |
 | `client.db.feature` | 10 | db | R-44 |
 | `copy-bundle.service.feature` | 10 (1 outline) | test, db | R-50 |
-| `copy-commands.service.feature` | 8 (3 outlines) | test, db | R-50 |
-| `copy-export.service.feature` | 14 | test, db | R-50 |
-| `copy-load.service.feature` | 23 (2 outlines) | test, db | R-50 |
-| `copy-plan.service.feature` | 9 (2 outlines) | test, db | R-50 |
-| `copy-verify.service.feature` | 8 | test, db | R-50 |
+| `copy-commands.service.feature` | 10 (3 outlines) | test, db | R-50 |
+| `copy-export.service.feature` | 17 | test, db | R-50 |
+| `copy-load.service.feature` | 31 (2 outlines) | test, db | R-50 |
+| `copy-plan.service.feature` | 10 (2 outlines) | test, db | R-50 |
+| `copy-verify.service.feature` | 11 | test, db | R-50 |
 | `copy.db.feature` | 8 | db | R-50 |
 | `client.service.feature` | 8 | test, db | R-44 |
 | `deployment.service.feature` | 2 (2 outlines) | test, db | R-44 |
@@ -596,7 +596,10 @@ stores and temporary bundle folders, so every refusal of `copy-load` (bundle che
 own deployment, stores not meant for the target, a missing API base, schema head, a non-empty target, a conflicting
 file, a held lock, a failed insert) is shown to write nothing; a failed file write is shown to leave every table empty
 and every file written before the row transaction starts; the verify finds a changed row by its digest; the load
-moves resolved URLs to the target's API base and nothing else (Git Issue #105). `copy-plan.service` fails when a
+moves the URLs the API made, in every document version, to the target's API base and nothing else, and refuses the
+source's base, a missing `--api-base` on a marked target, local folders for stores the source kept in GCS and a present
+file with another content type or Cache-Control; the export reads its head and marker inside its snapshot (Git Issue
+#105 and the review of #106). `copy-plan.service` fails when a
 schema table is neither moved nor left behind. `copy.db.feature` puts a row in every moved table
 (`__tests__/copy-db-rows.ts`, typed Drizzle inserts) and checks the Postgres port (exact round trip, counters,
 rollback, lock, one read snapshot, UTC reads) and the three commands end to end between two databases, in `test:db`
@@ -833,3 +836,4 @@ Skipped or focused tests (`.skip`, `.only`) and placeholder scenarios are blocke
 - 2026-12-14 — George Dzavashvili — Review fixes for the work merged on 11 December: R-01 to R-50 in the introduction; recounted, with the document's own method, `origin.api` (9; section 31), `session.api` (24; section 7 now 94), `copy-commands.service` (8; section 34 now 234), `boot-check.service` (11; section 35 now 61), `revisions.mcp` (8) and `revisions.tools.service` (7; section 24 now 145), `requirements.mcp` (19; section 19 now 84) and `developer-spec.samples` (9; section 29 now 32); section 1 counts 2878 scenario lines of which 424 outlines; the R-38 row names the snapshot author rule for an editor's `edit` token.
 - 2026-12-14 — George Dzavashvili — Git Issue #38 (workflow rules): section 43 gives fast mode's full gate at the end of the branch, the gate for a documents-only commit and the tests it runs, the person's review before a merge, the tests removed with removed code and the reviews before `develop` and `main`; section 40's QA pass is now the independent review of every pull request into `develop`.
 - 2026-12-14 — George Dzavashvili — Content copy review fixes (Git Issue #105): section 34 counts `copy-bundle.service` 10, `copy-export.service` 14, `copy-load.service` 23 (2 outlines), `copy-plan.service` 9, `copy-verify.service` 8 and `copy.db` 8 (section now 261) and describes what they add; section 1 counts 2905 scenario lines of which 425 outlines; the section 41 gap says the end-to-end Postgres scenario runs in CI only and real GCS only in the trial copy.
+- 2026-12-14 — George Dzavashvili — Content copy, review of pull request #106 (Git Issue #105): section 34 counts `copy-commands.service` 10, `copy-export.service` 17, `copy-load.service` 31 (2 outlines), `copy-plan.service` 10 and `copy-verify.service` 11 (section now 278) and says what they add; section 1 counts 2922 scenario lines of which 425 outlines.
