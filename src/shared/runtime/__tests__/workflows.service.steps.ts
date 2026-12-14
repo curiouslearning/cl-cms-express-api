@@ -87,6 +87,10 @@ const steps: StepDefinitions = ({ given, then, and }) => {
     expect((job(name).steps ?? []).some((step) => step.run?.includes(command))).toBe(true);
   });
 
+  and(/^the job "([^"]*)" should not run "([^"]*)"$/, (name: string, command: string) => {
+    expect((job(name).steps ?? []).filter((step) => step.run?.includes(command))).toEqual([]);
+  });
+
   and(/^the job "(.*)" should not set any "(.*)" variable$/, (name: string, prefix: string) => {
     expect(Object.keys(job(name).env ?? {}).filter((key) => key.startsWith(prefix))).toEqual([]);
   });
@@ -97,6 +101,26 @@ const steps: StepDefinitions = ({ given, then, and }) => {
       expect(job(name).concurrency).toEqual({ group, 'cancel-in-progress': false });
     },
   );
+
+  type Trigger = { branches?: string[] } | null;
+
+  then(/^it should have only the triggers (.*)$/, (list: string) => {
+    const expected = [...list.matchAll(/"([^"]+)"/g)].map((match) => match[1]);
+    expect(Object.keys(workflow.on as Record<string, Trigger>).sort()).toEqual(expected.sort());
+  });
+
+  and(/^it should run on a pull request into (.*)$/, (list: string) => {
+    const expected = [...list.matchAll(/"([^"]+)"/g)].map((match) => match[1]);
+    const trigger = (workflow.on as Record<string, Trigger>)['pull_request'];
+    // Exactly { branches: [...] }: no paths, types or branches-ignore narrowing it.
+    expect(trigger && { ...trigger, branches: [...(trigger.branches ?? [])].sort() }).toEqual({
+      branches: expected.sort(),
+    });
+  });
+
+  and(/^it should run on a push to "(.*)" only$/, (branch: string) => {
+    expect((workflow.on as Record<string, Trigger>)['push']).toEqual({ branches: [branch] });
+  });
 
   then('it should only run by hand', () => {
     expect(Object.keys(workflow.on as Record<string, unknown>)).toEqual(['workflow_dispatch']);

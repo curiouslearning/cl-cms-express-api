@@ -60,7 +60,11 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     (file: string, version: string, updated: string, body: string) => {
       const id = file.replace(/\.md$/, '');
       const text = `---\nid: ${id}\ntitle: A document\nversion: ${version}\nupdated: ${updated}\n---\n\n${body.replace(/\\n/g, '\n')}\n`;
-      tempFolder({ 'game-developer-spec.md': VALID('game-developer-spec'), [file]: text });
+      tempFolder({
+        'game-developer-spec.md': VALID('game-developer-spec'),
+        'parent-app-contract.md': VALID('parent-app-contract'),
+        [file]: text,
+      });
     },
   );
 

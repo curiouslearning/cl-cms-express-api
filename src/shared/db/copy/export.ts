@@ -1,0 +1,168 @@
+import { readdir } from 'node:fs/promises';
+import type { ObjectStore } from '@/shared/storage/object-store';
+import { DB_EXIT, DbCommandError } from '../exit-codes';
+import { writeBundleFile, writeManifest, writeTableFile, type BundleManifest, type MissingFile, type StoreName } from './bundle';
+import { MOVED_TABLES, createLanguageResolver, iconKey, packPrefix } from './copy-plan';
+import type { CopyTables, Row } from './tables';
+
+/**
+ * `copy-export` (spec 084 Story 1): reads the moved tables and the files they point to, and writes a bundle. Reads only:
+ * the source is never written. The manifest is written last, so a folder without one is an export that did not finish.
+ */
+
+export interface ExportOptions {
+  tables: CopyTables;
+  /** The private uploads store (pictures, recordings, ZIPs, icons). */
+  uploads: ObjectStore;
+  /** The public content store (extracted packs and icons). */
+  content: ObjectStore;
+  /** The bundle folder: must not exist, or be empty. */
+  outDir: string;
+  /** Languages left behind with every row and file that belongs to them (QA languages). */
+  excludeLanguages: readonly string[];
+  /** List missing files in the bundle instead of failing. */
+  allowMissing: boolean;
+  source: { deployment: string | null; head: string };
+  now: () => Date;
+}
+
+export interface ExportReport {
+  outDir: string;
+  tables: { name: string; rows: number }[];
+  files: Record<StoreName, { count: number; bytes: number }>;
+  missing: MissingFile[];
+  excludedLanguages: string[];
+}
+
+interface FileRef {
+  store: StoreName;
+  key: string;
+  table: string;
+}
+
+const byJson = (a: Row, b: Row): number => {
+  const left = JSON.stringify(a);
+  const right = JSON.stringify(b);
+  return left < right ? -1 : left > right ? 1 : 0;
+};
+
+const isNonEmptyFolder = async (dir: string): Promise<boolean> => {
+  try {
+    return (await readdir(dir)).length > 0;
+  } catch {
+    return false;
+  }
+};
+
+/** The files a moved row points to: its uploads-store columns, and a content item's public pack and icon. */
+async function fileRefsOf(table: string, row: Row, files: readonly string[], content: ObjectStore): Promise<{ refs: FileRef[]; missing: FileRef[] }> {
+  const refs: FileRef[] = [];
+  const missing: FileRef[] = [];
+  for (const column of files) {
+    const key = row[column];
+    if (typeof key === 'string' && key !== '') refs.push({ store: 'uploads', key, table });
+  }
+  const id = row['id'];
+  if (table === 'content_items' && typeof id === 'string') {
+    const pack = await content.list(packPrefix(id));
+    for (const key of pack) refs.push({ store: 'content', key, table });
+    // A row whose pack values are set says the pack was extracted: its manifest must be there.
+    const manifestKey = `${packPrefix(id)}manifest.json`;
+    if (row['pack_bytes'] !== null && row['pack_bytes'] !== undefined && !pack.includes(manifestKey)) {
+      missing.push({ store: 'content', key: manifestKey, table });
+    }
+    if (await content.exists(iconKey(id))) refs.push({ store: 'content', key: iconKey(id), table });
+  }
+  return { refs, missing };
+}
+
+export async function exportContent(options: ExportOptions): Promise<ExportReport> {
+  const { tables, uploads, content, outDir, allowMissing, source, now } = options;
+  const excluded = [...new Set(options.excludeLanguages)].sort();
+  if (await isNonEmptyFolder(outDir)) {
+    throw new DbCommandError(`the output folder ${outDir} is not empty; give a new folder`, DB_EXIT.usage);
+  }
+  const codes = new Set((await tables.read('languages')).map((row) => row['code']));
+  const unknown = excluded.filter((code) => !codes.has(code));
+  if (unknown.length > 0) {
+    throw new DbCommandError(`--exclude-language names no language of the source: ${unknown.join(', ')}; nothing was exported`, DB_EXIT.usage);
+  }
+
+  const resolver = createLanguageResolver();
+  const manifestTables: BundleManifest['tables'] = [];
+  const refs = new Map<string, FileRef>();
+  const missing: FileRef[] = [];
+  for (const table of MOVED_TABLES) {
+    const all = await tables.read(table.name);
+    resolver.remember(table.name, all);
+    const kept = all
+      .filter((row) => {
+        const language = resolver.languageOf(table.name, row);
+        return language === null || !excluded.includes(language);
+      })
+      .sort(byJson);
+    manifestTables.push({ name: table.name, ...(await writeTableFile(outDir, table.name, kept)) });
+    for (const row of kept) {
+      const found = await fileRefsOf(table.name, row, table.files, content);
+      for (const ref of found.refs) refs.set(`${ref.store}\0${ref.key}`, ref);
+      missing.push(...found.missing);
+    }
+  }
+
+  const stores: Record<StoreName, ObjectStore> = { uploads, content };
+  const files: BundleManifest['files'] = [];
+  const ordered = [...refs.values()].sort((a, b) => (a.store === b.store ? (a.key < b.key ? -1 : 1) : a.store < b.store ? -1 : 1));
+  for (const ref of ordered) {
+    const object = await stores[ref.store].get(ref.key);
+    if (object === undefined) {
+      missing.push(ref);
+      continue;
+    }
+    const written = await writeBundleFile(outDir, ref.store, ref.key, object.bytes);
+    files.push({ store: ref.store, key: ref.key, bytes: written.bytes, contentType: object.contentType, sha256: written.sha256 });
+  }
+
+  if (missing.length > 0 && !allowMissing) {
+    throw new DbCommandError(
+      `${String(missing.length)} file(s) that moved rows point to are not in the stores; no manifest was written (give --allow-missing to list them in the bundle instead)`,
+      DB_EXIT.failed,
+      missing.map((ref) => `missing: ${ref.store} ${ref.key} (${ref.table})`).join('\n'),
+    );
+  }
+
+  await writeManifest(outDir, {
+    format: 'cl-cms-content-bundle',
+    version: 1,
+    createdAt: now().toISOString(),
+    source,
+    excludedLanguages: excluded,
+    tables: manifestTables,
+    files,
+    missing: missing.map(({ store, key, table }) => ({ store, key, table })),
+  });
+
+  const totals = (store: StoreName): { count: number; bytes: number } => {
+    const ofStore = files.filter((file) => file.store === store);
+    return { count: ofStore.length, bytes: ofStore.reduce((sum, file) => sum + file.bytes, 0) };
+  };
+  return {
+    outDir,
+    tables: manifestTables.map(({ name, rows }) => ({ name, rows })),
+    files: { uploads: totals('uploads'), content: totals('content') },
+    missing: missing.map(({ store, key, table }) => ({ store, key, table })),
+    excludedLanguages: excluded,
+  };
+}
+
+/** The export's report lines (stdout). */
+export function formatExportReport(report: ExportReport): string {
+  const rows = report.tables.reduce((sum, table) => sum + table.rows, 0);
+  return [
+    `bundle: ${report.outDir}`,
+    `excluded languages: ${report.excludedLanguages.length > 0 ? report.excludedLanguages.join(', ') : 'none'}`,
+    ...report.tables.map((table) => `table ${table.name}: ${String(table.rows)} row(s)`),
+    `files: uploads ${String(report.files.uploads.count)} (${String(report.files.uploads.bytes)} bytes), content ${String(report.files.content.count)} (${String(report.files.content.bytes)} bytes)`,
+    ...report.missing.map((file) => `missing: ${file.store} ${file.key} (${file.table})`),
+    `export: ${String(rows)} row(s) in ${String(report.tables.length)} tables, ${String(report.files.uploads.count + report.files.content.count)} file(s), ${String(report.missing.length)} missing`,
+  ].join('\n');
+}

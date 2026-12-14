@@ -1,0 +1,15 @@
+{
+  "itemId": "c0000000-0000-4000-8000-000000000009",
+  "version": 1,
+  "patchVersion": "2",
+  "indexRel": "",
+  "files": [
+    {
+      "path": "content/the-cat/en/strings.json",
+      "size": 59,
+      "md5": "7f25dbb067b0815c873228a7c4da5739",
+      "sha256": "c5028a1b695494e314d8b26499d15efd256e7438fd075b6ee27fb5b196f4aab5"
+    }
+  ],
+  "totalBytes": 59
+}

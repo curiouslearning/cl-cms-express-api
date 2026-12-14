@@ -1,0 +1,54 @@
+# Prod cutover runbook: content from test to prod
+
+> **Not yet cleared to run against production.** An independent review (Git Issue #84) found the problems below.
+> Until each is fixed or accepted in writing, use these tools only for trials into throwaway databases and buckets.
+>
+> - [ ] (a) `app_content_versions.resolved` keeps the source environment's API origin in every `...Url`, so copied
+>   gameplay documents point at test.
+> - [ ] (b) Nothing ties the object stores (`OBJECT_STORE_DRIVER`, `GCS_CMS_BUCKET`, `GCS_CONTENT_BUCKET`) to the marked
+>   database, and the reports do not name them: a load with the `local` driver or the wrong buckets still verifies
+>   "ok".
+> - [ ] (c) The requirement lists (`engine_requirement_versions`, `requirement_activations`) are left behind, so on the
+>   target every app checks as `no-requirements` and the published `assets` differ from the source.
+> - [ ] (d) `copy-verify` compares row counts and file bytes, not row contents.
+> - [ ] (e) The Postgres test seeds about 3 of the 25 moved tables, and no test runs export → load → verify end to end.
+> - [ ] (f) File uploads run inside the database transaction.
+> - [ ] (g) The export reads the tables in separate statements, not from one snapshot.
+> - [ ] (h) The runbook lacks the container command with a bundle volume, the API restart after the load, an undo, and
+>   what to do when the commit's outcome is unknown (the ambiguous-commit case).
+
+Spec 084 (Git Issue #84, task M3 of the Cutover Plan's Data migration tab). Done once, by a person, after prod exists
+(#50). The tools and the verify report are described in `docs/content-copy.md`; read it first.
+
+Before starting:
+
+- Prod runs the **same image** as test, and its database is migrated (`node dist/db.js migrate`) and marked
+  `CMS_DEPLOYMENT=prod`.
+- Prod's database tables are empty and its buckets hold no packs or icons. A trial into a throwaway database has
+  passed (the issue's last part).
+- You know the QA languages on test to leave behind, and who signs off each language (open question in #84).
+- Every command below runs with the settings of the environment it names. Before each, check `DATABASE_URL` (or the
+  Cloud SQL settings), `GCS_CMS_BUCKET` and `GCS_CONTENT_BUCKET`, and run `node dist/db.js status`: its `deployment:`
+  line must name the environment you mean.
+
+| # | Step | Command or page | Check | If it fails |
+|---|---|---|---|---|
+| 1 | **Freeze test**: tell staff authoring stops; no uploads, edits or publishes until step 10. | message to staff | Nobody is editing (ask). | Wait. A change after step 2 is lost on prod. |
+| 2 | **Export test.** | `node dist/db.js copy-export --out <bundle> --exclude-language <qa>...` with test's settings | Exit 0; the report's last line counts rows and files and shows `0 missing`. | Exit 1 with missing files: find out why (a file deleted by hand?). Fix test, or re-run with `--allow-missing` only if the files are truly gone, and note them. Exit 2: wrong folder or language code. |
+| 3 | **Move the bundle** to where the prod command runs (a private bucket or the operator's machine). | `gcloud storage cp -r` | The folder has `bundle.json`. | The load's checksum check catches a broken copy (step 4). |
+| 4 | **Dry run on prod.** | `node dist/db.js copy-load --bundle <bundle> --deployment prod` with prod's settings | Exit 0; `dry run: nothing was written` and the planned rows and files. | 1: the bundle is damaged, copy it again. 5: wrong database or `--deployment`. 6/7: migrate prod with the image test runs. 8: prod is not empty, or a bucket holds other files: stop and find out why. |
+| 5 | **Apply on prod.** | the same with `--apply` | Exit 0; `applied: ...`. | 1 with files listed: the rows were rolled back; fix the cause and run step 5 again (written files are skipped). Another load running: wait for it. |
+| 6 | **Backfill packs** for items older than pack extraction (#50 lists it). | `node dist/db.js backfill-packs --deployment prod --dry-run`, then without `--dry-run` | Exit 0. | See `docs/deploy.md`. |
+| 7 | **Verify.** | `node dist/db.js copy-verify --bundle <bundle> > verify.txt` | Exit 0 and `verify: ok`. Attach `verify.txt` to the cutover record. | Read the `DIFFERS`, `missing` and `differs` lines; do not go on until each is explained. |
+| 8 | **Cross-check before Publish**, language by language. | Publish preview, language asset set and app list on test and prod (`docs/content-copy.md`) | Same apps, packs and problems on both. | Stop that language; fix on prod, or leave it out of the first publish. |
+| 9 | **Publish** every live language on prod. | Publish page on prod (editor with a session) | A published revision; the index lists every live language. | Publish errors are in `docs/specs/DEVSPEC.md` section 25. |
+| 10 | **Offline play** each language, then sign it off (table below). | the offline play checklist in `docs/content-copy.md` | Every item ticked. | Roll back the publish (`POST /api/revisions/<n>/rollback`) if a language is broken. |
+| 11 | **Switch authoring to prod**: staff use prod's CMS from now on; test stays frozen or is reset for QA. | message to staff, web app link | Staff can open prod. | |
+| 12 | **Invite staff** on prod by hand (users do not move). | Users page on prod | Each person can sign in with the right role. | |
+| 13 | **Delete the bundle** (it holds staff emails). | `rm -r` / `gcloud storage rm -r` | Gone. | |
+
+## Sign-off per language
+
+| Language | Verify line ok | Cross-check ok | Offline play ok (device, app version, date) | Signed off by |
+|---|---|---|---|---|
+| | | | | |

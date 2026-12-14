@@ -1,0 +1,199 @@
+import { writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
+import { featurePath } from '@test/support/test-app';
+import { readBundleFile, readManifest, readTableRows, tableFilePath, type BundleManifest } from '../copy/bundle';
+import { MOVED_TABLES } from '../copy/copy-plan';
+import { exportContent } from '../copy/export';
+import { formatLoadReport, loadContent, type LoadReport } from '../copy/load';
+import type { CopyTables, createMemoryCopyTables } from '../copy/tables';
+import { confirmDeployment } from '../cli';
+import { exitCodeOf } from '../exit-codes';
+import { allKeys, emptyEnvironment, PACK_CACHE, sourceEnvironment, temporaryFolder, type Environment } from './copy-fixtures';
+
+const steps: StepDefinitions = ({ given, when, then }) => {
+  let folder: { dir: string; remove: () => void };
+  let bundle: string;
+  let manifest: BundleManifest;
+  let target: Environment;
+  let memory: ReturnType<typeof createMemoryCopyTables>;
+  let failOn: string | undefined;
+  let lockHeld: boolean;
+  let marker: string | null;
+  let head: string;
+  let report: LoadReport | undefined;
+  let error: unknown;
+
+  /** The target's tables, with a switchable insert failure and a lock another run can hold. */
+  const targetTables = (): CopyTables => ({
+    read: (table) => memory.read(table),
+    count: (table) => memory.count(table),
+    transaction: (work) =>
+      lockHeld
+        ? Promise.resolve({ locked: false })
+        : memory.transaction((tx) =>
+            work({
+              ...tx,
+              insert: async (table, rows) => {
+                if (table === failOn) throw new Error(`insert into ${table} failed`);
+                await tx.insert(table, rows);
+              },
+            }),
+          ),
+  });
+
+  given(/^a bundle exported from the source deployment "(.*)" at head "(.*)"$/, async (deployment: string, at: string) => {
+    folder = temporaryFolder();
+    bundle = path.join(folder.dir, 'bundle');
+    const source = sourceEnvironment();
+    await exportContent({
+      ...source,
+      outDir: bundle,
+      excludeLanguages: [],
+      allowMissing: false,
+      source: { deployment, head: at },
+      now: () => new Date('2026-12-11T09:00:00.000Z'),
+    });
+    manifest = await readManifest(bundle);
+    return () => {
+      folder.remove();
+    };
+  });
+
+  given(/^an empty target at head "(.*)" marked as the deployment "(.*)"$/, (at: string, deployment: string) => {
+    target = emptyEnvironment();
+    memory = target.tables;
+    failOn = undefined;
+    lockHeld = false;
+    marker = deployment;
+    head = at;
+  });
+
+  given(/^the target's "(.*)" table holds a row$/, async (table: string) => {
+    const result = await memory.transaction((tx) => tx.insert(table, [{ id: 'already-there' }]));
+    expect(result.locked).toBe(true);
+  });
+
+  given(/^the bundle's "(.*)" table file is changed$/, (table: string) => {
+    writeFileSync(tableFilePath(bundle, table), '[]');
+  });
+
+  given(/^the target is at head "(.*)"$/, (at: string) => {
+    head = at;
+  });
+
+  given(/^the target is marked as the deployment "(.*)"$/, (deployment: string) => {
+    marker = deployment;
+  });
+
+  given('the target is not marked', () => {
+    marker = null;
+  });
+
+  given(/^the target uploads store already holds "(.*)" as in the bundle$/, async (key: string) => {
+    await target.uploads.putBytes(key, await readBundleFile(bundle, 'uploads', key), 'audio/mpeg');
+  });
+
+  given(/^the target uploads store holds "(.*)" with other bytes$/, async (key: string) => {
+    await target.uploads.putBytes(key, new TextEncoder().encode('different'), 'audio/mpeg');
+  });
+
+  given(/^the target fails when inserting into "(.*)"$/, (table: string) => {
+    failOn = table;
+  });
+
+  given("another load holds the target's lock", () => {
+    lockHeld = true;
+  });
+
+  const load = async (apply: boolean, deployment: string | undefined): Promise<void> => {
+    report = undefined;
+    error = undefined;
+    try {
+      report = await loadContent({
+        bundleDir: bundle,
+        target: { tables: targetTables(), uploads: target.uploads, content: target.content, deployment: marker, head },
+        ...(deployment !== undefined ? { deployment } : {}),
+        confirm: confirmDeployment,
+        apply,
+      });
+    } catch (thrown: unknown) {
+      error = thrown;
+    }
+  };
+
+  const flag = (given: string): string | undefined => (given === '' ? undefined : given);
+  when(/^I load the bundle with --deployment "(.*)"$/, (given: string) => load(false, flag(given)));
+  when(/^I apply the bundle with --deployment "(.*)"$/, (given: string) => load(true, flag(given)));
+  when('I apply the bundle without --deployment', () => load(true, undefined));
+  when('the target stops failing', () => {
+    failOn = undefined;
+  });
+
+  then('the load should succeed as a dry run', () => {
+    expect(error).toBeUndefined();
+    expect(report?.applied).toBe(false);
+  });
+
+  then('the load should succeed', () => {
+    expect(error).toBeUndefined();
+    expect(report).toBeDefined();
+  });
+
+  then(/^the report should say "(.*)"$/, (text: string) => {
+    expect(formatLoadReport(report as LoadReport)).toContain(text);
+  });
+
+  then(/^the load should fail with exit code (\d+) naming "(.*)"$/, (code: string, text: string) => {
+    expect(error).toBeInstanceOf(Error);
+    expect(exitCodeOf(error)).toBe(Number(code));
+    expect((error as Error).message).toContain(text);
+  });
+
+  then('the target should be untouched', async () => {
+    for (const table of MOVED_TABLES) expect(await memory.count(table.name)).toBe(0);
+    expect(await allKeys(target.uploads)).toEqual([]);
+    expect(await allKeys(target.content)).toEqual([]);
+  });
+
+  then('the target stores should be empty', async () => {
+    expect(await allKeys(target.uploads)).toEqual([]);
+    expect(await allKeys(target.content)).toEqual([]);
+  });
+
+  then('the target content store should be empty', async () => {
+    expect(await allKeys(target.content)).toEqual([]);
+  });
+
+  then('the target tables should be empty', async () => {
+    for (const table of MOVED_TABLES) expect(await memory.count(table.name)).toBe(0);
+  });
+
+  then("every moved table on the target should hold the bundle's rows", async () => {
+    for (const table of MOVED_TABLES) expect(await memory.read(table.name)).toEqual(await readTableRows(bundle, table.name));
+  });
+
+  then('every bundle file should be in its target store with the same bytes', async () => {
+    for (const file of manifest.files) {
+      const store = file.store === 'uploads' ? target.uploads : target.content;
+      const object = await store.get(file.key);
+      expect(object?.bytes).toEqual(await readBundleFile(bundle, file.store, file.key));
+      expect(object?.contentType).toBe(file.contentType);
+    }
+  });
+
+  then("the target's public pack files should carry the immutable cache time", async () => {
+    for (const key of await allKeys(target.content)) expect((await target.content.get(key))?.cacheControl).toBe(PACK_CACHE);
+  });
+
+  then("every moved table's counters should have been moved on", () => {
+    expect(memory.counterResets).toEqual(MOVED_TABLES.map((table) => table.name));
+  });
+
+  then('the failure should list the files written', () => {
+    const details = (error as Error & { details?: string }).details ?? '';
+    expect(details).toContain('written: uploads words/w-fr/audio.mp3');
+  });
+};
+
+autoBindSteps([loadFeature(featurePath(__dirname, 'copy-load.service.feature'))], [steps]);
