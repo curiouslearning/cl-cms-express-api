@@ -5,7 +5,7 @@
 >
 > - [x] (a) `app_content_versions.resolved` keeps the source environment's API origin in every `...Url`, so copied
 >   gameplay documents point at test. **Fixed** (Git Issue #105): the bundle records the source's API base; the load
->   replaces it with the target's in the resolved references' URLs only.
+>   replaces it with the target's in the URLs the API made, in every version (review of #106: not only the newest).
 > - [x] (b) Nothing ties the object stores (`OBJECT_STORE_DRIVER`, `GCS_CMS_BUCKET`, `GCS_CONTENT_BUCKET`) to the marked
 >   database, and the reports do not name them: a load with the `local` driver or the wrong buckets still verifies
 >   "ok". **Fixed** (Git Issue #105): a load refuses the `local` driver on a marked database and needs
@@ -89,17 +89,18 @@ checksum before doing anything else.
 
 ## The API base in gameplay documents
 
-A gameplay document version stores, next to what the editor wrote, a **resolved** form in which each library
-reference is replaced by the referenced item; its `...Url` values (audio, pictures) are absolute, starting with the API
-base the source's API ran with (`PUBLIC_API_BASE`, or the request's address when it is unset). Each command takes the
-base from `--api-base <url>`, or from `PUBLIC_API_BASE` in its settings:
+A gameplay document version stores, next to what the editor wrote (`data`), a **resolved** form in which each library
+reference is replaced by the referenced item; its `...Url` values (audio, pictures) are absolute,
+`<base>/api/...`, with the API base the source's API ran with (`PUBLIC_API_BASE`, or the request's address when it is
+unset). The copy finds the URLs the API made by comparing the two forms, in every version: a `...Url` in the resolved
+form that `data` does not hold at the same place. Links the editor wrote are left alone. Each command takes the base
+from `--api-base <url>`, or from `PUBLIC_API_BASE` in its settings:
 
-- the export records the source's base in `bundle.json` and stops (exit 1, listing them) when a resolved URL does not
-  start with it, or (exit 2) when documents hold resolved URLs and no base is known;
-- the load replaces the source's base with the target's at the start of the URLs inside the resolved references (the
-  paths `app_content_references` names), and nowhere else; with equal bases every row is written as it is in the
-  bundle. It needs the target's base (exit 2) when the bundle holds resolved URLs, and prints
-  `api base: <source> -> <target>, <n> resolved document(s) rebased` (or `..., unchanged`);
+- the export records the source's base in `bundle.json` and stops (exit 1, listing them) when a URL the API made does
+  not start with `<base>/api/`, or (exit 2) when documents hold such URLs and no base is known;
+- the load replaces the source's base with the target's at the start of those URLs, and nowhere else; with equal
+  bases every row is written as it is in the bundle. It needs the target's base (exit 2) when the bundle holds such
+  URLs, and prints `api base: <source> -> <target>, <n> resolved document(s) rebased` (or `..., unchanged`);
 - the verify expects the documents as the load wrote them, so give it the target's base too.
 
 The reference fingerprints are computed without a base, so they do not change.

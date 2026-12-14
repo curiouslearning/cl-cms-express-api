@@ -115,8 +115,9 @@ export async function exportContent(options: ExportOptions): Promise<ExportRepor
     keptRows.set(table.name, kept.sort(byJson));
   }
 
-  // Every resolved URL must start with the source's API base, which the bundle records (Git Issue #105, finding (a)).
-  const urls = resolvedUrls(keptRows.get('app_content_versions') ?? [], keptRows.get('app_content_references') ?? []);
+  // Every URL the API made in a resolved document must start with `<source base>/api/`, which the bundle records (Git
+  // Issue #105, finding (a) and the review of #106).
+  const urls = resolvedUrls(keptRows.get('app_content_versions') ?? []);
   if (urls.length > 0 && apiBase === undefined) {
     throw new DbCommandError(
       `the source's gameplay documents hold ${String(urls.length)} resolved URL(s) but its API base is unknown: set PUBLIC_API_BASE as the source's API runs it, or give --api-base; nothing was exported`,

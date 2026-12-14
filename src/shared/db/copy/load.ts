@@ -77,8 +77,7 @@ export async function rebasedDocuments(
   to: string | undefined,
 ): Promise<{ rows: Row[]; rebased: number; urls: number }> {
   const versions = await readTableRows(bundleDir, 'app_content_versions');
-  const references = await readTableRows(bundleDir, 'app_content_references');
-  const urls = resolvedUrls(versions, references).length;
+  const urls = resolvedUrls(versions).length;
   if (urls === 0) return { rows: versions, rebased: 0, urls };
   if (from === null) {
     throw new DbCommandError(`the bundle holds ${String(urls)} resolved URL(s) but no source API base; export it again; nothing was written`, DB_EXIT.failed);
@@ -89,7 +88,7 @@ export async function rebasedDocuments(
       DB_EXIT.usage,
     );
   }
-  return { ...rebaseResolved(versions, references, from, to), urls };
+  return { ...rebaseResolved(versions, from, to), urls };
 }
 
 export async function loadContent({ bundleDir, target, deployment, buckets, confirm, apply, chunkSize = 500 }: LoadOptions): Promise<LoadReport> {

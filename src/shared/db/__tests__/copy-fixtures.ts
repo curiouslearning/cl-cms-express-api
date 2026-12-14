@@ -101,6 +101,11 @@ export const sourceContent = (): ObjectStore =>
     { assertKey: assertContentKey },
   );
 
+function withOlderVersion(rows: Record<string, Row[]>, base: string | undefined): Record<string, Row[]> {
+  if (base === undefined) return rows;
+  return { ...rows, app_content_versions: [olderVersion(base), ...(rows['app_content_versions'] ?? [])] };
+}
+
 /** What the configuration names (Git Issue #105, finding (b)): the source's and the target's buckets. */
 export const SOURCE_STORES: Stores = { uploads: { driver: 'gcs', name: 'cms-test-files' }, content: { driver: 'gcs', name: 'cms-test-content' } };
 export const TARGET_STORES: Stores = { uploads: { driver: 'gcs', name: 'cms-prod-files' }, content: { driver: 'gcs', name: 'cms-prod-content' } };
@@ -115,8 +120,22 @@ export interface Environment {
   stores: Stores;
 }
 
-export const sourceEnvironment = (): Environment => ({
-  tables: createMemoryCopyTables(sourceRows()),
+/**
+ * An older version of `ac-fr` under the same schema, resolved with `base` (Git Issue #105, review of #106): like the
+ * API's, it has no reference rows, since only the newest version of a content and schema keeps them.
+ */
+export const olderVersion = (base: string): Row => ({
+  id: 'acv-fr-0',
+  content_id: 'ac-fr',
+  app_id: 'app-1',
+  data: { levels: [1], word: { type: 'word', id: 'w-fr' } },
+  resolved: { levels: [1], word: { id: 'w-fr', text: 'ami', audioUrl: `${base}/api/words/w-fr/audio` } },
+  seq: 0,
+});
+
+/** The source; `olderVersionBase` adds `olderVersion(olderVersionBase)`. */
+export const sourceEnvironment = ({ olderVersionBase }: { olderVersionBase?: string } = {}): Environment => ({
+  tables: createMemoryCopyTables(withOlderVersion(sourceRows(), olderVersionBase)),
   uploads: sourceUploads(),
   content: sourceContent(),
   stores: SOURCE_STORES,

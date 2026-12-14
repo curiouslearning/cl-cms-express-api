@@ -49,11 +49,13 @@ Feature: The content copy's tables on Postgres (spec 084, Git Issues #84 and #10
     When I run "copy-load" on the target with "--bundle {bundle} --deployment prod --uploads-bucket cms-prod-files --content-bucket cms-prod-content --api-base https://prod.example.org"
     Then the command should report "dry run: nothing was written"
     When I run "copy-load" on the target with "--bundle {bundle} --deployment prod --apply --uploads-bucket cms-prod-files --content-bucket cms-prod-content --api-base https://prod.example.org"
-    Then the command should report "api base: https://test.example.org -> https://prod.example.org, 1 resolved document(s) rebased"
+    Then the command should report "api base: https://test.example.org -> https://prod.example.org, 2 resolved document(s) rebased"
     When I run "copy-verify" on the target with "--bundle {bundle} --api-base https://prod.example.org"
     Then the command should report "verify: ok"
     And every moved table on the target should read as on the source, the API base moved to "https://prod.example.org"
     And the target's "acv-1" resolved document should hold "https://prod.example.org/api/words/w1/audio" at "/word/audioUrl"
+    And the target's "acv-0" resolved document should hold "https://prod.example.org/api/words/w1/audio" at "/word/audioUrl"
+    And the target's "acv-1" resolved document should hold "https://test.example.org/keep" at "/linkUrl"
     And the target's active requirement version of the engine "ftm" should be revision 2, as on the source
     And a new requirement activation on the target should get a seq above every copied one
     When I run "copy-load" on the target with "--bundle {bundle} --deployment prod --uploads-bucket cms-prod-files --content-bucket cms-prod-content --api-base https://prod.example.org"

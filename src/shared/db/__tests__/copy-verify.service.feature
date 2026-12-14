@@ -58,3 +58,9 @@ Feature: Verify a target against the bundle it was loaded from (spec 084 Story 3
     Given the bundle's "languages" table file is changed
     When I verify the target
     Then the verify should fail with exit code 1 naming "table languages"
+
+  Scenario: An older version without reference rows verifies against its rebased URLs (Git Issue #105, review of #106)
+    Given a target loaded from a bundle of a source that also holds an older version of "ac-fr"
+    When I verify the target
+    Then the verify should find no difference
+    And the report should say "api base: https://test.example.org -> https://prod.example.org, 2 resolved document(s) rebased"

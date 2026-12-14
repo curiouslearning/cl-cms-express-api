@@ -26,7 +26,7 @@ Feature: Export an environment's content into a bundle (spec 084 Story 1, Git Is
 
   Scenario: A resolved URL that does not start with the source's API base stops the export (Git Issue #105, finding (a))
     When I export the source with the API base "https://other.example.org"
-    Then the export should fail with exit code 1 naming "acv-fr /word: https://test.example.org/api/words/w-fr/audio"
+    Then the export should fail with exit code 1 naming "acv-fr /word/audioUrl: https://test.example.org/api/words/w-fr/audio"
     And the output folder should hold no manifest
 
   Scenario: Resolved URLs need a known source API base (Git Issue #105, finding (a))
@@ -93,3 +93,20 @@ Feature: Export an environment's content into a bundle (spec 084 Story 1, Git Is
     Then the export should succeed
     And every table's row count in the manifest should be 0
     And the bundle should pass its checks
+
+  Scenario: An older version without reference rows is checked too (Git Issue #105, review of #106)
+    Given the source also holds an older version of "ac-fr" resolved with the API base "https://old.example.org"
+    When I export the source
+    Then the export should fail with exit code 1 naming "acv-fr-0 /word/audioUrl: https://old.example.org/api/words/w-fr/audio"
+    And the output folder should hold no manifest
+
+  Scenario: A base that is only the start of the one the documents were resolved with is refused (Git Issue #105, review of #106)
+    Given the source also holds an older version of "ac-fr" resolved with the API base "https://test.example.org/cms"
+    When I export the source
+    Then the export should fail with exit code 1 naming "acv-fr-0 /word/audioUrl: https://test.example.org/cms/api/words/w-fr/audio"
+
+  Scenario: An authored URL outside any reference is neither checked nor recorded (Git Issue #105, review of #106)
+    Given the source also holds an older version of "ac-fr" resolved with the API base "https://test.example.org"
+    When I export the source
+    Then the export should succeed
+    And the export report should say "api base: https://test.example.org (2 resolved URL(s))"

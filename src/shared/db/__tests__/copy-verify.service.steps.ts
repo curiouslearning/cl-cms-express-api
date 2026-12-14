@@ -18,11 +18,11 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   let report: VerifyReport | undefined;
   let error: unknown;
 
-  const prepare = async (missingKey?: string): Promise<void> => {
+  const prepare = async (missingKey?: string, olderVersionBase?: string): Promise<void> => {
     folder?.remove();
     folder = temporaryFolder();
     bundle = path.join(folder.dir, 'bundle');
-    const source = sourceEnvironment();
+    const source = sourceEnvironment(olderVersionBase === undefined ? {} : { olderVersionBase });
     if (missingKey !== undefined) await source.uploads.delete(missingKey);
     await exportContent({
       ...source,
@@ -50,6 +50,8 @@ const steps: StepDefinitions = ({ given, when, then }) => {
       folder = undefined;
     };
   });
+
+  given('a target loaded from a bundle of a source that also holds an older version of "ac-fr"', () => prepare(undefined, SOURCE_API_BASE));
 
   given(/^a target loaded from a bundle exported while "(.*)" was missing$/, (key: string) => prepare(key));
 

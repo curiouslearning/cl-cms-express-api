@@ -91,7 +91,7 @@ UISPEC is unchanged (no screen changes).
 
 ## Phase 5: Independent review of pull request #106 (one commit each)
 
-- [ ] T012 (R1, R6) API-made URLs found in every version: `api-base.ts` compares `resolved` with `data` instead of
+- [X] T012 (R1, R6) API-made URLs found in every version: `api-base.ts` compares `resolved` with `data` instead of
   reading `app_content_references`, and requires `<base>/api/`. Scenarios: two versions of one content under one
   schema (the older without reference rows) checked at export, rebased at load, `ok` at verify; a too-short base
   refused; the Postgres end-to-end fixture gets an older version.

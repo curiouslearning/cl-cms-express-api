@@ -5,7 +5,7 @@
 >
 > - [x] (a) `app_content_versions.resolved` keeps the source environment's API origin in every `...Url`, so copied
 >   gameplay documents point at test. **Fixed** (Git Issue #105): the bundle records the source's API base; the load
->   replaces it with the target's in the resolved references' URLs only.
+>   replaces it with the target's in the URLs the API made, in every version (review of #106: not only the newest).
 > - [x] (b) Nothing ties the object stores (`OBJECT_STORE_DRIVER`, `GCS_CMS_BUCKET`, `GCS_CONTENT_BUCKET`) to the marked
 >   database, and the reports do not name them: a load with the `local` driver or the wrong buckets still verifies
 >   "ok". **Fixed** (Git Issue #105): a load refuses the `local` driver on a marked database and needs

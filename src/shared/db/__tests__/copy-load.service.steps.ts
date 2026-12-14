@@ -14,7 +14,7 @@ import type { BucketFlags, Stores } from '../copy/stores';
 import { SOURCE_API_BASE, TARGET_API_BASE, allKeys, emptyEnvironment, PACK_CACHE, sourceEnvironment, TARGET_BUCKETS, TARGET_STORES, temporaryFolder, type Environment } from './copy-fixtures';
 
 const steps: StepDefinitions = ({ given, when, then }) => {
-  let folder: { dir: string; remove: () => void };
+  let folder: { dir: string; remove: () => void } | undefined;
   let bundle: string;
   let manifest: BundleManifest;
   let target: Environment;
@@ -70,10 +70,11 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     },
   });
 
-  given(/^a bundle exported from the source deployment "(.*)" at head "(.*)"$/, async (deployment: string, at: string) => {
+  const exportBundle = async (deployment: string, at: string, olderVersionBase?: string): Promise<void> => {
+    folder?.remove();
     folder = temporaryFolder();
     bundle = path.join(folder.dir, 'bundle');
-    const source = sourceEnvironment();
+    const source = sourceEnvironment(olderVersionBase === undefined ? {} : { olderVersionBase });
     await exportContent({
       ...source,
       outDir: bundle,
@@ -84,10 +85,16 @@ const steps: StepDefinitions = ({ given, when, then }) => {
       now: () => new Date('2026-12-11T09:00:00.000Z'),
     });
     manifest = await readManifest(bundle);
+  };
+
+  given(/^a bundle exported from the source deployment "(.*)" at head "(.*)"$/, async (deployment: string, at: string) => {
+    await exportBundle(deployment, at);
     return () => {
-      folder.remove();
+      folder?.remove();
     };
   });
+
+  given('a bundle exported from a source that also holds an older version of "ac-fr"', () => exportBundle('test', '0033_ui_texts', SOURCE_API_BASE));
 
   given(/^an empty target at head "(.*)" marked as the deployment "(.*)"$/, (at: string, deployment: string) => {
     target = emptyEnvironment();

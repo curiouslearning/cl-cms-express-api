@@ -218,6 +218,21 @@ export async function insertEveryMovedTable(db: Database): Promise<void> {
     createdBy: by,
     updatedBy: by,
   });
+  // An older version of the same content and schema, resolved with the source's base: like the API's, it keeps no
+  // reference rows (only the newest version does; Git Issue #105, review of #106).
+  await db.insert(schema.appContentVersionsTable).values({
+    id: 'acv-0',
+    contentId: 'ac1',
+    appId: 'app1',
+    schemaId: 'sv1',
+    schemaVersion: '1.0.0',
+    data: { levels: [1], word: { type: 'word', id: 'w1' } },
+    resolved: { levels: [1], word: { id: 'w1', text: 'ami', audioUrl: `${SOURCE_API_BASE}/api/words/w1/audio` } },
+    hasReferences: true,
+    source: 'editor',
+    createdAt: at,
+    createdBy: by,
+  });
   await db.insert(schema.appContentVersionsTable).values({
     id: 'acv-1',
     contentId: 'ac1',

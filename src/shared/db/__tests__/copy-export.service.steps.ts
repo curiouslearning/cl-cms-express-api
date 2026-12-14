@@ -29,6 +29,10 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     };
   });
 
+  given(/^the source also holds an older version of "ac-fr" resolved with the API base "([^"]*)"$/, (base: string) => {
+    source = sourceEnvironment({ olderVersionBase: base });
+  });
+
   given('an empty source environment', () => {
     source = emptyEnvironment();
   });

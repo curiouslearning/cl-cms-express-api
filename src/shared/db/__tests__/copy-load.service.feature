@@ -172,3 +172,11 @@ Feature: Load a bundle into another environment, dry run first (spec 084 Story 2
     When I apply the bundle with --deployment "prod"
     Then the load should succeed
     And the report should say "1 already present"
+
+  Scenario: An older version without reference rows is rebased too (Git Issue #105, review of #106)
+    Given a bundle exported from a source that also holds an older version of "ac-fr"
+    When I apply the bundle with --deployment "prod"
+    Then the load should succeed
+    And the target's "acv-fr-0" resolved document should hold "https://prod.example.org/api/words/w-fr/audio" at "/word/audioUrl"
+    And the target's "acv-fr" resolved document should hold "https://test.example.org/keep" at "/linkUrl"
+    And the report should say "api base: https://test.example.org -> https://prod.example.org, 2 resolved document(s) rebased"
