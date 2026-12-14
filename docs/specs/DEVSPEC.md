@@ -1753,8 +1753,9 @@ From `.github/workflows/ci.yml`, `.github/workflows/dev.yml`, `scripts/ci/`, `Do
 | `ci-scripts` | `bash -n` and `shellcheck` on `scripts/ci/*.sh` |
 | `workflows` | `actionlint` and `zizmor` on `.github` |
 
-Pull requests into `develop` run the same four checks as pull requests into `main`. The four are the required status
-checks on `main` only (branch protection). Nothing is published or deployed from a pull request or from `develop`:
+Pull requests into `develop` run the same four checks as pull requests into `main`. The four must be green
+before a merge into either branch (constitution, Development Workflow; Git Issue #38). GitHub does not enforce this
+today: neither `main` nor `develop` has branch protection. Nothing is published or deployed from a pull request or from `develop`:
 the jobs of 34.2 run only on a push to `main`. Actions are pinned by commit; workflow permissions default to none.
 
 **Boot check** (`scripts/ci/boot-check.sh`, R-45, constitution Principle VI): runs `npm run build` (the job's only
@@ -1843,3 +1844,4 @@ option (`docs/deploy.md`).
   and activating one now name an unknown engine or book, like the other requirements routes) and 22 (what gameplay
   documents add to a language's asset set). No new route, table or tool.
 - 2026-12-14 — George Dzavashvili — Git Issue #38: section 34.1 says pull requests into `develop` run the same four checks as those into `main`, that the checks are required on `main` only, and that nothing is published or deployed from `develop`.
+- 2026-12-14 — George Dzavashvili — Git Issue #38 (review of #101): section 34.1 no longer says the checks are required on `main` by branch protection; it says they must be green before a merge into `main` or `develop` and that GitHub enforces this on neither branch today.

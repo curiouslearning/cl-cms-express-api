@@ -8,7 +8,7 @@ and prod are placeholders that fail closed.
 
 | When | Workflow / jobs | Environment, secrets |
 |---|---|---|
-| Pull request into `main` or `develop` | `ci.yml`: `gates` (lint, typecheck, `test:coverage`, build, image build), `test-db` (Postgres 16), `ci-scripts`, `workflows` (actionlint, zizmor). The same four checks on both; they are required checks on `main` only (branch protection). Nothing is published or deployed from a pull request or from `develop` | none |
+| Pull request into `main` or `develop` | `ci.yml`: `gates` (lint, typecheck, `test:coverage`, build, image build), `test-db` (Postgres 16), `ci-scripts`, `workflows` (actionlint, zizmor). The same four checks on both; they must be green before a merge into either branch (constitution, Git Issue #38), but GitHub does not enforce it: neither branch has branch protection today. Nothing is published or deployed from a pull request or from `develop` | none |
 | Push to `main` | `ci.yml` (the same checks) → `publish-image` (`scripts/ci/publish-image-once.sh` → `publish-image.sh`: `api:<sha>`, built once per commit, digest recorded) → `request-test-deploy` (`scripts/ci/request-test-deploy.sh`: a pin pull request on cl-cms-infra-tofu; its merge deploys test with migrations and rollback, and tags the image `tested-<sha>`) | `publish-image`: Environment `test` (keyless WIF, `GCP_WORKLOAD_IDENTITY_PROVIDER`, `GCP_PUBLISHER_SERVICE_ACCOUNT` (the registry-writer-only publisher), `AR_REPO`). `request-test-deploy`: Environment `test` (the same main-only one), repo variable `INFRA_REPO`, **Environment secret** `INFRA_REPO_TOKEN` of `test` (not a repo secret, so no other branch's workflow can read it) |
 | By hand | `dev.yml`: placeholder, fails closed | none |
 

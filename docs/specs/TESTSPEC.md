@@ -107,8 +107,8 @@ runs on `main` are never cancelled.
 | `publish-image` | push to `main` only, after the four checks: build and push `api:<sha>` once | Environment `test`, keyless OIDC |
 | `request-test-deploy` | push to `main` only: open the pin pull request on cl-cms-infra-tofu | Environment `test` |
 
-The four check jobs are the required status checks on `main` only, not on `develop` (stated in the `ci.yml` header
-comment and `docs/deploy.md`; the branch protection itself is GitHub configuration and was not checked).
+The four check jobs must be green before a merge into `main` or `develop` (constitution; Git Issue #38). GitHub does
+not enforce this today: neither branch has branch protection or a ruleset (checked with the GitHub API on 2026-12-14).
 `.github/workflows/dev.yml` (`deploy-dev`, manual dispatch) is a placeholder that always fails.
 `.github/dependabot.yml` proposes weekly updates of the pinned actions; CI checks them and a person merges.
 
@@ -774,8 +774,8 @@ A change that needs no feature folder (typos, dependency bumps, configuration, d
 New scenarios are written first and seen to fail (red) before the code that makes them pass; they are committed with
 that code, never failing on their own. No `--no-verify`, squashing or rebasing.
 
-**Before a merge to `main`**: the four required CI checks pass on the pull request (pull requests into `develop` run
-them too, but they are not required there): `gates` (lint, typecheck,
+**Before a merge to `main` or `develop`**: the four CI checks pass on the pull request (by rule; GitHub does not
+enforce it, section 5): `gates` (lint, typecheck,
 `test:coverage`, `npm run build`, image build), `test-db`, `ci-scripts`, `workflows`. The constitution (Principle VI)
 also requires that `npm run build` succeeds and the built server boots and serves `/health`; the `gates` job checks
 both with `scripts/ci/boot-check.sh` (section 5). A failing test, type error, lint error or build error blocks the merge.
@@ -805,3 +805,4 @@ Skipped or focused tests (`.skip`, `.only`) and placeholder scenarios are blocke
 - 2026-12-11 — Bernhard Cena — Requirements rules (Git Issue #72): `requirements.api.feature` and `requirements.repository.feature` (sections 2 and 19), R-26's and R-27's rows, the two requirements gaps removed (section 41); the summary counts and the pass count of the T005 gates at `5f73f9e`; after the QA review (T010), R-44 off `requirements.repository.feature`'s row and section 42's note on T010's 30 example rows.
 - 2026-12-14 — Bernhard Cena — Merge of `develop` (`6af7a60`) into the requirements rules branch (Git Issue #72): section 1's counts describe the merged tree (265 feature files, 2863 scenario lines of which 423 outlines, 291 step files: 251 in `npm test`, 140 in `npm run test:db`), counted as the earlier rows were; section 19 lists develop's `requirements.gaps.service.feature` and `requirements.mcp.feature` (18) beside ours (83) and R-27's row names `requirements.gaps.service`; sections 42 and 43 describe the gates on the merged tree; section 42 records develop's own 36 failing Postgres tests (`rollback.db`, `scripts.db`), which fail the same on develop alone.
 - 2026-12-14 — George Dzavashvili — Git Issue #38: sections 5 and 43 say pull requests into `develop` run the same four CI checks, required on `main` only, and section 35 counts the new `workflows.service.feature` scenario that checks the `ci.yml` triggers (6 in the file, 59 in the section).
+- 2026-12-14 — George Dzavashvili — Git Issue #38 (review of #101): sections 5 and 43 no longer say the checks are required on `main` only; they must be green before a merge into `main` or `develop`, and GitHub enforces this on neither branch today.
