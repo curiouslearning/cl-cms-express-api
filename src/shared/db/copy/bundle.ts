@@ -6,6 +6,7 @@ import { assertContentKey } from '@/features/v2-format';
 import { assertObjectKey } from '@/shared/storage/object-store';
 import { DB_EXIT, DbCommandError } from '../exit-codes';
 import { tableDigest } from './digest';
+import { storesSchema } from './stores';
 import type { Row } from './tables';
 
 /**
@@ -15,7 +16,7 @@ import type { Row } from './tables';
  */
 
 export const BUNDLE_FORMAT = 'cl-cms-content-bundle';
-/** Version 2 (Git Issue #105) adds each table's row digest; version 1 bundles are refused. */
+/** Version 2 (Git Issue #105) adds each table's row digest and the source's stores; version 1 bundles are refused. */
 export const BUNDLE_VERSION = 2;
 export const MANIFEST_FILE = 'bundle.json';
 
@@ -28,7 +29,7 @@ export const manifestSchema = z.object({
   format: z.literal(BUNDLE_FORMAT),
   version: z.literal(BUNDLE_VERSION),
   createdAt: z.iso.datetime(),
-  source: z.object({ deployment: z.string().nullable(), head: z.string().min(1) }),
+  source: z.object({ deployment: z.string().nullable(), head: z.string().min(1), stores: storesSchema }),
   excludedLanguages: z.array(z.string()),
   tables: z.array(z.object({ name: z.string().regex(/^[a-z_]+$/), rows: z.number().int().nonnegative(), sha256, digest: sha256 })),
   files: z.array(

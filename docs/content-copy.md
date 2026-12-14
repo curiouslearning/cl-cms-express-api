@@ -5,9 +5,11 @@
 >
 > - [ ] (a) `app_content_versions.resolved` keeps the source environment's API origin in every `...Url`, so copied
 >   gameplay documents point at test.
-> - [ ] (b) Nothing ties the object stores (`OBJECT_STORE_DRIVER`, `GCS_CMS_BUCKET`, `GCS_CONTENT_BUCKET`) to the marked
+> - [x] (b) Nothing ties the object stores (`OBJECT_STORE_DRIVER`, `GCS_CMS_BUCKET`, `GCS_CONTENT_BUCKET`) to the marked
 >   database, and the reports do not name them: a load with the `local` driver or the wrong buckets still verifies
->   "ok".
+>   "ok". **Fixed** (Git Issue #105): a load refuses the `local` driver on a marked database and needs
+>   `--uploads-bucket` and `--content-bucket` equal to the configured buckets (and never the source's); every report
+>   names both stores.
 > - [x] (c) The requirement lists (`engine_requirement_versions`, `requirement_activations`) are left behind, so on the
 >   target every app checks as `no-requirements` and the published `assets` differ from the source. **Fixed** (Git
 >   Issue #105): both tables move, after the engines and books.
@@ -89,7 +91,7 @@ whose row says its pack is extracted but whose `manifest.json` is gone counts as
 
 ## copy-load
 
-`db copy-load --bundle <dir> [--apply] [--deployment <name>]`
+`db copy-load --bundle <dir> [--apply] [--deployment <name>] [--uploads-bucket <name>] [--content-bucket <name>]`
 
 **A dry run unless `--apply`.** Before writing anything it checks, in this order:
 
@@ -100,6 +102,7 @@ whose row says its pack is extracted but whose `manifest.json` is gone counts as
 | the target's schema is at this image's head | 6, 7 |
 | `bundle.json` valid, every table and file checksum matches | 1 |
 | the target is not the deployment the bundle came from | 5 |
+| the stores are the ones meant for the target: a marked database (a deployment) may not use the `local` driver; with the `gcs` driver `--uploads-bucket` and `--content-bucket` must be given and equal `GCS_CMS_BUCKET` and `GCS_CONTENT_BUCKET`; with `local` they are refused; neither bucket may be one the bundle came from | 5 |
 | the target's head is the bundle's | 7 |
 | every moved table on the target is empty | 8 |
 | no bundle file is in a target store with other bytes | 8 |
@@ -116,6 +119,8 @@ new load skips them (same checksum).
 
 Reads only. Prints, one line each:
 
+- `uploads store: gcs bucket <name>|local folder <dir>` and `content store: ...`: the stores it compared (the export
+  and the load print the same two lines);
 - `table <name>: bundle <n>, target <n>, ok|DIFFERS|contents DIFFER` for every moved table: `DIFFERS` when the
   counts differ, `contents DIFFER` when they agree but the target's row digest is not the bundle's (a value changed);
 - `language <code>: bundle <n>, target <n>, ok|DIFFERS`: rows that belong to the language, over all its tables

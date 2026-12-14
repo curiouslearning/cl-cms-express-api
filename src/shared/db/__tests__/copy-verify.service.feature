@@ -10,6 +10,8 @@ Feature: Verify a target against the bundle it was loaded from (spec 084 Story 3
     And the report should say "language fr: bundle 12, target 12, ok"
     And the report should say "files: 14 ok, 0 missing, 0 differ"
     And the report should say "verify: ok"
+    And the report should say "uploads store: gcs bucket cms-prod-files"
+    And the report should say "content store: gcs bucket cms-prod-content"
 
   Scenario: A missing row is reported for its table and its language
     Given the target lost the "phonemes" rows

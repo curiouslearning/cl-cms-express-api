@@ -16,6 +16,13 @@ Feature: Export an environment's content into a bundle (spec 084 Story 1, Git Is
     And the manifest should record the source deployment "test" at head "0033_ui_texts"
     And the source should be unchanged
 
+  Scenario: The export names the source's stores in its report and its bundle (Git Issue #105, finding (b))
+    When I export the source
+    Then the export should succeed
+    And the export report should say "uploads store: gcs bucket cms-test-files"
+    And the export report should say "content store: gcs bucket cms-test-content"
+    And the manifest should record the source stores
+
   Scenario: Every table is read in one snapshot (Git Issue #105, finding (g))
     When I export the source
     Then the export should succeed

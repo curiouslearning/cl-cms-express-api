@@ -4,7 +4,7 @@ import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber'
 import { featurePath } from '@test/support/test-app';
 import { checkBundle, readManifest, readTableRows, type BundleManifest } from '../copy/bundle';
 import { MOVED_TABLES, createLanguageResolver } from '../copy/copy-plan';
-import { exportContent } from '../copy/export';
+import { exportContent, formatExportReport, type ExportReport } from '../copy/export';
 import { exitCodeOf } from '../exit-codes';
 import { allKeys, emptyEnvironment, sourceEnvironment, sourceRows, temporaryFolder, type Environment } from './copy-fixtures';
 
@@ -17,6 +17,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   let error: unknown;
   let manifest: BundleManifest | undefined;
   let keysBefore: { uploads: string[]; content: string[] };
+  let report: ExportReport | undefined;
   let exportReads: { table: string; snapshot: number | null }[] = [];
 
   given(/^a source environment with languages (.*)$/, () => {
@@ -48,13 +49,15 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   const run = async (excludeLanguages: string[], allowMissing: boolean): Promise<void> => {
     error = undefined;
     manifest = undefined;
+    report = undefined;
     keysBefore = { uploads: await allKeys(source.uploads), content: await allKeys(source.content) };
     const readsBefore = source.tables.reads.length;
     try {
-      await exportContent({
+      report = await exportContent({
         tables: source.tables,
         uploads: source.uploads,
         content: source.content,
+        stores: source.stores,
         outDir: out,
         excludeLanguages,
         allowMissing,
@@ -75,6 +78,14 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     const snapshots = new Set(exportReads.map((read) => read.snapshot));
     expect([...snapshots]).toHaveLength(1);
     expect([...snapshots][0]).not.toBeNull();
+  });
+
+  then(/^the export report should say "(.*)"$/, (text: string) => {
+    expect(formatExportReport(report as ExportReport).split('\n')).toContain(text);
+  });
+
+  then('the manifest should record the source stores', () => {
+    expect(manifest?.source.stores).toEqual(source.stores);
   });
 
   when('I export the source', () => run([], false));
@@ -121,7 +132,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   });
 
   then(/^the manifest should record the source deployment "(.*)" at head "(.*)"$/, (deployment: string, head: string) => {
-    expect(manifest?.source).toEqual({ deployment, head });
+    expect(manifest?.source).toMatchObject({ deployment, head });
     expect(manifest?.createdAt).toBe('2026-12-11T09:00:00.000Z');
   });
 

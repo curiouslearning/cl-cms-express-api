@@ -47,7 +47,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
         flags = `out ${parsed.out}, exclude ${parsed.excludeLanguages.length > 0 ? parsed.excludeLanguages.join(' ') : '-'}, allow missing ${parsed.allowMissing ? 'yes' : 'no'}`;
       } else if (command === 'copy-load') {
         const parsed = parseCopyLoadArgs(words(line));
-        flags = `bundle ${parsed.bundle}, apply ${parsed.apply ? 'yes' : 'no'}, deployment ${parsed.deployment ?? '-'}`;
+        flags = `bundle ${parsed.bundle}, apply ${parsed.apply ? 'yes' : 'no'}, deployment ${parsed.deployment ?? '-'}, buckets ${parsed.buckets.uploads ?? '-'} ${parsed.buckets.content ?? '-'}`;
       } else {
         flags = `bundle ${parseCopyVerifyArgs(words(line)).bundle}`;
       }
@@ -110,7 +110,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     const entry = databases.get(where);
     if (!entry) throw new Error('no database');
     try {
-      output = await commands[command]({ ...deps, openContent: () => Promise.resolve(entry.env.content) }).run({
+      output = await commands[command]({ ...deps, openContent: () => Promise.resolve(entry.env.content), storesOf: () => entry.env.stores }).run({
         db: fakeDb(where),
         objects: entry.env.uploads,
         env: {},

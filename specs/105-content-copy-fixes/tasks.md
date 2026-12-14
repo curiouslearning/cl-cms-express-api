@@ -41,7 +41,7 @@ job runs it on the pull request, and each commit body says so.
   `contents DIFFER`. Scenarios: `copy-verify.service.feature` "A changed row with the same count is a difference";
   `copy-bundle.service.feature` "A version 1 bundle is refused" and "The digest does not depend on row or key order".
   `docs/content-copy.md`: bundle, verify, (d) fixed.
-- [ ] T004 [US2] (b) Stores. New `src/shared/db/copy/stores.ts` (store descriptions, `describeStore`,
+- [X] T004 [US2] (b) Stores. New `src/shared/db/copy/stores.ts` (store descriptions, `describeStore`,
   `checkTargetStores`). Manifest `source.stores`. `loadContent` checks the stores after the source deployment
   (exit 5); export, load and verify reports name both stores. `copy-commands.ts`: `--uploads-bucket`,
   `--content-bucket` on `copy-load`; `storesOf(env)` dependency (default: `loadObjectStoreConfig`,

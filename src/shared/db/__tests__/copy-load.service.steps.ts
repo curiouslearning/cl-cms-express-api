@@ -9,7 +9,8 @@ import { formatLoadReport, loadContent, type LoadReport } from '../copy/load';
 import type { CopyTables, createMemoryCopyTables } from '../copy/tables';
 import { confirmDeployment } from '../cli';
 import { exitCodeOf } from '../exit-codes';
-import { allKeys, emptyEnvironment, PACK_CACHE, sourceEnvironment, temporaryFolder, type Environment } from './copy-fixtures';
+import type { BucketFlags, Stores } from '../copy/stores';
+import { allKeys, emptyEnvironment, PACK_CACHE, sourceEnvironment, TARGET_BUCKETS, TARGET_STORES, temporaryFolder, type Environment } from './copy-fixtures';
 
 const steps: StepDefinitions = ({ given, when, then }) => {
   let folder: { dir: string; remove: () => void };
@@ -22,6 +23,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   let marker: string | null;
   let head: string;
   let report: LoadReport | undefined;
+  let stores: Stores;
   let error: unknown;
 
   /** The target's tables, with a switchable insert failure and a lock another run can hold. */
@@ -68,6 +70,16 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     lockHeld = false;
     marker = deployment;
     head = at;
+    stores = TARGET_STORES;
+  });
+
+  given(/^the target's stores are "(.*)"$/, (text: string) => {
+    const [uploads, content] = text.split(', ').map((entry) => {
+      const [driver, name] = entry.split(' ');
+      return { driver: driver === 'gcs' ? ('gcs' as const) : ('local' as const), name: name ?? '' };
+    });
+    if (!uploads || !content) throw new Error(`two stores expected: ${text}`);
+    stores = { uploads, content };
   });
 
   given(/^the target's "(.*)" table holds a row$/, async (table: string) => {
@@ -107,13 +119,26 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     lockHeld = true;
   });
 
-  const load = async (apply: boolean, deployment: string | undefined): Promise<void> => {
+  /** "--uploads-bucket a --content-bucket b" → the bucket flags. */
+  const bucketFlags = (text: string): BucketFlags => {
+    const words = text.split(' ').filter((word) => word !== '');
+    const flags: BucketFlags = {};
+    for (let i = 0; i < words.length; i += 2) {
+      if (words[i] === '--uploads-bucket') flags.uploads = words[i + 1] ?? '';
+      else if (words[i] === '--content-bucket') flags.content = words[i + 1] ?? '';
+      else throw new Error(`not a bucket flag: ${String(words[i])}`);
+    }
+    return flags;
+  };
+
+  const load = async (apply: boolean, deployment: string | undefined, buckets: BucketFlags = TARGET_BUCKETS): Promise<void> => {
     report = undefined;
     error = undefined;
     try {
       report = await loadContent({
         bundleDir: bundle,
-        target: { tables: targetTables(), uploads: target.uploads, content: target.content, deployment: marker, head },
+        target: { tables: targetTables(), uploads: target.uploads, content: target.content, stores, deployment: marker, head },
+        buckets,
         ...(deployment !== undefined ? { deployment } : {}),
         confirm: confirmDeployment,
         apply,
@@ -124,9 +149,13 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   };
 
   const flag = (given: string): string | undefined => (given === '' ? undefined : given);
-  when(/^I load the bundle with --deployment "(.*)"$/, (given: string) => load(false, flag(given)));
-  when(/^I apply the bundle with --deployment "(.*)"$/, (given: string) => load(true, flag(given)));
+  when(/^I load the bundle with --deployment "([^"]*)"$/, (given: string) => load(false, flag(given)));
+  when(/^I apply the bundle with --deployment "([^"]*)"$/, (given: string) => load(true, flag(given)));
   when('I apply the bundle without --deployment', () => load(true, undefined));
+  when(/^I load the bundle with --deployment "(.*)" and the bucket flags "(.*)"$/, (given: string, flags: string) =>
+    load(false, flag(given), bucketFlags(flags)),
+  );
+  when(/^I apply the bundle without --deployment and the bucket flags "(.*)"$/, (flags: string) => load(true, undefined, bucketFlags(flags)));
   when('the target stops failing', () => {
     failOn = undefined;
   });

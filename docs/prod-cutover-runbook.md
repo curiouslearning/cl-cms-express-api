@@ -5,9 +5,11 @@
 >
 > - [ ] (a) `app_content_versions.resolved` keeps the source environment's API origin in every `...Url`, so copied
 >   gameplay documents point at test.
-> - [ ] (b) Nothing ties the object stores (`OBJECT_STORE_DRIVER`, `GCS_CMS_BUCKET`, `GCS_CONTENT_BUCKET`) to the marked
+> - [x] (b) Nothing ties the object stores (`OBJECT_STORE_DRIVER`, `GCS_CMS_BUCKET`, `GCS_CONTENT_BUCKET`) to the marked
 >   database, and the reports do not name them: a load with the `local` driver or the wrong buckets still verifies
->   "ok".
+>   "ok". **Fixed** (Git Issue #105): a load refuses the `local` driver on a marked database and needs
+>   `--uploads-bucket` and `--content-bucket` equal to the configured buckets (and never the source's); every report
+>   names both stores.
 > - [x] (c) The requirement lists (`engine_requirement_versions`, `requirement_activations`) are left behind, so on the
 >   target every app checks as `no-requirements` and the published `assets` differ from the source. **Fixed** (Git
 >   Issue #105): both tables move, after the engines and books.
@@ -39,7 +41,7 @@ Before starting:
 | 1 | **Freeze test**: tell staff authoring stops; no uploads, edits or publishes until step 10. | message to staff | Nobody is editing (ask). | Wait. A change after step 2 is lost on prod. |
 | 2 | **Export test.** | `node dist/db.js copy-export --out <bundle> --exclude-language <qa>...` with test's settings | Exit 0; the report's last line counts rows and files and shows `0 missing`. | Exit 1 with missing files: find out why (a file deleted by hand?). Fix test, or re-run with `--allow-missing` only if the files are truly gone, and note them. Exit 2: wrong folder or language code. |
 | 3 | **Move the bundle** to where the prod command runs (a private bucket or the operator's machine). | `gcloud storage cp -r` | The folder has `bundle.json`. | The load's checksum check catches a broken copy (step 4). |
-| 4 | **Dry run on prod.** | `node dist/db.js copy-load --bundle <bundle> --deployment prod` with prod's settings | Exit 0; `dry run: nothing was written` and the planned rows and files. | 1: the bundle is damaged, copy it again. 5: wrong database or `--deployment`. 6/7: migrate prod with the image test runs. 8: prod is not empty, or a bucket holds other files: stop and find out why. |
+| 4 | **Dry run on prod.** | `node dist/db.js copy-load --bundle <bundle> --deployment prod --uploads-bucket <prod uploads bucket> --content-bucket <prod content bucket>` with prod's settings | Exit 0; `dry run: nothing was written` and the planned rows and files. | 1: the bundle is damaged, copy it again. 5: wrong database or `--deployment`. 6/7: migrate prod with the image test runs. 8: prod is not empty, or a bucket holds other files: stop and find out why. |
 | 5 | **Apply on prod.** | the same with `--apply` | Exit 0; `applied: ...`. | 1 with files listed: the rows were rolled back; fix the cause and run step 5 again (written files are skipped). Another load running: wait for it. |
 | 6 | **Backfill packs** for items older than pack extraction (#50 lists it). | `node dist/db.js backfill-packs --deployment prod --dry-run`, then without `--dry-run` | Exit 0. | See `docs/deploy.md`. |
 | 7 | **Verify.** | `node dist/db.js copy-verify --bundle <bundle> > verify.txt` | Exit 0 and `verify: ok`. Attach `verify.txt` to the cutover record. | Read the `DIFFERS`, `missing` and `differs` lines; do not go on until each is explained. |

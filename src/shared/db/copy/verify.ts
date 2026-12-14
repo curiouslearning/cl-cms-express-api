@@ -2,6 +2,7 @@ import type { ObjectStore } from '@/shared/storage/object-store';
 import { checkBundle, readTableRows, sha256Hex, type StoreName } from './bundle';
 import { MOVED_TABLES, createLanguageResolver } from './copy-plan';
 import { tableDigest } from './digest';
+import { storeLines, type Stores } from './stores';
 import type { CopyTables, Row } from './tables';
 
 /**
@@ -14,6 +15,8 @@ export interface VerifyTarget {
   tables: CopyTables;
   uploads: ObjectStore;
   content: ObjectStore;
+  /** The two stores as the configuration names them (printed in the report). */
+  stores: Stores;
 }
 
 export interface VerifyReport {
@@ -41,7 +44,7 @@ const verdict = (bundle: number, target: number): string => (bundle === target ?
 
 export async function verifyContent({ bundleDir, target }: { bundleDir: string; target: VerifyTarget }): Promise<VerifyReport> {
   const manifest = await checkBundle(bundleDir);
-  const lines: string[] = [`bundle: ${bundleDir} (from ${manifest.source.deployment ?? 'an unmarked database'} at ${manifest.source.head}, ${manifest.createdAt})`];
+  const lines: string[] = [`bundle: ${bundleDir} (from ${manifest.source.deployment ?? 'an unmarked database'} at ${manifest.source.head}, ${manifest.createdAt})`, ...storeLines(target.stores)];
   let differences = 0;
 
   // The target's tables from one snapshot (Git Issue #105, finding (g)).

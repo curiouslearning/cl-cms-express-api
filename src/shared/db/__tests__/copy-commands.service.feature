@@ -8,8 +8,9 @@ Feature: The copy-export, copy-load and copy-verify commands (spec 084, contract
       | command     | args                                                         | flags                                        |
       | copy-export | --out /tmp/b                                                 | out /tmp/b, exclude -, allow missing no      |
       | copy-export | --out /tmp/b --exclude-language qa --exclude-language zz --allow-missing | out /tmp/b, exclude qa zz, allow missing yes |
-      | copy-load   | --bundle /tmp/b                                              | bundle /tmp/b, apply no, deployment -        |
-      | copy-load   | --bundle /tmp/b --apply --deployment prod                    | bundle /tmp/b, apply yes, deployment prod    |
+      | copy-load   | --bundle /tmp/b                                              | bundle /tmp/b, apply no, deployment -, buckets - -        |
+      | copy-load   | --bundle /tmp/b --apply --deployment prod                    | bundle /tmp/b, apply yes, deployment prod, buckets - -    |
+      | copy-load   | --bundle /tmp/b --uploads-bucket u --content-bucket c        | bundle /tmp/b, apply no, deployment -, buckets u c        |
       | copy-verify | --bundle /tmp/b                                              | bundle /tmp/b                                |
 
   Scenario Outline: Wrong flags are a usage error, exit code 2, with the usage line
@@ -25,6 +26,7 @@ Feature: The copy-export, copy-load and copy-verify commands (spec 084, contract
       | copy-load   |                              | --bundle                    |
       | copy-load   | --bundle /tmp/b --apply=yes  | does not take an argument   |
       | copy-load   | --bundle /tmp/b --dry-run    | Unknown option '--dry-run'  |
+      | copy-load   | --bundle /tmp/b --uploads-bucket | argument missing          |
       | copy-verify | --bundle /tmp/b --apply      | Unknown option '--apply'    |
 
   Scenario: The three commands are registered, none limited to local databases
@@ -34,18 +36,19 @@ Feature: The copy-export, copy-load and copy-verify commands (spec 084, contract
     Given a source database marked "test" at head "0033_ui_texts" and an empty target marked "prod" at the same head
     When I run "copy-export" on the source with "--out {bundle} --exclude-language qa"
     Then the command should report "export:"
-    When I run "copy-load" on the target with "--bundle {bundle} --deployment prod"
+    When I run "copy-load" on the target with "--bundle {bundle} --deployment prod --uploads-bucket cms-prod-files --content-bucket cms-prod-content"
     Then the command should report "dry run: nothing was written"
     And the target should hold no row
-    When I run "copy-load" on the target with "--bundle {bundle} --deployment prod --apply"
+    When I run "copy-load" on the target with "--bundle {bundle} --deployment prod --apply --uploads-bucket cms-prod-files --content-bucket cms-prod-content"
     Then the command should report "applied:"
     When I run "copy-verify" on the target with "--bundle {bundle}"
     Then the command should report "verify: ok"
+    And the command should report "uploads store: gcs bucket cms-prod-files"
 
   Scenario: Verify that finds a difference exits 1 with the report
     Given a source database marked "test" at head "0033_ui_texts" and an empty target marked "prod" at the same head
     When I run "copy-export" on the source with "--out {bundle}"
-    And I run "copy-load" on the target with "--bundle {bundle} --deployment prod --apply"
+    And I run "copy-load" on the target with "--bundle {bundle} --deployment prod --apply --uploads-bucket cms-prod-files --content-bucket cms-prod-content"
     And the target uploads store loses "words/w-fr/audio.mp3"
     And I run "copy-verify" on the target with "--bundle {bundle}"
     Then the command should fail with exit code 1 naming "1 difference(s)"
@@ -68,5 +71,5 @@ Feature: The copy-export, copy-load and copy-verify commands (spec 084, contract
 
   Scenario: An unmarked target given --deployment may not be migrated yet (Git Issue #84 review of PR #102)
     Given a source database marked "test" at head "pending" and an empty target marked "none" at the same head
-    When I run "copy-load" on the target with "--bundle {bundle} --deployment prod"
+    When I run "copy-load" on the target with "--bundle {bundle} --deployment prod --uploads-bucket cms-prod-files --content-bucket cms-prod-content"
     Then the command should fail with exit code 5 naming "or not migrated yet"

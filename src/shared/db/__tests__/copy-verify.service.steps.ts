@@ -9,7 +9,7 @@ import { loadContent } from '../copy/load';
 import { createMemoryCopyTables, type Row } from '../copy/tables';
 import { verifyContent, type VerifyReport } from '../copy/verify';
 import { exitCodeOf } from '../exit-codes';
-import { emptyEnvironment, sourceEnvironment, temporaryFolder, type Environment } from './copy-fixtures';
+import { emptyEnvironment, sourceEnvironment, TARGET_BUCKETS, temporaryFolder, type Environment } from './copy-fixtures';
 
 const steps: StepDefinitions = ({ given, when, then }) => {
   let folder: { dir: string; remove: () => void } | undefined;
@@ -36,6 +36,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     await loadContent({
       bundleDir: bundle,
       target: { ...target, deployment: null, head: '0033_ui_texts' },
+      buckets: TARGET_BUCKETS,
       confirm: () => undefined,
       apply: true,
     });

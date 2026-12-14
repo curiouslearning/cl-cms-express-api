@@ -19,6 +19,8 @@ Feature: Load a bundle into another environment, dry run first (spec 084 Story 2
     And the target's public pack files should carry the immutable cache time
     And every moved table's counters should have been moved on
     And the report should say "applied"
+    And the report should say "uploads store: gcs bucket cms-prod-files"
+    And the report should say "content store: gcs bucket cms-prod-content"
 
   Scenario: A target that already holds content is refused
     Given the target's "engines" table holds a row
@@ -92,3 +94,31 @@ Feature: Load a bundle into another environment, dry run first (spec 084 Story 2
     Given the target is not marked
     When I apply the bundle without --deployment
     Then the load should succeed
+
+  Scenario Outline: Stores not meant for the marked target are refused before anything is written (Git Issue #105, finding (b))
+    Given the target's stores are "<stores>"
+    When I load the bundle with --deployment "prod" and the bucket flags "<flags>"
+    Then the load should fail with exit code 5 naming "<message>"
+    And the target should be untouched
+
+    Examples:
+      | stores                                   | flags                                                             | message                                                          |
+      | local data/objects, local data/content   |                                                                   | marked "prod" but its uploads store is the local folder data/objects |
+      | gcs cms-prod-files, gcs cms-prod-content |                                                                   | confirm it with --uploads-bucket cms-prod-files                  |
+      | gcs cms-prod-files, gcs cms-prod-content | --uploads-bucket cms-prod-files                                   | confirm it with --content-bucket cms-prod-content                |
+      | gcs cms-prod-files, gcs cms-prod-content | --uploads-bucket cms-test-files --content-bucket cms-prod-content | --uploads-bucket cms-test-files does not match the configured uploads bucket cms-prod-files |
+      | gcs cms-test-files, gcs cms-prod-content | --uploads-bucket cms-test-files --content-bucket cms-prod-content | the uploads bucket cms-test-files is the one the bundle's files came from |
+
+  Scenario: A bucket flag with local folders is refused (Git Issue #105, finding (b))
+    Given the target is not marked
+    And the target's stores are "local data/objects, local data/content"
+    When I apply the bundle without --deployment and the bucket flags "--uploads-bucket cms-prod-files"
+    Then the load should fail with exit code 5 naming "--uploads-bucket cms-prod-files was given but the uploads store is the local folder data/objects"
+    And the target should be untouched
+
+  Scenario: An unmarked throwaway target may use local folders (Git Issue #105, finding (b))
+    Given the target is not marked
+    And the target's stores are "local data/objects, local data/content"
+    When I apply the bundle without --deployment and the bucket flags ""
+    Then the load should succeed
+    And the report should say "uploads store: local folder data/objects"

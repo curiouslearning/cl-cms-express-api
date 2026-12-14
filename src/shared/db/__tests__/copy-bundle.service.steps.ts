@@ -17,6 +17,7 @@ import {
 import { tableDigest } from '../copy/digest';
 import type { Row } from '../copy/tables';
 import { exitCodeOf } from '../exit-codes';
+import { SOURCE_STORES } from './copy-fixtures';
 
 const steps: StepDefinitions = ({ given, when, then }) => {
   let dir: string;
@@ -40,7 +41,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
       format: BUNDLE_FORMAT,
       version: 2,
       createdAt: '2026-12-11T00:00:00.000Z',
-      source: { deployment: 'test', head: '0033_ui_texts' },
+      source: { deployment: 'test', head: '0033_ui_texts', stores: SOURCE_STORES },
       excludedLanguages: [],
       tables: [{ name: table, rows: rows.length, sha256: written.sha256, digest: written.digest }],
       files: [{ store: 'uploads', key, bytes: file.bytes, contentType: 'audio/mpeg', sha256: file.sha256 }],

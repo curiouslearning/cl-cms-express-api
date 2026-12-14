@@ -1,12 +1,13 @@
 import { parseArgs } from 'node:util';
 import { z } from 'zod';
-import { loadContentStoreConfig } from '@/config/env';
+import { loadContentStoreConfig, loadObjectStoreConfig } from '@/config/env';
 import { assertContentKey } from '@/features/v2-format';
 import type { ObjectStore } from '@/shared/storage/object-store';
 import { createConfiguredObjectStore } from '@/shared/storage/object-store-config';
 import type { Database } from './client';
 import { exportContent, formatExportReport } from './copy/export';
 import { formatLoadReport, loadContent } from './copy/load';
+import { describeStoreConfig, type BucketFlags, type Stores } from './copy/stores';
 import type { CopyTables } from './copy/tables';
 import { createPostgresCopyTables } from './copy/tables.postgres';
 import { verifyContent } from './copy/verify';
@@ -23,7 +24,8 @@ import { UNKNOWN_MIGRATION } from './rollback-plan';
  */
 
 export const COPY_EXPORT_USAGE = 'usage: db copy-export --out <dir> [--exclude-language <code>]... [--allow-missing]';
-export const COPY_LOAD_USAGE = 'usage: db copy-load --bundle <dir> [--apply] [--deployment <name>]';
+export const COPY_LOAD_USAGE =
+  'usage: db copy-load --bundle <dir> [--apply] [--deployment <name>] [--uploads-bucket <name>] [--content-bucket <name>]';
 export const COPY_VERIFY_USAGE = 'usage: db copy-verify --bundle <dir>';
 
 type Options = NonNullable<NonNullable<Parameters<typeof parseArgs>[0]>['options']>;
@@ -69,20 +71,37 @@ export interface CopyLoadFlags {
   bundle: string;
   apply: boolean;
   deployment?: string;
+  /** `--uploads-bucket` and `--content-bucket` (Git Issue #105, finding (b)). */
+  buckets: BucketFlags;
 }
 
 export function parseCopyLoadArgs(args: readonly string[]): CopyLoadFlags {
   const flags = parseFlags(
     args,
-    { bundle: { type: 'string' }, apply: { type: 'boolean' }, deployment: { type: 'string' } },
+    {
+      bundle: { type: 'string' },
+      apply: { type: 'boolean' },
+      deployment: { type: 'string' },
+      'uploads-bucket': { type: 'string' },
+      'content-bucket': { type: 'string' },
+    },
     z.object({
       bundle: folder('--bundle'),
       apply: z.boolean().optional(),
       deployment: z.string().min(1, '--deployment takes the deployment name').optional(),
+      'uploads-bucket': z.string().min(1, '--uploads-bucket takes the bucket name').optional(),
+      'content-bucket': z.string().min(1, '--content-bucket takes the bucket name').optional(),
     }),
     COPY_LOAD_USAGE,
   );
-  return { bundle: flags.bundle, apply: flags.apply === true, ...(flags.deployment !== undefined ? { deployment: flags.deployment } : {}) };
+  const uploads = flags['uploads-bucket'];
+  const content = flags['content-bucket'];
+  return {
+    bundle: flags.bundle,
+    apply: flags.apply === true,
+    ...(flags.deployment !== undefined ? { deployment: flags.deployment } : {}),
+    buckets: { ...(uploads !== undefined ? { uploads } : {}), ...(content !== undefined ? { content } : {}) },
+  };
 }
 
 export function parseCopyVerifyArgs(args: readonly string[]): { bundle: string } {
@@ -112,6 +131,8 @@ export interface CopyCommandDeps {
   confirm?: (marker: string | null, given: string | undefined) => void;
   /** The public content store (default: the one the configuration names, as the API and backfill-packs open it). */
   openContent?: (env: NodeJS.ProcessEnv) => Promise<ObjectStore>;
+  /** The two stores as the configuration names them (default: the uploads and content store settings). */
+  storesOf?: (env: NodeJS.ProcessEnv) => Stores;
   now?: () => Date;
 }
 
@@ -123,6 +144,10 @@ const defaults = {
     throw new Error('copy-load needs the --deployment check (cli.ts passes confirmDeployment)');
   },
   openContent: (env: NodeJS.ProcessEnv) => createConfiguredObjectStore(loadContentStoreConfig(env), { assertKey: assertContentKey }),
+  storesOf: (env: NodeJS.ProcessEnv): Stores => ({
+    uploads: describeStoreConfig(loadObjectStoreConfig(env)),
+    content: describeStoreConfig(loadContentStoreConfig(env)),
+  }),
   now: () => new Date(),
 };
 
@@ -140,7 +165,7 @@ async function headOf(status: (db: Database) => Promise<MigrationStatus>, db: Da
 
 /** `copy-export`: reads only. */
 export function copyExportCommand(deps: CopyCommandDeps = {}): CopyCommand {
-  const { tablesFor, status, deploymentOf, openContent, now } = { ...defaults, ...deps };
+  const { tablesFor, status, deploymentOf, openContent, storesOf, now } = { ...defaults, ...deps };
   return {
     local: false,
     objects: true,
@@ -151,6 +176,7 @@ export function copyExportCommand(deps: CopyCommandDeps = {}): CopyCommand {
         tables: tablesFor(db),
         uploads: objects,
         content: await openContent(env),
+        stores: storesOf(env),
         outDir: flags.out,
         excludeLanguages: flags.excludeLanguages,
         allowMissing: flags.allowMissing,
@@ -164,7 +190,7 @@ export function copyExportCommand(deps: CopyCommandDeps = {}): CopyCommand {
 
 /** `copy-load`: a dry run unless `--apply`. */
 export function copyLoadCommand(deps: CopyCommandDeps = {}): CopyCommand {
-  const { tablesFor, status, deploymentOf, confirm, openContent } = { ...defaults, ...deps };
+  const { tablesFor, status, deploymentOf, confirm, openContent, storesOf } = { ...defaults, ...deps };
   return {
     local: false,
     objects: true,
@@ -186,10 +212,12 @@ export function copyLoadCommand(deps: CopyCommandDeps = {}): CopyCommand {
           tables: tablesFor(db),
           uploads: objects,
           content: await openContent(env),
+          stores: storesOf(env),
           deployment,
           head: await headOf(status, db),
         },
         ...(flags.deployment !== undefined ? { deployment: flags.deployment } : {}),
+        buckets: flags.buckets,
         confirm,
         apply: flags.apply,
       });
@@ -200,13 +228,13 @@ export function copyLoadCommand(deps: CopyCommandDeps = {}): CopyCommand {
 
 /** `copy-verify`: reads only; exit 1 with the report when anything differs. */
 export function copyVerifyCommand(deps: CopyCommandDeps = {}): CopyCommand {
-  const { tablesFor, openContent } = { ...defaults, ...deps };
+  const { tablesFor, openContent, storesOf } = { ...defaults, ...deps };
   return {
     local: false,
     objects: true,
     run: async ({ db, objects, env, args }) => {
       const flags = parseCopyVerifyArgs(args);
-      const report = await verifyContent({ bundleDir: flags.bundle, target: { tables: tablesFor(db), uploads: objects, content: await openContent(env) } });
+      const report = await verifyContent({ bundleDir: flags.bundle, target: { tables: tablesFor(db), uploads: objects, content: await openContent(env), stores: storesOf(env) } });
       const text = report.lines.join('\n');
       if (!report.ok) throw new DbCommandError(`verify found ${String(report.differences)} difference(s) (see the report)`, DB_EXIT.failed, text);
       return text;

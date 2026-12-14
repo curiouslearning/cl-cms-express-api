@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { assertContentKey } from '@/features/v2-format';
 import { createMemoryObjectStore, type ObjectStore } from '@/shared/storage/object-store';
+import type { Stores } from '../copy/stores';
 import { createMemoryCopyTables, type Row } from '../copy/tables';
 
 /**
@@ -85,22 +86,32 @@ export const sourceContent = (): ObjectStore =>
     { assertKey: assertContentKey },
   );
 
+/** What the configuration names (Git Issue #105, finding (b)): the source's and the target's buckets. */
+export const SOURCE_STORES: Stores = { uploads: { driver: 'gcs', name: 'cms-test-files' }, content: { driver: 'gcs', name: 'cms-test-content' } };
+export const TARGET_STORES: Stores = { uploads: { driver: 'gcs', name: 'cms-prod-files' }, content: { driver: 'gcs', name: 'cms-prod-content' } };
+/** The bucket flags that confirm TARGET_STORES. */
+export const TARGET_BUCKETS = { uploads: 'cms-prod-files', content: 'cms-prod-content' };
+
 export interface Environment {
   tables: ReturnType<typeof createMemoryCopyTables>;
   uploads: ObjectStore;
   content: ObjectStore;
+  /** The stores as the configuration describes them. */
+  stores: Stores;
 }
 
 export const sourceEnvironment = (): Environment => ({
   tables: createMemoryCopyTables(sourceRows()),
   uploads: sourceUploads(),
   content: sourceContent(),
+  stores: SOURCE_STORES,
 });
 
 export const emptyEnvironment = (): Environment => ({
   tables: createMemoryCopyTables(),
   uploads: createMemoryObjectStore(),
   content: createMemoryObjectStore({}, { assertKey: assertContentKey }),
+  stores: TARGET_STORES,
 });
 
 /** A fresh temporary folder (`path.join(it, 'bundle')` does not exist yet) and its clean-up. */
