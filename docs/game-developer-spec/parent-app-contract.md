@@ -1,13 +1,13 @@
 ---
 id: parent-app-contract
 title: Reading the published content (Manifest v2) - contract for the parent app
-version: 1.0
-updated: 2026-12-11
+version: 1.1
+updated: 2026-12-14
 ---
 
 # Reading the published content (Manifest v2): contract for the parent app
 
-**Version 1.0 · 2026-12-11** · Companion to the **Curious Learning game developer specification**
+**Version 1.1 · 2026-12-14** · Companion to the **Curious Learning game developer specification**
 (`game-developer-spec`, section 11.8) · Public copy: `GET /api/public/developer-spec/parent-app-contract` · MCP tool:
 `developer_spec_get` with `{ "id": "parent-app-contract" }`
 
@@ -597,6 +597,12 @@ How the parts of the current parent app (`lib/manifest.ts`, `lib/manifestSlots.t
 
 ## Changelog
 
+- **1.1 — 2026-12-14** — After an independent review (Git Issue #87): packs are ordered by `kind`, not by array
+  position (sections 4, 6); what to do when a request fails (section 9.4); the checksum sample's exact bytes and hashes
+  on the page (section 8); a publish still writing makes a language file higher, never lower, a failed publish can
+  leave newer files than the live revision, and `appCount` is informational (sections 3, 9.2, 9.3); `revision` +
+  `publishedAt` as the "last applied" key, language codes are CMS slugs, more app id forms may appear, orderings are by
+  UTF-16 code units, and the icon check moves from MD5 to SHA-256 (sections 3, 5, 7, 9.3, 11, 14).
 - **1.0 — 2026-12-11** — First version: the files, reading order, app ids, the three pack kinds as separate downloads,
   checksums, caching, publish and rollback, stable fields, the informational asset set, samples, and what changes for
   the app.
