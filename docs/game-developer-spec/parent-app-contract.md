@@ -421,8 +421,20 @@ the samples list them engine, core, lang: find each pack by its `kind`, never by
 - The checksums are of the bytes as stored in the bucket, which is what you download. The CMS checked them against the
   storage's own checksum when it stored each file.
 - Check a file **before** you change it on the device (for example before patching the entry page).
-- The sample pack file `static/packs/c0000000-0000-4000-8000-000000000008/files/content/the-cat/book.json` (in the
-  samples folder, section 13) is 30 bytes with the MD5 and SHA-256 shown above. Use it to test your check.
+- To test your check, use the sample pack file
+  `static/packs/c0000000-0000-4000-8000-000000000008/files/content/the-cat/book.json`. These are its exact bytes, 30
+  bytes of UTF-8 with **no trailing newline**:
+
+<!-- bytes: static/packs/c0000000-0000-4000-8000-000000000008/files/content/the-cat/book.json -->
+```text
+{"book":"the-cat","version":1}
+```
+
+  | Check | Value |
+  |---|---|
+  | Size | 30 bytes |
+  | MD5 | `0835fc142036e7eacb5b291bff3eb46d` |
+  | SHA-256 | `807ae8c6cc80ac0457a012ef9df3d05d41ce67bf42d767611ff47580c63e7780` |
 
 ## 9. Caching, a new publish, and how to notice it
 
