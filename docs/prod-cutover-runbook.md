@@ -16,7 +16,9 @@
 >   Issue #105): both tables move, after the engines and books.
 > - [x] (d) `copy-verify` compares row counts and file bytes, not row contents. **Fixed** (Git Issue #105): it also
 >   compares each table's row digest, recorded at export and recomputed on the target.
-> - [ ] (e) The Postgres test seeds about 3 of the 25 moved tables, and no test runs export → load → verify end to end.
+> - [x] (e) The Postgres test seeds about 3 of the 25 moved tables, and no test runs export → load → verify end to end.
+>   **Fixed** (Git Issue #105): the Postgres scenarios put a row in every one of the 27 moved tables and run the three
+>   commands end to end between two databases (`npm run test:db`).
 > - [x] (f) File uploads run inside the database transaction. **Fixed** (Git Issue #105): the files are written
 >   first, create-only, outside any transaction; then the rows in one transaction.
 > - [x] (g) The export reads the tables in separate statements, not from one snapshot. **Fixed** (Git Issue #105):

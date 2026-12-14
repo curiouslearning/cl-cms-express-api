@@ -68,7 +68,7 @@ job runs it on the pull request, and each commit body says so.
   row transaction", "A failed file write leaves no row and a new load completes", "A file written meanwhile with other
   bytes stops the load before any row", and the existing failed-insert scenario checks the message.
   `docs/content-copy.md`: apply, (f) fixed.
-- [ ] T007 [US6] (e) Postgres coverage. `copy.db.feature`: the background inserts rows into every moved table through
+- [X] T007 [US6] (e) Postgres coverage. `copy.db.feature`: the background inserts rows into every moved table through
   the typed Drizzle tables (`copy-db-rows.ts` helper beside the steps), "Every moved table holds rows" asserts it, the
   existing write-back scenarios then cover all 27; new "Export, load and verify end to end between two databases"
   runs the three commands from a source marked `test` to a target marked `prod` with gcs store descriptions, memory
