@@ -487,17 +487,20 @@ the samples list them engine, core, lang: find each pack by its `kind`, never by
    showing what is installed.
 
 - Packs that the live revision uses, or that one of the 10 highest revision numbers uses (failed attempts count among
-  those 10), are not removed from the bucket. Other packs may be removed when staff delete old versions. If a pack file answers 404, fetch `index.json` again: you probably hold an
-  old revision.
+  those 10), are not removed from the bucket. Other packs may be removed when staff delete old versions. If a pack
+  file answers 403 or 404 (a missing object, section 9.4), fetch `index.json` again: you probably hold an old revision.
 
 ### 9.4 When a request fails
 
+A missing file answers **403 or 404**: the deployed buckets let anyone read a known file but not list the bucket, and
+storage then answers a missing file with 403, not 404. Treat both as "not there".
+
 | What happens | What the app does |
 |---|---|
-| `static/v2/index.json` answers 404 | Nothing has been published in this environment yet. Keep the bundled or installed content. |
-| A language file that the index lists answers 404, or does not parse | Keep what you have for that language and try again later. |
+| `static/v2/index.json` answers 403 or 404 | Nothing has been published in this environment yet. Keep the bundled or installed content. |
+| A language file that the index lists answers 403 or 404, or does not parse | Keep what you have for that language and try again later. |
 | Any file answers 5xx or 429 | Back off (wait longer before each retry) and keep what you have. |
-| An app has a `kind`, `orientation` or `userType` value you do not know | Skip that app only. Use the rest of the file. |
+| An app, or one of its packs, has a value you do not know: an app's `orientation` or `userType`, or a pack's `kind` | Skip that app only. Use the rest of the file. |
 
 ## 10. Which fields are stable, and which may grow
 
@@ -598,11 +601,12 @@ How the parts of the current parent app (`lib/manifest.ts`, `lib/manifestSlots.t
 ## Changelog
 
 - **1.1 — 2026-12-14** — After an independent review (Git Issue #87): packs are ordered by `kind`, not by array
-  position (sections 4, 6); what to do when a request fails (section 9.4); the checksum sample's exact bytes and hashes
-  on the page (section 8); a publish still writing makes a language file higher, never lower, a failed publish can
-  leave newer files than the live revision, and `appCount` is informational (sections 3, 9.2, 9.3); `revision` +
-  `publishedAt` as the "last applied" key, language codes are CMS slugs, more app id forms may appear, orderings are by
-  UTF-16 code units, and the icon check moves from MD5 to SHA-256 (sections 3, 5, 7, 9.3, 11, 14).
+  position (sections 4, 6); what to do when a request fails (section 9.4); the checksum sample's exact bytes and
+  hashes on the page (section 8); a missing file answers 403 or 404; a publish still writing makes a language file
+  higher, never lower, a failed publish can leave newer files than the live revision, and `appCount` is informational
+  (sections 3, 9.2, 9.3); `revision` + `publishedAt` as the "last applied" key, language codes are CMS slugs, more app
+  id forms may appear, orderings are by UTF-16 code units, and the icon check moves from MD5 to SHA-256 (sections 3,
+  5, 7, 9.3, 11, 14).
 - **1.0 — 2026-12-11** — First version: the files, reading order, app ids, the three pack kinds as separate downloads,
   checksums, caching, publish and rollback, stable fields, the informational asset set, samples, and what changes for
   the app.
