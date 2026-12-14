@@ -1,3 +1,4 @@
+import type { Database } from '../client';
 /**
  * The content copy's table port (spec 084): rows as plain JSON objects keyed by column name, so the copy moves them
  * exactly whatever their TypeScript shape. Postgres: `tables.postgres.ts`. The memory implementation below serves the
@@ -18,17 +19,25 @@ export type Exclusive<T> = { locked: false } | { locked: true; value: T };
 /** Reads a table's rows inside a snapshot. */
 export type SnapshotRead = (table: string) => Promise<Row[]>;
 
+/** Runs SQL inside the snapshot (the schema head and the deployment marker; review of #106). */
+export type SnapshotSql = Pick<Database, 'execute'>;
+
 export interface CopyTables {
   read: (table: string) => Promise<Row[]>;
   /**
    * Runs `work` with reads that all see one snapshot of the database (Git Issue #105, finding (g)): a write committed
-   * by another session meanwhile is not seen. Reads only.
+   * by another session meanwhile is not seen. Reads only. `sql` runs other queries in the same snapshot.
    */
-  snapshot: <T>(work: (read: SnapshotRead) => Promise<T>) => Promise<T>;
+  snapshot: <T>(work: (read: SnapshotRead, sql: SnapshotSql) => Promise<T>) => Promise<T>;
   count: (table: string) => Promise<number>;
   /** Runs `work` in one transaction holding the copy lock; `{ locked: false }` at once when another run holds it. */
   transaction: <T>(work: (tx: CopyTablesWriter) => Promise<T>) => Promise<Exclusive<T>>;
 }
+
+/** The memory tables' stand-in for a snapshot's SQL executor: they hold no database. */
+const NO_SQL: SnapshotSql = {
+  execute: (() => Promise.reject(new Error('the memory tables run no SQL'))) as unknown as SnapshotSql['execute'],
+};
 
 const clone = (rows: readonly Row[]): Row[] => rows.map((row) => structuredClone(row));
 
@@ -53,15 +62,18 @@ export function createMemoryCopyTables(seed: Readonly<Record<string, readonly Ro
     counterResets,
     reads,
     read: (table) => readIn(null, table),
-    snapshot: <T>(work: (read: SnapshotRead) => Promise<T>): Promise<T> => {
+    snapshot: <T>(work: (read: SnapshotRead, sql: SnapshotSql) => Promise<T>): Promise<T> => {
       snapshots += 1;
       const snapshot = snapshots;
       // The rows as they are now: writes made while `work` runs are not seen.
       const frozen = new Map([...tables].map(([name, rows]) => [name, clone(rows)]));
-      return work((table) => {
-        reads.push({ table, snapshot });
-        return Promise.resolve(clone(frozen.get(table) ?? []));
-      });
+      return work(
+        (table) => {
+          reads.push({ table, snapshot });
+          return Promise.resolve(clone(frozen.get(table) ?? []));
+        },
+        NO_SQL,
+      );
     },
     count,
     transaction: async <T>(work: (tx: CopyTablesWriter) => Promise<T>): Promise<Exclusive<T>> => {

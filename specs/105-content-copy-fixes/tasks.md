@@ -100,7 +100,7 @@ UISPEC is unchanged (no screen changes).
   marker; the verify the same. Scenarios in `copy-load`, `copy-verify` and `copy-commands`.
 - [X] T014 (R4, R5) The load: the unknown-commit advice names the tables and the "another load is running" case; an
   existing file is compared on content type and Cache-Control too. Scenarios in `copy-load`.
-- [ ] T015 (R8) The export reads the schema head and the deployment marker inside its read snapshot. Scenarios in
+- [X] T015 (R8) The export reads the schema head and the deployment marker inside its read snapshot. Scenarios in
   `copy-plan` (memory port) and `copy-commands`.
 - [ ] T016 (R9) A `local` store is refused whenever the bundle's source kept that store in GCS. Scenarios in
   `copy-load`.

@@ -5,7 +5,7 @@ import { BUNDLE_VERSION, writeBundleFile, writeManifest, writeTableFile, type Bu
 import { resolvedUrls, urlsOutsideBase } from './api-base';
 import { MOVED_TABLES, createLanguageResolver, iconKey, packPrefix } from './copy-plan';
 import { storeLines, type Stores } from './stores';
-import type { CopyTables, Row } from './tables';
+import type { CopyTables, Row, SnapshotSql } from './tables';
 
 /**
  * `copy-export` (spec 084 Story 1): reads the moved tables and the files they point to, and writes a bundle. Reads only:
@@ -28,8 +28,17 @@ export interface ExportOptions {
   excludeLanguages: readonly string[];
   /** List missing files in the bundle instead of failing. */
   allowMissing: boolean;
-  source: { deployment: string | null; head: string };
+  /**
+   * The source's deployment marker and schema head, or how to read them inside the read snapshot (review of #106), so
+   * they describe the same moment as the rows.
+   */
+  source: SourceFacts | ((sql: SnapshotSql) => Promise<SourceFacts>);
   now: () => Date;
+}
+
+export interface SourceFacts {
+  deployment: string | null;
+  head: string;
 }
 
 export interface ExportReport {
@@ -92,10 +101,11 @@ export async function exportContent(options: ExportOptions): Promise<ExportRepor
     throw new DbCommandError(`the output folder ${outDir} is not empty; give a new folder`, DB_EXIT.usage);
   }
   // Every moved table from one snapshot (Git Issue #105, finding (g)); the files are read after it closes.
-  const snapshot = await tables.snapshot(async (read) => {
+  const { facts, rows: snapshot } = await tables.snapshot(async (read, sql) => {
+    const facts = typeof source === 'function' ? await source(sql) : source;
     const rows = new Map<string, Row[]>();
     for (const table of MOVED_TABLES) rows.set(table.name, await read(table.name));
-    return rows;
+    return { facts, rows };
   });
   const codes = new Set((snapshot.get('languages') ?? []).map((row) => row['code']));
   const unknown = excluded.filter((code) => !codes.has(code));
@@ -171,7 +181,7 @@ export async function exportContent(options: ExportOptions): Promise<ExportRepor
     format: 'cl-cms-content-bundle',
     version: BUNDLE_VERSION,
     createdAt: now().toISOString(),
-    source: { ...source, stores: described, apiBase: apiBase ?? null },
+    source: { ...facts, stores: described, apiBase: apiBase ?? null },
     excludedLanguages: excluded,
     tables: manifestTables,
     files,

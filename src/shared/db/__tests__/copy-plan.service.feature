@@ -56,3 +56,8 @@ Feature: The content copy plan and its table port (spec 084, Git Issue #84)
     And a snapshot reads the "languages" table
     Then the snapshot should have read 2 rows
     And the read log should show 1 read in snapshot 1
+
+  Scenario: A memory snapshot runs no SQL (Git Issue #105, review of #106)
+    Given memory copy tables
+    When a snapshot runs a SQL statement
+    Then it should fail naming "the memory tables run no SQL"

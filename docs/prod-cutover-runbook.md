@@ -22,7 +22,8 @@
 > - [x] (f) File uploads run inside the database transaction. **Fixed** (Git Issue #105): the files are written
 >   first, create-only, outside any transaction; then the rows in one transaction.
 > - [x] (g) The export reads the tables in separate statements, not from one snapshot. **Fixed** (Git Issue #105):
->   the export reads every moved table in one read-only, repeatable-read snapshot, in UTC.
+>   the export reads the schema head, the deployment marker and every moved table in one read-only, repeatable-read
+>   snapshot, in UTC.
 > - [x] (h) The runbook lacks the container command with a bundle volume, the API restart after the load, an undo, and
 >   what to do when the commit's outcome is unknown (the ambiguous-commit case). **Fixed** (Git Issue #105): see
 >   "Running the commands", steps 4a and 5a, "When the commit's outcome is unknown" and "Undo" below.

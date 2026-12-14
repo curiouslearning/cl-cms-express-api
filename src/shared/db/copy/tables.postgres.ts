@@ -1,7 +1,7 @@
 import { sql, type SQL } from 'drizzle-orm';
 import type { Database } from '../client';
 import { MOVED_TABLES } from './copy-plan';
-import type { CopyTables, CopyTablesWriter, Exclusive, Row, SnapshotRead } from './tables';
+import type { CopyTables, SnapshotSql, CopyTablesWriter, Exclusive, Row, SnapshotRead } from './tables';
 
 /**
  * The content copy's tables on Postgres (spec 084, research R1 to R3). Generic over the moved tables: rows are read
@@ -65,11 +65,11 @@ const readIn = async (db: Executor, table: string): Promise<Row[]> => {
  * row digests of source and target compare (finding (d)).
  */
 function snapshotOf(db: Database) {
-  return <T>(work: (read: SnapshotRead) => Promise<T>): Promise<T> =>
+  return <T>(work: (read: SnapshotRead, sql: SnapshotSql) => Promise<T>): Promise<T> =>
     db.transaction(
       async (tx) => {
         await tx.execute(sql`set local time zone 'UTC'`);
-        return work((table) => readIn(tx, table));
+        return work((table) => readIn(tx, table), tx);
       },
       { isolationLevel: 'repeatable read', accessMode: 'read only' },
     );

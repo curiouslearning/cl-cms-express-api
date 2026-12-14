@@ -146,6 +146,9 @@ export function parseCopyVerifyArgs(args: readonly string[]): { bundle: string; 
 /** The API base: `--api-base`, else PUBLIC_API_BASE of the settings the command runs with. */
 const apiBaseOf = (flag: string | undefined, env: NodeJS.ProcessEnv): string | undefined => flag ?? loadPublicApiBase(env);
 
+/** What the head and marker queries need: a database or a transaction (the export's read snapshot). */
+type SqlExecutor = Pick<Database, 'execute'>;
+
 /** What a copy command runs with (the db command context of `cli.ts`, structurally). */
 export interface CopyCommandContext {
   db: Database;
@@ -163,8 +166,8 @@ export interface CopyCommand {
 export interface CopyCommandDeps {
   /** The copy port over the database (default: Postgres). */
   tablesFor?: (db: Database) => CopyTables;
-  status?: (db: Database) => Promise<MigrationStatus>;
-  deploymentOf?: (db: Database) => Promise<string | null>;
+  status?: (db: SqlExecutor) => Promise<MigrationStatus>;
+  deploymentOf?: (db: SqlExecutor) => Promise<string | null>;
   /** The `--deployment` check of the db commands (`confirmDeployment` in `cli.ts`). */
   confirm?: (marker: string | null, given: string | undefined) => void;
   /** The public content store (default: the one the configuration names, as the API and backfill-packs open it). */
@@ -190,7 +193,7 @@ const defaults = {
 };
 
 /** This image's head, or a refusal: 6 when the database has a migration this image does not know, 7 when one is pending. */
-async function headOf(status: (db: Database) => Promise<MigrationStatus>, db: Database): Promise<string> {
+async function headOf(status: (db: SqlExecutor) => Promise<MigrationStatus>, db: SqlExecutor): Promise<string> {
   const current = await status(db);
   if (current.head === UNKNOWN_MIGRATION) {
     throw new DbCommandError('the database has a migration this image does not know (a newer image applied it); use that image', DB_EXIT.unknownMigration);
@@ -209,7 +212,6 @@ export function copyExportCommand(deps: CopyCommandDeps = {}): CopyCommand {
     objects: true,
     run: async ({ db, objects, env, args }) => {
       const flags = parseCopyExportArgs(args);
-      const head = await headOf(status, db);
       const report = await exportContent({
         tables: tablesFor(db),
         uploads: objects,
@@ -219,7 +221,8 @@ export function copyExportCommand(deps: CopyCommandDeps = {}): CopyCommand {
         outDir: flags.out,
         excludeLanguages: flags.excludeLanguages,
         allowMissing: flags.allowMissing,
-        source: { deployment: await deploymentOf(db), head },
+        // Read inside the export's read snapshot, so they describe the same moment as the rows (review of #106).
+        source: async (sql) => ({ head: await headOf(status, sql), deployment: await deploymentOf(sql) }),
         now,
       });
       return formatExportReport(report);

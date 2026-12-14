@@ -2,6 +2,7 @@ import path from 'node:path';
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
 import { featurePath } from '@test/support/test-app';
 import { DB_COMMANDS, confirmDeployment } from '../cli';
+import type { CopyTables } from '../copy/tables';
 import type { Database } from '../client';
 import {
   copyExportCommand,
@@ -83,6 +84,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
       folder = temporaryFolder();
       bundle = path.join(folder.dir, 'bundle');
       databases.clear();
+      factReads.length = 0;
       databases.set('source', { env: sourceEnvironment(), marker: sourceMarker, head });
       // "none": an unmarked target (never migrated, or migrated without CMS_DEPLOYMENT).
       databases.set('target', { env: emptyEnvironment(), marker: targetMarker === 'none' ? null : targetMarker, head });
@@ -90,16 +92,35 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   );
 
   /** The databases are stand-ins: every dependency that would touch one is injected. */
-  const fakeDb = (name: string): Database => ({ name }) as unknown as Database;
-  const of = (db: Database): { env: Environment; marker: string | null; head: string } => {
-    const entry = databases.get((db as unknown as { name: string }).name);
+  const fakeDb = (name: string, inSnapshot = false): Database => ({ name, inSnapshot }) as unknown as Database;
+  type Fake = { name: string; inSnapshot: boolean };
+  const of = (db: Pick<Database, 'execute'>): { env: Environment; marker: string | null; head: string } => {
+    const entry = databases.get((db as unknown as Fake).name);
     if (!entry) throw new Error('unknown database');
     return entry;
   };
+  /** What read the head and the marker: `<what> <database> <in or outside the snapshot>`. */
+  const factReads: string[] = [];
+  const recordRead = (what: string, db: Pick<Database, 'execute'>): void => {
+    const fake = db as unknown as Fake;
+    factReads.push(`${what} ${fake.name} ${fake.inSnapshot ? 'inside' : 'outside'}`);
+  };
+  /** The memory tables, their snapshot handing the work a stand-in for the snapshot's SQL executor. */
+  const tablesOf = (db: Database): CopyTables => {
+    const tables = of(db).env.tables;
+    const name = (db as unknown as Fake).name;
+    return { ...tables, snapshot: (work) => tables.snapshot((read) => work(read, fakeDb(name, true))) };
+  };
   const deps: CopyCommandDeps = {
-    tablesFor: (db) => of(db).env.tables,
-    status: (db) => Promise.resolve(statusAt(of(db).head)),
-    deploymentOf: (db) => Promise.resolve(of(db).marker),
+    tablesFor: tablesOf,
+    status: (db) => {
+      recordRead('head', db);
+      return Promise.resolve(statusAt(of(db).head));
+    },
+    deploymentOf: (db) => {
+      recordRead('marker', db);
+      return Promise.resolve(of(db).marker);
+    },
     confirm: confirmDeployment,
     now: () => new Date('2026-12-11T09:00:00.000Z'),
   };
@@ -130,6 +151,10 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     /^I run "(copy-export|copy-load|copy-verify)" on the (source|target) with "([^"]*)" and PUBLIC_API_BASE "([^"]*)"$/,
     (command: keyof typeof commands, where: string, line: string, base: string) => run(command, where, line, { PUBLIC_API_BASE: base }),
   );
+
+  then("the source's schema head and deployment marker should have been read inside the read snapshot", () => {
+    expect(factReads.filter((entry) => entry.includes(' source '))).toEqual(['head source inside', 'marker source inside']);
+  });
 
   when(/^the target uploads store loses "(.*)"$/, async (key: string) => {
     await databases.get('target')?.env.uploads.delete(key);

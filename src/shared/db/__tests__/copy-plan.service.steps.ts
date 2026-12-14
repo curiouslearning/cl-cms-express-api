@@ -1,4 +1,4 @@
-import { getTableName, isTable } from 'drizzle-orm';
+import { getTableName, isTable, sql } from 'drizzle-orm';
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
 import * as schema from '@/shared/db/schema';
 import { featurePath } from '@test/support/test-app';
@@ -93,6 +93,20 @@ const steps: StepDefinitions = ({ given, when, then }) => {
 
   when(/^a snapshot reads the "(.*)" table$/, async (table: string) => {
     snapshotRows = await tables.snapshot((read) => read(table));
+  });
+
+  let sqlError: unknown;
+  when('a snapshot runs a SQL statement', async () => {
+    sqlError = undefined;
+    try {
+      await tables.snapshot((_read, inSnapshot) => inSnapshot.execute(sql`select 1`));
+    } catch (thrown: unknown) {
+      sqlError = thrown;
+    }
+  });
+
+  then(/^it should fail naming "(.*)"$/, (text: string) => {
+    expect((sqlError as Error).message).toContain(text);
   });
 
   then(/^the snapshot should have read (\d+) rows$/, (count: string) => {

@@ -85,3 +85,9 @@ Feature: The copy-export, copy-load and copy-verify commands (spec 084, contract
     Then the command should fail with exit code 2 naming "a marked target needs --api-base"
     When I run "copy-verify" on the target with "--bundle {bundle}" and PUBLIC_API_BASE "https://prod.example.org"
     Then the command should fail with exit code 2 naming "a marked target needs --api-base"
+
+  Scenario: The export reads the schema head and the deployment marker inside its read snapshot (Git Issue #105, review of #106)
+    Given a source database marked "test" at head "0033_ui_texts" and an empty target marked "prod" at the same head
+    When I run "copy-export" on the source with "--out {bundle} --api-base https://test.example.org"
+    Then the command should report "export:"
+    And the source's schema head and deployment marker should have been read inside the read snapshot
