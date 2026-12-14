@@ -1,7 +1,7 @@
 # PRD — Curious Learning CMS
 
 **Status:** v0.11 (requirements rules) · **Last updated:** 2026-12-11
-**Trace targets:** DEVSPEC v0.11 · UISPEC v0.1 · TESTSPEC v0.12
+**Trace targets:** DEVSPEC v0.12 · UISPEC v0.1 · TESTSPEC v0.13
 
 This document is the source of truth for why the Curious Learning CMS exists, who uses it and what it must do. It
 covers the whole product: the API (`cl-cms-express-api`) and the web app (`cl-cms-react-app`). Behaviour in detail is
