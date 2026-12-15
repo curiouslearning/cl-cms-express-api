@@ -40,7 +40,7 @@ Feature: An AI client reads the game developer spec through MCP (CLT-131, FR-009
     Given an "upload" token owned by a "contributor"
     When I call the tool "developer_spec_get" with {"id":"parent-app-contract"}
     Then the result "id" equals "parent-app-contract"
-    And the result "version" equals "1.0"
+    And the result "version" equals "1.1"
     And the result "url" equals "https://api.example.org/api/public/developer-spec/parent-app-contract"
     And the result "markdown" is the text of GET "/api/public/developer-spec/parent-app-contract"
     And the result "markdown" contains "static/v2/index.json"

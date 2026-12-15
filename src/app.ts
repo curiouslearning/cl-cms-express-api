@@ -828,10 +828,13 @@ export function createAppWithCms(deps: AppDeps, extra: { extraMounts?: Mount[] }
   const trustedOrigin = requireTrustedOrigin({ cors, publicApiBase: deps.publicApiBase });
   // Sessions are renewed on use (spec 070): any API request that is a session request, before its mount's guards.
   // A bearer or test-header request is not one (those strategies decide first), and sign-in/out set their own cookie.
+  // Public mounts never renew (Git Issue #70 review): their responses may be any-origin and cached, and must not carry a
+  // Set-Cookie. `/api/me`, which the web app reads on load, is the one public mount that does.
+  const noRenewalPaths = mounts.filter((mount) => mount.access === 'public' && mount.path !== '/api/me').map((mount) => mount.path);
   app.use(async (req, res, next) => {
     const sessionRequest =
       isUnder(req.path, '/api') &&
-      !isUnder(req.path, '/api/session') &&
+      !noRenewalPaths.some((path) => isUnder(req.path, path)) &&
       req.header('authorization') === undefined &&
       (deps.testIdentity === undefined || req.header(MOCK_USER_HEADER) === undefined);
     if (sessionRequest) await cms.sessionRenewal(req, res, next);

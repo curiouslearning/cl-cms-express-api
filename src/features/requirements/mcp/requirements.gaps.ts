@@ -12,7 +12,7 @@ export interface GameApp {
 
 type Failure = CheckedRule['failures'][number];
 
-export interface GapRule extends Omit<CheckedRule, 'failures' | 'allMustPass' | 'replaces'> {
+export interface GapRule extends Omit<CheckedRule, 'failures' | 'replaces'> {
   failing: Omit<Failure, 'id'>[];
   failingTotal: number;
   failingTruncated: boolean;
@@ -41,7 +41,7 @@ export interface Gaps {
  */
 export function toGaps(check: CheckResult, app: GameApp | null, max: number): Gaps {
   const open = check.rules.filter((rule) => rule.status !== 'complete');
-  const rules = open.map(({ failures, allMustPass: _allMustPass, replaces: _replaces, ...rule }): GapRule => ({
+  const rules = open.map(({ failures, replaces: _replaces, ...rule }): GapRule => ({
     ...rule,
     failing: failures.slice(0, max).map(({ key, text, failed }) => ({ key, text, failed })),
     failingTotal: failures.length,

@@ -1,38 +1,62 @@
 #!/usr/bin/env bash
 # Builds the server and proves the built artefact boots (constitution Principle VI; spec 074): starts
 # `node dist/server.js` on the in-memory data source, with the image's NODE_ENV=production, waits until /health/live
-# and then /health/ready answer 200, stops it with SIGTERM and requires a clean exit (0). Run from the repository root
-# after `npm ci`; the gates job runs it in place of a plain `npm run build`, so CI still builds once.
+# and then /health/ready answer 200, requires it to be still running, stops it with SIGTERM and requires a clean exit (0)
+# within BOOT_CHECK_STOP_SECONDS (else SIGKILL and fail). Run from the repository root after `npm ci`; the gates job
+# runs it in place of a plain `npm run build`, so CI still builds once.
 #
 #   boot-check.sh
 #
 # Settings: BOOT_CHECK_PORT (default 5719), BOOT_CHECK_TIMEOUT_SECONDS (default 60, for both paths together; the
-# check gives up after at least that many seconds and less than one more).
+# check gives up after at least that many seconds and less than one more), BOOT_CHECK_STOP_SECONDS (default 15: how
+# long the server has to exit after SIGTERM).
 set -euo pipefail
 script_dir=$(dirname "${BASH_SOURCE[0]}")
 . "$script_dir/lib.sh"
 # dist/server.js, docs/game-developer-spec and data/ are read relative to the repository root.
 cd "$script_dir/../.."
 
-[[ $# -eq 0 ]] || die 'usage: boot-check.sh (settings: BOOT_CHECK_PORT, BOOT_CHECK_TIMEOUT_SECONDS)'
+[[ $# -eq 0 ]] || die 'usage: boot-check.sh (settings: BOOT_CHECK_PORT, BOOT_CHECK_TIMEOUT_SECONDS, BOOT_CHECK_STOP_SECONDS)'
 port=${BOOT_CHECK_PORT:-5719}
 timeout=${BOOT_CHECK_TIMEOUT_SECONDS:-60}
+stop_timeout=${BOOT_CHECK_STOP_SECONDS:-15}
 [[ $port =~ ^[1-9][0-9]*$ ]] || die "BOOT_CHECK_PORT must be a positive integer: $port"
 ((${#port} <= 5 && port <= 65535)) || die "BOOT_CHECK_PORT must be a port number (1 to 65535): $port"
 [[ $timeout =~ ^[1-9][0-9]*$ ]] || die "BOOT_CHECK_TIMEOUT_SECONDS must be a positive integer: $timeout"
+[[ $stop_timeout =~ ^[1-9][0-9]*$ ]] || die "BOOT_CHECK_STOP_SECONDS must be a positive integer: $stop_timeout"
 
 npm run build
 
 tmp=$(mktemp -d)
 server_pid=''
+stop_error=''
 
-# Sends SIGTERM and returns the server's exit code.
+# Stops the server: it must still be running, then gets SIGTERM and $stop_timeout seconds to exit with 0 (else
+# SIGKILL). Returns 1 with the reason in $stop_error when any of that fails.
 stop_server() {
-  local status=0
-  kill -TERM "$server_pid" 2>/dev/null || true
-  wait "$server_pid" || status=$?
+  local pid=$server_pid status=0 stop_deadline
   server_pid=''
-  return "$status"
+  if ! kill -0 "$pid" 2>/dev/null; then
+    wait "$pid" 2>/dev/null || true
+    stop_error='the server had already exited before it was stopped'
+    return 1
+  fi
+  kill -TERM "$pid" 2>/dev/null || true
+  stop_deadline=$((SECONDS + stop_timeout))
+  while kill -0 "$pid" 2>/dev/null; do
+    if ((SECONDS > stop_deadline)); then
+      kill -KILL "$pid" 2>/dev/null || true
+      wait "$pid" 2>/dev/null || true
+      stop_error="the server did not stop within ${stop_timeout}s of SIGTERM"
+      return 1
+    fi
+    sleep 0.1
+  done
+  wait "$pid" || status=$?
+  if ((status != 0)); then
+    stop_error="the server did not shut down cleanly (exit $status)"
+    return 1
+  fi
 }
 
 cleanup() {
@@ -79,7 +103,5 @@ wait_for() {
 wait_for /health/live
 wait_for /health/ready
 
-status=0
-stop_server || status=$?
-[[ $status -eq 0 ]] || fail "the server did not shut down cleanly (exit $status)"
+stop_server || fail "$stop_error"
 echo 'boot check passed'

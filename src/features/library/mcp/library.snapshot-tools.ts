@@ -1,4 +1,4 @@
-import { defineTool, type RegisteredTool } from '@/features/mcp';
+import { defineTool, mayCall, type RegisteredTool } from '@/features/mcp';
 import { NotFoundError } from '@/shared/http/errors';
 import {
   createSnapshotInputSchema,
@@ -12,6 +12,9 @@ import { requireLanguage, type LibraryToolDeps } from './library.tool-support';
 
 const READ = { readOnlyHint: true, destructiveHint: false, idempotentHint: true } as const;
 
+/** The author is shown to editors only, as on REST: an `edit` token whose owner has an editor role (the registry's rule). */
+const showsAuthor = (ctx: Parameters<typeof mayCall>[0]): boolean => mayCall(ctx, 'edit');
+
 /** The snapshot tools: the two reads and `library_create_snapshot`. */
 export function snapshotTools(deps: LibraryToolDeps): RegisteredTool[] {
   const { snapshots } = deps.library;
@@ -20,27 +23,27 @@ export function snapshotTools(deps: LibraryToolDeps): RegisteredTool[] {
       name: 'library_list_snapshots',
       title: 'List library snapshots',
       description:
-        'The immutable snapshots of a language library, newest first, with their per-type counts. The author (createdBy) is shown only to an edit token; an upload token sees null.',
+        'The immutable snapshots of a language library, newest first, with their per-type counts. The author (createdBy) is shown only to an edit token whose owner has an editor role; an upload token, or an edit token owned by a contributor, sees null.',
       inputSchema: pageInputSchema,
       outputSchema: snapshotPageSchema,
       annotations: READ,
       requires: 'read',
       handler: async (ctx, input) => {
         await requireLanguage(deps, input.language);
-        return snapshots.list(input.language, input.limit, input.offset, ctx.permission === 'edit');
+        return snapshots.list(input.language, input.limit, input.offset, showsAuthor(ctx));
       },
     }),
     defineTool({
       name: 'library_get_snapshot',
       title: 'Get a library snapshot',
       description:
-        'One snapshot with every item (asset id, type, key, text, fingerprints). Name it by id, or ask for the latest of a language with {"latest": true, "language": "sw"}.',
+        'One snapshot with every item (asset id, type, key, text, fingerprints). Name it by id, or ask for the latest of a language with {"latest": true, "language": "sw"}. createdBy as in library_list_snapshots.',
       inputSchema: getSnapshotInputSchema,
       outputSchema: snapshotDetailSchema,
       annotations: READ,
       requires: 'read',
       handler: async (ctx, input) => {
-        const showAuthor = ctx.permission === 'edit';
+        const showAuthor = showsAuthor(ctx);
         if (input.id !== undefined) return snapshots.get(input.id, showAuthor);
         if (input.language === undefined) throw new NotFoundError('No snapshot named');
         await requireLanguage(deps, input.language);

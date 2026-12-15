@@ -81,7 +81,18 @@ try {
   process.exit(1);
 }
 
-const server = app.listen(env.PORT, () => {
+// Express 5 passes a listen error (port in use, no permission) to this callback: stop with exit 1 rather than log
+// "server listening" and run with no socket (Git Issue #74).
+const server = app.listen(env.PORT, (error?: Error) => {
+  if (error) {
+    logger.error('start-up failed', { err: `cannot listen on port ${String(env.PORT)}: ${error.message}` });
+    // As the other start-up failures do: close the database pool, then stop.
+    void (async () => {
+      await database?.close();
+      process.exit(1);
+    })();
+    return;
+  }
   logger.info('server listening', {
     port: env.PORT,
     nodeEnv: env.NODE_ENV,

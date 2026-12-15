@@ -1,5 +1,22 @@
 # Prod cutover runbook: content from test to prod
 
+> **Not yet cleared to run against production.** An independent review (Git Issue #84) found the problems below.
+> Until each is fixed or accepted in writing, use these tools only for trials into throwaway databases and buckets.
+>
+> - [ ] (a) `app_content_versions.resolved` keeps the source environment's API origin in every `...Url`, so copied
+>   gameplay documents point at test.
+> - [ ] (b) Nothing ties the object stores (`OBJECT_STORE_DRIVER`, `GCS_CMS_BUCKET`, `GCS_CONTENT_BUCKET`) to the marked
+>   database, and the reports do not name them: a load with the `local` driver or the wrong buckets still verifies
+>   "ok".
+> - [ ] (c) The requirement lists (`engine_requirement_versions`, `requirement_activations`) are left behind, so on the
+>   target every app checks as `no-requirements` and the published `assets` differ from the source.
+> - [ ] (d) `copy-verify` compares row counts and file bytes, not row contents.
+> - [ ] (e) The Postgres test seeds about 3 of the 25 moved tables, and no test runs export → load → verify end to end.
+> - [ ] (f) File uploads run inside the database transaction.
+> - [ ] (g) The export reads the tables in separate statements, not from one snapshot.
+> - [ ] (h) The runbook lacks the container command with a bundle volume, the API restart after the load, an undo, and
+>   what to do when the commit's outcome is unknown (the ambiguous-commit case).
+
 Spec 084 (Git Issue #84, task M3 of the Cutover Plan's Data migration tab). Done once, by a person, after prod exists
 (#50). The tools and the verify report are described in `docs/content-copy.md`; read it first.
 

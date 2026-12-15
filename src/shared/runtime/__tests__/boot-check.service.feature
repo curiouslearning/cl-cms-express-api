@@ -62,6 +62,20 @@ Feature: CI boot check of the built server
     When the boot check runs
     Then it should fail saying "the server did not shut down cleanly (exit 1)"
 
+  Scenario: A server that exits by itself after answering both checks fails the check (Git Issue #74 review)
+    Given the server exits with 0 after answering "/health/ready"
+    When the boot check runs
+    Then it should fail saying "the server had already exited before it was stopped"
+    And no temporary files should remain
+
+  Scenario: A server that ignores SIGTERM is killed and fails the check (Git Issue #74 review)
+    Given the server ignores SIGTERM
+    And "BOOT_CHECK_STOP_SECONDS" is "1"
+    When the boot check runs
+    Then it should fail saying "the server did not stop within 1s of SIGTERM"
+    And the server should have been stopped with SIGTERM
+    And no temporary files should remain
+
   Scenario Outline: Invalid settings are refused before building
     Given "<variable>" is "<value>"
     When the boot check runs
@@ -72,6 +86,7 @@ Feature: CI boot check of the built server
       | variable                   | value |
       | BOOT_CHECK_PORT            | http  |
       | BOOT_CHECK_TIMEOUT_SECONDS | 0     |
+      | BOOT_CHECK_STOP_SECONDS    | soon  |
 
   Scenario: A port above 65535 is refused before building
     Given "BOOT_CHECK_PORT" is "70000"

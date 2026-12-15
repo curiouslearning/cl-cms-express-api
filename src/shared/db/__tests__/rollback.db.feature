@@ -39,16 +39,16 @@ Feature: Rolling migrations back on Postgres (spec 016)
 
   Scenario: Guarded objects that hold no data need no flag (a seeded database without its spec 017 rows, rolled back to 0011)
     Given the database is migrated and seeded
+    And the token ends are removed
     And the users are removed
-    And the MCP tokens are removed
     And the seeded schema versions and activations are removed
     When I roll back to "0011_apps"
     Then the status head should be "0011_apps"
 
   Scenario: A seeded database rolls back past 0014 only with data loss allowed (spec 017, research R15)
     Given the database is migrated and seeded
+    And the token ends are removed
     And the users are removed
-    And the MCP tokens are removed
     When I roll back to "0013_session-profile"
     Then it should be refused with exit code 3 and "column apps.active_schema_id (0014_schema_builder)"
     And the refusal should mention "table app_schema_versions (0014_schema_builder)"
@@ -62,16 +62,16 @@ Feature: Rolling migrations back on Postgres (spec 016)
 
   Scenario: An untouched 0021 rolls back without the flag (its guards name the defaults)
     Given the database is migrated and seeded
+    And the token ends are removed
     And the users are removed
-    And the MCP tokens are removed
     When I roll back to "0020_library_snapshots"
     Then the report should be "rolled back 0035_language-status-draft, 0034_session-token-expiry, 0033_ui_texts, 0032_app_engine_link, 0031_user_ids, 0030_revision_rollback_of, 0029_pending_pack_deletions, 0028_library_file_sizes, 0027_revisions, 0026_requirements, 0025_language_app_overrides, 0024_engine_cacheable, 0023_content_item_pack_stats, 0022_mcp_oauth, 0021_language-status; head is now 0020_library_snapshots"
     And the status head should be "0020_library_snapshots"
 
   Scenario: Once Claude has registered, rolling 0022 back needs the flag (spec 025)
     Given the database is migrated and seeded
+    And the token ends are removed
     And the users are removed
-    And the MCP tokens are removed
     And an OAuth client "c-1" is registered
     When I roll back to "0021_language-status"
     Then it should be refused with exit code 3 and "table mcp_oauth_clients (0022_mcp_oauth)"
@@ -82,8 +82,8 @@ Feature: Rolling migrations back on Postgres (spec 016)
 
   Scenario: Once an upload recorded its pack, rolling 0023 back needs the flag (spec 028)
     Given the database is migrated and seeded
+    And the token ends are removed
     And the users are removed
-    And the MCP tokens are removed
     And a content item records an extracted pack of 1200 bytes
     When I roll back to "0022_mcp_oauth"
     Then it should be refused with exit code 3 and "column content_items.pack_bytes (0023_content_item_pack_stats)"
@@ -94,15 +94,15 @@ Feature: Rolling migrations back on Postgres (spec 016)
 
   Scenario: An untouched 0024 and 0025 roll back without the flag (spec 029: a default-aware guard, empty overrides)
     Given the database is migrated and seeded
+    And the token ends are removed
     And the users are removed
-    And the MCP tokens are removed
     When I roll back to "0023_content_item_pack_stats"
     Then the report should be "rolled back 0035_language-status-draft, 0034_session-token-expiry, 0033_ui_texts, 0032_app_engine_link, 0031_user_ids, 0030_revision_rollback_of, 0029_pending_pack_deletions, 0028_library_file_sizes, 0027_revisions, 0026_requirements, 0025_language_app_overrides, 0024_engine_cacheable; head is now 0023_content_item_pack_stats"
 
   Scenario: An engine with caching turned off makes the rollback of 0024 need the flag (spec 029)
     Given the database is migrated and seeded
+    And the token ends are removed
     And the users are removed
-    And the MCP tokens are removed
     And the engine "ftm" is not cacheable
     When I roll back to "0023_content_item_pack_stats"
     Then it should be refused with exit code 3 and "column engines.cacheable (0024_engine_cacheable)"
@@ -113,7 +113,7 @@ Feature: Rolling migrations back on Postgres (spec 016)
 
   Scenario: An app linked to its engine makes the rollback of 0032 need the flag (spec 040, SC-004)
     Given the database is migrated and seeded
-    And the MCP tokens are removed
+    And the token ends are removed
     When I roll back to "0031_user_ids"
     Then the report should be "rolled back 0035_language-status-draft, 0034_session-token-expiry, 0033_ui_texts, 0032_app_engine_link; head is now 0031_user_ids"
     When I migrate
@@ -127,8 +127,8 @@ Feature: Rolling migrations back on Postgres (spec 016)
 
   Scenario: A saved app override makes the rollback of 0025 need the flag (spec 029)
     Given the database is migrated and seeded
+    And the token ends are removed
     And the users are removed
-    And the MCP tokens are removed
     And an app override for "en" "ftm" is stored
     When I roll back to "0024_engine_cacheable"
     Then it should be refused with exit code 3 and "table language_app_overrides (0025_language_app_overrides)"
@@ -139,8 +139,8 @@ Feature: Rolling migrations back on Postgres (spec 016)
 
   Scenario: Once a game and a book have a requirements list, rolling 0026 back needs the flag (CLT-129)
     Given the database is migrated and seeded
+    And the token ends are removed
     And the users are removed
-    And the MCP tokens are removed
     And requirements lists are saved for the engine "crwp" and its book "my-family"
     When I roll back to "0025_language_app_overrides"
     Then it should be refused with exit code 3 and "table engine_requirement_versions (0026_requirements)"
@@ -151,8 +151,8 @@ Feature: Rolling migrations back on Postgres (spec 016)
 
   Scenario: Once a library file's size is kept, rolling 0028 back needs the flag (CLT-130)
     Given the database is migrated and seeded
+    And the token ends are removed
     And the users are removed
-    And the MCP tokens are removed
     And the image of the letter "a" in "en" is stored with 300 bytes
     When I roll back to "0027_revisions"
     Then it should be refused with exit code 3 and "column graphemes.image_bytes (0028_library_file_sizes)"
@@ -163,8 +163,8 @@ Feature: Rolling migrations back on Postgres (spec 016)
 
   Scenario: A pending pack deletion makes the rollback of 0029 need the flag (CLT-213)
     Given the database is migrated and seeded
+    And the token ends are removed
     And the users are removed
-    And the MCP tokens are removed
     And a deletion of the pack version "v-gone" is pending
     When I roll back to "0028_library_file_sizes"
     Then it should be refused with exit code 3 and "table pending_pack_deletions (0029_pending_pack_deletions)"
@@ -175,8 +175,8 @@ Feature: Rolling migrations back on Postgres (spec 016)
 
   Scenario: A rollback revision makes the rollback of 0030 need the flag (CLT-220)
     Given the database is migrated and seeded
+    And the token ends are removed
     And the users are removed
-    And the MCP tokens are removed
     And revision 2 is stored as a rollback of revision 1
     When I roll back to "0029_pending_pack_deletions"
     Then it should be refused with exit code 3 and "column revisions.rollback_of (0030_revision_rollback_of)"
@@ -187,7 +187,7 @@ Feature: Rolling migrations back on Postgres (spec 016)
 
   Scenario: Users make the rollback of 0031 need the flag: their ids would be lost (CLT-185)
     Given the database is migrated and seeded
-    And the MCP tokens are removed
+    And the token ends are removed
     When I roll back to "0030_revision_rollback_of"
     Then it should be refused with exit code 3 and "column users.id (0031_user_ids)"
     And the status head should be "0035_language-status-draft"
@@ -197,14 +197,14 @@ Feature: Rolling migrations back on Postgres (spec 016)
 
   Scenario: Without users, 0031 rolls back without the flag (CLT-185)
     Given the database is migrated and seeded
+    And the token ends are removed
     And the users are removed
-    And the MCP tokens are removed
     When I roll back to "0030_revision_rollback_of"
     Then the report should be "rolled back 0035_language-status-draft, 0034_session-token-expiry, 0033_ui_texts, 0032_app_engine_link, 0031_user_ids; head is now 0030_revision_rollback_of"
 
   Scenario: UI text makes the rollback of 0033 need the flag (Git Issue #43)
     Given the database is migrated and seeded
-    And the MCP tokens are removed
+    And the token ends are removed
     When I roll back to "0032_app_engine_link"
     Then the report should be "rolled back 0035_language-status-draft, 0034_session-token-expiry, 0033_ui_texts; head is now 0032_app_engine_link"
     When I migrate
@@ -216,7 +216,23 @@ Feature: Rolling migrations back on Postgres (spec 016)
     Then the report should mention "data was dropped from table ui_texts (0033_ui_texts)"
     And the status head should be "0032_app_engine_link"
 
-  Scenario: Rolling 0035 back needs no flag, even with draft languages; only the status default changes (Git Issue #73)
+  Scenario: A stored session or token end makes the rollback of 0034 need the flag (Git Issue #70)
+    Given the database is migrated and seeded
+    And a session with an end is stored
+    When I roll back to "0033_ui_texts"
+    Then it should be refused with exit code 3 and "column sessions.expires_at (0034_session-token-expiry), column mcp_tokens.expires_at (0034_session-token-expiry)"
+    And the status head should be "0035_language-status-draft"
+    When I roll back to "0033_ui_texts" allowing data loss
+    Then the report should mention "data was dropped from column sessions.expires_at (0034_session-token-expiry), column mcp_tokens.expires_at (0034_session-token-expiry)"
+    And the status head should be "0033_ui_texts"
+
+  Scenario: Without stored ends, 0034 rolls back without the flag (Git Issue #70)
+    Given the database is migrated and seeded
+    And the token ends are removed
+    When I roll back to "0033_ui_texts"
+    Then the report should be "rolled back 0035_language-status-draft, 0034_session-token-expiry; head is now 0033_ui_texts"
+
+    Scenario: Rolling 0035 back needs no flag, even with draft languages; only the status default changes (Git Issue #73)
     Given the database is migrated and seeded
     And the language "es" has status "draft"
     When I roll back to "0034_session-token-expiry"
@@ -229,8 +245,8 @@ Feature: Rolling migrations back on Postgres (spec 016)
 
   Scenario Outline: A language an editor changed makes the rollback of 0021 need the flag, naming the column
     Given the database is migrated and seeded
+    And the token ends are removed
     And the users are removed
-    And the MCP tokens are removed
     And the language "es" has <column> "<value>"
     When I roll back to "0020_library_snapshots"
     Then it should be refused with exit code 3 and "column languages.<column> (0021_language-status)"

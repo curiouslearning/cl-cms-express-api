@@ -320,12 +320,6 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     await db().execute(sql`delete from users`);
   });
 
-  and('the MCP tokens are removed', async () => {
-    // Git Issue #70: the seeded tokens have an end date, guarded by the down of 0034_session-token-expiry; without
-    // tokens it holds no data, so a scenario that rolls back past 0034 sees only its own migration's guards.
-    await db().execute(sql`delete from mcp_tokens`);
-  });
-
   and('the seeded schema versions and activations are removed', async () => {
     // Spec 017: the seed holds Feed The Monster's version 1 (app_schema_versions, app_schema_activations and the
     // apps.active_schema_id pointer) and the starter's content version (app_content_versions, app_contents.synced_at),
@@ -405,6 +399,19 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
 
   and(/^a deletion of the pack version "(.*)" is pending$/, async (id: string) => {
     await db().execute(sql`insert into pending_pack_deletions (item_id, deleted_by, deleted_at) values (${id}, 'ada@example.org', now())`);
+  });
+
+  and('the token ends are removed', async () => {
+    // Git Issue #70: the seed's MCP tokens store their end (mcp_tokens.expires_at), guarded with sessions.expires_at
+    // by the down of 0034_session-token-expiry; without stored ends neither holds data.
+    await db().execute(sql`update mcp_tokens set expires_at = null`);
+    await db().execute(sql`update sessions set expires_at = null`);
+  });
+
+  and('a session with an end is stored', async () => {
+    await db().execute(
+      sql`insert into sessions (id, email, created_at, expires_at) values ('s-end', 'ada@example.org', now(), now() + interval '1 day')`,
+    );
   });
 
   and(/^a session with the name "(.*)" is stored$/, async (name: string) => {

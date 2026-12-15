@@ -83,6 +83,12 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     },
   );
 
+  given(/^the live revision has (\d+) warnings$/, (count: string) => {
+    if (live.live === null) throw new Error('no live revision');
+    const warnings = Array.from({ length: Number(count) }, (_, i) => ({ code: 'CDN_PURGE_FAILED' as const, message: `warning ${String(i + 1)}` }));
+    live = { ...live, live: { ...live.live, warnings } };
+  });
+
   given(/^a publish (\d+) started by "(.*)" is running$/, (number: string, by: string) => {
     live = { ...live, running: { number: Number(number), startedBy: by, startedAt: '2026-12-11T10:00:00.000Z', releasesAt: '2026-12-11T10:10:00.000Z' } };
   });
