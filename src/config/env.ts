@@ -522,6 +522,18 @@ export function loadContentStoreConfig(source: NodeJS.ProcessEnv = process.env):
   return contentConfigOf(parsed.data).storeConfig;
 }
 
+const publicApiBaseShape = envShape.pick({ PUBLIC_API_BASE: true });
+
+/**
+ * PUBLIC_API_BASE alone, for the db scripts (the content copy's API base, Git Issue #105): checked as the API checks it,
+ * trailing slashes removed; undefined when unset or empty.
+ */
+export function loadPublicApiBase(source: NodeJS.ProcessEnv = process.env): string | undefined {
+  const parsed = publicApiBaseShape.safeParse(source);
+  if (!parsed.success) throw invalid([parsed.error]);
+  return parsed.data.PUBLIC_API_BASE;
+}
+
 const packLimitsShape = envShape.pick({ PACK_MAX_FILES: true, PACK_MAX_BYTES: true });
 
 /** PACK_MAX_FILES and PACK_MAX_BYTES alone, for the db scripts (spec 034), with the API's defaults. */

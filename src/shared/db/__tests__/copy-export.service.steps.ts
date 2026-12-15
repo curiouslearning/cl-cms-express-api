@@ -4,9 +4,9 @@ import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber'
 import { featurePath } from '@test/support/test-app';
 import { checkBundle, readManifest, readTableRows, type BundleManifest } from '../copy/bundle';
 import { MOVED_TABLES, createLanguageResolver } from '../copy/copy-plan';
-import { exportContent } from '../copy/export';
+import { exportContent, formatExportReport, type ExportReport } from '../copy/export';
 import { exitCodeOf } from '../exit-codes';
-import { allKeys, emptyEnvironment, sourceEnvironment, sourceRows, temporaryFolder, type Environment } from './copy-fixtures';
+import { SOURCE_API_BASE, allKeys, emptyEnvironment, sourceEnvironment, sourceRows, temporaryFolder, type Environment } from './copy-fixtures';
 
 const list = (text: string): string[] => text.split(',').map((item) => item.trim()).filter((item) => item !== '');
 
@@ -17,6 +17,8 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   let error: unknown;
   let manifest: BundleManifest | undefined;
   let keysBefore: { uploads: string[]; content: string[] };
+  let report: ExportReport | undefined;
+  let exportReads: { table: string; snapshot: number | null }[] = [];
 
   given(/^a source environment with languages (.*)$/, () => {
     source = sourceEnvironment();
@@ -25,6 +27,10 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     return () => {
       folder.remove();
     };
+  });
+
+  given(/^the source also holds an older version of "ac-fr" resolved with the API base "([^"]*)"$/, (base: string) => {
+    source = sourceEnvironment({ olderVersionBase: base });
   });
 
   given('an empty source environment', () => {
@@ -44,15 +50,19 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     writeFileSync(path.join(out, 'notes.txt'), 'hello');
   });
 
-  const run = async (excludeLanguages: string[], allowMissing: boolean): Promise<void> => {
+  const run = async (excludeLanguages: string[], allowMissing: boolean, apiBase: string | null = SOURCE_API_BASE): Promise<void> => {
     error = undefined;
     manifest = undefined;
+    report = undefined;
     keysBefore = { uploads: await allKeys(source.uploads), content: await allKeys(source.content) };
+    const readsBefore = source.tables.reads.length;
     try {
-      await exportContent({
+      report = await exportContent({
         tables: source.tables,
         uploads: source.uploads,
         content: source.content,
+        stores: source.stores,
+        apiBase: apiBase ?? undefined,
         outDir: out,
         excludeLanguages,
         allowMissing,
@@ -63,9 +73,33 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     } catch (thrown: unknown) {
       error = thrown;
     }
+    exportReads = source.tables.reads.slice(readsBefore);
   };
 
+  then('every moved table should have been read once, all in one snapshot', () => {
+    const moved = MOVED_TABLES.map((table) => table.name);
+    const ofMoved = exportReads.filter((read) => moved.includes(read.table));
+    expect(ofMoved.map((read) => read.table).sort()).toEqual([...moved].sort());
+    const snapshots = new Set(exportReads.map((read) => read.snapshot));
+    expect([...snapshots]).toHaveLength(1);
+    expect([...snapshots][0]).not.toBeNull();
+  });
+
+  then(/^the export report should say "(.*)"$/, (text: string) => {
+    expect(formatExportReport(report as ExportReport).split('\n')).toContain(text);
+  });
+
+  then('the manifest should record the source stores', () => {
+    expect(manifest?.source.stores).toEqual(source.stores);
+  });
+
   when('I export the source', () => run([], false));
+  when(/^I export the source with the API base "(.*)"$/, (base: string) => run([], false, base));
+  when('I export the source without an API base', () => run([], false, null));
+
+  then(/^the manifest should record the source API base "(.*)"$/, (base: string) => {
+    expect(manifest?.source.apiBase).toBe(base);
+  });
   when(/^I export the source excluding "(.*)"$/, (codes: string) => run(list(codes), false));
   when('I export the source allowing missing files', () => run([], true));
 
@@ -109,7 +143,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   });
 
   then(/^the manifest should record the source deployment "(.*)" at head "(.*)"$/, (deployment: string, head: string) => {
-    expect(manifest?.source).toEqual({ deployment, head });
+    expect(manifest?.source).toMatchObject({ deployment, head });
     expect(manifest?.createdAt).toBe('2026-12-11T09:00:00.000Z');
   });
 

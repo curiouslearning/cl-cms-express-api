@@ -34,6 +34,10 @@ export const MOVED_TABLES: readonly MovedTable[] = [
   { name: 'core_slugs', language: null, files: [] },
   { name: 'engines', language: null, files: [] },
   { name: 'cores', language: null, files: [] },
+  // The requirement lists of engines and books and their activations (Git Issue #105, finding (c)): no language, no
+  // files; the copied `seq` keeps the activation order, so the active version on the target is the source's.
+  { name: 'engine_requirement_versions', language: null, files: [] },
+  { name: 'requirement_activations', language: null, files: [] },
   { name: 'content_items', language: { column: 'lang_code' }, files: ['storage_key', 'icon_storage_key'] },
   { name: 'content_item_versions', language: { column: 'lang_code' }, files: [] },
   { name: 'apps', language: null, files: [] },
@@ -59,10 +63,6 @@ export const LEFT_BEHIND: Readonly<Record<string, string>> = {
   revisions: 'publish history: prod publishes its own first revision',
   publishing_state: 'old-model delivery status',
   manifests: 'old-model curated manifests',
-  // Not a proof of concept: the language asset set and Publish read the requirement lists. Leaving them behind is an
-  // open review finding (Git Issue #84, docs/content-copy.md (c)), not a design choice.
-  engine_requirement_versions: 'requirement lists: not copied yet (open finding, Git Issue #84); re-import them on the target',
-  requirement_activations: 'requirement lists: not copied yet (open finding, Git Issue #84); re-import them on the target',
 };
 
 /** The public content store's keys of a content item's pack (a prefix) and icon (spec 028). */
