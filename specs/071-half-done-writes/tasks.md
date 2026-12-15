@@ -137,7 +137,7 @@ None: each fix stands alone.
   changes nothing and asks for no rebuild), 16.1 (the forced delete's `publicFilesKept`), 19.3 (the app PATCH
   writes both or neither; the document PATCH checks before adopting, and the two refusals that can follow it), 25.1
   (503 `PUBLISH_NOT_RECORDED` for publish and rollback), 25.2 step 7 (the record failure); version, date, change log.
-- [ ] T008 Update `docs/specs/TESTSPEC.md`: the counts of the touched features (sections 8, 11, 15, 18, 24, 31),
+- [X] T008 Update `docs/specs/TESTSPEC.md`: the counts of the touched features (sections 8, 11, 15, 18, 24, 31),
   section 1's totals, 39 where a requirement's row gains a feature, 42's pass count of the last full gates; version,
   date, change log.
 
