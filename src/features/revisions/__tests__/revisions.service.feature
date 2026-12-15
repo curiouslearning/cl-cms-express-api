@@ -376,16 +376,61 @@ Feature: Publishing the v2 files (spec 032, CLT-209)
     And revision 1 should be "failed"
     And revision 1 should have the error "PUBLISH_INTERRUPTED"
 
-  Scenario: A database error while recording a written publish is logged with its number
+  Scenario: A written publish whose revision cannot be recorded says its files are live, and is recorded as failed (Git Issue #71)
     Given no revision exists
     And the CMS has the languages:
       | code | status | apps |
       | es   | active | ftm  |
     And recording the outcome fails with a database error
     When "editor@curiouslearning.org" publishes
-    Then the publish should fail with the unexpected error "connection to the database was lost"
-    And the logger should have one error line naming revision 1
+    Then the publish should be refused with 503 "PUBLISH_NOT_RECORDED"
+    And the error message should be "The files were published, but the revision could not be recorded. Publish again to record it."
+    And the error details should be:
+      """
+      { "revision": 1, "written": ["static/v2/languages/es.json"], "indexWritten": true, "liveChanged": true }
+      """
+    And the logger should have 1 error line naming revision 1
+    And revision 1 should be "failed"
+    And revision 1 should have recorded the same error details
+    And revision 1 should hold the files "static/v2/languages/es.json, static/v2/index.json" with 1 language and 1 app
+    When "editor@curiouslearning.org" publishes again, the database working again
+    Then the publish should answer revision 2 "published" with 1 language and 1 app
+
+  Scenario: When the failed record cannot be written either, the answer is the same and the revision stays running (Git Issue #71)
+    Given no revision exists
+    And the CMS has the languages:
+      | code | status | apps |
+      | es   | active | ftm  |
+    And recording the outcome fails with a database error
+    And recording a failure fails with a database error too
+    When "editor@curiouslearning.org" publishes
+    Then the publish should be refused with 503 "PUBLISH_NOT_RECORDED"
+    And the logger should have 2 error lines naming revision 1
     And revision 1 should be "running"
+
+  Scenario: A record that went through despite its error answers the published revision (Git Issue #71)
+    Given no revision exists
+    And the CMS has the languages:
+      | code | status | apps |
+      | es   | active | ftm  |
+    And recording the outcome fails with a database error after the record was written
+    When "editor@curiouslearning.org" publishes
+    Then the publish should answer revision 1 "published" with 1 language and 1 app
+    And revision 1 should be "published"
+
+  Scenario: A revision taken over while its record failed answers that it was taken over after its files (Git Issue #71)
+    Given no revision exists
+    And the CMS has the languages:
+      | code | status | apps |
+      | es   | active | ftm  |
+    And recording the outcome fails with a database error after another publish took the revision over
+    When "editor@curiouslearning.org" publishes
+    Then the publish should be refused with 409 "PUBLISH_TAKEN_OVER"
+    And the error details should be:
+      """
+      { "revision": 1, "written": ["static/v2/languages/es.json"], "indexWritten": true }
+      """
+    And revision 1 should have the error "PUBLISH_TIMED_OUT"
 
   Scenario: A shutdown seen before index.json stops there and says what is live (FR-017)
     Given no revision exists
@@ -450,6 +495,23 @@ Feature: Publishing the v2 files (spec 032, CLT-209)
     And the bucket file "static/v2/languages/en.json" should be revision 1's stored file with revision 3
     And the bucket file "static/v2/languages/es.json" should be revision 1's stored file with revision 3
     And the bucket file "static/v2/index.json" should be revision 1's stored file with revision 3
+
+  Scenario: A rollback whose revision cannot be recorded answers the same as a publish (Git Issue #71)
+    Given no revision exists
+    And revision 1 published the languages "en, es"
+    And revision 2 published the languages "es"
+    And the CMS has the languages:
+      | code | status | apps |
+      | es   | active | ftm  |
+    And recording the outcome fails with a database error
+    When "editor@curiouslearning.org" rolls back to revision 1
+    Then the publish should be refused with 503 "PUBLISH_NOT_RECORDED"
+    And the error details should be:
+      """
+      { "revision": 3, "written": ["static/v2/languages/en.json", "static/v2/languages/es.json"], "indexWritten": true, "liveChanged": true }
+      """
+    And revision 3 should be "failed"
+    And revision 3 should have recorded the same error details
 
   # Rollback hardening (spec 036 T010): only v2 files of their own path are written back, from a set with one index.
 

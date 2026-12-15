@@ -87,7 +87,7 @@ None: each fix stands alone.
 
 ## Phase 6: User Story 1 - Publish says what happened when its revision can't be recorded (P1) — piece 3
 
-- [ ] T004 [US1] Record and answer a publish whose revision can't be recorded (FR-001 to FR-005). Commit type `fix`.
+- [X] T004 [US1] Record and answer a publish whose revision can't be recorded (FR-001 to FR-005). Commit type `fix`.
   - `src/features/revisions/revisions.errors.ts`: `PublishNotRecordedError` (503 `PUBLISH_NOT_RECORDED`, details
     `{revision, written, indexWritten: true, liveChanged: true}`, contract's message).
   - `src/features/revisions/revisions.service.ts` `run`: on a throw from `finish`, log it (as now), record `failed`

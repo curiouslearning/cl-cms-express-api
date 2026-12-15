@@ -1482,6 +1482,9 @@ paths:
             `PUBLISH_WRITE_FAILED`: a write failed; `index.json` was not written, and `details { failedPath, written,
             liveChanged }` say which language files were already written (they are live when `liveChanged` is true).
             `PUBLISH_INTERRUPTED`: the server is restarting. The revision is recorded as failed.
+            `PUBLISH_NOT_RECORDED`: every file was written and is live, but the revision could not be recorded as
+            published; `details { written, indexWritten: true, liveChanged: true }`. The revision is recorded as failed
+            when that works (else the 10-minute rule fails it). Publish again to record a revision.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -1617,7 +1620,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
         '503':
-          description: '`STORAGE_UNAVAILABLE`, `PUBLISH_WRITE_FAILED` or `PUBLISH_INTERRUPTED`, as for publish.'
+          description: '`STORAGE_UNAVAILABLE`, `PUBLISH_WRITE_FAILED`, `PUBLISH_INTERRUPTED` or `PUBLISH_NOT_RECORDED`, as for publish.'
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -5814,7 +5817,7 @@ components:
               enum: [VALIDATION_ERROR, MALFORMED_JSON, MALFORMED_BODY, BAD_REQUEST, UNAUTHENTICATED, FORBIDDEN, NOT_FOUND, CONFLICT,
                      PAYLOAD_TOO_LARGE, UNSUPPORTED_MEDIA_TYPE, TOO_MANY_REQUESTS, INTERNAL_ERROR,
                      PUBLISH_RUNNING, PUBLISH_TAKEN_OVER, NOTHING_TO_PUBLISH, MISSING_FILES, V2_INVALID_FILE, STORAGE_UNAVAILABLE,
-                     PUBLISH_WRITE_FAILED, PUBLISH_INTERRUPTED, VERSION_IS_LIVE, ROLLBACK_TARGET_LIVE,
+                     PUBLISH_WRITE_FAILED, PUBLISH_INTERRUPTED, PUBLISH_NOT_RECORDED, VERSION_IS_LIVE, ROLLBACK_TARGET_LIVE,
                      ROLLBACK_TARGET_NOT_PUBLISHED, ENGINE_ALREADY_LINKED]
             message: { type: string }
             details:
