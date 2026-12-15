@@ -1,7 +1,7 @@
 # DEVSPEC — Curious Learning CMS (API)
 
-**Status:** v0.17 (content copy review nits, merged with the API inconsistencies) · **Last updated:** 2026-12-15
-**Trace targets:** PRD v0.14 (R-01…R-50) · UISPEC v0.1 · TESTSPEC v0.19
+**Status:** v0.18 (content copy: review of #108) · **Last updated:** 2026-12-15
+**Trace targets:** PRD v0.14 (R-01…R-50) · UISPEC v0.1 · TESTSPEC v0.20
 
 This document is the source of truth for how the CMS API (`cl-cms-express-api`) behaves: its stack, configuration,
 access model, stored data, every feature's routes and rules, the formats outside systems depend on, and how it is
@@ -1787,23 +1787,32 @@ pass a trial into throwaway databases and buckets and that review accepts them.
   that does not start with `<base>/api/` (exit 1) or such URLs with no base (exit 2). The load and the verify need
   the target's base when the bundle holds such URLs (exit 2): on a marked target from `--api-base` only, on an
   unmarked one also from `PUBLIC_API_BASE`. Refused (exit 5), in this order: an `--api-base` that is not the target's
-  `PUBLIC_API_BASE` when that is set, on any target (both normalised by `loadPublicApiBase`; the message names both;
-  review nits); a target base equal to the bundle's source base when the bundle's source deployment is set and is not
-  the target's marker. The load replaces `<source base>` with the
+  `PUBLIC_API_BASE` when that is set, on any target (the message names both; review nits); a target base equal to the
+  bundle's source base when the bundle's source deployment is set and is not the target's marker. Both compare bases
+  with `sameApiBase` (review of #108): scheme, host and port as `new URL()` serialises them (scheme and host
+  lowercased, the scheme's default port dropped) and the path with trailing slashes removed (the path keeps its
+  case; `http` and `https` differ). A bundle with such URLs but no recorded source base is refused (exit 1) just
+  before the missing target base (exit 2). The load replaces `<source base>` with the
   target's at the start of those URLs that start with `<source base>/api/`, and nowhere else (authored URLs stay);
-  the verify expects those rows. Reference fingerprints carry no base, so they stay.
+  the verify expects those rows; this prefix match is exact, because `withBase` writes the base as configured and the
+  export refuses any API-made URL not under the recorded base byte for byte. Reference fingerprints carry no base, so
+  they stay.
 - **Typed links** (`typedLinksUnderBase`, review nits): the export lists every `...Url` string in the kept versions'
-  `data` that is the source's base or starts with it followed by `/`, `?` or `#`, as
+  `data` that is the source's base or starts with it followed by `/`, `?` or `#`, compared as `sameApiBase` compares
+  (review of #108), as
   `warning: typed link under the source's API base, copied unchanged: <version> <path>: <url>` lines of its report,
-  before the last line. They are copied unchanged; the exit code does not change.
+  before the last line, which counts them (`..., <n> typed link warning(s)`). They are copied unchanged; the exit code
+  does not change. Not covered: the other scheme, keys not ending in `Url`, links inside longer text, values that do
+  not parse, other tables.
 - **Stores** (`stores.ts`, finding (b)): every report names the uploads and content stores. A `local` store is
   refused on a marked target, and on any target for a store the bundle's source kept in GCS (review of #106); with
   `gcs`, `--uploads-bucket` and `--content-bucket` must equal the configured buckets and differ from the bundle's
   source buckets (exit 5). A local-to-local trial may use local folders.
 - **Load order of work** (as the code runs it): flags (2); the deployment marker and `--deployment` (5; the marker
   comes first so a wrong database says so, and an unmarked target given `--deployment` is asked whether it is
-  migrated yet, Git Issue #84); the target's schema head (6/7); the bundle's checksums and table list (1); the
-  bundle's source deployment (5); the stores (5); the target's API base (5, then 2); the target's head equal to the
+  migrated yet, Git Issue #84); the settings (the content store's, then `PUBLIC_API_BASE`: an invalid value fails at
+  config loading, exit 1, even with `--api-base`; the database and uploads store settings load before the flags); the target's schema head (6/7); the bundle's checksums and table list (1); the
+  bundle's source deployment (5); the stores (5); the target's API base (5, 5, then 1, then 2); the target's head equal to the
   bundle's (7); an empty target (8); file conflicts (8). Then (with
   `--apply`) the files, create-only and **outside any transaction** (public ones `public, max-age=31536000,
   immutable`; a file already in a store, before the load or put by another writer meanwhile, counts as present with
@@ -1936,3 +1945,4 @@ option (`docs/deploy.md`).
   the version in force (sections 8.2, 19). No new route, table or tool.
 - 2026-12-15 — George Dzavashvili — Content copy review nits after pull request #106 (Git Issue #105, `specs/106-content-copy-nits`): section 33.1 gives the load's checks in the order the code runs them, compares Cache-Control on every driver but `local` with a missing value as none, refuses an `--api-base` that is not the target's `PUBLIC_API_BASE` (exit 5), and lists typed links under the source's base as export warnings, which section 33's exit codes and its `copy-export` and `copy-load` rows also say; the trace targets cite PRD v0.13 and TESTSPEC v0.18.
 - 2026-12-15 — George Dzavashvili — Merge of `develop` (`33899d2`, the API inconsistencies of Git Issue #73) into the content copy review nits branch (Git Issue #105): both sides' changes kept (sections 8.2, 9.1, 14.2, 19 and 33 from #73; sections 33 and 33.1 from the review nits); v0.17, one above both sides' v0.16; the trace targets cite PRD v0.14 and TESTSPEC v0.19.
+- 2026-12-15 — George Dzavashvili — Content copy, review of pull request #108 (Git Issue #105): section 33.1 compares API bases as URLs (scheme, host and default port normalised) in the `PUBLIC_API_BASE` check and the source-base refusal, says why the rewrite's prefix match stays exact, counts the typed link warnings on the export's last line and names what the scan does not cover, and adds to the load order the settings check (exit 1) and the bundle without a source API base (exit 1) before exit 2; the trace targets cite TESTSPEC v0.20.
