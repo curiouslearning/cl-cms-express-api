@@ -1,7 +1,7 @@
 # TESTSPEC — Curious Learning CMS (API)
 
-**Status:** v0.21 (content copy: second review of #108) · **Last updated:** 2026-12-15
-**Trace targets:** PRD v0.14 · DEVSPEC v0.19 · UISPEC v0.1
+**Status:** v0.22 (content copy: third review of #108) · **Last updated:** 2026-12-15
+**Trace targets:** PRD v0.14 · DEVSPEC v0.20 · UISPEC v0.1
 
 This document is the source of truth for how the API's requirements are checked: which tests exist, where they live,
 how to run them, which requirement (R-01 to R-50, defined in the PRD) each test group checks, which checks are done by
@@ -24,7 +24,7 @@ merged on 11 December (2026-12-14) recounted, the same way, every feature file t
 | Test runner | Jest 30 with `ts-jest`, scenarios written in Gherkin and bound with `jest-cucumber` 4 |
 | HTTP driver | `supertest` against the whole Express app (`createAppWithCms` in `src/app.ts`) |
 | Feature files | 265 (`src/**/__tests__/*.feature`; none under `test/`) |
-| Scenario lines | 2946 (2930 on `develop` at `33899d2`, with Git Issue #73, plus eight from the content copy review nits after #106, five from the review of #108 and three from its second review), of which 426 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
+| Scenario lines | 2948 (2930 on `develop` at `33899d2`, with Git Issue #73, plus eight from the content copy review nits after #106, five from the review of #108, three from its second review and two from its third), of which 427 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
 | Step files | 291 `*.steps.ts`: 251 run in `npm test`, 140 run in `npm run test:db` (some run in both) |
 | Coverage gate | 80% global branches, functions, lines and statements, in both `jest.config.ts` and `jest.db.config.ts` |
 | CI | `.github/workflows/ci.yml`: four check jobs `gates`, `test-db`, `ci-scripts`, `workflows` |
@@ -551,7 +551,7 @@ active there may be unread, and the documented local setup must use containers o
 | `repositories.db.feature` | 1 | db | R-44 |
 | `repositories.service.feature` | 3 | test | R-44 |
 
-## 34. Database, migrations and operator commands (R-10, R-18, R-44, R-45, R-50) · 295 scenarios in `src/shared/db/__tests__/` [auto]
+## 34. Database, migrations and operator commands (R-10, R-18, R-44, R-45, R-50) · 297 scenarios in `src/shared/db/__tests__/` [auto]
 
 Every step file here runs in `test:db`; the non-`.db.` ones also run in `npm test`.
 
@@ -562,7 +562,7 @@ Every step file here runs in `test:db`; the non-`.db.` ones also run in `npm tes
 | `cli.service.feature` | 26 (8 outlines) | test, db | R-44 |
 | `client.db.feature` | 10 | db | R-44 |
 | `copy-bundle.service.feature` | 10 (1 outline) | test, db | R-50 |
-| `copy-commands.service.feature` | 11 (3 outlines) | test, db | R-50 |
+| `copy-commands.service.feature` | 13 (4 outlines) | test, db | R-50 |
 | `copy-export.service.feature` | 21 | test, db | R-50 |
 | `copy-load.service.feature` | 39 (3 outlines) | test, db | R-50 |
 | `copy-plan.service.feature` | 10 (2 outlines) | test, db | R-50 |
@@ -609,7 +609,11 @@ from `PUBLIC_API_BASE` only in its host's case passes (`copy-load`), and the exp
 warnings, a capitalised host with `:443` included (`copy-export`). After its second review: the source's base under
 `http://` is refused too (a row of the `copy-load` outline), the settings' spelling of the base is written, a user
 name and password in `--api-base` never reach a document and are refused without `PUBLIC_API_BASE` (`copy-load`),
-and a load and a verify given the base in different spellings agree (`copy-verify`). `copy-plan.service` fails when a
+and a load and a verify given the base in different spellings agree (`copy-verify`). After its third review:
+`--api-base` refuses a user name, password, query or fragment, and its message never shows the password
+(`copy-commands`); the load refuses credentials in `--api-base` even with `PUBLIC_API_BASE` set, without showing
+them (`copy-load`, replacing the second review's scenario); `PUBLIC_API_BASE` refuses the same three kinds of value
+(three rows of an `env.service` outline). `copy-plan.service` fails when a
 schema table is neither moved nor left behind. `copy.db.feature` puts a row in every moved table
 (`__tests__/copy-db-rows.ts`, typed Drizzle inserts) and checks the Postgres port (exact round trip, counters,
 rollback, lock, one read snapshot, UTC reads) and the three commands end to end between two databases (with the
@@ -871,3 +875,4 @@ Skipped or focused tests (`.skip`, `.only`) and placeholder scenarios are blocke
 - 2026-12-15 — George Dzavashvili — The pass count after merging `develop` (`33899d2`) into the content copy review nits branch (Git Issue #105): recounted on the merged tree with the document's own method, section 1 counts 2938 scenario lines of which 425 outlines (265 feature files) and section 34 counts 287 (develop's 279 plus the review nits' eight).
 - 2026-12-15 — George Dzavashvili — Content copy, review of pull request #108 (Git Issue #105): section 34 counts `copy-export.service` 21, `copy-load.service` 37 (3 outlines) and `copy-verify.service` 13 (section now 292) and says what they add; section 1 counts 2943 scenario lines of which 426 outlines, recounted from the tree; section 42 adds CI's run on `08ea16b` (`test-db` 140 of 140 suites, 2592 of 2592 tests); the trace targets cite DEVSPEC v0.18.
 - 2026-12-15 — George Dzavashvili — Content copy, second review of pull request #108 (Git Issue #105): section 34 counts `copy-load.service` 39 (3 outlines) and `copy-verify.service` 14 (section now 295) and says what they add; section 1 counts 2946 scenario lines of which 426 outlines, recounted from the tree; the trace targets cite DEVSPEC v0.19.
+- 2026-12-15 — George Dzavashvili — Content copy, third review of pull request #108 (Git Issue #105): section 34 counts `copy-commands.service` 13 (4 outlines) (section now 297) and says what it, `copy-load` and `env.service` add; section 1 counts 2948 scenario lines of which 427 outlines, recounted from the tree; the trace targets cite DEVSPEC v0.20.

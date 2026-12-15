@@ -119,7 +119,7 @@ the same commit. Both documents keep their "not yet cleared to run against produ
   Documents only.
 - [X] T023 `contracts/copy-cli.md` and `docs/specs/DEVSPEC.md` (section 4's `PUBLIC_API_BASE` row, 33.1); Status,
   Last updated, trace targets, change-log line.
-- [ ] T024 `docs/specs/TESTSPEC.md` sections 1 and 34 recounted from the tree, and the env scenarios' section if it
+- [X] T024 `docs/specs/TESTSPEC.md` sections 1 and 34 recounted from the tree, and the env scenarios' section if it
   counts them; Status, Last updated, trace targets, change-log line.
 
 `docs/specs/PRD.md` and `UISPEC.md` stay unchanged: R-50's wording already covers the changes.
