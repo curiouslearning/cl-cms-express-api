@@ -97,7 +97,7 @@ the same commit. Both documents keep their "not yet cleared to run against produ
   PUBLIC_API_BASE, an --api-base with a user name or password is refused", the source-base outline gains
   `http://test.example.org`; `copy-verify.service.feature` "A load and a verify given the base in different
   spellings agree". `docs/content-copy.md` API base section and load table.
-- [ ] T018 (nits 1 to 4) `docs/prod-cutover-runbook.md`: `0 already present` on step 4's first dry run, the
+- [X] T018 (nits 1 to 4) `docs/prod-cutover-runbook.md`: `0 already present` on step 4's first dry run, the
   one-by-one Undo by listing, the timestamped record folder, the fifth confirmation case, the rehearsal's estimate
   and step 2's free-space check. Documents only.
 - [ ] T019 `contracts/copy-cli.md` (the export's last line, the `PUBLIC_API_BASE` check and the written spelling) and

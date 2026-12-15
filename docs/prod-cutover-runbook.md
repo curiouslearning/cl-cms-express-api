@@ -43,8 +43,10 @@ Before starting:
   database has passed (the issue's last part).
 - You know the QA languages on test to leave behind, and who signs off each language (open question in #84).
 - **Confirm gcloud's output for the content bucket record**, once, before the cutover day. Make a throwaway bucket for
-  it and run the record's commands ("The content bucket record") for four cases: (1) an empty prefix, (2) a prefix
-  holding one object, (3) a bucket name that does not exist, (4) a bucket you have no permission on. Write each
+  it and run the record's commands ("The content bucket record") for five cases: (1) an empty prefix, (2) a prefix
+  holding one object, (3) a bucket name that does not exist, (4) a bucket you have no permission on, (5) an account
+  that passes `buckets describe` but lacks `storage.objects.list` (for example one with only
+  `storage.buckets.get`). Write each
   case's stdout, stderr and exit code into that section of this runbook, and remove its "Unconfirmed" notice in the
   same change. Until this is done, "Undo" step 4 uses the one-by-one path only. Delete the throwaway bucket after.
 - **Rehearse the export before the cutover day.** Run step 2's command against test into a new scratch folder (for
@@ -53,8 +55,9 @@ Before starting:
   every file they point to, so roughly the size of test's uploads and public packs) to `/mnt/data/copy-bundle/` on
   the stack's data disk, which the database and the API also use. Before running it, check the free space there
   (`df -h /mnt/data`) against that size (`gcloud storage du -s gs://<test uploads bucket> gs://<test content
-  bucket>/static` gives an upper bound); if it does not fit with room to spare, mount a folder on another disk at
-  `/bundle` instead. It also holds one read-only snapshot open for the whole table read: run it at a quiet time and
+  bucket>/static` gives the files' share; the table rows come on top, roughly the size of test's content tables,
+  which `\dt+` in `psql` shows); if it does not fit with room to spare, mount a folder on another disk at `/bundle`
+  instead. Step 2 on the day repeats this check, as the buckets and the free space may have changed. It also holds one read-only snapshot open for the whole table read: run it at a quiet time and
   tell staff, rather than treating it as invisible. It must end with exit 0; settle any missing files or URLs
   outside the API base (step 2's "If it fails") before the day, and decide the `warning: typed link` lines it
   prints. Then delete the scratch folder (it holds staff emails).
@@ -82,9 +85,9 @@ has one (exit 5, naming both).
 | # | Step | Command or page | Check | If it fails |
 |---|---|---|---|---|
 | 1 | **Freeze test**: tell staff authoring stops; no uploads, edits or publishes until step 10. | message to staff | Nobody is editing (ask). | Wait. A change after step 2 is lost on prod. |
-| 2 | **Export test.** | `node dist/db.js copy-export --out <bundle> --exclude-language <qa>... --api-base <test API base> > export.txt 2>&1; echo "exit $?"` with test's settings, then read `export.txt` | Exit 0; the report's last line counts rows and files and shows `0 missing` and the number of typed link warnings; attach `export.txt` to the cutover record; the `api base:` line names test's base. Any `warning: typed link ...` lines are links an editor typed under test's base: save them with the cutover record and decide each one (`docs/content-copy.md`, "The API base in gameplay documents"). | Exit 1 with missing files: find out why (a file deleted by hand?). Fix test, or re-run with `--allow-missing` only if the files are truly gone, and note them. Exit 1 listing URLs outside the API base: if the base you gave is not test's `PUBLIC_API_BASE`, give that and export again. If the export with test's own base still lists URLs, or the list holds more than one base, the documents were resolved under more than one base (every version is checked): no flag fixes that. It is a code or data decision for the developers, not a flag change; stop the cutover until they have settled it, then export again. Exit 2: wrong folder or language code, or the API base is unknown (give `--api-base`). |
+| 2 | **Export test.** First repeat the rehearsal's free-space check for the bundle's folder. | `node dist/db.js copy-export --out <bundle> --exclude-language <qa>... --api-base <test API base> > export.txt 2>&1; echo "exit $?"` with test's settings, then read `export.txt` | Exit 0; the report's last line counts rows and files and shows `0 missing` and the number of typed link warnings; attach `export.txt` to the cutover record; the `api base:` line names test's base. Any `warning: typed link ...` lines are links an editor typed under test's base: save them with the cutover record and decide each one (`docs/content-copy.md`, "The API base in gameplay documents"). | Exit 1 with missing files: find out why (a file deleted by hand?). Fix test, or re-run with `--allow-missing` only if the files are truly gone, and note them. Exit 1 listing URLs outside the API base: if the base you gave is not test's `PUBLIC_API_BASE`, give that and export again. If the export with test's own base still lists URLs, or the list holds more than one base, the documents were resolved under more than one base (every version is checked): no flag fixes that. It is a code or data decision for the developers, not a flag change; stop the cutover until they have settled it, then export again. Exit 2: wrong folder or language code, or the API base is unknown (give `--api-base`). |
 | 3 | **Move the bundle** to where the prod command runs (a private bucket or the operator's machine). | `gcloud storage cp -r` | The folder has `bundle.json`. | The load's checksum check catches a broken copy (step 4). |
-| 4 | **Dry run on prod.** | `node dist/db.js copy-load --bundle <bundle> --deployment prod --uploads-bucket <prod uploads bucket> --content-bucket <prod content bucket> --api-base <prod API base>` with prod's settings | Exit 0; `dry run: nothing was written`, the planned rows and files, prod's buckets and `api base: <test> -> <prod>`. | 1: the bundle is damaged, copy it again. 2: a flag is missing or wrong (`--api-base` is required on prod). 5: wrong database or `--deployment`, buckets that are not prod's, test's API base given for prod, or an `--api-base` that is not prod's `PUBLIC_API_BASE` (the message names both: find out which is wrong). 6/7: migrate prod with the image test runs. 8: prod is not empty, or a bucket holds other files: stop and find out why. |
+| 4 | **Dry run on prod.** | `node dist/db.js copy-load --bundle <bundle> --deployment prod --uploads-bucket <prod uploads bucket> --content-bucket <prod content bucket> --api-base <prod API base>` with prod's settings | Exit 0; `dry run: nothing was written`, the planned rows and files with `0 already present`, prod's buckets and `api base: <test> -> <prod>`. Keep the report with the cutover record. | Exit 0 but files already present: prod's buckets already hold some of the bundle's files with the same bytes, and "Undo" could not tell them from the files the load writes. Stop, find out why, and record which keys and why in the cutover record before going on. 1: the bundle is damaged, copy it again. 2: a flag is missing or wrong (`--api-base` is required on prod). 5: wrong database or `--deployment`, buckets that are not prod's, test's API base given for prod, or an `--api-base` that is not prod's `PUBLIC_API_BASE` (the message names both: find out which is wrong). 6/7: migrate prod with the image test runs. 8: prod is not empty, or a bucket holds other files: stop and find out why. |
 | 4a | **Back up prod's database** (a dump or a disk snapshot), so "Undo" has a way back. | `pg_dump` / VM disk snapshot | The backup exists and names the time. | Do not apply without it. |
 | 4b | **Record prod's public packs and icons before the load**, so "Undo" knows what was there. | the commands of "The content bucket record" below | Access proved (the bucket's name printed, exit 0), and both `static/packs/` and `static/icons/` empty by that section's definition. Attach the record folder to the cutover record. | Access not proved: check the bucket name and your permissions, and run the record again. A prefix not empty or unknown: stop and find out why; "Undo" step 4 can then only use the one-by-one path. |
 | 5 | **Apply on prod.** | the same with `--apply` | Exit 0; `applied: ...`. The files are written first, outside the transaction, then the rows in one transaction. | 1 naming a file: no row was written; fix the cause and run step 5 again (written files are skipped). 1 naming the rows: they were rolled back; the same. 8 naming a file: another writer put other bytes, content type or Cache-Control in prod's bucket; stop and find out why. Another load running: wait for it. Connection lost or the process killed: see "When the commit's outcome is unknown". |
@@ -134,7 +137,8 @@ prod's `GCS_CONTENT_BUCKET`). Each command writes its stdout, its stderr and its
 
 ```sh
 B=<prod content bucket>
-mkdir content-record && cd content-record
+R=content-record-$(date -u +%Y%m%dT%H%M%SZ)
+mkdir "$R" && cd "$R" || exit 1
 date -u +%Y-%m-%dT%H:%M:%SZ > time.txt
 gcloud storage buckets describe "gs://$B" --format='value(name)' > bucket.out 2> bucket.err; echo $? > bucket.exit
 gcloud storage ls -r "gs://$B/static/packs/**" > packs.out 2> packs.err; echo $? > packs.exit
@@ -174,17 +178,23 @@ explain:
    `psql "$DATABASE_URL" -c 'truncate table languages, graphemes, ..., language_app_overrides'`. Users, sessions, tokens
    and the other tables that stay behind are untouched. Or restore the backup of step 4a.
 3. Remove the bundle's files from prod's uploads bucket: the keys are the bundle's `files/uploads/...` paths without
-   that prefix (`gcloud storage rm gs://<bucket>/<key>`).
+   that prefix (`gcloud storage rm gs://<bucket>/<key>`). There is no record of the uploads bucket before the load:
+   this is safe only because step 4's dry run (and the apply's report) showed `0 already present`, so every such key
+   was written by the load. If a report showed files already present, leave the keys step 4's record names and ask
+   the developers before removing anything else.
 4. Remove the public files from prod's content bucket. Empty both prefixes whole
    (`gcloud storage rm -r gs://<content bucket>/static/packs gs://<content bucket>/static/icons`) **only when all of
    these hold**: the gcloud output of "The content bucket record" has been confirmed and written into this runbook;
    the step 4b record is in the cutover record and its `bucket.out` names exactly the bucket you are emptying; and
    both prefixes are empty by that section's definition. Then this removes the bundle's public files and those the
    pack backfill (step 6) wrote, and nothing else, since the prefixes were empty before the load and nothing was
-   published (`static/v2/` is untouched). Otherwise use the **one-by-one path**: remove the bundle's
-   `files/content/...` keys (without that prefix) one by one as in step 3, then, for each item the backfill's report
-   lists as extracted or given an icon, `static/packs/<id>/` and `static/icons/<id>.png`, and leave every key the
-   record's `packs.out` and `icons.out` list.
+   published (`static/v2/` is untouched). Otherwise use the **one-by-one path**, which also needs `0 already present`
+   on step 4's reports (as in step 3): remove the bundle's `files/content/...` keys (without that prefix) one by one
+   as in step 3, leaving any key the record's `packs.out` or `icons.out` lists. Then, for each item the backfill's
+   report lists as extracted or given an icon, list `gs://<content bucket>/static/packs/<id>/**` and remove each key
+   it prints that is not in `packs.out`, and remove `gs://<content bucket>/static/icons/<id>.png` unless `icons.out`
+   lists it. Without a step 4b record, remove only the bundle's keys and stop: ask the developers about the
+   backfill's files.
 5. Start prod's API (`... start api`): its start-up rebuilds the all-development manifest from the emptied tables.
    Run the dry run (step 4): exit 0 means prod is empty again.
 
