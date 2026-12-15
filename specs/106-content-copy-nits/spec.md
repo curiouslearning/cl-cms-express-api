@@ -148,6 +148,25 @@ Each finding was checked against the code first; all six hold. One part of F can
   "one issue has one folder per repository" pull in different directions here; it is a question for the user,
   named in the pull request.
 
+### Session 2026-12-15 (second review of pull request #108, answered by the agent)
+
+All six findings were checked against the code and hold.
+
+- Q: (Important) Which spelling of the target's base is written? → A: When `PUBLIC_API_BASE` is set and `--api-base`
+  is the same base by `sameApiBase`, `targetApiBase` returns the settings' spelling, in load and verify alike: that
+  is what the target's API writes, a load and a verify typed differently agree, and a user name or password in
+  `--api-base` (which `sameApiBase` ignores, as the host does not include it) is never written. Without
+  `PUBLIC_API_BASE`, an `--api-base` carrying a user name or password is refused (exit 2, as an invalid flag).
+- Q: (Nit 5) The source's base under the other scheme? → A: The refusal of the source's base also refuses the same
+  host, port and path under the other scheme (`sameApiBaseAnyScheme`); the `PUBLIC_API_BASE` check keeps the
+  schemes apart.
+- Q: (Nits 1 to 4) Runbook. → A: Step 4's first dry run must report `0 already present`, otherwise stop, find out
+  why and record it; the one-by-one Undo lists each backfilled id's prefix and removes only keys not in the record
+  (uploads: only keys the dry run counted as to be written, as it has no record); the record folder is timestamped
+  and the commands stop if it cannot be made; the confirmation list adds a fifth case (an account that may describe
+  the bucket but not list its objects); the rehearsal's estimate leaves out the table rows, and step 2 on the day
+  repeats the free-space check.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - A public file without Cache-Control on GCS is a conflict (Priority: P1)

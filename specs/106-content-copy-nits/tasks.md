@@ -88,12 +88,29 @@ the same commit. Both documents keep their "not yet cleared to run against produ
 - [X] T016 `docs/specs/TESTSPEC.md` section 34 and section 1 recounted from the tree, section 42 CI's run on
   `08ea16b`; Status, Last updated, trace targets, change-log line.
 
+## Phase 5: Second review of pull request #108
+
+- [ ] T017 (Important, nit 5) `load.ts` `targetApiBase`: with `PUBLIC_API_BASE` set, return its spelling; without it,
+  refuse an `--api-base` with a user name or password (exit 2); refuse the source's base under either scheme
+  (`api-base.ts` `sameApiBaseAnyScheme`, `hasUserInfo`). Scenarios: `copy-load.service.feature` the case scenario
+  expects the settings' spelling, "A user name and password in --api-base never reach a document", "Without
+  PUBLIC_API_BASE, an --api-base with a user name or password is refused", the source-base outline gains
+  `http://test.example.org`; `copy-verify.service.feature` "A load and a verify given the base in different
+  spellings agree". `docs/content-copy.md` API base section and load table.
+- [ ] T018 (nits 1 to 4) `docs/prod-cutover-runbook.md`: `0 already present` on step 4's first dry run, the
+  one-by-one Undo by listing, the timestamped record folder, the fifth confirmation case, the rehearsal's estimate
+  and step 2's free-space check. Documents only.
+- [ ] T019 `contracts/copy-cli.md` (the export's last line, the `PUBLIC_API_BASE` check and the written spelling) and
+  `docs/specs/DEVSPEC.md` 33.1; Status, Last updated, trace targets, change-log line.
+- [ ] T020 `docs/specs/TESTSPEC.md` section 34 and section 1 recounted from the tree; Status, Last updated, trace
+  targets, change-log line.
+
 `docs/specs/PRD.md` and `UISPEC.md` stay unchanged: R-50's wording already covers the changes.
 
 ## Dependencies
 
 T001 → T002 → T003 (each edits `load.ts`, the load feature or the report the next reads) → T004 → T005 → T006 →
-T007 → T008 → T009 → T010 → T011 → T012 → T013 → T014 → T015 → T016.
+T007 → T008 → T009 → T010 → T011 → T012 → T013 → T014 → T015 → T016 → T017 → T018 → T019 → T020.
 
 ## Notes
 
