@@ -755,7 +755,15 @@ The full gates on `issue-73` merged with `develop` (`5ea7754`: Git Issue #73 on 
 2026-12-15, in the gate container (`node:22-bookworm-slim`, Linux) with a throwaway `postgres:16`: `npm ci`, then
 typecheck, lint, `test:coverage` (4 workers), build and `test:db`. All pass. Before the merge, #73's code commits
 passed the same gates on their own trees, except one usage-line test of `scripts.db.feature` that `develop` then
-fixed (pull request #101). The commit after `5ea7754` changes only this section.
+fixed (pull request #101).
+
+After `develop` moved again, #73 was merged with it a second time (`865c8d1`: `develop` at `6dace15`, the content
+copy fixes of #106; only the PRD, DEVSPEC and TESTSPEC conflicted). On that tree, on 2026-12-15: typecheck, lint,
+`test:coverage` (4 workers: 251 of 251 suites, 4593 of 4593 tests; 95.68%, 87.97%, 94.11%, 97.16%), build, and
+on Postgres the files both pull requests touch, the content copy and migration scenarios of
+`src/shared/db/__tests__/` (`copy*`, `rollback.db`, `scripts.db`: 10 of 10 suites, 227 of 227 tests). All pass. The
+whole `test:db` was not run again (Bernhard's decision: test what changed); CI runs it on the pull request. The
+table below is the full run on `5ea7754`.
 
 | Measure | `npm run test:coverage` | `npm run test:db` |
 |---|---|---|
