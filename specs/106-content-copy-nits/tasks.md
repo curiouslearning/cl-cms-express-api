@@ -114,7 +114,7 @@ the same commit. Both documents keep their "not yet cleared to run against produ
   refused --api-base never shows its user name or password"; `copy-load.service.feature` the second review's
   credentials scenario becomes "An --api-base with a user name or password is refused even when PUBLIC_API_BASE is
   set, without showing them". `.env.example`, `env.README.md`, `docs/content-copy.md`.
-- [ ] T022 (1 to 4) `docs/prod-cutover-runbook.md`: Undo trusts the record only after a completed listing; `0 already
+- [X] T022 (1 to 4) `docs/prod-cutover-runbook.md`: Undo trusts the record only after a completed listing; `0 already
   present` on the first dry run only; how to find the keys already present; the record block in a subshell.
   Documents only.
 - [ ] T023 `contracts/copy-cli.md` and `docs/specs/DEVSPEC.md` (section 4's `PUBLIC_API_BASE` row, 33.1); Status,
