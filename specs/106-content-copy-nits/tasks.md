@@ -75,7 +75,7 @@ the same commit. Both documents keep their "not yet cleared to run against produ
   `export.ts`: the last line adds `<n> typed link warning(s)`. Scenarios: `copy-export.service.feature` "The export's
   last line counts the typed link warnings" and "A typed link with its host in capitals is warned about".
   `docs/content-copy.md`: what the scan covers and does not; runbook step 2 saves the report to a file.
-- [ ] T012 (A) Runbook step 4b and Undo step 4: access proved, one command per prefix with separate stdout and stderr
+- [X] T012 (A) Runbook step 4b and Undo step 4: access proved, one command per prefix with separate stdout and stderr
   files and exit codes, the record's contents, the exact definition of empty, the bucket check, the unconfirmed
   gcloud output and the operator task in the preparation list; until confirmed, Undo uses the one-by-one path.
   Documents only.
