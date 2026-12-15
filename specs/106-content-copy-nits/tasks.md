@@ -45,7 +45,7 @@ the same commit. Both documents keep their "not yet cleared to run against produ
 - [X] T004 [US4] (nit 1) Runbook: a step 4b listing `static/packs/` and `static/icons/` of prod's content bucket and
   saving the empty output as `content-before.txt` with the cutover record; the precondition names it; "Undo" step 4
   removes the prefixes whole only when that record exists and is empty, otherwise key by key. Documents only.
-- [ ] T005 [US4] (nit 4) Runbook: step 2's "If it fails" says URLs under more than one base are a code or data
+- [X] T005 [US4] (nit 4) Runbook: step 2's "If it fails" says URLs under more than one base are a code or data
   decision, not a flag change; the preparation list gains a rehearsal `copy-export` against test into a scratch
   folder before the cutover day (an instruction to the operator). Documents only.
 - [ ] T006 [US4] (nit 6) Runbook "What steps 5b and 6 change": the backfill deletes and re-extracts copied pack files
