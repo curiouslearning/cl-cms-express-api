@@ -14,7 +14,7 @@ interface NewReference {
   fingerprint: string;
 }
 
-/** The atomic delete guard and the reference-locking save (reference-guard.feature), for any data source. */
+/** The atomic delete guard and the reference-locking save (reference-guard.repository.feature), for any data source. */
 export const referenceGuardContract =
   (factory: () => Promise<Repositories>): StepDefinitions =>
   ({ given, when, then }) => {

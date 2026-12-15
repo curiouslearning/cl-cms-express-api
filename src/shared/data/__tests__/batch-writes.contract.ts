@@ -27,7 +27,7 @@ interface Counts {
   sentences: number;
 }
 
-/** The batch writes of batch-writes.feature, for any data source. */
+/** The batch writes of batch-writes.repository.feature, for any data source. */
 export const batchWritesContract =
   (factory: () => Promise<BatchRig>): StepDefinitions =>
   ({ given, when, then }) => {

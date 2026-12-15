@@ -1,7 +1,7 @@
 # PRD — Curious Learning CMS
 
-**Status:** v0.13 (content copy review fixes) · **Last updated:** 2026-12-14
-**Trace targets:** DEVSPEC v0.13 · UISPEC v0.1 · TESTSPEC v0.14
+**Status:** v0.14 (API inconsistencies) · **Last updated:** 2026-12-15
+**Trace targets:** DEVSPEC v0.16 · UISPEC v0.1 · TESTSPEC v0.18
 
 This document is the source of truth for why the Curious Learning CMS exists, who uses it and what it must do. It
 covers the whole product: the API (`cl-cms-express-api`) and the web app (`cl-cms-react-app`). Behaviour in detail is
@@ -317,3 +317,5 @@ The repos state no product KPIs (usage, publish frequency or similar). What they
   code does it: its published apps' rules, plus the letters and words its live gameplay documents point at. No new id.
 - 2026-12-14 — George Dzavashvili — Review fixes for the work merged on 11 December: R-05 records uploads and rebuild requests as open token-write decisions (Git Issue #83); R-38 shows a snapshot's author to an editor's `edit` token only (Git Issue #70); R-50 gives the real reason the requirement lists stay behind and says the copy is not yet cleared for production (Git Issue #84); the engineering gates say the four CI checks must be green but GitHub enforces none.
 - 2026-12-14 — George Dzavashvili — Content copy review fixes (Git Issue #105): R-50 moves the requirement lists, reads the export from one snapshot, ties the load to the target's stores, points resolved media URLs at the target's API, writes files before rows, compares row contents in the verify, and adds the undo and unknown-commit steps to the runbook; the copy stays not cleared for production until a trial and the review accept the fixes.
+- 2026-12-14 — Bernhard Cena — Small API inconsistencies (Git Issue #73): version line only. No requirement changes:
+  the fixes are details below R-01, R-07, R-10, R-23 and R-44, described in the DEVSPEC.

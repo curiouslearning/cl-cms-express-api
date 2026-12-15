@@ -11,8 +11,8 @@ const config: Config = {
   // API and database scenarios build a whole app or a database; under CPU load the 5 s default is too tight.
   testTimeout: 20000,
   roots: ['<rootDir>/src', '<rootDir>/test'],
-  // Plus every API scenario (and health), run on Postgres instead of the mocks: test/support/test-app.ts.
-  testMatch: ['**/*.db.steps.ts', '**/src/shared/db/**/*.steps.ts', '**/*.api.steps.ts', '**/health.steps.ts'],
+  // Plus every API scenario, run on Postgres instead of the mocks: test/support/test-app.ts.
+  testMatch: ['**/*.db.steps.ts', '**/src/shared/db/**/*.steps.ts', '**/*.api.steps.ts'],
   moduleNameMapper: {
     '^@/(.*)$': '<rootDir>/src/$1',
     '^@test/(.*)$': '<rootDir>/test/$1',
