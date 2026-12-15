@@ -743,25 +743,17 @@ The post-deploy smoke test and automatic rollback run in cl-cms-infra-tofu (`dep
 
 ## 42. Current pass count [auto]
 
-Gates on `issue-73` at `9adfeed` (Git Issue #73, the last code commit) on 2026-12-14, in the gate container
-(`node:22-bookworm-slim`, Linux) with a throwaway `postgres:16`: `npm ci`, then typecheck, lint, `test:coverage`,
-build and `test:db`. All pass except one test of `test:db`: `scripts.db.feature`'s "A usage error wins over a
-database nobody listens for", which expects the `db` usage line without `copy-export`, `copy-load` and
-`copy-verify` (Git Issue #84). It fails on `develop` too and is left as it is. `develop`'s other 35 failures (the
-newest migration expected as `0033_ui_texts`) pass since T001 names `0035_language-status-draft` as the head. The
-documents after `9adfeed` change no test result; T009 adds two in-memory scenarios and three checks, run on their
-own files only.
+The full gates on `issue-73` merged with `develop` (`5ea7754`: Git Issue #73 on top of `develop` at `7579bca`) on
+2026-12-15, in the gate container (`node:22-bookworm-slim`, Linux) with a throwaway `postgres:16`: `npm ci`, then
+typecheck, lint, `test:coverage` (4 workers), build and `test:db`. All pass. Before the merge, #73's code commits
+passed the same gates on their own trees, except one usage-line test of `scripts.db.feature` that `develop` then
+fixed (pull request #101). The commit after `5ea7754` changes only this section.
 
 | Measure | `npm run test:coverage` | `npm run test:db` |
 |---|---|---|
-| Test suites | 251 passed, 251 total | 1 failed, 139 passed, 140 total |
-| Tests | 4522 passed, 4522 total | 1 failed, 2514 passed, 2515 total |
-| Coverage (statements, branches, functions, lines) | 95.67%, 87.98%, 94.06%, 97.15% | 97.13%, 89%, 97.12%, 98.37% |
-
-Those 36 failures are fixed by pull request #101 (Git Issues #70 and #84): the two files now expect
-`0034_session-token-expiry` and the full usage line, and gain two scenarios for the down of 0034. CI's `test-db` job
-on #101 (run 49278429768, 2026-12-14) passed all of them: 140 of 140 suites, 2515 of 2515 tests, coverage 97.09%,
-89%, 96.97%, 98.37%.
+| Test suites | 251 passed, 251 total | 140 passed, 140 total |
+| Tests | 4544 passed, 4544 total | 2531 passed, 2531 total |
+| Coverage (statements, branches, functions, lines) | 95.68%, 87.98%, 94.11%, 97.16% | 97.1%, 89.03%, 96.97%, 98.37% |
 
 Coverage threshold: 80% global, all four metrics, in both `test:coverage` and `test:db` (section 6).
 
