@@ -222,6 +222,6 @@ export function formatExportReport(report: ExportReport): string {
     `files: uploads ${String(report.files.uploads.count)} (${String(report.files.uploads.bytes)} bytes), content ${String(report.files.content.count)} (${String(report.files.content.bytes)} bytes)`,
     ...report.missing.map((file) => `missing: ${file.store} ${file.key} (${file.table})`),
     ...report.typedLinks.map((link) => `warning: typed link under the source's API base, copied unchanged: ${link}`),
-    `export: ${String(rows)} row(s) in ${String(report.tables.length)} tables, ${String(report.files.uploads.count + report.files.content.count)} file(s), ${String(report.missing.length)} missing`,
+    `export: ${String(rows)} row(s) in ${String(report.tables.length)} tables, ${String(report.files.uploads.count + report.files.content.count)} file(s), ${String(report.missing.length)} missing, ${String(report.typedLinks.length)} typed link warning(s)`,
   ].join('\n');
 }

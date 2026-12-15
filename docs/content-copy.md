@@ -120,7 +120,17 @@ the load writes the target's base as given.
 **Links the editor typed** under the source's base (a `...Url` value in a document's `data` that is the base or
 starts with it, for example a link to a test page) are copied unchanged: the copy cannot tell whether the editor
 meant the source. The export lists each one as a warning line,
-`warning: typed link under the source's API base, copied unchanged: <version> <path>: <url>`, and still exits 0.
+`warning: typed link under the source's API base, copied unchanged: <version> <path>: <url>`, counts them on its
+last line (`..., <n> missing, <n> typed link warning(s)`), and still exits 0.
+
+What the scan covers: the string value of every key ending in `Url`, at any depth, in the `data` of every gameplay
+document version the bundle keeps (excluded languages left out). A value is under the base when, compared as URLs,
+it is the base or the base followed by `/`, `?` or `#`: the host in any case and the scheme's default port written
+or not (`https://TEST.example.org:443/x` is under `https://test.example.org`). What it does not cover, so check by
+hand if they matter: a link with the other scheme (`http://` when the base is `https://`), keys that do not end in
+`Url` (for example `link` or `href`), a link inside a longer text (a sentence or HTML in a `text` value), values
+that do not parse as URLs, the resolved documents' API-made URLs (the load rewrites those), and every other table
+(`app_contents.data` mirrors the version in force, so its links are the version's).
 For each listed link, decide whether it should point at the target. If it should, have an editor change it on the
 target after the load and before Publish (or on the source before the export); if it should keep pointing at the
 source, leave it. Keep the list with the cutover record, with the decision for each link.

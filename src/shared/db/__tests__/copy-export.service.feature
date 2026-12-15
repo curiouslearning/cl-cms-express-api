@@ -123,3 +123,15 @@ Feature: Export an environment's content into a bundle (spec 084 Story 1, Git Is
     When I export the source excluding "qa"
     Then the export should succeed
     And the export report should warn about exactly "acv-fr /linkUrl: https://test.example.org/keep"
+
+  Scenario: The export's last line counts the typed link warnings (Git Issue #105, review of #108)
+    When I export the source
+    Then the export should succeed
+    And the export report should end with ", 0 missing, 1 typed link warning(s)"
+
+  Scenario: A typed link with its host in capitals is warned about (Git Issue #105, review of #108)
+    Given the source's version "acv-fr" also holds the typed link "https://TEST.example.org:443/caps" at "capsUrl"
+    When I export the source
+    Then the export should succeed
+    And the export report should say "warning: typed link under the source's API base, copied unchanged: acv-fr /capsUrl: https://TEST.example.org:443/caps"
+    And the export report should end with ", 0 missing, 2 typed link warning(s)"

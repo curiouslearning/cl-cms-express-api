@@ -71,7 +71,7 @@ the same commit. Both documents keep their "not yet cleared to run against produ
   whatever the case of its host or an explicit default port" (outline) and "An --api-base that differs from
   PUBLIC_API_BASE only in the case of its host passes"; `copy-verify.service.feature` "The verify refuses the source's
   API base with its host in capitals". `docs/content-copy.md` API base section.
-- [ ] T011 (E) Warnings counted. `api-base.ts`: the typed-link scan compares scheme, host and port as T010 does.
+- [X] T011 (E) Warnings counted. `api-base.ts`: the typed-link scan compares scheme, host and port as T010 does.
   `export.ts`: the last line adds `<n> typed link warning(s)`. Scenarios: `copy-export.service.feature` "The export's
   last line counts the typed link warnings" and "A typed link with its host in capitals is warned about".
   `docs/content-copy.md`: what the scan covers and does not; runbook step 2 saves the report to a file.

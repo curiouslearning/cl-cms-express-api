@@ -86,8 +86,16 @@ function comparable(url: string): string | undefined {
 /** Whether two API bases name the same API: equal as compared, or byte for byte. */
 export const sameApiBase = (a: string, b: string): boolean => a === b || (comparable(a) ?? a) === (comparable(b) ?? b);
 
-/** A URL is under a base when it is the base, or the base followed by `/`, `?` or `#` (not another host). */
-const isUnder = (url: string, base: string): boolean => url.startsWith(base) && (url.length === base.length || '/?#'.includes(url.charAt(base.length)));
+/**
+ * A URL is under a base when, compared as `comparable` writes both, it is the base or the base followed by `/`, `?` or
+ * `#` (not another host); a URL that does not parse is not (review of #108).
+ */
+function isUnder(url: string, base: string): boolean {
+  const link = comparable(url);
+  const prefix = comparable(base);
+  if (link === undefined || prefix === undefined || !link.startsWith(prefix)) return false;
+  return link.length === prefix.length || '/?#'.includes(link.charAt(prefix.length));
+}
 
 /** Every `…Url` string of an authoring document under `base`, with its JSON Pointer. */
 function visitTypedLinks(node: unknown, pointer: string, base: string, found: (path: string, url: string) => void): void {
