@@ -107,7 +107,7 @@ the same commit. Both documents keep their "not yet cleared to run against produ
 
 ## Phase 6: Third review of pull request #108
 
-- [ ] T021 (5, 6) `src/config/env.ts`: `PUBLIC_API_BASE` refuses a query, a fragment, a user name or password;
+- [X] T021 (5, 6) `src/config/env.ts`: `PUBLIC_API_BASE` refuses a query, a fragment, a user name or password;
   `copy-commands.ts` `apiBaseFlag` inherits them and its message shows no user name or password; `load.ts`
   `targetApiBase` refuses a user name or password first. Scenarios: `env.service.feature` three refused values;
   `copy-commands.service.feature` "--api-base takes no user name, password, query or fragment" (outline) and "A

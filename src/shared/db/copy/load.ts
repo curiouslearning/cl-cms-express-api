@@ -102,21 +102,22 @@ const notEmptyError = (tables: string[]): DbCommandError =>
  *   settings are the source's, or the operator copied the wrong value.
  * Bases are compared with `sameApiBase` (scheme, host and default port normalised; review of #108); the source's base
  * is refused under either scheme. When PUBLIC_API_BASE is set, its spelling is the one returned and written, as the
- * target's API writes it, whatever spelling `--api-base` used; without it, an `--api-base` with a user name or password
- * is refused (exit 2), so credentials never reach a document (second review of #108).
+ * target's API writes it, whatever spelling `--api-base` used (second review of #108). An `--api-base` with a user name
+ * or password is refused first (exit 2), so credentials never reach a document or a message (third review of #108).
  */
 export function targetApiBase(
   source: { deployment: string | null; apiBase: string | null },
   target: { deployment: string | null; apiBase: string | undefined; settingsApiBase?: string | undefined },
 ): string | undefined {
+  // First, so no message below can show a user name or password (third review of #108); the command refuses it earlier.
+  if (target.apiBase !== undefined && hasUserInfo(target.apiBase)) {
+    throw new DbCommandError('--api-base must not carry a user name or password; nothing was written', DB_EXIT.usage);
+  }
   if (target.apiBase !== undefined && target.settingsApiBase !== undefined && !sameApiBase(target.apiBase, target.settingsApiBase)) {
     throw new DbCommandError(
       `--api-base ${target.apiBase} is not the target's PUBLIC_API_BASE ${target.settingsApiBase}: give the same base in both, or correct the target's settings; nothing was written`,
       DB_EXIT.deployment,
     );
-  }
-  if (target.apiBase !== undefined && target.settingsApiBase === undefined && hasUserInfo(target.apiBase)) {
-    throw new DbCommandError('--api-base must not carry a user name or password; nothing was written', DB_EXIT.usage);
   }
   const base =
     target.apiBase === undefined ? (target.deployment === null ? target.settingsApiBase : undefined) : (target.settingsApiBase ?? target.apiBase);

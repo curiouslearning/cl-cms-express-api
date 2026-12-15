@@ -120,9 +120,10 @@ refused as test's base `https://test.example.org`.
 The base written is the one the target's API writes. When `PUBLIC_API_BASE` is set, the load and the verify write
 and expect its spelling, whatever spelling `--api-base` used (`--api-base https://PROD.example.org` with
 `PUBLIC_API_BASE=https://prod.example.org` writes `https://prod.example.org`), so a load and a verify typed
-differently agree, and a user name or password typed in `--api-base` never reaches a document. Without
-`PUBLIC_API_BASE`, `--api-base` is written as given (trailing `/` removed), and one that carries a user name or
-password (`https://user:pw@host`) is refused (exit 2). The rewrite itself is exact: the URLs the API made start with
+differently agree. Without `PUBLIC_API_BASE`, `--api-base` is written as given (trailing `/` removed).
+`--api-base` follows `PUBLIC_API_BASE`'s rules: an absolute http(s) URL with no query, fragment, user name or
+password; anything else is a usage error (exit 2) with the flags, and the message shows a user name and password as
+`***`, so they reach neither a document nor a report. The rewrite itself is exact: the URLs the API made start with
 its base byte for byte (the export checks it).
 
 **Links the editor typed** under the source's base (a `...Url` value in a document's `data` that is the base or
@@ -166,14 +167,14 @@ they do not change the exit code.
 
 | Check | Exit |
 |---|---|
-| flags | 2 |
+| flags, `--api-base` included (an absolute http(s) URL without query, fragment, user name or password) | 2 |
 | `--deployment` names the target's marker (a marked database needs it; an unmarked one refuses it, and the message asks whether it is the right database or not migrated yet, since `migrate` writes the marker) | 5 |
 | the settings load: the content store settings, then `PUBLIC_API_BASE` (an invalid value stops the load here, `Invalid environment configuration`, even when `--api-base` is given; the database and uploads store settings load earlier, before the flags) | 1 |
 | the target's schema is at this image's head | 6, 7 |
 | `bundle.json` valid, every table and file checksum matches | 1 |
 | the target is not the deployment the bundle came from | 5 |
 | the stores are the ones meant for the target: a marked database (a deployment) may not use the `local` driver, and no target may use it for a store the bundle's source kept in GCS (so a production database migrated without `CMS_DEPLOYMENT` is still protected; a local-to-local trial still works); with the `gcs` driver `--uploads-bucket` and `--content-bucket` must be given and equal `GCS_CMS_BUCKET` and `GCS_CONTENT_BUCKET`; with `local` they are refused; neither bucket may be one the bundle came from | 5 |
-| `--api-base` is the target's `PUBLIC_API_BASE` when that is set (5); without it, `--api-base` carries no user name or password (2); the target's API base is not the source deployment's, under either scheme (5) | 5, 2, 5 |
+| `--api-base` is the target's `PUBLIC_API_BASE` when that is set; the target's API base is not the source deployment's, under either scheme | 5 |
 | the bundle records the source's API base when its gameplay documents hold resolved URLs (if not, export again) | 1 |
 | the target's API base is known when the bundle's gameplay documents hold resolved URLs: `--api-base` on a marked target, `--api-base` or `PUBLIC_API_BASE` on an unmarked one | 2 |
 | the target's head is the bundle's | 7 |

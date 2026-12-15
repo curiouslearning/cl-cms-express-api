@@ -163,6 +163,9 @@ Feature: Environment configuration
       | cms-api.example.org    |
       | /api                   |
       | ftp://cms.example.org  |
+      | https://cms-api.example.org/?x=1 |
+      | https://cms-api.example.org/#top |
+      | https://user:pw@cms-api.example.org |
 
   Scenario Outline: Firebase auth reads its web settings, with an optional tenant (spec 012)
     Given the environment:

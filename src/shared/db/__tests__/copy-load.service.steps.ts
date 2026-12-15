@@ -268,6 +268,11 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     expect((error as Error).message).toContain(text);
   });
 
+  then(/^the failure should not mention "(.*)"$/, (text: string) => {
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).not.toContain(text);
+  });
+
   then('the load should succeed as a dry run', () => {
     expect(error).toBeUndefined();
     expect(report?.applied).toBe(false);

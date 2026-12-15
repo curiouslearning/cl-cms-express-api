@@ -33,6 +33,22 @@ Feature: The copy-export, copy-load and copy-verify commands (spec 084, contract
       | copy-export | --out /tmp/b --api-base ftp://x  | --api-base                |
       | copy-verify | --bundle /tmp/b --apply      | Unknown option '--apply'    |
 
+  Scenario Outline: --api-base takes no user name, password, query or fragment, as PUBLIC_API_BASE (Git Issue #105, third review of #108)
+    When I parse the "<command>" arguments "<args>"
+    Then parsing should fail with exit code 2 naming "--api-base"
+
+    Examples:
+      | command     | args                                                      |
+      | copy-load   | --bundle /tmp/b --api-base https://admin:pw@x.example.org |
+      | copy-verify | --bundle /tmp/b --api-base https://admin@x.example.org    |
+      | copy-export | --out /tmp/b --api-base https://x.example.org/?token=1    |
+      | copy-load   | --bundle /tmp/b --api-base https://x.example.org/#top     |
+
+  Scenario: A refused --api-base never shows its user name or password (Git Issue #105, third review of #108)
+    When I parse the "copy-load" arguments "--bundle /tmp/b --api-base https://admin:pw@x.example.org"
+    Then parsing should fail with exit code 2 naming "https://***@x.example.org"
+    And the parse failure should not mention "admin:pw"
+
   Scenario: The three commands are registered, none limited to local databases
     Then the db commands "copy-export, copy-load, copy-verify" should exist, not local-only, with the object store
 
