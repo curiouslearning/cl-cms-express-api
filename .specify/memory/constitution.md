@@ -1,6 +1,41 @@
 <!--
 Sync Impact Report
 ==================
+Version change: 1.6.0 → 1.7.0 (MINOR, Git Issue #38, the workflow rules the user approved)
+Bump rationale: MINOR. Guidance is materially expanded: branches, CI and an independent review on
+  every pull request into `develop`, the final review of `develop` into `main`, fast mode's full gate
+  at the end of the branch, tests for removed code, merging several branches, machine load, issues
+  and the feature map. No principle is removed or redefined.
+Modified principles:
+  - III. Behaviour-Driven, Test-First Development: tests are never optional (the Spec Kit tasks
+    command says otherwise; this principle wins); removed code takes its tests with it,
+    and the pull request counts tests added and removed.
+  - VIII. Atomic, Revertable Task Commits: pull requests merge with a merge commit (no squash or
+    rebase).
+Added sections: none (Development Workflow gains the paragraphs Order of work, Branches, CI on
+  every pull request, `main` and Merging several branches; Living Specs gains Machine load)
+Removed sections: none
+Migration: none needed (process rules only; no code changes).
+Other changes: clarify and analyze questions are answered by the agent and recorded in `spec.md`;
+  the agent stops for a person only on a real product decision; the QA pass becomes the independent
+  review of every pull request into `develop`; fast mode runs the full gates once before the pull
+  request is opened (was: in CI before merging) and defines the gate for a documents-only commit.
+Templates requiring updates:
+  - .specify/templates/tasks-template.md ✅ updated (its "Additional unit tests" line no longer says
+    "(if requested)"; it already said tests are mandatory)
+  - .specify/templates/spec-template.md ✅ no change needed
+  - .specify/templates/plan-template.md ✅ no change needed (reads gates from this file at runtime)
+  - .specify/templates/checklist-template.md ✅ no change needed
+  - CLAUDE.md, README.md ✅ updated
+  - docs/specs/TESTSPEC.md ✅ updated (sections 40 and 43)
+Follow-up TODOs:
+  - "Human review of the branch or pull request before it merges" is kept as written: the rules of
+    Git Issue #38 add the independent review and a person's go-ahead for `main`, and do not say
+    whether a person must still review each pull request into `develop`.
+  - The Spec Kit skills in `.claude/skills/` (clarify and analyze ask the user; tasks calls tests
+    optional) are not changed; this constitution prevails where they conflict.
+
+Previous change: 1.6.0 (record kept as written)
 Version change: 1.5.0 → 1.6.0 (MINOR, issue #38, on the user's instruction)
 Bump rationale: MINOR. A section is added: how the four living documents in `docs/specs/` (SDAD) and the Spec Kit
   feature folders fit together. Principle VIII's gate list is brought in line with `CLAUDE.md`, and fast mode is
@@ -196,6 +231,11 @@ between the database, the API contract and the code.
     feature's repository (the mock and Postgres) passes unchanged;
   - service-level scenarios (`<feature>.service.feature`) for business rules, using
     injected fakes for repositories, clocks and ID generators.
+- Tests are never optional. Spec Kit's tasks command (`/speckit-tasks`) calls some tests
+  optional ("if requested"); this principle wins.
+- A change that removes code removes that code's tests in the same commit. No test stays for code
+  that no longer exists or can no longer be reached. The pull request says how many tests it added
+  and removed, and the TESTSPEC counts are updated to match.
 - Tests MUST be deterministic and isolated: no shared state between scenarios, no network,
   no real clock or randomness in assertions.
 - Global coverage MUST stay at or above 80% (branches, functions, lines, statements): `npm run
@@ -288,6 +328,7 @@ visible.
   commit, and `git revert <sha>` undoes exactly that one task. Fast mode (see "Living Specs
   (SDAD) and Spec Kit") is the only exception to running all four locally.
 - Task commits MUST NOT be bundled, squashed, reordered or otherwise rewritten before review.
+  Pull requests merge with a merge commit; no squash, no rebase.
 - Task commit messages follow Conventional Commits and cite the task:
   - subject: `<type>(<feature>): <TaskID> <imperative summary>`
     (e.g. `feat(engines): T012 add engine list endpoint`);
@@ -320,6 +361,18 @@ reviewer check work task by task, and lets any single task be rolled back withou
 
 ## Development Workflow & Quality Gates
 
+**Order of work.** Roadmap feature → GitHub issue → read the four living documents → Spec Kit
+plan → Spec Kit implement → update the living documents → pull request into `develop` → review,
+then merge → pull request from `develop` into `main` → feature map updated. The issue is
+assigned when work starts and closes when the work is on `main`. The feature map is updated at
+every merge. The agent asks the user when it cannot reach the roadmap or the feature map.
+
+**Branches.** A work branch is cut from `develop`, in its own git worktree, and named
+`<issue number>-<short-name>`. Spec Kit creates no branch and assumes the main checkout, so the
+branch and its worktree are made first and Spec Kit runs inside the worktree. The branch's pull
+request targets `develop`; only `develop` is merged into `main`. Merge commits only; no squash,
+no rebase.
+
 Agents run the Spec Kit steps straight through, with no human review or approval stop between
 steps or before implementation:
 
@@ -327,36 +380,49 @@ steps or before implementation:
    (SDAD) and Spec Kit"). A request that conflicts with them is raised before any code is written.
 1. `/speckit-specify` → spec with prioritised user stories and Given/When/Then acceptance
    scenarios.
-2. `/speckit-clarify` → resolve underspecified areas and encode the answers in the spec.
+2. `/speckit-clarify` → the agent answers the questions itself and records the answers in
+   `spec.md`.
 3. `/speckit-plan` → plan whose Constitution Check confirms Principles I–VIII; the feature
    folder layout follows Principle I.
 4. `/speckit-tasks` → tasks ordered by layer (schema/migration, repository, service, routes),
    each task carrying the Gherkin scenarios and step definitions that cover it, sized per
    Principle VIII. The final phase holds one task per living document the change affects.
-5. `/speckit-analyze` → cross-artifact consistency check; CRITICAL findings are fixed in the
+5. `/speckit-analyze` → cross-artifact consistency check; the agent answers its questions
+   itself and records the answers in `spec.md`, and CRITICAL findings are fixed in the
    artifacts before implementing.
 6. Commit the spec artifacts as `docs(<feature>): ...`.
 7. `/speckit-implement` → implement task by task, one revertable commit per task
    (Principle VIII), observing Red before Green inside each task (Principle III).
 
 **The feature's spec governs the change; the living documents govern the product.** An agent
-MUST stop and ask when it finds a real gap, a contradiction, or a product decision it cannot
-settle from the living documents, the spec and its artifacts; it MUST NOT guess or invent
-product behaviour. Anything they settle is not a reason to stop.
+stops for a person only on a real product decision: a gap or contradiction it cannot settle
+from the living documents, the spec and its artifacts. It MUST NOT guess or invent product
+behaviour. Anything they settle is not a reason to stop.
 
 Reviewability comes from, in order:
 
 - per-task commits (Principle VIII), reviewable and revertable one at a time;
-- a QA verification pass after implementation: an independent QA agent checks every
-  acceptance criterion in the spec and runs the gates below, and its findings are fixed
-  (as new tasks, each its own commit) before the branch is offered for review;
+- an independent review of every pull request before it merges into `develop`: a reviewer
+  separate from the author, started by the session that started the work, checks every
+  acceptance criterion in the spec and runs the gates below. Each finding becomes a task with
+  its own commit on the same branch;
 - human review of the branch or pull request before it merges. This is the only mandatory
   human gate. Code review verifies constitution compliance; deviations are recorded in the
   plan's Complexity Tracking table with justification.
 
-Before merge, the CI jobs `gates` (lint, typecheck, `test:coverage`, build), `test-db`,
-`ci-scripts` and `workflows` MUST be green on the pull request's head. Outside fast mode the
-same gates have also passed locally at every commit (Principle VIII).
+**CI on every pull request.** CI runs on pull requests into `develop` as well as into `main`. A
+pull request merges only when the CI jobs `gates` (lint, typecheck, `test:coverage`, build),
+`test-db`, `ci-scripts` and `workflows` are green on its head. This is a rule people follow:
+GitHub does not enforce it on either branch. Nothing is published or deployed from `develop`.
+Outside fast mode the same gates have also passed locally at every commit (Principle VIII).
+
+**`main`.** The pull request from `develop` into `main` gets a light final review and runs CI,
+the Postgres tests (`test-db`) included, again. It merges only when they are green and a person
+says so.
+
+**Merging several branches.** One at a time: merge `develop` into the branch, resolve the
+living documents by keeping both sides (the higher version, every change-log line), let CI run
+again, then merge.
 
 ## Living Specs (SDAD) and Spec Kit
 
@@ -392,14 +458,18 @@ same gates have also passed locally at every commit (Principle VIII).
   repositories use the same number for the same piece of work. One issue has one folder per
   repository. Folders up to `042` were numbered in sequence; six of them share a number (`033`,
   `036` and `037`, two each) and keep their names, because commits cite their paths.
-- **Fast mode.** Used only when the user asks for it for the work at hand. A task commit then
-  runs typecheck, lint and the tests for the files it touches, and its body carries the line
-  `Gates (fast mode): <what was run>`. Every other commit rule holds. The full gates run in CI,
-  and the pull request MUST NOT merge until they are green on its head. Without that instruction
-  the full gates run locally at every commit.
+- **Fast mode.** Used only when the user asks for it for the work at hand. Before each commit:
+  typecheck, lint and the tests for the files the commit touches, with the line
+  `Gates (fast mode): <what was run>` in the commit body. The full gates run once at the end of
+  the branch, before its pull request is opened. A commit that changes only documents runs lint
+  and the tests that read those documents (`env-docs`, `developer-spec.service`,
+  `architecture`). Every other commit rule holds. Without that
+  instruction the full gates run locally at every commit.
 - **Agents.** Plans and task lists live in the feature folder only. Orchestration tools (for
   example oh-my-claudecode) supply the agents that write, review and verify; their own planning
   workflows and plan files are not used in this repository.
+- **Machine load.** At most two agents at once. Each runs one test, typecheck, lint or build
+  process at a time, in the foreground, with Jest at two workers (`--maxWorkers=2`).
 
 ## Governance
 
@@ -412,4 +482,4 @@ same gates have also passed locally at every commit (Principle VIII).
   violations block merge.
 - Runtime development guidance for agents lives in `CLAUDE.md`.
 
-**Version**: 1.6.0 | **Ratified**: 2026-09-30 | **Last Amended**: 2026-12-09
+**Version**: 1.7.0 | **Ratified**: 2026-09-30 | **Last Amended**: 2026-12-14

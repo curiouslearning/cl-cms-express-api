@@ -17,6 +17,8 @@ export const DEVELOPER_SPEC_PATH = '/api/public/developer-spec';
 export const DEVELOPER_SPEC_CATALOGUE: readonly { id: string; file: string }[] = [
   { id: 'game-developer-spec', file: 'game-developer-spec.md' },
   { id: 'asset-requirements', file: 'asset-requirements.md' },
+  // Issue #87: how the parent app reads the published (Manifest v2) files, with tested samples.
+  { id: 'parent-app-contract', file: 'parent-app-contract.md' },
 ];
 
 /** A document that cannot be served: start-up stops with this, naming the file. */

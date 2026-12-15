@@ -6,3 +6,13 @@ Feature: MCP tokens service
     When "editor@example.org" creates an "upload" token named "Laptop"
     Then the returned token should be "crmcp_0123456789abcdef"
     And the stored token should keep only its SHA-256 hash and last four characters "cdef"
+
+  Scenario: A token ends 90 days after it is created (spec 070)
+    Given the clock reads "2026-12-11T09:00:00.000Z"
+    When "editor@example.org" creates an "edit" token named "Laptop"
+    Then the returned token should end at "2027-03-11T09:00:00.000Z"
+    And the stored token should end at "2027-03-11T09:00:00.000Z"
+
+  Scenario: A token without a stored end is listed as ending 90 days after its creation (spec 070)
+    Given "editor@example.org" has a token created at "2026-10-01T00:00:00.000Z" without a stored end
+    Then the token list of "editor@example.org" should show it ending at "2026-12-30T00:00:00.000Z"

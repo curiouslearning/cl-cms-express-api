@@ -1,3 +1,4 @@
+import { compareText } from '@/shared/data/collation';
 import type {
   appContentReferencesTable,
   appContentsTable,
@@ -105,6 +106,11 @@ export interface ActivationOptions {
   /** Email of the admin (or `system`). */
   by: string;
   at: Date;
+  /**
+   * `apps.schema_fetched_at`, written with the schema (Git Issue #73): the target's save time when it was fetched from
+   * the app's URL (`import-app-url`), else null.
+   */
+  schemaFetchedAt: Date | null;
 }
 
 /**
@@ -155,7 +161,10 @@ export interface FirstSchemaVersion extends InsertSchemaVersionOptions {
 export interface InsertSchemaVersionOptions {
   /** The id of the activation recorded when this is the app's first version. */
   activationId: string;
-  /** Deprecated fetch paths: `apps.schema_fetched_at` when the first version is activated (default null). */
+  /**
+   * `apps.schema_fetched_at` when this is the app's first version, activated with it (default null): the version's
+   * save time when it was fetched from the app's URL, or a legacy app's own for the start-up sync (Git Issue #73).
+   */
   schemaFetchedAt?: Date | null;
 }
 
@@ -191,24 +200,24 @@ export type InUse = 'in-use';
 export type NoApp = 'no-app';
 export type NoLanguage = 'no-language';
 
-const byId = (a: { id: string }, b: { id: string }): number => a.id.localeCompare(b.id);
+const byId = (a: { id: string }, b: { id: string }): number => compareText(a.id, b.id);
 
-/** List orders shared by every implementation (locale-aware, then id). */
-export const byAppName = (a: AppRecord, b: AppRecord): number => a.name.localeCompare(b.name) || byId(a, b);
+/** List orders shared by every implementation: the root collation, never the host's locale (spec 068), then id. */
+export const byAppName = (a: AppRecord, b: AppRecord): number => compareText(a.name, b.name) || byId(a, b);
 export const byContentName = (a: AppContentSummaryRecord, b: AppContentSummaryRecord): number =>
-  a.name.localeCompare(b.name) || a.langCode.localeCompare(b.langCode) || byId(a, b);
+  compareText(a.name, b.name) || compareText(a.langCode, b.langCode) || byId(a, b);
 
 /** Usages: by app name, content name, language, then schema revision. */
 export const byUsage = (a: UsageRecord, b: UsageRecord): number =>
-  a.appName.localeCompare(b.appName) ||
-  a.contentName.localeCompare(b.contentName) ||
-  a.langCode.localeCompare(b.langCode) ||
+  compareText(a.appName, b.appName) ||
+  compareText(a.contentName, b.contentName) ||
+  compareText(a.langCode, b.langCode) ||
   a.schemaRevision - b.schemaRevision ||
-  a.contentVersionId.localeCompare(b.contentVersionId);
+  compareText(a.contentVersionId, b.contentVersionId);
 
 /** Blocking contents: by name, language, then id (as content lists). */
 export const byBlocking = (a: BlockingContentRecord, b: BlockingContentRecord): number =>
-  a.name.localeCompare(b.name) || a.langCode.localeCompare(b.langCode) || a.contentId.localeCompare(b.contentId);
+  compareText(a.name, b.name) || compareText(a.langCode, b.langCode) || compareText(a.contentId, b.contentId);
 
 /**
  * The blocking contents of an app for a target schema version (contract §8.1a): those without a live version for it,
@@ -284,8 +293,9 @@ export interface AppsRepository {
   findSchemaVersionById: (id: string) => Promise<AppSchemaVersionRecord | undefined>;
   /**
    * Inserts a version with the next revision, atomically checking the app, the base revision and the version string.
-   * The app's first version is also activated: `apps.active_schema_id`, `schema`, `schema_version` and `updated_at`
-   * (its `createdAt`) are set and an activation is recorded by its `createdBy`. Any later version changes nothing else.
+   * The app's first version is also activated: `apps.active_schema_id`, `schema`, `schema_version`,
+   * `schema_fetched_at` (the options' `schemaFetchedAt`) and `updated_at` (its `createdAt`) are set and an activation
+   * is recorded by its `createdBy`. Any later version changes nothing else.
    */
   insertSchemaVersion: (
     row: NewSchemaVersion,
@@ -298,9 +308,9 @@ export interface AppsRepository {
   readiness: (appId: string, schemaId: string) => Promise<BlockingContentRecord[]>;
   /**
    * Activates a schema version atomically (the app row locked, blocking re-checked): the active pointer, `apps.schema`
-   * / `schemaVersion` / `updatedAt` from the target, every content's mirror (`data`, `schemaVersion`) from its live
-   * version for the target with `syncedAt = updatedAt` (`updatedAt` unchanged), and an activation row. No content
-   * version is inserted or changed.
+   * / `schemaVersion` / `updatedAt` from the target, `schemaFetchedAt` from the options, every content's mirror
+   * (`data`, `schemaVersion`) from its live version for the target with `syncedAt = updatedAt` (`updatedAt`
+   * unchanged), and an activation row. No content version is inserted or changed.
    */
   activateSchemaVersion: (appId: string, schemaId: string, options: ActivationOptions) => Promise<ActivationWrite>;
   /** Per app with a version: the active and the latest revision (app lists). */

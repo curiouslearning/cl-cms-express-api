@@ -11,6 +11,11 @@ export function createMockSessionsRepository(): SessionsRepository {
     },
     findById: (id) => Promise.resolve(structuredClone(rows.get(id))),
     deleteById: (id) => Promise.resolve(rows.delete(id)),
+    setExpiresAt: (id, expiresAt) => {
+      const row = rows.get(id);
+      if (row) row.expiresAt = new Date(expiresAt);
+      return Promise.resolve(row !== undefined);
+    },
     deleteByEmail: (email) => {
       const wanted = email.toLowerCase();
       for (const [id, row] of rows) if (row.email.toLowerCase() === wanted) rows.delete(id);

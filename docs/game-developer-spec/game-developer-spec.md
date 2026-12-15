@@ -1,13 +1,13 @@
 ---
 id: game-developer-spec
 title: Curious Learning game developer specification
-version: 2.0
-updated: 2026-12-02
+version: 2.1
+updated: 2026-12-11
 ---
 
 # Curious Learning game developer specification
 
-**Version 2.0 · 2026-12-02** · Owner: Curious Learning engineering · Source: `docs/game-developer-spec/` in the CMS API
+**Version 2.1 · 2026-12-11** · Owner: Curious Learning engineering · Source: `docs/game-developer-spec/` in the CMS API
 repository · Public copy: `GET /api/public/developer-spec/game-developer-spec` on the CMS API · MCP tool:
 `developer_spec_get`
 
@@ -16,8 +16,9 @@ Reader**, Curious Learning's offline-first literacy app, with its content manage
 replaces the Third-Party Game Developer Specification v1.11 and the two internal parent-app specifications it was
 built from (compatibility spec v1.4, data-collection spec v1.1).
 
-Companion document: **Game asset requirements reference** (`asset-requirements`, same URL pattern, same MCP tool), the
-format of `asset-requirements.json`.
+Companion documents (same URL pattern, same MCP tool): **Game asset requirements reference** (`asset-requirements`),
+the format of `asset-requirements.json`; and **Reading the published content (Manifest v2)** (`parent-app-contract`),
+how the parent app reads the files a Publish writes, with sample files.
 
 ---
 
@@ -912,6 +913,8 @@ Each app in a language file has `id` (e.g. `ftm::spanish`), `engine`, `book`, `t
   language. Do not upload a language pack before it is ready to ship.
 - After a Publish, phones pick up the new language files and download packs they don't have yet when they are online
   (how and when the parent app refreshes: **to confirm**).
+- How the parent app reads these files (order, checksums, change detection, rollback, stable fields), with sample
+  files: the companion document `parent-app-contract` (`GET /api/public/developer-spec/parent-app-contract`).
 
 ### 11.9 MCP tools a game team uses
 
@@ -929,7 +932,7 @@ claude mcp add --transport http cl-cms https://<cms-api>/api/mcp --header "Autho
 | `core_slugs_list`, `core_slugs_create` | any / upload | Check and reserve core slugs (11.5) |
 | `engines_list`, `engines_get`, `engines_list_cores` | any | Engines, their settings and cores |
 | `content_items_list`, `content_items_get` | any | Your uploaded versions (11.7) |
-| `requirements_get`, `requirements_check` | any | Your requirements in force; a language's check (9.4) |
+| `requirements_get`, `requirements_check`, `requirements_list_missing` | any | Your requirements in force; a language's check (9.4); what your game still needs in a language |
 | `languages_list`, `languages_get` | any | Language codes and their status |
 | `library_*` reads | any | A language's library (letters, sounds, words, …) |
 | `apps_list`, `app_contents_*` | any / edit | Schema apps and their gameplay data (9.1) |
@@ -1043,9 +1046,9 @@ Statements Curious Learning has not verified against the current CMS and parent 
 ## 15. Maintaining this spec
 
 - **Owner**: Curious Learning engineering. The text changes in pull requests to the CMS API repository, like code.
-- **Source**: `docs/game-developer-spec/game-developer-spec.md` (this file) and `asset-requirements.md`. The API
-  serves the merged text after each deploy: `GET /api/public/developer-spec` (index), `GET
-  /api/public/developer-spec/<id>` (Markdown), and the MCP tool `developer_spec_get`.
+- **Source**: `docs/game-developer-spec/game-developer-spec.md` (this file), `asset-requirements.md` and
+  `parent-app-contract.md`. The API serves the merged text after each deploy: `GET /api/public/developer-spec`
+  (index), `GET /api/public/developer-spec/<id>` (Markdown), and the MCP tool `developer_spec_get`.
 - **Versioning**: the front matter's `version` (major.minor) and `updated` date, and a changelog entry below for every
   change. Bump the minor version for additions and corrections, the major version for a change that makes a compliant
   game non-compliant. The front matter is checked at start-up: the API refuses to start with a malformed header, a
@@ -1059,6 +1062,9 @@ Statements Curious Learning has not verified against the current CMS and parent 
 
 ## Changelog
 
+- **2.1 — 2026-12-11** — Added the companion document `parent-app-contract` (how the parent app reads the Manifest v2
+  files, with sample files); named in the header and in 11.8 (issue #87). 11.9 lists `requirements_list_missing`: what
+  a game still needs in a language's library (issue #86).
 - **2.0 — 2026-12-02** — Moved into the CMS API repository (CLT-131) and served publicly and through MCP. Rewritten for
   AI readers with a human orientation. Merged the parent-app compatibility spec v1.4 (adds **per-child saved state,
   `cr_child_id` / `cr_legacy_owner`**, section 5; the standalone build target, 6.2) and data-collection spec v1.1

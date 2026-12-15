@@ -34,7 +34,7 @@ export function languageAppsTools(deps: LanguageAppOverridesDeps): ToolModule {
       defineTool({
         name: 'language_apps_set_state',
         title: "Set a language app's state",
-        description: `Switches one app of a language on, off or removed, as the Apps tab does. "off" keeps it in the list but does not publish it; "removed" drops it from the list and its order (set it back to "on" to bring it back). Returns the language's app list after the change. ${ABOUT}`,
+        description: `Switches one app of a language on, off or removed, as the Apps tab does. "off" keeps it in the list but does not publish it. "removed" is not published either: the app stays in the list (not visible), keeps its title and saved order, and is left out of language_apps_set_order; set it back to "on" to bring it back. Returns the language's app list after the change. ${ABOUT}`,
         inputSchema: setStateInput,
         outputSchema: languageAppListSchema,
         annotations: EDIT,

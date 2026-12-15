@@ -55,6 +55,9 @@ Feature: Language app list write tools: set state, title and order, reset (spec 
     And the listed tool "language_apps_set_state" should not be annotated destructive
     And the listed tool "language_apps_set_state" should be annotated idempotent
     And the listed tool "language_apps_set_state" description should include "next Publish"
+    And the listed tool "language_apps_set_state" description should include "stays in the list"
+    And the listed tool "language_apps_set_state" description should include "keeps its title and saved order"
+    And the listed tool "language_apps_set_state" input field "state" should be described with "stays in the list"
 
   @tool:language_apps_set_title
   Scenario: A title is stored trimmed; an empty or null title brings the default back (AC4)

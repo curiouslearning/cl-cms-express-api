@@ -22,7 +22,7 @@ export const appInput = z.object({ language, appKey }).strict();
 export const setStateInput = appInput
   .extend({
     state: setAppStateSchema.shape.state.describe(
-      '"on" (published when nothing blocks it), "off" (kept in the list, not published) or "removed" (dropped from the list and its order; it can be set back to "on").',
+      '"on" (published when nothing blocks it), "off" (kept in the list, not published) or "removed" (stays in the list, not visible and not published; keeps its title and saved order; left out of language_apps_set_order; set it back to "on" to bring it back).',
     ),
   })
   .strict();

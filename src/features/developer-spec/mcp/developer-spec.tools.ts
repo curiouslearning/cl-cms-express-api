@@ -17,7 +17,7 @@ const summaryOutput = z.object({
 
 export const developerSpecGetInput = z
   .object({
-    id: documentIdSchema.optional().describe('The document to read: "game-developer-spec" (the default) or "asset-requirements".'),
+    id: documentIdSchema.optional().describe('The document to read: "game-developer-spec" (the default), "asset-requirements" or "parent-app-contract".'),
   })
   .strict();
 
@@ -37,7 +37,7 @@ export function developerSpecTools(spec: DeveloperSpec): ToolModule {
         name: 'developer_spec_get',
         title: 'Read the game developer spec',
         description:
-          "Curious Learning's game developer specification: how to build, package, test, upload and get delivered a web game that runs offline in the Curious Reader app, with its content in this CMS (runtime rules, ZIP packaging, data reporting, the upload and Publish workflow, the MCP tools to use). Read it before building or uploading a game. Without id it returns the main spec; id \"asset-requirements\" returns the reference for asset-requirements.json. Each answer has the document's version, its public URL (to cite or share; it needs no credential) and the whole Markdown, plus the list of documents.",
+          "Curious Learning's game developer specification: how to build, package, test, upload and get delivered a web game that runs offline in the Curious Reader app, with its content in this CMS (runtime rules, ZIP packaging, data reporting, the upload and Publish workflow, the MCP tools to use). Read it before building or uploading a game. Without id it returns the main spec; id \"asset-requirements\" returns the reference for asset-requirements.json; id \"parent-app-contract\" returns how the parent app reads the published Manifest v2 files, with sample files. Each answer has the document's version, its public URL (to cite or share; it needs no credential) and the whole Markdown, plus the list of documents.",
         inputSchema: developerSpecGetInput,
         outputSchema: developerSpecGetOutput,
         annotations: READ,
