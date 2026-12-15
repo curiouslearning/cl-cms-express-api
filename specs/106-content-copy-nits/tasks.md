@@ -48,7 +48,7 @@ the same commit. Both documents keep their "not yet cleared to run against produ
 - [X] T005 [US4] (nit 4) Runbook: step 2's "If it fails" says URLs under more than one base are a code or data
   decision, not a flag change; the preparation list gains a rehearsal `copy-export` against test into a scratch
   folder before the cutover day (an instruction to the operator). Documents only.
-- [ ] T006 [US4] (nit 6) Runbook "What steps 5b and 6 change": the backfill deletes and re-extracts copied pack files
+- [X] T006 [US4] (nit 6) Runbook "What steps 5b and 6 change": the backfill deletes and re-extracts copied pack files
   of an item whose `manifest.json` is missing (possible after an `--allow-missing` export), so step 7 may show
   `file content static/packs/<id>/... differs`. Documents only.
 - [ ] T007 [US4] (nit 3) `docs/content-copy.md`: the export's refusals in the code's order (folder, head, language);

@@ -101,10 +101,16 @@ it runs before them:
 - **The pack backfill (6)** extracts packs and icons for content items that never had them: it writes their files
   under `static/packs/<id>/` and `static/icons/<id>.png` in prod's content bucket and fills the items' `pack_bytes`,
   `pack_file_count`, `icon_bytes` and `icon_sha256`. When test was backfilled already, it skips every item.
+  It also extracts again an item whose pack files were copied but whose `static/packs/<id>/manifest.json` is not
+  there, which happens when step 2 ran with `--allow-missing` and listed that manifest as missing: the copied files
+  are in the way, so the backfill deletes every key the item's ZIP maps to and extracts the ZIP again (its report
+  shows `clean`, then `extract`). When the copied files were not exactly the ZIP's (a half-written pack on test),
+  their bytes change.
 
 So step 7's verify may show `contents DIFFER` for `content_items` (the backfill) and for `app_contents`,
-`app_content_versions`, `app_content_references`, `app_schema_versions` or `apps` (the start-up), with matching
-lines in the API log and the backfill's report. Anything else is a real difference.
+`app_content_versions`, `app_content_references`, `app_schema_versions` or `apps` (the start-up), and
+`file content static/packs/<id>/...: differs` for an item the backfill extracted again, with matching lines in the
+API log and the backfill's report. Anything else is a real difference.
 
 ## When the commit's outcome is unknown
 
