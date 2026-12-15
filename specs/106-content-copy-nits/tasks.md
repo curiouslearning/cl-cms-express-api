@@ -105,12 +105,29 @@ the same commit. Both documents keep their "not yet cleared to run against produ
 - [X] T020 `docs/specs/TESTSPEC.md` section 34 and section 1 recounted from the tree; Status, Last updated, trace
   targets, change-log line.
 
+## Phase 6: Third review of pull request #108
+
+- [ ] T021 (5, 6) `src/config/env.ts`: `PUBLIC_API_BASE` refuses a query, a fragment, a user name or password;
+  `copy-commands.ts` `apiBaseFlag` inherits them and its message shows no user name or password; `load.ts`
+  `targetApiBase` refuses a user name or password first. Scenarios: `env.service.feature` three refused values;
+  `copy-commands.service.feature` "--api-base takes no user name, password, query or fragment" (outline) and "A
+  refused --api-base never shows its user name or password"; `copy-load.service.feature` the second review's
+  credentials scenario becomes "An --api-base with a user name or password is refused even when PUBLIC_API_BASE is
+  set, without showing them". `.env.example`, `env.README.md`, `docs/content-copy.md`.
+- [ ] T022 (1 to 4) `docs/prod-cutover-runbook.md`: Undo trusts the record only after a completed listing; `0 already
+  present` on the first dry run only; how to find the keys already present; the record block in a subshell.
+  Documents only.
+- [ ] T023 `contracts/copy-cli.md` and `docs/specs/DEVSPEC.md` (section 4's `PUBLIC_API_BASE` row, 33.1); Status,
+  Last updated, trace targets, change-log line.
+- [ ] T024 `docs/specs/TESTSPEC.md` sections 1 and 34 recounted from the tree, and the env scenarios' section if it
+  counts them; Status, Last updated, trace targets, change-log line.
+
 `docs/specs/PRD.md` and `UISPEC.md` stay unchanged: R-50's wording already covers the changes.
 
 ## Dependencies
 
 T001 → T002 → T003 (each edits `load.ts`, the load feature or the report the next reads) → T004 → T005 → T006 →
-T007 → T008 → T009 → T010 → T011 → T012 → T013 → T014 → T015 → T016 → T017 → T018 → T019 → T020.
+T007 → T008 → T009 → T010 → T011 → T012 → T013 → T014 → T015 → T016 → T017 → T018 → T019 → T020 → T021 → T022 → T023 → T024.
 
 ## Notes
 

@@ -167,6 +167,25 @@ All six findings were checked against the code and hold.
   the bucket but not list its objects); the rehearsal's estimate leaves out the table rows, and step 2 on the day
   repeats the free-space check.
 
+### Session 2026-12-15 (third review of pull request #108, answered by the agent)
+
+All six findings were checked against the code and hold. One more place could echo a password: `--api-base`'s own
+usage error printed the refused value raw; it now shows a user name and password as `***`.
+
+- Q: (1) When may Undo trust `packs.out` / `icons.out`? → A: Only when the step 4b record shows a completed listing:
+  `bucket.exit` 0 with the bucket named, and for each prefix `packs.exit` / `icons.exit` 0 or the prefix empty by
+  the record's definition. Otherwise Undo removes only the bundle's keys and stops; step 4b's "If it fails" says so.
+- Q: (2) Which report must show `0 already present`? → A: The first dry run, before any apply. A later report of the
+  same cutover (a retry after an unknown outcome, step 5 run again) counts the files its own earlier attempt wrote.
+- Q: (3) How does the operator find which keys were already present? → A: By comparing the bundle's file list
+  (`bundle.json`) with a listing of each bucket; the runbook gives the commands. The tool's output is unchanged.
+- Q: (4) The record block? → A: Run in a subshell, so `exit` leaves only the subshell; no `set -e`, as the block
+  records gcloud's non-zero exit codes on purpose.
+- Q: (5, 6) Rules for `PUBLIC_API_BASE` and `--api-base`? → A: `PUBLIC_API_BASE` takes the content base URL's rules
+  (no query, no fragment, no user name or password), and `--api-base` inherits them: a usage error (exit 2) with the
+  flags. `targetApiBase` refuses a user name or password first (exit 2), before any message that names a base, so
+  the second review's scenario "a user name and password in --api-base never reach a document" becomes a refusal.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - A public file without Cache-Control on GCS is a conflict (Priority: P1)
