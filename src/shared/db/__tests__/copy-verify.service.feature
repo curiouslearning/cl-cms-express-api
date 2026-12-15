@@ -7,17 +7,46 @@ Feature: Verify a target against the bundle it was loaded from (spec 084 Story 3
     When I verify the target
     Then the verify should find no difference
     And the report should say "table languages: bundle 3, target 3, ok"
-    And the report should say "language fr: bundle 12, target 12, ok"
+    And the report should say "language fr: bundle 13, target 13, ok"
     And the report should say "files: 14 ok, 0 missing, 0 differ"
     And the report should say "verify: ok"
+    And the report should say "api base: https://test.example.org -> https://prod.example.org, 1 resolved document(s) rebased"
+    And the report should say "uploads store: gcs bucket cms-prod-files"
+    And the report should say "content store: gcs bucket cms-prod-content"
 
   Scenario: A missing row is reported for its table and its language
     Given the target lost the "phonemes" rows
     When I verify the target
     Then the verify should find differences
     And the report should say "table phonemes: bundle 1, target 0, DIFFERS"
-    And the report should say "language fr: bundle 12, target 11, DIFFERS"
+    And the report should say "language fr: bundle 13, target 12, DIFFERS"
     And the report should say "verify: 2 difference(s)"
+
+  Scenario: A changed row with the same count is a difference (Git Issue #105, finding (d))
+    Given the target's "words" row "w-fr" has its "text" changed to "amie"
+    When I verify the target
+    Then the verify should find differences
+    And the report should say "table words: bundle 1, target 1, contents DIFFER"
+    And the report should say "language fr: bundle 13, target 13, ok"
+    And the report should say "verify: 1 difference(s)"
+
+  Scenario: A load into another API base verifies only against that base (Git Issue #105, finding (a))
+    When I verify the target with the API base "https://other.example.org"
+    Then the verify should find differences
+    And the report should say "table app_content_versions: bundle 2, target 2, contents DIFFER"
+    And the report should say "api base: https://test.example.org -> https://other.example.org, 1 resolved document(s) rebased"
+
+  Scenario: The verify refuses the source's API base as the target's (Git Issue #105, review of #106)
+    When I verify the target with the API base "https://test.example.org"
+    Then the verify should fail with exit code 5 naming "is the API base of the source deployment"
+
+  Scenario: A marked target verifies with --api-base only, not with its settings (Git Issue #105, review of #106)
+    When I verify the target with only its settings naming the API base "https://prod.example.org"
+    Then the verify should fail with exit code 2 naming "a marked target needs --api-base"
+
+  Scenario: A bundle with resolved URLs needs the target's API base to verify (Git Issue #105, finding (a))
+    When I verify the target without an API base
+    Then the verify should fail with exit code 2 naming "--api-base"
 
   Scenario: A missing or changed file is reported
     Given the target uploads store lost "words/w-fr/audio.mp3"
@@ -37,3 +66,9 @@ Feature: Verify a target against the bundle it was loaded from (spec 084 Story 3
     Given the bundle's "languages" table file is changed
     When I verify the target
     Then the verify should fail with exit code 1 naming "table languages"
+
+  Scenario: An older version without reference rows verifies against its rebased URLs (Git Issue #105, review of #106)
+    Given a target loaded from a bundle of a source that also holds an older version of "ac-fr"
+    When I verify the target
+    Then the verify should find no difference
+    And the report should say "api base: https://test.example.org -> https://prod.example.org, 2 resolved document(s) rebased"

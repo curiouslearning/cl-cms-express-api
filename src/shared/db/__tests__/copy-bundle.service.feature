@@ -46,3 +46,19 @@ Feature: The content bundle on disk (spec 084, Git Issue #84)
   Scenario: A folder without a manifest is refused
     When I check the bundle
     Then the check should fail with exit code 1 naming "bundle.json"
+
+  Scenario: A version 1 bundle is refused (Git Issue #105)
+    Given the bundle holds 2 "languages" rows and the uploads file "words/w1/audio.mp3"
+    And the bundle's manifest says version 1
+    When I check the bundle
+    Then the check should fail with exit code 1 naming "version 1"
+
+  Scenario: A table digest that does not match the table's rows is named (Git Issue #105, finding (d))
+    Given the bundle holds 2 "languages" rows and the uploads file "words/w1/audio.mp3"
+    And the bundle's manifest records another digest for "languages"
+    When I check the bundle
+    Then the check should fail with exit code 1 naming "table languages"
+
+  Scenario: The row digest does not depend on the order of rows or keys (Git Issue #105, finding (d))
+    Then the digest of '[{"a":1,"b":{"x":1,"y":2}},{"a":3}]' should equal the digest of '[{"a":3},{"b":{"y":2,"x":1},"a":1}]'
+    And the digest of '[{"a":1,"b":2}]' should differ from the digest of '[{"a":1,"b":3}]'

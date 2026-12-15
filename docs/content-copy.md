@@ -3,19 +3,33 @@
 > **Not yet cleared to run against production.** An independent review (Git Issue #84) found the problems below.
 > Until each is fixed or accepted in writing, use these tools only for trials into throwaway databases and buckets.
 >
-> - [ ] (a) `app_content_versions.resolved` keeps the source environment's API origin in every `...Url`, so copied
->   gameplay documents point at test.
-> - [ ] (b) Nothing ties the object stores (`OBJECT_STORE_DRIVER`, `GCS_CMS_BUCKET`, `GCS_CONTENT_BUCKET`) to the marked
+> - [x] (a) `app_content_versions.resolved` keeps the source environment's API origin in every `...Url`, so copied
+>   gameplay documents point at test. **Fixed** (Git Issue #105): the bundle records the source's API base; the load
+>   replaces it with the target's in the URLs the API made, in every version (review of #106: not only the newest).
+> - [x] (b) Nothing ties the object stores (`OBJECT_STORE_DRIVER`, `GCS_CMS_BUCKET`, `GCS_CONTENT_BUCKET`) to the marked
 >   database, and the reports do not name them: a load with the `local` driver or the wrong buckets still verifies
->   "ok".
-> - [ ] (c) The requirement lists (`engine_requirement_versions`, `requirement_activations`) are left behind, so on the
->   target every app checks as `no-requirements` and the published `assets` differ from the source.
-> - [ ] (d) `copy-verify` compares row counts and file bytes, not row contents.
-> - [ ] (e) The Postgres test seeds about 3 of the 25 moved tables, and no test runs export → load → verify end to end.
-> - [ ] (f) File uploads run inside the database transaction.
-> - [ ] (g) The export reads the tables in separate statements, not from one snapshot.
-> - [ ] (h) The runbook lacks the container command with a bundle volume, the API restart after the load, an undo, and
->   what to do when the commit's outcome is unknown (the ambiguous-commit case).
+>   "ok". **Fixed** (Git Issue #105): a load refuses the `local` driver on a marked database, and on any target for a
+>   store the bundle's source kept in GCS, and needs `--uploads-bucket` and `--content-bucket` equal to the
+>   configured buckets (and never the source's); every report names both stores.
+> - [x] (c) The requirement lists (`engine_requirement_versions`, `requirement_activations`) are left behind, so on the
+>   target every app checks as `no-requirements` and the published `assets` differ from the source. **Fixed** (Git
+>   Issue #105): both tables move, after the engines and books.
+> - [x] (d) `copy-verify` compares row counts and file bytes, not row contents. **Fixed** (Git Issue #105): it also
+>   compares each table's row digest, recorded at export and recomputed on the target.
+> - [x] (e) The Postgres test seeds about 3 of the 25 moved tables, and no test runs export → load → verify end to end.
+>   **Fixed** (Git Issue #105): the Postgres scenarios put a row in every one of the 27 moved tables and run the three
+>   commands end to end between two databases (`npm run test:db`).
+> - [x] (f) File uploads run inside the database transaction. **Fixed** (Git Issue #105): the files are written
+>   first, create-only, outside any transaction; then the rows in one transaction.
+> - [x] (g) The export reads the tables in separate statements, not from one snapshot. **Fixed** (Git Issue #105):
+>   the export reads the schema head, the deployment marker and every moved table in one read-only, repeatable-read
+>   snapshot, in UTC.
+> - [x] (h) The runbook lacks the container command with a bundle volume, the API restart after the load, an undo, and
+>   what to do when the commit's outcome is unknown (the ambiguous-commit case). **Fixed** (Git Issue #105): see
+>   `docs/prod-cutover-runbook.md`.
+>
+> The tools stay limited to trials until the fixes have passed a trial into throwaway databases and buckets and the
+> review of Git Issue #105 accepts them; then this notice is removed.
 
 Spec 084 (Git Issue #84, requirement R-50). A **recipe, not a sync**: export one environment's content into a
 **bundle**, load the bundle into an **empty** environment (a dry run first), then **verify** the target against the
@@ -38,6 +52,7 @@ in one of its two lists.
 | Languages | `languages` |
 | Language library | `graphemes`, `phonemes`, `grapheme_sounds`, `words`, `word_segments`, `syllables`, `sentences`, `ui_texts`, `library_assets`, `library_snapshots`, `library_snapshot_items` |
 | Engines and books | `engine_slugs`, `core_slugs`, `engines`, `cores` |
+| Requirement lists | `engine_requirement_versions`, `requirement_activations` (no language: they belong to engines and books; the copied order keeps each engine's and book's active version) |
 | Game files | `content_items`, `content_item_versions` |
 | Apps, schemas, gameplay data | `apps`, `app_schema_versions`, `app_schema_activations`, `app_contents`, `app_content_versions`, `app_content_references` |
 | Each language's app list | `language_app_overrides` |
@@ -49,9 +64,7 @@ writes them.
 
 Stays behind: `users` (staff are invited by hand), `sessions`, `mcp_tokens`, `mcp_oauth_*`, `upload_claims`,
 `pending_pack_deletions`, `previews`, `revisions` (the target publishes its own), `publishing_state` and `manifests`
-(old model), `engine_requirement_versions` and `requirement_activations`. The requirement lists are not a leftover
-proof of concept: the language asset set and Publish read them. Leaving them behind is an open finding ((c) above), not
-a choice; until it is fixed, re-import the requirements on the target before any Publish.
+(old model).
 
 QA data: test has no marker for it. Name each QA language with `--exclude-language <code>`; the language and every
 row and file that belongs to it (its library, gameplay documents, packs, app overrides) stay behind.
@@ -64,9 +77,10 @@ tokens, sessions or passwords.
 
 A folder:
 
-- `bundle.json`: format `cl-cms-content-bundle` version 1, when and from which deployment and schema head it was
-  exported, the excluded languages, each table's row count and SHA-256, each file's store, key, size, content type
-  and SHA-256, and the files the export could not find (only with `--allow-missing`). Written last: a folder without
+- `bundle.json`: format `cl-cms-content-bundle` version 2 (a version 1 bundle from an older image is refused: export
+  again), when and from which deployment and schema head it was exported, the excluded languages, each table's row
+  count, SHA-256 and row digest (each row's JSON with its keys sorted, the rows sorted, SHA-256 of them), each file's
+  store, key, size, content type and SHA-256, and the files the export could not find (only with `--allow-missing`). Written last: a folder without
   it is an export that did not finish.
 - `tables/<table>.json`: the table's rows as a JSON array.
 - `files/uploads/<key>` and `files/content/<key>`: the media files under their store keys.
@@ -74,18 +88,41 @@ A folder:
 Copy the folder whole between machines (for example `gcloud storage cp -r`). The load and the verify check every
 checksum before doing anything else.
 
+## The API base in gameplay documents
+
+A gameplay document version stores, next to what the editor wrote (`data`), a **resolved** form in which each library
+reference is replaced by the referenced item; its `...Url` values (audio, pictures) are absolute,
+`<base>/api/...`, with the API base the source's API ran with (`PUBLIC_API_BASE`, or the request's address when it is
+unset). The copy finds the URLs the API made by comparing the two forms, in every version: a `...Url` in the resolved
+form that `data` does not hold at the same place. Links the editor wrote are left alone. Each command takes the base
+from `--api-base <url>`, or from `PUBLIC_API_BASE` in its settings:
+
+- the export records the source's base in `bundle.json` and stops (exit 1, listing them) when a URL the API made does
+  not start with `<base>/api/`, or (exit 2) when documents hold such URLs and no base is known;
+- the load replaces the source's base with the target's at the start of those URLs, and nowhere else; with equal
+  bases every row is written as it is in the bundle. It needs the target's base (exit 2) when the bundle holds such
+  URLs, and prints `api base: <source> -> <target>, <n> resolved document(s) rebased` (or `..., unchanged`);
+- the verify expects the documents as the load wrote them, so give it the target's base too.
+
+On a **marked** target the load and the verify take the target's base from `--api-base` only (`PUBLIC_API_BASE` is
+not used; exit 2 names the flag), and a base equal to the bundle's source base is refused (exit 5) when the bundle
+came from another deployment. An unmarked target (a trial) may take it from `PUBLIC_API_BASE`.
+
+The reference fingerprints are computed without a base, so they do not change.
+
 ## copy-export
 
-`db copy-export --out <dir> [--exclude-language <code>]... [--allow-missing]`
+`db copy-export --out <dir> [--exclude-language <code>]... [--allow-missing] [--api-base <url>]`
 
-Reads only. Refuses an `--out` folder that is not empty (2), an excluded code that is not a language (2), and a schema
+Reads only. It reads the schema head, the deployment marker and every moved table in one read-only, repeatable-read
+transaction (one snapshot, timestamps in UTC), then the files. Refuses an `--out` folder that is not empty (2), an excluded code that is not a language (2), and a schema
 that is not at this image's head (6 or 7). A file that a moved row points to but the store does not have stops the
 export (1) and lists it, unless `--allow-missing`; then the bundle lists it and the verify report shows it. An item
 whose row says its pack is extracted but whose `manifest.json` is gone counts as missing.
 
 ## copy-load
 
-`db copy-load --bundle <dir> [--apply] [--deployment <name>]`
+`db copy-load --bundle <dir> [--apply] [--deployment <name>] [--uploads-bucket <name>] [--content-bucket <name>] [--api-base <url>]`
 
 **A dry run unless `--apply`.** Before writing anything it checks, in this order:
 
@@ -96,23 +133,40 @@ whose row says its pack is extracted but whose `manifest.json` is gone counts as
 | the target's schema is at this image's head | 6, 7 |
 | `bundle.json` valid, every table and file checksum matches | 1 |
 | the target is not the deployment the bundle came from | 5 |
+| the stores are the ones meant for the target: a marked database (a deployment) may not use the `local` driver, and no target may use it for a store the bundle's source kept in GCS (so a production database migrated without `CMS_DEPLOYMENT` is still protected; a local-to-local trial still works); with the `gcs` driver `--uploads-bucket` and `--content-bucket` must be given and equal `GCS_CMS_BUCKET` and `GCS_CONTENT_BUCKET`; with `local` they are refused; neither bucket may be one the bundle came from | 5 |
+| the target's API base is not the source deployment's | 5 |
+| the target's API base is known when the bundle's gameplay documents hold resolved URLs: `--api-base` on a marked target, `--api-base` or `PUBLIC_API_BASE` on an unmarked one | 2 |
 | the target's head is the bundle's | 7 |
 | every moved table on the target is empty | 8 |
-| no bundle file is in a target store with other bytes | 8 |
+| no bundle file is in a target store with other bytes, another content type, or another Cache-Control (compared when the driver keeps it; the local driver does not) | 8 |
 
-The dry run stops there and prints what it would write. `--apply` then runs one transaction holding an advisory
-lock (a second load is refused, exit 1): it checks again that the target is empty, writes the files that are not
-there yet (create-only; public files with `public, max-age=31536000, immutable`), inserts the rows, and moves the
-`seq` counters past the copied rows. A failure rolls every row back and lists the files it wrote; they stay, and a
-new load skips them (same checksum).
+The dry run stops there and prints what it would write. `--apply` then:
+
+1. writes the files that are not there yet, **before and outside any database transaction**, create-only (public files
+   with `public, max-age=31536000, immutable`). A file another writer put meanwhile with the same bytes, content type
+   and Cache-Control counts as present; any other file stops the load (8). A failed file write stops the load (1): no row is written, the files
+   already written stay and are listed, and a new load skips them;
+2. runs one transaction holding an advisory lock (a second load is refused, exit 1): it checks again that the target
+   is empty, inserts the rows (gameplay documents with their API base replaced), and moves the `seq` counters past the
+   copied rows. A failure rolls every row back (1) and lists the files written; they stay, and a new load skips them.
+
+**When the commit's outcome is unknown** (the connection dropped while committing, or the process was killed): run
+the dry run again. Exit 8 naming the tables (`the target already holds content in ...`) means the rows were committed:
+run `copy-verify`. Exit 8 naming files means another writer put files in the target's buckets: stop and find out why.
+Exit 0 means nothing was written: run `--apply` again; if it then says another copy-load is running, wait and run the
+dry run again. A load never merges into a target that holds rows, so running it again is always safe.
 
 ## copy-verify (the verify report)
 
-`db copy-verify --bundle <dir>`
+`db copy-verify --bundle <dir> [--api-base <url>]`
 
-Reads only. Prints, one line each:
+Reads only. Run it straight after the load: the API's start-up and the pack backfill may change copied rows
+afterwards (the runbook, "What steps 5b and 6 change"). Prints, one line each:
 
-- `table <name>: bundle <n>, target <n>, ok|DIFFERS` for every moved table;
+- `uploads store: gcs bucket <name>|local folder <dir>` and `content store: ...`: the stores it compared (the export
+  and the load print the same two lines);
+- `table <name>: bundle <n>, target <n>, ok|DIFFERS|contents DIFFER` for every moved table: `DIFFERS` when the
+  counts differ, `contents DIFFER` when they agree but the target's row digest is not the bundle's (a value changed);
 - `language <code>: bundle <n>, target <n>, ok|DIFFERS`: rows that belong to the language, over all its tables
   (`(none)` for engines, apps and other rows of no language);
 - `file <store> <key>: missing|differs` for each bundle file the target does not have with the same bytes, then
