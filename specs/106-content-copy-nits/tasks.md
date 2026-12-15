@@ -62,12 +62,38 @@ the same commit. Both documents keep their "not yet cleared to run against produ
 - [X] T009 `docs/specs/TESTSPEC.md` section 34 (counts and text) and section 1's scenario lines; Status v0.18, Last
   updated 2026-12-15, trace targets citing DEVSPEC v0.16; one change-log line.
 
+## Phase 4: Independent review of pull request #108
+
+- [ ] T010 (B, C) API bases compared by URL. `src/shared/db/copy/api-base.ts`: `sameApiBase(a, b)` (scheme, host and
+  port as `new URL()` serialises them, path without trailing slashes). `load.ts` `targetApiBase` uses it for the
+  `PUBLIC_API_BASE` check and the source-base refusal (load and verify). Stale comments on `settingsApiBase` in
+  `load.ts` and `verify.ts` corrected. Scenarios: `copy-load.service.feature` "The source's API base is refused
+  whatever the case of its host or an explicit default port" (outline) and "An --api-base that differs from
+  PUBLIC_API_BASE only in the case of its host passes"; `copy-verify.service.feature` "The verify refuses the source's
+  API base with its host in capitals". `docs/content-copy.md` API base section.
+- [ ] T011 (E) Warnings counted. `api-base.ts`: the typed-link scan compares scheme, host and port as T010 does.
+  `export.ts`: the last line adds `<n> typed link warning(s)`. Scenarios: `copy-export.service.feature` "The export's
+  last line counts the typed link warnings" and "A typed link with its host in capitals is warned about".
+  `docs/content-copy.md`: what the scan covers and does not; runbook step 2 saves the report to a file.
+- [ ] T012 (A) Runbook step 4b and Undo step 4: access proved, one command per prefix with separate stdout and stderr
+  files and exit codes, the record's contents, the exact definition of empty, the bucket check, the unconfirmed
+  gcloud output and the operator task in the preparation list; until confirmed, Undo uses the one-by-one path.
+  Documents only.
+- [ ] T013 (D) Runbook rehearsal: free space on the bundle's disk against the expected bundle size (or `--out` on
+  another disk), and the long read snapshot instead of "safe while staff work". Documents only.
+- [ ] T014 (F) `docs/content-copy.md` load table: invalid settings fail at config loading (exit 1) after the marker
+  and before the head; exit 1 for a bundle without a source API base just before exit 2. Documents only.
+- [ ] T015 `docs/specs/DEVSPEC.md` 33.1 (base comparison, warning count, the two check-order additions); Status,
+  Last updated, trace targets, change-log line.
+- [ ] T016 `docs/specs/TESTSPEC.md` section 34 and section 1 recounted from the tree, section 42 CI's run on
+  `08ea16b`; Status, Last updated, trace targets, change-log line.
+
 `docs/specs/PRD.md` and `UISPEC.md` stay unchanged: R-50's wording already covers the changes.
 
 ## Dependencies
 
 T001 → T002 → T003 (each edits `load.ts`, the load feature or the report the next reads) → T004 → T005 → T006 →
-T007 → T008 → T009.
+T007 → T008 → T009 → T010 → T011 → T012 → T013 → T014 → T015 → T016.
 
 ## Notes
 

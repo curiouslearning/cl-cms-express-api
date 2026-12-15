@@ -110,6 +110,44 @@ Each nit was checked against the code at `6dace15` first; all seven hold.
 - Q: Is the PRD affected? → A: No: R-50 already says the load refuses stores and bases not meant for the target; the
   warning and the doc changes add no requirement. UISPEC unchanged.
 
+### Session 2026-12-15 (independent review of pull request #108, answered by the agent)
+
+Each finding was checked against the code first; all six hold. One part of F cannot be done as asked (see F).
+
+- Q: (A) How does the runbook prove `static/packs/` and `static/icons/` were empty before `rm -r`? → A: Step 4b
+  first proves access (`gcloud storage buckets describe gs://<content bucket> --format='value(name)'` must exit 0
+  and print the bucket's name), then lists each prefix in its own command, stdout and stderr in separate files, and
+  records each exit code, with the bucket name, the time and the exact commands. A prefix is **empty** only when its
+  stdout has zero lines and its stderr is exactly gcloud's single "matched no objects" line; anything else is "not
+  empty or unknown". Undo step 4 empties the prefixes whole only when the bucket named in the record is the bucket
+  being emptied and both prefixes are empty by that definition; otherwise the one-by-one path. The agent cannot run
+  gcloud, so the expected output is marked unconfirmed, the preparation list gains an operator task to confirm it on
+  a throwaway bucket (empty prefix, non-empty prefix, missing bucket, no permission) and write the results into the
+  runbook, and until then Undo uses the one-by-one path only.
+- Q: (B) Which parts of an API base are normalised when two bases are compared? → A: Both are parsed with
+  `new URL()` and compared as scheme, host and port as the URL standard serialises them (scheme and host lowercased,
+  the scheme's default port such as `:443` dropped) plus the path with trailing slashes removed (the path stays
+  case-sensitive). `http` and `https` stay different bases. This applies to the `PUBLIC_API_BASE` check and to the
+  refusal of the source's base, in load and verify (both go through `targetApiBase`). The rewrite itself is not
+  changed: the API's `withBase` writes the base exactly as configured, the export refuses any API-made URL that does
+  not start with the recorded base byte for byte, so the load's exact prefix match finds every one, and the target's
+  base is written as given (trailing slashes removed), as the target's API would write it with that
+  `PUBLIC_API_BASE`.
+- Q: (E) Can the warnings bury the `missing:` lines? → A: The export's last line also counts them
+  (`..., <n> missing, <n> typed link warning(s)`), and the runbook's step 2 saves the whole report to a file. The scan
+  uses the same comparison as B for the scheme, host and port (a typed `https://TEST.example.org/x` is warned about);
+  `docs/content-copy.md` lists what it does not cover: the other scheme, keys not ending in `Url`, a link inside a
+  longer text, other tables, and URLs that do not parse.
+- Q: (F) "This branch's line from CI's `test-db` on the final head"? → A: A commit cannot record CI's result on
+  itself. Section 42 records CI's run on the head before this review's commits (`08ea16b`: `test-db` 140 of 140
+  suites, 2592 of 2592 tests), says so, and leaves the final head's result to the pull request. The documented
+  check order adds: invalid settings (the store settings, then `PUBLIC_API_BASE`) fail at config loading, exit 1,
+  after the marker and before the head check; and exit 1 "the bundle holds resolved URLs but no source API base"
+  comes just before exit 2 for a missing target base.
+- Q: Feature folder numbering? → A: Left as is: the constitution's rule for an issue whose number is taken and its
+  "one issue has one folder per repository" pull in different directions here; it is a question for the user,
+  named in the pull request.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - A public file without Cache-Control on GCS is a conflict (Priority: P1)
