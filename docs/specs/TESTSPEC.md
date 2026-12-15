@@ -1,7 +1,7 @@
 # TESTSPEC — Curious Learning CMS (API)
 
-**Status:** v0.18 (API inconsistencies) · **Last updated:** 2026-12-15
-**Trace targets:** PRD v0.14 · DEVSPEC v0.16 · UISPEC v0.1
+**Status:** v0.22 (content copy: third review of #108) · **Last updated:** 2026-12-15
+**Trace targets:** PRD v0.14 · DEVSPEC v0.20 · UISPEC v0.1
 
 This document is the source of truth for how the API's requirements are checked: which tests exist, where they live,
 how to run them, which requirement (R-01 to R-50, defined in the PRD) each test group checks, which checks are done by
@@ -24,7 +24,7 @@ merged on 11 December (2026-12-14) recounted, the same way, every feature file t
 | Test runner | Jest 30 with `ts-jest`, scenarios written in Gherkin and bound with `jest-cucumber` 4 |
 | HTTP driver | `supertest` against the whole Express app (`createAppWithCms` in `src/app.ts`) |
 | Feature files | 265 (`src/**/__tests__/*.feature`; none under `test/`) |
-| Scenario lines | 2930 (2922 on `develop` at `6dace15`, plus eight from Git Issue #73), of which 425 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
+| Scenario lines | 2948 (2930 on `develop` at `33899d2`, with Git Issue #73, plus eight from the content copy review nits after #106, five from the review of #108, three from its second review and two from its third), of which 427 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
 | Step files | 291 `*.steps.ts`: 251 run in `npm test`, 140 run in `npm run test:db` (some run in both) |
 | Coverage gate | 80% global branches, functions, lines and statements, in both `jest.config.ts` and `jest.db.config.ts` |
 | CI | `.github/workflows/ci.yml`: four check jobs `gates`, `test-db`, `ci-scripts`, `workflows` |
@@ -551,7 +551,7 @@ active there may be unread, and the documented local setup must use containers o
 | `repositories.db.feature` | 1 | db | R-44 |
 | `repositories.service.feature` | 3 | test | R-44 |
 
-## 34. Database, migrations and operator commands (R-10, R-18, R-44, R-45, R-50) · 279 scenarios in `src/shared/db/__tests__/` [auto]
+## 34. Database, migrations and operator commands (R-10, R-18, R-44, R-45, R-50) · 297 scenarios in `src/shared/db/__tests__/` [auto]
 
 Every step file here runs in `test:db`; the non-`.db.` ones also run in `npm test`.
 
@@ -562,11 +562,11 @@ Every step file here runs in `test:db`; the non-`.db.` ones also run in `npm tes
 | `cli.service.feature` | 26 (8 outlines) | test, db | R-44 |
 | `client.db.feature` | 10 | db | R-44 |
 | `copy-bundle.service.feature` | 10 (1 outline) | test, db | R-50 |
-| `copy-commands.service.feature` | 10 (3 outlines) | test, db | R-50 |
-| `copy-export.service.feature` | 17 | test, db | R-50 |
-| `copy-load.service.feature` | 31 (2 outlines) | test, db | R-50 |
+| `copy-commands.service.feature` | 13 (4 outlines) | test, db | R-50 |
+| `copy-export.service.feature` | 21 | test, db | R-50 |
+| `copy-load.service.feature` | 39 (3 outlines) | test, db | R-50 |
 | `copy-plan.service.feature` | 10 (2 outlines) | test, db | R-50 |
-| `copy-verify.service.feature` | 11 | test, db | R-50 |
+| `copy-verify.service.feature` | 14 | test, db | R-50 |
 | `copy.db.feature` | 8 | db | R-50 |
 | `client.service.feature` | 8 | test, db | R-44 |
 | `deployment.service.feature` | 2 (2 outlines) | test, db | R-44 |
@@ -599,11 +599,25 @@ and every file written before the row transaction starts; the verify finds a cha
 moves the URLs the API made, in every document version, to the target's API base and nothing else, and refuses the
 source's base, a missing `--api-base` on a marked target, local folders for stores the source kept in GCS and a present
 file with another content type or Cache-Control; the export reads its head and marker inside its snapshot (Git Issue
-#105 and the review of #106). `copy-plan.service` fails when a
+#105 and the review of #106). After the review nits of #106: a public file with no Cache-Control in a GCS store is a
+conflict and a `local` store does not compare Cache-Control (`copy-load`); an `--api-base` that is not the target's
+`PUBLIC_API_BASE` is refused with exit 5 in the load and the verify, marked target or not, and a trailing `/` does not
+count (`copy-load`, `copy-verify`, `copy-commands`); the export warns about typed links under the source's base, but
+not about another host or a language left out (`copy-export`). After the review of #108: the source's base is refused
+with its host in capitals or an explicit `:443` (`copy-load` outline, `copy-verify`), an `--api-base` that differs
+from `PUBLIC_API_BASE` only in its host's case passes (`copy-load`), and the export's last line counts the typed link
+warnings, a capitalised host with `:443` included (`copy-export`). After its second review: the source's base under
+`http://` is refused too (a row of the `copy-load` outline), the settings' spelling of the base is written, a user
+name and password in `--api-base` never reach a document and are refused without `PUBLIC_API_BASE` (`copy-load`),
+and a load and a verify given the base in different spellings agree (`copy-verify`). After its third review:
+`--api-base` refuses a user name, password, query or fragment, and its message never shows the password
+(`copy-commands`); the load refuses credentials in `--api-base` even with `PUBLIC_API_BASE` set, without showing
+them (`copy-load`, replacing the second review's scenario); `PUBLIC_API_BASE` refuses the same three kinds of value
+(three rows of an `env.service` outline). `copy-plan.service` fails when a
 schema table is neither moved nor left behind. `copy.db.feature` puts a row in every moved table
 (`__tests__/copy-db-rows.ts`, typed Drizzle inserts) and checks the Postgres port (exact round trip, counters,
-rollback, lock, one read snapshot, UTC reads) and the three commands end to end between two databases, in `test:db`
-only.
+rollback, lock, one read snapshot, UTC reads) and the three commands end to end between two databases (with the
+export's typed-link warning and a verify refused for another `PUBLIC_API_BASE`), in `test:db` only.
 
 ## 35. Runtime, container and CI scripts (R-40, R-44, R-45) · 61 scenarios in `src/shared/runtime/__tests__/` [auto]
 
@@ -771,6 +785,13 @@ table below is the full run on `5ea7754`.
 | Tests | 4544 passed, 4544 total | 2531 passed, 2531 total |
 | Coverage (statements, branches, functions, lines) | 95.68%, 87.98%, 94.11%, 97.16% | 97.1%, 89.03%, 96.97%, 98.37% |
 
+The content copy review nits (Git Issue #105, pull request #108, branch `105-content-copy-nits`) after merging
+`develop` at `33899d2`: CI on `08ea16b` on 2026-12-15, `gates` (`test:coverage`: 251 of 251 suites, 4601 of 4601
+tests; 95.68%, 87.97%, 94.11%, 97.16%) and `test-db` (140 of 140 suites, 2592 of 2592 tests; 97.03%, 87.89%,
+97.08%, 98.4%). All pass. The review of #108 added commits after that head; a commit cannot hold CI's result on
+itself, so their run is on the pull request. Locally (macOS, no Docker) every commit passed typecheck, lint and
+`test:coverage` with two workers, apart from tests that fail under load and pass alone; `test:db` ran in CI only.
+
 Coverage threshold: 80% global, all four metrics, in both `test:coverage` and `test:db` (section 6).
 
 ## 43. What counts as passing [auto]
@@ -849,3 +870,9 @@ Skipped or focused tests (`.skip`, `.only`) and placeholder scenarios are blocke
 - 2026-12-15 — Bernhard Cena — Merge of `develop` (`6dace15`, the content copy fixes) into the API
   inconsistencies branch (Git Issue #73): section 1 counts the merged tree (2930 scenario lines, 425
   outlines); section 34 adds the `0035` scenario to develop's (279); section 42 says what ran after this merge.
+- 2026-12-15 — George Dzavashvili — Content copy review nits after pull request #106 (Git Issue #105, `specs/106-content-copy-nits`): section 34 counts `copy-commands.service` 11, `copy-export.service` 19, `copy-load.service` 35 (2 outlines) and `copy-verify.service` 12 (section now 286) and says what they and `copy.db` add; section 1 counts 2930 scenario lines of which 425 outlines; the trace targets cite PRD v0.13 and DEVSPEC v0.16.
+- 2026-12-15 — George Dzavashvili — Merge of `develop` (`33899d2`, the API inconsistencies of Git Issue #73) into the content copy review nits branch (Git Issue #105): both sides' changes kept, #73's renamed feature files and the review nits' copy counts; v0.19, one above both sides' v0.18; the trace targets cite PRD v0.14 and DEVSPEC v0.17.
+- 2026-12-15 — George Dzavashvili — The pass count after merging `develop` (`33899d2`) into the content copy review nits branch (Git Issue #105): recounted on the merged tree with the document's own method, section 1 counts 2938 scenario lines of which 425 outlines (265 feature files) and section 34 counts 287 (develop's 279 plus the review nits' eight).
+- 2026-12-15 — George Dzavashvili — Content copy, review of pull request #108 (Git Issue #105): section 34 counts `copy-export.service` 21, `copy-load.service` 37 (3 outlines) and `copy-verify.service` 13 (section now 292) and says what they add; section 1 counts 2943 scenario lines of which 426 outlines, recounted from the tree; section 42 adds CI's run on `08ea16b` (`test-db` 140 of 140 suites, 2592 of 2592 tests); the trace targets cite DEVSPEC v0.18.
+- 2026-12-15 — George Dzavashvili — Content copy, second review of pull request #108 (Git Issue #105): section 34 counts `copy-load.service` 39 (3 outlines) and `copy-verify.service` 14 (section now 295) and says what they add; section 1 counts 2946 scenario lines of which 426 outlines, recounted from the tree; the trace targets cite DEVSPEC v0.19.
+- 2026-12-15 — George Dzavashvili — Content copy, third review of pull request #108 (Git Issue #105): section 34 counts `copy-commands.service` 13 (4 outlines) (section now 297) and says what it, `copy-load` and `env.service` add; section 1 counts 2948 scenario lines of which 427 outlines, recounted from the tree; the trace targets cite DEVSPEC v0.20.

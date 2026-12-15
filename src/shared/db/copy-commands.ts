@@ -45,9 +45,13 @@ function parseFlags<T>(args: readonly string[], options: Options, schema: z.ZodT
   return parsed.data;
 }
 
+/** A URL as it may be shown: any user name and password replaced by `***` (third review of #108). */
+const withoutUserInfo = (value: string): string => value.replace(/^([^:/?#]*:\/\/)[^/?#]*@/, '$1***@');
+
 /**
  * `--api-base <url>` (Git Issue #105, finding (a)): checked and normalised as PUBLIC_API_BASE is (an absolute http(s)
- * URL, trailing slashes removed). A usage error (2) otherwise.
+ * URL without query, fragment, user name or password, trailing slashes removed). A usage error (2) otherwise, which
+ * never shows a user name or password.
  */
 function apiBaseFlag(value: string | undefined, usage: string): { apiBase?: string } {
   if (value === undefined) return {};
@@ -55,7 +59,10 @@ function apiBaseFlag(value: string | undefined, usage: string): { apiBase?: stri
   try {
     apiBase = loadPublicApiBase({ PUBLIC_API_BASE: value });
   } catch {
-    throw new DbCommandError(`--api-base must be an absolute http(s) URL, e.g. https://cms-api.example.org (got ${JSON.stringify(value)}); ${usage}`, DB_EXIT.usage);
+    throw new DbCommandError(
+      `--api-base must be an absolute http(s) URL without query, fragment, user name or password, e.g. https://cms-api.example.org (got ${JSON.stringify(withoutUserInfo(value))}); ${usage}`,
+      DB_EXIT.usage,
+    );
   }
   if (apiBase === undefined) throw new DbCommandError(`--api-base takes the API's base URL; ${usage}`, DB_EXIT.usage);
   return { apiBase };

@@ -96,6 +96,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   when(/^I verify the target with the API base "([^"]*)"$/, (base: string) => verify(base));
   when(/^I verify the target with only its settings naming the API base "([^"]*)"$/, (base: string) => verify(undefined, base));
   when('I verify the target without an API base', () => verify(undefined));
+  when(/^I verify the target with the API base "([^"]*)" and its settings naming "([^"]*)"$/, (base: string, settings: string) => verify(base, settings));
 
   then('the verify should find no difference', () => {
     expect(error).toBeUndefined();

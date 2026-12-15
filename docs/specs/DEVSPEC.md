@@ -1,7 +1,7 @@
 # DEVSPEC — Curious Learning CMS (API)
 
-**Status:** v0.16 (API inconsistencies) · **Last updated:** 2026-12-15
-**Trace targets:** PRD v0.14 (R-01…R-50) · UISPEC v0.1 · TESTSPEC v0.18
+**Status:** v0.20 (content copy: third review of #108) · **Last updated:** 2026-12-15
+**Trace targets:** PRD v0.14 (R-01…R-50) · UISPEC v0.1 · TESTSPEC v0.22
 
 This document is the source of truth for how the CMS API (`cl-cms-express-api`) behaves: its stack, configuration,
 access model, stored data, every feature's routes and rules, the formats outside systems depend on, and how it is
@@ -127,7 +127,7 @@ checks it stays in step with `env.ts` and `.env.example`.
 | `GCS_CONTENT_BUCKET` | Public content bucket; required with `gcs`; must differ from `GCS_CMS_BUCKET` | unset |
 | `CONTENT_PUBLIC_BASE_URL` | Public base of the content bucket; required with `gcs`; https; on `storage.googleapis.com` it must be `/<GCS_CONTENT_BUCKET>/`; no query, fragment or credentials; stored with one trailing slash | unset |
 | `CORS_ORIGINS` | Comma-separated origins allowed with credentials | empty |
-| `PUBLIC_API_BASE` | Origin used in public URLs and as the OAuth issuer; trailing slashes removed | unset (request origin) |
+| `PUBLIC_API_BASE` | Origin used in public URLs and as the OAuth issuer; trailing slashes removed; no query, fragment, user name or password | unset (request origin) |
 | `TRUST_PROXY` | Express `trust proxy` hop count | `0` (the image sets `1`) |
 | `AUTH_PROVIDER` | `mock` or `firebase` | `mock` |
 | `ALLOW_MOCK_AUTH` | Required (`true`) to run `mock` auth with `NODE_ENV=production` | `false` |
@@ -1739,13 +1739,14 @@ Postgres mode, `database` (`select 1`). Each reports `ok` or `failed`; details g
   | `seed:ftm` | Adds Feed The Monster English content and audio | Same |
   | `register-library` | One-off: registry rows for phonics rows written before the registry | `--dry-run`, `--language`, `--deployment` |
   | `backfill-packs` | One-off: extracts packs and icons for older uploads | `--dry-run`, `--deployment` (refuses a marked database without it); content store settings as the API |
-  | `copy-export --out <dir>` | Writes the moved content and its files into a bundle (R-50); reads only | `--exclude-language <code>` (repeatable), `--allow-missing`, `--api-base <url>`; schema at head |
-  | `copy-load --bundle <dir>` | Loads a bundle into an empty database and its stores (R-50) | Dry run unless `--apply`; `--deployment` on a marked database; `--uploads-bucket`, `--content-bucket`, `--api-base <url>`; refuses the bundle's own source deployment, buckets or API base, a `local` store on a marked database or for a store the source kept in GCS, another head, a non-empty target |
+  | `copy-export --out <dir>` | Writes the moved content and its files into a bundle (R-50); reads only; warns about links typed under the source's API base | `--exclude-language <code>` (repeatable), `--allow-missing`, `--api-base <url>`; schema at head |
+  | `copy-load --bundle <dir>` | Loads a bundle into an empty database and its stores (R-50) | Dry run unless `--apply`; `--deployment` on a marked database; `--uploads-bucket`, `--content-bucket`, `--api-base <url>`; refuses the bundle's own source deployment, buckets or API base, an `--api-base` that is not the target's `PUBLIC_API_BASE`, a `local` store on a marked database or for a store the source kept in GCS, another head, a non-empty target |
   | `copy-verify --bundle <dir>` | Reports the target's rows per table and language and its files against the bundle (R-50); reads only | `--api-base <url>`; exit 1 on any difference |
 
 - Exit codes (`src/shared/db/exit-codes.ts`): 0 done or nothing to do; 1 failed (nothing changed); 2 usage; 3 data
   would be lost; 4 irreversible step; 5 `--deployment` missing or wrong (and, for `copy-load`, the bundle's own source
-  deployment, stores not meant for the target, or the source's API base given for the target; also `copy-verify`); 6 the database has a migration this image does not know; 7 schema not at head (`register-library`,
+  deployment, stores not meant for the target, the source's API base given for the target, or an `--api-base` that is
+  not the target's `PUBLIC_API_BASE`; also `copy-verify`); 6 the database has a migration this image does not know; 7 schema not at head (`register-library`,
   `backfill-packs` and the copy commands); 8 the target of `copy-load` already holds content or a different file.
 - "Local" means `localhost`, `127.0.0.1` or `::1` (`src/shared/db/local.ts`).
 
@@ -1785,21 +1786,44 @@ pass a trial into throwaway databases and buckets and that review accepts them.
   `PUBLIC_API_BASE` (`loadPublicApiBase`, the API's own rule), records the source's base and refuses an API-made URL
   that does not start with `<base>/api/` (exit 1) or such URLs with no base (exit 2). The load and the verify need
   the target's base when the bundle holds such URLs (exit 2): on a marked target from `--api-base` only, on an
-  unmarked one also from `PUBLIC_API_BASE`; a target base equal to the bundle's source base is refused (exit 5) when
-  the bundle's source deployment is set and is not the target's marker. The load replaces `<source base>` with the
+  unmarked one also from `PUBLIC_API_BASE`. Refused (exit 5), in this order: an `--api-base` that is not the target's
+  `PUBLIC_API_BASE` when that is set, on any target (the message names both; review nits); a target base equal to the
+  bundle's source base when the bundle's source deployment is set and is not the target's marker. Both compare bases
+  with `sameApiBase` (review of #108): scheme, host and port as `new URL()` serialises them (scheme and host
+  lowercased, the scheme's default port dropped) and the path with trailing slashes removed (the path keeps its
+  case; `http` and `https` differ, except that the source-base refusal also refuses the source's host under the
+  other scheme, `sameApiBaseAnyScheme`). With `PUBLIC_API_BASE` set, the base written and expected is its spelling,
+  not `--api-base`'s, so a load and a verify typed differently agree (second review of #108). `--api-base` takes
+  `PUBLIC_API_BASE`'s rules (no query, fragment, user name or password; a usage error, exit 2, whose message shows
+  credentials as `***`), and `targetApiBase` refuses a user name or password first (exit 2), so no document or
+  message holds them (third review of #108). A bundle with such URLs but no recorded source base is refused (exit 1) just
+  before the missing target base (exit 2). The load replaces `<source base>` with the
   target's at the start of those URLs that start with `<source base>/api/`, and nowhere else (authored URLs stay);
-  the verify expects those rows. Reference fingerprints carry no base, so they stay.
+  the verify expects those rows; this prefix match is exact, because `withBase` writes the base as configured and the
+  export refuses any API-made URL not under the recorded base byte for byte. Reference fingerprints carry no base, so
+  they stay.
+- **Typed links** (`typedLinksUnderBase`, review nits): the export lists every `...Url` string in the kept versions'
+  `data` that is the source's base or starts with it followed by `/`, `?` or `#`, compared as `sameApiBase` compares
+  (review of #108), as
+  `warning: typed link under the source's API base, copied unchanged: <version> <path>: <url>` lines of its report,
+  before the last line, which counts them (`..., <n> typed link warning(s)`). They are copied unchanged; the exit code
+  does not change. Not covered: the other scheme, keys not ending in `Url`, links inside longer text, values that do
+  not parse, other tables.
 - **Stores** (`stores.ts`, finding (b)): every report names the uploads and content stores. A `local` store is
   refused on a marked target, and on any target for a store the bundle's source kept in GCS (review of #106); with
   `gcs`, `--uploads-bucket` and `--content-bucket` must equal the configured buckets and differ from the bundle's
   source buckets (exit 5). A local-to-local trial may use local folders.
-- **Load order of work**: deployment marker, the stores, the target's API base, the target's schema head, checksums,
-  source deployment, the bundle's head, empty target, file conflicts (the marker comes first so a wrong database says
-  so, and an unmarked target given `--deployment` is asked whether it is migrated yet, Git Issue #84); then (with
+- **Load order of work** (as the code runs it): flags (2); the deployment marker and `--deployment` (5; the marker
+  comes first so a wrong database says so, and an unmarked target given `--deployment` is asked whether it is
+  migrated yet, Git Issue #84); the settings (the content store's, then `PUBLIC_API_BASE`: an invalid value fails at
+  config loading, exit 1, even with `--api-base`; the database and uploads store settings load before the flags); the target's schema head (6/7); the bundle's checksums and table list (1); the
+  bundle's source deployment (5); the stores (5); the target's API base (2, 5, 5, then 1, then 2); the target's head equal to the
+  bundle's (7); an empty target (8); file conflicts (8). Then (with
   `--apply`) the files, create-only and **outside any transaction** (public ones `public, max-age=31536000,
   immutable`; a file already in a store, before the load or put by another writer meanwhile, counts as present with
-  the same bytes, content type and Cache-Control (compared when the driver keeps it) and is a conflict otherwise,
-  exit 8; a failed write stops the load before any row, exit 1), then one transaction: empty again, rows in
+  the same bytes, content type and Cache-Control and is a conflict otherwise, exit 8; the Cache-Control is compared on
+  every store whose driver is not `local`, a missing value as none, so a GCS file without the immutable cache time is
+  a conflict, and not compared on `local`, which does not keep it (review nits); a failed write stops the load before any row, exit 1), then one transaction: empty again, rows in
   chunks of 500 (gameplay documents rebased), counters. A failure rolls the rows back and lists the files written,
   which stay and are skipped by the next load. When the commit's outcome is unknown, the dry run tells: exit 8 naming
   the tables means committed, exit 0 not; if `--apply` then finds another load running, wait and run the dry run
@@ -1924,3 +1948,8 @@ option (`docs/deploy.md`).
   (section 8.2; migration `0035_language-status-draft`, section 33); both sign-ins answer 201 with `Location`
   (section 9.1); a slug is cut before its trailing `-` is dropped (section 14.2); an app's schema fetch time follows
   the version in force (sections 8.2, 19). No new route, table or tool.
+- 2026-12-15 — George Dzavashvili — Content copy review nits after pull request #106 (Git Issue #105, `specs/106-content-copy-nits`): section 33.1 gives the load's checks in the order the code runs them, compares Cache-Control on every driver but `local` with a missing value as none, refuses an `--api-base` that is not the target's `PUBLIC_API_BASE` (exit 5), and lists typed links under the source's base as export warnings, which section 33's exit codes and its `copy-export` and `copy-load` rows also say; the trace targets cite PRD v0.13 and TESTSPEC v0.18.
+- 2026-12-15 — George Dzavashvili — Merge of `develop` (`33899d2`, the API inconsistencies of Git Issue #73) into the content copy review nits branch (Git Issue #105): both sides' changes kept (sections 8.2, 9.1, 14.2, 19 and 33 from #73; sections 33 and 33.1 from the review nits); v0.17, one above both sides' v0.16; the trace targets cite PRD v0.14 and TESTSPEC v0.19.
+- 2026-12-15 — George Dzavashvili — Content copy, review of pull request #108 (Git Issue #105): section 33.1 compares API bases as URLs (scheme, host and default port normalised) in the `PUBLIC_API_BASE` check and the source-base refusal, says why the rewrite's prefix match stays exact, counts the typed link warnings on the export's last line and names what the scan does not cover, and adds to the load order the settings check (exit 1) and the bundle without a source API base (exit 1) before exit 2; the trace targets cite TESTSPEC v0.20.
+- 2026-12-15 — George Dzavashvili — Content copy, second review of pull request #108 (Git Issue #105): section 33.1 writes and expects `PUBLIC_API_BASE`'s own spelling when it is set, refuses an `--api-base` with a user name or password without it (exit 2), refuses the source's base under either scheme, and gives the load order's API base checks as 5, 2, 5, 1, 2; the trace targets cite TESTSPEC v0.21.
+- 2026-12-15 — George Dzavashvili — Content copy, third review of pull request #108 (Git Issue #105): section 4's `PUBLIC_API_BASE` row and section 33.1 refuse a query, a fragment, a user name or password in `PUBLIC_API_BASE` and `--api-base` (exit 2, credentials never shown), and the load order's API base checks are 2, 5, 5, 1, 2; the trace targets cite TESTSPEC v0.22.

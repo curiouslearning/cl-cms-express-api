@@ -212,7 +212,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   };
   const commands = { 'copy-export': copyExportCommand, 'copy-load': copyLoadCommand, 'copy-verify': copyVerifyCommand };
 
-  when(/^I run "(copy-export|copy-load|copy-verify)" on the (source|target) with "(.*)"$/, async (command: keyof typeof commands, where: 'source' | 'target', line: string) => {
+  const run = async (command: keyof typeof commands, where: 'source' | 'target', line: string, env: NodeJS.ProcessEnv): Promise<void> => {
     output = undefined;
     error = undefined;
     const side = sides[where];
@@ -226,13 +226,23 @@ const steps: StepDefinitions = ({ given, when, then }) => {
       }).run({
         db: where === 'source' ? db() : targetDb(),
         objects: side.uploads,
-        env: {},
+        env,
         args: line.replaceAll('{bundle}', bundle).split(' ').filter((word) => word !== ''),
       });
     } catch (thrown: unknown) {
       error = thrown;
     }
-  });
+  };
+
+  when(/^I run "(copy-export|copy-load|copy-verify)" on the (source|target) with "([^"]*)"$/, (command: keyof typeof commands, where: 'source' | 'target', line: string) =>
+    run(command, where, line, {}),
+  );
+
+  // The target's settings naming PUBLIC_API_BASE (Git Issue #105, review nits).
+  when(
+    /^I run "(copy-export|copy-load|copy-verify)" on the (source|target) with "([^"]*)" and PUBLIC_API_BASE "([^"]*)"$/,
+    (command: keyof typeof commands, where: 'source' | 'target', line: string, base: string) => run(command, where, line, { PUBLIC_API_BASE: base }),
+  );
 
   then(/^the command should report "(.*)"$/, (text: string) => {
     expect(error).toBeUndefined();

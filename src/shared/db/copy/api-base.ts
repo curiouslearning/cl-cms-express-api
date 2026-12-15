@@ -72,6 +72,80 @@ export function resolvedUrls(versions: readonly Row[]): ResolvedUrl[] {
   return found;
 }
 
+/**
+ * An API base or URL as compared (Git Issue #105, review of #108): scheme, host and port as `new URL()` serialises
+ * them (scheme and host lowercased, the scheme's default port dropped), then the path with trailing slashes removed
+ * (the path stays case-sensitive), then the query and fragment. Undefined when it does not parse.
+ */
+function comparable(url: string): string | undefined {
+  if (!URL.canParse(url)) return undefined;
+  const parsed = new URL(url);
+  return `${parsed.protocol}//${parsed.host}${parsed.pathname.replace(/\/+$/, '')}${parsed.search}${parsed.hash}`;
+}
+
+/** Whether two API bases name the same API: equal as compared, or byte for byte. */
+export const sameApiBase = (a: string, b: string): boolean => a === b || (comparable(a) ?? a) === (comparable(b) ?? b);
+
+/** As `sameApiBase`, but `http` and `https` count as one (second review of #108: the source's host under the other scheme). */
+export function sameApiBaseAnyScheme(a: string, b: string): boolean {
+  const withoutScheme = (url: string): string => (comparable(url) ?? url).replace(/^[a-z][a-z0-9+.-]*:\/\//i, '');
+  return sameApiBase(a, b) || withoutScheme(a) === withoutScheme(b);
+}
+
+/** Whether a URL carries a user name or password (`https://user:pw@host`); false when it does not parse. */
+export function hasUserInfo(url: string): boolean {
+  if (!URL.canParse(url)) return false;
+  const parsed = new URL(url);
+  return parsed.username !== '' || parsed.password !== '';
+}
+
+/**
+ * A URL is under a base when, compared as `comparable` writes both, it is the base or the base followed by `/`, `?` or
+ * `#` (not another host); a URL that does not parse is not (review of #108).
+ */
+function isUnder(url: string, base: string): boolean {
+  const link = comparable(url);
+  const prefix = comparable(base);
+  if (link === undefined || prefix === undefined || !link.startsWith(prefix)) return false;
+  return link.length === prefix.length || '/?#'.includes(link.charAt(prefix.length));
+}
+
+/** Every `…Url` string of an authoring document under `base`, with its JSON Pointer. */
+function visitTypedLinks(node: unknown, pointer: string, base: string, found: (path: string, url: string) => void): void {
+  if (Array.isArray(node)) {
+    node.forEach((item, index) => {
+      visitTypedLinks(item, `${pointer}/${String(index)}`, base, found);
+    });
+    return;
+  }
+  if (!isObject(node)) return;
+  for (const [key, value] of Object.entries(node)) {
+    const path = `${pointer}/${escape(key)}`;
+    if (key.endsWith('Url') && typeof value === 'string') {
+      if (isUnder(value, base)) found(path, value);
+    } else {
+      visitTypedLinks(value, path, base, found);
+    }
+  }
+}
+
+/**
+ * The links an editor typed under the source's API base (Git Issue #105, review nits): `…Url` strings in the versions'
+ * authoring documents (`data`) that are `base` or start with it. Resolving copies them unchanged into `resolved`, and
+ * the copy never rewrites them, so after a copy they still point at the source; the export lists them as warnings.
+ */
+export function typedLinksUnderBase(versions: readonly Row[], base: string): ResolvedUrl[] {
+  const found: ResolvedUrl[] = [];
+  for (const row of versions) {
+    const versionId = text(row['id']);
+    if (versionId === undefined) continue;
+    visitTypedLinks(row['data'], '', base, (path, url) => {
+      found.push({ versionId, path, url });
+    });
+  }
+  return found;
+}
+
 /** The URLs that do not start with `<base>/api/`, as `<version> <path>: <url>`. */
 export const urlsOutsideBase = (urls: readonly ResolvedUrl[], base: string): string[] =>
   urls.filter(({ url }) => !url.startsWith(`${base}/api/`)).map(({ versionId, path, url }) => `${versionId} ${path}: ${url}`);

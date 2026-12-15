@@ -46,6 +46,7 @@ Feature: The content copy's tables on Postgres (spec 084, Git Issues #84 and #10
     And a second migrated scratch database marked "prod" is the target
     When I run "copy-export" on the source with "--out {bundle} --api-base https://test.example.org"
     Then the command should report "export: "
+    And the command should report "warning: typed link under the source's API base, copied unchanged: acv-1 /linkUrl: https://test.example.org/keep"
     When I run "copy-load" on the target with "--bundle {bundle} --deployment prod --uploads-bucket cms-prod-files --content-bucket cms-prod-content --api-base https://prod.example.org"
     Then the command should report "dry run: nothing was written"
     When I run "copy-load" on the target with "--bundle {bundle} --deployment prod --apply --uploads-bucket cms-prod-files --content-bucket cms-prod-content --api-base https://prod.example.org"
@@ -58,5 +59,7 @@ Feature: The content copy's tables on Postgres (spec 084, Git Issues #84 and #10
     And the target's "acv-1" resolved document should hold "https://test.example.org/keep" at "/linkUrl"
     And the target's active requirement version of the engine "ftm" should be revision 2, as on the source
     And a new requirement activation on the target should get a seq above every copied one
+    When I run "copy-verify" on the target with "--bundle {bundle} --api-base https://prod.example.org" and PUBLIC_API_BASE "https://other.example.org"
+    Then the command should fail with exit code 5 naming "--api-base https://prod.example.org is not the target's PUBLIC_API_BASE https://other.example.org"
     When I run "copy-load" on the target with "--bundle {bundle} --deployment prod --uploads-bucket cms-prod-files --content-bucket cms-prod-content --api-base https://prod.example.org"
     Then the command should fail with exit code 8 naming "requirement_activations"
