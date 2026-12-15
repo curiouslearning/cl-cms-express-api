@@ -59,7 +59,7 @@ the same commit. Both documents keep their "not yet cleared to run against produ
 - [X] T008 `docs/specs/DEVSPEC.md` section 33.1 (load order of work rewritten in the code's order; Cache-Control by
   driver; `--api-base` against `PUBLIC_API_BASE`, exit 5; the export's typed-link warning) and section 33's exit 5;
   Status v0.16, Last updated 2026-12-15, trace targets citing TESTSPEC v0.18; one change-log line.
-- [ ] T009 `docs/specs/TESTSPEC.md` section 34 (counts and text) and section 1's scenario lines; Status v0.18, Last
+- [X] T009 `docs/specs/TESTSPEC.md` section 34 (counts and text) and section 1's scenario lines; Status v0.18, Last
   updated 2026-12-15, trace targets citing DEVSPEC v0.16; one change-log line.
 
 `docs/specs/PRD.md` and `UISPEC.md` stay unchanged: R-50's wording already covers the changes.
