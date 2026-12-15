@@ -80,3 +80,8 @@ Feature: Verify a target against the bundle it was loaded from (spec 084 Story 3
   Scenario: The verify refuses the source's API base with its host in capitals (Git Issue #105, review of #108)
     When I verify the target with the API base "https://TEST.example.org"
     Then the verify should fail with exit code 5 naming "is the API base of the source deployment"
+
+  Scenario: A load and a verify given the base in different spellings agree (Git Issue #105, second review of #108)
+    When I verify the target with the API base "https://PROD.example.org:443" and its settings naming "https://prod.example.org"
+    Then the verify should find no difference
+    And the report should say "api base: https://test.example.org -> https://prod.example.org, 1 resolved document(s) rebased"

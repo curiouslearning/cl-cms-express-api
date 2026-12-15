@@ -113,9 +113,17 @@ is right before running again.
 
 Both refusals compare bases as URLs: the scheme and host in any case, the scheme's default port (`:443` for
 `https`, `:80` for `http`) written or not, and trailing `/` removed, are the same base; the path keeps its case, and
-`http` and `https` are different bases. So `https://TEST.example.org:443/` is test's base `https://test.example.org`.
-The rewrite itself is exact: the URLs the API made start with its base byte for byte (the export checks it), and
-the load writes the target's base as given.
+`http` and `https` are different bases, except in the refusal of the source's base, which refuses the source's
+host, port and path under either scheme. So `https://TEST.example.org:443/` and `http://test.example.org` are both
+refused as test's base `https://test.example.org`.
+
+The base written is the one the target's API writes. When `PUBLIC_API_BASE` is set, the load and the verify write
+and expect its spelling, whatever spelling `--api-base` used (`--api-base https://PROD.example.org` with
+`PUBLIC_API_BASE=https://prod.example.org` writes `https://prod.example.org`), so a load and a verify typed
+differently agree, and a user name or password typed in `--api-base` never reaches a document. Without
+`PUBLIC_API_BASE`, `--api-base` is written as given (trailing `/` removed), and one that carries a user name or
+password (`https://user:pw@host`) is refused (exit 2). The rewrite itself is exact: the URLs the API made start with
+its base byte for byte (the export checks it).
 
 **Links the editor typed** under the source's base (a `...Url` value in a document's `data` that is the base or
 starts with it, for example a link to a test page) are copied unchanged: the copy cannot tell whether the editor
@@ -165,7 +173,7 @@ they do not change the exit code.
 | `bundle.json` valid, every table and file checksum matches | 1 |
 | the target is not the deployment the bundle came from | 5 |
 | the stores are the ones meant for the target: a marked database (a deployment) may not use the `local` driver, and no target may use it for a store the bundle's source kept in GCS (so a production database migrated without `CMS_DEPLOYMENT` is still protected; a local-to-local trial still works); with the `gcs` driver `--uploads-bucket` and `--content-bucket` must be given and equal `GCS_CMS_BUCKET` and `GCS_CONTENT_BUCKET`; with `local` they are refused; neither bucket may be one the bundle came from | 5 |
-| `--api-base` is the target's `PUBLIC_API_BASE` when that is set; the target's API base is not the source deployment's | 5 |
+| `--api-base` is the target's `PUBLIC_API_BASE` when that is set (5); without it, `--api-base` carries no user name or password (2); the target's API base is not the source deployment's, under either scheme (5) | 5, 2, 5 |
 | the bundle records the source's API base when its gameplay documents hold resolved URLs (if not, export again) | 1 |
 | the target's API base is known when the bundle's gameplay documents hold resolved URLs: `--api-base` on a marked target, `--api-base` or `PUBLIC_API_BASE` on an unmarked one | 2 |
 | the target's head is the bundle's | 7 |

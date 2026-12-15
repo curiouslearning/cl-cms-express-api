@@ -86,6 +86,19 @@ function comparable(url: string): string | undefined {
 /** Whether two API bases name the same API: equal as compared, or byte for byte. */
 export const sameApiBase = (a: string, b: string): boolean => a === b || (comparable(a) ?? a) === (comparable(b) ?? b);
 
+/** As `sameApiBase`, but `http` and `https` count as one (second review of #108: the source's host under the other scheme). */
+export function sameApiBaseAnyScheme(a: string, b: string): boolean {
+  const withoutScheme = (url: string): string => (comparable(url) ?? url).replace(/^[a-z][a-z0-9+.-]*:\/\//i, '');
+  return sameApiBase(a, b) || withoutScheme(a) === withoutScheme(b);
+}
+
+/** Whether a URL carries a user name or password (`https://user:pw@host`); false when it does not parse. */
+export function hasUserInfo(url: string): boolean {
+  if (!URL.canParse(url)) return false;
+  const parsed = new URL(url);
+  return parsed.username !== '' || parsed.password !== '';
+}
+
 /**
  * A URL is under a base when, compared as `comparable` writes both, it is the base or the base followed by `/`, `?` or
  * `#` (not another host); a URL that does not parse is not (review of #108).

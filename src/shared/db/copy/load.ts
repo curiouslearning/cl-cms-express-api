@@ -3,7 +3,7 @@ import { ObjectExistsError, type ObjectStore, type StoredObject } from '@/shared
 import { DB_EXIT, DbCommandError } from '../exit-codes';
 import { checkBundle, readBundleFile, readTableRows, sha256Hex, type BundleFile, type StoreName } from './bundle';
 import { MOVED_TABLES } from './copy-plan';
-import { apiBaseLine, rebaseResolved, resolvedUrls, sameApiBase } from './api-base';
+import { apiBaseLine, hasUserInfo, rebaseResolved, resolvedUrls, sameApiBase, sameApiBaseAnyScheme } from './api-base';
 import { checkTargetStores, storeLines, type BucketFlags, type StoreDescription, type Stores } from './stores';
 import type { CopyTables, CopyTablesWriter, Row } from './tables';
 
@@ -100,7 +100,10 @@ const notEmptyError = (tables: string[]): DbCommandError =>
  *   would point at a base the target's API does not serve, or its settings are wrong (review nits);
  * - a base equal to the source's when the bundle came from a deployment that is not the target: the target's
  *   settings are the source's, or the operator copied the wrong value.
- * Bases are compared with `sameApiBase` (scheme, host and default port normalised; review of #108).
+ * Bases are compared with `sameApiBase` (scheme, host and default port normalised; review of #108); the source's base
+ * is refused under either scheme. When PUBLIC_API_BASE is set, its spelling is the one returned and written, as the
+ * target's API writes it, whatever spelling `--api-base` used; without it, an `--api-base` with a user name or password
+ * is refused (exit 2), so credentials never reach a document (second review of #108).
  */
 export function targetApiBase(
   source: { deployment: string | null; apiBase: string | null },
@@ -112,8 +115,12 @@ export function targetApiBase(
       DB_EXIT.deployment,
     );
   }
-  const base = target.apiBase ?? (target.deployment === null ? target.settingsApiBase : undefined);
-  if (base !== undefined && source.deployment !== null && source.deployment !== target.deployment && source.apiBase !== null && sameApiBase(base, source.apiBase)) {
+  if (target.apiBase !== undefined && target.settingsApiBase === undefined && hasUserInfo(target.apiBase)) {
+    throw new DbCommandError('--api-base must not carry a user name or password; nothing was written', DB_EXIT.usage);
+  }
+  const base =
+    target.apiBase === undefined ? (target.deployment === null ? target.settingsApiBase : undefined) : (target.settingsApiBase ?? target.apiBase);
+  if (base !== undefined && source.deployment !== null && source.deployment !== target.deployment && source.apiBase !== null && sameApiBaseAnyScheme(base, source.apiBase)) {
     throw new DbCommandError(
       `the target's API base ${base} is the API base of the source deployment "${source.deployment}": give the target's own base with --api-base; nothing was written`,
       DB_EXIT.deployment,

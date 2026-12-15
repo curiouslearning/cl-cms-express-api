@@ -268,9 +268,23 @@ Feature: Load a bundle into another environment, dry run first (spec 084 Story 2
       | https://TEST.example.org     |
       | https://test.example.org:443 |
       | HTTPS://Test.Example.org     |
+      | http://test.example.org      |
 
-  Scenario: An --api-base that differs from PUBLIC_API_BASE only in the case of its host passes (Git Issue #105, review of #108)
+  Scenario: An --api-base that differs from PUBLIC_API_BASE only in the case of its host passes, and the settings' spelling is written (Git Issue #105, review of #108)
     Given the target's settings name the API base "https://PROD.example.org"
     When I load the bundle with --deployment "prod"
     Then the load should succeed as a dry run
-    And the report should say "api base: https://test.example.org -> https://prod.example.org, 1 resolved document(s) rebased"
+    And the report should say "api base: https://test.example.org -> https://PROD.example.org, 1 resolved document(s) rebased"
+
+  Scenario: A user name and password in --api-base never reach a document (Git Issue #105, second review of #108)
+    Given the target's API base is "https://admin:pw@prod.example.org"
+    And the target's settings name the API base "https://prod.example.org"
+    When I apply the bundle with --deployment "prod"
+    Then the load should succeed
+    And the target's "acv-fr" resolved document should hold "https://prod.example.org/api/words/w-fr/audio" at "/word/audioUrl"
+
+  Scenario: Without PUBLIC_API_BASE, an --api-base with a user name or password is refused (Git Issue #105, second review of #108)
+    Given the target's API base is "https://admin:pw@prod.example.org"
+    When I load the bundle with --deployment "prod"
+    Then the load should fail with exit code 2 naming "--api-base must not carry a user name or password"
+    And the target should be untouched

@@ -90,7 +90,7 @@ the same commit. Both documents keep their "not yet cleared to run against produ
 
 ## Phase 5: Second review of pull request #108
 
-- [ ] T017 (Important, nit 5) `load.ts` `targetApiBase`: with `PUBLIC_API_BASE` set, return its spelling; without it,
+- [X] T017 (Important, nit 5) `load.ts` `targetApiBase`: with `PUBLIC_API_BASE` set, return its spelling; without it,
   refuse an `--api-base` with a user name or password (exit 2); refuse the source's base under either scheme
   (`api-base.ts` `sameApiBaseAnyScheme`, `hasUserInfo`). Scenarios: `copy-load.service.feature` the case scenario
   expects the settings' spelling, "A user name and password in --api-base never reach a document", "Without
