@@ -25,7 +25,7 @@ the same commit. Both documents keep their "not yet cleared to run against produ
   Scenarios in `copy-load.service.feature`: "A public file already there with the same bytes but no Cache-Control is
   a conflict on GCS" and "A local store does not compare Cache-Control". `docs/content-copy.md`: the load table's file
   row and apply step 1.
-- [ ] T002 [US2] (nit 5) `--api-base` against `PUBLIC_API_BASE`. `load.ts` `targetApiBase`: when `--api-base` and the
+- [X] T002 [US2] (nit 5) `--api-base` against `PUBLIC_API_BASE`. `load.ts` `targetApiBase`: when `--api-base` and the
   settings' base are both known and differ, exit 5 naming both, before the source-base check (load and verify).
   Scenarios: `copy-load.service.feature` "An --api-base that is not the target's PUBLIC_API_BASE is refused" (marked
   and unmarked outline); `copy-verify.service.feature` "The verify refuses an --api-base that is not the target's

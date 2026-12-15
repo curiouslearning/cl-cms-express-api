@@ -91,14 +91,23 @@ const notEmptyError = (tables: string[]): DbCommandError =>
 
 /**
  * The target's API base (Git Issue #105, review of #106). A marked target (a deployment) takes it from `--api-base`
- * only; an unmarked one (a trial) may fall back on its settings' PUBLIC_API_BASE. A base equal to the source's is
- * refused (exit 5) when the bundle came from a deployment that is not the target: the target's settings are the
- * source's, or the operator copied the wrong value.
+ * only; an unmarked one (a trial) may fall back on its settings' PUBLIC_API_BASE. Refused (exit 5):
+ * - an `--api-base` that is not the target's PUBLIC_API_BASE when that is set, marked target or not (both normalised
+ *   by the API's rule): the documents would point at a base the target's API does not serve, or its settings are
+ *   wrong (review nits);
+ * - a base equal to the source's when the bundle came from a deployment that is not the target: the target's
+ *   settings are the source's, or the operator copied the wrong value.
  */
 export function targetApiBase(
   source: { deployment: string | null; apiBase: string | null },
   target: { deployment: string | null; apiBase: string | undefined; settingsApiBase?: string | undefined },
 ): string | undefined {
+  if (target.apiBase !== undefined && target.settingsApiBase !== undefined && target.apiBase !== target.settingsApiBase) {
+    throw new DbCommandError(
+      `--api-base ${target.apiBase} is not the target's PUBLIC_API_BASE ${target.settingsApiBase}: give the same base in both, or correct the target's settings; nothing was written`,
+      DB_EXIT.deployment,
+    );
+  }
   const base = target.apiBase ?? (target.deployment === null ? target.settingsApiBase : undefined);
   if (base !== undefined && source.deployment !== null && source.deployment !== target.deployment && base === source.apiBase) {
     throw new DbCommandError(

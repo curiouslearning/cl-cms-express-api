@@ -72,3 +72,7 @@ Feature: Verify a target against the bundle it was loaded from (spec 084 Story 3
     When I verify the target
     Then the verify should find no difference
     And the report should say "api base: https://test.example.org -> https://prod.example.org, 2 resolved document(s) rebased"
+
+  Scenario: The verify refuses an --api-base that is not the target's PUBLIC_API_BASE (Git Issue #105, review nits)
+    When I verify the target with the API base "https://prod.example.org" and its settings naming "https://other.example.org"
+    Then the verify should fail with exit code 5 naming "--api-base https://prod.example.org is not the target's PUBLIC_API_BASE https://other.example.org"

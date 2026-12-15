@@ -243,3 +243,16 @@ Feature: Load a bundle into another environment, dry run first (spec 084 Story 2
     When I apply the bundle without --deployment and the bucket flags ""
     Then the load should fail with exit code 5 naming "the uploads store is the local folder data/objects but the bundle's uploads files came from the GCS bucket cms-test-files"
     And the target tables should be empty
+
+  Scenario: An --api-base that is not the target's PUBLIC_API_BASE is refused on a marked target (Git Issue #105, review nits)
+    Given the target's settings name the API base "https://other.example.org"
+    When I load the bundle with --deployment "prod"
+    Then the load should fail with exit code 5 naming "--api-base https://prod.example.org is not the target's PUBLIC_API_BASE https://other.example.org"
+    And the target should be untouched
+
+  Scenario: An --api-base that is not the target's PUBLIC_API_BASE is refused on an unmarked target too (Git Issue #105, review nits)
+    Given the target is not marked
+    And the target's settings name the API base "https://other.example.org"
+    When I apply the bundle without --deployment and the bucket flags "--uploads-bucket cms-prod-files --content-bucket cms-prod-content"
+    Then the load should fail with exit code 5 naming "--api-base https://prod.example.org is not the target's PUBLIC_API_BASE https://other.example.org"
+    And the target should be untouched
