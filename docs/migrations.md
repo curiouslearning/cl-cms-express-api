@@ -164,6 +164,9 @@ served content version), and its writes are adopted at the next start (spec 017,
 **Status columns (spec 020).** A column that holds a model's state is declared with `statusColumn(name, machine, default)` from
 `src/shared/state-machine/` and moved only through that machine's `assertTransition`; add it with a default so the previous image
 keeps working (see `0021_language-status`: `status`, `script`, `direction`, with a down guarded, by default value, on all three columns).
+`0035_language-status-draft` (Git Issue #73) then made `draft` the status default, what the API creates; its down sets
+`active` back and needs no guard, since no data is dropped. The guards of `0021` still name `'active'`, the default
+they see once `0035` is rolled back.
 
 **User ids and deactivation (spec 037-user-ids, CLT-185).** `0031_user_ids` gives every user a stable `id` (a database
 default fills existing rows and the previous image's inserts) and turns removal into deactivation (`deactivated_at`,

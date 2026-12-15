@@ -401,7 +401,7 @@ Feature: Apps repository contract
     And the app "Zebra" should be on version 1, holding its compiled schema
     And the activations of "Zebra" should be "1 from none by editor@curiouslearning.org"
 
-  Scenario: Activation moves the pointer, the app schema and every mirror, records itself, and changes no content version
+  Scenario: Activation moves the pointer, the app schema, its fetch time and every mirror, records itself, and changes no content version
     Given the app "Zebra" with the versions "1.0.0" and "2.0.0"
     And the content "Pack" in "fr" for "Zebra" with the version "v1" for revision 1 referencing ""
     And the content "Alpha" in "es" for "Zebra" with the version "a1" for revision 1 referencing ""
@@ -409,9 +409,10 @@ Feature: Apps repository contract
     And I save the version "a2" of "Alpha" for revision 2 referencing ""
     And I note every content version and content of "Zebra"
     Then the content "Pack" should mirror "v1" stamped "1.0.0"
-    When I activate revision 2 of "Zebra" by "admin@curiouslearning.org" at "2026-10-23T10:00:00.000Z"
+    When I activate revision 2 of "Zebra" by "admin@curiouslearning.org" at "2026-10-23T10:00:00.000Z" with the fetch time "2026-10-22T08:00:00.000Z"
     Then the activation should be revision 2 from revision 1 by "admin@curiouslearning.org" at "2026-10-23T10:00:00.000Z"
     And the app "Zebra" should be on version 2, holding its compiled schema
+    And the app "Zebra" should have the schema fetch time "2026-10-22T08:00:00.000Z"
     And the app "Zebra" should have been updated at "2026-10-23T10:00:00.000Z"
     And the content "Pack" should mirror "v2" stamped "2.0.0"
     And the content "Alpha" should mirror "a2" stamped "2.0.0"
@@ -422,6 +423,7 @@ Feature: Apps repository contract
     Then the activation should be revision 1 from revision 2 by "admin@curiouslearning.org" at "2026-10-23T11:00:00.000Z"
     And every mirror of "Zebra" should be as noted
     And the app "Zebra" should be on version 1, holding its compiled schema
+    And the app "Zebra" should have no schema fetch time
 
   Scenario: A content written for another revision after readiness blocks the activation; an app without contents activates
     Given the app "Zebra" with the versions "1.0.0" and "2.0.0"

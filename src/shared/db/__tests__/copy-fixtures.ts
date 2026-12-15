@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { assertContentKey } from '@/features/v2-format';
 import { createMemoryObjectStore, type ObjectStore } from '@/shared/storage/object-store';
+import type { Stores } from '../copy/stores';
 import { createMemoryCopyTables, type Row } from '../copy/tables';
 
 /**
@@ -11,6 +12,10 @@ import { createMemoryCopyTables, type Row } from '../copy/tables';
  * rows of tables that stay behind. Everything in memory.
  */
 const at = '2026-12-01T10:00:00.000+00:00';
+
+/** The API bases (PUBLIC_API_BASE) of the source and the target (Git Issue #105, finding (a)). */
+export const SOURCE_API_BASE = 'https://test.example.org';
+export const TARGET_API_BASE = 'https://prod.example.org';
 const bytes = (text: string): Uint8Array => new TextEncoder().encode(text);
 
 export const sourceRows = (): Record<string, Row[]> => ({
@@ -31,6 +36,8 @@ export const sourceRows = (): Record<string, Row[]> => ({
   library_assets: [{ id: 'a-fr', language_code: 'fr', asset_type: 'word', key: 'ami', text: 'ami' }],
   engine_slugs: [{ slug: 'ftm', created_at: at }],
   engines: [{ slug: 'ftm', title: 'FTM', cacheable: true, created_at: at }],
+  engine_requirement_versions: [{ id: 'r1', engine_slug: 'ftm', core_slug: '', revision: 1, rules: [], created_at: at }],
+  requirement_activations: [{ id: 'ra1', engine_slug: 'ftm', core_slug: '', version_id: 'r1', revision: 1, previous_revision: null, seq: 1 }],
   content_items: [
     { id: 'c-engine', kind: 'engine', engine_slug: 'ftm', lang_code: '', storage_key: 'zips/ftm-core-v1-aaaaaaaa.zip', icon_storage_key: null, pack_bytes: 3, seq: 1 },
     { id: 'c-fr', kind: 'lang', engine_slug: 'ftm', lang_code: 'fr', storage_key: 'zips/ftm-lang-fr-v1-bbbbbbbb.zip', icon_storage_key: 'icons/ftm___fr-v1-bbbbbbbb.png', pack_bytes: 5, seq: 2 },
@@ -43,8 +50,19 @@ export const sourceRows = (): Record<string, Row[]> => ({
     { id: 'ac-qa', app_id: 'app-1', name: 'levels', lang_code: 'qa', data: { levels: [] } },
   ],
   app_content_versions: [
-    { id: 'acv-fr', content_id: 'ac-fr', app_id: 'app-1', data: { levels: [1, 2] }, seq: 1 },
+    {
+      id: 'acv-fr',
+      content_id: 'ac-fr',
+      app_id: 'app-1',
+      data: { levels: [1, 2], word: { type: 'word', id: 'w-fr' }, linkUrl: `${SOURCE_API_BASE}/keep` },
+      // The word reference resolved with the source's API base; `linkUrl` is authored, outside any reference.
+      resolved: { levels: [1, 2], word: { id: 'w-fr', text: 'ami', audioUrl: `${SOURCE_API_BASE}/api/words/w-fr/audio` }, linkUrl: `${SOURCE_API_BASE}/keep` },
+      seq: 1,
+    },
     { id: 'acv-qa', content_id: 'ac-qa', app_id: 'app-1', data: { levels: [] }, seq: 2 },
+  ],
+  app_content_references: [
+    { content_version_id: 'acv-fr', content_id: 'ac-fr', schema_id: 's-1', path: '/word', ref_type: 'word', target_id: 'w-fr', fingerprint: 'f' },
   ],
   language_app_overrides: [{ lang_code: 'fr', app_key: 'ftm', state: 'off' }],
   // Tables that stay behind.
@@ -52,7 +70,6 @@ export const sourceRows = (): Record<string, Row[]> => ({
   sessions: [{ id: 'sess', email: 'editor@example.org' }],
   mcp_tokens: [{ id: 't1', token_hash: 'x' }],
   revisions: [{ number: 1, state: 'published' }],
-  engine_requirement_versions: [{ id: 'r1', engine_slug: 'ftm' }],
 });
 
 export const sourceUploads = (): ObjectStore =>
@@ -84,22 +101,51 @@ export const sourceContent = (): ObjectStore =>
     { assertKey: assertContentKey },
   );
 
+function withOlderVersion(rows: Record<string, Row[]>, base: string | undefined): Record<string, Row[]> {
+  if (base === undefined) return rows;
+  return { ...rows, app_content_versions: [olderVersion(base), ...(rows['app_content_versions'] ?? [])] };
+}
+
+/** What the configuration names (Git Issue #105, finding (b)): the source's and the target's buckets. */
+export const SOURCE_STORES: Stores = { uploads: { driver: 'gcs', name: 'cms-test-files' }, content: { driver: 'gcs', name: 'cms-test-content' } };
+export const TARGET_STORES: Stores = { uploads: { driver: 'gcs', name: 'cms-prod-files' }, content: { driver: 'gcs', name: 'cms-prod-content' } };
+/** The bucket flags that confirm TARGET_STORES. */
+export const TARGET_BUCKETS = { uploads: 'cms-prod-files', content: 'cms-prod-content' };
+
 export interface Environment {
   tables: ReturnType<typeof createMemoryCopyTables>;
   uploads: ObjectStore;
   content: ObjectStore;
+  /** The stores as the configuration describes them. */
+  stores: Stores;
 }
 
-export const sourceEnvironment = (): Environment => ({
-  tables: createMemoryCopyTables(sourceRows()),
+/**
+ * An older version of `ac-fr` under the same schema, resolved with `base` (Git Issue #105, review of #106): like the
+ * API's, it has no reference rows, since only the newest version of a content and schema keeps them.
+ */
+export const olderVersion = (base: string): Row => ({
+  id: 'acv-fr-0',
+  content_id: 'ac-fr',
+  app_id: 'app-1',
+  data: { levels: [1], word: { type: 'word', id: 'w-fr' } },
+  resolved: { levels: [1], word: { id: 'w-fr', text: 'ami', audioUrl: `${base}/api/words/w-fr/audio` } },
+  seq: 0,
+});
+
+/** The source; `olderVersionBase` adds `olderVersion(olderVersionBase)`. */
+export const sourceEnvironment = ({ olderVersionBase }: { olderVersionBase?: string } = {}): Environment => ({
+  tables: createMemoryCopyTables(withOlderVersion(sourceRows(), olderVersionBase)),
   uploads: sourceUploads(),
   content: sourceContent(),
+  stores: SOURCE_STORES,
 });
 
 export const emptyEnvironment = (): Environment => ({
   tables: createMemoryCopyTables(),
   uploads: createMemoryObjectStore(),
   content: createMemoryObjectStore({}, { assertKey: assertContentKey }),
+  stores: TARGET_STORES,
 });
 
 /** A fresh temporary folder (`path.join(it, 'bundle')` does not exist yet) and its clean-up. */

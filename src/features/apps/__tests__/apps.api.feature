@@ -145,6 +145,48 @@ Feature: Apps API (spec 010)
     When I GET "/api/apps/{{garden}}/schema/versions"
     Then the response should be a list of 0 items
 
+  Scenario: The fetch time follows the version in force: a first version imported from the app URL, then activations (Git Issue #73)
+    Given I am signed in as an admin
+    And "https://garden.example.org/content-schema.json" serves the schema:
+      """
+      { "x-schema-version": "2.0.0", "type": "object", "additionalProperties": false, "required": ["title"], "properties": { "title": { "type": "string" } } }
+      """
+    When I POST "/api/apps" with:
+      """
+      { "name": "Word Garden", "url": "https://garden.example.org/" }
+      """
+    And I remember the response field "id" as "garden"
+    And I POST "/api/apps/{{garden}}/schema/import" with:
+      """
+      { "from": "app-url" }
+      """
+    Then the response status should be 200
+    When I POST "/api/apps/{{garden}}/schema/versions" with:
+      """
+      { "baseRevision": null, "importedFrom": { "source": "import-app-url", "sourceUrl": "https://garden.example.org/content-schema.json" }, "definition": { "format": "cms-definition/1", "schemaVersion": "2.0.0", "root": { "type": "object", "fields": [ { "key": "title", "required": true, "node": { "type": "string" } } ] } } }
+      """
+    Then the response status should be 201
+    And I remember the response field "createdAt" as "fetched"
+    When I GET "/api/apps/{{garden}}"
+    Then the response field "schemaFetchedAt" should be the remembered "fetched"
+    When I POST "/api/apps/{{garden}}/schema/versions" with:
+      """
+      { "baseRevision": 1, "definition": { "format": "cms-definition/1", "schemaVersion": "2.1.0", "root": { "type": "object", "fields": [ { "key": "title", "required": true, "node": { "type": "string" } }, { "key": "subtitle", "node": { "type": "string" } } ] } } }
+      """
+    Then the response status should be 201
+    When I POST "/api/apps/{{garden}}/schema/versions/2/activate"
+    Then the response status should be 200
+    When I GET "/api/apps/{{garden}}"
+    Then the response should match:
+      """
+      { "schemaRevision": 2, "schemaVersion": "2.1.0", "schemaFetchedAt": null }
+      """
+    When I POST "/api/apps/{{garden}}/schema/versions/1/activate"
+    Then the response status should be 200
+    When I GET "/api/apps/{{garden}}"
+    Then the response field "schemaRevision" should equal 1
+    And the response field "schemaFetchedAt" should be the remembered "fetched"
+
   Scenario: Deprecated: an uploaded schema is imported and saved as the app's active revision 1
     Given I am signed in as an admin
     When I POST "/api/apps" with:

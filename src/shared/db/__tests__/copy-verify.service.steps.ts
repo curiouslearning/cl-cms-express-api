@@ -9,7 +9,7 @@ import { loadContent } from '../copy/load';
 import { createMemoryCopyTables, type Row } from '../copy/tables';
 import { verifyContent, type VerifyReport } from '../copy/verify';
 import { exitCodeOf } from '../exit-codes';
-import { emptyEnvironment, sourceEnvironment, temporaryFolder, type Environment } from './copy-fixtures';
+import { SOURCE_API_BASE, TARGET_API_BASE, emptyEnvironment, sourceEnvironment, TARGET_BUCKETS, temporaryFolder, type Environment } from './copy-fixtures';
 
 const steps: StepDefinitions = ({ given, when, then }) => {
   let folder: { dir: string; remove: () => void } | undefined;
@@ -18,24 +18,26 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   let report: VerifyReport | undefined;
   let error: unknown;
 
-  const prepare = async (missingKey?: string): Promise<void> => {
+  const prepare = async (missingKey?: string, olderVersionBase?: string): Promise<void> => {
     folder?.remove();
     folder = temporaryFolder();
     bundle = path.join(folder.dir, 'bundle');
-    const source = sourceEnvironment();
+    const source = sourceEnvironment(olderVersionBase === undefined ? {} : { olderVersionBase });
     if (missingKey !== undefined) await source.uploads.delete(missingKey);
     await exportContent({
       ...source,
       outDir: bundle,
       excludeLanguages: [],
       allowMissing: missingKey !== undefined,
+      apiBase: SOURCE_API_BASE,
       source: { deployment: 'test', head: '0033_ui_texts' },
       now: () => new Date('2026-12-11T09:00:00.000Z'),
     });
     target = emptyEnvironment();
     await loadContent({
       bundleDir: bundle,
-      target: { ...target, deployment: null, head: '0033_ui_texts' },
+      target: { ...target, apiBase: TARGET_API_BASE, deployment: null, head: '0033_ui_texts' },
+      buckets: TARGET_BUCKETS,
       confirm: () => undefined,
       apply: true,
     });
@@ -49,11 +51,21 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     };
   });
 
+  given('a target loaded from a bundle of a source that also holds an older version of "ac-fr"', () => prepare(undefined, SOURCE_API_BASE));
+
   given(/^a target loaded from a bundle exported while "(.*)" was missing$/, (key: string) => prepare(key));
 
   given(/^the target lost the "(.*)" rows$/, async (lost: string) => {
     const rows: Record<string, Row[]> = {};
     for (const table of MOVED_TABLES) if (table.name !== lost) rows[table.name] = await target.tables.read(table.name);
+    target = { ...target, tables: createMemoryCopyTables(rows) };
+  });
+
+  given(/^the target's "(.*)" row "(.*)" has its "(.*)" changed to "(.*)"$/, async (changed: string, id: string, column: string, value: string) => {
+    const rows: Record<string, Row[]> = {};
+    for (const table of MOVED_TABLES) {
+      rows[table.name] = (await target.tables.read(table.name)).map((row) => (table.name === changed && row['id'] === id ? { ...row, [column]: value } : row));
+    }
     target = { ...target, tables: createMemoryCopyTables(rows) };
   });
 
@@ -70,15 +82,20 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     writeFileSync(tableFilePath(bundle, table), '[]');
   });
 
-  when('I verify the target', async () => {
+  const verify = async (apiBase: string | undefined, settingsApiBase?: string): Promise<void> => {
     report = undefined;
     error = undefined;
     try {
-      report = await verifyContent({ bundleDir: bundle, target });
+      report = await verifyContent({ bundleDir: bundle, target: { ...target, apiBase, settingsApiBase, deployment: 'prod' } });
     } catch (thrown: unknown) {
       error = thrown;
     }
-  });
+  };
+
+  when('I verify the target', () => verify(TARGET_API_BASE));
+  when(/^I verify the target with the API base "([^"]*)"$/, (base: string) => verify(base));
+  when(/^I verify the target with only its settings naming the API base "([^"]*)"$/, (base: string) => verify(undefined, base));
+  when('I verify the target without an API base', () => verify(undefined));
 
   then('the verify should find no difference', () => {
     expect(error).toBeUndefined();

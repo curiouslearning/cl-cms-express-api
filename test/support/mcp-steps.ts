@@ -381,6 +381,20 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
     expect(pick((result as { structuredContent?: unknown } | undefined)?.structuredContent, dotted)).toEqual(response.body);
   });
 
+  /** Git Issue #85 review: revisions_get_status adds a total and a truncated flag to each list it caps; REST has none. */
+  then(/^the result "(.*)" without its caps matches the REST response of GET "(.*)"$/, async (dotted: string, url: string) => {
+    const response = await as(ctx.app, 'admin').get(fill(url));
+    expect(response.status).toBe(200);
+    const CAP = /^(?:[a-z]+(?:Total|Truncated))$/;
+    const uncapped = (value: unknown): unknown =>
+      Array.isArray(value)
+        ? value.map(uncapped)
+        : value !== null && typeof value === 'object'
+          ? Object.fromEntries(Object.entries(value).filter(([key]) => !CAP.test(key)).map(([key, inner]) => [key, uncapped(inner)]))
+          : value;
+    expect(uncapped(pick((result as { structuredContent?: unknown } | undefined)?.structuredContent, dotted))).toEqual(response.body);
+  });
+
   /** Spec 086: requirements_list_missing keeps the REST check's rules that are not complete, each capped, and agrees on every count. */
   then(/^the gaps in the result agree with the REST check of GET "(.*)", capped at (\d+)$/, async (url: string, capText: string) => {
     const cap = Number(capText);
@@ -392,7 +406,7 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
     const answer = (result as { structuredContent?: unknown } | undefined)?.structuredContent as {
       status: string;
       engineSlug: string;
-      rules: { key: string; failing: Failure[]; failingTotal: number; failingTruncated: boolean }[];
+      rules: { key: string; allMustPass: boolean; failing: Failure[]; failingTotal: number; failingTruncated: boolean }[];
       byType: { assetType: string; short: number; missingAudio: number; failingItems: number }[];
     };
     expect(answer.status).toBe(check.status);
@@ -402,7 +416,7 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
     answer.rules.forEach((rule, index) => {
       const gap = gaps[index];
       if (gap === undefined) throw new Error(`no REST rule for ${rule.key}`);
-      const { failures, allMustPass: _all, replaces: _replaces, ...counts } = gap;
+      const { failures, replaces: _replaces, ...counts } = gap;
       expect(rule).toMatchObject(counts);
       expect(rule.failingTotal).toBe(failures.length);
       expect(rule.failing).toEqual(failures.slice(0, cap).map(({ key, text, failed }) => ({ key, text, failed })));
@@ -817,6 +831,14 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
   then(/^the result "(.*)" has (\d+) items?$/, (dotted: string, count: string) => {
     const value = pick((result as { structuredContent?: unknown } | undefined)?.structuredContent, dotted);
     expect(Array.isArray(value) ? value.length : -1).toBe(Number(count));
+  });
+
+  then(/^the result "(.*)" has at most (\d+) items?, and "(.*)" says whether more exist$/, (dotted: string, count: string, flag: string) => {
+    const content = (result as { structuredContent?: unknown } | undefined)?.structuredContent;
+    const value = pick(content, dotted);
+    const total = pick(content, `${dotted}Total`);
+    expect(Array.isArray(value) && value.length <= Number(count)).toBe(true);
+    expect(pick(content, flag)).toBe(typeof total === 'number' && total > Number(count));
   });
 
   // ---- Gameplay data documents (CLT-158): parts read by JSON pointer, compared with the REST document ----

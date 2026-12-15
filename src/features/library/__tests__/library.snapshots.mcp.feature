@@ -1,6 +1,6 @@
 Feature: Library snapshot read tools (spec 021, T016)
   Snapshots are immutable and named <language>-<day>.<n>. Their author's email is shown to editors only: an `edit`
-  token sees it, an `upload` token does not.
+  token whose owner has an editor role sees it; an `upload` token, or an `edit` token owned by a contributor, does not.
 
   @tool:library_list_snapshots
   Scenario: The list equals GET /api/library/snapshots, with the author for an edit token
@@ -63,10 +63,10 @@ Feature: Library snapshot read tools (spec 021, T016)
 
   @tool:library_list_snapshots
   @tool:library_get_snapshot
-  Scenario: The author follows the token's permission, not its owner's role (spec 070)
+  Scenario: An edit token whose owner is a contributor gets no author, as on REST (Git Issue #70 review)
     Given an "edit" token owned by a "contributor"
     And an admin sends POST "/api/library/snapshots" with {"languageCode":"en"}
     When I call the tool "library_list_snapshots" with {"language":"en"}
-    Then the result "items.0.createdBy" equals "admin@curiouslearning.org"
+    Then the result "items.0.createdBy" equals null
     When I call the tool "library_get_snapshot" with {"latest":true,"language":"en"}
-    Then the result "createdBy" equals "admin@curiouslearning.org"
+    Then the result "createdBy" equals null

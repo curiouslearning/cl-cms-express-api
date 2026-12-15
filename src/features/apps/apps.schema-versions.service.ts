@@ -78,7 +78,8 @@ export interface SchemaVersionsService {
   save: (appId: string, input: SaveSchemaVersionInput, by: string) => Promise<SavedVersion>;
   /**
    * Saves a checked definition as a version, with its provenance (the builder's save, the deprecated paths, the
-   * start-up import); throws the save's 409/422 errors.
+   * start-up import); throws the save's 409/422 errors. A first version is activated with its fetch time, unless
+   * `options.schemaFetchedAt` gives one (the start-up sync keeps a legacy app's).
    */
   saveDefinition: (
     app: AppRecord,
@@ -169,6 +170,13 @@ const toCheckResult = (check: DefinitionCheck): CheckResult => ({
 
 /** A definition without its version string never differs from itself by key order. */
 const sameDefinition = (a: Definition, b: Definition): boolean => canonicalJson(a) === canonicalJson(b);
+
+/**
+ * `apps.schema_fetched_at` while a version is in force (Git Issue #73): its save time when it was fetched from the
+ * app's URL, else null (uploaded, built, or a legacy version).
+ */
+const fetchedAtOf = (version: Pick<AppSchemaVersionRecord, 'source' | 'createdAt'>): Date | null =>
+  version.source === 'import-app-url' ? version.createdAt : null;
 
 /** Why a stored legacy schema cannot become a version: the import's refusal or the check's errors. */
 export function legacyProblems(schema: Record<string, unknown>): Problem[] {
@@ -316,7 +324,7 @@ export function createSchemaVersionsService({
     const { row } = planned;
     const write = await repository.insertSchemaVersion(row, baseRevision, {
       activationId: generateId(),
-      ...(options.schemaFetchedAt === undefined ? {} : { schemaFetchedAt: options.schemaFetchedAt }),
+      schemaFetchedAt: options.schemaFetchedAt === undefined ? fetchedAtOf(row) : options.schemaFetchedAt,
     });
     switch (write.outcome) {
       case 'inserted':
@@ -369,7 +377,12 @@ export function createSchemaVersionsService({
       await findApp(appId);
       const version = await repository.findSchemaVersion(appId, revision);
       if (!version) throw revisionNotFound(appId, revision);
-      const write = await repository.activateSchemaVersion(appId, version.id, { activationId: generateId(), by, at: now() });
+      const write = await repository.activateSchemaVersion(appId, version.id, {
+        activationId: generateId(),
+        by,
+        at: now(),
+        schemaFetchedAt: fetchedAtOf(version),
+      });
       switch (write.outcome) {
         case 'not-found':
           throw appNotFound(appId);

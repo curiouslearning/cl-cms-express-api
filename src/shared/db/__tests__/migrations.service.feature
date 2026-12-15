@@ -6,7 +6,7 @@ Feature: Every migration has a down (spec 016)
   Scenario: The committed migrations each have a valid, reversible down
     When the committed migrations folder is checked
     Then there should be no problems
-    And every committed migration should have a reversible down with at least one guard
+    And every committed migration should have a reversible down
 
   Scenario: A migration without a down is a problem
     Given a migrations folder with the migrations "0000_a, 0001_b"

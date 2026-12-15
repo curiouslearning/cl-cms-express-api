@@ -46,6 +46,10 @@ Feature: The parent app contract's sample files are what the CMS publishes (issu
     Then each "<!-- sample: <path> -->" block of "docs/game-developer-spec/parent-app-contract.md" should equal the committed sample at that path
     And the page should show the samples "static/v2/index.json, static/v2/languages/en.json, static/packs/c0000000-0000-4000-8000-000000000008/manifest.json"
 
+  Scenario: The checksum sample on the contract page is the sample file's exact bytes and hashes (Git Issue #87 review)
+    Then the "<!-- bytes: <path> -->" block of "docs/game-developer-spec/parent-app-contract.md" for "static/packs/c0000000-0000-4000-8000-000000000008/files/content/the-cat/book.json" should be its exact bytes
+    And the page "docs/game-developer-spec/parent-app-contract.md" should state the size, MD5 and SHA-256 of "static/packs/c0000000-0000-4000-8000-000000000008/files/content/the-cat/book.json"
+
   Scenario: An update run cannot pass as a check
     Then an update run should be refused when "CI" is set
     And an update run should end with a failure asking for a run without the variable

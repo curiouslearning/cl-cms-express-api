@@ -686,9 +686,9 @@ export function createAppsService({
       const { schema, schemaUrl } = await fetchOnce(fetchSchema, app.url);
       const latest = await versions.latestOf(id);
       const imported = importChecked(schema, latest?.definition ?? null);
+      // A first version is activated with its save time as the fetch time (Git Issue #73).
       await versions.saveDefinition(app, imported.definition, latest?.revision ?? null, { source: 'import-app-url', sourceUrl: schemaUrl }, by, {
         check: imported.check,
-        schemaFetchedAt: now(),
       });
       return appOf(await findApp(id));
     },

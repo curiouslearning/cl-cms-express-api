@@ -7,9 +7,20 @@ relevant sections before a task and update them in the same pull request (see "S
 
 ## Workflow
 
+- Order of work: roadmap feature → GitHub issue → read the four spec documents → Spec Kit plan →
+  Spec Kit implement → update the spec documents → pull request into `develop` → review, then
+  merge → pull request from `develop` into `main` → feature map updated. Assign the issue when
+  work starts; it closes when the work is on `main`. Update the feature map at every merge. Ask the
+  user when you cannot reach the roadmap or the feature map.
+- Branches: cut each work branch from `develop`, in its own git worktree, named
+  `<issue number>-<short-name>`. Spec Kit creates no branch, so make the branch and worktree first
+  and run Spec Kit inside the worktree. The pull request targets `develop`; only `develop` is
+  merged into `main`. Merge commits only; no squash, no rebase.
 - Read the relevant sections of `docs/specs/` first, then run specify → clarify → plan → tasks →
-  analyze → implement straight through; no human review stop before implementing. Stop and ask
-  only on a real spec gap, contradiction or product decision the specs don't settle.
+  analyze → implement straight through; no human review stop before implementing. Answer the
+  clarify and analyze questions yourself and record the answers in `spec.md`. Stop and ask only
+  on a real product decision: a gap or contradiction the specs don't settle. Tests are never optional, whatever the
+  Spec Kit tasks command says.
 - The feature folder takes its GitHub issue's number: `specs/044-…` for issue #44 (pass
   `--number 44` to `/speckit-specify`; an issue whose number is already used, #38 to #42, takes
   the next free one). `spec.md` names the issue and the requirement ids
@@ -22,10 +33,30 @@ relevant sections before a task and update them in the same pull request (see "S
   implementing. `npm run typecheck`, `npm run lint`, `npm run test:coverage` (≥ 80%) and
   `npm run test:db` pass before every commit; run them as their own step. No squashing, rebasing or `--no-verify`.
   Subject `<type>(<feature>): <TaskID> <summary>`, body `Spec: specs/<feature>/tasks.md#<TaskID>`.
-- An independent QA agent verifies the work; its findings become new tasks, each its own commit.
-- Fast mode, only when the user asks for it: run typecheck, lint and the tests for the files a
-  commit touches, add `Gates (fast mode): <what was run>` to the commit body, and do not merge
-  until CI is green on the pull request. Otherwise the full gates run locally at every commit.
+- A change that removes code removes that code's tests in the same commit; no test stays for code
+  that no longer exists or can no longer be reached. The pull request says how many tests it
+  added and removed, and the TESTSPEC counts are updated to match.
+- Fast mode, only when the user asks for it: before each commit run typecheck, lint and the tests
+  for the files the commit touches, and add `Gates (fast mode): <what was run>` to the commit body.
+  The full gates run once at the end of the branch, before its pull request is opened. A commit
+  that changes only documents runs lint and the tests that read those documents
+  (`env-docs`, `developer-spec.service`, `architecture`). Otherwise the
+  full gates run locally at every commit.
+- CI runs on pull requests into `develop` and into `main`. A pull request merges only when its
+  checks are green (a rule we follow; GitHub does not enforce it on either branch). Nothing is
+  published or deployed from `develop`.
+- Review: a reviewer separate from the author reviews each pull request before it merges into
+  `develop`; the session that started the work starts the review. Each finding becomes a task with
+  its own commit on the same branch. A person also reviews the pull request before it merges
+  (constitution, "Development Workflow & Quality Gates").
+- `main`: the pull request from `develop` into `main` gets a light final review and runs CI and
+  the Postgres tests again. It merges only when they are green and a person says so.
+- Merging several branches: one at a time. Merge `develop` into the branch, resolve the spec
+  documents by keeping both sides (higher version, every change-log line), let CI run again, then
+  merge.
+- Machine load: at most two agents at once. Each runs one test, typecheck, lint or build process at
+  a time, in the foreground, with Jest at two workers (for example
+  `npm run test:coverage -- --maxWorkers=2`).
 - Plans and task lists live in the feature folder only, not in an orchestration tool's own plan
   files (for example `.omc/plans`).
 

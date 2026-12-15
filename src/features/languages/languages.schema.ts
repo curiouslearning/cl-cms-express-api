@@ -11,8 +11,8 @@ export const languagesTable = pgTable('languages', {
   languageInEnglishName: text('language_in_english_name').notNull(),
   description: text('description').notNull(),
   createdAt: instant('created_at').notNull(),
-  /** draft / active / retired (CLT-122); the default keeps rows written by the previous image active. */
-  status: statusColumn('status', languageStatus, 'active'),
+  /** draft / active / retired (CLT-122). Defaults to draft, what the API creates (Git Issue #73, migration 0035). */
+  status: statusColumn('status', languageStatus, 'draft'),
   script: varchar('script', { length: 32 }).$type<LanguageScript>().notNull().default('Latin'),
   direction: varchar('direction', { length: 3 }).$type<LanguageDirection>().notNull().default('ltr'),
 });

@@ -3,7 +3,7 @@ import type { StepDefinitions } from 'jest-cucumber';
 import type { LanguageRecord } from '@/features/languages';
 import type { Repositories } from '../repositories';
 
-/** The language/phonics reference contract (language-references.feature), for any data source. */
+/** The language/phonics reference contract (language-references.repository.feature), for any data source. */
 export const languageReferencesContract =
   (factory: () => Promise<Repositories>): StepDefinitions =>
   ({ given, when, then }) => {

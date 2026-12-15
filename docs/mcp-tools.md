@@ -280,7 +280,8 @@ draft. English (`en`) and an unknown language are `VALIDATION`.
 - **Annotations**: readOnly=true, destructive=false, idempotent=true
 
 Input `{ language, limit? (1-200, default 50), offset? }`. Snapshots of a language, newest first, with per-type counts
-(`GET /api/library/snapshots`). `createdBy` is the author's email for an `edit` token and `null` for an `upload` token.
+(`GET /api/library/snapshots`). `createdBy` is the author's email for an `edit` token whose owner has an editor role (as
+on REST) and `null` for an `upload` token or an `edit` token owned by a contributor.
 
 ### `library_get_snapshot`
 
@@ -683,16 +684,19 @@ nothing.
 Input `{ engineSlug, coreSlug?, language, maxItemsPerRule? }` (`maxItemsPerRule` 1 to 200, default 50). What a game
 still needs in a language (spec 086, issue #86): the same check as `requirements_check`, focused on the gaps. Returns
 `{ engineSlug, coreSlug, languageCode, status, app, byType, rules }`. `rules` holds only the rules that are not
-`complete`, each with `needed`, `matching`, `passing`, `short`, `status`, `note` and at most `maxItemsPerRule` of its
-failing items (`failing`, each `{ key, text, failed }`), with `failingTotal` and `failingTruncated`. `byType` sums them
-per asset type: `short`, the passing items its rules still need (an item that fails a blocking check is not passing,
-so fixing it lowers `short`; a sum over the type's rules, so an upper bound when they overlap), `missingAudio` (items
-that fail an `audioRequired` check: no recording, a missing sound) and `failingItems`, each item counted once. Sounds
-are phonemes, and an item's missing recording is a missing sound. A rule's `note` says why it matched nothing and may
-quote text a person typed. `app` is the language's app entry for the game (`appKey`, `appId`, `state`, `visible`, `problems`, as
-`language_apps_list` shows it), or null when the language has no pack of the game. No requirement rule checks images,
-so none are reported. The answers follow whichever assets count for a language's games, a rule still being settled in
-issue #72; the tool does not change it. Errors as `requirements_check`; no list is `no-requirements` with no rules.
+`complete`, each with `needed`, `matching`, `passing`, `short`, `status`, `allMustPass`, `note` and at most
+`maxItemsPerRule` of its failing items (`failing`, each `{ key, text, failed }`), with `failingTotal` and
+`failingTruncated`. `byType` sums them per asset type: `short`, the passing items its rules still need (an item that
+fails a blocking check is not passing, so fixing it lowers `short`; a sum over the type's rules, so an upper bound
+when they overlap), `missingAudio` (items not fully recorded: they fail an `audioRequired` check, a recording or sound
+is missing) and `failingItems`, each item counted once. Sounds are phonemes, and an item's missing recording is a
+missing sound. A rule's `note` says why it matched nothing and may quote text a person typed. `app` is the language's
+app entry whose key is exactly the engine (`ftm`) or `engine:book` (`crwp:the-cat`) (`appKey`, `appId`, `state`,
+`visible`, `problems`, as `language_apps_list` shows it), or null when the language has no app with exactly that key:
+a book engine's apps are keyed by book, so an engine-level call on one (`{ engineSlug: "crwp" }`) has `app: null`;
+pass `coreSlug` for a book engine. The result is size-limited: at most `maxItemsPerRule` (default 50, at most 200)
+failing items per rule; the rules and types are bounded by the list. No requirement rule checks images, so none are
+reported. Errors as `requirements_check`; no list is `no-requirements` with no rules.
 
 ### Game developer spec
 
@@ -919,20 +923,30 @@ email the CMS does not know), never by email. App titles are text a person typed
 - **Requires**: `read`
 - **Annotations**: readOnly=true, destructive=false, idempotent=true
 
-Input `{ language? }` (a language code, trimmed and lower-cased). Returns `{ live, running, languages, pending,
-pendingError }`:
+Input `{ language?, maxItems? }` (a language code, trimmed and lower-cased; `maxItems` 1 to 200, default 50). Returns
+`{ live, running, languages, languagesTotal, languagesTruncated, pending, pendingError }`:
 
-- `live`: the live revision (`number`, `startedAt`, `finishedAt`, `publishedBy`, `rollbackOf`, `summary`, `warnings`),
-  or null before the first Publish. `running`: a Publish or rollback running now (`number`, `startedAt`, `releasesAt`,
+- `live`: the live revision, that is the last successful Publish or rollback (`number`, `startedAt`, `finishedAt`,
+  `publishedBy`, `rollbackOf`, `summary`, `warnings`), or null before the first Publish. A later failed attempt may have
+  left newer language files in the bucket (they are written before the index), so a fresh install can see newer
+  content than `live` says. `running`: a Publish or rollback running now (`number`, `startedAt`, `releasesAt`,
   `startedBy`), or null.
 - `languages`: each language of the live revision's files (`live: { revision, appIds }`: every Publish rewrites every
   published language's file, so each live language is live at the live revision) and each language the next Publish
-  would add (`live: null`), by code, with `pendingChange` (`added`, `dropped`, `changed` or null).
+  would add (`live: null`), by code, with `pendingChange` (`added`, `dropped`, `changed`; null when nothing would
+  change, or when the preview failed and `pendingError` is set).
 - `pending`: the preview, as `GET /api/revisions/preview` answers it (`comparedTo`, `summary`, `anythingToPublish`,
   `changes`, `problems`). When the preview fails with an API error (a 422 `V2_INVALID_FILE`), `pending` is null and
   `pendingError` is `{ code, message }`; the live part is still answered.
+- Size limit (PRD R-38): every list holds at most `maxItems` entries: `live.warnings`, `languages`, each language's
+  `live.appIds`, `pending.changes`, each change's `apps` and each side of its `order`, and `pending.problems`. Each has
+  a count of all its entries and a flag set when some were left out: `warningsTotal`/`warningsTruncated`,
+  `languagesTotal`/`languagesTruncated`, `appIdsTotal`/`appIdsTruncated`, `changesTotal`/`changesTruncated`,
+  `appsTotal`/`appsTruncated`, `orderTruncated`, `problemsTotal`/`problemsTruncated`. Apart from these, `pending` is the REST preview.
 
-With `language`, `languages`, `pending.changes` and `pending.problems` hold that language only. A language that is
+With `language`, `languages`, `pending.changes` and `pending.problems` hold that language only; `pending.summary`,
+`pending.anythingToPublish` and `pending.comparedTo` stay about the whole Publish. A known language that is neither
+live nor pending is one entry `{ langCode, live: null, pendingChange: null }`, not an empty list. A language that is
 live but was deleted from the CMS is still answered (the next Publish drops it); a code that is neither in the CMS, nor
 live, nor in the pending changes is `NOT_FOUND` naming `languages_list`; a malformed code or any other field is
 `VALIDATION`. It writes and records nothing. Each call runs a whole preview (the work of `GET /api/revisions/preview`)

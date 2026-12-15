@@ -1,13 +1,15 @@
-# Checks for cl-cms-express-api (spec 014 US1; specs/018-env-pipeline). The four check jobs are the required status
-# checks on main. On a push to main (a merged PR) two more jobs follow: publish-image builds the image once and pushes
-# api:<sha> (Environment test, keyless), and request-test-deploy opens the pin pull request on cl-cms-infra-tofu whose
+# Checks for cl-cms-express-api (spec 014 US1; specs/018-env-pipeline). The four check jobs run on pull requests into main
+# and into develop, and must be green before a merge into either (constitution; Git Issue #38). GitHub does not enforce
+# that today: neither branch has branch protection. On a push to main (a merged PR) two more jobs follow (never on a
+# pull request, never from develop): publish-image builds the image once and pushes api:<sha> (Environment test,
+# keyless), and request-test-deploy opens the pin pull request on cl-cms-infra-tofu whose
 # merge deploys test. Nothing here deploys, and only test is ever built for. Shell lives in scripts/ci/; this file only wires it. How it all fits: docs/deploy.md and cl-cms-infra-tofu
 # docs/ENV-PIPELINE.md.
 name: CI
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, develop]
   push:
     branches: [main]
 

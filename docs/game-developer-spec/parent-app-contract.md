@@ -1,13 +1,13 @@
 ---
 id: parent-app-contract
 title: Reading the published content (Manifest v2) - contract for the parent app
-version: 1.0
-updated: 2026-12-11
+version: 1.1
+updated: 2026-12-14
 ---
 
 # Reading the published content (Manifest v2): contract for the parent app
 
-**Version 1.0 · 2026-12-11** · Companion to the **Curious Learning game developer specification**
+**Version 1.1 · 2026-12-14** · Companion to the **Curious Learning game developer specification**
 (`game-developer-spec`, section 11.8) · Public copy: `GET /api/public/developer-spec/parent-app-contract` · MCP tool:
 `developer_spec_get` with `{ "id": "parent-app-contract" }`
 
@@ -104,14 +104,14 @@ manifests of the apps to install, then the pack files and the icons.
 | `schemaVersion` | Always `2` for this format (section 10). |
 | `revision` | The number of the publish that wrote this file (an integer, 1 or more). |
 | `publishedAt` | When that publish started, in UTC, for example `2026-11-20T09:30:00.000Z`. |
-| `languages[].code` | The language code: lower-case letters, digits and hyphens. It names the language's file. |
+| `languages[].code` | The language code: lower-case letters, digits and hyphens. It names the language's file. It is the CMS's own slug (for example `haitian-creole`), not an ISO 639 or BCP 47 tag: never match it to the device's locale. |
 | `name`, `nativeName`, `englishName` | The display name, the name in the language itself, and the name in English. |
 | `script`, `direction` | The writing system, and `ltr` or `rtl`. |
-| `appCount` | How many apps the language's file lists (1 or more). |
+| `appCount` | How many apps the language's file listed when this index was written (1 or more). Informational: count `apps[]` yourself (section 9.2). |
 
 - A language is listed only when staff have made it active **and** it has at least one app ready to ship.
-- The list is sorted by `englishName`, ignoring upper/lower case and accents, then by `code`. Show it in this order or
-  sort it yourself; do not rely on any other order.
+- The list is sorted by `englishName`, ignoring upper/lower case and accents, then by `code` (by UTF-16 code units).
+  Show it in this order or sort it yourself; do not rely on any other order.
 - Language data (names, script, direction) is only in this file, not in the language files.
 
 ## 4. One file per language: `static/v2/languages/<code>.json`
@@ -332,7 +332,7 @@ manifests of the apps to install, then the pack files and the icons.
 | `userType` | Who the app is for: `child`, `parent` or `both`. |
 | `cacheable` | Whether the game may be kept for offline use. |
 | `icon` | `path` (relative to the bucket base URL), `size` in bytes and `sha256` of the PNG. |
-| `packs` | The packs to install, in install order (section 6). Each is `{ kind, id, size }`. |
+| `packs` | The packs to install, each `{ kind, id, size }`. The array order carries no meaning: order them by `kind` yourself (section 6). |
 | `assets` | Optional, informational only (section 11). |
 
 ## 5. App ids
@@ -342,11 +342,13 @@ manifests of the apps to install, then the pack files and the icons.
 - Treat it as an opaque text label: use it as a key, compare it whole, and never take it apart to find the engine or
   the book. Use the `engine` and `book` fields for that.
 - It is stable: the same game (and book) in the same language has the same id in every publish.
+- More forms may appear later. Do not reject an id that matches neither form above.
 - It replaces the old numeric `appId`. There is no mapping between the two.
 
 ## 6. Packs: three kinds, three separate downloads
 
-Each app lists two or three packs, in this order:
+Each app lists two or three packs. The order of `packs[]` carries no meaning (the format's schema says so), even though
+the samples list them engine, core, lang: find each pack by its `kind`, never by its place in the array.
 
 | `kind` | What it holds | Shared by |
 |---|---|---|
@@ -360,7 +362,8 @@ Each app lists two or three packs, in this order:
   of a game you already have in another language) has the same pack id in each of them: download it once.
 - `size` is the total size in bytes of the pack's files. It equals `totalBytes` in the pack's manifest. Use it to show
   download sizes before you start.
-- To install an app, put the files of its packs into one folder in pack order (engine, then core, then lang). The game
+- To install an app, put the files of its packs into one folder in `kind` order: `engine`, then `core`, then `lang`.
+  Sort by `kind` yourself; do not rely on the array order. The game
   developer spec (section 7.4) requires game teams to keep the packs' paths apart, but the CMS does not check it.
 - A pack's `indexRel` names its entry page, or is `""` when it has none (section 7). In the samples, the `engine` pack
   has the entry page. Which page the app opens after merging the packs, and with which query, is the app's choice and
@@ -404,7 +407,8 @@ Each app lists two or three packs, in this order:
 - No two paths of a pack differ only in upper/lower case or Unicode form, and no path is both a file and a folder, so a
   pack installs the same on a case-insensitive file system. Empty files are not stored, so every file has `size` 1 or
   more.
-- `files[]` is sorted by `path` in plain character-code order (not by locale).
+- `files[]` is sorted by `path` in plain character-code order: by UTF-16 code units, as JavaScript's default string
+  comparison does (not by locale, and not by Unicode code points or UTF-8 bytes).
 - This shape is the same as the `PackManifest` the parent app reads today, so its per-file downloader can stay as it is.
 
 ## 8. Checking that a file arrived whole
@@ -419,8 +423,20 @@ Each app lists two or three packs, in this order:
 - The checksums are of the bytes as stored in the bucket, which is what you download. The CMS checked them against the
   storage's own checksum when it stored each file.
 - Check a file **before** you change it on the device (for example before patching the entry page).
-- The sample pack file `static/packs/c0000000-0000-4000-8000-000000000008/files/content/the-cat/book.json` (in the
-  samples folder, section 13) is 30 bytes with the MD5 and SHA-256 shown above. Use it to test your check.
+- To test your check, use the sample pack file
+  `static/packs/c0000000-0000-4000-8000-000000000008/files/content/the-cat/book.json`. These are its exact bytes, 30
+  bytes of UTF-8 with **no trailing newline**:
+
+<!-- bytes: static/packs/c0000000-0000-4000-8000-000000000008/files/content/the-cat/book.json -->
+```text
+{"book":"the-cat","version":1}
+```
+
+  | Check | Value |
+  |---|---|
+  | Size | 30 bytes |
+  | MD5 | `0835fc142036e7eacb5b291bff3eb46d` |
+  | SHA-256 | `807ae8c6cc80ac0457a012ef9df3d05d41ce67bf42d767611ff47580c63e7780` |
 
 ## 9. Caching, a new publish, and how to notice it
 
@@ -444,18 +460,25 @@ Each app lists two or three packs, in this order:
   id each time, and never change.
 - Because the JSON files may be cached for up to 60 seconds, you may see a new `index.json` with an older language
   file, or the other way round, for a short time.
+- After a failed publish, the language files can be newer than `index.json` until the next successful publish. A fresh
+  install then shows newer content than the CMS calls live (the CMS's live revision is the last successful publish).
+- So `appCount` in `index.json` can disagree with the language file you read: count `apps[]` in the language file
+  yourself rather than trust `appCount`.
 
 ### 9.3 Noticing a change without downloading again
 
 **Recommended** steps when the device is online:
 
-1. Fetch `static/v2/index.json`. If its `revision` equals the one you last applied, nothing was published: stop.
+1. Fetch `static/v2/index.json`. If its `revision` **and** `publishedAt` both equal the ones you last applied, nothing
+   was published: stop. Keep the pair as your "last applied" key: a revision number alone can come back (another
+   environment, or a database restored or rebuilt).
 2. For each language the user has, fetch its file and compare its `revision` with the index's:
-   - **Lower**: an older copy (the 60-second cache, or a publish still writing). Keep what you have and try again a
-     little later.
-   - **Higher**: a publish wrote the language files and then failed before writing the index. The file can stay like
-     this until the next successful publish, and it is safe to use: before writing anything, the CMS checked that every
-     pack and icon it names exists. Use it.
+   - **Lower**: an older cached copy (the 60-second cache, section 9.1). Keep what you have and try again a little
+     later. A publish never causes this: it writes the language files before the index.
+   - **Higher**: a publish is still writing (its language files are written, its index not yet), or a publish wrote
+     the language files and then failed before writing the index. After a failure the file can stay like this until
+     the next successful publish, and it is safe to use: before writing anything, the CMS checked that every pack and
+     icon it names exists. Use it.
 3. For each app, compare the pack ids with the ones you installed. **The same pack id means the same files**: do not
    download them again. A new pack id means new files: fetch its manifest and its files.
 4. Compare `title`, the app order and the other app fields, and update them; they cost no download.
@@ -464,8 +487,20 @@ Each app lists two or three packs, in this order:
    showing what is installed.
 
 - Packs that the live revision uses, or that one of the 10 highest revision numbers uses (failed attempts count among
-  those 10), are not removed from the bucket. Other packs may be removed when staff delete old versions. If a pack file answers 404, fetch `index.json` again: you probably hold an
-  old revision.
+  those 10), are not removed from the bucket. Other packs may be removed when staff delete old versions. If a pack
+  file answers 403 or 404 (a missing object, section 9.4), fetch `index.json` again: you probably hold an old revision.
+
+### 9.4 When a request fails
+
+A missing file answers **403 or 404**: the deployed buckets let anyone read a known file but not list the bucket, and
+storage then answers a missing file with 403, not 404. Treat both as "not there".
+
+| What happens | What the app does |
+|---|---|
+| `static/v2/index.json` answers 403 or 404 | Nothing has been published in this environment yet. Keep the bundled or installed content. |
+| A language file that the index lists answers 403 or 404, or does not parse | Keep what you have for that language and try again later. |
+| Any file answers 5xx or 429 | Back off (wait longer before each retry) and keep what you have. |
+| An app, or one of its packs, has a value you do not know: an app's `orientation` or `userType`, or a pack's `kind` | Skip that app only. Use the rest of the file. |
 
 ## 10. Which fields are stable, and which may grow
 
@@ -483,7 +518,7 @@ Each app lists two or three packs, in this order:
 
 - `assets` lists the language-library items (letters, sounds, syllables, words and sentences) that the language's apps
   use: each with its `key` (for example `en.grapheme.a`, stable and never reused), its `type`, and its `size` in bytes
-  (`0` with no stored files, `null` when unknown). It is sorted by `key`.
+  (`0` with no stored files, `null` when unknown). It is sorted by `key`, by UTF-16 code units.
 - It holds **no download path**. Devices do not download library items in this version: the game data in each `lang`
   pack is still what the game uses.
 - You **MAY** ignore it, or show it (for example as an estimated download size). It may be missing, and a failed check
@@ -540,6 +575,7 @@ How the parts of the current parent app (`lib/manifest.ts`, `lib/manifestSlots.t
 | `zips[]` with `name`, `url`, `size` and `packId` | `packs[]` with `kind`, `id`, `size`; there are no ZIPs to download |
 | `static/packs/<packId>/manifest.json` and `files/<path>` | Unchanged |
 | Pack file check: size, then MD5 | Unchanged (MD5 and SHA-256 are both in the manifest) |
+| Icon check with `iconArtifact.md5` | **Must change**: the icon has no MD5 in v2; check its size and SHA-256 (`icon.size`, `icon.sha256`) |
 | Core marker `pack:<packId>` | Still valid: a pack id still names files that never change |
 | `development` flag, alternate manifests behind a developer switch | Not in v2: only what staff published is listed |
 | CMS bucket or PUBLIC bucket chosen by a switch | One bucket base URL per environment; every path is relative to it |
@@ -564,6 +600,13 @@ How the parts of the current parent app (`lib/manifest.ts`, `lib/manifestSlots.t
 
 ## Changelog
 
+- **1.1 — 2026-12-14** — After an independent review (Git Issue #87): packs are ordered by `kind`, not by array
+  position (sections 4, 6); what to do when a request fails (section 9.4); the checksum sample's exact bytes and
+  hashes on the page (section 8); a missing file answers 403 or 404; a publish still writing makes a language file
+  higher, never lower, a failed publish can leave newer files than the live revision, and `appCount` is informational
+  (sections 3, 9.2, 9.3); `revision` + `publishedAt` as the "last applied" key, language codes are CMS slugs, more app
+  id forms may appear, orderings are by UTF-16 code units, and the icon check moves from MD5 to SHA-256 (sections 3,
+  5, 7, 9.3, 11, 14).
 - **1.0 — 2026-12-11** — First version: the files, reading order, app ids, the three pack kinds as separate downloads,
   checksums, caching, publish and rollback, stable fields, the informational asset set, samples, and what changes for
   the app.

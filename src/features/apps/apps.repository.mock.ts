@@ -237,7 +237,7 @@ export function createMockAppsRepository(
     },
     readiness: (appId, schemaId) =>
       Promise.resolve(blockingContentsOf(contentsOf(appId), new Set(contentsOf(appId).filter((c) => liveOf(c.id).some((v) => v.schemaId === schemaId)).map((c) => c.id)))),
-    activateSchemaVersion: (appId, schemaId, { activationId, by, at }) => {
+    activateSchemaVersion: (appId, schemaId, { activationId, by, at, schemaFetchedAt }) => {
       const app = apps.get(appId);
       const target = versions.find((v) => v.id === schemaId && v.appId === appId);
       if (!app || !target) return Promise.resolve({ outcome: 'not-found' });
@@ -258,7 +258,13 @@ export function createMockAppsRepository(
         activatedAt: at,
         activatedBy: by,
       };
-      Object.assign(app, { activeSchemaId: schemaId, schema: mirrorSchemaOf(target.compiled), schemaVersion: target.schemaVersion, updatedAt: at });
+      Object.assign(app, {
+        activeSchemaId: schemaId,
+        schema: mirrorSchemaOf(target.compiled),
+        schemaVersion: target.schemaVersion,
+        schemaFetchedAt,
+        updatedAt: at,
+      });
       for (const c of own) {
         const v = live.get(c.id);
         if (v) Object.assign(c, { data: copy(v.data), schemaVersion: v.schemaVersion, syncedAt: c.updatedAt });

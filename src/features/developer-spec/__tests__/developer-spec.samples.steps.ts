@@ -213,6 +213,23 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     expect(differing.map(([bucketPath]) => `${page} shows ${bucketPath} unlike ${samplePath(bucketPath)}`)).toEqual([]);
   });
 
+  // Git Issue #87 review: a pack file's exact bytes, shown as text (only the Markdown is served, not the samples folder).
+  then(/^the "<!-- bytes: <path> -->" block of "(.*)" for "(.*)" should be its exact bytes$/, (page: string, bucketPath: string) => {
+    const escaped = bucketPath.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const match = new RegExp(`<!-- bytes: ${escaped} -->\\r?\\n\`\`\`text\\r?\\n([\\s\\S]*?)\\r?\\n\`\`\``).exec(readFileSync(page, 'utf8'));
+    expect(match?.[1]).toBe(readFileSync(samplePath(bucketPath), 'utf8'));
+  });
+
+  then(/^the page "(.*)" should state the size, MD5 and SHA-256 of "(.*)"$/, (page: string, bucketPath: string) => {
+    const bytes = readFileSync(samplePath(bucketPath));
+    const text = readFileSync(page, 'utf8');
+    expect({
+      size: text.includes(`${String(bytes.length)} bytes`),
+      md5: text.includes(createHash('md5').update(bytes).digest('hex')),
+      sha256: text.includes(createHash('sha256').update(bytes).digest('hex')),
+    }).toEqual({ size: true, md5: true, sha256: true });
+  });
+
   then(/^the page should show the samples "(.*)"$/, (list: string) => {
     expect([...shownOn('docs/game-developer-spec/parent-app-contract.md').keys()]).toEqual(list.split(', '));
   });

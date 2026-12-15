@@ -62,11 +62,11 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     expect(problems).toEqual([expected]);
   });
 
-  and('every committed migration should have a reversible down with at least one guard', () => {
+  and('every committed migration should have a reversible down', () => {
+    // A guard is needed for what a down destroys, which checkMigrations checks ("no problems" above). A down that
+    // destroys nothing needs none: 0035's only moves a column default back (Git Issue #73).
     for (const { tag } of readJournal(MIGRATIONS_FOLDER)) {
-      const found = readDown(MIGRATIONS_FOLDER, tag);
-      expect({ tag, kind: found?.kind }).toEqual({ tag, kind: 'reversible' });
-      expect(found?.kind === 'reversible' ? found.guards.length : 0).toBeGreaterThan(0);
+      expect({ tag, kind: readDown(MIGRATIONS_FOLDER, tag)?.kind }).toEqual({ tag, kind: 'reversible' });
     }
   });
 

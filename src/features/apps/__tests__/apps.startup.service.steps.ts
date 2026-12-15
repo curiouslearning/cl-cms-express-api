@@ -3,10 +3,13 @@ import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber'
 import { featurePath } from '@test/support/test-app';
 import { FTM_ENGLISH_STARTER_ID } from '../apps.fixtures';
 import type { AppsRepository } from '../apps.repository';
+import { importJsonSchema } from '../apps.import';
 import { createMockAppsRepository, mockPreviousRelease } from '../apps.repository.mock';
+import { createSchemaVersionsService } from '../apps.schema-versions.service';
 import { startUpSync, type StartUpSyncReport } from '../apps.startup';
 
 const CLOSED = { 'x-schema-version': '1.0.0', type: 'object', additionalProperties: false, properties: {} };
+const ADMIN = 'admin@curiouslearning.org';
 
 const steps: StepDefinitions = ({ given, when, then }) => {
   let repository: AppsRepository;
@@ -14,16 +17,54 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   let warnings: { msg: string; fields: Record<string, unknown> | undefined }[];
   const ids = new Map<string, string>();
 
-  const legacyApp = async (name: string): Promise<void> => {
+  const legacyApp = async (name: string, schemaFetchedAt: Date | null = null): Promise<void> => {
     const id = randomUUID();
     const at = new Date('2026-10-20T00:00:00.000Z');
-    await repository.insertApp({ id, name, url: 'https://games.example.org/', schema: CLOSED, schemaVersion: '1.0.0', schemaFetchedAt: null, activeSchemaId: null, engineSlug: null, createdAt: at, updatedAt: at, createdBy: 'admin@curiouslearning.org' });
+    await repository.insertApp({ id, name, url: 'https://games.example.org/', schema: CLOSED, schemaVersion: '1.0.0', schemaFetchedAt, activeSchemaId: null, engineSlug: null, createdAt: at, updatedAt: at, createdBy: ADMIN });
     ids.set(name, id);
   };
 
   given('the seeded apps repository', () => {
     repository = createMockAppsRepository();
     warnings = [];
+  });
+
+  // Versions saved and activated as an admin would, after the sync (Git Issue #73).
+  const versions = () =>
+    createSchemaVersionsService({ repository, fetchSchema: () => Promise.reject(new Error('no fetch in this test')) });
+  const appNamed = async (name: string) => {
+    const app = await repository.findApp(ids.get(name) ?? '');
+    if (!app) throw new Error(`No app "${name}"`);
+    return app;
+  };
+
+  given(/^the seeded apps repository with a legacy app "(.*)" fetched at "(.*)"$/, async (name: string, at: string) => {
+    repository = createMockAppsRepository();
+    warnings = [];
+    await legacyApp(name, new Date(at));
+  });
+
+  given(/^the app "(.*)" has a second version, fetched from its URL and activated$/, async (name: string) => {
+    const imported = importJsonSchema({ ...CLOSED, 'x-schema-version': '1.1.0', properties: { title: { type: 'string' } } });
+    if (!imported.ok) throw new Error(imported.reason);
+    const service = versions();
+    const provenance = { source: 'import-app-url' as const, sourceUrl: 'https://games.example.org/content-schema.json' };
+    await service.saveDefinition(await appNamed(name), imported.definition, 1, provenance, ADMIN);
+    await service.activate(ids.get(name) ?? '', 2, ADMIN);
+    // The fetched version in force has a fetch time, so the next step's null comes from activating revision 1.
+    expect((await appNamed(name)).schemaFetchedAt).not.toBeNull();
+  });
+
+  when(/^revision (\d+) of the app "(.*)" is activated again$/, async (revision: string, name: string) => {
+    await versions().activate(ids.get(name) ?? '', Number(revision), ADMIN);
+  });
+
+  then(/^the app "(.*)" should have the fetch time "(.*)"$/, async (name: string, at: string) => {
+    expect((await appNamed(name)).schemaFetchedAt?.toISOString()).toBe(at);
+  });
+
+  then(/^the app "(.*)" should have no fetch time$/, async (name: string) => {
+    expect((await appNamed(name)).schemaFetchedAt).toBeNull();
   });
 
   given('the previous release deleted the English starter row', async () => {

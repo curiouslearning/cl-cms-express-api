@@ -102,6 +102,26 @@ const steps: StepDefinitions = ({ given, then, and }) => {
     },
   );
 
+  type Trigger = { branches?: string[] } | null;
+
+  then(/^it should have only the triggers (.*)$/, (list: string) => {
+    const expected = [...list.matchAll(/"([^"]+)"/g)].map((match) => match[1]);
+    expect(Object.keys(workflow.on as Record<string, Trigger>).sort()).toEqual(expected.sort());
+  });
+
+  and(/^it should run on a pull request into (.*)$/, (list: string) => {
+    const expected = [...list.matchAll(/"([^"]+)"/g)].map((match) => match[1]);
+    const trigger = (workflow.on as Record<string, Trigger>)['pull_request'];
+    // Exactly { branches: [...] }: no paths, types or branches-ignore narrowing it.
+    expect(trigger && { ...trigger, branches: [...(trigger.branches ?? [])].sort() }).toEqual({
+      branches: expected.sort(),
+    });
+  });
+
+  and(/^it should run on a push to "(.*)" only$/, (branch: string) => {
+    expect((workflow.on as Record<string, Trigger>)['push']).toEqual({ branches: [branch] });
+  });
+
   then('it should only run by hand', () => {
     expect(Object.keys(workflow.on as Record<string, unknown>)).toEqual(['workflow_dispatch']);
   });

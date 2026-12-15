@@ -403,7 +403,7 @@ export function createPostgresAppsRepository(
     findSchemaVersionById: async (id) => (await db.select().from(appSchemaVersionsTable).where(eq(appSchemaVersionsTable.id, id)))[0],
     insertSchemaVersion: (row, baseRevision, options) => db.transaction((tx) => writeSchemaVersion(tx, row, baseRevision, options)),
     readiness: async (appId, schemaId) => (await blockingFor(db, appId, schemaId)).blocking,
-    activateSchemaVersion: (appId, schemaId, { activationId, by, at }) =>
+    activateSchemaVersion: (appId, schemaId, { activationId, by, at, schemaFetchedAt }) =>
       db.transaction(async (tx): Promise<ActivationWrite> => {
         // The app row lock serialises activations, saves and content writes of the app (they lock it FOR SHARE).
         const [app] = await tx.select().from(appsTable).where(eq(appsTable.id, appId)).for('update');
@@ -418,7 +418,13 @@ export function createPostgresAppsRepository(
         if (blocking.length > 0) return { outcome: 'blocked', blocking };
         await tx
           .update(appsTable)
-          .set({ activeSchemaId: schemaId, schema: mirrorSchemaOf(target.compiled), schemaVersion: target.schemaVersion, updatedAt: at })
+          .set({
+            activeSchemaId: schemaId,
+            schema: mirrorSchemaOf(target.compiled),
+            schemaVersion: target.schemaVersion,
+            schemaFetchedAt,
+            updatedAt: at,
+          })
           .where(eq(appsTable.id, appId));
         if (live.size > 0) {
           const sources = await tx

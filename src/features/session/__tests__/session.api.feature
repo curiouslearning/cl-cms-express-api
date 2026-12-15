@@ -18,6 +18,7 @@ Feature: Session API
       { "email": "Editor@CuriousLearning.org" }
       """
     Then the response status should be 201
+    And the response header "Location" should be "/api/me"
     And the session cookie should be set as httpOnly, SameSite=Lax and path-wide
     And the response should match:
       """
@@ -188,6 +189,16 @@ Feature: Session API
     When I GET "/api/engines"
     Then the response status should be 200
     And no session cookie should be set
+
+  Scenario: A public mount never renews the session, /api/me does (Git Issue #70 review)
+    Given I sign in with a session as an editor
+    And my session was last renewed 2 hours ago
+    When I GET "/api/public/developer-spec"
+    Then the response status should be 200
+    And no session cookie should be set
+    When I GET "/api/me"
+    Then the response field "authenticated" should equal true
+    And the session cookie should last 14 days
 
   Scenario: An ended session is anonymous and is deleted (spec 070)
     Given I sign in with a session as an editor

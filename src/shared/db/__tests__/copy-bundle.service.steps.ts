@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
@@ -14,8 +14,10 @@ import {
   writeTableFile,
   type StoreName,
 } from '../copy/bundle';
+import { tableDigest } from '../copy/digest';
 import type { Row } from '../copy/tables';
 import { exitCodeOf } from '../exit-codes';
+import { SOURCE_STORES } from './copy-fixtures';
 
 const steps: StepDefinitions = ({ given, when, then }) => {
   let dir: string;
@@ -37,11 +39,11 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     const file = await writeBundleFile(dir, 'uploads', key, new TextEncoder().encode('audio'));
     await writeManifest(dir, {
       format: BUNDLE_FORMAT,
-      version: 1,
+      version: 2,
       createdAt: '2026-12-11T00:00:00.000Z',
-      source: { deployment: 'test', head: '0033_ui_texts' },
+      source: { deployment: 'test', head: '0033_ui_texts', stores: SOURCE_STORES, apiBase: null },
       excludedLanguages: [],
-      tables: [{ name: table, rows: rows.length, sha256: written.sha256 }],
+      tables: [{ name: table, rows: rows.length, sha256: written.sha256, digest: written.digest }],
       files: [{ store: 'uploads', key, bytes: file.bytes, contentType: 'audio/mpeg', sha256: file.sha256 }],
       missing: [],
     });
@@ -61,6 +63,35 @@ const steps: StepDefinitions = ({ given, when, then }) => {
 
   given(/^the bundle's manifest says format "(.*)"$/, (format: string) => {
     writeFileSync(path.join(dir, 'bundle.json'), JSON.stringify({ format, version: 1 }));
+  });
+
+  const rewriteManifest = (change: (manifest: Record<string, unknown>) => void): void => {
+    const file = path.join(dir, 'bundle.json');
+    const manifest = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>;
+    change(manifest);
+    writeFileSync(file, JSON.stringify(manifest));
+  };
+
+  given(/^the bundle's manifest says version (\d+)$/, (version: string) => {
+    rewriteManifest((manifest) => {
+      manifest['version'] = Number(version);
+    });
+  });
+
+  given(/^the bundle's manifest records another digest for "(.*)"$/, (table: string) => {
+    rewriteManifest((manifest) => {
+      for (const entry of manifest['tables'] as { name: string; digest: string }[]) if (entry.name === table) entry.digest = '0'.repeat(64);
+    });
+  });
+
+  const digestOf = (json: string): string => tableDigest(JSON.parse(json) as Row[]);
+
+  then(/^the digest of '(.*)' should equal the digest of '(.*)'$/, (left: string, right: string) => {
+    expect(digestOf(left)).toBe(digestOf(right));
+  });
+
+  then(/^the digest of '(.*)' should differ from the digest of '(.*)'$/, (left: string, right: string) => {
+    expect(digestOf(left)).not.toBe(digestOf(right));
   });
 
   when('I check the bundle', async () => {

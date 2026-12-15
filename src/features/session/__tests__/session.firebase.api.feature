@@ -23,7 +23,8 @@ Feature: Firebase sign-in over HTTP
 
   Scenario: An allowlisted Google user signs in and gets the CMS session cookie
     When I sign in with a Firebase token for "Editor@CuriousLearning.org"
-    Then the response status should be 200
+    Then the response status should be 201
+    And the response header "Location" should be "/api/me"
     And the session cookie should be set as httpOnly, SameSite=Lax and path-wide
     And the response should match:
       """
@@ -101,7 +102,7 @@ Feature: Firebase sign-in over HTTP
 
     Examples:
       | change                    | status |
-      | the tenant "cms-abc12"    | 200    |
+      | the tenant "cms-abc12"    | 201    |
       | the tenant "other-x1y2z"  | 401    |
       | no tenant                 | 401    |
 
@@ -162,7 +163,7 @@ Feature: Firebase sign-in over HTTP
 
   Scenario: The sign-in answer carries the same firebase object
     When I sign in with a Firebase token for "editor@curiouslearning.org"
-    Then the response status should be 200
+    Then the response status should be 201
     And the response field "firebase" should equal {"apiKey":"test-web-api-key","authDomain":"cl-cms-test-project.firebaseapp.com","projectId":"cl-cms-test-project","tenantId":null}
 
   Scenario: The SPA on its own origin signs in with credentials across origins
@@ -172,7 +173,7 @@ Feature: Firebase sign-in over HTTP
     And the response header "Access-Control-Allow-Credentials" should be "true"
     And the response header "Access-Control-Allow-Headers" should contain "Content-Type"
     When I sign in with a Firebase token for "editor@curiouslearning.org" from origin "https://cms.example.org"
-    Then the response status should be 200
+    Then the response status should be 201
     And the response header "Access-Control-Allow-Origin" should be "https://cms.example.org"
     And the response header "Access-Control-Allow-Credentials" should be "true"
     And the session cookie should be set as httpOnly, SameSite=Lax and path-wide
@@ -188,7 +189,7 @@ Feature: Firebase sign-in over HTTP
   Scenario: In production the session cookie is Secure, even when the request arrived over plain HTTP (QA 012)
     Given the server uses Firebase auth with production cookies
     When I sign in with a Firebase token for "editor@curiouslearning.org"
-    Then the response status should be 200
+    Then the response status should be 201
     And the session cookie should be Secure
 
   Scenario: A rejected token never reaches the logs (QA 012)

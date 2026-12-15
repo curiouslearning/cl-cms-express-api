@@ -828,20 +828,24 @@ export const appsRepositoryContract =
       expect(blockersOf(await repo.readiness(target.id, schema?.id ?? ''))).toEqual(list(expected));
     });
 
-    when(/^I activate revision (\d+) of "([^"]*)" by "([^"]*)" at "([^"]*)"$/, async (revision: string, name: string, by: string, at: string) => {
-      const target = await appNamed(name);
-      const schema = await repo.findSchemaVersion(target.id, Number(revision));
-      result = await repo.activateSchemaVersion(target.id, schema?.id ?? '', { activationId: randomUUID(), by, at: new Date(at) });
-    });
+    when(
+      /^I activate revision (\d+) of "([^"]*)" by "([^"]*)" at "([^"]*)"(?: with the fetch time "([^"]*)")?$/,
+      async (revision: string, name: string, by: string, at: string, fetchedAt?: string) => {
+        const target = await appNamed(name);
+        const schema = await repo.findSchemaVersion(target.id, Number(revision));
+        const schemaFetchedAt = fetchedAt === undefined ? null : new Date(fetchedAt);
+        result = await repo.activateSchemaVersion(target.id, schema?.id ?? '', { activationId: randomUUID(), by, at: new Date(at), schemaFetchedAt });
+      },
+    );
 
     when(/^I activate revision (\d+) of "([^"]*)" as a version of "([^"]*)"$/, async (revision: string, owner: string, name: string) => {
       const schema = await repo.findSchemaVersion((await appNamed(owner)).id, Number(revision));
-      result = await repo.activateSchemaVersion((await appNamed(name)).id, schema?.id ?? '', { activationId: randomUUID(), by: BY, at: AT });
+      result = await repo.activateSchemaVersion((await appNamed(name)).id, schema?.id ?? '', { activationId: randomUUID(), by: BY, at: AT, schemaFetchedAt: null });
     });
 
     when('I activate a version of an unknown app', async () => {
       const schema = await repo.findSchemaVersion((await appNamed('Zebra')).id, 1);
-      result = await repo.activateSchemaVersion(randomUUID(), schema?.id ?? '', { activationId: randomUUID(), by: BY, at: AT });
+      result = await repo.activateSchemaVersion(randomUUID(), schema?.id ?? '', { activationId: randomUUID(), by: BY, at: AT, schemaFetchedAt: null });
     });
 
     then(/^the activation should report "([^"]*)"$/, (outcome: string) => {

@@ -113,13 +113,12 @@ Feature: Requirements read tools: a game's list in force and its check in one la
   # Spec 086 (issue #86): what a game still needs in a language, from the same check, with the language's app entry.
 
   @tool:requirements_list_missing
-  Scenario: Any token can list it; it is read-only and its description names issue #72 and images
+  Scenario: Any token can list it; it is read-only and its description names images
     Given an "upload" token owned by a "contributor"
     When I list the tools
     Then the listed tool "requirements_list_missing" should be annotated read-only
     And the listed tool "requirements_list_missing" should be annotated idempotent
     And the listed tool "requirements_list_missing" should not be annotated destructive
-    And the listed tool "requirements_list_missing" description should include "#72"
     And the listed tool "requirements_list_missing" description should include "images"
     And the listed tool "requirements_list_missing" description should include "Sounds are phonemes"
     And the listed tool "requirements_list_missing" output field "byType.short" should be described with "upper bound"
@@ -133,6 +132,18 @@ Feature: Requirements read tools: a game's list in force and its check in one la
     And the result "coreSlug" equals null
     And the result "app.appKey" equals "ftm"
     And the result "byType" equals [{"assetType":"grapheme","short":32,"missingAudio":26,"failingItems":26},{"assetType":"word","short":180,"missingAudio":0,"failingItems":0}]
+
+  @tool:requirements_list_missing
+  Scenario: A book engine called without a book has no app: its apps are keyed by book (Git Issue #86 review)
+    Given an "upload" token owned by a "contributor"
+    When I call the tool "requirements_list_missing" with {"engineSlug":"crwp","language":"en"}
+    Then the result "engineSlug" equals "crwp"
+    And the result "coreSlug" equals null
+    And the result "app" equals null
+    When I list the tools
+    Then the listed tool "requirements_list_missing" output field "app" should be described with "pass coreSlug for a book engine"
+    When I call the tool "requirements_list_missing" with {"engineSlug":"crwp","coreSlug":"the-cat","language":"en"}
+    Then the result "app.appKey" equals "crwp:the-cat"
 
   @tool:requirements_list_missing
   Scenario: At most maxItemsPerRule failing items per rule, with the full count
