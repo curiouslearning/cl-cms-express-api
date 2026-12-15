@@ -85,7 +85,7 @@ the same commit. Both documents keep their "not yet cleared to run against produ
   and before the head; exit 1 for a bundle without a source API base just before exit 2. Documents only.
 - [X] T015 `docs/specs/DEVSPEC.md` 33.1 (base comparison, warning count, the two check-order additions); Status,
   Last updated, trace targets, change-log line.
-- [ ] T016 `docs/specs/TESTSPEC.md` section 34 and section 1 recounted from the tree, section 42 CI's run on
+- [X] T016 `docs/specs/TESTSPEC.md` section 34 and section 1 recounted from the tree, section 42 CI's run on
   `08ea16b`; Status, Last updated, trace targets, change-log line.
 
 `docs/specs/PRD.md` and `UISPEC.md` stay unchanged: R-50's wording already covers the changes.
