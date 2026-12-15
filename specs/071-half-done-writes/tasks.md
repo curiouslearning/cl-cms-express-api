@@ -133,7 +133,7 @@ None: each fix stands alone.
 
 ## Phase 9: Living documents — piece 4
 
-- [ ] T007 Update `docs/specs/DEVSPEC.md`: 10.2 (remove: a failed clean-up is reported, 204), 12.2 (an empty update
+- [X] T007 Update `docs/specs/DEVSPEC.md`: 10.2 (remove: a failed clean-up is reported, 204), 12.2 (an empty update
   changes nothing and asks for no rebuild), 16.1 (the forced delete's `publicFilesKept`), 19.3 (the app PATCH
   writes both or neither; the document PATCH checks before adopting, and the two refusals that can follow it), 25.1
   (503 `PUBLISH_NOT_RECORDED` for publish and rollback), 25.2 step 7 (the record failure); version, date, change log.
