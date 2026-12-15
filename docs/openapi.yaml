@@ -152,16 +152,17 @@ paths:
       summary: Sign in (mock or Firebase, by AUTH_PROVIDER)
       description: |
         **AUTH_PROVIDER=mock** (development only): `{email}` signs in as that allowlisted email, `{role}` as the first
-        allowlisted user (ordered by email) holding the role. Answers 201.
+        allowlisted user (ordered by email) holding the role.
 
         **AUTH_PROVIDER=firebase** (spec 012): `{idToken}` is a Firebase ID token from a Google sign-in with the
         Firebase JS SDK (initialised from `firebase` in `GET /api/me`). The API checks Google's signature, issuer and
         audience (`FIREBASE_PROJECT_ID`), expiry, issue and auth times (60 s tolerance), a verified email, the
         `google.com` sign-in provider and the tenant (`FIREBASE_TENANT_ID`, or none), then the allowlist
-        (case-insensitive). Answers 200 with the token's name and picture.
+        (case-insensitive). The session carries the token's name and picture.
 
-        A body of the other provider's shape is a 400. Either way the session cookie is set and any previous session
-        sent in the cookie is invalidated. Shares the strict sign-in rate limit.
+        A body of the other provider's shape is a 400. Either way the answer is 201 with `Location: /api/me`, the
+        session cookie is set and any previous session sent in the cookie is invalidated. Shares the strict sign-in
+        rate limit.
       security: []
       x-roles: []
       requestBody:
@@ -170,18 +171,10 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/SignInRequest' }
       responses:
-        '200':
-          description: Signed in with a Firebase ID token (AUTH_PROVIDER=firebase).
-          headers:
-            Set-Cookie:
-              description: '`__session=<id>; Path=/; HttpOnly; SameSite=Lax` (plus `Secure` in production). Named `__session`: the only cookie Firebase Hosting forwards to Cloud Run.'
-              schema: { type: string }
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Session' }
         '201':
-          description: Signed in with mock auth (AUTH_PROVIDER=mock).
+          description: Signed in, with mock auth or a Firebase ID token (by AUTH_PROVIDER).
           headers:
+            Location: { $ref: '#/components/headers/Location' }
             Set-Cookie:
               description: '`__session=<id>; Path=/; HttpOnly; SameSite=Lax` (plus `Secure` in production). Named `__session`: the only cookie Firebase Hosting forwards to Cloud Run.'
               schema: { type: string }
@@ -3693,7 +3686,8 @@ paths:
         redirects, a 2xx JSON object; 422 `SCHEMA_FETCH_FAILED` otherwise), imports it (422 `IMPORT_FAILED` or
         `SCHEMA_DEFINITION_INVALID`) and saves it as a new version on the latest revision (`source: import-app-url`;
         409 `SCHEMA_VERSION_TAKEN` / `SCHEMA_VERSION_NOT_GREATER`). It is not activated, unless it is the app's first
-        version (then `schemaFetchedAt` is set). An unchanged schema saves nothing. Answers carry
+        version. An unchanged schema saves nothing. `schemaFetchedAt` follows the version in force: this version's
+        save time once it is active, null while an uploaded or built version is. Answers carry
         `Deprecation: @1792627200` and `Link: </api/apps/{id}/schema/versions>; rel="successor-version"`; use
         `POST …/schema/import` with `{ "from": "app-url" }` and `POST …/schema/versions`.
       x-roles: [admin]
@@ -5178,7 +5172,11 @@ components:
             schemaFetchedAt:
               type: [string, 'null']
               format: date-time
-              description: The last successful fetch of the schema from the app; null when it was uploaded.
+              description: >-
+                When the schema in force was fetched from the app: the save time of a version imported from the
+                app's URL, or, for an app whose first version the start-up sync made from its stored schema, the
+                time kept from before versions. Null when the version was uploaded or built in the CMS, or is a
+                legacy version activated again. Set with the app's first version and on every activation.
             schemaProblems:
               type: array
               items: { $ref: '#/components/schemas/Problem' }

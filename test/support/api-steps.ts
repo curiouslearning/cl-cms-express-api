@@ -535,7 +535,7 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
 
   given(/^I have signed in with a Firebase token for "([^"]*)"$/, async (email: string) => {
     await signInWithToken(signToken(validClaims(email)));
-    expect(last().status).toBe(200);
+    expect(last().status).toBe(201);
   });
 
   when(/^I sign in with a Firebase token for "([^"]*)" from origin "([^"]*)"$/, async (email: string, origin: string) => {

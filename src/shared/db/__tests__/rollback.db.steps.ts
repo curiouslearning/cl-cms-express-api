@@ -338,6 +338,19 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     await db().execute(sql`update languages set ${sql.identifier(column)} = ${value} where code = ${code}`);
   });
 
+  then(/^the default of the column "(.*)\.(.*)" should be "(.*)"$/, async (table: string, column: string, expected: string) => {
+    // Git Issue #73: the down of 0035 only moves languages.status's default back.
+    const result = await db().execute<{ column_default: string | null }>(
+      sql`select column_default from information_schema.columns where table_schema = 'public' and table_name = ${table} and column_name = ${column}`,
+    );
+    expect(result.rows[0]?.column_default).toBe(expected);
+  });
+
+  and(/^the language "(.*)" should still have status "(.*)"$/, async (code: string, status: string) => {
+    const result = await db().execute<{ status: string }>(sql`select status from languages where code = ${code}`);
+    expect(result.rows[0]?.status).toBe(status);
+  });
+
   and(/^a content item records an extracted pack of (\d+) bytes$/, async (bytes: string) => {
     await db().execute(sql`update content_items set pack_bytes = ${Number(bytes)} where id = (select id from content_items limit 1)`);
   });

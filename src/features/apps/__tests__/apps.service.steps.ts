@@ -5,7 +5,7 @@ import { featurePath } from '@test/support/test-app';
 import type { AppsRepository } from '../apps.repository';
 import { createMockAppsRepository } from '../apps.repository.mock';
 import { SchemaFetchError } from '../apps.schema-fetcher';
-import { createSchemaVersionsService } from '../apps.schema-versions.service';
+import { createSchemaVersionsService, type SchemaVersionsService } from '../apps.schema-versions.service';
 import { createAppsService, type AppsService } from '../apps.service';
 import type { App, AppContent } from '../apps.types';
 
@@ -25,6 +25,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   let nextId: string;
   let repository: AppsRepository;
   let service: AppsService;
+  let versions: SchemaVersionsService;
   let app: App;
   let served: Map<string, Record<string, unknown>>;
   let fetched: string[];
@@ -44,9 +45,10 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   beforeEach(() => {
     languages = ['en', 'fr'];
     repository = createMockAppsRepository({ apps: [], contents: [], schemaVersions: [], activations: [], contentVersions: [], references: [] }, { languageExists: (code) => Promise.resolve(languages.includes(code)) });
+    versions = createSchemaVersionsService({ repository, fetchSchema, now: () => clock });
     service = createAppsService({
       repository,
-      versions: createSchemaVersionsService({ repository, fetchSchema, now: () => clock }),
+      versions,
       fetchSchema,
       languageExists: (code) => Promise.resolve(code === 'en' || languages.includes(code)),
       engineExists: (slug) => Promise.resolve(slug === 'ftm' || slug === 'crwp'),
@@ -75,6 +77,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
 
   when(/^"(.*)" creates the app "(.*)" without a schema$/, async (by: string, name: string) => {
     app = await service.createApp({ name, url: 'https://garden.example.org/' }, by);
+    ids.set(name, app.id);
   });
 
   when(/^an admin tries to reload the schema of the app "(.*)"$/, async (name: string) => {
@@ -88,6 +91,19 @@ const steps: StepDefinitions = ({ given, when, then }) => {
 
   when(/^an admin reloads the schema of the app "(.*)"$/, async (name: string) => {
     app = await service.reloadSchema(idOf(name), 'admin@curiouslearning.org');
+  });
+
+  // Git Issue #73: the fetch time follows the version in force.
+  when("an admin imports the app's schema from its URL and saves it as its first version", async () => {
+    const imported = await versions.importSchema(app.id, { from: 'app-url' });
+    const importedFrom = imported.sourceUrl === null ? { source: imported.source } : { source: imported.source, sourceUrl: imported.sourceUrl };
+    await versions.save(app.id, { definition: imported.definition, baseRevision: null, importedFrom }, 'admin@curiouslearning.org');
+    app = await service.getApp(app.id);
+  });
+
+  when(/^an admin activates revision (\d+) of the app "(.*)"$/, async (revision: string, name: string) => {
+    await versions.activate(idOf(name), Number(revision), 'admin@curiouslearning.org');
+    app = await service.getApp(idOf(name));
   });
 
   then('no schema should have been fetched', () => {
@@ -180,6 +196,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
 
   when(/^"(.*)" creates the app "(.*)" with a schema at version "(.*)"$/, async (by: string, name: string, version: string) => {
     app = await service.createApp({ name, url: 'https://garden.example.org/', schema: schemaAt(version) }, by);
+    ids.set(name, app.id);
   });
 
   when(/^an admin gives the app "(.*)" a schema at version "(.*)"$/, async (name: string, version: string) => {

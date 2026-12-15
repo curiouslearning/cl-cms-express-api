@@ -136,7 +136,10 @@ export interface App extends AppSummary {
   createdBy: string;
   /** Where the app serves its schema: derived from `url` (contract v2 §4). */
   schemaUrl: string;
-  /** The last successful fetch of the schema from the app; null when it was uploaded. */
+  /**
+   * When the schema in force was fetched from the app (the save time of a version imported from the app's URL); null
+   * when it was uploaded or built in the CMS (Git Issue #73).
+   */
   schemaFetchedAt: string | null;
   /** Why the app needs an import (only when `schemaStatus` is `needs-import`). */
   schemaProblems?: Problem[];
