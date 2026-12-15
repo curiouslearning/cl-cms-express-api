@@ -843,8 +843,6 @@ export function createAppsService({
     updateContent: async (appId, contentId, { name, langCode, data, schemaRevision, basedOnVersionId }, by, base) => {
       let current = await findContent(appId, contentId);
       const app = await findApp(appId);
-      // A write of this release never overwrites the previous release's last write unseen: it is adopted first.
-      current = (await adoptBeforeWrite(app, current, base)) ?? current;
       const languageChanged = langCode !== undefined && langCode !== current.langCode;
       if (data === undefined && !languageChanged && (schemaRevision !== undefined || basedOnVersionId !== undefined)) {
         const message = 'schemaRevision and basedOnVersionId need data (or a language change)';
@@ -866,41 +864,50 @@ export function createAppsService({
         return contentView(app, written(await repository.updateContent(contentId, patch), current, name, langCode), base, undefined);
       }
 
+      // Every check the previous release's last write cannot change runs before that write is adopted, so a refused
+      // write adopts nothing (Git Issue #71). The adoption changes neither the name nor the language; the repository
+      // still checks both at the write.
+      const resultingName = name ?? current.name;
+      if ((name !== undefined && name !== current.name) || languageChanged) {
+        const others = await repository.listContents(appId, resultingLanguage);
+        if (others.some((other) => other.name === resultingName && other.id !== contentId)) throw contentNameTaken(resultingName, resultingLanguage);
+      }
+      let target: AppSchemaVersionRecord | undefined;
+      let checked: { document: Record<string, unknown>; resolution: Extract<Resolution, { ok: true }> } | undefined;
+      if (data !== undefined || languageChanged) {
+        target = await targetOf(app, schemaRevision);
+        if (!target) throw revisionUnknown(appId, schemaRevision ?? 0);
+        await checkBasedOn(contentId, basedOnVersionId);
+        if (data !== undefined) {
+          validateAgainst(target, data);
+          checked = { document: data, resolution: await resolve(target, data, resultingLanguage, base) };
+        }
+      }
+
+      // A write of this release never overwrites the previous release's last write unseen: it is adopted first.
+      current = (await adoptBeforeWrite(app, current, base)) ?? current;
+
       const patch: ContentVersionPatch = { updatedAt: at, updatedBy: by };
       if (name !== undefined) patch.name = name;
       if (langCode !== undefined) patch.langCode = langCode;
 
-      if (data === undefined && !languageChanged) {
+      if (target === undefined) {
         // A rename creates no content version (A18); an empty patch changes nothing.
         const renamed =
           name === undefined && langCode === undefined ? current : written(await repository.updateContent(contentId, patch), current, name, langCode);
         return contentView(app, renamed, base, await defaultShown(app, contentId));
       }
 
-      const target = await targetOf(app, schemaRevision);
-      if (!target) throw revisionUnknown(appId, schemaRevision ?? 0);
-      await checkBasedOn(contentId, basedOnVersionId);
-      let document: Record<string, unknown>;
       let basedOn = basedOnVersionId ?? null;
-      if (data === undefined) {
-        // A language change alone: the target's live version again, its references re-checked in the new language.
+      if (checked === undefined) {
+        // A language change alone: the target's live version again (after the adoption, which may create or replace
+        // it), its references re-checked in the new language.
         const live = await repository.liveContentVersion(contentId, target.id);
         if (!live) throw versionMissing(contentId, target.revision);
-        document = live.data;
         basedOn ??= live.id;
-      } else {
-        validateAgainst(target, data);
-        document = data;
+        checked = { document: live.data, resolution: await resolve(target, live.data, resultingLanguage, base) };
       }
-      const { version, references } = newVersion(
-        current,
-        target,
-        document,
-        await resolve(target, document, resultingLanguage, base),
-        basedOn,
-        at,
-        by,
-      );
+      const { version, references } = newVersion(current, target, checked.document, checked.resolution, basedOn, at, by);
       const stored = written(await repository.insertContentVersion(contentId, version, references, patch), current, name, langCode);
       return shownAfterWrite(app, stored, version.id, base);
     },

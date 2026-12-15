@@ -119,7 +119,7 @@ None: each fix stands alone.
 
 ## Phase 8: User Story 4 - A refused gameplay document PATCH stores nothing (P2) — piece 3
 
-- [ ] T006 [US4] Check a document PATCH before adopting the previous release's write (FR-010, FR-011). Commit type
+- [X] T006 [US4] Check a document PATCH before adopting the previous release's write (FR-010, FR-011). Commit type
   `fix`.
   - `src/features/apps/apps.service.ts` `updateContent`: the body rule, the language, the name in the resulting
     language (`listContents`), the legacy path, the target revision, `basedOnVersionId` and, with data, the data and
