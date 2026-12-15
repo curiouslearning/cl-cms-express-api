@@ -6,13 +6,22 @@ Flags, exit codes and report lines not named here are unchanged.
 
 - New report lines, before the last line, one per typed link under the source's API base:
   `warning: typed link under the source's API base, copied unchanged: <version id> <JSON pointer in data>: <url>`.
-  The exit code and the last line (`export: <n> row(s) in <n> tables, <n> file(s), <n> missing`) are unchanged.
+  The exit code is unchanged. The last line counts them (review of #108):
+  `export: <n> row(s) in <n> tables, <n> file(s), <n> missing, <n> typed link warning(s)`. The scan compares the
+  scheme, host and port as the base check below does.
 
 ## copy-load and copy-verify
 
 - New refusal, exit 5, before the source-base check: `--api-base <B>` given while the target's `PUBLIC_API_BASE` is
-  set to another value `<A>` (both normalised: absolute http(s) URL, trailing `/` removed). The message names both:
+  set to another base `<A>`, compared as URLs (scheme and host in any case, the default port written or not, trailing
+  `/` removed; the path keeps its case; review of #108). The message names both:
   `--api-base <B> is not the target's PUBLIC_API_BASE <A>: ...; nothing was written`.
+- When `PUBLIC_API_BASE` is set and `--api-base` is the same base, the base written (load) and expected (verify) is
+  `PUBLIC_API_BASE` as spelled in the settings, not as typed (second review of #108).
+- New refusal, exit 2: `--api-base` with a user name or password while `PUBLIC_API_BASE` is unset:
+  `--api-base must not carry a user name or password; nothing was written`.
+- The source-base refusal (exit 5) compares the same way and also refuses the source's host, port and path under the
+  other scheme.
 
 ## copy-load
 

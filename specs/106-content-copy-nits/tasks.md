@@ -100,7 +100,7 @@ the same commit. Both documents keep their "not yet cleared to run against produ
 - [X] T018 (nits 1 to 4) `docs/prod-cutover-runbook.md`: `0 already present` on step 4's first dry run, the
   one-by-one Undo by listing, the timestamped record folder, the fifth confirmation case, the rehearsal's estimate
   and step 2's free-space check. Documents only.
-- [ ] T019 `contracts/copy-cli.md` (the export's last line, the `PUBLIC_API_BASE` check and the written spelling) and
+- [X] T019 `contracts/copy-cli.md` (the export's last line, the `PUBLIC_API_BASE` check and the written spelling) and
   `docs/specs/DEVSPEC.md` 33.1; Status, Last updated, trace targets, change-log line.
 - [ ] T020 `docs/specs/TESTSPEC.md` section 34 and section 1 recounted from the tree; Status, Last updated, trace
   targets, change-log line.
