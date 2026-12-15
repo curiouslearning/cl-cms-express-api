@@ -108,8 +108,14 @@ On a **marked** target the load and the verify take the target's base from `--ap
 not used in its place; exit 2 names the flag), and a base equal to the bundle's source base is refused (exit 5) when
 the bundle came from another deployment. An unmarked target (a trial) may take it from `PUBLIC_API_BASE`. On any
 target, an `--api-base` that is not the target's `PUBLIC_API_BASE`, when that is set, is refused (exit 5, naming
-both; a trailing `/` does not count): the documents would point at a base the target's API does not serve, or its
-settings are wrong. Settle which is right before running again.
+both): the documents would point at a base the target's API does not serve, or its settings are wrong. Settle which
+is right before running again.
+
+Both refusals compare bases as URLs: the scheme and host in any case, the scheme's default port (`:443` for
+`https`, `:80` for `http`) written or not, and trailing `/` removed, are the same base; the path keeps its case, and
+`http` and `https` are different bases. So `https://TEST.example.org:443/` is test's base `https://test.example.org`.
+The rewrite itself is exact: the URLs the API made start with its base byte for byte (the export checks it), and
+the load writes the target's base as given.
 
 **Links the editor typed** under the source's base (a `...Url` value in a document's `data` that is the base or
 starts with it, for example a link to a test page) are copied unchanged: the copy cannot tell whether the editor

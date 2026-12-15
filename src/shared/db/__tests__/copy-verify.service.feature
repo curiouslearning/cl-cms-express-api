@@ -76,3 +76,7 @@ Feature: Verify a target against the bundle it was loaded from (spec 084 Story 3
   Scenario: The verify refuses an --api-base that is not the target's PUBLIC_API_BASE (Git Issue #105, review nits)
     When I verify the target with the API base "https://prod.example.org" and its settings naming "https://other.example.org"
     Then the verify should fail with exit code 5 naming "--api-base https://prod.example.org is not the target's PUBLIC_API_BASE https://other.example.org"
+
+  Scenario: The verify refuses the source's API base with its host in capitals (Git Issue #105, review of #108)
+    When I verify the target with the API base "https://TEST.example.org"
+    Then the verify should fail with exit code 5 naming "is the API base of the source deployment"

@@ -64,7 +64,7 @@ the same commit. Both documents keep their "not yet cleared to run against produ
 
 ## Phase 4: Independent review of pull request #108
 
-- [ ] T010 (B, C) API bases compared by URL. `src/shared/db/copy/api-base.ts`: `sameApiBase(a, b)` (scheme, host and
+- [X] T010 (B, C) API bases compared by URL. `src/shared/db/copy/api-base.ts`: `sameApiBase(a, b)` (scheme, host and
   port as `new URL()` serialises them, path without trailing slashes). `load.ts` `targetApiBase` uses it for the
   `PUBLIC_API_BASE` check and the source-base refusal (load and verify). Stale comments on `settingsApiBase` in
   `load.ts` and `verify.ts` corrected. Scenarios: `copy-load.service.feature` "The source's API base is refused

@@ -3,7 +3,7 @@ import { ObjectExistsError, type ObjectStore, type StoredObject } from '@/shared
 import { DB_EXIT, DbCommandError } from '../exit-codes';
 import { checkBundle, readBundleFile, readTableRows, sha256Hex, type BundleFile, type StoreName } from './bundle';
 import { MOVED_TABLES } from './copy-plan';
-import { apiBaseLine, rebaseResolved, resolvedUrls } from './api-base';
+import { apiBaseLine, rebaseResolved, resolvedUrls, sameApiBase } from './api-base';
 import { checkTargetStores, storeLines, type BucketFlags, type StoreDescription, type Stores } from './stores';
 import type { CopyTables, CopyTablesWriter, Row } from './tables';
 
@@ -25,7 +25,10 @@ export interface LoadTarget {
   stores: Stores;
   /** The target's API base from `--api-base` (Git Issue #105, finding (a)); undefined when not given. */
   apiBase: string | undefined;
-  /** PUBLIC_API_BASE of the target's settings: used only on an unmarked target (review of #106). */
+  /**
+   * PUBLIC_API_BASE of the target's settings: the base on an unmarked target without `--api-base` (review of #106);
+   * on any target, an `--api-base` that is not this base is refused (review nits).
+   */
   settingsApiBase?: string | undefined;
   /** The target database's deployment marker (null when unmarked). */
   deployment: string | null;
@@ -93,24 +96,24 @@ const notEmptyError = (tables: string[]): DbCommandError =>
 /**
  * The target's API base (Git Issue #105, review of #106). A marked target (a deployment) takes it from `--api-base`
  * only; an unmarked one (a trial) may fall back on its settings' PUBLIC_API_BASE. Refused (exit 5):
- * - an `--api-base` that is not the target's PUBLIC_API_BASE when that is set, marked target or not (both normalised
- *   by the API's rule): the documents would point at a base the target's API does not serve, or its settings are
- *   wrong (review nits);
+ * - an `--api-base` that is not the target's PUBLIC_API_BASE when that is set, marked target or not: the documents
+ *   would point at a base the target's API does not serve, or its settings are wrong (review nits);
  * - a base equal to the source's when the bundle came from a deployment that is not the target: the target's
  *   settings are the source's, or the operator copied the wrong value.
+ * Bases are compared with `sameApiBase` (scheme, host and default port normalised; review of #108).
  */
 export function targetApiBase(
   source: { deployment: string | null; apiBase: string | null },
   target: { deployment: string | null; apiBase: string | undefined; settingsApiBase?: string | undefined },
 ): string | undefined {
-  if (target.apiBase !== undefined && target.settingsApiBase !== undefined && target.apiBase !== target.settingsApiBase) {
+  if (target.apiBase !== undefined && target.settingsApiBase !== undefined && !sameApiBase(target.apiBase, target.settingsApiBase)) {
     throw new DbCommandError(
       `--api-base ${target.apiBase} is not the target's PUBLIC_API_BASE ${target.settingsApiBase}: give the same base in both, or correct the target's settings; nothing was written`,
       DB_EXIT.deployment,
     );
   }
   const base = target.apiBase ?? (target.deployment === null ? target.settingsApiBase : undefined);
-  if (base !== undefined && source.deployment !== null && source.deployment !== target.deployment && base === source.apiBase) {
+  if (base !== undefined && source.deployment !== null && source.deployment !== target.deployment && source.apiBase !== null && sameApiBase(base, source.apiBase)) {
     throw new DbCommandError(
       `the target's API base ${base} is the API base of the source deployment "${source.deployment}": give the target's own base with --api-base; nothing was written`,
       DB_EXIT.deployment,

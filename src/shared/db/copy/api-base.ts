@@ -72,6 +72,20 @@ export function resolvedUrls(versions: readonly Row[]): ResolvedUrl[] {
   return found;
 }
 
+/**
+ * An API base or URL as compared (Git Issue #105, review of #108): scheme, host and port as `new URL()` serialises
+ * them (scheme and host lowercased, the scheme's default port dropped), then the path with trailing slashes removed
+ * (the path stays case-sensitive), then the query and fragment. Undefined when it does not parse.
+ */
+function comparable(url: string): string | undefined {
+  if (!URL.canParse(url)) return undefined;
+  const parsed = new URL(url);
+  return `${parsed.protocol}//${parsed.host}${parsed.pathname.replace(/\/+$/, '')}${parsed.search}${parsed.hash}`;
+}
+
+/** Whether two API bases name the same API: equal as compared, or byte for byte. */
+export const sameApiBase = (a: string, b: string): boolean => a === b || (comparable(a) ?? a) === (comparable(b) ?? b);
+
 /** A URL is under a base when it is the base, or the base followed by `/`, `?` or `#` (not another host). */
 const isUnder = (url: string, base: string): boolean => url.startsWith(base) && (url.length === base.length || '/?#'.includes(url.charAt(base.length)));
 

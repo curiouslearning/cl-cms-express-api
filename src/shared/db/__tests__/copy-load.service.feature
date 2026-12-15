@@ -256,3 +256,21 @@ Feature: Load a bundle into another environment, dry run first (spec 084 Story 2
     When I apply the bundle without --deployment and the bucket flags "--uploads-bucket cms-prod-files --content-bucket cms-prod-content"
     Then the load should fail with exit code 5 naming "--api-base https://prod.example.org is not the target's PUBLIC_API_BASE https://other.example.org"
     And the target should be untouched
+
+  Scenario Outline: The source's API base is refused whatever the case of its host or an explicit default port (Git Issue #105, review of #108)
+    Given the target's API base is "<base>"
+    When I load the bundle with --deployment "prod"
+    Then the load should fail with exit code 5 naming "is the API base of the source deployment"
+    And the target should be untouched
+
+    Examples:
+      | base                         |
+      | https://TEST.example.org     |
+      | https://test.example.org:443 |
+      | HTTPS://Test.Example.org     |
+
+  Scenario: An --api-base that differs from PUBLIC_API_BASE only in the case of its host passes (Git Issue #105, review of #108)
+    Given the target's settings name the API base "https://PROD.example.org"
+    When I load the bundle with --deployment "prod"
+    Then the load should succeed as a dry run
+    And the report should say "api base: https://test.example.org -> https://prod.example.org, 1 resolved document(s) rebased"
