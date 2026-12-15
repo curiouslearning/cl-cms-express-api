@@ -126,8 +126,9 @@ The reference fingerprints are computed without a base, so they do not change.
 `db copy-export --out <dir> [--exclude-language <code>]... [--allow-missing] [--api-base <url>]`
 
 Reads only. It reads the schema head, the deployment marker and every moved table in one read-only, repeatable-read
-transaction (one snapshot, timestamps in UTC), then the files. Refuses an `--out` folder that is not empty (2), an excluded code that is not a language (2), and a schema
-that is not at this image's head (6 or 7). A file that a moved row points to but the store does not have stops the
+transaction (one snapshot, timestamps in UTC), then the files. Refuses, in this order, an `--out` folder that is not
+empty (2), a schema that is not at this image's head (6 or 7, read inside the snapshot), and an excluded code that is
+not a language (2). A file that a moved row points to but the store does not have stops the
 export (1) and lists it, unless `--allow-missing`; then the bundle lists it and the verify report shows it. An item
 whose row says its pack is extracted but whose `manifest.json` is gone counts as missing. Typed links under the
 source's API base are listed as `warning:` lines before the last line (see "The API base in gameplay documents");

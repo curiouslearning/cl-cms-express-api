@@ -51,7 +51,7 @@ the same commit. Both documents keep their "not yet cleared to run against produ
 - [X] T006 [US4] (nit 6) Runbook "What steps 5b and 6 change": the backfill deletes and re-extracts copied pack files
   of an item whose `manifest.json` is missing (possible after an `--allow-missing` export), so step 7 may show
   `file content static/packs/<id>/... differs`. Documents only.
-- [ ] T007 [US4] (nit 3) `docs/content-copy.md`: the export's refusals in the code's order (folder, head, language);
+- [X] T007 [US4] (nit 3) `docs/content-copy.md`: the export's refusals in the code's order (folder, head, language);
   the header comment of `src/shared/db/copy/load.ts` gives the load's order. Documents and a comment only.
 
 ## Phase 3: Living documents

@@ -9,11 +9,12 @@ import type { CopyTables, CopyTablesWriter, Row } from './tables';
 
 /**
  * `copy-load` (spec 084 Story 2, contracts/copy-cli.md): loads a bundle into an empty target. A dry run unless `apply`.
- * Every check runs before anything is written, in this order: the bundle's checksums (1), the target's deployment
- * marker against `--deployment` (5), the bundle's own source deployment (5), the target's stores (5, Git Issue #105),
- * the schema head (7), an empty target (8),
- * no conflicting file (8). The apply then writes the files (create-only), outside any transaction, and then the rows
- * and the counters in one transaction holding the copy lock; a failure rolls every row back (Git Issue #105 (f)).
+ * Every check runs before anything is written, in this order: the flags (2), the target's deployment marker against
+ * `--deployment` (5) and the target's schema at this image's head (6, 7), both in `copy-commands.ts`; then here the
+ * bundle's checksums and table list (1), the bundle's own source deployment (5), the target's stores (5, Git Issue
+ * #105), the target's API base (5, then 2), the target's head equal to the bundle's (7), an empty target (8), no
+ * conflicting file (8). The apply then writes the files (create-only), outside any transaction, and then the rows and
+ * the counters in one transaction holding the copy lock; a failure rolls every row back (Git Issue #105 (f)).
  */
 
 export interface LoadTarget {
