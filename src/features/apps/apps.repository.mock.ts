@@ -144,6 +144,24 @@ export function createMockAppsRepository(
       Object.assign(row, copy(patch));
       return Promise.resolve(copy(row));
     },
+    updateAppWithVersion: async (id, patch, version) => {
+      const current = apps.get(id);
+      if (!current) return 'not-found';
+      // Postgres writes both in one transaction; the mock puts everything back when the change is refused.
+      const saved = { app: copy(current), versions: [...versions], activations: [...activations] };
+      if (version) {
+        const write = await repository.insertSchemaVersion(version.row, version.baseRevision, version.options);
+        if (write.outcome === 'not-found') return 'not-found';
+        if (write.outcome !== 'inserted') return write;
+      }
+      const changed = await repository.updateApp(id, patch);
+      if (typeof changed === 'string') {
+        apps.set(id, saved.app);
+        versions = saved.versions;
+        activations = saved.activations;
+      }
+      return changed;
+    },
     findAppByEngine: (engineSlug) => {
       const row = [...apps.values()].find((a) => a.engineSlug === engineSlug);
       return Promise.resolve(row && copy(row));

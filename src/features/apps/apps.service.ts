@@ -29,6 +29,8 @@ import type {
   ContentVersionPatch,
   NewReference,
   ReferencesGone,
+  RefusedSchemaVersionWrite,
+  SchemaVersionToSave,
   UsageRecord,
 } from './apps.repository';
 import { SchemaFetchError, schemaUrlOf, type SchemaFetcher } from './apps.schema-fetcher';
@@ -641,30 +643,41 @@ export function createAppsService({
     },
 
     updateApp: async (id, { name, url, schema, engineSlug }, by) => {
-      let app = await findApp(id);
+      const app = await findApp(id);
       // Before the deprecated schema import, so a refused link saves no version.
       await checkEngineLink(engineSlug, id);
+      // The deprecated schema is saved with the change in one write: both or neither (Git Issue #71).
+      let save: { version: SchemaVersionToSave; refusal: (write: RefusedSchemaVersionWrite) => Error } | undefined;
       if (schema !== undefined) {
         const latest = await versions.latestOf(id);
         const imported = importChecked(schema, latest?.definition ?? null);
         if (name !== undefined && (await repository.listApps()).some((other) => other.name === name && other.id !== id)) {
           throw nameTaken(name);
         }
-        await versions.saveDefinition(app, imported.definition, latest?.revision ?? null, { source: 'import-upload', sourceUrl: null }, by, {
+        const planned = await versions.planSave(app, imported.definition, { source: 'import-upload', sourceUrl: null }, by, {
           check: imported.check,
         });
-        app = await findApp(id);
+        if (!('same' in planned)) {
+          const { row, suggested } = planned;
+          const baseRevision = latest?.revision ?? null;
+          save = {
+            version: { row, baseRevision, options: { activationId: generateId() } },
+            refusal: (write) => versions.saveRefusal(id, imported.definition, baseRevision, suggested, write),
+          };
+        }
       }
       const patch: AppPatch = {};
       if (name !== undefined) patch.name = name;
       if (url !== undefined) patch.url = url;
       if (engineSlug !== undefined && engineSlug !== app.engineSlug) patch.engineSlug = engineSlug;
-      if (Object.keys(patch).length === 0) return appOf(app);
-      patch.updatedAt = now();
-      const row = await repository.updateApp(id, patch);
+      if (Object.keys(patch).length === 0 && save === undefined) return appOf(app);
+      if (Object.keys(patch).length > 0) patch.updatedAt = now();
+      const row = await repository.updateAppWithVersion(id, patch, save?.version);
       if (row === 'not-found') throw appNotFound(id);
       if (row === 'taken') throw nameTaken(name ?? '');
       if (row === 'engine-taken') throw await engineTakenMeanwhile(engineSlug ?? '');
+      // Only a version is refused this way, so `save` is set.
+      if ('outcome' in row) throw save?.refusal(row) ?? new Error(`A version write was refused without a version: ${row.outcome}`);
       return appOf(row);
     },
 

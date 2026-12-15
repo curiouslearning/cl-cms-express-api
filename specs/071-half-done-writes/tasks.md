@@ -102,7 +102,7 @@ None: each fix stands alone.
 
 ## Phase 7: User Story 3 - An app PATCH with a schema saves all or nothing (P1) — piece 3
 
-- [ ] T005 [US3] Write an app's schema version and its change in one transaction (FR-008, FR-009). Commit type `fix`.
+- [X] T005 [US3] Write an app's schema version and its change in one transaction (FR-008, FR-009). Commit type `fix`.
   - `src/features/apps/apps.repository.ts`: a write taking the app's id, its patch, and optionally a version to save
     (row, base revision, options); it answers the app, `not-found`, `taken`, `engine-taken`, or the version's refusal.
   - `apps.repository.postgres.ts`: one transaction: `writeSchemaVersion(tx, …)` (unchanged), then the app's update in

@@ -7,6 +7,7 @@ import type {
   BlockingContentRecord,
   AppContentSummaryRecord,
   AppContentVersionRecord,
+  AppPatch,
   AppRecord,
   AppsRepository,
   NewReference,
@@ -236,6 +237,35 @@ export const appsRepositoryContract =
 
     then(/^the write should report "(.*)"$/, (outcome: string) => {
       expect(result).toBe(outcome);
+    });
+
+    /** An app's change with a schema version, in one write (Git Issue #71): a builder save by BY at AT. */
+    const changeWith = async (id: string, patch: AppPatch, version: string | undefined, base: string | undefined): Promise<void> => {
+      result = await repo.updateAppWithVersion(
+        id,
+        patch,
+        version === undefined
+          ? undefined
+          : { row: schemaVersionRow(id, version, BY, AT), baseRevision: base === undefined ? null : Number(base), options: { activationId: randomUUID() } },
+      );
+    };
+
+    when(
+      /^I rename the app "([^"]*)" to "([^"]*)" with (?:the version "([^"]*)" on (?:no base|base (\d+))|no version)$/,
+      async (from: string, to: string, version: string | undefined, base: string | undefined) => {
+        await changeWith((await appNamed(from)).id, { name: to }, version, base);
+      },
+    );
+
+    when(
+      /^I link the app "([^"]*)" to the engine "([^"]*)" with the version "([^"]*)" on (?:no base|base (\d+))$/,
+      async (name: string, engineSlug: string, version: string, base: string | undefined) => {
+        await changeWith((await appNamed(name)).id, { engineSlug }, version, base);
+      },
+    );
+
+    when(/^I rename an unknown app to "([^"]*)" with the version "([^"]*)" on no base$/, async (name: string, version: string) => {
+      await changeWith(randomUUID(), { name }, version, undefined);
     });
 
     // Contents ----------------------------------------------------------------------------------------------------

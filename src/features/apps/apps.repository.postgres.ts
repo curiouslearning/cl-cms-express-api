@@ -30,6 +30,7 @@ import {
   type NoLanguage,
   type NotFound,
   type SchemaVersionWrite,
+  type RefusedSchemaVersionWrite,
   type EngineTaken,
   type Taken,
 } from './apps.repository';
@@ -318,6 +319,25 @@ export function createPostgresAppsRepository(
         : orEngineTaken(() =>
             orTaken(async () => (await db.update(appsTable).set(patch).where(eq(appsTable.id, id)).returning())[0] ?? NOT_FOUND),
           ),
+    updateAppWithVersion: (id, patch, version) =>
+      orEngineTaken(() =>
+        orTaken(() =>
+          db.transaction(async (tx): Promise<AppRecord | NotFound | RefusedSchemaVersionWrite> => {
+            if (version) {
+              // Locks the app row and applies the rules on save; a refused version has written nothing.
+              const write = await writeSchemaVersion(tx, version.row, version.baseRevision, version.options);
+              if (write.outcome === 'not-found') return NOT_FOUND;
+              if (write.outcome !== 'inserted') return write;
+            }
+            // A taken name or engine throws here, and the transaction takes the version back with the change.
+            const [app] =
+              Object.keys(patch).length === 0
+                ? await tx.select().from(appsTable).where(eq(appsTable.id, id))
+                : await tx.update(appsTable).set(patch).where(eq(appsTable.id, id)).returning();
+            return app ?? NOT_FOUND;
+          }),
+        ),
+      ),
     findAppByEngine: async (engineSlug) => (await db.select().from(appsTable).where(eq(appsTable.engineSlug, engineSlug)))[0],
     deleteApp: (id) =>
       db.transaction(async (tx): Promise<AppRecord | NotFound | InUse> => {
