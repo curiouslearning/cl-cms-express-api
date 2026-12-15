@@ -24,7 +24,7 @@ merged on 11 December (2026-12-14) recounted, the same way, every feature file t
 | Test runner | Jest 30 with `ts-jest`, scenarios written in Gherkin and bound with `jest-cucumber` 4 |
 | HTTP driver | `supertest` against the whole Express app (`createAppWithCms` in `src/app.ts`) |
 | Feature files | 265 (`src/**/__tests__/*.feature`; none under `test/`) |
-| Scenario lines | 2930 (2863 at that merge, plus one `workflows.service` and two `rollback.db` scenarios from Git Issue #38's pull request #101, twelve from the review fixes of 2026-12-14, 44 from the content copy fixes of Git Issue #105 and their review, and eight from the review nits after #106), of which 425 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
+| Scenario lines | 2938 (2930 on `develop` at `33899d2`, with Git Issue #73, plus eight from the content copy review nits after #106), of which 425 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
 | Step files | 291 `*.steps.ts`: 251 run in `npm test`, 140 run in `npm run test:db` (some run in both) |
 | Coverage gate | 80% global branches, functions, lines and statements, in both `jest.config.ts` and `jest.db.config.ts` |
 | CI | `.github/workflows/ci.yml`: four check jobs `gates`, `test-db`, `ci-scripts`, `workflows` |
@@ -551,7 +551,7 @@ active there may be unread, and the documented local setup must use containers o
 | `repositories.db.feature` | 1 | db | R-44 |
 | `repositories.service.feature` | 3 | test | R-44 |
 
-## 34. Database, migrations and operator commands (R-10, R-18, R-44, R-45, R-50) · 286 scenarios in `src/shared/db/__tests__/` [auto]
+## 34. Database, migrations and operator commands (R-10, R-18, R-44, R-45, R-50) · 287 scenarios in `src/shared/db/__tests__/` [auto]
 
 Every step file here runs in `test:db`; the non-`.db.` ones also run in `npm test`.
 
@@ -855,3 +855,4 @@ Skipped or focused tests (`.skip`, `.only`) and placeholder scenarios are blocke
   outlines); section 34 adds the `0035` scenario to develop's (279); section 42 says what ran after this merge.
 - 2026-12-15 — George Dzavashvili — Content copy review nits after pull request #106 (Git Issue #105, `specs/106-content-copy-nits`): section 34 counts `copy-commands.service` 11, `copy-export.service` 19, `copy-load.service` 35 (2 outlines) and `copy-verify.service` 12 (section now 286) and says what they and `copy.db` add; section 1 counts 2930 scenario lines of which 425 outlines; the trace targets cite PRD v0.13 and DEVSPEC v0.16.
 - 2026-12-15 — George Dzavashvili — Merge of `develop` (`33899d2`, the API inconsistencies of Git Issue #73) into the content copy review nits branch (Git Issue #105): both sides' changes kept, #73's renamed feature files and the review nits' copy counts; v0.19, one above both sides' v0.18; the trace targets cite PRD v0.14 and DEVSPEC v0.17.
+- 2026-12-15 — George Dzavashvili — The pass count after merging `develop` (`33899d2`) into the content copy review nits branch (Git Issue #105): recounted on the merged tree with the document's own method, section 1 counts 2938 scenario lines of which 425 outlines (265 feature files) and section 34 counts 287 (develop's 279 plus the review nits' eight).
