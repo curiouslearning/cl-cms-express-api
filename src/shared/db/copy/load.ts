@@ -4,7 +4,7 @@ import { DB_EXIT, DbCommandError } from '../exit-codes';
 import { checkBundle, readBundleFile, readTableRows, sha256Hex, type BundleFile, type StoreName } from './bundle';
 import { MOVED_TABLES } from './copy-plan';
 import { apiBaseLine, rebaseResolved, resolvedUrls } from './api-base';
-import { checkTargetStores, storeLines, type BucketFlags, type Stores } from './stores';
+import { checkTargetStores, storeLines, type BucketFlags, type StoreDescription, type Stores } from './stores';
 import type { CopyTables, CopyTablesWriter, Row } from './tables';
 
 /**
@@ -71,15 +71,17 @@ const cacheControlOf = (store: StoreName): string | undefined => (store === 'con
 
 /**
  * Why a file already in a target store is not the bundle's (review of #106), or undefined when it is: other bytes,
- * another content type, or another Cache-Control (compared when the driver keeps it; the local driver does not).
+ * another content type, or another Cache-Control. The Cache-Control is compared on every driver but `local` (which
+ * does not keep it), a missing value as none: GCS reports none for an object written without one, so a public file
+ * without the immutable cache time is a conflict (Git Issue #105, review nits).
  */
-function conflictOf(existing: StoredObject, file: BundleFile): string | undefined {
+function conflictOf(existing: StoredObject, file: BundleFile, driver: StoreDescription['driver']): string | undefined {
   const at = `${file.store} ${file.key}`;
   if (sha256Hex(existing.bytes) !== file.sha256) return at;
   if (existing.contentType !== file.contentType) return `${at} (content type ${existing.contentType}, not ${file.contentType})`;
   const expected = cacheControlOf(file.store);
-  if (existing.cacheControl !== undefined && existing.cacheControl !== expected) {
-    return `${at} (Cache-Control ${existing.cacheControl}, not ${expected ?? 'none'})`;
+  if (driver !== 'local' && existing.cacheControl !== expected) {
+    return `${at} (Cache-Control ${existing.cacheControl ?? 'none'}, not ${expected ?? 'none'})`;
   }
   return undefined;
 }
@@ -169,7 +171,7 @@ export async function loadContent({ bundleDir, target, deployment, buckets, conf
       toWrite.push(file);
       continue;
     }
-    const conflict = conflictOf(existing, file);
+    const conflict = conflictOf(existing, file, target.stores[file.store].driver);
     if (conflict === undefined) present += 1;
     else conflicts.push(conflict);
   }
@@ -204,7 +206,7 @@ export async function loadContent({ bundleDir, target, deployment, buckets, conf
       }
       // Another writer put the key since the checks: the same file is as good as ours, any other stops the load.
       const existing = await stores[file.store].get(file.key);
-      const conflict = existing === undefined ? `${file.store} ${file.key}` : conflictOf(existing, file);
+      const conflict = existing === undefined ? `${file.store} ${file.key}` : conflictOf(existing, file, target.stores[file.store].driver);
       if (conflict !== undefined) {
         throw refused(`the target store got a different file while the load ran: ${conflict}; no row was written; ${stay()}`);
       }

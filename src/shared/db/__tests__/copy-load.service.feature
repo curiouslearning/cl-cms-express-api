@@ -216,6 +216,21 @@ Feature: Load a bundle into another environment, dry run first (spec 084 Story 2
     When I load the bundle with --deployment "prod"
     Then the load should fail with exit code 8 naming "content static/icons/c-fr.png (Cache-Control no-store, not public, max-age=31536000, immutable)"
 
+  Scenario: A public file already there with the same bytes but no Cache-Control is a conflict on GCS (Git Issue #105, review nits)
+    Given the target content store already holds "static/icons/c-fr.png" with the same bytes and no Cache-Control
+    When I load the bundle with --deployment "prod"
+    Then the load should fail with exit code 8 naming "content static/icons/c-fr.png (Cache-Control none, not public, max-age=31536000, immutable)"
+    And the target tables should be empty
+
+  Scenario: A local store does not compare Cache-Control (Git Issue #105, review nits)
+    Given the bundle was exported from local folders
+    And the target is not marked
+    And the target's stores are "local data/objects, local data/content"
+    And the target content store already holds "static/icons/c-fr.png" with the same bytes and the Cache-Control "no-store"
+    When I apply the bundle without --deployment and the bucket flags ""
+    Then the load should succeed
+    And the report should say "1 already present"
+
   Scenario: A file another writer put meanwhile with the same bytes but another content type stops the load (Git Issue #105, review of #106)
     Given another writer puts the same bytes with the content type "text/plain" at "words/w-fr/audio.mp3" just before the load writes it
     When I apply the bundle with --deployment "prod"

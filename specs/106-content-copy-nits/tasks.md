@@ -19,7 +19,7 @@ the same commit. Both documents keep their "not yet cleared to run against produ
 
 ## Phase 1: Behaviour
 
-- [ ] T001 [US1] (nit 2) Cache-Control by driver. `src/shared/db/copy/load.ts`: `conflictOf(existing, file, driver)`
+- [X] T001 [US1] (nit 2) Cache-Control by driver. `src/shared/db/copy/load.ts`: `conflictOf(existing, file, driver)`
   compares the Cache-Control when the target store's driver is not `local`, a missing value as none; both callers
   (the check before the apply and a file another writer put meanwhile) pass `target.stores[file.store].driver`.
   Scenarios in `copy-load.service.feature`: "A public file already there with the same bytes but no Cache-Control is
