@@ -752,25 +752,19 @@ The post-deploy smoke test and automatic rollback run in cl-cms-infra-tofu (`dep
 
 ## 42. Current pass count [auto]
 
-The full gates on `issue-73` merged with `develop` (`5ea7754`: Git Issue #73 on top of `develop` at `7579bca`) on
-2026-12-15, in the gate container (`node:22-bookworm-slim`, Linux) with a throwaway `postgres:16`: `npm ci`, then
-typecheck, lint, `test:coverage` (4 workers), build and `test:db`. All pass. Before the merge, #73's code commits
-passed the same gates on their own trees, except one usage-line test of `scripts.db.feature` that `develop` then
-fixed (pull request #101).
-
-After `develop` moved again, #73 was merged with it a second time (`865c8d1`: `develop` at `6dace15`, the content
-copy fixes of #106; only the PRD, DEVSPEC and TESTSPEC conflicted). On that tree, on 2026-12-15: typecheck, lint,
-`test:coverage` (4 workers: 251 of 251 suites, 4593 of 4593 tests; 95.68%, 87.97%, 94.11%, 97.16%), build, and
-on Postgres the files both pull requests touch, the content copy and migration scenarios of
-`src/shared/db/__tests__/` (`copy*`, `rollback.db`, `scripts.db`: 10 of 10 suites, 227 of 227 tests). All pass. The
-whole `test:db` was not run again (Bernhard's decision: test what changed); CI runs it on the pull request. The
-table below is the full run on `5ea7754`.
+The full gates on `issue-71` merged with `develop` (`5fc6602`: Git Issue #71 on top of `develop` at `33899d2`,
+which holds Git Issue #73) on 2026-12-15, in the gate container (`node:22-bookworm-slim`, Linux) with a throwaway
+`postgres:16`: `npm ci`, then typecheck, lint, `test:coverage` (4 workers), build and `test:db`. All pass. Before the
+merge, #71's commits T001 to T003 passed the full gates on their own trees with only the 36 `test:db` failures
+`develop` had then (fixed by pull request #101); T004 to T006 passed typecheck, lint, `test:coverage`, build and the
+Postgres files of the features each touched (Bernhard's decision: test what changed); T007 and T008 change only
+documents. The commit after `5fc6602` changes only this document.
 
 | Measure | `npm run test:coverage` | `npm run test:db` |
 |---|---|---|
-| Test suites | 251 passed, 251 total | 140 passed, 140 total |
-| Tests | 4544 passed, 4544 total | 2531 passed, 2531 total |
-| Coverage (statements, branches, functions, lines) | 95.68%, 87.98%, 94.11%, 97.16% | 97.1%, 89.03%, 96.97%, 98.37% |
+| Test suites | 252 passed, 252 total | 140 passed, 140 total |
+| Tests | 4617 passed, 4617 total | 2594 passed, 2594 total |
+| Coverage (statements, branches, functions, lines) | 95.69%, 88.02%, 94.15%, 97.16% | 97.01%, 87.9%, 96.93%, 98.39% |
 
 Coverage threshold: 80% global, all four metrics, in both `test:coverage` and `test:db` (section 6).
 
@@ -860,4 +854,5 @@ Skipped or focused tests (`.skip`, `.only`) and placeholder scenarios are blocke
 - 2026-12-15 — Bernhard Cena — Merge of `develop` (`33899d2`, with Git Issue #73) into the half-done writes
   branch (Git Issue #71): section 1 counts the merged tree (266 feature files, 2949 scenario lines of
   which 427 outlines, 292 step files: 252 in `npm test`, 140 in `npm run test:db`); sections 18
-  (379) and 24 (149) add #71's scenarios to develop's, under develop's file names.
+  (379) and 24 (149) add #71's scenarios to develop's, under develop's file names; section 42 the full run on
+  the merged tree.
