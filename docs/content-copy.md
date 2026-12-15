@@ -111,6 +111,14 @@ target, an `--api-base` that is not the target's `PUBLIC_API_BASE`, when that is
 both; a trailing `/` does not count): the documents would point at a base the target's API does not serve, or its
 settings are wrong. Settle which is right before running again.
 
+**Links the editor typed** under the source's base (a `...Url` value in a document's `data` that is the base or
+starts with it, for example a link to a test page) are copied unchanged: the copy cannot tell whether the editor
+meant the source. The export lists each one as a warning line,
+`warning: typed link under the source's API base, copied unchanged: <version> <path>: <url>`, and still exits 0.
+For each listed link, decide whether it should point at the target. If it should, have an editor change it on the
+target after the load and before Publish (or on the source before the export); if it should keep pointing at the
+source, leave it. Keep the list with the cutover record, with the decision for each link.
+
 The reference fingerprints are computed without a base, so they do not change.
 
 ## copy-export
@@ -121,7 +129,9 @@ Reads only. It reads the schema head, the deployment marker and every moved tabl
 transaction (one snapshot, timestamps in UTC), then the files. Refuses an `--out` folder that is not empty (2), an excluded code that is not a language (2), and a schema
 that is not at this image's head (6 or 7). A file that a moved row points to but the store does not have stops the
 export (1) and lists it, unless `--allow-missing`; then the bundle lists it and the verify report shows it. An item
-whose row says its pack is extracted but whose `manifest.json` is gone counts as missing.
+whose row says its pack is extracted but whose `manifest.json` is gone counts as missing. Typed links under the
+source's API base are listed as `warning:` lines before the last line (see "The API base in gameplay documents");
+they do not change the exit code.
 
 ## copy-load
 

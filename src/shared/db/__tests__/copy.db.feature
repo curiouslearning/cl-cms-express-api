@@ -46,6 +46,7 @@ Feature: The content copy's tables on Postgres (spec 084, Git Issues #84 and #10
     And a second migrated scratch database marked "prod" is the target
     When I run "copy-export" on the source with "--out {bundle} --api-base https://test.example.org"
     Then the command should report "export: "
+    And the command should report "warning: typed link under the source's API base, copied unchanged: acv-1 /linkUrl: https://test.example.org/keep"
     When I run "copy-load" on the target with "--bundle {bundle} --deployment prod --uploads-bucket cms-prod-files --content-bucket cms-prod-content --api-base https://prod.example.org"
     Then the command should report "dry run: nothing was written"
     When I run "copy-load" on the target with "--bundle {bundle} --deployment prod --apply --uploads-bucket cms-prod-files --content-bucket cms-prod-content --api-base https://prod.example.org"

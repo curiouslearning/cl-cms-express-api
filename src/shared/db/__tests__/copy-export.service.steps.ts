@@ -5,6 +5,7 @@ import { featurePath } from '@test/support/test-app';
 import { checkBundle, readManifest, readTableRows, type BundleManifest } from '../copy/bundle';
 import { MOVED_TABLES, createLanguageResolver } from '../copy/copy-plan';
 import { exportContent, formatExportReport, type ExportReport } from '../copy/export';
+import { createMemoryCopyTables, type Row } from '../copy/tables';
 import { exitCodeOf } from '../exit-codes';
 import { SOURCE_API_BASE, allKeys, emptyEnvironment, sourceEnvironment, sourceRows, temporaryFolder, type Environment } from './copy-fixtures';
 
@@ -31,6 +32,15 @@ const steps: StepDefinitions = ({ given, when, then }) => {
 
   given(/^the source also holds an older version of "ac-fr" resolved with the API base "([^"]*)"$/, (base: string) => {
     source = sourceEnvironment({ olderVersionBase: base });
+  });
+
+  given(/^the source's version "([^"]*)" also holds the typed link "([^"]*)" at "([^"]*)"$/, async (id: string, url: string, key: string) => {
+    const rows: Record<string, Row[]> = {};
+    for (const table of MOVED_TABLES) rows[table.name] = await source.tables.read(table.name);
+    rows['app_content_versions'] = (rows['app_content_versions'] ?? []).map((row) =>
+      row['id'] === id ? { ...row, data: { ...(row['data'] as Record<string, unknown>), [key]: url } } : row,
+    );
+    source = { ...source, tables: createMemoryCopyTables(rows) };
   });
 
   given('an empty source environment', () => {
@@ -87,6 +97,17 @@ const steps: StepDefinitions = ({ given, when, then }) => {
 
   then(/^the export report should say "(.*)"$/, (text: string) => {
     expect(formatExportReport(report as ExportReport).split('\n')).toContain(text);
+  });
+
+  then(/^the export report should end with "(.*)"$/, (text: string) => {
+    expect(formatExportReport(report as ExportReport).split('\n').at(-1)).toContain(text);
+  });
+
+  then(/^the export report should warn about exactly "(.*)"$/, (text: string) => {
+    const warnings = formatExportReport(report as ExportReport)
+      .split('\n')
+      .filter((line) => line.startsWith('warning: '));
+    expect(warnings).toEqual([`warning: typed link under the source's API base, copied unchanged: ${text}`]);
   });
 
   then('the manifest should record the source stores', () => {

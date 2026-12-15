@@ -2,7 +2,7 @@ import { readdir } from 'node:fs/promises';
 import type { ObjectStore } from '@/shared/storage/object-store';
 import { DB_EXIT, DbCommandError } from '../exit-codes';
 import { BUNDLE_VERSION, writeBundleFile, writeManifest, writeTableFile, type BundleManifest, type MissingFile, type StoreName } from './bundle';
-import { resolvedUrls, urlsOutsideBase } from './api-base';
+import { resolvedUrls, typedLinksUnderBase, urlsOutsideBase } from './api-base';
 import { MOVED_TABLES, createLanguageResolver, iconKey, packPrefix } from './copy-plan';
 import { storeLines, type Stores } from './stores';
 import type { CopyTables, Row, SnapshotSql } from './tables';
@@ -46,6 +46,8 @@ export interface ExportReport {
   stores: Stores;
   apiBase: string | null;
   resolvedUrls: number;
+  /** Links an editor typed under the source's API base, as `<version> <path>: <url>` (copied unchanged; a warning). */
+  typedLinks: string[];
   tables: { name: string; rows: number }[];
   files: Record<StoreName, { count: number; bytes: number }>;
   missing: MissingFile[];
@@ -143,6 +145,9 @@ export async function exportContent(options: ExportOptions): Promise<ExportRepor
     );
   }
 
+  // Links an editor typed under the source's base stay as they are: listed as warnings (Git Issue #105, review nits).
+  const typedLinks = apiBase === undefined ? [] : typedLinksUnderBase(keptRows.get('app_content_versions') ?? [], apiBase);
+
   const manifestTables: BundleManifest['tables'] = [];
   const refs = new Map<string, FileRef>();
   const missing: FileRef[] = [];
@@ -197,6 +202,7 @@ export async function exportContent(options: ExportOptions): Promise<ExportRepor
     stores: described,
     apiBase: apiBase ?? null,
     resolvedUrls: urls.length,
+    typedLinks: typedLinks.map(({ versionId, path, url }) => `${versionId} ${path}: ${url}`),
     tables: manifestTables.map(({ name, rows }) => ({ name, rows })),
     files: { uploads: totals('uploads'), content: totals('content') },
     missing: missing.map(({ store, key, table }) => ({ store, key, table })),
@@ -215,6 +221,7 @@ export function formatExportReport(report: ExportReport): string {
     ...report.tables.map((table) => `table ${table.name}: ${String(table.rows)} row(s)`),
     `files: uploads ${String(report.files.uploads.count)} (${String(report.files.uploads.bytes)} bytes), content ${String(report.files.content.count)} (${String(report.files.content.bytes)} bytes)`,
     ...report.missing.map((file) => `missing: ${file.store} ${file.key} (${file.table})`),
+    ...report.typedLinks.map((link) => `warning: typed link under the source's API base, copied unchanged: ${link}`),
     `export: ${String(rows)} row(s) in ${String(report.tables.length)} tables, ${String(report.files.uploads.count + report.files.content.count)} file(s), ${String(report.missing.length)} missing`,
   ].join('\n');
 }

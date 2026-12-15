@@ -33,7 +33,7 @@ the same commit. Both documents keep their "not yet cleared to run against produ
   through the commands, with a trailing `/` example that passes); `copy.db.feature` end-to-end scenario: a verify with
   another `PUBLIC_API_BASE` is refused (new step binding the settings' base). `docs/content-copy.md` (API base
   section, load table) and the runbook ("Running the commands", step 4's exit 5).
-- [ ] T003 [US3] (nit 7) Typed-link warning. `src/shared/db/copy/api-base.ts`: `typedLinksUnderBase(versions, base)`
+- [X] T003 [US3] (nit 7) Typed-link warning. `src/shared/db/copy/api-base.ts`: `typedLinksUnderBase(versions, base)`
   (every `...Url` string in `data` under the base: equal, or followed by `/`, `?` or `#`). `export.ts`: the report
   carries them; `formatExportReport` prints one `warning:` line each before the last line. Scenarios:
   `copy-export.service.feature` "The export warns about typed links under the source's API base" and "A typed link

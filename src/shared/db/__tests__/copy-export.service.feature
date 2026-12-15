@@ -110,3 +110,16 @@ Feature: Export an environment's content into a bundle (spec 084 Story 1, Git Is
     When I export the source
     Then the export should succeed
     And the export report should say "api base: https://test.example.org (2 resolved URL(s))"
+
+  Scenario: The export warns about typed links under the source's API base (Git Issue #105, review nits)
+    When I export the source
+    Then the export should succeed
+    And the export report should say "warning: typed link under the source's API base, copied unchanged: acv-fr /linkUrl: https://test.example.org/keep"
+    And the export report should end with "export: "
+
+  Scenario: A typed link under another host, or in a language left out, is not warned about (Git Issue #105, review nits)
+    Given the source's version "acv-fr" also holds the typed link "https://test.example.org.evil/x" at "otherUrl"
+    And the source's version "acv-qa" also holds the typed link "https://test.example.org/qa" at "linkUrl"
+    When I export the source excluding "qa"
+    Then the export should succeed
+    And the export report should warn about exactly "acv-fr /linkUrl: https://test.example.org/keep"

@@ -72,6 +72,45 @@ export function resolvedUrls(versions: readonly Row[]): ResolvedUrl[] {
   return found;
 }
 
+/** A URL is under a base when it is the base, or the base followed by `/`, `?` or `#` (not another host). */
+const isUnder = (url: string, base: string): boolean => url.startsWith(base) && (url.length === base.length || '/?#'.includes(url.charAt(base.length)));
+
+/** Every `…Url` string of an authoring document under `base`, with its JSON Pointer. */
+function visitTypedLinks(node: unknown, pointer: string, base: string, found: (path: string, url: string) => void): void {
+  if (Array.isArray(node)) {
+    node.forEach((item, index) => {
+      visitTypedLinks(item, `${pointer}/${String(index)}`, base, found);
+    });
+    return;
+  }
+  if (!isObject(node)) return;
+  for (const [key, value] of Object.entries(node)) {
+    const path = `${pointer}/${escape(key)}`;
+    if (key.endsWith('Url') && typeof value === 'string') {
+      if (isUnder(value, base)) found(path, value);
+    } else {
+      visitTypedLinks(value, path, base, found);
+    }
+  }
+}
+
+/**
+ * The links an editor typed under the source's API base (Git Issue #105, review nits): `…Url` strings in the versions'
+ * authoring documents (`data`) that are `base` or start with it. Resolving copies them unchanged into `resolved`, and
+ * the copy never rewrites them, so after a copy they still point at the source; the export lists them as warnings.
+ */
+export function typedLinksUnderBase(versions: readonly Row[], base: string): ResolvedUrl[] {
+  const found: ResolvedUrl[] = [];
+  for (const row of versions) {
+    const versionId = text(row['id']);
+    if (versionId === undefined) continue;
+    visitTypedLinks(row['data'], '', base, (path, url) => {
+      found.push({ versionId, path, url });
+    });
+  }
+  return found;
+}
+
 /** The URLs that do not start with `<base>/api/`, as `<version> <path>: <url>`. */
 export const urlsOutsideBase = (urls: readonly ResolvedUrl[], base: string): string[] =>
   urls.filter(({ url }) => !url.startsWith(`${base}/api/`)).map(({ versionId, path, url }) => `${versionId} ${path}: ${url}`);
