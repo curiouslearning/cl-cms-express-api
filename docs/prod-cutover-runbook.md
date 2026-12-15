@@ -49,9 +49,15 @@ Before starting:
   same change. Until this is done, "Undo" step 4 uses the one-by-one path only. Delete the throwaway bucket after.
 - **Rehearse the export before the cutover day.** Run step 2's command against test into a new scratch folder (for
   example `$DB copy-export --out /bundle/rehearsal --exclude-language <qa>... --api-base <test API base>` with test's
-  settings). The export only reads test, so it is safe while staff work. It must end with exit 0; settle any missing
-  files or URLs outside the API base (step 2's "If it fails") before the day, and decide the `warning: typed link`
-  lines it prints. Then delete the scratch folder (it holds staff emails).
+  settings). The export only reads test's database and buckets, but it writes the whole bundle (every moved row and
+  every file they point to, so roughly the size of test's uploads and public packs) to `/mnt/data/copy-bundle/` on
+  the stack's data disk, which the database and the API also use. Before running it, check the free space there
+  (`df -h /mnt/data`) against that size (`gcloud storage du -s gs://<test uploads bucket> gs://<test content
+  bucket>/static` gives an upper bound); if it does not fit with room to spare, mount a folder on another disk at
+  `/bundle` instead. It also holds one read-only snapshot open for the whole table read: run it at a quiet time and
+  tell staff, rather than treating it as invisible. It must end with exit 0; settle any missing files or URLs
+  outside the API base (step 2's "If it fails") before the day, and decide the `warning: typed link` lines it
+  prints. Then delete the scratch folder (it holds staff emails).
 - Every command below runs with the settings of the environment it names. Before each, check `DATABASE_URL` (or the
   Cloud SQL settings), `GCS_CMS_BUCKET` and `GCS_CONTENT_BUCKET`, and run `node dist/db.js status`: its `deployment:`
   line must name the environment you mean.

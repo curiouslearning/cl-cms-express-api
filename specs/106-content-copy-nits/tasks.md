@@ -79,7 +79,7 @@ the same commit. Both documents keep their "not yet cleared to run against produ
   files and exit codes, the record's contents, the exact definition of empty, the bucket check, the unconfirmed
   gcloud output and the operator task in the preparation list; until confirmed, Undo uses the one-by-one path.
   Documents only.
-- [ ] T013 (D) Runbook rehearsal: free space on the bundle's disk against the expected bundle size (or `--out` on
+- [X] T013 (D) Runbook rehearsal: free space on the bundle's disk against the expected bundle size (or `--out` on
   another disk), and the long read snapshot instead of "safe while staff work". Documents only.
 - [ ] T014 (F) `docs/content-copy.md` load table: invalid settings fail at config loading (exit 1) after the marker
   and before the head; exit 1 for a bundle without a source API base just before exit 2. Documents only.
