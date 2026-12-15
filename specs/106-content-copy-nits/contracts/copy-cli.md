@@ -18,8 +18,10 @@ Flags, exit codes and report lines not named here are unchanged.
   `--api-base <B> is not the target's PUBLIC_API_BASE <A>: ...; nothing was written`.
 - When `PUBLIC_API_BASE` is set and `--api-base` is the same base, the base written (load) and expected (verify) is
   `PUBLIC_API_BASE` as spelled in the settings, not as typed (second review of #108).
-- New refusal, exit 2: `--api-base` with a user name or password while `PUBLIC_API_BASE` is unset:
-  `--api-base must not carry a user name or password; nothing was written`.
+- `--api-base` takes `PUBLIC_API_BASE`'s rules (third review of #108): an absolute http(s) URL with no query, no
+  fragment and no user name or password; anything else is a usage error (exit 2) with the flags, whose message shows
+  a user name and password as `***`. The service refuses a user name or password first as well (exit 2,
+  `--api-base must not carry a user name or password; nothing was written`), so no message shows them.
 - The source-base refusal (exit 5) compares the same way and also refuses the source's host, port and path under the
   other scheme.
 

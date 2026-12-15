@@ -117,7 +117,7 @@ the same commit. Both documents keep their "not yet cleared to run against produ
 - [X] T022 (1 to 4) `docs/prod-cutover-runbook.md`: Undo trusts the record only after a completed listing; `0 already
   present` on the first dry run only; how to find the keys already present; the record block in a subshell.
   Documents only.
-- [ ] T023 `contracts/copy-cli.md` and `docs/specs/DEVSPEC.md` (section 4's `PUBLIC_API_BASE` row, 33.1); Status,
+- [X] T023 `contracts/copy-cli.md` and `docs/specs/DEVSPEC.md` (section 4's `PUBLIC_API_BASE` row, 33.1); Status,
   Last updated, trace targets, change-log line.
 - [ ] T024 `docs/specs/TESTSPEC.md` sections 1 and 34 recounted from the tree, and the env scenarios' section if it
   counts them; Status, Last updated, trace targets, change-log line.

@@ -1,7 +1,7 @@
 # DEVSPEC — Curious Learning CMS (API)
 
-**Status:** v0.19 (content copy: second review of #108) · **Last updated:** 2026-12-15
-**Trace targets:** PRD v0.14 (R-01…R-50) · UISPEC v0.1 · TESTSPEC v0.21
+**Status:** v0.20 (content copy: third review of #108) · **Last updated:** 2026-12-15
+**Trace targets:** PRD v0.14 (R-01…R-50) · UISPEC v0.1 · TESTSPEC v0.22
 
 This document is the source of truth for how the CMS API (`cl-cms-express-api`) behaves: its stack, configuration,
 access model, stored data, every feature's routes and rules, the formats outside systems depend on, and how it is
@@ -127,7 +127,7 @@ checks it stays in step with `env.ts` and `.env.example`.
 | `GCS_CONTENT_BUCKET` | Public content bucket; required with `gcs`; must differ from `GCS_CMS_BUCKET` | unset |
 | `CONTENT_PUBLIC_BASE_URL` | Public base of the content bucket; required with `gcs`; https; on `storage.googleapis.com` it must be `/<GCS_CONTENT_BUCKET>/`; no query, fragment or credentials; stored with one trailing slash | unset |
 | `CORS_ORIGINS` | Comma-separated origins allowed with credentials | empty |
-| `PUBLIC_API_BASE` | Origin used in public URLs and as the OAuth issuer; trailing slashes removed | unset (request origin) |
+| `PUBLIC_API_BASE` | Origin used in public URLs and as the OAuth issuer; trailing slashes removed; no query, fragment, user name or password | unset (request origin) |
 | `TRUST_PROXY` | Express `trust proxy` hop count | `0` (the image sets `1`) |
 | `AUTH_PROVIDER` | `mock` or `firebase` | `mock` |
 | `ALLOW_MOCK_AUTH` | Required (`true`) to run `mock` auth with `NODE_ENV=production` | `false` |
@@ -1793,9 +1793,10 @@ pass a trial into throwaway databases and buckets and that review accepts them.
   lowercased, the scheme's default port dropped) and the path with trailing slashes removed (the path keeps its
   case; `http` and `https` differ, except that the source-base refusal also refuses the source's host under the
   other scheme, `sameApiBaseAnyScheme`). With `PUBLIC_API_BASE` set, the base written and expected is its spelling,
-  not `--api-base`'s, so a user name or password typed in `--api-base` is never written and a load and a verify
-  typed differently agree; without it, an `--api-base` with a user name or password is refused (exit 2) (second
-  review of #108). A bundle with such URLs but no recorded source base is refused (exit 1) just
+  not `--api-base`'s, so a load and a verify typed differently agree (second review of #108). `--api-base` takes
+  `PUBLIC_API_BASE`'s rules (no query, fragment, user name or password; a usage error, exit 2, whose message shows
+  credentials as `***`), and `targetApiBase` refuses a user name or password first (exit 2), so no document or
+  message holds them (third review of #108). A bundle with such URLs but no recorded source base is refused (exit 1) just
   before the missing target base (exit 2). The load replaces `<source base>` with the
   target's at the start of those URLs that start with `<source base>/api/`, and nowhere else (authored URLs stay);
   the verify expects those rows; this prefix match is exact, because `withBase` writes the base as configured and the
@@ -1816,7 +1817,7 @@ pass a trial into throwaway databases and buckets and that review accepts them.
   comes first so a wrong database says so, and an unmarked target given `--deployment` is asked whether it is
   migrated yet, Git Issue #84); the settings (the content store's, then `PUBLIC_API_BASE`: an invalid value fails at
   config loading, exit 1, even with `--api-base`; the database and uploads store settings load before the flags); the target's schema head (6/7); the bundle's checksums and table list (1); the
-  bundle's source deployment (5); the stores (5); the target's API base (5, 2, 5, then 1, then 2); the target's head equal to the
+  bundle's source deployment (5); the stores (5); the target's API base (2, 5, 5, then 1, then 2); the target's head equal to the
   bundle's (7); an empty target (8); file conflicts (8). Then (with
   `--apply`) the files, create-only and **outside any transaction** (public ones `public, max-age=31536000,
   immutable`; a file already in a store, before the load or put by another writer meanwhile, counts as present with
@@ -1951,3 +1952,4 @@ option (`docs/deploy.md`).
 - 2026-12-15 — George Dzavashvili — Merge of `develop` (`33899d2`, the API inconsistencies of Git Issue #73) into the content copy review nits branch (Git Issue #105): both sides' changes kept (sections 8.2, 9.1, 14.2, 19 and 33 from #73; sections 33 and 33.1 from the review nits); v0.17, one above both sides' v0.16; the trace targets cite PRD v0.14 and TESTSPEC v0.19.
 - 2026-12-15 — George Dzavashvili — Content copy, review of pull request #108 (Git Issue #105): section 33.1 compares API bases as URLs (scheme, host and default port normalised) in the `PUBLIC_API_BASE` check and the source-base refusal, says why the rewrite's prefix match stays exact, counts the typed link warnings on the export's last line and names what the scan does not cover, and adds to the load order the settings check (exit 1) and the bundle without a source API base (exit 1) before exit 2; the trace targets cite TESTSPEC v0.20.
 - 2026-12-15 — George Dzavashvili — Content copy, second review of pull request #108 (Git Issue #105): section 33.1 writes and expects `PUBLIC_API_BASE`'s own spelling when it is set, refuses an `--api-base` with a user name or password without it (exit 2), refuses the source's base under either scheme, and gives the load order's API base checks as 5, 2, 5, 1, 2; the trace targets cite TESTSPEC v0.21.
+- 2026-12-15 — George Dzavashvili — Content copy, third review of pull request #108 (Git Issue #105): section 4's `PUBLIC_API_BASE` row and section 33.1 refuse a query, a fragment, a user name or password in `PUBLIC_API_BASE` and `--api-base` (exit 2, credentials never shown), and the load order's API base checks are 2, 5, 5, 1, 2; the trace targets cite TESTSPEC v0.22.
