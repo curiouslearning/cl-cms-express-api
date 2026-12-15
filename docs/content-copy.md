@@ -160,11 +160,13 @@ they do not change the exit code.
 |---|---|
 | flags | 2 |
 | `--deployment` names the target's marker (a marked database needs it; an unmarked one refuses it, and the message asks whether it is the right database or not migrated yet, since `migrate` writes the marker) | 5 |
+| the settings load: the content store settings, then `PUBLIC_API_BASE` (an invalid value stops the load here, `Invalid environment configuration`, even when `--api-base` is given; the database and uploads store settings load earlier, before the flags) | 1 |
 | the target's schema is at this image's head | 6, 7 |
 | `bundle.json` valid, every table and file checksum matches | 1 |
 | the target is not the deployment the bundle came from | 5 |
 | the stores are the ones meant for the target: a marked database (a deployment) may not use the `local` driver, and no target may use it for a store the bundle's source kept in GCS (so a production database migrated without `CMS_DEPLOYMENT` is still protected; a local-to-local trial still works); with the `gcs` driver `--uploads-bucket` and `--content-bucket` must be given and equal `GCS_CMS_BUCKET` and `GCS_CONTENT_BUCKET`; with `local` they are refused; neither bucket may be one the bundle came from | 5 |
 | `--api-base` is the target's `PUBLIC_API_BASE` when that is set; the target's API base is not the source deployment's | 5 |
+| the bundle records the source's API base when its gameplay documents hold resolved URLs (if not, export again) | 1 |
 | the target's API base is known when the bundle's gameplay documents hold resolved URLs: `--api-base` on a marked target, `--api-base` or `PUBLIC_API_BASE` on an unmarked one | 2 |
 | the target's head is the bundle's | 7 |
 | every moved table on the target is empty | 8 |

@@ -81,7 +81,7 @@ the same commit. Both documents keep their "not yet cleared to run against produ
   Documents only.
 - [X] T013 (D) Runbook rehearsal: free space on the bundle's disk against the expected bundle size (or `--out` on
   another disk), and the long read snapshot instead of "safe while staff work". Documents only.
-- [ ] T014 (F) `docs/content-copy.md` load table: invalid settings fail at config loading (exit 1) after the marker
+- [X] T014 (F) `docs/content-copy.md` load table: invalid settings fail at config loading (exit 1) after the marker
   and before the head; exit 1 for a bundle without a source API base just before exit 2. Documents only.
 - [ ] T015 `docs/specs/DEVSPEC.md` 33.1 (base comparison, warning count, the two check-order additions); Status,
   Last updated, trace targets, change-log line.
