@@ -102,7 +102,7 @@ the same commit. Both documents keep their "not yet cleared to run against produ
   and step 2's free-space check. Documents only.
 - [X] T019 `contracts/copy-cli.md` (the export's last line, the `PUBLIC_API_BASE` check and the written spelling) and
   `docs/specs/DEVSPEC.md` 33.1; Status, Last updated, trace targets, change-log line.
-- [ ] T020 `docs/specs/TESTSPEC.md` section 34 and section 1 recounted from the tree; Status, Last updated, trace
+- [X] T020 `docs/specs/TESTSPEC.md` section 34 and section 1 recounted from the tree; Status, Last updated, trace
   targets, change-log line.
 
 `docs/specs/PRD.md` and `UISPEC.md` stay unchanged: R-50's wording already covers the changes.
