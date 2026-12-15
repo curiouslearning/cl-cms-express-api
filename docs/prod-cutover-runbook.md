@@ -38,8 +38,9 @@ Before starting:
 
 - Prod runs the **same image** as test, and its database is migrated (`node dist/db.js migrate`) and marked
   `CMS_DEPLOYMENT=prod`.
-- Prod's database tables are empty and its buckets hold no packs or icons. A trial into a throwaway database has
-  passed (the issue's last part).
+- Prod's database tables are empty and its buckets hold no packs or icons; step 4b records the content bucket's
+  `static/packs/` and `static/icons/` as empty, and "Undo" step 4 depends on that record. A trial into a throwaway
+  database has passed (the issue's last part).
 - You know the QA languages on test to leave behind, and who signs off each language (open question in #84).
 - Every command below runs with the settings of the environment it names. Before each, check `DATABASE_URL` (or the
   Cloud SQL settings), `GCS_CMS_BUCKET` and `GCS_CONTENT_BUCKET`, and run `node dist/db.js status`: its `deployment:`
@@ -69,6 +70,7 @@ has one (exit 5, naming both).
 | 3 | **Move the bundle** to where the prod command runs (a private bucket or the operator's machine). | `gcloud storage cp -r` | The folder has `bundle.json`. | The load's checksum check catches a broken copy (step 4). |
 | 4 | **Dry run on prod.** | `node dist/db.js copy-load --bundle <bundle> --deployment prod --uploads-bucket <prod uploads bucket> --content-bucket <prod content bucket> --api-base <prod API base>` with prod's settings | Exit 0; `dry run: nothing was written`, the planned rows and files, prod's buckets and `api base: <test> -> <prod>`. | 1: the bundle is damaged, copy it again. 2: a flag is missing or wrong (`--api-base` is required on prod). 5: wrong database or `--deployment`, buckets that are not prod's, test's API base given for prod, or an `--api-base` that is not prod's `PUBLIC_API_BASE` (the message names both: find out which is wrong). 6/7: migrate prod with the image test runs. 8: prod is not empty, or a bucket holds other files: stop and find out why. |
 | 4a | **Back up prod's database** (a dump or a disk snapshot), so "Undo" has a way back. | `pg_dump` / VM disk snapshot | The backup exists and names the time. | Do not apply without it. |
+| 4b | **Record prod's public packs and icons before the load**, so "Undo" knows what was there. | `gcloud storage ls -r 'gs://<prod content bucket>/static/packs/**' 'gs://<prod content bucket>/static/icons/**' > content-before.txt 2>&1` | `content-before.txt` lists no object (gcloud says the URLs matched no objects). Attach it to the cutover record. | It lists objects: prod's content bucket already holds packs or icons. Stop and find out why; without an empty record "Undo" step 4 may not empty those prefixes. |
 | 5 | **Apply on prod.** | the same with `--apply` | Exit 0; `applied: ...`. The files are written first, outside the transaction, then the rows in one transaction. | 1 naming a file: no row was written; fix the cause and run step 5 again (written files are skipped). 1 naming the rows: they were rolled back; the same. 8 naming a file: another writer put other bytes, content type or Cache-Control in prod's bucket; stop and find out why. Another load running: wait for it. Connection lost or the process killed: see "When the commit's outcome is unknown". |
 | 5a | **Verify, straight after the apply**, before anything else writes to prod. | `node dist/db.js copy-verify --bundle <bundle> --api-base <prod API base> > verify.txt` | Exit 0 and `verify: ok`. Attach `verify.txt` to the cutover record. | Read the `DIFFERS`, `contents DIFFER`, `missing` and `differs` lines; do not go on until each is explained (see "Undo"). |
 | 5b | **Restart prod's API** so its start-up work runs on the copied rows. | `cd /mnt/data/stack && sudo docker compose --project-directory . -f compose.yaml --env-file versions.env --env-file /run/cl-cms/stack.env restart api` | `/health/ready` answers 200; the API log has no start-up error. | Read the log; the start-up work never fails the start, so a warning names what to look at. |
@@ -123,10 +125,14 @@ explain:
    and the other tables that stay behind are untouched. Or restore the backup of step 4a.
 3. Remove the bundle's files from prod's uploads bucket: the keys are the bundle's `files/uploads/...` paths without
    that prefix (`gcloud storage rm gs://<bucket>/<key>`).
-4. Empty `static/packs/` and `static/icons/` in prod's content bucket
-   (`gcloud storage rm -r gs://<content bucket>/static/packs gs://<content bucket>/static/icons`). That removes the
-   bundle's public files and those the pack backfill (step 6) wrote. Prod's content bucket held no packs or icons
-   before the load, and nothing was published (`static/v2/` is untouched), so nothing else is removed.
+4. Remove the public files from prod's content bucket. **Only when `content-before.txt` (step 4b) is in the cutover
+   record and lists no object**, empty both prefixes whole
+   (`gcloud storage rm -r gs://<content bucket>/static/packs gs://<content bucket>/static/icons`): that removes the
+   bundle's public files and those the pack backfill (step 6) wrote, and nothing else, since the prefixes were empty
+   before the load and nothing was published (`static/v2/` is untouched). Without that record, or when it lists
+   objects, do not empty the prefixes: remove the bundle's `files/content/...` keys (without that prefix) one by one as
+   in step 3, then, for each item the backfill's report lists as extracted or given an icon, `static/packs/<id>/` and
+   `static/icons/<id>.png`, and leave every key `content-before.txt` lists.
 5. Start prod's API (`... start api`): its start-up rebuilds the all-development manifest from the emptied tables.
    Run the dry run (step 4): exit 0 means prod is empty again.
 
