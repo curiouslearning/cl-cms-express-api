@@ -1,6 +1,6 @@
 # DEVSPEC — Curious Learning CMS (API)
 
-**Status:** v0.20 (content copy: third review of #108) · **Last updated:** 2026-12-15
+**Status:** v0.21 (MCP tool count) · **Last updated:** 2026-12-15
 **Trace targets:** PRD v0.14 (R-01…R-50) · UISPEC v0.1 · TESTSPEC v0.22
 
 This document is the source of truth for how the CMS API (`cl-cms-express-api`) behaves: its stack, configuration,
@@ -1506,7 +1506,7 @@ Folder `src/features/mcp` plus each feature's `mcp/` folder. Tool reference for 
 - Context: `{ user, role (capped), tokenId, permission, publicBase, ownerKey (owner email, lowercased), touched }`.
 - Each tool declares `requires`: `read`, `upload` or `edit`. `mayCall`: `read` and `upload` for every token; `edit`
   only for an `edit` token whose capped role is an editor role. So an upload token, or an edit token owned by a
-  contributor, sees 27 tools (25 read, 2 upload).
+  contributor, sees 28 tools (26 read, 2 upload).
 - `tools/list` hides tools the token may not call. Calling a hidden tool is `FORBIDDEN`; an unknown name is
   `FORBIDDEN` for non-editors and `NOT_FOUND` for editors.
 
@@ -1953,3 +1953,4 @@ option (`docs/deploy.md`).
 - 2026-12-15 — George Dzavashvili — Content copy, review of pull request #108 (Git Issue #105): section 33.1 compares API bases as URLs (scheme, host and default port normalised) in the `PUBLIC_API_BASE` check and the source-base refusal, says why the rewrite's prefix match stays exact, counts the typed link warnings on the export's last line and names what the scan does not cover, and adds to the load order the settings check (exit 1) and the bundle without a source API base (exit 1) before exit 2; the trace targets cite TESTSPEC v0.20.
 - 2026-12-15 — George Dzavashvili — Content copy, second review of pull request #108 (Git Issue #105): section 33.1 writes and expects `PUBLIC_API_BASE`'s own spelling when it is set, refuses an `--api-base` with a user name or password without it (exit 2), refuses the source's base under either scheme, and gives the load order's API base checks as 5, 2, 5, 1, 2; the trace targets cite TESTSPEC v0.21.
 - 2026-12-15 — George Dzavashvili — Content copy, third review of pull request #108 (Git Issue #105): section 4's `PUBLIC_API_BASE` row and section 33.1 refuse a query, a fragment, a user name or password in `PUBLIC_API_BASE` and `--api-base` (exit 2, credentials never shown), and the load order's API base checks are 2, 5, 5, 1, 2; the trace targets cite TESTSPEC v0.22.
+- 2026-12-15 — George Dzavashvili — MCP tool count (Git Issue #113): section 28.2 says an upload token, or an edit token owned by a contributor, sees 28 tools (26 read, 2 upload), matching the 56 tools of section 28.5, instead of 27 (25 read).

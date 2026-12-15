@@ -1,6 +1,6 @@
 # TESTSPEC — Curious Learning CMS (API)
 
-**Status:** v0.22 (content copy: third review of #108) · **Last updated:** 2026-12-15
+**Status:** v0.23 (MCP tool count) · **Last updated:** 2026-12-15
 **Trace targets:** PRD v0.14 · DEVSPEC v0.20 · UISPEC v0.1
 
 This document is the source of truth for how the API's requirements are checked: which tests exist, where they live,
@@ -714,7 +714,7 @@ Checks: a composition root per feature; no imports of another feature's internal
 | R-35 | `content-items.api`, `content-items.service`, `content-items.repository` |
 | R-36 | §25 `manifests.*` |
 | R-37 | §26 `publishing.*` |
-| R-38 | §27 `mcp.*`; every `*.mcp.feature` in the feature folders; `mcp.contract` against `docs/mcp-tools.md` (54 tools); snapshot author only for an editor's `edit` token in `library.snapshots.mcp` |
+| R-38 | §27 `mcp.*`; every `*.mcp.feature` in the feature folders; `mcp.contract` against `docs/mcp-tools.md` (56 tools); snapshot author only for an editor's `edit` token in `library.snapshots.mcp` |
 | R-39 | §28 `mcp-oauth.*`; `mcp-tokens.delegated`. Against a real Claude client: manual (section 40) |
 | R-40 | §29 `developer-spec.*` (the parent app contract's samples in `developer-spec.samples`); `container.service` (spec in the image, broken spec stops start-up) |
 | R-41 | `error-handling`, `contract.feature`, `mcp.errors.service`, `library.unicode.api`; 400 scenarios in every API feature |
@@ -876,3 +876,4 @@ Skipped or focused tests (`.skip`, `.only`) and placeholder scenarios are blocke
 - 2026-12-15 — George Dzavashvili — Content copy, review of pull request #108 (Git Issue #105): section 34 counts `copy-export.service` 21, `copy-load.service` 37 (3 outlines) and `copy-verify.service` 13 (section now 292) and says what they add; section 1 counts 2943 scenario lines of which 426 outlines, recounted from the tree; section 42 adds CI's run on `08ea16b` (`test-db` 140 of 140 suites, 2592 of 2592 tests); the trace targets cite DEVSPEC v0.18.
 - 2026-12-15 — George Dzavashvili — Content copy, second review of pull request #108 (Git Issue #105): section 34 counts `copy-load.service` 39 (3 outlines) and `copy-verify.service` 14 (section now 295) and says what they add; section 1 counts 2946 scenario lines of which 426 outlines, recounted from the tree; the trace targets cite DEVSPEC v0.19.
 - 2026-12-15 — George Dzavashvili — Content copy, third review of pull request #108 (Git Issue #105): section 34 counts `copy-commands.service` 13 (4 outlines) (section now 297) and says what it, `copy-load` and `env.service` add; section 1 counts 2948 scenario lines of which 427 outlines, recounted from the tree; the trace targets cite DEVSPEC v0.20.
+- 2026-12-15 — George Dzavashvili — MCP tool count (Git Issue #113): the R-38 row counts 56 tools in `docs/mcp-tools.md`, as the app registers, instead of 54.
