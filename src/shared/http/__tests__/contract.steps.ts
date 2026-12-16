@@ -305,6 +305,8 @@ const steps: StepDefinitions = ({ given, when, then }) => {
       for (const code of codesIn(readFileSync(file, 'utf8'), pattern)) codes.add(code);
     }
     sentCodes = [...codes].sort();
+    // Each scenario stands on its own: an empty search would pass "each of them should be in the enum".
+    expect(sentCodes.length).toBeGreaterThan(0);
   });
 
   let foundCodes: string[] = [];

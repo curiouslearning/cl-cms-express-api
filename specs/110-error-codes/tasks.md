@@ -79,6 +79,8 @@ nits. Each becomes a task with its own commit.
 - [X] T004 Fix T001 (finding 1): the search also finds a code in double quotes or backticks, and one after a status
   given as a variable; a new outline in `contract.feature`, "The search finds a code however its error is built" (9
   rows), keeps the rules. Seen red on the old search (3 rows).
+- [X] T005 Fix T001 (finding 3): the Given of the codes sent fails on an empty search, so "Every error code the API
+  sends is in the Error schema's code enum" can't pass alone on nothing. Seen passing on an empty folder before.
 
 ## Dependencies
 
