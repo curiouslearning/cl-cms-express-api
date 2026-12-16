@@ -1,11 +1,11 @@
 # DEVSPEC — Curious Learning CMS (API)
 
-**Status:** v0.23 (error codes in the contract) · **Last updated:** 2026-12-16
-**Trace targets:** PRD v0.16 (R-01…R-50) · UISPEC v0.1 · TESTSPEC v0.25
+**Status:** v0.24 (Home page summary) · **Last updated:** 2026-12-16
+**Trace targets:** PRD v0.17 (R-01…R-51) · UISPEC v0.1 · TESTSPEC v0.26
 
 This document is the source of truth for how the CMS API (`cl-cms-express-api`) behaves: its stack, configuration,
 access model, stored data, every feature's routes and rules, the formats outside systems depend on, and how it is
-built and deployed. Why the product exists and the requirement ids (R-01 to R-50) are in the PRD; what staff see is in
+built and deployed. Why the product exists and the requirement ids (R-01 to R-51) are in the PRD; what staff see is in
 the UISPEC; how each rule is checked is in the TESTSPEC.
 
 Written from reading the code at `934e6fe` (`main`); not checked by running the app, except where a section says so.
@@ -83,7 +83,8 @@ anything but its `index.ts`; `src/features/__tests__/architecture.feature` enfor
 
 Feature folders at `934e6fe`: `activity-library`, `apps`, `content-items`, `developer-spec`, `engines`, `health`,
 `language-apps`, `language-assets`, `languages`, `library`, `manifests`, `mcp`, `mcp-oauth`, `mcp-tokens`, `phonics`,
-`previews`, `publishing`, `requirements`, `revisions`, `session`, `users`, `v2-format`, `v2-publish`.
+`previews`, `publishing`, `requirements`, `revisions`, `session`, `users`, `v2-format`, `v2-publish`. Added since:
+`home` (Git Issue #111, section 38).
 
 ### 3.3 Composition root and ports
 
@@ -250,6 +251,7 @@ checks it stays in step with `env.ts` and `.env.example`.
 | `/api/languages` | signed-in | `languages` | Three routers share this path, in order: languages, language assets, language apps |
 | `/api/content-items` | signed-in | `content-items` | |
 | `/api/activity-library` | signed-in | `activity-library` | |
+| `/api/home` | signed-in | `home` | Read only, every role (section 38) |
 | `/api/manifests` | signed-in | `manifests` | Old model |
 | `/api/graphemes` | signed-in | `phonics` | |
 | `/api/phonemes` | signed-in | `phonics` | |
@@ -1948,6 +1950,58 @@ option (`docs/deploy.md`).
 - The users' `autoAddManifest` field is old-model behaviour with no requirement beyond R-36.
 - `GET /api/publishing/changes` (change report since the last old-model publish) now has a home: R-37 names it.
 
+## 38. Home page summary (R-51)
+
+Folder `src/features/home` (Git Issue #111, `specs/111-home-summary`). Mount `/api/home` (signed-in). A read model: no
+table, no repository, no write, no MCP tool (the publish status, the UI text needs and the game checks already have
+their tools, R-38). Placed after section 37's number because sections are never renumbered; the change log stays
+last.
+
+| Method | Path | Roles | Success | Errors |
+|---|---|---|---|---|
+| GET | `/summary` | any | 200 `HomeSummary` | none of its own (500 for an unexpected error) |
+
+`HomeSummary` is `{ counts, attention, publish, languages }`:
+
+- `counts`: `languages {draft, active, retired}`; `missingAudio` (over languages that are not retired, the library
+  summary's `missingAudio` of the five game types; UI text never counts, section 14.2); `uiTextNotApproved` (missing +
+  draft + out of date over the UI text audit's languages, section 14.3); `appsThatCannotPublish` (the length of
+  `attention.appProblems`).
+- `attention.appProblems`: each app with state `on` and at least one problem in an `active` language (the preview's
+  rule, section 25.3), `{langCode, appId, title, problems}`, by language code, then the app list's order. Worked out
+  from the app lists, so it is answered even when the preview fails.
+- `attention.shortChecks`: each visible app's check (section 22), in languages that are not retired, whose status is
+  `blocking` or `check-failed`: `{langCode, appId, title, status, message}`. `warnings` is not short.
+- `attention.uiText`: the audit's languages with at least one missing or out-of-date string,
+  `{langCode, displayName, missing, outOfDate}`, in the audit's order (a draft alone waits for approval).
+- `publish.live`: null before the first publish, else `{number, publishedAt (finishedAt), publishedBy (startedBy, the
+  email, as GET /api/revisions/live), rollbackOf, summary}`; `publish.running`: null or `{number, startedBy,
+  startedAt}`; `publish.pending`: the preview's `{comparedTo, summary, anythingToPublish, changes}` with each change
+  reduced to `{langCode, change, reason, apps}` (`apps` = the number of its app changes), or null with
+  `publish.pendingError {code, message}` when the preview answers a client error (an `AppError` below 500: the 422
+  `V2_INVALID_FILE`), as `revisions_get_status` does; any other error, a 5xx `AppError` included, propagates (review
+  of pull request #126).
+- `languages`: one row per language that is not retired, in code order (root collation): `{code, displayName,
+  status, library {items, missingAudio} (the five game types), uiText {total, approved, draft, missing, outOfDate} or
+  null (English, or a language the audit leaves out), apps {published, total}, checks {complete, warnings, blocking,
+  noRequirements, checkFailed}, failed}`. `apps.published` is the number of apps in the language's file of the live revision
+  (0 when none); `apps.total` the language's apps that are not removed. Percentages are left to the web app.
+- Ports (wired in `buildCms`): `languages` (`repos.languages.findAll`), `librarySummary`
+  (`library.services.read.summary`), `uiTextAudit` (`library.services.uiTexts.audit`), `appLists` (the language apps
+  builder's `buildAll`), `checks` (language assets' `forList`), `logger`, and from one revisions service built from the routes'
+  deps: `publishStatus` (`status`), `preview`, `revisionFiles` (`get(number, true).files`). Retired languages are only
+  counted.
+- The live revision's stored JSON is read inside the API (`get(number, true)`, which on REST is the admin-only
+  `include=json`); the summary answers only the number of apps in each language file, never the JSON itself.
+- One language at a time: its library summary, then its checks (as Publish's snapshot, section 25.2), so the reads
+  never take the pool's connections all at once (review of pull request #126).
+- One bad language never fails the page (review of #126): any error from a language's library summary or checks is
+  logged (`langCode`, `part`, the error) and that row says so in `failed` (`library`, `checks`). A failed summary makes
+  `library` null and leaves the language out of `counts.missingAudio`; failed checks count each visible app as
+  `checkFailed` and list it in `attention.shortChecks` with the message "The library check of this language could not
+  run; the error is in the server log". Errors of the one-call sources (languages, app lists, the audit, the live
+  status, the live files) still fail the request (500).
+
 ## 37. Change log
 
 - 2026-12-07 — george dzavashvili — First draft, describing the code on `main` at `934e6fe`.
@@ -2003,3 +2057,6 @@ option (`docs/deploy.md`).
 - 2026-12-16 — Bernhard Cena — Merge of `develop` (`f0b09a8`, the MCP tool count of Git Issue #113) into the error
   codes branch (Git Issue #110): both sides' changes kept (28.2's 28 tools; 6.2's and 7.2's error codes); v0.23, one
   above both sides' v0.22; the trace targets cite PRD v0.16 and TESTSPEC v0.25.
+- 2026-12-16 — George Dzavashvili — Home page summary (Git Issue #111, `specs/111-home-summary`): new section 38 for `GET /api/home/summary` (feature `home`, R-51), its mount row in 6.2 and the feature folder list in 3.2; trace targets PRD v0.16 and TESTSPEC v0.25.
+- 2026-12-16 — George Dzavashvili — Merge of `develop` (Git Issue #110, error codes in the contract) into the Home page summary branch (Git Issue #111): both sides' changes kept (6.2's and 7.2's error codes; section 38 and the `/api/home` mount row); v0.24, one above both sides' v0.23; the trace targets cite PRD v0.17 and TESTSPEC v0.26.
+- 2026-12-16 — George Dzavashvili — Review of the Home page summary (pull request #126, Git Issue #111): section 38 reads one language at a time, keeps a language that cannot be read out of the way (`failed`, `library` null, failed checks counted), turns only a preview's client error into `pendingError`, and says the stored revision JSON is read and only a per-language app count answered.

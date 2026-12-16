@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import express, { type Express, type RequestHandler, type Router } from 'express';
 import { activityLibraryModule } from '@/features/activity-library';
+import { homeModule } from '@/features/home';
 import { appsModule, appsTools, createHttpSchemaFetcher, PUBLIC_CONTENTS_PATH, startUpSync, type SchemaFetcher } from '@/features/apps';
 import { contentItemsModule, contentItemsTools, type ContentItemsModuleDeps, type UploadLimits } from '@/features/content-items';
 import { DEVELOPER_SPEC_PATH, developerSpecModule, developerSpecTools, loadDeveloperSpec } from '@/features/developer-spec';
@@ -566,10 +567,12 @@ export function buildCms({
     }),
     validator: createV2Validator(),
   };
+  // One service on the routes' deps for the reads outside the routes: the publish status tool and the Home summary.
+  const revisionsService = createRevisionsService(revisionsServiceDeps);
   // Spec 085 (issue #85): the publish status, read-only; Publish and rollback stay session-only REST routes.
   mcp.register(
     revisionsTools({
-      service: createRevisionsService(revisionsServiceDeps),
+      service: revisionsService,
       personOf: async (email) => {
         const row = await repos.users.findByEmail(email);
         return row === undefined ? undefined : { userId: row.id, role: row.role, active: row.deactivatedAt === null };
@@ -628,6 +631,25 @@ export function buildCms({
         },
         appOf: async (code, appKey) => (await languageApps.build(code)).apps.find((app) => app.appKey === appKey),
         checkApp: (app, code) => languageAssets.checkOne(app, code),
+      }),
+    },
+    // Issue #111 (F24): the Home page's summary, one read for every signed-in role, from the services each page reads.
+    {
+      path: '/api/home',
+      access: 'signed-in',
+      router: homeModule({
+        languages: async () => (await repos.languages.findAll()).map(({ code, displayName, status }) => ({ code, displayName, status })),
+        librarySummary: (code) => library.services.read.summary(code),
+        uiTextAudit: () => library.services.uiTexts.audit(),
+        appLists: (codes) => languageApps.buildAll(codes),
+        checks: (list) => languageAssets.forList(list),
+        // The publish status and the preview as GET /live and GET /preview give them. The live files are read with their
+        // stored JSON (`get(number, true)`, the admin-only `include=json` path on REST); only each language's app count
+        // is answered from them, never the JSON.
+        publishStatus: () => revisionsService.status(),
+        preview: () => revisionsService.preview(),
+        logger,
+        revisionFiles: async (number) => (await revisionsService.get(number, true)).files,
       }),
     },
     { path: '/api/manifests', access: 'signed-in', router: manifests.router },

@@ -1,7 +1,7 @@
 # PRD — Curious Learning CMS
 
-**Status:** v0.16 (error codes in the contract) · **Last updated:** 2026-12-16
-**Trace targets:** DEVSPEC v0.23 · UISPEC v0.1 · TESTSPEC v0.25
+**Status:** v0.17 (Home page summary) · **Last updated:** 2026-12-16
+**Trace targets:** DEVSPEC v0.24 · UISPEC v0.1 · TESTSPEC v0.26
 
 This document is the source of truth for why the Curious Learning CMS exists, who uses it and what it must do. It
 covers the whole product: the API (`cl-cms-express-api`) and the web app (`cl-cms-react-app`). Behaviour in detail is
@@ -199,6 +199,12 @@ hidden or read-only in the web app).
 | R-46 | The web app must stay usable and accessible: error screens per section and for an unreachable server, keyboard use, and zero automated accessibility violations per page and role. | web `src/app`, `auth` |
 | R-50 | Operators must be able to copy an environment's content (languages, the language library and its media, engines, game files with their packs and icons, the requirement lists, apps with their schemas and gameplay data, each language's app list) into an empty environment: an export into a bundle with checksums and row digests, read from one consistent snapshot, that leaves users, sessions, tokens, upload bookkeeping, publish history and old-model data behind and can leave named languages behind; a load that is a dry run unless asked to apply, refuses a damaged bundle, the wrong or source deployment, stores not meant for the target, another schema head, or a target that already holds content, writes the files before the rows, and points the gameplay documents' resolved media URLs at the target's API; and a verify report of the target against the bundle that compares row contents, not only counts. A runbook covers the move from test to prod, its undo and a commit whose outcome is unknown. **Not yet cleared to run against production:** the review findings listed at the top of `docs/content-copy.md` and the runbook are fixed (Git Issue #105) but stay listed until a trial and that review accept the fixes. | API `src/shared/db/copy`, `docs/content-copy.md`, `docs/prod-cutover-runbook.md` |
 
+### 6.12 Home
+
+| ID | Requirement | Delivered by |
+|---|---|---|
+| R-51 | Anyone signed in must be able to see, in one read, what needs attention: languages counted by status; library items missing audio and UI text not yet approved; the apps switched on in an Active language that cannot be published, with their problems; the visible apps whose library check is short or could not run; the languages with missing or out-of-date UI text; the live revision with who published it (their email) and when, a running publish, and what a Publish now would change; and, for each language in setup or active, its library items and those missing audio, its UI text counts, its apps published (in the live revision) out of its apps, and its library checks by status. It writes nothing; every fix happens on the page that owns it. **Partly built:** the API's summary exists (Git Issue #111); the Home page in the web app is still to come. The "manifest failing its cross-check" row waits for #116. | API `home` |
+
 ## 7. Measures of success
 
 The repos state no product KPIs (usage, publish frequency or similar). What they do state are engineering gates:
@@ -296,6 +302,7 @@ The repos state no product KPIs (usage, publish frequency or similar). What they
 | R-48 | `library` | `ui-text` |
 | R-49 | `library` | `ui-text` |
 | R-50 | `src/shared/db` (`copy/`, `copy-commands.ts`) | none |
+| R-51 | `home` | none yet (the Home page, Git Issue #111) |
 
 ## 11. Change log
 
@@ -326,3 +333,5 @@ The repos state no product KPIs (usage, publish frequency or similar). What they
 - 2026-12-16 — Bernhard Cena — Merge of `develop` (`f0b09a8`, the MCP tool count of Git Issue #113) into the error
   codes branch (Git Issue #110): both sides' changes kept (section 2's 56 tools, R-41's error codes); v0.16, one above
   both sides' v0.15; the trace targets cite DEVSPEC v0.23 and TESTSPEC v0.25.
+- 2026-12-16 — George Dzavashvili — Home page summary (Git Issue #111): new R-51 in a new section 6.12 and its traceability row; apps published are the apps in the live revision, and the publisher is shown by email.
+- 2026-12-16 — George Dzavashvili — Merge of `develop` (Git Issue #110, error codes in the contract) into the Home page summary branch (Git Issue #111): both sides' changes kept (R-41's error codes; R-51 and section 6.12); v0.17, one above both sides' v0.16; the trace targets cite DEVSPEC v0.24 and TESTSPEC v0.26.
