@@ -24,7 +24,7 @@ Feature: /api/home/summary (issue #111)
       """
       { "langCode": "es", "appId": "ftm::es", "title": "Feed The Monster" }
       """
-    And the response field "languages.0" should equal { "code": "en", "displayName": "English", "status": "active", "library": { "items": 52, "missingAudio": 52 }, "uiText": null, "apps": { "published": 0, "total": 2 }, "checks": { "complete": 0, "warnings": 0, "blocking": 0, "noRequirements": 0, "checkFailed": 0 } }
+    And the response field "languages.0" should equal { "code": "en", "displayName": "English", "status": "active", "library": { "items": 52, "missingAudio": 52 }, "uiText": null, "apps": { "published": 0, "total": 2 }, "checks": { "complete": 0, "warnings": 0, "blocking": 0, "noRequirements": 0, "checkFailed": 0 }, "failed": [] }
     And the response field "languages.1.uiText" should equal { "total": 0, "approved": 0, "draft": 0, "missing": 0, "outOfDate": 0 }
     And the response field "attention.uiText" should be a list of 0 items
 
@@ -89,3 +89,20 @@ Feature: /api/home/summary (issue #111)
     Then the response status should be 200
     And the response field "counts.languages" should equal { "draft": 0, "active": 4, "retired": 1 }
     And the response field "languages" should be a list whose "code" values are "en, es, fr, sw"
+
+  Scenario: A language whose library cannot be listed: its checks fail, the page is still answered
+    Given the library of "fr" fails to list its assets
+    And I am signed in as a contributor
+    When I GET "/api/home/summary"
+    Then the response status should be 200
+    And the response field "languages.2.code" should equal "fr"
+    And the response field "languages.2.failed" should equal ["checks"]
+    And the response field "languages.1.failed" should equal []
+
+  Scenario: A language whose library summary cannot be read is answered without its library
+    Given the library snapshots of "fr" fail to load
+    And I am signed in as a contributor
+    When I GET "/api/home/summary"
+    Then the response status should be 200
+    And the response field "languages.2.library" should equal null
+    And the response field "languages.2.failed" should equal ["library"]

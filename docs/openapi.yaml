@@ -6060,7 +6060,7 @@ components:
                   appId: { type: string }
                   title: { type: string }
                   status: { type: string, enum: [blocking, check-failed] }
-                  message: { type: [string, 'null'], description: Why the check could not run; null otherwise. }
+                  message: { type: [string, 'null'], description: 'Why the check could not run (a fixed message when none of the language''s checks could run); null otherwise.' }
             uiText:
               type: array
               items:
@@ -6141,17 +6141,20 @@ components:
           items: { $ref: '#/components/schemas/HomeLanguageReadiness' }
     HomeLanguageReadiness:
       type: object
-      required: [code, displayName, status, library, uiText, apps, checks]
+      required: [code, displayName, status, library, uiText, apps, checks, failed]
       properties:
         code: { $ref: '#/components/schemas/LanguageCode' }
         displayName: { type: string }
         status: { $ref: '#/components/schemas/LanguageStatus' }
         library:
-          type: object
-          required: [items, missingAudio]
-          properties:
-            items: { type: integer, minimum: 0 }
-            missingAudio: { type: integer, minimum: 0 }
+          description: Null when the language's library summary could not be read (`failed` names `library`).
+          oneOf:
+            - type: object
+              required: [items, missingAudio]
+              properties:
+                items: { type: integer, minimum: 0 }
+                missingAudio: { type: integer, minimum: 0 }
+            - type: 'null'
         uiText:
           description: Null for English, the source language.
           oneOf:
@@ -6180,6 +6183,13 @@ components:
             blocking: { type: integer, minimum: 0 }
             noRequirements: { type: integer, minimum: 0 }
             checkFailed: { type: integer, minimum: 0 }
+        failed:
+          type: array
+          description: >-
+            The parts of this language that could not be read (the error is in the server log); empty when everything
+            was. One language that cannot be read never fails the summary. With `checks`, its visible apps are counted
+            as `checkFailed` and listed in `attention.shortChecks` with a fixed message.
+          items: { type: string, enum: [library, checks] }
     RunningRevision:
       type: object
       required: [number, startedBy, startedAt, releasesAt]

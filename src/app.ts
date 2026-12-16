@@ -645,6 +645,7 @@ export function buildCms({
         checks: (list) => languageAssets.forList(list),
         publishStatus: () => homeRevisions.status(),
         preview: () => homeRevisions.preview(),
+        logger,
         revisionFiles: async (number) => (await homeRevisions.get(number, true)).files,
       }),
     },

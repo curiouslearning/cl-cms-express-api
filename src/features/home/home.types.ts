@@ -98,17 +98,24 @@ export interface HomeCheckCounts {
   checkFailed: number;
 }
 
+/** A part of a language's row that could not be read (the error is in the server log). */
+export type HomeLanguagePart = 'library' | 'checks';
+
 /** One row of the language readiness table. */
 export interface HomeLanguageReadiness {
   code: string;
   displayName: string;
   status: HomeLanguageStatus;
-  library: { items: number; missingAudio: number };
+  /** Null when the language's library summary could not be read (`failed` names `library`). */
+  library: { items: number; missingAudio: number } | null;
   /** Null for the source language (English), which is not translated. */
   uiText: { total: number; approved: number; draft: number; missing: number; outOfDate: number } | null;
   /** `published`: apps in the language's file of the live revision; `total`: its apps that are not removed. */
   apps: { published: number; total: number };
+  /** When `failed` names `checks`, the visible apps are counted as `checkFailed`. */
   checks: HomeCheckCounts;
+  /** The parts that could not be read; empty when everything was. */
+  failed: HomeLanguagePart[];
 }
 
 /** `GET /api/home/summary`. */

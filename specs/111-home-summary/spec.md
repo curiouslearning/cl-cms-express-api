@@ -76,6 +76,12 @@ assignments, AI first-pass flags and AI publish requests (#40, #42, #62).
 - Q: Finding 1, every language's library summary and checks ran at once on a pool of 8 connections. → A: They run one
   language at a time, as Publish's snapshot does (`revisions.snapshot.ts`). Sharing one opened library and one app
   index between the summary and the checks of a language is later work, not part of #111.
+- Q: Finding 2, one language whose library summary or checks throw (a registry defect, for example) failed the
+  whole page with a 500. → A: Isolated per language. The summary still answers 200; the row's new `failed` lists
+  `library` and/or `checks`; a failed library summary makes the row's `library` null (and leaves it out of the
+  missing-audio count); failed checks count each visible app as `checkFailed` and list it in the short checks with a
+  fixed message that points to the server log, where the error is logged with the language and the part. Sources read
+  once for all languages still fail the request: there is nothing per language to keep.
 
 ## User Scenarios & Testing *(mandatory)*
 

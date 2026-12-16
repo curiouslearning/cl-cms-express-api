@@ -36,6 +36,8 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   let error: unknown;
   /** The languages whose library is being read right now, and the most read at once. */
   let reading = new Map<string, number>();
+  let failing = new Set<string>();
+  let logged: { msg: string; fields: Record<string, unknown> }[] = [];
   let mostAtOnce = 0;
 
   /** A read of one language's library that takes a turn of the event loop, so overlapping reads show. */
@@ -53,6 +55,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     languages: () => Promise.resolve(languages),
     librarySummary: (code) =>
       timed(code, () => {
+        if (failing.has(`library ${code}`)) throw new Error('the library summary failed on purpose');
         const counts = library.get(code);
         if (counts === undefined) throw new Error(`no library for ${code}`);
         return { counts };
@@ -71,7 +74,9 @@ const steps: StepDefinitions = ({ given, when, then }) => {
         })),
       ),
     checks: (list) =>
-      timed(list.langCode, () => ({
+      timed(list.langCode, () => {
+        if (failing.has(`checks ${list.langCode}`)) throw new Error('the checks failed on purpose');
+        return {
         apps: list.apps
           .filter((app) => app.visible)
           .map((app): AppAssetCheck => {
@@ -87,9 +92,11 @@ const steps: StepDefinitions = ({ given, when, then }) => {
               rules: [],
             };
           }),
-      })),
+        };
+      }),
     publishStatus: () => Promise.resolve(status),
     preview: () => preview(),
+    logger: { error: (msg, fields) => logged.push({ msg, fields: fields ?? {} }) },
     revisionFiles: (number) => {
       if (number !== status.live?.number) throw new Error(`no files for revision ${String(number)}`);
       return Promise.resolve(files);
@@ -121,6 +128,8 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     error = undefined;
     reading = new Map();
     mostAtOnce = 0;
+    failing = new Set();
+    logged = [];
   });
 
   given("each language's library:", (rows: Record<string, string>[]) => {
@@ -219,6 +228,31 @@ const steps: StepDefinitions = ({ given, when, then }) => {
 
   when('the summary is read and fails', async () => {
     error = await captureError(read);
+  });
+
+  given(/^the (library summary|checks) of "(.*)" fails?$/, (part: string, code: string) => {
+    failing.add(`${part === 'checks' ? 'checks' : 'library'} ${code}`);
+  });
+
+  then(/^the readiness of "(.*)" should have no library and fail "(.*)"$/, (code: string, part: string) => {
+    expect(row(code).library).toBeNull();
+    expect(row(code).failed).toEqual([part]);
+  });
+
+  then(/^the readiness of "(.*)" should fail "(.*)"$/, (code: string, part: string) => {
+    expect(row(code).failed).toEqual([part]);
+  });
+
+  then(/^the readiness of "(.*)" should fail nothing$/, (code: string) => {
+    expect(row(code).failed).toEqual([]);
+  });
+
+  then(/^the readiness of "(.*)" should have (\d+) (blocking|failed) checks?$/, (code: string, count: string, kind: string) => {
+    expect(row(code).checks[kind === 'blocking' ? 'blocking' : 'checkFailed']).toBe(Number(count));
+  });
+
+  then(/^an error should have been logged for "(.*)" and "(.*)"$/, (code: string, part: string) => {
+    expect(logged).toEqual([expect.objectContaining({ fields: expect.objectContaining({ langCode: code, part }) as unknown })]);
   });
 
   then('no two languages should have been read at the same time', () => {

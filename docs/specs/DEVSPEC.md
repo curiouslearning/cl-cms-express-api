@@ -1983,13 +1983,21 @@ last.
 - `languages`: one row per language that is not retired, in code order (root collation): `{code, displayName,
   status, library {items, missingAudio} (the five game types), uiText {total, approved, draft, missing, outOfDate} or
   null (English, or a language the audit leaves out), apps {published, total}, checks {complete, warnings, blocking,
-  noRequirements, checkFailed}}`. `apps.published` is the number of apps in the language's file of the live revision
+  noRequirements, checkFailed}, failed}`. `apps.published` is the number of apps in the language's file of the live revision
   (0 when none); `apps.total` the language's apps that are not removed. Percentages are left to the web app.
 - Ports (wired in `buildCms`): `languages` (`repos.languages.findAll`), `librarySummary`
   (`library.services.read.summary`), `uiTextAudit` (`library.services.uiTexts.audit`), `appLists` (the language apps
-  builder's `buildAll`), `checks` (language assets' `forList`), and from one revisions service built from the routes'
+  builder's `buildAll`), `checks` (language assets' `forList`), `logger`, and from one revisions service built from the routes'
   deps: `publishStatus` (`status`), `preview`, `revisionFiles` (`get(number, true).files`). Retired languages are only
   counted.
+- One language at a time: its library summary, then its checks (as Publish's snapshot, section 25.2), so the reads
+  never take the pool's connections all at once (review of pull request #126).
+- One bad language never fails the page (review of #126): any error from a language's library summary or checks is
+  logged (`langCode`, `part`, the error) and that row says so in `failed` (`library`, `checks`). A failed summary makes
+  `library` null and leaves the language out of `counts.missingAudio`; failed checks count each visible app as
+  `checkFailed` and list it in `attention.shortChecks` with the message "The library check of this language could not
+  run; the error is in the server log". Errors of the one-call sources (languages, app lists, the audit, the live
+  status, the live files) still fail the request (500).
 
 ## 37. Change log
 
@@ -2048,3 +2056,4 @@ last.
   above both sides' v0.22; the trace targets cite PRD v0.16 and TESTSPEC v0.25.
 - 2026-12-16 — George Dzavashvili — Home page summary (Git Issue #111, `specs/111-home-summary`): new section 38 for `GET /api/home/summary` (feature `home`, R-51), its mount row in 6.2 and the feature folder list in 3.2; trace targets PRD v0.16 and TESTSPEC v0.25.
 - 2026-12-16 — George Dzavashvili — Merge of `develop` (Git Issue #110, error codes in the contract) into the Home page summary branch (Git Issue #111): both sides' changes kept (6.2's and 7.2's error codes; section 38 and the `/api/home` mount row); v0.24, one above both sides' v0.23; the trace targets cite PRD v0.17 and TESTSPEC v0.26.
+- 2026-12-16 — George Dzavashvili — Review of the Home page summary (pull request #126, Git Issue #111): section 38 reads one language at a time, keeps a language that cannot be read out of the way (`failed`, `library` null, failed checks counted), turns only a preview's client error into `pendingError`, and says the stored revision JSON is read and only a per-language app count answered.

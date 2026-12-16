@@ -60,7 +60,8 @@ Feature: The Home page summary (issue #111)
         "library": { "items": 3, "missingAudio": 3 },
         "uiText": { "total": 10, "approved": 7, "draft": 1, "missing": 2, "outOfDate": 0 },
         "apps": { "published": 0, "total": 2 },
-        "checks": { "complete": 0, "warnings": 0, "blocking": 1, "noRequirements": 0, "checkFailed": 0 }
+        "checks": { "complete": 0, "warnings": 0, "blocking": 1, "noRequirements": 0, "checkFailed": 0 },
+        "failed": []
       }
       """
     And the UI text of "en" should be null
@@ -69,6 +70,24 @@ Feature: The Home page summary (issue #111)
     When the summary is read
     Then the readiness table should list "en, fr, sw"
     And no two languages should have been read at the same time
+
+  Scenario: A language whose library summary fails is answered without its library; the rest stands
+    Given the library summary of "fr" fails
+    When the summary is read
+    Then the readiness of "fr" should have no library and fail "library"
+    And the readiness of "fr" should have 1 blocking check
+    And 1 library items should be missing audio
+    And an error should have been logged for "fr" and "library"
+    And the readiness of "en" should fail nothing
+
+  Scenario: A language whose checks fail counts its visible apps as failed checks and says so
+    Given the checks of "sw" fail
+    When the summary is read
+    Then the readiness of "sw" should fail "checks"
+    And the readiness of "sw" should have 1 failed check
+    And the short checks should be "fr ftm::fr blocking, sw crwp:dog::sw check-failed"
+    And the short check of "crwp:dog::sw" should say "The library check of this language could not run; the error is in the server log"
+    And an error should have been logged for "sw" and "checks"
 
   Scenario: Nothing published yet: no live revision, the pending changes of a first Publish
     Given a Publish now would add "en" with 1 app

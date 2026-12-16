@@ -380,6 +380,19 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     expect(ctx.cdn.purges.at(-1)).toEqual(rows.map((row) => row.path));
   });
 
+  /** Issue #111 review: one language's library reads fail (as a registry defect would), the others work. */
+  given(/^the library of "(.*)" fails to list its assets$/, (lang: string) => {
+    const library = ctx.repositories.library;
+    const listAssets = library.listAssets.bind(library);
+    library.listAssets = (code) => (code === lang ? Promise.reject(new Error('the registry failed on purpose')) : listAssets(code));
+  });
+
+  given(/^the library snapshots of "(.*)" fail to load$/, (lang: string) => {
+    const snapshots = ctx.repositories.library.snapshots;
+    const latest = snapshots.latest.bind(snapshots);
+    snapshots.latest = (code) => (code === lang ? Promise.reject(new Error('the snapshots failed on purpose')) : latest(code));
+  });
+
   given(/^a publish started by "(.*)" (?:(\d+) minutes ago )?is running$/, async (email: string, minutes: string | undefined) => {
     const startedAt = new Date(REVISIONS_TEST_NOW.getTime() - Number(minutes ?? '0') * 60_000);
     const result = await ctx.repositories.revisions.start({ startedBy: email, bucket: 'memory', startedAt, staleBefore: new Date(0) });

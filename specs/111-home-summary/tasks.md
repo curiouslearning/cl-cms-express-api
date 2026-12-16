@@ -53,7 +53,7 @@ one commit; behaviour changes write their scenarios first and see them fail.
   one language at a time, as `revisions.snapshot.ts` does, instead of all at once (a Postgres pool of 8). Scenario in
   `home.service.feature`: no two languages are read at the same time. `spec.md` records sharing one opened library
   between the summary and the checks as later work.
-- [ ] T007 (finding 2) One bad language does not fail the page. A language whose library summary or checks throw is
+- [X] T007 (finding 2) One bad language does not fail the page. A language whose library summary or checks throw is
   answered with what could be read: `library` null, or its visible apps counted as `checkFailed` and listed in
   `attention.shortChecks` with a fixed message; the row's `failed` lists the parts (`library`, `checks`); the error is
   logged (new `logger` port). Service and API scenarios; `docs/openapi.yaml`, DEVSPEC section 38 and `spec.md`.
