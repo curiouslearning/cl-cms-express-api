@@ -324,8 +324,8 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   const errorCodeEnum = (): unknown[] => {
     const doc = contract as unknown as Record<string, unknown>;
     const at = (value: unknown, key: string): unknown => (isRecord(value) ? value[key] : undefined);
-    const errorProperties = at(at(at(at(at(at(doc['components'], 'schemas'), 'Error'), 'properties'), 'error'), 'properties'), 'code');
-    const documented = at(errorProperties, 'enum');
+    const codeSchema = at(at(at(at(at(at(doc['components'], 'schemas'), 'Error'), 'properties'), 'error'), 'properties'), 'code');
+    const documented = at(codeSchema, 'enum');
     if (!Array.isArray(documented)) throw new Error('The Error schema has no code enum');
     return documented;
   };

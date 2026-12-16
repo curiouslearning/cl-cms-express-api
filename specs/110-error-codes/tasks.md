@@ -81,6 +81,7 @@ nits. Each becomes a task with its own commit.
   rows), keeps the rules. Seen red on the old search (3 rows).
 - [X] T005 Fix T001 (finding 3): the Given of the codes sent fails on an empty search, so "Every error code the API
   sends is in the Error schema's code enum" can't pass alone on nothing. Seen passing on an empty folder before.
+- [X] T006 Fix T001 (finding 7): the code property's schema is held in `codeSchema` (was `errorProperties`).
 
 ## Dependencies
 
