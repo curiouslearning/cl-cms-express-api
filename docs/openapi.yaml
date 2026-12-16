@@ -1635,7 +1635,10 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
         '503':
-          description: '`STORAGE_UNAVAILABLE`, `PUBLISH_WRITE_FAILED`, `PUBLISH_INTERRUPTED` or `PUBLISH_NOT_RECORDED`, as for publish.'
+          description: >-
+            `STORAGE_UNAVAILABLE`, `PUBLISH_WRITE_FAILED`, `PUBLISH_INTERRUPTED` or `PUBLISH_NOT_RECORDED`, as for
+            publish, except that a rollback's `PUBLISH_NOT_RECORDED` says to roll back to the same revision again, not
+            to publish again (publishing would put the CMS content back over the rolled-back files).
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }

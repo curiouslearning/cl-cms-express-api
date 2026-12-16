@@ -405,6 +405,20 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     }
   });
 
+  /** The same service and repository as the rollback before, with the database working again (Git Issue #71). */
+  when(/^"(.*)" rolls back to revision (\d+) again, the database working again$/, async (email: string, number: string) => {
+    if (!service) throw new Error('No rollback has run yet');
+    finishFails = undefined;
+    failFails = false;
+    answer = undefined;
+    refusal = undefined;
+    try {
+      answer = await service.rollback(Number(number), email);
+    } catch (error: unknown) {
+      refusal = error;
+    }
+  });
+
   // Assert --------------------------------------------------------------------------------------------------------
 
   then(/^the publish should answer revision (\d+) "published" with (\d+) languages? and (\d+) apps?$/, (number: string, languages: string, apps: string) => {
@@ -431,6 +445,10 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
 
   and(/^the error message should mention "(.*)"$/, (text: string) => {
     expect(appError().message).toContain(text);
+  });
+
+  and(/^the error message should not mention "(.*)"$/, (text: string) => {
+    expect(appError().message).not.toContain(text);
   });
 
   and('the error details should be:', (json: string) => {
