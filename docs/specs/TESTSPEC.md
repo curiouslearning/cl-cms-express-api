@@ -1,7 +1,7 @@
 # TESTSPEC — Curious Learning CMS (API)
 
-**Status:** v0.22 (content copy: third review of #108) · **Last updated:** 2026-12-15
-**Trace targets:** PRD v0.14 · DEVSPEC v0.20 · UISPEC v0.1
+**Status:** v0.23 (half-done writes) · **Last updated:** 2026-12-16
+**Trace targets:** PRD v0.14 · DEVSPEC v0.21 · UISPEC v0.1
 
 This document is the source of truth for how the API's requirements are checked: which tests exist, where they live,
 how to run them, which requirement (R-01 to R-50, defined in the PRD) each test group checks, which checks are done by
@@ -19,13 +19,13 @@ merged on 11 December (2026-12-14) recounted, the same way, every feature file t
 
 ## 1. Summary [auto]
 
-| Item | Value on `issue-73` merged with `develop` (`6dace15`) (Git Issue #73) |
+| Item | Value on `issue-71` merged with `develop` (`4f2993d`) (Git Issue #71) |
 |---|---|
 | Test runner | Jest 30 with `ts-jest`, scenarios written in Gherkin and bound with `jest-cucumber` 4 |
 | HTTP driver | `supertest` against the whole Express app (`createAppWithCms` in `src/app.ts`) |
-| Feature files | 265 (`src/**/__tests__/*.feature`; none under `test/`) |
-| Scenario lines | 2948 (2930 on `develop` at `33899d2`, with Git Issue #73, plus eight from the content copy review nits after #106, five from the review of #108, three from its second review and two from its third), of which 427 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
-| Step files | 291 `*.steps.ts`: 251 run in `npm test`, 140 run in `npm run test:db` (some run in both) |
+| Feature files | 266 (`src/**/__tests__/*.feature`; none under `test/`) |
+| Scenario lines | 2967 (2948 on `develop` at `4f2993d`, plus 19 from Git Issue #71), of which 429 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
+| Step files | 292 `*.steps.ts`: 252 run in `npm test`, 140 run in `npm run test:db` (some run in both) |
 | Coverage gate | 80% global branches, functions, lines and statements, in both `jest.config.ts` and `jest.db.config.ts` |
 | CI | `.github/workflows/ci.yml`: four check jobs `gates`, `test-db`, `ci-scripts`, `workflows` |
 
@@ -146,14 +146,14 @@ Sections 7 to 38 list every feature file. Where a table gives a bare file name, 
 Firebase tokens use the test key and fake key server (`test/support/firebase-tokens.ts`); other scenarios sign in with
 the mock strategy (`x-mock-user`).
 
-## 8. Users and the allowlist (R-01, R-02, R-03, R-05) · 53 scenarios [auto]
+## 8. Users and the allowlist (R-01, R-02, R-03, R-05) · 54 scenarios [auto]
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
 | `users.api.feature` | 26 | test, db | R-02, R-03, R-05 |
 | `users.directory.service.feature` | 2 | test | R-03 |
 | `users.repository.feature` | 14 | test, db | R-03 |
-| `users.service.feature` | 8 | test | R-03, R-42 |
+| `users.service.feature` | 9 | test | R-03, R-42 |
 | `users.test-seed.service.feature` | 3 | test | R-01 |
 
 Deactivation on removal, the stable id and re-adding the same email are in `users.api.feature`,
@@ -182,16 +182,16 @@ creation), `content-items.delete.api.feature` (version delete), `content-items.c
 removal) and `mcp-tokens.api.feature` (tokens and users). Each of the four writes made session-only by Git Issue #83
 has an edit-token and an upload-token refusal that changes nothing, and a session that still succeeds.
 
-## 11. Languages (R-06, R-07, R-08, R-09) · 108 scenarios [auto]
+## 11. Languages (R-06, R-07, R-08, R-09) · 113 scenarios [auto]
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
 | `languages.order.service.feature` | 1 | test | R-06 (root collation, Git Issue #68) |
-| `languages.api.feature` | 34 (4 outlines) | test, db | R-06, R-07, R-08, R-09 |
+| `languages.api.feature` | 36 (4 outlines) | test, db | R-06, R-07, R-08, R-09 |
 | `languages.defaults.db.feature` | 1 | db | R-06, R-44 |
 | `languages.mcp.feature` | 7 (1 outline) | test, db | R-06, R-38 |
 | `languages.repository.feature` | 10 | test, db | R-06 |
-| `languages.service.feature` | 18 | test | R-06, R-07, R-09 |
+| `languages.service.feature` | 21 (1 outline) | test | R-06, R-07, R-09 |
 | `languages.status.mcp.feature` | 6 (1 outline) | test, db | R-07, R-38 |
 | `languages.tools.service.feature` | 5 (1 outline) | test | R-08, R-38 |
 | `languages.write.mcp.feature` | 17 (1 outline) | test, db | R-06, R-08, R-09, R-38 |
@@ -275,7 +275,7 @@ audit's languages, the app's file), the REST features and the MCP feature. `libr
 | `engines.repository.feature` | 10 | test, db | R-16, R-17 |
 | `engines.service.feature` | 5 | test | R-16, R-17 |
 
-## 15. Content items: uploads, versions, packs (R-18, R-19, R-26, R-35) · 241 scenarios [auto]
+## 15. Content items: uploads, versions, packs (R-18, R-19, R-26, R-35) · 242 scenarios [auto]
 
 Promote and demote are the old publish model (R-35).
 
@@ -287,7 +287,7 @@ Promote and demote are the old publish model (R-35).
 | `content-items.cleanup.api.feature` | 7 (1 outline) | test, db | R-19, R-05 |
 | `content-items.cleanup.service.feature` | 9 | test | R-19 |
 | `content-items.delete.api.feature` | 11 (2 outlines) | test, db | R-19, R-05 |
-| `content-items.delete.service.feature` | 4 | test | R-19 |
+| `content-items.delete.service.feature` | 5 | test | R-19 |
 | `content-items.fence.service.feature` | 6 (2 outlines) | test | R-18 |
 | `content-items.mcp.feature` | 19 (6 outlines) | test, db | R-19, R-38 |
 | `content-items.pack-entries.service.feature` | 15 (6 outlines) | test | R-18 |
@@ -316,7 +316,7 @@ Promote and demote are the old publish model (R-35).
 | `activity-library.api.feature` | 11 (2 outlines) | test, db | R-21 |
 | `activity-library.service.feature` | 20 (1 outline) | test | R-21 |
 
-## 18. Schema apps and gameplay data (R-22 to R-25) · 371 scenarios [auto]
+## 18. Schema apps and gameplay data (R-22 to R-25) · 379 scenarios [auto]
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
@@ -338,13 +338,14 @@ Promote and demote are the old publish model (R-35).
 | `apps.outdated.api.feature` | 11 | test, db | R-24 |
 | `apps.pattern.service.feature` | 4 (3 outlines) | test | R-23 |
 | `apps.references.service.feature` | 6 | test | R-24 |
-| `apps.repository.feature` | 39 | test, db | R-22, R-23, R-24 |
+| `apps.repository.feature` | 40 | test, db | R-22, R-23, R-24 |
 | `apps.schema-fetcher.service.feature` | 17 (5 outlines) | test | R-22 |
 | `apps.service.feature` | 14 | test | R-22, R-24 |
 | `apps.slice.service.feature` | 11 | test | R-24, R-38 |
-| `apps.startup.api.feature` | 8 | test, db | R-23, R-44 |
+| `apps.startup.api.feature` | 11 (1 outline) | test, db | R-23, R-24, R-44 |
 | `apps.startup.service.feature` | 5 | test | R-23 |
 | `apps.tools.guard.service.feature` | 1 | test | R-38 |
+| `apps.update.service.feature` | 4 | test | R-22, R-23 (the app PATCH with `schema` writes both or neither, Git Issue #71) |
 | `apps.versioning.service.feature` | 17 (6 outlines) | test | R-23 |
 | `apps.write.mcp.feature` | 25 (8 outlines) | test, db | R-24, R-38 |
 
@@ -415,7 +416,7 @@ All pure module checks.
 | `v2-publish.errors.service.feature` | 9 (3 outlines) | test | R-31 |
 | `v2-publish.generate.service.feature` | 29 (4 outlines) | test | R-28, R-31, R-32 |
 
-## 24. Revisions: publish, preview, history, rollback (R-05, R-32, R-33, R-34, R-38) · 145 scenarios [auto]
+## 24. Revisions: publish, preview, history, rollback (R-05, R-32, R-33, R-34, R-38) · 149 scenarios [auto]
 
 The v2 (current) publish model.
 
@@ -430,7 +431,7 @@ The v2 (current) publish model.
 | `revisions.references.service.feature` | 5 | test | R-19 |
 | `revisions.repository.feature` | 18 | test, db | R-32, R-34, R-42 |
 | `revisions.rollback.api.feature` | 11 (1 outline) | test, db | R-34 |
-| `revisions.service.feature` | 31 (2 outlines) | test | R-28, R-32 |
+| `revisions.service.feature` | 35 (2 outlines) | test | R-28, R-32, R-34 |
 | `revisions.snapshot.service.feature` | 4 | test | R-32 |
 | `revisions.start.service.feature` | 5 | test | R-32 |
 | `revisions.tools.service.feature` | 7 | test | R-32, R-33, R-38 |
@@ -698,9 +699,9 @@ Checks: a composition root per feature; no imports of another feature's internal
 | R-19 | §15 `content-items.api`, `.delete.*`, `.cleanup.*`, `.pending.repository`, `.public-files`, `.mcp`; `revisions.references` |
 | R-20 | §16 `previews.*`. The sandbox's effect in a real browser: not automated |
 | R-21 | §17 `activity-library.*` (API only; there is no web screen) |
-| R-22 | `apps.engine-link.api`, `engines.api` (schema), `apps.api`, `apps.schema-fetcher.service`, `apps.mcp` |
+| R-22 | `apps.engine-link.api`, `engines.api` (schema), `apps.api`, `apps.schema-fetcher.service`, `apps.mcp`, `apps.update.service`, `apps.repository` (the change with a version, Git Issue #71) |
 | R-23 | §18 `apps.definition`, `.versioning`, `.import`, `.compile`, `.guardrails`, `.pattern`, `.activation.api`, `.ftm-public-schema`, `.startup.*`. The builder UI: web repo |
-| R-24 | §18 `apps.api`, `.content-versions.*`, `.references`, `.outdated.api`, `.json-schema`, `.write.mcp`, `.large.mcp`, `.slice`; `phonics.usages.api` |
+| R-24 | §18 `apps.api`, `.content-versions.*`, `.references`, `.outdated.api`, `.json-schema`, `.write.mcp`, `.large.mcp`, `.slice`, `.startup.api` (a refused document PATCH adopts nothing, Git Issue #71); `phonics.usages.api` |
 | R-25 | `apps.content-versions.api` (public read, CORS header, `CONTENT_NOT_RESOLVED`), `apps.content-versions.service`, `apps.compile.service` |
 | R-26 | §19 `requirements.api` (every route through HTTP), `requirements.lists`, `requirements.package`, `requirements.repository` (the store, on the mock and on Postgres); `content-items.package.service` |
 | R-27 | §19 `requirements.api` (check and dry run through HTTP), `requirements.check`, `requirements.lists`, `requirements.mcp`, `requirements.gaps.service` |
@@ -710,7 +711,7 @@ Checks: a composition root per feature; no imports of another feature's internal
 | R-31 | §22 `v2-format.*`; §23 `v2-publish.*`; `content-store.service` |
 | R-32 | §24 `revisions.api`, `.service`, `.snapshot`, `.start`, `.access.api`; `v2-publish.*`. The real CDN purge: not automated (it does nothing yet, CLT-216) |
 | R-33 | `revisions.preview.api`, `revisions.diff` |
-| R-34 | `revisions.history.api`, `revisions.rollback.api`, `revisions.access.api`, `revisions.repository` |
+| R-34 | `revisions.history.api`, `revisions.rollback.api`, `revisions.access.api`, `revisions.repository`, `revisions.service` (a rollback that cannot be recorded, Git Issue #71) |
 | R-35 | `content-items.api`, `content-items.service`, `content-items.repository` |
 | R-36 | §25 `manifests.*` |
 | R-37 | §26 `publishing.*` |
@@ -765,25 +766,20 @@ The post-deploy smoke test and automatic rollback run in cl-cms-infra-tofu (`dep
 
 ## 42. Current pass count [auto]
 
-The full gates on `issue-73` merged with `develop` (`5ea7754`: Git Issue #73 on top of `develop` at `7579bca`) on
-2026-12-15, in the gate container (`node:22-bookworm-slim`, Linux) with a throwaway `postgres:16`: `npm ci`, then
-typecheck, lint, `test:coverage` (4 workers), build and `test:db`. All pass. Before the merge, #73's code commits
-passed the same gates on their own trees, except one usage-line test of `scripts.db.feature` that `develop` then
-fixed (pull request #101).
-
-After `develop` moved again, #73 was merged with it a second time (`865c8d1`: `develop` at `6dace15`, the content
-copy fixes of #106; only the PRD, DEVSPEC and TESTSPEC conflicted). On that tree, on 2026-12-15: typecheck, lint,
-`test:coverage` (4 workers: 251 of 251 suites, 4593 of 4593 tests; 95.68%, 87.97%, 94.11%, 97.16%), build, and
-on Postgres the files both pull requests touch, the content copy and migration scenarios of
-`src/shared/db/__tests__/` (`copy*`, `rollback.db`, `scripts.db`: 10 of 10 suites, 227 of 227 tests). All pass. The
-whole `test:db` was not run again (Bernhard's decision: test what changed); CI runs it on the pull request. The
-table below is the full run on `5ea7754`.
+The full gates on `issue-71` merged with `develop` a second time (`1cd99d1`: Git Issue #71 on top of `develop` at
+`4f2993d`, which holds Git Issues #73 and #105) on 2026-12-16, in the gate container (`node:22-bookworm-slim`, Linux)
+with a throwaway `postgres:16`: `npm ci`, then typecheck, lint, `test:coverage` (4 workers), build and `test:db`. All
+pass. The first merge (`5fc6602`, `develop` at `33899d2`) passed the same full gates on 2026-12-15 (4617 and 2594
+tests). Before the merges, #71's commits T001 to T003 passed the full gates on their own trees with only the 36
+`test:db` failures `develop` had then (fixed by pull request #101); T004 to T006 passed typecheck, lint,
+`test:coverage`, build and the Postgres files of the features each touched (Bernhard's decision: test what changed);
+T007 and T008 change only documents. The commit after `1cd99d1` changes only this document.
 
 | Measure | `npm run test:coverage` | `npm run test:db` |
 |---|---|---|
-| Test suites | 251 passed, 251 total | 140 passed, 140 total |
-| Tests | 4544 passed, 4544 total | 2531 passed, 2531 total |
-| Coverage (statements, branches, functions, lines) | 95.68%, 87.98%, 94.11%, 97.16% | 97.1%, 89.03%, 96.97%, 98.37% |
+| Test suites | 252 passed, 252 total | 140 passed, 140 total |
+| Tests | 4644 passed, 4644 total | 2618 passed, 2618 total |
+| Coverage (statements, branches, functions, lines) | 95.69%, 88.03%, 94.15%, 97.16% | 96.92%, 87.71%, 96.98%, 98.42% |
 
 The content copy review nits (Git Issue #105, pull request #108, branch `105-content-copy-nits`) after merging
 `develop` at `33899d2`: CI on `08ea16b` on 2026-12-15, `gates` (`test:coverage`: 251 of 251 suites, 4601 of 4601
@@ -876,3 +872,19 @@ Skipped or focused tests (`.skip`, `.only`) and placeholder scenarios are blocke
 - 2026-12-15 — George Dzavashvili — Content copy, review of pull request #108 (Git Issue #105): section 34 counts `copy-export.service` 21, `copy-load.service` 37 (3 outlines) and `copy-verify.service` 13 (section now 292) and says what they add; section 1 counts 2943 scenario lines of which 426 outlines, recounted from the tree; section 42 adds CI's run on `08ea16b` (`test-db` 140 of 140 suites, 2592 of 2592 tests); the trace targets cite DEVSPEC v0.18.
 - 2026-12-15 — George Dzavashvili — Content copy, second review of pull request #108 (Git Issue #105): section 34 counts `copy-load.service` 39 (3 outlines) and `copy-verify.service` 14 (section now 295) and says what they add; section 1 counts 2946 scenario lines of which 426 outlines, recounted from the tree; the trace targets cite DEVSPEC v0.19.
 - 2026-12-15 — George Dzavashvili — Content copy, third review of pull request #108 (Git Issue #105): section 34 counts `copy-commands.service` 13 (4 outlines) (section now 297) and says what it, `copy-load` and `env.service` add; section 1 counts 2948 scenario lines of which 427 outlines, recounted from the tree; the trace targets cite DEVSPEC v0.20.
+- 2026-12-15 — Bernhard Cena — Writes that finish or fail cleanly (Git Issue #71): the new scenarios in
+  `users.service.feature` (section 8, 54), `languages.service.feature` and `languages.api.feature` (section 11, 113),
+  `content-items.delete.service.feature` (section 15, 242), `apps.repository.feature`, `apps.startup.api.feature` and
+  the new `apps.update.service.feature` (section 18, 373), `revisions.service.feature` (section 24, 146); the R-22, R-24
+  and R-34 rows; section 1's counts at `issue-71` after T006 (266 feature files, 2882 scenario lines of which 425
+  outlines, 292 step files: 252 in `npm test`, 140 in `npm run test:db`), counted as the earlier rows were. Section 42
+  is updated after the issue's one full run.
+- 2026-12-15 — Bernhard Cena — Merge of `develop` (`33899d2`, with Git Issue #73) into the half-done writes
+  branch (Git Issue #71): section 1 counts the merged tree (266 feature files, 2949 scenario lines of
+  which 427 outlines, 292 step files: 252 in `npm test`, 140 in `npm run test:db`); sections 18
+  (379) and 24 (149) add #71's scenarios to develop's, under develop's file names; section 42 the full run on
+  the merged tree.
+- 2026-12-16 — Bernhard Cena — Merge of `develop` (`4f2993d`: the content copy review nits of #108 and the
+  licence) into the half-done writes branch (Git Issue #71): section 1 counts the merged tree (266 feature
+  files, 2967 scenario lines of which 429 outlines, 292 step files: 252 in `npm test`, 140 in
+  `npm run test:db`); section 42 keeps both sides' paragraphs and gives the full run on this merge.

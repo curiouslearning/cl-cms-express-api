@@ -31,7 +31,10 @@ export interface UsersServiceDeps {
    * after a removed user is reactivated, to tidy what is left from before (it is refused anyway, research R6).
    */
   onRemoved?: (email: string) => Promise<void>;
-  /** A re-add's clean-up failed; the re-add still succeeds (the leftovers are refused). Default: ignored. */
+  /**
+   * A removal's or a re-add's clean-up failed; the removal or re-add still succeeds (the leftovers are refused).
+   * Default: ignored.
+   */
   onCleanupFailed?: (email: string, error: unknown) => void;
   now?: () => Date;
   /** A new user's id (a UUID). */
@@ -67,6 +70,12 @@ export function createUsersService({
     return row;
   };
 
+  /** Deletes what is left of a user's tokens and sessions. Only tidying (they are refused): a failure is reported. */
+  const tidy = (email: string): Promise<void> =>
+    onRemoved(email).catch((error: unknown) => {
+      onCleanupFailed(email, error);
+    });
+
   /**
    * The email is taken: a removed user comes back on the same row and id (spec 037-user-ids); an active one answers
    * undefined (a conflict). The conditional write picks one winner among concurrent re-adds, and only the winner then
@@ -75,12 +84,8 @@ export function createUsersService({
    */
   const reactivate = async (email: string, entry: Reactivation): Promise<UserRecord | undefined> => {
     const row = await repository.reactivate(email, entry);
-    if (row) {
-      // Only tidying: a 500 here would hide that the user is back, and turn the admin's retry into a 409.
-      await onRemoved(email).catch((error: unknown) => {
-        onCleanupFailed(email, error);
-      });
-    }
+    // Only tidying: a 500 here would hide that the user is back, and turn the admin's retry into a 409.
+    if (row) await tidy(email);
     return row;
   };
 
@@ -124,7 +129,8 @@ export function createUsersService({
       // every credential at once and stops new sign-ins and tokens; what is left is then deleted. Should that fail, the
       // leftovers stay refused (and older than any later re-add's entry), and a re-add tidies them after reactivating.
       if (!(await repository.deactivate(email, { at: now(), by: by.id }))) throw new NotFoundError(`User ${email} not found`);
-      await onRemoved(email);
+      // Only tidying, as on a re-add: a 500 here would hide that the user is removed, and turn the retry into a 404.
+      await tidy(email);
     },
   };
 }

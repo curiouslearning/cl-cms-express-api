@@ -1,9 +1,12 @@
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
+import type { Response } from 'supertest';
 import { createMockEnginesRepository } from '@/features/engines';
 import { createMockLanguagesRepository } from '@/features/languages';
 import { assertContentKey, iconPath, packManifestPath } from '@/features/v2-format';
 import { createMemoryObjectStore, type ObjectStore } from '@/shared/storage/object-store';
-import { featurePath } from '@test/support/test-app';
+import { as, createTestContext, featurePath } from '@test/support/test-app';
+import { contentItemsModule } from '..';
+import { createMockUploadClaimsRepository } from '../content-items.claims.repository.mock';
 import type { PendingPackDeletionsRepository } from '../content-items.pending.repository';
 import { createMockPendingPackDeletionsRepository } from '../content-items.pending.repository.mock';
 import type { ContentItemsRepository } from '../content-items.repository';
@@ -21,6 +24,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   let failing: Set<string>;
   let reads: PackReferences[];
   let id = '';
+  let answer: Response | undefined;
 
   given(/^the mock content with the public files of "(.*)"$/, async (itemId: string) => {
     id = itemId;
@@ -47,6 +51,13 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     reads[1] = { ...nothingUsed(), recent: new Set([used]) };
   });
 
+  given(/^the references say the live revision uses "(.*)" and no recent revision does$/, (used: string) => {
+    // Never so in the real references (the recent set starts as a copy of the live one): only a fake can show that the
+    // route answers the service's value (Git Issue #71).
+    const liveOnly: PackReferences = { ...nothingUsed(), liveRevision: 1, live: new Set([used]) };
+    reads = [liveOnly, liveOnly];
+  });
+
   given(/^the content store fails to delete the icon of "(.*)"$/, (itemId: string) => {
     failing.add(iconPath(itemId));
   });
@@ -62,6 +73,33 @@ const steps: StepDefinitions = ({ given, when, then }) => {
       contentObjects: store,
     });
     await service.deleteVersion(itemId, { force: false, by });
+  });
+
+  when(/^an editor deletes "(.*)" with force through the route$/, async (itemId: string) => {
+    let read = 0;
+    const router = contentItemsModule({
+      repository,
+      engines: createMockEnginesRepository(),
+      languages: createMockLanguagesRepository(),
+      packReferences: () => Promise.resolve(reads[Math.min(read++, reads.length - 1)] ?? nothingUsed()),
+      pendingDeletions: pending,
+      objects: createMemoryObjectStore(),
+      contentObjects: store,
+      claims: createMockUploadClaimsRepository(),
+      languageExists: () => Promise.resolve(true),
+    });
+    const ctx = createTestContext({ extraMounts: [{ path: '/api/fake-references/content-items', access: 'signed-in', router }] });
+    try {
+      await ctx.ready;
+      answer = await as(ctx.app, 'editor').delete(`/api/fake-references/content-items/${itemId}?force=true`);
+    } finally {
+      ctx.dispose();
+    }
+  });
+
+  then('the answer should be 200 with publicFilesKept false', () => {
+    expect(answer?.status).toBe(200);
+    expect(answer?.body).toMatchObject({ item: { id }, publicFilesKept: false });
   });
 
   then(/^its public files should (be gone|still be there)$/, async (how: string) => {

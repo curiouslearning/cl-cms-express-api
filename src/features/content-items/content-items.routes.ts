@@ -131,7 +131,7 @@ export function createContentItemsRouter(
     }
     res.json({
       item: result.item,
-      publicFilesKept: true,
+      publicFilesKept: result.publicFilesKept,
       message:
         `Version ${String(result.item.version)} was deleted, but the live revision still uses it. Publish again so app ` +
         'users stop using it; its public files are kept until no recent revision uses them.',

@@ -100,3 +100,23 @@ Feature: Languages service
     When I try to delete the language "sw"
     Then a "ConflictError" should be raised
     And the error message should mention "app contents"
+
+  Scenario Outline: A change that leaves nothing to change answers the language as it is and asks for no rebuild (Git Issue #71)
+    When I change the language "fr" with <body>
+    Then the language should be answered as it is
+    And no rebuild should have been asked
+
+    Examples:
+      | body                                              |
+      | {}                                                |
+      | {"displayName": "", "displayNameNative": "   "}   |
+
+  Scenario: A change with nothing to change to an unknown language is not found (Git Issue #71)
+    When I change the language "zz" with {}
+    Then a "NotFoundError" should be raised
+    And no rebuild should have been asked
+
+  Scenario: A change asks for one rebuild (Git Issue #71)
+    When I change the language "fr" with {"description": "Changed"}
+    Then the language "fr" should have the description "Changed"
+    And one rebuild should have been asked

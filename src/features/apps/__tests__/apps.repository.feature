@@ -451,3 +451,26 @@ Feature: Apps repository contract
     And 0 contents should reference "grapheme g1"
     When I sweep the orphans
     Then the sweep should have removed 0 content versions, 0 references, 0 schema versions and 0 activations
+
+  Scenario: An app's change with a schema version stores both, or neither when either is refused (Git Issue #71)
+    Given the app "Zebra"
+    And the app "Yak"
+    And I save the version "1.0.0" of "Zebra" on no base, by "admin@curiouslearning.org" at "2026-10-22T10:00:00.000Z"
+    When I rename the app "Zebra" to "Yak" with the version "2.0.0" on base 1
+    Then the write should report "taken"
+    And the app "Zebra" should have 1 schema version
+    When I link the app "Yak" to the engine "ftm"
+    And I link the app "Zebra" to the engine "ftm" with the version "2.0.0" on base 1
+    Then the write should report "engine-taken"
+    And the app "Zebra" should have 1 schema version
+    When I rename the app "Zebra" to "Okapi" with the version "2.0.0" on base 2
+    Then the write should report a conflict with the latest revision 1
+    When I rename an unknown app to "Okapi" with the version "1.0.0" on no base
+    Then the write should report "not-found"
+    And the app names should be "Feed The Monster, Yak, Zebra"
+    When I rename the app "Zebra" to "Okapi" with the version "2.0.0" on base 1
+    Then the write should return the app "Okapi"
+    And the app "Okapi" should have 2 schema versions
+    When I rename the app "Okapi" to "Zebra" with no version
+    Then the write should return the app "Zebra"
+    And the app "Zebra" should have 2 schema versions

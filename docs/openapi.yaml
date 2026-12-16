@@ -1067,7 +1067,11 @@ paths:
                 required: [item, publicFilesKept, message]
                 properties:
                   item: { $ref: '#/components/schemas/ContentItem' }
-                  publicFilesKept: { type: boolean, const: true }
+                  publicFilesKept:
+                    type: boolean
+                    description: >-
+                      Whether the version's public files were kept. They stay while any of the last 10 revisions uses
+                      the version, and the live revision is one of them.
                   message: { type: string }
         '204': { description: Deleted. }
         '400': { $ref: '#/components/responses/BadRequest' }
@@ -1471,6 +1475,9 @@ paths:
             `PUBLISH_WRITE_FAILED`: a write failed; `index.json` was not written, and `details { failedPath, written,
             liveChanged }` say which language files were already written (they are live when `liveChanged` is true).
             `PUBLISH_INTERRUPTED`: the server is restarting. The revision is recorded as failed.
+            `PUBLISH_NOT_RECORDED`: every file was written and is live, but the revision could not be recorded as
+            published; `details { written, indexWritten: true, liveChanged: true }`. The revision is recorded as failed
+            when that works (else the 10-minute rule fails it). Publish again to record a revision.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -1606,7 +1613,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
         '503':
-          description: '`STORAGE_UNAVAILABLE`, `PUBLISH_WRITE_FAILED` or `PUBLISH_INTERRUPTED`, as for publish.'
+          description: '`STORAGE_UNAVAILABLE`, `PUBLISH_WRITE_FAILED`, `PUBLISH_INTERRUPTED` or `PUBLISH_NOT_RECORDED`, as for publish.'
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -2119,6 +2126,8 @@ paths:
         Deactivates the user (spec 037-user-ids): their MCP tokens are deleted, they can no longer sign in or use a
         session, and they leave the allowlist, but the row and its id stay, so records that store the id still resolve.
         A removed user's email answers 404 here and on GET and PATCH; adding it again brings back the same id.
+        If deleting their tokens and sessions fails, the removal still stands (204): they are refused anyway, and adding
+        the user again deletes them.
       security:
         - cookieAuth: []
       x-roles: [admin]
@@ -5807,7 +5816,7 @@ components:
               enum: [VALIDATION_ERROR, MALFORMED_JSON, MALFORMED_BODY, BAD_REQUEST, UNAUTHENTICATED, FORBIDDEN, NOT_FOUND, CONFLICT,
                      PAYLOAD_TOO_LARGE, UNSUPPORTED_MEDIA_TYPE, TOO_MANY_REQUESTS, INTERNAL_ERROR,
                      PUBLISH_RUNNING, PUBLISH_TAKEN_OVER, NOTHING_TO_PUBLISH, MISSING_FILES, V2_INVALID_FILE, STORAGE_UNAVAILABLE,
-                     PUBLISH_WRITE_FAILED, PUBLISH_INTERRUPTED, VERSION_IS_LIVE, ROLLBACK_TARGET_LIVE,
+                     PUBLISH_WRITE_FAILED, PUBLISH_INTERRUPTED, PUBLISH_NOT_RECORDED, VERSION_IS_LIVE, ROLLBACK_TARGET_LIVE,
                      ROLLBACK_TARGET_NOT_PUBLISHED, ENGINE_ALREADY_LINKED]
             message: { type: string }
             details:

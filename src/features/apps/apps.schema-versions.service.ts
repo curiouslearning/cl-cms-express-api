@@ -12,6 +12,7 @@ import type {
   AppsRepository,
   NewSchemaVersion,
   SchemaVersionSummaryRecord,
+  SchemaVersionWrite,
 } from './apps.repository';
 import { SchemaFetchError, schemaUrlOf, type SchemaFetcher } from './apps.schema-fetcher';
 import type {
@@ -42,6 +43,9 @@ export interface SavedVersion {
   created: boolean;
   version: SchemaVersion;
 }
+
+/** A save's plan (Git Issue #71): nothing to save (the latest version again), or the checked row of a new version. */
+export type PlannedSave = { same: SchemaVersion } | { row: NewSchemaVersion; suggested: string };
 
 /** Where a saved version comes from. */
 export interface VersionProvenance {
@@ -85,6 +89,25 @@ export interface SchemaVersionsService {
     by: string,
     options?: { schemaFetchedAt?: Date | null; check?: DefinitionCheck },
   ) => Promise<SavedVersion>;
+  /**
+   * A save without its write (Git Issue #71: the deprecated app PATCH writes the version with the app's change): `same`
+   * when the definition equals the latest version's (rule 1), else the checked row. Throws the 422.
+   */
+  planSave: (
+    app: AppRecord,
+    definition: Definition,
+    provenance: VersionProvenance,
+    by: string,
+    options?: { check?: DefinitionCheck },
+  ) => Promise<PlannedSave>;
+  /** The 404 or 409 a save answers for a refused version write (Git Issue #71). */
+  saveRefusal: (
+    appId: string,
+    definition: Definition,
+    baseRevision: number | null,
+    suggested: string,
+    write: Exclude<SchemaVersionWrite, { outcome: 'inserted' }>,
+  ) => Error;
   /**
    * Activates a version (contract §8.1a): 200 the version (already active: nothing recorded); 409 ACTIVATION_BLOCKED
    * listing every blocking content; 404 unknown app or revision. `by` = the admin's email.
@@ -252,11 +275,11 @@ export function createSchemaVersionsService({
     return versionRow(appId, definition, { ...check, compiled: check.compiled, publicSchema: check.publicSchema }, provenance, by);
   };
 
-  const saveDefinition: SchemaVersionsService['saveDefinition'] = async (app, definition, baseRevision, provenance, by, options = {}) => {
+  const planSave: SchemaVersionsService['planSave'] = async (app, definition, provenance, by, options = {}) => {
     const latest = await latestOf(app.id);
     // Rule 1: the latest version again is no new version.
     if (latest && latest.schemaVersion === definition.schemaVersion && sameDefinition(latest.definition, definition)) {
-      return { created: false, version: await withSummary(latest) };
+      return { same: await withSummary(latest) };
     }
     const check = options.check ?? checkDefinition(definition, latest?.definition ?? null);
     if (!check.ok || !check.compiled || !check.publicSchema) {
@@ -266,7 +289,39 @@ export function createSchemaVersionsService({
         { errors: check.errors, warnings: check.warnings, versionSuggestion: check.versionSuggestion },
       );
     }
-    const row = versionRow(app.id, definition, { ...check, compiled: check.compiled, publicSchema: check.publicSchema }, provenance, by);
+    return {
+      row: versionRow(app.id, definition, { ...check, compiled: check.compiled, publicSchema: check.publicSchema }, provenance, by),
+      suggested: check.versionSuggestion.suggested,
+    };
+  };
+
+  const saveRefusal: SchemaVersionsService['saveRefusal'] = (appId, definition, baseRevision, suggested, write) => {
+    switch (write.outcome) {
+      case 'not-found':
+        return appNotFound(appId);
+      case 'conflict':
+        return new CodedConflictError(
+          'SCHEMA_REVISION_CONFLICT',
+          `The latest revision is ${write.latestRevision === null ? 'none' : String(write.latestRevision)}, not ${baseRevision === null ? 'none' : String(baseRevision)}: reload the latest version and save again`,
+          { latestRevision: write.latestRevision },
+        );
+      case 'version-taken':
+        return new CodedConflictError('SCHEMA_VERSION_TAKEN', `Revision ${String(write.revision)} already has the schema version ${definition.schemaVersion}`, {
+          revision: write.revision,
+        });
+      case 'version-not-greater':
+        return new CodedConflictError(
+          'SCHEMA_VERSION_NOT_GREATER',
+          `The schema version ${definition.schemaVersion} is not greater than the latest version ${write.latestSchemaVersion} (suggested: ${suggested})`,
+          { latestSchemaVersion: write.latestSchemaVersion, suggested: suggested },
+        );
+    }
+  };
+
+  const saveDefinition: SchemaVersionsService['saveDefinition'] = async (app, definition, baseRevision, provenance, by, options = {}) => {
+    const planned = await planSave(app, definition, provenance, by, options);
+    if ('same' in planned) return { created: false, version: planned.same };
+    const { row } = planned;
     const write = await repository.insertSchemaVersion(row, baseRevision, {
       activationId: generateId(),
       schemaFetchedAt: options.schemaFetchedAt === undefined ? fetchedAtOf(row) : options.schemaFetchedAt,
@@ -274,24 +329,8 @@ export function createSchemaVersionsService({
     switch (write.outcome) {
       case 'inserted':
         return { created: true, version: await withSummary(write.version) };
-      case 'not-found':
-        throw appNotFound(app.id);
-      case 'conflict':
-        throw new CodedConflictError(
-          'SCHEMA_REVISION_CONFLICT',
-          `The latest revision is ${write.latestRevision === null ? 'none' : String(write.latestRevision)}, not ${baseRevision === null ? 'none' : String(baseRevision)}: reload the latest version and save again`,
-          { latestRevision: write.latestRevision },
-        );
-      case 'version-taken':
-        throw new CodedConflictError('SCHEMA_VERSION_TAKEN', `Revision ${String(write.revision)} already has the schema version ${definition.schemaVersion}`, {
-          revision: write.revision,
-        });
-      case 'version-not-greater':
-        throw new CodedConflictError(
-          'SCHEMA_VERSION_NOT_GREATER',
-          `The schema version ${definition.schemaVersion} is not greater than the latest version ${write.latestSchemaVersion} (suggested: ${check.versionSuggestion.suggested})`,
-          { latestSchemaVersion: write.latestSchemaVersion, suggested: check.versionSuggestion.suggested },
-        );
+      default:
+        throw saveRefusal(app.id, definition, baseRevision, planned.suggested, write);
     }
   };
 
@@ -428,6 +467,8 @@ export function createSchemaVersionsService({
     },
 
     saveDefinition,
+    planSave,
+    saveRefusal,
     firstVersionRow,
     latestOf,
 

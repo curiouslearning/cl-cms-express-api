@@ -85,6 +85,22 @@ export class PublishTakenOverError extends CodedConflictError {
   }
 }
 
+/**
+ * 503: every file was written, index.json last, but the revision could not be recorded as published (Git Issue #71).
+ * The revision is recorded as failed with this error when that write works; otherwise it stays running until the
+ * 10-minute rule fails it.
+ */
+export class PublishNotRecordedError extends AppError {
+  constructor(revision: number, written: readonly string[]) {
+    super(503, 'PUBLISH_NOT_RECORDED', 'The files were published, but the revision could not be recorded. Publish again to record it.', {
+      revision,
+      written: [...written],
+      indexWritten: true,
+      liveChanged: true,
+    });
+  }
+}
+
 /** 409: a rollback's target is the live revision already (spec 036 AC9); no revision is created. */
 export class RollbackTargetLiveError extends CodedConflictError {
   constructor(number: number) {

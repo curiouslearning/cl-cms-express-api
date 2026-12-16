@@ -178,6 +178,51 @@ Feature: Start-up sync and the previous release's writes (spec 017, contract §8
     And the response field "0.createdBy" should equal "editor@curiouslearning.org"
     And the response field "2.id" should equal "70000000-0000-4000-8000-000000000001"
 
+  Scenario Outline: A refused write of a document the previous release edited adopts nothing (Git Issue #71)
+    Given the previous release edited the content "50000000-0000-4000-8000-000000000001" with the English starter fixture titled "Edited"
+    And I am signed in as an editor
+    When I PATCH "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001" with:
+      """
+      <body>
+      """
+    Then the response status should be <status>
+    And the error code should be "<code>"
+    When I GET "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001/versions"
+    Then the response list should have "source" values "adopted"
+
+    Examples:
+      | body                                                                                  | status | code                    |
+      | { "langCode": "en", "schemaRevision": 1 }                                             | 400    | VALIDATION_ERROR        |
+      | { "langCode": "zz" }                                                                  | 400    | VALIDATION_ERROR        |
+      | { "schemaRevision": 9, "data": {} }                                                   | 422    | SCHEMA_REVISION_UNKNOWN |
+      | { "basedOnVersionId": "70000000-0000-4000-8000-000000000099", "data": {} }            | 422    | CONTENT_VERSION_UNKNOWN |
+      | { "data": {} }                                                                        | 422    | CONTENT_INVALID         |
+
+  Scenario: A rename to a taken name of a document the previous release edited adopts nothing (Git Issue #71)
+    Given the previous release edited the content "50000000-0000-4000-8000-000000000001" with the English starter fixture titled "Edited"
+    And I am signed in as an editor
+    And I POST the English starter fixture as "Other" in "en" to "/api/apps/40000000-0000-4000-8000-000000000001/contents"
+    When I PATCH "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001" with:
+      """
+      { "name": "Other" }
+      """
+    Then the response status should be 409
+    When I GET "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001/versions"
+    Then the response list should have "source" values "adopted"
+
+  Scenario: A language change alone still adopts the previous release's edit first, and copies it (Git Issue #71)
+    Given the previous release edited the content "50000000-0000-4000-8000-000000000001" with the English starter fixture titled "Edited"
+    And I am signed in as an editor
+    When I PATCH "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001" with:
+      """
+      { "langCode": "fr" }
+      """
+    Then the response status should be 200
+    And the response field "langCode" should equal "fr"
+    And the response field "data.title" should equal "Edited"
+    When I GET "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001/versions"
+    Then the response list should have "source" values "editor, adopted, adopted"
+
   Scenario: An app the previous release left without an importable schema keeps validating against its stored schema
     Given the previous release registered the app "Legacy Open" at "https://open.example.org/" with the schema:
       """

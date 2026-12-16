@@ -1,7 +1,7 @@
 # DEVSPEC — Curious Learning CMS (API)
 
-**Status:** v0.20 (content copy: third review of #108) · **Last updated:** 2026-12-15
-**Trace targets:** PRD v0.14 (R-01…R-50) · UISPEC v0.1 · TESTSPEC v0.22
+**Status:** v0.21 (half-done writes) · **Last updated:** 2026-12-16
+**Trace targets:** PRD v0.14 (R-01…R-50) · UISPEC v0.1 · TESTSPEC v0.23
 
 This document is the source of truth for how the CMS API (`cl-cms-express-api`) behaves: its stack, configuration,
 access model, stored data, every feature's routes and rules, the formats outside systems depend on, and how it is
@@ -620,7 +620,9 @@ Folder `src/features/users`. Mount `/api/users` (session); the router requires a
   name an existing manifest.
 - `addedBy` is the acting admin's email; `createdAt` is now.
 - Remove = deactivate (`deactivatedAt`, `deactivatedBy` = the admin's id), then `onRemoved(email)` deletes all the
-  user's MCP tokens and sessions. A cleanup failure on remove is not caught: the DELETE fails with 500 and the row stays deactivated. Only when a removed user is added back is a cleanup failure logged (`onCleanupFailed`) without failing the request.
+  user's MCP tokens and sessions. A cleanup failure, on remove or when a removed user is added back, is logged as a
+  warning naming the email (`onCleanupFailed`) and does not fail the request: remove answers 204. The leftover tokens
+  and sessions stay refused, and a later re-add deletes them (Git Issue #71).
 - Re-adding a deactivated email reactivates the same row and id with a fresh entry (role, note, manifest, `addedBy`,
   `createdAt`). Old tokens and sessions stay refused because they predate the new entry.
 - Admins cannot demote or remove themselves. There is no other last-admin protection.
@@ -685,6 +687,8 @@ Folder `src/features/languages`, plus `src/workflows/seed-language-from-template
   (default `ltr`). Status is always `draft`. `tagId` and `languageInEnglishName` are set to `displayName` and never
   change. `status` in a body is refused. Update refuses both `status` and `code`.
 - Update: all fields optional; an empty `displayName` or `displayNameNative` is ignored; `description` may be `''`.
+  An update that leaves nothing to change (an empty body, or only empty display names) answers the language as it is,
+  writes nothing and asks for no rebuild; an unknown code is still 404 (Git Issue #71).
 - `Language` adds `allowedTransitions`, `counts { graphemes, phonemes, words, sentences }` (live registry counts), and
   `gamesInProduction` / `gamesInDevelopment` (distinct engine, book and language tiles of language packs, counted by
   the old channel model).
@@ -708,7 +712,7 @@ Folder `src/features/languages`, plus `src/workflows/seed-language-from-template
   between steps). It copies English words (gloss = text; tags plus `template` unless already present or at 20 tags)
   and sentences (gloss = text), skipping texts the target already has, so a second run creates nothing. Graphemes,
   phonemes and syllables are not copied. A missing template language returns zeros.
-- Every write except seeding calls `onChange` (old model rebuild).
+- Every write except seeding calls `onChange` (old model rebuild); an update with nothing to change writes nothing.
 - Ports: `repository`, `listLangContent`, `countPhonics`, `countAppContents`, `countLibrary`, `liveCounts`,
   `seedFromTemplate`, `onChange`, `now`. `lockLanguageForShare` is exported so other features can insert rows that
   refer to a language under a `FOR SHARE` lock.
@@ -953,7 +957,7 @@ Folder `src/features/content-items`. Mount `/api/content-items` (signed-in).
 | GET | `/:id/icon` | any | no | 200 PNG, `Cache-Control: private, max-age=300` | 404 no icon |
 | POST | `/:id/previews` `{channel?}` | any | yes | 201, `Location: /api/previews/<token>/`, `Preview` | section 17 |
 | PATCH | `/:id` `{versionNotes <=2000}` | editor | no | 200 | 404 |
-| DELETE | `/:id?force=true` | editor | yes | 204, or 200 `{item, publicFilesKept: true, message}` when forced on a live version | 404; 409 `VERSION_IS_LIVE` `{liveRevision}` |
+| DELETE | `/:id?force=true` | editor | yes | 204, or 200 `{item, publicFilesKept, message}` when forced on a live version (`publicFilesKept` is the delete's own result: true while a recent revision uses the version, so true whenever this answer is sent) | 404; 409 `VERSION_IS_LIVE` `{liveRevision}` |
 | POST | `/:id/promotion` | editor | yes | 200 `{ item, replaced }` (old model) | 403; 404 |
 | POST | `/:id/demotion?dryRun=` | editor | yes | 200 `{ dryRun, item, cascaded }` (old model) | 403; 404; 409 not in production |
 
@@ -1117,6 +1121,10 @@ resolved snapshot). An unresolved reference is never served. Anyone with the UUI
   it (`import-upload`); with neither, the app is schemaless (`schemaStatus` needs import).
 - **Engine link** (R-22): at most one app per engine and one engine per app (409 `ENGINE_ALREADY_LINKED`
   `{engineSlug, appId, appName}`); the engine must be initialized (400); `null` unlinks.
+- **PATCH with `schema`** (deprecated): the new version and the name, URL or engine change are written in one
+  transaction (`updateAppWithVersion`, locking the app row): a refused version writes nothing, and a change refused at
+  the write (the app gone, its name or engine taken meanwhile) stores no version either (Git Issue #71). A schema equal
+  to the latest version saves no version, as a save does.
 - **Schema versions** (R-23): immutable, numbered 1, 2, ... per app, with a unique semver `schemaVersion`. Save order:
   same string and same definition as the latest returns 200 `created: false`; definition errors 422; `baseRevision`
   not the latest 409 `SCHEMA_REVISION_CONFLICT`; string used 409 `SCHEMA_VERSION_TAKEN`; string not greater 409
@@ -1153,7 +1161,11 @@ resolved snapshot). An unresolved reference is never served. Anyone with the UUI
 - **Prepare** copies a version for another schema revision and checks it without storing. **Resolve** re-validates the
   live version, re-resolves references and stores a new version.
 - **Adoption** (`apps.startup.ts`): writes of the previous release (documents without a version, or edited since the
-  last sync) are adopted as versions at start-up and before the next write.
+  last sync) are adopted as versions at start-up and before the next write. A document PATCH runs every check the
+  adoption cannot change before it (the body rule, the language, the name in the resulting language, the target
+  revision, `basedOnVersionId`, the data and its references), so a refused PATCH adopts nothing. A language change
+  alone still adopts first, because it copies the live version the adoption may create; its own checks, and a change
+  someone else makes in the same instant, come after the adoption (Git Issue #71).
 - Deleting an app requires no documents; deleting a document removes its versions and reference rows. No soft delete.
 - Ports: `languageExists`, `engineExists`, `projectReferences` (phonics), `fetchSchema`. Exposes
   `references.usages`, `references.targetApps`, `references.appExists`, `references.count`, `service.engineSchema`,
@@ -1365,7 +1377,7 @@ Folder `src/features/revisions`. Mount `/api/revisions` (signed-in).
 
 | Method | Path | Roles | Session-only | Success | Errors |
 |---|---|---|---|---|---|
-| POST | `/` (body absent or `{}`) | editor | yes | 201, `Location: /api/revisions/<n>`, `Revision` | 415; 409 `PUBLISH_RUNNING`; 422 `V2_INVALID_FILE`, `NOTHING_TO_PUBLISH`, `MISSING_FILES`; 503 `STORAGE_UNAVAILABLE`, `PUBLISH_INTERRUPTED`, `PUBLISH_WRITE_FAILED`; 409 `PUBLISH_TAKEN_OVER`; 400 body not empty; 500 |
+| POST | `/` (body absent or `{}`) | editor | yes | 201, `Location: /api/revisions/<n>`, `Revision` | 415; 409 `PUBLISH_RUNNING`; 422 `V2_INVALID_FILE`, `NOTHING_TO_PUBLISH`, `MISSING_FILES`; 503 `STORAGE_UNAVAILABLE`, `PUBLISH_INTERRUPTED`, `PUBLISH_WRITE_FAILED`, `PUBLISH_NOT_RECORDED`; 409 `PUBLISH_TAKEN_OVER`; 400 body not empty; 500 |
 | POST | `/:number/rollback` | editor | yes | 201, `Location` of the new revision | 400 bad number or body not empty; 404; 409 `ROLLBACK_TARGET_NOT_PUBLISHED` `{number, state}`; 409 `ROLLBACK_TARGET_LIVE`; then the publish errors except `NOTHING_TO_PUBLISH` |
 | GET | `/?limit=1-200&offset=` | any | no | 200 `{ items, total, limit, offset }`, newest first | 400 |
 | GET | `/live` | any | no | 200 `{ live: Revision \| null, running: {number, startedBy, startedAt, releasesAt} \| null }` | none |
@@ -1397,7 +1409,12 @@ Folder `src/features/revisions`. Mount `/api/revisions` (signed-in).
    `CDN_PURGE_FAILED` warning and does not fail the publish.
 7. **Record**: set `published`, `finishedAt`, `files` (`[{path, json}]` in write order), `summary`, `warnings`,
    conditioned on still `running` (else 409 `PUBLISH_TAKEN_OVER`). Any error during the attempt records `failed` with
-   `{code, message, details}`; unexpected errors are stored as `INTERNAL_ERROR` and answer 500.
+   `{code, message, details}`; unexpected errors are stored as `INTERNAL_ERROR` and answer 500. If this record itself
+   fails (every file is written and live), the revision is recorded `failed` once with `PUBLISH_NOT_RECORDED`, its
+   files and summary, and the answer is 503 `PUBLISH_NOT_RECORDED` `{revision, written, indexWritten: true,
+   liveChanged: true}`: publish again. If that record fails too, the answer is the same and the row times out by step
+   1's rule; if the row turns out `published` after all, the answer is 201 with it; if a take-over failed it meanwhile,
+   409 `PUBLISH_TAKEN_OVER` with `indexWritten: true` (Git Issue #71).
 
 The live revision is the published revision with the highest number. Each revision records the content target name
 (`bucket`: the GCS content bucket, `local` or `memory`).
@@ -1953,3 +1970,8 @@ option (`docs/deploy.md`).
 - 2026-12-15 — George Dzavashvili — Content copy, review of pull request #108 (Git Issue #105): section 33.1 compares API bases as URLs (scheme, host and default port normalised) in the `PUBLIC_API_BASE` check and the source-base refusal, says why the rewrite's prefix match stays exact, counts the typed link warnings on the export's last line and names what the scan does not cover, and adds to the load order the settings check (exit 1) and the bundle without a source API base (exit 1) before exit 2; the trace targets cite TESTSPEC v0.20.
 - 2026-12-15 — George Dzavashvili — Content copy, second review of pull request #108 (Git Issue #105): section 33.1 writes and expects `PUBLIC_API_BASE`'s own spelling when it is set, refuses an `--api-base` with a user name or password without it (exit 2), refuses the source's base under either scheme, and gives the load order's API base checks as 5, 2, 5, 1, 2; the trace targets cite TESTSPEC v0.21.
 - 2026-12-15 — George Dzavashvili — Content copy, third review of pull request #108 (Git Issue #105): section 4's `PUBLIC_API_BASE` row and section 33.1 refuse a query, a fragment, a user name or password in `PUBLIC_API_BASE` and `--api-base` (exit 2, credentials never shown), and the load order's API base checks are 2, 5, 5, 1, 2; the trace targets cite TESTSPEC v0.22.
+- 2026-12-15 — Bernhard Cena — Writes that finish or fail cleanly (Git Issue #71): removal answers 204 when its
+  clean-up fails (10.2); an update with nothing to change asks for no rebuild (12.2); the forced version delete answers
+  its own `publicFilesKept` (16.1); the app PATCH with `schema` writes both or neither, and a document PATCH checks
+  before it adopts (19.3); 503 `PUBLISH_NOT_RECORDED` when a written publish cannot be recorded (25.1, 25.2). No new
+  route, table or tool.
