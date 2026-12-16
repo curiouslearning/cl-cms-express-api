@@ -59,7 +59,8 @@ source with the patterns of R2.
   sections already name the 19 codes.
 - **TESTSPEC**: section 31's row (10 → 11 scenarios, 1 outline) and paragraph; section 1's scenario lines (2967 →
   2968); section 42 after the full run. Section 39's R-41 row already names `contract.feature`.
-- **PRD**: unchanged; R-41 asks the API to match its contract already.
+- **PRD**: first left unchanged, as R-41 asks the API to match its contract already; after the independent review,
+  R-41's list of what the contract match covers names the error codes (T010).
 
 ## R5. Tests added and removed
 

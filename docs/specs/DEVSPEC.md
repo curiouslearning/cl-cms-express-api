@@ -1,7 +1,7 @@
 # DEVSPEC — Curious Learning CMS (API)
 
 **Status:** v0.22 (error codes in the contract) · **Last updated:** 2026-12-16
-**Trace targets:** PRD v0.14 (R-01…R-50) · UISPEC v0.1 · TESTSPEC v0.24
+**Trace targets:** PRD v0.15 (R-01…R-50) · UISPEC v0.1 · TESTSPEC v0.24
 
 This document is the source of truth for how the CMS API (`cl-cms-express-api`) behaves: its stack, configuration,
 access model, stored data, every feature's routes and rules, the formats outside systems depend on, and how it is
@@ -1998,3 +1998,4 @@ option (`docs/deploy.md`).
   generic codes of the paragraph above its table.
 - 2026-12-16 — Bernhard Cena — Review of the error codes change (Git Issue #110): 7.2 says which 400s of other
   middleware are `MALFORMED_BODY` (no type, or raised while reading the body) and which `BAD_REQUEST`.
+- 2026-12-16 — Bernhard Cena — Review of the error codes change (Git Issue #110): the trace targets cite PRD v0.15.

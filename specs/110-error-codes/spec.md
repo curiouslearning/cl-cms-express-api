@@ -61,8 +61,9 @@ stop, per `CLAUDE.md`).
   `UNAUTHORIZED` comes only from another middleware's 401. Which codes the API sends, and when, is out of scope; the
   schema's description says where the two generic codes come from.
 - Q: Which living documents change? → A: The DEVSPEC (section 6.2's contract test sentence; 7.2, which lists the
-  codes) and the TESTSPEC (sections 1, 31 and 42). The PRD is unchanged: R-41 already asks the API to match its
-  contract, and this changes how that is checked, not what is required. The UISPEC is unchanged.
+  codes) and the TESTSPEC (sections 1, 31 and 42). The PRD was first left unchanged, since R-41 already asks the API
+  to match its contract; the independent review found that R-41 lists what the match covers "(routes, security,
+  roles)", so it now names the error codes too (T010). No requirement id changes. The UISPEC is unchanged.
 
 ### Analyze (2026-12-16)
 
@@ -150,7 +151,8 @@ says the same.
   is not found, naming it.
 - **FR-005**: The revisions-only scenario MUST be replaced: its check is part of the new ones.
 - **FR-006**: The contract's `info.version` MUST stay `0.4.0`; no operation, path or other schema changes.
-- **FR-007**: The DEVSPEC (6.2, 7.2) and the TESTSPEC (1, 31, 42) MUST describe the result; the PRD and the UISPEC are
+- **FR-007**: The DEVSPEC (6.2, 7.2) and the TESTSPEC (1, 31, 42) MUST describe the result, and the PRD's R-41 MUST
+  name the error codes among what the API matches in its contract (added after the independent review); the UISPEC is
   unchanged.
 
 ## Success Criteria *(mandatory)*

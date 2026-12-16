@@ -31,7 +31,8 @@ the tests that read documents (`env-docs`, `developer-spec.service`, `architectu
 
 ## Living documents
 
-- `DEVSPEC.md` (T002), `TESTSPEC.md` (T003): one task and one commit each. `PRD.md` and `UISPEC.md` unchanged.
+- `DEVSPEC.md` (T002), `TESTSPEC.md` (T003): one task and one commit each; `PRD.md` (T010, after the independent
+  review). `UISPEC.md` unchanged.
 
 ## Phase 1: Setup
 
@@ -88,6 +89,8 @@ nits. Each becomes a task with its own commit.
   `UNAUTHORIZED` and `CLIENT_ERROR` are.
 - [X] T009 Fix T002 (finding 5): DEVSPEC 7.2 says which 400s of other middleware are `MALFORMED_BODY` (no type, or a
   body-reading type) and which `BAD_REQUEST`, as `error-handler.ts` decides.
+- [X] T010 Fix the spec (finding 6): the PRD's R-41 names the error codes among what the API must match in its
+  contract (v0.15, trace targets); the DEVSPEC's trace target, spec.md's FR-007 and answer, research R4 follow.
 
 ## Dependencies
 
