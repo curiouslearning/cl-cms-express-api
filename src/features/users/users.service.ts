@@ -3,17 +3,19 @@ import type { CurrentUser } from '@/shared/auth/auth';
 import { BadRequestError, ConflictError, NotFoundError } from '@/shared/http/errors';
 import { isActive, type Reactivation, type UserPatch, type UserRecord, type UsersRepository } from './users.repository';
 import type { User } from './users.types';
-import type { CreateUserInput, UpdateUserInput } from './users.validation';
+import type { CreateUserInput, UpdateUserInput, UserListStatus } from './users.validation';
 
 /** The admin making the change. */
 export type Actor = Pick<CurrentUser, 'id' | 'email'>;
 
 /**
- * The allowlist (spec 037-user-ids): only active users are listed or found by email. Removing a user deactivates the
+ * The allowlist (spec 037-user-ids): only active users are found by email; the list shows active users unless asked
+ * for the deactivated ones too (issue #117). Removing a user deactivates the
  * row, keeping their id; adding the email of a removed user reactivates that row and id.
  */
 export interface UsersService {
-  list: () => Promise<User[]>;
+  /** By email; `active` (the default), `deactivated` or `all`. */
+  list: (status?: UserListStatus) => Promise<User[]>;
   get: (email: string) => Promise<User>;
   create: (input: CreateUserInput, by: Actor) => Promise<User>;
   update: (email: string, input: UpdateUserInput, by: Actor) => Promise<User>;
@@ -49,7 +51,15 @@ const toUser = (row: UserRecord): User => ({
   addedBy: row.addedBy,
   autoAddManifest: row.autoAddManifest,
   createdAt: row.createdAt.toISOString(),
+  status: isActive(row) ? 'active' : 'deactivated',
+  deactivatedAt: row.deactivatedAt?.toISOString() ?? null,
 });
+
+const listed: Record<UserListStatus, (row: UserRecord) => boolean> = {
+  active: isActive,
+  deactivated: (row) => !isActive(row),
+  all: () => true,
+};
 
 export function createUsersService({
   repository,
@@ -90,7 +100,7 @@ export function createUsersService({
   };
 
   return {
-    list: async () => (await repository.findAll()).filter(isActive).map(toUser),
+    list: async (status = 'active') => (await repository.findAll()).filter(listed[status]).map(toUser),
 
     get: async (email) => toUser(await requireUser(email)),
 

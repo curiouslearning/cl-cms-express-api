@@ -16,7 +16,7 @@ run once before the pull request.
 
 ## Phase 1: Behaviour
 
-- [ ] T001 [US1, US2] Service. `src/features/users/users.types.ts` (`UserStatus`; `User` gains `status` and
+- [X] T001 [US1, US2] Service. `src/features/users/users.types.ts` (`UserStatus`; `User` gains `status` and
   `deactivatedAt`), `src/features/users/users.validation.ts` (`listUsersQuerySchema`, `UserListStatus`) and
   `src/features/users/users.service.ts` (`list(status = 'active')`; `toUser` fills the two fields). Scenarios first in
   `src/features/users/__tests__/users.service.feature` (`users.service.steps.ts`): every user with their status and
