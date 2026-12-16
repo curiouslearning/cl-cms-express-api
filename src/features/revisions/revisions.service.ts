@@ -429,8 +429,8 @@ export function createRevisionsService(deps: RevisionsServiceDeps): RevisionsSer
    * with its files and summary, so it frees the slot and keeps its pack versions counted; then the answer says what is
    * known. A revision no longer running was recorded after all, or taken over by the 10-minute rule.
    */
-  const notRecorded = async (number: number, written: string[], record: Recorded): Promise<Revision> => {
-    const refusal = new PublishNotRecordedError(number, written);
+  const notRecorded = async (number: number, written: string[], record: Recorded, rollbackOf: number | null): Promise<Revision> => {
+    const refusal = new PublishNotRecordedError(number, written, rollbackOf);
     let failed: RevisionHead | undefined;
     try {
       failed = await repository.fail(number, {
@@ -492,7 +492,7 @@ export function createRevisionsService(deps: RevisionsServiceDeps): RevisionsSer
       head = await repository.finish(number, { finishedAt: now(), files, summary: outcome.summary, warnings: outcome.warnings });
     } catch (error: unknown) {
       logger.error('a publish wrote its files but its revision could not be recorded', { revision: number, ...errorFields(error, false) });
-      return notRecorded(number, written, record);
+      return notRecorded(number, written, record, rollbackOf);
     }
     if (head === undefined) throw new PublishTakenOverError(number, written, true);
     return toRevision(head);

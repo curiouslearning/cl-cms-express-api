@@ -88,16 +88,24 @@ export class PublishTakenOverError extends CodedConflictError {
 /**
  * 503: every file was written, index.json last, but the revision could not be recorded as published (Git Issue #71).
  * The revision is recorded as failed with this error when that write works; otherwise it stays running until the
- * 10-minute rule fails it.
+ * 10-minute rule fails it. A rollback (`rollbackOf`, the revision rolled back to) is told to roll back again: publishing
+ * would put the CMS content back over the rolled-back files.
  */
 export class PublishNotRecordedError extends AppError {
-  constructor(revision: number, written: readonly string[]) {
-    super(503, 'PUBLISH_NOT_RECORDED', 'The files were published, but the revision could not be recorded. Publish again to record it.', {
-      revision,
-      written: [...written],
-      indexWritten: true,
-      liveChanged: true,
-    });
+  constructor(revision: number, written: readonly string[], rollbackOf: number | null) {
+    super(
+      503,
+      'PUBLISH_NOT_RECORDED',
+      rollbackOf === null
+        ? 'The files were published, but the revision could not be recorded. Publish again to record it.'
+        : `The files of revision ${String(rollbackOf)} were put back, but the rollback could not be recorded. Roll back to revision ${String(rollbackOf)} again to record it.`,
+      {
+        revision,
+        written: [...written],
+        indexWritten: true,
+        liveChanged: true,
+      },
+    );
   }
 }
 

@@ -16,7 +16,7 @@ run once before the pull request.
 
 ## Phase 1: Behaviour
 
-- [ ] T001 [US1, US2] The rollback's message. In `src/features/revisions/__tests__/revisions.service.feature`, the
+- [X] T001 [US1, US2] The rollback's message. In `src/features/revisions/__tests__/revisions.service.feature`, the
   scenario "A rollback whose revision cannot be recorded…" asserts the message "The files of revision 1 were put back,
   but the rollback could not be recorded. Roll back to revision 1 again to record it.", that it does not mention
   "Publish again", and that rolling back to revision 1 again, the database working again, answers revision 4, a

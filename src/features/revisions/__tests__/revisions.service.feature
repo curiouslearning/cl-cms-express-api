@@ -496,7 +496,7 @@ Feature: Publishing the v2 files (spec 032, CLT-209)
     And the bucket file "static/v2/languages/es.json" should be revision 1's stored file with revision 3
     And the bucket file "static/v2/index.json" should be revision 1's stored file with revision 3
 
-  Scenario: A rollback whose revision cannot be recorded answers the same as a publish (Git Issue #71)
+  Scenario: A rollback whose revision cannot be recorded says to roll back to that revision again, not to publish (Git Issue #71)
     Given no revision exists
     And revision 1 published the languages "en, es"
     And revision 2 published the languages "es"
@@ -506,12 +506,18 @@ Feature: Publishing the v2 files (spec 032, CLT-209)
     And recording the outcome fails with a database error
     When "editor@curiouslearning.org" rolls back to revision 1
     Then the publish should be refused with 503 "PUBLISH_NOT_RECORDED"
+    And the error message should be "The files of revision 1 were put back, but the rollback could not be recorded. Roll back to revision 1 again to record it."
+    And the error message should not mention "Publish again"
     And the error details should be:
       """
       { "revision": 3, "written": ["static/v2/languages/en.json", "static/v2/languages/es.json"], "indexWritten": true, "liveChanged": true }
       """
     And revision 3 should be "failed"
     And revision 3 should have recorded the same error details
+    When "editor@curiouslearning.org" rolls back to revision 1 again, the database working again
+    Then the rollback should answer revision 4, a rollback of 1, with the warnings:
+      | langCode | message                                                                                |
+      | en       | The language "en" is no longer in the CMS, but the rollback put it back for app users. |
 
   # Rollback hardening (spec 036 T010): only v2 files of their own path are written back, from a set with one index.
 
