@@ -1,6 +1,7 @@
 Feature: The published contract matches the server
   docs/openapi.yaml is the contract both cl-cms-express-api and cl-cms-app follow (decision D1).
-  It must list exactly the routes the server mounts, with the credential each one requires.
+  It must list exactly the routes the server mounts, with the credential each one requires, and exactly the error
+  codes the server sends.
 
   Background:
     Given the contract in "docs/openapi.yaml"
@@ -42,6 +43,26 @@ Feature: The published contract matches the server
       | /api/revisions/{number}/rollback    | bearerAuth, cookieAuth |
       | /api/revisions/{number}/rollback    | bearerAuth             |
 
-  Scenario: Every error code the revisions feature answers is in the Error schema's code enum (spec 032)
-    Then the error codes thrown in "src/features/revisions" should be "MISSING_FILES, NOTHING_TO_PUBLISH, PUBLISH_INTERRUPTED, PUBLISH_NOT_RECORDED, PUBLISH_RUNNING, PUBLISH_TAKEN_OVER, PUBLISH_WRITE_FAILED, ROLLBACK_TARGET_LIVE, ROLLBACK_TARGET_NOT_PUBLISHED, STORAGE_UNAVAILABLE, V2_INVALID_FILE"
-    And each of them should be in the Error schema's code enum
+  Scenario: Every error code the API sends is in the Error schema's code enum (spec 110)
+    Given the error codes the API sends, read from "src" with the tests left out
+    Then each of them should be in the Error schema's code enum
+
+  Scenario: Every code in the Error schema's code enum is one the API sends (spec 110)
+    Given the error codes the API sends, read from "src" with the tests left out
+    Then every code in the Error schema's code enum should be one of them
+
+  Scenario Outline: The search finds a code however its error is built (spec 110)
+    When the error codes are read from the source <source>
+    Then the codes found should be "<found>"
+
+    Examples:
+      | source                                                    | found                |
+      | throw new CodedConflictError('SINGLE_QUOTED', 'Taken')    | SINGLE_QUOTED        |
+      | throw new CodedConflictError("DOUBLE_QUOTED", "Taken")    | DOUBLE_QUOTED        |
+      | throw new UnprocessableEntityError(`BACKTICKS`, 'Bad')    | BACKTICKS            |
+      | super(503, 'STATUS_FIRST', 'Down')                        | STATUS_FIRST         |
+      | new AppError(status, 'STATUS_IN_A_VARIABLE', 'Bad')       | STATUS_IN_A_VARIABLE |
+      | super(\n  409,\n  'ON_ITS_OWN_LINE',\n  message,\n)        | ON_ITS_OWN_LINE      |
+      | envelope(400, 'FROM_THE_HANDLER', 'Bad')                  | FROM_THE_HANDLER     |
+      | super(status, code, description)                          |                      |
+      | super(message)                                            |                      |

@@ -1,7 +1,7 @@
 # PRD — Curious Learning CMS
 
-**Status:** v0.15 (MCP tool count) · **Last updated:** 2026-12-15
-**Trace targets:** DEVSPEC v0.16 · UISPEC v0.1 · TESTSPEC v0.18
+**Status:** v0.16 (error codes in the contract) · **Last updated:** 2026-12-16
+**Trace targets:** DEVSPEC v0.23 · UISPEC v0.1 · TESTSPEC v0.25
 
 This document is the source of truth for why the Curious Learning CMS exists, who uses it and what it must do. It
 covers the whole product: the API (`cl-cms-express-api`) and the web app (`cl-cms-react-app`). Behaviour in detail is
@@ -191,7 +191,7 @@ hidden or read-only in the web app).
 
 | ID | Requirement | Delivered by |
 |---|---|---|
-| R-41 | All input must be validated before use, and every REST error must use one envelope `{ error: { code, message, details? } }` with HTTP status codes (the OAuth endpoints answer in the OAuth error format or with an HTML page, and MCP transport errors in JSON-RPC); the API must match its OpenAPI contract (routes, security, roles). | API all features, `docs/openapi.yaml`; web shows the messages |
+| R-41 | All input must be validated before use, and every REST error must use one envelope `{ error: { code, message, details? } }` with HTTP status codes (the OAuth endpoints answer in the OAuth error format or with an HTML page, and MCP transport errors in JSON-RPC); the API must match its OpenAPI contract (routes, security, roles, error codes). | API all features, `docs/openapi.yaml`; web shows the messages |
 | R-42 | Writes must record who did them and when (uploads, schema and content versions, requirements versions, overrides, revisions, snapshots, user deactivation). **Partly built:** these are per-table fields; there is no separate audit log. | API all writing features |
 | R-43 | The CMS must hold no learner data: only content, language assets and staff accounts (emails, roles, a note per user, tokens, and sessions with the Google profile name and picture). | API, web |
 | R-44 | Data must persist in PostgreSQL through committed migrations, each with a down file or a note saying it is irreversible, applied expand/contract so the previous image still works; operators can see the schema head and roll back, and can run the one-off catch-ups that bring data written by older releases up to today's rules (`register-library` for the library registry of R-10, `backfill-packs` for the packs and icons of R-18), each with a dry run first and safe to run again. An in-memory data source serves tests and CI. | API `drizzle/`, `src/shared/db` |
@@ -320,3 +320,9 @@ The repos state no product KPIs (usage, publish frequency or similar). What they
 - 2026-12-14 — Bernhard Cena — Small API inconsistencies (Git Issue #73): version line only. No requirement changes:
   the fixes are details below R-01, R-07, R-10, R-23 and R-44, described in the DEVSPEC.
 - 2026-12-15 — George Dzavashvili — MCP tool count (Git Issue #113): the MCP server row of section 2 counts 56 tools in `docs/mcp-tools.md`, as the app registers, instead of 54.
+- 2026-12-16 — Bernhard Cena — Error codes in the contract (Git Issue #110): R-41 names the error codes among what the
+  API must match in its OpenAPI contract (the contract test checks them since #110); the trace targets cite DEVSPEC
+  v0.22 and TESTSPEC v0.24. No requirement id changes.
+- 2026-12-16 — Bernhard Cena — Merge of `develop` (`f0b09a8`, the MCP tool count of Git Issue #113) into the error
+  codes branch (Git Issue #110): both sides' changes kept (section 2's 56 tools, R-41's error codes); v0.16, one above
+  both sides' v0.15; the trace targets cite DEVSPEC v0.23 and TESTSPEC v0.25.
