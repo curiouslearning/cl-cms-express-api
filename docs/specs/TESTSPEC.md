@@ -1,7 +1,7 @@
 # TESTSPEC — Curious Learning CMS (API)
 
-**Status:** v0.24 (error codes in the contract) · **Last updated:** 2026-12-16
-**Trace targets:** PRD v0.15 · DEVSPEC v0.22 · UISPEC v0.1
+**Status:** v0.25 (error codes in the contract) · **Last updated:** 2026-12-16
+**Trace targets:** PRD v0.16 · DEVSPEC v0.23 · UISPEC v0.1
 
 This document is the source of truth for how the API's requirements are checked: which tests exist, where they live,
 how to run them, which requirement (R-01 to R-50, defined in the PRD) each test group checks, which checks are done by
@@ -719,7 +719,7 @@ Checks: a composition root per feature; no imports of another feature's internal
 | R-35 | `content-items.api`, `content-items.service`, `content-items.repository` |
 | R-36 | §25 `manifests.*` |
 | R-37 | §26 `publishing.*` |
-| R-38 | §27 `mcp.*`; every `*.mcp.feature` in the feature folders; `mcp.contract` against `docs/mcp-tools.md` (54 tools); snapshot author only for an editor's `edit` token in `library.snapshots.mcp` |
+| R-38 | §27 `mcp.*`; every `*.mcp.feature` in the feature folders; `mcp.contract` against `docs/mcp-tools.md` (56 tools); snapshot author only for an editor's `edit` token in `library.snapshots.mcp` |
 | R-39 | §28 `mcp-oauth.*`; `mcp-tokens.delegated`. Against a real Claude client: manual (section 40) |
 | R-40 | §29 `developer-spec.*` (the parent app contract's samples in `developer-spec.samples`); `container.service` (spec in the image, broken spec stops start-up) |
 | R-41 | `error-handling`, `contract.feature`, `mcp.errors.service`, `library.unicode.api`; 400 scenarios in every API feature |
@@ -895,6 +895,7 @@ Skipped or focused tests (`.skip`, `.only`) and placeholder scenarios are blocke
   licence) into the half-done writes branch (Git Issue #71): section 1 counts the merged tree (266 feature
   files, 2967 scenario lines of which 429 outlines, 292 step files: 252 in `npm test`, 140 in
   `npm run test:db`); section 42 keeps both sides' paragraphs and gives the full run on this merge.
+- 2026-12-16 — George Dzavashvili — MCP tool count (Git Issue #113): the R-38 row counts 56 tools in `docs/mcp-tools.md`, as the app registers, instead of 54; v0.24 after merging `develop` (v0.23, Git Issue #71), and the trace targets cite PRD v0.15 and DEVSPEC v0.22.
 - 2026-12-16 — Bernhard Cena — Error codes in the contract (Git Issue #110): `contract.feature` 11 (section 31): two
   scenarios check the `Error` schema's code enum against the codes the API sends, both ways, in place of the
   revisions-only one; section 1 counts 2968 scenario lines of which 429 outlines (266 feature files, 292 step files:
@@ -903,3 +904,7 @@ Skipped or focused tests (`.skip`, `.only`) and placeholder scenarios are blocke
   #110): section 31 counts `contract.feature` 12 (2 outlines), with the outline on how the search finds a code;
   section 1 counts 2969 scenario lines of which 430 outlines (266 feature files, 292 step files); section 42 gives the
   full gates on `0accb6b`; the trace targets cite PRD v0.15.
+- 2026-12-16 — Bernhard Cena — Merge of `develop` (`f0b09a8`, the MCP tool count of Git Issue #113) into the error
+  codes branch (Git Issue #110): both sides' changes kept (the R-38 row's 56 tools; sections 1, 31 and 42 of #110);
+  v0.25, one above both sides' v0.24; the trace targets cite PRD v0.16 and DEVSPEC v0.23. `develop` changed no feature
+  file, so section 1's counts stand.

@@ -1,7 +1,7 @@
 # PRD — Curious Learning CMS
 
-**Status:** v0.15 (error codes in the contract) · **Last updated:** 2026-12-16
-**Trace targets:** DEVSPEC v0.22 · UISPEC v0.1 · TESTSPEC v0.24
+**Status:** v0.16 (error codes in the contract) · **Last updated:** 2026-12-16
+**Trace targets:** DEVSPEC v0.23 · UISPEC v0.1 · TESTSPEC v0.25
 
 This document is the source of truth for why the Curious Learning CMS exists, who uses it and what it must do. It
 covers the whole product: the API (`cl-cms-express-api`) and the web app (`cl-cms-react-app`). Behaviour in detail is
@@ -83,7 +83,7 @@ allowlist; there is no self sign-up.
 |---|---|---|
 | REST API | `cl-cms-express-api`, contract `docs/openapi.yaml` | Mount table and access levels in `src/app.ts` (`public`, `signed-in`, `session`, `token`) |
 | Web app | `cl-cms-react-app`, routes in `src/app/routes.tsx` | Menu groups: Language library (Languages, Library, UI text), Games (Game library, Content versions, Upload content), Release (Publish), Advanced (MCP & developer tools, Users) |
-| MCP server | `POST /api/mcp`, tools in `docs/mcp-tools.md` (54 tools) | Token only; Claude connects through the OAuth connector (`docs/claude-connector.md`) |
+| MCP server | `POST /api/mcp`, tools in `docs/mcp-tools.md` (56 tools) | Token only; Claude connects through the OAuth connector (`docs/claude-connector.md`) |
 | Published files | public content bucket | `static/v2/index.json`, `static/v2/languages/<code>.json`, `static/packs/<id>/…`, `static/icons/<id>.png` |
 | Public reads | `/api/public/*` | Gameplay documents, letter pictures, sound and word audio, the developer spec |
 | Operator tools | `npm run db:*`, `node dist/db.js …` | Migrate, seed, status, rollback, one-off backfills |
@@ -319,6 +319,10 @@ The repos state no product KPIs (usage, publish frequency or similar). What they
 - 2026-12-14 — George Dzavashvili — Content copy review fixes (Git Issue #105): R-50 moves the requirement lists, reads the export from one snapshot, ties the load to the target's stores, points resolved media URLs at the target's API, writes files before rows, compares row contents in the verify, and adds the undo and unknown-commit steps to the runbook; the copy stays not cleared for production until a trial and the review accept the fixes.
 - 2026-12-14 — Bernhard Cena — Small API inconsistencies (Git Issue #73): version line only. No requirement changes:
   the fixes are details below R-01, R-07, R-10, R-23 and R-44, described in the DEVSPEC.
+- 2026-12-15 — George Dzavashvili — MCP tool count (Git Issue #113): the MCP server row of section 2 counts 56 tools in `docs/mcp-tools.md`, as the app registers, instead of 54.
 - 2026-12-16 — Bernhard Cena — Error codes in the contract (Git Issue #110): R-41 names the error codes among what the
   API must match in its OpenAPI contract (the contract test checks them since #110); the trace targets cite DEVSPEC
   v0.22 and TESTSPEC v0.24. No requirement id changes.
+- 2026-12-16 — Bernhard Cena — Merge of `develop` (`f0b09a8`, the MCP tool count of Git Issue #113) into the error
+  codes branch (Git Issue #110): both sides' changes kept (section 2's 56 tools, R-41's error codes); v0.16, one above
+  both sides' v0.15; the trace targets cite DEVSPEC v0.23 and TESTSPEC v0.25.
