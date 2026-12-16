@@ -34,7 +34,7 @@ run once before the pull request.
   row, the version, date, trace targets and change-log line.
 - [X] T004 `docs/specs/DEVSPEC.md`: section 10 (the `GET /` row with the filter, the `User` fields, the rules), the
   version, date, trace targets and change-log line.
-- [ ] T005 `docs/specs/TESTSPEC.md`: section 8's scenario counts and description, the totals, the version, date,
+- [X] T005 `docs/specs/TESTSPEC.md`: section 8's scenario counts and description, the totals, the version, date,
   trace targets and change-log line.
 
 `UISPEC.md` (API) is unchanged: the API serves no new page; the Users screen belongs to the web repository's UISPEC in
