@@ -34,7 +34,7 @@ run once before the pull request.
 
 ## Phase 2: Living documents
 
-- [ ] T003 `docs/specs/PRD.md`: R-51 in a new section 6.12 "Home", its traceability row, the version, date, trace
+- [X] T003 `docs/specs/PRD.md`: R-51 in a new section 6.12 "Home", its traceability row, the version, date, trace
   targets and change-log line.
 - [ ] T004 `docs/specs/DEVSPEC.md`: the mount table row, the feature folder list, a new section for `home` (route,
   rules, ports, decisions), the version, date, trace targets and change-log line.
