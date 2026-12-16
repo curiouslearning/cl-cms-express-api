@@ -1,7 +1,7 @@
 # DEVSPEC — Curious Learning CMS (API)
 
-**Status:** v0.24 (Home page summary) · **Last updated:** 2026-12-16
-**Trace targets:** PRD v0.17 (R-01…R-51) · UISPEC v0.1 · TESTSPEC v0.26
+**Status:** v0.25 (a rollback that cannot be recorded) · **Last updated:** 2026-12-16
+**Trace targets:** PRD v0.17 (R-01…R-51) · UISPEC v0.1 · TESTSPEC v0.27
 
 This document is the source of truth for how the CMS API (`cl-cms-express-api`) behaves: its stack, configuration,
 access model, stored data, every feature's routes and rules, the formats outside systems depend on, and how it is
@@ -1428,7 +1428,9 @@ Folder `src/features/revisions`. Mount `/api/revisions` (signed-in).
    `{code, message, details}`; unexpected errors are stored as `INTERNAL_ERROR` and answer 500. If this record itself
    fails (every file is written and live), the revision is recorded `failed` once with `PUBLISH_NOT_RECORDED`, its
    files and summary, and the answer is 503 `PUBLISH_NOT_RECORDED` `{revision, written, indexWritten: true,
-   liveChanged: true}`: publish again. If that record fails too, the answer is the same and the row times out by step
+   liveChanged: true}`. Its message says to publish again; for a rollback to revision N it says to roll back to N
+   again instead (N is not live in the database, so that rollback is accepted; publishing would put the CMS content
+   back over the rolled-back files). If that record fails too, the answer is the same and the row times out by step
    1's rule; if the row turns out `published` after all, the answer is 201 with it; if a take-over failed it meanwhile,
    409 `PUBLISH_TAKEN_OVER` with `indexWritten: true` (Git Issue #71).
 
@@ -2060,3 +2062,4 @@ last.
 - 2026-12-16 — George Dzavashvili — Home page summary (Git Issue #111, `specs/111-home-summary`): new section 38 for `GET /api/home/summary` (feature `home`, R-51), its mount row in 6.2 and the feature folder list in 3.2; trace targets PRD v0.16 and TESTSPEC v0.25.
 - 2026-12-16 — George Dzavashvili — Merge of `develop` (Git Issue #110, error codes in the contract) into the Home page summary branch (Git Issue #111): both sides' changes kept (6.2's and 7.2's error codes; section 38 and the `/api/home` mount row); v0.24, one above both sides' v0.23; the trace targets cite PRD v0.17 and TESTSPEC v0.26.
 - 2026-12-16 — George Dzavashvili — Review of the Home page summary (pull request #126, Git Issue #111): section 38 reads one language at a time, keeps a language that cannot be read out of the way (`failed`, `library` null, failed checks counted), turns only a preview's client error into `pendingError`, and says the stored revision JSON is read and only a per-language app count answered.
+- 2026-12-16 — George Dzavashvili — A rollback that cannot be recorded (Git Issue #71, `specs/075-rollback-not-recorded`, from the review of #109): 25.2 step 7 says its `PUBLISH_NOT_RECORDED` advises rolling back to the same revision again, not publishing; trace target TESTSPEC v0.27.
