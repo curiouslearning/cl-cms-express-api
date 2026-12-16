@@ -86,6 +86,8 @@ nits. Each becomes a task with its own commit.
   its error is built, since the search does not see a code passed through a variable.
 - [X] T008 Fix T002 (finding 4): DEVSPEC 7.2's enum sentence names the paragraph above the table, where
   `UNAUTHORIZED` and `CLIENT_ERROR` are.
+- [X] T009 Fix T002 (finding 5): DEVSPEC 7.2 says which 400s of other middleware are `MALFORMED_BODY` (no type, or a
+  body-reading type) and which `BAD_REQUEST`, as `error-handler.ts` decides.
 
 ## Dependencies
 

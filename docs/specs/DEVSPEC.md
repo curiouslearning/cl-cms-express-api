@@ -430,7 +430,8 @@ section 28.4.
 
 Other middleware's 4xx errors (http-errors style, marked safe to show) keep their status with a generic code:
 `UNAUTHORIZED` for a 401, `FORBIDDEN` 403, `NOT_FOUND` 404, `CONFLICT` 409, `TOO_MANY_REQUESTS` 429 and `CLIENT_ERROR`
-for any other; a 400 is `BAD_REQUEST`, or `MALFORMED_BODY` when the body could not be read.
+for any other; a 400 is `MALFORMED_BODY` when it has no type or one raised while reading the body (aborted, bad
+length, bad compression), and `BAD_REQUEST` otherwise.
 
 The `Error` schema's `code` enum in `docs/openapi.yaml` lists every code in this table and the paragraph above, and
 every feature code: 44 codes
@@ -1995,3 +1996,5 @@ option (`docs/deploy.md`).
   string where its error is built, because the contract test does not see a code passed through a variable.
 - 2026-12-16 — Bernhard Cena — Review of the error codes change (Git Issue #110): 7.2 says the enum also lists the
   generic codes of the paragraph above its table.
+- 2026-12-16 — Bernhard Cena — Review of the error codes change (Git Issue #110): 7.2 says which 400s of other
+  middleware are `MALFORMED_BODY` (no type, or raised while reading the body) and which `BAD_REQUEST`.
