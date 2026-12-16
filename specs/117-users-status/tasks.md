@@ -48,6 +48,8 @@ An independent review of pull request #128 found no defect; each finding adds a 
 - [X] T007 [US1] `src/features/users/__tests__/users.repository.feature`: "Deactivating a user…" checks that
   `findAll` still answers the deactivated row (mock and Postgres). `spec.md`'s analyze answer no longer says the
   contract already checked it.
+- [X] T008 `docs/specs/PRD.md`: R-03 gains a "**Partly built:**" note (the web Users page shows deactivated users
+  once the web half of #117 merges); this branch's change-log line says so. Version stays v0.18.
 
 `UISPEC.md` (API) is unchanged: the API serves no new page; the Users screen belongs to the web repository's UISPEC in
 its own pull request.
