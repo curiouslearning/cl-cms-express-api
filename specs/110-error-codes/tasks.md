@@ -94,6 +94,8 @@ nits. Each becomes a task with its own commit.
 - [X] T011 Update `docs/specs/TESTSPEC.md` after the full gates on `0accb6b` (finding 8): section 42 (the run),
   sections 1 and 31 (T004's outline: 2969 scenario lines, 430 outlines, `contract.feature` 12), trace target PRD
   v0.15; T003's change-log sentence that looked ahead to section 42 is dropped.
+- [X] T012 After the merge of `develop` at `f0b09a8` (documents only), `docs/specs/TESTSPEC.md` section 42 says the run
+  on `0accb6b` stands for the branch's head: outside `docs/specs/` and this folder the tree equals `0accb6b`.
 
 ## Dependencies
 

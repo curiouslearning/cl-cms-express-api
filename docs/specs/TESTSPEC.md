@@ -773,8 +773,10 @@ The post-deploy smoke test and automatic rollback run in cl-cms-infra-tofu (`dep
 The full gates on `110-error-codes` (`0accb6b`: Git Issue #110 on top of `develop` at `9d981a3`, with the independent
 review's fixes) on 2026-12-16, in the gate container (`node:22-bookworm-slim`, Linux) with a throwaway `postgres:16`:
 `npm ci`, then typecheck, lint, `test:coverage` (2 workers), build and `test:db`. All pass, in 52 minutes (`test:db`
-45). The commits before it ran typecheck, lint and the tests of what each touched (fast mode, Bernhard's decision);
-the commit after `0accb6b` changes only this document.
+45). The commits before it ran typecheck, lint and the tests of what each touched (fast mode, Bernhard's decision).
+The commits after it change only documents: this document's sections 1, 31 and 42, and the merge of `develop` at
+`f0b09a8` (Git Issue #113's tool count in the PRD, the DEVSPEC and this document). No test reads them, and outside
+`docs/specs/` and `specs/110-error-codes/` the tree equals `0accb6b`, so this run stands for the branch's head.
 
 | Measure | `npm run test:coverage` | `npm run test:db` |
 |---|---|---|
@@ -908,3 +910,5 @@ Skipped or focused tests (`.skip`, `.only`) and placeholder scenarios are blocke
   codes branch (Git Issue #110): both sides' changes kept (the R-38 row's 56 tools; sections 1, 31 and 42 of #110);
   v0.25, one above both sides' v0.24; the trace targets cite PRD v0.16 and DEVSPEC v0.23. `develop` changed no feature
   file, so section 1's counts stand.
+- 2026-12-16 — Bernhard Cena — Error codes in the contract (Git Issue #110): section 42 says the full run on `0accb6b`
+  stands for the branch after the merge of `develop`, which changed only documents no test reads.
