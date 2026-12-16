@@ -60,3 +60,35 @@ Feature: Users service
     And "editor@curiouslearning.org" should be deactivated at "2026-12-14T10:00:00.000Z" by "b1000000-0000-4000-8000-000000000001"
     And the clean-up failure for "editor@curiouslearning.org" should have been reported
     And the allowlist should be "admin@curiouslearning.org, contributor@curiouslearning.org"
+
+  Scenario: Every user, active or deactivated, with their status (#117)
+    Given the clock reads "2026-12-16T09:00:00.000Z"
+    And "editor@curiouslearning.org" has been removed
+    When the admin lists the users with the status "all"
+    Then the list should be "admin@curiouslearning.org active, contributor@curiouslearning.org active, editor@curiouslearning.org deactivated at 2026-12-16T09:00:00.000Z"
+
+  Scenario: Only the deactivated users (#117)
+    Given the clock reads "2026-12-16T09:00:00.000Z"
+    And "editor@curiouslearning.org" has been removed
+    When the admin lists the users with the status "deactivated"
+    Then the list should be "editor@curiouslearning.org deactivated at 2026-12-16T09:00:00.000Z"
+
+  Scenario: Without a status the list is the active users, as before (#117)
+    Given "editor@curiouslearning.org" has been removed
+    When the admin lists the users
+    Then the list should be "admin@curiouslearning.org active, contributor@curiouslearning.org active"
+
+  Scenario: A removed user who is added again is listed once, active (#117)
+    Given "editor@curiouslearning.org" has been removed
+    And "admin@curiouslearning.org" adds "editor@curiouslearning.org" as a "user"
+    When the admin lists the users with the status "all"
+    Then the list should be "admin@curiouslearning.org active, contributor@curiouslearning.org active, editor@curiouslearning.org active"
+
+  Scenario: A user removed, added again and removed again is listed once, with the latest removal time (#117)
+    Given the clock reads "2026-12-16T09:00:00.000Z"
+    And "editor@curiouslearning.org" has been removed
+    And "admin@curiouslearning.org" adds "editor@curiouslearning.org" as a "user"
+    And the clock reads "2026-12-16T10:00:00.000Z"
+    And "editor@curiouslearning.org" has been removed
+    When the admin lists the users with the status "all"
+    Then the list should be "admin@curiouslearning.org active, contributor@curiouslearning.org active, editor@curiouslearning.org deactivated at 2026-12-16T10:00:00.000Z"
