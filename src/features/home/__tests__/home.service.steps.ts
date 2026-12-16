@@ -218,6 +218,15 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     preview = () => Promise.reject(new AppError(422, code, message));
   });
 
+  given(/^the preview fails with the API error (\d+) "(.*)" "(.*)"$/, (status: string, code: string, message: string) => {
+    preview = () => Promise.reject(new AppError(Number(status), code, message));
+  });
+
+  then(/^the error should be the API error "(.*)"$/, (code: string) => {
+    expect(error).toBeInstanceOf(AppError);
+    expect((error as AppError).code).toBe(code);
+  });
+
   given('the preview fails with an unexpected error', () => {
     preview = () => Promise.reject(new UnexpectedError('boom'));
   });

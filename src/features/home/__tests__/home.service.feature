@@ -128,6 +128,11 @@ Feature: The Home page summary (issue #111)
     Then the publish card's pending part should be null with the error "V2_INVALID_FILE" "A generated file is not valid"
     And 1 app should not be publishable
 
+  Scenario: A server-side API error from the preview is not hidden either
+    Given the preview fails with the API error 503 "STORAGE_UNAVAILABLE" "The content store cannot be reached"
+    When the summary is read and fails
+    Then the error should be the API error "STORAGE_UNAVAILABLE"
+
   Scenario: Any other preview failure is not hidden
     Given the preview fails with an unexpected error
     When the summary is read and fails

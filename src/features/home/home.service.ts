@@ -71,7 +71,10 @@ export function createHomeService<L extends HomeAppList>(deps: HomeDeps<L>): Hom
     );
   };
 
-  /** The preview, or the API error that kept it from answering (as `revisions_get_status` does). */
+  /**
+   * The preview, or the client error that kept it from answering (the documented 422 `V2_INVALID_FILE`), as
+   * `revisions_get_status` does. A server-side error (5xx, an `AppError` or not) fails the summary.
+   */
   const pending = async (): Promise<Pick<HomePublish, 'pending' | 'pendingError'>> => {
     try {
       const { comparedTo, summary, anythingToPublish, changes } = await deps.preview();
@@ -85,7 +88,7 @@ export function createHomeService<L extends HomeAppList>(deps: HomeDeps<L>): Hom
         pendingError: null,
       };
     } catch (error: unknown) {
-      if (error instanceof AppError) return { pending: null, pendingError: { code: error.code, message: error.message } };
+      if (error instanceof AppError && error.status < 500) return { pending: null, pendingError: { code: error.code, message: error.message } };
       throw error;
     }
   };

@@ -57,7 +57,7 @@ one commit; behaviour changes write their scenarios first and see them fail.
   answered with what could be read: `library` null, or its visible apps counted as `checkFailed` and listed in
   `attention.shortChecks` with a fixed message; the row's `failed` lists the parts (`library`, `checks`); the error is
   logged (new `logger` port). Service and API scenarios; `docs/openapi.yaml`, DEVSPEC section 38 and `spec.md`.
-- [ ] T008 (finding 3) Only a preview's client error (status below 500, the documented 422 `V2_INVALID_FILE`) becomes
+- [X] T008 (finding 3) Only a preview's client error (status below 500, the documented 422 `V2_INVALID_FILE`) becomes
   `pendingError`; a 5xx `AppError` fails the summary. Service scenario; DEVSPEC section 38.
 - [ ] T009 (nit 4) The `src/app.ts` comment on the revisions ports says what they read (`get(number, true)` reads the
   stored JSON an admin-only REST path returns); DEVSPEC section 38 says only a per-language app count is answered.

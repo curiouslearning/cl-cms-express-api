@@ -1978,8 +1978,9 @@ last.
   email, as GET /api/revisions/live), rollbackOf, summary}`; `publish.running`: null or `{number, startedBy,
   startedAt}`; `publish.pending`: the preview's `{comparedTo, summary, anythingToPublish, changes}` with each change
   reduced to `{langCode, change, reason, apps}` (`apps` = the number of its app changes), or null with
-  `publish.pendingError {code, message}` when the preview answers an `AppError` (422 `V2_INVALID_FILE`), as
-  `revisions_get_status` does; any other error propagates (500).
+  `publish.pendingError {code, message}` when the preview answers a client error (an `AppError` below 500: the 422
+  `V2_INVALID_FILE`), as `revisions_get_status` does; any other error, a 5xx `AppError` included, propagates (review
+  of pull request #126).
 - `languages`: one row per language that is not retired, in code order (root collation): `{code, displayName,
   status, library {items, missingAudio} (the five game types), uiText {total, approved, draft, missing, outOfDate} or
   null (English, or a language the audit leaves out), apps {published, total}, checks {complete, warnings, blocking,

@@ -308,7 +308,7 @@ paths:
         an Active language that cannot be published, with their problems; visible apps whose library check is short
         (`blocking`) or could not run (`check-failed`); languages with missing or out-of-date UI text; the publish card
         (the live revision with the email of the person who published it, a running publish, and what a Publish now
-        would change, or the preview's error); and one readiness row per language that is not retired, in code order.
+        would change, or the preview's client error such as 422 V2_INVALID_FILE; a server-side error fails the request); and one readiness row per language that is not retired, in code order.
         Apps published are the apps in the language's file of the live revision. Writes nothing; every signed-in role.
       x-roles: [admin, user, contributor]
       responses:
