@@ -359,3 +359,7 @@ relevant sections of [`docs/specs/`](docs/specs/) first and update them in the s
 its GitHub issue's number (constitution, "Living Specs (SDAD) and Spec Kit"). Work branches are cut from `develop` and
 their pull requests target `develop`; only `develop` is merged into `main` (constitution, "Development Workflow &
 Quality Gates").
+
+## Licence
+
+MIT. See [LICENSE](LICENSE).

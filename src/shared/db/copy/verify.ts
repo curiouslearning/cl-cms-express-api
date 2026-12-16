@@ -21,7 +21,10 @@ export interface VerifyTarget {
   stores: Stores;
   /** The target's API base from `--api-base` (Git Issue #105, finding (a)); undefined when not given. */
   apiBase: string | undefined;
-  /** PUBLIC_API_BASE of the target's settings: used only on an unmarked target (review of #106). */
+  /**
+   * PUBLIC_API_BASE of the target's settings: the base on an unmarked target without `--api-base` (review of #106);
+   * on any target, an `--api-base` that is not this base is refused (review nits).
+   */
   settingsApiBase?: string | undefined;
   /** The target database's deployment marker. */
   deployment: string | null;

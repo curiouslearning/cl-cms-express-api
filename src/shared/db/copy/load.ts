@@ -3,17 +3,18 @@ import { ObjectExistsError, type ObjectStore, type StoredObject } from '@/shared
 import { DB_EXIT, DbCommandError } from '../exit-codes';
 import { checkBundle, readBundleFile, readTableRows, sha256Hex, type BundleFile, type StoreName } from './bundle';
 import { MOVED_TABLES } from './copy-plan';
-import { apiBaseLine, rebaseResolved, resolvedUrls } from './api-base';
-import { checkTargetStores, storeLines, type BucketFlags, type Stores } from './stores';
+import { apiBaseLine, hasUserInfo, rebaseResolved, resolvedUrls, sameApiBase, sameApiBaseAnyScheme } from './api-base';
+import { checkTargetStores, storeLines, type BucketFlags, type StoreDescription, type Stores } from './stores';
 import type { CopyTables, CopyTablesWriter, Row } from './tables';
 
 /**
  * `copy-load` (spec 084 Story 2, contracts/copy-cli.md): loads a bundle into an empty target. A dry run unless `apply`.
- * Every check runs before anything is written, in this order: the bundle's checksums (1), the target's deployment
- * marker against `--deployment` (5), the bundle's own source deployment (5), the target's stores (5, Git Issue #105),
- * the schema head (7), an empty target (8),
- * no conflicting file (8). The apply then writes the files (create-only), outside any transaction, and then the rows
- * and the counters in one transaction holding the copy lock; a failure rolls every row back (Git Issue #105 (f)).
+ * Every check runs before anything is written, in this order: the flags (2), the target's deployment marker against
+ * `--deployment` (5) and the target's schema at this image's head (6, 7), both in `copy-commands.ts`; then here the
+ * bundle's checksums and table list (1), the bundle's own source deployment (5), the target's stores (5, Git Issue
+ * #105), the target's API base (5, then 2), the target's head equal to the bundle's (7), an empty target (8), no
+ * conflicting file (8). The apply then writes the files (create-only), outside any transaction, and then the rows and
+ * the counters in one transaction holding the copy lock; a failure rolls every row back (Git Issue #105 (f)).
  */
 
 export interface LoadTarget {
@@ -24,7 +25,10 @@ export interface LoadTarget {
   stores: Stores;
   /** The target's API base from `--api-base` (Git Issue #105, finding (a)); undefined when not given. */
   apiBase: string | undefined;
-  /** PUBLIC_API_BASE of the target's settings: used only on an unmarked target (review of #106). */
+  /**
+   * PUBLIC_API_BASE of the target's settings: the base on an unmarked target without `--api-base` (review of #106);
+   * on any target, an `--api-base` that is not this base is refused (review nits).
+   */
   settingsApiBase?: string | undefined;
   /** The target database's deployment marker (null when unmarked). */
   deployment: string | null;
@@ -71,15 +75,17 @@ const cacheControlOf = (store: StoreName): string | undefined => (store === 'con
 
 /**
  * Why a file already in a target store is not the bundle's (review of #106), or undefined when it is: other bytes,
- * another content type, or another Cache-Control (compared when the driver keeps it; the local driver does not).
+ * another content type, or another Cache-Control. The Cache-Control is compared on every driver but `local` (which
+ * does not keep it), a missing value as none: GCS reports none for an object written without one, so a public file
+ * without the immutable cache time is a conflict (Git Issue #105, review nits).
  */
-function conflictOf(existing: StoredObject, file: BundleFile): string | undefined {
+function conflictOf(existing: StoredObject, file: BundleFile, driver: StoreDescription['driver']): string | undefined {
   const at = `${file.store} ${file.key}`;
   if (sha256Hex(existing.bytes) !== file.sha256) return at;
   if (existing.contentType !== file.contentType) return `${at} (content type ${existing.contentType}, not ${file.contentType})`;
   const expected = cacheControlOf(file.store);
-  if (existing.cacheControl !== undefined && existing.cacheControl !== expected) {
-    return `${at} (Cache-Control ${existing.cacheControl}, not ${expected ?? 'none'})`;
+  if (driver !== 'local' && existing.cacheControl !== expected) {
+    return `${at} (Cache-Control ${existing.cacheControl ?? 'none'}, not ${expected ?? 'none'})`;
   }
   return undefined;
 }
@@ -89,16 +95,33 @@ const notEmptyError = (tables: string[]): DbCommandError =>
 
 /**
  * The target's API base (Git Issue #105, review of #106). A marked target (a deployment) takes it from `--api-base`
- * only; an unmarked one (a trial) may fall back on its settings' PUBLIC_API_BASE. A base equal to the source's is
- * refused (exit 5) when the bundle came from a deployment that is not the target: the target's settings are the
- * source's, or the operator copied the wrong value.
+ * only; an unmarked one (a trial) may fall back on its settings' PUBLIC_API_BASE. Refused (exit 5):
+ * - an `--api-base` that is not the target's PUBLIC_API_BASE when that is set, marked target or not: the documents
+ *   would point at a base the target's API does not serve, or its settings are wrong (review nits);
+ * - a base equal to the source's when the bundle came from a deployment that is not the target: the target's
+ *   settings are the source's, or the operator copied the wrong value.
+ * Bases are compared with `sameApiBase` (scheme, host and default port normalised; review of #108); the source's base
+ * is refused under either scheme. When PUBLIC_API_BASE is set, its spelling is the one returned and written, as the
+ * target's API writes it, whatever spelling `--api-base` used (second review of #108). An `--api-base` with a user name
+ * or password is refused first (exit 2), so credentials never reach a document or a message (third review of #108).
  */
 export function targetApiBase(
   source: { deployment: string | null; apiBase: string | null },
   target: { deployment: string | null; apiBase: string | undefined; settingsApiBase?: string | undefined },
 ): string | undefined {
-  const base = target.apiBase ?? (target.deployment === null ? target.settingsApiBase : undefined);
-  if (base !== undefined && source.deployment !== null && source.deployment !== target.deployment && base === source.apiBase) {
+  // First, so no message below can show a user name or password (third review of #108); the command refuses it earlier.
+  if (target.apiBase !== undefined && hasUserInfo(target.apiBase)) {
+    throw new DbCommandError('--api-base must not carry a user name or password; nothing was written', DB_EXIT.usage);
+  }
+  if (target.apiBase !== undefined && target.settingsApiBase !== undefined && !sameApiBase(target.apiBase, target.settingsApiBase)) {
+    throw new DbCommandError(
+      `--api-base ${target.apiBase} is not the target's PUBLIC_API_BASE ${target.settingsApiBase}: give the same base in both, or correct the target's settings; nothing was written`,
+      DB_EXIT.deployment,
+    );
+  }
+  const base =
+    target.apiBase === undefined ? (target.deployment === null ? target.settingsApiBase : undefined) : (target.settingsApiBase ?? target.apiBase);
+  if (base !== undefined && source.deployment !== null && source.deployment !== target.deployment && source.apiBase !== null && sameApiBaseAnyScheme(base, source.apiBase)) {
     throw new DbCommandError(
       `the target's API base ${base} is the API base of the source deployment "${source.deployment}": give the target's own base with --api-base; nothing was written`,
       DB_EXIT.deployment,
@@ -169,7 +192,7 @@ export async function loadContent({ bundleDir, target, deployment, buckets, conf
       toWrite.push(file);
       continue;
     }
-    const conflict = conflictOf(existing, file);
+    const conflict = conflictOf(existing, file, target.stores[file.store].driver);
     if (conflict === undefined) present += 1;
     else conflicts.push(conflict);
   }
@@ -204,7 +227,7 @@ export async function loadContent({ bundleDir, target, deployment, buckets, conf
       }
       // Another writer put the key since the checks: the same file is as good as ours, any other stops the load.
       const existing = await stores[file.store].get(file.key);
-      const conflict = existing === undefined ? `${file.store} ${file.key}` : conflictOf(existing, file);
+      const conflict = existing === undefined ? `${file.store} ${file.key}` : conflictOf(existing, file, target.stores[file.store].driver);
       if (conflict !== undefined) {
         throw refused(`the target store got a different file while the load ran: ${conflict}; no row was written; ${stay()}`);
       }

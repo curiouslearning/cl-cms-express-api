@@ -95,14 +95,21 @@ const envShape = z.object({
   CORS_ORIGINS: csv,
   /**
    * Where the API is reachable from outside (e.g. https://cms-api.example.org): the base of the public content URLs
-   * (spec 010). Empty means unset: the request's origin is used. Trailing slashes are removed.
+   * (spec 010). Empty means unset: the request's origin is used. Trailing slashes are removed. No query, fragment, user
+   * name or password (Git Issue #105, third review of #108).
    */
   PUBLIC_API_BASE: z
     .string()
     .trim()
     .optional()
     .transform((value) => (value === undefined || value === '' ? undefined : value.replace(/\/+$/, '')))
-    .refine((value) => value === undefined || isHttpUrl(value), 'must be an absolute http(s) URL, e.g. https://cms-api.example.org'),
+    .refine((value) => value === undefined || isHttpUrl(value), 'must be an absolute http(s) URL, e.g. https://cms-api.example.org')
+    // As CONTENT_PUBLIC_BASE_URL (Git Issue #105, third review of #108): every public URL starts with it.
+    .refine((value) => value === undefined || !isHttpUrl(value) || !/[?#]/.test(value), 'must have no query or fragment')
+    .refine(
+      (value) => value === undefined || !isHttpUrl(value) || !hasCredentials(value),
+      'must not contain a user name or password: it would leak into every public URL',
+    ),
   /** Express `trust proxy` hop count (1 behind a single load balancer such as Cloud Run). */
   TRUST_PROXY: z.coerce.number().int().min(0).default(0),
   /** `mock` (development) or `firebase` (Google sign-in through Firebase Authentication, spec 012). */

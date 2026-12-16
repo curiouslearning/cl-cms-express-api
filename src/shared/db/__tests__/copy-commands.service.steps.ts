@@ -72,6 +72,11 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     expect((error as Error).message).toContain(text);
   });
 
+  then(/^the parse failure should not mention "(.*)"$/, (text: string) => {
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).not.toContain(text);
+  });
+
   then(/^the db commands "(.*)" should exist, not local-only, with the object store$/, (names: string) => {
     for (const name of names.split(', ')) {
       expect(DB_COMMANDS[name]).toMatchObject({ local: false, objects: true });

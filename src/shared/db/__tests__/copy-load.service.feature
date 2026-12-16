@@ -216,6 +216,21 @@ Feature: Load a bundle into another environment, dry run first (spec 084 Story 2
     When I load the bundle with --deployment "prod"
     Then the load should fail with exit code 8 naming "content static/icons/c-fr.png (Cache-Control no-store, not public, max-age=31536000, immutable)"
 
+  Scenario: A public file already there with the same bytes but no Cache-Control is a conflict on GCS (Git Issue #105, review nits)
+    Given the target content store already holds "static/icons/c-fr.png" with the same bytes and no Cache-Control
+    When I load the bundle with --deployment "prod"
+    Then the load should fail with exit code 8 naming "content static/icons/c-fr.png (Cache-Control none, not public, max-age=31536000, immutable)"
+    And the target tables should be empty
+
+  Scenario: A local store does not compare Cache-Control (Git Issue #105, review nits)
+    Given the bundle was exported from local folders
+    And the target is not marked
+    And the target's stores are "local data/objects, local data/content"
+    And the target content store already holds "static/icons/c-fr.png" with the same bytes and the Cache-Control "no-store"
+    When I apply the bundle without --deployment and the bucket flags ""
+    Then the load should succeed
+    And the report should say "1 already present"
+
   Scenario: A file another writer put meanwhile with the same bytes but another content type stops the load (Git Issue #105, review of #106)
     Given another writer puts the same bytes with the content type "text/plain" at "words/w-fr/audio.mp3" just before the load writes it
     When I apply the bundle with --deployment "prod"
@@ -228,3 +243,49 @@ Feature: Load a bundle into another environment, dry run first (spec 084 Story 2
     When I apply the bundle without --deployment and the bucket flags ""
     Then the load should fail with exit code 5 naming "the uploads store is the local folder data/objects but the bundle's uploads files came from the GCS bucket cms-test-files"
     And the target tables should be empty
+
+  Scenario: An --api-base that is not the target's PUBLIC_API_BASE is refused on a marked target (Git Issue #105, review nits)
+    Given the target's settings name the API base "https://other.example.org"
+    When I load the bundle with --deployment "prod"
+    Then the load should fail with exit code 5 naming "--api-base https://prod.example.org is not the target's PUBLIC_API_BASE https://other.example.org"
+    And the target should be untouched
+
+  Scenario: An --api-base that is not the target's PUBLIC_API_BASE is refused on an unmarked target too (Git Issue #105, review nits)
+    Given the target is not marked
+    And the target's settings name the API base "https://other.example.org"
+    When I apply the bundle without --deployment and the bucket flags "--uploads-bucket cms-prod-files --content-bucket cms-prod-content"
+    Then the load should fail with exit code 5 naming "--api-base https://prod.example.org is not the target's PUBLIC_API_BASE https://other.example.org"
+    And the target should be untouched
+
+  Scenario Outline: The source's API base is refused whatever the case of its host or an explicit default port (Git Issue #105, review of #108)
+    Given the target's API base is "<base>"
+    When I load the bundle with --deployment "prod"
+    Then the load should fail with exit code 5 naming "is the API base of the source deployment"
+    And the target should be untouched
+
+    Examples:
+      | base                         |
+      | https://TEST.example.org     |
+      | https://test.example.org:443 |
+      | HTTPS://Test.Example.org     |
+      | http://test.example.org      |
+
+  Scenario: An --api-base that differs from PUBLIC_API_BASE only in the case of its host passes, and the settings' spelling is written (Git Issue #105, review of #108)
+    Given the target's settings name the API base "https://PROD.example.org"
+    When I load the bundle with --deployment "prod"
+    Then the load should succeed as a dry run
+    And the report should say "api base: https://test.example.org -> https://PROD.example.org, 1 resolved document(s) rebased"
+
+  Scenario: An --api-base with a user name or password is refused even when PUBLIC_API_BASE is set, without showing them (Git Issue #105, third review of #108)
+    Given the target's API base is "https://admin:pw@prod.example.org"
+    And the target's settings name the API base "https://other.example.org"
+    When I apply the bundle with --deployment "prod"
+    Then the load should fail with exit code 2 naming "--api-base must not carry a user name or password"
+    And the failure should not mention "admin:pw"
+    And the target should be untouched
+
+  Scenario: Without PUBLIC_API_BASE, an --api-base with a user name or password is refused (Git Issue #105, second review of #108)
+    Given the target's API base is "https://admin:pw@prod.example.org"
+    When I load the bundle with --deployment "prod"
+    Then the load should fail with exit code 2 naming "--api-base must not carry a user name or password"
+    And the target should be untouched

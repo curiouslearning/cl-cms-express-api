@@ -105,8 +105,44 @@ from `--api-base <url>`, or from `PUBLIC_API_BASE` in its settings:
 - the verify expects the documents as the load wrote them, so give it the target's base too.
 
 On a **marked** target the load and the verify take the target's base from `--api-base` only (`PUBLIC_API_BASE` is
-not used; exit 2 names the flag), and a base equal to the bundle's source base is refused (exit 5) when the bundle
-came from another deployment. An unmarked target (a trial) may take it from `PUBLIC_API_BASE`.
+not used in its place; exit 2 names the flag), and a base equal to the bundle's source base is refused (exit 5) when
+the bundle came from another deployment. An unmarked target (a trial) may take it from `PUBLIC_API_BASE`. On any
+target, an `--api-base` that is not the target's `PUBLIC_API_BASE`, when that is set, is refused (exit 5, naming
+both): the documents would point at a base the target's API does not serve, or its settings are wrong. Settle which
+is right before running again.
+
+Both refusals compare bases as URLs: the scheme and host in any case, the scheme's default port (`:443` for
+`https`, `:80` for `http`) written or not, and trailing `/` removed, are the same base; the path keeps its case, and
+`http` and `https` are different bases, except in the refusal of the source's base, which refuses the source's
+host, port and path under either scheme. So `https://TEST.example.org:443/` and `http://test.example.org` are both
+refused as test's base `https://test.example.org`.
+
+The base written is the one the target's API writes. When `PUBLIC_API_BASE` is set, the load and the verify write
+and expect its spelling, whatever spelling `--api-base` used (`--api-base https://PROD.example.org` with
+`PUBLIC_API_BASE=https://prod.example.org` writes `https://prod.example.org`), so a load and a verify typed
+differently agree. Without `PUBLIC_API_BASE`, `--api-base` is written as given (trailing `/` removed).
+`--api-base` follows `PUBLIC_API_BASE`'s rules: an absolute http(s) URL with no query, fragment, user name or
+password; anything else is a usage error (exit 2) with the flags, and the message shows a user name and password as
+`***`, so they reach neither a document nor a report. The rewrite itself is exact: the URLs the API made start with
+its base byte for byte (the export checks it).
+
+**Links the editor typed** under the source's base (a `...Url` value in a document's `data` that is the base or
+starts with it, for example a link to a test page) are copied unchanged: the copy cannot tell whether the editor
+meant the source. The export lists each one as a warning line,
+`warning: typed link under the source's API base, copied unchanged: <version> <path>: <url>`, counts them on its
+last line (`..., <n> missing, <n> typed link warning(s)`), and still exits 0.
+
+What the scan covers: the string value of every key ending in `Url`, at any depth, in the `data` of every gameplay
+document version the bundle keeps (excluded languages left out). A value is under the base when, compared as URLs,
+it is the base or the base followed by `/`, `?` or `#`: the host in any case and the scheme's default port written
+or not (`https://TEST.example.org:443/x` is under `https://test.example.org`). What it does not cover, so check by
+hand if they matter: a link with the other scheme (`http://` when the base is `https://`), keys that do not end in
+`Url` (for example `link` or `href`), a link inside a longer text (a sentence or HTML in a `text` value), values
+that do not parse as URLs, the resolved documents' API-made URLs (the load rewrites those), and every other table
+(`app_contents.data` mirrors the version in force, so its links are the version's).
+For each listed link, decide whether it should point at the target. If it should, have an editor change it on the
+target after the load and before Publish (or on the source before the export); if it should keep pointing at the
+source, leave it. Keep the list with the cutover record, with the decision for each link.
 
 The reference fingerprints are computed without a base, so they do not change.
 
@@ -115,10 +151,13 @@ The reference fingerprints are computed without a base, so they do not change.
 `db copy-export --out <dir> [--exclude-language <code>]... [--allow-missing] [--api-base <url>]`
 
 Reads only. It reads the schema head, the deployment marker and every moved table in one read-only, repeatable-read
-transaction (one snapshot, timestamps in UTC), then the files. Refuses an `--out` folder that is not empty (2), an excluded code that is not a language (2), and a schema
-that is not at this image's head (6 or 7). A file that a moved row points to but the store does not have stops the
+transaction (one snapshot, timestamps in UTC), then the files. Refuses, in this order, an `--out` folder that is not
+empty (2), a schema that is not at this image's head (6 or 7, read inside the snapshot), and an excluded code that is
+not a language (2). A file that a moved row points to but the store does not have stops the
 export (1) and lists it, unless `--allow-missing`; then the bundle lists it and the verify report shows it. An item
-whose row says its pack is extracted but whose `manifest.json` is gone counts as missing.
+whose row says its pack is extracted but whose `manifest.json` is gone counts as missing. Typed links under the
+source's API base are listed as `warning:` lines before the last line (see "The API base in gameplay documents");
+they do not change the exit code.
 
 ## copy-load
 
@@ -128,23 +167,25 @@ whose row says its pack is extracted but whose `manifest.json` is gone counts as
 
 | Check | Exit |
 |---|---|
-| flags | 2 |
+| flags, `--api-base` included (an absolute http(s) URL without query, fragment, user name or password) | 2 |
 | `--deployment` names the target's marker (a marked database needs it; an unmarked one refuses it, and the message asks whether it is the right database or not migrated yet, since `migrate` writes the marker) | 5 |
+| the settings load: the content store settings, then `PUBLIC_API_BASE` (an invalid value stops the load here, `Invalid environment configuration`, even when `--api-base` is given; the database and uploads store settings load earlier, before the flags) | 1 |
 | the target's schema is at this image's head | 6, 7 |
 | `bundle.json` valid, every table and file checksum matches | 1 |
 | the target is not the deployment the bundle came from | 5 |
 | the stores are the ones meant for the target: a marked database (a deployment) may not use the `local` driver, and no target may use it for a store the bundle's source kept in GCS (so a production database migrated without `CMS_DEPLOYMENT` is still protected; a local-to-local trial still works); with the `gcs` driver `--uploads-bucket` and `--content-bucket` must be given and equal `GCS_CMS_BUCKET` and `GCS_CONTENT_BUCKET`; with `local` they are refused; neither bucket may be one the bundle came from | 5 |
-| the target's API base is not the source deployment's | 5 |
+| `--api-base` is the target's `PUBLIC_API_BASE` when that is set; the target's API base is not the source deployment's, under either scheme | 5 |
+| the bundle records the source's API base when its gameplay documents hold resolved URLs (if not, export again) | 1 |
 | the target's API base is known when the bundle's gameplay documents hold resolved URLs: `--api-base` on a marked target, `--api-base` or `PUBLIC_API_BASE` on an unmarked one | 2 |
 | the target's head is the bundle's | 7 |
 | every moved table on the target is empty | 8 |
-| no bundle file is in a target store with other bytes, another content type, or another Cache-Control (compared when the driver keeps it; the local driver does not) | 8 |
+| no bundle file is in a target store with other bytes, another content type, or another Cache-Control (compared on every driver but `local`, which does not keep it; a file with no Cache-Control counts as none, so in a GCS bucket a public file without `public, max-age=31536000, immutable` is a conflict) | 8 |
 
 The dry run stops there and prints what it would write. `--apply` then:
 
 1. writes the files that are not there yet, **before and outside any database transaction**, create-only (public files
    with `public, max-age=31536000, immutable`). A file another writer put meanwhile with the same bytes, content type
-   and Cache-Control counts as present; any other file stops the load (8). A failed file write stops the load (1): no row is written, the files
+   and Cache-Control (by the same rule as above) counts as present; any other file stops the load (8). A failed file write stops the load (1): no row is written, the files
    already written stay and are listed, and a new load skips them;
 2. runs one transaction holding an advisory lock (a second load is refused, exit 1): it checks again that the target
    is empty, inserts the rows (gameplay documents with their API base replaced), and moves the `seq` counters past the

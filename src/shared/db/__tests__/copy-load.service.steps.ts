@@ -173,6 +173,10 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     await target.content.putBytes(key, await readBundleFile(bundle, 'content', key), 'image/png', { cacheControl });
   });
 
+  given(/^the target content store already holds "([^"]*)" with the same bytes and no Cache-Control$/, async (key: string) => {
+    await target.content.putBytes(key, await readBundleFile(bundle, 'content', key), 'image/png');
+  });
+
   given(/^another writer puts the same bytes with the content type "([^"]*)" at "([^"]*)" just before the load writes it$/, async (type: string, key: string) => {
     meanwhile = { key, bytes: await readBundleFile(bundle, 'uploads', key), contentType: type };
   });
@@ -262,6 +266,11 @@ const steps: StepDefinitions = ({ given, when, then }) => {
 
   then(/^the failure should say "(.*)"$/, (text: string) => {
     expect((error as Error).message).toContain(text);
+  });
+
+  then(/^the failure should not mention "(.*)"$/, (text: string) => {
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).not.toContain(text);
   });
 
   then('the load should succeed as a dry run', () => {
