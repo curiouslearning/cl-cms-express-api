@@ -51,7 +51,7 @@ code in the enum, the reverse scenario fails naming it.
 The two stories are one task: the check (US2) cannot be committed green without the codes (US1), and the codes have no
 test without the check.
 
-- [ ] T001 [US1] [US2] In `src/shared/http/__tests__/contract.feature`, replace the scenario "Every error code the
+- [X] T001 [US1] [US2] In `src/shared/http/__tests__/contract.feature`, replace the scenario "Every error code the
   revisions feature answers is in the Error schema's code enum (spec 032)" with "Every error code the API sends is in
   the Error schema's code enum (spec 110)" and "Every code in the Error schema's code enum is one the API sends (spec
   110)", and say in the feature's description that the contract lists exactly the codes the server sends. In

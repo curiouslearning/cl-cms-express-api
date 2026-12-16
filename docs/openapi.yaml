@@ -5813,11 +5813,20 @@ components:
           properties:
             code:
               type: string
+              description: >-
+                Every code the API answers with; the API's contract test checks that it sends no other and that each
+                one listed is sent. `UNAUTHORIZED` (a 401) and `CLIENT_ERROR` (any other 4xx without a code of its
+                own) come only from errors that other middleware raises; the API's own refusals use the other codes,
+                and a missing or invalid credential is `UNAUTHENTICATED`.
               enum: [VALIDATION_ERROR, MALFORMED_JSON, MALFORMED_BODY, BAD_REQUEST, UNAUTHENTICATED, FORBIDDEN, NOT_FOUND, CONFLICT,
                      PAYLOAD_TOO_LARGE, UNSUPPORTED_MEDIA_TYPE, TOO_MANY_REQUESTS, INTERNAL_ERROR,
+                     UNAUTHORIZED, CLIENT_ERROR, SERVICE_UNAVAILABLE, CORRUPT_STATE, REFERENCED, INVALID_TRANSITION,
                      PUBLISH_RUNNING, PUBLISH_TAKEN_OVER, NOTHING_TO_PUBLISH, MISSING_FILES, V2_INVALID_FILE, STORAGE_UNAVAILABLE,
                      PUBLISH_WRITE_FAILED, PUBLISH_INTERRUPTED, PUBLISH_NOT_RECORDED, VERSION_IS_LIVE, ROLLBACK_TARGET_LIVE,
-                     ROLLBACK_TARGET_NOT_PUBLISHED, ENGINE_ALREADY_LINKED]
+                     ROLLBACK_TARGET_NOT_PUBLISHED, ENGINE_ALREADY_LINKED,
+                     CONTENT_INVALID, CONTENT_NOT_RESOLVED, CONTENT_VERSION_MISSING, CONTENT_VERSION_UNKNOWN, IMPORT_FAILED,
+                     SCHEMA_FETCH_FAILED, SCHEMA_DEFINITION_INVALID, SCHEMA_REVISION_UNKNOWN, SCHEMA_REVISION_CONFLICT,
+                     SCHEMA_VERSION_TAKEN, SCHEMA_VERSION_NOT_GREATER, ACTIVATION_BLOCKED, REQUIREMENTS_REVISION_CONFLICT]
             message: { type: string }
             details:
               description: >-

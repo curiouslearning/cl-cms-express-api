@@ -274,28 +274,52 @@ const steps: StepDefinitions = ({ given, then }) => {
     expect(documented().has(`POST ${mountPath}`)).toBe(true);
   });
 
-  // Spec 032 (QA T012): the codes a feature throws must be documented. Scoped to revisions; other features are not
-  // checked here yet.
-  let thrownCodes: string[] = [];
+  // Spec 110 (spec 032's check covered the revisions folder only): the error codes the API sends, read from its
+  // source. A code counts when it is the first string an error's constructor or the error handler's envelope gets,
+  // after an optional status; in the error handler every code written counts, because it also picks codes by status.
+  // Test folders are left out (their helpers make up codes). A code passed as a variable is not seen: OAuthError's
+  // answers are not the envelope. Checking both ways keeps either check from passing on an empty search.
+  const ERROR_HANDLER = 'src/shared/http/error-handler.ts';
+  const CODE_ARGUMENT = /\b(?:super|AppError|CodedConflictError|UnprocessableEntityError|envelope)\(\s*(?:\d{3},\s*)?'([A-Z][A-Z0-9_]+)'/g;
+  const CODE_LITERAL = /'([A-Z][A-Z0-9_]+)'/g;
 
-  then(/^the error codes thrown in "(.*)" should be "(.*)"$/, (folder: string, expected: string) => {
-    const dir = path.resolve(__dirname, '../../../..', folder);
-    const constructor = /(?:super\(\s*(?:\d{3},\s*)?|CodedConflictError\(\s*|UnprocessableEntityError\(\s*)'([A-Z][A-Z0-9_]+)'/g;
+  /** Every `.ts` file under `dir`, in every folder but the `__tests__` ones. */
+  const sourceFiles = (dir: string): string[] =>
+    readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+      const file = path.join(dir, entry.name);
+      if (entry.isDirectory()) return entry.name === '__tests__' ? [] : sourceFiles(file);
+      return entry.name.endsWith('.ts') ? [file] : [];
+    });
+
+  let sentCodes: string[] = [];
+
+  given(/^the error codes the API sends, read from "(.*)" with the tests left out$/, (folder: string) => {
+    const root = path.resolve(__dirname, '../../../..');
     const codes = new Set<string>();
-    for (const name of readdirSync(dir).filter((file) => file.endsWith('.ts'))) {
-      for (const match of readFileSync(path.join(dir, name), 'utf8').matchAll(constructor)) if (match[1]) codes.add(match[1]);
+    for (const file of sourceFiles(path.join(root, folder))) {
+      const pattern = path.relative(root, file).split(path.sep).join('/') === ERROR_HANDLER ? CODE_LITERAL : CODE_ARGUMENT;
+      for (const match of readFileSync(file, 'utf8').matchAll(pattern)) if (match[1]) codes.add(match[1]);
     }
-    thrownCodes = [...codes].sort();
-    expect(thrownCodes).toEqual(expected.split(', '));
+    sentCodes = [...codes].sort();
   });
 
-  then("each of them should be in the Error schema's code enum", () => {
+  /** The `Error` schema's `code` enum. */
+  const errorCodeEnum = (): unknown[] => {
     const doc = contract as unknown as Record<string, unknown>;
     const at = (value: unknown, key: string): unknown => (isRecord(value) ? value[key] : undefined);
     const errorProperties = at(at(at(at(at(at(doc['components'], 'schemas'), 'Error'), 'properties'), 'error'), 'properties'), 'code');
     const documented = at(errorProperties, 'enum');
     if (!Array.isArray(documented)) throw new Error('The Error schema has no code enum');
-    expect(thrownCodes.filter((code) => !documented.includes(code))).toEqual([]);
+    return documented;
+  };
+
+  then("each of them should be in the Error schema's code enum", () => {
+    const documented = errorCodeEnum();
+    expect(sentCodes.filter((code) => !documented.includes(code))).toEqual([]);
+  });
+
+  then("every code in the Error schema's code enum should be one of them", () => {
+    expect(errorCodeEnum().filter((code) => typeof code !== 'string' || !sentCodes.includes(code))).toEqual([]);
   });
 
   then('every operation should declare its roles', () => {
