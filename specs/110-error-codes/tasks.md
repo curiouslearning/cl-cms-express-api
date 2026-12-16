@@ -64,7 +64,7 @@ test without the check.
 
 ## Phase 4: Living documents
 
-- [ ] T002 [US2] `docs/specs/DEVSPEC.md`: 6.2's sentence on the contract test names the error codes (both ways); 7.2
+- [X] T002 [US2] `docs/specs/DEVSPEC.md`: 6.2's sentence on the contract test names the error codes (both ways); 7.2
   says the `Error` schema's enum lists every code in its table and every feature code, and its line on other
   middleware's 4xx names each generic code by status; Status, Last updated, trace targets, change-log line.
 - [ ] T003 [US2] `docs/specs/TESTSPEC.md`: section 31's row for `contract.feature` (11 scenarios, 1 outline) and its

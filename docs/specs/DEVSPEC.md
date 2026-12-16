@@ -1,7 +1,7 @@
 # DEVSPEC — Curious Learning CMS (API)
 
-**Status:** v0.21 (half-done writes) · **Last updated:** 2026-12-16
-**Trace targets:** PRD v0.14 (R-01…R-50) · UISPEC v0.1 · TESTSPEC v0.23
+**Status:** v0.22 (error codes in the contract) · **Last updated:** 2026-12-16
+**Trace targets:** PRD v0.14 (R-01…R-50) · UISPEC v0.1 · TESTSPEC v0.24
 
 This document is the source of truth for how the CMS API (`cl-cms-express-api`) behaves: its stack, configuration,
 access model, stored data, every feature's routes and rules, the formats outside systems depend on, and how it is
@@ -274,7 +274,8 @@ checks it stays in step with `env.ts` and `.env.example`.
 | `/api/public/developer-spec` | public | `developer-spec` | Any origin, `Cache-Control: no-cache` |
 
 The contract test (`src/shared/http/__tests__/contract.feature`) fails when this table, each route's security and its
-`x-roles` differ from `docs/openapi.yaml`.
+`x-roles` differ from `docs/openapi.yaml`, and when the `Error` schema's code list and the codes the API sends differ
+(section 7.2).
 
 ### 6.3 Access levels and credentials
 
@@ -427,7 +428,15 @@ section 28.4.
 | 500 | `INTERNAL_ERROR` | Anything unexpected ("Internal server error"); logged with the error |
 | 503 | `SERVICE_UNAVAILABLE` and feature codes | Dependencies down (Google keys, storage), shutdown |
 
-Other http-errors style 4xx keep their status with a generic code (`UNAUTHORIZED`, `CONFLICT`, `CLIENT_ERROR`).
+Other middleware's 4xx errors (http-errors style, marked safe to show) keep their status with a generic code:
+`UNAUTHORIZED` for a 401, `FORBIDDEN` 403, `NOT_FOUND` 404, `CONFLICT` 409, `TOO_MANY_REQUESTS` 429 and `CLIENT_ERROR`
+for any other; a 400 is `BAD_REQUEST`, or `MALFORMED_BODY` when the body could not be read.
+
+The `Error` schema's `code` enum in `docs/openapi.yaml` lists every code in this table and every feature code: 44 codes
+(Git Issue #110). The contract test reads the codes the API sends from its source (every file under `src/` outside the
+`__tests__` folders: the first string an error's constructor or the error handler's `envelope` gets, and every code the
+error handler writes) and fails when a code sent is not listed or a code listed is not sent. MCP tool error codes,
+OAuth error bodies, revision warning codes and a stored revision's error code are not envelope codes and are not in it.
 
 ## 8. Stored data (R-42, R-43, R-44)
 
@@ -1975,3 +1984,6 @@ option (`docs/deploy.md`).
   its own `publicFilesKept` (16.1); the app PATCH with `schema` writes both or neither, and a document PATCH checks
   before it adopts (19.3); 503 `PUBLISH_NOT_RECORDED` when a written publish cannot be recorded (25.1, 25.2). No new
   route, table or tool.
+- 2026-12-16 — Bernhard Cena — Error codes in the contract (Git Issue #110): the `Error` schema's code enum lists all
+  44 codes the API sends, and the contract test checks it both ways against the source (6.2, 7.2); 7.2 names the
+  generic code each status of other middleware's errors gets. No route, table or behaviour changes.
