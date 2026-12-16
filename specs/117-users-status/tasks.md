@@ -50,6 +50,9 @@ An independent review of pull request #128 found no defect; each finding adds a 
   contract already checked it.
 - [X] T008 `docs/specs/PRD.md`: R-03 gains a "**Partly built:**" note (the web Users page shows deactivated users
   once the web half of #117 merges); this branch's change-log line says so. Version stays v0.18.
+- [X] T009 `docs/specs/TESTSPEC.md`: section 1's scenario lines (3003), section 8's counts (64; `users.service` 14)
+  and description, section 42's full gates after the review; this branch's change-log line says so. Version stays
+  v0.27.
 
 `UISPEC.md` (API) is unchanged: the API serves no new page; the Users screen belongs to the web repository's UISPEC in
 its own pull request.

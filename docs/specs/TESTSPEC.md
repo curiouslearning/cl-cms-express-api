@@ -27,7 +27,7 @@ counted the same way (sections 1, 8 and 42).
 | Test runner | Jest 30 with `ts-jest`, scenarios written in Gherkin and bound with `jest-cucumber` 4 |
 | HTTP driver | `supertest` against the whole Express app (`createAppWithCms` in `src/app.ts`) |
 | Feature files | 268 (`src/**/__tests__/*.feature`; none under `test/`): 266, plus 2 from Git Issue #111 |
-| Scenario lines | 3002 (2967 on `develop` at `9d981a3`, plus 2 from Git Issue #110: two scenarios replace one, and one outline of 9 rows; plus 24 from Git Issue #111; plus 9 from Git Issue #117), of which 430 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
+| Scenario lines | 3003 (2967 on `develop` at `9d981a3`, plus 2 from Git Issue #110: two scenarios replace one, and one outline of 9 rows; plus 24 from Git Issue #111; plus 10 from Git Issue #117), of which 430 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
 | Step files | 294 `*.steps.ts`: 254 run in `npm test`, 141 run in `npm run test:db` (some run in both) |
 | Coverage gate | 80% global branches, functions, lines and statements, in both `jest.config.ts` and `jest.db.config.ts` |
 | CI | `.github/workflows/ci.yml`: four check jobs `gates`, `test-db`, `ci-scripts`, `workflows` |
@@ -149,20 +149,22 @@ Sections 7 to 38 list every feature file. Where a table gives a bare file name, 
 Firebase tokens use the test key and fake key server (`test/support/firebase-tokens.ts`); other scenarios sign in with
 the mock strategy (`x-mock-user`).
 
-## 8. Users and the allowlist (R-01, R-02, R-03, R-05) · 63 scenarios [auto]
+## 8. Users and the allowlist (R-01, R-02, R-03, R-05) · 64 scenarios [auto]
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
 | `users.api.feature` | 31 | test, db | R-02, R-03, R-05 |
 | `users.directory.service.feature` | 2 | test | R-03 |
 | `users.repository.feature` | 14 | test, db | R-03 |
-| `users.service.feature` | 13 | test | R-03, R-42 |
+| `users.service.feature` | 14 | test | R-03, R-42 |
 | `users.test-seed.service.feature` | 3 | test | R-01 |
 
 Deactivation on removal, the stable id and re-adding the same email are in `users.api.feature`,
 `users.service.feature` and `users.repository.feature`. The list's `status` filter (Git Issue #117: `all`,
 `deactivated`, the default `active` as before, an unknown value 400, admin only) and each user's `status` and
-`deactivatedAt` are in `users.api.feature` (5 scenarios, also on Postgres) and `users.service.feature` (4).
+`deactivatedAt` are in `users.api.feature` (5 scenarios, also on Postgres; the GET of one user, the POST and the PATCH
+check the two fields too) and `users.service.feature` (5). The repository contract's deactivation scenario checks that
+`findAll` keeps the deactivated row (mock and Postgres).
 
 ## 9. MCP tokens (R-04, R-05) · 38 scenarios [auto]
 
@@ -811,7 +813,10 @@ changes only this document), in the gate container (`node:22-bookworm-slim`, Lin
 (its data directory on a `tmpfs`, `fsync=off`: the Docker disk of the machine filled up on the first try, which failed
 the run, not a test): fast mode at each commit, then the full gates once: typecheck and lint pass; `test:coverage`
 (2 workers) 254 of 254 suites, 4687 of 4687 tests (95.72%, 88.08%, 94.21%, 97.18%); build passes; `test:db` 141 of 141
-suites, 2633 of 2633 tests (96.92%, 87.71%, 96.98%, 98.42%). All pass.
+suites, 2633 of 2633 tests (96.92%, 87.71%, 96.98%, 98.42%). All pass. After the review of pull request #128, at
+`f95cd79` (T009 changes only this document), the same way: fast mode at each commit, then the full gates once:
+typecheck and lint pass; `test:coverage` (2 workers) 254 of 254 suites, 4688 of 4688 tests (95.72%, 88.08%, 94.21%,
+97.18%); build passes; `test:db` 141 of 141 suites, 2633 of 2633 tests (96.92%, 87.71%, 96.98%, 98.42%). All pass.
 
 Coverage threshold: 80% global, all four metrics, in both `test:coverage` and `test:db` (section 6).
 
@@ -952,4 +957,4 @@ the harness seeds the fixtures, whose languages hold content and cannot be delet
 - 2026-12-16 — George Dzavashvili — Home page summary (Git Issue #111, `specs/111-home-summary`): new section 45 for the `home` scenarios (17), the R-51 coverage row, the counts in sections 1 and 42, and `home` among the features with no repository in section 2.
 - 2026-12-16 — George Dzavashvili — Merge of `develop` (Git Issue #110, error codes in the contract) into the Home page summary branch (Git Issue #111): both sides' changes kept (sections 31 and 42 of #110; section 45 and the R-51 row of #111); section 1 counts 268 feature files and 2986 scenario lines of which 430 outlines; v0.26, one above both sides' v0.25; the trace targets cite PRD v0.17 and DEVSPEC v0.24.
 - 2026-12-16 — George Dzavashvili — Review of the Home page summary (pull request #126, Git Issue #111): section 45 counts 24 scenarios (`home.api` 10, `home.service` 14: one language at a time, a language that cannot be read, a 5xx preview error, a draft language, no languages in full); section 1 counts 2993 scenario lines; section 42 gives the full gates after the review.
-- 2026-12-16 — George Dzavashvili — Users list with deactivated users (Git Issue #117, `specs/117-users-status`): section 8 counts 63 scenarios (`users.api` 31, `users.service` 13: the `status` filter, each user's status and removal time); section 1 counts 3002 scenario lines; section 42 gives the branch's full gates.
+- 2026-12-16 — George Dzavashvili — Users list with deactivated users (Git Issue #117, `specs/117-users-status`): section 8 counts 64 scenarios (`users.api` 31, `users.service` 14: the `status` filter, each user's status and removal time, and after the review of #128 a second removal and `findAll` keeping a deactivated row); section 1 counts 3003 scenario lines; section 42 gives the branch's full gates.
