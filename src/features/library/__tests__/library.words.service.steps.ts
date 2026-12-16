@@ -10,6 +10,7 @@ import type { LibraryToolDeps, PhonicsToolPort } from '../mcp/library.tool-suppo
 const ctx: ToolContext = {
   user: { id: 'c2000000-0000-4000-8000-000000000001', email: 'admin@example.org', role: 'admin', credential: 'bearer' },
   role: 'admin',
+  ownerRole: 'admin',
   tokenId: 'token-1',
   permission: 'edit',
   publicBase: 'https://api.example.org',

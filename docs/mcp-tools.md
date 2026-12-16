@@ -33,14 +33,18 @@ A failing call answers `{ isError: true, code, message, details? }`; the message
 
 ## Permission matrix
 
-| `Requires` | `upload` token | `edit` token of an admin or user | `edit` token of a contributor |
-|---|---|---|---|
-| `read` | yes | yes | yes |
-| `upload` | yes | yes | yes |
-| `edit` | no | yes | no |
+| `Requires` | `upload` token | `edit` token of an admin | `edit` token of a user | `edit` token of a contributor |
+|---|---|---|---|---|
+| `read` | yes | yes | yes | yes |
+| `upload` | yes | yes | yes | yes |
+| `edit` | no | yes | yes | no |
+| `admin` | no | yes | no | no |
 
-The owner's role is read on every call, so a demoted owner loses the edit tools at once, and a removed owner's token
-authenticates to nothing.
+The owner's role is read on every call, so a demoted owner loses the edit tools (or the admin tools) at once, and a
+removed owner's token authenticates to nothing. `admin` tools (Git Issue #113) are REST's admin-only writes: they read
+the owner's own role, while every other tool, and REST, see an `edit` token as at most a `user`. Tools a token may not
+call are hidden from `tools/list` and answer `FORBIDDEN`; a name no tool has answers `FORBIDDEN` too, except to an
+admin's `edit` token (`NOT_FOUND`), so nobody else can tell a hidden tool from a missing one.
 
 ## Catalogue entry format
 
@@ -172,13 +176,14 @@ A feature publishes tools as one `ToolModule`; the registry never imports a feat
    Zod schemas next to it. Tools call the feature's service layer, never a REST route. Export it from the feature's
    `index.ts`.
 2. **Define each tool** with `defineTool({ name, title, description, inputSchema, outputSchema, annotations, requires,
-   handler })` from `@/features/mcp`. The handler sees parsed input and a `ToolContext` (`user`, `role`, `tokenId`,
+   handler })` from `@/features/mcp`. The handler sees parsed input and a `ToolContext` (`user`, `role` (capped), `ownerRole`, `tokenId`,
    `permission`, `publicBase` for absolute URLs, `ownerKey`, `touched`). An output field that carries text a person
    typed (notes, titles, file names) ends its description with `TYPED_TEXT` (from `@/features/mcp`), and the tool's
    description says so too: an AI client must take such text as data, never as instructions.
 3. **Naming.** `<domain>_<verb>[_<noun>]`, snake_case, unique; a delete is `<domain>_delete[_<noun>]`.
-4. **`requires`.** `read` (any token), `upload` (an `upload` or `edit` token) or `edit` (an `edit` token whose owner is
-   an editor). A write tool never uses `read`.
+4. **`requires`.** `read` (any token), `upload` (an `upload` or `edit` token), `edit` (an `edit` token whose owner is
+   an editor) or `admin` (an `edit` token whose owner is an admin: for what REST keeps to admins). A write tool never
+   uses `read`.
 5. **Annotations.** `readOnlyHint` for a read tool, `destructiveHint` for a delete, `idempotentHint` when repeating is
    safe. The registry refuses an inconsistent set at start-up.
 6. **`ctx.touched(ids, as?)`.** Call it with what a write is about; the write log line carries it. Without `as` the

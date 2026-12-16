@@ -19,7 +19,7 @@ export function parseCatalogue(markdown: string): Map<string, CatalogueEntry> {
   headings.forEach((heading, i) => {
     const body = markdown.slice(heading.index + heading[0].length, headings[i + 1]?.index ?? markdown.length);
     entries.set(heading[1] as string, {
-      requires: /^- \*\*Requires\*\*: `(read|upload|edit)`\s*$/m.exec(body)?.[1],
+      requires: /^- \*\*Requires\*\*: `(read|upload|edit|admin)`\s*$/m.exec(body)?.[1],
       annotations: /^- \*\*Annotations\*\*: (readOnly=(?:true|false), destructive=(?:true|false), idempotent=(?:true|false))\s*$/m.exec(body)?.[1],
     });
   });

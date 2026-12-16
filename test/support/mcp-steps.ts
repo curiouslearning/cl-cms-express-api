@@ -120,7 +120,7 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
     await ctx.repositories.users.deactivate(ownerEmail, { at: new Date(), by: MOCK_USER_IDS.admin });
   });
 
-  given(/^a probe tool "(.*)" that requires "(read|upload|edit)" and echoes its input$/, (name: string, requires: 'read' | 'upload' | 'edit') => {
+  given(/^a probe tool "(.*)" that requires "(read|upload|edit|admin)" and echoes its input$/, (name: string, requires: 'read' | 'upload' | 'edit' | 'admin') => {
     registerProbeTool(ctx, name, requires);
   });
 
@@ -537,18 +537,30 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
   // ---- Over every registered tool (spec 021, T027): the matrix is read from `registry.tools()`, never listed by hand. ----
   const registered = (): string[] => ctx.mcp.tools().map((tool) => tool.name).sort();
   /** What any token may call: the `read` and `upload` tools (CLT-159 added the first `upload` ones). */
-  const registeredReadsAndUploads = (): string[] => ctx.mcp.tools().filter((tool) => tool.requires !== 'edit').map((tool) => tool.name).sort();
+  const registeredReadsAndUploads = (): string[] =>
+    ctx.mcp.tools().filter((tool) => tool.requires === 'read' || tool.requires === 'upload').map((tool) => tool.name).sort();
 
-  then(/^the listed tools are (all the registered tools|exactly the registered read and upload tools)$/, (which: string) => {
-    expect((listed ?? []).map((t) => t.name).sort()).toEqual(which === 'all the registered tools' ? registered() : registeredReadsAndUploads());
+  /** Git Issue #113: what an editor who is not an admin may call: every tool but the `admin` ones. */
+  const registeredButAdmin = (): string[] => ctx.mcp.tools().filter((tool) => tool.requires !== 'admin').map((tool) => tool.name).sort();
+  const LISTS: Record<string, () => string[]> = {
+    'all the registered tools': registered,
+    'all the registered tools but the admin tools': registeredButAdmin,
+    'exactly the registered read and upload tools': registeredReadsAndUploads,
+  };
+
+  then(/^the listed tools are (all the registered tools|all the registered tools but the admin tools|exactly the registered read and upload tools)$/, (which: string) => {
+    expect((listed ?? []).map((t) => t.name).sort()).toEqual(LISTS[which]?.());
   });
 
-  then('every registered edit tool is refused with FORBIDDEN', async () => {
+  then(/^every registered (edit|admin) tool is refused with FORBIDDEN$/, async (level: string) => {
     const c = await authenticate();
     expect(c).not.toBeNull();
+    // At least one tool of the level exists, or the check would pass on nothing.
+    expect(ctx.mcp.tools().some((t) => t.requires === level)).toBe(true);
     const refused: string[] = [];
-    // `upload` tools are callable by every token; only `edit` tools are refused to an upload token or a contributor.
-    for (const tool of ctx.mcp.tools().filter((t) => t.requires === 'edit')) {
+    // `upload` tools are callable by every token; `edit` tools are refused to an upload token or a contributor, and
+    // `admin` tools to everyone but an admin's edit token.
+    for (const tool of ctx.mcp.tools().filter((t) => t.requires === level)) {
       const answer = c ? await ctx.mcp.callTool(c, tool.name, {}) : undefined;
       if (!(answer && answer.isError === true && answer.code === 'FORBIDDEN')) refused.push(tool.name);
     }

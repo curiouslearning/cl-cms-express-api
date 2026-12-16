@@ -52,13 +52,14 @@ Feature: The MCP tool registry registers, describes and filters tools
     Given a registered tool "a_read" that requires "read"
     And a registered tool "a_upload" that requires "upload"
     And a registered tool "a_edit" that requires "edit"
+    And a registered tool "a_admin" that requires "admin"
     When I list the tools as <token> owned by <owner>
     Then the listed tools should be <tools>
 
     Examples:
       | token           | owner         | tools                      |
       | an "upload" token | an "admin"    | "a_read", "a_upload"       |
-      | an "edit" token   | an "admin"    | "a_read", "a_upload", "a_edit" |
+      | an "edit" token   | an "admin"    | "a_read", "a_upload", "a_edit", "a_admin" |
       | an "edit" token   | a "contributor" | "a_read", "a_upload"     |
       | an "edit" token   | a "user"      | "a_read", "a_upload", "a_edit" |
 

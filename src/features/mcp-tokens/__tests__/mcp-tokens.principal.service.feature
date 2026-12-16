@@ -4,17 +4,19 @@ Feature: A bearer header resolves to a token principal
     Given the allowlist has "admin@example.org" as "admin", "ed@example.org" as "user" and "con@example.org" as "contributor"
 
   Scenario Outline: A valid token gives its id, permission and a role capped by both the token and its owner
+    The owner's own role is carried too, uncapped: the MCP admin tools read it (Git Issue #113).
+
     Given "<owner>" owns an "<permission>" token
     When the principal is resolved from that token as a Bearer header
-    Then the principal should have that token's id, permission "<permission>" and role "<role>"
+    Then the principal should have that token's id, permission "<permission>", role "<role>" and owner role "<ownerRole>"
 
     Examples:
-      | owner             | permission | role        |
-      | admin@example.org | edit       | user        |
-      | admin@example.org | upload     | contributor |
-      | ed@example.org    | edit       | user        |
-      | con@example.org   | edit       | contributor |
-      | con@example.org   | upload     | contributor |
+      | owner             | permission | role        | ownerRole   |
+      | admin@example.org | edit       | user        | admin       |
+      | admin@example.org | upload     | contributor | admin       |
+      | ed@example.org    | edit       | user        | user        |
+      | con@example.org   | edit       | contributor | contributor |
+      | con@example.org   | upload     | contributor | contributor |
 
   Scenario Outline: Anything that is not a valid token of an allowlisted owner resolves to nothing
     Given "admin@example.org" owns an "edit" token

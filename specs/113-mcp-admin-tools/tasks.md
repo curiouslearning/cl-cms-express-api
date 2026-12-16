@@ -34,7 +34,7 @@ description: "Tasks for spec 113, MCP admin tools: schema apps, schema versions 
 
 **Independent Test**: `npx jest --maxWorkers=2 src/features/mcp src/features/mcp-tokens`.
 
-- [ ] T001 Write the scenarios first and see them fail: in `mcp.authorization.mcp.feature`, an admin's `edit`
+- [X] T001 Write the scenarios first and see them fail: in `mcp.authorization.mcp.feature`, an admin's `edit`
   token lists every registered tool, a user's `edit` token every tool but the `admin` ones (refused with `FORBIDDEN`),
   an `upload` token of an admin no `admin` or `edit` tool, a demoted admin loses the `admin` tools on the next call,
   and the "every write tool once" scenario runs with an admin's token; a probe tool that requires `admin` in the
