@@ -1,15 +1,16 @@
 import { Router } from 'express';
 import { ADMIN_ROLES, currentUser, requireRole } from '@/shared/auth/auth';
 import type { UsersService } from './users.service';
-import { createUserSchema, updateUserSchema, userEmailParamsSchema } from './users.validation';
+import { createUserSchema, listUsersQuerySchema, updateUserSchema, userEmailParamsSchema } from './users.validation';
 
 /** Mounted at /api/users. User management is admin-only; removing a user deactivates them (spec 037-user-ids). */
 export function createUsersRouter(service: UsersService): Router {
   const router = Router();
   router.use(requireRole(ADMIN_ROLES));
 
-  router.get('/', async (_req, res) => {
-    res.json(await service.list());
+  router.get('/', async (req, res) => {
+    const { status } = listUsersQuerySchema.parse(req.query);
+    res.json(await service.list(status));
   });
 
   router.get('/:email', async (req, res) => {

@@ -22,7 +22,7 @@ run once before the pull request.
   `src/features/users/__tests__/users.service.feature` (`users.service.steps.ts`): every user with their status and
   when they were removed; the deactivated users only; the default lists active users only, each marked active; a
   removed and re-added user is listed once, active.
-- [ ] T002 [US1, US2, US3] Route and contract. `src/features/users/users.routes.ts` (`GET /` parses the query),
+- [X] T002 [US1, US2, US3] Route and contract. `src/features/users/users.routes.ts` (`GET /` parses the query),
   `docs/openapi.yaml` (`listUsers`: parameter `status`, `400`; `User`: `status`, `deactivatedAt`). Scenarios first in
   `src/features/users/__tests__/users.api.feature`: an admin lists every user after a removal (status and
   `deactivatedAt`); the deactivated users only; no filter still leaves the removed user out and marks rows active; an

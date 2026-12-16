@@ -2043,15 +2043,23 @@ paths:
     get:
       tags: [users]
       operationId: listUsers
+      description: >-
+        Users by email. `status` chooses who is listed (issue #117): `active` (the default, the allowlist), `deactivated`
+        (removed users) or `all`. Each user says which it is.
       security:
         - cookieAuth: []
       x-roles: [admin]
+      parameters:
+        - name: status
+          in: query
+          schema: { type: string, enum: [active, deactivated, all], default: active }
       responses:
         '200':
-          description: Allowlisted users (removed users are not listed).
+          description: The users `status` asks for; without it, the allowlisted users (removed users are not listed).
           content:
             application/json:
               schema: { type: array, items: { $ref: '#/components/schemas/User' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
     post:
@@ -7101,7 +7109,7 @@ components:
 
     User:
       type: object
-      required: [id, email, role, note, addedBy, autoAddManifest, createdAt]
+      required: [id, email, role, note, addedBy, autoAddManifest, createdAt, status, deactivatedAt]
       properties:
         id: { type: string, format: uuid, description: 'Stable id (spec 037-user-ids); a removed user who is added again keeps it.' }
         email: { type: string, format: email }
@@ -7110,3 +7118,11 @@ components:
         addedBy: { type: [string, 'null'], description: Email of the admin who added (or added again) this user. }
         autoAddManifest: { type: [string, 'null'], description: Manifest that receives this user's language uploads. }
         createdAt: { $ref: '#/components/schemas/DateTime' }
+        status:
+          type: string
+          enum: [active, deactivated]
+          description: '`active` while on the allowlist; `deactivated` once removed (only `GET /api/users?status=deactivated|all` lists those).'
+        deactivatedAt:
+          type: [string, 'null']
+          format: date-time
+          description: When the user was removed; null while active.
