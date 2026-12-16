@@ -432,7 +432,8 @@ Other middleware's 4xx errors (http-errors style, marked safe to show) keep thei
 `UNAUTHORIZED` for a 401, `FORBIDDEN` 403, `NOT_FOUND` 404, `CONFLICT` 409, `TOO_MANY_REQUESTS` 429 and `CLIENT_ERROR`
 for any other; a 400 is `BAD_REQUEST`, or `MALFORMED_BODY` when the body could not be read.
 
-The `Error` schema's `code` enum in `docs/openapi.yaml` lists every code in this table and every feature code: 44 codes
+The `Error` schema's `code` enum in `docs/openapi.yaml` lists every code in this table and the paragraph above, and
+every feature code: 44 codes
 (Git Issue #110). The contract test reads the codes the API sends from its source (every file under `src/` outside the
 `__tests__` folders: the first string an error's constructor or the error handler's `envelope` gets, and every code the
 error handler writes) and fails when a code sent is not listed or a code listed is not sent. MCP tool error codes,
@@ -1992,3 +1993,5 @@ option (`docs/deploy.md`).
   generic code each status of other middleware's errors gets. No route, table or behaviour changes.
 - 2026-12-16 — Bernhard Cena — Review of the error codes change (Git Issue #110): 7.2 says a code is written as a
   string where its error is built, because the contract test does not see a code passed through a variable.
+- 2026-12-16 — Bernhard Cena — Review of the error codes change (Git Issue #110): 7.2 says the enum also lists the
+  generic codes of the paragraph above its table.

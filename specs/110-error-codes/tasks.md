@@ -84,6 +84,8 @@ nits. Each becomes a task with its own commit.
 - [X] T006 Fix T001 (finding 7): the code property's schema is held in `codeSchema` (was `errorProperties`).
 - [X] T007 Fix T001 (finding 2): the contract test's comment and DEVSPEC 7.2 say a code is written as a string where
   its error is built, since the search does not see a code passed through a variable.
+- [X] T008 Fix T002 (finding 4): DEVSPEC 7.2's enum sentence names the paragraph above the table, where
+  `UNAUTHORIZED` and `CLIENT_ERROR` are.
 
 ## Dependencies
 
