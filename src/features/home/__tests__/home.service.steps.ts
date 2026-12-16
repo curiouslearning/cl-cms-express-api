@@ -34,14 +34,29 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   let preview: () => Promise<Preview> = () => Promise.resolve(emptyPreview());
   let summary: HomeSummary | undefined;
   let error: unknown;
+  /** The languages whose library is being read right now, and the most read at once. */
+  let reading = new Map<string, number>();
+  let mostAtOnce = 0;
+
+  /** A read of one language's library that takes a turn of the event loop, so overlapping reads show. */
+  const timed = async <T>(code: string, answer: () => T): Promise<T> => {
+    reading.set(code, (reading.get(code) ?? 0) + 1);
+    mostAtOnce = Math.max(mostAtOnce, reading.size);
+    await new Promise((resolve) => setImmediate(resolve));
+    const count = (reading.get(code) ?? 1) - 1;
+    if (count === 0) reading.delete(code);
+    else reading.set(code, count);
+    return answer();
+  };
 
   const deps = (): HomeDeps => ({
     languages: () => Promise.resolve(languages),
-    librarySummary: (code) => {
-      const counts = library.get(code);
-      if (counts === undefined) throw new Error(`no library for ${code}`);
-      return Promise.resolve({ counts });
-    },
+    librarySummary: (code) =>
+      timed(code, () => {
+        const counts = library.get(code);
+        if (counts === undefined) throw new Error(`no library for ${code}`);
+        return { counts };
+      }),
     uiTextAudit: () => Promise.resolve(audit),
     appLists: (codes) =>
       Promise.resolve(
@@ -56,7 +71,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
         })),
       ),
     checks: (list) =>
-      Promise.resolve({
+      timed(list.langCode, () => ({
         apps: list.apps
           .filter((app) => app.visible)
           .map((app): AppAssetCheck => {
@@ -72,7 +87,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
               rules: [],
             };
           }),
-      }),
+      })),
     publishStatus: () => Promise.resolve(status),
     preview: () => preview(),
     revisionFiles: (number) => {
@@ -104,6 +119,8 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     preview = () => Promise.resolve(emptyPreview());
     summary = undefined;
     error = undefined;
+    reading = new Map();
+    mostAtOnce = 0;
   });
 
   given("each language's library:", (rows: Record<string, string>[]) => {
@@ -202,6 +219,10 @@ const steps: StepDefinitions = ({ given, when, then }) => {
 
   when('the summary is read and fails', async () => {
     error = await captureError(read);
+  });
+
+  then('no two languages should have been read at the same time', () => {
+    expect(mostAtOnce).toBe(1);
   });
 
   then('the error should be the unexpected error', () => {

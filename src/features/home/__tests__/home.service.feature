@@ -65,6 +65,11 @@ Feature: The Home page summary (issue #111)
       """
     And the UI text of "en" should be null
 
+  Scenario: One language at a time: the library reads and checks of two languages never overlap
+    When the summary is read
+    Then the readiness table should list "en, fr, sw"
+    And no two languages should have been read at the same time
+
   Scenario: Nothing published yet: no live revision, the pending changes of a first Publish
     Given a Publish now would add "en" with 1 app
     When the summary is read

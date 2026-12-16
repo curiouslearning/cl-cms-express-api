@@ -49,7 +49,7 @@ UISPEC in its own pull request.
 The independent review found three should-fix items (T006 to T008) and five nits (T009 to T013). Each is one task and
 one commit; behaviour changes write their scenarios first and see them fail.
 
-- [ ] T006 (finding 1) Bounded work per language. `home.service.ts` reads each language's library summary and checks
+- [X] T006 (finding 1) Bounded work per language. `home.service.ts` reads each language's library summary and checks
   one language at a time, as `revisions.snapshot.ts` does, instead of all at once (a Postgres pool of 8). Scenario in
   `home.service.feature`: no two languages are read at the same time. `spec.md` records sharing one opened library
   between the summary and the checks as later work.

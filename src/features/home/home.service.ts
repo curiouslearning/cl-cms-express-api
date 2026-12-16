@@ -93,14 +93,16 @@ export function createHomeService<L extends HomeAppList>(deps: HomeDeps<L>): Hom
       const listed = all.filter((language) => language.status !== 'retired').sort((a, b) => compareText(a.code, b.code));
       const codes = listed.map((language) => language.code);
 
-      const [status, audit, lists, libraries, next] = await Promise.all([
-        deps.publishStatus(),
-        deps.uiTextAudit(),
-        deps.appLists(codes),
-        Promise.all(codes.map((code) => deps.librarySummary(code))),
-        pending(),
-      ]);
-      const [published, checked] = await Promise.all([publishedApps(status.live?.number ?? null), Promise.all(lists.map((list) => deps.checks(list)))]);
+      const [status, audit, lists, next] = await Promise.all([deps.publishStatus(), deps.uiTextAudit(), deps.appLists(codes), pending()]);
+      const published = await publishedApps(status.live?.number ?? null);
+      // One language at a time, as Publish's snapshot does, so the library reads don't all take a connection at once.
+      const libraries: Pick<LibrarySummary, 'counts'>[] = [];
+      const checked: Pick<LanguageAssetSet, 'apps'>[] = [];
+      for (const [index, code] of codes.entries()) {
+        libraries.push(await deps.librarySummary(code));
+        const list = lists[index];
+        checked.push(list === undefined ? { apps: [] } : await deps.checks(list));
+      }
       const auditOf = new Map(audit.languages.map((entry) => [entry.languageCode, entry]));
 
       const appProblems: HomeAppProblem[] = [];

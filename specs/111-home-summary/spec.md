@@ -71,6 +71,12 @@ assignments, AI first-pass flags and AI publish requests (#40, #42, #62).
 - Q: The preview and the checks both build every language's app list and open its library. → A: Accepted: one call
   replaces about 3N + 4; the summary does in one request what those calls did. Not optimised further (YAGNI).
 
+### Session 2026-12-16 (independent review of pull request #126, answered by the agent)
+
+- Q: Finding 1, every language's library summary and checks ran at once on a pool of 8 connections. → A: They run one
+  language at a time, as Publish's snapshot does (`revisions.snapshot.ts`). Sharing one opened library and one app
+  index between the summary and the checks of a language is later work, not part of #111.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - See what needs attention in one read (Priority: P1)
