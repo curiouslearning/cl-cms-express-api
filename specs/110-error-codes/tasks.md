@@ -96,6 +96,10 @@ nits. Each becomes a task with its own commit.
   v0.15; T003's change-log sentence that looked ahead to section 42 is dropped.
 - [X] T012 After the merge of `develop` at `f0b09a8` (documents only), `docs/specs/TESTSPEC.md` section 42 says the run
   on `0accb6b` stands for the branch's head: outside `docs/specs/` and this folder the tree equals `0accb6b`.
+- [X] T013 Fix T011 and T012 (Bernhard's rule: the full test runs on the exact head that is pushed): `docs/specs/
+  TESTSPEC.md` section 42 gives the full test of the final head that holds it, with the counts only and no commit id;
+  the claim that an earlier run stands for the head is withdrawn, there and in the change log. The full test then runs
+  on the head with this commit, and that head is pushed.
 
 ## Dependencies
 

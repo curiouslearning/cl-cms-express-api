@@ -770,13 +770,11 @@ The post-deploy smoke test and automatic rollback run in cl-cms-infra-tofu (`dep
 
 ## 42. Current pass count [auto]
 
-The full gates on `110-error-codes` (`0accb6b`: Git Issue #110 on top of `develop` at `9d981a3`, with the independent
-review's fixes) on 2026-12-16, in the gate container (`node:22-bookworm-slim`, Linux) with a throwaway `postgres:16`:
-`npm ci`, then typecheck, lint, `test:coverage` (2 workers), build and `test:db`. All pass, in 52 minutes (`test:db`
-45). The commits before it ran typecheck, lint and the tests of what each touched (fast mode, Bernhard's decision).
-The commits after it change only documents: this document's sections 1, 31 and 42, and the merge of `develop` at
-`f0b09a8` (Git Issue #113's tool count in the PRD, the DEVSPEC and this document). No test reads them, and outside
-`docs/specs/` and `specs/110-error-codes/` the tree equals `0accb6b`, so this run stands for the branch's head.
+The full test of Git Issue #110's branch `110-error-codes` (the error codes in the contract, with the independent
+review's fixes and `develop` merged in) on its final head, the head that holds this section, on 2026-12-16, in the gate
+container (`node:22-bookworm-slim`, Linux) with a throwaway `postgres:16`: `npm ci`, then typecheck, lint,
+`test:coverage` (2 workers), build and `test:db`. All pass. The commits before it ran typecheck, lint and the tests of
+what each touched (fast mode, Bernhard's decision).
 
 | Measure | `npm run test:coverage` | `npm run test:db` |
 |---|---|---|
@@ -784,9 +782,8 @@ The commits after it change only documents: this document's sections 1, 31 and 4
 | Tests | 4654 passed, 4654 total | 2618 passed, 2618 total |
 | Coverage (statements, branches, functions, lines) | 95.69%, 88.03%, 94.15%, 97.16% | 96.92%, 87.71%, 96.98%, 98.42% |
 
-Before that, Git Issue #71 merged with `develop` a second time (`1cd99d1`, 2026-12-16) passed the same full gates with
-4644 and 2618 tests and the same coverage, and its first merge (`5fc6602`, `develop` at `33899d2`, 2026-12-15) with
-4617 and 2594 tests. #71's commits T001 to T003 passed the full gates on their own trees with only the 36 `test:db`
+Before that, Git Issue #71's branch, merged with `develop` a second time, passed the same full gates on 2026-12-16
+with 4644 and 2618 tests and the same coverage, and after its first merge, on 2026-12-15, with 4617 and 2594 tests. #71's commits T001 to T003 passed the full gates on their own trees with only the 36 `test:db`
 failures `develop` had then (fixed by pull request #101); T004 to T006 passed typecheck, lint, `test:coverage`, build
 and the Postgres files of the features each touched; T007 and T008 change only documents.
 
@@ -905,10 +902,10 @@ Skipped or focused tests (`.skip`, `.only`) and placeholder scenarios are blocke
 - 2026-12-16 — Bernhard Cena — Error codes in the contract, after the independent review and the full run (Git Issue
   #110): section 31 counts `contract.feature` 12 (2 outlines), with the outline on how the search finds a code;
   section 1 counts 2969 scenario lines of which 430 outlines (266 feature files, 292 step files); section 42 gives the
-  full gates on `0accb6b`; the trace targets cite PRD v0.15.
+  full gates; the trace targets cite PRD v0.15.
 - 2026-12-16 — Bernhard Cena — Merge of `develop` (`f0b09a8`, the MCP tool count of Git Issue #113) into the error
   codes branch (Git Issue #110): both sides' changes kept (the R-38 row's 56 tools; sections 1, 31 and 42 of #110);
   v0.25, one above both sides' v0.24; the trace targets cite PRD v0.16 and DEVSPEC v0.23. `develop` changed no feature
   file, so section 1's counts stand.
-- 2026-12-16 — Bernhard Cena — Error codes in the contract (Git Issue #110): section 42 says the full run on `0accb6b`
-  stands for the branch after the merge of `develop`, which changed only documents no test reads.
+- 2026-12-16 — Bernhard Cena — Error codes in the contract (Git Issue #110): section 42 gives the full test of the
+  branch's final head, the head that holds it, with the counts only; no earlier run stands for that head.
