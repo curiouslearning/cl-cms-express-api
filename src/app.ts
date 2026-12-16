@@ -6,7 +6,7 @@ import { appsAdminTools, appsModule, appsTools, createHttpSchemaFetcher, PUBLIC_
 import { contentItemsModule, contentItemsTools, type ContentItemsModuleDeps, type UploadLimits } from '@/features/content-items';
 import { DEVELOPER_SPEC_PATH, developerSpecModule, developerSpecTools, loadDeveloperSpec } from '@/features/developer-spec';
 import { enginesModule, enginesTools, type EnginesServiceDeps } from '@/features/engines';
-import { requirementsModule, requirementsTools } from '@/features/requirements';
+import { requirementsModule, requirementsTools, requirementsWriteTools } from '@/features/requirements';
 import { healthModule } from '@/features/health';
 import { languagesModule, languagesTools, type LanguagesServiceDeps } from '@/features/languages';
 import { manifestsModule } from '@/features/manifests';
@@ -491,6 +491,8 @@ export function buildCms({
   const languageApps = createLanguageAppsBuilder({ contentItems: repos.contentItems, engines: repos.engines, overrides: repos.languageAppOverrides });
   // CLT-159 and spec 086: the requirements read tools; the gaps tool adds the language's app entry for the game.
   mcp.register(requirementsTools(requirements, { appOf: async (code, appKey) => (await languageApps.build(code)).apps.find((app) => app.appKey === appKey) }));
+  // Git Issue #113: REST's admin-only requirements writes, for an edit token whose owner is an admin.
+  mcp.register(requirementsWriteTools(requirements));
   // Spec 035 (CLT-213): the overrides of each language's apps. The REST routes and the MCP tools (spec 039, CLT-236)
   // share these deps, so both apply the same rules.
   const languageAppsDeps: LanguageAppOverridesDeps = {

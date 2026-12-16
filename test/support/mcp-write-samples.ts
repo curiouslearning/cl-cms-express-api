@@ -67,5 +67,10 @@ export const WRITE_SAMPLES: readonly WriteSample[] = [
   { tool: 'apps_save_schema_version', input: { appId: '$adminApp', definition: ftmDefinitionFixture(), baseRevision: null } },
   { tool: 'apps_activate_schema_version', input: { appId: '$adminApp', revision: 1 } },
   { tool: 'apps_delete', input: { appId: '$adminApp' } },
+  // A book's lists, so the engines' own lists (ftm's draft, crwp's none) are not changed.
+  { tool: 'requirements_dry_run', input: { engineSlug: 'crwp', coreSlug: 'the-cat', language: 'en', rules: [] } },
+  { tool: 'requirements_save', input: { engineSlug: 'crwp', coreSlug: 'the-cat', note: 'MCP sample', rules: [] } },
+  { tool: 'requirements_import', input: { engineSlug: 'crwp', coreSlug: 'the-cat', file: { formatVersion: 1, rules: [] } } },
+  { tool: 'requirements_activate', input: { engineSlug: 'crwp', coreSlug: 'the-cat', revision: 1 } },
 ];
 export const SAMPLE_UPLOADS: readonly string[] = [MPEG, PNG];

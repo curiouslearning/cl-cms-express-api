@@ -654,8 +654,8 @@ Input `{ id, versionNotes }`: the `PATCH /api/content-items/:id` body plus the v
 
 The three requirements tools call the requirements service, so they answer what the `GET /api/requirements/...` reads
 answer (PIN P3). An engine's list says what a language's library must have for the game; a book's list holds only its
-additions and replacements on top of its engine's. Versions, the change log, saving, activating, dry runs and imports
-stay REST-only, for admins: an MCP token never acts as an admin. All three are open to any token. `savedBy` is the email
+additions and replacements on top of its engine's. Versions and the change log stay REST-only; saving, activating, dry
+runs and imports are the admin tools below (Git Issue #113). All three reads are open to any token. `savedBy` is the email
 of the admin who saved a list, as REST shows it (PIN P10).
 
 ### `requirements_get`
@@ -703,6 +703,49 @@ pass `coreSlug` for a book engine. The result is size-limited: at most `maxItems
 failing items per rule; the rules and types are bounded by the list. No requirement rule checks images, so none are
 reported. Errors as `requirements_check`; no list is `no-requirements` with no rules.
 
+### Game asset requirements: admin tools
+
+Git Issue #113: REST's admin-only `/api/requirements` writes, for an `edit` token whose owner is an admin (`Requires`:
+`admin`). They take `{ engineSlug, coreSlug? }` like the reads and call the service the routes use, so every rule is
+REST's: rule keys unique in a list, a game's list with at least one rule, a "used by" app that exists, a list's first
+version in force at once. A refusal is `VALIDATION` with REST's message and details; an unknown engine, book, language
+or version is `NOT_FOUND`, pointing to `engines_list`, `engines_list_cores` and `languages_list`. A version is returned
+as `GET …/versions/:revision` returns it (`savedAt` an ISO string). Each call logs its `engineSlug` (and `coreSlug`).
+
+### `requirements_save`
+
+- **Requires**: `admin`
+- **Annotations**: readOnly=false, destructive=false, idempotent=false
+
+Input `{ engineSlug, coreSlug?, note?, rules, baseRevision? }`: the `POST /api/requirements/:slug[/cores/:core]` body.
+Returns the new version. A stale `baseRevision` is `CONFLICT` (`REQUIREMENTS_REVISION_CONFLICT`, with
+`latestRevision`); without one the save always goes through.
+
+### `requirements_activate`
+
+- **Requires**: `admin`
+- **Annotations**: readOnly=false, destructive=false, idempotent=false
+
+Input `{ engineSlug, coreSlug?, revision }`, as `POST …/versions/:revision/activate`. Returns the version, now in force;
+the version in force again changes nothing.
+
+### `requirements_dry_run`
+
+- **Requires**: `admin`
+- **Annotations**: readOnly=false, destructive=false, idempotent=true
+
+Input `{ engineSlug, coreSlug?, language, rules }`, as `POST …/dry-run`. Checks the language against the rules in place
+of the scope's own list and returns what `requirements_check` returns. Stores nothing.
+
+### `requirements_import`
+
+- **Requires**: `admin`
+- **Annotations**: readOnly=false, destructive=false, idempotent=false
+
+Input `{ engineSlug, coreSlug?, file }`, where `file` is the `asset-requirements.json` an engine or book ZIP carries
+(`{ formatVersion: 1, note?, rules }`), as `POST …/import` takes it. Returns the version with `created`: false when the
+rules equal one of the list's versions (nothing saved, that version returned).
+
 ### Game developer spec
 
 The game developer spec (CLT-131) is Markdown in this repository, `docs/game-developer-spec/`, served publicly at
@@ -732,7 +775,7 @@ language, "app contents") the CMS checks against a JSON Schema. It is not a Mani
 the language-apps feature), and every description says so (PIN P8). Inputs say `language`; results keep REST's
 `langCode`. App names, document names and the documents are text people typed, and the descriptions say so. URLs are
 absolute (`PUBLIC_API_BASE`, else the `/api/mcp` request's origin). App and schema management (creating an app, saving,
-importing or activating a schema) stays REST-only, for admins: an MCP token never acts as an admin.
+importing or activating a schema) is for admins: the admin tools ("Schema apps: admin tools", Git Issue #113).
 
 **Large documents (D16, PIN P2).** `app_contents_get` takes an optional `path`, a JSON pointer (RFC 6901): `/Levels/0`
 is the first level, `""` (or no `path`) the whole document. When the value at `path` is above `MCP_MAX_RESULT_BYTES`

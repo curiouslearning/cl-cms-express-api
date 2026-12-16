@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { TYPED_TEXT } from '@/features/mcp';
 import { GAME_ASSET_TYPES } from '@/shared/data/asset-registry';
+import { dryRunBodySchema, fileSchema, rulesSchema, saveBodySchema } from '../requirements.validation';
 
 /** As the REST routes' `:slug` and `:core` (requirements.routes.ts). */
 const slug = z.string().trim().min(1).max(64);
@@ -177,4 +178,55 @@ export const requirementsMissingOutput = z.object({
       }),
     )
     .describe("The check's rules that are not complete; complete rules are left out."),
+});
+
+// ---- The admin tools (Git Issue #113): REST's admin-only bodies (requirements.validation.ts), with the scope ----------
+
+const rules = rulesSchema.describe(
+  'The rules (at most 100): each a key (lower-case letters, digits and dashes, unique in the list), a label, an assetType, an optional filter (tag, words only; usedBy "any", "none" or an app id), a minCount, optional allMustPass, and validations (audioRequired, maxTextLength, maxStones for words, each once, blocking or warning). A game\'s list needs at least one rule; a book\'s holds only its additions and replacements.',
+);
+
+export const requirementsSaveInput = z
+  .object({
+    engineSlug,
+    coreSlug,
+    note: saveBodySchema.shape.note.describe('Why the list changed (at most 2000 characters).'),
+    rules,
+    baseRevision: saveBodySchema.shape.baseRevision.describe(
+      "The list's latest version your rules start from (null for its first): another save since then is a CONFLICT. Leave it out to save regardless.",
+    ),
+  })
+  .strict();
+
+export const requirementsDryRunInput = z
+  .object({ engineSlug, coreSlug, language: dryRunBodySchema.shape.language.describe('The language code to check, as languages_list gives it.'), rules })
+  .strict();
+
+export const requirementsImportInput = z
+  .object({
+    engineSlug,
+    coreSlug,
+    file: fileSchema.describe('The asset-requirements.json file, as an engine or book ZIP carries it: { formatVersion: 1, note?, rules }.'),
+  })
+  .strict();
+
+export const requirementsActivateInput = z
+  .object({ engineSlug, coreSlug, revision: z.number().int().min(1).describe('The version to put in force (1, 2, ...).') })
+  .strict();
+
+/** One version, as `GET …/versions/:revision` answers it. */
+export const requirementVersionOutput = z.object({
+  engineSlug: z.string(),
+  coreSlug: z.string().nullable(),
+  revision: z.number(),
+  note: z.string(),
+  rules: z.array(rule),
+  source: z.enum(['admin', 'import', 'package']).describe('Saved by an admin, imported from a file, or read from an uploaded ZIP.'),
+  active: z.boolean().describe('True for the one version in force.'),
+  savedAt: z.string(),
+  savedBy: z.string().describe('The email of the admin who saved it.'),
+});
+
+export const requirementImportOutput = requirementVersionOutput.extend({
+  created: z.boolean().describe("False when the file's rules equal one of the list's versions (this one): nothing was saved."),
 });

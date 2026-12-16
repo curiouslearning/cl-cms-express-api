@@ -11,6 +11,7 @@ export type { RequirementsRepository } from './requirements.repository';
 export type { LibraryItemsPort, LibraryItemsQuery, PackageOutcome, StoredPackage } from './requirements.service';
 export type { AssetCheck, CheckReader, CheckResult, MatchedItem, RequirementList, RequirementSet } from './requirements.types';
 export { requirementsTools } from './mcp/requirements.tools';
+export { requirementsWriteTools } from './mcp/requirements.write-tools';
 
 export interface RequirementsModule {
   router: Router;
@@ -21,6 +22,11 @@ export interface RequirementsModule {
   /** For the MCP tools (CLT-159): the list in force, and its check in one language, as the REST reads answer them. */
   get: RequirementsService['get'];
   check: RequirementsService['check'];
+  /** For the MCP admin tools (Git Issue #113): the writes REST keeps to admins. */
+  save: RequirementsService['save'];
+  activate: RequirementsService['activate'];
+  dryRun: RequirementsService['dryRun'];
+  importFile: RequirementsService['importFile'];
 }
 
 /**
@@ -35,5 +41,9 @@ export function requirementsModule(deps: Omit<RequirementsServiceDeps, 'drafts' 
     checkAssets: service.checkAssets,
     get: service.get,
     check: service.check,
+    save: service.save,
+    activate: service.activate,
+    dryRun: service.dryRun,
+    importFile: service.importFile,
   };
 }

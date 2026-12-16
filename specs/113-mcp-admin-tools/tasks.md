@@ -72,7 +72,7 @@ description: "Tasks for spec 113, MCP admin tools: schema apps, schema versions 
 
 **Independent Test**: `npx jest --maxWorkers=2 src/features/requirements src/features/mcp`.
 
-- [ ] T004 [US3] Write `src/features/requirements/__tests__/requirements.write.mcp.feature` (+ steps) with
+- [X] T004 [US3] Write `src/features/requirements/__tests__/requirements.write.mcp.feature` (+ steps) with
   `@tool:requirements_save`, `@tool:requirements_dry_run`, `@tool:requirements_import`, `@tool:requirements_activate`
   scenarios (engine and book; parity with the REST version and dry-run answers; activation seen by
   `requirements_get`; the same file twice `created: false`; stale `baseRevision` `CONFLICT`; bad rules `VALIDATION`

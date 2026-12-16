@@ -927,6 +927,10 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
     expect((await as(ctx.app, 'admin').get(fill(url))).status).toBe(Number(status));
   });
 
+  then(/^the REST status of POST "(.*)" with (.*) is (\d+)$/, async (url: string, json: string, status: string) => {
+    expect((await as(ctx.app, 'admin').post(fill(url)).send(JSON.parse(fill(json)) as object)).status).toBe(Number(status));
+  });
+
   /** The tool's refusal carries REST's message (before its next step) and REST's details (PIN P11). */
   then(/^the REST answer to (POST|PATCH) "(.*)" with (.*) is a (\d+) with the error's message and details$/, async (method: string, url: string, json: string, status: string) => {
     const agent = as(ctx.app, 'admin');
