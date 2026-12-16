@@ -30,7 +30,7 @@ run once before the pull request.
 
 ## Phase 2: Living documents
 
-- [ ] T003 `docs/specs/PRD.md`: R-03 extended (an admin sees every user, active or deactivated), its traceability
+- [X] T003 `docs/specs/PRD.md`: R-03 extended (an admin sees every user, active or deactivated), its traceability
   row, the version, date, trace targets and change-log line.
 - [ ] T004 `docs/specs/DEVSPEC.md`: section 10 (the `GET /` row with the filter, the `User` fields, the rules), the
   version, date, trace targets and change-log line.

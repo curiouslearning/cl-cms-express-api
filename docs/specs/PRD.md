@@ -1,7 +1,7 @@
 # PRD — Curious Learning CMS
 
-**Status:** v0.17 (Home page summary) · **Last updated:** 2026-12-16
-**Trace targets:** DEVSPEC v0.24 · UISPEC v0.1 · TESTSPEC v0.26
+**Status:** v0.18 (deactivated users listed) · **Last updated:** 2026-12-16
+**Trace targets:** DEVSPEC v0.25 · UISPEC v0.1 · TESTSPEC v0.27
 
 This document is the source of truth for why the Curious Learning CMS exists, who uses it and what it must do. It
 covers the whole product: the API (`cl-cms-express-api`) and the web app (`cl-cms-react-app`). Behaviour in detail is
@@ -100,7 +100,7 @@ hidden or read-only in the web app).
 |---|---|---|
 | R-01 | Staff must sign in with a Google account through Firebase, and only emails on the allowlist get a session; the allowlist and role are re-checked on every request. A sign-in must end 14 days after it was last used (each use renews it; decided 11 Dec 2026, Git Issue #70). A mock sign-in is the default provider for development and tests; a production start refuses it unless `ALLOW_MOCK_AUTH` is set. | API `session`; web `auth` |
 | R-02 | Every operation must be limited to the roles allowed for it (admin, user, contributor), and the web app must show and route only to what the signed-in role may use. | API all routes (`requireRole`); web `auth` (`RequireRole`, menu) |
-| R-03 | An admin must be able to add staff to the allowlist, change their role and remove them; removal must deactivate the user and keep their stable id, and re-adding the email must bring back the same user. | API `users`; web `users` |
+| R-03 | An admin must be able to add staff to the allowlist, change their role and remove them; removal must deactivate the user and keep their stable id, and re-adding the email must bring back the same user. The admin must be able to see every user, active or deactivated, with which each is and when a deactivated user was removed (Git Issue #117). | API `users`; web `users` |
 | R-04 | Each staff member must be able to create, list and revoke personal MCP tokens with an `upload` or `edit` permission, shown in full only once; a token must act as its owner, capped at `user` (edit) or `contributor` (upload); a contributor may create only `upload` tokens, and admins must be able to list and revoke everyone's tokens. A token must stop working 90 days after it is created (it is not renewed; revoking ends it sooner), show when it ends, and be the only token with its hash. An `upload` token may do on REST what a contributor may and on MCP call the read and slug reservation tools; library media writes need an `edit` token (Git Issue #70). | API `mcp-tokens`; web `tokens` |
 | R-05 | User and token management, publishing, rollback, promote or demote, approving UI text, old-model rebuild requests, deleting a version, removing superseded versions and creating a preview must require a signed-in session and refuse bearer tokens with 403. Nothing a token does may reach the apps before a signed-in person publishes. **Partly built:** gameplay documents and library pictures and recordings are served live at public URLs and can still be changed with an edit token (open decision, Git Issue #83). Two more paths are open decisions, not settled (Git Issue #83 review): uploads (`POST /api/content-items` has no role guard and extracts files to the public content store before any Publish) and rebuild requests (a token's edit still schedules an old-model rebuild through `onChange`). | API `users`, `mcp-tokens`, `revisions`, `publishing`, `content-items`, `library` |
 
@@ -335,3 +335,4 @@ The repos state no product KPIs (usage, publish frequency or similar). What they
   both sides' v0.15; the trace targets cite DEVSPEC v0.23 and TESTSPEC v0.25.
 - 2026-12-16 — George Dzavashvili — Home page summary (Git Issue #111): new R-51 in a new section 6.12 and its traceability row; apps published are the apps in the live revision, and the publisher is shown by email.
 - 2026-12-16 — George Dzavashvili — Merge of `develop` (Git Issue #110, error codes in the contract) into the Home page summary branch (Git Issue #111): both sides' changes kept (R-41's error codes; R-51 and section 6.12); v0.17, one above both sides' v0.16; the trace targets cite DEVSPEC v0.24 and TESTSPEC v0.26.
+- 2026-12-16 — George Dzavashvili — Users list with deactivated users (Git Issue #117): R-03 extended so an admin sees every user, active or deactivated, with each one's status and removal time.
