@@ -18,6 +18,7 @@ import {
   ContentCheckError,
   hasStorageCause,
   PublishInterruptedError,
+  PublishNotRecordedError,
   PublishTakenOverError,
   PublishWriteFailedError,
   RollbackTargetLiveError,
@@ -423,6 +424,32 @@ export function createRevisionsService(deps: RevisionsServiceDeps): RevisionsSer
     }
   };
 
+  /**
+   * The files are live but recording the revision failed (Git Issue #71). It is recorded as failed once, best effort,
+   * with its files and summary, so it frees the slot and keeps its pack versions counted; then the answer says what is
+   * known. A revision no longer running was recorded after all, or taken over by the 10-minute rule.
+   */
+  const notRecorded = async (number: number, written: string[], record: Recorded): Promise<Revision> => {
+    const refusal = new PublishNotRecordedError(number, written);
+    let failed: RevisionHead | undefined;
+    try {
+      failed = await repository.fail(number, {
+        finishedAt: now(),
+        error: { code: refusal.code, message: refusal.message, details: refusal.details },
+        files: record.files,
+        summary: record.summary,
+      });
+    } catch (failure: unknown) {
+      logger.error('a failed publish could not be recorded', { revision: number, ...errorFields(failure, false) });
+      throw refusal;
+    }
+    if (failed !== undefined) throw refusal;
+    const row = await repository.findByNumber(number).catch(() => undefined);
+    if (row?.state === 'published') return toRevision(row);
+    if (row?.state === 'failed') throw new PublishTakenOverError(number, written, true);
+    throw refusal;
+  };
+
   /** Takes the one running slot, runs the attempt and records its outcome (publish and rollback, spec 036 R1). */
   const run = async (startedBy: string, rollbackOf: number | null, produce: Producer): Promise<Revision> => {
     const startedAt = now();
@@ -459,16 +486,15 @@ export function createRevisionsService(deps: RevisionsServiceDeps): RevisionsSer
       throw error;
     }
     const files = outcome.files.map(({ path, json }) => ({ path, json }));
+    const written = outcome.files.slice(0, -1).map((file) => file.path);
     let head: RevisionHead | undefined;
     try {
       head = await repository.finish(number, { finishedAt: now(), files, summary: outcome.summary, warnings: outcome.warnings });
     } catch (error: unknown) {
       logger.error('a publish wrote its files but its revision could not be recorded', { revision: number, ...errorFields(error, false) });
-      throw error;
+      return notRecorded(number, written, record);
     }
-    if (head === undefined) {
-      throw new PublishTakenOverError(number, outcome.files.slice(0, -1).map((file) => file.path), true);
-    }
+    if (head === undefined) throw new PublishTakenOverError(number, written, true);
     return toRevision(head);
   };
 

@@ -29,6 +29,8 @@ import type {
   ContentVersionPatch,
   NewReference,
   ReferencesGone,
+  RefusedSchemaVersionWrite,
+  SchemaVersionToSave,
   UsageRecord,
 } from './apps.repository';
 import { SchemaFetchError, schemaUrlOf, type SchemaFetcher } from './apps.schema-fetcher';
@@ -641,30 +643,41 @@ export function createAppsService({
     },
 
     updateApp: async (id, { name, url, schema, engineSlug }, by) => {
-      let app = await findApp(id);
+      const app = await findApp(id);
       // Before the deprecated schema import, so a refused link saves no version.
       await checkEngineLink(engineSlug, id);
+      // The deprecated schema is saved with the change in one write: both or neither (Git Issue #71).
+      let save: { version: SchemaVersionToSave; refusal: (write: RefusedSchemaVersionWrite) => Error } | undefined;
       if (schema !== undefined) {
         const latest = await versions.latestOf(id);
         const imported = importChecked(schema, latest?.definition ?? null);
         if (name !== undefined && (await repository.listApps()).some((other) => other.name === name && other.id !== id)) {
           throw nameTaken(name);
         }
-        await versions.saveDefinition(app, imported.definition, latest?.revision ?? null, { source: 'import-upload', sourceUrl: null }, by, {
+        const planned = await versions.planSave(app, imported.definition, { source: 'import-upload', sourceUrl: null }, by, {
           check: imported.check,
         });
-        app = await findApp(id);
+        if (!('same' in planned)) {
+          const { row, suggested } = planned;
+          const baseRevision = latest?.revision ?? null;
+          save = {
+            version: { row, baseRevision, options: { activationId: generateId() } },
+            refusal: (write) => versions.saveRefusal(id, imported.definition, baseRevision, suggested, write),
+          };
+        }
       }
       const patch: AppPatch = {};
       if (name !== undefined) patch.name = name;
       if (url !== undefined) patch.url = url;
       if (engineSlug !== undefined && engineSlug !== app.engineSlug) patch.engineSlug = engineSlug;
-      if (Object.keys(patch).length === 0) return appOf(app);
-      patch.updatedAt = now();
-      const row = await repository.updateApp(id, patch);
+      if (Object.keys(patch).length === 0 && save === undefined) return appOf(app);
+      if (Object.keys(patch).length > 0) patch.updatedAt = now();
+      const row = await repository.updateAppWithVersion(id, patch, save?.version);
       if (row === 'not-found') throw appNotFound(id);
       if (row === 'taken') throw nameTaken(name ?? '');
       if (row === 'engine-taken') throw await engineTakenMeanwhile(engineSlug ?? '');
+      // Only a version is refused this way, so `save` is set.
+      if ('outcome' in row) throw save?.refusal(row) ?? new Error(`A version write was refused without a version: ${row.outcome}`);
       return appOf(row);
     },
 
@@ -830,8 +843,6 @@ export function createAppsService({
     updateContent: async (appId, contentId, { name, langCode, data, schemaRevision, basedOnVersionId }, by, base) => {
       let current = await findContent(appId, contentId);
       const app = await findApp(appId);
-      // A write of this release never overwrites the previous release's last write unseen: it is adopted first.
-      current = (await adoptBeforeWrite(app, current, base)) ?? current;
       const languageChanged = langCode !== undefined && langCode !== current.langCode;
       if (data === undefined && !languageChanged && (schemaRevision !== undefined || basedOnVersionId !== undefined)) {
         const message = 'schemaRevision and basedOnVersionId need data (or a language change)';
@@ -853,41 +864,50 @@ export function createAppsService({
         return contentView(app, written(await repository.updateContent(contentId, patch), current, name, langCode), base, undefined);
       }
 
+      // Every check the previous release's last write cannot change runs before that write is adopted, so a refused
+      // write adopts nothing (Git Issue #71). The adoption changes neither the name nor the language; the repository
+      // still checks both at the write.
+      const resultingName = name ?? current.name;
+      if ((name !== undefined && name !== current.name) || languageChanged) {
+        const others = await repository.listContents(appId, resultingLanguage);
+        if (others.some((other) => other.name === resultingName && other.id !== contentId)) throw contentNameTaken(resultingName, resultingLanguage);
+      }
+      let target: AppSchemaVersionRecord | undefined;
+      let checked: { document: Record<string, unknown>; resolution: Extract<Resolution, { ok: true }> } | undefined;
+      if (data !== undefined || languageChanged) {
+        target = await targetOf(app, schemaRevision);
+        if (!target) throw revisionUnknown(appId, schemaRevision ?? 0);
+        await checkBasedOn(contentId, basedOnVersionId);
+        if (data !== undefined) {
+          validateAgainst(target, data);
+          checked = { document: data, resolution: await resolve(target, data, resultingLanguage, base) };
+        }
+      }
+
+      // A write of this release never overwrites the previous release's last write unseen: it is adopted first.
+      current = (await adoptBeforeWrite(app, current, base)) ?? current;
+
       const patch: ContentVersionPatch = { updatedAt: at, updatedBy: by };
       if (name !== undefined) patch.name = name;
       if (langCode !== undefined) patch.langCode = langCode;
 
-      if (data === undefined && !languageChanged) {
+      if (target === undefined) {
         // A rename creates no content version (A18); an empty patch changes nothing.
         const renamed =
           name === undefined && langCode === undefined ? current : written(await repository.updateContent(contentId, patch), current, name, langCode);
         return contentView(app, renamed, base, await defaultShown(app, contentId));
       }
 
-      const target = await targetOf(app, schemaRevision);
-      if (!target) throw revisionUnknown(appId, schemaRevision ?? 0);
-      await checkBasedOn(contentId, basedOnVersionId);
-      let document: Record<string, unknown>;
       let basedOn = basedOnVersionId ?? null;
-      if (data === undefined) {
-        // A language change alone: the target's live version again, its references re-checked in the new language.
+      if (checked === undefined) {
+        // A language change alone: the target's live version again (after the adoption, which may create or replace
+        // it), its references re-checked in the new language.
         const live = await repository.liveContentVersion(contentId, target.id);
         if (!live) throw versionMissing(contentId, target.revision);
-        document = live.data;
         basedOn ??= live.id;
-      } else {
-        validateAgainst(target, data);
-        document = data;
+        checked = { document: live.data, resolution: await resolve(target, live.data, resultingLanguage, base) };
       }
-      const { version, references } = newVersion(
-        current,
-        target,
-        document,
-        await resolve(target, document, resultingLanguage, base),
-        basedOn,
-        at,
-        by,
-      );
+      const { version, references } = newVersion(current, target, checked.document, checked.resolution, basedOn, at, by);
       const stored = written(await repository.insertContentVersion(contentId, version, references, patch), current, name, langCode);
       return shownAfterWrite(app, stored, version.id, base);
     },

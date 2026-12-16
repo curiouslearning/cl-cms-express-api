@@ -180,6 +180,16 @@ export type SchemaVersionWrite =
   | { outcome: 'version-taken'; revision: number }
   | { outcome: 'version-not-greater'; latestSchemaVersion: string };
 
+/** A schema version write that wrote nothing because the rules on save refused it (Git Issue #71). */
+export type RefusedSchemaVersionWrite = Exclude<SchemaVersionWrite, { outcome: 'inserted' } | { outcome: 'not-found' }>;
+
+/** A schema version to save with an app's change (Git Issue #71): what `insertSchemaVersion` takes. */
+export interface SchemaVersionToSave {
+  row: NewSchemaVersion;
+  baseRevision: number | null;
+  options: InsertSchemaVersionOptions;
+}
+
 export type AppPatch = Partial<
   Pick<AppRecord, 'name' | 'url' | 'schema' | 'schemaVersion' | 'schemaFetchedAt' | 'activeSchemaId' | 'engineSlug' | 'updatedAt'>
 >;
@@ -280,6 +290,16 @@ export interface AppsRepository {
   insertApp: (row: AppRecord, first?: FirstSchemaVersion) => Promise<AppRecord | Taken | EngineTaken>;
   /** An empty patch returns the app unchanged. */
   updateApp: (id: string, patch: AppPatch) => Promise<AppRecord | NotFound | Taken | EngineTaken>;
+  /**
+   * The app's change and, with `version`, a schema version saved first by the rules of `insertSchemaVersion`, written
+   * together or not at all (Git Issue #71): a refused version writes nothing and is answered as it is; a refused change
+   * (the app gone, its name or engine taken) stores no version either.
+   */
+  updateAppWithVersion: (
+    id: string,
+    patch: AppPatch,
+    version?: SchemaVersionToSave,
+  ) => Promise<AppRecord | NotFound | Taken | EngineTaken | RefusedSchemaVersionWrite>;
   /** The app linked to an engine (spec 040), if any. */
   findAppByEngine: (engineSlug: string) => Promise<AppRecord | undefined>;
   /** Refused while the app has contents; also deletes its schema versions and activations. */

@@ -128,6 +128,10 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     expect((await service.list()).map((user) => user.email).join(', ')).toBe(emails);
   });
 
+  then('the removal should succeed', () => {
+    expect(error).toBeUndefined();
+  });
+
   then('it should fail as not found', () => {
     expectErrorNamed(error, 'NotFoundError');
   });

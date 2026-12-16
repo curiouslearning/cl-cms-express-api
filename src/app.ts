@@ -438,7 +438,7 @@ export function buildCms({
       await session.deleteSessionsOf(email);
     },
     onCleanupFailed: (email, error) => {
-      logger.warn('a re-added user\'s old tokens and sessions were not deleted (they are refused)', {
+      logger.warn('a removed or re-added user\'s old tokens and sessions were not deleted (they are refused)', {
         email,
         error: error instanceof Error ? error.message : String(error),
       });

@@ -543,6 +543,35 @@ Feature: Languages API
       """
     Then the response status should be 404
 
+  Scenario: A change with nothing to change answers the language as it is and asks for no rebuild (Git Issue #71)
+    Given I am signed in as an editor
+    When I PATCH "/api/languages/fr" with:
+      """
+      {}
+      """
+    Then the response status should be 200
+    And the response should match:
+      """
+      { "code": "fr", "displayName": "French" }
+      """
+    When I GET "/api/publishing"
+    Then the response field "rebuild.requestId" should equal 3
+    When I PATCH "/api/languages/zz" with:
+      """
+      {}
+      """
+    Then the response status should be 404
+
+  Scenario: A change asks for one rebuild (Git Issue #71)
+    Given I am signed in as an editor
+    When I PATCH "/api/languages/fr" with:
+      """
+      { "description": "Changed" }
+      """
+    Then the response status should be 200
+    When I GET "/api/publishing"
+    Then the response field "rebuild.requestId" should equal 4
+
   Scenario: Deleting a language without content
     Given I am signed in as an editor
     When I DELETE "/api/languages/haitian-creole"
