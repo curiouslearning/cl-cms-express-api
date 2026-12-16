@@ -65,8 +65,27 @@ AvailableGame { appKey, engine, book: string|null, defaultTitle, newest: [{ kind
 | `DELETE /api/content-items/{id}` | New 409 `VERSION_IS_PINNED` `{ manifests: [{ id, name, langCode }] }`, checked before `VERSION_IS_LIVE`; `force=true` does not skip it. |
 | `GET`/`DELETE /api/content-items/superseded` | Pinned versions are never superseded. |
 | `GET /api/content-items`, `/{id}` | Optional `pinnedBy: [{ id, name, langCode }]`. |
-| `POST /api/revisions`, `/{n}/rollback`, `GET /api/revisions`, `/{n}`, `/live`, `/preview` | Same shapes; `Revision` adds optional `manifests: [{ langCode, manifestId, version }]`; preview reads manifests; new problem code may appear. |
+| `POST /api/revisions`, `/{n}/rollback`, `GET /api/revisions`, `/{n}`, `/live` | Same shapes; `Revision` adds optional `manifests: [{ langCode, manifestId, version }]`. |
+| `GET /api/revisions/preview` | Same shape, built from manifests; new problem code may appear; adds optional `rollbackWarning` (below). |
 | `GET /api/languages/{code}/assets`, `/api/activity-library…`, `/api/home/summary` | Same shapes; the app list comes from the manifest. |
+
+## `RevisionPreview.rollbackWarning` (FR-026, research R16)
+
+Present only when the live revision is a rollback and at least one app's pinned packs differ from the live files:
+
+```
+rollbackWarning?: {
+  code: 'REPUBLISHES_CURRENT_PINS',
+  liveRevision: number, rollbackOf: number,
+  message: string,              // "The live files come from a rollback to revision 12. Publishing now sends the
+                                //  manifests' current pins again."
+  apps: [{ langCode, appId, title,
+           packs: [{ kind: 'engine'|'core'|'lang', live: { id, version } | null, pinned: { id, version } }] }],
+  appsTotal: number             // apps capped at 200
+}
+```
+
+Informational: `POST /api/revisions` never refuses because of it.
 
 ## Unchanged
 

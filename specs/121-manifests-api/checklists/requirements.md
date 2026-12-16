@@ -15,8 +15,8 @@
 
 ## Requirement Completeness
 
-- [x] No [NEEDS CLARIFICATION] markers remain (real product decisions are listed as open questions Q0 to Q11, each
-  with a recommendation; the spec is written with the recommendation in place)
+- [x] No [NEEDS CLARIFICATION] markers remain (the product questions Q0 to Q11 were decided by George on
+  16 Dec 2026 and are listed under "Decided by George, 16 Dec 2026")
 - [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic
@@ -34,5 +34,5 @@
 
 ## Notes
 
-- The spec is **not** ready for `/speckit-tasks` until George and Tinsley agree the open questions. Planning
-  (`/speckit-plan`) was run on the recommended answers so the cost of each answer is visible.
+- George decided every question on 16 Dec 2026 (all recommendations, plus the rollback warning and the #118 note).
+  `/speckit-tasks` waits for Tinsley to confirm the two items under "For Tinsley to confirm".

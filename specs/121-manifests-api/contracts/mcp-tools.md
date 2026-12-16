@@ -20,9 +20,9 @@ Errors: `NOT_FOUND` (unknown id or language), `VALIDATION`.
 | `language_apps_set_state`, `language_apps_set_title`, `language_apps_set_order`, `language_apps_reset` | Write the language manifest (same rules as the REST routes above); descriptions updated |
 | `content_items_list`, `content_items_get` | Optional `pinnedBy`; the description of `newest` no longer says "what the next Publish would ship" |
 | `requirements_list_missing` | Its "language's app entry for the game" comes from the manifest |
-| `revisions_get_status` | Same shape; pending changes from manifests |
+| `revisions_get_status` | Same shape; pending changes from manifests; `pending` carries the preview's optional `rollbackWarning` (apps capped at `maxItems`) |
 
-## Not added (Q9)
+## Not added (Q9, decided by George on 16 Dec 2026)
 
 No tool creates, renames or deletes a manifest, adds a game to a non-language manifest, or moves a pin. Those arrive
 with #122, where a token's edit lands in Development.

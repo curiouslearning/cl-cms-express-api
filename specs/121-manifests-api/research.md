@@ -1,8 +1,9 @@
 # Research: Manifests in the API (#121)
 
 Decisions taken while planning, each with the reason and what else was weighed. Product decisions that the sources
-do not settle are the spec's open questions (Q0 to Q11); this plan follows the recommended answer of each, and says
-below what a different answer would change.
+did not settle were the spec's questions Q0 to Q11; George decided them on 16 Dec 2026 (spec, "Decided by George"):
+every recommendation, plus a rollback warning in the preview (Q7, R16 below) and pin moves for the audit log #118
+(Q8, out of scope here). R15 records what reversing a decision later would cost.
 
 ## R1. A new feature folder, not the old `manifests` feature
 
@@ -20,7 +21,7 @@ below what a different answer would change.
 - **Alternatives**: (a) extend `manifests` in place: rejected above; (b) take over `/api/manifests` now: pulls #45
   forward before cutover (spec Q10).
 - **Naming**: code and routes say `game-manifests`/`gameManifest` so the two features cannot be confused; the product
-  word stays "manifest". If Q10 is answered B, only the mount path and OpenAPI paths change.
+  word stays "manifest". Q10 was decided A; moving to `/api/manifests` later changes only the mount path and OpenAPI paths.
 
 ## R2. Entries in their own table, not a JSON column
 
@@ -159,7 +160,7 @@ below what a different answer would change.
   slots) plus the per-entry asset check when asked (`?include=checks`, off by default because it opens the library).
   Expected well inside SC-007; measured by hand on the test server's data (quickstart).
 
-## R15. What a different answer to an open question changes
+## R15. What reversing a decision later would cost (all decided A on 16 Dec 2026)
 
 | Question | If answered differently |
 |---|---|
@@ -169,8 +170,29 @@ below what a different answer would change.
 | Q3 B (adapters in #124) | Publish stays on the old builder until #124; this plan's PR 2 moves to #124 |
 | Q4 B (multi-language) | entries gain `lang_code`; addressing work in #65; +3 tasks |
 | Q6 B/C | delete refusal replaced by a problem or a pin move; ±1 task |
-| Q7 B | rollback rewrites entries from the target revision; +2 tasks |
-| Q8 B | a `game_manifest_versions` table with each saved list; +3 tasks |
+| Q7 B | rollback rewrites entries from the target revision; +2 tasks (the R16 warning would then go) |
+| Q8 B | a `game_manifest_versions` table with each saved list; +3 tasks (pin moves are logged by #118 either way) |
 | Q9 B | 4 to 6 write tools; +2 tasks |
 | Q10 B | mount at `/api/manifests` after removing the old routes (part of #45) |
 | Q11 B | `enabled` column dropped; off apps become not in the manifest at change-over |
+
+## R16. The preview's warning after a rollback (George's addition to Q7)
+
+- **Decision**: `RevisionPreview` gains an optional `rollbackWarning`, present only when the live revision is a
+  rollback (`comparedTo.rollbackOf` not null) **and** at least one app in the preview's comparison has a pack whose
+  pinned version differs from the live files:
+  `{ code: 'REPUBLISHES_CURRENT_PINS', liveRevision, rollbackOf, message, apps: [{ langCode, appId, title, packs:
+  [{ kind, live: {id, version} | null, pinned: {id, version} }] }] }`, apps by language code then the language
+  file's order, capped at 200 with `appsTotal`. It is worked out from the same comparison as `changes` (pack changes
+  of apps present in both), so it costs no extra read. Apps added or dropped are already listed in `changes` and are
+  not repeated.
+- **Where it shows**: `GET /api/revisions/preview` and `revisions_get_status.pending` (same body). The Home summary's
+  reduced `pending` keeps its shape (it already carries `comparedTo.rollbackOf`); adding the warning there is #123's
+  or #111's choice. Publish itself is not changed and never refuses because of it.
+- **Why not a warning on `POST /api/revisions`**: the warning is for the person deciding; the existing revision
+  `warnings` are about what happened during a publish (for example `CDN_PURGE_FAILED`).
+- **Alternatives**: a confirmation flag on Publish after a rollback (blocks, which George did not ask for); comparing
+  with the rollback's target revision instead of the live files (the live files are the target's files, restamped,
+  so the result is the same).
+- **Tests**: service scenarios (rollback live, pins equal → no warning; pins differ → warning naming the app and
+  pack; ordinary publish live → none; pin moved back → app gone), API scenario on mocks and Postgres, contract test.

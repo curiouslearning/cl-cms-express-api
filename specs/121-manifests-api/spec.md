@@ -4,9 +4,10 @@
 
 **Created**: 2026-12-16
 
-**Status**: Draft for review. Written and clarified by the agent from the issues, the living documents and the code.
-**Not ready to build**: George (product owner, covering as lead) and Tinsley (product designer) must read it and
-agree the answers to "Open questions for George and Tinsley" before `/speckit-tasks` runs.
+**Status**: Decided, waiting for Tinsley. Written and clarified by the agent from the issues, the living documents and
+the code. George (product owner, covering as lead) answered every open question on 16 Dec 2026 (section "Decided by
+George, 16 Dec 2026"). Tinsley (product designer) still has to confirm the two items that shape the Manifests page
+("For Tinsley to confirm") before `/speckit-tasks` runs.
 
 **Input**: GitHub issue #121 in curiouslearning/cl-cms-express-api ("F12 · Manifests in the API: games list, pinned
 versions, Publish from manifests"), part of #116. Decided on 16 Dec 2026: manifests own the games list again, with
@@ -87,7 +88,7 @@ or remove it (R-30); those choices are saved as small "overrides" on top of the 
 |---|---|---|
 | Where the list lives | Worked out from the uploads each time | Saved in the language's manifest |
 | Which version goes out | Always the newest upload | The pinned version, until someone moves the pin |
-| A new language pack for a new game | Appears at once, switched on, ships at the next Publish | Shown as "available to add"; ships only once an editor adds it (open question Q1) |
+| A new language pack for a new game | Appears at once, switched on, ships at the next Publish | Shown as "available to add"; ships only once an editor adds it (decided, Q1) |
 | A new version of a game or language pack | Ships at the next Publish | Shown as "newer version available"; ships once the pin is moved |
 | Name, purpose, version, last editor of the list | None | Yes (what Jira CLT-143 asked for) |
 | Lists for studies or pilots | None (the old curated manifests were retired from the web app) | Other manifests, saved, not yet published |
@@ -265,7 +266,7 @@ stays); read a manifest whose game fails its check (the entry shows it; Publish 
 **Acceptance Scenarios**:
 
 1. **Given** Swahili pins Feed The Monster engine v9, **When** an editor tries to delete v9, **Then** it is refused,
-   naming the manifests that pin it, and the version stays. (Recommended answer to Q6.)
+   naming the manifests that pin it, and the version stays. (Decided, Q6.)
 2. **Given** v9 is pinned and is older than the two newest versions and not used by a recent revision, **When** an
    editor runs the clean-up of superseded versions, **Then** v9 is kept and the clean-up's preview does not list it.
 3. **Given** a pinned version is gone anyway (removed before this change existed, or by an operator), **When** anyone
@@ -281,23 +282,33 @@ stays); read a manifest whose game fails its check (the entry shows it; Publish 
 ### User Story 7 - Rollback (Priority: P2)
 
 An editor rolls back to an earlier revision, as today. The phones get the earlier files back. The manifests do not
-change, so the Publish preview then shows what the next Publish would bring back.
+change, so the Publish preview then shows what the next Publish would bring back, and warns that publishing will send
+the manifests' current pins again, which may be the very versions just rolled back from.
 
 **Why this priority**: rollback exists today (R-34) and staff rely on it; this change must not break it and must say
 what it does to manifests.
 
 **Independent Test**: publish with v11, move the pin to v12, publish, roll back to the first revision; read the files
-(v11) and the manifest (still v12) and the preview (shows v11 → v12 again).
+(v11) and the manifest (still v12) and the preview (shows v11 → v12 again, with the rollback warning naming that
+app).
 
 **Acceptance Scenarios**:
 
 1. **Given** revision 12 shipped engine v11 and revision 13 shipped v12 after a pin move, **When** an editor rolls back
    to 12, **Then** a new revision 14 puts revision 12's files back, exactly as today.
 2. **Given** that rollback, **When** anyone reads the Swahili manifest, **Then** it still pins v12, and the preview
-   shows v11 → v12 as a change the next Publish would make. (Recommended answer to Q7: rollback puts files back and
-   leaves manifests alone; to keep v11, an editor moves the pin back.)
+   shows v11 → v12 as a change the next Publish would make. (Decided, Q7: rollback puts files back and leaves
+   manifests alone; to keep v11, an editor moves the pin back.)
 3. **Given** any publish or rollback, **When** it is recorded, **Then** the revision also records which manifest (and
    which manifest version) each language file was made from, so the history can say "Swahili, manifest v7".
+4. **Given** the live revision is a rollback (revision 14 put back revision 12) and the Swahili manifest still pins
+   engine v12, **When** anyone reads the Publish preview, **Then** it carries a warning that says the live files come
+   from a rollback to revision 12 and that publishing now will send the manifests' current pins again, and it names
+   each app whose pinned versions differ from the rolled-back files (here Feed The Monster in Swahili, engine v11 →
+   v12). **And when** an editor moves the pin back to v11, **Then** the preview no longer names that app; the warning
+   goes when no app differs, or after the next successful Publish.
+5. **Given** the live revision is an ordinary publish, **When** anyone reads the preview, **Then** it carries no
+   rollback warning. The warning informs; it never stops a Publish.
 
 ---
 
@@ -308,7 +319,7 @@ The web app on `main` and AI assistants still use the language's Apps tab and th
 one list and not two.
 
 **Why this priority**: if Publish read the manifest while the Apps tab still wrote somewhere else, staff changes in the
-Apps tab would silently stop reaching phones. (Recommended answer to Q3.)
+Apps tab would silently stop reaching phones. (Decided, Q3.)
 
 **Independent Test**: switch an app off, retitle it and reorder through the Apps tab routes and through the MCP tools;
 read the manifest: the same changes are there, and the manifest's version went up.
@@ -405,6 +416,10 @@ Publish, preview, rollback (R-29, R-32, R-33, R-34)
   moved pin MUST show as a pack change of that app.
 - **FR-019**: Each revision MUST record, for each language file, the manifest and the manifest version it was built
   from. Rollback MUST put earlier files back as today and MUST NOT change any manifest (Q7).
+- **FR-026**: When the live revision is a rollback, the Publish preview MUST carry a warning that publishing will send
+  the manifests' current pins again, naming the rollback's target revision and each app (language, app, and each pack
+  whose version differs) whose pinned versions differ from the live files. With no such app, or when the live revision
+  is not a rollback, there is no warning. The warning MUST NOT block a Publish. (George's addition to Q7.)
 
 Existing clients (R-30, R-38)
 
@@ -461,17 +476,17 @@ Migration (R-44)
 
 Marked **(check)** where a reader should confirm it.
 
-- **A1 (check)**: "Pinned to the versions that are live" (issue #121) means the version today's rule picks for the next
-  Publish (the newest upload, what the code calls the "live version"), not the version in the current live revision.
-  This keeps the next Publish exactly as it would have been. Q2 asks to confirm.
-- **A2 (check)**: Apps switched **off** today become entries that are off (kept, not shipped); apps **removed** today
-  are left out of the manifest and show as "available to add". Q11 asks to confirm keeping "off".
-- **A3**: Every manifest belongs to exactly one language, because a published file and a language pack are per
-  language. A study across several languages would be several manifests. Q4 asks to confirm.
+- **A1 (decided, Q2)**: "Pinned to the versions that are live" (issue #121) means the version today's rule picks for
+  the next Publish (the newest upload, what the code calls the "live version"), not the version in the current live
+  revision. The next Publish is exactly what it would have been.
+- **A2 (decided, Q11)**: Apps switched **off** today become entries that are off (kept, not shipped); apps **removed**
+  today are left out of the manifest and show as "available to add".
+- **A3 (decided, Q4)**: Every manifest belongs to exactly one language. A study across several languages is several
+  manifests.
 - **A4**: Who may edit: editors (admin and user); everyone signed in may read (#116: "every role; changes for
   editors").
-- **A5**: A manifest's version counts saved changes; the earlier contents of each version are not stored in this
-  change (Q8). The published files of every revision are still kept, as today.
+- **A5 (decided, Q8)**: A manifest's version counts saved changes; the earlier contents of each version are not stored
+  in this change. The published files of every revision are still kept, as today.
 - **A6 (check)**: "Reset to automatic" on the Apps tab now means: switch on and drop the title of its own; the game
   keeps its place (an order is always saved in a manifest).
 - **A7**: The test server and the production server each make their own manifests from their own data at their first
@@ -491,7 +506,7 @@ Marked **(check)** where a reader should confirm it.
 | R-29 | Rewritten: each language's games list is its language manifest, each game pinned to a version of each part; a new upload changes nothing until an editor moves a pin; the list shows newer versions and the games available to add; problems as before plus "pinned version missing" |
 | R-30 | Rewritten: switching off, retitling, reordering and removing change the language manifest and record who and when |
 | R-32 | Changed: Publish builds the language files from the language manifests; each revision records the manifest version behind each file |
-| R-33 | Changed: the preview compares what the manifests would publish with the live revision |
+| R-33 | Changed: the preview compares what the manifests would publish with the live revision, and after a rollback warns that publishing sends the manifests' current pins again |
 | R-38 | Changed: two read tools for manifests; the `language_apps_*` tools read and write the language manifest |
 | R-40 | Changed: the parent app contract says each language file is made from that language's manifest (contract 1.2; no format change) |
 | R-44 | Changed: the one-time start-up step that turns each language's app list into its manifest |
@@ -509,7 +524,7 @@ Marked **(check)** where a reader should confirm it.
 | REST: `/api/languages/{code}/apps` (5 routes) | Same inputs and outputs; reads and writes the manifest; adds optional fields (pinned and newest versions per pack, manifest id and version). New apps no longer appear "on" by themselves (Q1). |
 | REST: new manifest routes | New (list, read, create, edit, delete, add/remove game, order, on/off and title, move a pin). See `contracts/`. |
 | REST: content items | `DELETE /api/content-items/{id}` gains a refusal for a pinned version; `GET`/`DELETE /api/content-items/superseded` keep pinned versions. |
-| REST: revisions | Same shapes; preview and Publish read manifests; a revision gains a per-language manifest record (new optional field). |
+| REST: revisions | Same shapes; preview and Publish read manifests; a revision gains a per-language manifest record (new optional field); the preview gains an optional rollback warning (FR-026), also in `revisions_get_status`. |
 | REST: `/api/manifests` (old model) | Unchanged; still retiring (#45). |
 | MCP | 2 new read tools (58 tools). `language_apps_*` unchanged in shape. `content_items_list`: `newest` keeps its value but no longer means "what the next Publish ships"; a new `pinnedBy` field says which manifests pin a version. |
 | Web app on `main` | No change needed: the Apps tab, Publish page and Home keep working. New problem code shown generically (A8). The Manifests page is #123. |
@@ -526,6 +541,7 @@ Marked **(check)** where a reader should confirm it.
 | Removing the old `manifests` and `publishing` features and tables, channels, `/api/manifests` | #45 (rewritten from this spec) |
 | Publishing other manifests and how a device asks for them (groups, studies, pilots) | #65 (and #66 for A/B) |
 | Logging publish, promote and demote | #63 |
+| Logging pin moves (who moved which pin, from which version to which, when), with the other per-change logging (George, Q8) | #118 |
 | "Not native reviewed", "Open worklist", "Preview on device" | #40, #41, none |
 | The Home page's "manifest failing its cross-check" row | #111 follow-up after #123 |
 | Downloading library items to devices ("only these are downloaded") | not planned (contract section 11) |
@@ -534,7 +550,7 @@ Marked **(check)** where a reader should confirm it.
 ## Risks
 
 - **Silent drift between two lists** if the Apps tab or the language app tools kept writing the old choices only.
-  Answered by Story 8 / FR-020; open question Q3 decides whether that work sits here or in #124.
+  Answered by Story 8 / FR-020 (decided, Q3: the work sits here, not in #124).
 - **New uploads stop shipping by themselves.** Game teams and staff used to "upload and Publish". After this change an
   upload needs a pin move (or an "add game") first. The game developer spec and the Publish preview must say so, or
   people will think a Publish failed.
@@ -548,101 +564,62 @@ Marked **(check)** where a reader should confirm it.
 
 ## Rough size
 
-About 32 to 38 tasks. Suggested split into three pull requests into `develop`, all merged before the next `develop`
-into `main` (nothing is deployed from `develop`, so the in-between states never reach a server):
+About 34 to 40 tasks (two more than before George's decisions: the rollback warning in the preview, its service and
+API scenarios, and its line in the documents; the #118 note adds none). Suggested split into three pull requests into
+`develop`, all merged before the next `develop` into `main` (nothing is deployed from `develop`, so the in-between
+states never reach a server):
 
 1. **Manifest foundation**: tables and their down, repository (mock and Postgres, contract scenarios), the start-up
    step that makes manifests, the service and REST routes, the two MCP read tools, OpenAPI. Publish unchanged.
    About 14 to 16 tasks.
-2. **Publish from manifests**: app lists, Publish, preview, asset set, Home and the requirements tools read
-   manifests; the Apps tab routes and `language_apps_*` tools write the manifest and keep the old choices in step;
-   pinned versions protected from delete and clean-up; revisions record the manifest versions; content copy. About
-   12 to 14 tasks.
+2. **Publish from manifests**: app lists, Publish, preview (with the rollback warning), asset set, Home and the
+   requirements tools read manifests; the Apps tab routes and `language_apps_*` tools write the manifest and keep the
+   old choices in step; pinned versions protected from delete and clean-up; revisions record the manifest versions;
+   content copy. About 14 to 16 tasks.
 3. **Documents**: the parent app contract 1.2, the game developer spec, `docs/mcp-tools.md`, then PRD, DEVSPEC and
-   TESTSPEC. About 6 tasks. (Each of 1 and 2 also updates the living documents for what it adds, as the constitution
-   requires; 3 holds the developer-facing documents.)
+   TESTSPEC. About 6 to 8 tasks. (Each of 1 and 2 also updates the living documents for what it adds, as the
+   constitution requires; 3 holds the developer-facing documents.)
 
-## Open questions for George and Tinsley
+## Decided by George, 16 Dec 2026
 
-Each: the options, the recommendation, and what it costs to change later.
+George (product owner, covering as lead) took every recommendation, with two additions (Q7 and Q8).
 
-**Q0. Does the published file format change?** (Issue: "to settle in the spec".)
-- A: No. Same files, same `schemaVersion` 2, built from the language manifests; other manifests are not published yet.
-  The contract's wording changes (1.2).
-- B: Yes, version 3 now, with room for other manifests (for example a manifest id in each file, or files per manifest).
-- **Recommend A.** Nothing in this change needs a new field: other manifests are not published until #65 decides how
-  a device asks for them. Cost later: B can still be done when #65 needs it; the parent app does not read v2 yet, so a
-  version 3 then costs no device change either.
+- **Q0. Does the published file format change?** No: the same files, `schemaVersion` 2, built from the language
+  manifests; the parent app contract goes to 1.2 (wording only). A version 3 waits for #65.
+- **Q1. Is a game's first language pack added to the language manifest by itself?** No: the game shows as "available
+  to add" and ships only once an editor adds it (replaces today's "on by default").
+- **Q2. What does the change-over pin each game to?** The newest upload (what today's next Publish would send), not
+  the version in the live revision.
+- **Q3. Where do the Apps tab and the five `language_apps_*` tools write?** The language manifest, in this change.
+  This moves #124's "API and MCP" part into #121; #124's body needs an edit to say so (not done here).
+- **Q4. Can one manifest hold several languages?** No: one language per manifest.
+- **Q5. Which purposes exist?** `language`, `study`, `pilot`, `other`. QA is a state (#122), not a purpose.
+- **Q6. What happens when someone deletes a pinned version?** Refused, naming the manifests that pin it; the existing
+  "force" does not skip it. Move the pin first.
+- **Q7. What does a rollback do to manifests?** Nothing: files come back, manifests stay. **Addition:** after a
+  rollback, the Publish preview warns that publishing will send the manifests' current pins again (which may be the
+  versions just rolled back from), naming the apps that differ (FR-026, Story 7 scenarios 4 and 5).
+- **Q8. Is every manifest version stored?** No: the counter, the last editor, and the manifest version recorded with
+  each Publish. **Addition:** pin moves (who moved which pin, when) go into the later audit-log issue #118 (Out of
+  scope).
+- **Q9. Should tokens get manifest write tools now?** No: two read tools only; write tools come with #122, where a
+  token's edit lands in Development.
+- **Q10. Where do the new routes live?** A new path, `/api/game-manifests`; #45 may move them to `/api/manifests` once
+  the old routes are gone.
+- **Q11. Keep "off" as well as "removed"?** Yes: an entry can be off (kept in place, not shipped); today's off apps
+  stay off.
 
-**Q1. When a game's first language pack for a language is uploaded, is the game added to that language's manifest by
-itself?**
-- A: No; it shows as "available to add" and an editor adds it.
-- B: Yes, at the end, on, pinned to that version (today's "on by default").
-- **Recommend A**: it matches "a new upload changes nothing until someone moves the pin", and avoids an upload landing
-  on phones at the next Publish without anyone choosing it. Cost later: low (one rule at upload time).
+### For Tinsley to confirm
 
-**Q2. What does the change-over pin each game to?**
-- A: The version today's next Publish would send (the newest upload). The next Publish is exactly what it would have
-  been.
-- B: The version in the current live revision (what phones have now). Uploads made since the last Publish would not go
-  out until someone moves the pin.
-- **Recommend A**: it keeps "no change" true for both the published files and the next Publish, and matches the code's
-  meaning of "live version". Cost later: it happens once; after it, editors can move any pin.
+Only the two decisions that shape the Manifests page (#123) and the Apps tab (#124):
 
-**Q3. Where do the Apps tab and the five `language_apps_*` tools write during this change?**
-- A: In this change (#121) they start reading and writing the language manifest, same shapes; #124 then only decides
-  editable versus read-only and changes the web tab.
-- B: Leave them to #124 and do not switch Publish to manifests until #124 merges.
-- **Recommend A**: otherwise there are two lists, or #121 cannot ship on its own. It moves #124's "API and MCP" part
-  into #121; #124's body should be updated. Cost later: none extra; the adapters are small and #124 can retire them.
-
-**Q4. Can one manifest hold games in several languages?**
-- A: No; every manifest has one language (a study in three languages is three manifests).
-- B: Yes; a manifest is any set of game-language pairs.
-- **Recommend A**: published files and language packs are per language, and the Manifests page design shows one
-  language's library per manifest. Cost later: medium (B needs a different publish address and page).
-
-**Q5. Which purposes exist?** #116 lists "study, QA, pilot"; #65 says QA becomes a state.
-- A: `language`, `study`, `pilot`, `other`. QA is a state (#122), not a purpose.
-- B: Also `qa` as a purpose.
-- **Recommend A**. Cost later: low (a new purpose is a new allowed value).
-
-**Q6. What happens when someone deletes a version that a manifest pins?**
-- A: Refused, naming the manifests; move the pin first.
-- B: Allowed (with the existing "force" confirmation); the entry then shows "pinned version missing" and does not
-  ship.
-- C: Allowed; the pin moves to the next newest version.
-- **Recommend A**: pins are deliberate, and C would change what ships without anyone choosing. Cost later: low.
-
-**Q7. What does a rollback do to manifests?**
-- A: Nothing (as today: files come back; the next Publish sends what the manifests say, and the preview shows it).
-- B: The manifests' pins are also put back to what that revision shipped.
-- **Recommend A** for this change, with each revision recording the manifest version behind each file (FR-019) so B
-  can be added later. Cost later: low to medium (B needs to rebuild entries from a revision's files).
-
-**Q8. Is every manifest version kept (a history you can open and compare), or only the counter?**
-- A: Only the counter, the last editor, and the manifest version recorded with each Publish.
-- B: Every version stored, readable and comparable.
-- **Recommend A** now; #63 (audit log) covers who published what. Cost later: B can be added any time but has no
-  history from before it is added.
-
-**Q9. Should AI tokens be able to move pins or create manifests now?**
-- A: Not in this change: read tools only (the existing `language_apps_*` tools still switch on/off, retitle and
-  reorder). Pin tools come with #122, so a token's edit lands in Development and waits for a person (#83).
-- B: Write tools now.
-- **Recommend A**. Cost later: low (tools wrap the same service).
-
-**Q10. Where do the new routes live while the old `/api/manifests` still exists?**
-- A: A new path (`/api/game-manifests`), and #45 decides whether to move it to `/api/manifests` once the old one is
-  gone.
-- B: Replace the old `/api/manifests` routes now (pulls part of #45 forward, before cutover).
-- **Recommend A**: #45 is "after cutover only". Cost later: a route rename means a web change (#123) and an OpenAPI
-  change; small if done before #123 ships.
-
-**Q11. Keep "off" as well as "removed"?**
-- A: Yes: an entry can be off (kept in its place, not shipped). Today's off apps keep their state.
-- B: No: off becomes "not in the manifest"; today's off apps become available to add.
-- **Recommend A**: no data is lost at the change-over, and the Apps tab keeps working. Cost later: low.
+1. **"Available to add" replaces "on by default" (Q1).** A new game's language pack no longer appears switched on: the
+   page needs a place that lists the games available to add, and an "Add game" action for editors. Today's Apps tab
+   on `main` shows such games as "Removed" until #124 changes it.
+2. **The rollback warning (Q7 addition).** After a rollback, the Publish page (and later the Manifests page) shows a
+   warning that publishing will send the manifests' current pins again, with the apps whose versions differ. Where it
+   sits and its wording are the designer's; the API gives the rollback's revision and the list of apps (plan,
+   `contracts/rest-api.md`).
 
 ## Clarifications
 
@@ -680,5 +657,5 @@ itself?**
 - Q: Is there a speed target? → A: No target exists in the living documents; the spec sets "no more than about one
   and a half times today's Publish and preview time, one manifest read within a second" (SC-007), checked by hand on
   the test server's data. Source: none; agent's default, recorded as such.
-- Q: Is `schemaVersion` raised? → A: Recommended no (Q0), because no field is added, removed or given a new meaning.
+- Q: Is `schemaVersion` raised? → A: No (Q0, decided by George), because no field is added, removed or given a new meaning.
   Source: contract section 10, DEVSPEC 23.4.

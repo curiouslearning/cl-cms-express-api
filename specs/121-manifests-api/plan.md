@@ -2,9 +2,10 @@
 
 **Branch**: `121-manifests-api` | **Date**: 2026-12-16 | **Spec**: [spec.md](spec.md)
 
-**Input**: Feature specification from `specs/121-manifests-api/spec.md`, planned on the **recommended answers** of
-its open questions Q0 to Q11. `research.md` R15 says what each other answer would change. Tasks are not generated
-until George and Tinsley agree the spec.
+**Input**: Feature specification from `specs/121-manifests-api/spec.md`, planned on **George's decisions of 16 Dec 2026**
+on its questions Q0 to Q11 (every recommendation, plus the rollback warning of Q7 and the #118 note of Q8).
+`research.md` R15 records what reversing a decision would cost. Tasks are not generated until Tinsley confirms the
+two items in the spec's "For Tinsley to confirm".
 
 ## Summary
 
@@ -14,7 +15,8 @@ pinned to the versions today's rule picks, so the next Publish is byte-identical
 every Publish, preview, asset set, Home and requirements read already goes through, switches from "newest of every
 slot" to "the language manifest's entries and pins". The Apps tab routes and `language_apps_*` tools become adapters
 over the manifest and keep the old override rows in step so the previous image still works. Content items refuse to
-delete pinned versions. Revisions record which manifest version made each language file. The v2 files keep their
+delete pinned versions. Revisions record which manifest version made each language file, and after a rollback the
+preview warns, app by app, that publishing will send the manifests' current pins again. The v2 files keep their
 shape and `schemaVersion` 2; the parent app contract goes to 1.2 (wording only).
 
 ## Technical Context
@@ -62,7 +64,7 @@ Re-checked after Phase 1: still passes; deviations recorded under Complexity Tra
 specs/121-manifests-api/
 ├── spec.md              # for George and Tinsley (plain language, open questions)
 ├── plan.md              # this file
-├── research.md          # decisions R1–R15
+├── research.md          # decisions R1–R16
 ├── data-model.md        # tables, column, views, migration
 ├── quickstart.md        # how to prove it
 ├── contracts/
@@ -127,7 +129,8 @@ through ports so the architecture test keeps passing.
 2. Service: create/read/list, fields, entries add/remove/enable/title, order, pins, version check; fixtures.
 3. Change-over (`adopt`) with the equality scenarios; `startCms`; languages `onCreated`/`deleteDependents`.
 4. REST routes + OpenAPI + contract test; MCP read tools.
-5. Builder from manifests (Publish, preview, assets, activity library, Home, requirements tools); revisions column.
+5. Builder from manifests (Publish, preview, assets, activity library, Home, requirements tools); revisions column;
+   the preview's rollback warning (research R16).
 6. Apps tab adapters and tools; overrides kept in step; previous-image scenario.
 7. Content items: pinned refusal, superseded rule, `pinnedBy`.
 8. Content copy plan.
@@ -135,8 +138,8 @@ through ports so the architecture test keeps passing.
    R-32, R-33, R-38, R-40, R-44, R-50 changed; R-52, R-53 new; traceability), DEVSPEC (a new section for
    game-manifests, and 8.2, 16, 21, 22, 24, 25, 28.5, 30, 32, 33, 33.1, 35), TESTSPEC (a new section, counts).
 
-Expected size: about 32 to 38 tasks. Suggested pull requests: steps 1–4 (foundation, about 15 tasks), 5–8 (switch,
-about 13), with step 9 split so each pull request updates the living documents for what it adds (constitution) and
+Expected size: about 34 to 40 tasks (two more for the rollback warning: its service and API scenarios, and its
+line in the documents). Suggested pull requests: steps 1–4 (foundation, about 15 tasks), 5–8 (switch, about 15), with step 9 split so each pull request updates the living documents for what it adds (constitution) and
 the developer-facing documents land with the second. All into `develop` before the next `develop` into `main`.
 
 ### Risks (engineering)

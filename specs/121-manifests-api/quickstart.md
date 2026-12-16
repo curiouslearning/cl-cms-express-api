@@ -12,7 +12,7 @@ CMS stack (ports 5710–5714) or the test server.
 | Repository contract | `game-manifests.repository.feature` (mock and Postgres) | Same results, order, conflicts, positions 1…n after every write |
 | Rules | `game-manifests.service.feature` | Stories 3 to 6 scenarios: version + 1, stale version refused, pins checked, delete refusal, off entries |
 | HTTP | `game-manifests.api.feature` | Every route, role and error code of `contracts/rest-api.md` |
-| Publish | `revisions.api.feature` additions | Pinned version shipped, unpinned newer not shipped, `manifests` recorded, rollback leaves manifests |
+| Publish | `revisions.api.feature` additions | Pinned version shipped, unpinned newer not shipped, `manifests` recorded, rollback leaves manifests, the preview's `rollbackWarning` after a rollback names the apps whose pins differ |
 | Apps tab adapters | `language-apps.api.feature`, `language-apps.write.mcp.feature` | Same outputs as before for the same actions; overrides kept in step |
 | Previous image | `game-manifests.expand.db.feature` | After manifest edits, the old builder on the overrides gives the same apps, titles and order |
 | Migration | `npm run test:db` round-trip | up → down → up of `0036_game-manifests`; down refuses with data |
