@@ -37,5 +37,14 @@ run once before the pull request.
 - [X] T005 `docs/specs/TESTSPEC.md`: section 8's scenario counts and description, the totals, the version, date,
   trace targets and change-log line.
 
+## Phase 3: Review of #128
+
+An independent review of pull request #128 found no defect; each finding adds a regression guard or a note.
+
+- [X] T006 [US1, US2] `src/features/users/__tests__/users.api.feature`: the POST of "Adding a user", its GET of the
+  returned location and the PATCH of "Changing a user's role" also check `status` `active` and `deactivatedAt` null
+  (FR-003; `User` requires both). `src/features/users/__tests__/users.service.feature`: a user removed, added again
+  and removed again with a later clock is listed once, deactivated, with the latest removal time.
+
 `UISPEC.md` (API) is unchanged: the API serves no new page; the Users screen belongs to the web repository's UISPEC in
 its own pull request.

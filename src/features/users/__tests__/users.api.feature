@@ -25,10 +25,14 @@ Feature: Users API
     And the response header "Location" should be "/api/users/new.person%40example.org"
     And the response should match:
       """
-      { "email": "new.person@example.org", "role": "contributor", "addedBy": "admin@curiouslearning.org", "autoAddManifest": "a0000000-0000-4000-8000-000000000001" }
+      { "email": "new.person@example.org", "role": "contributor", "addedBy": "admin@curiouslearning.org", "autoAddManifest": "a0000000-0000-4000-8000-000000000001", "status": "active", "deactivatedAt": null }
       """
     When I GET the returned location
     Then the response status should be 200
+    And the response should match:
+      """
+      { "email": "new.person@example.org", "status": "active", "deactivatedAt": null }
+      """
 
   Scenario: The new user can sign in straight away
     Given I am signed in as an admin
@@ -76,7 +80,7 @@ Feature: Users API
     Then the response status should be 200
     And the response should match:
       """
-      { "role": "user", "autoAddManifest": "a0000000-0000-4000-8000-000000000002" }
+      { "role": "user", "autoAddManifest": "a0000000-0000-4000-8000-000000000002", "status": "active", "deactivatedAt": null }
       """
 
   Scenario: Admins cannot demote themselves
