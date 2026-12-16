@@ -38,7 +38,7 @@ run once before the pull request.
   targets and change-log line.
 - [X] T004 `docs/specs/DEVSPEC.md`: the mount table row, the feature folder list, a new section for `home` (route,
   rules, ports, decisions), the version, date, trace targets and change-log line.
-- [ ] T005 `docs/specs/TESTSPEC.md`: a section for the home scenarios, the requirement-coverage row for R-51, the
+- [X] T005 `docs/specs/TESTSPEC.md`: a section for the home scenarios, the requirement-coverage row for R-51, the
   counts, the version, date, trace targets and change-log line.
 
 `UISPEC.md` (API) is unchanged: the API serves no new page; the Home page's screen belongs to the web repository's

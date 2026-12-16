@@ -1,10 +1,10 @@
 # TESTSPEC — Curious Learning CMS (API)
 
-**Status:** v0.24 (MCP tool count) · **Last updated:** 2026-12-16
-**Trace targets:** PRD v0.15 · DEVSPEC v0.22 · UISPEC v0.1
+**Status:** v0.25 (Home page summary) · **Last updated:** 2026-12-16
+**Trace targets:** PRD v0.16 · DEVSPEC v0.23 · UISPEC v0.1
 
 This document is the source of truth for how the API's requirements are checked: which tests exist, where they live,
-how to run them, which requirement (R-01 to R-50, defined in the PRD) each test group checks, which checks are done by
+how to run them, which requirement (R-01 to R-51, defined in the PRD) each test group checks, which checks are done by
 hand, and what counts as passing. It introduces no behaviour: behaviour is in the DEVSPEC, requirements in the PRD.
 
 Written from reading the code at `934e6fe` (`main`); not checked by running the tests or the app, except where a
@@ -13,7 +13,9 @@ section says so. Scenario counts below were taken with `grep -cE '^\s*(Scenario|
 `5242b53`: sections 1, 13, 27, 34, 39 and 42 give the counts there, taken the same way. Requirements rules (Git
 Issue #72) were added on 2026-12-11 from the code at `5f73f9e` and merged with `develop` (`6af7a60`) on 2026-12-14;
 sections 1, 19, 42 and 43 now give the counts on that merged tree, taken the same way. The review fixes for the work
-merged on 11 December (2026-12-14) recounted, the same way, every feature file they changed and its section.
+merged on 11 December (2026-12-14) recounted, the same way, every feature file they changed and its section. The
+Home page summary (Git Issue #111, 2026-12-16) added two feature files, counted the same way (sections 1, 2, 39, 42
+and 45).
 
 ---
 
@@ -23,9 +25,9 @@ merged on 11 December (2026-12-14) recounted, the same way, every feature file t
 |---|---|
 | Test runner | Jest 30 with `ts-jest`, scenarios written in Gherkin and bound with `jest-cucumber` 4 |
 | HTTP driver | `supertest` against the whole Express app (`createAppWithCms` in `src/app.ts`) |
-| Feature files | 266 (`src/**/__tests__/*.feature`; none under `test/`) |
-| Scenario lines | 2967 (2948 on `develop` at `4f2993d`, plus 19 from Git Issue #71), of which 429 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
-| Step files | 292 `*.steps.ts`: 252 run in `npm test`, 140 run in `npm run test:db` (some run in both) |
+| Feature files | 268 (`src/**/__tests__/*.feature`; none under `test/`): 266, plus 2 from Git Issue #111 |
+| Scenario lines | 2984 (2948 on `develop` at `4f2993d`, plus 19 from Git Issue #71 and 17 from Git Issue #111), of which 429 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
+| Step files | 294 `*.steps.ts`: 254 run in `npm test`, 141 run in `npm run test:db` (some run in both) |
 | Coverage gate | 80% global branches, functions, lines and statements, in both `jest.config.ts` and `jest.db.config.ts` |
 | CI | `.github/workflows/ci.yml`: four check jobs `gates`, `test-db`, `ci-scripts`, `workflows` |
 
@@ -46,7 +48,7 @@ Every test is a Gherkin scenario: Jest only picks up `*.steps.ts`, each loading 
 | CI and runtime | `src/shared/runtime/__tests__/*` | `Dockerfile`, `.github/workflows/*.yml`, `scripts/ci/*.sh`, `deploy/test-vm.env.example` | files; CI scripts run under bash with stub commands (`test/support/bash.ts`) | `npm test` |
 
 The constitution (`.specify/memory/constitution.md`, Principle III) asks every feature for API, repository-contract and
-service scenarios. Features without a repository of their own (`activity-library`, `language-assets`, `developer-spec`,
+service scenarios. Features without a repository of their own (`activity-library`, `home`, `language-assets`, `developer-spec`,
 `mcp`, `v2-format`, `v2-publish`) have none.
 
 ## 3. Shared test support (`test/support/`) [auto]
@@ -728,6 +730,7 @@ Checks: a composition root per feature; no imports of another feature's internal
 | R-48 | §13 `library.uitexts.review.api` (draft, approve, out of date, audit), `.service`, `.mcp` (drafts only) |
 | R-49 | §13 `library.uitexts.review.api` (the file), `.service` (order, keys that look like numbers) |
 | R-50 | §34 `copy-plan`, `copy-bundle`, `copy-export`, `copy-load`, `copy-verify`, `copy-commands` (service), `copy.db`; by hand: §40 trial copy and the prod cutover |
+| R-51 | §45 `home.api` (through HTTP, on mocks and on Postgres: access, the seeded summary, after a publish, UI text, a running publish, a retired language), `home.service` (every count, row and table rule with fakes, the preview's error). The Home page itself: web repo |
 
 ## 40. Checks done by hand [manual]
 
@@ -788,6 +791,12 @@ tests; 95.68%, 87.97%, 94.11%, 97.16%) and `test-db` (140 of 140 suites, 2592 of
 itself, so their run is on the pull request. Locally (macOS, no Docker) every commit passed typecheck, lint and
 `test:coverage` with two workers, apart from tests that fail under load and pass alone; `test:db` ran in CI only.
 
+The Home page summary (Git Issue #111, branch `111-home-summary`) on 2026-12-16, at `96033fb` (T001 to T004; T005
+changes only this document), in the gate container (`node:22-bookworm-slim`, Linux) with a throwaway `postgres:16`:
+fast mode at each commit, then the full gates once: typecheck and lint pass; `test:coverage` (2 workers) 254 of 254
+suites, 4661 of 4661 tests (95.72%, 88.03%, 94.21%, 97.18%); `test:db` 141 of 141 suites, 2625 of 2625 tests (96.92%,
+87.71%, 96.98%, 98.42%). All pass.
+
 Coverage threshold: 80% global, all four metrics, in both `test:coverage` and `test:db` (section 6).
 
 ## 43. What counts as passing [auto]
@@ -823,6 +832,23 @@ from `develop` into `main` gets a light final review, runs the checks again, and
 
 Skipped or focused tests (`.skip`, `.only`) and placeholder scenarios are blockers; none exist after the merge of
 `develop` (`6af7a60`) into `issue-72`.
+
+## 45. Home page summary (R-51) · 17 scenarios [auto]
+
+Git Issue #111, `specs/111-home-summary`. Placed after section 44's number because sections are never renumbered;
+the change log stays last.
+
+| File | Scenarios | Runs in | R-ids |
+|---|---|---|---|
+| `src/features/home/__tests__/home.api.feature` | 7 | test, db | R-51 (R-02 every role, R-41 401) |
+| `src/features/home/__tests__/home.service.feature` | 10 | test | R-51 |
+
+Checks: 401 signed out; a contributor and an `upload` token read it; the seeded counts, the readiness table's order
+and an English row; after a publish, the live revision with its publisher's email, the language's apps published
+and its short check; a new English UI text string missing in every other language; a running publish; a retired
+language counted and left out of the table. The service scenarios cover each count, the three attention rows, the
+publish card with and without a live revision, a preview that answers an API error (`pendingError`) and one that
+throws, and no languages. Tests added by #111: 17 scenarios (17 Jest tests); none removed.
 
 ## 44. Change log
 
@@ -889,3 +915,4 @@ Skipped or focused tests (`.skip`, `.only`) and placeholder scenarios are blocke
   files, 2967 scenario lines of which 429 outlines, 292 step files: 252 in `npm test`, 140 in
   `npm run test:db`); section 42 keeps both sides' paragraphs and gives the full run on this merge.
 - 2026-12-16 — George Dzavashvili — MCP tool count (Git Issue #113): the R-38 row counts 56 tools in `docs/mcp-tools.md`, as the app registers, instead of 54; v0.24 after merging `develop` (v0.23, Git Issue #71), and the trace targets cite PRD v0.15 and DEVSPEC v0.22.
+- 2026-12-16 — George Dzavashvili — Home page summary (Git Issue #111, `specs/111-home-summary`): new section 45 for the `home` scenarios (17), the R-51 coverage row, the counts in sections 1 and 42, and `home` among the features with no repository in section 2.
