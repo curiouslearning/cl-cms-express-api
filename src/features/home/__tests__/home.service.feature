@@ -143,4 +143,18 @@ Feature: The Home page summary (issue #111)
     When the summary is read
     Then the languages should be counted as 0 draft, 0 active and 0 retired
     And 0 library items should be missing audio
+    And 0 UI text strings should not be approved
+    And 0 apps should not be publishable
     And the readiness table should list ""
+    And the apps with problems should be ""
+    And the short checks should be ""
+    And the UI text row should be ""
+    And the publish card should be:
+      """
+      {
+        "live": null,
+        "running": null,
+        "pending": { "comparedTo": null, "summary": { "languageCount": 0, "appCount": 0 }, "anythingToPublish": false, "changes": [] },
+        "pendingError": null
+      }
+      """

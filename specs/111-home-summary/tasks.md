@@ -61,7 +61,7 @@ one commit; behaviour changes write their scenarios first and see them fail.
   `pendingError`; a 5xx `AppError` fails the summary. Service scenario; DEVSPEC section 38.
 - [X] T009 (nit 4) The `src/app.ts` comment on the revisions ports says what they read (`get(number, true)` reads the
   stored JSON an admin-only REST path returns); DEVSPEC section 38 says only a per-language app count is answered.
-- [ ] T010 (nit 5) API scenarios for a draft language and for no languages at all; the service scenario "No languages"
+- [X] T010 (nit 5) API scenarios for a draft language and for no languages at all; the service scenario "No languages"
   also asserts the attention rows and the publish card.
 - [ ] T011 (nit 6) "Null for English" becomes "null for any language the UI text audit leaves out (English)" in
   `docs/openapi.yaml` and `home.types.ts`.

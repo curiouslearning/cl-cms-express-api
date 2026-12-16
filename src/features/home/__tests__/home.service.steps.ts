@@ -164,7 +164,10 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   });
 
   given('there are no languages', () => {
+    // With no language there is no library, no app and no UI text to audit (English is a language too).
     languages = [];
+    apps = [];
+    audit = { sourceLanguage: 'en', total: 0, languages: [] };
   });
 
   given(/^a Publish now would add "(.*)" with (\d+) apps?$/, (langCode: string, count: string) => {

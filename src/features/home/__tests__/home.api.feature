@@ -90,6 +90,19 @@ Feature: /api/home/summary (issue #111)
     And the response field "counts.languages" should equal { "draft": 0, "active": 4, "retired": 1 }
     And the response field "languages" should be a list whose "code" values are "en, es, fr, sw"
 
+  Scenario: A new language is in setup: counted as draft, with its own row and nothing to publish
+    Given I am signed in as an editor
+    When I POST "/api/languages" with:
+      """
+      { "code": "pt", "displayName": "Portuguese" }
+      """
+    And I GET "/api/home/summary"
+    Then the response status should be 200
+    And the response field "counts.languages" should equal { "draft": 1, "active": 5, "retired": 0 }
+    And the response field "languages" should be a list whose "code" values are "en, es, fr, haitian-creole, pt, sw"
+    And the response field "languages.4" should equal { "code": "pt", "displayName": "Portuguese", "status": "draft", "library": { "items": 0, "missingAudio": 0 }, "uiText": { "total": 0, "approved": 0, "draft": 0, "missing": 0, "outOfDate": 0 }, "apps": { "published": 0, "total": 0 }, "checks": { "complete": 0, "warnings": 0, "blocking": 0, "noRequirements": 0, "checkFailed": 0 }, "failed": [] }
+    And the response field "attention.appProblems" should be a list whose "langCode" values are "en, en, es, fr, sw"
+
   Scenario: A language whose library cannot be listed: its checks fail, the page is still answered
     Given the library of "fr" fails to list its assets
     And I am signed in as a contributor
