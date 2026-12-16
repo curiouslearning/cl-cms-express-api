@@ -278,8 +278,11 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   // source. A code counts when it is the first string an error's constructor or the error handler's envelope gets,
   // in any quotes, after an optional status (a number or a variable); in the error handler every code written counts,
   // because it also picks codes by status.
-  // Test folders are left out (their helpers make up codes). A code passed as a variable is not seen: OAuthError's
-  // answers are not the envelope. Checking both ways keeps either check from passing on an empty search.
+  // Test folders are left out (their helpers make up codes). A code passed as a variable is not seen, so a code is
+  // written as a string where its error is built (DEVSPEC 7.2): today only CodedConflictError and
+  // UnprocessableEntityError (whose callers give the string), OAuthError (not the envelope) and the state machine's
+  // MCP tool (which passes on INVALID_TRANSITION) take a code as a variable. Checking both ways keeps either check
+  // from passing on an empty search.
   const ERROR_HANDLER = 'src/shared/http/error-handler.ts';
   const CODE_ARGUMENT = /\b(?:super|AppError|CodedConflictError|UnprocessableEntityError|envelope)\(\s*(?:[^,'"`()]+,\s*)?(['"`])([A-Z][A-Z0-9_]+)\1/g;
   const CODE_LITERAL = /(['"`])([A-Z][A-Z0-9_]+)\1/g;

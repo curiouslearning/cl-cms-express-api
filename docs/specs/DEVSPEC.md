@@ -437,6 +437,9 @@ The `Error` schema's `code` enum in `docs/openapi.yaml` lists every code in this
 `__tests__` folders: the first string an error's constructor or the error handler's `envelope` gets, and every code the
 error handler writes) and fails when a code sent is not listed or a code listed is not sent. MCP tool error codes,
 OAuth error bodies, revision warning codes and a stored revision's error code are not envelope codes and are not in it.
+A code is written as a string where its error is built (a new error class passes its own code to `super`, and callers
+give `CodedConflictError` or `UnprocessableEntityError` the string): the test does not see a code passed through a
+variable.
 
 ## 8. Stored data (R-42, R-43, R-44)
 
@@ -1987,3 +1990,5 @@ option (`docs/deploy.md`).
 - 2026-12-16 — Bernhard Cena — Error codes in the contract (Git Issue #110): the `Error` schema's code enum lists all
   44 codes the API sends, and the contract test checks it both ways against the source (6.2, 7.2); 7.2 names the
   generic code each status of other middleware's errors gets. No route, table or behaviour changes.
+- 2026-12-16 — Bernhard Cena — Review of the error codes change (Git Issue #110): 7.2 says a code is written as a
+  string where its error is built, because the contract test does not see a code passed through a variable.

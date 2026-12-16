@@ -82,6 +82,8 @@ nits. Each becomes a task with its own commit.
 - [X] T005 Fix T001 (finding 3): the Given of the codes sent fails on an empty search, so "Every error code the API
   sends is in the Error schema's code enum" can't pass alone on nothing. Seen passing on an empty folder before.
 - [X] T006 Fix T001 (finding 7): the code property's schema is held in `codeSchema` (was `errorProperties`).
+- [X] T007 Fix T001 (finding 2): the contract test's comment and DEVSPEC 7.2 say a code is written as a string where
+  its error is built, since the search does not see a code passed through a variable.
 
 ## Dependencies
 
