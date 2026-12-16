@@ -1,11 +1,11 @@
 # DEVSPEC — Curious Learning CMS (API)
 
-**Status:** v0.22 (MCP tool count) · **Last updated:** 2026-12-16
-**Trace targets:** PRD v0.15 (R-01…R-50) · UISPEC v0.1 · TESTSPEC v0.24
+**Status:** v0.23 (Home page summary) · **Last updated:** 2026-12-16
+**Trace targets:** PRD v0.16 (R-01…R-51) · UISPEC v0.1 · TESTSPEC v0.25
 
 This document is the source of truth for how the CMS API (`cl-cms-express-api`) behaves: its stack, configuration,
 access model, stored data, every feature's routes and rules, the formats outside systems depend on, and how it is
-built and deployed. Why the product exists and the requirement ids (R-01 to R-50) are in the PRD; what staff see is in
+built and deployed. Why the product exists and the requirement ids (R-01 to R-51) are in the PRD; what staff see is in
 the UISPEC; how each rule is checked is in the TESTSPEC.
 
 Written from reading the code at `934e6fe` (`main`); not checked by running the app, except where a section says so.
@@ -83,7 +83,8 @@ anything but its `index.ts`; `src/features/__tests__/architecture.feature` enfor
 
 Feature folders at `934e6fe`: `activity-library`, `apps`, `content-items`, `developer-spec`, `engines`, `health`,
 `language-apps`, `language-assets`, `languages`, `library`, `manifests`, `mcp`, `mcp-oauth`, `mcp-tokens`, `phonics`,
-`previews`, `publishing`, `requirements`, `revisions`, `session`, `users`, `v2-format`, `v2-publish`.
+`previews`, `publishing`, `requirements`, `revisions`, `session`, `users`, `v2-format`, `v2-publish`. Added since:
+`home` (Git Issue #111, section 38).
 
 ### 3.3 Composition root and ports
 
@@ -250,6 +251,7 @@ checks it stays in step with `env.ts` and `.env.example`.
 | `/api/languages` | signed-in | `languages` | Three routers share this path, in order: languages, language assets, language apps |
 | `/api/content-items` | signed-in | `content-items` | |
 | `/api/activity-library` | signed-in | `activity-library` | |
+| `/api/home` | signed-in | `home` | Read only, every role (section 38) |
 | `/api/manifests` | signed-in | `manifests` | Old model |
 | `/api/graphemes` | signed-in | `phonics` | |
 | `/api/phonemes` | signed-in | `phonics` | |
@@ -1934,6 +1936,47 @@ option (`docs/deploy.md`).
 - The users' `autoAddManifest` field is old-model behaviour with no requirement beyond R-36.
 - `GET /api/publishing/changes` (change report since the last old-model publish) now has a home: R-37 names it.
 
+## 38. Home page summary (R-51)
+
+Folder `src/features/home` (Git Issue #111, `specs/111-home-summary`). Mount `/api/home` (signed-in). A read model: no
+table, no repository, no write, no MCP tool (the publish status, the UI text needs and the game checks already have
+their tools, R-38). Placed after section 37's number because sections are never renumbered; the change log stays
+last.
+
+| Method | Path | Roles | Success | Errors |
+|---|---|---|---|---|
+| GET | `/summary` | any | 200 `HomeSummary` | none of its own (500 for an unexpected error) |
+
+`HomeSummary` is `{ counts, attention, publish, languages }`:
+
+- `counts`: `languages {draft, active, retired}`; `missingAudio` (over languages that are not retired, the library
+  summary's `missingAudio` of the five game types; UI text never counts, section 14.2); `uiTextNotApproved` (missing +
+  draft + out of date over the UI text audit's languages, section 14.3); `appsThatCannotPublish` (the length of
+  `attention.appProblems`).
+- `attention.appProblems`: each app with state `on` and at least one problem in an `active` language (the preview's
+  rule, section 25.3), `{langCode, appId, title, problems}`, by language code, then the app list's order. Worked out
+  from the app lists, so it is answered even when the preview fails.
+- `attention.shortChecks`: each visible app's check (section 22), in languages that are not retired, whose status is
+  `blocking` or `check-failed`: `{langCode, appId, title, status, message}`. `warnings` is not short.
+- `attention.uiText`: the audit's languages with at least one missing or out-of-date string,
+  `{langCode, displayName, missing, outOfDate}`, in the audit's order (a draft alone waits for approval).
+- `publish.live`: null before the first publish, else `{number, publishedAt (finishedAt), publishedBy (startedBy, the
+  email, as GET /api/revisions/live), rollbackOf, summary}`; `publish.running`: null or `{number, startedBy,
+  startedAt}`; `publish.pending`: the preview's `{comparedTo, summary, anythingToPublish, changes}` with each change
+  reduced to `{langCode, change, reason, apps}` (`apps` = the number of its app changes), or null with
+  `publish.pendingError {code, message}` when the preview answers an `AppError` (422 `V2_INVALID_FILE`), as
+  `revisions_get_status` does; any other error propagates (500).
+- `languages`: one row per language that is not retired, in code order (root collation): `{code, displayName,
+  status, library {items, missingAudio} (the five game types), uiText {total, approved, draft, missing, outOfDate} or
+  null (English, or a language the audit leaves out), apps {published, total}, checks {complete, warnings, blocking,
+  noRequirements, checkFailed}}`. `apps.published` is the number of apps in the language's file of the live revision
+  (0 when none); `apps.total` the language's apps that are not removed. Percentages are left to the web app.
+- Ports (wired in `buildCms`): `languages` (`repos.languages.findAll`), `librarySummary`
+  (`library.services.read.summary`), `uiTextAudit` (`library.services.uiTexts.audit`), `appLists` (the language apps
+  builder's `buildAll`), `checks` (language assets' `forList`), and from one revisions service built from the routes'
+  deps: `publishStatus` (`status`), `preview`, `revisionFiles` (`get(number, true).files`). Retired languages are only
+  counted.
+
 ## 37. Change log
 
 - 2026-12-07 — george dzavashvili — First draft, describing the code on `main` at `934e6fe`.
@@ -1976,3 +2019,4 @@ option (`docs/deploy.md`).
   before it adopts (19.3); 503 `PUBLISH_NOT_RECORDED` when a written publish cannot be recorded (25.1, 25.2). No new
   route, table or tool.
 - 2026-12-16 — George Dzavashvili — MCP tool count (Git Issue #113): section 28.2 says an upload token, or an edit token owned by a contributor, sees 28 tools (26 read, 2 upload), matching the 56 tools of section 28.5, instead of 27 (25 read); v0.22 after merging `develop` (v0.21, Git Issue #71), and the trace targets cite PRD v0.15 and TESTSPEC v0.24.
+- 2026-12-16 — George Dzavashvili — Home page summary (Git Issue #111, `specs/111-home-summary`): new section 38 for `GET /api/home/summary` (feature `home`, R-51), its mount row in 6.2 and the feature folder list in 3.2; trace targets PRD v0.16 and TESTSPEC v0.25.

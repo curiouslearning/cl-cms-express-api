@@ -36,7 +36,7 @@ run once before the pull request.
 
 - [X] T003 `docs/specs/PRD.md`: R-51 in a new section 6.12 "Home", its traceability row, the version, date, trace
   targets and change-log line.
-- [ ] T004 `docs/specs/DEVSPEC.md`: the mount table row, the feature folder list, a new section for `home` (route,
+- [X] T004 `docs/specs/DEVSPEC.md`: the mount table row, the feature folder list, a new section for `home` (route,
   rules, ports, decisions), the version, date, trace targets and change-log line.
 - [ ] T005 `docs/specs/TESTSPEC.md`: a section for the home scenarios, the requirement-coverage row for R-51, the
   counts, the version, date, trace targets and change-log line.
