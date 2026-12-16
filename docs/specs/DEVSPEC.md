@@ -1,7 +1,7 @@
 # DEVSPEC — Curious Learning CMS (API)
 
-**Status:** v0.23 (Home page summary) · **Last updated:** 2026-12-16
-**Trace targets:** PRD v0.16 (R-01…R-51) · UISPEC v0.1 · TESTSPEC v0.25
+**Status:** v0.24 (Home page summary) · **Last updated:** 2026-12-16
+**Trace targets:** PRD v0.17 (R-01…R-51) · UISPEC v0.1 · TESTSPEC v0.26
 
 This document is the source of truth for how the CMS API (`cl-cms-express-api`) behaves: its stack, configuration,
 access model, stored data, every feature's routes and rules, the formats outside systems depend on, and how it is
@@ -276,7 +276,8 @@ checks it stays in step with `env.ts` and `.env.example`.
 | `/api/public/developer-spec` | public | `developer-spec` | Any origin, `Cache-Control: no-cache` |
 
 The contract test (`src/shared/http/__tests__/contract.feature`) fails when this table, each route's security and its
-`x-roles` differ from `docs/openapi.yaml`.
+`x-roles` differ from `docs/openapi.yaml`, and when the `Error` schema's code list and the codes the API sends differ
+(section 7.2).
 
 ### 6.3 Access levels and credentials
 
@@ -429,7 +430,20 @@ section 28.4.
 | 500 | `INTERNAL_ERROR` | Anything unexpected ("Internal server error"); logged with the error |
 | 503 | `SERVICE_UNAVAILABLE` and feature codes | Dependencies down (Google keys, storage), shutdown |
 
-Other http-errors style 4xx keep their status with a generic code (`UNAUTHORIZED`, `CONFLICT`, `CLIENT_ERROR`).
+Other middleware's 4xx errors (http-errors style, marked safe to show) keep their status with a generic code:
+`UNAUTHORIZED` for a 401, `FORBIDDEN` 403, `NOT_FOUND` 404, `CONFLICT` 409, `TOO_MANY_REQUESTS` 429 and `CLIENT_ERROR`
+for any other; a 400 is `MALFORMED_BODY` when it has no type or one raised while reading the body (aborted, bad
+length, bad compression), and `BAD_REQUEST` otherwise.
+
+The `Error` schema's `code` enum in `docs/openapi.yaml` lists every code in this table and the paragraph above, and
+every feature code: 44 codes
+(Git Issue #110). The contract test reads the codes the API sends from its source (every file under `src/` outside the
+`__tests__` folders: the first string an error's constructor or the error handler's `envelope` gets, and every code the
+error handler writes) and fails when a code sent is not listed or a code listed is not sent. MCP tool error codes,
+OAuth error bodies, revision warning codes and a stored revision's error code are not envelope codes and are not in it.
+A code is written as a string where its error is built (a new error class passes its own code to `super`, and callers
+give `CodedConflictError` or `UnprocessableEntityError` the string): the test does not see a code passed through a
+variable.
 
 ## 8. Stored data (R-42, R-43, R-44)
 
@@ -2019,4 +2033,18 @@ last.
   before it adopts (19.3); 503 `PUBLISH_NOT_RECORDED` when a written publish cannot be recorded (25.1, 25.2). No new
   route, table or tool.
 - 2026-12-16 — George Dzavashvili — MCP tool count (Git Issue #113): section 28.2 says an upload token, or an edit token owned by a contributor, sees 28 tools (26 read, 2 upload), matching the 56 tools of section 28.5, instead of 27 (25 read); v0.22 after merging `develop` (v0.21, Git Issue #71), and the trace targets cite PRD v0.15 and TESTSPEC v0.24.
+- 2026-12-16 — Bernhard Cena — Error codes in the contract (Git Issue #110): the `Error` schema's code enum lists all
+  44 codes the API sends, and the contract test checks it both ways against the source (6.2, 7.2); 7.2 names the
+  generic code each status of other middleware's errors gets. No route, table or behaviour changes.
+- 2026-12-16 — Bernhard Cena — Review of the error codes change (Git Issue #110): 7.2 says a code is written as a
+  string where its error is built, because the contract test does not see a code passed through a variable.
+- 2026-12-16 — Bernhard Cena — Review of the error codes change (Git Issue #110): 7.2 says the enum also lists the
+  generic codes of the paragraph above its table.
+- 2026-12-16 — Bernhard Cena — Review of the error codes change (Git Issue #110): 7.2 says which 400s of other
+  middleware are `MALFORMED_BODY` (no type, or raised while reading the body) and which `BAD_REQUEST`.
+- 2026-12-16 — Bernhard Cena — Review of the error codes change (Git Issue #110): the trace targets cite PRD v0.15.
+- 2026-12-16 — Bernhard Cena — Merge of `develop` (`f0b09a8`, the MCP tool count of Git Issue #113) into the error
+  codes branch (Git Issue #110): both sides' changes kept (28.2's 28 tools; 6.2's and 7.2's error codes); v0.23, one
+  above both sides' v0.22; the trace targets cite PRD v0.16 and TESTSPEC v0.25.
 - 2026-12-16 — George Dzavashvili — Home page summary (Git Issue #111, `specs/111-home-summary`): new section 38 for `GET /api/home/summary` (feature `home`, R-51), its mount row in 6.2 and the feature folder list in 3.2; trace targets PRD v0.16 and TESTSPEC v0.25.
+- 2026-12-16 — George Dzavashvili — Merge of `develop` (Git Issue #110, error codes in the contract) into the Home page summary branch (Git Issue #111): both sides' changes kept (6.2's and 7.2's error codes; section 38 and the `/api/home` mount row); v0.24, one above both sides' v0.23; the trace targets cite PRD v0.17 and TESTSPEC v0.26.
