@@ -1,7 +1,7 @@
 # TESTSPEC — Curious Learning CMS (API)
 
 **Status:** v0.24 (error codes in the contract) · **Last updated:** 2026-12-16
-**Trace targets:** PRD v0.14 · DEVSPEC v0.22 · UISPEC v0.1
+**Trace targets:** PRD v0.15 · DEVSPEC v0.22 · UISPEC v0.1
 
 This document is the source of truth for how the API's requirements are checked: which tests exist, where they live,
 how to run them, which requirement (R-01 to R-50, defined in the PRD) each test group checks, which checks are done by
@@ -24,7 +24,7 @@ merged on 11 December (2026-12-14) recounted, the same way, every feature file t
 | Test runner | Jest 30 with `ts-jest`, scenarios written in Gherkin and bound with `jest-cucumber` 4 |
 | HTTP driver | `supertest` against the whole Express app (`createAppWithCms` in `src/app.ts`) |
 | Feature files | 266 (`src/**/__tests__/*.feature`; none under `test/`) |
-| Scenario lines | 2968 (2967 on `develop` at `9d981a3`, plus 1 from Git Issue #110: two scenarios replace one), of which 429 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
+| Scenario lines | 2969 (2967 on `develop` at `9d981a3`, plus 2 from Git Issue #110: two scenarios replace one, and one outline of 9 rows), of which 430 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
 | Step files | 292 `*.steps.ts`: 252 run in `npm test`, 140 run in `npm run test:db` (some run in both) |
 | Coverage gate | 80% global branches, functions, lines and statements, in both `jest.config.ts` and `jest.db.config.ts` |
 | CI | `.github/workflows/ci.yml`: four check jobs `gates`, `test-db`, `ci-scripts`, `workflows` |
@@ -513,7 +513,7 @@ Files in `src/shared/http/__tests__/`; `access.api.feature` is in section 10.
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
 | `origin.api.feature` | 9 (3 outlines) | test, db | R-45, R-05 (the `Origin` check with the request's scheme, and the `Sec-Fetch-Site` allow-list without an `Origin`, Git Issue #68) |
-| `contract.feature` | 11 (1 outline) | test | R-41, R-05 |
+| `contract.feature` | 12 (2 outlines) | test | R-41, R-05 |
 | `cors-and-security.api.feature` | 13 (1 outline) | test, db | R-45 |
 | `error-handling.service.feature` | 15 | test | R-41 |
 | `logging.api.feature` | 13 (7 outlines) | test, db | R-45 |
@@ -527,7 +527,9 @@ security per access level, session-only guards, `x-roles` against the mounted `r
 operation with a path parameter, the MCP mount when `MCP_ENABLED=false`, and the `Error` schema's code enum against
 the codes the API sends, both ways: every code sent is listed and every code listed is sent (Git Issue #110, in place
 of the revisions codes alone). The codes are read from every file under `src/` outside the `__tests__` folders (the
-first string an error's constructor or the error handler's `envelope` gets) and from the error handler's own codes.
+first string an error's constructor or the error handler's `envelope` gets) and from the error handler's own codes;
+an outline checks that the search finds a code in any quotes, after a status number or variable, over several lines and
+in the handler's `envelope`, and finds nothing where no code is written.
 
 ## 32. Configuration and environment (R-01, R-45) · 83 scenarios in `src/config/__tests__/` [auto]
 
@@ -768,20 +770,23 @@ The post-deploy smoke test and automatic rollback run in cl-cms-infra-tofu (`dep
 
 ## 42. Current pass count [auto]
 
-The full gates on `issue-71` merged with `develop` a second time (`1cd99d1`: Git Issue #71 on top of `develop` at
-`4f2993d`, which holds Git Issues #73 and #105) on 2026-12-16, in the gate container (`node:22-bookworm-slim`, Linux)
-with a throwaway `postgres:16`: `npm ci`, then typecheck, lint, `test:coverage` (4 workers), build and `test:db`. All
-pass. The first merge (`5fc6602`, `develop` at `33899d2`) passed the same full gates on 2026-12-15 (4617 and 2594
-tests). Before the merges, #71's commits T001 to T003 passed the full gates on their own trees with only the 36
-`test:db` failures `develop` had then (fixed by pull request #101); T004 to T006 passed typecheck, lint,
-`test:coverage`, build and the Postgres files of the features each touched (Bernhard's decision: test what changed);
-T007 and T008 change only documents. The commit after `1cd99d1` changes only this document.
+The full gates on `110-error-codes` (`0accb6b`: Git Issue #110 on top of `develop` at `9d981a3`, with the independent
+review's fixes) on 2026-12-16, in the gate container (`node:22-bookworm-slim`, Linux) with a throwaway `postgres:16`:
+`npm ci`, then typecheck, lint, `test:coverage` (2 workers), build and `test:db`. All pass, in 52 minutes (`test:db`
+45). The commits before it ran typecheck, lint and the tests of what each touched (fast mode, Bernhard's decision);
+the commit after `0accb6b` changes only this document.
 
 | Measure | `npm run test:coverage` | `npm run test:db` |
 |---|---|---|
 | Test suites | 252 passed, 252 total | 140 passed, 140 total |
-| Tests | 4644 passed, 4644 total | 2618 passed, 2618 total |
+| Tests | 4654 passed, 4654 total | 2618 passed, 2618 total |
 | Coverage (statements, branches, functions, lines) | 95.69%, 88.03%, 94.15%, 97.16% | 96.92%, 87.71%, 96.98%, 98.42% |
+
+Before that, Git Issue #71 merged with `develop` a second time (`1cd99d1`, 2026-12-16) passed the same full gates with
+4644 and 2618 tests and the same coverage, and its first merge (`5fc6602`, `develop` at `33899d2`, 2026-12-15) with
+4617 and 2594 tests. #71's commits T001 to T003 passed the full gates on their own trees with only the 36 `test:db`
+failures `develop` had then (fixed by pull request #101); T004 to T006 passed typecheck, lint, `test:coverage`, build
+and the Postgres files of the features each touched; T007 and T008 change only documents.
 
 The content copy review nits (Git Issue #105, pull request #108, branch `105-content-copy-nits`) after merging
 `develop` at `33899d2`: CI on `08ea16b` on 2026-12-15, `gates` (`test:coverage`: 251 of 251 suites, 4601 of 4601
@@ -893,5 +898,8 @@ Skipped or focused tests (`.skip`, `.only`) and placeholder scenarios are blocke
 - 2026-12-16 — Bernhard Cena — Error codes in the contract (Git Issue #110): `contract.feature` 11 (section 31): two
   scenarios check the `Error` schema's code enum against the codes the API sends, both ways, in place of the
   revisions-only one; section 1 counts 2968 scenario lines of which 429 outlines (266 feature files, 292 step files:
-  252 in `npm test`, 140 in `npm run test:db`); the trace targets cite DEVSPEC v0.22. Section 42 is updated after the
-  branch's one full run.
+  252 in `npm test`, 140 in `npm run test:db`); the trace targets cite DEVSPEC v0.22.
+- 2026-12-16 — Bernhard Cena — Error codes in the contract, after the independent review and the full run (Git Issue
+  #110): section 31 counts `contract.feature` 12 (2 outlines), with the outline on how the search finds a code;
+  section 1 counts 2969 scenario lines of which 430 outlines (266 feature files, 292 step files); section 42 gives the
+  full gates on `0accb6b`; the trace targets cite PRD v0.15.

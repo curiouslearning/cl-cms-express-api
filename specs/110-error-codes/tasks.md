@@ -91,6 +91,9 @@ nits. Each becomes a task with its own commit.
   body-reading type) and which `BAD_REQUEST`, as `error-handler.ts` decides.
 - [X] T010 Fix the spec (finding 6): the PRD's R-41 names the error codes among what the API must match in its
   contract (v0.15, trace targets); the DEVSPEC's trace target, spec.md's FR-007 and answer, research R4 follow.
+- [X] T011 Update `docs/specs/TESTSPEC.md` after the full gates on `0accb6b` (finding 8): section 42 (the run),
+  sections 1 and 31 (T004's outline: 2969 scenario lines, 430 outlines, `contract.feature` 12), trace target PRD
+  v0.15; T003's change-log sentence that looked ahead to section 42 is dropped.
 
 ## Dependencies
 
