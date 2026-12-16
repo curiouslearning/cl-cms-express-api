@@ -85,7 +85,7 @@ description: "Tasks for spec 113, MCP admin tools: schema apps, schema versions 
 
 - [X] T005 `docs/specs/PRD.md`: R-04, R-05, R-22, R-23, R-26 and R-38 (the admin tools and the `admin` level); section 2's tool count
   (67); version, date, one change-log line.
-- [ ] T006 `docs/specs/DEVSPEC.md`: 6.3.1 (a schema activation through MCP reaches the apps at once), 6.4 (the cap, and the MCP
+- [X] T006 `docs/specs/DEVSPEC.md`: 6.3.1 (a schema activation through MCP reaches the apps at once), 6.4 (the cap, and the MCP
   `admin` level), 28.2 (context `ownerRole`, the matrix, the unknown-name rule), 28.5 (67 tools, the eleven rows,
   totals, the "No tool …" line), 19 and 20 (their MCP tools); version, date, one change-log line.
 - [ ] T007 `docs/specs/TESTSPEC.md`: the new feature files and changed scenario counts (sections 18, 19, 27), section 1's summary,

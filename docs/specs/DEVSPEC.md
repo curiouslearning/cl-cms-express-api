@@ -1,7 +1,7 @@
 # DEVSPEC — Curious Learning CMS (API)
 
-**Status:** v0.26 (deactivated users listed) · **Last updated:** 2026-12-16
-**Trace targets:** PRD v0.18 (R-01…R-51) · UISPEC v0.1 · TESTSPEC v0.28
+**Status:** v0.27 (MCP admin tools) · **Last updated:** 2026-12-16
+**Trace targets:** PRD v0.19 (R-01…R-51) · UISPEC v0.1 · TESTSPEC v0.29
 
 This document is the source of truth for how the CMS API (`cl-cms-express-api`) behaves: its stack, configuration,
 access model, stored data, every feature's routes and rules, the formats outside systems depend on, and how it is
@@ -312,8 +312,9 @@ The contract test (`src/shared/http/__tests__/contract.feature`) fails when this
 ### 6.3.1 What a bearer token can change (Git Issue #83)
 
 The rule: nothing a token does reaches the apps before a signed-in person publishes. A token acts as at most `user`
-(section 6.4), so admin-only routes (schema apps, requirements writes, users) are out of its reach. The writes it can
-still make under a `signed-in` mount, and when they reach the apps:
+(section 6.4), so admin-only routes (schema apps, requirements writes, users) are out of its reach on REST. Through MCP,
+an `edit` token whose owner is an admin also calls the admin tools (section 28.2, Git Issue #113). The writes a token
+can make, and when they reach the apps:
 
 | Writes a token can make | What changes | Reaches the apps |
 |---|---|---|
@@ -323,8 +324,10 @@ still make under a `signed-in` mount, and when they reach the apps:
 | Library text assets, snapshots, UI text import and translations | CMS rows | Never through Publish (UI text never reaches published files) |
 | Gameplay documents (`/api/apps/:id/contents…` writes, `app_contents_*` tools) | Documents and content versions | **At once**, through `/api/public/contents/:id` |
 | Letter pictures, sound and word audio, and grapheme, word and sound deletes (REST and `library_*` tools) | Library rows and media | **At once**, through `/api/public/graphemes/…` and `/api/public/words/…` |
+| Schema apps and schema versions (`apps_*` admin tools, an admin's `edit` token only) | Apps, schema versions, activations | **At once** for an activation: `/api/public/contents/:id` then serves each document's live version for the new schema |
+| Requirement lists (`requirements_*` admin tools, an admin's `edit` token only) | Requirement versions and activations | Not served to the apps; the checks and each language's asset set use the list in force from then on |
 
-The last two rows are an open decision (Git Issue #83): closing them needs either session-only writes there, which
+The gameplay documents, library media and schema activation rows are an open decision (Git Issues #83 and #113): closing them needs either session-only writes there, which
 would remove MCP tools R-15, R-24 and R-38 require, or public URLs served from published snapshots. They are not
 changed.
 
@@ -348,7 +351,9 @@ about them has changed:
 
 A bearer token acts as `lowerRole(owner's current role, cap)`, where an `edit` token is capped at `user` and an
 `upload` token at `contributor` (`TOKEN_ROLE` in `src/features/mcp-tokens/mcp-tokens.principal.ts`). An admin's edit
-token therefore acts as `user`.
+token therefore acts as `user` on REST and for every MCP tool but the admin ones. The principal also carries the
+owner's own role (`ownerRole`), read again on every request, and only MCP's `admin` level reads it (section 28.2, Git
+Issue #113): an admin's `edit` token may call the admin tools, and loses them as soon as its owner is demoted.
 
 ### 6.5 Rate limits (`src/app.ts`, `src/shared/http/rate-limit.ts`)
 
@@ -1191,7 +1196,9 @@ resolved snapshot). An unresolved reference is never served. Anyone with the UUI
 - Ports: `languageExists`, `engineExists`, `projectReferences` (phonics), `fetchSchema`. Exposes
   `references.usages`, `references.targetApps`, `references.appExists`, `references.count`, `service.engineSchema`,
   and `countReferencesIn(tx, ...)`, `countAppContentRows(tx, lang)` for other features' transactions.
-- Ids: UUID v4. Schema and activation operations have no MCP tools.
+- Ids: UUID v4. MCP: the editors' tools (`apps_list`, `apps_get_schema`, `app_contents_*`) and, for an admin's `edit`
+  token, the admin tools for apps and schema versions (`apps_create` … `apps_activate_schema_version`, section 28.5, Git
+  Issue #113). The deprecated `schema` field and `/schema/reload` have no tool.
 
 ## 20. Requirements (R-26, R-27)
 
@@ -1238,8 +1245,11 @@ Folder `src/features/requirements`. Mount `/api/requirements` (signed-in). Every
   and measured value (grapheme count, stone count, or null). Overall status is the worst rule's; no list at all is
   `no-requirements`.
 - Ports: `library.list`, `wordSegments(lang)`, `languageExists`, `engineExists`, `coreExists`, `appExists`,
-  `repository`. Exposes `openPackage`, `checkAssets` (keeps matched item ids), `get`, `check`.
-- MCP tools (read only): section 28.5. `requirements_list_missing` (spec 086, issue #86) answers `check` focused on
+  `repository`. Exposes `openPackage`, `checkAssets` (keeps matched item ids), `get`, `check`, and for the MCP admin
+  tools `save`, `activate`, `dryRun`, `importFile`.
+- MCP admin tools (Git Issue #113, an admin's `edit` token): `requirements_save`, `requirements_activate`,
+  `requirements_dry_run`, `requirements_import`, as the admin routes of 20.1 (section 28.5).
+- MCP read tools: section 28.5. `requirements_list_missing` (spec 086, issue #86) answers `check` focused on
   the gaps: the rules that are not `complete`, each with at most `maxItemsPerRule` (1 to 200, default 50) failing
   items, `failingTotal` and `failingTruncated`; per asset type `short` (summed over its rules), `missingAudio` and
   `failingItems` (distinct item keys); and the language's app entry for the game (`appKey`, `appId`, `state`,
@@ -1543,12 +1553,15 @@ Folder `src/features/mcp` plus each feature's `mcp/` folder. Tool reference for 
 
 ### 28.2 Caller context and permissions
 
-- Context: `{ user, role (capped), tokenId, permission, publicBase, ownerKey (owner email, lowercased), touched }`.
-- Each tool declares `requires`: `read`, `upload` or `edit`. `mayCall`: `read` and `upload` for every token; `edit`
-  only for an `edit` token whose capped role is an editor role. So an upload token, or an edit token owned by a
-  contributor, sees 28 tools (26 read, 2 upload).
+- Context: `{ user, role (capped), ownerRole (the owner's own role), tokenId, permission, publicBase, ownerKey (owner
+  email, lowercased), touched }`.
+- Each tool declares `requires`: `read`, `upload`, `edit` or `admin`. `mayCall`: `read` and `upload` for every token;
+  `edit` only for an `edit` token whose capped role is an editor role; `admin` (Git Issue #113) only for an `edit`
+  token whose owner's role is `admin`. So an upload token, or an edit token owned by a contributor, sees 28 tools (26
+  read, 2 upload); a user's edit token sees 56; an admin's edit token sees all 67.
 - `tools/list` hides tools the token may not call. Calling a hidden tool is `FORBIDDEN`; an unknown name is
-  `FORBIDDEN` for non-editors and `NOT_FOUND` for editors.
+  `NOT_FOUND` only for a token that may call every tool (an admin's edit token), else `FORBIDDEN`, so nobody else can
+  tell a hidden tool from a missing one.
 
 ### 28.3 Call path
 
@@ -1572,10 +1585,10 @@ not convert to a top-level JSON object.
 An error result is `{ isError: true, content: [{ type: 'text', text: JSON.stringify({ code, message, details? }) }] }`
 with HTTP 200; each message ends with a next-step hint. Success returns `structuredContent` plus the same JSON as text.
 
-### 28.5 Tools (56)
+### 28.5 Tools (67)
 
-Registered in this order: library, apps, languages, engines, requirements, language-apps, content-items,
-developer-spec, revisions. `languages_change_status` is built by `src/shared/state-machine/state-machine.tools.ts`.
+Registered in this order: library, apps (then its admin tools), languages, engines, requirements (then its admin
+tools), language-apps, content-items, developer-spec, revisions. `languages_change_status` is built by `src/shared/state-machine/state-machine.tools.ts`.
 
 | Tool | Feature | Requires | What it does |
 |---|---|---|---|
@@ -1607,6 +1620,13 @@ developer-spec, revisions. `languages_change_status` is built by `src/shared/sta
 | `app_contents_delete` | apps | edit | Deletes a document and its versions (destructive) |
 | `app_contents_prepare_version` | apps | edit | Prepares a version for another schema revision |
 | `app_contents_resolve` | apps | edit | Re-resolves a document's references |
+| `apps_create` | apps | admin | Registers a schema app (name, URL, engine link, optional first definition) |
+| `apps_update` | apps | admin | Changes an app's name, URL or engine link (`null` unlinks) |
+| `apps_delete` | apps | admin | Deletes an app without documents and its schema versions (destructive) |
+| `apps_check_schema` | apps | admin | Checks a definition against the latest version; stores nothing (idempotent) |
+| `apps_import_schema` | apps | admin | Converts an uploaded or app-URL JSON Schema to a definition; stores nothing (idempotent) |
+| `apps_save_schema_version` | apps | admin | Saves the next schema version, with `created` |
+| `apps_activate_schema_version` | apps | admin | Activates a schema version (reaches the apps at once, section 6.3.1) |
 | `languages_list` | languages | read | Lists languages, optional status filter |
 | `languages_get` | languages | read | One language |
 | `languages_create` | languages | edit | Creates a draft language, optionally seeded |
@@ -1628,6 +1648,10 @@ developer-spec, revisions. `languages_change_status` is built by `src/shared/sta
 | `requirements_get` | requirements | read | The list in force for an engine or book |
 | `requirements_check` | requirements | read | Checks a language against it |
 | `requirements_list_missing` | requirements | read | What a game still needs in a language: the gaps per asset type and per rule (capped), and the language's app entry for the game |
+| `requirements_save` | requirements | admin | Saves an engine's or a book's list as the next version |
+| `requirements_activate` | requirements | admin | Puts a version in force |
+| `requirements_dry_run` | requirements | admin | Checks a language against unsaved rules; stores nothing (idempotent) |
+| `requirements_import` | requirements | admin | Imports an `asset-requirements.json` file, with `created` |
 | `developer_spec_get` | developer-spec | read | A spec document's Markdown, version, URL and the document list |
 | `language_apps_list` | language-apps | read | A language's app list |
 | `language_apps_set_state` | language-apps | edit | Sets on, off or removed |
@@ -1636,8 +1660,10 @@ developer-spec, revisions. `languages_change_status` is built by `src/shared/sta
 | `language_apps_reset` | language-apps | edit | Deletes an app's override (destructive) |
 | `revisions_get_status` | revisions | read | The live revision (publisher as id and role), the running publish, each live language and the next Publish's preview |
 
-Totals: 26 read, 2 upload, 28 edit. No tool uploads packs, publishes, promotes or demotes, or manages schemas,
-requirements versions, users or tokens.
+Totals: 26 read, 2 upload, 28 edit, 11 admin. No tool uploads packs, publishes, promotes or demotes, reloads a schema
+(deprecated), or manages users or tokens; schema apps, schema versions and requirement lists are managed only by the
+admin tools, which call the services the admin-only REST routes use, with REST's rules and messages. A definition or
+uploaded schema above 5 MB (the `/api/apps` body limit) is `VALIDATION`.
 
 Tool-specific rules:
 
@@ -2070,3 +2096,4 @@ last.
 - 2026-12-16 — George Dzavashvili — A rollback that cannot be recorded (Git Issue #71, `specs/075-rollback-not-recorded`, from the review of #109): 25.2 step 7 says its `PUBLISH_NOT_RECORDED` advises rolling back to the same revision again, not publishing; trace target TESTSPEC v0.27.
 - 2026-12-16 — George Dzavashvili — Users list with deactivated users (Git Issue #117, `specs/117-users-status`): section 10's `GET /api/users` takes `status=active|deactivated|all` (default `active`), and every `User` carries `status` and `deactivatedAt`; trace targets PRD v0.18 and TESTSPEC v0.27.
 - 2026-12-16 — George Dzavashvili — Merge of `develop` (Git Issue #71, a rollback that cannot be recorded, pull request #127) into the deactivated users branch (Git Issue #117): both sides' changes kept (25.2 step 7's advice to roll back again; section 10's `status` filter and `User` fields); v0.26, one above both sides' v0.25; the trace targets cite PRD v0.18 and TESTSPEC v0.28.
+- 2026-12-16 — George Dzavashvili — MCP admin tools (Git Issue #113, `specs/113-mcp-admin-tools`): 28.2 adds the `admin` level (an `edit` token whose owner is an admin, from the new `ownerRole`, read each call) and the unknown-name rule, 28.5 lists 67 tools with the eleven admin tools for schema apps, schema versions and requirement lists, 6.3.1 and 6.4 say what they reach and that REST is unchanged, and 19 and 20 name them; trace targets PRD v0.19 and TESTSPEC v0.29.
