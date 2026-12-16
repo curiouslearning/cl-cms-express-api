@@ -567,10 +567,12 @@ export function buildCms({
     }),
     validator: createV2Validator(),
   };
+  // One service on the routes' deps for the reads outside the routes: the publish status tool and the Home summary.
+  const revisionsService = createRevisionsService(revisionsServiceDeps);
   // Spec 085 (issue #85): the publish status, read-only; Publish and rollback stay session-only REST routes.
   mcp.register(
     revisionsTools({
-      service: createRevisionsService(revisionsServiceDeps),
+      service: revisionsService,
       personOf: async (email) => {
         const row = await repos.users.findByEmail(email);
         return row === undefined ? undefined : { userId: row.id, role: row.role, active: row.deactivatedAt === null };
@@ -579,10 +581,6 @@ export function buildCms({
     }),
   );
 
-  // The Home summary reads the publish status and the preview as GET /live and GET /preview do. The live files are read
-  // with their stored JSON (`get(number, true)`, the admin-only `include=json` path on REST); the summary answers only
-  // each language's app count from them, never the JSON.
-  const homeRevisions = createRevisionsService(revisionsServiceDeps);
   const mounts: Mount[] = [
     {
       path: '/health',
@@ -645,10 +643,13 @@ export function buildCms({
         uiTextAudit: () => library.services.uiTexts.audit(),
         appLists: (codes) => languageApps.buildAll(codes),
         checks: (list) => languageAssets.forList(list),
-        publishStatus: () => homeRevisions.status(),
-        preview: () => homeRevisions.preview(),
+        // The publish status and the preview as GET /live and GET /preview give them. The live files are read with their
+        // stored JSON (`get(number, true)`, the admin-only `include=json` path on REST); only each language's app count
+        // is answered from them, never the JSON.
+        publishStatus: () => revisionsService.status(),
+        preview: () => revisionsService.preview(),
         logger,
-        revisionFiles: async (number) => (await homeRevisions.get(number, true)).files,
+        revisionFiles: async (number) => (await revisionsService.get(number, true)).files,
       }),
     },
     { path: '/api/manifests', access: 'signed-in', router: manifests.router },
