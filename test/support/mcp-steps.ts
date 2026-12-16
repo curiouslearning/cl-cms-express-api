@@ -992,6 +992,27 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
     expect(await storedOverride(key)).toBeUndefined();
   });
 
+  // ---- The admin tools (Git Issue #113) ----
+  /** FTM's schema definition as JSON text, so `{{name}}` puts it into a tool call. */
+  given(/^I remember FTM's schema definition as "(.*)"$/, (name: string) => {
+    remembered.set(name, JSON.stringify(ftmDefinitionFixture()));
+  });
+
+  /** REST with the scenario's own bearer token (not the admin test identity): what REST answers that token. */
+  then(/^the same token is answered (\d+) by REST (POST|PATCH|DELETE) "(.*)" with (.*)$/, async (status: string, method: string, url: string, json: string) => {
+    const agent = request(ctx.app);
+    const call = method === 'POST' ? agent.post(fill(url)) : method === 'PATCH' ? agent.patch(fill(url)) : agent.delete(fill(url));
+    const response = await call.set('Authorization', headers ?? '').send(JSON.parse(fill(json)) as object);
+    expect(response.status).toBe(Number(status));
+  });
+
+  /** REST parity for a tool that stores nothing (a check, an import, a dry run): the same body to REST, as an admin. */
+  then(/^the result equals the REST response of POST "(.*)" with (.*)$/, async (url: string, json: string) => {
+    const response = await as(ctx.app, 'admin').post(fill(url)).send(JSON.parse(fill(json)) as object);
+    expect(response.status).toBe(200);
+    expect(structured()).toEqual(response.body);
+  });
+
   /** What the game reads: the public, credential-free document. */
   then(/^the public document of GET "(.*)" has (.*) at "(.*)"$/, async (url: string, json: string, pointer: string) => {
     const response = await request(ctx.app).get(fill(url));

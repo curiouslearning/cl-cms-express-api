@@ -48,13 +48,16 @@ description: "Tasks for spec 113, MCP admin tools: schema apps, schema versions 
 
 **Independent Test**: `npx jest --maxWorkers=2 src/features/apps/__tests__/apps.admin src/features/mcp`.
 
-- [ ] T002 [US1] Write `src/features/apps/__tests__/apps.admin.mcp.feature` (+ `apps.admin.mcp.api.steps.ts`) with
+- [X] T002 [US1] Write `src/features/apps/__tests__/apps.admin.mcp.feature` (+ `apps.admin.mcp.api.steps.ts`) with
   `@tool:apps_create`, `@tool:apps_update`, `@tool:apps_delete` scenarios (REST parity with `GET /api/apps/:id`; a
   taken name or engine `CONFLICT`; an unknown engine as REST answers; unlink with `engineSlug: null`; delete of an app
-  with documents `CONFLICT`; a definition above the 5 MB limit `VALIDATION` (FR-009); a user's edit token `FORBIDDEN` while REST refuses the same token with 403, and an admin's edit token allowed on MCP while REST still refuses it with 403 (FR-007); the write
+  with documents `CONFLICT`; a user's edit token `FORBIDDEN` while REST refuses the same token with 403, and an admin's edit token allowed on MCP while REST still refuses it with 403 (FR-007); the write
   log line with `appId`) and the REST parity steps in `test/support/mcp-steps.ts`; see them fail. Then add
   `mcp/apps.admin-tools.ts` and `mcp/apps.admin-tool-schemas.ts` (`appsAdminTools`), export it, register it in
-  `src/app.ts`, add the write samples and the three catalogue entries.
+  `src/app.ts`, add the write samples and the three catalogue entries. The CLT-158 guard in `mcp.contract.feature`
+  becomes "only admin tools manage schema apps". (FR-009's size check is shared by every definition input; its
+  scenario is in T003, through an uploaded schema: a definition over 5 MB that passes the definition schema is not
+  practical to write in a scenario.)
 
 ## Phase 4: User Story 2 - schema versions (P1)
 

@@ -47,13 +47,15 @@ Feature: The tool catalogue and the scenarios cover every registered tool
     Then the registered tool names containing any of "promot,demot,publish,upload" should be ""
     And the registered write tools whose names start with any of "revisions_,publishing_,v2_publish_" should be ""
 
-  # App and schema management (create, update or delete an app; save, activate, check, import or reload a schema) is
-  # admin-only on REST, and an MCP token never acts as an admin: no tool of the apps feature writes anything but documents
-  # (CLT-158). apps.tools.guard.service.feature checks the services the tools call.
-  Scenario: No registered tool manages schema apps or their schemas (CLT-158)
+  # App and schema management (create, update or delete an app; save, activate, check or import a schema) is
+  # admin-only on REST. Through MCP only the admin tools do it, for an admin's edit token (Git Issue #113); the editors'
+  # apps tools write nothing but documents (CLT-158), and the deprecated schema reload has no tool.
+  # apps.tools.guard.service.feature checks the services the editors' tools call.
+  Scenario: Schema apps and their schemas are managed only by admin tools (CLT-158, Git Issue #113)
     Given the app is built with its real tool modules
-    Then the registered write tools whose names start with any of "apps_" should be ""
-    And the registered tool names containing any of "activate,import,reload,schema_version" should be ""
+    Then the registered write tools whose names start with any of "apps_" should be "apps_create,apps_delete,apps_update"
+    And the registered tools that require "admin" and whose names start with any of "apps_" should be "apps_create,apps_delete,apps_update"
+    And the registered tool names containing any of "reload" should be ""
     And the registered write tools whose names start with any of "app_contents_" should be "app_contents_create,app_contents_delete,app_contents_prepare_version,app_contents_resolve,app_contents_update"
 
   # A language's app list changes only through these four writes, and none publishes, rolls back or touches a pack

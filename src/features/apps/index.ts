@@ -9,6 +9,7 @@ import type { Usage } from './apps.types';
 export { PUBLIC_CONTENTS_PATH } from './apps.service';
 export { startUpSync, type StartUpSyncDeps, type StartUpSyncReport } from './apps.startup';
 export { appsTools, type AppsToolsDeps } from './mcp/apps.tools';
+export { appsAdminTools, type AppsAdminToolsDeps } from './mcp/apps.admin-tools';
 
 export type {
   AppContentRecord,

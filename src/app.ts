@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import express, { type Express, type RequestHandler, type Router } from 'express';
 import { activityLibraryModule } from '@/features/activity-library';
 import { homeModule } from '@/features/home';
-import { appsModule, appsTools, createHttpSchemaFetcher, PUBLIC_CONTENTS_PATH, startUpSync, type SchemaFetcher } from '@/features/apps';
+import { appsAdminTools, appsModule, appsTools, createHttpSchemaFetcher, PUBLIC_CONTENTS_PATH, startUpSync, type SchemaFetcher } from '@/features/apps';
 import { contentItemsModule, contentItemsTools, type ContentItemsModuleDeps, type UploadLimits } from '@/features/content-items';
 import { DEVELOPER_SPEC_PATH, developerSpecModule, developerSpecTools, loadDeveloperSpec } from '@/features/developer-spec';
 import { enginesModule, enginesTools, type EnginesServiceDeps } from '@/features/engines';
@@ -429,6 +429,8 @@ export function buildCms({
       maxDocumentBytes: APPS_DOCUMENT_MAX_BYTES,
     }),
   );
+  // Git Issue #113: REST's admin-only /api/apps writes, for an edit token whose owner is an admin.
+  mcp.register(appsAdminTools({ apps: apps.service, maxDocumentBytes: APPS_DOCUMENT_MAX_BYTES }));
   const users = usersModule({
     repository: repos.users,
     manifestExists: manifests.exists,

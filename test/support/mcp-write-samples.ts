@@ -59,5 +59,9 @@ export const WRITE_SAMPLES: readonly WriteSample[] = [
   { tool: 'language_apps_set_title', input: { language: 'en', appKey: 'crwp:the-cat', title: 'MCP sample' } },
   { tool: 'language_apps_set_order', input: { language: 'en', appKeys: ['crwp:the-cat', 'ftm'] } },
   { tool: 'language_apps_reset', input: { language: 'en', appKey: 'crwp:the-cat' } },
+  // The admin tools (Git Issue #113): an app of their own, so the seeded FTM app is not changed.
+  { tool: 'apps_create', input: { name: 'MCP sample app', url: 'https://games.example.org/mcp-sample' }, remember: { name: 'adminApp', field: 'id' } },
+  { tool: 'apps_update', input: { appId: '$adminApp', engineSlug: 'crwp' } },
+  { tool: 'apps_delete', input: { appId: '$adminApp' } },
 ];
 export const SAMPLE_UPLOADS: readonly string[] = [MPEG, PNG];

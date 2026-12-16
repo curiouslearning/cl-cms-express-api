@@ -113,7 +113,8 @@ activation blocks, rule validation, base-revision conflicts) is REST's.
 
 - No CRITICAL or HIGH findings; coverage 9 of 9 functional requirements and 4 of 4 success criteria.
 - M1 (MEDIUM, coverage): FR-009 was tested only for the schema version tools, though `apps_create` takes a
-  definition too → T002 adds the size scenario for `apps_create`.
+  definition too → the check is one refinement shared by every definition and schema input; T003's scenario sends an
+  uploaded schema over the limit (a valid definition over 5 MB is not practical in a scenario; recorded in T002).
 - L1 (LOW, coverage): FR-007 (REST unchanged) had no scenario for an admin's token on REST → T002 checks that REST
   still answers 403 to the same admin `edit` token the tools accept.
 - L2 (LOW, coverage): FR-006 (write log) is checked per tool by the authorization scenario that calls every write

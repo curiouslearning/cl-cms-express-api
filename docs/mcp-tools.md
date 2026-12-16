@@ -856,6 +856,41 @@ the revision (the active one by default) and saves the result as a new version (
 with no live version for that revision is `CONFLICT`, pointing to `app_contents_prepare_version`. Returns the
 document without `data`; `version` is the new version.
 
+### Schema apps: admin tools
+
+Git Issue #113: REST's admin-only `/api/apps` writes, for an `edit` token whose owner is an admin (`Requires`:
+`admin`); every other token neither sees nor can call them, and REST keeps refusing every bearer token on those
+routes. They call the services the routes use, so every rule is REST's: a name unique among the apps, an absolute http
+or https URL without credentials, an engine linked to at most one app (`CONFLICT` naming the other app). A service 422
+is `VALIDATION` with REST's message and details; an unknown app is `NOT_FOUND`, pointing to `apps_list`. The deprecated
+`schema` field of a create or update body is not offered. Each call logs its `appId`.
+
+### `apps_create`
+
+- **Requires**: `admin`
+- **Annotations**: readOnly=false, destructive=false, idempotent=false
+
+Input `{ name, url, engineSlug?, definition? }`: the `POST /api/apps` body. `definition` (the CMS's own form of a
+schema, as `apps_get_schema` shows it) becomes revision 1, active; without it the app has no schema until one is saved
+with `apps_save_schema_version`. A definition above 5 MB as compact JSON is `VALIDATION`. Returns the app as
+`GET /api/apps/:id` does.
+
+### `apps_update`
+
+- **Requires**: `admin`
+- **Annotations**: readOnly=false, destructive=false, idempotent=false
+
+Input `{ appId, name?, url?, engineSlug? }`: the `PATCH /api/apps/:id` body without `schema`. `engineSlug: null`
+unlinks the app; a field left out stays. Returns the app.
+
+### `apps_delete`
+
+- **Requires**: `admin`
+- **Annotations**: readOnly=false, destructive=true, idempotent=false
+
+Input `{ appId }`. Deletes the app and its schema versions, as `DELETE /api/apps/:id` does; an app that still has
+documents is `CONFLICT`. Returns `{ appId, deleted: true }`.
+
 ### Language apps
 
 The language app tools (spec 039, CLT-236) call the overrides service of the Apps tab's routes
