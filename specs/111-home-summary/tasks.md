@@ -16,7 +16,7 @@ run once before the pull request.
 
 ## Phase 1: Behaviour
 
-- [ ] T001 [US1, US2, US3] Service. `src/features/home/home.types.ts` (`HomeSummary` and its parts) and
+- [X] T001 [US1, US2, US3] Service. `src/features/home/home.types.ts` (`HomeSummary` and its parts) and
   `src/features/home/home.service.ts` (`createHomeService(deps).summary()`, ports `languages`, `librarySummary`,
   `uiTextAudit`, `appLists`, `checks`, `publishStatus`, `preview`, `revision`). Scenarios first in
   `src/features/home/__tests__/home.service.feature` with fakes (`home.service.steps.ts`): counts by status; missing
