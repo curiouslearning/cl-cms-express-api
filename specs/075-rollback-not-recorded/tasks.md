@@ -29,7 +29,7 @@ run once before the pull request.
 
 - [X] T002 `docs/specs/DEVSPEC.md`: 25.2 step 7 says a rollback's answer advises rolling back to the same revision
   again, not publishing; the version, date and one change-log line.
-- [ ] T003 `docs/specs/TESTSPEC.md`: the section 24 note for the rollback scenario, the counts in section 1 and the
+- [X] T003 `docs/specs/TESTSPEC.md`: the section 24 note for the rollback scenario, the counts in section 1 and the
   full-gate results in section 42; the version, date and one change-log line.
 
 PRD and UISPEC: unchanged (no requirement wording names this message; the API serves no screen).

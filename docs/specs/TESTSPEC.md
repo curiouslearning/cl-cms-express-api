@@ -1,7 +1,7 @@
 # TESTSPEC — Curious Learning CMS (API)
 
-**Status:** v0.26 (Home page summary) · **Last updated:** 2026-12-16
-**Trace targets:** PRD v0.17 · DEVSPEC v0.24 · UISPEC v0.1
+**Status:** v0.27 (a rollback that cannot be recorded) · **Last updated:** 2026-12-16
+**Trace targets:** PRD v0.17 · DEVSPEC v0.25 · UISPEC v0.1
 
 This document is the source of truth for how the API's requirements are checked: which tests exist, where they live,
 how to run them, which requirement (R-01 to R-51, defined in the PRD) each test group checks, which checks are done by
@@ -440,6 +440,12 @@ The v2 (current) publish model.
 
 The CDN purge is checked only against the recording purger in `test-app.ts` (what was asked, and a failure switch).
 
+A publish or rollback whose files are written but whose revision cannot be recorded (Git Issue #71) is checked in
+`revisions.service.feature` only, where the repository's record can be made to fail; the API harness cannot. The
+rollback scenario asserts the message "The files of revision 1 were put back, but the rollback could not be
+recorded. Roll back to revision 1 again to record it.", that it does not mention "Publish again", and that rolling
+back to revision 1 again records revision 4; the publish scenario asserts "Publish again to record it."
+
 ## 25. Manifests, old model (R-36) · 36 scenarios [auto]
 
 | File | Scenarios | Runs in | R-ids |
@@ -717,7 +723,7 @@ Checks: a composition root per feature; no imports of another feature's internal
 | R-31 | §22 `v2-format.*`; §23 `v2-publish.*`; `content-store.service` |
 | R-32 | §24 `revisions.api`, `.service`, `.snapshot`, `.start`, `.access.api`; `v2-publish.*`. The real CDN purge: not automated (it does nothing yet, CLT-216) |
 | R-33 | `revisions.preview.api`, `revisions.diff` |
-| R-34 | `revisions.history.api`, `revisions.rollback.api`, `revisions.access.api`, `revisions.repository`, `revisions.service` (a rollback that cannot be recorded, Git Issue #71) |
+| R-34 | `revisions.history.api`, `revisions.rollback.api`, `revisions.access.api`, `revisions.repository`, `revisions.service` (a rollback that cannot be recorded, and its advice to roll back again, Git Issue #71) |
 | R-35 | `content-items.api`, `content-items.service`, `content-items.repository` |
 | R-36 | §25 `manifests.*` |
 | R-37 | §26 `publishing.*` |
@@ -802,6 +808,13 @@ review of pull request #126, on 2026-12-16, at `2cdf4f9` (T014 changes only this
 (`node:22-bookworm-slim`, Linux) with a throwaway `postgres:16`: fast mode at each commit, then the full gates once:
 typecheck and lint pass; `test:coverage` (2 workers) 254 of 254 suites, 4678 of 4678 tests (95.72%, 88.07%, 94.21%,
 97.18%); `test:db` 141 of 141 suites, 2628 of 2628 tests (96.92%, 87.71%, 96.98%, 98.42%). All pass.
+
+A rollback that cannot be recorded (Git Issue #71, `specs/075-rollback-not-recorded`, branch `71-rollback-message`)
+on 2026-12-16, at `0c08094` (T003 changes only this document), in the gate container (`node:22-bookworm-slim`,
+Linux) with a throwaway `postgres:16`: fast mode at each commit, then the full gates once: typecheck and lint pass;
+`test:coverage` (2 workers) 254 of 254 suites, 4678 of 4678 tests (95.72%, 88.08%, 94.21%, 97.18%); `test:db` 141 of
+141 suites, 2628 of 2628 tests (96.92%, 87.71%, 96.98%, 98.42%). All pass. The scenario counts are unchanged: the
+rollback scenario was rewritten, not added.
 
 Coverage threshold: 80% global, all four metrics, in both `test:coverage` and `test:db` (section 6).
 
@@ -942,3 +955,4 @@ the harness seeds the fixtures, whose languages hold content and cannot be delet
 - 2026-12-16 — George Dzavashvili — Home page summary (Git Issue #111, `specs/111-home-summary`): new section 45 for the `home` scenarios (17), the R-51 coverage row, the counts in sections 1 and 42, and `home` among the features with no repository in section 2.
 - 2026-12-16 — George Dzavashvili — Merge of `develop` (Git Issue #110, error codes in the contract) into the Home page summary branch (Git Issue #111): both sides' changes kept (sections 31 and 42 of #110; section 45 and the R-51 row of #111); section 1 counts 268 feature files and 2986 scenario lines of which 430 outlines; v0.26, one above both sides' v0.25; the trace targets cite PRD v0.17 and DEVSPEC v0.24.
 - 2026-12-16 — George Dzavashvili — Review of the Home page summary (pull request #126, Git Issue #111): section 45 counts 24 scenarios (`home.api` 10, `home.service` 14: one language at a time, a language that cannot be read, a 5xx preview error, a draft language, no languages in full); section 1 counts 2993 scenario lines; section 42 gives the full gates after the review.
+- 2026-12-16 — George Dzavashvili — A rollback that cannot be recorded (Git Issue #71, `specs/075-rollback-not-recorded`, from the review of #109): section 24 says how the rollback scenario checks its advice to roll back again, the R-34 row in section 39 names it, and section 42 gives the full gates; no count changes.
