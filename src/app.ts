@@ -430,7 +430,7 @@ export function buildCms({
     }),
   );
   // Git Issue #113: REST's admin-only /api/apps writes, for an edit token whose owner is an admin.
-  mcp.register(appsAdminTools({ apps: apps.service, maxDocumentBytes: APPS_DOCUMENT_MAX_BYTES }));
+  mcp.register(appsAdminTools({ apps: apps.service, versions: apps.versions, maxDocumentBytes: APPS_DOCUMENT_MAX_BYTES }));
   const users = usersModule({
     repository: repos.users,
     manifestExists: manifests.exists,

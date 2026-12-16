@@ -15,7 +15,7 @@ import type { ContentItemRecord } from '@/features/content-items';
 import { languageAppOverridesFixtures, pickLiveVersion } from '@/features/language-apps';
 import { iconPath, packManifestPath } from '@/features/v2-format';
 import { childPointer, getAt, replaceAt } from '@/shared/json-pointer';
-import { FTM_APP_ID, ftmDefinitionFixture } from '@/features/apps';
+import { FTM_APP_ID, ftmDefinitionFixture, ftmSchemaFixture } from '@/features/apps';
 
 /** Reads `a.b.0.c` out of a JSON value. */
 const pick = (value: unknown, dotted: string): unknown =>
@@ -996,6 +996,40 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
   /** FTM's schema definition as JSON text, so `{{name}}` puts it into a tool call. */
   given(/^I remember FTM's schema definition as "(.*)"$/, (name: string) => {
     remembered.set(name, JSON.stringify(ftmDefinitionFixture()));
+  });
+
+  /** FTM's definition with another root title and schema version: a change every FTM document still passes. */
+  given(/^I remember FTM's schema definition with the title "(.*)" at "(.*)" as "(.*)"$/, (title: string, version: string, name: string) => {
+    const definition = ftmDefinitionFixture();
+    definition.schemaVersion = version;
+    definition.root.title = title;
+    remembered.set(name, JSON.stringify(definition));
+  });
+
+  /** A definition the schema check refuses (a duplicate field key) but REST's body schema takes. */
+  given(/^I remember FTM's schema definition with its first root field twice as "(.*)"$/, (name: string) => {
+    const definition = ftmDefinitionFixture() as unknown as { root: { fields: unknown[] } };
+    definition.root.fields.push(definition.root.fields[0]);
+    remembered.set(name, JSON.stringify(definition));
+  });
+
+  given(/^I remember FTM's JSON Schema as "(.*)"$/, (name: string) => {
+    remembered.set(name, JSON.stringify(ftmSchemaFixture()));
+  });
+
+  given(/^"(.*)" serves FTM's JSON Schema$/, (url: string) => {
+    ctx.schemas.serve(url, ftmSchemaFixture());
+  });
+
+  /** A JSON Schema object whose compact JSON is about `bytes` long (one long description). */
+  given(/^I remember a JSON Schema of (\d+) bytes as "(.*)"$/, (bytes: string, name: string) => {
+    remembered.set(name, JSON.stringify({ type: 'object', description: 'x'.repeat(Number(bytes)) }));
+  });
+
+  then(/^the REST response of GET "(.*)" has "(.*)" equal to (.*)$/, async (url: string, dotted: string, json: string) => {
+    const response = await as(ctx.app, 'admin').get(fill(url));
+    expect(response.status).toBe(200);
+    expect(pick(response.body, dotted)).toEqual(JSON.parse(fill(json)));
   });
 
   /** REST with the scenario's own bearer token (not the admin test identity): what REST answers that token. */

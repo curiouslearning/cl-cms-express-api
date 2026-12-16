@@ -891,6 +891,43 @@ unlinks the app; a field left out stays. Returns the app.
 Input `{ appId }`. Deletes the app and its schema versions, as `DELETE /api/apps/:id` does; an app that still has
 documents is `CONFLICT`. Returns `{ appId, deleted: true }`.
 
+### `apps_check_schema`
+
+- **Requires**: `admin`
+- **Annotations**: readOnly=false, destructive=false, idempotent=true
+
+Input `{ appId, definition }`. Checks the definition against the app's latest version, as
+`POST /api/apps/:id/schema/check` does: `{ ok, errors, warnings, compiled, publicSchema, versionSuggestion }`. Stores
+nothing.
+
+### `apps_import_schema`
+
+- **Requires**: `admin`
+- **Annotations**: readOnly=false, destructive=false, idempotent=true
+
+Input `{ appId, from: "upload", schema }` or `{ appId, from: "app-url" }`, as `POST /api/apps/:id/schema/import`
+takes. Converts the JSON Schema to a definition and checks it; stores nothing. A schema that cannot be fetched or
+converted is `VALIDATION` with REST's message and details; an uploaded schema above 5 MB is `VALIDATION`.
+
+### `apps_save_schema_version`
+
+- **Requires**: `admin`
+- **Annotations**: readOnly=false, destructive=false, idempotent=false
+
+Input `{ appId, definition, baseRevision, importedFrom? }`, as `POST /api/apps/:id/schema/versions` takes. Returns the
+version with `created` (false when the definition equals the latest version's: nothing is saved). A stale
+`baseRevision` is `CONFLICT`; a definition that fails the check is `VALIDATION`. An app's first version is active at
+once; later ones wait for `apps_activate_schema_version`.
+
+### `apps_activate_schema_version`
+
+- **Requires**: `admin`
+- **Annotations**: readOnly=false, destructive=false, idempotent=false
+
+Input `{ appId, revision }`, as `POST /api/apps/:id/schema/versions/:revision/activate`. Returns the version. The game
+is served each document's live version for the new schema at once: there is no separate publish step for gameplay
+data. A version some document has no version for is `CONFLICT` listing them; the active version again records nothing.
+
 ### Language apps
 
 The language app tools (spec 039, CLT-236) call the overrides service of the Apps tab's routes

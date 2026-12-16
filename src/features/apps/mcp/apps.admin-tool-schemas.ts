@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { TYPED_TEXT } from '@/features/mcp';
-import { createAppSchema, idParamsSchema, updateAppSchema } from '../apps.validation';
-import { appSummaryOutputSchema, problemOutputSchema } from './apps.tool-schemas';
+import { createAppSchema, idParamsSchema, revisionParamsSchema, saveSchemaVersionSchema, updateAppSchema } from '../apps.validation';
+import { appSummaryOutputSchema, problemOutputSchema, schemaVersionOutputSchema } from './apps.tool-schemas';
 
 /**
  * The admin tools' schemas (Git Issue #113): the REST bodies of `/api/apps` (apps.validation.ts) with the path
@@ -50,6 +50,51 @@ export const adminInputs = (maxBytes: number) => {
       })
       .strict(),
     appIdOnly: z.object({ appId }).strict(),
+    checkSchema: z
+      .object({
+        appId,
+        definition: definition("The schema to check, in the CMS's own form (apps_get_schema shows the active one as definition)."),
+      })
+      .strict(),
+    // REST's discriminated union, with the app; REST's `jsonObject` check cannot be described in JSON Schema, so the
+    // uploaded schema is a record (the same rule: an object, never an array or null).
+    importSchema: z.discriminatedUnion('from', [
+      z
+        .object({
+          appId,
+          from: z.literal('upload').describe('Import the JSON Schema sent as schema.'),
+          schema: z
+            .record(z.string(), z.unknown())
+            .refine(withinBytes(maxBytes), tooLarge(maxBytes))
+            .describe('The JSON Schema to import (draft 2020-12, as a game ships it in content-schema.json).'),
+        })
+        .strict(),
+      z
+        .object({ appId, from: z.literal('app-url').describe("Fetch the app's own content-schema.json once (the app's schemaUrl) and import it.") })
+        .strict(),
+    ]),
+    saveVersion: z
+      .object({
+        appId,
+        definition: definition('The schema to save, in the CMS\'s own form: apps_check_schema checks it first, apps_import_schema makes one from a JSON Schema.'),
+        baseRevision: saveSchemaVersionSchema.shape.baseRevision.describe(
+          "The app's latest revision your definition starts from (apps_list gives latestSchemaRevision); null for an app without a schema. A save from an older revision is a CONFLICT.",
+        ),
+        importedFrom: saveSchemaVersionSchema.shape.importedFrom.describe(
+          'When the definition came from apps_import_schema: its source and sourceUrl, recorded with the version.',
+        ),
+      })
+      .strict(),
+    activateVersion: z
+      .object({
+        appId,
+        revision: z
+          .number()
+          .int()
+          .min(revisionParamsSchema.shape.revision.minValue ?? 1)
+          .describe('The schema revision to activate (1, 2, ...), as apps_save_schema_version answered it.'),
+      })
+      .strict(),
   };
 };
 
@@ -62,6 +107,30 @@ export const appOutputSchema = appSummaryOutputSchema.extend({
   schemaUrl: z.string().describe('Where the app serves its own schema, derived from url (used by an import from the app URL).'),
   schemaFetchedAt: z.string().nullable().describe('When the schema in force was fetched from the app; null when it was uploaded or built in the CMS.'),
   schemaProblems: z.array(problemOutputSchema).optional().describe('Only when schemaStatus is needs-import: why.'),
+});
+
+/** What `POST …/schema/check` answers (never a 422). */
+export const checkResultOutputSchema = z.object({
+  ok: z.boolean().describe('True when the definition has no errors: it could be saved.'),
+  errors: z.array(problemOutputSchema).describe('What stops the definition from being saved.'),
+  warnings: z.array(problemOutputSchema).describe('Problems that do not stop it.'),
+  compiled: z.record(z.string(), z.unknown()).nullable().describe('The JSON Schema documents would be checked against; null when there are errors.'),
+  publicSchema: z.record(z.string(), z.unknown()).nullable(),
+  versionSuggestion: schemaVersionOutputSchema.shape.versionSuggestion.describe(
+    'The schemaVersion to use against the latest version: a breaking change needs a major bump.',
+  ),
+});
+
+/** What `POST …/schema/import` answers: the converted definition, checked; nothing is saved. */
+export const importResultOutputSchema = checkResultOutputSchema.extend({
+  definition: z.record(z.string(), z.unknown()).describe('The imported schema in the CMS\'s own form: save it with apps_save_schema_version.'),
+  source: z.enum(['import-upload', 'import-app-url']),
+  sourceUrl: z.string().nullable(),
+});
+
+/** A save's answer: the version, and whether it was new (false: the definition equals the latest version's). */
+export const savedVersionOutputSchema = schemaVersionOutputSchema.extend({
+  created: z.boolean().describe('False when the definition equals the latest version\'s: nothing was saved, and this is that version.'),
 });
 
 export const appDeletedOutputSchema = z.object({ appId: z.string(), deleted: z.literal(true) });

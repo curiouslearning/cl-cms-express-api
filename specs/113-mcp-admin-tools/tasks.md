@@ -61,7 +61,7 @@ description: "Tasks for spec 113, MCP admin tools: schema apps, schema versions 
 
 ## Phase 4: User Story 2 - schema versions (P1)
 
-- [ ] T003 [US2] Scenarios first, tagged `@tool:apps_check_schema`, `@tool:apps_import_schema`,
+- [X] T003 [US2] Scenarios first, tagged `@tool:apps_check_schema`, `@tool:apps_import_schema`,
   `@tool:apps_save_schema_version`, `@tool:apps_activate_schema_version` (check and import equal REST's answers and
   store nothing; save equals `GET …/schema/versions/:revision`, unchanged definition answers `created: false`, stale
   `baseRevision` `CONFLICT`, invalid definition `VALIDATION` with REST's message and details; a definition above the
