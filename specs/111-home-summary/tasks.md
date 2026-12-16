@@ -63,7 +63,7 @@ one commit; behaviour changes write their scenarios first and see them fail.
   stored JSON an admin-only REST path returns); DEVSPEC section 38 says only a per-language app count is answered.
 - [X] T010 (nit 5) API scenarios for a draft language and for no languages at all; the service scenario "No languages"
   also asserts the attention rows and the publish card.
-- [ ] T011 (nit 6) "Null for English" becomes "null for any language the UI text audit leaves out (English)" in
+- [X] T011 (nit 6) "Null for English" becomes "null for any language the UI text audit leaves out (English)" in
   `docs/openapi.yaml` and `home.types.ts`.
 - [ ] T012 (nit 7) T001 above names the port `revisionFiles`, as the code and the plan do.
 - [ ] T013 (nit 8) `src/app.ts` builds one revisions service for the publish status tool and the Home summary.

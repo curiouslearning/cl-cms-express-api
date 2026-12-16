@@ -108,7 +108,7 @@ export interface HomeLanguageReadiness {
   status: HomeLanguageStatus;
   /** Null when the language's library summary could not be read (`failed` names `library`). */
   library: { items: number; missingAudio: number } | null;
-  /** Null for the source language (English), which is not translated. */
+  /** Null for any language the UI text audit leaves out: among the listed languages, English (the source). */
   uiText: { total: number; approved: number; draft: number; missing: number; outOfDate: number } | null;
   /** `published`: apps in the language's file of the live revision; `total`: its apps that are not removed. */
   apps: { published: number; total: number };

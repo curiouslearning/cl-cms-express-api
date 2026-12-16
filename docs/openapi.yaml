@@ -6156,7 +6156,7 @@ components:
                 missingAudio: { type: integer, minimum: 0 }
             - type: 'null'
         uiText:
-          description: Null for English, the source language.
+          description: Null for any language the UI text audit leaves out, which among the languages listed here is English, the source language.
           oneOf:
             - type: object
               required: [total, approved, draft, missing, outOfDate]
