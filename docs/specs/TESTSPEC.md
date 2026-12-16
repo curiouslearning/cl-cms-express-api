@@ -766,19 +766,20 @@ The post-deploy smoke test and automatic rollback run in cl-cms-infra-tofu (`dep
 
 ## 42. Current pass count [auto]
 
-The full gates on `issue-71` merged with `develop` (`5fc6602`: Git Issue #71 on top of `develop` at `33899d2`,
-which holds Git Issue #73) on 2026-12-15, in the gate container (`node:22-bookworm-slim`, Linux) with a throwaway
-`postgres:16`: `npm ci`, then typecheck, lint, `test:coverage` (4 workers), build and `test:db`. All pass. Before the
-merge, #71's commits T001 to T003 passed the full gates on their own trees with only the 36 `test:db` failures
-`develop` had then (fixed by pull request #101); T004 to T006 passed typecheck, lint, `test:coverage`, build and the
-Postgres files of the features each touched (Bernhard's decision: test what changed); T007 and T008 change only
-documents. The commit after `5fc6602` changes only this document.
+The full gates on `issue-71` merged with `develop` a second time (`1cd99d1`: Git Issue #71 on top of `develop` at
+`4f2993d`, which holds Git Issues #73 and #105) on 2026-12-16, in the gate container (`node:22-bookworm-slim`, Linux)
+with a throwaway `postgres:16`: `npm ci`, then typecheck, lint, `test:coverage` (4 workers), build and `test:db`. All
+pass. The first merge (`5fc6602`, `develop` at `33899d2`) passed the same full gates on 2026-12-15 (4617 and 2594
+tests). Before the merges, #71's commits T001 to T003 passed the full gates on their own trees with only the 36
+`test:db` failures `develop` had then (fixed by pull request #101); T004 to T006 passed typecheck, lint,
+`test:coverage`, build and the Postgres files of the features each touched (Bernhard's decision: test what changed);
+T007 and T008 change only documents. The commit after `1cd99d1` changes only this document.
 
 | Measure | `npm run test:coverage` | `npm run test:db` |
 |---|---|---|
 | Test suites | 252 passed, 252 total | 140 passed, 140 total |
-| Tests | 4617 passed, 4617 total | 2594 passed, 2594 total |
-| Coverage (statements, branches, functions, lines) | 95.69%, 88.02%, 94.15%, 97.16% | 97.01%, 87.9%, 96.93%, 98.39% |
+| Tests | 4644 passed, 4644 total | 2618 passed, 2618 total |
+| Coverage (statements, branches, functions, lines) | 95.69%, 88.03%, 94.15%, 97.16% | 96.92%, 87.71%, 96.98%, 98.42% |
 
 The content copy review nits (Git Issue #105, pull request #108, branch `105-content-copy-nits`) after merging
 `develop` at `33899d2`: CI on `08ea16b` on 2026-12-15, `gates` (`test:coverage`: 251 of 251 suites, 4601 of 4601
@@ -886,4 +887,4 @@ Skipped or focused tests (`.skip`, `.only`) and placeholder scenarios are blocke
 - 2026-12-16 — Bernhard Cena — Merge of `develop` (`4f2993d`: the content copy review nits of #108 and the
   licence) into the half-done writes branch (Git Issue #71): section 1 counts the merged tree (266 feature
   files, 2967 scenario lines of which 429 outlines, 292 step files: 252 in `npm test`, 140 in
-  `npm run test:db`); section 42 keeps both sides' paragraphs.
+  `npm run test:db`); section 42 keeps both sides' paragraphs and gives the full run on this merge.
