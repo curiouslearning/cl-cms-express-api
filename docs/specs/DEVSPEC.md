@@ -1,7 +1,7 @@
 # DEVSPEC — Curious Learning CMS (API)
 
-**Status:** v0.21 (half-done writes) · **Last updated:** 2026-12-16
-**Trace targets:** PRD v0.14 (R-01…R-50) · UISPEC v0.1 · TESTSPEC v0.23
+**Status:** v0.22 (MCP tool count) · **Last updated:** 2026-12-16
+**Trace targets:** PRD v0.15 (R-01…R-50) · UISPEC v0.1 · TESTSPEC v0.24
 
 This document is the source of truth for how the CMS API (`cl-cms-express-api`) behaves: its stack, configuration,
 access model, stored data, every feature's routes and rules, the formats outside systems depend on, and how it is
@@ -1523,7 +1523,7 @@ Folder `src/features/mcp` plus each feature's `mcp/` folder. Tool reference for 
 - Context: `{ user, role (capped), tokenId, permission, publicBase, ownerKey (owner email, lowercased), touched }`.
 - Each tool declares `requires`: `read`, `upload` or `edit`. `mayCall`: `read` and `upload` for every token; `edit`
   only for an `edit` token whose capped role is an editor role. So an upload token, or an edit token owned by a
-  contributor, sees 27 tools (25 read, 2 upload).
+  contributor, sees 28 tools (26 read, 2 upload).
 - `tools/list` hides tools the token may not call. Calling a hidden tool is `FORBIDDEN`; an unknown name is
   `FORBIDDEN` for non-editors and `NOT_FOUND` for editors.
 
@@ -1975,3 +1975,4 @@ option (`docs/deploy.md`).
   its own `publicFilesKept` (16.1); the app PATCH with `schema` writes both or neither, and a document PATCH checks
   before it adopts (19.3); 503 `PUBLISH_NOT_RECORDED` when a written publish cannot be recorded (25.1, 25.2). No new
   route, table or tool.
+- 2026-12-16 — George Dzavashvili — MCP tool count (Git Issue #113): section 28.2 says an upload token, or an edit token owned by a contributor, sees 28 tools (26 read, 2 upload), matching the 56 tools of section 28.5, instead of 27 (25 read); v0.22 after merging `develop` (v0.21, Git Issue #71), and the trace targets cite PRD v0.15 and TESTSPEC v0.24.
