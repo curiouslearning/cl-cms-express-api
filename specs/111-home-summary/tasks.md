@@ -67,4 +67,4 @@ one commit; behaviour changes write their scenarios first and see them fail.
   `docs/openapi.yaml` and `home.types.ts`.
 - [X] T012 (nit 7) T001 above names the port `revisionFiles`, as the code and the plan do.
 - [X] T013 (nit 8) `src/app.ts` builds one revisions service for the publish status tool and the Home summary.
-- [ ] T014 `docs/specs/TESTSPEC.md`: section 45's scenarios and the counts in sections 1 and 42 after the review.
+- [X] T014 `docs/specs/TESTSPEC.md`: section 45's scenarios and the counts in sections 1 and 42 after the review.

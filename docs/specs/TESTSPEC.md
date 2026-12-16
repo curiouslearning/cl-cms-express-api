@@ -26,7 +26,7 @@ and 45).
 | Test runner | Jest 30 with `ts-jest`, scenarios written in Gherkin and bound with `jest-cucumber` 4 |
 | HTTP driver | `supertest` against the whole Express app (`createAppWithCms` in `src/app.ts`) |
 | Feature files | 268 (`src/**/__tests__/*.feature`; none under `test/`): 266, plus 2 from Git Issue #111 |
-| Scenario lines | 2986 (2967 on `develop` at `9d981a3`, plus 2 from Git Issue #110: two scenarios replace one, and one outline of 9 rows; plus 17 from Git Issue #111), of which 430 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
+| Scenario lines | 2993 (2967 on `develop` at `9d981a3`, plus 2 from Git Issue #110: two scenarios replace one, and one outline of 9 rows; plus 24 from Git Issue #111), of which 430 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
 | Step files | 294 `*.steps.ts`: 254 run in `npm test`, 141 run in `npm run test:db` (some run in both) |
 | Coverage gate | 80% global branches, functions, lines and statements, in both `jest.config.ts` and `jest.db.config.ts` |
 | CI | `.github/workflows/ci.yml`: four check jobs `gates`, `test-db`, `ci-scripts`, `workflows` |
@@ -797,11 +797,11 @@ tests; 95.68%, 87.97%, 94.11%, 97.16%) and `test-db` (140 of 140 suites, 2592 of
 itself, so their run is on the pull request. Locally (macOS, no Docker) every commit passed typecheck, lint and
 `test:coverage` with two workers, apart from tests that fail under load and pass alone; `test:db` ran in CI only.
 
-The Home page summary (Git Issue #111, branch `111-home-summary`) on 2026-12-16, at `96033fb` (T001 to T004; T005
-changes only this document), in the gate container (`node:22-bookworm-slim`, Linux) with a throwaway `postgres:16`:
-fast mode at each commit, then the full gates once: typecheck and lint pass; `test:coverage` (2 workers) 254 of 254
-suites, 4661 of 4661 tests (95.72%, 88.03%, 94.21%, 97.18%); `test:db` 141 of 141 suites, 2625 of 2625 tests (96.92%,
-87.71%, 96.98%, 98.42%). All pass.
+The Home page summary (Git Issue #111, branch `111-home-summary`) after the merge of `develop` (Git Issue #110) and the
+review of pull request #126, on 2026-12-16, at `2cdf4f9` (T014 changes only this document), in the gate container
+(`node:22-bookworm-slim`, Linux) with a throwaway `postgres:16`: fast mode at each commit, then the full gates once:
+typecheck and lint pass; `test:coverage` (2 workers) 254 of 254 suites, 4678 of 4678 tests (95.72%, 88.07%, 94.21%,
+97.18%); `test:db` 141 of 141 suites, 2628 of 2628 tests (96.92%, 87.71%, 96.98%, 98.42%). All pass.
 
 Coverage threshold: 80% global, all four metrics, in both `test:coverage` and `test:db` (section 6).
 
@@ -839,22 +839,26 @@ from `develop` into `main` gets a light final review, runs the checks again, and
 Skipped or focused tests (`.skip`, `.only`) and placeholder scenarios are blockers; none exist after the merge of
 `develop` (`6af7a60`) into `issue-72`.
 
-## 45. Home page summary (R-51) · 17 scenarios [auto]
+## 45. Home page summary (R-51) · 24 scenarios [auto]
 
 Git Issue #111, `specs/111-home-summary`. Placed after section 44's number because sections are never renumbered;
 the change log stays last.
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
-| `src/features/home/__tests__/home.api.feature` | 7 | test, db | R-51 (R-02 every role, R-41 401) |
-| `src/features/home/__tests__/home.service.feature` | 10 | test | R-51 |
+| `src/features/home/__tests__/home.api.feature` | 10 | test, db | R-51 (R-02 every role, R-41 401) |
+| `src/features/home/__tests__/home.service.feature` | 14 | test | R-51 |
 
 Checks: 401 signed out; a contributor and an `upload` token read it; the seeded counts, the readiness table's order
 and an English row; after a publish, the live revision with its publisher's email, the language's apps published
 and its short check; a new English UI text string missing in every other language; a running publish; a retired
-language counted and left out of the table. The service scenarios cover each count, the three attention rows, the
-publish card with and without a live revision, a preview that answers an API error (`pendingError`) and one that
-throws, and no languages. Tests added by #111: 17 scenarios (17 Jest tests); none removed.
+language counted and left out of the table; a new language in setup; one language whose library listing, or whose
+library summary, fails on purpose (still 200, the row's `failed`). The service scenarios cover each count, the three
+attention rows, the publish card with and without a live revision, a preview that answers a client error
+(`pendingError`), a 5xx `AppError` and an unexpected error (both fail the summary), one language at a time, one
+language's summary or checks failing, and no languages. An API scenario with no languages at all is not possible:
+the harness seeds the fixtures, whose languages hold content and cannot be deleted. Tests added by #111: 24 scenarios
+(24 Jest tests), 7 of them after the review of pull request #126; none removed.
 
 ## 44. Change log
 
@@ -937,3 +941,4 @@ throws, and no languages. Tests added by #111: 17 scenarios (17 Jest tests); non
   branch's final head, the head that holds it, with the counts only; no earlier run stands for that head.
 - 2026-12-16 — George Dzavashvili — Home page summary (Git Issue #111, `specs/111-home-summary`): new section 45 for the `home` scenarios (17), the R-51 coverage row, the counts in sections 1 and 42, and `home` among the features with no repository in section 2.
 - 2026-12-16 — George Dzavashvili — Merge of `develop` (Git Issue #110, error codes in the contract) into the Home page summary branch (Git Issue #111): both sides' changes kept (sections 31 and 42 of #110; section 45 and the R-51 row of #111); section 1 counts 268 feature files and 2986 scenario lines of which 430 outlines; v0.26, one above both sides' v0.25; the trace targets cite PRD v0.17 and DEVSPEC v0.24.
+- 2026-12-16 — George Dzavashvili — Review of the Home page summary (pull request #126, Git Issue #111): section 45 counts 24 scenarios (`home.api` 10, `home.service` 14: one language at a time, a language that cannot be read, a 5xx preview error, a draft language, no languages in full); section 1 counts 2993 scenario lines; section 42 gives the full gates after the review.
