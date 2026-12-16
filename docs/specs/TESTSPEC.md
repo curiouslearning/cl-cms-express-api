@@ -830,6 +830,10 @@ suites, 2633 of 2633 tests (96.92%, 87.71%, 96.98%, 98.42%). All pass. After the
 `f95cd79` (T009 changes only this document), the same way: fast mode at each commit, then the full gates once:
 typecheck and lint pass; `test:coverage` (2 workers) 254 of 254 suites, 4688 of 4688 tests (95.72%, 88.08%, 94.21%,
 97.18%); build passes; `test:db` 141 of 141 suites, 2633 of 2633 tests (96.92%, 87.71%, 96.98%, 98.42%). All pass.
+After the merge of `develop` (Git Issue #71, pull request #127), at `9ed69e4` (the next commit changes only this
+document), the same way: the full gates once: typecheck and lint pass; `test:coverage` (2 workers) 254 of 254 suites,
+4688 of 4688 tests (95.72%, 88.09%, 94.21%, 97.18%); build passes; `test:db` 141 of 141 suites, 2633 of 2633 tests
+(96.92%, 87.71%, 96.98%, 98.42%). All pass.
 
 Coverage threshold: 80% global, all four metrics, in both `test:coverage` and `test:db` (section 6).
 
@@ -972,4 +976,4 @@ the harness seeds the fixtures, whose languages hold content and cannot be delet
 - 2026-12-16 — George Dzavashvili — Review of the Home page summary (pull request #126, Git Issue #111): section 45 counts 24 scenarios (`home.api` 10, `home.service` 14: one language at a time, a language that cannot be read, a 5xx preview error, a draft language, no languages in full); section 1 counts 2993 scenario lines; section 42 gives the full gates after the review.
 - 2026-12-16 — George Dzavashvili — A rollback that cannot be recorded (Git Issue #71, `specs/075-rollback-not-recorded`, from the review of #109): section 24 says how the rollback scenario checks its advice to roll back again, the R-34 row in section 39 names it, and section 42 gives the full gates; no count changes.
 - 2026-12-16 — George Dzavashvili — Users list with deactivated users (Git Issue #117, `specs/117-users-status`): section 8 counts 64 scenarios (`users.api` 31, `users.service` 14: the `status` filter, each user's status and removal time, and after the review of #128 a second removal and `findAll` keeping a deactivated row); section 1 counts 3003 scenario lines; section 42 gives the branch's full gates.
-- 2026-12-16 — George Dzavashvili — Merge of `develop` (Git Issue #71, a rollback that cannot be recorded, pull request #127) into the deactivated users branch (Git Issue #117): both sides' changes kept (sections 24, 39 and 42 of #71; sections 8 and 42 of #117); section 1 recounted on the merged tree, unchanged at 268 feature files and 3003 scenario lines of which 430 outlines (#71 rewrote a scenario, adding none); v0.28, one above both sides' v0.27; the trace targets cite PRD v0.18 and DEVSPEC v0.26.
+- 2026-12-16 — George Dzavashvili — Merge of `develop` (Git Issue #71, a rollback that cannot be recorded, pull request #127) into the deactivated users branch (Git Issue #117): both sides' changes kept (sections 24, 39 and 42 of #71; sections 8 and 42 of #117); section 1 recounted on the merged tree, unchanged at 268 feature files and 3003 scenario lines of which 430 outlines (#71 rewrote a scenario, adding none); section 42 gives the merge's full gates; v0.28, one above both sides' v0.27; the trace targets cite PRD v0.18 and DEVSPEC v0.26.
