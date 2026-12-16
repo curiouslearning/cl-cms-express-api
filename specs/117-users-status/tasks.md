@@ -32,7 +32,7 @@ run once before the pull request.
 
 - [X] T003 `docs/specs/PRD.md`: R-03 extended (an admin sees every user, active or deactivated), its traceability
   row, the version, date, trace targets and change-log line.
-- [ ] T004 `docs/specs/DEVSPEC.md`: section 10 (the `GET /` row with the filter, the `User` fields, the rules), the
+- [X] T004 `docs/specs/DEVSPEC.md`: section 10 (the `GET /` row with the filter, the `User` fields, the rules), the
   version, date, trace targets and change-log line.
 - [ ] T005 `docs/specs/TESTSPEC.md`: section 8's scenario counts and description, the totals, the version, date,
   trace targets and change-log line.

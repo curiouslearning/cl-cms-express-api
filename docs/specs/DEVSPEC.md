@@ -1,7 +1,7 @@
 # DEVSPEC — Curious Learning CMS (API)
 
-**Status:** v0.24 (Home page summary) · **Last updated:** 2026-12-16
-**Trace targets:** PRD v0.17 (R-01…R-51) · UISPEC v0.1 · TESTSPEC v0.26
+**Status:** v0.25 (deactivated users listed) · **Last updated:** 2026-12-16
+**Trace targets:** PRD v0.18 (R-01…R-51) · UISPEC v0.1 · TESTSPEC v0.27
 
 This document is the source of truth for how the CMS API (`cl-cms-express-api`) behaves: its stack, configuration,
 access model, stored data, every feature's routes and rules, the formats outside systems depend on, and how it is
@@ -622,7 +622,7 @@ Folder `src/features/users`. Mount `/api/users` (session); the router requires a
 
 | Method | Path | Success | Errors |
 |---|---|---|---|
-| GET | `/` | 200 active users, by email | 401, 403 |
+| GET | `/?status=active\|deactivated\|all` | 200 `User[]` by email; `active` (the default) lists the allowlist, `deactivated` the removed users, `all` both | 400 `VALIDATION_ERROR` any other `status`; 401, 403 |
 | GET | `/:email` | 200 `User` | 404 unknown or deactivated |
 | POST | `/` | 201, `Location: /api/users/<encoded email>` | 400 `BAD_REQUEST` unknown manifest; 409 already allowlisted |
 | PATCH | `/:email` | 200 `User` | 400 `BAD_REQUEST` "You cannot change your own admin role"; 400 unknown manifest; 404 |
@@ -631,6 +631,11 @@ Folder `src/features/users`. Mount `/api/users` (session); the router requires a
 ### 10.2 Rules
 
 - Email is trimmed, lowercased and validated; it is the primary key. `id` is a UUID kept for life (R-03).
+- `User` = `id`, `email`, `role`, `note`, `addedBy`, `autoAddManifest`, `createdAt`, `status` (`active` or
+  `deactivated`) and `deactivatedAt` (null while active). A deactivated user keeps the fields of their last entry. Only
+  the list shows deactivated users (Git Issue #117); `GET`, `PATCH` and `DELETE /:email` answer 404 for them, and who
+  removed them (`deactivatedBy`, a user id) is not answered. A client that sends no `status` gets the active users,
+  as before the filter existed (expand/contract).
 - Body fields: `role` (default `user`), `note` (max 500; `""` and `null` mean null), `autoAddManifest` (UUID, `""` or
   null; omitted on create means the `all-development` manifest id). `autoAddManifest` is an old-model field and must
   name an existing manifest.
@@ -2060,3 +2065,4 @@ last.
 - 2026-12-16 — George Dzavashvili — Home page summary (Git Issue #111, `specs/111-home-summary`): new section 38 for `GET /api/home/summary` (feature `home`, R-51), its mount row in 6.2 and the feature folder list in 3.2; trace targets PRD v0.16 and TESTSPEC v0.25.
 - 2026-12-16 — George Dzavashvili — Merge of `develop` (Git Issue #110, error codes in the contract) into the Home page summary branch (Git Issue #111): both sides' changes kept (6.2's and 7.2's error codes; section 38 and the `/api/home` mount row); v0.24, one above both sides' v0.23; the trace targets cite PRD v0.17 and TESTSPEC v0.26.
 - 2026-12-16 — George Dzavashvili — Review of the Home page summary (pull request #126, Git Issue #111): section 38 reads one language at a time, keeps a language that cannot be read out of the way (`failed`, `library` null, failed checks counted), turns only a preview's client error into `pendingError`, and says the stored revision JSON is read and only a per-language app count answered.
+- 2026-12-16 — George Dzavashvili — Users list with deactivated users (Git Issue #117, `specs/117-users-status`): section 10's `GET /api/users` takes `status=active|deactivated|all` (default `active`), and every `User` carries `status` and `deactivatedAt`; trace targets PRD v0.18 and TESTSPEC v0.27.
