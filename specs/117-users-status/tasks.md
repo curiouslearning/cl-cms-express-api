@@ -45,6 +45,9 @@ An independent review of pull request #128 found no defect; each finding adds a 
   returned location and the PATCH of "Changing a user's role" also check `status` `active` and `deactivatedAt` null
   (FR-003; `User` requires both). `src/features/users/__tests__/users.service.feature`: a user removed, added again
   and removed again with a later clock is listed once, deactivated, with the latest removal time.
+- [X] T007 [US1] `src/features/users/__tests__/users.repository.feature`: "Deactivating a user…" checks that
+  `findAll` still answers the deactivated row (mock and Postgres). `spec.md`'s analyze answer no longer says the
+  contract already checked it.
 
 `UISPEC.md` (API) is unchanged: the API serves no new page; the Users screen belongs to the web repository's UISPEC in
 its own pull request.

@@ -45,8 +45,9 @@ again restores the same account (R-03, spec 037-user-ids); nothing changes there
 ### Session 2026-12-16 (analyze, answered by the agent)
 
 - Q: The constitution asks for repository contract scenarios; does this change need new ones? → A: **No.** The
-  repository is unchanged: `findAll` already answers every row, active or deactivated, and
-  `users.repository.feature` already checks that on the mock and on Postgres. The new behaviour is the service's
+  repository is unchanged: `findAll` already answers every row, active or deactivated. `users.repository.feature`
+  did not check that; the review of #128 (T007) added the check to its "Deactivating a user…" scenario, on the mock
+  and on Postgres. The new behaviour is the service's
   filter and the answer's fields, checked by service and API scenarios (the API ones also run on Postgres).
 - Q: Does anything else answer the `User` type? → A: Only the users routes. `GET /api/me`, the user directory and the
   MCP tools have their own shapes and are unchanged.
