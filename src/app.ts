@@ -579,7 +579,9 @@ export function buildCms({
     }),
   );
 
-  // The Home summary reads the publish status, the preview and the live files through the routes' own rules.
+  // The Home summary reads the publish status and the preview as GET /live and GET /preview do. The live files are read
+  // with their stored JSON (`get(number, true)`, the admin-only `include=json` path on REST); the summary answers only
+  // each language's app count from them, never the JSON.
   const homeRevisions = createRevisionsService(revisionsServiceDeps);
   const mounts: Mount[] = [
     {

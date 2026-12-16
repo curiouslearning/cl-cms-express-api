@@ -1991,6 +1991,8 @@ last.
   builder's `buildAll`), `checks` (language assets' `forList`), `logger`, and from one revisions service built from the routes'
   deps: `publishStatus` (`status`), `preview`, `revisionFiles` (`get(number, true).files`). Retired languages are only
   counted.
+- The live revision's stored JSON is read inside the API (`get(number, true)`, which on REST is the admin-only
+  `include=json`); the summary answers only the number of apps in each language file, never the JSON itself.
 - One language at a time: its library summary, then its checks (as Publish's snapshot, section 25.2), so the reads
   never take the pool's connections all at once (review of pull request #126).
 - One bad language never fails the page (review of #126): any error from a language's library summary or checks is
