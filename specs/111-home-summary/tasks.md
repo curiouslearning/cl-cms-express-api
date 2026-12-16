@@ -18,7 +18,7 @@ run once before the pull request.
 
 - [X] T001 [US1, US2, US3] Service. `src/features/home/home.types.ts` (`HomeSummary` and its parts) and
   `src/features/home/home.service.ts` (`createHomeService(deps).summary()`, ports `languages`, `librarySummary`,
-  `uiTextAudit`, `appLists`, `checks`, `publishStatus`, `preview`, `revision`). Scenarios first in
+  `uiTextAudit`, `appLists`, `checks`, `publishStatus`, `preview`, `revisionFiles`). Scenarios first in
   `src/features/home/__tests__/home.service.feature` with fakes (`home.service.steps.ts`): counts by status; missing
   audio over the game types of languages not retired; UI text not approved and the UI text row; apps that cannot be
   published (state on, active, problems) and the row; short checks (`blocking`, `check-failed`); the publish card with no
@@ -65,6 +65,6 @@ one commit; behaviour changes write their scenarios first and see them fail.
   also asserts the attention rows and the publish card.
 - [X] T011 (nit 6) "Null for English" becomes "null for any language the UI text audit leaves out (English)" in
   `docs/openapi.yaml` and `home.types.ts`.
-- [ ] T012 (nit 7) T001 above names the port `revisionFiles`, as the code and the plan do.
+- [X] T012 (nit 7) T001 above names the port `revisionFiles`, as the code and the plan do.
 - [ ] T013 (nit 8) `src/app.ts` builds one revisions service for the publish status tool and the Home summary.
 - [ ] T014 `docs/specs/TESTSPEC.md`: section 45's scenarios and the counts in sections 1 and 42 after the review.
