@@ -411,7 +411,8 @@ Existing clients (R-30, R-38)
 - **FR-020**: The language Apps tab routes and the five `language_apps_*` tools MUST keep their inputs and outputs
   (new fields may be added) and MUST read and write the language's manifest (Story 8; Q3).
 - **FR-021**: Two read-only MCP tools MUST list manifests and read one manifest, with the same rules as the REST
-  reads. No tool moves a pin or creates a manifest in this change (Q9).
+  reads; any token (`upload` or `edit`) may call them, and they show the last editor by user id and role, never by
+  email. No tool moves a pin or creates a manifest in this change (Q9).
 - **FR-022**: Every other reader of a language's app list (the language asset set, the activity library, the Home
   summary, the requirements tools' "app entry for the game", `revisions_get_status`) MUST see the manifest's list.
 
@@ -420,7 +421,9 @@ Migration (R-44)
 - **FR-023**: The first time the new version starts, every language without a language manifest MUST get one built
   from its current app list (Story 1): entries for the apps that are not removed, in today's order, today's titles and
   on/off, pinned to the version today's rule would send (the newest). It MUST write no published file, and MUST be
-  safe to run again (it makes nothing for a language that has a manifest).
+  safe to run again (it makes nothing for a language that has a manifest). It MUST log, per language, that a manifest
+  was made and how many games it holds, and a failure for one language MUST stop the start-up rather than leave a
+  language without a manifest.
 - **FR-024**: While the older app-list choices are still stored, changes to on/off, titles and order MUST also be kept
   there, so that the previous CMS version, if started again, publishes the same games, titles and order (with the
   newest versions, since it knows no pins).
@@ -451,6 +454,8 @@ Migration (R-44)
   stale version is refused 100% of the time.
 - **SC-005**: The parent app's sample files and the v2 schema checks pass unchanged.
 - **SC-006**: The web app on `main` (Apps tab, Publish page, Home) keeps working with no change to it.
+- **SC-007**: With today's amount of data (tens of languages, hundreds of games), a Publish and its preview take no
+  more than about one and a half times as long as they do today, and reading one manifest answers within a second.
 
 ## Assumptions
 
@@ -664,5 +669,16 @@ itself?**
   start; after the one-time cutover copy (#84) content is not copied. Source: #122 decisions.
 - Q: Does the change-over write published files or start a revision? → A: No. Source: #121 ("no change to what is
   currently published"), FR-023.
+- Q: Which tokens may read manifests through MCP, and how is the editor shown there? → A: Any token, like the other
+  read tools; the last editor is shown by user id and role, never by email. Source: R-38, DEVSPEC 25.5
+  (`revisions_get_status` shows people as id and role).
+- Q: Who is stored as "last changed by"? → A: The editor's email, like every other "who" column; REST shows it to
+  signed-in staff as other REST reads do. Source: DEVSPEC 8.1.
+- Q: What does the start-up step do when it cannot make one language's manifest? → A: It logs and stops the start-up,
+  so no server runs with a language that has no manifest (Publish would otherwise leave it out). It logs each manifest
+  it makes. Source: DEVSPEC 5.1 (start-up work that must finish before serving), R-45 (JSON logs).
+- Q: Is there a speed target? → A: No target exists in the living documents; the spec sets "no more than about one
+  and a half times today's Publish and preview time, one manifest read within a second" (SC-007), checked by hand on
+  the test server's data. Source: none; agent's default, recorded as such.
 - Q: Is `schemaVersion` raised? → A: Recommended no (Q0), because no field is added, removed or given a new meaning.
   Source: contract section 10, DEVSPEC 23.4.
