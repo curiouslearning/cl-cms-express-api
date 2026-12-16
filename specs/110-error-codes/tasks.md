@@ -67,7 +67,7 @@ test without the check.
 - [X] T002 [US2] `docs/specs/DEVSPEC.md`: 6.2's sentence on the contract test names the error codes (both ways); 7.2
   says the `Error` schema's enum lists every code in its table and every feature code, and its line on other
   middleware's 4xx names each generic code by status; Status, Last updated, trace targets, change-log line.
-- [ ] T003 [US2] `docs/specs/TESTSPEC.md`: section 31's row for `contract.feature` (11 scenarios, 1 outline) and its
+- [X] T003 [US2] `docs/specs/TESTSPEC.md`: section 31's row for `contract.feature` (11 scenarios, 1 outline) and its
   paragraph (every code the API sends, both ways, instead of the revisions codes); section 1's counts on this branch;
   Status, Last updated, trace targets, change-log line. Section 42 is updated after the branch's one full run.
 

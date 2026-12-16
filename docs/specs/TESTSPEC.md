@@ -1,7 +1,7 @@
 # TESTSPEC — Curious Learning CMS (API)
 
-**Status:** v0.23 (half-done writes) · **Last updated:** 2026-12-16
-**Trace targets:** PRD v0.14 · DEVSPEC v0.21 · UISPEC v0.1
+**Status:** v0.24 (error codes in the contract) · **Last updated:** 2026-12-16
+**Trace targets:** PRD v0.14 · DEVSPEC v0.22 · UISPEC v0.1
 
 This document is the source of truth for how the API's requirements are checked: which tests exist, where they live,
 how to run them, which requirement (R-01 to R-50, defined in the PRD) each test group checks, which checks are done by
@@ -19,12 +19,12 @@ merged on 11 December (2026-12-14) recounted, the same way, every feature file t
 
 ## 1. Summary [auto]
 
-| Item | Value on `issue-71` merged with `develop` (`4f2993d`) (Git Issue #71) |
+| Item | Value on `110-error-codes` (Git Issue #110, on `develop` at `9d981a3`) |
 |---|---|
 | Test runner | Jest 30 with `ts-jest`, scenarios written in Gherkin and bound with `jest-cucumber` 4 |
 | HTTP driver | `supertest` against the whole Express app (`createAppWithCms` in `src/app.ts`) |
 | Feature files | 266 (`src/**/__tests__/*.feature`; none under `test/`) |
-| Scenario lines | 2967 (2948 on `develop` at `4f2993d`, plus 19 from Git Issue #71), of which 429 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
+| Scenario lines | 2968 (2967 on `develop` at `9d981a3`, plus 1 from Git Issue #110: two scenarios replace one), of which 429 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
 | Step files | 292 `*.steps.ts`: 252 run in `npm test`, 140 run in `npm run test:db` (some run in both) |
 | Coverage gate | 80% global branches, functions, lines and statements, in both `jest.config.ts` and `jest.db.config.ts` |
 | CI | `.github/workflows/ci.yml`: four check jobs `gates`, `test-db`, `ci-scripts`, `workflows` |
@@ -513,7 +513,7 @@ Files in `src/shared/http/__tests__/`; `access.api.feature` is in section 10.
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
 | `origin.api.feature` | 9 (3 outlines) | test, db | R-45, R-05 (the `Origin` check with the request's scheme, and the `Sec-Fetch-Site` allow-list without an `Origin`, Git Issue #68) |
-| `contract.feature` | 10 (1 outline) | test | R-41, R-05 |
+| `contract.feature` | 11 (1 outline) | test | R-41, R-05 |
 | `cors-and-security.api.feature` | 13 (1 outline) | test, db | R-45 |
 | `error-handling.service.feature` | 15 | test | R-41 |
 | `logging.api.feature` | 13 (7 outlines) | test, db | R-45 |
@@ -524,8 +524,10 @@ Files in `src/shared/http/__tests__/`; `access.api.feature` is in section 10.
 
 `contract.feature` compares the mounted app with `docs/openapi.yaml`: every mounted route documented and the reverse,
 security per access level, session-only guards, `x-roles` against the mounted `requireRole`, a `400` on every
-operation with a path parameter, the MCP mount when `MCP_ENABLED=false`, and the revisions error codes in the `Error`
-schema's enum.
+operation with a path parameter, the MCP mount when `MCP_ENABLED=false`, and the `Error` schema's code enum against
+the codes the API sends, both ways: every code sent is listed and every code listed is sent (Git Issue #110, in place
+of the revisions codes alone). The codes are read from every file under `src/` outside the `__tests__` folders (the
+first string an error's constructor or the error handler's `envelope` gets) and from the error handler's own codes.
 
 ## 32. Configuration and environment (R-01, R-45) · 83 scenarios in `src/config/__tests__/` [auto]
 
@@ -888,3 +890,8 @@ Skipped or focused tests (`.skip`, `.only`) and placeholder scenarios are blocke
   licence) into the half-done writes branch (Git Issue #71): section 1 counts the merged tree (266 feature
   files, 2967 scenario lines of which 429 outlines, 292 step files: 252 in `npm test`, 140 in
   `npm run test:db`); section 42 keeps both sides' paragraphs and gives the full run on this merge.
+- 2026-12-16 — Bernhard Cena — Error codes in the contract (Git Issue #110): `contract.feature` 11 (section 31): two
+  scenarios check the `Error` schema's code enum against the codes the API sends, both ways, in place of the
+  revisions-only one; section 1 counts 2968 scenario lines of which 429 outlines (266 feature files, 292 step files:
+  252 in `npm test`, 140 in `npm run test:db`); the trace targets cite DEVSPEC v0.22. Section 42 is updated after the
+  branch's one full run.
