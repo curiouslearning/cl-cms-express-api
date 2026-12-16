@@ -148,7 +148,7 @@ const securityMismatches = (doc: Contract, mounted: Map<string, Access>): string
   return mismatches;
 };
 
-const steps: StepDefinitions = ({ given, then }) => {
+const steps: StepDefinitions = ({ given, when, then }) => {
   let contract: Contract;
   /** `METHOD path` → access level of the mount that serves it. */
   let mounted: Map<string, Access>;
@@ -276,12 +276,16 @@ const steps: StepDefinitions = ({ given, then }) => {
 
   // Spec 110 (spec 032's check covered the revisions folder only): the error codes the API sends, read from its
   // source. A code counts when it is the first string an error's constructor or the error handler's envelope gets,
-  // after an optional status; in the error handler every code written counts, because it also picks codes by status.
+  // in any quotes, after an optional status (a number or a variable); in the error handler every code written counts,
+  // because it also picks codes by status.
   // Test folders are left out (their helpers make up codes). A code passed as a variable is not seen: OAuthError's
   // answers are not the envelope. Checking both ways keeps either check from passing on an empty search.
   const ERROR_HANDLER = 'src/shared/http/error-handler.ts';
-  const CODE_ARGUMENT = /\b(?:super|AppError|CodedConflictError|UnprocessableEntityError|envelope)\(\s*(?:\d{3},\s*)?'([A-Z][A-Z0-9_]+)'/g;
-  const CODE_LITERAL = /'([A-Z][A-Z0-9_]+)'/g;
+  const CODE_ARGUMENT = /\b(?:super|AppError|CodedConflictError|UnprocessableEntityError|envelope)\(\s*(?:[^,'"`()]+,\s*)?(['"`])([A-Z][A-Z0-9_]+)\1/g;
+  const CODE_LITERAL = /(['"`])([A-Z][A-Z0-9_]+)\1/g;
+
+  /** The codes `pattern` finds in `text` (each match's second group: the code without its quotes). */
+  const codesIn = (text: string, pattern: RegExp): string[] => [...text.matchAll(pattern)].flatMap((match) => (match[2] ? [match[2]] : []));
 
   /** Every `.ts` file under `dir`, in every folder but the `__tests__` ones. */
   const sourceFiles = (dir: string): string[] =>
@@ -298,9 +302,20 @@ const steps: StepDefinitions = ({ given, then }) => {
     const codes = new Set<string>();
     for (const file of sourceFiles(path.join(root, folder))) {
       const pattern = path.relative(root, file).split(path.sep).join('/') === ERROR_HANDLER ? CODE_LITERAL : CODE_ARGUMENT;
-      for (const match of readFileSync(file, 'utf8').matchAll(pattern)) if (match[1]) codes.add(match[1]);
+      for (const code of codesIn(readFileSync(file, 'utf8'), pattern)) codes.add(code);
     }
     sentCodes = [...codes].sort();
+  });
+
+  let foundCodes: string[] = [];
+
+  // Gherkin turns `\n` in a table cell into a line break, so the source may span lines.
+  when(/^the error codes are read from the source ([\s\S]*)$/, (source: string) => {
+    foundCodes = codesIn(source, CODE_ARGUMENT);
+  });
+
+  then(/^the codes found should be "(.*)"$/, (found: string) => {
+    expect(foundCodes).toEqual(found === '' ? [] : found.split(', '));
   });
 
   /** The `Error` schema's `code` enum. */

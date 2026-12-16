@@ -71,6 +71,15 @@ test without the check.
   paragraph (every code the API sends, both ways, instead of the revisions codes); section 1's counts on this branch;
   Status, Last updated, trace targets, change-log line. Section 42 is updated after the branch's one full run.
 
+## Phase 5: Independent review findings (2026-12-16)
+
+The review of the branch at `3074c54` (a separate agent, read only): nothing blocking, one finding to fix and seven
+nits. Each becomes a task with its own commit.
+
+- [X] T004 Fix T001 (finding 1): the search also finds a code in double quotes or backticks, and one after a status
+  given as a variable; a new outline in `contract.feature`, "The search finds a code however its error is built" (9
+  rows), keeps the rules. Seen red on the old search (3 rows).
+
 ## Dependencies
 
 - T001 first. T002 and T003 describe its result; T003 after T002 (the TESTSPEC's trace targets name the DEVSPEC's new

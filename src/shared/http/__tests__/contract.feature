@@ -50,3 +50,19 @@ Feature: The published contract matches the server
   Scenario: Every code in the Error schema's code enum is one the API sends (spec 110)
     Given the error codes the API sends, read from "src" with the tests left out
     Then every code in the Error schema's code enum should be one of them
+
+  Scenario Outline: The search finds a code however its error is built (spec 110)
+    When the error codes are read from the source <source>
+    Then the codes found should be "<found>"
+
+    Examples:
+      | source                                                    | found                |
+      | throw new CodedConflictError('SINGLE_QUOTED', 'Taken')    | SINGLE_QUOTED        |
+      | throw new CodedConflictError("DOUBLE_QUOTED", "Taken")    | DOUBLE_QUOTED        |
+      | throw new UnprocessableEntityError(`BACKTICKS`, 'Bad')    | BACKTICKS            |
+      | super(503, 'STATUS_FIRST', 'Down')                        | STATUS_FIRST         |
+      | new AppError(status, 'STATUS_IN_A_VARIABLE', 'Bad')       | STATUS_IN_A_VARIABLE |
+      | super(\n  409,\n  'ON_ITS_OWN_LINE',\n  message,\n)        | ON_ITS_OWN_LINE      |
+      | envelope(400, 'FROM_THE_HANDLER', 'Bad')                  | FROM_THE_HANDLER     |
+      | super(status, code, description)                          |                      |
+      | super(message)                                            |                      |
