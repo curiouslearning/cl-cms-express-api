@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import express, { type Express, type RequestHandler, type Router } from 'express';
 import { activityLibraryModule } from '@/features/activity-library';
+import { homeModule } from '@/features/home';
 import { appsModule, appsTools, createHttpSchemaFetcher, PUBLIC_CONTENTS_PATH, startUpSync, type SchemaFetcher } from '@/features/apps';
 import { contentItemsModule, contentItemsTools, type ContentItemsModuleDeps, type UploadLimits } from '@/features/content-items';
 import { DEVELOPER_SPEC_PATH, developerSpecModule, developerSpecTools, loadDeveloperSpec } from '@/features/developer-spec';
@@ -578,6 +579,8 @@ export function buildCms({
     }),
   );
 
+  // The Home summary reads the publish status, the preview and the live files through the routes' own rules.
+  const homeRevisions = createRevisionsService(revisionsServiceDeps);
   const mounts: Mount[] = [
     {
       path: '/health',
@@ -628,6 +631,21 @@ export function buildCms({
         },
         appOf: async (code, appKey) => (await languageApps.build(code)).apps.find((app) => app.appKey === appKey),
         checkApp: (app, code) => languageAssets.checkOne(app, code),
+      }),
+    },
+    // Issue #111 (F24): the Home page's summary, one read for every signed-in role, from the services each page reads.
+    {
+      path: '/api/home',
+      access: 'signed-in',
+      router: homeModule({
+        languages: async () => (await repos.languages.findAll()).map(({ code, displayName, status }) => ({ code, displayName, status })),
+        librarySummary: (code) => library.services.read.summary(code),
+        uiTextAudit: () => library.services.uiTexts.audit(),
+        appLists: (codes) => languageApps.buildAll(codes),
+        checks: (list) => languageAssets.forList(list),
+        publishStatus: () => homeRevisions.status(),
+        preview: () => homeRevisions.preview(),
+        revisionFiles: async (number) => (await homeRevisions.get(number, true)).files,
       }),
     },
     { path: '/api/manifests', access: 'signed-in', router: manifests.router },

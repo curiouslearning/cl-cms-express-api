@@ -169,7 +169,7 @@ its app list, its asset checks and the live revision.
   the language's file of the live revision (0 when none), `apps.total` its apps that are not removed; `checks` the
   number of visible apps' checks per status (`complete`, `warnings`, `blocking`, `noRequirements`, `checkFailed`).
 - **FR-011**: The operation MUST be documented in `docs/openapi.yaml` (`operationId` `getHomeSummary`, security for
-  session and bearer, no `x-roles`) and the contract test MUST pass.
+  session and bearer, `x-roles` all three roles, as every read open to any role) and the contract test MUST pass.
 - **FR-012**: It MUST work with `DATA_SOURCE=mock` and on Postgres (the API scenarios run on both).
 
 ### Key Entities

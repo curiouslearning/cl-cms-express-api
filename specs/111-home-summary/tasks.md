@@ -25,7 +25,7 @@ run once before the pull request.
   live revision, with a live and a running one, the pending changes and a failing preview (`pendingError`); the
   readiness table (order, retired left out, English's UI text null, apps published from the live files, checks per
   status); a non-`AppError` from the preview is thrown.
-- [ ] T002 [US1, US2, US3] Route, wiring and contract. `src/features/home/home.routes.ts` (`GET /summary`),
+- [X] T002 [US1, US2, US3] Route, wiring and contract. `src/features/home/home.routes.ts` (`GET /summary`),
   `src/features/home/index.ts` (`homeModule`), the ports and the mount row `/api/home` (signed-in) in `src/app.ts`,
   `docs/openapi.yaml` (`getHomeSummary`, the `HomeSummary` schemas). Scenarios first in
   `src/features/home/__tests__/home.api.feature` (`home.api.steps.ts`): 401 without credentials; a contributor and a
