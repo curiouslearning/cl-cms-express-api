@@ -1,7 +1,7 @@
 # DEVSPEC — Curious Learning CMS (API)
 
-**Status:** v0.35 (the developer documents describe the manifests) · **Last updated:** 2026-12-18
-**Trace targets:** PRD v0.23 (R-01…R-53) · UISPEC v0.1 · TESTSPEC v0.37
+**Status:** v0.36 (CI is a branch's one full test run) · **Last updated:** 2026-12-18
+**Trace targets:** PRD v0.23 (R-01…R-53) · UISPEC v0.1 · TESTSPEC v0.38
 
 This document is the source of truth for how the CMS API (`cl-cms-express-api`) behaves: its stack, configuration,
 access model, stored data, every feature's routes and rules, the formats outside systems depend on, and how it is
@@ -2019,6 +2019,12 @@ From `.github/workflows/ci.yml`, `.github/workflows/dev.yml`, `scripts/ci/`, `Do
 The Postgres suite was one `test-db` job until Git Issue #131 split it (it set the wait: median 21 minutes for 143
 files run one at a time). Local `npm run test:db` is unchanged: one run with the threshold on.
 
+These checks are a branch's one full test run (constitution 1.10.0, Git Issue #143): its commits run fast mode
+(typecheck, lint and the tests of what each touches), and no full local run comes before the push. A red check is
+fixed on the branch, one commit per failure. `npm run test:db` runs locally only for a branch that adds or changes a
+migration (once before its push), in the release check (one full local run of `develop`, with the migration checks)
+and in full local mode, when a person asks for it.
+
 Pull requests into `develop` run the same four checks as pull requests into `main` (`test-db` standing for its four
 shards). The four must be green
 before a merge into either branch (constitution, Development Workflow; Git Issue #38). GitHub does not enforce this
@@ -2344,3 +2350,4 @@ change the language manifest (21.2).
 - 2026-12-17 — George Dzavashvili — Review of Manifests in the API part 2 (Git Issue #121, T050 to T056): a pin and the delete of its version are atomic (16.3, 39.2: `deleteUnpinned`, the pin writes' `for key share` locks); rolling forward after the previous image and which edits it publishes (39, 39.4); the Apps tab's separate writes and retitling an app not in the manifest (21.2); still v0.34.
 - 2026-12-18 — George Dzavashvili — Manifests in the API, pull request 3 (Git Issue #121): section 30 records the developer documents' manifest model (`game-developer-spec` 2.3, `parent-app-contract` 1.2, samples unchanged) and section 39 points to them and to `docs/mcp-tools.md`; no behaviour change; v0.35.
 - 2026-12-18 — George Dzavashvili — Review of Manifests in the API part 3 (Git Issue #121, T059): a game the Apps tab adds before its core has no core pin, which no upload fills, and stays out of Publish until an editor pins the core (21.2); the 422 `NO_BOOK_PACK` row is REST only (39); still v0.35.
+- 2026-12-18 — George Dzavashvili — CI is the one full test run (Git Issue #143, `specs/143-ci-one-full-run`): section 34.1 says the four checks are a branch's one full test run, its commits run fast mode, a red check is fixed one commit per failure, and `npm run test:db` runs locally only for a migration branch, the release check and full local mode.

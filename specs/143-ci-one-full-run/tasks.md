@@ -29,7 +29,7 @@ branch in the gate containers.
 
 ## Phase 2: Living documents
 
-- [ ] T004 `docs/specs/DEVSPEC.md` 34.1: CI is a branch's one full run; when `test:db` runs locally; v0.35 → v0.36,
+- [X] T004 `docs/specs/DEVSPEC.md` 34.1: CI is a branch's one full run; when `test:db` runs locally; v0.35 → v0.36,
   date, change-log line.
 - [ ] T005 `docs/specs/TESTSPEC.md` sections 40 (independent review row) and 43 (fast mode the default, CI the one
   full run, the migration exception, the release check, full local mode); v0.37 → v0.38, date, change-log line.
