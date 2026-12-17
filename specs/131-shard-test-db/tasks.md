@@ -64,3 +64,6 @@ the branch, in the gate containers.
   required check reads as passing. `.github/workflows/ci.yml`: `if: ${{ always() }}` (its first step already fails
   unless every shard succeeded); `spec.md` (the clarification, acceptance 4, the edge case, FR-004). Scenario first in
   `workflows.service.feature`: `test-db` always runs, even when the run was cancelled.
+- [X] T010 [US2] The shards kept their coverage reports for one day, so re-running only `test-db` a day later found
+  fewer than four and failed. `.github/workflows/ci.yml`: `retention-days: 3`, with a comment that a later re-run
+  needs "Re-run all jobs". Scenario first in `workflows.service.feature`: the shard job keeps its artifacts 3 days.

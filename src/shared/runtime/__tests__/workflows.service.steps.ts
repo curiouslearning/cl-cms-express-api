@@ -127,6 +127,13 @@ const steps: StepDefinitions = ({ given, then, and }) => {
     );
   });
 
+  and(/^the job "(.*)" should keep its artifacts for (\d+) days$/, (name: string, days: string) => {
+    // Long enough for a late re-run of test-db alone to find every shard's report.
+    const uploads = (job(name).steps ?? []).filter((step) => step.uses?.startsWith('actions/upload-artifact@'));
+    expect(uploads.length).toBeGreaterThan(0);
+    expect(uploads.map((step) => Number(step.with?.['retention-days']))).toEqual(uploads.map(() => Number(days)));
+  });
+
   and(/^the job "(.*)" should always run, even when the run was cancelled$/, (name: string) => {
     // A skipped job reads as a passing check, so a cancelled run must leave test-db red, not skipped.
     expect(job(name).if).toBe('${{ always() }}');

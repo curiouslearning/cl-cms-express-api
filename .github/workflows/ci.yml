@@ -111,7 +111,9 @@ jobs:
           name: test-db-coverage-${{ matrix.shard }}
           path: coverage/db/coverage-final.json
           if-no-files-found: error
-          retention-days: 1
+          # Three days, so re-running test-db alone soon after still finds all four reports. Later than that, use
+          # "Re-run all jobs": test-db fails when it finds fewer than four.
+          retention-days: 3
 
   test-db:
     # The Postgres result: green only when every shard passed and their merged coverage meets jest.db.config.ts's

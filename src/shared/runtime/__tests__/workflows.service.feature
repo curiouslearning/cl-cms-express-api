@@ -20,6 +20,7 @@ Feature: GitHub Actions workflows
     And the job "test-db-shard" should run "npm run test:db" with its shard of 4 and the coverage threshold off
     And the job "test-db-shard" should set "SHARD" to the matrix "shard"
     And the job "test-db-shard" should keep "coverage/db/coverage-final.json" as the artifact "test-db-coverage-${{ matrix.shard }}"
+    And the job "test-db-shard" should keep its artifacts for 3 days
 
   Scenario: test-db merges every shard's coverage and applies the threshold, and is red when a shard is not green
     Given the workflow "ci.yml"
