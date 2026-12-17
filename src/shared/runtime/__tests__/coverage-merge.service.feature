@@ -10,6 +10,13 @@ Feature: Merging the Postgres shards' coverage (Git Issue #131)
     Then the merged totals should be 100% for "branches", "functions", "lines" and "statements"
     And the merge should pass
 
+  Scenario: A file one shard never loaded counts as covered when another shard covers it
+    Given a shard report where "src/a.ts" was never loaded
+    And a shard report where "src/a.ts" covers statements "1, 2" and branch paths "1, 1"
+    When the 2 reports are merged against a threshold of 80
+    Then the merged totals should be 100% for "branches", "functions", "lines" and "statements"
+    And the merge should pass
+
   Scenario: A total below the threshold fails, naming each metric below it
     Given a shard report where "src/a.ts" covers statements "1" and branch paths "1, 0"
     When the 1 report is merged against a threshold of 80

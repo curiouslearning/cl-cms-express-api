@@ -51,17 +51,23 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     rmSync(dir, { recursive: true, force: true });
   });
 
+  /** Writes the next shard's report, in its own folder as actions/download-artifact lays them out. */
+  const writeShardReport = (file: string, coverage: FileCoverageData): void => {
+    reports += 1;
+    const folder = path.join(dir, `test-db-coverage-${String(reports)}`);
+    mkdirSync(folder);
+    writeFileSync(path.join(folder, 'coverage-final.json'), JSON.stringify({ [file]: coverage }));
+  };
+
+  given(/^a shard report where "(.*)" was never loaded$/, (file: string) => {
+    // What Jest's collectCoverageFrom reports for a file no test of the shard imported: the same maps, every count 0.
+    writeShardReport(file, fileCoverage(file, [], [0, 0]));
+  });
+
   given(
     /^a shard report where "(.*)" covers statements "(.*)" and branch paths "(.*)"$/,
     (file: string, statements: string, paths: string) => {
-      reports += 1;
-      // As actions/download-artifact lays them out: one folder per artifact.
-      const folder = path.join(dir, `test-db-coverage-${String(reports)}`);
-      mkdirSync(folder);
-      writeFileSync(
-        path.join(folder, 'coverage-final.json'),
-        JSON.stringify({ [file]: fileCoverage(file, numbers(statements), numbers(paths)) }),
-      );
+      writeShardReport(file, fileCoverage(file, numbers(statements), numbers(paths)));
     },
   );
 

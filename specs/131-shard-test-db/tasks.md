@@ -72,3 +72,6 @@ the branch, in the gate containers.
   count exits 1 with the usage line; 3 reports of 4 exit 1 ("expected 4 coverage reports, found 3"); neither writes
   `merged/`; a passing merge exits 0, prints the totals and writes `merged/coverage-final.json`. The entry already
   behaved so, so they pass at once; a mutation of its count check (`expected < 0`) makes two of them fail.
+- [X] T012 [US2] A file one shard never loaded: Jest's `collectCoverageFrom` reports it in that shard at all zeros.
+  Scenario in `coverage-merge.service.feature`: one shard reports `src/a.ts` at all zeros, another covers it fully,
+  and the merge counts it covered (100%). The merge already adds the counts, so it passes at once.
