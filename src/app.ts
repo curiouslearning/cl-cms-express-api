@@ -2,7 +2,17 @@ import { randomUUID } from 'node:crypto';
 import express, { type Express, type RequestHandler, type Router } from 'express';
 import { activityLibraryModule } from '@/features/activity-library';
 import { homeModule } from '@/features/home';
-import { appsAdminTools, appsModule, appsTools, createHttpSchemaFetcher, PUBLIC_CONTENTS_PATH, startUpSync, type SchemaFetcher } from '@/features/apps';
+import {
+  appsAdminTools,
+  appsModule,
+  appsTools,
+  createHttpSchemaFetcher,
+  isReferenceKind,
+  PUBLIC_CONTENTS_PATH,
+  REFERENCE_KINDS,
+  startUpSync,
+  type SchemaFetcher,
+} from '@/features/apps';
 import { contentItemsModule, contentItemsTools, type ContentItemsModuleDeps, type UploadLimits } from '@/features/content-items';
 import { DEVELOPER_SPEC_PATH, developerSpecModule, developerSpecTools, loadDeveloperSpec } from '@/features/developer-spec';
 import { enginesModule, enginesTools, type EnginesServiceDeps } from '@/features/engines';
@@ -31,8 +41,26 @@ import {
   type LanguageAppOverridesDeps,
 } from '@/features/language-apps';
 import { languageAssetsModule } from '@/features/language-assets';
-import { createApplyGate, libraryModule, libraryTools, type LibraryAssetRecord, type RegistryAsset } from '@/features/library';
-import { phonicsModule, phonicsReferenceProjector, PUBLIC_GRAPHEME_AUDIO_PATH, PUBLIC_WORD_AUDIO_PATH } from '@/features/phonics';
+import {
+  createApplyGate,
+  libraryModule,
+  libraryReferenceProjector,
+  libraryTools,
+  PUBLIC_SENTENCE_AUDIO_PATH,
+  PUBLIC_SYLLABLE_AUDIO_PATH,
+  type LibraryAssetRecord,
+  type LibraryProjected,
+  type LibraryReferenceType,
+  type RegistryAsset,
+} from '@/features/library';
+import {
+  phonicsModule,
+  phonicsReferenceProjector,
+  PUBLIC_GRAPHEME_AUDIO_PATH,
+  PUBLIC_WORD_AUDIO_PATH,
+  type Projected,
+  type ReferenceTarget,
+} from '@/features/phonics';
 import { SeedLanguageFromTemplate } from '@/workflows/seed-language-from-template';
 import { previewsModule } from '@/features/previews';
 import { publishingModule } from '@/features/publishing';
@@ -259,6 +287,26 @@ export interface Cms {
   usersById: UsersById;
 }
 
+type Projector<T extends { type: string; id: string }, P> = (languageCode: string, refs: readonly T[], base: string) => Promise<Map<string, P>>;
+
+const isLibraryReference = (ref: { type: string; id: string }): ref is { type: LibraryReferenceType; id: string } =>
+  ref.type === 'syllable' || ref.type === 'sentence';
+
+/**
+ * The apps feature's reference port: phonics projects graphemes, words and sounds, the library syllables and sentences
+ * (Git Issue #114). Each owner gets only its own kinds; the answers share one map, keyed `type:id`. A kind outside
+ * `REFERENCE_KINDS` is an error naming it, before either owner is asked.
+ */
+export const referenceProjector =
+  (phonics: Projector<ReferenceTarget, Projected>, library: Projector<{ type: LibraryReferenceType; id: string }, LibraryProjected>) =>
+  async (languageCode: string, refs: readonly { type: string; id: string }[], base: string): Promise<Map<string, Projected | LibraryProjected>> => {
+    const unknown = refs.find((ref) => !isReferenceKind(ref.type));
+    if (unknown) throw new Error(`Unknown reference kind "${unknown.type}" (allowed: ${REFERENCE_KINDS.join(', ')})`);
+    const own = refs.filter(isLibraryReference);
+    const rest = refs.filter((ref): ref is ReferenceTarget => !isLibraryReference(ref));
+    return new Map<string, Projected | LibraryProjected>([...(await phonics(languageCode, rest, base)), ...(await library(languageCode, own, base))]);
+  };
+
 const registryAsset = (row: LibraryAssetRecord | undefined): RegistryAsset | undefined =>
   row ? { id: row.id, key: row.key, type: row.assetType as AssetType, languageCode: row.languageCode } : undefined;
 
@@ -425,7 +473,7 @@ export function buildCms({
     languageExists: async (code) => (await repos.languages.findByCode(code)) !== undefined,
     // Spec 040: only initialized engines can hold a gameplay data schema.
     engineExists: async (slug) => (await repos.engines.findBySlug(slug)) !== undefined,
-    projectReferences: phonics.projectReferences,
+    projectReferences: referenceProjector(phonics.projectReferences, library.projectReferences),
     publicApiBase,
   });
   // CLT-158: the gameplay data tools, on the services the REST routes use (PIN P9), with the read limit (PIN P2).
@@ -749,6 +797,9 @@ export function buildCms({
       cacheControl: 'no-cache',
     },
     { path: PUBLIC_WORD_AUDIO_PATH, access: 'public', router: phonics.publicWordAudio, anyOrigin: true, cacheControl: 'no-cache' },
+    // Git Issue #114: syllable and sentence recordings picked into gameplay data, served like a word's.
+    { path: PUBLIC_SYLLABLE_AUDIO_PATH, access: 'public', router: library.publicSyllableAudio, anyOrigin: true, cacheControl: 'no-cache' },
+    { path: PUBLIC_SENTENCE_AUDIO_PATH, access: 'public', router: library.publicSentenceAudio, anyOrigin: true, cacheControl: 'no-cache' },
     { path: '/api/publishing', access: 'signed-in', router: publishing.router },
     // v2 publish (spec 032) and rollback (spec 036): session-only and editor-only on the route; the reads (live,
     // preview, history, one revision) are for anyone signed in.
@@ -838,7 +889,7 @@ export async function startCms({
   }).reconcileAllDevelopment();
   await startUpSync({
     repository: repos.apps,
-    projectReferences: phonicsReferenceProjector(repos.phonics),
+    projectReferences: referenceProjector(phonicsReferenceProjector(repos.phonics), libraryReferenceProjector(repos.library)),
     publicApiBase,
     logger,
   });

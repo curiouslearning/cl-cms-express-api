@@ -63,6 +63,12 @@ Feature: Gameplay data tools: schema apps, their active schema and their documen
       | app_contents_prepare_version |
       | app_contents_resolve         |
 
+  @tool:app_contents_resolve
+  Scenario: The re-resolve tool names every kind of library item a document can reference (Git Issue #114)
+    Given an "edit" token owned by a "user"
+    When I list the tools
+    Then the listed tool "app_contents_resolve" description should include "the letters, sounds, syllables, words and sentences of the language library it names"
+
   @tool:app_contents_list @tool:app_contents_get
   Scenario Outline: The descriptions say where the game reads a document and how big a value comes back whole
     Given an "upload" token owned by a "contributor"

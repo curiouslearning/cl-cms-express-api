@@ -4,13 +4,14 @@ import type { Router } from 'express';
 import { createLibraryReadService, type LibraryReadService, type LibraryReferences } from './library.read.service';
 import { createLibraryRouter } from './library.routes';
 import { createSnapshotsService, type SnapshotsService } from './library.snapshots.service';
-import type { SentenceRecord, SyllableRecord } from './library.repository';
+import type { LibraryRepository, SentenceRecord, SyllableRecord } from './library.repository';
 import { createSentenceSchema, createSyllableSchema, updateSentenceSchema, updateSyllableSchema } from './library.validation';
 import { createSentencesService, createSyllablesService, type LibraryServiceDeps, type SentencesService, type SyllablesService } from './library.service';
 import { createTextAssetMedia, type TextAssetMedia } from './library.media';
+import { projectLibraryReferences, type LibraryProjected, type LibraryReferenceType } from './library.projection';
 import { createTemplateSentences, type TemplateSentences } from './library.template';
 import type { Sentence, Syllable } from './library.types';
-import { createTextAssetRouter } from './library.textassets.routes';
+import { createPublicTextAssetAudioRouter, createTextAssetRouter } from './library.textassets.routes';
 import { createUiTextsService, type UiTextsService, type UiTextsServiceDeps } from './library.uitexts.service';
 import type { UiText } from './library.types';
 import type { UiTextRecord } from './library.repository';
@@ -38,6 +39,21 @@ export { baseKeyOf, slugOf } from './library.keys';
 export { seedLibrary } from './library.seed';
 export { sentenceFacts, syllableFacts } from './library.facts';
 export { LIBRARY_OBJECT_PREFIXES } from './library.media';
+export {
+  mockLibraryReferenceLocker,
+  PUBLIC_SENTENCE_AUDIO_PATH,
+  PUBLIC_SYLLABLE_AUDIO_PATH,
+  type LibraryProjected,
+  type LibraryReferenceType,
+  type PublicTextAsset,
+} from './library.projection';
+export { lockLibraryReferenceTargets } from './library.textassets.postgres';
+
+/** The public projections of syllable and sentence references (Git Issue #114), for the apps feature's start-up sync. */
+export const libraryReferenceProjector =
+  (repository: LibraryRepository) =>
+  (languageCode: string, refs: readonly { type: LibraryReferenceType; id: string }[], base: string): Promise<Map<string, LibraryProjected>> =>
+    projectLibraryReferences(repository, languageCode, refs, base);
 export type { AssetSource, SourceItem } from './library.source';
 export type { TemplateSentence, TemplateSentences } from './library.template';
 export type { LibraryAssetSummary, LibraryPage, LibrarySummary } from './library.types';
@@ -87,6 +103,9 @@ export interface LibraryModule {
   sentences: Router;
   /** Mounted at /api/ui-texts (Git Issue #43). */
   uiTexts: Router;
+  /** Mounted at PUBLIC_SYLLABLE_AUDIO_PATH and PUBLIC_SENTENCE_AUDIO_PATH: public, any origin (Git Issue #114). */
+  publicSyllableAudio: Router;
+  publicSentenceAudio: Router;
   /** Rows the library owns in a language, for the languages feature's delete guard. */
   countForLanguage: (languageCode: string) => Promise<number>;
   /**
@@ -96,6 +115,8 @@ export interface LibraryModule {
   liveCounts: (languageCodes?: readonly string[]) => Promise<Map<string, LiveLibraryCounts>>;
   /** Sentences as the "seed a language from a template" workflow reads and writes them (spec 020; wired in app.ts). */
   templateSentences: TemplateSentences;
+  /** The public projections of syllable and sentence references in a language (Git Issue #114), for the apps feature. */
+  projectReferences: (languageCode: string, refs: readonly { type: LibraryReferenceType; id: string }[], base: string) => Promise<Map<string, LibraryProjected>>;
 }
 
 /** Graphemes, phonemes, words and sentences of a language library (syllables are not part of the completeness counts). */
@@ -167,7 +188,10 @@ export function libraryModule({ sources, objects, mediaLimits = {}, references, 
       usages: (id) => references.usages([{ type: 'ui_text', id }]),
       before: uiTextRoutes(uiTexts),
     }),
+    publicSyllableAudio: createPublicTextAssetAudioRouter(syllableMedia),
+    publicSentenceAudio: createPublicTextAssetAudioRouter(sentenceMedia),
     templateSentences: createTemplateSentences(sentences),
+    projectReferences: (languageCode, refs, base) => projectLibraryReferences(deps.repository, languageCode, refs, base),
     liveCounts: async (languageCodes) => {
       const live = await deps.repository.countLive(languageCodes);
       return new Map(

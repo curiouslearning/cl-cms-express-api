@@ -36,12 +36,12 @@ An item is listed when one of two sources uses it:
    it passes the rule's checks. Declare the list in the CMS's requirements builder, or ship it in your engine or book
    ZIP as `asset-requirements.json` (format: `specs/030-game-asset-requirements/contracts/`). A game without a list
    adds nothing.
-2. **Content documents** (the schema-builder apps): every letter and word a live content document of the language
-   points at, whichever app the document belongs to and whether or not Publish ships it. A reference to one sound of a
-   letter lists the whole letter.
+2. **Content documents** (the schema-builder apps): every letter, syllable, word and sentence a live content document
+   of the language points at, whichever app the document belongs to and whether or not Publish ships it. A reference
+   to one sound of a letter lists the whole letter.
 
-Content documents can point only at letters, words and sounds, so phonemes, syllables and sentences are listed only
-when a requirements rule matches them.
+Content documents can point only at letters, sounds, syllables, words and sentences (syllables and sentences since
+Git Issue #114), so phonemes are listed only when a requirements rule matches them.
 
 ## The check
 

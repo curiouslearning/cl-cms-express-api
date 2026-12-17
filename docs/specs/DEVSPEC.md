@@ -1,11 +1,11 @@
 # DEVSPEC — Curious Learning CMS (API)
 
-**Status:** v0.31 (Publish reads the language manifests; after v0.30) · **Last updated:** 2026-12-17
-**Trace targets:** PRD v0.22 (R-01…R-53) · UISPEC v0.1 · TESTSPEC v0.33
+**Status:** v0.34 (Publish reads the language manifests; after `develop`'s v0.33) · **Last updated:** 2026-12-17
+**Trace targets:** PRD v0.22 (R-01…R-53) · UISPEC v0.1 · TESTSPEC v0.36
 
 This document is the source of truth for how the CMS API (`cl-cms-express-api`) behaves: its stack, configuration,
 access model, stored data, every feature's routes and rules, the formats outside systems depend on, and how it is
-built and deployed. Why the product exists and the requirement ids (R-01 to R-51) are in the PRD; what staff see is in
+built and deployed. Why the product exists and the requirement ids (R-01 to R-53) are in the PRD; what staff see is in
 the UISPEC; how each rule is checked is in the TESTSPEC.
 
 Written from reading the code at `934e6fe` (`main`); not checked by running the app, except where a section says so.
@@ -272,6 +272,7 @@ checks it stays in step with `env.ts` and `.env.example`.
 | `/api/public/contents` | public | `apps` | Any origin |
 | `/api/public/graphemes` | public | `phonics` | Any origin, `Cache-Control: no-cache` |
 | `/api/public/words` | public | `phonics` | Any origin, `Cache-Control: no-cache` |
+| `/api/public/syllables`, `/api/public/sentences` | public | `library` | Any origin, `Cache-Control: no-cache` (Git Issue #114) |
 | `/api/publishing` | signed-in | `publishing` | Old model |
 | `/api/revisions` | signed-in | `revisions` | Publish and rollback are session-only on the route |
 | `/api/previews` | public | `previews` | Token in the path is the capability; exempt from the general limit |
@@ -323,9 +324,9 @@ can make, and when they reach the apps:
 | Uploads (`POST /api/content-items`, upload or edit) | A new version, extracted to create-only pack paths; an engine upload may change engine settings | At the next Publish |
 | Version notes, slugs, engine settings, languages, language app overrides | CMS rows | At the next Publish (or never) |
 | Old-model manifests | CMS rows; no files written | Never |
-| Library text assets, snapshots, UI text import and translations | CMS rows | Never through Publish (UI text never reaches published files) |
+| Library text assets, snapshots, UI text import and translations | CMS rows | Never through Publish (UI text never reaches published files); a syllable's or sentence's text reaches a document only when it is saved or re-resolved |
 | Gameplay documents (`/api/apps/:id/contents…` writes, `app_contents_*` tools) | Documents and content versions | **At once**, through `/api/public/contents/:id` |
-| Letter pictures, sound and word audio, and grapheme, word and sound deletes (REST and `library_*` tools) | Library rows and media | **At once**, through `/api/public/graphemes/…` and `/api/public/words/…` |
+| Letter pictures, sound, word, syllable and sentence audio, and grapheme, word and sound deletes (REST and `library_*` tools) | Library rows and media | **At once**, through `/api/public/graphemes/…`, `/api/public/words/…`, `/api/public/syllables/…` and `/api/public/sentences/…` |
 | Schema apps and schema versions (`apps_*` admin tools, an admin's `edit` token only) | Apps, schema versions, activations | **At once** for an activation: `/api/public/contents/:id` then serves each document's live version for the new schema |
 | Requirement lists (`requirements_*` admin tools, an admin's `edit` token only) | Requirement versions and activations | Not served to the apps; the checks and each language's asset set use the list in force from then on |
 
@@ -393,8 +394,8 @@ Every limited response carries `RateLimit-Limit`, `RateLimit-Remaining`, `RateLi
   production. Allowed methods `GET, POST, PUT, PATCH, DELETE, OPTIONS`; allowed headers `Authorization`,
   `Content-Type`, `Idempotency-Key`, `X-Request-Id`; exposed `Location`, `Retry-After`, `X-Request-Id`, `RateLimit-*`;
   preflight max age 600 s. Other origins get no CORS headers.
-- Any-origin paths (`/api/public/contents`, `/api/public/graphemes`, `/api/public/words`,
-  `/api/public/developer-spec`): `Access-Control-Allow-Origin: *` without credentials, exposing
+- Any-origin paths (`/api/public/contents`, `/api/public/graphemes`, `/api/public/words`, `/api/public/syllables`,
+  `/api/public/sentences`, `/api/public/developer-spec`): `Access-Control-Allow-Origin: *` without credentials, exposing
   `X-Content-Schema-Version`, preflight methods `GET, OPTIONS`.
 - A preflight (an OPTIONS request with `Access-Control-Request-Method`) ends with 204. Any other OPTIONS request goes on to the router.
 - The same origin rule (plus the request's own origin, scheme included, and `PUBLIC_API_BASE`) decides the `Origin` check on signed-in
@@ -827,7 +828,7 @@ All list routes need `?language=`. "Editor" routes refuse contributors with 403.
 ## 14. Library (R-10, R-11, R-12, R-13, R-14, R-15, R-47, R-48, R-49)
 
 Folder `src/features/library`. Mounts `/api/library`, `/api/syllables`, `/api/sentences`, `/api/ui-texts` (signed-in;
-UI text in section 14.3).
+UI text in section 14.3), `/api/public/syllables`, `/api/public/sentences` (public, Git Issue #114).
 
 ### 14.1 Routes
 
@@ -847,6 +848,7 @@ UI text in section 14.3).
 | GET/PATCH/DELETE | `/api/{syllables,sentences}/:id` | PATCH, DELETE editor | 200 / 200 / 204 | 404; 409; 409 `REFERENCED` |
 | GET | `/api/{syllables,sentences}/:id/usages` | any | 200 | 404 |
 | PUT/GET/DELETE | `/api/{syllables,sentences}/:id/audio` | PUT, DELETE editor | 200 / 200 bytes / 204 | 400, 404, 413, 415 |
+| GET | `/api/public/{syllables,sentences}/:id/audio` | public | 200 bytes, strong ETag, 304 (as `/api/public/words/:wordId/audio`) | 400 non-UUID; 404 unknown or no recording |
 
 Assets query: `language` and `type` (`grapheme|phoneme|syllable|word|sentence|ui_text`) required; `q` (max 100,
 case-insensitive NFC substring); `tag` (max 40, exact, words only); `audio` (`missing|linked`); `usedBy`
@@ -866,6 +868,18 @@ case-insensitive NFC substring); `tag` (max 40, exact, words only); `audio` (`mi
   word (text, gloss, tags, segment ids; audio), syllable and sentence likewise; UI text (app key, text; audio).
 - Syllable and sentence text is unique per language (409). Delete locks the row, refuses with `REFERENCED` when live
   content uses it, then retires the registry row and discards the audio. An empty patch changes nothing.
+- **References** (Git Issue #114, `specs/114-reference-kinds`): gameplay documents reference syllables and sentences
+  (section 19). The library projects them (`library.projection.ts`, the module's `projectReferences`, and
+  `libraryReferenceProjector` for the start-up sync): `{ type, id, text, audioUrl }` in the document's language,
+  reading each kind's rows of the language once; `audioUrl` is `<base>/api/public/{syllables,sentences}/<id>/audio` or
+  null without a recording (origin-relative with an empty base, the fingerprint form; a replaced recording keeps the
+  URL). A missing row is `not-found`, a row of another language `wrong-language`. A gloss is not projected.
+  `lockLibraryReferenceTargets` locks referenced rows `FOR SHARE` in id order inside the save
+  (`mockLibraryReferenceLocker` on the mocks); `src/shared/data/repositories.ts` runs it after phonics' lock and
+  unions the keys found. The reference-guard repository contract (`reference-guard.repository.feature`, mock and
+  Postgres) covers both kinds: a referenced row is refused, a save that references a deleted one is refused, and a
+  delete racing a save has exactly one winner. Usages and `usedBy` list these references; UI text is never a reference
+  kind.
 - Reads list only live registry rows. An asset without a registry row (or the reverse) is a server error (500).
 - **Snapshots**: one transaction with a per-language advisory lock. The digest covers the live rows' ids and
   fingerprints; if it equals the latest snapshot's, that snapshot is returned with `unchanged: true` and nothing is
@@ -1171,8 +1185,12 @@ resolved snapshot). An unresolved reference is never served. Anyone with the UUI
 - **Definition format** `cms-definition/1` (`apps.definition.ts`, `apps.compile.ts`, `apps.guardrails.ts`): limits 5000
   nodes, 200 named definitions, keys up to 200 characters, 1 to 500 enum values, unions of 2 to 4 options, patterns up
   to 512 characters that compile with `u` and pass a ReDoS check, depth warning from 4 and error above 8, 100k
-  expansion budget. Reference kinds `grapheme`, `word`, `sound`. Compiles to an authoring schema (references as
-  `{type, id}` with `x-cms-ref`) and a public schema.
+  expansion budget. Reference kinds, in canonical order, `grapheme`, `word`, `sound`, `syllable`, `sentence` (the last two Git
+  Issue #114). Compiles to an authoring schema (references as `{type, id}` with `x-cms-ref`) and a public schema, whose
+  reserved definitions are appended in the order `cms-grapheme`, `cms-word`, `cms-sound`, `cms-grapheme-sound`,
+  `cms-syllable`, `cms-sentence` (only those the references need; the last two are `{ type, id, text, audioUrl }`, open
+  objects; the first four are spec 017's contract §5.3, unchanged). The fixture `cms-public-defs.json` holds all six:
+  the first four match ftm-cms's `CMS_DEFS`, the last two are this API's.
 - **Breaking changes** (`apps.versioning.ts`): changes are classed breaking (field removed, now required, type changed,
   constraint tightened, enum value removed, and others) or additive. Suggested bump: `major`, `minor`, `patch` or
   `none` (`initial`, 1.0.0, for the first). A version that bumps less than suggested gets a non-blocking warning.
@@ -1192,7 +1210,10 @@ resolved snapshot). An unresolved reference is never served. Anyone with the UUI
   `editor`, `re-resolve` or `adopted`). A rename alone writes no version. The live version is the newest per document
   and schema version; the served version is the live one for the active schema. `basedOnVersionId` must belong to the
   document but need not be the newest (last write wins).
-- **References**: `{type, id}` values at reference nodes. Each is projected in the document's language through phonics;
+- **References**: `{type, id}` values at reference nodes. Each is projected in the document's language through the
+  `projectReferences` port, which `src/app.ts` composes by kind: phonics for graphemes, words and sounds, the library
+  for syllables and sentences (section 14.2); a kind outside `REFERENCE_KINDS` is an error naming it, before either
+  owner is asked (`apps.reference-port.service.feature`);
   missing gives `REFERENCE_NOT_FOUND`, another language `REFERENCE_WRONG_LANGUAGE` (both inside 422
   `CONTENT_INVALID`). Referenced rows are locked `FOR SHARE` in the write; a reference row with a SHA-256 fingerprint
   is stored per reference. The resolved snapshot replaces each reference with its projection, with `...Url` values
@@ -1341,11 +1362,11 @@ Folder `src/features/language-assets`. Mount `/api/languages` (signed-in, second
 
 - Builds the language's app list (since Git Issue #121 from its language manifest, 21.2) and checks each **visible** app against its requirements (engine plus book scope),
   reading the library once. A check that throws an app error becomes status `check-failed`; other errors propagate.
-- The asset set is the union of the keys matched by any successful check (visible apps only) and every grapheme and
-  word that a live gameplay document of the language points at, whichever app the document belongs to; a reference
-  to one sound of a letter counts as the letter. Gameplay documents can point only at graphemes, words and sounds
-  (`REFERENCE_KINDS` in `src/features/apps/apps.definition.ts`), so phonemes, syllables and sentences join the set
-  only through a requirements rule. Each key once, sorted by key in code-unit order, with `type` and `size` (bytes of
+- The asset set is the union of the keys matched by any successful check (visible apps only) and every grapheme,
+  syllable, word and sentence that a live gameplay document of the language points at, whichever app the document
+  belongs to; a reference to one sound of a letter counts as the letter. Gameplay documents can point only at
+  graphemes, words, sounds, syllables and sentences (`REFERENCE_KINDS` in `src/features/apps/apps.definition.ts`;
+  syllables and sentences since Git Issue #114), so phonemes join the set only through a requirements rule. Each key once, sorted by key in code-unit order, with `type` and `size` (bytes of
   its files, or null when unknown). `estimate { bytes, unknownSizes, note }` sums known sizes.
 - Per-app results: `{ appId, engine, book, title, status (complete|warnings|blocking|no-requirements|check-failed),
   message, rules }`.
@@ -1805,7 +1826,7 @@ Postgres mode, `database` (`select 1`). Each reports `ok` or `failed`; details g
 | Consumer | Contract |
 |---|---|
 | Curious Reader app | `CONTENT_PUBLIC_BASE_URL` + `static/v2/index.json`, `static/v2/languages/<code>.json` (section 23), `static/packs/<itemId>/manifest.json` and `files/<path>`, `static/icons/<itemId>.png`. Paths are relative; no file contains the bucket URL. The reading contract for the app team: developer spec document `parent-app-contract` (section 30) |
-| Games (from their own origin) | `GET /api/public/contents/<contentId>` (UUID; header `X-Content-Schema-Version`); `GET /api/public/graphemes/<id>/image`, `/api/public/graphemes/<id>/sounds/<soundId>/audio`, `/api/public/words/<id>/audio`. Public URL origin is `PUBLIC_API_BASE` or the request origin |
+| Games (from their own origin) | `GET /api/public/contents/<contentId>` (UUID; header `X-Content-Schema-Version`); `GET /api/public/graphemes/<id>/image`, `/api/public/graphemes/<id>/sounds/<soundId>/audio`, `/api/public/words/<id>/audio`, `/api/public/syllables/<id>/audio`, `/api/public/sentences/<id>/audio`. Public URL origin is `PUBLIC_API_BASE` or the request origin |
 | Game developers | `GET /api/public/developer-spec[/<id>]`; uploads through `POST /api/content-items` with a staff token |
 | MCP clients | `POST /api/mcp` with `Bearer crmcp_...` or `Bearer crmcpat_...`; `docs/mcp-tools.md` |
 | Claude connector | OAuth discovery and endpoints (section 29) |
@@ -2273,4 +2294,9 @@ change the language manifest (21.2).
 - 2026-12-17 — George Dzavashvili — Postgres tests in four shards (Git Issue #131, `specs/131-shard-test-db`): 34.1's `test-db` row becomes `test-db-shard` (four Jest shards, each with its own Postgres service, threshold off) and `test-db` (needs every shard, merges their coverage with `npm run test:db:merge-coverage` and applies the 80% threshold of `jest.db.config.ts`); trace target TESTSPEC v0.32.
 - 2026-12-17 — George Dzavashvili — Merge of `develop` (Git Issue #121, manifests in the API part 1, pull request #130) into the Postgres shards branch (Git Issue #131): both sides' changes kept (section 39 and its rows of #121; 34.1's `test-db-shard` and `test-db` of #131); v0.30, above `develop`'s v0.28; the trace targets cite PRD v0.20 and TESTSPEC v0.32.
 - 2026-12-17 — George Dzavashvili — Review of pull request #135 (Git Issue #131): 34.1's `test-db` always runs, even in a cancelled run, and the shards keep their reports 3 days; the trace targets cite PRD v0.20 and TESTSPEC v0.32; still v0.30, which follows v0.28 because v0.29 is pull request #134's.
+- 2026-12-17 — George Dzavashvili — Syllable and sentence references (Git Issue #114, `specs/114-reference-kinds`): section 19 adds the reference kinds `syllable` and `sentence` and the reserved definitions `cms-syllable` and `cms-sentence`, resolved through a projector the library owns; 14 adds their public audio routes, the projection and the `FOR SHARE` lock; 6 and 32 name the new public paths and the audio that reaches games at once; 22 puts referenced syllables and sentences in the asset set; no migration; v0.29 (v0.28 is taken by the work of #121).
+- 2026-12-17 — George Dzavashvili — Review of pull request #134 (Git Issue #114): 14 says the reference-guard contract covers syllables and sentences on both data sources, 19 says the composed reference port refuses a kind outside `REFERENCE_KINDS` by name before asking either owner, and that `cms-public-defs.json` holds ftm-cms's four definitions plus this API's two; stays v0.29.
+- 2026-12-17 — George Dzavashvili — Merge of `develop` (`2517861`, Git Issue #121 part 1, pull request #130) into the syllable and sentence references branch (Git Issue #114): both sides' changes kept (section 39, migration `0036_game-manifests`, 69 tools and the rest of #121; sections 6, 14, 19, 22 and 32 of #114); the manifests code names pack kinds (`engine`, `core`, `lang`), not reference kinds, and its game checks (`checkMany`) leave the asset set's referenced types, syllables and sentences included, unchanged; stays v0.29, above `develop`'s v0.28; the trace targets cite PRD v0.21 (R-01…R-53) and TESTSPEC v0.31.
+- 2026-12-17 — George Dzavashvili — Merge of `develop` (`a779eb5`, Git Issue #131, Postgres tests in four shards, pull request #135) into the syllable and sentence references branch (Git Issue #114): both sides' changes kept (34.1's `test-db-shard` and `test-db` of #131; sections 6, 14, 19, 22 and 32 of #114); this branch's changes, written above as v0.29, now land as v0.33, because `develop` moved past them to v0.30 and v0.31 and v0.32 are held by other open work (#121 part 2); the trace targets cite PRD v0.21 (R-01…R-53) and TESTSPEC v0.35.
 - 2026-12-17 — George Dzavashvili — Manifests in the API, pull request 2 (Git Issue #121): Publish, the preview, the language assets and the Apps tab read the language manifests (sections 21, 22, 24, 25, 39); the Apps tab and `language_apps_*` write them; revisions record their manifests and the preview warns after a rollback (25); `VERSION_IS_PINNED` and `pinnedBy` (16.3, 28.5); table `game_manifest_steps` and the one-time refresh of untouched language manifests (8.2, 33, 39.4); the copy moves the manifests (33.1); the release gate between the two pull requests is lifted.
+- 2026-12-17 — George Dzavashvili — Merge of `develop` (`63df276`, Git Issue #114, pull request #134) into Manifests in the API part 2 (Git Issue #121): both sides kept (section 19's reference kinds and #121's sections 8.2, 16, 21 to 25, 28.5, 33, 39); v0.34, one above `develop`'s v0.33, replacing the v0.31 this branch first took.

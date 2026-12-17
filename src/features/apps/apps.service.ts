@@ -14,7 +14,7 @@ import {
   type ProjectReferences,
   type Resolution,
 } from './apps.references';
-import type { ReferenceKind } from './apps.definition';
+import { isReferenceKind, type ReferenceKind } from './apps.definition';
 import type {
   AppContentPatch,
   AppContentRecord,
@@ -469,7 +469,7 @@ export function createAppsService({
       const targets = new Map<string, { type: ReferenceKind; id: string }>();
       for (const e of group) {
         for (const r of rowsOf.get(e.versionId) ?? []) {
-          if (r.refType === 'grapheme' || r.refType === 'word' || r.refType === 'sound') targets.set(`${r.refType}:${r.targetId}`, { type: r.refType, id: r.targetId });
+          if (isReferenceKind(r.refType)) targets.set(`${r.refType}:${r.targetId}`, { type: r.refType, id: r.targetId });
         }
       }
       const projected = targets.size === 0 ? new Map<string, ProjectedReference>() : await projectReferences(langCode, [...targets.values()], '');

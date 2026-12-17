@@ -155,7 +155,7 @@ export const appContentReferencesTable = pgTable(
     schemaId: text('schema_id').notNull(),
     /** JSON Pointer of the reference in the authoring document. */
     path: text('path').notNull(),
-    /** `grapheme` | `word` | `sound`. */
+    /** `grapheme` | `word` | `sound` | `syllable` | `sentence` (`REFERENCE_KINDS`). */
     refType: text('ref_type').notNull(),
     targetId: text('target_id').notNull(),
     /** SHA-256 hex of the canonical projection with an empty base (research R12). */

@@ -88,6 +88,47 @@ Feature: GET /api/languages/{code}/assets (CLT-130, F25)
     And the response field "apps" should be a list of 0 items
     And the response field "assets" should equal [ { "key": "en.grapheme.h", "type": "grapheme", "size": 0 }, { "key": "en.grapheme.i", "type": "grapheme", "size": 0 }, { "key": "en.word.ed", "type": "word", "size": 0 } ]
 
+  Scenario: Syllables and sentences that live content points at join the set (Git Issue #114)
+    Given I am signed in as an admin
+    When I POST "/api/apps" with:
+      """
+      {
+        "name": "Reading Game", "url": "https://reading.example.org/",
+        "definition": {
+          "format": "cms-definition/1", "schemaVersion": "1.0.0",
+          "root": { "type": "object", "fields": [
+            { "key": "lines", "node": { "type": "array", "items": { "type": "reference", "to": ["syllable", "sentence"] } } }
+          ] }
+        }
+      }
+      """
+    Then the response status should be 201
+    And I remember the response field "id" as "game"
+    When I POST "/api/syllables" with:
+      """
+      { "languageCode": "en", "text": "ka" }
+      """
+    And I remember the response field "id" as "ka"
+    When I POST "/api/sentences" with:
+      """
+      { "languageCode": "en", "text": "The cat sat." }
+      """
+    And I remember the response field "id" as "sat"
+    When I POST "/api/sentences" with:
+      """
+      { "languageCode": "en", "text": "Nobody reads this." }
+      """
+    Then the response status should be 201
+    And I PUT a "audio/mpeg" file of 1000 bytes to "/api/sentences/{{sat}}/audio"
+    When I POST "/api/apps/{{game}}/contents" with:
+      """
+      { "name": "Lines", "langCode": "en", "data": { "lines": [ { "type": "sentence", "id": "{{sat}}" }, { "type": "syllable", "id": "{{ka}}" } ] } }
+      """
+    Then the response status should be 201
+    When I GET "/api/languages/en/assets"
+    Then the response status should be 200
+    And the response field "assets" should equal [ { "key": "en.sentence.the-cat-sat", "type": "sentence", "size": 1000 }, { "key": "en.syllable.ka", "type": "syllable", "size": 0 } ]
+
   Scenario: A code in capitals reads the language, as on the other language routes
     Given I am signed in as a contributor
     When I GET "/api/languages/EN/assets"

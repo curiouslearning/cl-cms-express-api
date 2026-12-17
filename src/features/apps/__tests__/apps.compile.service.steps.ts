@@ -85,10 +85,12 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     expect(serializeSchema(CMS_PUBLIC_DEFS)).toBe(fixture(name));
   });
 
-  then(/^each reserved definition in the public schema should equal the fixture "(.*)" byte for byte$/, (name: string) => {
+  then(/^each reserved definition in the public schema should equal its entry in the fixture "(.*)" byte for byte$/, (name: string) => {
     const defs = compiled().publicSchema['$defs'] as JsonObject;
-    const reserved = Object.fromEntries(Object.entries(defs).filter(([key]) => key.startsWith('cms-')));
-    expect(serializeSchema(reserved)).toBe(fixture(name));
+    const expected = JSON.parse(fixture(name)) as JsonObject;
+    const reserved = Object.entries(defs).filter(([key]) => key.startsWith('cms-'));
+    expect(reserved.length).toBeGreaterThan(0);
+    for (const [key, value] of reserved) expect(serializeSchema(value)).toBe(serializeSchema(expected[key]));
   });
 
   then(/^the (authoring|public) schema should (accept|refuse) (.*)$/, (which: string, verdict: string, json: string) => {
