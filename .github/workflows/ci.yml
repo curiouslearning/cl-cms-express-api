@@ -41,6 +41,16 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
       - run: npm ci
+      - name: Spec documents (fragments well formed, the TESTSPEC's counts, no version or change log edited by hand next to fragments; Git Issue #137)
+        env:
+          BASE_REF: ${{ github.base_ref }} # empty on a push to main: no base to compare with
+        run: |
+          if [ -n "$BASE_REF" ]; then
+            git fetch --no-tags --depth=1 origin "$BASE_REF"
+            npm run specs:check -- --base FETCH_HEAD
+          else
+            npm run specs:check
+          fi
       - run: npm run lint
       - run: npm run typecheck
       - name: Test (Gherkin scenarios, 80% coverage threshold)

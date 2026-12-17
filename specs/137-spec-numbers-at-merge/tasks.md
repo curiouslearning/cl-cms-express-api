@@ -40,7 +40,7 @@ the branch, in the gate containers.
   second merges the base, is stamped and merged; no conflict; both versions' lines are there. `env.README.md`: the
   gate container installs `git` (the slim image has none). Control, not committed: with the change-log lines
   appended by hand instead of fragments, the same scenario reports a CONFLICT.
-- [ ] T004 [US1] CI. `.github/workflows/ci.yml` `gates`: fetch the pull request's base and run
+- [X] T004 [US1] CI. `.github/workflows/ci.yml` `gates`: fetch the pull request's base and run
   `npm run specs:check -- --base FETCH_HEAD` (without a base on a push to `main`). Scenario first in
   `workflows.service.feature`.
 
