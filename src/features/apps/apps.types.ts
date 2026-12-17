@@ -1,5 +1,5 @@
 // Public API types of the apps feature (what the routes send back). Dates are ISO 8601 strings.
-import type { Definition, Problem } from './apps.definition';
+import type { Definition, Problem, ReferenceKind } from './apps.definition';
 import type { VersionSuggestion } from './apps.versioning';
 
 export type { Definition, Problem } from './apps.definition';
@@ -46,7 +46,7 @@ export interface LiveContentVersion {
 /** A reference whose snapshot no longer matches its target (contract §9). */
 export interface OutdatedReference {
   path: string;
-  type: 'grapheme' | 'word' | 'sound' | 'syllable' | 'sentence';
+  type: ReferenceKind;
   id: string;
   reason: 'changed' | 'missing' | 'wrong-language' | 'snapshot-stale';
 }
@@ -187,7 +187,7 @@ export interface Usage {
   /** That schema version is the app's active one. */
   active: boolean;
   /** By path. */
-  references: { path: string; type: 'grapheme' | 'word' | 'sound' | 'syllable' | 'sentence'; id: string }[];
+  references: { path: string; type: ReferenceKind; id: string }[];
 }
 
 /** A content that blocks activating a schema version (contract §8.1a). */

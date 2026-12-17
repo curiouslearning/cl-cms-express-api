@@ -103,7 +103,7 @@ description: "Tasks for spec 114, new reference kinds: syllables and sentences (
   unknown kind is a clear error naming it, not a phonics lookup. Scenario first in a new
   `apps.reference-port.service.feature` (+ steps): grapheme, word and sound go to phonics, syllable and sentence to
   the library, and an unknown kind is refused with neither owner asked. See it fail.
-- [ ] T013 NIT: the reference type unions in `apps.types.ts` (`OutdatedReference`, `BlockingContent`) and
+- [X] T013 NIT: the reference type unions in `apps.types.ts` (`OutdatedReference`, `BlockingContent`) and
   `phonics.types.ts` (`Usage`) use `ReferenceKind` instead of spelling the five kinds: the apps feature's own
   `apps.definition.ts`, and phonics a type-only import from the apps feature's `index.ts` (the architecture test
   allows a feature's public API). Typecheck only; no behaviour changes.
