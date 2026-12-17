@@ -18,8 +18,9 @@ relevant sections before a task and update them in the same pull request (see "S
   work since the last release: (1) open a pull request from `develop` into `main` that lists the
   issues it carries; (2) it gets a light final review, and CI and the Postgres tests run again;
   (3) a person says yes or no, and no is a valid answer; (4) merge it into `main` with a merge
-  commit, which deploys to the live server, then confirm the server came up; (5) close the carried
-  issues and update the feature map. An issue closes only when its work is on `main`.
+  commit. This publishes the image and opens a pin pull request on cl-cms-infra-tofu; when that
+  pull request merges, the live (test) server is deployed. Then confirm the pin pull request merged
+  and the server came up; (5) close the carried issues and update the feature map. An issue closes only when its work is on `main`.
 - Every part is releasable: split a multi-part issue only into parts that are each safe to release
   alone. When that is not possible, write the hold and its reason on the feature map; no release
   opens until it lifts.

@@ -25,6 +25,9 @@ Templates requiring updates:
     is merged into `main`)
   - docs/specs/TESTSPEC.md ✅ updated (sections 40 and 43, v0.34)
 Follow-up TODOs: none
+Review fixes (same version, after the independent review of the #136 branch):
+  - A merge into `main` does not deploy directly: it publishes the image and opens a pin pull
+    request on cl-cms-infra-tofu, whose merge deploys the live (test) server (docs/deploy.md).
 
 Previous change: 1.7.0 (record kept as written)
 Version change: 1.6.0 → 1.7.0 (MINOR, Git Issue #38, the workflow rules the user approved)
@@ -402,8 +405,9 @@ merged work since the last release:
 1. Open a pull request from `develop` into `main` that lists the issues it carries.
 2. It gets a light final review, and CI, the Postgres tests (`test-db`) included, runs again.
 3. A person says yes or no. No is a valid answer.
-4. It merges into `main` with a merge commit, which deploys to the live server; then someone
-   confirms the server came up.
+4. It merges into `main` with a merge commit. This publishes the image and opens a pin pull
+   request on cl-cms-infra-tofu; when that pull request merges, the live (test) server is
+   deployed. Then someone confirms the pin pull request merged and the server came up.
 5. The carried issues are closed and the feature map is updated.
 
 An issue closes only when its work is on `main`.
