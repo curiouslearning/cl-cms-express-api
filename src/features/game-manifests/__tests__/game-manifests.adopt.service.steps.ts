@@ -23,15 +23,33 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   let logs: string[] = [];
   let failFor: string | undefined;
 
+  let reads: string[] = [];
+  let starts = 0;
+
   const inputs = () => ({ ...inputsOf(packs), overrides });
-  const ensure = () =>
-    ensureLanguageManifests({
-      repository: failFor === undefined ? repository : { ...repository, insert: (stored) => (stored.manifest.langCode === failFor ? Promise.reject(new Error('disk full')) : repository.insert(stored)) },
+  /** The repository as the start-up step sees it, counting how it looks the language manifests up. */
+  const counted = (): GameManifestsRepository => ({
+    ...repository,
+    findAll: (filter) => {
+      reads.push(`findAll ${JSON.stringify(filter ?? {})}`);
+      return repository.findAll(filter);
+    },
+    findLanguageManifest: (code) => {
+      reads.push(`findLanguageManifest ${code}`);
+      return repository.findLanguageManifest(code);
+    },
+  });
+  const ensure = () => {
+    starts += 1;
+    const seen = counted();
+    return ensureLanguageManifests({
+      repository: failFor === undefined ? seen : { ...seen, insert: (stored) => (stored.manifest.langCode === failFor ? Promise.reject(new Error('disk full')) : repository.insert(stored)) },
       languages: () => Promise.resolve(languages),
       slots: () => Promise.resolve(inputs()),
       logger: createLogger({ level: 'info', write: (line) => logs.push(line) }),
       now: () => NOW,
     });
+  };
   const manifestOf = async (code: string): Promise<GameManifest> => {
     const manifest = await repository.findLanguageManifest(code);
     if (!manifest) throw new Error(`No language manifest of "${code}"`);
@@ -51,6 +69,8 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     repository = createMockGameManifestsRepository({ manifests: [], entries: [] });
     logs = [];
     failFor = undefined;
+    reads = [];
+    starts = 0;
   });
 
   and('the packs:', (rows: Row[]) => {
@@ -155,6 +175,10 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     const error = await captureError(ensure);
     expect(error).toBeInstanceOf(Error);
     expect(await repository.findLanguageManifest('ha')).toBeUndefined();
+  });
+
+  then('each start should have read the language manifests in one query, not one per language (#121 review)', () => {
+    expect(reads).toEqual(Array.from({ length: starts }, () => 'findAll {"purpose":"language"}'));
   });
 };
 

@@ -50,6 +50,7 @@ Feature: Today's app lists become the language manifests at the first start (#12
     When the language manifests are ensured
     Then the language manifest of "sw" should list "crwp:the-cat, crwp:the-dog"
     And 2 "game manifest made" lines should have been logged in all
+    And each start should have read the language manifests in one query, not one per language (#121 review)
 
   Scenario: An app whose newest language pack is not ready is pinned to it and keeps its problem (Story 1, scenario 6)
     Given the language pack of "ftm" in "sw" v4, not ready

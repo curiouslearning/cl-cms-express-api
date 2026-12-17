@@ -192,6 +192,9 @@ branch; ids continue after T036.
   `'language-taken'`); any other is thrown, never answered `'language-taken'`. Scenario first in
   `game-manifests.repository.feature` (insert of a study and of a language manifest, and a write, each with a game
   twice: refused, nothing stored), on both implementations.
+- [X] T039 The change-over reads the language manifests in one query (review finding 5). `game-manifests.adopt.ts`:
+  one `findAll({ purpose: 'language' })` at every start instead of one `findLanguageManifest` per language. Scenario
+  first: Story 1 scenario 5 in `game-manifests.adopt.service.feature` counts the start's reads.
 
 ---
 

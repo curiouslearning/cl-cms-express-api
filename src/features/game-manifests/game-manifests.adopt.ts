@@ -7,7 +7,7 @@ import type { GameManifestEntryRecord, GameManifestsRepository } from './game-ma
 export const ADOPT_ACTOR = 'system';
 
 export interface EnsureLanguageManifestsDeps {
-  repository: Pick<GameManifestsRepository, 'findLanguageManifest' | 'insert'>;
+  repository: Pick<GameManifestsRepository, 'findAll' | 'insert'>;
   /** Every language (retired ones too: their manifests are kept). */
   languages: () => Promise<readonly { code: string; displayName: string }[]>;
   slots: (langCodes: readonly string[]) => Promise<LanguageAppsInputs>;
@@ -30,10 +30,10 @@ export async function ensureLanguageManifests({
   now = () => new Date(),
   newId = randomUUID,
 }: EnsureLanguageManifestsDeps): Promise<void> {
-  const missing = [];
-  for (const language of await languages()) {
-    if (!(await repository.findLanguageManifest(language.code))) missing.push(language);
-  }
+  // One query for every language manifest, not one per language, at every start.
+  const [all, existing] = await Promise.all([languages(), repository.findAll({ purpose: 'language' })]);
+  const having = new Set(existing.map((manifest) => manifest.langCode));
+  const missing = all.filter((language) => !having.has(language.code));
   if (missing.length === 0) return;
   const inputs = await slots(missing.map((language) => language.code));
   for (const language of missing) {
