@@ -22,6 +22,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   let repository: GameManifestsRepository;
   let logs: string[] = [];
   let failFor: string | undefined;
+  let madeMeanwhile: string | undefined;
 
   let reads: string[] = [];
   let starts = 0;
@@ -42,8 +43,17 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   const ensure = () => {
     starts += 1;
     const seen = counted();
+    const insert: GameManifestsRepository['insert'] = async (stored) => {
+      if (stored.manifest.langCode === failFor) throw new Error('disk full');
+      if (stored.manifest.langCode === madeMeanwhile) {
+        // Another instance stores its language manifest between this start's read and its insert.
+        madeMeanwhile = undefined;
+        await repository.insert({ manifest: { ...stored.manifest, id: `other-${stored.manifest.langCode}` }, entries: [] });
+      }
+      return repository.insert(stored);
+    };
     return ensureLanguageManifests({
-      repository: failFor === undefined ? seen : { ...seen, insert: (stored) => (stored.manifest.langCode === failFor ? Promise.reject(new Error('disk full')) : repository.insert(stored)) },
+      repository: { ...seen, insert },
       languages: () => Promise.resolve(languages),
       slots: () => Promise.resolve(inputs()),
       logger: createLogger({ level: 'info', write: (line) => logs.push(line) }),
@@ -69,6 +79,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     repository = createMockGameManifestsRepository({ manifests: [], entries: [] });
     logs = [];
     failFor = undefined;
+    madeMeanwhile = undefined;
     reads = [];
     starts = 0;
   });
@@ -179,6 +190,30 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
 
   then('each start should have read the language manifests in one query, not one per language (#121 review)', () => {
     expect(reads).toEqual(Array.from({ length: starts }, () => 'findAll {"purpose":"language"}'));
+  });
+
+  given(/^another instance makes the language manifest of "(.*)" just before this start stores it$/, (code: string) => {
+    madeMeanwhile = code;
+  });
+
+  when('two starts ensure the language manifests at once', async () => {
+    await Promise.all([ensure(), ensure()]);
+  });
+
+  then(/^the language manifest of "(.*)" should be "(.*)"$/, async (code: string, id: string) => {
+    expect((await repository.findLanguageManifest(code))?.id).toBe(id);
+  });
+
+  then(/^the language manifests should be one for each of "(.*)"$/, async (codes: string) => {
+    expect((await repository.findAll({ purpose: 'language' })).map((manifest) => manifest.langCode)).toEqual(list(codes));
+  });
+
+  then(/^"game manifest made" should have been logged only for "(.*)"$/, (codes: string) => {
+    const made = logs
+      .map((line) => JSON.parse(line) as { msg: string; langCode?: string })
+      .filter((line) => line.msg === 'game manifest made')
+      .map((line) => line.langCode);
+    expect(made.sort()).toEqual(list(codes));
   });
 };
 

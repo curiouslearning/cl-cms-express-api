@@ -195,6 +195,12 @@ branch; ids continue after T036.
 - [X] T039 The change-over reads the language manifests in one query (review finding 5). `game-manifests.adopt.ts`:
   one `findAll({ purpose: 'language' })` at every start instead of one `findLanguageManifest` per language. Scenario
   first: Story 1 scenario 5 in `game-manifests.adopt.service.feature` counts the start's reads.
+- [X] T040 Missing scenarios (review finding 4), tests only. `game-manifests.adopt.service.feature`: a language
+  manifest another instance made between the read and the insert (`'language-taken'`) is kept, nothing logged for it,
+  the start goes on; two starts at once make exactly one language manifest per language without an error.
+  `game-manifests.api.feature`: an `edit` token owned by an editor may create, rename, delete a manifest and add,
+  change, pin, reorder and remove its games, as the editor would. This records today's rule (`signed-in` mount,
+  `requireRole(EDITOR_ROLES)`); whether these REST writes should be session-only is a product question for the owner.
 
 ---
 

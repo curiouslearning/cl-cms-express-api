@@ -132,6 +132,31 @@ Feature: Manifests through HTTP (#121)
     When I GET "/api/game-manifests?purpose=study"
     Then the response field "items" should be a list whose "id" values are ""
 
+  Scenario: An edit token of an editor changes manifests and their games, as the editor would (today's rule; #121 review)
+    Given the language "en" can be published with the app "ftm"
+    And I use a bearer "edit" token owned by "editor@curiouslearning.org"
+    When I send POST "/api/game-manifests" with the body { "purpose": "study", "langCode": "en", "name": "Token study" }
+    Then the response status should be 201
+    And the response field "createdBy" should equal "editor@curiouslearning.org"
+    And I remember the response field "id" as "study"
+    When I send PATCH "/api/game-manifests/{{study}}" with the body { "name": "Token study 2", "expectedVersion": 1 }
+    Then the response status should be 200
+    When I send POST "/api/game-manifests/{{study}}/entries" with the body { "appKey": "ftm" }
+    Then the response status should be 201
+    And I remember the response field "entries.0.packs.1.pinned.id" as "pin"
+    When I send PATCH "/api/game-manifests/{{study}}/entries/ftm" with the body { "enabled": false }
+    Then the response status should be 200
+    When I send PUT "/api/game-manifests/{{study}}/entries/ftm/pins/lang" with the body { "itemId": "{{pin}}" }
+    Then the response status should be 200
+    When I send PUT "/api/game-manifests/{{study}}/order" with the body { "appKeys": ["ftm"] }
+    Then the response status should be 200
+    When I DELETE "/api/game-manifests/{{study}}/entries/ftm"
+    Then the response status should be 200
+    And the response field "version" should equal 5
+    And the response field "updatedBy" should equal "editor@curiouslearning.org"
+    When I DELETE "/api/game-manifests/{{study}}"
+    Then the response status should be 204
+
   Scenario: An editor adds, retitles, switches off, reorders and removes games, each change a new version (Stories 3 and 4)
     Given I am signed in as an editor
     And the language "en" can be published with the app "ftm"

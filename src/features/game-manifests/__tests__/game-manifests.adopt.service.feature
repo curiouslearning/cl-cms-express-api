@@ -52,6 +52,20 @@ Feature: Today's app lists become the language manifests at the first start (#12
     And 2 "game manifest made" lines should have been logged in all
     And each start should have read the language manifests in one query, not one per language (#121 review)
 
+  Scenario: A language manifest another instance made meanwhile is kept, and this start goes on (#121 review)
+    Given another instance makes the language manifest of "sw" just before this start stores it
+    When the language manifests are ensured
+    Then the language manifest of "sw" should be "other-sw"
+    And the language manifest of "sw" should list ""
+    And the language manifest of "en" should list "ftm"
+    And "game manifest made" should have been logged only for "en"
+
+  Scenario: Two starts at once make exactly one language manifest per language, without an error (#121 review)
+    When two starts ensure the language manifests at once
+    Then the language manifests should be one for each of "en, sw"
+    And the language manifest of "sw" should list "crwp:the-cat, ftm, crwp:the-dog"
+    And "game manifest made" should have been logged only for "en, sw"
+
   Scenario: An app whose newest language pack is not ready is pinned to it and keeps its problem (Story 1, scenario 6)
     Given the language pack of "ftm" in "sw" v4, not ready
     When the language manifests are ensured
