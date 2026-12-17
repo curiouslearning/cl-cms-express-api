@@ -13,7 +13,7 @@ Feature: Byte-for-byte agreement with ftm-cms's content schema 3.0.0 (spec 017, 
   Scenario: Compiling the import gives ftm-cms's public schema byte for byte, and its cms-* definitions equal the contract's
     When I import ftm-cms's 3.0.0 authoring schema
     Then the compiled public schema should equal the fixture "ftm-content-schema-3.0.0.public.json" byte for byte
-    And the public schema's cms-* definitions should equal the fixture "cms-public-defs.json" byte for byte
+    And the public schema's cms-* definitions should be "cms-grapheme, cms-word, cms-sound, cms-grapheme-sound", each equal to its entry in the fixture "cms-public-defs.json" byte for byte
 
   Scenario: Compiling the import back gives ftm-cms's authoring schema byte for byte (the import keeps the key order)
     When I import ftm-cms's 3.0.0 authoring schema

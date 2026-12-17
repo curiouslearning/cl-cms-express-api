@@ -22,11 +22,12 @@ export const JSON_SCHEMA_2020 = 'https://json-schema.org/draft/2020-12/schema';
 /** The id pattern of every reference kind (contract §5.1, §5.3). */
 export const UUID_PATTERN = '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$';
 
-export type CmsPublicDefName = 'cms-grapheme' | 'cms-word' | 'cms-sound' | 'cms-grapheme-sound';
+export type CmsPublicDefName = 'cms-grapheme' | 'cms-word' | 'cms-sound' | 'cms-grapheme-sound' | 'cms-syllable' | 'cms-sentence';
 
 /**
  * The reserved public definitions, exactly as contract §5.3 pins them (ftm-cms's `CMS_DEFS` emits the same JSON; both
- * projects test it byte for byte). Never change one key here without a new contract version.
+ * projects test it byte for byte), and `cms-syllable` and `cms-sentence` (Git Issue #114, its contract §2.1–§2.2).
+ * Never change one key here without a new contract version.
  */
 export const CMS_PUBLIC_DEFS: Readonly<Record<CmsPublicDefName, Record<string, unknown>>> = {
   'cms-grapheme': {
@@ -260,6 +261,76 @@ export const CMS_PUBLIC_DEFS: Readonly<Record<CmsPublicDefName, Record<string, u
       },
     },
   },
+  'cms-syllable': {
+    title: 'Syllable',
+    description: 'A syllable picked in the CMS, resolved when the content was saved: its text and recording. Open: the CMS may add keys; readers ignore unknown keys.',
+    type: 'object',
+    required: ['type', 'id', 'text', 'audioUrl'],
+    properties: {
+      type: {
+        title: 'Kind',
+        enum: ['syllable'],
+      },
+      id: {
+        title: 'Syllable id',
+        type: 'string',
+        pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
+      },
+      text: {
+        title: 'Text',
+        description: 'The syllable, e.g. "ka".',
+        type: 'string',
+        minLength: 1,
+      },
+      audioUrl: {
+        title: 'Recording URL',
+        description: 'Absolute URL of the recording (a CMS public audio link), or null when there is no recording yet. The game plays nothing for null.',
+        anyOf: [
+          {
+            type: 'string',
+          },
+          {
+            type: 'null',
+          },
+        ],
+      },
+    },
+  },
+  'cms-sentence': {
+    title: 'Sentence',
+    description: 'A sentence picked in the CMS, resolved when the content was saved: its text and recording. Open: the CMS may add keys; readers ignore unknown keys.',
+    type: 'object',
+    required: ['type', 'id', 'text', 'audioUrl'],
+    properties: {
+      type: {
+        title: 'Kind',
+        enum: ['sentence'],
+      },
+      id: {
+        title: 'Sentence id',
+        type: 'string',
+        pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
+      },
+      text: {
+        title: 'Text',
+        description: 'The sentence, e.g. "The cat sat.".',
+        type: 'string',
+        minLength: 1,
+      },
+      audioUrl: {
+        title: 'Recording URL',
+        description: 'Absolute URL of the recording (a CMS public audio link), or null when there is no recording yet. The game plays nothing for null.',
+        anyOf: [
+          {
+            type: 'string',
+          },
+          {
+            type: 'null',
+          },
+        ],
+      },
+    },
+  },
 };
 
 type JsonObject = Record<string, unknown>;
@@ -376,7 +447,7 @@ function compileNode(node: DefinitionNode, c: Compiler): JsonObject {
 }
 
 /** The order the reserved definitions are appended in (contract §5.2). */
-const CMS_DEF_ORDER: readonly CmsPublicDefName[] = ['cms-grapheme', 'cms-word', 'cms-sound', 'cms-grapheme-sound'];
+const CMS_DEF_ORDER: readonly CmsPublicDefName[] = ['cms-grapheme', 'cms-word', 'cms-sound', 'cms-grapheme-sound', 'cms-syllable', 'cms-sentence'];
 
 /** The reserved definitions a public schema needs for the kinds it uses. */
 export function cmsDefsFor(kinds: ReadonlySet<ReferenceKind>): CmsPublicDefName[] {

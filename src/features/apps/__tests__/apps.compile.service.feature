@@ -81,11 +81,11 @@ Feature: Compiling definitions to the authoring and public JSON Schemas (spec 01
     Then the authoring schema should have the keys "$schema, x-schema-version, type, additionalProperties, properties"
     And the public $defs should be "cms-word, cms-grapheme-sound"
 
-  Scenario: The reserved definitions are the contract's §5.3 JSON, byte for byte
+  Scenario: The reserved definitions are the contract's §5.3 JSON and Git Issue #114's two, byte for byte
     Then the reserved public definitions, serialized, should equal the fixture "cms-public-defs.json" byte for byte
     Given a definition whose root has the field "all" with the node {"type":"reference","to":["grapheme","word","sound"]}
     When I compile the definition
-    Then each reserved definition in the public schema should equal the fixture "cms-public-defs.json" byte for byte
+    Then each reserved definition in the public schema should equal its entry in the fixture "cms-public-defs.json" byte for byte
 
   Scenario: Both schemas compile with Ajv 2020 strict, and the authoring schema accepts a reference, the public one its object
     Given a definition whose root has the field "pick" with the node {"type":"reference","to":["grapheme","sound"]}

@@ -41,7 +41,7 @@ description: "Tasks for spec 114, new reference kinds: syllables and sentences (
   add `createPublicTextAssetAudioRouter` in `library.textassets.routes.ts`, the module's `publicSyllableAudio` and
   `publicSentenceAudio`, `PUBLIC_SYLLABLE_AUDIO_PATH` and `PUBLIC_SENTENCE_AUDIO_PATH`, the two mounts in `src/app.ts`
   and the two operations in `docs/openapi.yaml` (the contract test).
-- [ ] T002 [US1] Reserved public definitions `cms-syllable` and `cms-sentence` (contract §2.1, §2.2). Update the
+- [X] T002 [US1] Reserved public definitions `cms-syllable` and `cms-sentence` (contract §2.1, §2.2). Update the
   fixture `cms-public-defs.json` first and see the byte-for-byte scenario fail; then add them to `CmsPublicDefName`,
   `CMS_PUBLIC_DEFS` and `CMS_DEF_ORDER` in `apps.compile.ts`.
 - [ ] T003 [US2] The library's projector and locks. Write `library.projection.service.feature` (+ steps) on mock
