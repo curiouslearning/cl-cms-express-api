@@ -205,6 +205,9 @@ branch; ids continue after T036.
   The PR 2 task T042 (before T018: rebuild the language manifests nobody has edited at pull request 2's first start);
   `docs/migrations.md` (the 0036 row) and DEVSPEC section 39 say `develop` must not be released to `main` between
   the two pull requests, and why.
+- [X] T043 The previous image's language delete (review finding 6), documents only. The 0036 row of
+  `docs/migrations.md` says the previous image's language delete leaves that language's manifests behind, so a
+  language re-created with the same code would take over the old manifest and its stale pins, and how to clear them.
 
 ---
 
