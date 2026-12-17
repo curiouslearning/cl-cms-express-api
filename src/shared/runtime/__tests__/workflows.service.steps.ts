@@ -9,10 +9,14 @@ interface Step {
   name?: string;
   uses?: string;
   run?: string;
+  with?: Record<string, string>;
+  env?: Record<string, string>;
 }
 
 interface Job {
   needs?: string | string[];
+  strategy?: { matrix?: Record<string, unknown> };
+  services?: Record<string, { image?: string }>;
   if?: string;
   environment?: string | { name: string };
   permissions?: Record<string, string>;
@@ -90,6 +94,63 @@ const steps: StepDefinitions = ({ given, then, and }) => {
   and(/^the job "([^"]*)" should not run "([^"]*)"$/, (name: string, command: string) => {
     expect((job(name).steps ?? []).filter((step) => step.run?.includes(command))).toEqual([]);
   });
+
+  then(/^the job "(.*)" should run the matrix "(.*)" over (.*)$/, (name: string, key: string, list: string) => {
+    const expected = [...list.matchAll(/"([^"]+)"/g)].map((match) => match[1]);
+    const values = job(name).strategy?.matrix?.[key];
+    expect(Array.isArray(values) ? values.map(String) : values).toEqual(expected);
+  });
+
+  and(/^the job "(.*)" should have a "(.*)" service$/, (name: string, image: string) => {
+    // Pinned by digest: `postgres:16.14@sha256:...`.
+    const images = Object.values(job(name).services ?? {}).map((service) => service.image ?? '');
+    expect(images.filter((value) => value.startsWith(`${image}@sha256:`))).toHaveLength(1);
+  });
+
+  and(
+    /^the job "([^"]*)" should run "([^"]*)" with its shard of (\d+) and the coverage threshold off$/,
+    (name: string, command: string, total: string) => {
+      const line = `${command} -- --shard="$SHARD/${total}" --coverageThreshold='{}'`;
+      expect((job(name).steps ?? []).filter((step) => step.run?.includes(line))).toHaveLength(1);
+    },
+  );
+
+  and(/^the job "(.*)" should set "(.*)" to the matrix "(.*)"$/, (name: string, variable: string, key: string) => {
+    const step = (job(name).steps ?? []).find((candidate) => candidate.run?.includes(`$${variable}`));
+    expect(step?.env?.[variable]).toBe(`\${{ matrix.${key} }}`);
+  });
+
+  and(/^the job "(.*)" should keep "(.*)" as the artifact "(.*)"$/, (name: string, file: string, artifact: string) => {
+    const uploads = (job(name).steps ?? []).filter((step) => step.uses?.startsWith('actions/upload-artifact@'));
+    expect(uploads.map((step) => step.with)).toContainEqual(
+      expect.objectContaining({ name: artifact, path: file, 'if-no-files-found': 'error' }),
+    );
+  });
+
+  and(/^the job "(.*)" should keep its artifacts for (\d+) days$/, (name: string, days: string) => {
+    // Long enough for a late re-run of test-db alone to find every shard's report.
+    const uploads = (job(name).steps ?? []).filter((step) => step.uses?.startsWith('actions/upload-artifact@'));
+    expect(uploads.length).toBeGreaterThan(0);
+    expect(uploads.map((step) => Number(step.with?.['retention-days']))).toEqual(uploads.map(() => Number(days)));
+  });
+
+  and(/^the job "(.*)" should always run, even when the run was cancelled$/, (name: string) => {
+    // A skipped job reads as a passing check, so a cancelled run must leave test-db red, not skipped.
+    expect(job(name).if).toBe('${{ always() }}');
+  });
+
+  and(
+    /^the job "(.*)" should first fail unless the result of "(.*)" is "(.*)"$/,
+    (name: string, needed: string, result: string) => {
+      const first = (job(name).steps ?? [])[0];
+      const variable = Object.entries(first?.env ?? {}).find(
+        ([, value]) => value === `\${{ needs.${needed}.result }}`,
+      )?.[0];
+      expect(variable).toBeDefined();
+      expect(first?.run).toContain(`[ "$${String(variable)}" != ${result} ]`);
+      expect(first?.run).toContain('exit 1');
+    },
+  );
 
   and(/^the job "(.*)" should not set any "(.*)" variable$/, (name: string, prefix: string) => {
     expect(Object.keys(job(name).env ?? {}).filter((key) => key.startsWith(prefix))).toEqual([]);

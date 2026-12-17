@@ -1,7 +1,7 @@
 # DEVSPEC — Curious Learning CMS (API)
 
-**Status:** v0.28 (manifests in the API, Publish not switched yet) · **Last updated:** 2026-12-17
-**Trace targets:** PRD v0.20 (R-01…R-53) · UISPEC v0.1 · TESTSPEC v0.30
+**Status:** v0.30 (test-db in four shards, after v0.28; v0.29 is pull request #134's; manifests in the API, Publish not switched yet) · **Last updated:** 2026-12-17
+**Trace targets:** PRD v0.20 (R-01…R-53) · UISPEC v0.1 · TESTSPEC v0.32
 
 This document is the source of truth for how the CMS API (`cl-cms-express-api`) behaves: its stack, configuration,
 access model, stored data, every feature's routes and rules, the formats outside systems depend on, and how it is
@@ -1928,11 +1928,16 @@ From `.github/workflows/ci.yml`, `.github/workflows/dev.yml`, `scripts/ci/`, `Do
 | Job | Does |
 |---|---|
 | `gates` | `npm ci`, `npm run lint`, `npm run typecheck`, `npm run test:coverage` (80% threshold, JUnit and coverage uploaded 14 days), `scripts/ci/boot-check.sh` (below), `docker build` (not pushed) |
-| `test-db` | `npm run test:db` against a `postgres:16.14` service container |
+| `test-db-shard` | Four jobs (matrix `shard` 1 to 4, checks `test-db (shard i/4)`), each with its own `postgres:16.14` service container: `npm run test:db -- --shard="$SHARD/4" --coverageThreshold='{}'` (Jest's shard `i` of 4, threshold off), then its `coverage/db/coverage-final.json` uploaded as `test-db-coverage-<i>` (3 days; a later re-run of `test-db` alone fails for want of reports, so re-run all jobs) |
+| `test-db` | The Postgres result. Needs `test-db-shard` and always runs, even in a cancelled run; fails unless every shard succeeded (a skipped job, for a failed need or a cancelled run, would read as passing); downloads the four reports and runs `npm run test:db:merge-coverage -- coverage/db-shards 4` (`scripts/merge-db-coverage.ts`: exactly four reports, merged with `istanbul-lib-coverage`, the 80% global threshold read from `jest.db.config.ts`); the merged report uploaded as `test-db-coverage` (14 days) |
 | `ci-scripts` | `bash -n` and `shellcheck` on `scripts/ci/*.sh` |
 | `workflows` | `actionlint` and `zizmor` on `.github` |
 
-Pull requests into `develop` run the same four checks as pull requests into `main`. The four must be green
+The Postgres suite was one `test-db` job until Git Issue #131 split it (it set the wait: median 21 minutes for 143
+files run one at a time). Local `npm run test:db` is unchanged: one run with the threshold on.
+
+Pull requests into `develop` run the same four checks as pull requests into `main` (`test-db` standing for its four
+shards). The four must be green
 before a merge into either branch (constitution, Development Workflow; Git Issue #38). GitHub does not enforce this
 today: neither `main` nor `develop` has branch protection. Nothing is published or deployed from a pull request or from `develop`:
 the jobs of 34.2 run only on a push to `main`. Actions are pinned by commit; workflow permissions default to none.
@@ -2223,3 +2228,6 @@ session-only is an open question for the product owner (review of pull request #
 - 2026-12-17 — George Dzavashvili — Review of pull request #129 (Git Issue #113): 28.5 marks `apps_activate_schema_version` destructive and idempotent and `requirements_activate` idempotent, 28.4 says how the admin tools fit a `NOT_FOUND`'s next step to what was not found, and 6.4 says a deactivated owner's token is refused before any tool runs.
 - 2026-12-17 — George Dzavashvili — Manifests in the API, pull request 1 (Git Issue #121, `specs/121-manifests-api`): new section 39 (`game-manifests`: tables, rules, routes, error codes, the start-up change-over, the two MCP read tools); tables `game_manifests`, `game_manifest_entries` and `revisions.manifests` in 8.2, migration `0036_game-manifests` in 33, the mount in 6.2, 56 error codes in 7.2, `pinned-version-missing` in 21.2, the language create and delete in 12.2, the start-up step in 5.1, 69 tools in 28.2 and 28.5 (with #113's 67 after merging `develop`), the copy leaving the new tables behind for now in 33.1; Publish does not read manifests yet; v0.28, one above `develop`'s v0.27 (#129); trace targets PRD v0.20 and TESTSPEC v0.30.
 - 2026-12-17 — George Dzavashvili — Review of pull request #130 (Git Issue #121): section 39 adds the release gate (no release of `develop` to `main` between the two pull requests; the second rebuilds the untouched language manifests first), checks a manifest's games in one call that reads the library once (`checkApps`, `checkLimit`; 22 gains `checkMany`), refuses a game listed twice and tells the insert's unique keys apart, reads the language manifests in one query at start-up and keeps one another instance made, and names the edit-token question; still v0.28.
+- 2026-12-17 — George Dzavashvili — Postgres tests in four shards (Git Issue #131, `specs/131-shard-test-db`): 34.1's `test-db` row becomes `test-db-shard` (four Jest shards, each with its own Postgres service, threshold off) and `test-db` (needs every shard, merges their coverage with `npm run test:db:merge-coverage` and applies the 80% threshold of `jest.db.config.ts`); trace target TESTSPEC v0.32.
+- 2026-12-17 — George Dzavashvili — Merge of `develop` (Git Issue #121, manifests in the API part 1, pull request #130) into the Postgres shards branch (Git Issue #131): both sides' changes kept (section 39 and its rows of #121; 34.1's `test-db-shard` and `test-db` of #131); v0.30, above `develop`'s v0.28; the trace targets cite PRD v0.20 and TESTSPEC v0.32.
+- 2026-12-17 — George Dzavashvili — Review of pull request #135 (Git Issue #131): 34.1's `test-db` always runs, even in a cancelled run, and the shards keep their reports 3 days; the trace targets cite PRD v0.20 and TESTSPEC v0.32; still v0.30, which follows v0.28 because v0.29 is pull request #134's.
