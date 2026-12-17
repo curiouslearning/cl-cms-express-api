@@ -1,0 +1,161 @@
+import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
+import type { ContentItemRecord } from '@/features/content-items';
+import type { LanguageAppOverrideRecord } from '@/features/language-apps';
+import { createLogger } from '@/shared/http/logging';
+import { captureError } from '@test/support/service-steps';
+import { featurePath } from '@test/support/test-app';
+import { ensureLanguageManifests } from '../game-manifests.adopt';
+import type { GameManifestsRepository } from '../game-manifests.repository';
+import { createMockGameManifestsRepository } from '../game-manifests.repository.mock';
+import type { GameManifest } from '../game-manifests.types';
+import { viewGameManifest } from '../game-manifests.view';
+import { cell, inputsOf, list, packRecord } from './game-manifests.test-data';
+
+type Row = Record<string, string>;
+
+const NOW = new Date('2026-12-17T08:00:00.000Z');
+
+const steps: StepDefinitions = ({ given, when, then, and }) => {
+  let languages: { code: string; displayName: string }[] = [];
+  let packs: ContentItemRecord[] = [];
+  let overrides: LanguageAppOverrideRecord[] = [];
+  let repository: GameManifestsRepository;
+  let logs: string[] = [];
+  let failFor: string | undefined;
+
+  const inputs = () => ({ ...inputsOf(packs), overrides });
+  const ensure = () =>
+    ensureLanguageManifests({
+      repository: failFor === undefined ? repository : { ...repository, insert: (stored) => (stored.manifest.langCode === failFor ? Promise.reject(new Error('disk full')) : repository.insert(stored)) },
+      languages: () => Promise.resolve(languages),
+      slots: () => Promise.resolve(inputs()),
+      logger: createLogger({ level: 'info', write: (line) => logs.push(line) }),
+      now: () => NOW,
+    });
+  const manifestOf = async (code: string): Promise<GameManifest> => {
+    const manifest = await repository.findLanguageManifest(code);
+    if (!manifest) throw new Error(`No language manifest of "${code}"`);
+    return viewGameManifest({ manifest, entries: await repository.findEntries([manifest.id]) }, inputs());
+  };
+  const game = async (key: string, code = 'sw') => {
+    const found = (await manifestOf(code)).entries.find((entry) => entry.appKey === key);
+    if (!found) throw new Error(`No game "${key}"`);
+    return found;
+  };
+
+  given(/^the languages "(.*)" \((.*)\) and "(.*)" \((.*)\)$/, (a: string, aName: string, b: string, bName: string) => {
+    languages = [
+      { code: a, displayName: aName },
+      { code: b, displayName: bName },
+    ];
+    repository = createMockGameManifestsRepository({ manifests: [], entries: [] });
+    logs = [];
+    failFor = undefined;
+  });
+
+  and('the packs:', (rows: Row[]) => {
+    packs = rows.map(packRecord);
+  });
+
+  and('the overrides:', (rows: Row[]) => {
+    overrides = rows.map((row) => ({
+      langCode: cell(row, 'lang'),
+      appKey: cell(row, 'appKey'),
+      state: cell(row, 'state') as LanguageAppOverrideRecord['state'],
+      title: cell(row, 'title') === '' ? null : cell(row, 'title'),
+      sortOrder: cell(row, 'order') === '' ? null : Number(cell(row, 'order')),
+      updatedBy: 'editor@curiouslearning.org',
+      updatedAt: new Date('2026-12-01T10:00:00.000Z'),
+    }));
+  });
+
+  given(/^the language pack of "(.*)" in "(.*)" v(\d+), (removed from the Apps tab|not ready)$/, (engine: string, code: string, version: string, how: string) => {
+    packs.push(packRecord({ kind: 'lang', engine, lang: code, version, ready: how === 'not ready' ? 'no' : 'yes' }));
+    if (how !== 'not ready') {
+      overrides.push({ langCode: code, appKey: engine, state: 'removed', title: null, sortOrder: null, updatedBy: 'editor@curiouslearning.org', updatedAt: NOW });
+    }
+  });
+
+  given(/^the book "(.*)" of "(.*)" has a language pack in "(.*)" and no book pack$/, (book: string, engine: string, code: string) => {
+    packs.push(packRecord({ kind: 'lang', engine, book, lang: code, version: '1' }));
+  });
+
+  given(/^the language "(.*)" \((.*)\) has no pack$/, (code: string, displayName: string) => {
+    languages.push({ code, displayName });
+  });
+
+  given('storing the manifest of "ha" fails', () => {
+    failFor = 'ha';
+  });
+
+  when('the language manifests are ensured', async () => {
+    await ensure();
+  });
+
+  then(/^the language manifest of "(.*)" should list "(.*)"$/, async (code: string, keys: string) => {
+    expect((await manifestOf(code)).entries.map((entry) => entry.appKey)).toEqual(list(keys));
+  });
+
+  and(/^its game "(.*)" should be (on|off), (?:titled "(.*)"|with the default title)$/, async (key: string, state: string, title: string | undefined) => {
+    const found = await game(key);
+    expect({ enabled: found.enabled, isDefaultTitle: found.isDefaultTitle }).toEqual({ enabled: state === 'on', isDefaultTitle: title === undefined });
+    if (title !== undefined) expect(found.title).toBe(title);
+  });
+
+  and(/^the language manifest of "(.*)" should be named "(.*)" at version (\d+), made by "(.*)" at 08:00$/, async (code: string, name: string, version: string, by: string) => {
+    expect(await manifestOf(code)).toMatchObject({
+      purpose: 'language',
+      name,
+      version: Number(version),
+      createdBy: by,
+      updatedBy: by,
+      createdAt: NOW.toISOString(),
+      updatedAt: NOW.toISOString(),
+    });
+  });
+
+  then(/^the game "(.*)" of "(.*)" should pin "(.*)"$/, async (key: string, code: string, pins: string) => {
+    expect((await game(key, code)).packs.map((pack) => pack.pinned?.id ?? '-')).toEqual(list(pins));
+  });
+
+  and(/^the game "(.*)" of "(.*)" should have the problem "(.*)" and not be visible$/, async (key: string, code: string, problem: string) => {
+    const found = await game(key, code);
+    expect(found.problems.map((item) => item.code)).toContain(problem);
+    expect(found.visible).toBe(false);
+  });
+
+  given(/^an editor removed "(.*)" from the language manifest of "(.*)"$/, async (key: string, code: string) => {
+    const manifest = await repository.findLanguageManifest(code);
+    await repository.write(manifest?.id ?? '', (current) =>
+      Promise.resolve({
+        manifest: { ...current.manifest, version: current.manifest.version + 1 },
+        entries: current.entries.filter((entry) => entry.appKey !== key).map((entry, index) => ({ ...entry, position: index + 1 })),
+      }),
+    );
+  });
+
+  and(/^(\d+) "game manifest made" lines should have been logged in all$/, (count: string) => {
+    expect(logs.filter((line) => line.includes('"game manifest made"'))).toHaveLength(Number(count));
+  });
+
+  then(/^the log should say "game manifest made" for "(.*)" with (\d+) games? and for "(.*)" with (\d+) games?$/, (a: string, aCount: string, b: string, bCount: string) => {
+    const made = logs
+      .map((line) => JSON.parse(line) as { msg: string; langCode?: string; games?: number })
+      .filter((line) => line.msg === 'game manifest made')
+      .map((line) => [line.langCode, line.games]);
+    expect(made).toEqual(
+      expect.arrayContaining([
+        [a, Number(aCount)],
+        [b, Number(bCount)],
+      ]),
+    );
+  });
+
+  then('ensuring the language manifests should fail', async () => {
+    const error = await captureError(ensure);
+    expect(error).toBeInstanceOf(Error);
+    expect(await repository.findLanguageManifest('ha')).toBeUndefined();
+  });
+};
+
+autoBindSteps([loadFeature(featurePath(__dirname, 'game-manifests.adopt.service.feature'))], [steps]);

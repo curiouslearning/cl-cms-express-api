@@ -10,6 +10,7 @@ import { requirementsModule, requirementsTools } from '@/features/requirements';
 import { healthModule } from '@/features/health';
 import { languagesModule, languagesTools, type LanguagesServiceDeps } from '@/features/languages';
 import { manifestsModule } from '@/features/manifests';
+import { ensureLanguageManifests } from '@/features/game-manifests';
 import {
   createMcpRegistry,
   DEFAULT_MAX_RESULT_BYTES,
@@ -21,7 +22,14 @@ import {
 } from '@/features/mcp';
 import { createBearerStrategy, createTokenPrincipalResolver, createTokenVerifier, mcpTokensModule } from '@/features/mcp-tokens';
 import { mcpOAuthModule, OAUTH_ACCESS_PREFIX, resourceMetadataUrl } from '@/features/mcp-oauth';
-import { createLanguageAppsBuilder, languageAppsModule, languageAppsTools, pickLiveVersion, type LanguageAppOverridesDeps } from '@/features/language-apps';
+import {
+  createLanguageAppsBuilder,
+  languageAppsModule,
+  languageAppsTools,
+  loadLanguageAppsInputs,
+  pickLiveVersion,
+  type LanguageAppOverridesDeps,
+} from '@/features/language-apps';
 import { languageAssetsModule } from '@/features/language-assets';
 import { createApplyGate, libraryModule, libraryTools, type LibraryAssetRecord, type RegistryAsset } from '@/features/library';
 import { phonicsModule, phonicsReferenceProjector, PUBLIC_GRAPHEME_AUDIO_PATH, PUBLIC_WORD_AUDIO_PATH } from '@/features/phonics';
@@ -769,6 +777,14 @@ export async function startCms({
   logger = createLogger(),
 }: Pick<AppDeps, 'repositories' | 'publicApiBase' | 'logger'> & { seedTestAllowlist?: boolean }): Promise<void> {
   if (seedTestAllowlist) await ensureTestAllowlist(repos.users);
+  // #121: every language has its language manifest before anything is served (the change-over at the first start).
+  await ensureLanguageManifests({
+    repository: repos.gameManifests,
+    languages: () => repos.languages.findAll(),
+    slots: (langCodes) =>
+      loadLanguageAppsInputs({ contentItems: repos.contentItems, engines: repos.engines, overrides: repos.languageAppOverrides }, langCodes),
+    logger,
+  });
   await manifestsModule({
     repository: repos.manifests,
     engines: repos.engines,

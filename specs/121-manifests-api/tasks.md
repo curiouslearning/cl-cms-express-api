@@ -113,7 +113,7 @@ list worked out from the uploads); pull request 2 switches them.
   `UNKNOWN_VERSION`), belong to the entry's slot (kind, engine, book, and for `lang` the manifest's language; else 422
   `PIN_WRONG_SLOT`) and be ready (422 `PACK_NOT_READY`); `core` on a two-part game is 400 `BAD_REQUEST`; only that
   entry changes. Scenarios first in `game-manifests.service.feature`: Story 5 scenarios 2 to 6.
-- [ ] T008 [US1] The change-over. `game-manifests.adopt.ts` (`ensureLanguageManifests`): for each language without
+- [X] T008 [US1] The change-over. `game-manifests.adopt.ts` (`ensureLanguageManifests`): for each language without
   a language manifest, today's app list (`assembleLanguageApps` on the loaded inputs) becomes its manifest (version 1,
   created and updated by `system`, named after the language's display name): one entry per app that is not
   `removed`, positions in list order, the override title (null when default), `enabled` = state `on`, pins = the
