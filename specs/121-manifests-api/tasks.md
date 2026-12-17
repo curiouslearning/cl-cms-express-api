@@ -299,8 +299,11 @@ versions; the content copy moves manifests.
   descriptions now say the list is the language manifest, that `removed` takes an app out of it (its saved title kept,
   its order not: it comes back at the end) and that reset keeps the place. The list tool's own scenario of the manifest
   read lands with T018.
-- [ ] T024 [US8] The previous image. `__tests__/game-manifests.expand.db.feature`: after manifest edits through the
+- [X] T024 [US8] The previous image. `__tests__/game-manifests.expand.db.feature`: after manifest edits through the
   Apps tab, the old builder on the overrides alone gives the same apps, titles and order (versions aside).
+  *Built* right after T018 (it only adds a scenario): through the whole app on Postgres, Apps tab changes to two
+  languages (off, retitle, reorder, removed and back on, reset); the automatic builder over the stored choices lists
+  the same apps, states, titles and visibility, in the same order. Without the order write of T022 it fails.
 
 ### Phase 8: Pinned versions, copy (US6)
 
