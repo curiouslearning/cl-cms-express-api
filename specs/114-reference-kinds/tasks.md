@@ -78,7 +78,7 @@ description: "Tasks for spec 114, new reference kinds: syllables and sentences (
   `apps.mcp.feature` (`app_contents_resolve`'s description names letters, sounds, syllables, words and sentences); see
   it fail. Then the description, and `docs/mcp-tools.md` (`app_contents_resolve`, `library_get_asset_usages`). The
   outdated-reference output enum already lists the five kinds (T004).
-- [ ] T007 Game developer spec (`docs/game-developer-spec/game-developer-spec.md`): 8.4 and 8.5 name syllable and
+- [X] T007 Game developer spec (`docs/game-developer-spec/game-developer-spec.md`): 8.4 and 8.5 name syllable and
   sentence references and their public audio routes; version 2.2, changelog line. Documents only.
 
 ## Phase 5: Living documents (one commit each)
