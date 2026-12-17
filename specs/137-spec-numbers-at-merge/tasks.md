@@ -70,7 +70,7 @@ One task per finding, test first (the red result is in each commit body). Fast m
   folder fails; counts never skipped); CI runs it when the pull request's base is `main` and on a push to `main`; a
   stamp refuses fragments of another issue than the branch's (`<issue>-…`) unless `--all`; step 9 of the CMS flow in
   `CLAUDE.md` and the constitution names the stamp.
-- [ ] T011 [Review 2] Section 42 entries as fragments (`<issue>-testspec-42.md`, dated and put at the top of section
+- [X] T011 [Review 2] Section 42 entries as fragments (`<issue>-testspec-42.md`, dated and put at the top of section
   42 by the stamp); the per-section scenario counts (table cells and `· N scenarios` headings) written by the stamp
   and checked; the rows and prose stay by hand with "keep both sides" in `CLAUDE.md` and the constitution; the
   two-branch scenario adds section 42 entries and the counts of a section table.

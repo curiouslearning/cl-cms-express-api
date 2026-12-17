@@ -8,7 +8,17 @@ document it changes it adds one file here, `<issue>-<document>.md` (`<document>`
 - <author> — <one sentence>.
 ```
 
+A TESTSPEC section 42 entry (a branch's full gates) is a fragment too, `<issue>-testspec-42.md`, one paragraph
+with a bold title and no date, next to a line in the same issue's `testspec` fragment:
+
+```text
+**<title>.** <text>
+```
+
+The stamp writes it at the top of section 42 as `**<title>, YYYY-MM-DD.** <text>`.
+
 No date: `npm run specs:stamp`, run in the branch's last commit after merging `develop`, adds the date, gives the
-document its next version, joins the lines into its change log, writes the TESTSPEC's counts and removes the files.
+document its next version, joins the lines into its change log, writes the TESTSPEC's counts (section 1's rows, the
+section tables' counts and headings) and removes the files.
 `npm run specs:check` (CI's `gates` job) refuses a malformed fragment. The rules are in `CLAUDE.md` and the
 constitution ("Living Specs (SDAD) and Spec Kit").

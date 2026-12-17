@@ -20,6 +20,16 @@ export const specDocsConfig: SpecDocsConfig = {
   documents: ['PRD', 'DEVSPEC', 'UISPEC', 'TESTSPEC'],
   fragmentsDir: 'docs/specs/changes',
   countsDocument: 'TESTSPEC',
+  scenarioTables: {
+    document: 'TESTSPEC',
+    fileSuffix: '.feature',
+    files: (repo) => filesMatching(repo, TEST_ROOTS, FEATURES),
+    count: (text) => {
+      const lines = text.split('\n');
+      return { all: lines.filter((line) => SCENARIO.test(line)).length, outlines: lines.filter((line) => OUTLINE.test(line)).length };
+    },
+  },
+  sectionFragments: [{ document: 'TESTSPEC', section: '42' }],
   countRows: [
     {
       label: 'Feature files',

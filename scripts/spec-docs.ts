@@ -21,6 +21,23 @@ export interface CountRow {
   value(repo: RepoReader): string;
 }
 
+/** The tables of one document that give each test file's count in a row `| \`<file>\` | N (k outlines) | … |`. */
+export interface ScenarioTables {
+  document: string;
+  /** A row's first cell is a test file when it ends with this (`.feature`). */
+  fileSuffix: string;
+  /** Every test file, each in exactly one row (by its path, or its base name when that is unique). */
+  files(repo: RepoReader): string[];
+  /** A test file's count and, of it, the outlines. */
+  count(text: string): { all: number; outlines: number };
+}
+
+/** A section of a document whose entries are fragments `<issue>-<document>-<section>.md`, put at its top, dated. */
+export interface SectionFragments {
+  document: string;
+  section: string;
+}
+
 export interface SpecDocsConfig {
   /** Folder of the documents, each `<NAME>.md`. */
   specsDir: string;
@@ -31,6 +48,8 @@ export interface SpecDocsConfig {
   /** The document holding the counts table. */
   countsDocument: string;
   countRows: readonly CountRow[];
+  scenarioTables?: ScenarioTables;
+  sectionFragments?: readonly SectionFragments[];
 }
 
 export interface FragmentLine {
@@ -42,7 +61,10 @@ export interface Fragment {
   file: string;
   issue: number;
   document: string;
+  /** Change-log lines; empty for a section fragment. */
   lines: FragmentLine[];
+  /** A section fragment's section and paragraph (`**<title>.**<text>`). */
+  section?: { name: string; title: string; text: string };
 }
 
 /** What a stamp would change: the new text of each file it rewrites, and the fragments it removes. */
@@ -59,7 +81,9 @@ export class SpecDocsError extends Error {
   }
 }
 
-const FRAGMENT_NAME = /^(\d+)-([a-z]+)\.md$/;
+const FRAGMENT_NAME = /^(\d+)-([a-z]+)(?:-(\d+))?\.md$/;
+const SECTION_ENTRY = /^\*\*(\S.*?)\.\*\*(\s+\S[\s\S]*)$/;
+const DATED_TITLE = /\d{4}-\d{2}-\d{2}$/;
 const FRAGMENT_LINE = /^- (\S.*?) — (\S.*\.)$/;
 const DATED_LINE = /^- \d{4}-\d{2}-\d{2} — /;
 const STATUS_LINE = /^\*\*Status:\*\* v(\d+)\.(\d+) \((.*)\) · \*\*Last updated:\*\* (\d{4}-\d{2}-\d{2})$/m;
@@ -88,22 +112,45 @@ export function readFragments(repo: RepoReader, config: SpecDocsConfig): { fragm
   const fragments: Fragment[] = [];
   const problems: string[] = [];
   const known = config.documents.map((name) => name.toLowerCase());
+  const sections = (config.sectionFragments ?? []).map((entry) => `${entry.document.toLowerCase()}-${entry.section}`);
   for (const file of repo.list(config.fragmentsDir).sort()) {
     const name = file.slice(config.fragmentsDir.length + 1);
     if (name === 'README.md') continue;
     const match = FRAGMENT_NAME.exec(name);
     if (!match) {
-      problems.push(`${file}: a fragment is named <issue>-<document>.md (${known.join(', ')})`);
+      problems.push(
+        `${file}: a fragment is named <issue>-<document>.md (${known.join(', ')}) or <issue>-<document>-<section>.md (${sections.join(', ')})`,
+      );
       continue;
     }
-    const [, issue = '', document = ''] = match;
+    const [, issue = '', document = '', section] = match;
     if (!known.includes(document)) {
       problems.push(`${file}: unknown document "${document}" (${known.join(', ')})`);
       continue;
     }
+    const text = repo.read(file) ?? '';
+    if (section !== undefined) {
+      if (!sections.includes(`${document}-${section}`)) {
+        problems.push(`${file}: no section fragments for "${document}-${section}" (${sections.join(', ')})`);
+        continue;
+      }
+      const entry = SECTION_ENTRY.exec(text.trim());
+      if (!entry) problems.push(`${file}: expected a paragraph "**<title>.** <text>" (no date: the stamp adds it)`);
+      else if (DATED_TITLE.test(entry[1] ?? '')) problems.push(`${file}: no date in a fragment; the stamp adds it`);
+      else {
+        fragments.push({
+          file,
+          issue: Number(issue),
+          document: document.toUpperCase(),
+          lines: [],
+          section: { name: section, title: entry[1] ?? '', text: entry[2] ?? '' },
+        });
+      }
+      continue;
+    }
     const lines: FragmentLine[] = [];
-    (repo.read(file) ?? '').split('\n').forEach((text, i) => {
-      const line = text.trimEnd();
+    text.split('\n').forEach((raw, i) => {
+      const line = raw.trimEnd();
       if (line === '') return;
       const at = `${file}:${String(i + 1)}`;
       if (DATED_LINE.test(line)) problems.push(`${at}: no date in a fragment; the stamp adds it`);
@@ -117,6 +164,12 @@ export function readFragments(repo: RepoReader, config: SpecDocsConfig): { fragm
       problems.push(`${file}: no change-log line`);
     }
     fragments.push({ file, issue: Number(issue), document: document.toUpperCase(), lines });
+  }
+  for (const fragment of fragments.filter((candidate) => candidate.section !== undefined)) {
+    const own = `${config.fragmentsDir}/${String(fragment.issue)}-${fragment.document.toLowerCase()}.md`;
+    if (!fragments.some((candidate) => candidate.file === own)) {
+      problems.push(`${fragment.file}: needs a change-log line in ${own}`);
+    }
   }
   fragments.sort((a, b) => a.issue - b.issue || a.file.localeCompare(b.file));
   return { fragments, problems };
@@ -168,6 +221,96 @@ export function countedValues(repo: RepoReader, config: SpecDocsConfig): Map<str
   return new Map(config.countRows.map((row) => [row.label, row.value(repo)]));
 }
 
+const TABLE_ROW = /^\| `([^`]+)` \| ([^|]*?) \|(.*)$/;
+const TABLE_CELL = /^\d+(?: \(\d+ outlines?\))?$/;
+const COUNT_HEADING = /^(## (\d+)\. .*· )(\d+)( scenarios.*)$/;
+
+const countCell = (all: number, outlines: number): string =>
+  outlines === 0 ? String(all) : `${String(all)} (${String(outlines)} outline${outlines === 1 ? '' : 's'})`;
+
+/**
+ * The document's section tables with each test file's count, and each `· N scenarios` heading the sum of its rows,
+ * written from the code; `problems` are what the stamp cannot write (a file with no row, a row naming no file),
+ * `differences` the counts written otherwise than counted. Undefined when the configuration has no tables.
+ */
+export function scenarioTables(
+  repo: RepoReader,
+  config: SpecDocsConfig,
+  text: string,
+): { text: string; problems: string[]; differences: string[] } | undefined {
+  const tables = config.scenarioTables;
+  if (!tables) return undefined;
+  const doc = documentPath(config, tables.document);
+  const files = tables.files(repo);
+  const byName = new Map<string, string[]>();
+  for (const file of files) {
+    for (const name of new Set([file, path.posix.basename(file)])) byName.set(name, [...(byName.get(name) ?? []), file]);
+  }
+  const problems: string[] = [];
+  const differences: string[] = [];
+  const rows = new Map<string, number>();
+  const lines = text.split('\n');
+  let section = '';
+  let heading = -1;
+  let sum = 0;
+  const closeSection = (): void => {
+    const parts = COUNT_HEADING.exec(lines[heading] ?? '');
+    if (!parts) return;
+    const [, start = '', , written = '', end = ''] = parts;
+    if (written !== String(sum)) {
+      differences.push(`${doc}: section ${section} heading: written "· ${written} scenarios", counted "· ${String(sum)} scenarios"`);
+    }
+    lines[heading] = `${start}${String(sum)}${end}`;
+  };
+  lines.forEach((line, i) => {
+    if (line.startsWith('## ')) {
+      closeSection();
+      section = /^## (\d+)\./.exec(line)?.[1] ?? '';
+      heading = i;
+      sum = 0;
+      return;
+    }
+    const row = TABLE_ROW.exec(line);
+    if (!row?.[1]?.endsWith(tables.fileSuffix)) return;
+    const [, name = '', cell = '', rest = ''] = row;
+    const found = byName.get(name) ?? [];
+    const at = `${doc}: section ${section}, \`${name}\``;
+    if (found.length !== 1) {
+      problems.push(`${at}: ${found.length === 0 ? 'no such feature file' : 'names several files; write its path'}`);
+      return;
+    }
+    const file = found[0] ?? '';
+    rows.set(file, (rows.get(file) ?? 0) + 1);
+    if (!TABLE_CELL.test(cell.trim())) {
+      problems.push(`${at}: the count "${cell.trim()}" is not "N" or "N (k outlines)"`);
+      return;
+    }
+    const { all, outlines } = tables.count(repo.read(file) ?? '');
+    const counted = countCell(all, outlines);
+    sum += all;
+    if (cell.trim() !== counted) differences.push(`${at}: written "${cell.trim()}", counted "${counted}"`);
+    lines[i] = `| \`${name}\` | ${counted} |${rest}`;
+  });
+  closeSection();
+  for (const file of files) {
+    const count = rows.get(file) ?? 0;
+    if (count === 0) {
+      problems.push(`${file}: no row in a ${tables.document} section table (add one; the stamp writes its count)`);
+    } else if (count > 1) {
+      problems.push(`${file}: ${String(count)} rows in the ${tables.document} section tables; keep one`);
+    }
+  }
+  return { text: lines.join('\n'), problems, differences };
+}
+
+/** Puts paragraphs at the top of a section, after its heading; undefined when there is no such section. */
+function prependToSection(text: string, section: string, paragraphs: readonly string[]): string | undefined {
+  const heading = new RegExp(`^## ${section}\\. .*$`, 'm').exec(text);
+  if (!heading) return undefined;
+  const at = heading.index + heading[0].length;
+  return `${text.slice(0, at)}\n\n${paragraphs.join('\n\n')}${text.slice(at)}`;
+}
+
 /** The problems a document's header and change log have (a stamp needs both). */
 function shapeProblems(file: string, text: string | undefined): string[] {
   if (text === undefined) return [`${file}: missing`];
@@ -202,6 +345,14 @@ export function stamp(repo: RepoReader, config: SpecDocsConfig, date: string, op
   for (const [label, written] of writtenCounts(counts, config)) {
     if (written === undefined) problems.push(`${documentPath(config, config.countsDocument)}: no count row "${label}"`);
   }
+  const tablesDocument = config.scenarioTables?.document ?? '';
+  problems.push(...(scenarioTables(repo, config, texts.get(tablesDocument) ?? '')?.problems ?? []));
+  for (const fragment of fragments) {
+    const { section } = fragment;
+    if (section && !prependToSection(texts.get(fragment.document) ?? '', section.name, [])) {
+      problems.push(`${documentPath(config, fragment.document)}: no section "## ${section.name}." for ${fragment.file}`);
+    }
+  }
   if (problems.length > 0) throw new SpecDocsError(problems);
 
   const updated = new Map(texts as Map<string, string>);
@@ -218,10 +369,17 @@ export function stamp(repo: RepoReader, config: SpecDocsConfig, date: string, op
     const issues = [...new Set(own.map((fragment) => fragment.issue))].map((issue) => `#${String(issue)}`);
     const note = `Git Issue${issues.length > 1 ? 's' : ''} ${issues.join(', ')}`;
     const lines = own.flatMap((fragment) => fragment.lines.map((line) => `- ${date} — ${line.author} — ${line.sentence}`));
-    updated.set(
-      name,
-      appendToChangeLog(text.replace(STATUS_LINE, `**Status:** ${version} (${note}) · **Last updated:** ${date}`), lines),
+    let stamped = appendToChangeLog(
+      text.replace(STATUS_LINE, `**Status:** ${version} (${note}) · **Last updated:** ${date}`),
+      lines,
     );
+    for (const section of new Set(own.flatMap((fragment) => (fragment.section ? [fragment.section.name] : [])))) {
+      const entries = own.flatMap((fragment) =>
+        fragment.section?.name === section ? [`**${fragment.section.title}, ${date}.**${fragment.section.text}`] : [],
+      );
+      stamped = prependToSection(stamped, section, entries) ?? stamped;
+    }
+    updated.set(name, stamped);
   }
   for (const name of config.documents) {
     updated.set(
@@ -238,6 +396,8 @@ export function stamp(repo: RepoReader, config: SpecDocsConfig, date: string, op
     countsText = countsText.replace(ROW(label), () => `| ${label} | ${value} |`);
   }
   updated.set(config.countsDocument, countsText);
+  const tables = scenarioTables(repo, config, updated.get(tablesDocument) ?? '');
+  if (tables) updated.set(tablesDocument, tables.text);
 
   const writes = new Map<string, string>();
   for (const name of config.documents) {
@@ -285,6 +445,12 @@ export function check(repo: RepoReader, config: SpecDocsConfig, options: CheckOp
         problems.push(`${countsFile}: count "${label}": written "${value}", counted "${counted}" (run npm run specs:stamp)`);
       }
     }
+  }
+  const tables = scenarioTables(repo, config, repo.read(documentPath(config, config.scenarioTables?.document ?? '')) ?? '');
+  if (tables) {
+    problems.push(...tables.problems);
+    const pending = fragments.some((fragment) => fragment.document === config.scenarioTables?.document);
+    if (requireStamped || !pending) problems.push(...tables.differences);
   }
   if (base) {
     for (const name of new Set(fragments.map((fragment) => fragment.document))) {

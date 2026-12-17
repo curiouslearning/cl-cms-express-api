@@ -36,6 +36,27 @@ function documentText(name: (typeof DOCS)[number], counts: Map<string, string>):
       ? ['| Item | Value |', '|---|---|', ...[...counts].map(([label, value]) => `| ${label} | ${value} |`), '']
       : [];
   const after = name === 'TESTSPEC' ? ['', '## 45. A section after the change log', '', 'R-53 is checked here.', ''] : [];
+  const sections =
+    name === 'TESTSPEC'
+      ? [
+          '## 3. Feature files · 2 scenarios [auto]',
+          '',
+          '| File | Scenarios | Runs in |',
+          '|---|---|---|',
+          '| `a.api.feature` | 2 (1 outline) | test |',
+          '',
+          '## 4. More feature files · 1 scenarios [auto]',
+          '',
+          '| File | Scenarios | Runs in |',
+          '|---|---|---|',
+          '| `a.service.feature` | 1 | test |',
+          '',
+          '## 42. Current pass count [auto]',
+          '',
+          '**An earlier run, 2026-12-17.** All pass.',
+          '',
+        ]
+      : [];
   return [
     `# ${name} — Test`,
     '',
@@ -51,6 +72,7 @@ function documentText(name: (typeof DOCS)[number], counts: Map<string, string>):
     '',
     'Section 2 says nothing yet.',
     '',
+    ...sections,
     `## ${name === 'TESTSPEC' ? '44' : '9'}. Change log`,
     '',
     '- 2026-12-07 — A Person — First draft.',
@@ -147,8 +169,42 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     writeFileSync(path.join(root, file), read(file).replace(new RegExp(`^\\| ${label} \\| .* \\|\\n`, 'm'), ''));
   });
 
-  given(/^a feature file "(.*)" with (\d+) scenarios$/, (file: string, count: string) => {
+  given(/^a feature file "(.*)" with (\d+) scenarios( and a row in section 3)?$/, (file: string, count: string, row?: string) => {
     writeFile(root, file, `Feature: B\n${'  Scenario: b\n'.repeat(Number(count))}`);
+    if (row) addRow('3', file);
+  });
+
+  /** A row for `name` at the end of the TESTSPEC's section table, its count left to the stamp ("0"). */
+  const addRow = (section: string, name: string): void => {
+    const file = 'docs/specs/TESTSPEC.md';
+    const lines = read(file).split('\n');
+    const heading = lines.findIndex((line) => line.startsWith(`## ${section}. `));
+    let at = heading + 1;
+    while (at < lines.length && !lines[at]?.startsWith('| `')) at += 1;
+    while (lines[at]?.startsWith('| `')) at += 1;
+    lines.splice(at, 0, `| \`${name}\` | 0 | test |`);
+    writeFileSync(path.join(root, file), lines.join('\n'));
+  };
+
+  given(/^the TESTSPEC's row for "(.*)" counts "(.*)"$/, (name: string, value: string) => {
+    const file = 'docs/specs/TESTSPEC.md';
+    writeFileSync(path.join(root, file), read(file).replace(new RegExp(`^(\\| \`${name}\` \\| )[^|]*( \\|)`, 'm'), `$1${value}$2`));
+  });
+
+  given(/^the TESTSPEC's heading of section (\d+) counts (\d+) scenarios$/, (section: string, count: string) => {
+    const file = 'docs/specs/TESTSPEC.md';
+    writeFileSync(path.join(root, file), read(file).replace(new RegExp(`^(## ${section}\\. .*· )\\d+`, 'm'), `$1${count}`));
+  });
+
+  given(/^the TESTSPEC's section (\d+) has a row for "(.*)"$/, (section: string, name: string) => {
+    addRow(section, name);
+  });
+
+  then(/^section 42 of "(.*)" should begin with:$/, (file: string, text: string) => {
+    const doc = read(file);
+    const heading = /^## 42\. .*$/m.exec(doc);
+    expect(heading).not.toBeNull();
+    expect(doc.slice((heading?.index ?? 0) + (heading?.[0].length ?? 0)).startsWith(`\n\n${text}\n`)).toBe(true);
   });
 
   given(/^a fragment "(.*)" with "(.*)"$/, (name: string, line: string) => {
@@ -218,7 +274,8 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   });
 
   then('every other line of the documents should be unchanged', () => {
-    const owned = /^(\*\*Status:\*\* |\*\*Trace targets:\*\* |\| (Feature files|Scenario lines|Step files|MCP tools) \|)/;
+    const owned =
+      /^(\*\*Status:\*\* |\*\*Trace targets:\*\* |\| (Feature files|Scenario lines|Step files|MCP tools) \||\| `[^`]+\.feature` \||## \d+\. .*· \d+ scenarios)/;
     for (const [name, text] of documents()) {
       const now = new Set(text.split('\n'));
       const gone = (before.get(name) ?? '').split('\n').filter((line) => !now.has(line));
@@ -295,8 +352,8 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   });
 
   given(
-    /^branch "(.*)" from "(.*)" changes section (\d) of the DEVSPEC and the TESTSPEC, adds a feature file and fragments$/,
-    (branch: string, from: string, section: string) => {
+    /^branch "(.*)" from "(.*)" changes section (\d) of the DEVSPEC and the TESTSPEC, adds a feature file with its row in section (\d) and fragments, a section 42 entry among them$/,
+    (branch: string, from: string, section: string, table: string) => {
       const issue = branch.split('-')[0] ?? '';
       gitIn(root, ['checkout', '-q', '-b', branch, from]);
       const line = section === '1' ? 'R-01 to R-53 are defined in the PRD; section 34 describes CI.' : 'Section 2 says nothing yet.';
@@ -306,6 +363,8 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
         writeFile(root, `docs/specs/changes/${issue}-${name.toLowerCase()}.md`, `- A Person — Issue ${issue} changes section ${section}.\n`);
       }
       writeFile(root, `src/b${issue}/__tests__/b.service.feature`, 'Feature: B\n  Scenario: b\n');
+      addRow(table, `src/b${issue}/__tests__/b.service.feature`);
+      writeFile(root, `docs/specs/changes/${issue}-testspec-42.md`, `**The full gates of issue ${issue}.** All pass.\n`);
       gitIn(root, ['add', '-A']);
       gitIn(root, ['commit', '-q', '-m', `issue ${issue}`]);
     },

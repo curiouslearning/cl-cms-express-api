@@ -23,6 +23,8 @@ Follow-up TODOs: the same change in cl-cms-react-app (its own issue).
 Review fixes (same version, after the independent review of the #137 branch):
   - Step 9 of the CMS flow names the stamp, for every branch; the release pull request's `gates`
     runs `specs:check --require-stamped`; a stamp refuses another issue's fragments unless `--all`.
+  - Section 42 entries are fragments; the stamp writes the TESTSPEC's per-section scenario counts;
+    prose and section-table rows keep the "keep both sides" rule.
 
 Previous change: 1.8.0 (record kept as written)
 Version change: 1.7.1 → 1.8.0 (MINOR, Git Issue #136, review before the pull request and a daily
@@ -576,16 +578,22 @@ by another branch is never relabelled. If `develop` moves before the merge, reve
   one-line note.
 - **Document updates are tasks.** The final phase of `tasks.md` has one task per living document
   the change affects, each its own commit: the body of the document and its change-log fragment
-  `docs/specs/changes/<issue>-<document>.md` (lines `- <author> — <one sentence>`, no date). The
-  branch does not edit the `**Status:**` version, the `**Last updated:**` date, the
-  `**Trace targets:**`, the TESTSPEC's count rows or the change log by hand. The documents are
-  updated in the same pull request as the code, never in a follow-up.
+  `docs/specs/changes/<issue>-<document>.md` (lines `- <author> — <one sentence>`, no date); a
+  TESTSPEC section 42 entry is the fragment `<issue>-testspec-42.md` (a paragraph
+  `**<title>.** <text>`, no date). The branch does not edit the `**Status:**` version, the
+  `**Last updated:**` date, the `**Trace targets:**`, the TESTSPEC's count rows, the scenario
+  counts of its section tables and their headings, section 42 or the change log by hand; a new
+  feature file's row in a section table is written by hand, its count left to the stamp. The
+  documents are updated in the same pull request as the code, never in a follow-up.
 - **Numbers at merge.** When a branch is brought up to date for merging, after `develop` is
   merged into it, the agent runs `npm run specs:stamp` (`-- --dry-run` shows the changes first)
   and commits the result as the branch's last commit: each document with fragments gets its next
   version, the date, and the fragments' lines in its change log
-  (`- YYYY-MM-DD — <author> — <one sentence>`); the trace targets and the TESTSPEC's counts are
-  written from the documents and the code; the fragments are removed. CI does not write to
+  (`- YYYY-MM-DD — <author> — <one sentence>`), and its section fragments at the top of their
+  section, dated; the trace targets and the TESTSPEC's counts (section 1's rows, each section
+  table's counts and headings) are written from the documents and the code; the fragments are
+  removed. What it does not write (prose, the section tables' rows) is still resolved by keeping
+  both sides when merging `develop` conflicts there. CI does not write to
   branches; it runs `npm run specs:check` in `gates`, which fails on a malformed fragment, on
   counts that differ from the code (unless a TESTSPEC fragment is pending) and on a document
   whose version or change log was edited by hand next to fragments. A branch started before

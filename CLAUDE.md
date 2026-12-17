@@ -86,7 +86,9 @@ relevant sections before a task and update them in the same pull request (see "S
   last commit, `docs(<feature>): stamp the spec documents`, run `npm run specs:check -- --base
   origin/develop`, let CI run again, then merge. The stamp takes only the branch's own fragments
   (the issue its name starts with) and refuses any other, which another branch left; remove it,
-  or pass `-- --all` when it is meant. If `develop` moves before the merge,
+  or pass `-- --all` when it is meant. What the stamp does not write stays by hand and can still
+  conflict: the documents' prose and the TESTSPEC's section-table rows (two branches adding rows
+  next to each other in one table); resolve those by keeping both sides. If `develop` moves before the merge,
   `git revert` the stamp commit, merge `develop` and stamp again. A branch started before this
   rule (#137) that already edited a version or change log by hand finishes under the old rule:
   resolve the documents by keeping both sides (higher version, every change-log line), add no
@@ -220,12 +222,19 @@ CMS; the web repo's PRD points to them. Screens are in the web repo's UISPEC.
      `docs/specs/changes/<issue>-<prd|devspec|uispec|testspec>.md`, one
      file per document per branch, each line
      `- <author> — <one-sentence description of change>` (no date; a
-     review fix adds a line to the same file).
+     review fix adds a line to the same file). A TESTSPEC section 42
+     entry is a fragment too, `docs/specs/changes/<issue>-testspec-42.md`,
+     one paragraph `**<title>.** <text>` (no date), next to a line in the
+     branch's `testspec` fragment.
   3. Never edit the `**Status:**` version, the `**Last updated:**` date,
-     the `**Trace targets:**`, the TESTSPEC's count rows or the change
-     log by hand: `npm run specs:stamp` writes them, in the exact
-     format `- YYYY-MM-DD — <author> — <sentence>`, when the branch is
-     brought up to date for merging (see "Merging several branches").
+     the `**Trace targets:**`, the TESTSPEC's count rows, the scenario
+     counts of its section tables and their `· N scenarios` headings,
+     section 42 or the change log by hand: `npm run specs:stamp` writes
+     them (the change log in the exact format
+     `- YYYY-MM-DD — <author> — <sentence>`, section 42's entries at its
+     top, dated), when the branch is brought up to date for merging (see
+     "Merging several branches"). A new feature file still gets its row
+     in a TESTSPEC section table by hand (any count; the stamp writes it).
 - **In the pull request description (and the final message):** give a
   summary listing every change made, grouped by spec, with two sub-lists
   per spec: **Added** and **Removed** (use "Changed" only if a rewrite

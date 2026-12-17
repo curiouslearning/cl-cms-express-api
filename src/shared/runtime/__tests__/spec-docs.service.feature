@@ -4,6 +4,8 @@ Feature: The spec documents' numbers, set at merge by script (Git Issue #137)
   document that has fragments its next version, joins the fragments into its change log, rewrites the trace targets
   and the TESTSPEC's counts, and removes the fragments. `npm run specs:check` (CI's `gates` job) fails on a malformed
   fragment, on counts that differ from the code and on a version or change log edited by hand next to fragments.
+  The stamp also writes each feature file's row in the TESTSPEC's section tables and their `· N scenarios` headings,
+  and puts section 42 entries (fragments `<issue>-testspec-42.md`) at the top of section 42, dated.
   These scenarios build a small repository in a temporary folder, with this repository's settings.
 
   Background:
@@ -23,7 +25,7 @@ Feature: The spec documents' numbers, set at merge by script (Git Issue #137)
     Then the check should fail with "docs/specs/TESTSPEC.md: count \"Feature files\": written \"7 (wrong)\", counted \"2 (`*.feature`"
 
   Scenario: A feature file added since the stamp fails the check until a stamp
-    Given a feature file "src/b/__tests__/b.service.feature" with 2 scenarios
+    Given a feature file "src/b/__tests__/b.service.feature" with 2 scenarios and a row in section 3
     Then the check should fail with "count \"Scenario lines\": written \"3, of which 1"
     When the repository is stamped on "2026-12-18"
     Then the check should pass
@@ -35,7 +37,7 @@ Feature: The spec documents' numbers, set at merge by script (Git Issue #137)
     And stamping on "2026-12-18" should be refused with "no count row \"MCP tools\""
 
   Scenario: The counts are not checked while a TESTSPEC fragment is pending
-    Given a feature file "src/b/__tests__/b.service.feature" with 2 scenarios
+    Given a feature file "src/b/__tests__/b.service.feature" with 2 scenarios and a row in section 3
     And a fragment "137-testspec.md" with "- A Person — Section 1 counts the new file."
     Then the check should pass
 
@@ -100,7 +102,7 @@ Feature: The spec documents' numbers, set at merge by script (Git Issue #137)
 
   Scenario: Only the Status, trace targets, count rows and change log change; ids and section numbers stay
     Given a fragment "137-devspec.md" with "- A Person — A change."
-    And a feature file "src/b/__tests__/b.service.feature" with 2 scenarios
+    And a feature file "src/b/__tests__/b.service.feature" with 2 scenarios and a row in section 3
     When the repository is stamped on "2026-12-18"
     Then every other line of the documents should be unchanged
 
@@ -125,6 +127,63 @@ Feature: The spec documents' numbers, set at merge by script (Git Issue #137)
 
   Scenario: A date that is not YYYY-MM-DD is refused
     Then stamping on "18-12-2026" should be refused with "the date must be YYYY-MM-DD"
+
+  Scenario: Each section table row and its heading count the scenarios of the code
+    Given a feature file "src/a/__tests__/a.service.feature" with 3 scenarios
+    And a fragment "137-testspec.md" with "- A Person — A change."
+    When the repository is stamped on "2026-12-18"
+    Then "docs/specs/TESTSPEC.md" should have the line "| `a.service.feature` | 3 | test |"
+    And "docs/specs/TESTSPEC.md" should have the line "## 4. More feature files · 3 scenarios [auto]"
+    And "docs/specs/TESTSPEC.md" should have the line "| `a.api.feature` | 2 (1 outline) | test |"
+    And "docs/specs/TESTSPEC.md" should have the line "## 3. Feature files · 2 scenarios [auto]"
+    And the check should pass
+
+  Scenario: A wrong count in a section table row or heading fails the check, naming both values
+    Given the TESTSPEC's row for "a.service.feature" counts "7"
+    And the TESTSPEC's heading of section 3 counts 9 scenarios
+    Then the check should fail with "docs/specs/TESTSPEC.md: section 4, `a.service.feature`: written \"7\", counted \"1\""
+    And the check should fail with "docs/specs/TESTSPEC.md: section 3 heading: written \"· 9 scenarios\", counted \"· 2 scenarios\""
+
+  Scenario: A feature file with no row in a section table fails the check and the stamp
+    Given a feature file "src/b/__tests__/b.service.feature" with 2 scenarios
+    And a fragment "137-testspec.md" with "- A Person — A change."
+    Then the check should fail with "src/b/__tests__/b.service.feature: no row in a TESTSPEC section table (add one; the stamp writes its count)"
+    And stamping on "2026-12-18" should be refused with "src/b/__tests__/b.service.feature: no row in a TESTSPEC section table"
+
+  Scenario: A row naming no feature file fails the check
+    Given the TESTSPEC's section 3 has a row for "gone.feature"
+    Then the check should fail with "docs/specs/TESTSPEC.md: section 3, `gone.feature`: no such feature file"
+
+  Scenario: A section 42 fragment is dated and put at the top of section 42
+    Given a fragment "137-testspec-42.md" with "**The branch's full gates (Git Issue #137).** All pass."
+    And a fragment "137-testspec.md" with "- A Person — Section 42 gives the branch's full gates."
+    When the repository is stamped on "2026-12-18"
+    Then section 42 of "docs/specs/TESTSPEC.md" should begin with:
+      """
+      **The branch's full gates (Git Issue #137), 2026-12-18.** All pass.
+
+      **An earlier run, 2026-12-17.** All pass.
+      """
+    And "docs/specs/TESTSPEC.md" should still be at "v0.37"
+    And no fragment should be left
+
+  Scenario: A section 42 fragment needs a change-log line of its issue
+    Given a fragment "137-testspec-42.md" with "**A run.** All pass."
+    Then the check should fail with "docs/specs/changes/137-testspec-42.md: needs a change-log line in docs/specs/changes/137-testspec.md"
+    And stamping on "2026-12-18" should be refused with "needs a change-log line in docs/specs/changes/137-testspec.md"
+
+  Scenario Outline: A malformed section fragment is refused, naming it
+    Given a fragment "<name>" with "<text>"
+    And a fragment "137-testspec.md" with "- A Person — A change."
+    Then the check should fail with "<problem>"
+    And stamping on "2026-12-18" should be refused with "<problem>"
+
+    Examples:
+      | name               | text                              | problem                                                                                                   |
+      | 137-testspec-42.md | A run. All pass.                  | docs/specs/changes/137-testspec-42.md: expected a paragraph "**<title>.** <text>" (no date: the stamp adds it) |
+      | 137-testspec-42.md | **A run.**                        | docs/specs/changes/137-testspec-42.md: expected a paragraph "**<title>.** <text>" (no date: the stamp adds it) |
+      | 137-testspec-42.md | **A run, 2026-12-18.** All pass.  | docs/specs/changes/137-testspec-42.md: no date in a fragment; the stamp adds it                           |
+      | 137-devspec-42.md  | **A run.** All pass.              | docs/specs/changes/137-devspec-42.md: no section fragments for "devspec-42" (testspec-42)                 |
 
   Scenario: The step files counted for each run are those Jest lists
     Then the step files this repository's settings count for "npm test" and "npm run test:db" should be those Jest lists
@@ -206,7 +265,7 @@ Feature: The spec documents' numbers, set at merge by script (Git Issue #137)
     Then it should exit 1 printing "docs/specs/changes/137-devspec.md: not stamped; a pull request into main carries no fragment (run npm run specs:stamp on the branch before it merges into develop)"
 
   Scenario: --require-stamped checks the counts even with a TESTSPEC fragment pending
-    Given a feature file "src/b/__tests__/b.service.feature" with 2 scenarios
+    Given a feature file "src/b/__tests__/b.service.feature" with 2 scenarios and a row in section 3
     And a fragment "137-testspec.md" with "- A Person — A change."
     When "npm run specs" is run with "check --require-stamped"
     Then it should exit 1 printing "count \"Scenario lines\": written \"3, of which 1"
@@ -238,8 +297,8 @@ Feature: The spec documents' numbers, set at merge by script (Git Issue #137)
 
   Scenario: Two branches that each change the DEVSPEC and the TESTSPEC merge one after the other with no conflict
     Given the repository is committed in git as "develop"
-    And branch "140-one" from "develop" changes section 1 of the DEVSPEC and the TESTSPEC, adds a feature file and fragments
-    And branch "141-two" from "develop" changes section 2 of the DEVSPEC and the TESTSPEC, adds a feature file and fragments
+    And branch "140-one" from "develop" changes section 1 of the DEVSPEC and the TESTSPEC, adds a feature file with its row in section 3 and fragments, a section 42 entry among them
+    And branch "141-two" from "develop" changes section 2 of the DEVSPEC and the TESTSPEC, adds a feature file with its row in section 4 and fragments, a section 42 entry among them
     When "140-one" merges "develop", is stamped on "2026-12-18" and merges into "develop"
     And "141-two" merges "develop", is stamped on "2026-12-19" and merges into "develop"
     Then no merge should have had a conflict
@@ -252,6 +311,18 @@ Feature: The spec documents' numbers, set at merge by script (Git Issue #137)
       """
     And "docs/specs/DEVSPEC.md" should have the line "Section 1 was changed by issue 140."
     And "docs/specs/DEVSPEC.md" should have the line "Section 2 was changed by issue 141."
+    And "docs/specs/TESTSPEC.md" should have the line "| `src/b140/__tests__/b.service.feature` | 1 | test |"
+    And "docs/specs/TESTSPEC.md" should have the line "## 3. Feature files · 3 scenarios [auto]"
+    And "docs/specs/TESTSPEC.md" should have the line "| `src/b141/__tests__/b.service.feature` | 1 | test |"
+    And "docs/specs/TESTSPEC.md" should have the line "## 4. More feature files · 2 scenarios [auto]"
+    And section 42 of "docs/specs/TESTSPEC.md" should begin with:
+      """
+      **The full gates of issue 141, 2026-12-19.** All pass.
+
+      **The full gates of issue 140, 2026-12-18.** All pass.
+
+      **An earlier run, 2026-12-17.** All pass.
+      """
     And "docs/specs/PRD.md" should have the line "**Trace targets:** DEVSPEC v0.36 · UISPEC v0.1 · TESTSPEC v0.38"
     And no fragment should be left
     And the check should pass
