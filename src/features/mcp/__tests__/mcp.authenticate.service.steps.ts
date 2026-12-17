@@ -14,9 +14,10 @@ defineFeature(feature, (test) => {
     ctx = await registry.authenticate({ get: () => 'Bearer crmcp_x' }, { publicBase });
   };
 
-  test('A principal becomes a context carrying the public base and the lowercased owner key', ({ given, when, then }) => {
+  test("A principal becomes a context carrying the public base, the lowercased owner key and the owner's role", ({ given, when, then, and }) => {
     given(/^a resolver that answers an "(upload|edit)" token "(.*)" owned by "(.*)"$/, (permission: 'upload' | 'edit', tokenId: string, email: string) => {
-      resolvePrincipal = () => Promise.resolve({ tokenId, permission, user: { id: 'c2000000-0000-4000-8000-000000000001', email, role: 'user', credential: 'bearer' } });
+      resolvePrincipal = () =>
+        Promise.resolve({ tokenId, permission, user: { id: 'c2000000-0000-4000-8000-000000000001', email, role: 'user', credential: 'bearer' }, ownerRole: 'admin' });
     });
     when(/^I authenticate with the public base "(.*)"$/, authenticate);
     then(
@@ -25,6 +26,9 @@ defineFeature(feature, (test) => {
         expect(ctx).toMatchObject({ tokenId, permission, publicBase, ownerKey, role: 'user' });
       },
     );
+    and(/^the context should have the capped role "(.*)" and the owner role "(.*)"$/, (role: string, ownerRole: string) => {
+      expect(ctx).toMatchObject({ role, ownerRole });
+    });
   });
 
   test('A resolver that answers nothing refuses the request', ({ given, when, then }) => {

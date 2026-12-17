@@ -171,7 +171,7 @@ export const appSummaryOutputSchema = z.object({
 });
 
 /** A problem found when a schema was checked. */
-const problemOutputSchema = z.object({
+export const problemOutputSchema = z.object({
   code: z.string(),
   severity: z.string(),
   message: z.string(),

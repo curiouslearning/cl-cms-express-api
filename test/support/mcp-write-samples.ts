@@ -1,4 +1,4 @@
-import { FTM_APP_ID, ftmEnglishStarterFixture } from '@/features/apps';
+import { FTM_APP_ID, ftmDefinitionFixture, ftmEnglishStarterFixture, ftmSchemaFixture } from '@/features/apps';
 
 /**
  * One valid call per write tool, in an order that satisfies their dependencies, for scenarios that run every registered
@@ -59,5 +59,18 @@ export const WRITE_SAMPLES: readonly WriteSample[] = [
   { tool: 'language_apps_set_title', input: { language: 'en', appKey: 'crwp:the-cat', title: 'MCP sample' } },
   { tool: 'language_apps_set_order', input: { language: 'en', appKeys: ['crwp:the-cat', 'ftm'] } },
   { tool: 'language_apps_reset', input: { language: 'en', appKey: 'crwp:the-cat' } },
+  // The admin tools (Git Issue #113): an app of their own, so the seeded FTM app is not changed.
+  { tool: 'apps_create', input: { name: 'MCP sample app', url: 'https://games.example.org/mcp-sample' }, remember: { name: 'adminApp', field: 'id' } },
+  { tool: 'apps_update', input: { appId: '$adminApp', engineSlug: 'crwp' } },
+  { tool: 'apps_check_schema', input: { appId: '$adminApp', definition: ftmDefinitionFixture() } },
+  { tool: 'apps_import_schema', input: { appId: '$adminApp', from: 'upload', schema: ftmSchemaFixture() } },
+  { tool: 'apps_save_schema_version', input: { appId: '$adminApp', definition: ftmDefinitionFixture(), baseRevision: null } },
+  { tool: 'apps_activate_schema_version', input: { appId: '$adminApp', revision: 1 } },
+  { tool: 'apps_delete', input: { appId: '$adminApp' } },
+  // A book's lists, so the engines' own lists (ftm's draft, crwp's none) are not changed.
+  { tool: 'requirements_dry_run', input: { engineSlug: 'crwp', coreSlug: 'the-cat', language: 'en', rules: [] } },
+  { tool: 'requirements_save', input: { engineSlug: 'crwp', coreSlug: 'the-cat', note: 'MCP sample', rules: [] } },
+  { tool: 'requirements_import', input: { engineSlug: 'crwp', coreSlug: 'the-cat', file: { formatVersion: 1, rules: [] } } },
+  { tool: 'requirements_activate', input: { engineSlug: 'crwp', coreSlug: 'the-cat', revision: 1 } },
 ];
 export const SAMPLE_UPLOADS: readonly string[] = [MPEG, PNG];

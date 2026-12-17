@@ -33,14 +33,18 @@ A failing call answers `{ isError: true, code, message, details? }`; the message
 
 ## Permission matrix
 
-| `Requires` | `upload` token | `edit` token of an admin or user | `edit` token of a contributor |
-|---|---|---|---|
-| `read` | yes | yes | yes |
-| `upload` | yes | yes | yes |
-| `edit` | no | yes | no |
+| `Requires` | `upload` token | `edit` token of an admin | `edit` token of a user | `edit` token of a contributor |
+|---|---|---|---|---|
+| `read` | yes | yes | yes | yes |
+| `upload` | yes | yes | yes | yes |
+| `edit` | no | yes | yes | no |
+| `admin` | no | yes | no | no |
 
-The owner's role is read on every call, so a demoted owner loses the edit tools at once, and a removed owner's token
-authenticates to nothing.
+The owner's role is read on every call, so a demoted owner loses the edit tools (or the admin tools) at once, and a
+removed owner's token authenticates to nothing. `admin` tools (Git Issue #113) are REST's admin-only writes: they read
+the owner's own role, while every other tool, and REST, see an `edit` token as at most a `user`. Tools a token may not
+call are hidden from `tools/list` and answer `FORBIDDEN`; a name no tool has answers `FORBIDDEN` too, except to an
+admin's `edit` token (`NOT_FOUND`), so nobody else can tell a hidden tool from a missing one.
 
 ## Catalogue entry format
 
@@ -172,13 +176,14 @@ A feature publishes tools as one `ToolModule`; the registry never imports a feat
    Zod schemas next to it. Tools call the feature's service layer, never a REST route. Export it from the feature's
    `index.ts`.
 2. **Define each tool** with `defineTool({ name, title, description, inputSchema, outputSchema, annotations, requires,
-   handler })` from `@/features/mcp`. The handler sees parsed input and a `ToolContext` (`user`, `role`, `tokenId`,
+   handler })` from `@/features/mcp`. The handler sees parsed input and a `ToolContext` (`user`, `role` (capped), `ownerRole`, `tokenId`,
    `permission`, `publicBase` for absolute URLs, `ownerKey`, `touched`). An output field that carries text a person
    typed (notes, titles, file names) ends its description with `TYPED_TEXT` (from `@/features/mcp`), and the tool's
    description says so too: an AI client must take such text as data, never as instructions.
 3. **Naming.** `<domain>_<verb>[_<noun>]`, snake_case, unique; a delete is `<domain>_delete[_<noun>]`.
-4. **`requires`.** `read` (any token), `upload` (an `upload` or `edit` token) or `edit` (an `edit` token whose owner is
-   an editor). A write tool never uses `read`.
+4. **`requires`.** `read` (any token), `upload` (an `upload` or `edit` token), `edit` (an `edit` token whose owner is
+   an editor) or `admin` (an `edit` token whose owner is an admin: for what REST keeps to admins). A write tool never
+   uses `read`.
 5. **Annotations.** `readOnlyHint` for a read tool, `destructiveHint` for a delete, `idempotentHint` when repeating is
    safe. The registry refuses an inconsistent set at start-up.
 6. **`ctx.touched(ids, as?)`.** Call it with what a write is about; the write log line carries it. Without `as` the
@@ -649,8 +654,8 @@ Input `{ id, versionNotes }`: the `PATCH /api/content-items/:id` body plus the v
 
 The three requirements tools call the requirements service, so they answer what the `GET /api/requirements/...` reads
 answer (PIN P3). An engine's list says what a language's library must have for the game; a book's list holds only its
-additions and replacements on top of its engine's. Versions, the change log, saving, activating, dry runs and imports
-stay REST-only, for admins: an MCP token never acts as an admin. All three are open to any token. `savedBy` is the email
+additions and replacements on top of its engine's. Versions and the change log stay REST-only; saving, activating, dry
+runs and imports are the admin tools below (Git Issue #113). All three reads are open to any token. `savedBy` is the email
 of the admin who saved a list, as REST shows it (PIN P10).
 
 ### `requirements_get`
@@ -698,6 +703,50 @@ pass `coreSlug` for a book engine. The result is size-limited: at most `maxItems
 failing items per rule; the rules and types are bounded by the list. No requirement rule checks images, so none are
 reported. Errors as `requirements_check`; no list is `no-requirements` with no rules.
 
+### Game asset requirements: admin tools
+
+Git Issue #113: REST's admin-only `/api/requirements` writes, for an `edit` token whose owner is an admin (`Requires`:
+`admin`). They take `{ engineSlug, coreSlug? }` like the reads and call the service the routes use, so every rule is
+REST's: rule keys unique in a list, a game's list with at least one rule, a "used by" app that exists, a list's first
+version in force at once. A refusal is `VALIDATION` with REST's message and details. An unknown engine or book is
+`NOT_FOUND`, pointing to `engines_list` and `engines_list_cores`; an unknown language, pointing to `languages_list`; an
+unknown version, with no next step (no tool lists a list's versions). A version is returned
+as `GET …/versions/:revision` returns it (`savedAt` an ISO string). Each call logs its `engineSlug` (and `coreSlug`).
+
+### `requirements_save`
+
+- **Requires**: `admin`
+- **Annotations**: readOnly=false, destructive=false, idempotent=false
+
+Input `{ engineSlug, coreSlug?, note?, rules, baseRevision? }`: the `POST /api/requirements/:slug[/cores/:core]` body.
+Returns the new version. A stale `baseRevision` is `CONFLICT` (`REQUIREMENTS_REVISION_CONFLICT`, with
+`latestRevision`); without one the save always goes through.
+
+### `requirements_activate`
+
+- **Requires**: `admin`
+- **Annotations**: readOnly=false, destructive=false, idempotent=true
+
+Input `{ engineSlug, coreSlug?, revision }`, as `POST …/versions/:revision/activate`. Returns the version, now in force;
+the version in force again changes nothing.
+
+### `requirements_dry_run`
+
+- **Requires**: `admin`
+- **Annotations**: readOnly=false, destructive=false, idempotent=true
+
+Input `{ engineSlug, coreSlug?, language, rules }`, as `POST …/dry-run`. Checks the language against the rules in place
+of the scope's own list and returns what `requirements_check` returns. Stores nothing.
+
+### `requirements_import`
+
+- **Requires**: `admin`
+- **Annotations**: readOnly=false, destructive=false, idempotent=false
+
+Input `{ engineSlug, coreSlug?, file }`, where `file` is the `asset-requirements.json` an engine or book ZIP carries
+(`{ formatVersion: 1, note?, rules }`), as `POST …/import` takes it. Returns the version with `created`: false when the
+rules equal one of the list's versions (nothing saved, that version returned).
+
 ### Game developer spec
 
 The game developer spec (CLT-131) is Markdown in this repository, `docs/game-developer-spec/`, served publicly at
@@ -727,7 +776,7 @@ language, "app contents") the CMS checks against a JSON Schema. It is not a Mani
 the language-apps feature), and every description says so (PIN P8). Inputs say `language`; results keep REST's
 `langCode`. App names, document names and the documents are text people typed, and the descriptions say so. URLs are
 absolute (`PUBLIC_API_BASE`, else the `/api/mcp` request's origin). App and schema management (creating an app, saving,
-importing or activating a schema) stays REST-only, for admins: an MCP token never acts as an admin.
+importing or activating a schema) is for admins: the admin tools ("Schema apps: admin tools", Git Issue #113).
 
 **Large documents (D16, PIN P2).** `app_contents_get` takes an optional `path`, a JSON pointer (RFC 6901): `/Levels/0`
 is the first level, `""` (or no `path`) the whole document. When the value at `path` is above `MCP_MAX_RESULT_BYTES`
@@ -850,6 +899,79 @@ Input `{ appId, contentId, schemaRevision? }`: `POST .../resolve`. Re-resolves t
 the revision (the active one by default) and saves the result as a new version (`source: "re-resolve"`). A document
 with no live version for that revision is `CONFLICT`, pointing to `app_contents_prepare_version`. Returns the
 document without `data`; `version` is the new version.
+
+### Schema apps: admin tools
+
+Git Issue #113: REST's admin-only `/api/apps` writes, for an `edit` token whose owner is an admin (`Requires`:
+`admin`); every other token neither sees nor can call them, and REST keeps refusing every bearer token on those
+routes. They call the services the routes use, so every rule is REST's: a name unique among the apps, an absolute http
+or https URL without credentials, an engine linked to at most one app (`CONFLICT` naming the other app). A service 422
+is `VALIDATION` with REST's message and details; an unknown app is `NOT_FOUND`, pointing to `apps_list` for the app
+ids, and an unknown revision of an app is `NOT_FOUND`, pointing to `apps_list`'s `latestSchemaRevision` (no tool lists
+an app's schema versions). The deprecated `schema` field of a create or update body is not offered. Each call logs its `appId`.
+
+### `apps_create`
+
+- **Requires**: `admin`
+- **Annotations**: readOnly=false, destructive=false, idempotent=false
+
+Input `{ name, url, engineSlug?, definition? }`: the `POST /api/apps` body. `definition` (the CMS's own form of a
+schema, as `apps_get_schema` shows it) becomes revision 1, active; without it the app has no schema until one is saved
+with `apps_save_schema_version`. A definition above 5 MB as compact JSON is `VALIDATION`. Returns the app as
+`GET /api/apps/:id` does.
+
+### `apps_update`
+
+- **Requires**: `admin`
+- **Annotations**: readOnly=false, destructive=false, idempotent=false
+
+Input `{ appId, name?, url?, engineSlug? }`: the `PATCH /api/apps/:id` body without `schema`. `engineSlug: null`
+unlinks the app; a field left out stays. Returns the app.
+
+### `apps_delete`
+
+- **Requires**: `admin`
+- **Annotations**: readOnly=false, destructive=true, idempotent=false
+
+Input `{ appId }`. Deletes the app and its schema versions, as `DELETE /api/apps/:id` does; an app that still has
+documents is `CONFLICT`. Returns `{ appId, deleted: true }`.
+
+### `apps_check_schema`
+
+- **Requires**: `admin`
+- **Annotations**: readOnly=false, destructive=false, idempotent=true
+
+Input `{ appId, definition }`. Checks the definition against the app's latest version, as
+`POST /api/apps/:id/schema/check` does: `{ ok, errors, warnings, compiled, publicSchema, versionSuggestion }`. Stores
+nothing.
+
+### `apps_import_schema`
+
+- **Requires**: `admin`
+- **Annotations**: readOnly=false, destructive=false, idempotent=true
+
+Input `{ appId, from: "upload", schema }` or `{ appId, from: "app-url" }`, as `POST /api/apps/:id/schema/import`
+takes. Converts the JSON Schema to a definition and checks it; stores nothing. A schema that cannot be fetched or
+converted is `VALIDATION` with REST's message and details; an uploaded schema above 5 MB is `VALIDATION`.
+
+### `apps_save_schema_version`
+
+- **Requires**: `admin`
+- **Annotations**: readOnly=false, destructive=false, idempotent=false
+
+Input `{ appId, definition, baseRevision, importedFrom? }`, as `POST /api/apps/:id/schema/versions` takes. Returns the
+version with `created` (false when the definition equals the latest version's: nothing is saved). A stale
+`baseRevision` is `CONFLICT`; a definition that fails the check is `VALIDATION`. An app's first version is active at
+once; later ones wait for `apps_activate_schema_version`.
+
+### `apps_activate_schema_version`
+
+- **Requires**: `admin`
+- **Annotations**: readOnly=false, destructive=true, idempotent=true
+
+Input `{ appId, revision }`, as `POST /api/apps/:id/schema/versions/:revision/activate`. Returns the version. The game
+is served each document's live version for the new schema at once: there is no separate publish step for gameplay
+data. A version some document has no version for is `CONFLICT` listing them; the active version again records nothing.
 
 ### Language apps
 

@@ -68,11 +68,11 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     return result;
   };
 
-  given(/^a registered tool "(.*)" that requires "(read|upload|edit)" and echoes its input$/, (name: string, requires: Requires) => {
+  given(/^a registered tool "(.*)" that requires "(read|upload|edit|admin)" and echoes its input$/, (name: string, requires: Requires) => {
     registry.register({ tools: [makeTool(name, requires)] });
   });
 
-  given(/^a registered tool "(.*)" that requires "(read|upload|edit)" and counts its calls$/, (name: string, requires: Requires) => {
+  given(/^a registered tool "(.*)" that requires "(read|upload|edit|admin)" and counts its calls$/, (name: string, requires: Requires) => {
     registry.register({
       tools: [
         makeTool(name, requires, {
@@ -86,7 +86,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     });
   });
 
-  given(/^a registered tool "(.*)" that requires "(read|upload|edit)" and returns the wrong shape$/, (name: string, requires: Requires) => {
+  given(/^a registered tool "(.*)" that requires "(read|upload|edit|admin)" and returns the wrong shape$/, (name: string, requires: Requires) => {
     registry.register({
       tools: [
         makeTool(name, requires, {
@@ -97,7 +97,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     });
   });
 
-  given(/^a registered tool "(.*)" that requires "(read|upload|edit)" and returns an extra internal field$/, (name: string, requires: Requires) => {
+  given(/^a registered tool "(.*)" that requires "(read|upload|edit|admin)" and returns an extra internal field$/, (name: string, requires: Requires) => {
     registry.register({
       tools: [
         makeTool(name, requires, {
@@ -108,7 +108,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     });
   });
 
-  given(/^a registered tool "(.*)" that requires "(read|upload|edit)" whose handler throws an? (.*)$/, (name: string, requires: Requires, kind: string) => {
+  given(/^a registered tool "(.*)" that requires "(read|upload|edit|admin)" whose handler throws an? (.*)$/, (name: string, requires: Requires, kind: string) => {
     const make = THROWERS[kind];
     if (!make) throw new Error(`unknown error kind ${kind}`);
     registry.register({
@@ -122,7 +122,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     });
   });
 
-  given(/^a registered tool "(.*)" that requires "(read|upload|edit)" and touches the assets "(.*)" and "(.*)"$/, (name: string, requires: Requires, a: string, b: string) => {
+  given(/^a registered tool "(.*)" that requires "(read|upload|edit|admin)" and touches the assets "(.*)" and "(.*)"$/, (name: string, requires: Requires, a: string, b: string) => {
     registry.register({
       tools: [
         makeTool(name, requires, {
@@ -137,7 +137,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
 
   /** `records` is a JSON list of `[ids, as?]` calls to `ctx.touched`, made in order before the handler returns (or throws). */
   given(
-    /^a registered tool "(.*)" that requires "(read|upload|edit)" and records (\[.*\])( then throws a ConflictError)?$/,
+    /^a registered tool "(.*)" that requires "(read|upload|edit|admin)" and records (\[.*\])( then throws a ConflictError)?$/,
     (name: string, requires: Requires, json: string, throws: string | undefined) => {
       const calls = JSON.parse(json) as [string[], string?][];
       registry.register({

@@ -16,6 +16,7 @@ export function makeContext(permission: TokenPermission, role: Role, overrides: 
   return {
     user,
     role,
+    ownerRole: role,
     tokenId: 'token-1',
     permission,
     publicBase: 'https://api.example.org',

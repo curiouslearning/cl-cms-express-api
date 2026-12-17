@@ -1,6 +1,6 @@
 Feature: Requirements read tools: a game's list in force and its check in one language (CLT-159, PIN P3)
   The two tools call the requirements service, so they answer what the REST reads answer. Saving, activating, dry runs
-  and imports stay REST-only, for admins: an MCP token never acts as an admin. In the mock data Feed The Monster (ftm)
+  and imports are admin tools (requirements.write.mcp.feature, Git Issue #113). In the mock data Feed The Monster (ftm)
   has its built-in draft list and Curious Reader (crwp) has none until an admin saves one.
 
   @tool:requirements_get
