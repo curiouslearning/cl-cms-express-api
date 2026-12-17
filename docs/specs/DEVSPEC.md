@@ -1,11 +1,11 @@
 # DEVSPEC — Curious Learning CMS (API)
 
-**Status:** v0.29 (syllable and sentence references) · **Last updated:** 2026-12-17
-**Trace targets:** PRD v0.21 (R-01…R-53) · UISPEC v0.1 · TESTSPEC v0.31
+**Status:** v0.33 (syllable and sentence references, after `develop`'s v0.30; v0.31 and v0.32 are held by other open work) · **Last updated:** 2026-12-17
+**Trace targets:** PRD v0.21 (R-01…R-53) · UISPEC v0.1 · TESTSPEC v0.35
 
 This document is the source of truth for how the CMS API (`cl-cms-express-api`) behaves: its stack, configuration,
 access model, stored data, every feature's routes and rules, the formats outside systems depend on, and how it is
-built and deployed. Why the product exists and the requirement ids (R-01 to R-51) are in the PRD; what staff see is in
+built and deployed. Why the product exists and the requirement ids (R-01 to R-53) are in the PRD; what staff see is in
 the UISPEC; how each rule is checked is in the TESTSPEC.
 
 Written from reading the code at `934e6fe` (`main`); not checked by running the app, except where a section says so.
@@ -1949,11 +1949,16 @@ From `.github/workflows/ci.yml`, `.github/workflows/dev.yml`, `scripts/ci/`, `Do
 | Job | Does |
 |---|---|
 | `gates` | `npm ci`, `npm run lint`, `npm run typecheck`, `npm run test:coverage` (80% threshold, JUnit and coverage uploaded 14 days), `scripts/ci/boot-check.sh` (below), `docker build` (not pushed) |
-| `test-db` | `npm run test:db` against a `postgres:16.14` service container |
+| `test-db-shard` | Four jobs (matrix `shard` 1 to 4, checks `test-db (shard i/4)`), each with its own `postgres:16.14` service container: `npm run test:db -- --shard="$SHARD/4" --coverageThreshold='{}'` (Jest's shard `i` of 4, threshold off), then its `coverage/db/coverage-final.json` uploaded as `test-db-coverage-<i>` (3 days; a later re-run of `test-db` alone fails for want of reports, so re-run all jobs) |
+| `test-db` | The Postgres result. Needs `test-db-shard` and always runs, even in a cancelled run; fails unless every shard succeeded (a skipped job, for a failed need or a cancelled run, would read as passing); downloads the four reports and runs `npm run test:db:merge-coverage -- coverage/db-shards 4` (`scripts/merge-db-coverage.ts`: exactly four reports, merged with `istanbul-lib-coverage`, the 80% global threshold read from `jest.db.config.ts`); the merged report uploaded as `test-db-coverage` (14 days) |
 | `ci-scripts` | `bash -n` and `shellcheck` on `scripts/ci/*.sh` |
 | `workflows` | `actionlint` and `zizmor` on `.github` |
 
-Pull requests into `develop` run the same four checks as pull requests into `main`. The four must be green
+The Postgres suite was one `test-db` job until Git Issue #131 split it (it set the wait: median 21 minutes for 143
+files run one at a time). Local `npm run test:db` is unchanged: one run with the threshold on.
+
+Pull requests into `develop` run the same four checks as pull requests into `main` (`test-db` standing for its four
+shards). The four must be green
 before a merge into either branch (constitution, Development Workflow; Git Issue #38). GitHub does not enforce this
 today: neither `main` nor `develop` has branch protection. Nothing is published or deployed from a pull request or from `develop`:
 the jobs of 34.2 run only on a push to `main`. Actions are pinned by commit; workflow permissions default to none.
@@ -2244,6 +2249,10 @@ session-only is an open question for the product owner (review of pull request #
 - 2026-12-17 — George Dzavashvili — Review of pull request #129 (Git Issue #113): 28.5 marks `apps_activate_schema_version` destructive and idempotent and `requirements_activate` idempotent, 28.4 says how the admin tools fit a `NOT_FOUND`'s next step to what was not found, and 6.4 says a deactivated owner's token is refused before any tool runs.
 - 2026-12-17 — George Dzavashvili — Manifests in the API, pull request 1 (Git Issue #121, `specs/121-manifests-api`): new section 39 (`game-manifests`: tables, rules, routes, error codes, the start-up change-over, the two MCP read tools); tables `game_manifests`, `game_manifest_entries` and `revisions.manifests` in 8.2, migration `0036_game-manifests` in 33, the mount in 6.2, 56 error codes in 7.2, `pinned-version-missing` in 21.2, the language create and delete in 12.2, the start-up step in 5.1, 69 tools in 28.2 and 28.5 (with #113's 67 after merging `develop`), the copy leaving the new tables behind for now in 33.1; Publish does not read manifests yet; v0.28, one above `develop`'s v0.27 (#129); trace targets PRD v0.20 and TESTSPEC v0.30.
 - 2026-12-17 — George Dzavashvili — Review of pull request #130 (Git Issue #121): section 39 adds the release gate (no release of `develop` to `main` between the two pull requests; the second rebuilds the untouched language manifests first), checks a manifest's games in one call that reads the library once (`checkApps`, `checkLimit`; 22 gains `checkMany`), refuses a game listed twice and tells the insert's unique keys apart, reads the language manifests in one query at start-up and keeps one another instance made, and names the edit-token question; still v0.28.
+- 2026-12-17 — George Dzavashvili — Postgres tests in four shards (Git Issue #131, `specs/131-shard-test-db`): 34.1's `test-db` row becomes `test-db-shard` (four Jest shards, each with its own Postgres service, threshold off) and `test-db` (needs every shard, merges their coverage with `npm run test:db:merge-coverage` and applies the 80% threshold of `jest.db.config.ts`); trace target TESTSPEC v0.32.
+- 2026-12-17 — George Dzavashvili — Merge of `develop` (Git Issue #121, manifests in the API part 1, pull request #130) into the Postgres shards branch (Git Issue #131): both sides' changes kept (section 39 and its rows of #121; 34.1's `test-db-shard` and `test-db` of #131); v0.30, above `develop`'s v0.28; the trace targets cite PRD v0.20 and TESTSPEC v0.32.
+- 2026-12-17 — George Dzavashvili — Review of pull request #135 (Git Issue #131): 34.1's `test-db` always runs, even in a cancelled run, and the shards keep their reports 3 days; the trace targets cite PRD v0.20 and TESTSPEC v0.32; still v0.30, which follows v0.28 because v0.29 is pull request #134's.
 - 2026-12-17 — George Dzavashvili — Syllable and sentence references (Git Issue #114, `specs/114-reference-kinds`): section 19 adds the reference kinds `syllable` and `sentence` and the reserved definitions `cms-syllable` and `cms-sentence`, resolved through a projector the library owns; 14 adds their public audio routes, the projection and the `FOR SHARE` lock; 6 and 32 name the new public paths and the audio that reaches games at once; 22 puts referenced syllables and sentences in the asset set; no migration; v0.29 (v0.28 is taken by the work of #121).
 - 2026-12-17 — George Dzavashvili — Review of pull request #134 (Git Issue #114): 14 says the reference-guard contract covers syllables and sentences on both data sources, 19 says the composed reference port refuses a kind outside `REFERENCE_KINDS` by name before asking either owner, and that `cms-public-defs.json` holds ftm-cms's four definitions plus this API's two; stays v0.29.
 - 2026-12-17 — George Dzavashvili — Merge of `develop` (`2517861`, Git Issue #121 part 1, pull request #130) into the syllable and sentence references branch (Git Issue #114): both sides' changes kept (section 39, migration `0036_game-manifests`, 69 tools and the rest of #121; sections 6, 14, 19, 22 and 32 of #114); the manifests code names pack kinds (`engine`, `core`, `lang`), not reference kinds, and its game checks (`checkMany`) leave the asset set's referenced types, syllables and sentences included, unchanged; stays v0.29, above `develop`'s v0.28; the trace targets cite PRD v0.21 (R-01…R-53) and TESTSPEC v0.31.
+- 2026-12-17 — George Dzavashvili — Merge of `develop` (`a779eb5`, Git Issue #131, Postgres tests in four shards, pull request #135) into the syllable and sentence references branch (Git Issue #114): both sides' changes kept (34.1's `test-db-shard` and `test-db` of #131; sections 6, 14, 19, 22 and 32 of #114); this branch's changes, written above as v0.29, now land as v0.33, because `develop` moved past them to v0.30 and v0.31 and v0.32 are held by other open work (#121 part 2); the trace targets cite PRD v0.21 (R-01…R-53) and TESTSPEC v0.35.

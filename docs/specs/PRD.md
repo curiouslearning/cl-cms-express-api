@@ -1,7 +1,7 @@
 # PRD — Curious Learning CMS
 
 **Status:** v0.21 (syllable and sentence references) · **Last updated:** 2026-12-17
-**Trace targets:** DEVSPEC v0.29 · UISPEC v0.1 · TESTSPEC v0.31
+**Trace targets:** DEVSPEC v0.33 · UISPEC v0.1 · TESTSPEC v0.35
 
 This document is the source of truth for why the Curious Learning CMS exists, who uses it and what it must do. It
 covers the whole product: the API (`cl-cms-express-api`) and the web app (`cl-cms-react-app`). Behaviour in detail is
@@ -344,3 +344,4 @@ The repos state no product KPIs (usage, publish frequency or similar). What they
 - 2026-12-17 — George Dzavashvili — Manifests in the API, pull request 1 (Git Issue #121): new R-52 (the manifest record) and R-53 (its games list with pinned versions), both partly built until Publish reads them, with their traceability rows; R-44 gains the start-up change-over and R-38 the manifest read tools (69 tools in section 5 after merging `develop` with #113's 67); v0.20, one above `develop`'s v0.19 (#129).
 - 2026-12-17 — George Dzavashvili — Syllable and sentence references (Git Issue #114): R-11 serves syllable and sentence recordings at public URLs for games, R-24 lists the five reference kinds and is partly built until the web app offers the new ones, and R-28's asset set includes the syllables and sentences live documents point at; v0.21 (v0.20 is taken by the work of #121).
 - 2026-12-17 — George Dzavashvili — Merge of `develop` (`2517861`, Git Issue #121 part 1, pull request #130) into the syllable and sentence references branch (Git Issue #114): both sides' changes kept (R-52, R-53, R-44, R-38 and 69 tools of #121; R-11, R-24 and R-28 of #114); stays v0.21, above `develop`'s v0.20; the trace targets cite DEVSPEC v0.29 and TESTSPEC v0.31.
+- 2026-12-17 — George Dzavashvili — Merge of `develop` (`a779eb5`, Git Issue #131, Postgres tests in four shards, pull request #135) into the syllable and sentence references branch (Git Issue #114): no requirement changes (#131 changes CI only); stays v0.21, above `develop`'s v0.20; the trace targets cite DEVSPEC v0.33 and TESTSPEC v0.35, where this branch's changes now land because `develop` moved past v0.29 and v0.31.

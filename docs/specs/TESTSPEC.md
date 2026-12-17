@@ -1,7 +1,7 @@
 # TESTSPEC — Curious Learning CMS (API)
 
-**Status:** v0.31 (syllable and sentence references) · **Last updated:** 2026-12-17
-**Trace targets:** PRD v0.21 · DEVSPEC v0.29 · UISPEC v0.1
+**Status:** v0.35 (syllable and sentence references, after `develop`'s v0.32; v0.33 and v0.34 are held by other open work) · **Last updated:** 2026-12-17
+**Trace targets:** PRD v0.21 · DEVSPEC v0.33 · UISPEC v0.1
 
 This document is the source of truth for how the API's requirements are checked: which tests exist, where they live,
 how to run them, which requirement (R-01 to R-53, defined in the PRD) each test group checks, which checks are done by
@@ -18,11 +18,14 @@ Home page summary (Git Issue #111, 2026-12-16) added two feature files, counted 
 and 45). The users list with deactivated users (Git Issue #117, 2026-12-16) added scenarios to two feature files,
 counted the same way (sections 1, 8 and 42). The MCP admin tools (Git Issue #113, 2026-12-16) added two feature files
 and scenarios to two more, counted the same way on `113-mcp-admin-tools` (sections 1, 18, 19, 27 and 42); the review
-of its pull request #129 (2026-12-17) added scenarios to three of them, counted the same way. Syllable and sentence
+of its pull request #129 (2026-12-17) added scenarios to three of them, counted the same way. The Postgres tests in
+four shards (Git Issue #131, 2026-12-17) added one feature file and scenarios to another, counted the same way on
+`131-shard-test-db` (sections 1, 4, 5, 6, 35, 42 and 43); the review of its pull request #135 added scenarios to the
+first, counted the same way. Syllable and sentence
 references (Git Issue #114, 2026-12-17) added three feature files and scenarios to four more, counted the same way on
 `114-reference-kinds` (sections 1, 13, 18, 20, 39 and 42); the review of its pull request #134 (2026-12-17) added one
-feature file and rewrote one, counted the same way (sections 1, 18, 33, 39 and 42). The merge of `develop` with Manifests in the API (Git Issue #121) into `114-reference-kinds` (2026-12-17) was
-recounted the same way on the merged tree (sections 1 and 20).
+feature file and rewrote one, counted the same way (sections 1, 18, 33, 39 and 42). The merges of `develop` into `114-reference-kinds` (2026-12-17), with Manifests in the API (Git Issue #121) and then the
+Postgres tests in four shards (Git Issue #131), were recounted the same way on the merged tree (sections 1, 20 and 42).
 
 ---
 
@@ -32,11 +35,11 @@ recounted the same way on the merged tree (sections 1 and 20).
 |---|---|
 | Test runner | Jest 30 with `ts-jest`, scenarios written in Gherkin and bound with `jest-cucumber` 4 |
 | HTTP driver | `supertest` against the whole Express app (`createAppWithCms` in `src/app.ts`) |
-| Feature files | 280 (`src/**/__tests__/*.feature`; none under `test/`): 266, plus 2 from Git Issue #111, plus 2 from Git Issue #113, plus 6 from Git Issue #121, plus 4 from Git Issue #114 (one from the review of pull request #134) |
-| Scenario lines | 3154 (2967 on `develop` at `9d981a3`, plus 2 from Git Issue #110: two scenarios replace one, and one outline of 9 rows; plus 24 from Git Issue #111; plus 10 from Git Issue #117; none from Git Issue #71, which rewrote one; 3047 with the 44 of Git Issue #113; 3131 with the 84 of Git Issue #121, its review included; 3154 with the 23 of Git Issue #114, the review of pull request #134 included), of which 441 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
-| Step files | 307 `*.steps.ts`: 266 run in `npm test`, 148 run in `npm run test:db` (some run in both) |
+| Feature files | 281 (`src/**/__tests__/*.feature`; none under `test/`): 266, plus 2 from Git Issue #111, plus 2 from Git Issue #113, plus 6 from Git Issue #121, plus 1 from Git Issue #131, plus 4 from Git Issue #114 (one from the review of pull request #134) |
+| Scenario lines | 3167 (2967 on `develop` at `9d981a3`, plus 2 from Git Issue #110: two scenarios replace one, and one outline of 9 rows; plus 24 from Git Issue #111; plus 10 from Git Issue #117; none from Git Issue #71, which rewrote one; 3047 with the 44 of Git Issue #113; 3131 with the 84 of Git Issue #121, its review included; 3144 with the 13 of Git Issue #131, the review of its pull request #135 included; 3167 with the 23 of Git Issue #114, the review of pull request #134 included), of which 443 are `Scenario Outline` (437 before Git Issue #131 and Git Issue #114, which add 2 and 4) (each outline runs once per `Examples` row, so Jest reports more tests) |
+| Step files | 308 `*.steps.ts`: 267 run in `npm test`, 148 run in `npm run test:db` (some run in both) |
 | Coverage gate | 80% global branches, functions, lines and statements, in both `jest.config.ts` and `jest.db.config.ts` |
-| CI | `.github/workflows/ci.yml`: four check jobs `gates`, `test-db`, `ci-scripts`, `workflows` |
+| CI | `.github/workflows/ci.yml`: four checks `gates`, `test-db`, `ci-scripts`, `workflows`; `test-db` merges the four `test-db-shard` jobs (Git Issue #131) |
 
 Every test is a Gherkin scenario: Jest only picks up `*.steps.ts`, each loading its sibling `.feature`.
 
@@ -86,6 +89,7 @@ bucket or a real CDN; the isolation rules are in the constitution, Principle III
 | `npm test` | `jest` with `jest.config.ts`: every `*.steps.ts` except `*.db.steps.ts`, on mock repositories | nothing else: no database, no Docker, no network |
 | `npm run test:coverage` | the same, with coverage and the 80% threshold | as `npm test` |
 | `npm run test:db` | `jest --config jest.db.config.ts --runInBand --coverage`: every `*.db.steps.ts`, every step file under `src/shared/db/`, every `*.api.steps.ts` (API and MCP scenarios, `health.api.steps.ts` among them), on Postgres | `DATABASE_URL` (environment or `.env`, or the file named by `ENV_FILE`) pointing at a **local** Postgres 16 whose user may create and drop databases |
+| `npm run test:db:merge-coverage -- <dir> <n>` | `scripts/merge-db-coverage.ts`: merges the `n` shard reports (`coverage-final.json`) under `<dir>` into `<dir>/merged/`, prints the four totals and fails on another number of reports or a total below `jest.db.config.ts`'s threshold (CI's `test-db` job; Git Issue #131) | the reports |
 | `npm run typecheck` | `tsc --noEmit` (TypeScript strict) | as `npm test` |
 | `npm run lint` | `eslint .` with `typescript-eslint` `strictTypeChecked`, `no-explicit-any`, `consistent-type-imports` (`eslint.config.js`) | as `npm test` |
 | `npm run build` | typecheck, then the Vite SSR build to `dist/` | as `npm test` |
@@ -111,11 +115,20 @@ runs on `main` are never cancelled.
 | Job | Steps | Environment |
 |---|---|---|
 | `gates` | `npm ci`, `npm run lint`, `npm run typecheck`, `npm run test:coverage -- --ci` (JUnit and coverage kept 14 days as artifact `test-results`), `bash scripts/ci/boot-check.sh` (`npm run build`, then boots `dist/server.js` on the mock data source and requires 200 from `/health/live` and `/health/ready` and a clean SIGTERM exit; DEVSPEC 34.1), `docker build` of the image (not pushed) | Ubuntu 24.04, Node 22.23.3, no database |
-| `test-db` | `npm ci`, `npm run test:db` | service container `postgres:16.14` (pinned by digest), `DATABASE_URL=postgres://cms:…@localhost:5432/cms` |
+| `test-db-shard` | four jobs, `test-db (shard 1/4)` to `(shard 4/4)`: `npm ci`, `npm run test:db -- --shard="$SHARD/4" --coverageThreshold='{}'` (Jest's shard `i` of 4, coverage threshold off), its `coverage/db/coverage-final.json` kept 3 days as `test-db-coverage-<i>` (a later re-run of `test-db` alone finds fewer than four and fails: use "Re-run all jobs"); `fail-fast: false` | each its own service container `postgres:16.14` (pinned by digest), `DATABASE_URL=postgres://cms:…@localhost:5432/cms` |
+| `test-db` | needs `test-db-shard`, always runs, even in a cancelled run (a skipped job reads as a passing check): fails unless every shard succeeded, then `npm ci`, downloads the four reports and runs `npm run test:db:merge-coverage -- coverage/db-shards 4` (the 80% threshold on the merged coverage); the merged report kept 14 days as `test-db-coverage` | Ubuntu 24.04, Node 22.23.3, no database |
 | `ci-scripts` | `bash -n` and `shellcheck -x` on `scripts/ci/*.sh` (shellcheck installed pinned and checksum-verified by `scripts/ci/install-ci-tools.sh`) | none |
 | `workflows` | `actionlint` (runs shellcheck on every `run:` block) and `zizmor --offline --min-severity=low .github` | none |
 | `publish-image` | push to `main` only, after the four checks: build and push `api:<sha>` once | Environment `test`, keyless OIDC |
 | `request-test-deploy` | push to `main` only: open the pin pull request on cl-cms-infra-tofu | Environment `test` |
+
+Until Git Issue #131 the Postgres suite ran as one `test-db` job, which set the wait for a pull request (median 21
+minutes in the #80 audit, 143 files one at a time, against about 6.7 minutes for `gates`). Split in four, the
+expected wait is about 8 minutes: each shard about 6.5 to 7.5 minutes (about 1,118 s of tests split four ways, plus
+about 2 minutes of runner start, `npm ci`, global setup and compiling), then about 1 minute for `test-db`'s merge.
+That is an estimate from the audit, not a measurement: the shards' real times and the wait are to be measured on the
+first CI run of the pull request and recorded here, with the shards' balance (`--listTests` gives 36, 36, 36 and 35
+files).
 
 The four check jobs must be green before a merge into `main` or `develop` (constitution; Git Issue #38). GitHub does
 not enforce this today: neither branch has branch protection or a ruleset (checked with the GitHub API on 2026-12-14).
@@ -125,6 +138,10 @@ not enforce this today: neither branch has branch protection or a ruleset (check
 ## 6. Coverage threshold [auto]
 
 Both configs set `coverageThreshold: { global: { branches: 80, functions: 80, lines: 80, statements: 80 } }`.
+Locally `npm run test:db` checks it on its one run. In CI the threshold is global and no single shard meets it, so
+each `test-db-shard` job turns it off on the command line (`--coverageThreshold='{}'`) and `test-db` applies the
+same figures, read from `jest.db.config.ts`, to the merged reports (`npm run test:db:merge-coverage`; Git Issue
+#131). The merged totals are those of one unsharded run (section 42).
 
 | Suite | Measures | Excludes |
 |---|---|---|
@@ -654,19 +671,20 @@ schema table is neither moved nor left behind. `copy.db.feature` puts a row in e
 rollback, lock, one read snapshot, UTC reads) and the three commands end to end between two databases (with the
 export's typed-link warning and a verify refused for another `PUBLIC_API_BASE`), in `test:db` only.
 
-## 35. Runtime, container and CI scripts (R-40, R-44, R-45) · 61 scenarios in `src/shared/runtime/__tests__/` [auto]
+## 35. Runtime, container and CI scripts (R-40, R-44, R-45) · 74 scenarios in `src/shared/runtime/__tests__/` [auto]
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
 | `boot-check.service.feature` | 11 (1 outline) | test | R-45 |
 | `container.service.feature` | 7 | test | R-45, R-40 |
+| `coverage-merge.service.feature` | 11 (2 outlines) | test | R-45 |
 | `data-source.service.feature` | 5 | test | R-44 |
 | `deploy-scripts.service.feature` | 14 (2 outlines) | test | R-45 |
 | `env-file.service.feature` | 8 | test | R-45 |
 | `install.service.feature` | 2 (1 outline) | test | none (constitution: clean install without C++ build tools) |
 | `shutdown.service.feature` | 6 | test | R-45 |
 | `vm-env.service.feature` | 2 | test | R-45 |
-| `workflows.service.feature` | 6 | test | R-45 |
+| `workflows.service.feature` | 8 | test | R-45 |
 
 `deploy-scripts.service.feature` runs `scripts/ci/publish-image.sh`, `publish-image-once.sh` and
 `request-test-deploy.sh` under bash with stand-in commands. `boot-check.service.feature` runs
@@ -677,7 +695,16 @@ an unclean shutdown, invalid settings and a port above 65535. The real boot runs
 (section 40).
 `workflows.service.feature` reads `.github/workflows/*.yml` (`ci.yml` runs on pull requests into `main` and `develop`
 and on push to `main`, publish only on push to `main` after every check, keyless,
-`dev.yml` fails closed, `gates` runs the boot check instead of a plain build). `container.service.feature` reads the `Dockerfile` and `.dockerignore`; it does not build the
+`dev.yml` fails closed, `gates` runs the boot check instead of a plain build, and since Git Issue #131 the Postgres
+tests run as the matrix `test-db-shard` over shards 1 to 4, each with its own `postgres:16.14` service, its shard
+passed to Jest with the threshold off and its report kept 3 days, while `test-db` needs the shards, always runs,
+fails first unless every shard succeeded and runs the merge for 4 reports). `coverage-merge.service.feature` checks
+`scripts/coverage-merge.ts` with reports it writes: two shards' reports of the same file add up, a total at the
+threshold passes, totals below it fail naming each metric, a file one shard never loaded (all zeros) counts as covered
+when another shard covers it, any other number of reports is refused, an earlier merge's report (in `merged/`) is not
+counted, the threshold is `jest.db.config.ts`'s, and the `test:db` script is unchanged. It also runs the entry
+`scripts/merge-db-coverage.ts` as the npm script does (tsx): a missing or non-integer count and 3 reports of 4 exit 1
+without writing `merged/`, and a passing merge exits 0 and writes `merged/coverage-final.json`. `container.service.feature` reads the `Dockerfile` and `.dockerignore`; it does not build the
 image (the `gates` job does).
 
 ## 36. Storage and ZIP reading (R-11, R-18, R-31) [auto]
@@ -842,7 +869,37 @@ touched (fast mode). 21 scenarios added, none removed.
 | Tests | 4769 passed, 4769 total | 2696 passed, 2696 total |
 | Coverage (statements, branches, functions, lines) | 95.71%, 88.16%, 94.19%, 97.17% | 96.92%, 87.71%, 96.98%, 98.42% |
 
-Before that, the full test of Git Issue #113's branch `113-mcp-admin-tools` (the MCP admin tools, with `develop` at `a9701c5`
+**The four `test-db` shards, proved locally (Git Issue #131, 2026-12-17).** On `131-shard-test-db` at `a089336` (T002; T008
+later changed only which reports the merge counts), in the gate container with a new throwaway `postgres:16` for each shard, `npm run test:db -- --shard="$SHARD/4"
+--coverageThreshold="{}"` passed every shard: 36 suites and 528 tests, 36 and 865, 36 and 727, 35 and 559 (143
+suites and 2679 tests in all, the count of one unsharded run on `develop`), each exiting 0 although alone it is
+below 80% (shard 1: 51.57% of branches). They took 118, 202, 210 and 171 s on this machine (Apple silicon, one at a
+time), which says nothing about GitHub's runners. `npm run test:db:merge-coverage` on the four reports with `4`
+printed 96.92%, 87.71%, 96.98%, 98.42% (statements, branches, functions, lines) and exited 0; on shards 1 and 3
+with `2` it printed 81%, 68.35%, 79.17%, 84.54%, named branches and functions and exited 1; with `4` it refused the
+folder ("expected 4 coverage reports, found 2") and exited 1. A second merge of one folder first counted the
+merged report as a shard; fixed (T008). On GitHub the shards' times and the pull request's wait (expected about 8
+minutes, section 5) are to be measured on the first CI run.
+
+The full gates of `131-shard-test-db` after the fixes of the independent review of pull request #135 (T009 to T013;
+`develop` had not moved from `2517861`), on `5b1f860`, on 2026-12-17, the same way: `npm ci`, typecheck, lint,
+`test:coverage` (2 workers: 263 of 263 suites, 4849 of 4849 tests; 95.82%, 88.28%, 94.41%, 97.29%), build and
+`test:db` (one unsharded run, threshold on: 146 of 146 suites, 2724 of 2724 tests; 96.93%, 87.82%, 97.07%, 98.42%).
+All pass. The commits before it ran the fast-mode gates; the TESTSPEC commit after it changes only this document.
+
+The full gates of `131-shard-test-db` after merging `develop` at `2517861` (pull request #130, Git Issue #121 part 1), on
+2026-12-17, on the merged tree, in the gate container with a throwaway `postgres:16`: `npm ci`, typecheck, lint,
+`test:coverage` (2 workers: 263 of 263 suites, 4842 of 4842 tests; 95.82%, 88.28%, 94.41%, 97.29%), build and
+`test:db` (one unsharded run, threshold on: 146 of 146 suites, 2724 of 2724 tests; 96.93%, 87.82%, 97.07%, 98.42%).
+All pass.
+
+The full gates of `131-shard-test-db` on `7d7c3ff` (T006; `develop` had not moved from `0a5a16f`), on 2026-12-17,
+in the gate container with a throwaway `postgres:16`: `npm ci`, typecheck, lint, `test:coverage` (2 workers: 257 of
+257 suites, 4745 of 4745 tests; 95.76%, 88.14%, 94.25%, 97.21%), build and `test:db` (one unsharded run, threshold
+on: 143 of 143 suites, 2679 of 2679 tests; 96.92%, 87.71%, 96.98%, 98.42%, the merged figures of the four shards).
+All pass. The commits before it ran the fast-mode gates; the TESTSPEC commit after it changes only this document.
+
+The full test of Git Issue #113's branch `113-mcp-admin-tools` (the MCP admin tools, with `develop` at `a9701c5`
 merged in, and the fixes of the review of pull request #129) on `16912cd`, the head after its last code and DEVSPEC
 change, on 2026-12-17, in the gate container (`node:22-bookworm-slim`, Linux, `node_modules` in a temporary volume)
 with a throwaway `postgres:16`: `npm ci`, then typecheck, lint, `test:coverage` (2 workers), build and `test:db`. All
@@ -936,7 +993,8 @@ pull request says how many tests it added and removed, and this document's count
 
 **Before a merge to `main` or `develop`**: the four CI checks pass on the pull request (by rule; GitHub does not
 enforce it, section 5): `gates` (lint, typecheck,
-`test:coverage`, `npm run build`, image build), `test-db`, `ci-scripts`, `workflows`. The constitution (Principle VI)
+`test:coverage`, `npm run build`, image build), `test-db` (green only when its four shards passed and their
+merged coverage meets the threshold; Git Issue #131), `ci-scripts`, `workflows`. The constitution (Principle VI)
 also requires that `npm run build` succeeds and the built server boots and serves `/health`; the `gates` job checks
 both with `scripts/ci/boot-check.sh` (section 5). A failing test, type error, lint error or build error blocks the merge.
 A pull request into `develop` is also reviewed by a reviewer separate from its author (section 40), and a person
@@ -1089,7 +1147,13 @@ before `develop` goes into `main`).
 - 2026-12-17 — George Dzavashvili — Review of pull request #129 (Git Issue #113): sections 18, 19 and 27 recount `apps.admin.mcp` (27), `requirements.write.mcp` (13) and `mcp.http.api` (20) for the activation annotations, the fitted `NOT_FOUND` next steps and a deactivated admin's token, the R-04 row and the section 27 note name the last, section 1 is recounted (3047 scenario lines, 433 outlines), and section 42 gives the full gates of `16912cd`.
 - 2026-12-17 — George Dzavashvili — Manifests in the API, pull request 1 (Git Issue #121, `specs/121-manifests-api`): new section 46 (66 scenarios in six files) and R-52 and R-53 in section 39; sections 11 (115), 21 (96) and 34 (299) count the scenarios added there; section 1 counts 276 feature files, 3121 scenario lines (437 outlines) and 303 step files; sections 27 and 39 count 69 tools; section 42 gives the full gates after merging `develop` (#129); v0.30, one above `develop`'s v0.29.
 - 2026-12-17 — George Dzavashvili — Review of pull request #130 (Git Issue #121): section 46 counts 73 scenarios (repository 14, service 24, adopt 9, api 16) and says what the review's scenarios check (one library read per manifest read, duplicate games refused, the start-up's one query, the `language-taken` skip, two starts at once, an editor's `edit` token on the writes); section 20 counts 29 (`language-assets.service` 21, `checkMany`); section 1 counts 3131 scenario lines; section 42 gives the full gates after the fixes; still v0.30.
+- 2026-12-17 — George Dzavashvili — Postgres tests in four shards (Git Issue #131, `specs/131-shard-test-db`): sections 1, 4, 5 and 6 describe `test-db-shard` (four Jest shards, each with its own Postgres, threshold off) and `test-db` (merges their coverage with `npm run test:db:merge-coverage` and applies the 80% threshold), with the expected wait of about 8 minutes as an estimate to be measured on the first CI run; section 35 counts `coverage-merge.service.feature` (7) and `workflows.service.feature` (8) (section now 70); section 1 counts 271 feature files and 3056 scenario lines; section 42 records the four shards and the merge run locally; section 43 says what `test-db` requires; trace target DEVSPEC v0.30.
+- 2026-12-17 — George Dzavashvili — Postgres tests in four shards (Git Issue #131): section 42 records the branch's full gates on `7d7c3ff` (4745 and 2679 tests; the unsharded `test:db` coverage equals the four shards' merged coverage).
+- 2026-12-17 — George Dzavashvili — Merge of `develop` (Git Issue #121, manifests in the API part 1, pull request #130) into the Postgres shards branch (Git Issue #131): both sides' changes kept (section 46, R-52, R-53 and the counts of #121; sections 4, 5, 6, 35, 42 and 43 of #131); section 1 recounted on the merged tree (277 feature files, 3140 scenario lines of which 438 outlines, 304 step files: 263 in `npm test`, 146 in `npm run test:db`); section 42 gives the merge's full gates (4842 and 2724 tests); v0.32, above `develop`'s v0.30; the trace targets cite PRD v0.20 and DEVSPEC v0.30.
+- 2026-12-17 — George Dzavashvili — Review of pull request #135 (Git Issue #131): section 5's `test-db` always runs and the shards keep their reports 3 days; section 35 counts `coverage-merge.service.feature` (11: the entry run through tsx, a file one shard never loaded; section now 74); section 1 counts 3144 scenario lines of which 439 outlines; the introduction names section 4; the trace targets cite PRD v0.20 and DEVSPEC v0.30; still v0.32, which follows v0.30 because v0.31 is pull request #134's.
+- 2026-12-17 — George Dzavashvili — Review of pull request #135 (Git Issue #131): section 42 records the full gates after the fixes, on `5b1f860` (4849 and 2724 tests).
 - 2026-12-17 — George Dzavashvili — Syllable and sentence references (Git Issue #114, `specs/114-reference-kinds`): sections 13, 18 and 20 add `library.projection.service` (6), `library.public-audio.api` (6) and `apps.reference-kinds.api` (5) and recount `apps.compile.service` (14), `apps.definition.service` (20), `apps.mcp` (22) and `language-assets.api` (9); section 1 counts 273 feature files and 3068 scenario lines; section 39 names the new files under R-11, R-12, R-24 and R-28; section 42 gives the branch's full gates; v0.31 (v0.30 is taken by the work of #121).
 - 2026-12-17 — George Dzavashvili — Review of pull request #134 (Git Issue #114): section 18 adds `apps.reference-port.service` (2) and counts 416 scenarios, section 33's `reference-guard.repository` covers syllables and sentences (5 scenario lines, 3 outlines), section 1 counts 274 feature files, 3070 scenario lines and 300 step files, section 39 names both under R-12 and R-24, and section 42 gives the full gates after the fixes; stays v0.31.
 - 2026-12-17 — George Dzavashvili — Merge of `develop` (`2517861`, Git Issue #121 part 1, pull request #130) into the syllable and sentence references branch (Git Issue #114): both sides' changes kept (sections 11, 20, 21, 27, 34, 39, 42 and 46 of #121; sections 13, 18, 20, 33, 39 and 42 of #114); section 20 counts 30 (`language-assets.api` 9, `language-assets.service` 21); section 1 recounted on the merged tree: 280 feature files, 3154 scenario lines of which 441 outlines, 307 step files (266 in `npm test`, 148 in `test:db`); stays v0.31, above `develop`'s v0.30; the trace targets cite PRD v0.21 and DEVSPEC v0.29.
 - 2026-12-17 — George Dzavashvili — Full gates of the merge of `develop` (`2517861`, Git Issue #121 part 1) into `114-reference-kinds` (Git Issue #114): section 42 gives them for `692e2af` (266 and 148 suites, 4874 and 2747 tests); stays v0.31.
+- 2026-12-17 — George Dzavashvili — Merge of `develop` (`a779eb5`, Git Issue #131, Postgres tests in four shards, pull request #135) into the syllable and sentence references branch (Git Issue #114): both sides' changes kept (sections 1, 4, 5, 6, 35, 42 and 43 of #131; sections 13, 18, 20, 33, 39 and 42 of #114); this branch's changes, written above as v0.31, now land as v0.35, because `develop` moved past them to v0.32 and v0.33 and v0.34 are held by other open work (#121 part 2, #136); section 1 recounted on the merged tree: 281 feature files, 3167 scenario lines of which 443 outlines, 308 step files (267 in `npm test`, 148 in `test:db`); 69 MCP tools and migration head `0036_game-manifests` unchanged (#131 adds neither); section 42 gives the merge's full gates; the trace targets cite PRD v0.21 and DEVSPEC v0.33.
