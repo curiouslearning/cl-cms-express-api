@@ -552,7 +552,8 @@ Reviewability comes from, in order:
   work, reviews the branch locally, before it is pushed, checking every acceptance criterion in
   the spec and running the fast-mode checks for what it reads. Each finding becomes a task with its own commit on the same
   branch. The pull request description lists the findings and the commits that fixed them. Then
-  the branch is pushed, once rather than before and after the review, and CI runs. Findings from
+  the branch is pushed, once rather than before and after the review, and CI runs. Further pushes
+  only fix CI or carry findings from the person's review. Findings from
   the person's review of the pull request also become tasks with their own commits on the same
   branch, are added to the description's list, and are pushed together;
 - human review of the branch or pull request before it merges. This is the only mandatory

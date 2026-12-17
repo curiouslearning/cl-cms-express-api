@@ -86,7 +86,8 @@ relevant sections before a task and update them in the same pull request (see "S
   the author reviews the branch locally, before it is pushed; the session that started the work starts
   the review. Each finding becomes a task with its own commit on the same branch. The pull request
   description lists the findings and the commits that fixed them. Then the branch is pushed, once
-  rather than before and after the review, and CI runs. A person also reviews the pull request
+  rather than before and after the review, and CI runs. Further pushes only fix CI or carry a
+  person's review findings. A person also reviews the pull request
   before it merges (constitution, "Development Workflow & Quality Gates"). Findings from the
   person's review of the pull request also become tasks with their own commits on the same branch,
   are added to the description's list, and are pushed together.

@@ -53,6 +53,6 @@ branch in the gate containers.
 - [X] T014 The review starts once the branch's commits, living-document updates included, are in.
 - [X] T015 The session that opened the release pull request runs the full local run and the migration checks and
   writes the three results in its description.
-- [ ] T016 "Pushed once": further pushes only fix CI or carry a person's review findings.
+- [X] T016 "Pushed once": further pushes only fix CI or carry a person's review findings.
 - [ ] T017 The full gates list includes `npm run build` everywhere it is listed.
 - [ ] T018 A documents-only commit that changes `docs/openapi.yaml` also runs the contract test.
