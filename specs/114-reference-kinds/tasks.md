@@ -83,7 +83,7 @@ description: "Tasks for spec 114, new reference kinds: syllables and sentences (
 
 ## Phase 5: Living documents (one commit each)
 
-- [ ] T008 `docs/specs/PRD.md`: R-11, R-24, R-28 (and R-23's note); v0.21 (v0.20 is claimed by #121), date, trace
+- [X] T008 `docs/specs/PRD.md`: R-11, R-24, R-28 (and R-23's note); v0.21 (v0.20 is claimed by #121), date, trace
   targets, one change-log line.
 - [ ] T009 `docs/specs/DEVSPEC.md`: sections 6 (served at once), 13 or 14 (public audio routes), 19 (kinds, reserved
   definitions, projection), 22 (asset set), 28.5 and the public route list; v0.29 (v0.28 claimed by #121), date, one

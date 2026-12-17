@@ -1,7 +1,7 @@
 # PRD — Curious Learning CMS
 
-**Status:** v0.19 (MCP admin tools) · **Last updated:** 2026-12-16
-**Trace targets:** DEVSPEC v0.27 · UISPEC v0.1 · TESTSPEC v0.29
+**Status:** v0.21 (syllable and sentence references) · **Last updated:** 2026-12-17
+**Trace targets:** DEVSPEC v0.29 · UISPEC v0.1 · TESTSPEC v0.31
 
 This document is the source of truth for why the Curious Learning CMS exists, who uses it and what it must do. It
 covers the whole product: the API (`cl-cms-express-api`) and the web app (`cl-cms-react-app`). Behaviour in detail is
@@ -118,7 +118,7 @@ hidden or read-only in the web app).
 | ID | Requirement | Delivered by |
 |---|---|---|
 | R-10 | Editors must be able to create, read, edit and delete a language's graphemes (with their sounds), phonemes, syllables, words (with ordered segments) and sentences; every asset gets a stable key `<language>.<type>.<slug>` that is never reused. | API `phonics`, `library`; web `library`, `graphemes`, `words`; MCP |
-| R-11 | Editors must be able to attach, replace and remove a letter's picture and the recordings of sounds, words, syllables and sentences, within type and size limits; files are served to signed-in staff, and letter pictures and sound and word audio also at public URLs for games. | API `phonics`, `library`; web `library`; MCP |
+| R-11 | Editors must be able to attach, replace and remove a letter's picture and the recordings of sounds, words, syllables and sentences, within type and size limits; files are served to signed-in staff, and letter pictures and sound, word, syllable and sentence audio also at public URLs for games. | API `phonics`, `library`; web `library`; MCP |
 | R-12 | The CMS must list where each library asset is used and must refuse to delete an asset that is still referenced (409 `REFERENCED`). | API `phonics`, `library`; web `library`; MCP |
 | R-13 | Staff must be able to browse one language's library: summary counts (a UI text without a recording is not counted as missing audio), lists filtered by type and other filters, and one asset's detail; the web app keeps a current language chosen in the top bar. | API `library`; web `library`, `current-language`; MCP |
 | R-14 | Editors must be able to take an immutable snapshot of a language's library, UI text included (skipped when nothing changed), and staff must be able to list and read snapshots. | API `library`; web `library`; MCP |
@@ -144,7 +144,7 @@ hidden or read-only in the web app).
 |---|---|---|
 | R-22 | An admin must be able to register a schema app (name, URL) and link it to at most one engine, and anyone signed in must be able to read an engine's schema. An AI client with an admin's `edit` token must be able to do the same through MCP (Git Issue #113). **Partly built:** the engine link and `GET /api/engines/{slug}/schema` exist in the API; the web app does not show or set the link. | API `apps`, `engines`; web `apps`; MCP (read; admin tools) |
 | R-23 | An admin must be able to design a schema in the builder (live checks, breaking-change warnings), save it as an immutable numbered version, import a JSON Schema, and activate one version per app; activation is refused while a document lacks a version for it, and every activation is recorded. An AI client with an admin's `edit` token must be able to check, import, save and activate schema versions through MCP (the builder stays in the web app; Git Issue #113). | API `apps`; web `apps`; MCP (admin tools) |
-| R-24 | Editors must be able to create, edit and delete gameplay documents (one per name and language), each save stored as an immutable content version validated against a schema version, with references to library items checked in that language and resolved; editors can prepare a version for another schema version and re-resolve references. | API `apps`; web `apps`; MCP |
+| R-24 | Editors must be able to create, edit and delete gameplay documents (one per name and language), each save stored as an immutable content version validated against a schema version, with references to library items (letters, sounds, words, syllables and sentences) checked in that language and resolved; editors can prepare a version for another schema version and re-resolve references. **Partly built:** syllable and sentence references exist in the API (Git Issue #114); the web app's schema builder and content form do not offer them yet. | API `apps`; web `apps`; MCP |
 | R-25 | The live gameplay document for an app's active schema version must be readable without credentials from any origin, and never with an unresolved reference. | API `apps` (`/api/public/contents/{id}`) |
 
 ### 6.6 Asset requirements and checks
@@ -153,7 +153,7 @@ hidden or read-only in the web app).
 |---|---|---|
 | R-26 | An admin must be able to maintain a requirements list for each engine and each book: save numbered versions, activate one, see a change log, dry-run and import; a requirements file inside an uploaded engine or book ZIP is saved as a version waiting for an admin. An AI client with an admin's `edit` token must be able to save, activate, dry-run and import through MCP (Git Issue #113). | API `requirements`, `content-items`; web `requirements`; MCP (admin tools) |
 | R-27 | Staff must be able to check one language against a game's or book's active requirements and see, per rule, how many items are needed, match, pass and are missing, and which items fail. An AI client can read the same check narrowed to what a game still needs in a language (the gaps per asset type, with the language's app entry for the game) through a read-only MCP tool. | API `requirements`; web `requirements`; MCP |
-| R-28 | The CMS must work out each language's asset set (the library items that its published apps' requirements rules match, plus the letters and words that its live gameplay documents point at, whichever app those belong to; with sizes and an estimated download) and each app's check result, show it to staff, and list it in the language's published file. **Partly built:** the set is informational; a failed check does not block Publish, and devices still load language material from the language pack. | API `language-assets`, `revisions`; web `requirements` (LanguageAssetsPage); published files |
+| R-28 | The CMS must work out each language's asset set (the library items that its published apps' requirements rules match, plus the letters, syllables, words and sentences that its live gameplay documents point at, whichever app those belong to; with sizes and an estimated download) and each app's check result, show it to staff, and list it in the language's published file. **Partly built:** the set is informational; a failed check does not block Publish, and devices still load language material from the language pack. | API `language-assets`, `revisions`; web `requirements` (LanguageAssetsPage); published files |
 
 ### 6.7 Language app lists
 
@@ -337,3 +337,4 @@ The repos state no product KPIs (usage, publish frequency or similar). What they
 - 2026-12-16 — George Dzavashvili — Merge of `develop` (Git Issue #110, error codes in the contract) into the Home page summary branch (Git Issue #111): both sides' changes kept (R-41's error codes; R-51 and section 6.12); v0.17, one above both sides' v0.16; the trace targets cite DEVSPEC v0.24 and TESTSPEC v0.26.
 - 2026-12-16 — George Dzavashvili — Users list with deactivated users (Git Issue #117): R-03 extended so an admin sees every user, active or deactivated, with each one's status and removal time, and partly built until the web Users page shows deactivated users.
 - 2026-12-16 — George Dzavashvili — MCP admin tools (Git Issue #113): R-04 lets an admin's `edit` token, read at each call, call the new admin tools; R-22, R-23, R-26 and R-38 add those tools for schema apps, schema versions and requirement lists; R-05 records that a schema activation through MCP reaches the apps at once (open decision with #83); the AI assistant role and section 2 count 67 tools.
+- 2026-12-17 — George Dzavashvili — Syllable and sentence references (Git Issue #114): R-11 serves syllable and sentence recordings at public URLs for games, R-24 lists the five reference kinds and is partly built until the web app offers the new ones, and R-28's asset set includes the syllables and sentences live documents point at; v0.21 (v0.20 is taken by the work of #121).
