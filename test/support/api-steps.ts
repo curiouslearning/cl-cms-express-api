@@ -287,12 +287,34 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
   // Language app overrides (spec 035) ------------------------------------------------------------------------------
 
   given('the language app overrides of the mock data are stored', async () => {
-    for (const row of languageAppOverridesFixtures()) await ctx.repositories.languageAppOverrides.put(row);
+    await ctx.ready;
+    const rows = languageAppOverridesFixtures();
+    for (const row of rows) await ctx.repositories.languageAppOverrides.put(row);
+    // #121: the language manifests are made from the app lists at the start; made again from the stored choices, as
+    // the change-over makes them on a database that holds these rows.
+    for (const code of new Set(rows.map((row) => row.langCode))) await ctx.repositories.gameManifests.deleteByLanguage(code);
+    await ctx.restart();
+  });
+
+  /** #121: one part's pinned version of a game in a manifest answer (`entries[].packs[]`). */
+  const pinnedIn = (key: string, kind: string): string => {
+    const entries = (last().body as { entries?: { appKey: string; packs: { kind: string; pinned: { id: string } | null }[] }[] }).entries ?? [];
+    const id = entries.find((entry) => entry.appKey === key)?.packs.find((pack) => pack.kind === kind)?.pinned?.id;
+    if (id === undefined) throw new Error(`No pinned ${kind} version of "${key}" in the response`);
+    return id;
+  };
+
+  given(/^I remember the pinned "(engine|core|lang)" version of the game "(.*)" in the response as "(.*)"$/, (kind: string, key: string, name: string) => {
+    remembered[name] = pinnedIn(key, kind);
+  });
+
+  then(/^the pinned "(engine|core|lang)" version of the game "(.*)" in the response should be the remembered "(.*)"$/, (kind: string, key: string, name: string) => {
+    expect(pinnedIn(key, kind)).toBe(remembered[name]);
   });
 
   given(
-    /^a new version of the "([^"]*)"(?: "([^"]*)")? language pack of "(.*)" is uploaded$/,
-    async (engine: string, book: string | undefined, lang: string) => {
+    /^a new version of the "([^"]*)"(?: "([^"]*)")? language pack of "([^"]*)" is uploaded(, its files not stored yet)?$/,
+    async (engine: string, book: string | undefined, lang: string, notStored: string | undefined) => {
       const versions = (await ctx.repositories.contentItems.findAll({ kind: 'lang', engineSlug: engine, langCode: lang })).filter(
         (item) => item.bookSlug === (book ?? ''),
       );
@@ -300,7 +322,8 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
       if (!live) throw new Error(`No language pack for ${engine} ${book ?? ''} ${lang}`);
       const id = randomUUID();
       // Its own (absent) stored ZIP, so deleting an older version never touches this one's.
-      await ctx.repositories.contentItems.insert({ ...live, id, version: live.version + 1, storageKey: `zips/${id}.zip`, iconStorageKey: null, createdAt: new Date() });
+      const files = notStored === undefined ? {} : { packBytes: null, packFileCount: null };
+      await ctx.repositories.contentItems.insert({ ...live, ...files, id, version: live.version + 1, storageKey: `zips/${id}.zip`, iconStorageKey: null, createdAt: new Date() });
     },
   );
 

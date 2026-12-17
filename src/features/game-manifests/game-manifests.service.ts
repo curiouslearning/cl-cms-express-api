@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { assembleManifestApps, type LanguageApp, type LanguageAppsInputs } from '@/features/language-apps';
+import { assembleManifestApps, type LanguageApp, type LanguageAppsInputs, type ManifestEntryPins } from '@/features/language-apps';
 import type { ContentItemRecord } from '@/features/content-items';
 import { BadRequestError, CodedConflictError, NotFoundError, UnprocessableEntityError } from '@/shared/http/errors';
 import type {
@@ -12,7 +12,7 @@ import type {
 import { ADOPT_ACTOR } from './game-manifests.adopt';
 import type { GameManifest, GameManifestCheck, GameManifestPackKind, GameManifestSummary } from './game-manifests.types';
 import { manifestNameSchema, type CreateGameManifestInput, type UpdateGameManifestInput } from './game-manifests.validation';
-import { newestReadyOf, slotsOf, summarizeGameManifest, viewGameManifest, type Slots } from './game-manifests.view';
+import { newestOf, newestReadyOf, slotsOf, summarizeGameManifest, viewGameManifest, type Slots } from './game-manifests.view';
 
 /** What the manifests feature needs to know of a language (wired in src/app.ts). */
 export interface ManifestLanguage {
@@ -65,7 +65,24 @@ export interface GameManifestsService {
   ) => Promise<GameManifest>;
   /** Puts the games in this order; it must name every game of the manifest exactly once. */
   order: (id: string, appKeys: readonly string[], expectedVersion: number | undefined, by: string) => Promise<GameManifest>;
+  /**
+   * The Apps tab's and the `language_apps_*` tools' write (T022): a locked change of a language's language manifest
+   * (made when the language has none, T047), with no version check. `edit` gets the games in position order and a
+   * maker of a new game's entry, and returns the new list (positions are renumbered). Unchanged → no new version.
+   * Answers the games after the change, in position order.
+   */
+  changeLanguageEntries: (code: string, by: string, edit: LanguageEntriesEdit) => Promise<ManifestEntryPins[]>;
 }
+
+/**
+ * A change of a language manifest's games (T022). `newEntry(appKey)` makes a game's entry as the change-over pins it:
+ * each part's newest ready version, else its newest (which then shows its problem), none for a part with no version;
+ * undefined when the game has no language pack in the language.
+ */
+export type LanguageEntriesEdit = (
+  entries: readonly ManifestEntryPins[],
+  newEntry: (appKey: string) => ManifestEntryPins | undefined,
+) => ManifestEntryPins[];
 
 export interface ReadOptions {
   /** Adds each game's asset check (it informs only: a check that fails is `check-failed`). */
@@ -179,12 +196,12 @@ export function createGameManifestsService({
    * A locked change of the games: `edit` returns the new list (positions are renumbered 1…n here). Changed games are
    * stamped with who and when; an unchanged list makes no new version.
    */
-  const changeEntries = async (
+  const writeEntries = async (
     id: string,
     expectedVersion: number | undefined,
     by: string,
     edit: (current: StoredGameManifest) => GameManifestEntryRecord[],
-  ): Promise<GameManifest> => {
+  ): Promise<StoredGameManifest> => {
     const stored = await repository.write(id, (current) => {
       assertVersion(current, expectedVersion);
       const at = now();
@@ -200,8 +217,15 @@ export function createGameManifestsService({
       });
     });
     if (!stored) throw notFound(id);
-    return view(stored);
+    return stored;
   };
+
+  const changeEntries = async (
+    id: string,
+    expectedVersion: number | undefined,
+    by: string,
+    edit: (current: StoredGameManifest) => GameManifestEntryRecord[],
+  ): Promise<GameManifest> => view(await writeEntries(id, expectedVersion, by, edit));
 
   /**
    * The language manifest of an existing language; a language that has none (its create failed to make it) gets its
@@ -416,6 +440,54 @@ export function createGameManifestsService({
         }
         return appKeys.flatMap((key) => byKey.get(key) ?? []);
       }),
+
+    changeLanguageEntries: async (code, by, edit) => {
+      const manifest = await languageManifest(await requireLanguage(code));
+      const versions = slotsOf(await slots([code]), code);
+      const pick = (kind: GameManifestPackKind, engineSlug: string, bookSlug: string): string | null =>
+        (newestReadyOf(versions, kind, engineSlug, bookSlug) ?? newestOf(versions, kind, engineSlug, bookSlug))?.id ?? null;
+      const newEntry = (key: string): ManifestEntryPins | undefined => {
+        const [engineSlug = '', bookSlug = ''] = key.split(':');
+        const langItemId = pick('lang', engineSlug, bookSlug);
+        if (langItemId === null) return undefined;
+        return {
+          appKey: key,
+          engineSlug,
+          bookSlug,
+          position: Number.MAX_SAFE_INTEGER,
+          engineItemId: pick('engine', engineSlug, bookSlug),
+          coreItemId: bookSlug === '' ? null : pick('core', engineSlug, bookSlug),
+          langItemId,
+          title: null,
+          enabled: true,
+        };
+      };
+      const changed = await writeEntries(manifest.id, undefined, by, (current) => {
+        const before = new Map(current.entries.map((entry) => [entry.appKey, entry]));
+        const sorted = [...current.entries].sort((a, b) => a.position - b.position);
+        return edit(sorted, newEntry).map((pins) => {
+          const old = before.get(pins.appKey);
+          return {
+            ...pins,
+            title: normaliseTitle(pins.title),
+            manifestId: manifest.id,
+            updatedAt: old?.updatedAt ?? now(),
+            updatedBy: old?.updatedBy ?? by,
+          };
+        });
+      });
+      return [...changed.entries].sort((a, b) => a.position - b.position).map(({ appKey, engineSlug, bookSlug, position, engineItemId, coreItemId, langItemId, title, enabled }) => ({
+        appKey,
+        engineSlug,
+        bookSlug,
+        position,
+        engineItemId,
+        coreItemId,
+        langItemId,
+        title,
+        enabled,
+      }));
+    },
 
     remove: async (id, expectedVersion) => {
       const removed = await repository.remove(id, (current) => {

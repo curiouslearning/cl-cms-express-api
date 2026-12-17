@@ -267,12 +267,23 @@ versions; the content copy moves manifests.
 
 ### Phase 7: Apps tab and tools on the manifest (US8)
 
-- [ ] T022 [US8] Apps tab adapters. `src/features/language-apps/language-apps.overrides.ts` becomes an adapter over the
+- [X] T022 [US8] Apps tab adapters. `src/features/language-apps/language-apps.overrides.ts` becomes an adapter over the
   language manifest (ports wired in `src/app.ts`): state `on`/`off` sets `enabled` (a removed app is added at the end,
   pinned to the newest ready versions), `removed` deletes the entry, title sets the entry's title (404 when not an
   entry), order reorders the entries, reset switches on and drops the title; each change + 1 version; and in the same
   write the equivalent `language_app_overrides` rows (research R8). Scenarios first: Story 8 scenarios 1 to 4 in
   `language-apps.api.feature` and `language-apps.overrides.service.feature`.
+  *Built* (code on `develop` as the base): the manifest side is `game-manifests` `changeLanguageEntries(code, by,
+  edit)` (no version check, the language manifest made when missing as T047), reached through the port
+  `LanguageAppOverridesDeps.manifest { change, previousList }`. Decided while building: an app switched on (or reset)
+  that is not in the manifest comes back at the end with the title its old choice kept, pinned as the change-over pins
+  (newest ready version, else the newest, which then shows its problem), so the Apps tab refuses nothing it accepted
+  before; an app with no language pack changes only its old choice; a title for an app that is not a game of the
+  manifest is 404. The old choices are written right after the manifest (two features, so not one transaction), and
+  when the previous image's list would order the games differently every game gets its position as saved order.
+  Reset keeps the app's place (spec A6): the REST AC5 and MCP AC6 reset scenarios now expect the saved order kept, and
+  `reset` takes who (the manifest records it). Story 8 scenario 1 (the list from the manifest) moves to T018, which
+  switches the reads.
 - [ ] T023 [US8] The language app tools. `language_apps_*` through the adapters, descriptions updated; Story 8 scenarios
   2 and 5 in `language-apps.write.mcp.feature` and `language-apps.mcp.feature`.
 - [ ] T024 [US8] The previous image. `__tests__/game-manifests.expand.db.feature`: after manifest edits through the

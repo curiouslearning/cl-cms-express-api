@@ -516,11 +516,18 @@ export function buildCms({
   mcp.register(requirementsWriteTools(requirements));
   // Spec 035 (CLT-213): the overrides of each language's apps. The REST routes and the MCP tools (spec 039, CLT-236)
   // share these deps, so both apply the same rules.
+  // #121 T022: each change also goes to the language manifest; the old choices are kept in step with it, so the
+  // previous image (which builds its lists from them alone) publishes the same games, titles and order.
+  const previousImageApps = createLanguageAppsBuilder({ contentItems: repos.contentItems, engines: repos.engines, overrides: repos.languageAppOverrides });
   const languageAppsDeps: LanguageAppOverridesDeps = {
     repository: repos.languageAppOverrides,
     builder: languageApps,
     languageExists: async (code) => (await repos.languages.findByCode(code)) !== undefined,
     now: revisionsDeps?.now ?? (() => new Date()),
+    manifest: {
+      change: (code, by, edit) => gameManifests.changeLanguageEntries(code, by, edit),
+      previousList: (code) => previousImageApps.build(code),
+    },
   };
   mcp.register(languageAppsTools(languageAppsDeps));
   // #121: the manifest read tools; writes stay on REST until #122.

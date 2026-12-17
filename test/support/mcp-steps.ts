@@ -977,7 +977,13 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
   // The mock's override rows are mock-only (`db:seed` loads none), so a scenario that relies on them stores them first,
   // as the REST scenarios do: they then run the same on Postgres (`npm run test:db`).
   given('the language app overrides of the mock data are stored', async () => {
-    for (const row of languageAppOverridesFixtures()) await ctx.repositories.languageAppOverrides.put(row);
+    await ctx.ready;
+    const rows = languageAppOverridesFixtures();
+    for (const row of rows) await ctx.repositories.languageAppOverrides.put(row);
+    // #121: the language manifests are made from the app lists at the start; made again from the stored choices, as
+    // the change-over makes them on a database that holds these rows.
+    for (const code of new Set(rows.map((row) => row.langCode))) await ctx.repositories.gameManifests.deleteByLanguage(code);
+    await ctx.restart();
   });
 
   const storedOverride = (key: string) => {

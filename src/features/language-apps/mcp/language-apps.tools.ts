@@ -81,7 +81,7 @@ export function languageAppsTools(deps: LanguageAppOverridesDeps): ToolModule {
         requires: 'edit',
         handler: async (ctx, { language, appKey }) => {
           touch(ctx, language, [appKey]);
-          await service.reset(language, appKey);
+          await service.reset(language, appKey, ctx.user.email);
           return service.list(language);
         },
       }),

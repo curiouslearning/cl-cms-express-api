@@ -70,14 +70,14 @@ Feature: A language's apps and their overrides through HTTP (spec 035, CLT-213)
     Then the response status should be 200
     And there should be no stored override "haitian-creole/ftm"
 
-  Scenario: Reset makes an app automatic again (AC5)
+  Scenario: Reset switches an app on with its default title; it keeps its place (AC5; #121 A6)
     Given I am signed in as an editor
     When I DELETE "/api/languages/en/apps/ftm/override"
     Then the response status should be 204
-    And there should be no stored override "en/ftm"
+    And the stored override "en/ftm" should be state "on", no title, order 1, by "editor@curiouslearning.org"
     When I GET "/api/languages/en/apps"
-    Then the response field "apps" should be a list whose "appKey" values are "crwp:the-cat, ftm"
-    And the response field "apps.1.isDefaultTitle" should equal true
+    Then the response field "apps" should be a list whose "appKey" values are "ftm, crwp:the-cat"
+    And the response field "apps.0.isDefaultTitle" should equal true
 
   Scenario Outline: An unknown language is not found on every route (AC6)
     Given I am signed in as an editor
@@ -165,3 +165,33 @@ Feature: A language's apps and their overrides through HTTP (spec 035, CLT-213)
     And the response field "apps.0.packs.1.version" should equal 3
     And the response field "apps.1.state" should equal "removed"
     And the response field "apps.1.packs.2.version" should equal 2
+
+  Scenario: Apps tab changes go to the language manifest too, one version each, by who made them (#121 Story 8, scenario 2)
+    Given I am signed in as an editor
+    When I send PUT "/api/languages/en/apps/crwp:the-cat/state" with the body { "state": "off" }
+    And I send PUT "/api/languages/en/apps/ftm/title" with the body { "title": "Feed" }
+    And I send PUT "/api/languages/en/apps/order" with the body { "appKeys": ["crwp:the-cat", "ftm"] }
+    And I GET "/api/game-manifests/language/en"
+    Then the response field "entries" should be a list whose "appKey" values are "crwp:the-cat, ftm"
+    And the response field "entries.0.enabled" should equal false
+    And the response field "entries.1.title" should equal "Feed"
+    And the response field "version" should equal 4
+    And the response field "updatedBy" should equal "editor@curiouslearning.org"
+
+  Scenario: Set to removed an app leaves the manifest; switched on it comes back at the end, pinned to the newest ready versions (#121 Story 8, scenarios 3 and 4)
+    Given the language "en" can be published with the app "ftm"
+    And I am signed in as an editor
+    When I GET "/api/game-manifests/language/en"
+    And I remember the pinned "lang" version of the game "ftm" in the response as "ready"
+    And I send PUT "/api/languages/en/apps/ftm/state" with the body { "state": "removed" }
+    And I GET "/api/game-manifests/language/en"
+    Then the response field "entries" should be a list whose "appKey" values are "crwp:the-cat"
+    Given a new version of the "ftm" language pack of "en" is uploaded, its files not stored yet
+    When I send PUT "/api/languages/en/apps/ftm/state" with the body { "state": "on" }
+    And I GET "/api/game-manifests/language/en"
+    Then the response field "entries" should be a list whose "appKey" values are "crwp:the-cat, ftm"
+    And the pinned "lang" version of the game "ftm" in the response should be the remembered "ready"
+    And the response field "entries.1.title" should equal "Feed The Monster (English)"
+    And the response field "version" should equal 3
+    And the stored override "en/ftm" should be state "on", title "Feed The Monster (English)", order 2, by "editor@curiouslearning.org"
+    And the stored override "en/crwp:the-cat" should be state "on", no title, order 1, by "editor@curiouslearning.org"

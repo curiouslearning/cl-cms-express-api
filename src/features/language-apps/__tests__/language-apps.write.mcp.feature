@@ -171,14 +171,14 @@ Feature: Language app list write tools: set state, title and order, reset (spec 
     Then the result is an error "FORBIDDEN"
 
   @tool:language_apps_reset
-  Scenario: Reset deletes the app's overrides: the default title comes back and its saved order goes (AC6)
+  Scenario: Reset switches the app on with its default title; it keeps its place (AC6; #121 A6)
     Given an "edit" token owned by a "user"
     When I call the tool "language_apps_reset" with {"language":"en","appKey":"ftm"}
     Then the result equals the REST response of GET "/api/languages/en/apps"
-    And there is no stored override "en/ftm"
-    And the result "apps.0.appKey" equals "crwp:the-cat"
-    And the result "apps.1.isDefaultTitle" equals true
-    And the result "apps.1.order" equals null
+    And the stored override "en/ftm" is state "on", no title, order 1, by "editor@curiouslearning.org"
+    And the result "apps.0.appKey" equals "ftm"
+    And the result "apps.0.isDefaultTitle" equals true
+    And the result "apps.0.order" equals 1
     And the app should have logged 1 "mcp tool write" line for "language_apps_reset" with "appKey" equal to "ftm" and ok true
     When I call the tool "language_apps_reset" with {"language":"en","appKey":"ftm"}
     Then the result is not an error
