@@ -94,3 +94,13 @@ export interface GameManifestsRepository {
   /** Records a one-time start-up step as done; recording it again changes nothing. */
   recordStep: (name: string, at: Date) => Promise<void>;
 }
+
+/** Which of these content item ids a game of any manifest pins: the mock's pin check for content items (#121 review). */
+export async function pinnedItemIds(repository: GameManifestsRepository, itemIds: readonly string[]): Promise<Set<string>> {
+  if (itemIds.length === 0) return new Set();
+  const asked = new Set(itemIds);
+  const entries = await repository.findEntries((await repository.findAll()).map((manifest) => manifest.id));
+  return new Set(
+    entries.flatMap(({ engineItemId, coreItemId, langItemId }) => [engineItemId, coreItemId, langItemId]).filter((id): id is string => id !== null && asked.has(id)),
+  );
+}

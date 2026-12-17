@@ -24,6 +24,8 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   let publishRunning = false;
   let ids: string[];
   let preview: SupersededReport | undefined;
+  let removed: SupersededReport | undefined;
+  let pinnedAfterScan = new Set<string>();
 
   const service = (): ContentItemsService =>
     createContentItemsService({
@@ -42,7 +44,9 @@ const steps: StepDefinitions = ({ given, when, then }) => {
 
   const seed = (rows: ContentItemRecord[]): void => {
     ids = rows.map((row) => row.id);
-    repository = createMockContentItemsRepository(rows);
+    pinnedAfterScan = new Set();
+    // The service's own pin check (its pinnedBy port) is left out, so it sees no pin; only the repository's does.
+    repository = createMockContentItemsRepository(rows, { pinned: (wanted) => Promise.resolve(new Set(wanted.filter((id) => pinnedAfterScan.has(id)))) });
     pending = createMockPendingPackDeletionsRepository();
     failing = new Set();
     recent = new Set();
@@ -113,7 +117,16 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   });
 
   when(/^the clean-up runs(?: as "(.*)")?$/, async (by: string | undefined) => {
-    await service().removeSuperseded(by ?? 'admin@curiouslearning.org');
+    removed = await service().removeSuperseded(by ?? 'admin@curiouslearning.org');
+  });
+
+  given(/^a manifest pins "(.*)" just after the clean-up's scan$/, (id: string) => {
+    pinnedAfterScan.add(id);
+  });
+
+  then(/^the clean-up should report "(.*)" removed, (\d+) bytes freed$/, (named: string, bytes: string) => {
+    expect(removed?.items.map((item) => item.id)).toEqual(list(named));
+    expect(removed?.freedBytes).toBe(Number(bytes));
   });
 
   when('the clean-up is previewed', async () => {

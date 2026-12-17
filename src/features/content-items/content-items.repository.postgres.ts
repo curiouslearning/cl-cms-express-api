@@ -1,4 +1,5 @@
 import { and, eq, getTableColumns, inArray, sql, type SQL } from 'drizzle-orm';
+import type { DbTx } from '@/shared/data/asset-registry';
 import type { Database } from '@/shared/db/client';
 import { insertMissing, single } from '@/shared/db/rows';
 import { contentItemsFixtures } from './content-items.fixtures';
@@ -20,8 +21,16 @@ const filterBy = (filter: ContentItemFilter): SQL | undefined =>
     filter.langCode === undefined ? undefined : eq(contentItemsTable.langCode, filter.langCode),
   );
 
+export interface PostgresContentItemsOptions {
+  /** Which of these ids a manifest pins, read inside the delete's transaction (#121 review; wired in repositories.ts). */
+  pinnedIn?: (tx: DbTx, ids: readonly string[]) => Promise<ReadonlySet<string>>;
+}
+
 /** Postgres implementation of ContentItemsRepository; behaves like the mock (content-items.repository.feature). */
-export function createPostgresContentItemsRepository(db: Database): ContentItemsRepository {
+export function createPostgresContentItemsRepository(
+  db: Database,
+  { pinnedIn = () => Promise.resolve(new Set<string>()) }: PostgresContentItemsOptions = {},
+): ContentItemsRepository {
   const findById = async (id: string) =>
     (await db.select(columns).from(contentItemsTable).where(eq(contentItemsTable.id, id)))[0];
 
@@ -46,6 +55,25 @@ export function createPostgresContentItemsRepository(db: Database): ContentItems
         .where(inArray(contentItemsTable.id, distinct))
         .returning({ id: contentItemsTable.id });
       return deleted.length;
+    },
+
+    // The rows are locked first, then the pins are read and the unpinned rows deleted, all in one transaction.
+    deleteUnpinned: async (ids) => {
+      const distinct = [...new Set(ids)];
+      if (distinct.length === 0) return { deleted: [], pinned: [] };
+      return db.transaction(async (tx) => {
+        const locked = await tx
+          .select({ id: contentItemsTable.id })
+          .from(contentItemsTable)
+          .where(inArray(contentItemsTable.id, distinct))
+          .for('update');
+        const existing = new Set(locked.map((row) => row.id));
+        const present = distinct.filter((id) => existing.has(id));
+        const pins = await pinnedIn(tx, present);
+        const deleted = present.filter((id) => !pins.has(id));
+        if (deleted.length > 0) await tx.delete(contentItemsTable).where(inArray(contentItemsTable.id, deleted));
+        return { deleted, pinned: present.filter((id) => pins.has(id)) };
+      });
     },
 
     // Like the mock's Map.set: an item with the same id is replaced and keeps its place.

@@ -1,4 +1,4 @@
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, or } from 'drizzle-orm';
 import type { DbTx } from '@/shared/data/asset-registry';
 import type { Database } from '@/shared/db/client';
 import { uniqueViolationConstraint } from '@/shared/db/rows';
@@ -31,6 +31,24 @@ const entriesOf = async (db: Pick<Database, 'select'>, manifestIds: readonly str
 const insertEntries = async (tx: Queries, entries: readonly GameManifestEntryRecord[]): Promise<void> => {
   if (entries.length > 0) await tx.insert(gameManifestEntriesTable).values([...entries]);
 };
+
+/** Which of these content item ids a game of any manifest pins, inside the caller's transaction (#121 review). */
+export async function pinnedItemIdsIn(tx: DbTx | Queries, itemIds: readonly string[]): Promise<Set<string>> {
+  if (itemIds.length === 0) return new Set();
+  const wanted = [...itemIds];
+  const rows = await tx
+    .select({ engine: gameManifestEntriesTable.engineItemId, core: gameManifestEntriesTable.coreItemId, lang: gameManifestEntriesTable.langItemId })
+    .from(gameManifestEntriesTable)
+    .where(
+      or(
+        inArray(gameManifestEntriesTable.engineItemId, wanted),
+        inArray(gameManifestEntriesTable.coreItemId, wanted),
+        inArray(gameManifestEntriesTable.langItemId, wanted),
+      ),
+    );
+  const asked = new Set(wanted);
+  return new Set(rows.flatMap(({ engine, core, lang }) => [engine, core, lang]).filter((id): id is string => id !== null && asked.has(id)));
+}
 
 /** Deletes a language's manifests and their games inside the caller's transaction (the language delete). */
 export async function deleteGameManifestsOfLanguage(tx: DbTx | Queries, langCode: string): Promise<number> {

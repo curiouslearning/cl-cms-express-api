@@ -27,15 +27,18 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   let id = '';
   let answer: Response | undefined;
   let pins: Map<string, PinningManifest[]>;
+  let pinnedAfterCheck = false;
   let refusal: unknown;
 
   given(/^the mock content with the public files of "(.*)"$/, async (itemId: string) => {
     id = itemId;
-    repository = createMockContentItemsRepository();
+    pins = new Map();
+    pinnedAfterCheck = false;
+    // The repository's own pin check (#121 review) reads the same pins as the service's port.
+    repository = createMockContentItemsRepository(undefined, { pinned: (ids) => Promise.resolve(new Set(ids.filter((one) => pins.has(one)))) });
     pending = createMockPendingPackDeletionsRepository();
     failing = new Set();
     reads = [nothingUsed(), nothingUsed()];
-    pins = new Map();
     const inner = createMemoryObjectStore({}, { assertKey: assertContentKey });
     store = {
       ...inner,
@@ -66,14 +69,22 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     pins.set(itemId, [...(pins.get(itemId) ?? []), { id: `m-${langCode}`, name, langCode }]);
   });
 
+  given(/^the manifest "(.*)" of "(.*)" pins "(.*)" just after the service's pin check$/, (name: string, langCode: string, itemId: string) => {
+    pins.set(itemId, [...(pins.get(itemId) ?? []), { id: `m-${langCode}`, name, langCode }]);
+    pinnedAfterCheck = true;
+  });
+
   when(/^"(.*)" tries to delete "(.*)" with force$/, async (by: string, itemId: string) => {
     let read = 0;
+    let checks = 0;
     const service = createContentItemsService({
       repository,
       engines: createMockEnginesRepository(),
       languages: createMockLanguagesRepository(),
       packReferences: () => Promise.resolve(reads[Math.min(read++, reads.length - 1)] ?? nothingUsed()),
-      pinnedBy: (ids) => Promise.resolve(new Map(ids.flatMap((one) => (pins.has(one) ? [[one, pins.get(one) ?? []] as const] : [])))),
+      // The first check answers no pin when the pin lands just after it.
+      pinnedBy: (ids) =>
+        Promise.resolve(pinnedAfterCheck && checks++ === 0 ? new Map() : new Map(ids.flatMap((one) => (pins.has(one) ? [[one, pins.get(one) ?? []] as const] : [])))),
       pendingDeletions: pending,
       contentObjects: store,
     });

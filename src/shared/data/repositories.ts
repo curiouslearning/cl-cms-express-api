@@ -24,6 +24,8 @@ import {
   createMockGameManifestsRepository,
   createPostgresGameManifestsRepository,
   deleteGameManifestsOfLanguage,
+  pinnedItemIds,
+  pinnedItemIdsIn,
   type GameManifestsRepository,
 } from '@/features/game-manifests';
 import {
@@ -201,7 +203,8 @@ export const createMockRepositories = (): Repositories => {
     engines: createMockEnginesRepository(),
     languageAppOverrides,
     languages,
-    contentItems: createMockContentItemsRepository(),
+    // A version a manifest pins is never deleted: the delete checks the pins itself (#121 review).
+    contentItems: createMockContentItemsRepository(undefined, { pinned: (ids) => pinnedItemIds(gameManifests, ids) }),
     gameManifests,
     uploadClaims: createMockUploadClaimsRepository(),
     pendingPackDeletions: createMockPendingPackDeletionsRepository(),
@@ -241,7 +244,8 @@ export const createPostgresRepositories = (db: Database): Repositories => ({
       await deleteGameManifestsOfLanguage(tx, code);
     },
   }),
-  contentItems: createPostgresContentItemsRepository(db),
+  // A version a manifest pins is never deleted: the pins are read inside the delete's transaction (#121 review).
+  contentItems: createPostgresContentItemsRepository(db, { pinnedIn: pinnedItemIdsIn }),
   gameManifests: createPostgresGameManifestsRepository(db),
   uploadClaims: createPostgresUploadClaimsRepository(db),
   pendingPackDeletions: createPostgresPendingPackDeletionsRepository(db),

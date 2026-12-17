@@ -20,7 +20,8 @@ export type {
 } from './game-manifests.repository';
 export { gameManifestsFixtures } from './game-manifests.fixtures';
 export { createMockGameManifestsRepository } from './game-manifests.repository.mock';
-export { createPostgresGameManifestsRepository, deleteGameManifestsOfLanguage } from './game-manifests.repository.postgres';
+export { pinnedItemIds } from './game-manifests.repository';
+export { createPostgresGameManifestsRepository, deleteGameManifestsOfLanguage, pinnedItemIdsIn } from './game-manifests.repository.postgres';
 export { ensureLanguageManifests } from './game-manifests.adopt';
 export type { EnsureLanguageManifestsDeps } from './game-manifests.adopt';
 export { createGameManifestsService } from './game-manifests.service';

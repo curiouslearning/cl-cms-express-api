@@ -45,3 +45,9 @@ Feature: Deleting one version never removes public files a publish may still lis
     And its public files should still be there
     And nothing should be pending
 
+  Scenario: A pin that lands between the service's pin check and the delete still stops it (#121 review)
+    Given the manifest "Kiswahili study" of "sw" pins "c0000000-0000-4000-8000-000000000005" just after the service's pin check
+    When "editor@curiouslearning.org" tries to delete "c0000000-0000-4000-8000-000000000005" with force
+    Then the delete should be refused with "VERSION_IS_PINNED" naming the manifest "Kiswahili study" of "sw"
+    And its public files should still be there
+    And nothing should be pending

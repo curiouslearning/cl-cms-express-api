@@ -381,6 +381,20 @@ list still reads the old choices, so both agree at every commit; T018 then switc
   *Built:* v0.36 (develop reached v0.35 with #114 before this pull request; v0.33 was taken meanwhile). The counts
   and the full gates are of `3a65a58`, the merge of `develop` at `63df276`.
 
+### Phase 9b: Review of pull request 2
+
+The independent review of `535ee80` (APPROVE WITH NITS). Ids continue after T049; one commit per finding.
+
+- [X] T050 The pin check and the delete are one step (review finding 1, important). `ContentItemsRepository`
+  gets `deleteUnpinned(ids)`: it deletes the given ids no manifest pins and answers `{ deleted, pinned }`, with the pin
+  check inside the delete (Postgres: one transaction that locks the rows `for update`, reads the pins through
+  game-manifests' `pinnedItemIdsIn(tx, ids)` and deletes the rest; the mock: game-manifests' `pinnedItemIds` with no
+  await between the check and the delete; wired in `src/shared/data/repositories.ts`). `deleteVersion` uses it and
+  answers 409 `VERSION_IS_PINNED` when a pin landed after its own check (the pending deletion is taken back);
+  `removeSuperseded` keeps such versions, takes back their pending deletions and leaves them out of its answer.
+  Scenarios first: the repository contract (mock and Postgres), `content-items.delete.service.feature` and
+  `content-items.cleanup.service.feature`.
+
 ---
 
 ## Pull request 3: Documents for developers (plan step 9)

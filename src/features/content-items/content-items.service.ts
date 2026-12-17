@@ -171,6 +171,14 @@ export function createContentItemsService({
 
   const withPinsOf = async (item: ContentItem): Promise<ContentItem> => (await withPins([item]))[0] ?? item;
 
+  /** #121 (Q6): a pinned version would leave its manifests with a missing pin; force does not skip this. */
+  const pinnedConflict = (row: ContentItemRecord, manifests: readonly PinningManifest[]): CodedConflictError =>
+    new CodedConflictError(
+      'VERSION_IS_PINNED',
+      `Version ${String(row.version)} is pinned by ${manifests.length === 0 ? 'a manifest' : manifests.map((manifest) => `"${manifest.name}"`).join(', ')}. Move those pins to another version first.`,
+      { manifests: manifests.map(({ id: manifestId, name, langCode }) => ({ id: manifestId, name, langCode })) },
+    );
+
   /** Best effort: a file that cannot be deleted is logged, never surfaced to the caller (FR-011). */
   const deleteObjects = async (rows: ContentItemRecord[]): Promise<void> => {
     const keys = rows.flatMap((row) => [row.storageKey, ...(row.iconStorageKey ? [row.iconStorageKey] : [])]);
@@ -264,15 +272,8 @@ export function createContentItemsService({
 
     deleteVersion: async (id, { force, by }) => {
       const row = await requireItem(id);
-      // #121 (Q6): a pinned version would leave its manifests with a missing pin; force does not skip this.
       const manifests = (await pinnedBy([id])).get(id);
-      if (manifests !== undefined && manifests.length > 0) {
-        throw new CodedConflictError(
-          'VERSION_IS_PINNED',
-          `Version ${String(row.version)} is pinned by ${manifests.map((manifest) => `"${manifest.name}"`).join(', ')}. Move those pins to another version first.`,
-          { manifests: manifests.map(({ id: manifestId, name, langCode }) => ({ id: manifestId, name, langCode })) },
-        );
-      }
+      if (manifests !== undefined && manifests.length > 0) throw pinnedConflict(row, manifests);
       const references = await packReferences();
       const usedByLiveRevision = references.live.has(id);
       if (usedByLiveRevision && !force) {
@@ -285,7 +286,12 @@ export function createContentItemsService({
       const item = (await presenter())(row);
       // Recorded before the row goes, so a crash in between never leaves public files nobody knows about (research R4).
       await pendingDeletions.add({ itemId: id, deletedBy: by, deletedAt: now() });
-      await repository.deleteByIds([id]);
+      // The repository checks the pins again with the delete itself (#121 review): a pin stored since the check above
+      // keeps the row, and nothing stays pending for it.
+      if ((await repository.deleteUnpinned([id])).pinned.length > 0) {
+        await pendingDeletions.remove([id]);
+        throw pinnedConflict(row, (await pinnedBy([id])).get(id) ?? []);
+      }
       await deleteObjects([row]);
       // Read again now the row is gone (T010): a publish that started later cannot list the version, but one that is
       // running, or that finished since the first read, may.
@@ -304,12 +310,17 @@ export function createContentItemsService({
     },
 
     removeSuperseded: async (by) => {
-      const { scanned, rows, all } = await superseded();
-      const result = await report(scanned, rows);
+      const { scanned, rows: candidates, all } = await superseded();
       const at = now();
       // Recorded first, like a single delete, so public files that cannot be deleted now are tried again next time.
-      for (const row of rows) await pendingDeletions.add({ itemId: row.id, deletedBy: by, deletedAt: at });
-      await repository.deleteByIds(rows.map((row) => row.id));
+      for (const row of candidates) await pendingDeletions.add({ itemId: row.id, deletedBy: by, deletedAt: at });
+      // The repository checks the pins again with the delete (#121 review): a version pinned since the scan stays, is
+      // not pending and is not reported.
+      const { pinned } = await repository.deleteUnpinned(candidates.map((row) => row.id));
+      if (pinned.length > 0) await pendingDeletions.remove(pinned);
+      const kept = new Set(pinned);
+      const rows = candidates.filter((row) => !kept.has(row.id));
+      const result = await report(scanned, rows);
       await deleteObjects(rows);
       const removed = new Set(rows.map((row) => row.id));
       // Read again now the rows are gone (T010). While a publish runs, every public file stays pending for next time.
