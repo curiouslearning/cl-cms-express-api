@@ -56,4 +56,4 @@ the branch, in the gate containers.
 - [X] T006 `docs/specs/TESTSPEC.md` (v0.32): sections 1, 5 and 6 (the jobs, the per-shard threshold off and the merged
   threshold), the gates section, the expected wait as an estimate to be measured on the first CI run, T003's local
   proof, the scenario counts; version, date, change-log line.
-- [ ] T007 `docs/specs/TESTSPEC.md`: the full gates at the end of the branch (after merging `develop` if it moved).
+- [X] T007 `docs/specs/TESTSPEC.md`: the full gates at the end of the branch (after merging `develop` if it moved).

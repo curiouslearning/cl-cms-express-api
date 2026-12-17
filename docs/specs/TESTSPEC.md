@@ -828,6 +828,12 @@ folder ("expected 4 coverage reports, found 2") and exited 1. A second merge of 
 merged report as a shard; fixed (T008). On GitHub the shards' times and the pull request's wait (expected about 8
 minutes, section 5) are to be measured on the first CI run.
 
+The full gates of `131-shard-test-db` on `7d7c3ff` (T006; `develop` had not moved from `0a5a16f`), on 2026-12-17,
+in the gate container with a throwaway `postgres:16`: `npm ci`, typecheck, lint, `test:coverage` (2 workers: 257 of
+257 suites, 4745 of 4745 tests; 95.76%, 88.14%, 94.25%, 97.21%), build and `test:db` (one unsharded run, threshold
+on: 143 of 143 suites, 2679 of 2679 tests; 96.92%, 87.71%, 96.98%, 98.42%, the merged figures of the four shards).
+All pass. The commits before it ran the fast-mode gates; the TESTSPEC commit after it changes only this document.
+
 The full test of Git Issue #113's branch `113-mcp-admin-tools` (the MCP admin tools, with `develop` at `a9701c5`
 merged in, and the fixes of the review of pull request #129) on `16912cd`, the head after its last code and DEVSPEC
 change, on 2026-12-17, in the gate container (`node:22-bookworm-slim`, Linux, `node_modules` in a temporary volume)
@@ -1034,3 +1040,4 @@ the harness seeds the fixtures, whose languages hold content and cannot be delet
 - 2026-12-16 — George Dzavashvili — MCP admin tools (Git Issue #113, `specs/113-mcp-admin-tools`): sections 18 and 19 add `apps.admin.mcp` (25) and `requirements.write.mcp` (11), section 27 recounts `mcp.authorization.mcp` (7) and `mcp.errors.service` (32) and checks the `admin` level and 67 tools, the R-04, R-22, R-23, R-26 and R-38 rows name them, section 1 is recounted, and section 42 gives the full gates of `7d5d086`; trace targets PRD v0.19 and DEVSPEC v0.27.
 - 2026-12-17 — George Dzavashvili — Review of pull request #129 (Git Issue #113): sections 18, 19 and 27 recount `apps.admin.mcp` (27), `requirements.write.mcp` (13) and `mcp.http.api` (20) for the activation annotations, the fitted `NOT_FOUND` next steps and a deactivated admin's token, the R-04 row and the section 27 note name the last, section 1 is recounted (3047 scenario lines, 433 outlines), and section 42 gives the full gates of `16912cd`.
 - 2026-12-17 — George Dzavashvili — Postgres tests in four shards (Git Issue #131, `specs/131-shard-test-db`): sections 1, 4, 5 and 6 describe `test-db-shard` (four Jest shards, each with its own Postgres, threshold off) and `test-db` (merges their coverage with `npm run test:db:merge-coverage` and applies the 80% threshold), with the expected wait of about 8 minutes as an estimate to be measured on the first CI run; section 35 counts `coverage-merge.service.feature` (7) and `workflows.service.feature` (8) (section now 70); section 1 counts 271 feature files and 3056 scenario lines; section 42 records the four shards and the merge run locally; section 43 says what `test-db` requires; trace target DEVSPEC v0.30.
+- 2026-12-17 — George Dzavashvili — Postgres tests in four shards (Git Issue #131): section 42 records the branch's full gates on `7d7c3ff` (4745 and 2679 tests; the unsharded `test:db` coverage equals the four shards' merged coverage).
