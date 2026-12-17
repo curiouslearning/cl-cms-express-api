@@ -5,7 +5,7 @@ import path from 'node:path';
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
 import { repoRoot } from '@test/support/bash';
 import { featurePath } from '@test/support/test-app';
-import { specDocsConfig, stepFileRuns } from '../../../../scripts/spec-docs.config';
+import { GIT_MISSING, specDocsConfig, stepFileRuns } from '../../../../scripts/spec-docs.config';
 import {
   SpecDocsError,
   changeLog,
@@ -108,9 +108,19 @@ const GIT_ENV = {
   GIT_COMMITTER_EMAIL: 'test@example.invalid',
 };
 
-function gitIn(cwd: string, args: readonly string[]): string {
-  const result = spawnSync('git', args, { cwd, encoding: 'utf8', env: { ...process.env, ...GIT_ENV } });
+/** The environment of git and of the entry; a scenario may take git off its PATH. */
+let gitEnv: NodeJS.ProcessEnv = { ...process.env, ...GIT_ENV };
+
+/** Runs git; without git on the PATH (the slim gate image), stops with what to do instead of a bare ENOENT. */
+function runGit(cwd: string, args: readonly string[]): SpawnSyncReturns<string> {
+  const result = spawnSync('git', args, { cwd, encoding: 'utf8', env: gitEnv });
+  if ((result.error as NodeJS.ErrnoException | undefined)?.code === 'ENOENT') throw new Error(GIT_MISSING);
   if (result.error) throw result.error;
+  return result;
+}
+
+function gitIn(cwd: string, args: readonly string[]): string {
+  const result = runGit(cwd, args);
   if (result.status !== 0) throw new Error(`git ${args.join(' ')}: ${result.stderr}`);
   return result.stdout;
 }
@@ -127,6 +137,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     repo = fileSystem(root);
     run = undefined;
     merges = [];
+    gitEnv = { ...process.env, ...GIT_ENV };
   });
 
   afterEach(() => {
@@ -313,7 +324,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     const result = spawnSync(
       process.execPath,
       [tsx, path.join(repoRoot, 'scripts/specs.ts'), ...(args === '(none)' ? [] : args.split(' '))],
-      { cwd: root, encoding: 'utf8', timeout: 60_000, env: { ...process.env, ...GIT_ENV } },
+      { cwd: root, encoding: 'utf8', timeout: 60_000, env: gitEnv },
     );
     if (result.error) throw result.error;
     run = { status: result.status, output: `${result.stdout}${result.stderr}` };
@@ -373,14 +384,12 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   when(/^"(.*)" merges "(.*)", is stamped on "(.*)" and merges into "(.*)"$/, (branch: string, base: string, date: string) => {
     // As the rules say: merge the base into the branch, stamp in the branch's last commit, then a merge commit.
     gitIn(root, ['checkout', '-q', branch]);
-    merges.push(spawnSync('git', ['merge', '-q', '--no-edit', base], { cwd: root, encoding: 'utf8', env: { ...process.env, ...GIT_ENV } }));
+    merges.push(runGit(root, ['merge', '-q', '--no-edit', base]));
     applyStamp(date);
     gitIn(root, ['add', '-A']);
     gitIn(root, ['commit', '-q', '-m', `stamp ${branch}`]);
     gitIn(root, ['checkout', '-q', base]);
-    merges.push(
-      spawnSync('git', ['merge', '-q', '--no-ff', '--no-edit', branch], { cwd: root, encoding: 'utf8', env: { ...process.env, ...GIT_ENV } }),
-    );
+    merges.push(runGit(root, ['merge', '-q', '--no-ff', '--no-edit', branch]));
   });
 
   then('no merge should have had a conflict', () => {
@@ -400,6 +409,17 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   const scripts = (): Record<string, string> =>
     (JSON.parse(readFileSync(path.join(repoRoot, 'package.json'), 'utf8')) as { scripts: Record<string, string> })
       .scripts;
+
+  given('git is not on the PATH', () => {
+    const empty = path.join(root, '.no-git');
+    mkdirSync(empty);
+    gitEnv = { ...gitEnv, PATH: empty };
+  });
+
+  then(/^running git in a scenario should fail with "(.*)"$/, (message: string) => {
+    expect(() => gitIn(root, ['--version'])).toThrow(message);
+    expect(GIT_MISSING).toContain('env.README.md');
+  });
 
   then(/^the "(.*)" script should be "(.*)"$/, (name: string, command: string) => {
     expect(scripts()[name]).toBe(command);

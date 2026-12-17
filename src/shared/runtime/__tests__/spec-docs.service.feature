@@ -291,6 +291,17 @@ Feature: The spec documents' numbers, set at merge by script (Git Issue #137)
     When "npm run specs" is run with "stamp --date 2026-12-18"
     Then it should exit 1 printing "cannot tell this branch's issue from its name \"develop\" (<issue>-<short-name>); pass --all to stamp every fragment"
 
+  Scenario: Without git on the PATH, the entry stops saying what to do
+    Given the repository is committed in git as "develop"
+    And git is not on the PATH
+    When "npm run specs" is run with "check --base develop"
+    Then it should exit 1 printing "the gate container needs git: "
+    And it should have printed "env.README.md"
+
+  Scenario: Without git on the PATH, a scenario that runs git stops saying what to do
+    Given git is not on the PATH
+    Then running git in a scenario should fail with "the gate container needs git: "
+
   Scenario: The npm scripts run the entry
     Then the "specs:stamp" script should be "tsx scripts/specs.ts stamp"
     And the "specs:check" script should be "tsx scripts/specs.ts check"

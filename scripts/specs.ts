@@ -8,7 +8,7 @@ import { spawnSync } from 'node:child_process';
 import { rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { SpecDocsError, check, fileSystem, stamp, type RepoReader } from './spec-docs';
-import { specDocsConfig } from './spec-docs.config';
+import { GIT_MISSING, specDocsConfig } from './spec-docs.config';
 
 const USAGE =
   'usage: npm run specs:stamp -- [--dry-run] [--all] [--date YYYY-MM-DD] | npm run specs:check -- [--base <git ref>] [--require-stamped]';
@@ -51,6 +51,7 @@ const today = (): string => {
 
 const git = (root: string, args: readonly string[]): { status: number | null; stdout: string } => {
   const result = spawnSync('git', args, { cwd: root, encoding: 'utf8' });
+  if ((result.error as NodeJS.ErrnoException | undefined)?.code === 'ENOENT') throw new SpecDocsError([GIT_MISSING]);
   if (result.error) throw result.error;
   return { status: result.status, stdout: result.stdout };
 };

@@ -74,7 +74,7 @@ One task per finding, test first (the red result is in each commit body). Fast m
   42 by the stamp); the per-section scenario counts (table cells and `· N scenarios` headings) written by the stamp
   and checked; the rows and prose stay by hand with "keep both sides" in `CLAUDE.md` and the constitution; the
   two-branch scenario adds section 42 entries and the counts of a section table.
-- [ ] T012 [Review 3] `git` missing: the scenarios and the entry stop with "the gate container needs git: …"
+- [X] T012 [Review 3] `git` missing: the scenarios and the entry stop with "the gate container needs git: …"
   naming `env.README.md`.
 - [ ] T013 [Review 4] `CLAUDE.md` and the constitution: the stamp commit after the review (no TaskID, mechanical, no
   second review), one push for the reviewed work plus the stamp push at merge time.

@@ -13,6 +13,10 @@ const NPM_TEST = (file: string): boolean => STEP_FILES.test(file) && !/\.db\.ste
 const TEST_DB = (file: string): boolean =>
   /\.db\.steps\.ts$/.test(file) || /^src\/shared\/db\/.*\.steps\.ts$/.test(file) || /\.api\.steps\.ts$/.test(file);
 const MCP_CATALOGUE = 'docs/mcp-tools.md';
+
+/** What the entry and the scenarios say when `git` is not on the PATH (the slim gate image has none). */
+export const GIT_MISSING =
+  'the gate container needs git: git is not on the PATH; install it as env.README.md shows ("Local Postgres": apt-get install git)';
 const MCP_ENTRY = /^### `[^`]+`\s*$/;
 
 export const specDocsConfig: SpecDocsConfig = {
