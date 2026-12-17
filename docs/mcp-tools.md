@@ -994,7 +994,9 @@ the versions it pins (each pack with `newest`, the newest version of its part), 
 pack but are not in it, as `removed`. Every write changes the language manifest (a new version, recorded with the
 token's owner) and keeps the old override rows in step. Titles are text a person typed, and the descriptions say so. No tool publishes or rolls back, and none moves a single
 pin: `language_apps_set_state` to `removed` and then `on` adds the game again at the end of the list, pinned to the
-newest ready version of every part, which is the only way a tool changes a pinned version. A change reaches learners
+newest ready version of every part, which is the only way a tool changes a pinned version. A game added before its
+core has no core pin, which no later upload fills: it stays out of Publish until it is added again or an editor pins
+the core. A change reaches learners
 at the next Publish, which a person starts in the CMS. The list is open to any token; the writes need an `edit` token whose
 owner is an editor, stamp the row with the owner's email, and log `languageCode` and `appKey` on their write line.
 

@@ -884,8 +884,8 @@ curl --fail-with-body -sS --max-time 900 https://<cms-api>/api/content-items \
 - `langCode` MUST already exist in the CMS; an unknown code is refused (ask Curious Learning to add the language).
 - Layout B: add `--form-string bookSlug=<coreSlug>` (required for a 3-tier engine, refused for a 2-tier one).
 - The engine MUST have been uploaded first, and, for Layout B, the core slug reserved. A language pack uploaded before
-  its core ZIP is accepted, but its app cannot ship until the core ZIP is there: staff cannot add a game to a manifest
-  while one of its parts has no version. Upload the core first.
+  its core ZIP is accepted, but its app cannot ship until the core ZIP is there and pinned: a game added before its core
+  has no core pin and stays out of Publish until staff pin the core. Upload the core first.
 
 ### 11.7 Check your upload
 

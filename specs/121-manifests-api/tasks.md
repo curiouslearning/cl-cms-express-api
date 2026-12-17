@@ -451,6 +451,10 @@ finding; documents only, the document versions stay as they are.
 - [X] T058 The overview of `game-developer-spec` (review finding 1, high): "How it reaches children" said a new app is
   on by default, against 11.1 and 11.8. Staff add the game or move its pins, then press Publish; the 2.3 change-log
   entry names the overview.
+- [X] T059 A game added before its core (review finding 2, medium). Only REST `POST …/entries` refuses it (422
+  `NO_BOOK_PACK`, `PACK_NOT_READY`); the Apps tab's re-add and `language_apps_set_state` add it with a null core pin
+  (`changeLanguageEntries`), and no upload fills it. `game-developer-spec` 11.6, DEVSPEC 21.2 and the 422 row of 39,
+  `docs/mcp-tools.md` (language apps): it stays out of Publish until staff pin the core; DEVSPEC change-log line.
 
 ---
 
