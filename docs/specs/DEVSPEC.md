@@ -2021,7 +2021,8 @@ files run one at a time). Local `npm run test:db` is unchanged: one run with the
 
 These checks are a branch's one full test run (constitution 1.10.0, Git Issue #143): its commits run fast mode
 (typecheck, lint and the tests of what each touches), and no full local run comes before the push. A red check is
-fixed on the branch, one commit per failure. `npm run test:db` runs locally only for a branch that changes anything under
+fixed on the branch, one commit per failure; when the same check is still red after two fix pushes, or the failure is
+flaky or in the infrastructure, the agent stops and tells the person. `npm run test:db` runs locally only for a branch that changes anything under
 `drizzle/` or any `*.schema.ts` (once before its push), in the release check (one full local run of `develop`, with the migration checks)
 and in full local mode, when a person asks for it.
 

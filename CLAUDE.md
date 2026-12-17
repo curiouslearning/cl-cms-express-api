@@ -76,6 +76,8 @@ relevant sections before a task and update them in the same pull request (see "S
 - CI runs on pull requests into `develop` and into `main`, and is a branch's one full test run. A
   pull request merges only when its checks are green (a rule we follow; GitHub does not enforce it
   on either branch). A red check is fixed on the branch, one commit per failure, and pushed again.
+  When the same check is still red after two fix pushes, or the failure is flaky or in the
+  infrastructure, stop and tell the person.
   A branch that adds or changes a migration (anything under `drizzle/`, or any `*.schema.ts`) runs `npm run test:db`
   locally once before its push. Nothing is published or deployed from `develop`.
 - Review before the pull request: once the branch's task commits are in, a reviewer separate from

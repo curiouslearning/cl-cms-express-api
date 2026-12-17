@@ -564,7 +564,9 @@ pull request merges only when the CI jobs `gates` (lint, typecheck, `test:covera
 `test-db`, `ci-scripts` and `workflows` are green on its head. This is a rule people follow:
 GitHub does not enforce it on either branch. Nothing is published or deployed from `develop`.
 CI on the pull request is the branch's one full test run: no full local run comes before the
-push. A red check is fixed on the branch, one commit per failure, and pushed again. One
+push. A red check is fixed on the branch, one commit per failure, and pushed again. When the
+same check is still red after two fix pushes, or the failure is flaky or in the infrastructure,
+the agent stops and tells the person. One
 exception: a branch that adds or changes a migration (anything under `drizzle/`, or any
 `*.schema.ts`) runs
 `npm run test:db` locally once before its push. In full local mode the same gates have also

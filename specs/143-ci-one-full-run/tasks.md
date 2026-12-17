@@ -44,7 +44,7 @@ branch in the gate containers.
   `npm run test:db -- <paths> --coverageThreshold='{}'` (checked: without the flag a subset fails the global 80%
   threshold).
 - [X] T009 The local Postgres run is triggered by a change under `drizzle/` or to any `*.schema.ts`.
-- [ ] T010 Red CI twice: when the same check is red after two fix pushes, or the failure is flaky or in the
+- [X] T010 Red CI twice: when the same check is red after two fix pushes, or the failure is flaky or in the
   infrastructure, stop and tell the person.
 - [ ] T011 Heavy jobs are counted as running `cl-cms-gates-pg-*` containers (`docker ps --format '{{.Names}}'`);
   wait while two are up.
