@@ -61,3 +61,34 @@ the branch, in the gate containers.
   tools`), section 5 (`gates`), section 35 (`spec-docs.service.feature`, `workflows.service.feature`), section 43
   (what counts as passing); fragment `docs/specs/changes/137-testspec.md`.
 - [X] T009 `docs/specs/TESTSPEC.md` section 42: the full gates at the end of the branch; a line in the fragment.
+
+## Phase 4: The independent review (CHANGES REQUESTED on `a12f0b5`)
+
+One task per finding, test first (the red result is in each commit body). Fast mode as above.
+
+- [ ] T010 [Review 1] Enforce the stamp: `specs:check --require-stamped` (any file but `README.md` in the fragments
+  folder fails; counts never skipped); CI runs it when the pull request's base is `main` and on a push to `main`; a
+  stamp refuses fragments of another issue than the branch's (`<issue>-…`) unless `--all`; step 9 of the CMS flow in
+  `CLAUDE.md` and the constitution names the stamp.
+- [ ] T011 [Review 2] Section 42 entries as fragments (`<issue>-testspec-42.md`, dated and put at the top of section
+  42 by the stamp); the per-section scenario counts (table cells and `· N scenarios` headings) written by the stamp
+  and checked; the rows and prose stay by hand with "keep both sides" in `CLAUDE.md` and the constitution; the
+  two-branch scenario adds section 42 entries and the counts of a section table.
+- [ ] T012 [Review 3] `git` missing: the scenarios and the entry stop with "the gate container needs git: …"
+  naming `env.README.md`.
+- [ ] T013 [Review 4] `CLAUDE.md` and the constitution: the stamp commit after the review (no TaskID, mechanical, no
+  second review), one push for the reviewed work plus the stamp push at merge time.
+- [ ] T014 [Review 5] The stamp changes only documents it stamps with a fragment (trace targets, counts); counts
+  that would change with no TESTSPEC fragment are refused; the rules for an old-rule branch follow.
+- [ ] T015 [Review 6] The stamp date is UTC.
+- [ ] T016 [Review 7] On a branch with any fragment, a Status line or change log changed against the base fails the
+  check for every document.
+- [ ] T017 [Review 8] The entry counts only the files git tracks.
+- [ ] T018 [Review 9] CRLF and a `?`-ending sentence: still refused, the messages say what to do.
+
+## Phase 5: Living documents after the review (fragments, no version)
+
+- [ ] T019 `docs/specs/DEVSPEC.md` 34.1 and 34.5; the fragment `137-devspec.md`.
+- [ ] T020 `docs/specs/TESTSPEC.md` sections 1, 5, 35 and 43; section 42's hand-written entry of T009 moved into the
+  fragment `137-testspec-42.md`; the fragment `137-testspec.md`.
+- [ ] T021 Section 42 fragment: the branch's full gates after the review.

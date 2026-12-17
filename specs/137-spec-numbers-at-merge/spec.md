@@ -72,6 +72,41 @@ in `CLAUDE.md` and the constitution, and the DEVSPEC and TESTSPEC sections that 
 - Q: The first task list split the engine in two tasks (counts; fragments and stamp) in one file. → A: one task
   (T001), since one file cannot be committed green in halves without rewriting it; the later tasks move up by one.
 
+### Session 2026-12-18 (independent review, CHANGES REQUESTED on `a12f0b5`, answered by the agent)
+
+- Q: Nothing enforces the stamp. → A: `specs:check --require-stamped` fails on any file other than `README.md` in
+  `docs/specs/changes/` and never skips the counts; CI runs it when the pull request's base is `main` (the release
+  pull request) and on a push to `main`. Step 9 of the CMS flow ("merge") names the stamp. A stamp refuses fragments
+  of another issue than the branch's own (from the branch name `<issue>-…`) unless `--all` is passed.
+- Q: Section 42 and the per-section counts still conflict. → A: a section 42 entry is a fragment,
+  `<issue>-testspec-42.md`, a paragraph `**<title>.** <text>` that the stamp dates (`**<title>, YYYY-MM-DD.**`) and
+  puts at the top of section 42; it needs a change-log line in the same issue's `testspec` fragment. The per-section
+  counts can be derived for every section: each feature file has exactly one row `| \`<file>\` | N (k outlines) | …`
+  in a section table (284 of 284 on `a12f0b5`, the base name or the path), and each heading `· N scenarios` is the
+  sum of its rows (true of every section but 46, whose rows were stale while its heading was right). So the stamp
+  writes those cells and headings, and the check fails on a feature file with no row or a row naming no file. A
+  branch still writes the body: a new row (any count, the stamp writes it), prose. Two branches adding rows next to
+  each other in one table, or editing one paragraph, still conflict: those keep the "keep both sides" rule.
+- Q: `git` missing in the gate image? → A: the scenarios and the entry stop with "the gate container needs git: …"
+  naming `env.README.md`.
+- Q: The #136 rules (one push; every commit a task)? → A: the stamp commit is the one commit allowed after the
+  review, made when the branch is brought up to date for merging; subject `docs(<feature>): stamp the spec
+  documents`, no TaskID; its diff is mechanical and needs no second review. "One push" is one push for the reviewed
+  work, plus the stamp push at merge time. No NON-NEGOTIABLE principle's wording changes (Principle VIII, whose task
+  commits cite a TaskID, is not NON-NEGOTIABLE, and the stamp commit is not a task commit).
+- Q: A stamp rewrote the trace targets of documents it did not stamp (the UISPEC), with no change-log line. → A: the
+  stamp changes only documents it stamps with a fragment (constitution, Living Specs: every change to a living
+  document carries its change-log line): their Status, change log, trace targets, and, for the TESTSPEC, its
+  counts. A document without a fragment keeps its trace targets (they cite the versions of its own last change).
+  Counts that would change with no TESTSPEC fragment are refused, naming the fragment to add. So a branch under the
+  old rule no longer stamps: it writes its counts by hand, as `specs:check` gives them.
+- Q: The stamp date? → A: UTC (`--date` still overrides).
+- Q: Hand edits with no fragment? → A: on a branch that has any fragment (the new rule), any document whose Status
+  line or change log differs from the base fails the check, whether or not it has a fragment.
+- Q: Untracked files? → A: the entry counts only the files git tracks (`git ls-files`); fragments are read from the
+  folder on disk, so `--require-stamped` sees an untracked one too.
+- Q: CRLF and `?`? → A: still refused; the messages say what to do (convert to LF; end with a full stop).
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Counts come from the code (Priority: P1)
