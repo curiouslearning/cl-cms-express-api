@@ -57,3 +57,10 @@ the branch, in the gate containers.
   threshold), the gates section, the expected wait as an estimate to be measured on the first CI run, T003's local
   proof, the scenario counts; version, date, change-log line.
 - [X] T007 `docs/specs/TESTSPEC.md`: the full gates at the end of the branch (after merging `develop` if it moved).
+
+## Review fixes (independent review of pull request #135)
+
+- [X] T009 [US2] `test-db` was `if: ${{ !cancelled() }}`: a run cancelled by hand left it skipped, and a skipped
+  required check reads as passing. `.github/workflows/ci.yml`: `if: ${{ always() }}` (its first step already fails
+  unless every shard succeeded); `spec.md` (the clarification, acceptance 4, the edge case, FR-004). Scenario first in
+  `workflows.service.feature`: `test-db` always runs, even when the run was cancelled.

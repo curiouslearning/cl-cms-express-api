@@ -24,7 +24,7 @@ Feature: GitHub Actions workflows
   Scenario: test-db merges every shard's coverage and applies the threshold, and is red when a shard is not green
     Given the workflow "ci.yml"
     Then the job "test-db" should need "test-db-shard"
-    And the job "test-db" should run unless the run was cancelled
+    And the job "test-db" should always run, even when the run was cancelled
     And the job "test-db" should first fail unless the result of "test-db-shard" is "success"
     And the job "test-db" should run "npm run test:db:merge-coverage -- coverage/db-shards 4" after the step using "actions/download-artifact"
     And the job "test-db" should not run "npm run test:db --"

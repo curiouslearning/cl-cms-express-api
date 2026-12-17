@@ -127,8 +127,9 @@ const steps: StepDefinitions = ({ given, then, and }) => {
     );
   });
 
-  and(/^the job "(.*)" should run unless the run was cancelled$/, (name: string) => {
-    expect(job(name).if).toBe('${{ !cancelled() }}');
+  and(/^the job "(.*)" should always run, even when the run was cancelled$/, (name: string) => {
+    // A skipped job reads as a passing check, so a cancelled run must leave test-db red, not skipped.
+    expect(job(name).if).toBe('${{ always() }}');
   });
 
   and(

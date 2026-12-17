@@ -30,9 +30,10 @@ them, and the wording in the constitution, the DEVSPEC and the TESTSPEC that nam
   threshold. `publish-image` keeps `needs: [gates, test-db, ci-scripts, workflows]`, and the constitution's list of
   CI jobs that must be green stays true.
 - Q: A job whose `needs` failed is skipped, and a skipped check can read as passing. How does `test-db` stay red when
-  a shard fails? → A: **`test-db` runs unless the run was cancelled, and its first step fails unless the shard job's
+  a shard fails? → A: **`test-db` always runs (`if: always()`), and its first step fails unless the shard job's
   result is `success`.** So a failed, cancelled or skipped shard makes `test-db` red, and `publish-image` (which needs
-  `test-db`) does not run.
+  `test-db`) does not run. (First written as "unless the run was cancelled"; the review of pull request #135 found
+  that a run cancelled by hand then leaves `test-db` skipped, which reads as passing: T009.)
 - Q: How is the threshold turned off for a shard without changing `jest.db.config.ts` or local `npm run test:db`?
   → A: **On the command line in CI only:** each shard runs `npm run test:db -- --shard=<i>/4
   --coverageThreshold='{}'`. Jest's command-line `coverageThreshold` replaces the config's, so the shard still
@@ -101,7 +102,7 @@ not (fails, naming the metrics below it), and a wrong number of reports (fails).
 2. **Given** merged totals at or above the threshold, **When** the merge runs, **Then** it succeeds; **given**
    totals below it, **Then** it fails and names each metric below the threshold.
 3. **Given** fewer or more reports than expected, **When** the merge runs, **Then** it fails.
-4. **Given** the workflow, **When** it is read, **Then** `test-db` needs the shard job, runs unless cancelled, fails
+4. **Given** the workflow, **When** it is read, **Then** `test-db` needs the shard job, always runs, fails
    unless every shard succeeded, and runs the merge; `publish-image` still needs `test-db`.
 
 ### User Story 3 - Local `npm run test:db` is unchanged (Priority: P2)
@@ -115,7 +116,8 @@ A developer runs `npm run test:db` locally as before: one run, threshold on.
 - A shard fails or is cancelled: `test-db` is red, not skipped; `publish-image` does not run.
 - A shard writes no report (it crashed before coverage was written): the merge counts fewer than four reports and
   fails.
-- A newer push cancels the run: `test-db` does not run (cancelled, not failed), as with every other job.
+- The run is cancelled (by hand or by a newer push): `test-db` still runs and is red at its first step, so it is never
+  left skipped (T009).
 
 ## Requirements *(mandatory)*
 
@@ -126,7 +128,7 @@ A developer runs `npm run test:db` locally as before: one run, threshold on.
 - **FR-002**: Each shard MUST have its own Postgres 16 service container (the pinned `postgres:16.14` digest) and its
   own throwaway database.
 - **FR-003**: Each shard MUST run with the coverage threshold off and keep its `coverage-final.json` for the merge.
-- **FR-004**: One job, `test-db`, MUST need the shard job, run unless the workflow run was cancelled, fail unless the
+- **FR-004**: One job, `test-db`, MUST need the shard job, always run (even when the workflow run was cancelled), fail unless the
   shard job succeeded, merge the four reports and apply the threshold from `jest.db.config.ts`.
 - **FR-005**: The merge MUST fail when the number of reports differs from the number expected, and when any merged
   total (branches, functions, lines, statements) is below its threshold, naming each one.

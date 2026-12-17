@@ -115,10 +115,11 @@ jobs:
 
   test-db:
     # The Postgres result: green only when every shard passed and their merged coverage meets jest.db.config.ts's
-    # threshold. It runs even when a shard failed (a job skipped for a failed need would read as passing) and turns red.
+    # threshold. It always runs, even when a shard failed or the run was cancelled (a skipped job reads as a passing
+    # check), and its first step turns it red unless every shard succeeded.
     name: test-db
     needs: [test-db-shard]
-    if: ${{ !cancelled() }}
+    if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
