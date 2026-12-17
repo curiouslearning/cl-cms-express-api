@@ -217,6 +217,12 @@ the read tool `developer_spec_get` (below); MCP resources are not built yet (a r
 
 ## Tools
 
+There are 69 tools, in the groups below. An `upload` token, or an `edit` token whose owner is a contributor, can call
+30 of them (28 `read`, 2 `upload`); an `edit` token of a user adds the 28 `edit` tools (58); an admin's `edit` token
+adds the 11 `admin` tools (all 69). How a game reaches learners since #121: an upload stores a version; a language's
+**language manifest** pins one version of each part of each of its games; the next Publish, which a person starts in
+the CMS, ships what the language manifests pin. So an upload ships only once a pin moves to it (see "Manifests").
+
 Every asset is named by `id` (a UUID) or by `key` (for example `sw.word.kitabu`): give exactly one. A key is matched
 after NFC normalisation and trimming, with its type and slug in lower case; its language part is case-sensitive. The
 language parameter is `language` (case-sensitive: use the code as `languages_list` gives it; only `content_items_list`
@@ -614,7 +620,7 @@ is `VALIDATION`, and the message points to `engines_list` and the REST upload; a
 
 The inventory tools call the content-items service, so they answer what `GET /api/content-items` answers for the same
 filters, plus two fields (PIN P1, P2). `newest` is true for the newest version of its slot (the same engine, book and
-language), as `pickLiveVersion` decides (spec 029). Since #121 it is not what ships: a version ships once a manifest
+language), as `pickLiveVersion` decides (spec 029). Since #121 it is not what ships: a version ships once its language's manifest
 pins it, and REST's `pinnedBy` (`[{ id, name, langCode }]`, absent when no manifest pins the version) names those
 manifests; the language manifest's pins are what the next Publish ships, and a pinned version cannot be deleted.
 `inLiveRevision` is true when the live revision's language files list the version: what devices get now. `status` is still returned, as REST does, but it is the old development/production channel, which
@@ -986,8 +992,12 @@ takes `language` (the code, trimmed and lower-cased as on REST) and returns the 
 list is the language manifest (`manifest: { id, version }`, as `game_manifests_get` reads it): its games in order with
 the versions it pins (each pack with `newest`, the newest version of its part), then the games that have a language
 pack but are not in it, as `removed`. Every write changes the language manifest (a new version, recorded with the
-token's owner) and keeps the old override rows in step. Titles are text a person typed, and the descriptions say so. No tool publishes, rolls back or changes a pack version: a change reaches learners at
-the next Publish, which a person starts in the CMS. The list is open to any token; the writes need an `edit` token whose
+token's owner) and keeps the old override rows in step. Titles are text a person typed, and the descriptions say so. No tool publishes or rolls back, and none moves a single
+pin: `language_apps_set_state` to `removed` and then `on` adds the game again at the end of the list, pinned to the
+newest ready version of every part (the newest if none is ready yet, which then shows as a problem), which is the
+only way a tool changes a pinned version. A game added before its core has no core pin, which no later upload fills:
+it stays out of Publish until it is added again or an editor pins the core. A change reaches learners at the next
+Publish, which a person starts in the CMS. The list is open to any token; the writes need an `edit` token whose
 owner is an editor, stamp the row with the owner's email, and log `languageCode` and `appKey` on their write line.
 
 ### `language_apps_list`
@@ -1085,6 +1095,24 @@ live, nor in the pending changes is `NOT_FOUND` naming `languages_list`; a malfo
 and reads the live revision's files, so it is the costliest read tool; call it once per question. The live part and
 the preview are read one after the other: if a Publish finishes in between, `pending.comparedTo.number` differs from
 `live.number` for that one answer, and calling again gives a consistent one.
+
+### Manifests
+
+The manifest tools (#121) call the game-manifests service of the `/api/game-manifests` routes, so they answer what REST
+answers. A manifest is a list of games for one language, each part (`engine`, `core`, `lang`) pinned to one version.
+Each language has one **language manifest**, made by the CMS (`system`) at start-up or when the language is created,
+and Publish builds the language's file from it: the pinned versions ship, and a new upload changes no pin. Study,
+pilot and other manifests are kept but not published (#65). Both tools are read-only and open to any token, and show
+people as `{ userId, role, active }`, never by email.
+
+No tool changes a manifest (#122). An editor adds a game or moves a pin with the REST writes (`POST
+/api/game-manifests/:id/entries`, `PUT /api/game-manifests/:id/entries/:appKey/pins/:kind` with `{ itemId }`), or
+through the Apps tab and the language app tools above, which write the language manifest (removing a game and adding
+it back pins the newest ready version of every part, the newest if none is ready yet, which then shows as a problem,
+and puts the game at the end). The web app has no Manifests page yet (#123).
+A pinned version cannot be deleted (REST answers 409 `VERSION_IS_PINNED` naming the manifests; `content_items_*` show
+them as `pinnedBy`). After a rollback the next Publish ships the pins again, not the rolled-back versions:
+`revisions_get_status` carries the preview's `rollbackWarning`.
 
 ### `game_manifests_list`
 
