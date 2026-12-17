@@ -104,3 +104,4 @@ One task per finding, test first (the red result is in each commit body). Fast m
 - [X] T026 [Nit E] Scenarios: a feature file with two table rows; a base name two feature files share.
 - [X] T027 [Nit F] The `--require-stamped` message says a fragment already on `develop` needs a fix-up branch that
   stamps with `--all`.
+- [X] T028 The second review in the documents: DEVSPEC 34.5 and TESTSPEC 35 bodies, a line in each fragment.

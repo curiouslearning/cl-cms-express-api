@@ -722,8 +722,9 @@ without writing `merged/`, and a passing merge exits 0 and writes `merged/covera
 `spec-docs.service.feature` (Git Issue #137) builds a small repository in a temporary folder with this repository's
 settings (`scripts/spec-docs.config.ts`): the counts taken from the code; a wrong, stale or missing count row fails the
 check; counts not checked while a TESTSPEC fragment is pending; each section table's row counts and `· N scenarios`
-headings written from the code, a wrong one named with both values, a feature file with no row and a row naming no
-file refused; one fragment, two fragments for one document and a fragment of several lines stamped (next version,
+headings written from the code (`Example:` and `Scenario Template:` counted, a `· 1 scenario` heading read), a wrong
+one named with both values, a feature file with no row or two rows, a row naming no file and a base name two files
+share refused; one fragment, two fragments for one document and a fragment of several lines stamped (next version,
 Status note, date, change-log lines in issue order, the stamped document's trace targets only, fragments removed);
 a section 42 fragment dated and put at the top of section 42, refused without a change-log line or when malformed;
 counts that would change with no TESTSPEC fragment refused; the next version (`v0.9` → `v0.10`); a second stamp

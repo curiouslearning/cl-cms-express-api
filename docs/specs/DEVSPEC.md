@@ -2069,8 +2069,9 @@ them when a branch is brought up to date for merging.
   in issue order, to its numbered `Change log` section as `- YYYY-MM-DD — <author> — <sentence>`; its section 42
   fragments go to the top of section 42 as `**<title>, YYYY-MM-DD.** <text>`; its `**Trace targets:**` cite the
   current versions; for the TESTSPEC, section 1's count rows (`Feature files`, `Scenario lines`, `Step files`,
-  `MCP tools`), each section-table row's count (`N` or `N (k outlines)`, the file's scenario lines) and each
-  `· N scenarios` heading (the sum of its rows) are written from the code. A document without a fragment is not
+  `MCP tools`), each section-table row's count (`N` or `N (k outlines)`, the file's scenario lines: `Scenario:`,
+  `Example:`, `Scenario Outline:` and `Scenario Template:`, the last two outlines) and each `· N scenarios` heading
+  (the sum of its rows; `· 1 scenario` for one) are written from the code. A document without a fragment is not
   changed; counts that would change with no TESTSPEC fragment are refused. The fragments are removed. Nothing else
   changes, so sections and requirement ids are never renumbered. A second run changes nothing; `--dry-run` prints
   what would be written and removed. Any problem (a malformed fragment or Status line, CRLF line endings, a missing
@@ -2084,7 +2085,10 @@ them when a branch is brought up to date for merging.
   it in `gates` (34.1): against the base on a pull request, with `--require-stamped` when the base is `main` and on a
   push to `main`. CI never writes to a branch.
 - **Counted files.** The entry counts only the files git tracks (`git ls-files`); fragments are read from the folder.
-  Without `git` on the PATH it stops with "the gate container needs git: …" (`env.README.md`).
+  Without `git` on the PATH it stops with "the gate container needs git: …"; where git sees no repository (a
+  worktree's `.git` outside a container's mount, or "dubious ownership") it names both causes (`env.README.md` gives
+  a command that works from a worktree). A fragment found by `--require-stamped` that already reached `develop` is
+  stamped by a fix-up branch from `develop` with `--all`.
 - **What stays by hand.** The documents' prose and the TESTSPEC's section-table rows (a new feature file's row, its
   count left to the stamp). Two branches that edit one paragraph, or add rows next to each other in one table, still
   conflict there; they are resolved by keeping both sides. Everything the stamp writes is conflict-free.
