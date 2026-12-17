@@ -1,0 +1,229 @@
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
+import { repoRoot } from '@test/support/bash';
+import { featurePath } from '@test/support/test-app';
+import { specDocsConfig, stepFileRuns } from '../../../../scripts/spec-docs.config';
+import {
+  SpecDocsError,
+  changeLog,
+  check,
+  countedValues,
+  fileSystem,
+  filesMatching,
+  stamp,
+  type RepoReader,
+} from '../../../../scripts/spec-docs';
+
+/** Gherkin keeps `\"` inside a quoted step argument as written. */
+const unescape = (text: string): string => text.replace(/\\"/g, '"');
+
+const DOCS = ['PRD', 'DEVSPEC', 'UISPEC', 'TESTSPEC'] as const;
+const STATUS: Record<(typeof DOCS)[number], string> = { PRD: 'v0.22', DEVSPEC: 'v0.34', UISPEC: 'v0.1', TESTSPEC: 'v0.36' };
+const TRACE: Record<(typeof DOCS)[number], string> = {
+  PRD: 'DEVSPEC v0.34 · UISPEC v0.1 · TESTSPEC v0.36',
+  DEVSPEC: 'PRD v0.22 (R-01…R-53) · UISPEC v0.1 · TESTSPEC v0.36',
+  UISPEC: 'PRD v0.22 · DEVSPEC v0.34 · TESTSPEC v0.36',
+  TESTSPEC: 'PRD v0.22 (R-01…R-53) · DEVSPEC v0.34 · UISPEC v0.1',
+};
+
+/** A spec document as the repository's are laid out: title, Status, Trace targets, sections, a numbered change log. */
+function documentText(name: (typeof DOCS)[number], counts: Map<string, string>): string {
+  const table =
+    name === 'TESTSPEC'
+      ? ['| Item | Value |', '|---|---|', ...[...counts].map(([label, value]) => `| ${label} | ${value} |`), '']
+      : [];
+  const after = name === 'TESTSPEC' ? ['', '## 45. A section after the change log', '', 'R-53 is checked here.', ''] : [];
+  return [
+    `# ${name} — Test`,
+    '',
+    `**Status:** ${STATUS[name]} (first draft) · **Last updated:** 2026-12-07`,
+    `**Trace targets:** ${TRACE[name]}`,
+    '',
+    '## 1. Summary',
+    '',
+    ...table,
+    'R-01 to R-53 are defined in the PRD; section 34 describes CI.',
+    '',
+    `## ${name === 'TESTSPEC' ? '44' : '9'}. Change log`,
+    '',
+    '- 2026-12-07 — A Person — First draft.',
+    '- 2026-12-17 — A Person — The last line before.',
+    ...after,
+  ].join('\n');
+}
+
+function writeFile(root: string, file: string, text: string): void {
+  mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+  writeFileSync(path.join(root, file), text);
+}
+
+/** A small repository: two feature files (3 scenario lines, 1 outline), three step files, two MCP tools, stamped. */
+function buildRepository(root: string): void {
+  writeFile(root, 'src/a/__tests__/a.api.feature', 'Feature: A\n  Scenario: one\n  Scenario Outline: two\n');
+  writeFile(root, 'src/a/__tests__/a.service.feature', 'Feature: A service\n  Scenario: three\n');
+  for (const steps of ['a.api.steps.ts', 'a.service.steps.ts', 'a.repository.db.steps.ts']) {
+    writeFile(root, `src/a/__tests__/${steps}`, '// steps\n');
+  }
+  writeFile(root, 'docs/mcp-tools.md', '# MCP tools\n\n### `a_get`\n\n### `a_set`\n');
+  const counts = countedValues(fileSystem(root), specDocsConfig);
+  for (const name of DOCS) writeFile(root, `docs/specs/${name}.md`, documentText(name, counts));
+}
+
+const steps: StepDefinitions = ({ given, when, then, and }) => {
+  let root: string;
+  let repo: RepoReader;
+  let before: Map<string, string>;
+
+  beforeEach(() => {
+    root = mkdtempSync(path.join(tmpdir(), 'spec-docs-'));
+    repo = fileSystem(root);
+  });
+
+  afterEach(() => {
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  const read = (file: string): string => readFileSync(path.join(root, file), 'utf8');
+  const documents = (): Map<string, string> => new Map(DOCS.map((name) => [name, read(`docs/specs/${name}.md`)]));
+
+  const applyStamp = (date: string): void => {
+    const result = stamp(repo, specDocsConfig, date);
+    for (const [file, text] of result.writes) writeFileSync(path.join(root, file), text);
+    for (const file of result.removes) rmSync(path.join(root, file));
+  };
+
+  const refusal = (date: string): string => {
+    try {
+      stamp(repo, specDocsConfig, date);
+    } catch (error: unknown) {
+      expect(error).toBeInstanceOf(SpecDocsError);
+      return (error as SpecDocsError).message;
+    }
+    throw new Error('the stamp was not refused');
+  };
+
+  given(/^a repository with 2 feature files, 3 step files and 2 MCP tools, stamped$/, () => {
+    buildRepository(root);
+  });
+
+  given(/^the TESTSPEC row "(.*)" says "(.*)"$/, (label: string, value: string) => {
+    const file = 'docs/specs/TESTSPEC.md';
+    writeFileSync(
+      path.join(root, file),
+      read(file).replace(new RegExp(`^\\| ${label} \\| .* \\|$`, 'm'), `| ${label} | ${value} |`),
+    );
+  });
+
+  given(/^the TESTSPEC has no row "(.*)"$/, (label: string) => {
+    const file = 'docs/specs/TESTSPEC.md';
+    writeFileSync(path.join(root, file), read(file).replace(new RegExp(`^\\| ${label} \\| .* \\|\\n`, 'm'), ''));
+  });
+
+  given(/^a feature file "(.*)" with (\d+) scenarios$/, (file: string, count: string) => {
+    writeFile(root, file, `Feature: B\n${'  Scenario: b\n'.repeat(Number(count))}`);
+  });
+
+  given(/^a fragment "(.*)" with "(.*)"$/, (name: string, line: string) => {
+    writeFile(root, `docs/specs/changes/${name}`, line === '' ? '' : `${line}\n`);
+  });
+
+  given(/^a fragment "(.*)" with:$/, (name: string, text: string) => {
+    writeFile(root, `docs/specs/changes/${name}`, `${text}\n`);
+  });
+
+  given(/^"(.*)" is at "(.*)"$/, (file: string, version: string) => {
+    writeFileSync(path.join(root, file), read(file).replace(/^(\*\*Status:\*\* )v\d+\.\d+/m, `$1${version}`));
+  });
+
+  given(/^"(.*)" has the Status line "(.*)"$/, (file: string, line: string) => {
+    writeFileSync(path.join(root, file), read(file).replace(/^\*\*Status:\*\* .*$/m, line));
+  });
+
+  when(/^the repository is stamped on "(.*)"$/, (date: string) => {
+    before = documents();
+    applyStamp(date);
+  });
+
+  then('the counted values should be:', (rows: { row: string; value: string }[]) => {
+    expect([...countedValues(repo, specDocsConfig)]).toEqual(rows.map(({ row, value }) => [row, value]));
+  });
+
+  then('the check should pass', () => {
+    expect(check(repo, specDocsConfig)).toEqual([]);
+  });
+
+  then(/^the check should fail with "(.*)"$/, (problem: string) => {
+    expect(check(repo, specDocsConfig).join('\n')).toContain(unescape(problem));
+  });
+
+  and(/^stamping on "(.*)" should be refused with "(.*)"$/, (date: string, problem: string) => {
+    const files = documents();
+    expect(refusal(date)).toContain(unescape(problem));
+    expect(documents()).toEqual(files);
+  });
+
+  and(/^"(.*)" should (?:still )?be at "(.*)"$/, (file: string, version: string) => {
+    expect(read(file)).toMatch(new RegExp(`^\\*\\*Status:\\*\\* ${version.replace('.', '\\.')} `, 'm'));
+  });
+
+  then(/^"(.*)" should have the line "(.*)"$/, (file: string, line: string) => {
+    expect(read(file).split('\n')).toContain(line);
+  });
+
+  and(/^the change log of "(.*)" should end with:$/, (file: string, lines: string) => {
+    expect((changeLog(read(file)) ?? '').trimEnd().endsWith(lines)).toBe(true);
+  });
+
+  and(/^the change log of "(.*)" should be followed by "(.*)"$/, (file: string, heading: string) => {
+    const text = read(file);
+    expect(text.indexOf(heading)).toBe(text.indexOf(changeLog(text) ?? '') + (changeLog(text) ?? '').length);
+  });
+
+  and('no fragment should be left', () => {
+    expect(repo.list('docs/specs/changes')).toEqual([]);
+  });
+
+  then(/^stamping again on "(.*)" should change nothing$/, (date: string) => {
+    const result = stamp(repo, specDocsConfig, date);
+    expect([...result.writes.keys()]).toEqual([]);
+    expect(result.removes).toEqual([]);
+  });
+
+  then('every other line of the documents should be unchanged', () => {
+    const owned = /^(\*\*Status:\*\* |\*\*Trace targets:\*\* |\| (Feature files|Scenario lines|Step files|MCP tools) \|)/;
+    for (const [name, text] of documents()) {
+      const now = new Set(text.split('\n'));
+      const gone = (before.get(name) ?? '').split('\n').filter((line) => !now.has(line));
+      expect(gone.filter((line) => !owned.test(line))).toEqual([]);
+    }
+  });
+
+  then(
+    /^the step files this repository's settings count for "npm test" and "npm run test:db" should be those Jest lists$/,
+    () => {
+      const jest = require.resolve('jest/bin/jest', { paths: [repoRoot] });
+      const listed = (config: string): string[] => {
+        const result = spawnSync(process.execPath, [jest, '--config', config, '--listTests'], {
+          cwd: repoRoot,
+          encoding: 'utf8',
+          timeout: 60_000,
+        });
+        if (result.error) throw result.error;
+        return result.stdout
+          .split('\n')
+          .filter((line) => line.trim() !== '')
+          .map((file) => path.relative(repoRoot, file).split(path.sep).join('/'))
+          .sort();
+      };
+      const stepFiles = filesMatching(fileSystem(repoRoot), ['src', 'test'], /\.steps\.ts$/);
+      expect(stepFiles.filter(stepFileRuns.npmTest).sort()).toEqual(listed('jest.config.ts'));
+      expect(stepFiles.filter(stepFileRuns.testDb).sort()).toEqual(listed('jest.db.config.ts'));
+      expect(existsSync(path.join(repoRoot, 'docs/mcp-tools.md'))).toBe(true);
+    },
+  );
+};
+
+autoBindSteps([loadFeature(featurePath(__dirname, 'spec-docs.service.feature'))], [steps]);
