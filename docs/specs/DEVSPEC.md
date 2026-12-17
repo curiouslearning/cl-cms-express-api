@@ -1327,6 +1327,10 @@ Folder `src/features/language-assets`. Mount `/api/languages` (signed-in, second
 - `published` is true when the language is `active` and has a visible app.
 - Informs only: Publish lists the set in the language file but never refuses because of a check.
 - Ports: `language(code)`, `apps.build`, `checkApp` (requirements `checkAssets`), `library.open`. No MCP tools.
+- For other features the module also exports `checkOne(app, code)` (one app, whatever its state; the activity
+  library) and `checkMany(apps, code)` (several apps, whatever their state, in the given order; the manifests of
+  section 39). Each opens the language's library once (`checkMany` not at all for no apps); an app error is
+  `check-failed`, any other error is thrown.
 
 ## 23. v2 format (R-31)
 
@@ -2081,7 +2085,8 @@ first start and before Publish reads them, rebuilds every language manifest nobo
 | PUT | `/:id/order` | editor | Puts the games in this order |
 
 Every write takes an optional `expectedVersion` (body, or the query on deletes). Edit tokens may call the writes, as
-on the other editor routes (nothing reaches phones before a signed-in Publish).
+on the other editor routes (nothing reaches phones before a signed-in Publish); whether these REST writes should be
+session-only is an open question for the product owner (review of pull request #130).
 
 ### 39.2 Rules
 
@@ -2106,9 +2111,16 @@ on the other editor routes (nothing reaches phones before a signed-in Publish).
   `entryCount`, `visibleCount`, `problemCount` (games with at least one problem).
 - With `include=checks` each game gets `check { status, message }` from the language assets' check (`complete`,
   `warnings`, `blocking`, `no-requirements`, `check-failed`); it informs only, and a check that fails is
-  `check-failed`, never an error of the read.
+  `check-failed`, never an error of the read. The games are checked in one call, so the language's library is read
+  once per manifest read, whatever the number of games; when that call fails, every checked game is `check-failed`
+  with its message. A read may limit the checks to the first games (`checkLimit`; the MCP tool, 39.5); the others
+  carry no `check`.
+- The repository refuses a manifest that lists a game twice (insert and write, mock and Postgres alike: an error
+  naming the game, nothing stored). On Postgres an insert's unique violation is told apart by its constraint:
+  `game_manifests_pkey` is `id-taken`, `game_manifests_one_language_manifest` is `language-taken`, any other is
+  thrown.
 - Ports: `repository`, `language(code)`, `slots(langCodes)` (the language apps inputs, `loadLanguageAppsInputs`),
-  `findItem(id)` (`contentItems.findById`), `checkApp(app, code)` (`languageAssets.checkOne`), `now`, `newId`.
+  `findItem(id)` (`contentItems.findById`), `checkApps(apps, code)` (`languageAssets.checkMany`), `now`, `newId`.
 
 ### 39.3 Error codes
 
@@ -2127,12 +2139,15 @@ on the other editor routes (nothing reaches phones before a signed-in Publish).
 
 ### 39.4 Start-up change-over and languages
 
-- `ensureLanguageManifests` (`game-manifests.adopt.ts`) runs in `startCms` before anything is served: each language
+- `ensureLanguageManifests` (`game-manifests.adopt.ts`) runs in `startCms` before anything is served. It reads the
+  existing language manifests in one query (`findAll({ purpose: 'language' })`); each language
   without a language manifest gets one at version 1, by `system`, named after the language, with one game per app of
   its app list (section 21) that is not removed, in the list's order, with the override title (null when default),
   `enabled` = state `on`, and each part pinned to the version the list sends today (a missing part pinned to nothing,
   a pack not ready pinned as it is). It logs `game manifest made` (`langCode`, `manifestId`, `games`) per manifest;
-  a language that has one is left alone, so later starts make nothing; a failure stops the start-up. The fixtures and
+  a language that has one is left alone, so later starts make nothing; a failure stops the start-up. A language
+  manifest another instance stored meanwhile (`language-taken`) is kept and the start goes on, so two starts at once
+  make one language manifest per language without an error. The fixtures and
   `db:seed` hold no manifests: the step makes them on both data sources.
 - Creating a language makes its empty language manifest (languages port `onCreated`); if that fails, the create
   answers the error and the next start makes the manifest. Deleting a language deletes its manifests and their games.
@@ -2140,7 +2155,8 @@ on the other editor routes (nothing reaches phones before a signed-in Publish).
 ### 39.5 MCP
 
 `game_manifests_list` and `game_manifests_get` (section 28.5), any token. People are `{ userId, role, active }` or null
-(`system`), never an email. No tool changes a manifest (until Git Issue #122).
+(`system`), never an email. `game_manifests_get` with `includeChecks` checks only the entries its answer keeps
+(`maxItems`). No tool changes a manifest (until Git Issue #122).
 
 ## 37. Change log
 
@@ -2206,3 +2222,4 @@ on the other editor routes (nothing reaches phones before a signed-in Publish).
 - 2026-12-16 — George Dzavashvili — MCP admin tools (Git Issue #113, `specs/113-mcp-admin-tools`): 28.2 adds the `admin` level (an `edit` token whose owner is an admin, from the new `ownerRole`, read each call) and the unknown-name rule, 28.5 lists 67 tools with the eleven admin tools for schema apps, schema versions and requirement lists, 6.3.1 and 6.4 say what they reach and that REST is unchanged, and 19 and 20 name them; trace targets PRD v0.19 and TESTSPEC v0.29.
 - 2026-12-17 — George Dzavashvili — Review of pull request #129 (Git Issue #113): 28.5 marks `apps_activate_schema_version` destructive and idempotent and `requirements_activate` idempotent, 28.4 says how the admin tools fit a `NOT_FOUND`'s next step to what was not found, and 6.4 says a deactivated owner's token is refused before any tool runs.
 - 2026-12-17 — George Dzavashvili — Manifests in the API, pull request 1 (Git Issue #121, `specs/121-manifests-api`): new section 39 (`game-manifests`: tables, rules, routes, error codes, the start-up change-over, the two MCP read tools); tables `game_manifests`, `game_manifest_entries` and `revisions.manifests` in 8.2, migration `0036_game-manifests` in 33, the mount in 6.2, 56 error codes in 7.2, `pinned-version-missing` in 21.2, the language create and delete in 12.2, the start-up step in 5.1, 69 tools in 28.2 and 28.5 (with #113's 67 after merging `develop`), the copy leaving the new tables behind for now in 33.1; Publish does not read manifests yet; v0.28, one above `develop`'s v0.27 (#129); trace targets PRD v0.20 and TESTSPEC v0.30.
+- 2026-12-17 — George Dzavashvili — Review of pull request #130 (Git Issue #121): section 39 adds the release gate (no release of `develop` to `main` between the two pull requests; the second rebuilds the untouched language manifests first), checks a manifest's games in one call that reads the library once (`checkApps`, `checkLimit`; 22 gains `checkMany`), refuses a game listed twice and tells the insert's unique keys apart, reads the language manifests in one query at start-up and keeps one another instance made, and names the edit-token question; still v0.28.

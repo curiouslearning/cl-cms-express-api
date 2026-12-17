@@ -210,6 +210,10 @@ branch; ids continue after T036.
   language re-created with the same code would take over the old manifest and its stale pins, and how to clear them.
 - [X] T044 `docs/mcp-tools.md`: `game_manifests_get`'s `includeChecks` checks only the entries the answer keeps,
   reading the library once (T037). `docs/openapi.yaml` is unchanged: no route, field or error code moved.
+- [X] T045 `docs/specs/DEVSPEC.md` for the review fixes: section 22 (`checkOne`, `checkMany`), section 39 (the
+  release gate, one batched check per read and `checkLimit`, duplicate games and the insert's unique keys, the
+  start-up's one query and the `language-taken` skip, the MCP checks, the edit-token question); still v0.28, one
+  change-log line.
 
 ---
 
