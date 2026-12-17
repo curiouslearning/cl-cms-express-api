@@ -10,7 +10,7 @@ import { requirementsModule, requirementsTools } from '@/features/requirements';
 import { healthModule } from '@/features/health';
 import { languagesModule, languagesTools, type LanguagesServiceDeps } from '@/features/languages';
 import { manifestsModule } from '@/features/manifests';
-import { createGameManifestsService, ensureLanguageManifests, gameManifestsModule } from '@/features/game-manifests';
+import { createGameManifestsService, ensureLanguageManifests, gameManifestsModule, gameManifestsTools } from '@/features/game-manifests';
 import {
   createMcpRegistry,
   DEFAULT_MAX_RESULT_BYTES,
@@ -522,6 +522,16 @@ export function buildCms({
     now: revisionsDeps?.now ?? (() => new Date()),
   };
   mcp.register(languageAppsTools(languageAppsDeps));
+  // #121: the manifest read tools; writes stay on REST until #122.
+  mcp.register(
+    gameManifestsTools({
+      service: gameManifests,
+      personOf: async (email) => {
+        const row = await repos.users.findByEmail(email);
+        return row === undefined ? undefined : { userId: row.id, role: row.role, active: row.deactivatedAt === null };
+      },
+    }),
+  );
   // CLT-130 (F25): each language's asset set and its visible apps' checks, from exactly what Publish ships.
   const languageAssets = languageAssetsModule({
     language: (code) => repos.languages.findByCode(code),

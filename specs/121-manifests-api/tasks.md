@@ -152,7 +152,7 @@ list worked out from the uploads); pull request 2 switches them.
   manifest's language library (a `checkApp` port wired in `src/app.ts`, the language assets' check); it blocks
   nothing. Scenarios first: Story 6 scenario 4 in `game-manifests.service.feature` (each status; a failing check is
   `check-failed`) and one API scenario.
-- [ ] T014 [US3] MCP read tools. `mcp/game-manifests.tools.ts` and `mcp/game-manifests.tool-schemas.ts`:
+- [X] T014 [US3] MCP read tools. `mcp/game-manifests.tools.ts` and `mcp/game-manifests.tool-schemas.ts`:
   `game_manifests_list` (`language?`, `purpose?`, `maxItems?` 1–200, default 50 → `{ items, total, truncated }`) and
   `game_manifests_get` (exactly one of `id` or `language`; `includeChecks?`; `maxItems?` caps `entries` and
   `available` with their totals), `read`; people as `{ userId, role, active } | null` through `personOf`; registered

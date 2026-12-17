@@ -25,3 +25,4 @@ export { ensureLanguageManifests } from './game-manifests.adopt';
 export type { EnsureLanguageManifestsDeps } from './game-manifests.adopt';
 export { createGameManifestsService } from './game-manifests.service';
 export type { GameManifestsDeps, GameManifestsService } from './game-manifests.service';
+export { gameManifestsTools } from './mcp/game-manifests.tools';
