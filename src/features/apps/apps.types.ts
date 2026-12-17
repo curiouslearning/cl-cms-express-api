@@ -46,7 +46,7 @@ export interface LiveContentVersion {
 /** A reference whose snapshot no longer matches its target (contract §9). */
 export interface OutdatedReference {
   path: string;
-  type: 'grapheme' | 'word' | 'sound';
+  type: 'grapheme' | 'word' | 'sound' | 'syllable' | 'sentence';
   id: string;
   reason: 'changed' | 'missing' | 'wrong-language' | 'snapshot-stale';
 }
@@ -187,7 +187,7 @@ export interface Usage {
   /** That schema version is the app's active one. */
   active: boolean;
   /** By path. */
-  references: { path: string; type: 'grapheme' | 'word' | 'sound'; id: string }[];
+  references: { path: string; type: 'grapheme' | 'word' | 'sound' | 'syllable' | 'sentence'; id: string }[];
 }
 
 /** A content that blocks activating a schema version (contract §8.1a). */

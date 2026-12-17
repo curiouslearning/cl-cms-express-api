@@ -46,6 +46,9 @@ Feature: Compiling definitions to the authoring and public JSON Schemas (spec 01
       | ["sound","grapheme"]         | ["grapheme","sound"]         | cms-grapheme, cms-sound, cms-grapheme-sound               |
       | ["sound","word"]             | ["word","sound"]             | cms-word, cms-sound, cms-grapheme-sound                   |
       | ["sound","word","grapheme"]  | ["grapheme","word","sound"]  | cms-grapheme, cms-word, cms-sound, cms-grapheme-sound     |
+      | ["syllable"]                 | ["syllable"]                 | cms-syllable                                              |
+      | ["sentence","syllable"]      | ["syllable","sentence"]      | cms-syllable, cms-sentence                                |
+      | ["sentence","word"]          | ["word","sentence"]          | cms-word, cms-grapheme-sound, cms-sentence                |
 
   # ── The document (contract §5.1, §5.2) ────────────────────────────────────────────────────────────────────────
 
@@ -83,9 +86,10 @@ Feature: Compiling definitions to the authoring and public JSON Schemas (spec 01
 
   Scenario: The reserved definitions are the contract's §5.3 JSON and Git Issue #114's two, byte for byte
     Then the reserved public definitions, serialized, should equal the fixture "cms-public-defs.json" byte for byte
-    Given a definition whose root has the field "all" with the node {"type":"reference","to":["grapheme","word","sound"]}
+    Given a definition whose root has the field "all" with the node {"type":"reference","to":["grapheme","word","sound","syllable","sentence"]}
     When I compile the definition
-    Then each reserved definition in the public schema should equal its entry in the fixture "cms-public-defs.json" byte for byte
+    Then the public $defs should be "cms-grapheme, cms-word, cms-sound, cms-grapheme-sound, cms-syllable, cms-sentence"
+    And each reserved definition in the public schema should equal its entry in the fixture "cms-public-defs.json" byte for byte
 
   Scenario: Both schemas compile with Ajv 2020 strict, and the authoring schema accepts a reference, the public one its object
     Given a definition whose root has the field "pick" with the node {"type":"reference","to":["grapheme","sound"]}
@@ -96,6 +100,16 @@ Feature: Compiling definitions to the authoring and public JSON Schemas (spec 01
     And the authoring schema should refuse {"pick":{"type":"sound","id":"not-a-uuid"}}
     And the public schema should accept {"pick":{"type":"sound","id":"30000000-0000-4000-8000-000000000003","phoneme":{"label":"/k/","ipa":null},"audioUrl":null,"grapheme":{"id":"10000000-0000-4000-8000-000000000003","text":"c"}}}
     And the public schema should refuse {"pick":{"type":"sound","id":"30000000-0000-4000-8000-000000000003"}}
+
+  Scenario: A syllable or sentence reference compiles with Ajv 2020 strict; the public one accepts its resolved object (Git Issue #114)
+    Given a definition whose root has the field "pick" with the node {"type":"reference","to":["syllable","sentence"]}
+    When I compile the definition
+    Then the authoring schema should accept {"pick":{"type":"sentence","id":"50000000-0000-4000-8000-000000000001"}}
+    And the authoring schema should refuse {"pick":{"type":"word","id":"50000000-0000-4000-8000-000000000001"}}
+    And the public schema should accept {"pick":{"type":"syllable","id":"50000000-0000-4000-8000-000000000001","text":"ka","audioUrl":null}}
+    And the public schema should accept {"pick":{"type":"sentence","id":"50000000-0000-4000-8000-000000000002","text":"The cat sat.","audioUrl":"https://cms.example.org/api/public/sentences/50000000-0000-4000-8000-000000000002/audio","more":1}}
+    And the public schema should refuse {"pick":{"type":"sentence","id":"50000000-0000-4000-8000-000000000002","audioUrl":null}}
+    And the public schema should refuse {"pick":{"type":"syllable","id":"50000000-0000-4000-8000-000000000001","text":"","audioUrl":null}}
 
   # ── checkDefinition (contract §7.1) ───────────────────────────────────────────────────────────────────────────
 

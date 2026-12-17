@@ -2,7 +2,7 @@
 // definition and a document together, project them through the phonics port, build the resolved document, and
 // fingerprint each projection.
 import { createHash } from 'node:crypto';
-import { childPointer, type Definition, type DefinitionNode, type ReferenceKind } from './apps.definition';
+import { childPointer, REFERENCE_KINDS, type Definition, type DefinitionNode, type ReferenceKind } from './apps.definition';
 import { canonicalJson } from './apps.versioning';
 
 /** A reference in an authoring document: where it is and what it names. */
@@ -13,12 +13,12 @@ export interface FoundReference {
   id: string;
 }
 
-/** What the phonics port answers for one reference (structurally the same as phonics' `Projected`). */
+/** What the reference port answers for one reference (structurally phonics' and the library's `Projected`). */
 export type ProjectedReference = { projection: unknown } | { problem: 'not-found' | 'wrong-language' };
 
 /**
- * The phonics port (wired in src/app.ts): the public projections of references in one language, keyed by
- * `referenceKeyOf`. URLs are absolute with `base`; an empty base gives origin-relative URLs.
+ * The reference port (wired in src/app.ts: phonics for graphemes, words and sounds, the library for syllables and
+ * sentences): the public projections of references in one language, keyed by `referenceKeyOf`. URLs are absolute with `base`; an empty base gives origin-relative URLs.
  */
 export type ProjectReferences = (
   languageCode: string,
@@ -58,7 +58,7 @@ export type Resolution =
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-const KINDS: readonly string[] = ['grapheme', 'word', 'sound'];
+const KINDS: readonly string[] = REFERENCE_KINDS;
 
 /** Follows `ref` nodes to the node they use (a checked definition has no cycle; the bound guards a broken one). */
 function expand(definition: Definition, node: DefinitionNode): DefinitionNode | undefined {

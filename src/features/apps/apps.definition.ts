@@ -16,9 +16,10 @@ export const MAX_UNION_OPTIONS = 4;
 export const SEMVER_PATTERN = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-[0-9A-Za-z.-]+)?$/;
 /** Definition names (contract §2.1); excludes the reserved `cms-` prefix by construction. */
 export const DEFINITION_NAME_PATTERN = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;
-/** The kinds a reference field may allow, in canonical order (contract §5.1). */
-export const REFERENCE_KINDS = ['grapheme', 'word', 'sound'] as const;
+/** The kinds a reference field may allow, in canonical order (contract §5.1; syllable and sentence: Git Issue #114). */
+export const REFERENCE_KINDS = ['grapheme', 'word', 'sound', 'syllable', 'sentence'] as const;
 export type ReferenceKind = (typeof REFERENCE_KINDS)[number];
+export const isReferenceKind = (kind: string): kind is ReferenceKind => (REFERENCE_KINDS as readonly string[]).includes(kind);
 /** Picker hints on free-text strings (contract §2.4). */
 export const PICK_FROM_VALUES = ['grapheme', 'word', 'audio'] as const;
 

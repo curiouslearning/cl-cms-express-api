@@ -60,7 +60,7 @@ export interface Usage {
   /** That schema version is the app's active one. */
   active: boolean;
   /** By path. */
-  references: { path: string; type: 'grapheme' | 'word' | 'sound'; id: string }[];
+  references: { path: string; type: 'grapheme' | 'word' | 'sound' | 'syllable' | 'sentence'; id: string }[];
 }
 
 export interface Word {

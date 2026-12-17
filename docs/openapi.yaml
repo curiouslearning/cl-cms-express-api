@@ -5208,7 +5208,7 @@ components:
       required: [path, type, id, reason]
       properties:
         path: { type: string }
-        type: { type: string, enum: [grapheme, word, sound] }
+        type: { type: string, enum: [grapheme, word, sound, syllable, sentence] }
         id: { type: string, format: uuid }
         reason: { type: string, enum: [changed, missing, wrong-language, snapshot-stale] }
     PreparedContentVersion:
@@ -5361,7 +5361,7 @@ components:
             required: [path, type, id]
             properties:
               path: { type: string }
-              type: { type: string, enum: [grapheme, word, sound] }
+              type: { type: string, enum: [grapheme, word, sound, syllable, sentence] }
               id: { type: string, format: uuid }
     BlockingContent:
       type: object

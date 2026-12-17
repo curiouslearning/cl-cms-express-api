@@ -54,7 +54,7 @@ description: "Tasks for spec 114, new reference kinds: syllables and sentences (
 
 ## Phase 3: The kinds (US1, US2, US4)
 
-- [ ] T004 [US1][US2][US4] Add `syllable` and `sentence` to `REFERENCE_KINDS`. Scenarios first: in
+- [X] T004 [US1][US2][US4] Add `syllable` and `sentence` to `REFERENCE_KINDS`. Scenarios first: in
   `apps.definition.service.feature` a reference to `syllable` and `sentence` is valid and `ui_text` is refused naming
   the five kinds; in `apps.compile.service.feature` the public schema of such a reference is the `anyOf` of the two
   reserved definitions and `$defs` holds just them; a new `src/features/apps/__tests__/apps.reference-kinds.api.feature`

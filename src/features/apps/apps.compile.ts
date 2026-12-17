@@ -338,7 +338,7 @@ type JsonObject = Record<string, unknown>;
 /** Serialization used for byte comparisons (contract §5.1): two-space JSON, LF, a final newline. */
 export const serializeSchema = (schema: unknown): string => `${JSON.stringify(schema, null, 2)}\n`;
 
-/** The kinds of a reference node in canonical order (grapheme, word, sound). */
+/** The kinds of a reference node in canonical order (`REFERENCE_KINDS`). */
 export const canonicalKinds = (to: readonly string[]): ReferenceKind[] => REFERENCE_KINDS.filter((kind) => to.includes(kind));
 
 type Mode = 'authoring' | 'public';

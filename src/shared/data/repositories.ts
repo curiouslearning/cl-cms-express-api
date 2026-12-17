@@ -37,6 +37,8 @@ import {
   createPostgresLibraryRepository,
   countLibraryRows,
   createPostgresRegistryWriter,
+  lockLibraryReferenceTargets,
+  mockLibraryReferenceLocker,
   type LibraryRepository,
 } from '@/features/library';
 import {
@@ -92,9 +94,12 @@ import { createKeyedLock } from './keyed-lock';
 import type { AssetRegistryWriter } from './asset-registry';
 import { createMockUnitOfWork, createPostgresUnitOfWork, type UnitHandle, type UnitOfWork } from './unit-of-work';
 
-/** The reference kinds a content can hold (the apps feature types them as plain strings). */
-const isReferenceKind = (target: { type: string; id: string }): target is ReferenceTargetKey =>
+/** The reference kinds phonics owns (the apps feature types them as plain strings; the library owns syllables and sentences). */
+const isPhonicsKind = (target: { type: string; id: string }): target is ReferenceTargetKey =>
   target.type === 'grapheme' || target.type === 'word' || target.type === 'sound';
+
+/** The keys found by both owners' locks (phonics first, then the library: always the same order). */
+const union = (a: Set<string>, b: Set<string>): Set<string> => new Set([...a, ...b]);
 
 export interface Repositories {
   engines: EnginesRepository;
@@ -177,7 +182,8 @@ export const createMockRepositories = (): Repositories => {
     lockLanguage,
   });
   const apps = createMockAppsRepository(undefined, {
-    lockReferenceTargets: (targets) => mockReferenceLocker(phonics)(targets.filter(isReferenceKind)),
+    lockReferenceTargets: async (targets) =>
+      union(await mockReferenceLocker(phonics)(targets.filter(isPhonicsKind)), await mockLibraryReferenceLocker(registry.repository)(targets)),
     languageExists: async (code) => (await languages.findByCode(code)) !== undefined,
     lockLanguage,
   });
@@ -241,7 +247,8 @@ export const createPostgresRepositories = (db: Database): Repositories => ({
   // App content writes lock their language row FOR SHARE, like phonics creates (spec 010).
   apps: createPostgresAppsRepository(db, {
     lockLanguage: lockLanguageForShare,
-    lockReferenceTargets: (tx, targets) => lockReferenceTargets(tx, targets.filter(isReferenceKind)),
+    lockReferenceTargets: async (tx, targets) =>
+      union(await lockReferenceTargets(tx, targets.filter(isPhonicsKind)), await lockLibraryReferenceTargets(tx, targets)),
   }),
   library: createPostgresLibraryRepository(db, {
     registry: createPostgresRegistryWriter(),
